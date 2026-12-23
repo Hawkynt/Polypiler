@@ -125,7 +125,7 @@ public sealed class SpecCommandTests {
     => Assert.That(RunIn(PrototypeFixture.RepositoryRoot, "validate", "--root", "nowhere"),
       Is.EqualTo((1, "0 documents, 1 errors" + _newLine, "polypiler: error PLY0047: spec root 'nowhere' does not exist" + _newLine)));
 
-  [TestCase(new string[0], "spec needs 'validate'")]
+  [TestCase(new string[0], "spec needs 'validate' or 'feature-names'")]
   [TestCase(new[] { "check" }, "unknown spec command 'check'")]
   [TestCase(new[] { "validate", "--lock", "x" }, "unknown option '--lock'")]
   [TestCase(new[] { "validate", "--root" }, "option '--root' requires a value")]

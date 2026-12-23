@@ -46,17 +46,25 @@ public static class IrShape {
       (IrStructEquals a, IrStructEquals b) => Same(a.Left, b.Left) && Same(a.Right, b.Right),
       (IrNull, IrNull) => true,
       (IrReferenceEquals a, IrReferenceEquals b) => Same(a.Left, b.Left) && Same(a.Right, b.Right),
-      (IrNone a, IrNone b) => a.Type == b.Type,
+      (IrNone a, IrNone b) => a.Type == b.Type && a.Missing == b.Missing,
       (IrSome a, IrSome b) => Same(a.Value, b.Value),
-      (IrIsNone a, IrIsNone b) => Same(a.Value, b.Value),
+      (IrIsNone a, IrIsNone b) => a.Missing == b.Missing && Same(a.Value, b.Value),
       (IrUnwrap a, IrUnwrap b) => a.IsTested == b.IsTested && Same(a.Value, b.Value),
       (IrCoalesce a, IrCoalesce b) => Same(a.Value, b.Value) && Same(a.Fallback, b.Fallback),
       (IrIsNull a, IrIsNull b) => Same(a.Value, b.Value),
+      (IrVariantOf a, IrVariantOf b) => a.Tag == b.Tag && (a.Value is null ? b.Value is null : b.Value is not null && Same(a.Value, b.Value)),
+      (IrVariantTagOf a, IrVariantTagOf b) => Same(a.Value, b.Value),
+      (IrVariantValue a, IrVariantValue b) => a.Tag == b.Tag && a.IsTested == b.IsTested && Same(a.Value, b.Value),
+      (IrUnionOf a, IrUnionOf b) => a.Type == b.Type && a.Member == b.Member && Same(a.Value, b.Value),
+      (IrUnionTagOf a, IrUnionTagOf b) => Same(a.Value, b.Value),
+      (IrUnionValue a, IrUnionValue b) => a.Member == b.Member && a.IsTested == b.IsTested && Same(a.Value, b.Value),
       (IrBind a, IrBind b) => a.Local == b.Local && Same(a.Value, b.Value),
       (IrGenericEquals a, IrGenericEquals b) => Same(a.Left, b.Left) && Same(a.Right, b.Right),
       (IrGenericCompare a, IrGenericCompare b) => Same(a.Left, b.Left) && Same(a.Right, b.Right),
       (IrCollection a, IrCollection b) => a.Op == b.Op && a.Type == b.Type && All(a.Arguments, b.Arguments),
       (IrSequence a, IrSequence b) => a.Op == b.Op && a.Type == b.Type && All(a.Arguments, b.Arguments),
+      (IrCursor a, IrCursor b) => a.Op == b.Op && a.Type == b.Type && All(a.Arguments, b.Arguments),
+      (IrAlternative a, IrAlternative b) => Same(a.Chosen, b.Chosen) && Same(a.Original, b.Original),
       _ => false
     };
   }
@@ -64,119 +72,40 @@ public static class IrShape {
   private static bool All(IReadOnlyList<IrExpr> left, IReadOnlyList<IrExpr> right)
     => left.Count == right.Count && left.Zip(right).All(pair => Same(pair.First, pair.Second));
 
-  /// <summary>The direct operands of an expression, in the order they are evaluated.</summary>
+  /// <summary>The direct operands of an expression, in the order they are evaluated (<see cref="IrPurity.Operands"/>).</summary>
   /// <param name="expression">The expression.</param>
   /// <returns>Its operands; empty for a leaf.</returns>
-  public static IReadOnlyList<IrExpr> Operands(IrExpr expression) => expression switch {
-    IrUnary unary => [unary.Operand],
-    IrBinary binary => [binary.Left, binary.Right],
-    IrConvert conversion => [conversion.Operand],
-    IrConditional choice => [choice.Condition, choice.WhenTrue, choice.WhenFalse],
-    IrArrayLoad load => [load.Array, load.Index],
-    IrArrayLength length => [length.Array],
-    IrNewArray creation => [creation.Length],
-    IrCall call => call.Arguments,
-    IrIntrinsic intrinsic => intrinsic.Arguments,
-    IrStep step => [step.Target],
-    IrStructNew creation => creation.Arguments,
-    IrFieldLoad load => [load.Target],
-    IrStructEquals equality => [equality.Left, equality.Right],
-    IrNew creation => creation.Arguments,
-    IrMethodCall { Target: { } target } call => [target, .. call.Arguments],
-    IrMethodCall call => call.Arguments,
-    IrReferenceEquals equality => [equality.Left, equality.Right],
-    IrTypeTest test => [test.Value],
-    IrCast cast => [cast.Value],
-    IrAsCast cast => [cast.Value],
-    IrSome some => [some.Value],
-    IrIsNone test => [test.Value],
-    IrUnwrap unwrap => [unwrap.Value],
-    IrCoalesce coalesce => [coalesce.Value, coalesce.Fallback],
-    IrIsNull test => [test.Value],
-    IrBind bind => [bind.Value],
-    IrGenericEquals equality => [equality.Left, equality.Right],
-    IrGenericCompare order => [order.Left, order.Right],
-    IrThrowExpression thrown => [thrown.Exception],
-    IrCollection operation => operation.Arguments,
-    IrInvoke invocation => [invocation.Callee, .. invocation.Arguments],
-    IrBoundMethod { Receiver: { } receiver } => [receiver],
-    IrArraySequence sequence => [sequence.Array],
-    IrSequence operation => operation.Arguments,
-    IrAwait awaited => [awaited.Operand],
-    IrAsync operation => operation.Arguments,
-    IrForeignCall call => call.Arguments,
-    _ => []
-  };
+  public static IReadOnlyList<IrExpr> Operands(IrExpr expression) => IrPurity.Operands(expression);
 
-  /// <summary>Every node of an expression, the expression first.</summary>
+  /// <summary>Every node of an expression, the expression first (<see cref="IrPurity.Nodes"/>).</summary>
   /// <param name="expression">The expression.</param>
   /// <returns>The nodes in pre-order.</returns>
-  public static IEnumerable<IrExpr> Nodes(IrExpr expression) {
-    // A stack rather than nested enumerators, which would pass every node up through each level above it.
-    var pending = new Stack<IrExpr>();
-    pending.Push(expression);
-    while (pending.Count > 0) {
-      var node = pending.Pop();
-      yield return node;
-      var operands = Operands(node);
-      for (var index = operands.Count - 1; index >= 0; --index)
-        pending.Push(operands[index]);
-    }
-  }
+  public static IEnumerable<IrExpr> Nodes(IrExpr expression) => IrPurity.Nodes(expression);
 
-  /// <summary>
-  /// Whether evaluating an expression changes nothing but may trap: it calls no function, steps no
-  /// variable, allocates nothing and writes no array. Evaluated twice it yields the same value or the
-  /// same trap, and evaluated once fewer it is missed by nobody. A read of a global of the module
-  /// counts as an effect: what it yields depends on where it stands among the calls and the
-  /// assignments of the function, so no rule may move, merge or drop it. So does a read of a field of
-  /// an object, which a write through another reference to the object changes.
-  /// </summary>
+  /// <summary>Whether evaluating an expression changes nothing but may trap (<see cref="IrPurity.IsSideEffectFree"/>).</summary>
   /// <param name="expression">The expression.</param>
   /// <returns><see langword="true"/> when it has no effect.</returns>
-  public static bool IsSideEffectFree(IrExpr expression) => Nodes(expression).All(IsSideEffectFreeNode);
+  public static bool IsSideEffectFree(IrExpr expression) => IrPurity.IsSideEffectFree(expression);
 
-  /// <summary>Whether one node of an expression, its operands aside, has no effect: <see cref="IsSideEffectFree"/> holds where it holds for every node.</summary>
+  /// <summary>Whether one node of an expression, its operands aside, has no effect (<see cref="IrPurity.IsSideEffectFreeNode"/>).</summary>
   /// <param name="node">The node.</param>
   /// <returns><see langword="true"/> when the node itself has no effect.</returns>
-  public static bool IsSideEffectFreeNode(IrExpr node) => node switch {
-    IrCall or IrStep or IrNewArray or IrGlobalRef or IrNew or IrMethodCall or IrBind or IrThrowExpression or IrInvoke or IrLambda or IrBoundMethod or IrSequence or IrAwait or IrAsync => false,
-    IrForeignCall or IrLastError => false,
-    IrFieldLoad load => !load.Target.Type.IsObject,
-    IrIntrinsic intrinsic => intrinsic.Type != IrType.Void && intrinsic.Op != IrIntrinsicOp.ArrayOf,
-    _ => true
-  };
+  public static bool IsSideEffectFreeNode(IrExpr node) => IrPurity.IsSideEffectFreeNode(node);
 
-  /// <summary>
-  /// Whether an expression has no effect and never traps: constants, variables, the arithmetic that
-  /// wraps around, comparisons, conversions between integers that wrap, and the operations of the
-  /// IR that are defined on every integer. It may be evaluated any number of times, or not at all.
-  /// </summary>
+  /// <summary>Whether an expression has no effect and never traps (<see cref="IrPurity.IsTrapFree"/>).</summary>
   /// <param name="expression">The expression.</param>
   /// <returns><see langword="true"/> when it is pure and total.</returns>
-  public static bool IsTrapFree(IrExpr expression) => Nodes(expression).All(IsTrapFreeNode);
+  public static bool IsTrapFree(IrExpr expression) => IrPurity.IsTrapFree(expression);
 
-  /// <summary>Whether one node of an expression, its operands aside, never traps: <see cref="IsTrapFree"/> holds where it holds for every node.</summary>
+  /// <summary>Whether a load reads a constant table of the module at an index that is always inside it (<see cref="IrPurity.IsTableRead"/>).</summary>
+  /// <param name="load">The load.</param>
+  /// <returns><see langword="true"/> when the index is provably below the table's length.</returns>
+  public static bool IsTableRead(IrArrayLoad load) => IrPurity.IsTableRead(load);
+
+  /// <summary>Whether one node of an expression, its operands aside, never traps (<see cref="IrPurity.IsTrapFreeNode"/>).</summary>
   /// <param name="node">The node.</param>
   /// <returns><see langword="true"/> when the node itself is total.</returns>
-  public static bool IsTrapFreeNode(IrExpr node) => node switch {
-    IrConst or IrBigConst or IrLocalRef => true,
-    IrConstRef reference => !reference.Type.IsArray,
-    IrUnary unary => unary.Op != IrUnaryOp.NegateChecked,
-    IrBinary binary => !IrOperators.Traps(binary.Op) && !((binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt) && binary.Op is IrBinaryOp.Divide or IrBinaryOp.Remainder),
-    IrConvert conversion => conversion.Contract == IrConversion.Wrap && !conversion.Operand.Type.IsFloat,
-    IrConditional => true,
-    IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 } => true,
-    IrIntrinsic intrinsic => intrinsic.Arguments.Count > 0 && intrinsic.Arguments[0].Type.IsInteger && _total.Contains(intrinsic.Op),
-    _ => false
-  };
-
-  /// <summary>The operations on integers that have a result for every operand.</summary>
-  private static readonly HashSet<IrIntrinsicOp> _total = [
-    IrIntrinsicOp.RotateLeft, IrIntrinsicOp.RotateRight, IrIntrinsicOp.PopCount, IrIntrinsicOp.LeadingZeroCount, IrIntrinsicOp.TrailingZeroCount,
-    IrIntrinsicOp.Parity, IrIntrinsicOp.ByteSwap, IrIntrinsicOp.BitReverse, IrIntrinsicOp.Min, IrIntrinsicOp.Max, IrIntrinsicOp.AbsWrap,
-    IrIntrinsicOp.Sign, IrIntrinsicOp.Log2, IrIntrinsicOp.IsolateLowestSet, IrIntrinsicOp.ClearLowestSet, IrIntrinsicOp.MaskToLowestSet
-  ];
+  public static bool IsTrapFreeNode(IrExpr node) => IrPurity.IsTrapFreeNode(node);
 
   /// <summary>Whether an expression reads a variable.</summary>
   /// <param name="expression">The expression.</param>
@@ -235,8 +164,8 @@ public static class IrShape {
     IrTypeTest test => test with { Value = operands[0] },
     IrCast cast => cast with { Value = operands[0] },
     IrAsCast cast => cast with { Value = operands[0] },
-    IrSome => new IrSome(operands[0]),
-    IrIsNone => new IrIsNone(operands[0]),
+    IrSome some => new IrSome(operands[0], some.Missing),
+    IrIsNone test => new IrIsNone(operands[0]) { Missing = test.Missing },
     IrUnwrap unwrap => unwrap with { Value = operands[0] },
     IrCoalesce => new IrCoalesce(operands[0], operands[1]),
     IrIsNull => new IrIsNull(operands[0]),
@@ -249,9 +178,19 @@ public static class IrShape {
     IrBoundMethod { Receiver: not null } bound => bound with { Receiver = operands[0] },
     IrArraySequence => new IrArraySequence(operands[0]),
     IrSequence operation => operation with { Arguments = operands },
+    IrCursor operation => operation with { Arguments = operands },
     IrAwait => new IrAwait(operands[0]),
     IrAsync operation => operation with { Arguments = operands },
     IrForeignCall call => call with { Arguments = operands },
+    IrVariantOf { Value: not null } made => made with { Value = operands[0] },
+    IrVariantTagOf => new IrVariantTagOf(operands[0]),
+    IrVariantValue value => value with { Value = operands[0] },
+    IrUnionOf made => made with { Value = operands[0] },
+    IrUnionTagOf => new IrUnionTagOf(operands[0]),
+    IrUnionValue value => value with { Value = operands[0] },
+    IrRef => new IrRef(operands[0]),
+    IrHost operation => operation with { Arguments = operands },
+    IrAlternative => new IrAlternative(operands[0], operands[1]),
     _ => expression
   };
 

@@ -1,0 +1,17 @@
+# A matrix whose entries are not sorted by fixture (#30): ci audit reports PLY0026.
+schema: 1
+entries:
+  - fixture: cipher.checksum.adler32
+    source:
+      language: javascript
+      profile: node-es2022
+      toolchain: node
+      harness: tests/fixtures/infra/ci/corpus/run-cipher-vectors.mjs
+    pairs: []
+  - fixture: cipher.algorithms
+    source:
+      language: javascript
+      profile: node-es2022
+      toolchain: node
+      harness: tests/fixtures/infra/ci/corpus/run-cipher-vectors.mjs
+    pairs: []

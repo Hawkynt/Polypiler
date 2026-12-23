@@ -1,4 +1,4 @@
-# Golden files: tests/fixtures/golden.lock.json hashes their bytes, which must be the same on every platform.
+# Golden files: their lock files below tests/fixtures/golden.lock hash their bytes, which must be the same on every platform.
 *.vectors.json -text
 golden.provenance.json -text
 golden/** -text

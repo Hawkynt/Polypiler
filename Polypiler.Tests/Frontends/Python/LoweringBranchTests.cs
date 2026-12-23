@@ -10,9 +10,9 @@ namespace Polypiler.Tests.Frontends.Python;
 [TestFixture]
 public sealed class LoweringBranchTests {
 
-  /// <summary>Imports a snippet beside a module <c>helper</c> it imports, both from their recorded trees.</summary>
+  /// <summary>Imports a snippet beside a module <c>helper</c> it imports.</summary>
   private static PythonImportResult WithHelper(string source, string helper)
-    => PythonSnippet.Import(source, new PythonImportOptions { Modules = name => name == "helper" ? ("helper.py", helper, PythonFixture.Dump("helper.py", helper)) : null });
+    => PythonSnippet.Import(source, new PythonImportOptions { Modules = name => name == "helper" ? ("helper.py", helper) : null });
 
   /// <summary>What the interpreter does for a call of a function of a snippet imported beside <c>helper</c>.</summary>
   private static string RunWithHelper(string source, string helper, string function, object[] arguments) {
@@ -21,16 +21,14 @@ public sealed class LoweringBranchTests {
     return PythonOutcome.Interpreted(module, new PythonCall(function, arguments));
   }
 
-  /// <summary>A tuple holds numbers, tables and optional numbers; an index of a list is an integer; len of a tuple is known for a variable and an empty display. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def f(n: int) -> int:\n    t = (\"a\", 1)\n    return 0\n", "snippet.py(2,9): error PLY1802: 'a tuple of the types str, int; a tuple holds numbers, bytes, enum members, objects and tuples of them' is not supported by the Python frontend")]
+  /// <summary>A tuple holds no iterator; an index of a list is an integer. Each is refused with exactly these diagnostics.</summary>
+  [TestCase("def f(n: int) -> int:\n    t = (iter([1]), 1)\n    return 0\n", "snippet.py(2,9): error PLY1802: 'a tuple of the types iter[int], int; a tuple holds no iterator, range, function, file or bare None' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    xs = [1]\n    return xs[1.5]\n", "snippet.py(3,12): error PLY1802: 'an index of the type float, which raises TypeError,' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    xs = [1]\n    return xs[\"a\"]\n", "snippet.py(3,12): error PLY1802: 'an index of the type str, which raises TypeError,' is not supported by the Python frontend")]
-  [TestCase("def g(n: int) -> tuple[int, int]:\n    return (n, 1)\n\ndef f(n: int) -> int:\n    return len(g(n))\n", "snippet.py(5,12): error PLY1802: 'len of a value of the type tuple[int, int], which raises TypeError,' is not supported by the Python frontend")]
-  [TestCase("def f(n: int) -> int:\n    return len((n, 1))\n", "snippet.py(2,12): error PLY1802: 'len of a value of the type tuple[int, int], which raises TypeError,' is not supported by the Python frontend")]
   public void Tuples_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>A tuple holds numbers, tables and optional numbers; an index of a list is an integer; len of a tuple is known for a variable and an empty display. Every value is the one CPython 3.14 gives.</summary>
+  /// <summary>A tuple holds no iterator; an index of a list is an integer. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("def g(n: int) -> tuple[int, int]:\n    return (n, 1)\n\ndef f(n: int) -> int:\n    t = g(n)\n    return len(t) + len(())\n", "f", "int 2", 2L)]
   public void Tuples_RunAsCPython(string source, string function, string expected, params object[] arguments)
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
@@ -38,11 +36,13 @@ public sealed class LoweringBranchTests {
   /// <summary>An element is stored into a list, a bytearray and an object with __setitem__, augmented too; other stores raise TypeError and are refused. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("def f(n: int) -> int:\n    xs = [1, 2, 3]\n    xs[n] += 10\n    b = bytearray(b\"abc\")\n    b[n] += 1\n    return xs[2] + b[2]\n", "f", "int 113", 2L)]
   [TestCase("def f(n: int) -> int:\n    xs = [1, 2, 3]\n    xs[n] += 10\n    b = bytearray(b\"abc\")\n    b[n] += 1\n    return xs[2] + b[2]\n", "f", "raise IndexError", 5L)]
+  [TestCase("class Box:\n    def __init__(self) -> None:\n        self.v = [0, 0, 0]\n\n    def __getitem__(self, i: int) -> int:\n        return self.v[i]\n\n    def __setitem__(self, i: int, x: int) -> None:\n        self.v[i] = x\n\ndef f(n: int) -> int:\n    b = Box()\n    b[n] = 5\n    b[n] += 2\n    return b[n]\n", "f", "int 7", 1L)]
+  [TestCase("class Box:\n    def __init__(self) -> None:\n        self.v = [0, 0, 0]\n\n    def __getitem__(self, i: int) -> int:\n        return self.v[i]\n\n    def __setitem__(self, i: int, x: int) -> None:\n        self.v[i] = x\n\ndef f(n: int) -> int:\n    b = Box()\n    b[n] = 5\n    b[n] += 2\n    return b[n]\n", "f", "int 7", -1L)]
+  [TestCase("class Box:\n    def __init__(self) -> None:\n        self.v = [0, 0, 0]\n\n    def __getitem__(self, i: int) -> int:\n        return self.v[i]\n\n    def __setitem__(self, i: int, x: int) -> None:\n        self.v[i] = x\n\ndef f(n: int) -> int:\n    b = Box()\n    b[n] = 5\n    b[n] += 2\n    return b[n]\n", "f", "raise IndexError", 5L)]
   public void Stores_RunAsCPython(string source, string function, string expected, params object[] arguments)
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
 
   /// <summary>An element is stored into a list, a bytearray and an object with __setitem__, augmented too; other stores raise TypeError and are refused. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("class Box:\n    def __init__(self) -> None:\n        self.v = [0, 0, 0]\n\n    def __getitem__(self, i: int) -> int:\n        return self.v[i]\n\n    def __setitem__(self, i: int, x: int) -> None:\n        self.v[i] = x\n\ndef f(n: int) -> int:\n    b = Box()\n    b[n] = 5\n    b[n] += 2\n    return b[n]\n", "snippet.py(3,9): error PLY1840: 'the attribute v of Box of the type list[int]' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, bytes, a tuple of numbers, an enum member or an object")]
   [TestCase("def f(n: int) -> int:\n    b = bytearray(b\"abc\")\n    b[0] = 1.5\n    return 0\n", "snippet.py(3,5): error PLY1802: 'storing a value of the type float into a bytearray, which raises TypeError,' is not supported by the Python frontend")]
   [TestCase("def f(s: str) -> int:\n    s[0] = \"a\"\n    return 0\n", "snippet.py(2,5): error PLY1802: 'assignment to an element of a value of the type str, which raises TypeError,' is not supported by the Python frontend")]
   [TestCase("class Box:\n    def __init__(self) -> None:\n        self.v = 1\n\ndef f(n: int) -> int:\n    return Box()[0]\n", "snippet.py(6,12): error PLY1802: 'Box()[0] of an object of Box, which has no __getitem__, and raises TypeError' is not supported by the Python frontend")]
@@ -58,7 +58,7 @@ public sealed class LoweringBranchTests {
   [TestCase("T = [5, 6]\nF = [1.5]\n\ndef g(n: int):\n    yield n\n\ndef f(n: int) -> int:\n    xs = [1]\n    xs.extend(b\"ab\")\n    xs.extend((7, 8))\n    xs.extend(T)\n    xs.extend(range(2))\n    xs.extend(g(n))\n    xs.extend([])\n    ys = [\"a\"]\n    ys.extend(\"bc\")\n    zs = [0.5]\n    zs.extend(F)\n    return sum(xs) + len(ys) + len(zs)\n", "snippet.py(14,15): error PLY1801: the type of the elements of '[]' is not known; add a type hint such as 'list[int]' to what holds it")]
   [TestCase("def f(n: int) -> int:\n    xs = [1]\n    xs.extend([\"a\"])\n    return 0\n", "snippet.py(3,5): error PLY1802: 'extend of a list of int by a value of the type list[str]' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    xs = [1]\n    xs.extend((1, 2.5))\n    return 0\n", "snippet.py(3,5): error PLY1802: 'extend of a list of int by a value of the type tuple[int, float]' is not supported by the Python frontend")]
-  [TestCase("from enum import Enum\n\nclass E(Enum):\n    A = 1\n    B = 2\n\ndef f(n: int) -> int:\n    xs = [E.A]\n    xs.extend(E)\n    return len(xs)\n", "snippet.py(9,15): error PLY1832: the function value 'E' escapes, or 'E' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (escaping function values: #753)")]
+  [TestCase("from enum import Enum\n\nclass E(Enum):\n    A = 1\n    B = 2\n\ndef f(n: int) -> int:\n    xs = [E.A]\n    xs.extend(E)\n    return len(xs)\n", "snippet.py(9,15): error PLY1832: the function value 'E' escapes, or 'E' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported (escaping function values: #753)")]
   public void Extend_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
@@ -120,11 +120,13 @@ public sealed class LoweringBranchTests {
   public void Comparisons_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>An or and a conditional expression of an int and a str are refused. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def f(n: int) -> int:\n    return n or \"a\"\n", "snippet.py(2,12): error PLY1803: 'n or \"a\"' gives values of types no type of the import holds both of")]
-  [TestCase("def f(n: int) -> int:\n    return n if n else \"a\"\n", "snippet.py(2,24): error PLY1803: '\"a\"' gives a value of the type str where one of the type int is held")]
-  public void Mixed_AreRefused(string source, string expected)
-    => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
+  /// <summary>An or and a conditional expression of an int and a str give a variant (#1594): the operand CPython gives.</summary>
+  [TestCase("def f(n: int) -> int:\n    return n or \"a\"\n", 0L, "String a")]
+  [TestCase("def f(n: int) -> int:\n    return n or \"a\"\n", 2L, "int 2")]
+  [TestCase("def f(n: int) -> int:\n    return n if n else \"a\"\n", 0L, "String a")]
+  [TestCase("def f(n: int) -> int:\n    return n if n else \"a\"\n", -1L, "int -1")]
+  public void Mixed_AreVariants(string source, long argument, string expected)
+    => Assert.That(PythonSnippet.Run(source, "f", argument), Is.EqualTo(expected));
 
   /// <summary>A function that returns the None of a call returns None, also where its result is optional. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("def g(n: int) -> None:\n    pass\n\ndef h(n: int) -> int | None:\n    if n > 1:\n        return g(n)\n    if n > 0:\n        return None\n    return n\n\ndef f(n: int) -> int:\n    r = h(n)\n    return -1 if r is None else r\n", "f", "int -1", 2L)]
@@ -182,17 +184,6 @@ public sealed class LoweringBranchTests {
   public void Bytes_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>Attributes hold tuples, optional objects, bytes and bools; a str or a tuple of a str is refused. Every value is the one CPython 3.14 gives.</summary>
-  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.t = (n, 1.5)\n        self.o: C | None = None\n        self.b = b\"x\"\n        self.f = True\n\ndef f(n: int) -> float:\n    c = C(n)\n    c.o = C(n + 1)\n    return c.t[0] + c.t[1] + (c.o.t[0] if c.o is not None else 0) + len(c.b) + c.f\n", "f", "float 8.5", 2L)]
-  public void Records_RunAsCPython(string source, string function, string expected, params object[] arguments)
-    => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
-
-  /// <summary>Attributes hold tuples, optional objects, bytes and bools; a str or a tuple of a str is refused. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.s = \"a\"\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(3,9): error PLY1840: 'the attribute s of C of the type str' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, bytes, a tuple of numbers, an enum member or an object")]
-  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.t = (n, \"a\")\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(3,9): error PLY1840: 'the attribute t of C of the type tuple[int, str]' is outside the first Python subset (dataclasses, simple final classes, enums): an attribute holds a number, a truth value, bytes, a tuple of numbers, an enum member or an object")]
-  public void Records_AreRefused(string source, string expected)
-    => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
-
   /// <summary>Module-level values: __all__, chained assignment, tables of enum members, globals of numbers, constant defaults; mutable defaults and values that raise are refused. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("__all__ = [\"f\", 3]\n\ndef f(n: int) -> int:\n    return n\n", "f", "int 2", 2L)]
   [TestCase("A = B = 3\n\ndef f(n: int) -> int:\n    return A + B + n\n", "f", "int 8", 2L)]
@@ -200,6 +191,7 @@ public sealed class LoweringBranchTests {
   [TestCase("G = 1\n\ndef f(n: int) -> float:\n    global G\n    G = 2.5\n    return G\n", "f", "float 2.5", 2L)]
   [TestCase("T = (1, 2)\nU = -(3)\nV = +4\n\ndef f(n: int, d: tuple[int, int] = T) -> int:\n    return d[1] + U + V\n\ndef g(n: int) -> int:\n    return f(n) + f(n, (5, 6))\n", "g", "int 10", 2L)]
   [TestCase("X: int = 5\nY: float = 2\n\ndef f(n: int) -> float:\n    return X + Y + n\n", "f", "int 9", 2L)]
+  [TestCase("G = \"a\"\n\ndef f(n: int) -> str:\n    global G\n    G = G + \"b\" * n\n    return G\n", "f", "String abb", 2L)]
   [TestCase("__all__ = [\"f\", \"g\"]\n\ndef f(n: int) -> int:\n    return n\n\ndef g(n: int) -> int:\n    return n\n", "f", "int 2", 2L)]
   public void ModuleValues_RunAsCPython(string source, string function, string expected, params object[] arguments)
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
@@ -208,11 +200,10 @@ public sealed class LoweringBranchTests {
   [TestCase("A, B = 3\n\ndef f(n: int) -> int:\n    return A\n", "snippet.py(1,8): error PLY1810: statement 'module-level unpacking of 3' is not supported by the Python frontend")]
   [TestCase("def g() -> int:\n    return 1\n\nA, B = g(), 2\n\ndef f(n: int) -> int:\n    return A\n", "snippet.py(4,8): error PLY1810: statement 'module-level call of g, which runs code of the module when it is imported,' is not supported by the Python frontend")]
   [TestCase("A, B = (1, 2)[0], 2\nC, D = [1, 2]\n\ndef f(n: int) -> int:\n    return A\n", "snippet.py(2,8): error PLY1810: statement 'module-level unpacking of [1, 2]' is not supported by the Python frontend")]
-  [TestCase("G = \"a\"\n\ndef f(n: int) -> int:\n    global G\n    G = \"b\"\n    return 0\n", "snippet.py(1,1): error PLY1810: statement 'module variable G of the type str' is not supported by the Python frontend: a variable functions assign through global holds a number or a truth value")]
+  [TestCase("G = (1, 2)\n\ndef f(n: int) -> int:\n    global G\n    G = (3, 4)\n    return 0\n", "snippet.py(1,1): error PLY1810: statement 'module variable G of the type tuple[int, int]' is not supported by the Python frontend: a variable functions assign through global starts as a number, a truth value, a str or None")]
   [TestCase("T = [1, 2]\n\ndef f(n: int, d: list[int] = T) -> int:\n    return 0\n", "snippet.py(3,30): error PLY1834: the default of parameter 'd' is a mutable object shared across calls")]
-  [TestCase("T = (1, [2])\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1802: 'a tuple of the types int, list[int]; a tuple holds numbers, bytes, enum members, objects and tuples of them' is not supported by the Python frontend")]
+  [TestCase("T = (1, [2])\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1810: statement 'module-level (1, [2])' of the type tuple[int, list[int]] is not supported by the Python frontend: a module-level tuple that holds a str or a reference is a display of constants")]
   [TestCase("T = 1 // 0\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1810: statement 'module-level 1 // 0, which raises ZeroDivisionError when the module is imported,' is not supported by the Python frontend")]
-  [TestCase("T = [\"a\"]\n\ndef f(n: int) -> int:\n    return 0\n", "snippet.py(1,5): error PLY1810: statement 'module-level [\"a\"]' of the type list[str] is not supported by the Python frontend: a module-level list holds ints, floats or members of an enum")]
   [TestCase("def f(n: int, d: bytearray = bytearray(b\"x\")) -> int:\n    return 0\n", "snippet.py(1,30): error PLY1834: the default of parameter 'd' is a mutable object shared across calls")]
   [TestCase("def f(n: int, d: bytearray = bytearray()) -> int:\n    return 0\n", "snippet.py(1,30): error PLY1834: the default of parameter 'd' is a mutable object shared across calls")]
   [TestCase("def f(n: int, d: list[int] = [i for i in range(2)]) -> int:\n    return 0\n", "snippet.py(1,30): error PLY1834: the default of parameter 'd' is a mutable object shared across calls")]
@@ -222,17 +213,12 @@ public sealed class LoweringBranchTests {
   public void ModuleValues_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
-  /// <summary>An exception class raised with and without a message; a yield inside try with except is refused; a comprehension inside try. Every value is the one CPython 3.14 gives.</summary>
+  /// <summary>An exception class raised with and without a message; a comprehension inside try. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("class Oops(Exception):\n    pass\n\ndef f(n: int) -> int:\n    try:\n        if n > 1:\n            raise Oops(\"big\")\n        raise Oops\n    except Oops as e:\n        return len(str(e))\n", "f", "int 3", 2L)]
   [TestCase("def f(n: int) -> int:\n    try:\n        x = [i for i in range(n)]\n    except ValueError:\n        return -1\n    return len(x)\n", "f", "int 2", 2L)]
   [TestCase("def f(n: int) -> int:\n    try:\n        x = [i for i in range(n)]\n    except ValueError:\n        return -1\n    return len(x)\n", "f", "int 0", 0L)]
   public void Exceptions_RunAsCPython(string source, string function, string expected, params object[] arguments)
     => Assert.That(PythonSnippet.Run(source, function, arguments), Is.EqualTo(expected));
-
-  /// <summary>An exception class raised with and without a message; a yield inside try with except is refused; a comprehension inside try. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("def g(n: int):\n    try:\n        yield n\n    except ValueError:\n        yield -1\n\ndef f(n: int) -> int:\n    return sum(g(n))\n", "snippet.py(2,5): error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (a yield inside a try with except: #760)")]
-  public void Exceptions_AreRefused(string source, string expected)
-    => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
   /// <summary>Definite assignment through while True, finally and a false constant condition. Every value is the one CPython 3.14 gives.</summary>
   [TestCase("def f(n: int) -> int:\n    while True:\n        if n > 1:\n            x = 1\n            break\n        x = 2\n        break\n    return x\n", "f", "int 1", 2L)]
@@ -262,7 +248,7 @@ public sealed class LoweringBranchTests {
   /// <summary>The math functions and constants of the call map; others of math, os and star imports are refused. Each is refused with exactly these diagnostics.</summary>
   [TestCase("import math\n\ndef f(n: int) -> float:\n    return math.sin(1.0)\n", "snippet.py(4,12): error PLY1833: 'math.sin' is neither part of this import nor in the Python call map")]
   [TestCase("from math import sin\n\ndef f(n: int) -> float:\n    return 0.0\n", "snippet.py(1,1): error PLY1833: 'math.sin' is neither part of this import nor in the Python call map")]
-  [TestCase("from os import path\n\ndef f(n: int) -> float:\n    return 0.0\n", "snippet.py(1,1): error PLY1833: 'os' is neither part of this import nor in the Python call map")]
+  [TestCase("from shutil import copy\n\ndef f(n: int) -> float:\n    return 0.0\n", "snippet.py(1,1): error PLY1833: 'shutil' is neither part of this import nor in the Python call map")]
   [TestCase("from math import *\n\ndef f(n: int) -> float:\n    return 0.0\n", "snippet.py(1,1): error PLY1833: 'from math import *' is neither part of this import nor in the Python call map: a star import")]
   public void Library_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
@@ -310,8 +296,8 @@ public sealed class LoweringBranchTests {
     => Assert.That(RunWithHelper(source, helper, function, arguments), Is.EqualTo(expected));
 
   /// <summary>A type hint names a class of the module or of an imported module, a typing alias, or a built-in type of the import. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("import helper\n\ndef g(a: helper.Nope) -> int:\n    return 0\n", "class B:\n    def __init__(self, v: int) -> None:\n        self.v = v\n", "snippet.py(3,10): error PLY1801: the type hint 'helper.Nope' of 'a' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("from helper import g\n\ndef f(a: g) -> int:\n    return 0\n", "def g(v: int) -> int:\n    return v\n", "snippet.py(3,10): error PLY1801: the type hint 'g' of 'a' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
+  [TestCase("import helper\n\ndef g(a: helper.Nope) -> int:\n    return 0\n", "class B:\n    def __init__(self, v: int) -> None:\n        self.v = v\n", "snippet.py(3,10): error PLY1801: the type hint 'helper.Nope' of 'a' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("from helper import g\n\ndef f(a: g) -> int:\n    return 0\n", "def g(v: int) -> int:\n    return v\n", "snippet.py(3,10): error PLY1801: the type hint 'g' of 'a' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
   public void Hints_AreRefused_WithHelper(string source, string helper, string expected) {
     var result = WithHelper(source, helper);
     Assert.That(result.Module, Is.Null);
@@ -319,21 +305,21 @@ public sealed class LoweringBranchTests {
   }
 
   /// <summary>A type hint names a class of the module or of an imported module, a typing alias, or a built-in type of the import. Each is refused with exactly these diagnostics.</summary>
-  [TestCase("import math\n\ndef g(a: math.pi) -> int:\n    return 0\n", "snippet.py(3,10): error PLY1801: the type hint 'math.pi' of 'a' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("def f(n: tuple) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'tuple' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("def f(n: list[int][0]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'list[int][0]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("from typing import Union\n\ndef f(n: Union[int, str]) -> int:\n    return 0\n", "snippet.py(3,10): error PLY1801: the type hint 'Union[int, str]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("from typing import Optional\n\ndef f(n: Optional[int, str]) -> int:\n    return 0\n", "snippet.py(3,10): error PLY1801: the type hint 'Optional[int, str]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("def f(n: None) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'None' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("def f(n: int) -> 5:\n    pass\n", "snippet.py(1,18): error PLY1801: the return type hint '5' of 'f' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module and None")]
-  [TestCase("import math\n\ndef f(n: math.x) -> int:\n    return 0\n", "snippet.py(3,10): error PLY1801: the type hint 'math.x' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("def f(n: dict[int]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'dict[int]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("def f(n: list[int, int]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'list[int, int]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("def f(n: frozenset[int]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'frozenset[int]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("from typing import Final\n\ndef f(n: Final[int]) -> int:\n    return 0\n", "snippet.py(3,10): error PLY1801: the type hint 'Final[int]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("def f(n: int | str) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'int | str' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("def f(n: tuple[int, ...]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'tuple[int, ...]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
-  [TestCase("def f(n: tuple[()]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'tuple[()]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K] (K an int, a bool, a str or a plain class), T | None and the classes of the module")]
+  [TestCase("import math\n\ndef g(a: math.pi) -> int:\n    return 0\n", "snippet.py(3,10): error PLY1801: the type hint 'math.pi' of 'a' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("def f(n: tuple) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'tuple' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("def f(n: list[int][0]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'list[int][0]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("from typing import Union\n\ndef f(n: Union[int, list[int]]) -> int:\n    return 0\n", "snippet.py(3,10): error PLY1801: the type hint 'Union[int, list[int]]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("from typing import Optional\n\ndef f(n: Optional[int, str]) -> int:\n    return 0\n", "snippet.py(3,10): error PLY1801: the type hint 'Optional[int, str]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("def f(n: None) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'None' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("def f(n: int) -> 5:\n    pass\n", "snippet.py(1,18): error PLY1801: the return type hint '5' of 'f' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module and None")]
+  [TestCase("import math\n\ndef f(n: math.x) -> int:\n    return 0\n", "snippet.py(3,10): error PLY1801: the type hint 'math.x' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("def f(n: dict[int]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'dict[int]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("def f(n: list[int, int]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'list[int, int]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("def f(n: frozenset[list[int]]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'frozenset[list[int]]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("from typing import Final\n\ndef f(n: Final[int]) -> int:\n    return 0\n", "snippet.py(3,10): error PLY1801: the type hint 'Final[int]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("def f(n: int | list[int]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'int | list[int]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("def f(n: tuple[None, ...]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'tuple[None, ...]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
+  [TestCase("def f(n: tuple[()]) -> int:\n    return 0\n", "snippet.py(1,10): error PLY1801: the type hint 'tuple[()]' of 'n' is not supported; supported are int, float, bool, str, bytes, bytearray, list[T], tuple[…], dict[K, V], set[K], frozenset[K] (K an int, a bool, a str or a plain class), T | None, a union of None, bool, int, float and str, and the classes of the module")]
   public void Hints_AreRefused(string source, string expected)
     => Assert.That(string.Join("\n", PythonSnippet.Refusals(source)), Is.EqualTo(expected));
 
@@ -379,7 +365,7 @@ public sealed class LoweringBranchTests {
   [TestCase("def f(n: int) -> int:\n    return len(n, n)\n", "snippet.py(2,12): error PLY1802: 'len(n, n)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    return abs(n, key=1)\n", "snippet.py(2,12): error PLY1802: 'abs(n, key=1)' is not supported by the Python frontend")]
   [TestCase("def f(n: int) -> int:\n    for i in range(1, 2, 3, 4):\n        pass\n    return 0\n", "snippet.py(2,14): error PLY1813: iteration over 'range(1, 2, 3, 4)' is not supported")]
-  [TestCase("def f(n: int) -> str:\n    return str(n)\n", "snippet.py(2,12): error PLY1822: string operation 'str() of a value of the type int' is not supported by the Python frontend")]
+  [TestCase("def f(n: int) -> str:\n    return str({n: n})\n", "snippet.py(2,12): error PLY1822: string operation 'str() of a value of the type dict[int, int]' is not supported by the Python frontend")]
   [TestCase("def f(s: str) -> int:\n    return round(s)\n", "snippet.py(2,12): error PLY1802: 'round() of a value of the type str' is not supported by the Python frontend")]
   [TestCase("def f(n: float) -> int:\n    return round(n, 2)\n", "snippet.py(2,12): error PLY1802: 'round(n, 2)' is not supported by the Python frontend")]
   [TestCase("def f(s: str) -> int:\n    return ord(5)\n", "snippet.py(2,12): error PLY1802: 'ord() of a value of the type int' is not supported by the Python frontend")]

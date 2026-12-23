@@ -1,0 +1,59 @@
+# The types every registry knows (#133), read by Polypiler.Core.Types.TypeRegistry.CreateDefault and
+# described by type.schema.json. The integers u<N> and i<N> are no rows of this file: the integer
+# family resolves them by pattern (IntegerFamily), and families.yaml lists every family and the issue
+# that delivers it.
+#
+#   id                  the canonical spelling: lower-case ASCII, compared ordinally
+#   family              TypeFamily
+#   storageBits         the bits a value is stored in; 0 for no value and for a width the target decides
+#   alignmentBits       the alignment of the storage in bits, a power of two
+#   byteOrderSensitive  whether the order of the storage's bytes depends on the target
+#   compute             ComputeClass: Arithmetic, StorageOnly or Opaque
+#   parameters          the family's parameters; an Integer requires signed: "true" or "false"
+schema: 1
+types:
+  - id: void
+    family: Void
+    storageBits: 0
+    alignmentBits: 8
+    byteOrderSensitive: false
+    compute: Opaque
+    parameters: {}
+  # One bit of meaning in one byte of storage, as spec/types/boolean/bool.yaml lays it out.
+  - id: bool
+    family: Boolean
+    storageBits: 8
+    alignmentBits: 8
+    byteOrderSensitive: false
+    compute: Arithmetic
+    parameters: {}
+  # The integers of a pointer's width, which the target decides (#76).
+  - id: iptr
+    family: Integer
+    storageBits: 0
+    alignmentBits: 8
+    byteOrderSensitive: true
+    compute: Arithmetic
+    parameters: {signed: "true", width: target}
+  - id: uptr
+    family: Integer
+    storageBits: 0
+    alignmentBits: 8
+    byteOrderSensitive: true
+    compute: Arithmetic
+    parameters: {signed: "false", width: target}
+  # A thrown object and a lexical scope: only their own operations touch them.
+  - id: exception
+    family: Opaque
+    storageBits: 0
+    alignmentBits: 8
+    byteOrderSensitive: false
+    compute: Opaque
+    parameters: {}
+  - id: scope
+    family: Opaque
+    storageBits: 0
+    alignmentBits: 8
+    byteOrderSensitive: false
+    compute: Opaque
+    parameters: {}

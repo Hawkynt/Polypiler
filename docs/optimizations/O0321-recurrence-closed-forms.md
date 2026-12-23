@@ -61,7 +61,7 @@ folds to a constant; and [#155](https://github.com/Hawkynt/Polypiler/issues/155)
 
 ## How it is proven
 
-`exhaustive-8bit+smt-bitvector+range-facts`: each class's closed form equals the iterated recurrence for all 8-bit inputs and trip counts; at 16, 32 and 64 bit the base case and the inductive step are discharged by the solver (5 s per obligation; on timeout `not applied: proof timeout`). The obligations are per class and width, not per loop.
+`exhaustive-8bit+smt-bitvector+range-facts`: each class's closed form equals the iterated recurrence for all 8-bit inputs and trip counts; at 16, 32 and 64 bit the base case and the inductive step are discharged by the solver (a work budget per obligation; out of work, `not applied: proof work limit`). The obligations are per class and width, not per loop.
 
 ## When it must not fire
 

@@ -33,8 +33,67 @@ internal sealed partial class Lowering {
       values.Add(entry);
     }
 
+    // The record may be one of more keys, of literals that reach the same place: a key this literal lacks is undefined (#2385).
     var fields = type.StructType!.Fields;
-    return new IrStructNew(type, [.. fields.Select((field, index) => this.Value(values[index].Value, field.Type))]);
+    return new IrStructNew(type, [.. fields.Select(field => values.FindIndex(value => value.Key == field.Name) is var index and >= 0
+      ? this.Value(values[index].Value, field.Type)
+      : this.To(new Typed(AbsentValue, JsType.UndefinedValue), field.Type, literal))]);
+  }
+
+  /// <summary>
+  /// An object literal whose shape meets objects of a class (#1388): a new object of the class made for
+  /// it, by its constructor, which runs none of the lineage; the values in the literal's order, then
+  /// <c>undefined</c> for each field the literal lacks.
+  /// </summary>
+  private IrNew RecordObject(ObjectExpression literal, ClassModel made) {
+    var values = literal.Properties.Select(property => TypeInference.Plain(property)!.Value).ToDictionary(entry => entry.Key, entry => entry.Value);
+    var undefined = new Typed(new IrNull(IrType.Void), JsType.UndefinedValue);
+    return new IrNew(IrType.Object(made.Ir), made.Creator!, [.. Classes.RecordFields(made).Select(field => values.TryGetValue(field.Key, out var value)
+      ? this.Value(value, field.Ir!.Type)
+      : this.To(undefined, field.Ir!.Type, literal))]);
+  }
+
+  /// <summary>
+  /// An object literal where a typedef is stated (#1409): a new object of its class, each field the
+  /// value of its key converted to the field's type, and none - <c>undefined</c> - for an optional key the
+  /// literal leaves out. The values are evaluated in the order of the literal, as JavaScript does, before
+  /// the object is made. A key the typedef requires that the literal leaves out, and a key it does not
+  /// have, are refused by name, as are keys in another order than the fields whose values have an effect.
+  /// </summary>
+  private IrExpr TypedefLiteral(ObjectExpression literal, ClassModel typedef) {
+    var given = new Dictionary<string, Node>();
+    foreach (var property in literal.Properties) {
+      if (TypeInference.Plain(property) is not { } entry)
+        throw this.Unsupported(property, Describe(property, "an object literal"));
+
+      if (!given.TryAdd(entry.Key, entry.Value))
+        throw this.Unsupported(property, $"the key {entry.Key} twice in an object literal");
+
+      if (typedef.OwnField(entry.Key) is null)
+        throw this.Refuse(property, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(literal)}' is no {typedef.Name}: it has the key {entry.Key}, which {typedef.Name} does not");
+    }
+
+    // The object is made of its values in the order of the fields: of keys in another order, values with an effect would run in another order.
+    var ordered = typedef.Fields.Select(field => field.Key).Where(given.ContainsKey);
+    if (!ordered.SequenceEqual(given.Keys) && given.Values.Any(value => Contains(value, node => node is CallExpression or NewExpression or UpdateExpression or AssignmentExpression)))
+      throw this.Unsupported(literal, $"an object literal of {typedef.Name} whose keys are in another order than its @property tags and whose values have an effect");
+
+    var values = new Dictionary<string, IrExpr>();
+    foreach (var (key, value) in given)
+      values[key] = this.Value(value, typedef.OwnField(key)!.Ir!.Type);
+
+    var arguments = new List<IrExpr>();
+    foreach (var field in typedef.Fields) {
+      var type = field.Ir!.Type;
+      if (values.TryGetValue(field.Key, out var value))
+        arguments.Add(value);
+      else if (field.Variable.Type.IsAbsent)
+        arguments.Add(type.IsOptional ? None(type, true) : new IrNull(type));
+      else
+        throw this.Refuse(literal, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(literal)}' is no {typedef.Name}: it leaves out {field.Key}, which {typedef.Name} requires");
+    }
+
+    return new IrNew(IrType.Object(typedef.Ir), typedef.Creator!, arguments);
   }
 
   /// <summary>What a property of an object literal or of a pattern is that the subset does not take.</summary>
@@ -93,10 +152,51 @@ internal sealed partial class Lowering {
 
       var field = source.Type.StructType!.Field(key) ?? throw this.Unsupported(name, $"the property {key}, which {shape} does not have");
       var variable = (Variable)this._model.Bindings[name];
-      var local = new IrLocal(name.Name, this.Storable(variable.Type, name));
+      var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, name));
       variable.Local = local;
       this._locals.Add(local);
       into.Add(new IrDeclare(local, this.To(new Typed(new IrFieldLoad(source, field), shape.TypeOf(key)!), local.Type, name)));
+    }
+  }
+
+  /// <summary>
+  /// <c>const [a, , b] = s</c> and <c>[a, b] = s</c> (#2524): every name a local - or a variable - with the element at its place,
+  /// read as <c>s[i]</c> reads it, past the end too. The array is evaluated once, into a temporary unless it is a variable
+  /// already. An array is all it takes apart: a string is taken apart by code points, which no
+  /// element read gives.
+  /// </summary>
+  private void Destructure(ArrayPattern pattern, Expression source, List<IrStmt> into, bool declares) {
+    foreach (var element in pattern.Elements)
+      if (element is not (null or Identifier))
+        throw this.Unsupported(element, element switch {
+          AssignmentPattern => "a default in a destructuring",
+          RestElement => "a rest element in a destructuring",
+          _ => "a nested destructuring"
+        });
+
+    if (types.Of(source).Kind != JsKind.Array)
+      throw this.Unsupported(source, $"a destructuring of {types.Of(source).Describe()}");
+
+    // An array is evaluated once. [s, t] = s cannot assign the array itself: s would hold an array and its element.
+    var names = pattern.Elements.OfType<Identifier>().ToList();
+    this._substitutes[source] = this.Once(this.Expression(source), into);
+    try {
+      foreach (var name in names) {
+        // A name the scoping rules refuse has no read of its own: its refusal comes first.
+        if (declares) {
+          this.Declared(name, this._model.Elements.GetValueOrDefault(name), into);
+          continue;
+        }
+
+        if (this._model.Bindings.GetValueOrDefault(name) is not Variable { IsConstant: false } variable)
+          throw this.Unsupported(name, this._model.Bindings.ContainsKey(name) ? $"an assignment to the constant {name.Name}" : $"an assignment to {name.Name}, which is not declared");
+
+        var value = this.Value(this._model.Elements[name], Read(variable).Type);
+        this._assigned = [.. this._assigned, variable];
+        into.Add(Write(variable, value));
+      }
+    } finally {
+      this._substitutes.Remove(source);
     }
   }
 
@@ -107,7 +207,8 @@ internal sealed partial class Lowering {
   /// or a variable.
   /// </summary>
   private IrExpr? Reshaped(Typed value, IrType type, Node node) {
-    if (value.Type.Shape is not { } shape || type.StructType is not { } target || !target.Fields.Select(field => field.Name).SequenceEqual(shape.Keys))
+    // A value of a shape whose keys the struct has, each, takes them; a key it lacks is undefined (#2385).
+    if (value.Type.Shape is not { } shape || type.StructType is not { } target || !shape.Keys.All(key => target.Fields.Any(field => field.Name == key)))
       return null;
 
     var from = value.Expr.Type.StructType!;
@@ -115,7 +216,9 @@ internal sealed partial class Lowering {
     if (value.Expr is not (IrStructNew or IrLocalRef))
       return null;
 
-    return new IrStructNew(type, [.. target.Fields.Select((field, index) => this.To(new Typed(Read(index), shape.Types[index]), field.Type, node))]);
+    return new IrStructNew(type, [.. target.Fields.Select(field => shape.Keys.ToList().IndexOf(field.Name) is var index and >= 0
+      ? this.To(new Typed(Read(index), shape.Types[index]), field.Type, node)
+      : this.To(new Typed(AbsentValue, JsType.UndefinedValue), field.Type, node))]);
   }
 
   /// <summary>The structs the functions of a module use, in the order they were made: every type of a variable, a result or a node, and the fields of those.</summary>

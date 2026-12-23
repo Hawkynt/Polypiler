@@ -72,6 +72,15 @@ internal sealed partial class FunctionLowering {
     return new IrFunction(this.Function.IrName, this._module.Exports(this.Function), this.ResultType(), parameters, this._locals, body);
   }
 
+  /// <summary>
+  /// Declares the class of a built-in exception a variable holds before the variable's local is made,
+  /// so that the local has the class's type: <c>except LookupError as e</c>, <c>except SystemExit as e</c>.
+  /// </summary>
+  private void DeclareBuiltin(PyType type) {
+    if ((type.Kind == PyKind.Optional ? type.Element! : type) is { Kind: PyKind.Object, Class: { Kind: ClassKind.BuiltinException, Ir: null } builtin })
+      ClassDeclarations.Exception(builtin, this._context);
+  }
+
   /// <summary>The IR type of the function's result: the sequence of a generator, nothing for <c>None</c>.</summary>
   private IrType ResultType() => PyTypes.Ir(this.Function.Returns);
 
@@ -79,16 +88,19 @@ internal sealed partial class FunctionLowering {
   private (List<IrLocal> Parameters, IrBlock Body) Body() {
     var parameters = new List<IrLocal>();
     foreach (var parameter in this.Function.Parameters) {
+      this.DeclareBuiltin(parameter.Type);
       var local = new IrLocal(this.Unique(parameter.Name), PyTypes.Ir(parameter.Type));
       this._variables[parameter] = local;
       parameters.Add(local);
     }
 
     var declarations = new List<IrStmt>();
-    foreach (var variable in this.Function.Locals.Values) {
+    // The variables of except clauses that bind their own (#1957) are declared beside the locals, in source order.
+    foreach (var variable in this.Function.Locals.Values.Concat(this.Function.Caught.Values.OrderBy(caught => (caught.Node.Line, caught.Node.Column)))) {
       if (variable.Type.Kind == PyKind.None)
         throw this.Unsupported(variable.Node, $"the variable {variable.Name}, which only ever holds None,");
 
+      this.DeclareBuiltin(variable.Type);
       var local = this.Fresh(variable.Name, PyTypes.Ir(variable.Type));
       this._variables[variable] = local;
       // Every read is definitely assigned (DefiniteAssignment); the zero only gives the declaration a value no path reads.
@@ -103,14 +115,24 @@ internal sealed partial class FunctionLowering {
     }
 
     var body = this.Statements(this.Function.Body);
-    if (this.Function.ReturnWidened)
-      this.Notes.Widens = true;
+    if (this.Function.EndReachable && this.Function.Returns.Kind is PyKind.Optional or PyKind.Variant)
+      body.Add(new IrReturn(this.ReturnedNone()));
 
-    if (this.Function.EndReachable && this.Function.Returns.Kind == PyKind.Optional)
-      body.Add(new IrReturn(this.None(this.Function.Returns)));
+    var block = Block([.. declarations, .. body]);
+    if (!this.Function.IsGenerator)
+      return (parameters, block);
 
-    return (parameters, Block([.. declarations, .. body]));
+    // A generator yields inside a try with except as Python does, through the rewrite of IteratorTries (#1883).
+    block = IteratorTries.Lower(block, this.Fresh);
+    if (Unrewritten(block))
+      throw this.Refuse(this.Function.Node, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(this.Function.Name) + " (a yield inside a try with except, in a match or a loop over a dict: #760)");
+
+    return (parameters, block);
   }
+
+  /// <summary>Whether a try with catch clauses still yields after the rewrite: a shape IteratorTries leaves alone.</summary>
+  private static bool Unrewritten(IrStmt statement)
+    => (statement is IrTry { Catches.Count: > 0 } attempt && IteratorTries.Yields(attempt)) || IrTree.Blocks(statement).Any(block => block.Statements.Any(Unrewritten));
 
   /// <summary>The function type of the value a nested function is.</summary>
   private IrType Signature(FunctionModel nested)
@@ -125,15 +147,25 @@ internal sealed partial class FunctionLowering {
     PyKind.Enum => new IrConst(PyTypes.Ir(type), type.Class!.Members[0].Value),
     PyKind.Optional => this.None(type),
     PyKind.Object or PyKind.Bytes or PyKind.ByteArray or PyKind.Table => new IrNull(PyTypes.Ir(type)),
-    PyKind.Tuple => new IrStructDefault(PyTypes.Ir(type)),
+    PyKind.Tuple => PyTypes.Ir(type) is { IsStruct: true } structure ? new IrStructDefault(structure) : new IrNull(PyTypes.Ir(type)),
     PyKind.List => new IrCollection(IrCollectionOp.ListNew, PyTypes.Ir(type), []),
     PyKind.Dict => new IrCollection(IrCollectionOp.MapNew, PyTypes.Ir(type), []),
     PyKind.Set => new IrCollection(IrCollectionOp.SetNew, PyTypes.Ir(type), []),
     _ => null
   };
 
+  /// <summary>The <c>None</c> a function returns: of its optional or variant result, nothing where it returns <c>None</c> alone.</summary>
+  private IrExpr? ReturnedNone() => this.Function.Returns.Kind switch {
+    PyKind.Optional => this.None(this.Function.Returns),
+    PyKind.Variant => new IrVariantOf(IrVariantTag.Null, null),
+    _ => null
+  };
+
   /// <summary><c>None</c> as a value of an optional type.</summary>
-  private IrExpr None(PyType optional)
+  private IrExpr None(PyType optional) => NoneOf(optional);
+
+  /// <summary>The <c>None</c> of an optional type: no reference for an object, else the IR's none.</summary>
+  internal static IrExpr NoneOf(PyType optional)
     => PyTypes.IsReference(optional.Element!) ? new IrNull(PyTypes.Ir(optional)) : new IrNone(PyTypes.Ir(optional));
 
   /// <summary>A name for a local unlike every other name of the function and of the functions it stands in.</summary>
@@ -201,6 +233,11 @@ internal sealed partial class FunctionLowering {
     switch (statement.Kind) {
       case "Expr":
         return this.ExpressionStatement(statement.Node("value")!);
+      case "Assign" when WithExpansion.IsManager(statement)
+        && this.TypeOf(statement.Node("value")!) is not { Kind: PyKind.File }
+        && (this.TypeOf(statement.Node("value")!) is not { Kind: PyKind.Object, Class: { } manager } || manager.Method("__enter__") is null || manager.Method("__exit__") is null):
+        // A with whose manager is not of a context manager class of the module (#1758).
+        throw this.Refuse(statement, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'with {this.Quote(statement)}' is not supported by the Python frontend");
       case "Assign":
         return this.Assignment(statement);
       case "AnnAssign":
@@ -213,10 +250,18 @@ internal sealed partial class FunctionLowering {
         return this.Augmented(statement);
       case "Return":
         return [this.ReturnStatement(statement)];
+      case "If" when statement.Node("test") is { Kind: "UnaryOp" } negated && negated.Node("op")!.Is("Not") && negated.Node("operand") is { Kind: "Call" } nothing
+        && this.TypeOf(nothing).Kind == PyKind.None:
+        // not of a call that returns None is true: the call, then the body (an __exit__ that returns nothing, #1758).
+        return [.. this.ExpressionStatement(nothing), .. this.Statements(statement.Nodes("body"))];
       case "If":
         var test = this.Truth(this.Value(statement.Node("test")!));
         var then = this.Statements(statement.Nodes("body"));
         var otherwise = statement.Nodes("orelse");
+        // A test the static types answer false (type(x) is C, #1927) leaves the body out: no target compiles code it never reaches.
+        if (test is IrConst { Value: 0 })
+          return otherwise.Count == 0 ? [] : this.Statements(otherwise);
+
         return [new IrIf(test, new(then), otherwise.Count == 0 ? null : new(this.Statements(otherwise)))];
       case "While":
         return this.While(statement);
@@ -256,8 +301,9 @@ internal sealed partial class FunctionLowering {
         return [new IrYieldFrom(this.Iterable(expression.Node("value")!).Value)];
     }
 
-    var (value, _) = this.Lower(expression);
-    return [new IrExprStmt(value)];
+    var (value, type) = this.Lower(expression);
+    // A call that does nothing, sys.stdout.flush(), is no statement.
+    return type.Kind == PyKind.None && value is IrConst ? [] : [new IrExprStmt(value)];
   }
 
   private IrStmt ReturnStatement(PyNode statement) {
@@ -265,15 +311,27 @@ internal sealed partial class FunctionLowering {
     if (this.Function.IsGenerator)
       return new IrYieldBreak();
 
-    if (value is null || (value.Is("Constant") && value.Text("kind") == "none"))
-      return new IrReturn(this.Function.Returns.Kind == PyKind.Optional ? this.None(this.Function.Returns) : null);
+    if (value is null || (value.Is("Constant") && value.ConstantKind == "none"))
+      return new IrReturn(this.ReturnedNone());
+
+    // A function that returns an iterator (#1946), __iter__ returning iter(...): the IR's iterator function, which yields what the
+    // iterator gives. It runs at the first element, so only iter() of what is the same then as at the call is taken (the subset check);
+    // any other iterator, a generator expression, map() or reversed(), would be made from what the state is then.
+    if (this.Function.Returns.Kind == PyKind.Iterator) {
+      if (value is not { Kind: "Call" } call || call.Node("func") is not { Kind: "Name" } callee || callee.Text("id") != "iter")
+        throw this.Refuse(value, PythonFrontend.UnsupportedIterationDescriptor, $"'{this.Function.Name} returning {this.Quote(value)}' is not supported: a function that returns an iterator runs when the first element is asked for rather than when it is called, so it returns iter(x) only (#1946)");
+
+      // iter(x) is a cursor elsewhere (#1870); here the function yields what x gives.
+      return Block(new IrYieldFrom(this.Coerce(this.Iterable(call.Nodes("args")[0]), this.Function.Returns, value)), new IrYieldBreak());
+    }
 
     var returned = this.Lower(value, this.Function.Returns);
+
     if (returned.Type.Kind != PyKind.None)
       return new IrReturn(this.Coerce(returned, this.Function.Returns, value));
 
     // The None of a call that returns nothing: the call runs, then None is returned.
-    IrStmt result = new IrReturn(this.Function.Returns.Kind == PyKind.Optional ? this.None(this.Function.Returns) : null);
+    IrStmt result = new IrReturn(this.ReturnedNone());
     return returned.Value is IrConst ? result : Block(new IrExprStmt(returned.Value), result);
   }
 
@@ -359,16 +417,44 @@ internal sealed partial class FunctionLowering {
   /// <summary><c>a, b = t</c> of a tuple value: the tuple evaluated once, then its items assigned in order; a length that differs is refused, as python raises.</summary>
   private IEnumerable<IrStmt> UnpackValue(PyNode targets, PyNode value) {
     var names = targets.Nodes("elts");
-    var tuple = this.Value(value);
+    var tuple = this.TakenApart(value);
+    // A named tuple gives its fields in their order (#2099).
+    if (tuple.Type is { Kind: PyKind.Object, Class: { Kind: ClassKind.NamedTuple } record } && record.Fields.Count == names.Count) {
+      var setup = new List<IrStmt>();
+      var whole = this.Once(tuple, setup);
+      foreach (var (name, field) in names.Zip(record.Fields))
+        setup.AddRange(this.Store(name, (new IrFieldLoad(whole.Value, field.Ir!), field.Type)));
+
+      return setup;
+    }
+
+    if (tuple.Type.Kind == PyKind.TupleOf)
+      return this.UnpackAnyLength(names, tuple);
+
     if (tuple.Type.Kind != PyKind.Tuple || tuple.Type.Items.Count != names.Count)
       throw this.Unsupported(value, $"unpacking {this.Quote(value)} of the type {tuple.Type} into {names.Count} names");
 
     var result = new List<IrStmt>();
     var held = this.Fresh("unpacked", tuple.Value.Type);
     result.Add(new IrDeclare(held, tuple.Value));
-    var fields = PyTypes.Ir(tuple.Type).StructType!.Fields;
     for (var index = 0; index < names.Count; ++index)
-      result.AddRange(this.Store(names[index], (new IrFieldLoad(Ref(held), fields[index]), tuple.Type.Items[index])));
+      result.AddRange(this.Store(names[index], (Item(tuple, Ref(held), index), tuple.Type.Items[index])));
+
+    return result;
+  }
+
+  /// <summary>
+  /// <c>a, b = t</c> of a tuple of any length (#780): the tuple held, its length checked when it runs -
+  /// CPython's <c>ValueError</c> for too few or too many - then its items assigned in order.
+  /// </summary>
+  private IEnumerable<IrStmt> UnpackAnyLength(IReadOnlyList<PyNode> names, (IrExpr Value, PyType Type) tuple) {
+    var held = this.Fresh("unpacked", tuple.Value.Type);
+    var result = new List<IrStmt> {
+      new IrDeclare(held, tuple.Value),
+      new IrExprStmt(this.Effect(this.Helpers.UnpackCount(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [Ref(held)]), names.Count)))
+    };
+    for (var index = 0; index < names.Count; ++index)
+      result.AddRange(this.Store(names[index], (new IrCollection(IrCollectionOp.ListGet, PyTypes.Ir(tuple.Type.Element!), [Ref(held), Int32(index)]), tuple.Type.Element!)));
 
     return result;
   }

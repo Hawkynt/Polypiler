@@ -49,8 +49,13 @@ internal sealed class CiTree : IDisposable {
 
   /// <inheritdoc />
   public void Dispose() {
-    if (Directory.Exists(this.Root))
-      Directory.Delete(this.Root, true);
+    if (!Directory.Exists(this.Root))
+      return;
+
+    // A git repository's object files are read-only, which keeps Windows from deleting them.
+    foreach (var file in Directory.GetFiles(this.Root, "*", SearchOption.AllDirectories))
+      File.SetAttributes(file, FileAttributes.Normal);
+    Directory.Delete(this.Root, true);
   }
 
 }

@@ -1,0 +1,28 @@
+fn Run() : i32
+  var i32 batchErrorLevel = 0:i32
+  var i32 v0 = 0:i32
+  var i32 v1 = 0:i32
+  var i32 t0 = 0:i32
+  var i32 t1 = 0:i32
+  var i32 s1_v0 = 0:i32
+  var i32 s1_v1 = 0:i32
+  v0 = 1:i32
+  v1 = 0:i32
+  t1 = v0
+  t0 = 1:i32
+  while 1:bool
+    v0 = (v0 Add t0)
+    v1 = ((v1 Add (10:i32 Multiply v0)) Add t1)
+    t0 = (t0 Add 1:i32)
+    if (t0 LessOrEqual 3:i32)
+      continue
+    else
+      s1_v0 = v0
+      s1_v1 = v1
+      batchErrorLevel = 0:i32
+      v0 = 9:i32
+      v0 = s1_v0
+      v1 = s1_v1
+      v1 = (v1 Add v0)
+      batchErrorLevel = v1
+      return batchErrorLevel

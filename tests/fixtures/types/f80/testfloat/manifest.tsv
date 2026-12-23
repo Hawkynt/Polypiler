@@ -1,0 +1,58 @@
+# file	function	options	step (one case in <step> kept)
+extF80_add.rne.txt	extF80_add	-rnear_even	32
+extF80_add.rtz.txt	extF80_add	-rminMag	32
+extF80_add.rdn.txt	extF80_add	-rmin	32
+extF80_add.rup.txt	extF80_add	-rmax	32
+extF80_add.rna.txt	extF80_add	-rnear_maxMag	32
+extF80_sub.rne.txt	extF80_sub	-rnear_even	32
+extF80_sub.rtz.txt	extF80_sub	-rminMag	32
+extF80_sub.rdn.txt	extF80_sub	-rmin	32
+extF80_sub.rup.txt	extF80_sub	-rmax	32
+extF80_sub.rna.txt	extF80_sub	-rnear_maxMag	32
+extF80_mul.rne.txt	extF80_mul	-rnear_even	32
+extF80_mul.rtz.txt	extF80_mul	-rminMag	32
+extF80_mul.rdn.txt	extF80_mul	-rmin	32
+extF80_mul.rup.txt	extF80_mul	-rmax	32
+extF80_mul.rna.txt	extF80_mul	-rnear_maxMag	32
+extF80_div.rne.txt	extF80_div	-rnear_even	32
+extF80_div.rtz.txt	extF80_div	-rminMag	32
+extF80_div.rdn.txt	extF80_div	-rmin	32
+extF80_div.rup.txt	extF80_div	-rmax	32
+extF80_div.rna.txt	extF80_div	-rnear_maxMag	32
+extF80_rem.txt	extF80_rem	-rnear_even	32
+extF80_eq.txt	extF80_eq	-rnear_even	32
+extF80_le.txt	extF80_le	-rnear_even	32
+extF80_lt.txt	extF80_lt	-rnear_even	32
+extF80_eq_signaling.txt	extF80_eq_signaling	-rnear_even	32
+extF80_le_quiet.txt	extF80_le_quiet	-rnear_even	32
+extF80_lt_quiet.txt	extF80_lt_quiet	-rnear_even	32
+extF80_sqrt.rne.txt	extF80_sqrt	-rnear_even	1
+extF80_sqrt.rtz.txt	extF80_sqrt	-rminMag	1
+extF80_sqrt.rdn.txt	extF80_sqrt	-rmin	1
+extF80_sqrt.rup.txt	extF80_sqrt	-rmax	1
+extF80_sqrt.rna.txt	extF80_sqrt	-rnear_maxMag	1
+extF80_to_f32.rne.txt	extF80_to_f32	-rnear_even	1
+extF80_to_f32.rtz.txt	extF80_to_f32	-rminMag	1
+extF80_to_f32.rdn.txt	extF80_to_f32	-rmin	1
+extF80_to_f32.rup.txt	extF80_to_f32	-rmax	1
+extF80_to_f32.rna.txt	extF80_to_f32	-rnear_maxMag	1
+extF80_to_f64.rne.txt	extF80_to_f64	-rnear_even	1
+extF80_to_f64.rtz.txt	extF80_to_f64	-rminMag	1
+extF80_to_f64.rdn.txt	extF80_to_f64	-rmin	1
+extF80_to_f64.rup.txt	extF80_to_f64	-rmax	1
+extF80_to_f64.rna.txt	extF80_to_f64	-rnear_maxMag	1
+extF80_to_i32.rne.txt	extF80_to_i32	-rnear_even -exact	1
+extF80_to_i32.rtz.txt	extF80_to_i32	-rminMag -exact	1
+extF80_to_i32.rdn.txt	extF80_to_i32	-rmin -exact	1
+extF80_to_i32.rup.txt	extF80_to_i32	-rmax -exact	1
+extF80_to_i32.rna.txt	extF80_to_i32	-rnear_maxMag -exact	1
+extF80_to_i64.rne.txt	extF80_to_i64	-rnear_even -exact	1
+extF80_to_i64.rtz.txt	extF80_to_i64	-rminMag -exact	1
+extF80_to_i64.rdn.txt	extF80_to_i64	-rmin -exact	1
+extF80_to_i64.rup.txt	extF80_to_i64	-rmax -exact	1
+extF80_to_i64.rna.txt	extF80_to_i64	-rnear_maxMag -exact	1
+f32_to_extF80.txt	f32_to_extF80	-rnear_even	1
+f64_to_extF80.txt	f64_to_extF80	-rnear_even	1
+i32_to_extF80.txt	i32_to_extF80	-rnear_even	1
+i64_to_extF80.txt	i64_to_extF80	-rnear_even	1
+ui64_to_extF80.txt	ui64_to_extF80	-rnear_even	1

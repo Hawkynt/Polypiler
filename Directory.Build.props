@@ -12,6 +12,16 @@
     <Deterministic>true</Deterministic>
   </PropertyGroup>
 
+  <!-- Source generators write what they add under obj/<configuration>/<tfm>/generated, so that the
+       parsers generated from the grammars (ADR 1000) can be read and stepped through. A grammar
+       listed only as the base of another's @extends carries PolypilerGrammar="base". -->
+  <PropertyGroup>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="PolypilerGrammar" />
+  </ItemGroup>
+
   <!-- Package / authorship metadata (LGPL, same as every Hawkynt repo). Deliberately NO <Version>
        here: each shipping package declares its own MAJOR.MINOR.PATCH in its own csproj, and
        scripts/version.pl (stamp mode) appends the commit count of THAT project's

@@ -103,7 +103,8 @@ public sealed class JavaScriptFloatTests {
   [Test]
   public void AnOperationWithoutAFunctionOfMath_IsRefusedUnlessItIsLegalized() {
     var module = FloatIntrinsics.Module(FloatOperationTable.Of(IrIntrinsicOp.CopySign)!, IrType.F64);
-    Assert.That(LegalizedJavaScript.Check(module, JavaScriptProfile.Default).Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { JavaScriptEmitter.Inexpressible }));
+    Assert.That(JavaScriptEmitter.Check(module, JavaScriptProfile.Default).Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { JavaScriptEmitter.Inexpressible }));
+    Assert.That(LegalizedJavaScript.Check(module, JavaScriptProfile.Default), Is.Empty);
   }
 
   [Test]

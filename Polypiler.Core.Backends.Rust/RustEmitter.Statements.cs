@@ -17,38 +17,47 @@ public static partial class RustEmitter {
     /// </summary>
     private void Statements(IReadOnlyList<IrStmt> statements, List<RsStatement> into) {
       for (var index = 0; index < statements.Count; ++index) {
-        if (this.ValueLoop(statements, index) is { } valued) {
-          into.Add(valued);
+        var start = index;
+        if (this.StatementsAt(statements, ref index, into))
           return;
-        }
 
-        if (this.InclusiveLoop(statements, index) is { } inclusive) {
-          into.Add(inclusive);
-          index += 2;
-          continue;
-        }
-
-        if (this.CountedLoop(statements, index) is { } counted) {
-          into.Add(counted);
-          ++index;
-          continue;
-        }
-
-        if (this.ParallelLoop(statements, index, out var consumed) is { } parallel) {
-          into.Add(parallel);
-          index += consumed - 1;
-          continue;
-        }
-
-        if (this.SplitViews(statements, index) is { } split) {
-          into.Add(split);
-          ++index;
-          continue;
-        }
-
-        if (this.Statement(statements[index], into))
-          return;
+        if (this._dropsAfter.Count > 0)
+          this.DropGuards(statements.Skip(start).Take(index - start + 1), into);
       }
+    }
+
+    /// <summary>Writes the statement at a position, or the run of statements one Rust statement stands for, leaving the position at the last of them; <see langword="true"/> when control never goes on after it.</summary>
+    private bool StatementsAt(IReadOnlyList<IrStmt> statements, ref int index, List<RsStatement> into) {
+      if (this.ValueLoop(statements, index) is { } valued) {
+        into.Add(valued);
+        return true;
+      }
+
+      if (this.InclusiveLoop(statements, index) is { } inclusive) {
+        into.Add(inclusive);
+        index += 2;
+        return false;
+      }
+
+      if (this.CountedLoop(statements, index) is { } counted) {
+        into.Add(counted);
+        ++index;
+        return false;
+      }
+
+      if (this.ParallelLoop(statements, index, out var consumed) is { } parallel) {
+        into.Add(parallel);
+        index += consumed - 1;
+        return false;
+      }
+
+      if (this.SplitViews(statements, index) is { } split) {
+        into.Add(split);
+        ++index;
+        return false;
+      }
+
+      return this.Statement(statements[index], into);
     }
 
     private RsBlock Block(IReadOnlyList<IrStmt> statements) {
@@ -112,14 +121,15 @@ public static partial class RustEmitter {
           return false;
         case IrDeclare declare:
           into.Add(new RsLet(this._locals[declare.Local], this._mutable.Contains(declare) || this.IsWrittenVector(declare.Local) || this._fieldWritten.Contains(declare.Local) || this.IsChangedCollection(declare.Local) && !this.IsBorrowedCollection(declare.Local)
-            || this.IsFieldAlias(declare.Local) && this._arrayFacts.MutableLocals.Contains(declare.Local) && this._arrayFacts.FieldAliases[declare.Local].Target.Type is { IsObject: true } owner && !this.IsPlain(owner)
+            || this.IsFieldAlias(declare.Local) && this._arrayFacts.MutableLocals.Contains(declare.Local) && (this._takenAliases.Contains(declare.Local) || this._arrayFacts.FieldAliases[declare.Local].Target.Type is { IsObject: true } owner && !this.IsPlain(owner))
             || this.IsMutatedObject(declare.Local), this.LocalType(declare.Local),
             declare.Initializer switch {
               null => null,
               var value when declare.Local.Type.IsArray => this.ArrayInitial(declare.Local, value),
+              var value when declare.Local.Type.IsString && this.IsNullableString(declare.Local) => this.NullableStringValue(value),
               var value when declare.Local.Type.IsString => this.StringValue(value),
               var value when IsError(declare.Local.Type) => this.ErrorValue(value),
-              var value when declare.Local.Type.IsObject => this.ObjectValue(value, this.MayBeNull(declare.Local)),
+              var value when declare.Local.Type.IsObject => this.ObjectValueAs(value, this.MayBeNull(declare.Local), declare.Local.Type),
               var value when declare.Local.Type.IsView => this.ViewSource(value, this.WritesView(declare.Local)),
               var value when declare.Local.Type.IsFunction => this.FunctionValue(value),
               var value when declare.Local.Type.IsCollection && this.IsBorrowedCollection(declare.Local) => this.BorrowedCollection(declare.Local, value),
@@ -127,11 +137,17 @@ public static partial class RustEmitter {
               var value => this.Expression(value)
             }));
           return false;
+        case IrStore { Array.Type.IsVolatile: true } store:
+          this.VolatileStore(store, into);
+          return false;
         case IrStore { Array: IrGlobalRef { Global: var locked } } store when IsLocked(locked):
           this.LockedStore(store, locked, into);
           return false;
         case IrStore store:
           this.Store(store, into);
+          return false;
+        case IrGlobalAssign assign when IsThreadLocalType(assign.Global.Type):
+          this.ThreadLocalAssign(assign, into);
           return false;
         case IrGlobalAssign assign when IsLocked(assign.Global):
           this.LockedAssign(assign, into);
@@ -154,7 +170,7 @@ public static partial class RustEmitter {
         case IrExprStmt { Expression: IrIntrinsic { Op: IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } store }:
           into.AddRange(((RsBlockExpression)this.EndianStore(store)).Block.Statements);
           return false;
-        case IrAssign { Local.Type.IsString: true } assign when this.Appended(assign.Local, assign.Value) is { } appended:
+        case IrAssign { Local.Type.IsString: true } assign when !this.IsNullableString(assign.Local) && this.Appended(assign.Local, assign.Value) is { } appended:
           into.AddRange(appended);
           return false;
         case IrAssign assign:
@@ -163,13 +179,31 @@ public static partial class RustEmitter {
         case IrExprStmt { Expression: IrStep { Target: IrLocalRef target } step }:
           into.Add(new RsExpressionStatement(this.StepAssignment(target, step)));
           return false;
+        case IrExprStmt { Expression: IrAwait { Operand: IrAsync { Op: IrAsyncOp.Completed } } }:
+          return false;
+        case IrExprStmt { Expression: IrAwait { Operand: IrAsync { Op: IrAsyncOp.WhenAll } all, Type.Kind: IrTypeKind.Void } }:
+          foreach (var task in all.Arguments)
+            into.Add(new RsExpressionStatement(this.AwaitCall((IrCall)task)));
+          return false;
+        case IrExprStmt { Expression: IrHost { Op: IrHostOp.WriteOutput or IrHostOp.WriteError, Arguments: [{ Type.IsString: true }] } host }:
+          this.HostWrite(host, into);
+          return false;
         case IrExprStmt expression: {
           var written = this.Expression(expression.Expression);
           // A call that propagates inside a try body, its value unused: the error alone, if let Err(error) = f(x) { break 't0 error; }.
-          if (written is RsMatch { Arms: [{ Patterns: ["Ok(value)"] }, { Patterns: ["Err(error)"] } failure] } propagated && expression.Expression.Type != IrType.Void)
+          if (written is RsMatch { Arms: [{ Patterns: ["Ok(value)"] }, { Patterns: ["Err(error)"] } failure] } propagated && expression.Expression.Type.Representation != IrType.Void)
             written = new RsIf(new RsLetCondition("Err(error)", propagated.Scrutinee), new RsBlock([new RsExpressionStatement(failure.Body)], null), null);
           into.Add(new RsExpressionStatement(written));
           return Diverges(into[^1]);
+        }
+        case IrWriteLine write:
+          this.WriteLine(write, into);
+          return false;
+        case IrIf { Else: null, Condition: IrUnary { Op: IrUnaryOp.LogicalNot, Operand: IrReferenceEquals { Left: IrLocalRef { Local: var heldLocal }, Right: IrNull } } } choice
+          when heldLocal.Type.IsObject && !this.MayBeNull(heldLocal): {
+          var before = into.Count;
+          this.Statements(choice.Then.Statements, into);
+          return into.Count > before && Diverges(into[^1]);
         }
         case IrIf choice:
           into.Add(new RsExpressionStatement(this.If(choice)));
@@ -207,30 +241,41 @@ public static partial class RustEmitter {
         case IrContinue:
           into.AddRange(this.Continue());
           return true;
-        case IrReturn { Value: { } thrower } result when this._tries.Count > 0 && IrTree.Nodes(thrower).Any(node => node is IrThrowExpression thrown && IsCatchable(thrown.Exception.Type)):
+        case IrReturn { Value: { } thrower } result when this._tries.Count > 0 && IrTree.Nodes(thrower).Any(node => node is IrThrowExpression thrown && this.Propagates(thrown.Exception)):
           // A value that may throw is bound before the return, which may not hold what leaves (clippy's diverging_sub_expression).
           var held = new IrLocal("$" + this._labels++ + ":returned", thrower.Type);
           this._locals[held] = this.Temporary("value");
           this.Statement(new IrDeclare(held, thrower), into);
           return this.Statement(result with { Value = new IrLocalRef(held) }, into);
-        case IrReturn result:
+        case IrReturn result: {
+          var returnType = this._function.ReturnType.IsAsync ? this._function.ReturnType.Element! : this._function.ReturnType;
           into.Add(new RsExpressionStatement(this.Leaving(result.Value switch {
             null => null,
             { Type.IsArray: true } value => this.ArrayResult(this._function, value),
+            { Type.IsString: true } value when this._stringNulls.ReturnsNull(this._function.Name) => this.NullableStringValue(value),
             { Type.IsString: true } value => this.StringValue(value, true),
             IrLocalRef { Type.IsBigInt: true } value when !this._shared.Contains(value.Local) => new RsPath(this._locals[value.Local]) { Type = IrType.BigInt },
-            { Type.IsObject: true } value => this.ObjectValue(value, this._nullness.ReturnsNull(this._function.Name)),
+            { Type.IsObject: true } value => this.ObjectValueAs(value, this._nullness.ReturnsNull(this._function.Name), returnType),
             { Type.IsFunction: true } value => this.FunctionValue(value),
             { Type.IsCollection: true } value => this.CollectionValue(value),
             var value => this.Expression(value)
           })));
           return true;
+        }
         case IrRethrow:
           into.Add(new RsExpressionStatement(this._caught.Count == 0 ? this.Refuse("a rethrow outside a catch clause") : this.Escape(this.Cloned(new RsReference(false, new RsPath(this._caught[^1]))))));
           return true;
-        case IrThrow thrown:
-          into.Add(new RsExpressionStatement(this.Throw(thrown.Exception)));
+        case IrThrow thrown: {
+          var written = this.Throw(thrown.Exception);
+          // The panic of an unhandled exception after the statements that make its message.
+          if (written is RsBlockExpression { Block: { Tail: RsMacro panic } prepared }) {
+            into.AddRange(prepared.Statements);
+            written = panic;
+          }
+
+          into.Add(new RsExpressionStatement(written));
           return true;
+        }
         case IrForEachSequence loop:
           this.ForEachSequence(loop, into);
           return false;
@@ -245,7 +290,8 @@ public static partial class RustEmitter {
 
     /// <summary>Whether a statement ends the path it is on: a <c>return</c>, <c>break</c>, <c>continue</c> or a panic.</summary>
     internal static bool Diverges(RsStatement statement)
-      => statement is RsExpressionStatement { Expression: RsReturn or RsBreak or RsContinue or RsMacro { Name: "panic" or "unreachable" } or RsCall { Callee: RsPath { Name: "ply_unhandled" } } };
+      => statement is RsExpressionStatement { Expression: RsReturn or RsBreak or RsContinue or RsMacro { Name: "panic" or "unreachable" } or RsCall { Callee: RsPath { Name: "ply_unhandled" } } }
+        || statement is RsExpressionStatement { Expression: RsBlockExpression { Block: { Tail: null, Statements: [.., var last] } } } && Diverges(last);
 
     /// <summary>A <c>return</c>: inside the body of a <c>finally</c> the break out of it, in a function that propagates <c>return Ok(v)</c>.</summary>
     private RsExpression Leaving(RsExpression? value) => this.FinallyReturn(value) ?? this.Returned(value);
@@ -262,23 +308,27 @@ public static partial class RustEmitter {
       if (local.Type.IsArray)
         return new RsAssign(place, "=", this.ArrayInitial(local, value));
       if (local.Type.IsString)
-        return new RsAssign(place, "=", this.StringValue(value));
+        return new RsAssign(place, "=", this.IsNullableString(local) ? this.NullableStringValue(value) : this.StringValue(value));
       if (local.Type.IsObject)
-        return new RsAssign(place, "=", this.ObjectValue(value, this.MayBeNull(local)));
+        return new RsAssign(place, "=", this.ObjectValueAs(value, this.MayBeNull(local), local.Type));
       if (local.Type.IsFunction)
         return new RsAssign(place, "=", this.FunctionValue(value));
       if (local.Type.IsCollection)
         return new RsAssign(place, "=", this.CollectionValue(value));
       if (value is IrBinary { Left: IrLocalRef self } binary && self.Local == local && Compound(binary) is { } op)
-        return new RsAssign(place, op + "=", this.Operand(this.Expression(binary.Right), 2));
+        return new RsAssign(place, op + "=", this.CompoundOperand(this.Expression(binary.Right)));
       if (value is IrBinary { Right: IrLocalRef other } swapped && other.Local == local && Compound(swapped) is { } bitwise && bitwise is "&" or "|" or "^")
-        return new RsAssign(place, bitwise + "=", this.Operand(this.Expression(swapped.Left), 2));
+        return new RsAssign(place, bitwise + "=", this.CompoundOperand(this.Expression(swapped.Left)));
 
       return new RsAssign(place, "=", this.Expression(value));
     }
 
-    /// <summary>The operator of a compound assignment for a binary node, or <see langword="null"/>.</summary>
+    /// <summary>The operator of a compound assignment for a binary node, or <see langword="null"/>; none of a <c>bigint</c>, whose operators are helpers.</summary>
+    /// <summary>The operand of a compound assignment: a choice or a block as it is, which needs no parentheses there (rustc's <c>unused_parens</c>), anything else as precedence asks.</summary>
+    private RsExpression CompoundOperand(RsExpression operand) => operand is RsIf or RsMatch or RsBlockExpression ? operand : this.Operand(operand, 2);
+
     private static string? Compound(IrBinary binary) => binary.Op switch {
+      _ when binary.Type.IsBigInt => null,
       IrBinaryOp.And => "&",
       IrBinaryOp.Or => "|",
       IrBinaryOp.Xor => "^",
@@ -389,12 +439,21 @@ public static partial class RustEmitter {
       if (target is null)
         return this.Refuse("break outside a loop");
 
-      // A switch is left through its labelled block; a loop by its label where a switch or a labelled
-      // block stands between, since Rust refuses an unlabelled break inside a labelled block (E0695).
-      if (this._tries.Count > 0 && this._breakables.IndexOf(target) < this._tries[^1].Breakables)
-        return this.Refuse("a break out of a try");
+      return this.BreakTo(target);
+    }
 
-      var crossed = this._breakables.Count - 1 > this._breakables.IndexOf(target);
+    /// <summary>
+    /// <c>break</c> of a loop or switch: out of a <c>try</c> with a <c>finally</c> the jump out of its
+    /// body, which the <c>finally</c> runs before it makes it (<see cref="Jump"/>).
+    /// </summary>
+    private RsExpression BreakTo(Breakable target) {
+      var index = this._breakables.IndexOf(target);
+      if (this.Crossed(index) is { } frame)
+        return Jump(frame, target, false);
+
+      // A switch is left through its labelled block; a loop by its label where a switch or a labelled
+      // block - a try body's among them - stands between, since Rust refuses an unlabelled break inside a labelled block (E0695).
+      var crossed = this._breakables.Count - 1 > index || this._tries.Any(between => between.Breakables > index);
       var value = target.Value is null ? null : this.Expression(target.Value);
       if (target.Kind == BreakableKind.Loop && !crossed)
         return new RsBreak(null, value);
@@ -431,7 +490,7 @@ public static partial class RustEmitter {
     /// any other three statements.
     /// </summary>
     private RsStatement? InclusiveLoop(IReadOnlyList<IrStmt> statements, int index) {
-      if (index + 2 >= statements.Count || statements[index] is not IrDeclare { Initializer: { } empty } flag || flag.Local.Type != IrType.Bool
+      if (index + 2 >= statements.Count || statements[index] is not IrDeclare { Initializer: { } empty } flag || flag.Local.Type.Representation != IrType.Bool
         || statements[index + 1] is not IrDeclare { Initializer: { } start, Local: { Type.IsInteger: true } local })
         return null;
 
@@ -546,16 +605,21 @@ public static partial class RustEmitter {
       if (index < 0)
         return [new RsExpressionStatement(this.Refuse("continue outside a loop"))];
 
+      return this.ContinueTo(index);
+    }
+
+    /// <summary><c>continue</c> of the loop at an index of the breakables: out of a <c>try</c> with a <c>finally</c> the jump out of its body (<see cref="Jump"/>).</summary>
+    private IEnumerable<RsStatement> ContinueTo(int index) {
       var target = this._breakables[index];
-      if (this._tries.Count > 0 && index < this._tries[^1].Breakables)
-        return [new RsExpressionStatement(this.Refuse("a continue out of a try"))];
+      if (this.Crossed(index) is { } frame)
+        return [new RsExpressionStatement(Jump(frame, target, true))];
 
       if (target.Kind == BreakableKind.ContinueBlock) {
         target.Used = true;
         return [new RsExpressionStatement(new RsBreak(target.Label, null))];
       }
 
-      var crossed = this._breakables.Skip(index + 1).Any();
+      var crossed = this._breakables.Skip(index + 1).Any() || this._tries.Any(between => between.Breakables > index);
       if (crossed)
         target.Used = true;
 
@@ -793,12 +857,31 @@ public static partial class RustEmitter {
     /// anything else cannot be written.
     /// </summary>
     private RsExpression Throw(IrExpr exception) {
-      if (IsCatchable(exception.Type) || this.Results && this.PlyErrors && exception is IrNew && IsError(exception.Type))
+      if (this.Propagates(exception) || this.Results && this.PlyErrors && exception is IrNew && IsError(exception.Type))
         return this.Fail(this.ErrorValue(exception));
       if (exception is IrNew { Type.Declaration: IrClassType type } && TrapOf(type) is { } trap)
         return this.Trap(trap);
+      if (exception is IrNew { Type.Declaration: IrClassType { IsLibrary: true } library } creation && IsError(creation.Type) && !this.Results)
+        return this.Unhandled(library, creation.Arguments);
 
       return this.Refuse("the throw of an exception that is no new object");
+    }
+
+    /// <summary>
+    /// A new exception of the library that no trap is, thrown where the crate panics (#1422): the panic
+    /// named after its class, <c>panic!("Exception")</c>, as an unhandled exception of the module's own
+    /// classes is (<c>ply_unhandled</c>) and as the verification reads a panic back. Its arguments are
+    /// evaluated first where they may have an effect (a call): <c>let _message = …;</c>.
+    /// </summary>
+    private RsExpression Unhandled(IrClassType library, IReadOnlyList<IrExpr> arguments) {
+      RsExpression panic = new RsMacro("panic", [new RsString(library.Name[(library.Name.LastIndexOf('.') + 1)..])]);
+      var effects = arguments.Where(argument => IrTree.Nodes(argument).Any(node => node is IrCall or IrMethodCall or IrInvoke)).ToList();
+      if (effects.Count == 0)
+        return panic;
+
+      var statements = effects.Select(argument => (RsStatement)new RsLet(this.Temporary("_message"), false, null,
+        argument.Type.IsString ? this.StringValue(argument) : this.Expression(argument))).ToList();
+      return new RsBlockExpression(new RsBlock(statements, panic));
     }
 
     /// <summary>The trap whose class an exception class of the library is; the first one where several share it.</summary>

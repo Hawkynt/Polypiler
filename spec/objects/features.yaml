@@ -1,0 +1,76 @@
+# The shared semantic feature registry (OBJ-REGISTRY, #150): every construct family of PRD §30.1 as
+# the features its rows name. A feature is `planned` when an issue of this backlog lowers it; that
+# issue is its `lowering`, and its `fallbacks` are the alternatives the issue defines, or the slug of
+# the rule's document under docs/optimizations when the rule has one strategy. The 17 features with
+# `planned: false` stay diagnosed by the frontends; #150 says why each is not planned.
+#
+# Polypiler.Core.Types/Features/FeatureNames.g.cs is generated from this file:
+#   dotnet run --project Polypiler.Tooling -- spec feature-names [--check]
+schema: 1
+features:
+  - { name: generic-type, row: generics, semantics: [type-argument-binding, reification, constraints, variance, specialization], fallbacks: [generic-monomorphization], planned: true, lowering: "#472" }
+
+  - { name: overload-resolution, row: overloads, semantics: [resolution-set, ranking, implicit-conversions, evaluation-order], fallbacks: [overload-resolution], planned: true, lowering: "#475" }
+  - { name: operator-overload, row: overloads, semantics: [resolution-set, ranking, evaluation-order], fallbacks: [operator-binding], planned: true, lowering: "#474" }
+  - { name: user-conversion, row: overloads, semantics: [implicit-conversions, evaluation-order], fallbacks: [operator-binding], planned: true, lowering: "#474" }
+
+  - { name: default-parameters, row: parameters, semantics: [omitted-argument-behavior, default-evaluation-context], fallbacks: [default-named-arguments], planned: true, lowering: "#476" }
+
+  - { name: variadic-parameters, row: variadics, semantics: [argument-collection, conversions, context, abi], fallbacks: [array, fixed-arity], planned: true, lowering: "#485" }
+
+  - { name: class, row: classes, semantics: [object-identity, fields, constructors, visibility], fallbacks: [pointer, pool-handle], planned: true, lowering: "#470" }
+  - { name: abstract-class, row: classes, semantics: [method-tables, dispatch, constructors], fallbacks: [dispatch-tree, dispatch-table], planned: true, lowering: "#751" }
+  - { name: interface-dispatch, row: classes, semantics: [method-tables, dispatch], fallbacks: [dispatch-tree, dispatch-table], planned: true, lowering: "#473" }
+  - { name: inheritance, row: classes, semantics: [fields, method-tables, constructors], fallbacks: [dispatch-tree, dispatch-table], planned: true, lowering: "#768" }
+  - { name: virtual-dispatch, row: classes, semantics: [method-tables, dispatch], fallbacks: [dispatch-tree, dispatch-table], planned: true, lowering: "#768" }
+  - { name: inner-class, row: classes, semantics: [object-identity, fields, visibility], fallbacks: [], planned: false, lowering: null }
+  - { name: object-protocol, row: classes, semantics: [object-identity, dispatch], fallbacks: [], planned: false, lowering: null }
+
+  - { name: multiple-inheritance, row: multiple-inheritance, semantics: [base-subobject-graph, pointer-adjustment], fallbacks: [multiple-inheritance], planned: true, lowering: "#761" }
+  - { name: virtual-base, row: multiple-inheritance, semantics: [base-subobject-graph, pointer-adjustment], fallbacks: [virtual-base], planned: true, lowering: "#756" }
+  - { name: method-resolution-order, row: multiple-inheritance, semantics: [method-resolution, c3-linearization], fallbacks: [mro-resolution], planned: true, lowering: "#762" }
+
+  - { name: structural-record, row: structural-types, semantics: [structural-identity, equality, layout, escape], fallbacks: [structural-record-lowering], planned: true, lowering: "#478" }
+  - { name: tuple, row: structural-types, semantics: [structural-identity, equality, layout, escape], fallbacks: [structural-record-lowering], planned: true, lowering: "#478" }
+
+  - { name: tagged-union, row: unions-enums, semantics: [variant-tags, exhaustiveness, underlying-representation], fallbacks: [overlay, side-by-side], planned: true, lowering: "#471" }
+  - { name: rich-enum, row: unions-enums, semantics: [variant-tags, exhaustiveness, underlying-representation], fallbacks: [tagged-union-lowering], planned: true, lowering: "#471" }
+  - { name: flags-enum, row: unions-enums, semantics: [underlying-representation], fallbacks: [tagged-union-lowering], planned: true, lowering: "#471" }
+
+  - { name: pattern-matching, row: pattern-switch, semantics: [runtime-type-identity, deconstruction, guards, null-handling, exhaustiveness, evaluation-order], fallbacks: [pattern-decision-tree], planned: true, lowering: "#477" }
+
+  - { name: closure, row: closures, semantics: [environment-capture, lifetime, invocation, identity], fallbacks: [closure-conversion], planned: true, lowering: "#753" }
+
+  - { name: trait-mixin, row: traits-mixins, semantics: [source-resolution-rules], fallbacks: [], planned: false, lowering: null }
+  - { name: extension-method, row: traits-mixins, semantics: [source-resolution-rules], fallbacks: [], planned: false, lowering: null }
+  - { name: embedding, row: traits-mixins, semantics: [source-resolution-rules], fallbacks: [], planned: false, lowering: null }
+  - { name: multiple-dispatch, row: traits-mixins, semantics: [runtime-selection], fallbacks: [], planned: false, lowering: null }
+
+  - { name: accessors, row: properties-events, semantics: [accessor-execution, side-effects], fallbacks: [], planned: false, lowering: null }
+  - { name: events, row: properties-events, semantics: [event-invocation, side-effects], fallbacks: [], planned: false, lowering: null }
+
+  - { name: static-storage, row: statics, semantics: [storage-lifetime, initialization-order, lazy-initialization], fallbacks: [static-member-lowering], planned: true, lowering: "#481" }
+  - { name: thread-local-storage, row: statics, semantics: [storage-lifetime, thread-safe-initialization], fallbacks: [], planned: false, lowering: null }
+
+  - { name: reflection, row: reflection, semantics: [observable-metadata, discovery], fallbacks: [], planned: false, lowering: null }
+  - { name: dynamic-type, row: reflection, semantics: [dynamic-invocation, runtime-metadata], fallbacks: [], planned: false, lowering: null }
+
+  - { name: exception-hierarchy, row: exceptions, semantics: [handler-selection, propagation], fallbacks: [status-table, catch-test-rethrow], planned: true, lowering: "#758" }
+  - { name: exception-filter, row: exceptions, semantics: [handler-selection, failure-order], fallbacks: [status-table, catch-test-rethrow], planned: true, lowering: "#758" }
+  - { name: finally, row: exceptions, semantics: [cleanup, propagation, suppression], fallbacks: [inline, dispatch], planned: true, lowering: "#759" }
+  - { name: resource-scope, row: exceptions, semantics: [cleanup, suppression, failure-order], fallbacks: [resource-scope-lowering], planned: true, lowering: "#767" }
+
+  - { name: error-resume, row: error-resume, semantics: [statement-granularity, error-state, recovery-point], fallbacks: [on-error-recovery-edges], planned: true, lowering: "#763" }
+
+  - { name: generator, row: coroutines, semantics: [suspension, resumption, state, completion, errors], fallbacks: [generator-state-machine], planned: true, lowering: "#760" }
+  - { name: coroutine, row: coroutines, semantics: [suspension, resumption, state, values-both-ways, completion, errors], fallbacks: [coroutine-state-machine], planned: true, lowering: "#754" }
+  - { name: async-await, row: coroutines, semantics: [suspension, resumption, state, completion, cancellation, errors], fallbacks: [async-state-machine], planned: true, lowering: "#752" }
+  - { name: async-stream, row: coroutines, semantics: [suspension, resumption, completion, cancellation, errors], fallbacks: [], planned: false, lowering: null }
+
+  - { name: channels, row: concurrency, semantics: [ordering, isolation, blocking], fallbacks: [], planned: false, lowering: null }
+  - { name: synchronization, row: concurrency, semantics: [atomic-memory-semantics, blocking], fallbacks: [], planned: false, lowering: null }
+
+  - { name: tail-call, row: tail-calls, semantics: [stack-behavior, overflow-contract], fallbacks: [], planned: false, lowering: null }
+
+  - { name: annotations, row: annotations, semantics: [runtime-metadata, effects], fallbacks: [], planned: false, lowering: null }
+  - { name: conditional-compilation, row: annotations, semantics: [compile-time-metadata], fallbacks: [], planned: false, lowering: null }

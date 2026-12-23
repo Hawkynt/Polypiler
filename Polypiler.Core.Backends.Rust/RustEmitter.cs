@@ -161,7 +161,7 @@ public static partial class RustEmitter {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var (writer, crate) = problems.Count > 0 ? (null, null) : Written(module, profile, capabilities ?? RustCapabilities.Default, options ?? RustEmitOptions.Default);
     if (problems.Concat(writer?.Problems ?? []).FirstOrDefault() is { } problem)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
@@ -179,10 +179,32 @@ public static partial class RustEmitter {
   /// <param name="options">The package and its tests.</param>
   /// <returns>The findings of <see cref="IrVerifier"/>, or one diagnostic per construct the profile cannot write.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, RustProfile profile, RustCapabilities? capabilities = null, RustEmitOptions? options = null) {
+    if (AlternativeSelection.Refusals(module, "Rust") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
+
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
+    var references = IrReferences.Of(module);
+    if (references.Count > 0)
+      return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in Rust profile '{profile.Name}' (in function {function})"))];
+
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return [.. overlays.Select(name => InexpressibleDescriptor.At($"'bit cast or overlay union' cannot be expressed in Rust profile '{profile.Name}' (in {name})"))];
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return [.. packed.Select(name => InexpressibleDescriptor.At($"'packed bit field' cannot be expressed in Rust profile '{profile.Name}' (in {name})"))];
+
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in Rust profile '{profile.Name}' (in {name})"))];
 
     return Written(module, profile, capabilities ?? RustCapabilities.Default, options ?? RustEmitOptions.Default).Writer.Problems;
   }
@@ -239,7 +261,8 @@ public static partial class RustEmitter {
           or IrIntrinsicOp.TrailingZeroCount or IrIntrinsicOp.ByteSwap or IrIntrinsicOp.Min or IrIntrinsicOp.Max
           or IrIntrinsicOp.AddSaturate or IrIntrinsicOp.SubSaturate or IrIntrinsicOp.MulSaturate
           or IrIntrinsicOp.AddOverflows or IrIntrinsicOp.SubOverflows or IrIntrinsicOp.MulOverflows => true,
-        IrIntrinsicOp.BitReverse => table.Has(RustCapabilities.ReverseBits, profile),
+        IrIntrinsicOp.BitReverse or IrIntrinsicOp.ReverseBitsInBytes => table.Has(RustCapabilities.ReverseBits, profile),
+        IrIntrinsicOp.LeadingOneCount or IrIntrinsicOp.TrailingOneCount => table.Has(RustCapabilities.CountOnes, profile),
         IrIntrinsicOp.IsPow2 => !operand.IsSigned,
         IrIntrinsicOp.Abs or IrIntrinsicOp.AbsWrap => operand.IsSigned && table.Has(RustCapabilities.CheckedAbs, profile),
         IrIntrinsicOp.BitsFloat => table.Has(RustCapabilities.FloatBits, profile),
@@ -275,11 +298,17 @@ public static partial class RustEmitter {
   /// <param name="capabilities">The table; the default one when <see langword="null"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, RustProfile profile, RustCapabilities? capabilities = null) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     var table = capabilities ?? RustCapabilities.Default;
+    // An optional of an array, a string, an object or a function value is the Option the reference
+    // that may be null already is (#1756); a list's stays an optional of the shared list.
+    // An optional of several missing values is its struct of the missing value and the value (#2029).
+    module = IrOptionalReferences.ToNullable(IrMissingSets.ToStructs(module), held => !held.IsList);
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, table));
     LibraryRewrite helpers = (expression, calls) => expression is IrIntrinsic intrinsic && !Writes(intrinsic, profile, table) ? Library(intrinsic, calls) : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>The helper of the library for an intrinsic the profile does not write, or <see langword="null"/> where there is none.</summary>
@@ -291,7 +320,7 @@ public static partial class RustEmitter {
     if (!operand.IsFloat)
       return IntegerLibrary.Operand(intrinsic).IsInteger ? IntegerLibrary.Call(intrinsic, calls) : null;
 
-    var single = operand == IrType.F32;
+    var single = operand.Representation == IrType.F32;
     var name = intrinsic.Op switch {
       IrIntrinsicOp.Min => single ? "MinimumSingle" : "MinimumDouble",
       IrIntrinsicOp.Max => single ? "MaximumSingle" : "MaximumDouble",
@@ -334,7 +363,7 @@ public static partial class RustEmitter {
     ArgumentNullException.ThrowIfNull(constant);
     var type = constant.Type;
     var name = TypeName(type)!;
-    if (type == IrType.Bool)
+    if (type.Representation == IrType.Bool)
       return new RsLiteral(constant.Value != 0 ? "true" : "false") { Type = type };
 
     if (type.IsInteger) {
@@ -347,16 +376,16 @@ public static partial class RustEmitter {
 
     var number = IrOperators.Float(type, constant.Value);
     if (double.IsNaN(number)) {
-      var canonical = type == IrType.F32 ? 0x7FC00000L : 0x7FF8000000000000L;
-      return (constant.Value & (type == IrType.F32 ? 0xFFFFFFFFL : -1L)) == canonical
+      var canonical = type.Representation == IrType.F32 ? 0x7FC00000L : 0x7FF8000000000000L;
+      return (constant.Value & (type.Representation == IrType.F32 ? 0xFFFFFFFFL : -1L)) == canonical
         ? new RsPath(name + "::NAN") { Type = type }
-        : new RsCall(new RsPath(name + "::from_bits"), [new RsLiteral("0x" + constant.Value.ToString(type == IrType.F32 ? "x8" : "x16", CultureInfo.InvariantCulture)[(type == IrType.F32 ? ^8 : ^16)..])]) { Type = type };
+        : new RsCall(new RsPath(name + "::from_bits"), [new RsLiteral("0x" + constant.Value.ToString(type.Representation == IrType.F32 ? "x8" : "x16", CultureInfo.InvariantCulture)[(type.Representation == IrType.F32 ? ^8 : ^16)..])]) { Type = type };
     }
 
     if (double.IsInfinity(number))
       return new RsPath(name + (number > 0 ? "::INFINITY" : "::NEG_INFINITY")) { Type = type };
 
-    var text = type == IrType.F32 ? ((float)number).ToString("R", CultureInfo.InvariantCulture) : number.ToString("R", CultureInfo.InvariantCulture);
+    var text = type.Representation == IrType.F32 ? ((float)number).ToString("R", CultureInfo.InvariantCulture) : number.ToString("R", CultureInfo.InvariantCulture);
     text = text.Replace("E+", "e", StringComparison.Ordinal).Replace("E-", "e-", StringComparison.Ordinal);
     if (!text.Contains('.') && !text.Contains('e'))
       text += ".0";
@@ -411,13 +440,14 @@ public static partial class RustEmitter {
     var generalized = GeneralizedExports(module, profile.Edition);
     var root = options?.CrateRoot == true || moduleName is "lib" or "main";
     var names = module.Functions.Select(function => RustNames.Snake(function.Name, profile.Edition)).ToHashSet(StringComparer.Ordinal);
+    var kept = Writer.CaseKept([.. module.Functions.Where(function => function.IsPublic && !IrGenerics.IsInstance(function.Name))], profile.Edition);
     foreach (var function in module.Functions.Where(function => function.IsPublic)) {
       if (generalized.TryGetValue(function.Name, out var generic)) {
         exports[function.Name] = root ? generic : $"{moduleName}::{generic}";
         continue;
       }
 
-      var name = RustNames.Snake(function.Name, profile.Edition);
+      var name = kept.Contains(function.Name) ? function.Name : RustNames.Snake(function.Name, profile.Edition);
       if (!taken.Add(name))
         continue;
 

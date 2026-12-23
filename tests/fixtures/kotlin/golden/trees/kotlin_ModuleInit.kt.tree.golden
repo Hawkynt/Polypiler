@@ -1,0 +1,55 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 8:1, Constructor: [
+    KClassParameter(At: 8:17, Binding: "val", Name: "start", Type: KTypeRef(At: 8:28, Name: "Long"))
+    KClassParameter(At: 8:34, Binding: "val", Name: "end", Type: KTypeRef(At: 8:43, Name: "Long"))], Members: [
+    KProperty(At: 9:5, Getter: KAccessor(At: 9:22, Expression: KBinary(At: 9:34, Left: KName(At: 9:30, Name: "end"), Operator: "-", Right: KName(At: 9:36, Name: "start")), Kind: "get"), Name: "length", Type: KTypeRef(At: 9:17, Name: "Long"))
+    KObject(At: 11:5, Companion: true, Members: [
+      KProperty(At: 12:9, Initializer: KCall(Arguments: [
+        KPrefix(At: 12:24, Operand: KInteger(At: 12:25, Value: 1), Operator: "-")
+        KPrefix(At: 12:28, Operand: KInteger(At: 12:29, Value: 1), Operator: "-")], At: 12:23, Callee: KName(At: 12:19, Name: "Span")), Name: "OFF")], Modifiers: [
+      "companion"])], Modifiers: [
+    "data"], Name: "Span")
+  KClass(At: 16:1, Constructor: [
+    KClassParameter(At: 16:16, Binding: "val", Name: "strength", Type: KTypeRef(At: 16:30, Name: "Int"))
+    KClassParameter(At: 16:35, Binding: "val", Name: "threshold", Type: KTypeRef(At: 16:50, Name: "Int"))], Members: [
+    KFunction(At: 17:5, Expression: KBinary(At: 17:46, Left: KBinary(At: 17:41, Left: KName(At: 17:32, Name: "strength"), Operator: "*", Right: KName(At: 17:43, Name: "by")), Operator: "+", Right: KName(At: 17:48, Name: "threshold")), Name: "scaled", Parameters: [
+      KParameter(At: 17:16, Name: "by", Type: KTypeRef(At: 17:20, Name: "Int"))], Result: KTypeRef(At: 17:26, Name: "Int"))], Name: "Settings")
+  KProperty(At: 20:1, Initializer: KCall(Arguments: [
+    KInteger(At: 20:25, Value: 3)
+    KInteger(At: 20:28, Value: 40)], At: 20:24, Callee: KName(At: 20:16, Name: "Settings")), Name: "DEFAULTS")
+  KProperty(At: 22:1, Initializer: KCall(Arguments: [
+    KInteger(At: 22:46, Value: 10)], At: 22:45, Callee: KMember(At: 22:38, Name: "scaled", Receiver: KName(At: 22:30, Name: "DEFAULTS"))), Modifiers: [
+    "private"], Name: "DEFAULT_SCALED")
+  KProperty(At: 24:1, Initializer: KInteger(At: 24:27, Value: 100), Modifiers: [
+    "private"
+    "const"], Name: "LIMIT")
+  KObject(At: 26:1, Members: [
+    KProperty(At: 27:5, Initializer: KCall(Arguments: [
+      KInteger(At: 27:34, Value: 16)], At: 27:33, Callee: KName(At: 27:25, Name: "IntArray"), Trailing: KLambda(At: 27:38, Body: [
+      KVariable(At: 28:9, Initializer: KBinary(At: 28:24, Left: KName(At: 28:18, Name: "value"), Operator: "and", Right: KInteger(At: 28:28, Value: 1)), Name: "d1")
+      KVariable(At: 29:9, Initializer: KBinary(At: 29:32, Left: KBinary(At: 29:25, Left: KName(At: 29:19, Name: "value"), Operator: "shr", Right: KInteger(At: 29:29, Value: 1)), Operator: "and", Right: KInteger(At: 29:36, Value: 1)), Name: "d2")
+      KVariable(At: 30:9, Initializer: KBinary(At: 30:32, Left: KBinary(At: 30:25, Left: KName(At: 30:19, Name: "value"), Operator: "shr", Right: KInteger(At: 30:29, Value: 2)), Operator: "and", Right: KInteger(At: 30:36, Value: 1)), Name: "d3")
+      KVariable(At: 31:9, Initializer: KBinary(At: 31:32, Left: KBinary(At: 31:25, Left: KName(At: 31:19, Name: "value"), Operator: "shr", Right: KInteger(At: 31:29, Value: 3)), Operator: "and", Right: KInteger(At: 31:36, Value: 1)), Name: "d4")
+      KVariable(At: 32:9, Initializer: KBinary(At: 32:34, Left: KBinary(At: 32:27, Left: KBinary(At: 32:20, Left: KInteger(At: 32:18, Value: 1), Operator: "xor", Right: KName(At: 32:24, Name: "d1")), Operator: "xor", Right: KName(At: 32:31, Name: "d3")), Operator: "xor", Right: KName(At: 32:38, Name: "d4")), Name: "p1")
+      KVariable(At: 33:9, Initializer: KBinary(At: 33:34, Left: KBinary(At: 33:27, Left: KBinary(At: 33:20, Left: KInteger(At: 33:18, Value: 1), Operator: "xor", Right: KName(At: 33:24, Name: "d1")), Operator: "xor", Right: KName(At: 33:31, Name: "d2")), Operator: "xor", Right: KName(At: 33:38, Name: "d4")), Name: "p2")
+      KVariable(At: 34:9, Initializer: KBinary(At: 34:34, Left: KBinary(At: 34:27, Left: KBinary(At: 34:20, Left: KInteger(At: 34:18, Value: 1), Operator: "xor", Right: KName(At: 34:24, Name: "d1")), Operator: "xor", Right: KName(At: 34:31, Name: "d2")), Operator: "xor", Right: KName(At: 34:38, Name: "d3")), Name: "p3")
+      KVariable(At: 35:9, Initializer: KBinary(At: 35:62, Left: KBinary(At: 35:55, Left: KBinary(At: 35:48, Left: KBinary(At: 35:41, Left: KBinary(At: 35:34, Left: KBinary(At: 35:27, Left: KBinary(At: 35:20, Left: KInteger(At: 35:18, Value: 1), Operator: "xor", Right: KName(At: 35:24, Name: "p1")), Operator: "xor", Right: KName(At: 35:31, Name: "d1")), Operator: "xor", Right: KName(At: 35:38, Name: "p2")), Operator: "xor", Right: KName(At: 35:45, Name: "d2")), Operator: "xor", Right: KName(At: 35:52, Name: "p3")), Operator: "xor", Right: KName(At: 35:59, Name: "d3")), Operator: "xor", Right: KName(At: 35:66, Name: "d4")), Name: "p4")
+      KExpressionStatement(At: 36:9, Expression: KBinary(At: 36:96, Left: KBinary(At: 36:82, Left: KBinary(At: 36:68, Left: KBinary(At: 36:54, Left: KBinary(At: 36:40, Left: KBinary(At: 36:26, Left: KBinary(At: 36:12, Left: KName(At: 36:9, Name: "p1"), Operator: "or", Right: KBinary(At: 36:19, Left: KName(At: 36:16, Name: "d1"), Operator: "shl", Right: KInteger(At: 36:23, Value: 1))), Operator: "or", Right: KBinary(At: 36:33, Left: KName(At: 36:30, Name: "p2"), Operator: "shl", Right: KInteger(At: 36:37, Value: 2))), Operator: "or", Right: KBinary(At: 36:47, Left: KName(At: 36:44, Name: "d2"), Operator: "shl", Right: KInteger(At: 36:51, Value: 3))), Operator: "or", Right: KBinary(At: 36:61, Left: KName(At: 36:58, Name: "p3"), Operator: "shl", Right: KInteger(At: 36:65, Value: 4))), Operator: "or", Right: KBinary(At: 36:75, Left: KName(At: 36:72, Name: "d3"), Operator: "shl", Right: KInteger(At: 36:79, Value: 5))), Operator: "or", Right: KBinary(At: 36:89, Left: KName(At: 36:86, Name: "p4"), Operator: "shl", Right: KInteger(At: 36:93, Value: 6))), Operator: "or", Right: KBinary(At: 36:103, Left: KName(At: 36:100, Name: "d4"), Operator: "shl", Right: KInteger(At: 36:107, Value: 7))))], Parameters: [
+      KParameter(At: 27:40, Name: "value")])), Modifiers: [
+      "private"], Name: "codes")
+    KProperty(At: 39:5, Initializer: KCall(Arguments: [
+      KIndex(At: 39:31, Index: KInteger(At: 39:32, Value: 1), Receiver: KName(At: 39:26, Name: "codes"))
+      KIndex(At: 39:41, Index: KInteger(At: 39:42, Value: 2), Receiver: KName(At: 39:36, Name: "codes"))], At: 39:25, Callee: KName(At: 39:17, Name: "Settings")), Name: "first")
+    KFunction(At: 41:5, Expression: KIndex(At: 41:39, Index: KBinary(At: 41:47, Left: KName(At: 41:40, Name: "nibble"), Operator: "and", Right: KInteger(At: 41:51, Value: 15)), Receiver: KName(At: 41:34, Name: "codes")), Name: "code", Parameters: [
+      KParameter(At: 41:14, Name: "nibble", Type: KTypeRef(At: 41:22, Name: "Int"))], Result: KTypeRef(At: 41:28, Name: "Int"))], Name: "Hamming")
+  KFunction(At: 44:1, Expression: KIf(At: 44:26, Condition: KBinary(At: 44:32, Left: KName(At: 44:30, Name: "a"), Operator: "<", Right: KInteger(At: 44:34, Value: 0)), Else: KExpressionStatement(At: 44:75, Expression: KMember(At: 44:107, Name: "length", Receiver: KCall(Arguments: [
+    KCall(At: 44:88, Callee: KMember(At: 44:81, Name: "toLong", Receiver: KName(At: 44:80, Name: "a")))
+    KBinary(At: 44:103, Left: KCall(At: 44:100, Callee: KMember(At: 44:93, Name: "toLong", Receiver: KName(At: 44:92, Name: "a"))), Operator: "*", Right: KInteger(At: 44:105, Value: 3))], At: 44:79, Callee: KName(At: 44:75, Name: "Span")))), Then: KExpressionStatement(At: 44:37, Expression: KBinary(At: 44:53, Left: KMember(At: 44:45, Name: "length", Receiver: KMember(At: 44:41, Name: "OFF", Receiver: KName(At: 44:37, Name: "Span"))), Operator: "+", Right: KMember(At: 44:63, Name: "start", Receiver: KMember(At: 44:59, Name: "OFF", Receiver: KName(At: 44:55, Name: "Span")))))), Name: "span", Parameters: [
+    KParameter(At: 44:10, Name: "a", Type: KTypeRef(At: 44:13, Name: "Int"))], Result: KTypeRef(At: 44:19, Name: "Long"))
+  KFunction(At: 46:1, Expression: KBinary(At: 46:74, Left: KBinary(At: 46:57, Left: KCall(Arguments: [
+    KBinary(At: 46:47, Left: KName(At: 46:45, Name: "a"), Operator: "and", Right: KInteger(At: 46:51, Value: 255))], At: 46:44, Callee: KMember(At: 46:37, Name: "scaled", Receiver: KName(At: 46:29, Name: "DEFAULTS"))), Operator: "+", Right: KName(At: 46:59, Name: "DEFAULT_SCALED")), Operator: "+", Right: KName(At: 46:76, Name: "LIMIT")), Name: "defaults", Parameters: [
+    KParameter(At: 46:14, Name: "a", Type: KTypeRef(At: 46:17, Name: "Int"))], Result: KTypeRef(At: 46:23, Name: "Int"))
+  KFunction(At: 48:1, Expression: KBinary(At: 48:51, Left: KBinary(At: 48:44, Left: KCall(Arguments: [
+    KName(At: 48:41, Name: "a")], At: 48:40, Callee: KMember(At: 48:35, Name: "code", Receiver: KName(At: 48:28, Name: "Hamming"))), Operator: "*", Right: KInteger(At: 48:46, Value: 1000)), Operator: "+", Right: KCall(Arguments: [
+    KInteger(At: 48:74, Value: 1)], At: 48:73, Callee: KMember(At: 48:66, Name: "scaled", Receiver: KMember(At: 48:60, Name: "first", Receiver: KName(At: 48:53, Name: "Hamming"))))), Name: "hamming", Parameters: [
+    KParameter(At: 48:13, Name: "a", Type: KTypeRef(At: 48:16, Name: "Int"))], Result: KTypeRef(At: 48:22, Name: "Int"))], Package: "moduleinit")

@@ -1,0 +1,300 @@
+Program@0:482
+  End: 482
+  Location: [1..29,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ExportNamedDeclaration@169:247
+    End: 247
+    Location: [8,0..11,1)
+    Start: 169
+    Children: [
+FunctionDeclaration@176:247
+      End: 247
+      Location: [8,7..11,1)
+      Start: 176
+      Children: [
+Identifier@185:191
+        End: 191
+        Location: [8,16..22)
+        Start: 185
+Identifier@192:193
+        End: 193
+        Location: [8,23..24)
+        Start: 192
+BlockStatement@195:247
+        End: 247
+        Location: [8,26..11,1)
+        Start: 195
+        Strict: True
+        Children: [
+VariableDeclaration@199:217
+          End: 217
+          Kind: Const
+          Location: [9,2..20)
+          Start: 199
+          Children: [
+VariableDeclarator@205:216
+            End: 216
+            Location: [9,8..19)
+            Start: 205
+            Children: [
+Identifier@205:206
+              End: 206
+              Location: [9,8..9)
+              Start: 205
+BinaryExpression@209:216
+              End: 216
+              Location: [9,12..19)
+              Operator: RightShift
+              Start: 209
+              Children: [
+Identifier@209:210
+                End: 210
+                Location: [9,12..13)
+                Start: 209
+Literal@214:216
+                End: 216
+                Kind: NumericLiteral
+                Location: [9,17..19)
+                Start: 214
+                Value: 31
+              ]
+            ]
+          ]
+ReturnStatement@220:245
+          End: 245
+          Location: [10,2..27)
+          Start: 220
+          Children: [
+BinaryExpression@227:244
+            End: 244
+            Location: [10,9..26)
+            Operator: BitwiseOr
+            Start: 227
+            Children: [
+BinaryExpression@228:239
+              End: 239
+              Location: [10,10..21)
+              Operator: Subtraction
+              Start: 228
+              Children: [
+BinaryExpression@229:234
+                End: 234
+                Location: [10,11..16)
+                Operator: BitwiseXor
+                Start: 229
+                Children: [
+Identifier@229:230
+                  End: 230
+                  Location: [10,11..12)
+                  Start: 229
+Identifier@233:234
+                  End: 234
+                  Location: [10,15..16)
+                  Start: 233
+                ]
+Identifier@238:239
+                End: 239
+                Location: [10,20..21)
+                Start: 238
+              ]
+Literal@243:244
+              End: 244
+              Kind: NumericLiteral
+              Location: [10,25..26)
+              Start: 243
+            ]
+          ]
+        ]
+      ]
+    ]
+ExportNamedDeclaration@294:356
+    End: 356
+    Location: [17,0..19,1)
+    Start: 294
+    Children: [
+FunctionDeclaration@301:356
+      End: 356
+      Location: [17,7..19,1)
+      Start: 301
+      Children: [
+Identifier@310:318
+        End: 318
+        Location: [17,16..24)
+        Start: 310
+Identifier@319:320
+        End: 320
+        Location: [17,25..26)
+        Start: 319
+BlockStatement@322:356
+        End: 356
+        Location: [17,28..19,1)
+        Start: 322
+        Strict: True
+        Children: [
+ReturnStatement@326:354
+          End: 354
+          Location: [18,2..30)
+          Start: 326
+          Children: [
+ConditionalExpression@333:353
+            End: 353
+            Location: [18,9..29)
+            Start: 333
+            Children: [
+BinaryExpression@333:338
+              End: 338
+              Location: [18,9..14)
+              Operator: LessThan
+              Start: 333
+              Children: [
+Identifier@333:334
+                End: 334
+                Location: [18,9..10)
+                Start: 333
+Literal@337:338
+                End: 338
+                Kind: NumericLiteral
+                Location: [18,13..14)
+                Start: 337
+              ]
+BinaryExpression@342:348
+              End: 348
+              Location: [18,18..24)
+              Operator: BitwiseOr
+              Start: 342
+              Children: [
+UnaryExpression@342:344
+                End: 344
+                Location: [18,18..20)
+                Operator: UnaryNegation
+                Prefix: True
+                Start: 342
+                Children: [
+Identifier@343:344
+                  End: 344
+                  Location: [18,19..20)
+                  Start: 343
+                ]
+Literal@347:348
+                End: 348
+                Kind: NumericLiteral
+                Location: [18,23..24)
+                Start: 347
+              ]
+Identifier@352:353
+              End: 353
+              Location: [18,28..29)
+              Start: 352
+            ]
+          ]
+        ]
+      ]
+    ]
+ExportNamedDeclaration@399:481
+    End: 481
+    Location: [25,0..28,1)
+    Start: 399
+    Children: [
+FunctionDeclaration@406:481
+      End: 481
+      Location: [25,7..28,1)
+      Start: 406
+      Children: [
+Identifier@415:425
+        End: 425
+        Location: [25,16..26)
+        Start: 415
+Identifier@426:427
+        End: 427
+        Location: [25,27..28)
+        Start: 426
+BlockStatement@429:481
+        End: 481
+        Location: [25,30..28,1)
+        Start: 429
+        Strict: True
+        Children: [
+VariableDeclaration@433:451
+          End: 451
+          Kind: Const
+          Location: [26,2..20)
+          Start: 433
+          Children: [
+VariableDeclarator@439:450
+            End: 450
+            Location: [26,8..19)
+            Start: 439
+            Children: [
+Identifier@439:440
+              End: 440
+              Location: [26,8..9)
+              Start: 439
+BinaryExpression@443:450
+              End: 450
+              Location: [26,12..19)
+              Operator: RightShift
+              Start: 443
+              Children: [
+Identifier@443:444
+                End: 444
+                Location: [26,12..13)
+                Start: 443
+Literal@448:450
+                End: 450
+                Kind: NumericLiteral
+                Location: [26,17..19)
+                Start: 448
+                Value: 30
+              ]
+            ]
+          ]
+ReturnStatement@454:479
+          End: 479
+          Location: [27,2..27)
+          Start: 454
+          Children: [
+BinaryExpression@461:478
+            End: 478
+            Location: [27,9..26)
+            Operator: BitwiseOr
+            Start: 461
+            Children: [
+BinaryExpression@462:473
+              End: 473
+              Location: [27,10..21)
+              Operator: Subtraction
+              Start: 462
+              Children: [
+BinaryExpression@463:468
+                End: 468
+                Location: [27,11..16)
+                Operator: BitwiseXor
+                Start: 463
+                Children: [
+Identifier@463:464
+                  End: 464
+                  Location: [27,11..12)
+                  Start: 463
+Identifier@467:468
+                  End: 468
+                  Location: [27,15..16)
+                  Start: 467
+                ]
+Identifier@472:473
+                End: 473
+                Location: [27,20..21)
+                Start: 472
+              ]
+Literal@477:478
+              End: 478
+              Kind: NumericLiteral
+              Location: [27,25..26)
+              Start: 477
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]

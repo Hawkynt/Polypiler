@@ -1,0 +1,11 @@
+00000100  B80000            mov ax,0x0
+00000103  B90100            mov cx,0x1
+00000106  BA8000            mov dx,0x80
+00000109  BB0001            mov bx,0x100
+0000010C  BCFF7F            mov sp,0x7fff
+0000010F  BD0080            mov bp,0x8000
+00000112  BE2381            mov si,0x8123
+00000115  BFFFFF            mov di,0xffff
+00000118  CD00              int byte 0x0
+0000011A  CDFF              int byte 0xff
+0000011C  C3                ret

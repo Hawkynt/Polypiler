@@ -9,10 +9,18 @@
   <ItemGroup>
     <EmbeddedResource Include="Float\Operations\*.cs" LogicalName="Polypiler.Core.IR.Float.Operations.%(Filename).cs" />
     <EmbeddedResource Include="Helpers\Operations\*.cs" LogicalName="Polypiler.Core.IR.Helpers.Operations.%(Filename).cs" />
+    <EmbeddedResource Include="Helpers\Runtime\*.cs" LogicalName="Polypiler.Core.IR.Helpers.Runtime.%(Filename).cs" />
+  </ItemGroup>
+
+  <!-- The full case mappings, Cased and Case_Ignorable of the Unicode Character Database 16.0.0, which
+       IrCaseMapping builds case-mapping functions from; written by Polypiler.Core.Frontends.Python/Syntax/Unicode/generate.py. -->
+  <ItemGroup>
+    <EmbeddedResource Include="String\Unicode\casing.txt.gz" LogicalName="Polypiler.Core.IR.String.Unicode.casing.txt.gz" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Polypiler.Core\Polypiler.Core.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Types\Polypiler.Core.Types.csproj" />
   </ItemGroup>
 
 </Project>

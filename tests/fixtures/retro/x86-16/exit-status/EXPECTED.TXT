@@ -1,0 +1,8 @@
+
+MS-DOS Version 6.22
+
+ES255=255
+ES0=0
+ES1=1
+ES42=42
+PLY_DONE

@@ -1,0 +1,15 @@
+Origin: https://github.com/libyal/libexe/blob/653d3c4f904367f979055e9be48da1edf498871b/libexe/exe_mz_header.h
+Licence: LGPL-3.0-or-later
+
+The 28-byte fixed DOS MZ header layout and field offsets derive from
+libyal/libexe at commit 653d3c4f904367f979055e9be48da1edf498871b
+(libexe/exe_mz_header.h).
+
+SPDX-License-Identifier: LGPL-3.0-or-later
+
+Copyright (C) 2011-2025, Joachim Metz <joachim.metz@gmail.com>
+
+libexe is free software: you can redistribute it and/or modify
+it under the terms of the GNU Lesser General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.

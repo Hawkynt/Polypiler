@@ -1,0 +1,21 @@
+SourceFile(Items: [
+  FunctionItem(At: 3:1, Body: Block(At: 3:30, Tail: MethodCallExpr(Arguments: [
+    IntegerLiteral(At: 4:20, Value: 2)], At: 4:7, Name: "wrapping_mul", Receiver: PathExpr(At: 4:5, Segments: [
+    "x"], Text: "x"))), IsPublic: true, IsVisible: true, Name: "double", Parameters: [
+    Parameter(At: 3:15, Name: "x", Pattern: IdentifierPattern(At: 3:15, Name: "x"), Type: TypeRef(At: 3:18, Name: "u32", Text: "u32"))], ReceiverAt: 3:15, ReturnType: TypeRef(At: 3:26, Name: "u32", Text: "u32"))
+  ModuleItem(At: 7:1, Items: [
+    UseItem(At: 9:5, Paths: [
+      UsePath(At: 9:16, Glob: true, Segments: [
+        "super"])])
+    FunctionItem(At: 11:5, Body: Block(At: 12:18, Statements: [
+      ExpressionStatement(At: 13:9, Expression: MacroExpr(Arguments: [
+        CallExpr(Arguments: [
+          IntegerLiteral(At: 13:27, Value: 21)], At: 13:26, Callee: PathExpr(At: 13:20, Segments: [
+          "double"], Text: "double"))
+        IntegerLiteral(At: 13:32, Value: 43)], At: 13:9, Name: "assert_eq"))]), IsTest: true, Name: "doubles", ReceiverAt: 12:16)
+    FunctionItem(At: 16:5, Body: Block(At: 17:16, Statements: [
+      ExpressionStatement(At: 18:9, Expression: MacroExpr(Arguments: [
+        CallExpr(Arguments: [
+          IntegerLiteral(At: 18:27, Value: 2147483648)], At: 18:26, Callee: PathExpr(At: 18:20, Segments: [
+          "double"], Text: "double"))
+        IntegerLiteral(At: 18:40, Value: 0)], At: 18:9, Name: "assert_eq"))]), IsTest: true, Name: "wraps", ReceiverAt: 17:14)], Name: "tests", TestOnly: true)])

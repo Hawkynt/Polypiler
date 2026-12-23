@@ -35,12 +35,12 @@ public static class EnumOperations {
     var first = arguments.Count > 0 ? arguments[0] : IrType.Void;
     var one = arguments.Count == 1 && first.IsEnum;
     return op switch {
-      IrIntrinsicOp.EnumToString => one && result == IrType.String,
-      IrIntrinsicOp.EnumIsDefined => one && result == IrType.Bool,
-      IrIntrinsicOp.EnumParse => result.IsEnum && arguments.Count == 2 && first == IrType.String && arguments[1] == IrType.Bool,
-      IrIntrinsicOp.EnumHasFlag => result == IrType.Bool && arguments.Count == 2 && first.IsEnum && arguments[1] == first,
-      IrIntrinsicOp.EnumNames => one && result == IrType.Array(IrType.String),
-      _ => one && result == IrType.Array(first)
+      IrIntrinsicOp.EnumToString => one && result.Representation == IrType.String,
+      IrIntrinsicOp.EnumIsDefined => one && result.Representation == IrType.Bool,
+      IrIntrinsicOp.EnumParse => result.IsEnum && arguments.Count == 2 && first.Representation == IrType.String && arguments[1].Representation == IrType.Bool,
+      IrIntrinsicOp.EnumHasFlag => result.Representation == IrType.Bool && arguments.Count == 2 && first.IsEnum && arguments[1] == first,
+      IrIntrinsicOp.EnumNames => one && result.Representation == IrType.Array(IrType.String),
+      _ => one && result.Representation == IrType.Array(first)
     };
   }
 

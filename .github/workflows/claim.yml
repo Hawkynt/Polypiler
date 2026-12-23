@@ -1,0 +1,87 @@
+name: Claim
+
+# Contributors without write access cannot set labels, so they claim an issue with a comment.
+# A comment whose first line is exactly `/claim` or `/unclaim` moves the issue between
+# `state:ready` and `in-flight` (see ISSUES.md, "Lifecycle") and assigns or unassigns the
+# commenter. Only the repository owner and the logins listed in the repository variable
+# `CLAIMERS` (comma-separated) can use the commands; everybody else is ignored.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: claim-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  claim:
+    # Cheap pre-filter so ordinary comments never start a runner; the exact check happens below.
+    if: >-
+      github.event.issue.pull_request == null &&
+      (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/unclaim'))
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      CLAIMERS: ${{ vars.CLAIMERS }}
+      ISSUE: ${{ github.event.issue.number }}
+      COMMENT_ID: ${{ github.event.comment.id }}
+      USER: ${{ github.event.comment.user.login }}
+      # Passed through the environment, never interpolated into the script.
+      BODY: ${{ github.event.comment.body }}
+    steps:
+      - name: Apply the command
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          command=$(printf '%s\n' "$BODY" | head -n 1 | tr -d '\r' | sed 's/[[:space:]]*$//')
+          case "$command" in
+            /claim|/unclaim) ;;
+            *) echo "Not a command: the first line is not exactly /claim or /unclaim."; exit 0 ;;
+          esac
+
+          allowed=no
+          [ "${USER,,}" = "${OWNER,,}" ] && allowed=yes
+          IFS=',' read -ra claimers <<< "${CLAIMERS:-}"
+          for claimer in "${claimers[@]}"; do
+            claimer=$(printf '%s' "$claimer" | tr -d '[:space:]')
+            [ -n "$claimer" ] && [ "${USER,,}" = "${claimer,,}" ] && allowed=yes
+          done
+          if [ "$allowed" != yes ]; then
+            echo "$USER may not use $command; ignored."
+            exit 0
+          fi
+
+          react() {
+            gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content="$1" > /dev/null
+          }
+          refuse() {
+            gh issue comment "$ISSUE" -R "$REPO" --body "@$USER $1"
+            react -1
+            echo "Refused: $1"
+            exit 0
+          }
+
+          state=$(gh api "repos/$REPO/issues/$ISSUE" --jq .state)
+          labels=",$(gh api "repos/$REPO/issues/$ISSUE" --jq '[.labels[].name] | join(",")'),"
+          has() { [[ "$labels" == *",$1,"* ]]; }
+
+          [ "$state" = "open" ] || refuse "this issue is closed, so it cannot be claimed or released."
+
+          if [ "$command" = "/claim" ]; then
+            has epic && refuse "epics are never claimed; claim one of its sub-issues instead."
+            has in-flight && refuse "this issue is already in flight."
+            has state:ready || refuse "only \`state:ready\` issues can be claimed (see ISSUES.md)."
+            gh issue edit "$ISSUE" -R "$REPO" --remove-label state:ready --add-label in-flight --add-assignee "$USER"
+            echo "#$ISSUE claimed by $USER"
+          else
+            has in-flight || refuse "this issue is not claimed."
+            gh issue edit "$ISSUE" -R "$REPO" --remove-label in-flight --add-label state:ready --remove-assignee "$USER"
+            echo "#$ISSUE released by $USER"
+          fi
+          react +1

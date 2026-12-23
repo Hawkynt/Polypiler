@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "provenance": {
+    "kind": "reference-run",
+    "source": "dotnet-sdk",
+    "detail": "tests/fixtures/types/legacyfloat/generate/regenerate.sh <C--FrameworkExtensions checkout at be3e13cbbe28dd54cc973c64b84cd71e1147f95f> <work directory>: IbmFloat32.cs and VaxFloat.cs compiled unmodified next to generate/Generate.cs with the SDK generate/versions.txt records",
+    "generatedBy": "dotnet-sdk"
+  }
+}

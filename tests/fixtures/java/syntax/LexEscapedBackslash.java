@@ -1,0 +1,1 @@
+class LexEscapedBackslash { String s = "\\u0041"; }

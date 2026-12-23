@@ -1,0 +1,28 @@
+id: TYPES.posit32
+title: Posit of 32 bits with es 2 (unum type III)
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-POSIT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  family: posit
+  parameters: []
+  bits: 32
+  signedness: signed
+  rounding: [nearest-even]
+  nan: quiet-only
+  layout: {sizeBytes: 4, alignment: 4, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x00000000", value: "0"}
+    - {bits: "0x40000000", value: "1"}
+    - {bits: "0x60000000", value: "16"}
+    - {bits: "0x7FFFFFFF", value: "1329227995784915872903807060280344576"}
+    - {bits: "0x00000001", value: "0.000000000000000000000000000000000000752316384526264005099991383822237233803945956334136013765601092018187046051025390625"}
+    - {bits: "0xC0000000", value: "-1"}
+    - {bits: "0x80000000", value: "NaN"}

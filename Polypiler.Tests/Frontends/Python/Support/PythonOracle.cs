@@ -13,7 +13,8 @@ namespace Polypiler.Prototype.Testing;
 /// <summary>
 /// CPython running a fixture's original source on calls, through <c>oracle.py</c>: the oracle every
 /// recording of the Python fixtures comes from. The interpreter is the one <c>POLYPILER_PYTHON</c>
-/// names, else <c>python3</c>; it runs with <c>-I -B</c>, as the cross-language runner starts it.
+/// names, else <c>python3</c>; it runs with <c>-I -B</c>, as the cross-language runner starts it,
+/// in UTF-8 mode (<c>-X utf8</c>).
 /// </summary>
 internal static class PythonOracle {
 
@@ -23,16 +24,18 @@ internal static class PythonOracle {
   /// <summary>What CPython does for every call of a module, one outcome per call.</summary>
   /// <param name="module">The path of the Python source.</param>
   /// <param name="calls">The calls.</param>
-  public static IReadOnlyList<string> Outcomes(string module, IReadOnlyList<PythonCall> calls) {
+  /// <param name="directory">The directory CPython runs in, or <see langword="null"/> for the current one.</param>
+  public static IReadOnlyList<string> Outcomes(string module, IReadOnlyList<PythonCall> calls, string? directory = null) {
     var request = new JsonObject {
-      ["module"] = module,
+      ["module"] = Path.GetFullPath(module),
       ["calls"] = new JsonArray([.. calls.Select(call => (JsonNode)new JsonArray(call.Function, new JsonArray([.. call.Arguments.Select(Argument)])))])
     };
     var start = new ProcessStartInfo(Interpreter) {
       RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
-      StandardOutputEncoding = Encoding.UTF8
+      StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = directory ?? ""
     };
-    foreach (var argument in new[] { "-I", "-B", PythonFixture.Oracle })
+    // UTF-8 mode: the standard streams are UTF-8 on every platform, not the locale's code page (cp1252 on Windows).
+    foreach (var argument in new[] { "-I", "-B", "-X", "utf8", PythonFixture.Oracle })
       start.ArgumentList.Add(argument);
 
     using var process = Process.Start(start)!;

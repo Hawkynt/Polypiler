@@ -61,7 +61,7 @@ all-ones for `And`).
 
 ## How it is proven
 
-`structural` for the tail form; `exhaustive-8bit+smt-bitvector` for associativity and commutativity of each accumulator operation at 8 bit (exhaustive) and 16/32/64 bit ([#71](https://github.com/Hawkynt/Polypiler/issues/71), 5 s budget; timeout removes that operation, `not applied: proof timeout`).
+`structural` for the tail form; `exhaustive-8bit+smt-bitvector` for associativity and commutativity of each accumulator operation at 8 bit (exhaustive) and 16/32/64 bit ([#71](https://github.com/Hawkynt/Polypiler/issues/71), a work budget; running out of work removes that operation, `not applied: proof work limit`).
 
 ## When it must not fire
 

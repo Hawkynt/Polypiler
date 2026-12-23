@@ -112,6 +112,10 @@ internal sealed class EffectPassTests {
     Assert.That(Function(result.Module, "G").Body.Statements, Is.EqualTo(new IrStmt[] { new IrReturn(new IrConst(IrType.I32, 55)) }));
     Assert.That(Calls(result.Module, "G40", "Fib"), Is.EqualTo(1));
     Assert.That(result.Notes, Has.One.EqualTo($"O0002 compile-time evaluation: 'G40' keeps its call of 'Fib': its evaluation needs more than {O0002CallEvaluation.StepBudget} steps or nests calls deeper than {IrInterpreter.BudgetDepth}"));
+    // The same refusal as a remark (#1998): the budget is a matter of profitability.
+    Assert.That(result.Remarks, Has.One.EqualTo(new RefusedRemark("O0002", new("G40", ""), RefusalReason.Profitability,
+      $"keeps its call of 'Fib': its evaluation needs more than {O0002CallEvaluation.StepBudget} steps or nests calls deeper than {IrInterpreter.BudgetDepth}")));
+    Assert.That(result.Remarks.OfType<AppliedRemark>().Select(remark => (remark.Rule, remark.Site)), Is.EquivalentTo(result.Applications.Select(application => (application.Id, new RemarkSite(application.Function, application.Position))).Distinct()));
     SameOutcomes(methods, module, result.Module, new PrototypeCall("G", []));
   }
 
@@ -307,7 +311,7 @@ internal sealed class EffectPassTests {
       public static int N(int k) => abs(k) + abs(k);
       """;
     var module = Legalized(methods);
-    var effects = IrEffects.Of(module);
+    var effects = IrEffectQuery.Of(module);
     Assert.That((effects.Function("A").Kinds, effects.Function("G").Kinds), Is.EqualTo(((IrEffectKinds)31, (IrEffectKinds)31)));
     Assert.That(effects.Function("N").WritesEverything, Is.True);
     var result = Optimized(module);
@@ -344,6 +348,30 @@ internal sealed class EffectPassTests {
     var result = new O0005DeadCode().Run(module, _ => true, (_, _) => { });
     Assert.That(IrVerifier.Verify(result), Is.Empty);
     Assert.That(IrInterpreter.Call(result, "F", [4]), Is.EqualTo(5));
+  }
+
+  /// <summary>
+  /// A variable nothing reads keeps its declaration where an assignment of it stays, because its value
+  /// has an effect - here it binds another variable, as call merging (O0464) makes it do; the
+  /// assignment of one whose value has none goes with the declaration.
+  /// </summary>
+  [TestCase(true, 4)]
+  [TestCase(false, 1)]
+  public void DeadCode_KeepsTheDeclarationOfAVariableAKeptAssignmentWrites(bool binds, int statements) {
+    var x = new IrLocal("x", IrType.I32);
+    var t = new IrLocal("t", IrType.I32);
+    var unread = new IrLocal("unread", IrType.I32);
+    var value = binds ? new IrBinary(IrBinaryOp.Add, new IrBind(t, new IrLocalRef(x)), new IrLocalRef(t)) : (IrExpr)new IrLocalRef(x);
+    var f = new IrFunction("F", true, IrType.I32, [x], [t, unread], new IrBlock([
+      .. binds ? new IrStmt[] { new IrDeclare(t, new IrConst(IrType.I32, 0)) } : [],
+      new IrDeclare(unread, null),
+      new IrAssign(unread, value),
+      new IrReturn(new IrLocalRef(x))]));
+    var module = new IrModule("M", [f]);
+    var result = new O0005DeadCode().Run(module, _ => true, (_, _) => { });
+    Assert.That(IrVerifier.Verify(result), Is.Empty);
+    Assert.That(result.Functions[0].Body.Statements.Count, Is.EqualTo(statements));
+    Assert.That(IrInterpreter.Call(result, "F", [4]), Is.EqualTo(4));
   }
 
   /// <summary>Propagation replaces no read of a variable the same expression binds or steps first: with <c>t</c> known 0, <c>(t = p) + t</c> is <c>2p</c> and <c>++t + t</c> is <c>4p + 2</c>.</summary>
@@ -399,6 +427,7 @@ internal sealed class EffectPassTests {
     Assert.That(error, Does.Contain("opt O0463 lambda specialisation: 'inc' of 'W' is capturing, a closure, writes"));
     Assert.That(error, Does.Contain("opt O0463 lambda specialisation: 'T_at' of 'T' is static, lifted, reads, traps"));
     Assert.That(Regex.Matches(error, "'H_lim' of 'H'"), Has.Count.EqualTo(1));
+    Assert.That(error, Does.Not.Contain("not applied"), "a class is information, no refusal");
     Assert.That(error, Does.Match(@"opt O0464 call merging: 'H' statement [\d.]+"));
   }
 

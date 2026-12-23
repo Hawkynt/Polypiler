@@ -36,7 +36,7 @@ other output is `=0`, and `mask` is not `2^k − 1` — or as `Expand(mask)`, th
 ## How it is proven
 
 exact list comparison for the shape, plus `exhaustive-<n>bit` (≤ 24 input bits) or
-`smt-bitvector` against the intrinsic's registered decomposition; on a timeout the rewrite does not fire.
+`smt-bitvector` against the intrinsic's registered decomposition; out of work, the rewrite does not fire.
 
 ## When it must not fire
 

@@ -108,6 +108,9 @@ public static class FloatManifest {
       case IrExprStmt expression:
         Collect(expression.Expression, found);
         break;
+      case IrWriteLine write:
+        Collect(write.Value, found);
+        break;
       case IrFieldStore store:
         Collect(store.Target, found);
         Collect(store.Value, found);
@@ -167,7 +170,7 @@ public static class FloatManifest {
       IrStructNew creation => creation.Arguments,
       IrFieldLoad load => [load.Target],
       IrStructEquals equality => [equality.Left, equality.Right],
-      IrNew or IrMethodCall or IrReferenceEquals or IrTypeTest or IrCast or IrAsCast or IrSome or IrIsNone or IrUnwrap or IrCoalesce or IrIsNull or IrBind or IrGenericEquals or IrGenericCompare or IrThrowExpression or IrCollection or IrArraySequence or IrSequence or IrAwait or IrAsync => IrTree.Operands(expression),
+      IrNew or IrMethodCall or IrReferenceEquals or IrTypeTest or IrCast or IrAsCast or IrSome or IrIsNone or IrUnwrap or IrCoalesce or IrIsNull or IrBind or IrGenericEquals or IrGenericCompare or IrThrowExpression or IrCollection or IrArraySequence or IrSequence or IrCursor or IrAwait or IrAsync or IrHost or IrVariantOf or IrVariantTagOf or IrVariantValue or IrUnionOf or IrUnionTagOf or IrUnionValue => IrTree.Operands(expression),
       _ => []
     };
     if (expression is IrIntrinsic intrinsic1)

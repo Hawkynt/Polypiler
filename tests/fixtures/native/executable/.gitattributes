@@ -1,0 +1,2 @@
+# The pinned NativeSample.cs fixture is hashed over its LF bytes on every platform.
+*.cs text eol=lf

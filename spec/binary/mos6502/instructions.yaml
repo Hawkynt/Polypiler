@@ -1,22 +1,298 @@
 id: BINARY.mos6502.instructions
 title: MOS 6502 instruction table
-version: 1
-status: draft
+version: 2
+status: normative
 owner: Hawkynt
-issue: ISA-6502
-tests: []
+issue: "#1018"
+tests:
+  - Polypiler.Tests/Retro/Mos6502/OpcodeTableTests.cs
+  - Polypiler.Tests/Retro/Mos6502/DecoderTests.cs
+  - tests/features/retro/isa-6502-decode.feature
+  - Polypiler.Tests.Acceptance/Retro/Mos6502DisassemblerOracleTests.cs
 introducedIn: P3
-compatibility: none
-reviewedRevision: 0
-normative: ""
+compatibility: additive
+reviewedRevision: 2
+normative: >-
+  The NMOS 6502 has 256 opcode values. The 151 rows with documented true are the instruction set of the
+  MCS6500 Microcomputer Family Programming Manual (MOS Technology, 1976); opcode, mnemonic, mode, length,
+  base cycles (without the page-crossing and branch-taken cycles) and the flags written MUST be those of
+  its instruction summary. The 105 rows with documented false name the byte values the manual leaves
+  undefined, under the mnemonics cc65's 6502X CPU uses, with the mode and length that CPU decodes; their
+  flags and cycles are not stated. A decoder MUST refuse an undocumented row (PLY3410) and MUST NOT
+  decode it as NOP or guess its length.
 spec:
   kind: instructions
   cpu: {name: mos6502, variant: nmos, byteOrder: little}
   registers: [{name: A, bits: 8}, {name: X, bits: 8}, {name: Y, bits: 8}, {name: SP, bits: 8}, {name: PC, bits: 16}, {name: P, bits: 8}]
   flags: [N, V, B, D, I, Z, C]
-  modes: [{name: implied, operandBytes: 0}, {name: immediate, operandBytes: 1}, {name: absolute, operandBytes: 2}]
+  modes:
+    - {name: implied, operandBytes: 0}
+    - {name: accumulator, operandBytes: 0}
+    - {name: immediate, operandBytes: 1}
+    - {name: zeroPage, operandBytes: 1}
+    - {name: zeroPageX, operandBytes: 1}
+    - {name: zeroPageY, operandBytes: 1}
+    - {name: absolute, operandBytes: 2}
+    - {name: absoluteX, operandBytes: 2}
+    - {name: absoluteY, operandBytes: 2}
+    - {name: indirect, operandBytes: 2}
+    - {name: indexedIndirectX, operandBytes: 1}
+    - {name: indirectIndexedY, operandBytes: 1}
+    - {name: relative, operandBytes: 1}
   instructions:
-    - {opcode: "0xA9", mnemonic: LDA, mode: immediate, length: 2, cycles: 2, flags: [N, Z], documented: true}
-    - {opcode: "0x69", mnemonic: ADC, mode: immediate, length: 2, cycles: 2, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0x00", mnemonic: BRK, mode: implied, length: 1, cycles: 7, flags: [I], documented: true}
+    - {opcode: "0x01", mnemonic: ORA, mode: indexedIndirectX, length: 2, cycles: 6, flags: [N, Z], documented: true}
+    - {opcode: "0x02", mnemonic: JAM, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x03", mnemonic: SLO, mode: indexedIndirectX, length: 2, flags: [], documented: false}
+    - {opcode: "0x04", mnemonic: NOP, mode: zeroPage, length: 2, flags: [], documented: false}
+    - {opcode: "0x05", mnemonic: ORA, mode: zeroPage, length: 2, cycles: 3, flags: [N, Z], documented: true}
+    - {opcode: "0x06", mnemonic: ASL, mode: zeroPage, length: 2, cycles: 5, flags: [N, Z, C], documented: true}
+    - {opcode: "0x07", mnemonic: SLO, mode: zeroPage, length: 2, flags: [], documented: false}
+    - {opcode: "0x08", mnemonic: PHP, mode: implied, length: 1, cycles: 3, flags: [], documented: true}
+    - {opcode: "0x09", mnemonic: ORA, mode: immediate, length: 2, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0x0A", mnemonic: ASL, mode: accumulator, length: 1, cycles: 2, flags: [N, Z, C], documented: true}
+    - {opcode: "0x0B", mnemonic: ANC, mode: immediate, length: 2, flags: [], documented: false}
+    - {opcode: "0x0C", mnemonic: NOP, mode: absolute, length: 3, flags: [], documented: false}
+    - {opcode: "0x0D", mnemonic: ORA, mode: absolute, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x0E", mnemonic: ASL, mode: absolute, length: 3, cycles: 6, flags: [N, Z, C], documented: true}
+    - {opcode: "0x0F", mnemonic: SLO, mode: absolute, length: 3, flags: [], documented: false}
+    - {opcode: "0x10", mnemonic: BPL, mode: relative, length: 2, cycles: 2, flags: [], documented: true}
+    - {opcode: "0x11", mnemonic: ORA, mode: indirectIndexedY, length: 2, cycles: 5, flags: [N, Z], documented: true}
+    - {opcode: "0x12", mnemonic: JAM, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x13", mnemonic: SLO, mode: indirectIndexedY, length: 2, flags: [], documented: false}
+    - {opcode: "0x14", mnemonic: NOP, mode: zeroPageX, length: 2, flags: [], documented: false}
+    - {opcode: "0x15", mnemonic: ORA, mode: zeroPageX, length: 2, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x16", mnemonic: ASL, mode: zeroPageX, length: 2, cycles: 6, flags: [N, Z, C], documented: true}
+    - {opcode: "0x17", mnemonic: SLO, mode: zeroPageX, length: 2, flags: [], documented: false}
+    - {opcode: "0x18", mnemonic: CLC, mode: implied, length: 1, cycles: 2, flags: [C], documented: true}
+    - {opcode: "0x19", mnemonic: ORA, mode: absoluteY, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x1A", mnemonic: NOP, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x1B", mnemonic: SLO, mode: absoluteY, length: 3, flags: [], documented: false}
+    - {opcode: "0x1C", mnemonic: NOP, mode: absoluteX, length: 3, flags: [], documented: false}
+    - {opcode: "0x1D", mnemonic: ORA, mode: absoluteX, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x1E", mnemonic: ASL, mode: absoluteX, length: 3, cycles: 7, flags: [N, Z, C], documented: true}
+    - {opcode: "0x1F", mnemonic: SLO, mode: absoluteX, length: 3, flags: [], documented: false}
+    - {opcode: "0x20", mnemonic: JSR, mode: absolute, length: 3, cycles: 6, flags: [], documented: true}
+    - {opcode: "0x21", mnemonic: AND, mode: indexedIndirectX, length: 2, cycles: 6, flags: [N, Z], documented: true}
+    - {opcode: "0x22", mnemonic: JAM, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x23", mnemonic: RLA, mode: indexedIndirectX, length: 2, flags: [], documented: false}
+    - {opcode: "0x24", mnemonic: BIT, mode: zeroPage, length: 2, cycles: 3, flags: [N, V, Z], documented: true}
+    - {opcode: "0x25", mnemonic: AND, mode: zeroPage, length: 2, cycles: 3, flags: [N, Z], documented: true}
+    - {opcode: "0x26", mnemonic: ROL, mode: zeroPage, length: 2, cycles: 5, flags: [N, Z, C], documented: true}
+    - {opcode: "0x27", mnemonic: RLA, mode: zeroPage, length: 2, flags: [], documented: false}
+    - {opcode: "0x28", mnemonic: PLP, mode: implied, length: 1, cycles: 4, flags: [N, V, D, I, Z, C], documented: true}
+    - {opcode: "0x29", mnemonic: AND, mode: immediate, length: 2, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0x2A", mnemonic: ROL, mode: accumulator, length: 1, cycles: 2, flags: [N, Z, C], documented: true}
+    - {opcode: "0x2B", mnemonic: ANC, mode: immediate, length: 2, flags: [], documented: false}
+    - {opcode: "0x2C", mnemonic: BIT, mode: absolute, length: 3, cycles: 4, flags: [N, V, Z], documented: true}
+    - {opcode: "0x2D", mnemonic: AND, mode: absolute, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x2E", mnemonic: ROL, mode: absolute, length: 3, cycles: 6, flags: [N, Z, C], documented: true}
+    - {opcode: "0x2F", mnemonic: RLA, mode: absolute, length: 3, flags: [], documented: false}
+    - {opcode: "0x30", mnemonic: BMI, mode: relative, length: 2, cycles: 2, flags: [], documented: true}
+    - {opcode: "0x31", mnemonic: AND, mode: indirectIndexedY, length: 2, cycles: 5, flags: [N, Z], documented: true}
+    - {opcode: "0x32", mnemonic: JAM, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x33", mnemonic: RLA, mode: indirectIndexedY, length: 2, flags: [], documented: false}
+    - {opcode: "0x34", mnemonic: NOP, mode: zeroPageX, length: 2, flags: [], documented: false}
+    - {opcode: "0x35", mnemonic: AND, mode: zeroPageX, length: 2, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x36", mnemonic: ROL, mode: zeroPageX, length: 2, cycles: 6, flags: [N, Z, C], documented: true}
+    - {opcode: "0x37", mnemonic: RLA, mode: zeroPageX, length: 2, flags: [], documented: false}
+    - {opcode: "0x38", mnemonic: SEC, mode: implied, length: 1, cycles: 2, flags: [C], documented: true}
+    - {opcode: "0x39", mnemonic: AND, mode: absoluteY, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x3A", mnemonic: NOP, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x3B", mnemonic: RLA, mode: absoluteY, length: 3, flags: [], documented: false}
+    - {opcode: "0x3C", mnemonic: NOP, mode: absoluteX, length: 3, flags: [], documented: false}
+    - {opcode: "0x3D", mnemonic: AND, mode: absoluteX, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x3E", mnemonic: ROL, mode: absoluteX, length: 3, cycles: 7, flags: [N, Z, C], documented: true}
+    - {opcode: "0x3F", mnemonic: RLA, mode: absoluteX, length: 3, flags: [], documented: false}
+    - {opcode: "0x40", mnemonic: RTI, mode: implied, length: 1, cycles: 6, flags: [N, V, D, I, Z, C], documented: true}
+    - {opcode: "0x41", mnemonic: EOR, mode: indexedIndirectX, length: 2, cycles: 6, flags: [N, Z], documented: true}
+    - {opcode: "0x42", mnemonic: JAM, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x43", mnemonic: SRE, mode: indexedIndirectX, length: 2, flags: [], documented: false}
+    - {opcode: "0x44", mnemonic: NOP, mode: zeroPage, length: 2, flags: [], documented: false}
+    - {opcode: "0x45", mnemonic: EOR, mode: zeroPage, length: 2, cycles: 3, flags: [N, Z], documented: true}
+    - {opcode: "0x46", mnemonic: LSR, mode: zeroPage, length: 2, cycles: 5, flags: [N, Z, C], documented: true}
+    - {opcode: "0x47", mnemonic: SRE, mode: zeroPage, length: 2, flags: [], documented: false}
+    - {opcode: "0x48", mnemonic: PHA, mode: implied, length: 1, cycles: 3, flags: [], documented: true}
+    - {opcode: "0x49", mnemonic: EOR, mode: immediate, length: 2, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0x4A", mnemonic: LSR, mode: accumulator, length: 1, cycles: 2, flags: [N, Z, C], documented: true}
+    - {opcode: "0x4B", mnemonic: ALR, mode: immediate, length: 2, flags: [], documented: false}
     - {opcode: "0x4C", mnemonic: JMP, mode: absolute, length: 3, cycles: 3, flags: [], documented: true}
+    - {opcode: "0x4D", mnemonic: EOR, mode: absolute, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x4E", mnemonic: LSR, mode: absolute, length: 3, cycles: 6, flags: [N, Z, C], documented: true}
+    - {opcode: "0x4F", mnemonic: SRE, mode: absolute, length: 3, flags: [], documented: false}
+    - {opcode: "0x50", mnemonic: BVC, mode: relative, length: 2, cycles: 2, flags: [], documented: true}
+    - {opcode: "0x51", mnemonic: EOR, mode: indirectIndexedY, length: 2, cycles: 5, flags: [N, Z], documented: true}
+    - {opcode: "0x52", mnemonic: JAM, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x53", mnemonic: SRE, mode: indirectIndexedY, length: 2, flags: [], documented: false}
+    - {opcode: "0x54", mnemonic: NOP, mode: zeroPageX, length: 2, flags: [], documented: false}
+    - {opcode: "0x55", mnemonic: EOR, mode: zeroPageX, length: 2, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x56", mnemonic: LSR, mode: zeroPageX, length: 2, cycles: 6, flags: [N, Z, C], documented: true}
+    - {opcode: "0x57", mnemonic: SRE, mode: zeroPageX, length: 2, flags: [], documented: false}
+    - {opcode: "0x58", mnemonic: CLI, mode: implied, length: 1, cycles: 2, flags: [I], documented: true}
+    - {opcode: "0x59", mnemonic: EOR, mode: absoluteY, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x5A", mnemonic: NOP, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x5B", mnemonic: SRE, mode: absoluteY, length: 3, flags: [], documented: false}
+    - {opcode: "0x5C", mnemonic: NOP, mode: absoluteX, length: 3, flags: [], documented: false}
+    - {opcode: "0x5D", mnemonic: EOR, mode: absoluteX, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x5E", mnemonic: LSR, mode: absoluteX, length: 3, cycles: 7, flags: [N, Z, C], documented: true}
+    - {opcode: "0x5F", mnemonic: SRE, mode: absoluteX, length: 3, flags: [], documented: false}
+    - {opcode: "0x60", mnemonic: RTS, mode: implied, length: 1, cycles: 6, flags: [], documented: true}
+    - {opcode: "0x61", mnemonic: ADC, mode: indexedIndirectX, length: 2, cycles: 6, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0x62", mnemonic: JAM, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x63", mnemonic: RRA, mode: indexedIndirectX, length: 2, flags: [], documented: false}
+    - {opcode: "0x64", mnemonic: NOP, mode: zeroPage, length: 2, flags: [], documented: false}
+    - {opcode: "0x65", mnemonic: ADC, mode: zeroPage, length: 2, cycles: 3, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0x66", mnemonic: ROR, mode: zeroPage, length: 2, cycles: 5, flags: [N, Z, C], documented: true}
+    - {opcode: "0x67", mnemonic: RRA, mode: zeroPage, length: 2, flags: [], documented: false}
+    - {opcode: "0x68", mnemonic: PLA, mode: implied, length: 1, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0x69", mnemonic: ADC, mode: immediate, length: 2, cycles: 2, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0x6A", mnemonic: ROR, mode: accumulator, length: 1, cycles: 2, flags: [N, Z, C], documented: true}
+    - {opcode: "0x6B", mnemonic: ARR, mode: immediate, length: 2, flags: [], documented: false}
+    - {opcode: "0x6C", mnemonic: JMP, mode: indirect, length: 3, cycles: 5, flags: [], documented: true}
+    - {opcode: "0x6D", mnemonic: ADC, mode: absolute, length: 3, cycles: 4, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0x6E", mnemonic: ROR, mode: absolute, length: 3, cycles: 6, flags: [N, Z, C], documented: true}
+    - {opcode: "0x6F", mnemonic: RRA, mode: absolute, length: 3, flags: [], documented: false}
+    - {opcode: "0x70", mnemonic: BVS, mode: relative, length: 2, cycles: 2, flags: [], documented: true}
+    - {opcode: "0x71", mnemonic: ADC, mode: indirectIndexedY, length: 2, cycles: 5, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0x72", mnemonic: JAM, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x73", mnemonic: RRA, mode: indirectIndexedY, length: 2, flags: [], documented: false}
+    - {opcode: "0x74", mnemonic: NOP, mode: zeroPageX, length: 2, flags: [], documented: false}
+    - {opcode: "0x75", mnemonic: ADC, mode: zeroPageX, length: 2, cycles: 4, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0x76", mnemonic: ROR, mode: zeroPageX, length: 2, cycles: 6, flags: [N, Z, C], documented: true}
+    - {opcode: "0x77", mnemonic: RRA, mode: zeroPageX, length: 2, flags: [], documented: false}
+    - {opcode: "0x78", mnemonic: SEI, mode: implied, length: 1, cycles: 2, flags: [I], documented: true}
+    - {opcode: "0x79", mnemonic: ADC, mode: absoluteY, length: 3, cycles: 4, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0x7A", mnemonic: NOP, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x7B", mnemonic: RRA, mode: absoluteY, length: 3, flags: [], documented: false}
+    - {opcode: "0x7C", mnemonic: NOP, mode: absoluteX, length: 3, flags: [], documented: false}
+    - {opcode: "0x7D", mnemonic: ADC, mode: absoluteX, length: 3, cycles: 4, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0x7E", mnemonic: ROR, mode: absoluteX, length: 3, cycles: 7, flags: [N, Z, C], documented: true}
+    - {opcode: "0x7F", mnemonic: RRA, mode: absoluteX, length: 3, flags: [], documented: false}
+    - {opcode: "0x80", mnemonic: NOP, mode: immediate, length: 2, flags: [], documented: false}
+    - {opcode: "0x81", mnemonic: STA, mode: indexedIndirectX, length: 2, cycles: 6, flags: [], documented: true}
+    - {opcode: "0x82", mnemonic: NOP, mode: immediate, length: 2, flags: [], documented: false}
+    - {opcode: "0x83", mnemonic: SAX, mode: indexedIndirectX, length: 2, flags: [], documented: false}
+    - {opcode: "0x84", mnemonic: STY, mode: zeroPage, length: 2, cycles: 3, flags: [], documented: true}
+    - {opcode: "0x85", mnemonic: STA, mode: zeroPage, length: 2, cycles: 3, flags: [], documented: true}
+    - {opcode: "0x86", mnemonic: STX, mode: zeroPage, length: 2, cycles: 3, flags: [], documented: true}
+    - {opcode: "0x87", mnemonic: SAX, mode: zeroPage, length: 2, flags: [], documented: false}
+    - {opcode: "0x88", mnemonic: DEY, mode: implied, length: 1, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0x89", mnemonic: NOP, mode: immediate, length: 2, flags: [], documented: false}
+    - {opcode: "0x8A", mnemonic: TXA, mode: implied, length: 1, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0x8B", mnemonic: XAA, mode: immediate, length: 2, flags: [], documented: false}
+    - {opcode: "0x8C", mnemonic: STY, mode: absolute, length: 3, cycles: 4, flags: [], documented: true}
+    - {opcode: "0x8D", mnemonic: STA, mode: absolute, length: 3, cycles: 4, flags: [], documented: true}
+    - {opcode: "0x8E", mnemonic: STX, mode: absolute, length: 3, cycles: 4, flags: [], documented: true}
+    - {opcode: "0x8F", mnemonic: SAX, mode: absolute, length: 3, flags: [], documented: false}
+    - {opcode: "0x90", mnemonic: BCC, mode: relative, length: 2, cycles: 2, flags: [], documented: true}
+    - {opcode: "0x91", mnemonic: STA, mode: indirectIndexedY, length: 2, cycles: 6, flags: [], documented: true}
+    - {opcode: "0x92", mnemonic: JAM, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0x93", mnemonic: AHX, mode: indirectIndexedY, length: 2, flags: [], documented: false}
+    - {opcode: "0x94", mnemonic: STY, mode: zeroPageX, length: 2, cycles: 4, flags: [], documented: true}
+    - {opcode: "0x95", mnemonic: STA, mode: zeroPageX, length: 2, cycles: 4, flags: [], documented: true}
+    - {opcode: "0x96", mnemonic: STX, mode: zeroPageY, length: 2, cycles: 4, flags: [], documented: true}
+    - {opcode: "0x97", mnemonic: SAX, mode: zeroPageY, length: 2, flags: [], documented: false}
+    - {opcode: "0x98", mnemonic: TYA, mode: implied, length: 1, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0x99", mnemonic: STA, mode: absoluteY, length: 3, cycles: 5, flags: [], documented: true}
+    - {opcode: "0x9A", mnemonic: TXS, mode: implied, length: 1, cycles: 2, flags: [], documented: true}
+    - {opcode: "0x9B", mnemonic: TAS, mode: absoluteY, length: 3, flags: [], documented: false}
+    - {opcode: "0x9C", mnemonic: SHY, mode: absoluteX, length: 3, flags: [], documented: false}
+    - {opcode: "0x9D", mnemonic: STA, mode: absoluteX, length: 3, cycles: 5, flags: [], documented: true}
+    - {opcode: "0x9E", mnemonic: SHX, mode: absoluteY, length: 3, flags: [], documented: false}
+    - {opcode: "0x9F", mnemonic: AHX, mode: absoluteY, length: 3, flags: [], documented: false}
+    - {opcode: "0xA0", mnemonic: LDY, mode: immediate, length: 2, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0xA1", mnemonic: LDA, mode: indexedIndirectX, length: 2, cycles: 6, flags: [N, Z], documented: true}
+    - {opcode: "0xA2", mnemonic: LDX, mode: immediate, length: 2, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0xA3", mnemonic: LAX, mode: indexedIndirectX, length: 2, flags: [], documented: false}
+    - {opcode: "0xA4", mnemonic: LDY, mode: zeroPage, length: 2, cycles: 3, flags: [N, Z], documented: true}
+    - {opcode: "0xA5", mnemonic: LDA, mode: zeroPage, length: 2, cycles: 3, flags: [N, Z], documented: true}
+    - {opcode: "0xA6", mnemonic: LDX, mode: zeroPage, length: 2, cycles: 3, flags: [N, Z], documented: true}
+    - {opcode: "0xA7", mnemonic: LAX, mode: zeroPage, length: 2, flags: [], documented: false}
+    - {opcode: "0xA8", mnemonic: TAY, mode: implied, length: 1, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0xA9", mnemonic: LDA, mode: immediate, length: 2, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0xAA", mnemonic: TAX, mode: implied, length: 1, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0xAB", mnemonic: LAX, mode: immediate, length: 2, flags: [], documented: false}
+    - {opcode: "0xAC", mnemonic: LDY, mode: absolute, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0xAD", mnemonic: LDA, mode: absolute, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0xAE", mnemonic: LDX, mode: absolute, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0xAF", mnemonic: LAX, mode: absolute, length: 3, flags: [], documented: false}
+    - {opcode: "0xB0", mnemonic: BCS, mode: relative, length: 2, cycles: 2, flags: [], documented: true}
+    - {opcode: "0xB1", mnemonic: LDA, mode: indirectIndexedY, length: 2, cycles: 5, flags: [N, Z], documented: true}
+    - {opcode: "0xB2", mnemonic: JAM, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0xB3", mnemonic: LAX, mode: indirectIndexedY, length: 2, flags: [], documented: false}
+    - {opcode: "0xB4", mnemonic: LDY, mode: zeroPageX, length: 2, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0xB5", mnemonic: LDA, mode: zeroPageX, length: 2, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0xB6", mnemonic: LDX, mode: zeroPageY, length: 2, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0xB7", mnemonic: LAX, mode: zeroPageY, length: 2, flags: [], documented: false}
+    - {opcode: "0xB8", mnemonic: CLV, mode: implied, length: 1, cycles: 2, flags: [V], documented: true}
+    - {opcode: "0xB9", mnemonic: LDA, mode: absoluteY, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0xBA", mnemonic: TSX, mode: implied, length: 1, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0xBB", mnemonic: LAS, mode: absoluteY, length: 3, flags: [], documented: false}
+    - {opcode: "0xBC", mnemonic: LDY, mode: absoluteX, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0xBD", mnemonic: LDA, mode: absoluteX, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0xBE", mnemonic: LDX, mode: absoluteY, length: 3, cycles: 4, flags: [N, Z], documented: true}
+    - {opcode: "0xBF", mnemonic: LAX, mode: absoluteY, length: 3, flags: [], documented: false}
+    - {opcode: "0xC0", mnemonic: CPY, mode: immediate, length: 2, cycles: 2, flags: [N, Z, C], documented: true}
+    - {opcode: "0xC1", mnemonic: CMP, mode: indexedIndirectX, length: 2, cycles: 6, flags: [N, Z, C], documented: true}
+    - {opcode: "0xC2", mnemonic: NOP, mode: immediate, length: 2, flags: [], documented: false}
+    - {opcode: "0xC3", mnemonic: DCP, mode: indexedIndirectX, length: 2, flags: [], documented: false}
+    - {opcode: "0xC4", mnemonic: CPY, mode: zeroPage, length: 2, cycles: 3, flags: [N, Z, C], documented: true}
+    - {opcode: "0xC5", mnemonic: CMP, mode: zeroPage, length: 2, cycles: 3, flags: [N, Z, C], documented: true}
+    - {opcode: "0xC6", mnemonic: DEC, mode: zeroPage, length: 2, cycles: 5, flags: [N, Z], documented: true}
+    - {opcode: "0xC7", mnemonic: DCP, mode: zeroPage, length: 2, flags: [], documented: false}
+    - {opcode: "0xC8", mnemonic: INY, mode: implied, length: 1, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0xC9", mnemonic: CMP, mode: immediate, length: 2, cycles: 2, flags: [N, Z, C], documented: true}
+    - {opcode: "0xCA", mnemonic: DEX, mode: implied, length: 1, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0xCB", mnemonic: AXS, mode: immediate, length: 2, flags: [], documented: false}
+    - {opcode: "0xCC", mnemonic: CPY, mode: absolute, length: 3, cycles: 4, flags: [N, Z, C], documented: true}
+    - {opcode: "0xCD", mnemonic: CMP, mode: absolute, length: 3, cycles: 4, flags: [N, Z, C], documented: true}
+    - {opcode: "0xCE", mnemonic: DEC, mode: absolute, length: 3, cycles: 6, flags: [N, Z], documented: true}
+    - {opcode: "0xCF", mnemonic: DCP, mode: absolute, length: 3, flags: [], documented: false}
+    - {opcode: "0xD0", mnemonic: BNE, mode: relative, length: 2, cycles: 2, flags: [], documented: true}
+    - {opcode: "0xD1", mnemonic: CMP, mode: indirectIndexedY, length: 2, cycles: 5, flags: [N, Z, C], documented: true}
+    - {opcode: "0xD2", mnemonic: JAM, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0xD3", mnemonic: DCP, mode: indirectIndexedY, length: 2, flags: [], documented: false}
+    - {opcode: "0xD4", mnemonic: NOP, mode: zeroPageX, length: 2, flags: [], documented: false}
+    - {opcode: "0xD5", mnemonic: CMP, mode: zeroPageX, length: 2, cycles: 4, flags: [N, Z, C], documented: true}
+    - {opcode: "0xD6", mnemonic: DEC, mode: zeroPageX, length: 2, cycles: 6, flags: [N, Z], documented: true}
+    - {opcode: "0xD7", mnemonic: DCP, mode: zeroPageX, length: 2, flags: [], documented: false}
+    - {opcode: "0xD8", mnemonic: CLD, mode: implied, length: 1, cycles: 2, flags: [D], documented: true}
+    - {opcode: "0xD9", mnemonic: CMP, mode: absoluteY, length: 3, cycles: 4, flags: [N, Z, C], documented: true}
+    - {opcode: "0xDA", mnemonic: NOP, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0xDB", mnemonic: DCP, mode: absoluteY, length: 3, flags: [], documented: false}
+    - {opcode: "0xDC", mnemonic: NOP, mode: absoluteX, length: 3, flags: [], documented: false}
+    - {opcode: "0xDD", mnemonic: CMP, mode: absoluteX, length: 3, cycles: 4, flags: [N, Z, C], documented: true}
+    - {opcode: "0xDE", mnemonic: DEC, mode: absoluteX, length: 3, cycles: 7, flags: [N, Z], documented: true}
+    - {opcode: "0xDF", mnemonic: DCP, mode: absoluteX, length: 3, flags: [], documented: false}
+    - {opcode: "0xE0", mnemonic: CPX, mode: immediate, length: 2, cycles: 2, flags: [N, Z, C], documented: true}
+    - {opcode: "0xE1", mnemonic: SBC, mode: indexedIndirectX, length: 2, cycles: 6, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0xE2", mnemonic: NOP, mode: immediate, length: 2, flags: [], documented: false}
+    - {opcode: "0xE3", mnemonic: ISC, mode: indexedIndirectX, length: 2, flags: [], documented: false}
+    - {opcode: "0xE4", mnemonic: CPX, mode: zeroPage, length: 2, cycles: 3, flags: [N, Z, C], documented: true}
+    - {opcode: "0xE5", mnemonic: SBC, mode: zeroPage, length: 2, cycles: 3, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0xE6", mnemonic: INC, mode: zeroPage, length: 2, cycles: 5, flags: [N, Z], documented: true}
+    - {opcode: "0xE7", mnemonic: ISC, mode: zeroPage, length: 2, flags: [], documented: false}
+    - {opcode: "0xE8", mnemonic: INX, mode: implied, length: 1, cycles: 2, flags: [N, Z], documented: true}
+    - {opcode: "0xE9", mnemonic: SBC, mode: immediate, length: 2, cycles: 2, flags: [N, V, Z, C], documented: true}
     - {opcode: "0xEA", mnemonic: NOP, mode: implied, length: 1, cycles: 2, flags: [], documented: true}
+    - {opcode: "0xEB", mnemonic: SBC, mode: immediate, length: 2, flags: [], documented: false}
+    - {opcode: "0xEC", mnemonic: CPX, mode: absolute, length: 3, cycles: 4, flags: [N, Z, C], documented: true}
+    - {opcode: "0xED", mnemonic: SBC, mode: absolute, length: 3, cycles: 4, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0xEE", mnemonic: INC, mode: absolute, length: 3, cycles: 6, flags: [N, Z], documented: true}
+    - {opcode: "0xEF", mnemonic: ISC, mode: absolute, length: 3, flags: [], documented: false}
+    - {opcode: "0xF0", mnemonic: BEQ, mode: relative, length: 2, cycles: 2, flags: [], documented: true}
+    - {opcode: "0xF1", mnemonic: SBC, mode: indirectIndexedY, length: 2, cycles: 5, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0xF2", mnemonic: JAM, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0xF3", mnemonic: ISC, mode: indirectIndexedY, length: 2, flags: [], documented: false}
+    - {opcode: "0xF4", mnemonic: NOP, mode: zeroPageX, length: 2, flags: [], documented: false}
+    - {opcode: "0xF5", mnemonic: SBC, mode: zeroPageX, length: 2, cycles: 4, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0xF6", mnemonic: INC, mode: zeroPageX, length: 2, cycles: 6, flags: [N, Z], documented: true}
+    - {opcode: "0xF7", mnemonic: ISC, mode: zeroPageX, length: 2, flags: [], documented: false}
+    - {opcode: "0xF8", mnemonic: SED, mode: implied, length: 1, cycles: 2, flags: [D], documented: true}
+    - {opcode: "0xF9", mnemonic: SBC, mode: absoluteY, length: 3, cycles: 4, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0xFA", mnemonic: NOP, mode: implied, length: 1, flags: [], documented: false}
+    - {opcode: "0xFB", mnemonic: ISC, mode: absoluteY, length: 3, flags: [], documented: false}
+    - {opcode: "0xFC", mnemonic: NOP, mode: absoluteX, length: 3, flags: [], documented: false}
+    - {opcode: "0xFD", mnemonic: SBC, mode: absoluteX, length: 3, cycles: 4, flags: [N, V, Z, C], documented: true}
+    - {opcode: "0xFE", mnemonic: INC, mode: absoluteX, length: 3, cycles: 7, flags: [N, Z], documented: true}
+    - {opcode: "0xFF", mnemonic: ISC, mode: absoluteX, length: 3, flags: [], documented: false}

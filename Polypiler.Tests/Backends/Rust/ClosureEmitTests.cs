@@ -148,10 +148,10 @@ public sealed class ClosureEmitTests {
     Assert.That(RustCrates.Text(files, "src/lib.rs"), Does.Contain("clippy::type_complexity"));
   }
 
-  [TestCase("public static int F() { var a = new int[2]; Func<int> f = () => a[0]; a[0] = 1; return f(); }", "'a closure that captures an array that is written'")]
+  [TestCase("public static int F() { var a = new int[2]; Func<int> f = () => a[0]; if (a.Length > 5) f = () => a[1]; a[0] = 1; return f(); }", "'a closure that captures an array that is written'")]
   [TestCase("static Func<int> Make(int[] a) => () => a[0]; public static int F(int[] b) { var f = Make(b); return f(); }", "'a closure that captures an array and may outlive the call it is made for'")]
   [TestCase("static int Keep(int[] a, Func<int, int> f) { Func<int, int> g = f; return g(a[0]); } public static int F(int[] b) => Keep(b, v => v + b[1]);", "'a closure that captures an array and may outlive the call it is made for'")]
-  [TestCase("public static int F() { Func<int[], int> f = a => a.Length; return f(new int[3]); }", "'a function value that takes or gives i32[]'")]
+  [TestCase("public static int F() { Func<string, int> f = a => a.Length; return f(\"abc\"); }", "'a function value that takes or gives str'")]
   [TestCase("public static int F() { var t = \"\"; Func<int> f = () => t.Length; t = \"x\"; return f(); }", "'a captured variable of the type str that is assigned'")]
   public void FunctionValueOutsideTheForm_IsRefused(string methods, string construct)
     => Assert.That(Problems(PrototypeFixture.Wrap(methods)), Has.Some.Contain(construct));
@@ -162,9 +162,14 @@ public sealed class ClosureEmitTests {
     Assert.That(RustCrates.Check(imported.Module!).Select(problem => problem.Message), Has.Some.Contain("'a closure that captures the variable of a loop copied for each pass'"));
   }
 
+  /// <summary>A closure that captures the object of its method (#2467): the method takes the object's Rc, the closure owns a clone of it.</summary>
   [Test]
-  public void ClosureThatCapturesTheObjectOfAMethod_IsRefused()
-    => Assert.That(Problems("public sealed class C { public int V; public int F() { Func<int> g = () => V; return g(); } } public static class S { public static int G() => new C().F(); }"),
-      Has.Some.Contain("'a closure that captures the object of a method'"));
+  public void ClosureThatCapturesTheObjectOfAMethod_OwnsACloneOfItsRc() {
+    var source = "public sealed class C { public int V; public int F() { Func<int> g = () => V; return g(); } } public static class S { public static int G() => new C().F(); }";
+    Assert.That(Problems(source), Is.Empty);
+    var text = Emitted(source);
+    Assert.That(text, Does.Contain("pub fn f(self: &Rc<Self>) -> i32 {"));
+    Assert.That(text, Does.Contain("let this1 = Rc::clone(self);\n            move || this1.v.get()"));
+  }
 
 }

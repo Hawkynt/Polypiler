@@ -1,0 +1,1 @@
+class LexTextBlockOpen { String s = """abc"""; }

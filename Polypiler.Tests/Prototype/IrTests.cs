@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core;
@@ -42,15 +43,15 @@ public sealed class IrTests {
 
   private static IEnumerable<TestCaseData> IllTyped() {
     TestCaseData Case(string name, IrModule module, string message) => new TestCaseData(module, message).SetName("IllTyped: " + name);
+    yield return Case("return type", new IrModule("M", [Function("F", IrType.Array(IrType.Void), [], [])]), "the return type void[]");
     IrModule Statement(params IrStmt[] body) => Module(IrType.Void, body);
     IrExpr nothing = new IrCall("Nothing", IrType.Void, []);
 
     yield return Case("i32 added to bool", Returning(new IrBinary(IrBinaryOp.Add, _one, _true)), "Add is applied to i32 and bool");
     yield return Case("function declared twice", new IrModule("M", [Function("F", IrType.Void, [], []), Function("F", IrType.Void, [], [])]), "declares the function twice");
-    yield return Case("return type", new IrModule("M", [Function("F", IrType.Array(IrType.Bool), [], [])]), "the return type bool[]");
     yield return Case("void parameter", new IrModule("M", [Function("F", IrType.Void, [new IrLocal("p", IrType.Void)], [])]), "parameter 'p' has the type void");
     yield return Case("parameter twice", new IrModule("M", [Function("F", IrType.Void, [_a, _a], [])]), "parameter 'a' is declared twice");
-    yield return Case("local of arrays of arrays", new IrModule("M", [Function("F", IrType.Void, [], [new IrLocal("l", IrType.Array(_ints))])]), "local 'l' has the type i32[][]");
+    yield return Case("local of arrays of optional numbers", new IrModule("M", [Function("F", IrType.Void, [], [new IrLocal("l", IrType.Array(IrType.Optional(IrType.I32)))])]), "local 'l' has the type i32?[]");
     yield return Case("unlisted local", Statement(new IrDeclare(new IrLocal("y", IrType.I32), null)), "local 'y' is not among the locals");
     yield return Case("local twice", Statement(new IrDeclare(_x, null), new IrDeclare(_x, _one)), "local 'x' is declared twice");
     yield return Case("initializer type", Statement(new IrDeclare(_x, _true)), "the initializer of 'x' has the type bool, expected i32");
@@ -66,8 +67,6 @@ public sealed class IrTests {
     yield return Case("return without value", Module(IrType.I32, new IrReturn(null)), "a return without a value");
     yield return Case("return of the wrong type", Module(IrType.I32, new IrReturn(_true)), "the value returned has the type bool, expected i32");
     yield return Case("return of a value from void", Statement(new IrReturn(_one)), "the value returned has the type i32, expected void");
-    yield return Case("unknown statement", Statement(new Riddle()), "unknown statement Riddle");
-    yield return Case("unknown expression", Returning(new Mystery()), "unknown expression Mystery");
     yield return Case("byte constant too large", Returning(new IrConst(IrType.U8, 256)), "the constant 256 is not a value of u8");
     yield return Case("byte constant negative", Returning(new IrConst(IrType.U8, -1)), "the constant -1 is not a value of u8");
     yield return Case("i32 constant too large", Returning(new IrConst(IrType.I32, 1L << 31)), "is not a value of i32");
@@ -155,7 +154,6 @@ public sealed class IrTests {
     yield return Case("constant declared twice", WithConstants([number, new IrModuleConst("N", IrType.U8, [1])]), "the module declares the name twice");
     yield return Case("constant with the name of a function", WithConstants([new IrModuleConst("F", IrType.I32, [1])]), "the module declares the name twice");
     yield return Case("constant of nothing", WithConstants([new IrModuleConst("V", IrType.Void, [0])]), "a constant of the type void");
-    yield return Case("table of truth values", WithConstants([new IrModuleConst("B", IrType.Array(IrType.Bool), [1])]), "a constant of the type bool[]");
     yield return Case("number with two values", WithConstants([new IrModuleConst("N", IrType.I32, [1, 2])]), "a constant of the type i32 with 2 values");
     yield return Case("number without a value", WithConstants([new IrModuleConst("N", IrType.I32, [])]), "a constant of the type i32 with 0 values");
     yield return Case("constant outside its type", WithConstants([new IrModuleConst("N", IrType.U8, [256])]), "the constant 256 is not a value of u8");
@@ -170,7 +168,6 @@ public sealed class IrTests {
     yield return Case("copy into a table", WithConstants([table], new IrExprStmt(Operation(IrIntrinsicOp.ArrayCopy, IrType.Void, Ref(_data), _one, tableRef, _one, _one))), "the constant table 'T' is used as a value");
     yield return Case("array of the wrong elements", Returning(Operation(IrIntrinsicOp.ArrayOf, _ints, _one, Ref(_u))), "ArrayOf with the type i32[] is applied to (i32, u32)");
     yield return Case("array of that is a number", Returning(Operation(IrIntrinsicOp.ArrayOf, IrType.I32, _one)), "ArrayOf with the type i32 is applied to (i32)");
-    yield return Case("array of truth values", Statement(new IrExprStmt(Operation(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.Bool), _true))), "ArrayOf with the type bool[] is applied to (bool)");
     yield return Case("copy between different arrays", Statement(new IrExprStmt(Operation(IrIntrinsicOp.ArrayCopy, IrType.Void, Ref(_data), _one, new IrNewArray(IrType.Array(IrType.U8), _one), _one, _one))), "ArrayCopy with the type void is applied to (i32[], i32, u8[], i32, i32)");
     yield return Case("copy at a truth value", Statement(new IrExprStmt(Operation(IrIntrinsicOp.ArrayCopy, IrType.Void, Ref(_data), _true, Ref(_data), _one, _one))), "ArrayCopy with the type void is applied to (i32[], bool, i32[], i32, i32)");
     yield return Case("copy without a length", Statement(new IrExprStmt(Operation(IrIntrinsicOp.ArrayCopy, IrType.Void, Ref(_data), _one, Ref(_data), _one))), "ArrayCopy with the type void is applied to (i32[], i32, i32[], i32)");
@@ -222,7 +219,6 @@ public sealed class IrTests {
     yield return Case("element at a truth value", Returning(new IrArrayLoad(Ref(_data), _true)), "an array index has the type bool");
     yield return Case("length of a number", Returning(new IrArrayLength(Ref(_a))), "the length is taken of the type i32");
     yield return Case("new number", Returning(new IrNewArray(IrType.I32, _one)), "an array is created of the type i32");
-    yield return Case("new array of truth values", Returning(new IrNewArray(IrType.Array(IrType.Bool), _one)), "an array is created of the type bool[]");
     yield return Case("array length of a truth value", Returning(new IrNewArray(_ints, _true)), "an array length has the type bool");
     yield return Case("call of nothing", Returning(new IrCall("Missing", IrType.I32, [])), "the called function 'Missing' does not exist");
     yield return Case("call type", Returning(new IrCall("Twice", IrType.U32, [_one])), "the call of 'Twice' has the type u32, the function returns i32");
@@ -406,7 +402,7 @@ public sealed class IrTests {
     var bytes = IrType.Array(IrType.U8);
     Assert.That(IrType.Array(IrType.U8), Is.EqualTo(bytes).And.Not.EqualTo(_ints));
     Assert.That(_ints.Element, Is.EqualTo(IrType.I32));
-    Assert.That(IrType.Array(IrType.Bool).IsStorable, Is.False);
+    Assert.That(IrType.Array(IrType.Bool).IsStorable, Is.True);
     Assert.That(new IrArrayLoad(_one, _one).Type, Is.EqualTo(IrType.Void));
   }
 
@@ -589,8 +585,15 @@ public sealed class IrTests {
   public void Interpreter_StopsOnIrItCannotRun() {
     Assert.That(() => Run(IrType.I32, Arguments()), Throws.InvalidOperationException.With.Message.Contains("'F' ended without returning a value"));
     Assert.That(() => Run(IrType.I32, Arguments(), new IrIf(new IrConst(IrType.Bool, 0), new IrBlock([new IrReturn(_one)]), null)), Throws.InvalidOperationException);
-    Assert.That(() => Run(IrType.Void, Arguments(), new Riddle()), Throws.TypeOf<NotSupportedException>().With.Message.Contains("Riddle"));
-    Assert.That(() => Run(IrType.I32, Arguments(), new IrReturn(new Mystery())), Throws.TypeOf<NotSupportedException>().With.Message.Contains("Mystery"));
+    Assert.That(() => Run(IrType.Void, Arguments(), new Riddle()), Throws.TypeOf<UnreachableException>().With.Message.Contains("Riddle"));
+    Assert.That(() => Run(IrType.I32, Arguments(), new IrReturn(new Mystery())), Throws.TypeOf<UnreachableException>().With.Message.Contains("Mystery"));
+  }
+
+  /// <summary>The verifier stops on a kind of node no switch of the IR's core has an arm for (#1993): a node added without one is no error of the program it checks.</summary>
+  [Test]
+  public void Verifier_StopsOnANodeItHasNoArmFor() {
+    Assert.That(() => IrVerifier.Verify(Module(IrType.Void, new Riddle())), Throws.TypeOf<UnreachableException>().With.Message.Contains("Riddle"));
+    Assert.That(() => IrVerifier.Verify(Returning(new Mystery())), Throws.TypeOf<UnreachableException>().With.Message.Contains("Mystery"));
   }
 
 }

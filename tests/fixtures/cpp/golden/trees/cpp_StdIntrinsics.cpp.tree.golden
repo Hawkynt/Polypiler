@@ -1,0 +1,132 @@
+CppTranslationUnit(Declarations: [
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 7:23-7:24, Value: 10, WidthBits: 32), IsConst: true, Name: "kBase", Span: 7:1-7:9, Type: CppTypeRef(IsConst: true, Name: "int", Span: 7:11-7:13))
+  CppGlobalVarDecl(Initializer: CppFloatLiteral(Span: 8:27-8:29, Value: 2), IsConst: true, Name: "kScale", Span: 8:1-8:9, Type: CppTypeRef(IsConst: true, Name: "double", Span: 8:11-8:16))
+  CppGlobalVarDecl(Initializer: CppBoolLiteral(Span: 9:24-9:27, Value: true), IsConst: true, Name: "kFlag", Span: 9:1-9:9, Type: CppTypeRef(IsConst: true, Name: "bool", Span: 9:11-9:14))
+  CppGlobalVarDecl(Initializer: CppStringLiteral(Span: 10:33-10:34, Value: "ok"), IsConst: true, Name: "kTag", Span: 10:1-10:6, Type: CppTypeRef(IsConst: true, Name: "std::string", Span: 10:14-10:16))
+  CppGlobalVarDecl(Initializer: CppInitListExpr(Elements: [
+    CppIntLiteral(IsUnsigned: true, Span: 11:45-11:46, Value: 1, WidthBits: 32)
+    CppIntLiteral(IsUnsigned: true, Span: 11:49-11:50, Value: 2, WidthBits: 32)
+    CppIntLiteral(IsUnsigned: true, Span: 11:53-11:54, Value: 3, WidthBits: 32)
+    CppIntLiteral(IsUnsigned: true, Span: 11:57-11:58, Value: 4, WidthBits: 32)], Span: 11:44-11:44), IsConst: true, Name: "kTable", Span: 11:1-11:9, Type: CppTypeRef(IsConst: true, Name: "std::array", Span: 11:11-11:13, TypeArgs: [
+    CppTypeArg(Type: CppTypeRef(Name: "uint32_t", Span: 11:22-11:29))
+    CppTypeArg(IntValue: 4)]))
+  CppGlobalVarDecl(Initializer: CppInitListExpr(Elements: [
+    CppStringLiteral(Span: 12:38-12:38, Value: "a")
+    CppStringLiteral(Span: 12:43-12:43, Value: "b")], Span: 12:37-12:37), IsConst: true, Name: "kWords", Span: 12:1-12:6, Type: CppTypeRef(ArraySize: -1, IsConst: true, Name: "std::string", Span: 12:14-12:16))
+  CppGlobalVarDecl(Initializer: CppIntLiteral(Span: 13:23-13:23, Value: 5, WidthBits: 32), Name: "gCounter", Span: 13:1-13:6, Type: CppTypeRef(Name: "int", Span: 13:8-13:10))
+  CppNamespaceDecl(Declarations: [
+    CppFuncDecl(Body: CppBlockStmt(Span: 16:28-16:28, Statements: [
+      CppReturnStmt(Span: 16:30-16:35, Value: CppBinaryExpr(Left: CppIdentExpr(Name: "x", Span: 16:37-16:37), Op: "+", Right: CppIdentExpr(Name: "kBase", Span: 16:41-16:45), Span: 16:39-16:39))]), Name: "hidden_helper", Params: [
+      CppParamDecl(Name: "x", Span: 16:21-16:23, Type: CppTypeRef(Name: "int", Span: 16:21-16:23))], ReturnType: CppTypeRef(Name: "int", Span: 16:3-16:5), Span: 16:3-16:5)], Span: 15:1-15:9)
+  CppNamespaceDecl(Declarations: [
+    CppFuncDecl(Body: CppBlockStmt(Span: 20:25-20:25, Statements: [
+      CppReturnStmt(Span: 20:27-20:32, Value: CppBinaryExpr(Left: CppIdentExpr(Name: "a", Span: 20:34-20:34), Op: "+", Right: CppIdentExpr(Name: "b", Span: 20:38-20:38), Span: 20:36-20:36))]), Name: "add", Params: [
+      CppParamDecl(Name: "a", Span: 20:11-20:13, Type: CppTypeRef(Name: "int", Span: 20:11-20:13))
+      CppParamDecl(Name: "b", Span: 20:18-20:20, Type: CppTypeRef(Name: "int", Span: 20:18-20:20))], ReturnType: CppTypeRef(Name: "int", Span: 20:3-20:5), Span: 20:3-20:5)], Name: "math", Span: 19:1-19:9)
+  CppNamespaceDecl(Declarations: [
+    CppFuncDecl(Body: CppBlockStmt(Span: 24:25-24:25, Statements: [
+      CppReturnStmt(Span: 24:27-24:32, Value: CppBinaryExpr(Left: CppBinaryExpr(Left: CppIdentExpr(Name: "a", Span: 24:34-24:34), Op: "+", Right: CppIdentExpr(Name: "b", Span: 24:38-24:38), Span: 24:36-24:36), Op: "+", Right: CppIntLiteral(Span: 24:42-24:42, Value: 1, WidthBits: 32), Span: 24:40-24:40))]), Name: "add", Params: [
+      CppParamDecl(Name: "a", Span: 24:11-24:13, Type: CppTypeRef(Name: "int", Span: 24:11-24:13))
+      CppParamDecl(Name: "b", Span: 24:18-24:20, Type: CppTypeRef(Name: "int", Span: 24:18-24:20))], ReturnType: CppTypeRef(Name: "int", Span: 24:3-24:5), Span: 24:3-24:5)], Name: "other", Span: 23:1-23:9)
+  CppFuncDecl(Body: CppBlockStmt(Span: 28:25-28:25, Statements: [
+    CppReturnStmt(Span: 29:3-29:8, Value: CppBinaryExpr(Left: CppIdentExpr(Name: "a", Span: 29:10-29:10), Op: "+", Right: CppIdentExpr(Name: "b", Span: 29:14-29:14), Span: 29:12-29:12))]), Name: "generic_add", Params: [
+    CppParamDecl(Name: "a", Span: 28:15-28:15, Type: CppTypeRef(Name: "T", Span: 28:15-28:15))
+    CppParamDecl(Name: "b", Span: 28:20-28:20, Type: CppTypeRef(Name: "T", Span: 28:20-28:20))], ReturnType: CppTypeRef(Name: "T", Span: 28:1-28:1), Span: 27:1-27:8, TypeParams: [
+    "T"])
+  CppFuncDecl(Body: CppBlockStmt(Span: 33:39-33:39, Statements: [
+    CppReturnStmt(Span: 34:3-34:8, Value: CppIndexExpr(Index: CppIntLiteral(Span: 34:12-34:12, Value: 0, WidthBits: 32), Span: 34:10-34:10, Target: CppIdentExpr(Name: "s", Span: 34:10-34:10)))]), Name: "generic_first", Params: [
+    CppParamDecl(Name: "s", Span: 33:17-33:19, Type: CppTypeRef(Name: "std::span", Span: 33:17-33:19, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(IsConst: true, Name: "T", Span: 33:27-33:31))]))], ReturnType: CppTypeRef(Name: "T", Span: 33:1-33:1), Span: 32:1-32:8, TypeParams: [
+    "T"])
+  CppFuncDecl(Name: "forward_declared", Params: [
+    CppParamDecl(Name: "x", Span: 37:22-37:24, Type: CppTypeRef(Name: "int", Span: 37:22-37:24))], ReturnType: CppTypeRef(Name: "int", Span: 37:1-37:3), Span: 37:1-37:3)
+  CppFuncDecl(Body: CppBlockStmt(Span: 39:29-39:29, Statements: [
+    CppReturnStmt(Span: 39:31-39:36, Value: CppBinaryExpr(Left: CppIdentExpr(Name: "x", Span: 39:38-39:38), Op: "*", Right: CppIntLiteral(Span: 39:42-39:42, Value: 2, WidthBits: 32), Span: 39:40-39:40))]), Name: "forward_declared", Params: [
+    CppParamDecl(Name: "x", Span: 39:22-39:24, Type: CppTypeRef(Name: "int", Span: 39:22-39:24))], ReturnType: CppTypeRef(Name: "int", Span: 39:1-39:3), Span: 39:1-39:3)
+  CppFuncDecl(Body: CppBlockStmt(Span: 41:43-41:43, Statements: [
+    CppVarDeclStmt(Initializer: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppCallExpr(Arguments: [
+      CppUnaryExpr(Op: "-", Operand: CppIdentExpr(Name: "d", Span: 42:24-42:24), Span: 42:23-42:23)], Callee: CppIdentExpr(Name: "std::abs", Span: 42:14-42:16), Span: 42:14-42:16), Op: "+", Right: CppCallExpr(Arguments: [
+      CppUnaryExpr(Op: "-", Operand: CppIntLiteral(Span: 42:40-42:40, Value: 3, WidthBits: 32), Span: 42:39-42:39)], Callee: CppIdentExpr(Name: "std::fabs", Span: 42:29-42:31), Span: 42:29-42:31), Span: 42:27-42:27), Op: "+", Right: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 42:55-42:55)], Callee: CppIdentExpr(Name: "std::sqrt", Span: 42:45-42:47), Span: 42:45-42:47), Span: 42:43-42:43), Op: "+", Right: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 42:71-42:71)], Callee: CppIdentExpr(Name: "std::floor", Span: 42:60-42:62), Span: 42:60-42:62), Span: 42:58-42:58), Op: "+", Right: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 42:86-42:86)], Callee: CppIdentExpr(Name: "std::ceil", Span: 42:76-42:78), Span: 42:76-42:78), Span: 42:74-42:74), Op: "+", Right: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 42:102-42:102)], Callee: CppIdentExpr(Name: "std::trunc", Span: 42:91-42:93), Span: 42:91-42:93), Span: 42:89-42:89), Op: "+", Right: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 42:118-42:118)], Callee: CppIdentExpr(Name: "std::round", Span: 42:107-42:109), Span: 42:107-42:109), Span: 42:105-42:105), Name: "r", Span: 42:3-42:8, Type: CppTypeRef(Name: "double", Span: 42:3-42:8))
+    CppExprStmt(Expr: CppAssignExpr(Op: "+=", Span: 43:5-43:6, Target: CppIdentExpr(Name: "r", Span: 43:3-43:3), Value: CppBinaryExpr(Left: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 43:22-43:22)
+      CppUnaryExpr(Op: "-", Operand: CppFloatLiteral(Span: 43:26-43:28, Value: 1), Span: 43:25-43:25)], Callee: CppIdentExpr(Name: "std::copysign", Span: 43:8-43:10), Span: 43:8-43:10), Op: "+", Right: CppCastExpr(Kind: "c_cast", Operand: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "f", Span: 43:55-43:55)
+      CppUnaryExpr(Op: "-", Operand: CppFloatLiteral(IsFloat32: true, Span: 43:59-43:62, Value: 1), Span: 43:58-43:58)], Callee: CppIdentExpr(Name: "std::copysign", Span: 43:41-43:43), Span: 43:41-43:43), Span: 43:33-43:33, TargetType: CppTypeRef(Name: "double", Span: 43:34-43:39)), Span: 43:31-43:31)), Span: 43:3-43:3)
+    CppExprStmt(Expr: CppAssignExpr(Op: "+=", Span: 44:5-44:6, Target: CppIdentExpr(Name: "r", Span: 44:3-44:3), Value: CppBinaryExpr(Left: CppBinaryExpr(Left: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 44:17-44:17)
+      CppFloatLiteral(Span: 44:20-44:23, Value: 10)], Callee: CppIdentExpr(Name: "std::min", Span: 44:8-44:10), Span: 44:8-44:10), Op: "+", Right: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 44:45-44:45)
+      CppFloatLiteral(Span: 44:48-44:50, Value: 1)], Callee: CppIdentExpr(Name: "std::max", Span: 44:28-44:30), Span: 44:28-44:30, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "double", Span: 44:37-44:42))]), Span: 44:26-44:26), Op: "+", Right: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 44:66-44:66)
+      CppFloatLiteral(Span: 44:69-44:71, Value: 0)
+      CppFloatLiteral(Span: 44:74-44:76, Value: 5)], Callee: CppIdentExpr(Name: "std::clamp", Span: 44:55-44:57), Span: 44:55-44:57), Span: 44:53-44:53)), Span: 44:3-44:3)
+    CppExprStmt(Expr: CppAssignExpr(Op: "+=", Span: 45:5-45:6, Target: CppIdentExpr(Name: "r", Span: 45:3-45:3), Value: CppCallExpr(Arguments: [
+      CppIntLiteral(Span: 45:24-45:25, Value: 10, WidthBits: 32)
+      CppIntLiteral(Span: 45:28-45:28, Value: 0, WidthBits: 32)
+      CppIntLiteral(Span: 45:31-45:31, Value: 5, WidthBits: 32)], Callee: CppIdentExpr(Name: "std::clamp", Span: 45:8-45:10), Span: 45:8-45:10, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "int", Span: 45:19-45:21))])), Span: 45:3-45:3)
+    CppVarDeclStmt(Initializer: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppTernaryExpr(Condition: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 46:27-46:27)], Callee: CppIdentExpr(Name: "std::isnan", Span: 46:16-46:18), Span: 46:16-46:18), Else: CppIntLiteral(Span: 46:36-46:36, Value: 0, WidthBits: 32), Span: 46:16-46:18, Then: CppIntLiteral(Span: 46:32-46:32, Value: 1, WidthBits: 32)), Op: "+", Right: CppTernaryExpr(Condition: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 46:53-46:53)], Callee: CppIdentExpr(Name: "std::isinf", Span: 46:42-46:44), Span: 46:42-46:44), Else: CppIntLiteral(Span: 46:62-46:62, Value: 0, WidthBits: 32), Span: 46:42-46:44, Then: CppIntLiteral(Span: 46:58-46:58, Value: 2, WidthBits: 32)), Span: 46:39-46:39), Op: "+", Right: CppTernaryExpr(Condition: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 46:82-46:82)], Callee: CppIdentExpr(Name: "std::isfinite", Span: 46:68-46:70), Span: 46:68-46:70), Else: CppIntLiteral(Span: 46:91-46:91, Value: 0, WidthBits: 32), Span: 46:68-46:70, Then: CppIntLiteral(Span: 46:87-46:87, Value: 4, WidthBits: 32)), Span: 46:65-46:65), Op: "+", Right: CppTernaryExpr(Condition: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "d", Span: 46:111-46:111)], Callee: CppIdentExpr(Name: "std::isnormal", Span: 46:97-46:99), Span: 46:97-46:99), Else: CppIntLiteral(Span: 46:120-46:120, Value: 0, WidthBits: 32), Span: 46:97-46:99, Then: CppIntLiteral(Span: 46:116-46:116, Value: 8, WidthBits: 32)), Span: 46:94-46:94), Name: "flags", Span: 46:3-46:5, Type: CppTypeRef(Name: "int", Span: 46:3-46:5))
+    CppReturnStmt(Span: 47:3-47:8, Value: CppBinaryExpr(Left: CppBinaryExpr(Left: CppIdentExpr(Name: "r", Span: 47:10-47:10), Op: "+", Right: CppIdentExpr(Name: "flags", Span: 47:14-47:18), Span: 47:12-47:12), Op: "+", Right: CppTernaryExpr(Condition: CppIdentExpr(Name: "kFlag", Span: 47:23-47:27), Else: CppFloatLiteral(Span: 47:40-47:42, Value: 0), Span: 47:23-47:27, Then: CppIdentExpr(Name: "kScale", Span: 47:31-47:36)), Span: 47:20-47:20))]), Name: "math_intrinsics", Params: [
+    CppParamDecl(Name: "d", Span: 41:24-41:29, Type: CppTypeRef(Name: "double", Span: 41:24-41:29))
+    CppParamDecl(Name: "f", Span: 41:34-41:38, Type: CppTypeRef(Name: "float", Span: 41:34-41:38))], ReturnType: CppTypeRef(Name: "double", Span: 41:1-41:6), Span: 41:1-41:6)
+  CppFuncDecl(Body: CppBlockStmt(Span: 50:56-50:56, Statements: [
+    CppVarDeclStmt(Initializer: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "x", Span: 51:27-51:27)
+      CppIntLiteral(Span: 51:30-51:30, Value: 4, WidthBits: 32)], Callee: CppIdentExpr(Name: "std::rotl", Span: 51:17-51:19), Span: 51:17-51:19), Name: "r1", Span: 51:3-51:10, Type: CppTypeRef(Name: "uint32_t", Span: 51:3-51:10))
+    CppVarDeclStmt(Initializer: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "r1", Span: 52:27-52:28)
+      CppIntLiteral(Span: 52:31-52:31, Value: 4, WidthBits: 32)], Callee: CppIdentExpr(Name: "std::rotr", Span: 52:17-52:19), Span: 52:17-52:19), Name: "r2", Span: 52:3-52:10, Type: CppTypeRef(Name: "uint32_t", Span: 52:3-52:10))
+    CppVarDeclStmt(Initializer: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "x", Span: 53:29-53:29)], Callee: CppIdentExpr(Name: "std::countl_zero", Span: 53:12-53:14), Span: 53:12-53:14), Name: "lz", Span: 53:3-53:5, Type: CppTypeRef(Name: "int", Span: 53:3-53:5))
+    CppVarDeclStmt(Initializer: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "x", Span: 54:29-54:29)], Callee: CppIdentExpr(Name: "std::countr_zero", Span: 54:12-54:14), Span: 54:12-54:14), Name: "tz", Span: 54:3-54:5, Type: CppTypeRef(Name: "int", Span: 54:3-54:5))
+    CppVarDeclStmt(Initializer: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "x", Span: 55:26-55:26)], Callee: CppIdentExpr(Name: "std::popcount", Span: 55:12-55:14), Span: 55:12-55:14), Name: "pc", Span: 55:3-55:5, Type: CppTypeRef(Name: "int", Span: 55:3-55:5))
+    CppVarDeclStmt(Initializer: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "x", Span: 56:31-56:31)], Callee: CppIdentExpr(Name: "std::byteswap", Span: 56:17-56:19), Span: 56:17-56:19), Name: "bs", Span: 56:3-56:10, Type: CppTypeRef(Name: "uint32_t", Span: 56:3-56:10))
+    CppVarDeclStmt(Initializer: CppCastExpr(Kind: "bit_cast", Operand: CppIdentExpr(Name: "f", Span: 57:41-57:41), Span: 57:17-57:19, TargetType: CppTypeRef(Name: "uint32_t", Span: 57:31-57:38)), Name: "fb", Span: 57:3-57:10, Type: CppTypeRef(Name: "uint32_t", Span: 57:3-57:10))
+    CppVarDeclStmt(Initializer: CppCastExpr(Kind: "bit_cast", Operand: CppIdentExpr(Name: "fb", Span: 58:35-58:36), Span: 58:14-58:16, TargetType: CppTypeRef(Name: "float", Span: 58:28-58:32)), Name: "bf", Span: 58:3-58:7, Type: CppTypeRef(Name: "float", Span: 58:3-58:7))
+    CppVarDeclStmt(Initializer: CppCastExpr(Kind: "bit_cast", Operand: CppIdentExpr(Name: "bf", Span: 59:39-59:40), Span: 59:16-59:18, TargetType: CppTypeRef(Name: "int32_t", Span: 59:30-59:36)), Name: "fi", Span: 59:3-59:9, Type: CppTypeRef(Name: "int32_t", Span: 59:3-59:9))
+    CppVarDeclStmt(Initializer: CppCastExpr(Kind: "bit_cast", Operand: CppIdentExpr(Name: "fi", Span: 60:36-60:37), Span: 60:15-60:17, TargetType: CppTypeRef(Name: "float", Span: 60:29-60:33)), Name: "bf2", Span: 60:3-60:7, Type: CppTypeRef(Name: "float", Span: 60:3-60:7))
+    CppVarDeclStmt(Initializer: CppCastExpr(Kind: "bit_cast", Operand: CppIdentExpr(Name: "d", Span: 61:41-61:41), Span: 61:17-61:19, TargetType: CppTypeRef(Name: "uint64_t", Span: 61:31-61:38)), Name: "db", Span: 61:3-61:10, Type: CppTypeRef(Name: "uint64_t", Span: 61:3-61:10))
+    CppVarDeclStmt(Initializer: CppCastExpr(Kind: "bit_cast", Operand: CppIdentExpr(Name: "db", Span: 62:37-62:38), Span: 62:15-62:17, TargetType: CppTypeRef(Name: "double", Span: 62:29-62:34)), Name: "bd", Span: 62:3-62:8, Type: CppTypeRef(Name: "double", Span: 62:3-62:8))
+    CppVarDeclStmt(Initializer: CppCastExpr(Kind: "bit_cast", Operand: CppIdentExpr(Name: "bd", Span: 63:39-63:40), Span: 63:16-63:18, TargetType: CppTypeRef(Name: "int64_t", Span: 63:30-63:36)), Name: "di", Span: 63:3-63:9, Type: CppTypeRef(Name: "int64_t", Span: 63:3-63:9))
+    CppVarDeclStmt(Initializer: CppCastExpr(Kind: "bit_cast", Operand: CppIdentExpr(Name: "di", Span: 64:38-64:39), Span: 64:16-64:18, TargetType: CppTypeRef(Name: "double", Span: 64:30-64:35)), Name: "bd2", Span: 64:3-64:8, Type: CppTypeRef(Name: "double", Span: 64:3-64:8))
+    CppVarDeclStmt(Initializer: CppCastExpr(Kind: "bit_cast", Operand: CppIdentExpr(Name: "fi", Span: 65:41-65:42), Span: 65:18-65:20, TargetType: CppTypeRef(Name: "int32_t", Span: 65:32-65:38)), Name: "same", Span: 65:3-65:9, Type: CppTypeRef(Name: "int32_t", Span: 65:3-65:9))
+    CppVarDeclStmt(Initializer: CppCastExpr(Kind: "bit_cast", Operand: CppIdentExpr(Name: "same", Span: 66:42-66:45), Span: 66:18-66:20, TargetType: CppTypeRef(Name: "uint32_t", Span: 66:32-66:39)), Name: "i2u", Span: 66:3-66:10, Type: CppTypeRef(Name: "uint32_t", Span: 66:3-66:10))
+    CppVarDeclStmt(Initializer: CppCastExpr(Kind: "reinterpret_cast", Operand: CppIdentExpr(Name: "bf2", Span: 67:44-67:46), Span: 67:17-67:32, TargetType: CppTypeRef(Name: "uint32_t", Span: 67:34-67:41)), Name: "rc", Span: 67:3-67:10, Type: CppTypeRef(Name: "uint32_t", Span: 67:3-67:10))
+    CppReturnStmt(Span: 68:3-68:8, Value: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppCastExpr(Kind: "c_cast", Operand: CppIdentExpr(Name: "r2", Span: 68:20-68:21), Span: 68:10-68:10, TargetType: CppTypeRef(Name: "uint64_t", Span: 68:11-68:18)), Op: "+", Right: CppCastExpr(Kind: "c_cast", Operand: CppIdentExpr(Name: "lz", Span: 68:35-68:36), Span: 68:25-68:25, TargetType: CppTypeRef(Name: "uint64_t", Span: 68:26-68:33)), Span: 68:23-68:23), Op: "+", Right: CppCastExpr(Kind: "c_cast", Operand: CppIdentExpr(Name: "tz", Span: 68:50-68:51), Span: 68:40-68:40, TargetType: CppTypeRef(Name: "uint64_t", Span: 68:41-68:48)), Span: 68:38-68:38), Op: "+", Right: CppCastExpr(Kind: "c_cast", Operand: CppIdentExpr(Name: "pc", Span: 68:65-68:66), Span: 68:55-68:55, TargetType: CppTypeRef(Name: "uint64_t", Span: 68:56-68:63)), Span: 68:53-68:53), Op: "+", Right: CppCastExpr(Kind: "c_cast", Operand: CppIdentExpr(Name: "bs", Span: 68:80-68:81), Span: 68:70-68:70, TargetType: CppTypeRef(Name: "uint64_t", Span: 68:71-68:78)), Span: 68:68-68:68), Op: "+", Right: CppCastExpr(Kind: "c_cast", Operand: CppIdentExpr(Name: "i2u", Span: 69:17-69:19), Span: 69:7-69:7, TargetType: CppTypeRef(Name: "uint64_t", Span: 69:8-69:15)), Span: 69:5-69:5), Op: "+", Right: CppCastExpr(Kind: "c_cast", Operand: CppIdentExpr(Name: "rc", Span: 69:33-69:34), Span: 69:23-69:23, TargetType: CppTypeRef(Name: "uint64_t", Span: 69:24-69:31)), Span: 69:21-69:21), Op: "+", Right: CppTernaryExpr(Condition: CppBinaryExpr(Left: CppIdentExpr(Name: "bd2", Span: 69:39-69:41), Op: ">", Right: CppFloatLiteral(Span: 69:45-69:47, Value: 0), Span: 69:43-69:43), Else: CppIntLiteral(IsUnsigned: true, Span: 69:58-69:61, Value: 0, WidthBits: 64), Span: 69:43-69:43, Then: CppIntLiteral(IsUnsigned: true, Span: 69:51-69:54, Value: 1, WidthBits: 64)), Span: 69:36-69:36))]), Name: "bit_intrinsics", Params: [
+    CppParamDecl(Name: "x", Span: 50:25-50:32, Type: CppTypeRef(Name: "uint32_t", Span: 50:25-50:32))
+    CppParamDecl(Name: "f", Span: 50:37-50:41, Type: CppTypeRef(Name: "float", Span: 50:37-50:41))
+    CppParamDecl(Name: "d", Span: 50:46-50:51, Type: CppTypeRef(Name: "double", Span: 50:46-50:51))], ReturnType: CppTypeRef(Name: "uint64_t", Span: 50:1-50:8), Span: 50:1-50:8)
+  CppFuncDecl(Body: CppBlockStmt(Span: 72:38-72:38, Statements: [
+    CppExprStmt(Expr: CppAssignExpr(Op: "+=", Span: 73:12-73:13, Target: CppIdentExpr(Name: "gCounter", Span: 73:3-73:10), Value: CppIntLiteral(Span: 73:15-73:15, Value: 1, WidthBits: 32)), Span: 73:3-73:10)
+    CppVarDeclStmt(Initializer: CppCallExpr(Arguments: [
+      CppIntLiteral(Span: 74:23-74:23, Value: 3, WidthBits: 32)
+      CppIntLiteral(Span: 74:26-74:26, Value: 4, WidthBits: 32)], Callee: CppIdentExpr(Name: "generic_add", Span: 74:11-74:21), Span: 74:11-74:21), Name: "a", Span: 74:3-74:5, Type: CppTypeRef(Name: "int", Span: 74:3-74:5))
+    CppVarDeclStmt(Initializer: CppCallExpr(Arguments: [
+      CppFloatLiteral(Span: 75:34-75:36, Value: 1.5)
+      CppFloatLiteral(Span: 75:39-75:41, Value: 2.5)], Callee: CppIdentExpr(Name: "generic_add", Span: 75:14-75:24), Span: 75:14-75:24, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "double", Span: 75:26-75:31))]), Name: "b", Span: 75:3-75:8, Type: CppTypeRef(Name: "double", Span: 75:3-75:8))
+    CppVarDeclStmt(Initializer: CppCallExpr(Arguments: [
+      CppIdentExpr(Name: "sp", Span: 76:25-76:26)], Callee: CppIdentExpr(Name: "generic_first", Span: 76:11-76:23), Span: 76:11-76:23), Name: "c", Span: 76:3-76:5, Type: CppTypeRef(Name: "int", Span: 76:3-76:5))
+    CppVarDeclStmt(Initializer: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppCallExpr(Arguments: [
+      CppIntLiteral(Span: 77:21-77:21, Value: 1, WidthBits: 32)
+      CppIntLiteral(Span: 77:24-77:24, Value: 2, WidthBits: 32)], Callee: CppIdentExpr(Name: "math::add", Span: 77:11-77:14), Span: 77:11-77:14), Op: "+", Right: CppCallExpr(Arguments: [
+      CppIntLiteral(Span: 77:40-77:40, Value: 1, WidthBits: 32)
+      CppIntLiteral(Span: 77:43-77:43, Value: 2, WidthBits: 32)], Callee: CppIdentExpr(Name: "other::add", Span: 77:29-77:33), Span: 77:29-77:33), Span: 77:27-77:27), Op: "+", Right: CppCallExpr(Arguments: [
+      CppIntLiteral(Span: 77:62-77:62, Value: 0, WidthBits: 32)], Callee: CppIdentExpr(Name: "hidden_helper", Span: 77:48-77:60), Span: 77:48-77:60), Span: 77:46-77:46), Op: "+", Right: CppCallExpr(Arguments: [
+      CppIntLiteral(Span: 77:84-77:84, Value: 2, WidthBits: 32)], Callee: CppIdentExpr(Name: "forward_declared", Span: 77:67-77:82), Span: 77:67-77:82), Span: 77:65-77:65), Name: "d", Span: 77:3-77:5, Type: CppTypeRef(Name: "int", Span: 77:3-77:5))
+    CppReturnStmt(Span: 78:3-78:8, Value: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppIdentExpr(Name: "a", Span: 78:10-78:10), Op: "+", Right: CppCastExpr(Kind: "c_cast", Operand: CppIdentExpr(Name: "b", Span: 78:19-78:19), Span: 78:14-78:14, TargetType: CppTypeRef(Name: "int", Span: 78:15-78:17)), Span: 78:12-78:12), Op: "+", Right: CppIdentExpr(Name: "c", Span: 78:23-78:23), Span: 78:21-78:21), Op: "+", Right: CppIdentExpr(Name: "d", Span: 78:27-78:27), Span: 78:25-78:25), Op: "+", Right: CppIdentExpr(Name: "gCounter", Span: 78:31-78:38), Span: 78:29-78:29), Op: "+", Right: CppCastExpr(Kind: "c_cast", Operand: CppIndexExpr(Index: CppIntLiteral(Span: 78:54-78:54, Value: 2, WidthBits: 32), Span: 78:47-78:52, Target: CppIdentExpr(Name: "kTable", Span: 78:47-78:52)), Span: 78:42-78:42, TargetType: CppTypeRef(Name: "int", Span: 78:43-78:45)), Span: 78:40-78:40), Op: "+", Right: CppTernaryExpr(Condition: CppBinaryExpr(Left: CppBinaryExpr(Left: CppIdentExpr(Name: "kTag", Span: 78:60-78:63), Op: "==", Right: CppStringLiteral(Span: 78:68-78:69, Value: "ok"), Span: 78:65-78:66), Op: "&&", Right: CppBinaryExpr(Left: CppIndexExpr(Index: CppIntLiteral(Span: 78:83-78:83, Value: 0, WidthBits: 32), Span: 78:76-78:81, Target: CppIdentExpr(Name: "kWords", Span: 78:76-78:81)), Op: "==", Right: CppStringLiteral(Span: 78:89-78:89, Value: "a"), Span: 78:86-78:87), Span: 78:73-78:74), Else: CppIntLiteral(Span: 78:99-78:99, Value: 0, WidthBits: 32), Span: 78:73-78:74, Then: CppIntLiteral(Span: 78:95-78:95, Value: 1, WidthBits: 32)), Span: 78:57-78:57))]), Name: "run_all", Params: [
+    CppParamDecl(Name: "sp", Span: 72:13-72:15, Type: CppTypeRef(Name: "std::span", Span: 72:13-72:15, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(IsConst: true, Name: "int", Span: 72:23-72:27))]))], ReturnType: CppTypeRef(Name: "int", Span: 72:1-72:3), Span: 72:1-72:3)])

@@ -5,11 +5,51 @@ namespace Polypiler.Core.IR;
 /// <summary>A named, typed variable of a function: a parameter or a declared local.</summary>
 /// <param name="Name">The identifier as the source wrote it.</param>
 /// <param name="Type">The type of every value the variable holds.</param>
-public sealed record IrLocal(string Name, IrType Type);
+public sealed record IrLocal(string Name, IrType Type) {
+
+  /// <summary>
+  /// How the variable holds its value (ADR 0013): a value of its own, or a reference to a place - a parameter
+  /// passed by reference, or a reference local bound once at its declaration.
+  /// </summary>
+  public IrLocalMode Mode { get; init; }
+
+  /// <summary>Whether the variable is a reference to a place rather than a value of its own.</summary>
+  public bool IsReference => this.Mode != IrLocalMode.Value;
+
+}
 
 /// <summary>An expression; it evaluates its operands left to right and yields a value of <see cref="Type"/>.</summary>
 /// <param name="Type">The type of the value, which fixes width, signedness and wrap-around.</param>
-public abstract record IrExpr(IrType Type);
+public abstract record IrExpr(IrType Type) {
+
+  /// <summary>
+  /// Where the expression came from, in order; empty when nothing recorded it. A rewrite through
+  /// <c>with</c> or <see cref="IrTree.With(IrExpr, IReadOnlyList{IrExpr})"/> keeps them,
+  /// <see cref="IrOrigins"/> carries them to a replacement. They take no part in equality.
+  /// </summary>
+  public IReadOnlyList<Origin> Origins { get; init; } = [];
+
+  /// <summary>Equality of what the expression means: the kind and the type, without <see cref="Origins"/>.</summary>
+  /// <param name="other">The other expression.</param>
+  /// <returns>Whether both are of the same kind and type; each kind adds its own parts.</returns>
+  public virtual bool Equals(IrExpr? other)
+    => ReferenceEquals(this, other) || (other is not null && this.EqualityContract == other.EqualityContract && EqualityComparer<IrType>.Default.Equals(this.Type, other.Type));
+
+  /// <summary>The hash of what <see cref="Equals(IrExpr?)"/> compares.</summary>
+  /// <returns>The hash.</returns>
+  public override int GetHashCode()
+    => unchecked((EqualityComparer<System.Type>.Default.GetHashCode(this.EqualityContract) * -1521134295) + EqualityComparer<IrType>.Default.GetHashCode(this.Type));
+
+  /// <summary>The parts <see cref="object.ToString"/> shows: the type, without <see cref="Origins"/>.</summary>
+  /// <param name="builder">The text so far.</param>
+  /// <returns>Whether a part was written.</returns>
+  protected virtual bool PrintMembers(System.Text.StringBuilder builder) {
+    builder.Append("Type = ");
+    builder.Append((object)this.Type);
+    return true;
+  }
+
+}
 
 /// <summary>
 /// A constant. Integers carry their numeric value, a <c>u64</c> its 64 bits (so a value above the
@@ -42,6 +82,17 @@ public sealed record IrModuleConst(string Name, IrType Type, IReadOnlyList<long>
 
   /// <summary>The value or the elements of a constant of strings, otherwise empty.</summary>
   public IReadOnlyList<string> Strings { get; init; } = [];
+
+  /// <summary>Whether code outside the module may read the constant, as the source declares it public (#2601); a target keeps any other to the module.</summary>
+  public bool IsPublic { get; init; }
+
+  /// <summary>
+  /// Whether the source declares a value that is not a constant of the language, which a caller reads
+  /// where it runs rather than copies where it is compiled (#2601, a Kotlin <c>val</c> that is no
+  /// <c>const val</c>): a target with such constants writes it as a variable that nothing writes, as
+  /// C#'s <c>static readonly</c>. A table is always one.
+  /// </summary>
+  public bool IsValue { get; init; }
 
 }
 
@@ -692,6 +743,9 @@ public enum IrIntrinsicOp {
   /// <summary><c>(x, n)</c>: the <c>n</c>-th root of IEEE 754 §9.2 for an <c>i32</c> <c>n</c>; contract <c>ulp(1)</c>.</summary>
   RootN,
 
+  /// <summary><c>(x, n)</c>: <c>x</c> raised to an <c>i32</c> <c>n</c>, <see cref="Pow"/> at the exponent's value (#649); contract <c>ulp(1)</c>.</summary>
+  PowInteger,
+
   // The views of #1325: docs/reference/views.md.
 
   /// <summary>
@@ -955,7 +1009,297 @@ public enum IrIntrinsicOp {
   HighWord,
 
   /// <summary><c>(u32 high, u32 low) → i64</c>: the 64-bit integer of two limbs, the inverse of <see cref="HighWord"/> and the conversion to <c>u32</c>.</summary>
-  JoinWords
+  JoinWords,
+
+  /// <summary><c>f → f</c>: the square <c>x * x</c>, rounded once (#198).</summary>
+  Square,
+
+  /// <summary><c>f → f</c>: the cube <c>(x * x) * x</c>, rounded twice in that order (#198).</summary>
+  Cube,
+
+  /// <summary><c>u → u</c>: the integer square root, the largest <c>r</c> with <c>r * r ≤ x</c>, of an unsigned value (#198).</summary>
+  ISqrt,
+
+  /// <summary>The number of one bits above the highest zero bit of an integer, as an <c>i32</c>; the width for all ones, 0 for 0.</summary>
+  LeadingOneCount,
+
+  /// <summary>The number of one bits below the lowest zero bit of an integer, as an <c>i32</c>; the width for all ones, 0 for 0.</summary>
+  TrailingOneCount,
+
+  /// <summary><c>(a, b)</c>: the complement of the bitwise and, <c>~(a &amp; b)</c>, of two integers of one type.</summary>
+  Nand,
+
+  /// <summary><c>(a, b)</c>: the complement of the bitwise or, <c>~(a | b)</c>.</summary>
+  Nor,
+
+  /// <summary><c>(a, b)</c>: the bitwise equivalence, the complement of the exclusive or, <c>~(a ^ b)</c>.</summary>
+  Xnor,
+
+  /// <summary><c>(a, b)</c>: <c>a &amp; ~b</c>, the second operand complemented - not the first, as x86's <c>ANDN</c> does.</summary>
+  AndNot,
+
+  /// <summary><c>(a, b)</c>: <c>a | ~b</c>.</summary>
+  OrNot,
+
+  /// <summary><c>(a, b)</c>: the bitwise implication, <c>~a | b</c>.</summary>
+  Implies,
+
+  /// <summary><c>(mask, a, b)</c>: each bit of <c>a</c> where the mask has a 1 and of <c>b</c> where it has a 0.</summary>
+  BitSelect,
+
+  /// <summary><c>(a, b, c)</c>: each bit set where at least two of the three integers have it set.</summary>
+  Majority,
+
+  /// <summary>
+  /// <c>(a, b, c, table)</c>: the three-input function of a truth table, the <c>i32</c> 0 to 255: bit
+  /// <c>i</c> of the result is bit <c>a_i·4 + b_i·2 + c_i</c> of the table. A constant table outside
+  /// that range is refused by the verifier, any other traps with an invalid operation.
+  /// </summary>
+  TernaryLogic,
+
+  /// <summary>
+  /// <c>(value, start, length)</c>: the field of <see cref="ExtractBits"/>, sign-extended from its top
+  /// bit, bit <c>length - 1</c>; 0 for a length of 0. A field outside the width traps with an invalid
+  /// operation.
+  /// </summary>
+  ExtractBitsSigned,
+
+  /// <summary>
+  /// An integer with the bits of each byte in the opposite order and the bytes in their place: bit
+  /// <c>i</c> moves to <c>8·(i / 8) + 7 - i % 8</c>. <see cref="BitReverse"/> is this followed by
+  /// <see cref="ByteSwap"/>.
+  /// </summary>
+  ReverseBitsInBytes,
+
+  /// <summary>
+  /// <c>(T value, T mask) → T</c>, every integer type: the bits of the value at the positions of the
+  /// ones of the mask, packed to the bottom in their order with zeros above them - <c>PEXT</c> of x86's
+  /// BMI2 (#103). The signedness of the type is ignored: both operands are bit patterns.
+  /// </summary>
+  ParallelBitExtract,
+
+  /// <summary>
+  /// <c>(T value, T mask) → T</c>, every integer type: the lowest bits of the value, in their order,
+  /// spread to the positions of the ones of the mask, zeros elsewhere - <c>PDEP</c> of x86's BMI2 and the
+  /// inverse of <see cref="ParallelBitExtract"/> on the mask (#103).
+  /// </summary>
+  ParallelBitDeposit,
+
+  /// <summary>
+  /// <c>(T table, T indices, i32 group) → T</c>, <c>u64</c>: byte <c>i</c> of the result is 0 where bit 7
+  /// of byte <c>i</c> of the indices is set, else byte <c>base + (index mod group)</c> of the table, with
+  /// <c>base</c> the first byte of the group of <c>group</c> bytes that holds byte <c>i</c> - <c>PSHUFB</c>
+  /// of SSSE3 for the group of 16 bytes (#105). Bytes count from the least significant. A group outside
+  /// 8, 16, 32 and 64, or one that does not divide the bytes of the type, traps as an invalid operation.
+  /// </summary>
+  ByteShuffle,
+
+  /// <summary>
+  /// <c>(T a, T b, i32 g) → 2T</c>, <c>u8</c>, <c>u16</c> and <c>u32</c>, the result twice as wide: with group
+  /// <c>j</c> of a value its bits <c>j·g</c> to <c>j·g + g − 1</c>, group <c>2j</c> of the result is group
+  /// <c>j</c> of <c>a</c> and group <c>2j + 1</c> group <c>j</c> of <c>b</c> - <c>a</c> gives the even,
+  /// lower groups (#102). <c>g = 1</c> is the Morton code of two coordinates, <c>g</c> = the width the
+  /// concatenation <c>b·2^w + a</c>. A group size that is not a divisor of the width of <c>T</c> traps as
+  /// an invalid operation; the contract wants it a constant.
+  /// </summary>
+  Interleave,
+
+  /// <summary>
+  /// <c>(T x, i32 g) → T</c>, <c>u16</c>, <c>u32</c> and <c>u64</c>: the inverse of <see cref="Interleave"/>.
+  /// The IR has no tuples, so the two halves come packed into one value of the operand's type: the even
+  /// groups of <c>x</c> - the <c>a</c> of <c>Interleave(a, b) = x</c>, the projection <c>Even</c> - in the
+  /// lower half, the odd ones - <c>b</c>, <c>Odd</c> - in the upper half (#102). A group size that is not
+  /// a divisor of half the width traps as an invalid operation.
+  /// </summary>
+  Deinterleave,
+
+  /// <summary><c>(T a, T b) → 2T</c>: <see cref="Interleave"/> with groups of 2 bits (#102).</summary>
+  PairwiseInterleave,
+
+  /// <summary><c>(T x) → T</c>: <see cref="Deinterleave"/> with groups of 2 bits, the halves packed as there (#102).</summary>
+  PairwiseDeinterleave,
+
+  /// <summary>
+  /// <c>(T crc, T poly, bool reflected, u8[] data, i32 index, i32 count) → T</c>, every unsigned type:
+  /// the register of a cyclic redundancy check of the width of <c>T</c> after the <c>count</c> bytes of
+  /// the array from the index on, one bit at a time, with the generator polynomial in its normal form
+  /// and without its top bit, for a reflected CRC too (#352). Initial value and final XOR are not part of
+  /// it. A span outside the array traps as an index out of range before any byte is read; a polynomial
+  /// of 0 traps as an invalid operation.
+  /// </summary>
+  CrcUpdate,
+
+  /// <summary>
+  /// <c>(str subject, str pattern, str flags) → bool</c>: ECMA-262's <c>RegExp.prototype.test</c> of a
+  /// regular expression without the flags <c>g</c> and <c>y</c> (#1399) - whether the pattern matches
+  /// anywhere in the subject. Pattern and flags are string constants as ECMAScript writes them, within
+  /// the subset <see cref="RegexOperations"/> converts.
+  /// </summary>
+  RegexTest,
+
+  /// <summary>
+  /// <c>(f64 | f32, i32 separator) → str</c>: Visual Basic's conversion of a <c>Double</c> or a
+  /// <c>Single</c> to text ([MS-VBAL] §5.5.1.2.4, as <c>VarBstrFromR8</c> writes it): 15 (of an
+  /// <c>f64</c>) or 7 (of an <c>f32</c>) significant digits of the exact value, a tie to the even digit,
+  /// without trailing zeros; scientific notation <c>d.dddE±nn</c> where the exponent is below -4 or not
+  /// below the digits; <c>0</c> for both zeros, <c>1.#INF</c>, <c>-1.#INF</c>, <c>-1.#IND</c>; the
+  /// separator, a constant code unit, in place of the point (#1565, docs/reference/number-text.md).
+  /// </summary>
+  FormatVisualBasic,
+
+  /// <summary>
+  /// <c>(string&lt;enc&gt;, i32 unit) → integer</c>: the length of an encoded string in the constant
+  /// <see cref="Strings.IndexUnit"/>, code units or scalars (#379, docs/reference/encoded-strings.md).
+  /// </summary>
+  StrLen,
+
+  /// <summary>
+  /// <c>(string&lt;enc&gt;, integer index, i32 unit) → unit</c>: the code unit (<c>u8</c>, <c>u16</c> of
+  /// UTF-16) or the scalar (<c>u32</c>) at an index in the constant unit; <see cref="IrTrap.IndexOutOfRange"/> outside the string.
+  /// </summary>
+  StrAt,
+
+  /// <summary>
+  /// <c>(string&lt;enc&gt;, integer start, integer length, i32 unit, i32 boundary) → string&lt;enc&gt;</c>: a
+  /// range in the constant unit; <see cref="IrTrap.IndexOutOfRange"/> outside the string, and for a cut
+  /// inside a scalar what the constant <see cref="Strings.SliceBoundary"/> says.
+  /// </summary>
+  StrSlice,
+
+  /// <summary><c>(string&lt;enc&gt;, string&lt;enc&gt;) → bool</c>: the same code units in the same order, without normalization.</summary>
+  StrEq,
+
+  /// <summary><c>(string&lt;enc&gt;, string&lt;enc&gt;) → i32</c>: -1, 0 or 1 by the first differing code unit, a proper prefix first.</summary>
+  StrCmp,
+
+  /// <summary>
+  /// <c>(unit[], i32 policy) → string&lt;enc&gt;</c>: a string of the code units of an array, checked as
+  /// the constant <see cref="Strings.UnitsPolicy"/> says.
+  /// </summary>
+  StrFromUnits,
+
+  /// <summary><c>string&lt;enc&gt; → unit[]</c>: a new array of the code units.</summary>
+  StrUnits,
+
+  /// <summary><c>integer → string&lt;enc&gt;</c>: the string of one scalar; <see cref="IrTrap.InvalidCast"/> for a value the encoding has no scalar for.</summary>
+  StrFromScalar,
+
+  /// <summary><c>(u16 constant, …) → string&lt;enc&gt;</c>: a constant string, one constant argument per code unit.</summary>
+  StrLiteral,
+
+  /// <c>(str subject, str pattern, i32 start) → i32[]</c>: the first match from <c>start</c> on of a
+  /// regular expression known only when the program runs (#1895), its pattern in the canonical form
+  /// <see cref="RegexRuntime"/> describes, which .NET and ECMAScript read alike. The result is the start
+  /// and the length of the match and then of each group, -1 and 0 for a group that took part in no
+  /// match; an empty array where nothing matches, or where <c>start</c> is past the subject.
+  /// </summary>
+  RegexExec,
+
+  // The overlays of #375: docs/reference/overlays.md.
+
+  /// <summary>
+  /// <c>T → U</c>: the bits of a number or a truth value read as another type of the same storage width
+  /// (<see cref="IrOverlays.StorageBits"/>), every bit kept, a NaN's payload included. The destination has
+  /// no invalid bit pattern; <see cref="BitCastValidated"/> is the form for one that has.
+  /// </summary>
+  BitCast,
+
+  /// <summary>
+  /// <c>T → U</c>: <see cref="BitCast"/> to a type not every bit pattern is a value of - <c>bool</c>, a
+  /// <see cref="IrLogicalType.Bcd"/> byte - which traps <see cref="IrTrap.InvalidCast"/> for a pattern that is none.
+  /// </summary>
+  BitCastValidated,
+
+  /// <summary>
+  /// <c>(T*) → U*</c>: the same place read as another type, as <see cref="PointerCast"/>, checked: it traps
+  /// <see cref="IrTrap.InvalidCast"/> unless the place is aligned to the size of <c>U</c> in its region and a
+  /// whole <c>U</c> lies in the region from it.
+  /// </summary>
+  PointerReinterpret,
+
+  /// <summary>
+  /// <c>(pointer, offset, width)</c>: the bit field of <c>width</c> bits from bit <c>offset</c> on, counted from
+  /// the least significant bit, of the storage unit a pointer to an unsigned integer points at (#377); a signed
+  /// result sign-extends the field. The unit is read once. Offset and width are constants that lie within the
+  /// unit (PLY0162, PLY0163).
+  /// </summary>
+  PackedLoad,
+
+  /// <summary>
+  /// <c>(pointer, value, offset, width)</c>: the unit a pointer points at with the field replaced by the lowest
+  /// <c>width</c> bits of the value, every other bit kept (<c>fit=wrap</c>). The unit is read once and then
+  /// written once, so a volatile unit sees one read and one write.
+  /// </summary>
+  PackedStore,
+
+  /// <summary>
+  /// <see cref="PackedStore"/> with <c>fit=trap</c>: a value the field cannot hold exactly - outside 0 to
+  /// 2^w-1 for an unsigned value, -2^(w-1) to 2^(w-1)-1 for a signed one - traps with an integer overflow
+  /// before the unit is read.
+  /// </summary>
+  PackedStoreChecked,
+
+  // The streams of #378: docs/reference/streams.md.
+
+  /// <summary><c>span&lt;T&gt; → stream&lt;T, rwsl&gt;</c>, <c>readonly span&lt;T&gt; → stream&lt;T, rsl&gt;</c>: a stream over the elements of a view, from its first on (#378); a write changes the view's elements. The result may state fewer capabilities.</summary>
+  StreamOver,
+
+  /// <summary><c>(stream&lt;T, r…&gt;, span&lt;T&gt;) → i64</c>: reads at most as many values as the view has into it and gives how many; 0 only at the end of the data or for an empty view, and may be fewer than asked while data remains.</summary>
+  StreamRead,
+
+  /// <summary><c>(stream&lt;T, r…&gt;, span&lt;T&gt;) → void</c>: reads until the view is full; <see cref="IrTrap.InvalidOperation"/> when the data ends first, what was read kept in the view.</summary>
+  StreamReadExact,
+
+  /// <summary><c>(stream&lt;T, w…&gt;, span&lt;T&gt; or readonly span&lt;T&gt;) → void</c>: writes every value of the view, or traps having written none.</summary>
+  StreamWrite,
+
+  /// <summary><c>(stream&lt;T, s…&gt;, i64) → void</c>: moves the position to a value from the start.</summary>
+  StreamSeek,
+
+  /// <summary><c>stream&lt;T, s…&gt; → u64</c>: the position, counted in values from the start.</summary>
+  StreamPos,
+
+  /// <summary><c>stream&lt;T, l…&gt; → u64</c>: how many values the stream holds.</summary>
+  StreamLen,
+
+  /// <summary><c>stream&lt;T, …&gt; → void</c>: hands what was written on to where the stream writes it.</summary>
+  StreamFlush,
+
+  /// <summary><c>stream&lt;T, …&gt; → void</c>: closes the stream; any later operation on it but another close traps with <see cref="IrTrap.InvalidOperation"/>.</summary>
+  StreamClose,
+
+  /// <summary><c>stream&lt;T, c&gt; → stream&lt;T, c'&gt;</c>: the same stream as a type with a subset <c>c'</c> of its capabilities.</summary>
+  StreamRestrict,
+
+  /// <summary>
+  /// <c>(T value, i32 position, i32 width) → u8</c> for <c>T</c> of <c>u32</c> or <c>u64</c>: the limb of
+  /// <c>width</c> bits (1 to 8) from bit <c>position</c> on, at the bottom of the byte; bits above the
+  /// type read as 0, and a position outside the type or a width outside 1 to 8 gives 0. A profile whose
+  /// widest native integer is narrower than the type reads its limbs with it (ADR 0303); it never traps.
+  /// </summary>
+  Limb,
+
+  /// <summary>
+  /// <c>(T value, i32 position, i32 width, u8 limb) → T</c> for <c>T</c> of <c>u32</c> or <c>u64</c>: the
+  /// value with its <c>width</c> bits from bit <c>position</c> on replaced by the lowest bits of
+  /// <c>limb</c>, the inverse of <see cref="Limb"/>; bits above the type are dropped, and a position
+  /// outside the type or a width outside 1 to 8 gives the value unchanged. It never traps.
+  /// </summary>
+  WithLimb,
+
+  /// <summary>
+  /// <c>(str, i32) → u16</c>: the code unit at an index the caller has checked lies in <c>[0, length)</c>
+  /// (#1358). Only a helper of the library writes it, right after the check that
+  /// <see cref="StrCodeUnitAt"/> makes, so that a target whose own operation does not trap writes the
+  /// check once and its operation as it is; <see cref="UncheckedStringOperations"/> says where it may stand.
+  /// </summary>
+  UnitAtUnchecked,
+
+  /// <summary><c>(str, i32 start, i32 length) → str</c>: the code units of a range the caller has checked lies in the string; the unchecked form of <see cref="StrSubstring"/> (#1358).</summary>
+  SubstringUnchecked,
+
+  /// <summary><c>(str, str, i32 from) → i32</c>: the first start at or after a position the caller has checked lies in <c>[0, length]</c>; the unchecked form of <see cref="StrIndexOf"/> (#1358).</summary>
+  IndexOfUnchecked
 
 }
 
@@ -969,8 +1313,31 @@ public enum IrIntrinsicOp {
 /// <param name="Arguments">The operands.</param>
 public sealed record IrIntrinsic(IrIntrinsicOp Op, IrType Type, IReadOnlyList<IrExpr> Arguments) : IrExpr(Type);
 
-/// <summary>A statement.</summary>
-public abstract record IrStmt;
+/// <summary>A statement: an instruction of the IR.</summary>
+public abstract record IrStmt {
+
+  /// <summary>
+  /// Where the statement came from, in order; empty when nothing recorded it. A rewrite through
+  /// <c>with</c> or <see cref="IrTree.With(IrStmt, IReadOnlyList{IrExpr}, IReadOnlyList{IrBlock})"/>
+  /// keeps them, <see cref="IrOrigins"/> carries them to a replacement. They take no part in equality.
+  /// </summary>
+  public IReadOnlyList<Origin> Origins { get; init; } = [];
+
+  /// <summary>Equality of what the statement means: the kind, without <see cref="Origins"/>.</summary>
+  /// <param name="other">The other statement.</param>
+  /// <returns>Whether both are of the same kind; each kind adds its own parts.</returns>
+  public virtual bool Equals(IrStmt? other) => ReferenceEquals(this, other) || (other is not null && this.EqualityContract == other.EqualityContract);
+
+  /// <summary>The hash of what <see cref="Equals(IrStmt?)"/> compares.</summary>
+  /// <returns>The hash.</returns>
+  public override int GetHashCode() => EqualityComparer<System.Type>.Default.GetHashCode(this.EqualityContract);
+
+  /// <summary>The parts <see cref="object.ToString"/> shows: none, as <see cref="Origins"/> is left out.</summary>
+  /// <param name="builder">The text so far.</param>
+  /// <returns>Whether a part was written: never.</returns>
+  protected virtual bool PrintMembers(System.Text.StringBuilder builder) => false;
+
+}
 
 /// <summary>A sequence of statements with its own scope for declared locals.</summary>
 /// <param name="Statements">The statements, in execution order.</param>
@@ -1011,6 +1378,10 @@ public sealed record IrFieldStore(IrExpr Target, IrField Field, IrExpr Value) : 
 /// <summary>An expression evaluated for its effect; the value is dropped.</summary>
 /// <param name="Expression">The expression.</param>
 public sealed record IrExprStmt(IrExpr Expression) : IrStmt;
+
+/// <summary>Writes a line to standard output after evaluating its text. A null string writes a blank line.</summary>
+/// <param name="Value">The string to write, without the target's line terminator.</param>
+public sealed record IrWriteLine(IrExpr Value) : IrStmt;
 
 /// <summary>A conditional statement.</summary>
 /// <param name="Condition">The truth value deciding the branch.</param>
@@ -1100,6 +1471,28 @@ public sealed record IrFunction(
   /// <summary>The generic definition the function is one instantiation of; <see langword="null"/> for a function of its own.</summary>
   public IrGenericOrigin? Origin { get; init; }
 
+  /// <summary>
+  /// The function this one is a copy of, specialised to typed parameters for the calls that pass values
+  /// of those types (ADR 0300 decision 3); <see langword="null"/> for a function of its own.
+  /// </summary>
+  public string? SpecialisedFrom { get; init; }
+
+  /// <summary>
+  /// The values of the last parameters that a caller in another language may leave out, in the order
+  /// of those parameters (#2599, #2601): each a constant of the parameter's type - a number, a truth
+  /// value, a string, or none or null - which a parameter left out holds. Every call inside the module
+  /// passes them all, so they change nothing the IR computes. A target with optional parameters (C# 4)
+  /// writes them as such, any other as overloads that pass the values. Empty for none.
+  /// </summary>
+  public IReadOnlyList<IrExpr> Defaults { get; init; } = [];
+
+  /// <summary>
+  /// The function of the module whose name a target with overloads gives this one (#2601): an overload
+  /// that takes fewer parameters, which the source gave defaults that are no constants, and computes
+  /// them where it is called. <see langword="null"/> for a function of its own name.
+  /// </summary>
+  public string? OverloadOf { get; init; }
+
   /// <summary>Whether the function is async: its result is an <see cref="IrTypeKind.Async"/>, which its body may <see cref="IrAwait"/> in (#1330).</summary>
   public bool IsAsync => this.ReturnType.IsAsync;
 
@@ -1150,6 +1543,13 @@ public sealed record IrModule(string Name, IReadOnlyList<IrFunction> Functions, 
   public IReadOnlyList<string> Caveats { get; init; } = [];
 
   /// <summary>
+  /// The language whose semantics table types the module's dynamic values (ADR 0300 decision 1), such
+  /// as <c>visualbasic</c>; <see langword="null"/> for a module whose variants are typed already, which
+  /// the de-dynamicization leaves as it is.
+  /// </summary>
+  public string? DynamicSemantics { get; init; }
+
+  /// <summary>
   /// The function of the module that runs once when the module is loaded, after every global has its
   /// initial value - the statements at the top level of a JavaScript module, which register what the
   /// module defines (#1365) - or <see langword="null"/> for none. It takes nothing, returns nothing
@@ -1174,5 +1574,20 @@ public sealed record IrModule(string Name, IReadOnlyList<IrFunction> Functions, 
   /// function of the module any more, but stays listed.
   /// </summary>
   public IReadOnlyList<IrClone> Clones { get; init; } = [];
+
+  /// <summary>
+  /// The sources the module was made from, which the origins of its nodes name by index. A module
+  /// that declares any requires every statement to have an origin or to be marked
+  /// <see cref="Synthetic"/> (<see cref="SourceMapDiagnostics.MissingOrigin"/>); empty by default.
+  /// </summary>
+  public IReadOnlyList<SourceArtifact> Sources { get; init; } = [];
+
+  /// <summary>
+  /// Whether the source language allowed reading memory through a type other than the one it was stored as
+  /// (#375): <see cref="IrAliasing.Bytes"/> by default; <see cref="IrAliasing.StrictC"/> for C's effective-type
+  /// rule, under which the verifier refuses a load or store of a non-character type through a pointer cast from
+  /// an incompatible one (<see cref="IrVerifier.OverlayRefused"/>).
+  /// </summary>
+  public IrAliasing Aliasing { get; init; }
 
 }

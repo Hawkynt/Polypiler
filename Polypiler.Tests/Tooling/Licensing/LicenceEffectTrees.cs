@@ -22,7 +22,7 @@ public static class LicenceEffectTrees {
   public static string Fixtures { get; } = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "infra", "license-effect");
 
   /// <summary>The pinned upstream file of <c>pkg-lgpl</c>.</summary>
-  public static (string Repository, string Commit, string Path) PbCompilerArith { get; } = ("Hawkynt/PB-Compiler", "0d73acbea185a2597357d53f7ce9acb44758ba76", "tests/ARITH.BAS");
+  public static (string Repository, string Commit, string Path) PbCompilerArith { get; } = ("Hawkynt/PB-Compiler", "8e2e306416a9cc53b55e049126cdb5bb4563e66e", "tests/ARITH.BAS");
 
   /// <summary>The licence each package tree's manifest states.</summary>
   public static IReadOnlyDictionary<string, string> Stated { get; } = new Dictionary<string, string>(StringComparer.Ordinal) {
@@ -67,6 +67,7 @@ public static class LicenceEffectTrees {
       Target = new("javascript", "es2022, esm", "node", "any"),
       Outputs = [],
       Api = [],
+      Functions = [],
       Intrinsics = [],
       Helpers = helpers,
       NativeDependencies = [],
@@ -75,6 +76,7 @@ public static class LicenceEffectTrees {
       Optimization = new("default", [], []),
       Warnings = [],
       Toolchains = [],
+      Chain = [],
       Commands = new("polypiler translate x.c --from c --to javascript --output .", null)
     }, folder);
 

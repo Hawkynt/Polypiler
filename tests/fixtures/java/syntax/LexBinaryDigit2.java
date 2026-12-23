@@ -1,0 +1,1 @@
+class LexBinaryDigit2 { int x = 0b12; }

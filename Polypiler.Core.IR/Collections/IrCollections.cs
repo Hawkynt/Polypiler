@@ -178,16 +178,17 @@ public static class IrCollections {
 
   /// <summary>
   /// Whether a collection type is well formed: an element - and a value - of a scalar, string, class
-  /// or struct type, or a collection; a key or an element of a set no struct.
+  /// or struct type, or a collection, and an element of a list an optional number as well (#2676); a key
+  /// or an element of a set no struct.
   /// </summary>
   /// <param name="type">The collection type.</param>
   /// <returns><see langword="true"/> when the IR has the type.</returns>
   public static bool IsElement(IrType type) {
     static bool Holds(IrType element) => element.IsStorable && !element.IsView && !element.IsOptional;
-    static bool Keys(IrType key) => Holds(key) && (key.IsNumeric || key == IrType.Bool || key.IsString || key.IsObject);
+    static bool Keys(IrType key) => Holds(key) && (key.IsNumeric || key.Representation == IrType.Bool || key.IsString || key.IsObject);
 
     return type.Kind switch {
-      IrTypeKind.List => Holds(type.Element!),
+      IrTypeKind.List => Holds(type.Element!) || type.Element!.IsOptional && type.Element.Underlying!.IsNumeric,
       IrTypeKind.Map => Keys(type.Key!) && Holds(type.Element!),
       _ => Keys(type.Element!)
     };

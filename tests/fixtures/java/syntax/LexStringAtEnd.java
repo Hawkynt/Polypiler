@@ -1,0 +1,1 @@
+class LexStringAtEnd { String s = "abc

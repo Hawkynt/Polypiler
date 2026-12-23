@@ -73,8 +73,8 @@ implicit top bit.
 the matched width (one symbolic register value and one symbolic byte; the 8 steps unrolled),
 `exhaustive-8bit` for `w = 8` (all 65 536 register/byte pairs), and `loop-inductive` for the outer
 loop (the register after `i` bytes equals the update of the first `i` bytes). A failed, unknown or
-timed-out obligation (budget 5 s each) leaves the IR unchanged and reports `not applied: proof
-timeout` or the failing precondition.
+out-of-work obligation (a work budget each) leaves the IR unchanged and reports `not applied: proof
+work limit` or the failing precondition.
 
 ## When it must not fire
 

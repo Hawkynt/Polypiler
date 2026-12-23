@@ -10,7 +10,7 @@ generic functions, structs, impls, methods and traits, the operator traits and
 
 ```mermaid
 flowchart LR
-  source[".rs source"] --> lexer["Lexer"] --> parser["Parser<br/>(subset of the Rust Reference grammar)"]
+  source[".rs source"] --> lexer["Lexer"] --> parser["RustParser<br/>(generated from rust.pgram,<br/>the Rust Reference grammar)"]
   parser --> checker["TypeChecker<br/>(inference, rustc's errors)"]
   crate["CrateScope<br/>(modules, use, file modules)"] --> checker
   checker --> moves["MoveCheck<br/>(use after move)"] --> lowering["ModuleLowering, FunctionLowering<br/>(overflow mode, panics, control flow,<br/>places, closures, iterators)"]
@@ -29,10 +29,35 @@ decides `debug_assert!` (without it a source using one is `PLY1536`). Related: [
 
 ## Parsing and typing in C#
 
-The source is read by a recursive-descent parser of the frontend (`Syntax/Lexer.cs`,
-`Syntax/Parser.cs`) over the grammar of The Rust Reference for the imported subset, and typed by
-the frontend's own checker (`Typing/TypeChecker.cs`). Issue #456 planned a helper executable built
-on rust-analyzer's crates instead. The frontend does not use it:
+The source is read by a parser generated from a grammar ([ADR 1000](../adr/1000-grammar-described-frontends.md),
+#1615): `Syntax/rust.pgram` writes the productions of The Rust Reference ("Items", "Attributes",
+"Statements and expressions", "Patterns", "Type system") for the imported subset over the frontend's
+lexer (`Syntax/Lexer.cs`, the token source), `polypiler-tooling grammar generate` makes
+`Syntax/RustParser.g.cs` of it, and `Syntax/RustParser.cs` is the hand-written half - the frontend's
+messages, the predicates and hooks of the decisions the grammar makes on what it has read, and the
+helpers that build the nodes of `Syntax/Ast.cs`. The grammar decides on the first token or two of an
+alternative and forces what follows, so the first error ends the parse with the message and the
+position the hand-written parser it replaced gave; a construct outside the subset is skipped as a
+token tree and becomes the refusal that names it. The parse runs on a thread with a 64 MiB stack,
+and a source nested past 200000 rules is refused with `PLY1500` rather than overflowing the stack.
+
+The frontend reads one edition, 2024: there is no edition option (`--profile` and `--rust-version`
+name the target of the Rust *backend*), so the grammar has no edition guards, and an identifier the
+2018 edition made a keyword is read where the grammar reads a name, as before (`fn async() {}` is a
+function named `async`, which rustc refuses). Editions become guards of the grammar
+(`@axis edition`) when the frontend takes one.
+
+Before `Syntax/Parser.cs` was deleted, both parsers ran side by side - the whole tree with every
+position, or the error with its message and position - on every Rust source of `tests/fixtures`, the
+Rust-looking string constants of the tests and of the tooling (alone and inside a function), the Rust
+backend's output for the C# fixtures in every edition, 3000 generated sources, the 574 code examples of
+The Rust Reference, each with thirty mutants, and 28 forms nested up to 3000 levels: 519060 parses, 0
+differences. The trees of the fixtures are recorded in `tests/fixtures/rust/golden/trees`; rustc
+1.100's verdict (`--emit=metadata --crate-type lib`) on the fixtures and the Reference's examples and
+the frontend's diagnostics on each are unchanged.
+
+The checker is the frontend's own (`Typing/TypeChecker.cs`). Issue #456 planned a helper executable
+built on rust-analyzer's crates instead. The frontend does not use it:
 
 - `polypiler translate` stays one self-contained program. A helper would be a native Rust build per
   operating system, shipped and located at run time, with a `rust-src` component on the user's

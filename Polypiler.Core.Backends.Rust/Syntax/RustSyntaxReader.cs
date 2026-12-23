@@ -101,9 +101,10 @@ public static class RustSyntaxReader {
         continue;
       }
 
-      // A character literal, 'x' or '\x', reads as the literal it is; anything else after a quote is a lifetime.
-      var quote = index + 1 < text.Length && text[index + 1] == '\\' ? index + 3 : index + 2;
-      if (c == '\'' && quote < text.Length && text[quote] == '\'') {
+      // A character literal, 'x' or '\x', and a byte literal, b'x', read as the literal they are; anything else after a quote is a lifetime.
+      var bytes = c == 'b' && index + 1 < text.Length && text[index + 1] == '\'' ? 1 : 0;
+      var quote = index + bytes + 1 < text.Length && text[index + bytes + 1] == '\\' ? index + bytes + 3 : index + bytes + 2;
+      if (text[index + bytes] == '\'' && quote < text.Length && text[quote] == '\'') {
         tokens.Add(new(Kind.Number, text[index..(quote + 1)]));
         index = quote + 1;
         continue;
@@ -225,9 +226,40 @@ public static class RustSyntaxReader {
       }
 
       RsItem item;
-      if (this.Accept("fn"))
+      if (this.Accept("async")) {
+        this.Expect("fn");
+        item = this.Function(visibility, true);
+      } else if (this.Accept("fn")) {
         item = this.Function(visibility);
-      else if (this.Is("const") || this.Is("static")) {
+      } else if (this.Is("extern") || (this.Is("unsafe") && this.Is("extern", 1))) {
+        var isUnsafe = this.Accept("unsafe");
+        this.Expect("extern");
+        var abi = this.Next();
+        if (abi.Kind != Kind.String)
+          throw new FormatException($"Expected an ABI string, found '{abi.Text}'.");
+        this.Expect("{");
+        var items = new List<RsFunction>();
+        while (!this.Accept("}"))
+          items.Add((RsFunction)this.Item());
+        item = new RsExternBlock(abi.Text, isUnsafe, items);
+      } else if (this.Accept("thread_local")) {
+        this.Expect("!");
+        this.Expect("{");
+        this.Expect("static");
+        var name = this.Identifier();
+        this.Expect(":");
+        var type = this.TypeText();
+        this.Expect("=");
+        var constant = this.Accept("const");
+        if (constant)
+          this.Expect("{");
+        var value = this.Expression();
+        if (constant)
+          this.Expect("}");
+        this.Expect(";");
+        this.Expect("}");
+        item = new RsConst(name, visibility, type, value) { IsStatic = true, IsThreadLocal = true, IsConstInitialized = constant };
+      } else if (this.Is("const") || this.Is("static")) {
         var isStatic = this.Next().Text == "static";
         var name = this.Identifier();
         this.Expect(":");
@@ -341,7 +373,7 @@ public static class RustSyntaxReader {
       return new RsStruct(name, visibility, fields) { Generics = generics };
     }
 
-    private RsFunction Function(string visibility) {
+    private RsFunction Function(string visibility, bool isAsync = false) {
       var name = this.Identifier();
       var generics = this.Is("<") ? this.TypeText() : "";
       this.Expect("(");
@@ -382,7 +414,7 @@ public static class RustSyntaxReader {
 
       // A required method of a trait has no body: a declaration block.
       var body = this.Accept(";") ? new RsBlock([], null) { IsDeclaration = true } : this.Block();
-      return new RsFunction(name, visibility, parameters, returns, body) { Generics = generics, Where = clauses };
+      return new RsFunction(name, visibility, parameters, returns, body) { IsAsync = isAsync, Generics = generics, Where = clauses };
     }
 
     /// <summary>
@@ -406,7 +438,7 @@ public static class RustSyntaxReader {
         else if (token.Text == "->")
           text.Append(" -> ");
         else
-          text.Append(token.Text is "+" or "=" ? $" {token.Text} " : token.Text).Append(token.Text is ";" or "," or ":" or "mut" or "dyn" or "impl" ? " " : "");
+          text.Append(token.Text is "+" or "=" ? $" {token.Text} " : token.Text).Append(token.Text is ";" or "," or ":" or "mut" or "const" or "dyn" or "impl" ? " " : "");
 
         if (generics && depth == 0)
           return text.ToString();
@@ -477,7 +509,13 @@ public static class RustSyntaxReader {
           if (12 < minimum)
             return left;
           this.Next();
-          left = new RsCast(left, this.Identifier());
+          if (this.Is("*")) {
+            left = new RsCast(left, this.TypeText());
+            continue;
+          }
+          // A cast to a generic type, x as Rc<dyn Base>; a comparison after a cast stands in parentheses.
+          var target = this.Identifier();
+          left = new RsCast(left, this.Is("<") ? target + this.TypeText() : target);
           continue;
         }
 
@@ -558,7 +596,9 @@ public static class RustSyntaxReader {
             name += "::" + this.TypeText();
           }
 
-          expression = this.Is("(") ? new RsMethodCall(expression, name, this.Arguments(")")) : new RsField(expression, name);
+          expression = name == "await" && !this.Is("(")
+            ? new RsAwait(expression)
+            : this.Is("(") ? new RsMethodCall(expression, name, this.Arguments(")")) : new RsField(expression, name);
         } else if (this.Accept("?")) {
           expression = new RsTry(expression);
         } else if (this.Is("(") && expression is RsPath or RsCall or RsIndex or RsParenthesized) {
@@ -602,10 +642,18 @@ public static class RustSyntaxReader {
       }
 
       if (this.Accept("(")) {
+        // The unit value, (), as in Some(()).
+        if (this.Accept(")"))
+          return new RsTuple([]);
+
         // Inside parentheses a struct literal stands again, also in a header: (P { x: 0 }).x.
         var outer = this._noStruct;
         this._noStruct = false;
         try {
+          // The unit value, (): Ok(()).
+          if (this.Accept(")"))
+            return new RsTuple([]);
+
           var inner = this.Expression();
           if (this.Is(",")) {
             var elements = new List<RsExpression> { inner };

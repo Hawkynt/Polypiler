@@ -54,7 +54,7 @@ internal sealed class CrateScope {
   /// checker keeps what it learns of a node in tables keyed by the node.
   /// </summary>
   public FunctionItem Fresh(FunctionItem item, ModuleScope module) {
-    var file = Parser.Parse(this._sources[module.File]);
+    var file = RustFrontend.ParseSource(this._sources[module.File]);
     return Find(file.Items) ?? throw new InvalidOperationException($"no function at {item.At} in {module.File}");
 
     FunctionItem? Find(IEnumerable<Item> items) {
@@ -168,7 +168,7 @@ internal sealed class CrateScope {
       }
 
       try {
-        items = Parser.Parse(found.Value.Source).Items;
+        items = RustFrontend.ParseSource(found.Value.Source).Items;
         this._sources[found.Value.Path] = found.Value.Source;
       } catch (RustSyntaxException error) {
         this._report(RustFrontend.InvalidSource, $"{error.Message} (in {Path.GetFileName(found.Value.Path)} at {error.At.Line}:{error.At.Column})", item.At);

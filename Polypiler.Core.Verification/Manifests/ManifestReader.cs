@@ -108,6 +108,7 @@ public static class ManifestReader {
         AdapterOf = symbol["adapterOf"]?.DeepClone(),
         Representation = symbol["representation"]?.DeepClone()
       }),
+      Functions = List(root["functions"], function => new ManifestFunction(Text(function, "name"), Rung(Text(function, "fallbackRung")))),
       Intrinsics = Strings(root["intrinsics"]),
       FloatingPoint = root["floatingPoint"] is { } floating
         ? new(Text(floating, "mode"), List(floating["natives"], native => new ManifestNativeFunction(
@@ -120,8 +121,13 @@ public static class ManifestReader {
       Caveats = List(root["caveats"], Message),
       Optimization = new(Text(optimization, "level"), Strings(optimization["disabled"]),
         List(optimization["passes"], pass => new ManifestPass(Text(pass, "id"), Text(pass, "proofClass")))),
+      Compatibility = root["compatibility"] is { } compatibility
+        ? new(Text(compatibility, "level"), Text(compatibility, "floatingPoint"), Strings(compatibility["kept"]))
+        : null,
       Warnings = List(root["warnings"], Message),
       Toolchains = List(root["toolchains"], toolchain => new ManifestToolchain(Text(toolchain, "key"), Text(toolchain, "version"))),
+      Chain = List(root["chain"], boundary => new ManifestBoundary(Text(boundary, "boundary"), Text(boundary, "check"),
+        Class(Text(boundary, "evidenceClass")), OptionalText(boundary, "bound"))),
       Build = root["build"] is { } build ? new(Text(build, "toolchain"), Text(build, "command"), Int(build, "exitCode")) : null,
       Execution = root["execution"] is { } execution ? new(Text(execution, "command"), Int(execution, "exitCode")) : null,
       Verification = root["verification"] is { } verification ? new(
@@ -156,6 +162,18 @@ public static class ManifestReader {
     "build" => ManifestOutputRole.Build,
     _ => ManifestOutputRole.Notice
   };
+
+  /// <summary>The rung of a name the schema accepted.</summary>
+  private static FallbackRung Rung(string name) {
+    EvidenceNames.TryParse(name, out FallbackRung rung);
+    return rung;
+  }
+
+  /// <summary>The evidence class of a name the schema accepted.</summary>
+  private static EvidenceClass Class(string name) {
+    EvidenceNames.TryParse(name, out EvidenceClass evidence);
+    return evidence;
+  }
 
   private static string Text(JsonNode node, string name) => node[name]!.GetValue<string>();
 

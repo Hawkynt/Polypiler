@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Frontends.Python;
-using Polypiler.Core.Frontends.Python.AstDump;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 
@@ -57,11 +56,12 @@ public sealed class LoweringEdgeTests {
 
   /// <summary>A result of an int on one path and a float on another is a float.</summary>
   [Test]
-  public void ResultOfIntAndFloat_IsWidened() {
+  public void ResultOfIntAndFloat_KeepsEachValuesType() {
     const string source = "def f(c: bool) -> float:\n    if c:\n        return 1\n    return 2.5\n";
-    // CPython gives int 1 for True; the value is the same, the type the wider one (py-number-widened).
-    Assert.That(PythonSnippet.Run(source, "f", true), Is.EqualTo("float 1.0"));
-    Assert.That(PythonSnippet.Import(source).Caveats.Select(caveat => caveat.Id), Does.Contain(PythonFrontend.Widened));
+    // CPython gives the int 1 for True: the result keeps each value's type, and nothing is widened (#2010).
+    Assert.That(PythonSnippet.Run(source, "f", true), Is.EqualTo("int 1"));
+    Assert.That(PythonSnippet.Run(source, "f", false), Is.EqualTo("float 2.5"));
+    Assert.That(PythonSnippet.Import(source).Caveats.Select(caveat => caveat.Id), Does.Not.Contain(PythonFrontend.Widened));
   }
 
   [Test]
@@ -113,7 +113,7 @@ public sealed class LoweringEdgeTests {
   [Test]
   public void NegativeHugeLiteral_IsExact_AndMultiLineConstruct_IsRefused() {
     Assert.That(PythonSnippet.Run("def f() -> int:\n    return -18446744073709551616\n", "f"), Is.EqualTo("int -18446744073709551616"));
-    Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return len(frozenset([1,\n            2]))\n"), Has.Some.Contains("error PLY1842: dict or set operation 'frozenset([1,…' is not supported by the Python frontend"));
+    Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return len(frozenset([1,\n            2], [3]))\n"), Has.Some.Contains("error PLY1842: dict or set operation 'frozenset([1,…' is not supported by the Python frontend"));
   }
 
   /// <summary>A conditional expression of a number and a call that returns None is refused: the call could not run before its None is given.</summary>
@@ -126,41 +126,38 @@ public sealed class LoweringEdgeTests {
   [TestCase("    from math import floor\n", "an import inside a function")]
   [TestCase("    class C:\n        pass\n", "error PLY1840: 'nested class C' is outside the first Python subset")]
   [TestCase("    type T = int\n", "statement 'type'")]
-  [TestCase("    nonlocal x\n", "error PLY1833: 'nonlocal x' is neither part of this import nor in the Python call map: no enclosing function binds 'x'")]
+  [TestCase("    nonlocal x\n", "error PLY1800: SyntaxError: name 'x' is parameter and nonlocal")]
   [TestCase("    match x:\n        case [z] as y:\n            pass\n", "match pattern '[z] as y' is not supported")]
   public void MoreUnsupportedStatements_AreRefused(string body, string diagnostic)
     => Assert.That(PythonSnippet.Refusals("def f(x: int) -> int:\n" + body + "    return 0\n"), Has.Some.Contains(diagnostic));
 
-  /// <summary>Only <c>if __name__ == "__main__":</c> is left out of the module; every other module-level if is refused.</summary>
-  [TestCase("if __name__ != \"__main__\":\n    pass\n")]
-  [TestCase("if name == \"__main__\":\n    pass\n")]
-  [TestCase("if __name__ == \"main\":\n    pass\n")]
-  [TestCase("if __name__ == 1:\n    pass\n")]
-  [TestCase("if True:\n    pass\n")]
-  public void OtherModuleLevelIf_IsRefused(string statement)
-    => Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return 1\n\n" + statement), Has.Some.Contains("error PLY1810: statement 'module-level if"));
+  /// <summary>
+  /// Only <c>if __name__ == "__main__":</c> is left out of the module; every other module-level if whose
+  /// condition is no constant is decided where the module runs (#2039): the initializer evaluates its condition.
+  /// </summary>
+  [TestCase("if len('a') == 1:\n    pass\n")]
+  [TestCase("if 'a':\n    pass\n")]
+  [TestCase("X = 1\nif not X:\n    pass\n")]
+  public void OtherModuleLevelIf_IsDecidedWhereTheModuleRuns(string statement)
+    => Assert.That(PythonSnippet.Module("def f() -> int:\n    return 1\n\n" + statement).Initializer, Is.Not.Null);
 
-  /// <summary>An interpreter that starts but does not run the helper is a refusal that carries what it said.</summary>
-  [Test]
-  public void InterpreterThatFails_IsRefusedWithPLY1800() {
-    var result = PythonFrontend.Import("f.py", "def f() -> int:\n    return 1\n", new PythonImportOptions { Interpreter = "dotnet" });
-    Assert.That(result.Module, Is.Null);
-    Assert.That(result.Diagnostics.Single().Code, Is.EqualTo(PythonFrontend.SyntaxError));
-    Assert.That(result.Diagnostics.Single().Message, Does.StartWith("dotnet exited with "));
-    Assert.That(PythonFrontend.Dump("f.py", "", "dotnet").Failure, Does.StartWith("dotnet exited with "));
-  }
+  /// <summary>A condition that looks like a constant one, or like the main guard, but is none is an expression the module runs, refused by what it reads (#2039).</summary>
+  [TestCase("if __name__ != \"__main__\":\n    pass\n", "PLY1833: '__name__'")]
+  [TestCase("if name == \"__main__\":\n    pass\n", "PLY1833: 'name'")]
+  [TestCase("if __name__ == \"main\":\n    pass\n", "PLY1833: '__name__'")]
+  [TestCase("if __name__ == 1:\n    pass\n", "PLY1833: '__name__'")]
+  [TestCase("from typing import Optional as TYPE_CHECKING\nif TYPE_CHECKING:\n    pass\n", "PLY1832: the function value 'TYPE_CHECKING'")]
+  [TestCase("import typing\nif typing.Optional:\n    pass\n", "PLY1832: the function value 'typing.Optional'")]
+  [TestCase("import sys\nif sys.TYPE_CHECKING:\n    pass\n", "PLY1833: 'sys.TYPE_CHECKING'")]
+  [TestCase("if len('a').TYPE_CHECKING:\n    pass\n", "the attribute TYPE_CHECKING of a value of the type int")]
+  public void OtherModuleLevelIf_RunsItsCondition(string statement, string refusal)
+    => Assert.That(PythonSnippet.Refusals("def f() -> int:\n    return 1\n\n" + statement), Has.Some.Contains(refusal));
 
-  /// <summary>The environment variable names the interpreter tried after the one the options name.</summary>
-  [Test, NonParallelizable]
-  public void EnvironmentVariable_NamesAnInterpreter() {
-    var saved = Environment.GetEnvironmentVariable(AstHelper.InterpreterVariable);
-    try {
-      Environment.SetEnvironmentVariable(AstHelper.InterpreterVariable, Path.Combine("opt", "python"));
-      Assert.That(AstHelper.Candidates(null), Is.EqualTo(new[] { Path.Combine("opt", "python"), "python3", "python" }));
-    } finally {
-      Environment.SetEnvironmentVariable(AstHelper.InterpreterVariable, saved);
-    }
-  }
+  /// <summary>The version the source is parsed for is one of the versions of the frontend.</summary>
+  [TestCase(PythonFrontend.MinimumVersion - 1)]
+  [TestCase(PythonFrontend.LatestVersion + 1)]
+  public void VersionOutsideTheFrontend_IsAnArgumentError(int version)
+    => Assert.That(() => PythonFrontend.Import("f.py", "x = 1\n", new PythonImportOptions { Version = version }), Throws.TypeOf<ArgumentOutOfRangeException>());
 
   /// <summary>The caveats describe what differs.</summary>
   [Test]
@@ -173,9 +170,9 @@ public sealed class LoweringEdgeTests {
   }
 
   /// <summary>The forms the parser accepts in a plain function but the subset does not: coroutine syntax, unpacking, slices in a tuple, odd loop targets, raising what is no exception.</summary>
-  [TestCase("await x", "error PLY1832: the function value 'f' escapes, or 'f' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported (coroutines: #752)")]
-  [TestCase("async for y in a:\n        pass", "error PLY1810: statement 'async for' is not supported")]
-  [TestCase("b = [y async for y in a]", "(coroutines: #752)")]
+  [TestCase("await x", "error PLY1800: SyntaxError: 'await' outside async function")]
+  [TestCase("async for y in a:\n        pass", "error PLY1800: SyntaxError: 'async for' outside async function")]
+  [TestCase("b = [y async for y in a]", "error PLY1800: SyntaxError: asynchronous comprehension outside of an asynchronous function")]
   [TestCase("b = [*a]", "error PLY1820: sequence operation '*a in a display' is not supported")]
   [TestCase("b = a[1:2, 0]", "error PLY1821: slice form 'a[1:2, 0]' is not supported")]
   [TestCase("for a[0] in [1]:\n        pass", "error PLY1810: statement 'a loop variable other than names' is not supported")]

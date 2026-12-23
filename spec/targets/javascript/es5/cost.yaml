@@ -1,0 +1,100 @@
+# The cost profile of javascript/es5, derived by `polypiler-tooling cost derive` from the report and run under
+# `source` (#2201): measure again with the workflow cost-bench.yml and derive, never edit by hand.
+# A latency is in tenths of Add.u32 on the same runtime; a size is in UTF-8 bytes.
+profile: es5
+source:
+  kind: measured
+  report: "docs/benchmarks/cost/javascript-es5.json"
+  run: "https://github.com/Hawkynt/Polypiler/actions/runs/48838786624"
+  machine: "ubuntu26 20261129.15.1, Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz"
+  runtime: "node@24.22.2, V8"
+unknownTripCount: 16
+default: { latency: 10, size: 13 }
+loop: { overhead: 1 }
+operations:
+  Add.u32:
+    native: { latency: 10, size: 13 }
+  Subtract.u32:
+    native: { latency: 10, size: 13 }
+  And.u32:
+    native: { latency: 1, size: 13 }
+  Or.u32:
+    native: { latency: 1, size: 13 }
+  Xor.u32:
+    native: { latency: 1, size: 13 }
+  ShiftLeft.u32:
+    native: { latency: 1, size: 14 }
+  ShiftRightLogical.u32:
+    native: { latency: 1, size: 7 }
+  Multiply.u32:
+    native: { latency: 4, size: 17 }
+  Add.u64:
+    sequence: { latency: 14, size: 169, allocations: 1 }
+    helper:
+      call: { latency: 14, size: 12, allocations: 1 }
+      body: { latency: 0, size: 177 }
+  Subtract.u64:
+    sequence: { latency: 13, size: 167, allocations: 1 }
+    helper:
+      call: { latency: 13, size: 16, allocations: 1 }
+      body: { latency: 0, size: 173 }
+  And.u64:
+    sequence: { latency: 13, size: 116, allocations: 1 }
+    helper:
+      call: { latency: 13, size: 12, allocations: 1 }
+      body: { latency: 0, size: 107 }
+  Or.u64:
+    sequence: { latency: 8, size: 114, allocations: 1 }
+    helper:
+      call: { latency: 8, size: 11, allocations: 1 }
+      body: { latency: 0, size: 106 }
+  Xor.u64:
+    sequence: { latency: 13, size: 116, allocations: 1 }
+    helper:
+      call: { latency: 8, size: 12, allocations: 1 }
+      body: { latency: 0, size: 107 }
+  ShiftLeft.u64:
+    sequence: { latency: 16, size: 344, allocations: 1 }
+    helper:
+      call: { latency: 16, size: 17, allocations: 1 }
+      body: { latency: 0, size: 300 }
+  ShiftRightLogical.u64:
+    sequence: { latency: 16, size: 374, allocations: 1 }
+    helper:
+      call: { latency: 16, size: 25, allocations: 1 }
+      body: { latency: 0, size: 298 }
+  Multiply.u64:
+    sequence: { latency: 74, size: 659, allocations: 1 }
+    helper:
+      call: { latency: 33, size: 16, allocations: 1 }
+      body: { latency: 0, size: 731 }
+  RotateLeft.u32:
+    sequence: { latency: 2, size: 50 }
+    helper:
+      call: { latency: 2, size: 18 }
+      body: { latency: 0, size: 114 }
+  RotateRight.u32:
+    sequence: { latency: 2, size: 50 }
+    helper:
+      call: { latency: 2, size: 19 }
+      body: { latency: 0, size: 115 }
+  PopCount.u32:
+    sequence: { latency: 11, size: 264 }
+    helper:
+      call: { latency: 22, size: 13 }
+      body: { latency: 0, size: 288 }
+  LeadingZeroCount.u32:
+    sequence: { latency: 3, size: 507 }
+    helper:
+      call: { latency: 6, size: 21 }
+      body: { latency: 0, size: 465 }
+  TrailingZeroCount.u32:
+    sequence: { latency: 2, size: 528 }
+    helper:
+      call: { latency: 6, size: 22 }
+      body: { latency: 0, size: 483 }
+  ByteSwap.u32:
+    sequence: { latency: 3, size: 125 }
+    helper:
+      call: { latency: 3, size: 13 }
+      body: { latency: 0, size: 180 }

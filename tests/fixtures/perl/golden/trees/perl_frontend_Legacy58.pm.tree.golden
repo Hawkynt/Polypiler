@@ -1,0 +1,27 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlPackage(Line: 1, Name: "Legacy58", Package: "main")
+  PerlUse(Line: 2, Package: "Legacy58", Version: "5.008")
+  PerlUse(Line: 3, Module: "strict", Package: "Legacy58")
+  PerlUse(Line: 4, Module: "warnings", Package: "Legacy58")
+  PerlUse(Imports: PerlString(Line: 5, Value: "Exporter"), Line: 5, Module: "base", Package: "Legacy58")
+  PerlExpressionStatement(Expression: PerlAssign(Line: 6, Operator: "=", Target: PerlDeclaration(Kind: Our, Line: 6, Variables: [
+    PerlVariable(Lexical: Lexical(Our @EXPORT_OK Unit(main) slot:0 Legacy58), Line: 6, Name: "EXPORT_OK", Sigil: @)]), Value: PerlWords(Line: 6, Words: [
+    "combine"])), Line: 6, Package: "Legacy58")
+  PerlUse(Imports: PerlAnonHash(Items: [
+    PerlString(Bareword: true, Line: 7, Value: "BASE")
+    PerlNumber(Line: 7, Value: PerlNumeric(Bits: 10, Double: 10, Integer: 10, IsIntegral: true, Unsigned: UInt64()))
+    PerlString(Bareword: true, Line: 7, Value: "MULT")
+    PerlNumber(Line: 7, Value: PerlNumeric(Bits: 3, Double: 3, Integer: 3, IsIntegral: true, Unsigned: UInt64()))], Line: 7), Line: 7, Module: "constant", Package: "Legacy58")
+  PerlSubDeclaration(Line: 9, Name: "Legacy58::combine", Package: "Legacy58", Sub: PerlSub(Body: PerlBlock(Line: 9, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 10, Operator: "=", Target: PerlDeclaration(Line: 10, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Legacy58::combine) slot:0 Legacy58), Line: 10, Name: "x", Sigil: $)]), Value: PerlVariable(Line: 10, Name: "_", Sigil: @)), Line: 10, Package: "Legacy58")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 11, Value: PerlBinary(Left: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $x Unit(Legacy58::combine) slot:0 Legacy58), Line: 11, Name: "x", Sigil: $), Line: 11, Operator: "+", Right: PerlCall(Line: 11, Name: "BASE"))], Line: 11, Parenthesized: true), Line: 11, Operator: "*", Right: PerlCall(Line: 11, Name: "MULT"))), Line: 11, Package: "Legacy58")]), Line: 9, Unit: Unit(Legacy58::combine)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 13, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 13, Package: "Legacy58")], Subs: [
+  PerlSubDeclaration(Line: 9, Name: "Legacy58::combine", Package: "Legacy58", Sub: PerlSub(Body: PerlBlock(Line: 9, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 10, Operator: "=", Target: PerlDeclaration(Line: 10, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Legacy58::combine) slot:0 Legacy58), Line: 10, Name: "x", Sigil: $)]), Value: PerlVariable(Line: 10, Name: "_", Sigil: @)), Line: 10, Package: "Legacy58")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 11, Value: PerlBinary(Left: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $x Unit(Legacy58::combine) slot:0 Legacy58), Line: 11, Name: "x", Sigil: $), Line: 11, Operator: "+", Right: PerlCall(Line: 11, Name: "BASE"))], Line: 11, Parenthesized: true), Line: 11, Operator: "*", Right: PerlCall(Line: 11, Name: "MULT"))), Line: 11, Package: "Legacy58")]), Line: 9, Unit: Unit(Legacy58::combine)))])
+constant Legacy58::BASE: PerlNumber(Int32 PerlNumeric(Int64 Double Int64 IsIntegral Integer UInt64))
+constant Legacy58::MULT: PerlNumber(Int32 PerlNumeric(Int64 Double Int64 IsIntegral Integer UInt64))

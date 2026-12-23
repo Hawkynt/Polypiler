@@ -42,6 +42,14 @@
 #               xorg-server-xvfb on the development host, 21.1.22 of Ubuntu 26.04's xvfb in the
 #               BASIC layer). Pinned to major and minor: the emulators only need a display, which a
 #               patch release of the server does not change.
+#   py65        the NMOS 6502 emulator oracle (Polypiler.Core.Verification.Emulators.Py65Oracle): the PyPI
+#               release installed with pip into a virtual environment, whose folder PY65_HOME names; the
+#               probe is that environment's python3, which also runs the oracle's driver. Installed by
+#               the job layer-pyperl.
+#   mpmath      the arbitrary-precision oracle that re-derives the reference vectors of tests/vectors/float
+#               independently of MPFR (tests/vectors/float/generate/crosscheck.py, #650): the PyPI release
+#               installed with pip into a virtual environment, whose folder MPMATH_HOME names; the probe
+#               is that environment's python3, which runs the script. Installed by the job layer-pyperl.
 #   pcbasic     the GW-BASIC oracle (Polypiler.Core.Verification.Emulators.PcBasic): the PyPI release
 #               installed with pip into a virtual environment, whose folder PCBASIC_HOME names. Used
 #               only as an external process; none of its GPL code enters the repository.
@@ -62,12 +70,46 @@
 #               the components miri and rust-src; RUST_MIRI_HOME names its sysroot, whose folder name
 #               under rustup's toolchains carries the channel. The probe runs miri, so a nightly
 #               without the miri component is not installed (PLY0021).
-#   jdk, kotlinc, typescript, python, perl
+#   jdk, kotlinc, typescript, python, perl, ruby
 #               the versions the JVM, JS/TS and Python/Perl layers (tooling/ci/layers) install and
 #               probe in their jobs.
-#   others      no test runs them yet. Installed on the development host: read from the tool
-#               (ruby, go). Not installed: the latest stable upstream release (aflplusplus, fbc,
-#               fpc, ilspy-cli, ilverify, nasm, php, qemu-user, wabt, wasmtime, z3).
+#   minitest    the test library of a generated Ruby package (#733): the bundled gem of the pinned
+#               ruby (gems/bundled_gems of the tag v3_4_10), which the Ruby runner's RunTests loads.
+#   junit       the JUnit Platform Console Standalone jar from Maven Central (sha1
+#               bb65bef57072d36433e8a863016163858c926113), which the Java runner (#713) runs JUnit 5
+#               tests with. The JVM layer puts it in $JUNIT_HOME beside bin/junit, a launcher that runs
+#               it on the JDK of JAVA_HOME; the probe is that launcher. A test-time tool only: nothing
+#               of it is shipped.
+#   go          the release the Go layer (tooling/ci/layers/go.yaml) installs with actions/setup-go,
+#               the one of the development host (1.27.4). Its language version 1.27 is the newest
+#               profile of the Go backend; the profiles from go1.22 on have per-iteration loop
+#               variables and range over an integer.
+#   libreoffice the oracle of classic Visual Basic (docs/adr/2600-classic-visual-basic-oracle.md):
+#               LibreOffice Basic in its VBA compatibility mode, run headless. The Visual Basic layer
+#               (tooling/ci/visualbasic/install.sh) unpacks the Debian packages of this release from the
+#               archive of The Document Foundation; the development host's Arch package is the same
+#               release. Used only as an external process; none of its code enters the repository.
+#   cc65        the independent 6502 assembler, linker and disassembler of the MOS 6502 loaders (#1024)
+#               and decoder (#1018): ca65, ld65 and da65 of the release tag V2.18, built from its source
+#               archive by the BASIC layer
+#               (tooling/ci/basic/install.sh) and on the development host. Its listings are the
+#               fixtures of tests/fixtures/retro/mos6502. Pinned to 2.18 rather than the later tag
+#               V2.19, whose binaries still report 2.18, so that tag, probe and pin agree. Used only as
+#               an external process.
+#   netfx       the .NET Framework of the windows-latest runner (windows-2025-vs2026 image 20261207.335.1:
+#               4.8.9363.0), as Windows PowerShell's RuntimeInformation.FrameworkDescription names it. The
+#               workflow cost-bench.yml runs the net2.0 cost harness on it, standing in for CLR 2.0 (#2201).
+#   ilverify    the IL verifier of the MSIL backend (#2050) and of the CLR oracle (#867): the dotnet tool
+#               dotnet-ilverify, which the core layer installs with `dotnet tool install` at this version.
+#               Used only as an external process.
+#   testfloat   Berkeley TestFloat 3e (BSD-3-Clause) at the pinned commit, built with make in
+#               build/Linux-x86_64-GCC against SoftFloat 3e at 7ba7965422693f5f45b41378481f25916673d3b1.
+#               Its testfloat_gen made the binary16, binary128 and f80 vectors of
+#               tests/fixtures/types/halfquad/testfloat (#384) and tests/fixtures/types/f80/testfloat
+#               (#131); only the full f80 sweep runs it, when POLYPILER_TESTFLOAT_GEN names it. testfloat_gen prints no
+#               version, so the probe is a wrapper that answers --version with the commit.
+#   others      no test runs them yet. Not installed: the latest stable upstream release
+#               (aflplusplus, fbc, fpc, ilspy-cli, nasm, php, qemu-user, wabt, wasmtime, z3).
 schema: 1
 toolchains:
   acornima:
@@ -93,6 +135,14 @@ toolchains:
     platforms: [linux]
     licence: LGPL-2.0-or-later
     source: https://github.com/containers/bubblewrap/releases
+  cc65:
+    version: "2.18"
+    probe: [ca65, --version]
+    versionPattern: '^ca65 V(?<version>\d+\.\d+)'
+    platforms: [linux]
+    licence: Zlib
+    source: https://github.com/cc65/cc65/releases/tag/V2.18
+    oracleOnly: true
   clang:
     version: "23.1.3"
     probe: [clang, --version]
@@ -100,6 +150,27 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: Apache-2.0 WITH LLVM-exception
     source: https://github.com/llvm/llvm-project/releases
+  # Match the Server 2025 build train. Native acceptance records the servicing revision.
+  cmd:
+    version: "10.0.26100"
+    probe: [cmd.exe, /d, /c, ver]
+    versionPattern: 'Version (?<version>\d+\.\d+\.\d+)(?:\.\d+)?'
+    platforms: [windows]
+    licence: LicenseRef-Microsoft-Windows
+    source: https://learn.microsoft.com/windows-server/get-started/windows-server-release-info
+  # The single-header test framework of generated C++ packages, vendored verbatim under
+  # Vendored/doctest (MIT); CppRunner.RunTests compiles against that copy. The probe preprocesses the
+  # header with the host gcc and pastes its version macros into one line; it runs from the
+  # repository root, as `polypiler-tooling toolchains probe` does.
+  doctest:
+    version: "2.5.3"
+    kind: package
+    requires: gcc
+    probe: [gcc, -x, c++, -E, -P, -imacros, Vendored/doctest/doctest.h, tooling/ci/doctest-version.cpp]
+    versionPattern: '^doctest (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux]
+    licence: MIT
+    source: https://github.com/doctest/doctest/releases/tag/v2.5.3
   dosbox-x:
     version: "2026.01.02"
     probe: [dosbox-x, --version]
@@ -155,7 +226,7 @@ toolchains:
     source: https://gmplib.org/
     oracleOnly: true
   go:
-    version: "1.27.2"
+    version: "1.27.4"
     probe: [go, version]
     versionPattern: '^go version go(?<version>\d+\.\d+(\.\d+)?)'
     platforms: [linux, windows, macos]
@@ -185,6 +256,16 @@ toolchains:
     licence: GPL-2.0-only WITH Classpath-exception-2.0
     source: https://jdk.java.net/
     home: JAVA_HOME
+  junit:
+    version: "6.1.3"
+    probe: [junit, --version]
+    versionPattern: 'JUnit Platform Console Launcher (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux]
+    licence: EPL-2.0
+    source: https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/6.1.3/
+    home: JUNIT_HOME
+    roots: [JAVA_HOME]
+    oracleOnly: true
   kotlinc:
     version: "2.4.21"
     probe: [kotlinc, -version]
@@ -193,6 +274,20 @@ toolchains:
     licence: Apache-2.0
     source: https://github.com/JetBrains/kotlin/releases
     roots: [JAVA_HOME]
+  libreoffice:
+    version: "26.8.3.1"
+    probe: [soffice, --version]
+    versionPattern: '^LibreOffice (?<version>\d+\.\d+\.\d+\.\d+)'
+    platforms: [linux]
+    licence: MPL-2.0
+    source: https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/deb/x86_64/
+  lld:
+    version: "23.1.3"
+    probe: [ld.lld, --version]
+    versionPattern: 'LLD (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: Apache-2.0 WITH LLVM-exception
+    source: https://github.com/llvm/llvm-project/releases
   llvm:
     version: "23.1.3"
     probe: [llvm-config, --version]
@@ -200,6 +295,24 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: Apache-2.0 WITH LLVM-exception
     source: https://github.com/llvm/llvm-project/releases
+  microsoft-z3:
+    version: "4.11.2"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.Z3]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.Z3
+  minitest:
+    version: "5.25.4"
+    kind: package
+    requires: ruby
+    probe: [ruby, -rminitest, -e, "puts Minitest::VERSION"]
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://rubygems.org/gems/minitest/versions/5.25.4
   mpfr:
     version: "4.2.2"
     kind: package
@@ -210,6 +323,23 @@ toolchains:
     licence: LGPL-3.0-or-later
     source: https://www.mpfr.org/
     oracleOnly: true
+  mpmath:
+    version: "1.4.1"
+    probe: [python3, -c, "import mpmath; print('mpmath', mpmath.__version__)"]
+    versionPattern: '^mpmath (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://pypi.org/project/mpmath/
+    home: MPMATH_HOME
+    oracleOnly: true
+  mtools:
+    version: "4.0.50"
+    probe: [mcopy, -V]
+    versionPattern: 'mcopy \(GNU mtools\) (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux]
+    licence: GPL-3.0-or-later
+    source: https://www.gnu.org/software/mtools/
+    oracleOnly: true
   nasm:
     version: "3.02"
     probe: [nasm, -v]
@@ -217,6 +347,13 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: BSD-2-Clause
     source: https://www.nasm.us/pub/nasm/releasebuilds/
+  netfx:
+    version: "4.8.9363.0"
+    probe: [powershell, -NoProfile, -Command, "[System.Runtime.InteropServices.RuntimeInformation]::FrameworkDescription"]
+    versionPattern: '^\.NET Framework (?<version>\d+(?:\.\d+)+)$'
+    platforms: [windows]
+    licence: LicenseRef-Microsoft-Windows
+    source: https://dotnet.microsoft.com/download/dotnet-framework/net48
   node:
     version: "24.22.2"
     probe: [node, --version]
@@ -225,7 +362,7 @@ toolchains:
     licence: MIT
     source: https://nodejs.org/dist/
   pb-compiler:
-    version: "0d73acbea185a2597357d53f7ce9acb44758ba76"
+    version: "8e2e306416a9cc53b55e049126cdb5bb4563e66e"
     probe: [pbc, --version]
     versionPattern: '(?<version>[0-9a-f]{40})'
     platforms: [linux, windows, macos]
@@ -262,6 +399,15 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: PHP-3.01
     source: https://www.php.net/downloads.php
+  py65:
+    version: "1.2.0"
+    probe: [python3, -c, "import importlib.metadata as m, py65.devices.mpu6502; print('py65', m.version('py65'))"]
+    versionPattern: '^py65 (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://pypi.org/project/py65/
+    home: PY65_HOME
+    oracleOnly: true
   python:
     version: "3.14.8"
     probe: [python3, --version]
@@ -276,6 +422,14 @@ toolchains:
     platforms: [linux]
     licence: GPL-2.0-only
     source: https://download.qemu.org/
+  qemu-x86:
+    version: "11.1.3"
+    probe: [qemu-system-i386, --version]
+    versionPattern: 'version (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux]
+    licence: GPL-2.0-only
+    source: https://download.qemu.org/
+    oracleOnly: true
   ref-net10-0:
     version: "10.0.0"
     kind: nuget
@@ -366,6 +520,17 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: MIT
     source: https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp
+  # The compiler API the grammar source generator builds against (#1691): no newer than the compiler
+  # of the oldest supported host, so that Visual Studio 17.14 and the .NET 10 SDK both load it.
+  roslyn-generator:
+    version: "4.14.0"
+    kind: nuget
+    requires: dotnet-sdk
+    probe: [Microsoft.CodeAnalysis.CSharp]
+    versionPattern: '^(?<version>.+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp
   ruby:
     version: "3.4.10"
     probe: [ruby, --version]
@@ -390,6 +555,15 @@ toolchains:
     source: https://static.rust-lang.org/dist/2026-11-01/channel-rust-nightly.toml
     home: RUST_MIRI_HOME
     roots: [RUST_MIRI_HOME]
+  testfloat:
+    version: "a9c849f1b0eb0264b626d9686ffae167d996e3be"
+    kind: external
+    probe: [testfloat_gen, --version]
+    versionPattern: '(?<version>[0-9a-f]{40})'
+    platforms: [linux]
+    licence: BSD-3-Clause
+    source: https://github.com/ucb-bar/berkeley-testfloat-3
+    oracleOnly: true
   typescript:
     version: "7.0.2"
     probe: [tsc, --version]

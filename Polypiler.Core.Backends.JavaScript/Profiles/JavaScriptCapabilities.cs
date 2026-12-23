@@ -22,7 +22,8 @@ namespace Polypiler.Core.Backends.JavaScript;
 /// them: a profile below that level has it when it says it has typed arrays.
 /// </param>
 /// <param name="Emitted">Whether the emitter ever writes it. What it never writes is listed so that a check can prove it.</param>
-public sealed record JavaScriptCapability(string Name, int Since, string? Replacement = null, bool TypedArray = false, bool Emitted = true);
+/// <param name="Node">Whether it belongs to node's process (ADR 0010), which a profile has only on <see cref="JavaScriptHost.Node"/>.</param>
+public sealed record JavaScriptCapability(string Name, int Since, string? Replacement = null, bool TypedArray = false, bool Emitted = true, bool Node = false);
 
 /// <summary>
 /// The table every decision of the emitter is taken from: what each language level has, and what
@@ -49,6 +50,20 @@ public sealed class JavaScriptCapabilities {
 
   /// <summary>What ECMA-262 5.1, 2015, 2017, 2020 and 2022 have of the things the emitter writes.</summary>
   public static JavaScriptCapabilities Standard { get; } = new([
+    // The host (ADR 0010): node's process, which a browser has not.
+    new("process", 5, Node: true),
+    new("process.getBuiltinModule", 5, Node: true),
+    // The secure random bytes of node's crypto module (#2687).
+    new(".randomBytes", 5, Node: true),
+
+    // The clock (#2068): a sleep blocks with Atomics.wait where the thread may, else waits busily.
+    new("Atomics.wait", 2017, "a busy wait on Date.now"),
+
+    // A volatile access (#2051): Atomics.load and Atomics.store on an integer typed array are never merged or hoisted
+    // (ECMA-262 §25.4); a profile without them refuses the access by name.
+    new("Atomics.load", 2017),
+    new("Atomics.store", 2017),
+
     // Syntax.
     new("var", 5),
     new("function", 5),
@@ -102,6 +117,8 @@ public sealed class JavaScriptCapabilities {
     new("Math.floor", 5),
     new("Math.ceil", 5),
     new("Math.round", 5),
+    // The random number of the host operation (#2574), the language's own since its first edition.
+    new("Math.random", 5),
     new("Math.imul", 2015, "$imul"),
     new("Math.clz32", 2015, "LeadingZeroCount32"),
     new("Math.fround", 2015, "$fround"),
@@ -170,23 +187,25 @@ public sealed class JavaScriptCapabilities {
     new(".indexOf", 5),
     new(".lastIndexOf", 5),
     new(".substring", 5),
+    new(".substr", 5),
     new(".split", 5),
     new(".join", 5),
     new(".replace", 5),
     new(".trim", 5),
-    new(".startsWith", 2015, "$startsWith"),
-    new(".endsWith", 2015, "$endsWith"),
+    new(".startsWith", 2015, "StringStartsWith"),
+    new(".endsWith", 2015, "StringEndsWith"),
     new(".includes", 2015, ".indexOf"),
-    new(".repeat", 2015, "$repeat"),
-    new(".codePointAt", 2015, "$codePointAt"),
-    new(".padStart", 2017, "$pad"),
-    new(".padEnd", 2017, "$pad"),
-    new(".trimStart", 2019, "$trimEcma"),
-    new(".trimEnd", 2019, "$trimEcma"),
+    new(".repeat", 2015, "StringRepeat", Emitted: false),
+    new(".codePointAt", 2015, "StringCodePointAt", Emitted: false),
+    new(".padStart", 2017, "StringPad"),
+    new(".padEnd", 2017, "StringPad"),
+    new(".trimStart", 2019, "StringTrimEcma"),
+    new(".trimEnd", 2019, "StringTrimEcma"),
     new(".replaceAll", 2021, ".split"),
     // The lists of #1328, which are arrays.
     new("Array", 5),
     new("Array.prototype", 5),
+    new("Array.isArray", 5),
     new(".slice", 5),
     new(".map", 5),
     new(".push", 5),
@@ -231,7 +250,11 @@ public sealed class JavaScriptCapabilities {
     new("Promise.all", 2015),
     new(".then", 2015),
     new("async function", 2017, "$async"),
-    new("Promise.allSettled", 2020, "Promise.all")
+    new("Promise.allSettled", 2020, "Promise.all"),
+    // The test of a regular-expression literal (#1399), which ECMAScript 5 has with every construct of the subset.
+    new(".test", 5),
+    // The first match of a pattern made at run time (#1895): the start and length of each group need the flag d.
+    new("RegExp hasIndices", 2022)
   ]);
 
   /// <summary>The entries, in the order they were given.</summary>
@@ -256,7 +279,7 @@ public sealed class JavaScriptCapabilities {
   /// <exception cref="ArgumentException">The table has no such entry.</exception>
   public bool Has(string name, JavaScriptProfile profile) {
     var entry = this[name];
-    return (int)profile.Level >= entry.Since || entry.TypedArray && profile.TypedArrays;
+    return entry.Node ? profile.Host == JavaScriptHost.Node : (int)profile.Level >= entry.Since || entry.TypedArray && profile.TypedArrays;
   }
 
   /// <summary>The table with one entry added, or put in the place of the entry of the same name.</summary>

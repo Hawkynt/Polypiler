@@ -66,10 +66,31 @@ public sealed class IrCollectionsTests {
     Assert.That(IrType.Map(IrType.Struct(point), IrType.I32, MapOrder.Insertion).IsStorable, Is.False);
     Assert.That(IrType.Set(IrType.Struct(point), MapOrder.Insertion).IsStorable, Is.False);
     Assert.That(IrType.List(IrType.Span(IrType.U8)).IsStorable, Is.False);
-    Assert.That(IrType.List(IrType.Optional(IrType.I32)).IsStorable, Is.False);
+    Assert.That(IrType.List(IrType.Optional(IrType.Struct(point))).IsStorable, Is.False);
     Assert.That(IrType.List(IrType.Void).IsStorable, Is.False);
     Assert.That(IrType.List(IntList).IsStorable, Is.True);
     Assert.That(IrType.Set(IntList, MapOrder.Insertion).IsStorable, Is.False);
+    Assert.That(IrType.Array(IrType.Bool).IsStorable && IrType.List(IrType.Bool).IsStorable, Is.True);
+    Assert.That(IrType.Span(IrType.Bool).IsStorable, Is.False);
+  }
+
+  /// <summary>
+  /// A list holds optional numbers (#2676) - of every width, and of both missing values - but no optional of anything else, and
+  /// neither a map nor a set holds one.
+  /// </summary>
+  [TestCase("u8", true), TestCase("i32", true), TestCase("f64", true), TestCase("u8 both", true), TestCase("bool", false), TestCase("str", false)]
+  public void ListOfOptionals_HoldsNumbersOnly(string underlying, bool holds) {
+    var type = underlying switch {
+      "u8" => IrType.Optional(IrType.U8),
+      "i32" => IrType.Optional(IrType.I32),
+      "f64" => IrType.Optional(IrType.F64),
+      "u8 both" => IrType.Optional(IrType.U8, IrMissing.Null | IrMissing.Undefined),
+      "bool" => IrType.Optional(IrType.Bool),
+      _ => IrType.Optional(IrType.String)
+    };
+    Assert.That(IrType.List(type).IsStorable, Is.EqualTo(holds));
+    Assert.That(IrType.Map(IrType.I32, type, MapOrder.Insertion).IsStorable, Is.False);
+    Assert.That(IrType.Set(type, MapOrder.Insertion).IsStorable, Is.False);
   }
 
   [Test]

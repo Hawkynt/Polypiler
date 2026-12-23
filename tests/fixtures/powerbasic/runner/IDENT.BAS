@@ -1,0 +1,56 @@
+' Identity functions, one per row of the runner's type table: each returns its argument unchanged,
+' so the image that goes in is the image that comes out.
+DECLARE FUNCTION IdByte?(BYVAL v AS BYTE)
+DECLARE FUNCTION IdWord??(BYVAL v AS WORD)
+DECLARE FUNCTION IdInt%(BYVAL v AS INTEGER)
+DECLARE FUNCTION IdDword???(BYVAL v AS DWORD)
+DECLARE FUNCTION IdLong&(BYVAL v AS LONG)
+DECLARE FUNCTION IdQuad&&(BYVAL v AS QUAD)
+DECLARE FUNCTION IdSingle!(BYVAL v AS SINGLE)
+DECLARE FUNCTION IdDouble#(BYVAL v AS DOUBLE)
+DECLARE FUNCTION IdExt##(BYVAL v AS EXT)
+DECLARE FUNCTION IdStr$(s AS STRING)
+DECLARE SUB IdArr(v() AS INTEGER)
+
+FUNCTION IdByte?(BYVAL v AS BYTE)
+  IdByte? = v
+END FUNCTION
+
+FUNCTION IdWord??(BYVAL v AS WORD)
+  IdWord?? = v
+END FUNCTION
+
+FUNCTION IdInt%(BYVAL v AS INTEGER)
+  IdInt% = v
+END FUNCTION
+
+FUNCTION IdDword???(BYVAL v AS DWORD)
+  IdDword??? = v
+END FUNCTION
+
+FUNCTION IdLong&(BYVAL v AS LONG)
+  IdLong& = v
+END FUNCTION
+
+FUNCTION IdQuad&&(BYVAL v AS QUAD)
+  IdQuad&& = v
+END FUNCTION
+
+FUNCTION IdSingle!(BYVAL v AS SINGLE)
+  IdSingle! = v
+END FUNCTION
+
+FUNCTION IdDouble#(BYVAL v AS DOUBLE)
+  IdDouble# = v
+END FUNCTION
+
+FUNCTION IdExt##(BYVAL v AS EXT)
+  IdExt## = v
+END FUNCTION
+
+FUNCTION IdStr$(s AS STRING)
+  IdStr$ = s
+END FUNCTION
+
+SUB IdArr(v() AS INTEGER)
+END SUB

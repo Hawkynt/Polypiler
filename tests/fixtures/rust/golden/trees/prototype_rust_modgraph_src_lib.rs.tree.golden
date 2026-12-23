@@ -1,0 +1,44 @@
+SourceFile(Items: [
+  ModuleItem(At: 5:1, IsPublic: true, IsVisible: true, Name: "hash")
+  ModuleItem(At: 6:1, Name: "util")
+  UseItem(At: 8:1, IsPublic: true, IsVisible: true, Paths: [
+    UsePath(At: 8:9, Segments: [
+      "util"
+      "bits"
+      "rotl"])])
+  FunctionItem(At: 10:1, Body: Block(At: 10:37, Tail: BinaryExpr(At: 11:21, Left: CallExpr(Arguments: [
+    PathExpr(At: 11:15, Segments: [
+      "data"], Text: "data")], At: 11:14, Callee: PathExpr(At: 11:3, Segments: [
+    "hash"
+    "fnv1a"], Text: "hash::fnv1a")), Op: "^", Right: CallExpr(Arguments: [
+    CastExpr(At: 11:39, Operand: MethodCallExpr(At: 11:33, Name: "len", Receiver: PathExpr(At: 11:28, Segments: [
+      "data"], Text: "data")), Type: TypeRef(At: 11:42, Name: "u32", Text: "u32"))
+    IntegerLiteral(At: 11:47, Value: 7)], At: 11:27, Callee: PathExpr(At: 11:23, Segments: [
+    "rotl"], Text: "rotl")))), IsPublic: true, IsVisible: true, Name: "checksum", Parameters: [
+    Parameter(At: 10:17, Name: "data", Pattern: IdentifierPattern(At: 10:17, Name: "data"), Type: TypeRef(At: 10:23, Element: TypeRef(At: 10:24, Element: TypeRef(At: 10:25, Name: "u8", Text: "u8"), Name: "[u8]", Shape: Slice, Text: "[u8]"), Name: "&[u8]", Shape: Reference, Text: "&[u8]"))], ReceiverAt: 10:17, ReturnType: TypeRef(At: 10:33, Name: "u32", Text: "u32"))
+  ModuleItem(At: 14:1, Items: [
+    UseItem(At: 16:3, Paths: [
+      UsePath(At: 16:14, Glob: true, Segments: [
+        "super"])])
+    FunctionItem(At: 18:3, Body: Block(At: 19:19, Statements: [
+      ExpressionStatement(At: 20:5, Expression: MacroExpr(Arguments: [
+        CallExpr(Arguments: [
+          ByteStringLiteral(At: 20:28, Bytes: [
+            97])], At: 20:27, Callee: PathExpr(At: 20:16, Segments: [
+          "hash"
+          "fnv1a"], Text: "hash::fnv1a"))
+        IntegerLiteral(At: 20:35, Value: 3826002220)], At: 20:5, Name: "assert_eq"))]), IsTest: true, Name: "fnv1a_of_a", ReceiverAt: 19:17)
+    FunctionItem(At: 23:3, Body: Block(At: 24:19, Statements: [
+      ExpressionStatement(At: 25:5, Expression: MacroExpr(Arguments: [
+        BinaryExpr(At: 25:33, Left: CallExpr(Arguments: [
+          IntegerLiteral(At: 25:18, Value: 2147483648)
+          IntegerLiteral(At: 25:30, Value: 1)], At: 25:17, Callee: PathExpr(At: 25:13, Segments: [
+          "rotl"], Text: "rotl")), Op: "==", Right: IntegerLiteral(At: 25:36, Value: 1))], At: 25:5, Name: "assert"))]), IsTest: true, Name: "rotl_wraps", ReceiverAt: 24:17)
+    FunctionItem(At: 28:3, Body: Block(At: 29:14, Statements: [
+      ExpressionStatement(At: 30:5, Expression: MacroExpr(Arguments: [
+        CallExpr(Arguments: [
+          ByteStringLiteral(At: 30:28, Bytes: [
+            97])], At: 30:27, Callee: PathExpr(At: 30:16, Segments: [
+          "hash"
+          "fnv1a"], Text: "hash::fnv1a"))
+        IntegerLiteral(At: 30:35, Value: 0)], At: 30:5, Name: "assert_eq"))]), IsTest: true, Name: "wrong", ReceiverAt: 29:12)], Name: "tests", TestOnly: true)])

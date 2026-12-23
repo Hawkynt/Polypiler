@@ -1,0 +1,25 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlPackage(Line: 1, Name: "Legacy56", Package: "main")
+  PerlUse(Line: 2, Package: "Legacy56", Version: "5.006")
+  PerlUse(Line: 3, Module: "strict", Package: "Legacy56")
+  PerlUse(Line: 4, Module: "warnings", Package: "Legacy56")
+  PerlUse(EmptyImports: true, Imports: PerlList(Line: 5, Parenthesized: true), Line: 5, Module: "Exporter", Package: "Legacy56")
+  PerlExpressionStatement(Expression: PerlAssign(Line: 6, Operator: "=", Target: PerlDeclaration(Kind: Our, Line: 6, Variables: [
+    PerlVariable(Lexical: Lexical(Our @ISA Unit(main) slot:0 Legacy56), Line: 6, Name: "ISA", Sigil: @)]), Value: PerlWords(Line: 6, Words: [
+    "Exporter"])), Line: 6, Package: "Legacy56")
+  PerlExpressionStatement(Expression: PerlAssign(Line: 7, Operator: "=", Target: PerlDeclaration(Kind: Our, Line: 7, Variables: [
+    PerlVariable(Lexical: Lexical(Our @EXPORT_OK Unit(main) slot:1 Legacy56), Line: 7, Name: "EXPORT_OK", Sigil: @)]), Value: PerlWords(Line: 7, Words: [
+    "bump"])), Line: 7, Package: "Legacy56")
+  PerlUse(Imports: PerlList(Items: [
+    PerlString(Bareword: true, Line: 8, Value: "STEP")
+    PerlNumber(Line: 8, Value: PerlNumeric(Bits: 7, Double: 7, Integer: 7, IsIntegral: true, Unsigned: UInt64()))], Line: 8), Line: 8, Module: "constant", Package: "Legacy56")
+  PerlSubDeclaration(Line: 10, Name: "Legacy56::bump", Package: "Legacy56", Sub: PerlSub(Body: PerlBlock(Line: 10, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlDeclaration(Line: 11, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Legacy56::bump) slot:0 Legacy56), Line: 11, Name: "x", Sigil: $)]), Value: PerlVariable(Line: 11, Name: "_", Sigil: @)), Line: 11, Package: "Legacy56")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 12, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $x Unit(Legacy56::bump) slot:0 Legacy56), Line: 12, Name: "x", Sigil: $), Line: 12, Operator: "+", Right: PerlCall(Line: 12, Name: "STEP"))), Line: 12, Package: "Legacy56")]), Line: 10, Unit: Unit(Legacy56::bump)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 14, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 14, Package: "Legacy56")], Subs: [
+  PerlSubDeclaration(Line: 10, Name: "Legacy56::bump", Package: "Legacy56", Sub: PerlSub(Body: PerlBlock(Line: 10, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 11, Operator: "=", Target: PerlDeclaration(Line: 11, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Legacy56::bump) slot:0 Legacy56), Line: 11, Name: "x", Sigil: $)]), Value: PerlVariable(Line: 11, Name: "_", Sigil: @)), Line: 11, Package: "Legacy56")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 12, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $x Unit(Legacy56::bump) slot:0 Legacy56), Line: 12, Name: "x", Sigil: $), Line: 12, Operator: "+", Right: PerlCall(Line: 12, Name: "STEP"))), Line: 12, Package: "Legacy56")]), Line: 10, Unit: Unit(Legacy56::bump)))])
+constant Legacy56::STEP: PerlNumber(Int32 PerlNumeric(Int64 Double Int64 IsIntegral Integer UInt64))

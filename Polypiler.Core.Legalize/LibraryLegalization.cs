@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
+using Polypiler.Core.IR.Intrinsics;
 
 namespace Polypiler.Core.Legalize;
 
@@ -20,17 +21,29 @@ public delegate IrExpr? LibraryRewrite(IrExpr expression, LibraryCalls calls);
 /// implementation or a helper - while a module is legalized: the function, what it calls and the
 /// tables it reads are copied into the module under names no name of the module has.
 /// </summary>
-public sealed class LibraryCalls {
+public sealed class LibraryCalls : IIntrinsicLibrary {
 
   private readonly Func<string, IReadOnlyList<IrExpr>, IrCall> _call;
   private readonly Func<string, IrFunction> _signature;
   private readonly Func<IrExpr, IrExpr> _legalize;
+  private readonly Func<IrExpr, IrExpr> _replace;
+  private readonly Func<IrExpr?> _parent;
 
-  internal LibraryCalls(Func<string, IReadOnlyList<IrExpr>, IrCall> call, Func<string, IrFunction> signature, Func<IrExpr, IrExpr> legalize) {
+  internal LibraryCalls(Func<string, IReadOnlyList<IrExpr>, IrCall> call, Func<string, IrFunction> signature, Func<IrExpr, IrExpr> legalize, Func<IrExpr, IrExpr> replace, Func<IrExpr?> parent) {
     this._call = call;
     this._signature = signature;
     this._legalize = legalize;
+    this._replace = replace;
+    this._parent = parent;
   }
+
+  /// <summary>
+  /// The expression the one being rewritten is an operand of, as it stood before its operands were
+  /// legalized; <see langword="null"/> where it is the expression of a statement. A rewrite reads it
+  /// where what the target computes depends on how the value is used, as a sum of two bytes that is
+  /// cut back to a byte at once.
+  /// </summary>
+  public IrExpr? Parent => this._parent();
 
   /// <summary>
   /// An expression a rewrite builds of other operations, legalized as the module is: its nodes that
@@ -57,19 +70,23 @@ public sealed class LibraryCalls {
     if (function.Parameters.Count != arguments.Count)
       throw new ArgumentException($"'{implementation}' takes {function.Parameters.Count} arguments, not {arguments.Count}.", nameof(arguments));
 
-    var adapted = arguments.Select((argument, index) => Adapt(argument, function.Parameters[index].Type)).ToList();
-    return Adapt(this._call(implementation, adapted), type);
+    var adapted = arguments.Select((argument, index) => this.Adapt(argument, function.Parameters[index].Type)).ToList();
+    return this.Adapt(this._call(implementation, adapted), type);
   }
 
-  /// <summary>A value converted to a type it differs from in width or kind of number only.</summary>
-  private static IrExpr Adapt(IrExpr value, IrType type) {
+  /// <summary>
+  /// A value converted to a type it differs from in width or kind of number only. The conversion is new
+  /// and replaced where the target lacks it, as a signed widening the target fills in itself; the value is
+  /// legalized already.
+  /// </summary>
+  private IrExpr Adapt(IrExpr value, IrType type) {
     if (value.Type == type)
       return value;
 
     if (!(value.Type.IsInteger || value.Type.IsFloat) || !(type.IsInteger || type.IsFloat) || (value.Type.IsFloat && type.IsInteger))
       throw new ArgumentException($"A value of the type {value.Type} cannot stand for one of the type {type}.", nameof(value));
 
-    return value is IrConst constant && type.IsInteger ? new IrConst(type, IrOperators.Wrap(type, constant.Value)) : new IrConvert(type, value);
+    return value is IrConst constant && type.IsInteger ? new IrConst(type, IrOperators.Wrap(type, constant.Value)) : this._replace(new IrConvert(type, value));
   }
 
 }
@@ -133,7 +150,10 @@ public static class LibraryLegalization {
     /// <summary>Whether a rewrite replaced an expression by one that calls no function of the libraries.</summary>
     public bool Changed { get; private set; }
 
-    private LibraryCalls Calls => this._calls ??= new(this.CallOf, this.Signature, this.Expression);
+    private LibraryCalls Calls => this._calls ??= new(this.CallOf, this.Signature, this.Expression, this.Replaced, () => this._parent);
+
+    /// <summary>The expression whose operands are being legalized, while they are.</summary>
+    private IrExpr? _parent;
 
     public IrFunction Function(IrFunction function) => function with { Body = this.Block(function.Body) };
 
@@ -226,6 +246,7 @@ public static class LibraryLegalization {
       IrFieldStore store => store with { Target = this.Expression(store.Target), Value = this.Expression(store.Value) },
       IrExprStmt { Expression: IrStep { Target: IrLocalRef or IrGlobalRef } step } => this.Stepped(step),
       IrExprStmt expression => new IrExprStmt(this.Expression(expression.Expression)),
+      IrWriteLine write => write with { Value = this.Expression(write.Value) },
       IrIf conditional => new IrIf(this.Expression(conditional.Condition), this.Block(conditional.Then), conditional.Else is null ? null : this.Block(conditional.Else)),
       IrWhile loop => new IrWhile(this.Expression(loop.Condition), this.Block(loop.Body)),
       IrDoWhile loop => new IrDoWhile(this.Block(loop.Body), this.Expression(loop.Condition)),
@@ -241,6 +262,7 @@ public static class LibraryLegalization {
       IrYield produced => new IrYield(this.Expression(produced.Value)),
       IrYieldFrom delegated => new IrYieldFrom(this.Expression(delegated.Sequence)),
       IrForEachSequence loop => loop with { Sequence = this.Expression(loop.Sequence), Body = this.Block(loop.Body) },
+      IrRefStore store => store with { Value = this.Expression(store.Value) },
       _ => statement
     };
 
@@ -264,10 +286,10 @@ public static class LibraryLegalization {
       return step.Target is IrLocalRef local ? new IrAssign(local.Local, value) : new IrGlobalAssign(((IrGlobalRef)step.Target).Global, value);
     }
 
-    private IrExpr Expression(IrExpr expression) {
-      var operands = this.Operands(expression);
+    /// <summary>An expression whose operands are legalized already, replaced where a rewrite replaces it.</summary>
+    private IrExpr Replaced(IrExpr expression) {
       try {
-        if (rewrite(operands, this.Calls) is { } replaced) {
+        if (rewrite(expression, this.Calls) is { } replaced) {
           this.Changed = true;
           ++this._edits;
           return replaced;
@@ -276,7 +298,20 @@ public static class LibraryLegalization {
         // The function of the libraries computes this expression itself: it keeps its own form.
       }
 
-      return operands;
+      return expression;
+    }
+
+    private IrExpr Expression(IrExpr expression) {
+      var parent = this._parent;
+      this._parent = expression;
+      IrExpr operands;
+      try {
+        operands = this.Operands(expression);
+      } finally {
+        this._parent = parent;
+      }
+
+      return this.Replaced(operands);
     }
 
     private IrExpr Operands(IrExpr expression) {
@@ -320,6 +355,9 @@ public static class LibraryLegalization {
           return new IrGenericCompare(this.Expression(order.Left), this.Expression(order.Right));
         case IrLambda lambda:
           return lambda with { Body = this.Block(lambda.Body) };
+        case IrRef reference:
+          // The place stays a place: only its operands are legalized (ADR 0013).
+          return new IrRef(IrTree.With(reference.Place, [.. IrTree.Operands(reference.Place).Select(this.Expression)]));
         case IrBoundMethod { Receiver: { } receiver } bound:
           return bound with { Receiver = this.Expression(receiver) };
         case IrInvoke invocation:
@@ -331,15 +369,27 @@ public static class LibraryLegalization {
         case IrAsCast cast:
           return cast with { Value = this.Expression(cast.Value) };
         case IrSome some:
-          return new IrSome(this.Expression(some.Value));
+          return new IrSome(this.Expression(some.Value), some.Missing);
         case IrIsNone test:
-          return new IrIsNone(this.Expression(test.Value));
+          return test with { Value = this.Expression(test.Value) };
         case IrUnwrap unwrap:
           return unwrap with { Value = this.Expression(unwrap.Value) };
         case IrCoalesce coalesce:
           return new IrCoalesce(this.Expression(coalesce.Value), this.Expression(coalesce.Fallback));
         case IrIsNull test:
           return new IrIsNull(this.Expression(test.Value));
+        case IrVariantOf made:
+          return made with { Value = made.Value is null ? null : this.Expression(made.Value) };
+        case IrVariantTagOf tag:
+          return new IrVariantTagOf(this.Expression(tag.Value));
+        case IrVariantValue value:
+          return value with { Value = this.Expression(value.Value) };
+        case IrUnionOf made:
+          return made with { Value = this.Expression(made.Value) };
+        case IrUnionTagOf tag:
+          return new IrUnionTagOf(this.Expression(tag.Value));
+        case IrUnionValue value:
+          return new IrUnionValue(this.Expression(value.Value), value.Member) { IsTested = value.IsTested };
         case IrBind bind:
           return bind with { Value = this.Expression(bind.Value) };
         case IrThrowExpression thrown:
@@ -352,6 +402,8 @@ public static class LibraryLegalization {
           return new IrAwait(this.Expression(awaited.Operand));
         case IrAsync operation:
           return operation with { Arguments = [.. operation.Arguments.Select(this.Expression)] };
+        case IrHost operation:
+          return operation with { Arguments = [.. operation.Arguments.Select(this.Expression)] };
         case IrForeignCall call:
           return call with { Arguments = [.. call.Arguments.Select(this.Expression)] };
         case IrCall call:
@@ -360,7 +412,8 @@ public static class LibraryLegalization {
         case IrIntrinsic intrinsic:
           return new IrIntrinsic(intrinsic.Op, intrinsic.Type, [.. intrinsic.Arguments.Select(this.Expression)]);
         default:
-          return expression;
+          // Every other node - a sequence operation, whose lambdas compute too - legalizes its operands.
+          return IrTree.Operands(expression) is { Count: > 0 } inner ? IrTree.With(expression, [.. inner.Select(this.Expression)]) : expression;
       }
     }
 

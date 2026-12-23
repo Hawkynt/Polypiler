@@ -157,16 +157,6 @@ public sealed class JavaScriptInferenceSteps(PrototypeScenario scenario) {
     Assert.That(scenario.Log.Last.Output, Does.Contain($"error {code}: '{name}' "));
   }
 
-  /// <summary>The import was refused with the code at the section that falls through.</summary>
-  [Then(@"^the import fails with (PLY\d{4}) at that section$")]
-  public void ImportFailsAtTheSection(string code) {
-    this.ImportFails(code);
-    var lines = this.Text.Split('\n');
-    var line = Array.FindIndex(lines, candidate => candidate.TrimStart().StartsWith("case 1:", StringComparison.Ordinal)) + 1;
-    var column = lines[line - 1].IndexOf("case", StringComparison.Ordinal) + 1;
-    Assert.That(scenario.Log.Last.Output, Does.Contain($"{scenario.Source}({line},{column}): error {code}: 'a switch section that falls through into the next' is not supported yet"));
-  }
-
   /// <summary>The same function with its result bounded to 64 bits and its parameter declared imports as a 64-bit integer, which computes the same everywhere.</summary>
   [Then("^" + StepText.Quoted + " with JSDoc " + StepText.Quoted + " imports with the result type (\\w+)$")]
   public void BoundedImports(string function, string jsdoc, string type) {

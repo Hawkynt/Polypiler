@@ -57,8 +57,8 @@ that order is recorded.
 ordered sum over `k`), discharged by SMT for one symbolic inner step; alias, bounds and effect facts
 as obligations; bounded `exhaustive` interpretation for all dimension triples up to 2×2×2 over a small
 element range; floating point confirmed bit-exactly by differential execution. A failed, unknown or
-timed-out obligation (budget 5 s each) leaves the IR unchanged and reports `not applied: proof
-timeout` or the failing precondition.
+out-of-work obligation (a work budget each) leaves the IR unchanged and reports `not applied: proof
+work limit` or the failing precondition.
 
 ## When it must not fire
 

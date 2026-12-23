@@ -1,0 +1,890 @@
+SourceFile(Items: [
+  StructItem(At: 20:1, Fields: [
+    FieldDeclaration(At: 21:5, Name: "field", Type: TypeRef(At: 21:12, Element: TypeRef(At: 21:21, Name: "str", Text: "str"), Lifetime: "static", Name: "&str", Shape: Reference, Text: "&'static str"))
+    FieldDeclaration(At: 22:5, Name: "setter", Type: TypeRef(At: 22:13, Element: TypeRef(At: 22:22, Name: "str", Text: "str"), Lifetime: "static", Name: "&str", Shape: Reference, Text: "&'static str"))
+    FieldDeclaration(At: 23:5, Name: "kind", Type: TypeRef(At: 23:11, Element: TypeRef(At: 23:20, Name: "str", Text: "str"), Lifetime: "static", Name: "&str", Shape: Reference, Text: "&'static str"))], Name: "VhStep")
+  StructItem(At: 26:1, Fields: [
+    FieldDeclaration(At: 27:5, Name: "cipher", Type: TypeRef(Arguments: [
+      TypeRef(At: 27:20, Element: TypeRef(At: 27:29, Name: "str", Text: "str"), Lifetime: "static", Name: "&str", Shape: Reference, Text: "&'static str")], At: 27:13, Name: "Option", Text: "Option<&'static str>"))
+    FieldDeclaration(At: 28:5, Name: "key_truthy", Type: TypeRef(At: 28:17, Name: "bool", Text: "bool"))
+    FieldDeclaration(At: 29:5, Name: "iv_truthy", Type: TypeRef(At: 29:16, Name: "bool", Text: "bool"))], Name: "VhMode")
+  StructItem(At: 32:1, Fields: [
+    FieldDeclaration(At: 33:5, Name: "fields", Type: TypeRef(Arguments: [
+      TypeRef(At: 33:17, Element: TypeRef(At: 33:26, Name: "str", Text: "str"), Lifetime: "static", Name: "&str", Shape: Reference, Text: "&'static str")], At: 33:13, Name: "Vec", Text: "Vec<&'static str>"))
+    FieldDeclaration(At: 34:5, Name: "steps", Type: TypeRef(Arguments: [
+      TypeRef(At: 34:16, Name: "VhStep", Text: "VhStep")], At: 34:12, Name: "Vec", Text: "Vec<VhStep>"))
+    FieldDeclaration(At: 35:5, Name: "mode", Type: TypeRef(Arguments: [
+      TypeRef(At: 35:18, Name: "VhMode", Text: "VhMode")], At: 35:11, Name: "Option", Text: "Option<VhMode>"))
+    FieldDeclaration(At: 36:5, Name: "inverse", Type: TypeRef(At: 36:14, Name: "bool", Text: "bool"))
+    FieldDeclaration(At: 37:5, Name: "expect", Type: TypeRef(At: 37:13, Name: "bool", Text: "bool"))
+    FieldDeclaration(At: 38:5, Name: "rt", Type: TypeRef(At: 38:9, Element: TypeRef(At: 38:18, Name: "str", Text: "str"), Lifetime: "static", Name: "&str", Shape: Reference, Text: "&'static str"))], Name: "VhPlan")
+  StructItem(At: 41:1, Fields: [
+    FieldDeclaration(At: 42:5, Name: "name", Type: TypeRef(At: 42:11, Element: TypeRef(At: 42:20, Name: "str", Text: "str"), Lifetime: "static", Name: "&str", Shape: Reference, Text: "&'static str"))
+    FieldDeclaration(At: 43:5, Name: "is_mode", Type: TypeRef(At: 43:14, Name: "bool", Text: "bool"))
+    FieldDeclaration(At: 44:5, Name: "multi_key", Type: TypeRef(At: 44:16, Name: "bool", Text: "bool"))
+    FieldDeclaration(At: 45:5, Name: "vectors", Type: TypeRef(Arguments: [
+      TypeRef(At: 45:18, Name: "VhPlan", Text: "VhPlan")], At: 45:14, Name: "Vec", Text: "Vec<VhPlan>"))], Name: "VhAlgorithm")
+  FunctionItem(At: 48:1, Body: Block(At: 48:34, Tail: PathExpr(At: 49:5, Segments: [
+    "__SPEC__"], Text: "__SPEC__")), Name: "vh_spec", ReceiverAt: 48:12, ReturnType: TypeRef(Arguments: [
+    TypeRef(At: 48:21, Name: "VhAlgorithm", Text: "VhAlgorithm")], At: 48:17, Name: "Vec", Text: "Vec<VhAlgorithm>"))
+  FunctionItem(At: 52:1, Body: Block(At: 52:35, Tail: MethodCallExpr(Arguments: [
+    StringLiteral(At: 53:110, Value: " | ")], At: 53:105, Name: "join", Receiver: MethodCallExpr(At: 53:85, Generics: [
+    TypeRef(Arguments: [
+      TypeRef(At: 53:99, Name: "_", Text: "_")], At: 53:95, Name: "Vec", Text: "Vec<_>")], Name: "collect", Receiver: MethodCallExpr(Arguments: [
+    ClosureExpr(At: 53:66, Body: UnaryExpr(At: 53:70, Op: "!", Operand: MethodCallExpr(At: 53:73, Name: "is_empty", Receiver: PathExpr(At: 53:71, Segments: [
+      "l"], Text: "l"))), Parameters: [
+      Parameter(At: 53:67, Name: "l", Pattern: IdentifierPattern(At: 53:67, Name: "l"))])], At: 53:59, Name: "filter", Receiver: MethodCallExpr(Arguments: [
+    ClosureExpr(At: 53:45, Body: MethodCallExpr(At: 53:51, Name: "trim", Receiver: PathExpr(At: 53:49, Segments: [
+      "l"], Text: "l")), Parameters: [
+      Parameter(At: 53:46, Name: "l", Pattern: IdentifierPattern(At: 53:46, Name: "l"))])], At: 53:41, Name: "map", Receiver: MethodCallExpr(Arguments: [
+    ClosureExpr(At: 53:13, Body: BinaryExpr(At: 53:27, Left: BinaryExpr(At: 53:19, Left: PathExpr(At: 53:17, Segments: [
+      "c"], Text: "c"), Op: "==", Right: CharLiteral(At: 53:22, Value: 13)), Op: "||", Right: BinaryExpr(At: 53:32, Left: PathExpr(At: 53:30, Segments: [
+      "c"], Text: "c"), Op: "==", Right: CharLiteral(At: 53:35, Value: 10))), Parameters: [
+      Parameter(At: 53:14, Name: "c", Pattern: IdentifierPattern(At: 53:14, Name: "c"))])], At: 53:7, Name: "split", Receiver: PathExpr(At: 53:5, Segments: [
+    "s"], Text: "s"))))))), Name: "vh_one_line", Parameters: [
+    Parameter(At: 52:16, Name: "s", Pattern: IdentifierPattern(At: 52:16, Name: "s"), Type: TypeRef(At: 52:19, Element: TypeRef(At: 52:20, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))], ReceiverAt: 52:16, ReturnType: TypeRef(At: 52:28, Name: "String", Text: "String"))
+  FunctionItem(At: 56:1, Body: Block(At: 56:37, Statements: [
+    ExpressionStatement(At: 57:5, Expression: IfExpr(At: 57:5, Condition: MethodCallExpr(At: 57:26, Generics: [
+      TypeRef(At: 57:37, Name: "JsError", Text: "JsError")], Name: "downcast", Receiver: PathExpr(At: 57:24, Segments: [
+      "e"], Text: "e")), Pattern: TupleStructPattern(At: 57:12, Elements: [
+      IdentifierPattern(At: 57:17, Name: "err")], Path: PathExpr(At: 57:12, Segments: [
+      "Some"], Text: "Some")), Then: Block(At: 57:48, Statements: [
+      LetStatement(At: 58:9, Initializer: IfExpr(At: 58:20, Condition: MethodCallExpr(At: 58:32, Name: "is_empty", Receiver: FieldExpr(At: 58:27, Name: "name", Target: PathExpr(At: 58:23, Segments: [
+        "err"], Text: "err"))), Else: BlockExpr(At: 58:72, Block: Block(At: 58:72, Tail: MethodCallExpr(At: 58:83, Name: "clone", Receiver: FieldExpr(At: 58:78, Name: "name", Target: PathExpr(At: 58:74, Segments: [
+        "err"], Text: "err"))))), Then: Block(At: 58:43, Tail: MethodCallExpr(At: 58:53, Name: "to_string", Receiver: StringLiteral(At: 58:45, Value: "Error")))), Pattern: IdentifierPattern(At: 58:13, Name: "name"))
+      ExpressionStatement(At: 59:9, Expression: ReturnExpr(At: 59:9, Value: MacroExpr(Arguments: [
+        StringLiteral(At: 59:24, Value: "{}: {}")
+        PathExpr(At: 59:34, Segments: [
+          "name"], Text: "name")
+        FieldExpr(At: 59:44, Name: "message", Target: PathExpr(At: 59:40, Segments: [
+          "err"], Text: "err"))], At: 59:16, Name: "format")))])))], Tail: MacroExpr(Arguments: [
+    StringLiteral(At: 61:13, Value: "thrown: {}")
+    MethodCallExpr(At: 61:29, Name: "text", Receiver: PathExpr(At: 61:27, Segments: [
+      "e"], Text: "e"))], At: 61:5, Name: "format")), Name: "vh_describe", Parameters: [
+    Parameter(At: 56:16, Name: "e", Pattern: IdentifierPattern(At: 56:16, Name: "e"), Type: TypeRef(At: 56:19, Element: TypeRef(At: 56:20, Name: "JsAny", Text: "JsAny"), Name: "&JsAny", Shape: Reference, Text: "&JsAny"))], ReceiverAt: 56:16, ReturnType: TypeRef(At: 56:30, Name: "String", Text: "String"))
+  FunctionItem(At: 65:1, Body: Block(At: 65:58, Tail: MatchExpr(Arms: [
+    MatchArm(At: 67:9, Body: CallExpr(Arguments: [
+      PathExpr(At: 67:21, Segments: [
+        "r"], Text: "r")], At: 67:20, Callee: PathExpr(At: 67:18, Segments: [
+      "Ok"], Text: "Ok")), Pattern: TupleStructPattern(At: 67:9, Elements: [
+      IdentifierPattern(At: 67:12, Name: "r")], Path: PathExpr(At: 67:9, Segments: [
+      "Ok"], Text: "Ok")))
+    MatchArm(At: 68:9, Body: CallExpr(Arguments: [
+      CallExpr(Arguments: [
+        ReferenceExpr(At: 68:35, Operand: CallExpr(Arguments: [
+          PathExpr(At: 68:46, Segments: [
+            "p"], Text: "p")], At: 68:45, Callee: PathExpr(At: 68:36, Segments: [
+          "js_caught"], Text: "js_caught")))], At: 68:34, Callee: PathExpr(At: 68:23, Segments: [
+        "vh_describe"], Text: "vh_describe"))], At: 68:22, Callee: PathExpr(At: 68:19, Segments: [
+      "Err"], Text: "Err")), Pattern: TupleStructPattern(At: 68:9, Elements: [
+      IdentifierPattern(At: 68:13, Name: "p")], Path: PathExpr(At: 68:9, Segments: [
+      "Err"], Text: "Err")))], At: 66:5, Scrutinee: CallExpr(Arguments: [
+    CallExpr(Arguments: [
+      PathExpr(At: 66:65, Segments: [
+        "f"], Text: "f")], At: 66:64, Callee: PathExpr(At: 66:36, Segments: [
+      "std"
+      "panic"
+      "AssertUnwindSafe"], Text: "std::panic::AssertUnwindSafe"))], At: 66:35, Callee: PathExpr(At: 66:11, Segments: [
+    "std"
+    "panic"
+    "catch_unwind"], Text: "std::panic::catch_unwind")))), Generics: [
+    GenericParameter(At: 65:11, Name: "R")], Name: "vh_try", Parameters: [
+    Parameter(At: 65:14, Name: "f", Pattern: IdentifierPattern(At: 65:14, Name: "f"), Type: TypeRef(Arguments: [
+      TypeRef(At: 65:22, Name: "FnOnce(...)", Shape: Trait, Text: "FnOnce() -> R")], At: 65:17, Name: "impl FnOnce() -> R", Shape: Trait, Text: "impl FnOnce() -> R"))], ReceiverAt: 65:14, ReturnType: TypeRef(Arguments: [
+    TypeRef(At: 65:47, Name: "R", Text: "R")
+    TypeRef(At: 65:50, Name: "String", Text: "String")], At: 65:40, Name: "Result", Text: "Result<R, String>"))
+  FunctionItem(At: 72:1, Body: Block(At: 72:32, Tail: MethodCallExpr(At: 72:68, Name: "to_js", Receiver: CallExpr(Arguments: [
+    MethodCallExpr(At: 72:57, Name: "collect", Receiver: RangeExpr(At: 72:48, End: IntegerLiteral(At: 72:53, Value: 16), Start: IntegerLiteral(At: 72:48, Suffix: "u8", Value: 0)))], At: 72:46, Callee: PathExpr(At: 72:34, Generics: [
+    KeyValuePair`2(Key: 0, Value: [
+      TypeRef(At: 72:43, Name: "u8", Text: "u8")])], Segments: [
+    "js_arr"], Text: "js_arr")))), Name: "vh_default_bytes", ReceiverAt: 72:21, ReturnType: TypeRef(At: 72:26, Name: "JsAny", Text: "JsAny"))
+  FunctionItem(At: 74:1, Body: Block(At: 74:48, Tail: MatchExpr(Arms: [
+    MatchArm(At: 76:9, Body: BinaryExpr(At: 76:50, Left: BinaryExpr(At: 76:39, Left: MethodCallExpr(At: 76:33, Name: "len", Receiver: PathExpr(At: 76:31, Segments: [
+      "x"], Text: "x")), Op: "==", Right: MethodCallExpr(At: 76:44, Name: "len", Receiver: PathExpr(At: 76:42, Segments: [
+      "y"], Text: "y"))), Op: "&&", Right: MethodCallExpr(Arguments: [
+      ClosureExpr(At: 76:80, Body: BinaryExpr(At: 76:140, Left: BinaryExpr(At: 76:113, Left: BinaryExpr(At: 76:101, Left: MethodCallExpr(At: 76:91, Name: "type_of", Receiver: PathExpr(At: 76:89, Segments: [
+        "p"], Text: "p")), Op: "==", Right: StringLiteral(At: 76:104, Value: "number")), Op: "&&", Right: BinaryExpr(At: 76:128, Left: MethodCallExpr(At: 76:118, Name: "type_of", Receiver: PathExpr(At: 76:116, Segments: [
+        "q"], Text: "q")), Op: "==", Right: StringLiteral(At: 76:131, Value: "number"))), Op: "&&", Right: BinaryExpr(At: 76:151, Left: MethodCallExpr(At: 76:145, Name: "num", Receiver: PathExpr(At: 76:143, Segments: [
+        "p"], Text: "p")), Op: "==", Right: MethodCallExpr(At: 76:156, Name: "num", Receiver: PathExpr(At: 76:154, Segments: [
+        "q"], Text: "q")))), Parameters: [
+        Parameter(At: 76:81, Pattern: TuplePattern(At: 76:81, Elements: [
+          IdentifierPattern(At: 76:82, Name: "p")
+          IdentifierPattern(At: 76:85, Name: "q")]))])], At: 76:76, Name: "all", Receiver: MethodCallExpr(Arguments: [
+      MethodCallExpr(At: 76:68, Name: "iter", Receiver: PathExpr(At: 76:66, Segments: [
+        "y"], Text: "y"))], At: 76:62, Name: "zip", Receiver: MethodCallExpr(At: 76:55, Name: "iter", Receiver: PathExpr(At: 76:53, Segments: [
+      "x"], Text: "x"))))), Pattern: TuplePattern(At: 76:9, Elements: [
+      TupleStructPattern(At: 76:10, Elements: [
+        IdentifierPattern(At: 76:15, Name: "x")], Path: PathExpr(At: 76:10, Segments: [
+        "Some"], Text: "Some"))
+      TupleStructPattern(At: 76:19, Elements: [
+        IdentifierPattern(At: 76:24, Name: "y")], Path: PathExpr(At: 76:19, Segments: [
+        "Some"], Text: "Some"))]))
+    MatchArm(At: 77:9, Body: BoolLiteral(At: 77:14), Pattern: WildcardPattern(At: 77:9))], At: 75:5, Scrutinee: TupleExpr(At: 75:11, Elements: [
+    MethodCallExpr(At: 75:14, Name: "list", Receiver: PathExpr(At: 75:12, Segments: [
+      "a"], Text: "a"))
+    MethodCallExpr(At: 75:24, Name: "list", Receiver: PathExpr(At: 75:22, Segments: [
+      "b"], Text: "b"))]))), Name: "vh_same_bytes", Parameters: [
+    Parameter(At: 74:18, Name: "a", Pattern: IdentifierPattern(At: 74:18, Name: "a"), Type: TypeRef(At: 74:21, Element: TypeRef(At: 74:22, Name: "JsAny", Text: "JsAny"), Name: "&JsAny", Shape: Reference, Text: "&JsAny"))
+    Parameter(At: 74:29, Name: "b", Pattern: IdentifierPattern(At: 74:29, Name: "b"), Type: TypeRef(At: 74:32, Element: TypeRef(At: 74:33, Name: "JsAny", Text: "JsAny"), Name: "&JsAny", Shape: Reference, Text: "&JsAny"))], ReceiverAt: 74:18, ReturnType: TypeRef(At: 74:43, Name: "bool", Text: "bool"))
+  FunctionItem(At: 81:1, Body: Block(At: 81:32, Tail: MatchExpr(Arms: [
+    MatchArm(At: 83:9, Body: MethodCallExpr(At: 83:19, Name: "text", Receiver: PathExpr(At: 83:17, Segments: [
+      "v"], Text: "v")), Pattern: IdentifierPattern(At: 83:9, Name: "None"))
+    MatchArm(At: 84:9, Body: MethodCallExpr(At: 87:12, Name: "collect", Receiver: MethodCallExpr(Arguments: [
+      ClosureExpr(At: 84:41, Body: BlockExpr(At: 84:45, Block: Block(At: 84:45, Statements: [
+        LetStatement(At: 85:13, Initializer: MethodCallExpr(At: 85:23, Name: "num", Receiver: PathExpr(At: 85:21, Segments: [
+          "x"], Text: "x")), Pattern: IdentifierPattern(At: 85:17, Name: "n"))], Tail: IfExpr(At: 86:13, Condition: BinaryExpr(At: 86:65, Left: BinaryExpr(At: 86:52, Left: BinaryExpr(At: 86:40, Left: BinaryExpr(At: 86:28, Left: MethodCallExpr(At: 86:18, Name: "type_of", Receiver: PathExpr(At: 86:16, Segments: [
+        "x"], Text: "x")), Op: "==", Right: StringLiteral(At: 86:31, Value: "number")), Op: "&&", Right: BinaryExpr(At: 86:45, Left: PathExpr(At: 86:43, Segments: [
+        "n"], Text: "n"), Op: ">=", Right: FloatLiteral(At: 86:48, Text: "0.0"))), Op: "&&", Right: BinaryExpr(At: 86:57, Left: PathExpr(At: 86:55, Segments: [
+        "n"], Text: "n"), Op: "<", Right: FloatLiteral(At: 86:59, Text: "256.0"))), Op: "&&", Right: BinaryExpr(At: 86:78, Left: MethodCallExpr(At: 86:70, Name: "fract", Receiver: PathExpr(At: 86:68, Segments: [
+        "n"], Text: "n")), Op: "==", Right: FloatLiteral(At: 86:81, Text: "0.0"))), Else: BlockExpr(At: 86:122, Block: Block(At: 86:122, Tail: MacroExpr(Arguments: [
+        StringLiteral(At: 86:132, Value: "<{}>")
+        MethodCallExpr(At: 86:142, Name: "text", Receiver: PathExpr(At: 86:140, Segments: [
+          "x"], Text: "x"))], At: 86:124, Name: "format"))), Then: Block(At: 86:85, Tail: MacroExpr(Arguments: [
+        StringLiteral(At: 86:95, Value: "{:02x}")
+        CastExpr(At: 86:107, Operand: PathExpr(At: 86:105, Segments: [
+          "n"], Text: "n"), Type: TypeRef(At: 86:110, Name: "u32", Text: "u32"))], At: 86:87, Name: "format"))))), Parameters: [
+        Parameter(At: 84:42, Name: "x", Pattern: IdentifierPattern(At: 84:42, Name: "x"))])], At: 84:37, Name: "map", Receiver: MethodCallExpr(At: 84:30, Name: "iter", Receiver: PathExpr(At: 84:24, Segments: [
+      "items"], Text: "items")))), Pattern: TupleStructPattern(At: 84:9, Elements: [
+      IdentifierPattern(At: 84:14, Name: "items")], Path: PathExpr(At: 84:9, Segments: [
+      "Some"], Text: "Some")))], At: 82:5, Scrutinee: MethodCallExpr(At: 82:13, Name: "list", Receiver: PathExpr(At: 82:11, Segments: [
+    "v"], Text: "v")))), Name: "vh_hex", Parameters: [
+    Parameter(At: 81:11, Name: "v", Pattern: IdentifierPattern(At: 81:11, Name: "v"), Type: TypeRef(At: 81:14, Element: TypeRef(At: 81:15, Name: "JsAny", Text: "JsAny"), Name: "&JsAny", Shape: Reference, Text: "&JsAny"))], ReceiverAt: 81:11, ReturnType: TypeRef(At: 81:25, Name: "String", Text: "String"))
+  StructItem(At: 92:1, Attributes: [
+    Attribute(Arguments: [
+      "Clone"
+      "Default"], At: 92:1, Name: "derive")], Form: Unit, Name: "VhDummyAlgorithm")
+  ImplItem(At: 95:1, Items: [
+    FunctionItem(At: 96:5, Body: Block(At: 96:34, Tail: PathExpr(At: 96:36, Segments: [
+      "self"], Text: "self")), Name: "as_any", Receiver: Shared, ReceiverAt: 96:15, ReturnType: TypeRef(At: 96:25, Element: TypeRef(Arguments: [
+      TypeRef(At: 96:30, Name: "Any", Text: "Any")], At: 96:26, Name: "dyn Any", Shape: Trait, Text: "dyn Any"), Name: "&dyn Any", Shape: Reference, Text: "&dyn Any"))
+    FunctionItem(At: 97:5, Body: Block(At: 97:43, Tail: MatchExpr(Arms: [
+      MatchArm(At: 99:13, Body: MethodCallExpr(At: 99:54, Name: "to_js", Receiver: MethodCallExpr(At: 99:42, Name: "to_string", Receiver: StringLiteral(At: 99:23, Value: "DummyBlockCipher"))), Pattern: LiteralPattern(At: 99:13, Value: StringLiteral(At: 99:13, Value: "name")))
+      MatchArm(At: 100:13, Body: MethodCallExpr(At: 100:34, Name: "to_js", Receiver: IntegerLiteral(At: 100:28, Suffix: "i32", Value: 16)), Pattern: LiteralPattern(At: 100:13, Value: StringLiteral(At: 100:13, Value: "BlockSize")))
+      MatchArm(At: 101:13, Body: CallExpr(At: 101:34, Callee: PathExpr(At: 101:18, Segments: [
+        "JsAny"
+        "undefined"], Text: "JsAny::undefined")), Pattern: WildcardPattern(At: 101:13))], At: 98:9, Scrutinee: PathExpr(At: 98:15, Segments: [
+      "name"], Text: "name"))), Name: "js_get", Parameters: [
+      Parameter(At: 97:22, Name: "name", Pattern: IdentifierPattern(At: 97:22, Name: "name"), Type: TypeRef(At: 97:28, Element: TypeRef(At: 97:29, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))], Receiver: Shared, ReceiverAt: 97:15, ReturnType: TypeRef(At: 97:37, Name: "JsAny", Text: "JsAny"))
+    FunctionItem(At: 104:5, Body: Block(At: 104:50), Name: "js_set", Parameters: [
+      Parameter(At: 104:22, Name: "_name", Pattern: IdentifierPattern(At: 104:22, Name: "_name"), Type: TypeRef(At: 104:29, Element: TypeRef(At: 104:30, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))
+      Parameter(At: 104:35, Name: "_value", Pattern: IdentifierPattern(At: 104:35, Name: "_value"), Type: TypeRef(At: 104:43, Name: "JsAny", Text: "JsAny"))], Receiver: Shared, ReceiverAt: 104:15)
+    FunctionItem(At: 105:5, Body: Block(At: 105:62, Tail: MatchExpr(Arms: [
+      MatchArm(At: 107:13, Body: BlockExpr(At: 107:33, Block: Block(At: 107:33, Statements: [
+        LetStatement(At: 108:17, Initializer: CallExpr(At: 108:54, Callee: PathExpr(At: 108:32, Segments: [
+          "VhDummyCipher"
+          "default"], Text: "VhDummyCipher::default")), Pattern: IdentifierPattern(At: 108:21, Name: "instance"))
+        ExpressionStatement(At: 109:17, Expression: MethodCallExpr(Arguments: [
+          MethodCallExpr(At: 109:62, Name: "to_string", Receiver: StringLiteral(At: 109:50, Value: "isInverse"))
+          MethodCallExpr(At: 109:101, Name: "to_js", Receiver: MethodCallExpr(At: 109:92, Name: "truthy", Receiver: CallExpr(Arguments: [
+            ReferenceExpr(At: 109:82, Operand: PathExpr(At: 109:83, Segments: [
+              "args"], Text: "args"))
+            IntegerLiteral(At: 109:89, Value: 0)], At: 109:81, Callee: PathExpr(At: 109:75, Segments: [
+            "js_arg"], Text: "js_arg"))))], At: 109:43, Name: "insert", Receiver: FieldExpr(At: 109:41, Name: "2", Target: MethodCallExpr(At: 109:28, Name: "borrow_mut", Receiver: FieldExpr(At: 109:26, Name: "0", Target: PathExpr(At: 109:17, Segments: [
+          "instance"], Text: "instance"))))))], Tail: MethodCallExpr(At: 110:38, Name: "to_js", Receiver: CallExpr(Arguments: [
+        PathExpr(At: 110:28, Segments: [
+          "instance"], Text: "instance")], At: 110:27, Callee: PathExpr(At: 110:17, Segments: [
+        "JsObj"
+        "new"], Text: "JsObj::new"))))), Pattern: LiteralPattern(At: 107:13, Value: StringLiteral(At: 107:13, Value: "CreateInstance")))
+      MatchArm(At: 112:13, Body: CallExpr(Arguments: [
+        StringLiteral(At: 112:33, Value: "TypeError")
+        ReferenceExpr(At: 112:46, Operand: MacroExpr(Arguments: [
+          StringLiteral(At: 112:55, Value: "algorithm.{} is not a function")
+          PathExpr(At: 112:89, Segments: [
+            "name"], Text: "name")], At: 112:47, Name: "format"))], At: 112:32, Callee: PathExpr(At: 112:18, Segments: [
+        "js_throw_error"], Text: "js_throw_error")), Pattern: WildcardPattern(At: 112:13))], At: 106:9, Scrutinee: PathExpr(At: 106:15, Segments: [
+      "name"], Text: "name"))), Name: "js_call", Parameters: [
+      Parameter(At: 105:23, Name: "name", Pattern: IdentifierPattern(At: 105:23, Name: "name"), Type: TypeRef(At: 105:29, Element: TypeRef(At: 105:30, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))
+      Parameter(At: 105:35, Name: "args", Pattern: IdentifierPattern(At: 105:35, Name: "args"), Type: TypeRef(Arguments: [
+        TypeRef(At: 105:45, Name: "JsAny", Text: "JsAny")], At: 105:41, Name: "Vec", Text: "Vec<JsAny>"))], Receiver: Shared, ReceiverAt: 105:16, ReturnType: TypeRef(At: 105:56, Name: "JsAny", Text: "JsAny"))
+    FunctionItem(At: 115:5, Body: Block(At: 115:42, Tail: RefusedExpr(At: 115:44, Refusal: Refusal(At: 115:44, Code: "PLY1531", Construct: "matches!"))), Name: "js_has", Parameters: [
+      Parameter(At: 115:22, Name: "name", Pattern: IdentifierPattern(At: 115:22, Name: "name"), Type: TypeRef(At: 115:28, Element: TypeRef(At: 115:29, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))], Receiver: Shared, ReceiverAt: 115:15, ReturnType: TypeRef(At: 115:37, Name: "bool", Text: "bool"))
+    FunctionItem(At: 116:5, Body: Block(At: 116:49, Tail: BinaryExpr(At: 116:56, Left: PathExpr(At: 116:51, Segments: [
+      "name"], Text: "name"), Op: "==", Right: StringLiteral(At: 116:59, Value: "CreateInstance"))), Name: "js_has_method", Parameters: [
+      Parameter(At: 116:29, Name: "name", Pattern: IdentifierPattern(At: 116:29, Name: "name"), Type: TypeRef(At: 116:35, Element: TypeRef(At: 116:36, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))], Receiver: Shared, ReceiverAt: 116:22, ReturnType: TypeRef(At: 116:44, Name: "bool", Text: "bool"))], Trait: TypeRef(At: 95:6, Name: "JsObject", Text: "JsObject"), Type: TypeRef(At: 95:19, Name: "VhDummyAlgorithm", Text: "VhDummyAlgorithm"))
+  StructItem(At: 120:1, Attributes: [
+    Attribute(Arguments: [
+      "Clone"
+      "Default"], At: 120:1, Name: "derive")], Fields: [
+    FieldDeclaration(At: 121:22, Name: "0", Type: TypeRef(Arguments: [
+      TypeRef(Arguments: [
+        TypeRef(Arguments: [
+          TypeRef(Arguments: [
+            TypeRef(Arguments: [
+              TypeRef(At: 121:45, Name: "u8", Text: "u8")], At: 121:41, Name: "Vec", Text: "Vec<u8>")], At: 121:34, Name: "Option", Text: "Option<Vec<u8>>")
+          TypeRef(Arguments: [
+            TypeRef(At: 121:55, Name: "u8", Text: "u8")], At: 121:51, Name: "Vec", Text: "Vec<u8>")
+          TypeRef(Arguments: [
+            TypeRef(At: 121:68, Name: "String", Text: "String")
+            TypeRef(At: 121:76, Name: "JsAny", Text: "JsAny")], At: 121:60, Name: "HashMap", Text: "HashMap<String, JsAny>")], At: 121:33, Name: "(Option<Vec<u8>>, Vec<u8>, HashMap<String, JsAny>)", Shape: Tuple, Text: "(Option<Vec<u8>, Vec<u8>, HashMap<String, JsAny>)>")], At: 121:25, Name: "RefCell", Text: "RefCell<(Option<Vec<u8>, Vec<u8>, HashMap<String, JsAny>)>>")], At: 121:22, Name: "Rc", Text: "Rc<RefCell<(Option<Vec<u8>, Vec<u8>, HashMap<String, JsAny>)>>>"))], Form: Tuple, Name: "VhDummyCipher")
+  ImplItem(At: 123:1, Items: [
+    FunctionItem(At: 124:5, Body: Block(At: 124:34, Tail: PathExpr(At: 124:36, Segments: [
+      "self"], Text: "self")), Name: "as_any", Receiver: Shared, ReceiverAt: 124:15, ReturnType: TypeRef(At: 124:25, Element: TypeRef(Arguments: [
+      TypeRef(At: 124:30, Name: "Any", Text: "Any")], At: 124:26, Name: "dyn Any", Shape: Trait, Text: "dyn Any"), Name: "&dyn Any", Shape: Reference, Text: "&dyn Any"))
+    FunctionItem(At: 125:5, Body: Block(At: 125:43, Tail: MatchExpr(Arms: [
+      MatchArm(At: 127:13, Body: MethodCallExpr(At: 127:57, Name: "to_js", Receiver: CallExpr(Arguments: [
+        PathExpr(At: 127:39, Segments: [
+          "VhDummyAlgorithm"], Text: "VhDummyAlgorithm")], At: 127:38, Callee: PathExpr(At: 127:28, Segments: [
+        "JsObj"
+        "new"], Text: "JsObj::new"))), Pattern: LiteralPattern(At: 127:13, Value: StringLiteral(At: 127:13, Value: "algorithm")))
+      MatchArm(At: 128:13, Body: MethodCallExpr(At: 128:34, Name: "to_js", Receiver: IntegerLiteral(At: 128:28, Suffix: "i32", Value: 16)), Pattern: LiteralPattern(At: 128:13, Value: StringLiteral(At: 128:13, Value: "BlockSize")))
+      MatchArm(At: 129:13, Body: MethodCallExpr(Arguments: [
+        ClosureExpr(At: 129:80, Body: MethodCallExpr(At: 129:89, Name: "to_js", Receiver: BoolLiteral(At: 129:83)))], At: 129:65, Name: "unwrap_or_else", Receiver: MethodCallExpr(At: 129:56, Name: "cloned", Receiver: MethodCallExpr(Arguments: [
+        PathExpr(At: 129:50, Segments: [
+          "name"], Text: "name")], At: 129:46, Name: "get", Receiver: FieldExpr(At: 129:44, Name: "2", Target: MethodCallExpr(At: 129:35, Name: "borrow", Receiver: FieldExpr(At: 129:33, Name: "0", Target: PathExpr(At: 129:28, Segments: [
+        "self"], Text: "self"))))))), Pattern: LiteralPattern(At: 129:13, Value: StringLiteral(At: 129:13, Value: "isInverse")))
+      MatchArm(At: 130:13, Body: MatchExpr(Arms: [
+        MatchArm(At: 130:49, Body: MethodCallExpr(At: 130:78, Name: "to_js", Receiver: CallExpr(Arguments: [
+          MethodCallExpr(At: 130:69, Name: "clone", Receiver: PathExpr(At: 130:67, Segments: [
+            "k"], Text: "k"))], At: 130:66, Callee: PathExpr(At: 130:60, Segments: [
+          "js_arr"], Text: "js_arr"))), Pattern: TupleStructPattern(At: 130:49, Elements: [
+          IdentifierPattern(At: 130:54, Name: "k")], Path: PathExpr(At: 130:49, Segments: [
+          "Some"], Text: "Some")))
+        MatchArm(At: 130:87, Body: CallExpr(At: 130:111, Callee: PathExpr(At: 130:95, Segments: [
+          "JsAny"
+          "undefined"], Text: "JsAny::undefined")), Pattern: IdentifierPattern(At: 130:87, Name: "None"))], At: 130:22, Scrutinee: ReferenceExpr(At: 130:28, Operand: FieldExpr(At: 130:45, Name: "0", Target: MethodCallExpr(At: 130:36, Name: "borrow", Receiver: FieldExpr(At: 130:34, Name: "0", Target: PathExpr(At: 130:29, Segments: [
+        "self"], Text: "self")))))), Pattern: LiteralPattern(At: 130:13, Value: StringLiteral(At: 130:13, Value: "key")))
+      MatchArm(At: 131:13, Body: MethodCallExpr(At: 131:55, Name: "unwrap_or_default", Receiver: MethodCallExpr(At: 131:46, Name: "cloned", Receiver: MethodCallExpr(Arguments: [
+        PathExpr(At: 131:40, Segments: [
+          "name"], Text: "name")], At: 131:36, Name: "get", Receiver: FieldExpr(At: 131:34, Name: "2", Target: MethodCallExpr(At: 131:25, Name: "borrow", Receiver: FieldExpr(At: 131:23, Name: "0", Target: PathExpr(At: 131:18, Segments: [
+        "self"], Text: "self"))))))), Pattern: WildcardPattern(At: 131:13))], At: 126:9, Scrutinee: PathExpr(At: 126:15, Segments: [
+      "name"], Text: "name"))), Name: "js_get", Parameters: [
+      Parameter(At: 125:22, Name: "name", Pattern: IdentifierPattern(At: 125:22, Name: "name"), Type: TypeRef(At: 125:28, Element: TypeRef(At: 125:29, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))], Receiver: Shared, ReceiverAt: 125:15, ReturnType: TypeRef(At: 125:37, Name: "JsAny", Text: "JsAny"))
+    FunctionItem(At: 134:5, Body: Block(At: 134:48, Statements: [
+      ExpressionStatement(At: 135:9, Expression: IfExpr(At: 135:9, Condition: BinaryExpr(At: 135:17, Left: PathExpr(At: 135:12, Segments: [
+        "name"], Text: "name"), Op: "==", Right: StringLiteral(At: 135:20, Value: "key")), Then: Block(At: 135:26, Statements: [
+        ExpressionStatement(At: 136:13, Expression: AssignExpr(At: 136:35, Op: "=", Target: FieldExpr(At: 136:33, Name: "0", Target: MethodCallExpr(At: 136:20, Name: "borrow_mut", Receiver: FieldExpr(At: 136:18, Name: "0", Target: PathExpr(At: 136:13, Segments: [
+          "self"], Text: "self")))), Value: IfExpr(At: 136:37, Condition: MethodCallExpr(At: 136:46, Name: "truthy", Receiver: PathExpr(At: 136:40, Segments: [
+          "value"], Text: "value")), Else: BlockExpr(At: 136:108, Block: Block(At: 136:108, Tail: PathExpr(At: 136:110, Segments: [
+          "None"], Text: "None"))), Then: Block(At: 136:55, Tail: CallExpr(Arguments: [
+          MethodCallExpr(At: 136:91, Name: "to_vec", Receiver: CallExpr(Arguments: [
+            ReferenceExpr(At: 136:83, Operand: PathExpr(At: 136:84, Segments: [
+              "value"], Text: "value"))], At: 136:82, Callee: PathExpr(At: 136:62, Generics: [
+            KeyValuePair`2(Key: 0, Value: [
+              TypeRef(At: 136:69, Name: "u8", Text: "u8")])], Segments: [
+            "JsArr"
+            "from_js"], Text: "JsArr::from_js")))], At: 136:61, Callee: PathExpr(At: 136:57, Segments: [
+          "Some"], Text: "Some"))))))
+        ExpressionStatement(At: 137:13, Expression: ReturnExpr(At: 137:13))])))
+      ExpressionStatement(At: 139:9, Expression: MethodCallExpr(Arguments: [
+        MethodCallExpr(At: 139:43, Name: "to_string", Receiver: PathExpr(At: 139:38, Segments: [
+          "name"], Text: "name"))
+        PathExpr(At: 139:56, Segments: [
+          "value"], Text: "value")], At: 139:31, Name: "insert", Receiver: FieldExpr(At: 139:29, Name: "2", Target: MethodCallExpr(At: 139:16, Name: "borrow_mut", Receiver: FieldExpr(At: 139:14, Name: "0", Target: PathExpr(At: 139:9, Segments: [
+        "self"], Text: "self"))))))]), Name: "js_set", Parameters: [
+      Parameter(At: 134:22, Name: "name", Pattern: IdentifierPattern(At: 134:22, Name: "name"), Type: TypeRef(At: 134:28, Element: TypeRef(At: 134:29, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))
+      Parameter(At: 134:34, Name: "value", Pattern: IdentifierPattern(At: 134:34, Name: "value"), Type: TypeRef(At: 134:41, Name: "JsAny", Text: "JsAny"))], Receiver: Shared, ReceiverAt: 134:15)
+    FunctionItem(At: 141:5, Body: Block(At: 141:62, Tail: MatchExpr(Arms: [
+      MatchArm(At: 143:13, Body: BlockExpr(At: 143:23, Block: Block(At: 143:23, Statements: [
+        LetStatement(At: 144:17, Initializer: CallExpr(Arguments: [
+          ReferenceExpr(At: 144:49, Operand: CallExpr(Arguments: [
+            ReferenceExpr(At: 144:57, Operand: PathExpr(At: 144:58, Segments: [
+              "args"], Text: "args"))
+            IntegerLiteral(At: 144:64, Value: 0)], At: 144:56, Callee: PathExpr(At: 144:50, Segments: [
+            "js_arg"], Text: "js_arg")))], At: 144:48, Callee: PathExpr(At: 144:28, Generics: [
+          KeyValuePair`2(Key: 0, Value: [
+            TypeRef(At: 144:35, Name: "u8", Text: "u8")])], Segments: [
+          "JsArr"
+          "from_js"], Text: "JsArr::from_js")), Pattern: IdentifierPattern(At: 144:21, Name: "data"))
+        ExpressionStatement(At: 145:17, Expression: IfExpr(At: 145:17, Condition: UnaryExpr(At: 145:20, Op: "!", Operand: MethodCallExpr(At: 145:26, Name: "is_null", Receiver: PathExpr(At: 145:21, Segments: [
+          "data"], Text: "data"))), Then: Block(At: 145:36, Statements: [
+          ExpressionStatement(At: 145:38, Expression: MethodCallExpr(Arguments: [
+            MethodCallExpr(At: 145:72, Name: "to_vec", Receiver: PathExpr(At: 145:67, Segments: [
+              "data"], Text: "data"))], At: 145:60, Name: "extend", Receiver: FieldExpr(At: 145:58, Name: "1", Target: MethodCallExpr(At: 145:45, Name: "borrow_mut", Receiver: FieldExpr(At: 145:43, Name: "0", Target: PathExpr(At: 145:38, Segments: [
+            "self"], Text: "self"))))))])))], Tail: CallExpr(At: 146:33, Callee: PathExpr(At: 146:17, Segments: [
+        "JsAny"
+        "undefined"], Text: "JsAny::undefined")))), Pattern: LiteralPattern(At: 143:13, Value: StringLiteral(At: 143:13, Value: "Feed")))
+      MatchArm(At: 148:13, Body: BlockExpr(At: 148:25, Block: Block(At: 148:25, Statements: [
+        LetStatement(At: 149:17, Initializer: MatchExpr(Arms: [
+          MatchArm(At: 149:61, Body: PathExpr(At: 149:89, Segments: [
+            "k"], Text: "k"), Guard: UnaryExpr(At: 149:72, Op: "!", Operand: MethodCallExpr(At: 149:75, Name: "is_empty", Receiver: PathExpr(At: 149:73, Segments: [
+            "k"], Text: "k"))), Pattern: TupleStructPattern(At: 149:61, Elements: [
+            IdentifierPattern(At: 149:66, Name: "k")], Path: PathExpr(At: 149:61, Segments: [
+            "Some"], Text: "Some")))
+          MatchArm(At: 149:92, Body: CallExpr(Arguments: [
+            StringLiteral(At: 149:112, Value: "Error")
+            StringLiteral(At: 149:121, Value: "Key not set")], At: 149:111, Callee: PathExpr(At: 149:97, Segments: [
+            "js_throw_error"], Text: "js_throw_error")), Pattern: WildcardPattern(At: 149:92))], At: 149:27, Scrutinee: MethodCallExpr(At: 149:51, Name: "clone", Receiver: FieldExpr(At: 149:49, Name: "0", Target: MethodCallExpr(At: 149:40, Name: "borrow", Receiver: FieldExpr(At: 149:38, Name: "0", Target: PathExpr(At: 149:33, Segments: [
+          "self"], Text: "self")))))), Pattern: IdentifierPattern(At: 149:21, Name: "key"))
+        LetStatement(At: 150:17, Initializer: CallExpr(Arguments: [
+          ReferenceExpr(At: 150:45, Mutable: true, Operand: FieldExpr(At: 150:70, Name: "1", Target: MethodCallExpr(At: 150:57, Name: "borrow_mut", Receiver: FieldExpr(At: 150:55, Name: "0", Target: PathExpr(At: 150:50, Segments: [
+            "self"], Text: "self")))))], At: 150:44, Callee: PathExpr(At: 150:30, Segments: [
+          "std"
+          "mem"
+          "take"], Text: "std::mem::take")), Pattern: IdentifierPattern(At: 150:21, Name: "buffer"))
+        LetStatement(At: 151:17, Initializer: CallExpr(At: 151:39, Callee: PathExpr(At: 151:31, Segments: [
+          "Vec"
+          "new"], Text: "Vec::new")), Pattern: IdentifierPattern(At: 151:21, Mutable: true, Name: "out"))
+        LetStatement(At: 152:17, Initializer: IntegerLiteral(At: 152:29, Value: 0), Pattern: IdentifierPattern(At: 152:21, Mutable: true, Name: "i"))
+        ExpressionStatement(At: 153:17, Expression: WhileExpr(At: 153:17, Body: Block(At: 153:40, Statements: [
+          ExpressionStatement(At: 154:21, Expression: ForExpr(At: 154:21, Body: Block(At: 154:36, Statements: [
+            ExpressionStatement(At: 154:38, Expression: MethodCallExpr(Arguments: [
+              BinaryExpr(At: 154:87, Left: MethodCallExpr(Arguments: [
+                IntegerLiteral(At: 154:84, Value: 0)], At: 154:74, Name: "unwrap_or", Receiver: MethodCallExpr(At: 154:65, Name: "cloned", Receiver: MethodCallExpr(Arguments: [
+                BinaryExpr(At: 154:60, Left: PathExpr(At: 154:58, Segments: [
+                  "i"], Text: "i"), Op: "+", Right: PathExpr(At: 154:62, Segments: [
+                  "j"], Text: "j"))], At: 154:54, Name: "get", Receiver: PathExpr(At: 154:47, Segments: [
+                "buffer"], Text: "buffer")))), Op: "^", Right: IndexExpr(At: 154:92, Index: BinaryExpr(At: 154:95, Left: PathExpr(At: 154:93, Segments: [
+                "j"], Text: "j"), Op: "%", Right: MethodCallExpr(At: 154:101, Name: "len", Receiver: PathExpr(At: 154:97, Segments: [
+                "key"], Text: "key"))), Target: PathExpr(At: 154:89, Segments: [
+                "key"], Text: "key")))], At: 154:42, Name: "push", Receiver: PathExpr(At: 154:38, Segments: [
+              "out"], Text: "out")))]), Iterable: RangeExpr(At: 154:30, End: IntegerLiteral(At: 154:33, Value: 16), Start: IntegerLiteral(At: 154:30, Value: 0)), Pattern: IdentifierPattern(At: 154:25, Name: "j")))
+          ExpressionStatement(At: 155:21, Expression: AssignExpr(At: 155:23, Op: "+", Target: PathExpr(At: 155:21, Segments: [
+            "i"], Text: "i"), Value: IntegerLiteral(At: 155:26, Value: 16)))]), Condition: BinaryExpr(At: 153:25, Left: PathExpr(At: 153:23, Segments: [
+          "i"], Text: "i"), Op: "<", Right: MethodCallExpr(At: 153:34, Name: "len", Receiver: PathExpr(At: 153:27, Segments: [
+          "buffer"], Text: "buffer")))))], Tail: MethodCallExpr(At: 157:29, Name: "to_js", Receiver: CallExpr(Arguments: [
+        PathExpr(At: 157:24, Segments: [
+          "out"], Text: "out")], At: 157:23, Callee: PathExpr(At: 157:17, Segments: [
+        "js_arr"], Text: "js_arr"))))), Pattern: LiteralPattern(At: 148:13, Value: StringLiteral(At: 148:13, Value: "Result")))
+      MatchArm(At: 159:13, Body: CallExpr(Arguments: [
+        StringLiteral(At: 159:33, Value: "TypeError")
+        ReferenceExpr(At: 159:46, Operand: MacroExpr(Arguments: [
+          StringLiteral(At: 159:55, Value: "cipher.{} is not a function")
+          PathExpr(At: 159:86, Segments: [
+            "name"], Text: "name")], At: 159:47, Name: "format"))], At: 159:32, Callee: PathExpr(At: 159:18, Segments: [
+        "js_throw_error"], Text: "js_throw_error")), Pattern: WildcardPattern(At: 159:13))], At: 142:9, Scrutinee: PathExpr(At: 142:15, Segments: [
+      "name"], Text: "name"))), Name: "js_call", Parameters: [
+      Parameter(At: 141:23, Name: "name", Pattern: IdentifierPattern(At: 141:23, Name: "name"), Type: TypeRef(At: 141:29, Element: TypeRef(At: 141:30, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))
+      Parameter(At: 141:35, Name: "args", Pattern: IdentifierPattern(At: 141:35, Name: "args"), Type: TypeRef(Arguments: [
+        TypeRef(At: 141:45, Name: "JsAny", Text: "JsAny")], At: 141:41, Name: "Vec", Text: "Vec<JsAny>"))], Receiver: Shared, ReceiverAt: 141:16, ReturnType: TypeRef(At: 141:56, Name: "JsAny", Text: "JsAny"))
+    FunctionItem(At: 162:5, Body: Block(At: 162:42, Tail: BinaryExpr(At: 162:128, Left: RefusedExpr(At: 162:44, Refusal: Refusal(At: 162:44, Code: "PLY1531", Construct: "matches!")), Op: "||", Right: MethodCallExpr(Arguments: [
+      PathExpr(At: 162:162, Segments: [
+        "name"], Text: "name")], At: 162:149, Name: "contains_key", Receiver: FieldExpr(At: 162:147, Name: "2", Target: MethodCallExpr(At: 162:138, Name: "borrow", Receiver: FieldExpr(At: 162:136, Name: "0", Target: PathExpr(At: 162:131, Segments: [
+      "self"], Text: "self"))))))), Name: "js_has", Parameters: [
+      Parameter(At: 162:22, Name: "name", Pattern: IdentifierPattern(At: 162:22, Name: "name"), Type: TypeRef(At: 162:28, Element: TypeRef(At: 162:29, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))], Receiver: Shared, ReceiverAt: 162:15, ReturnType: TypeRef(At: 162:37, Name: "bool", Text: "bool"))
+    FunctionItem(At: 163:5, Body: Block(At: 163:49, Tail: BinaryExpr(At: 163:66, Left: BinaryExpr(At: 163:56, Left: PathExpr(At: 163:51, Segments: [
+      "name"], Text: "name"), Op: "==", Right: StringLiteral(At: 163:59, Value: "Feed")), Op: "||", Right: BinaryExpr(At: 163:74, Left: PathExpr(At: 163:69, Segments: [
+      "name"], Text: "name"), Op: "==", Right: StringLiteral(At: 163:77, Value: "Result")))), Name: "js_has_method", Parameters: [
+      Parameter(At: 163:29, Name: "name", Pattern: IdentifierPattern(At: 163:29, Name: "name"), Type: TypeRef(At: 163:35, Element: TypeRef(At: 163:36, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))], Receiver: Shared, ReceiverAt: 163:22, ReturnType: TypeRef(At: 163:44, Name: "bool", Text: "bool"))], Trait: TypeRef(At: 123:6, Name: "JsObject", Text: "JsObject"), Type: TypeRef(At: 123:19, Name: "VhDummyCipher", Text: "VhDummyCipher"))
+  FunctionItem(At: 166:1, Body: Block(At: 166:33, Statements: [
+    LetStatement(At: 167:5, Initializer: MethodCallExpr(Arguments: [
+      ClosureExpr(At: 167:34, Body: MethodCallExpr(At: 167:49, Name: "clone", Receiver: MethodCallExpr(At: 167:40, Name: "borrow", Receiver: PathExpr(At: 167:38, Segments: [
+        "r"], Text: "r"))), Parameters: [
+        Parameter(At: 167:35, Name: "r", Pattern: IdentifierPattern(At: 167:35, Name: "r"))])], At: 167:29, Name: "with", Receiver: PathExpr(At: 167:15, Segments: [
+      "JS_ALGORITHMS"], Text: "JS_ALGORITHMS")), Pattern: IdentifierPattern(At: 167:9, Name: "all"))
+    ExpressionStatement(At: 168:5, Expression: ForExpr(At: 168:5, Body: Block(At: 168:31, Tail: IfExpr(At: 169:9, Condition: BinaryExpr(At: 169:33, Left: MethodCallExpr(At: 169:26, Name: "text", Receiver: MethodCallExpr(Arguments: [
+      StringLiteral(At: 169:18, Value: "name")], At: 169:14, Name: "get", Receiver: PathExpr(At: 169:12, Segments: [
+      "a"], Text: "a"))), Op: "==", Right: PathExpr(At: 169:36, Segments: [
+      "name"], Text: "name")), Then: Block(At: 169:41, Statements: [
+      ExpressionStatement(At: 169:43, Expression: ReturnExpr(At: 169:43, Value: MethodCallExpr(At: 169:52, Name: "clone", Receiver: PathExpr(At: 169:50, Segments: [
+        "a"], Text: "a"))))]))), Iterable: MethodCallExpr(At: 168:25, Name: "rev", Receiver: MethodCallExpr(At: 168:18, Name: "iter", Receiver: PathExpr(At: 168:14, Segments: [
+      "all"], Text: "all"))), Pattern: IdentifierPattern(At: 168:9, Name: "a")))], Tail: CallExpr(At: 171:16, Callee: PathExpr(At: 171:5, Segments: [
+    "JsObj"
+    "null"], Text: "JsObj::null"))), Name: "vh_find", Parameters: [
+    Parameter(At: 166:12, Name: "name", Pattern: IdentifierPattern(At: 166:12, Name: "name"), Type: TypeRef(At: 166:18, Element: TypeRef(At: 166:19, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))], ReceiverAt: 166:12, ReturnType: TypeRef(At: 166:27, Name: "JsObj", Text: "JsObj"))
+  FunctionItem(At: 174:1, Body: Block(At: 174:52, Tail: IfExpr(At: 175:5, Condition: CallExpr(Arguments: [
+    PathExpr(At: 175:34, Segments: [
+      "apply"], Text: "apply")], At: 175:33, Callee: PathExpr(At: 175:27, Segments: [
+    "vh_try"], Text: "vh_try")), Pattern: TupleStructPattern(At: 175:12, Elements: [
+    IdentifierPattern(At: 175:16, Name: "failure")], Path: PathExpr(At: 175:12, Segments: [
+    "Err"], Text: "Err")), Then: Block(At: 175:41, Statements: [
+    ExpressionStatement(At: 176:9, Expression: CallExpr(Arguments: [
+      StringLiteral(At: 176:24, Value: "Error")
+      ReferenceExpr(At: 176:33, Operand: MacroExpr(Arguments: [
+        StringLiteral(At: 176:42, Value: "Setting vector field '{}' failed: {}")
+        PathExpr(At: 176:82, Segments: [
+          "field"], Text: "field")
+        PathExpr(At: 176:89, Segments: [
+          "failure"], Text: "failure")], At: 176:34, Name: "format"))], At: 176:23, Callee: PathExpr(At: 176:9, Segments: [
+      "js_throw_error"], Text: "js_throw_error")))]))), Name: "vh_set_field", Parameters: [
+    Parameter(At: 174:17, Name: "field", Pattern: IdentifierPattern(At: 174:17, Name: "field"), Type: TypeRef(At: 174:24, Element: TypeRef(At: 174:25, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))
+    Parameter(At: 174:30, Name: "apply", Pattern: IdentifierPattern(At: 174:30, Name: "apply"), Type: TypeRef(Arguments: [
+      TypeRef(At: 174:42, Name: "FnOnce(...)", Shape: Trait, Text: "FnOnce()")], At: 174:37, Name: "impl FnOnce()", Shape: Trait, Text: "impl FnOnce()"))], ReceiverAt: 174:17)
+  FunctionItem(At: 181:1, Body: Block(At: 181:80, Statements: [
+    ExpressionStatement(At: 182:5, Expression: IfExpr(At: 182:5, Condition: BinaryExpr(At: 182:27, Left: UnaryExpr(At: 182:8, Op: "!", Operand: MethodCallExpr(At: 182:16, Name: "is_empty", Receiver: PathExpr(At: 182:9, Segments: [
+      "setter"], Text: "setter"))), Op: "&&", Right: MethodCallExpr(Arguments: [
+      PathExpr(At: 182:50, Segments: [
+        "setter"], Text: "setter")], At: 182:39, Name: "has_method", Receiver: PathExpr(At: 182:30, Segments: [
+      "instance"], Text: "instance"))), Then: Block(At: 182:58, Statements: [
+      ExpressionStatement(At: 183:9, Expression: CallExpr(Arguments: [
+        PathExpr(At: 183:22, Segments: [
+          "field"], Text: "field")
+        ClosureExpr(At: 183:29, Body: BlockExpr(At: 183:32, Block: Block(At: 183:32, Statements: [
+          ExpressionStatement(At: 183:34, Expression: MethodCallExpr(Arguments: [
+            PathExpr(At: 183:48, Segments: [
+              "setter"], Text: "setter")
+            MacroExpr(Arguments: [
+              PathExpr(At: 183:61, Segments: [
+                "value"], Text: "value")], At: 183:56, Name: "vec")], At: 183:43, Name: "call", Receiver: PathExpr(At: 183:34, Segments: [
+            "instance"], Text: "instance")))])))], At: 183:21, Callee: PathExpr(At: 183:9, Segments: [
+        "vh_set_field"], Text: "vh_set_field")))
+      ExpressionStatement(At: 184:9, Expression: ReturnExpr(At: 184:9, Value: BoolLiteral(At: 184:16, Value: true)))])))
+    ExpressionStatement(At: 186:5, Expression: IfExpr(At: 186:5, Condition: MethodCallExpr(Arguments: [
+      PathExpr(At: 186:21, Segments: [
+        "field"], Text: "field")], At: 186:17, Name: "has", Receiver: PathExpr(At: 186:8, Segments: [
+      "instance"], Text: "instance")), Then: Block(At: 186:28, Statements: [
+      ExpressionStatement(At: 187:9, Expression: CallExpr(Arguments: [
+        PathExpr(At: 187:22, Segments: [
+          "field"], Text: "field")
+        ClosureExpr(At: 187:29, Body: MethodCallExpr(Arguments: [
+          PathExpr(At: 187:45, Segments: [
+            "field"], Text: "field")
+          PathExpr(At: 187:52, Segments: [
+            "value"], Text: "value")], At: 187:41, Name: "set", Receiver: PathExpr(At: 187:32, Segments: [
+          "instance"], Text: "instance")))], At: 187:21, Callee: PathExpr(At: 187:9, Segments: [
+        "vh_set_field"], Text: "vh_set_field")))
+      ExpressionStatement(At: 188:9, Expression: ReturnExpr(At: 188:9, Value: BoolLiteral(At: 188:16, Value: true)))])))], Tail: BoolLiteral(At: 190:5)), Name: "vh_apply", Parameters: [
+    Parameter(At: 181:13, Name: "instance", Pattern: IdentifierPattern(At: 181:13, Name: "instance"), Type: TypeRef(At: 181:23, Element: TypeRef(At: 181:24, Name: "JsObj", Text: "JsObj"), Name: "&JsObj", Shape: Reference, Text: "&JsObj"))
+    Parameter(At: 181:31, Name: "field", Pattern: IdentifierPattern(At: 181:31, Name: "field"), Type: TypeRef(At: 181:38, Element: TypeRef(At: 181:39, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))
+    Parameter(At: 181:44, Name: "setter", Pattern: IdentifierPattern(At: 181:44, Name: "setter"), Type: TypeRef(At: 181:52, Element: TypeRef(At: 181:53, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str"))
+    Parameter(At: 181:58, Name: "value", Pattern: IdentifierPattern(At: 181:58, Name: "value"), Type: TypeRef(At: 181:65, Name: "JsAny", Text: "JsAny"))], ReceiverAt: 181:13, ReturnType: TypeRef(At: 181:75, Name: "bool", Text: "bool"))
+  FunctionItem(At: 193:1, Body: Block(At: 193:86, Statements: [
+    LetStatement(At: 194:5, Initializer: CallExpr(At: 194:42, Callee: PathExpr(At: 194:34, Segments: [
+      "Vec"
+      "new"], Text: "Vec::new")), Pattern: IdentifierPattern(At: 194:9, Mutable: true, Name: "applied"), Type: TypeRef(Arguments: [
+      TypeRef(At: 194:26, Element: TypeRef(At: 194:27, Name: "str", Text: "str"), Name: "&str", Shape: Reference, Text: "&str")], At: 194:22, Name: "Vec", Text: "Vec<&str>"))
+    ExpressionStatement(At: 195:5, Expression: IfExpr(At: 195:5, Condition: FieldExpr(At: 195:13, Name: "is_mode", Target: PathExpr(At: 195:8, Segments: [
+      "spec"], Text: "spec")), Then: Block(At: 195:21, Statements: [
+      LetStatement(At: 196:9, Initializer: MethodCallExpr(At: 196:30, Name: "as_ref", Receiver: FieldExpr(At: 196:25, Name: "mode", Target: PathExpr(At: 196:20, Segments: [
+        "plan"], Text: "plan"))), Pattern: IdentifierPattern(At: 196:13, Name: "mode"))
+      LetStatement(At: 197:9, Initializer: MatchExpr(Arms: [
+        MatchArm(At: 198:13, Body: BlockExpr(At: 198:27, Block: Block(At: 198:27, Statements: [
+          LetStatement(At: 199:17, Initializer: MatchExpr(Arms: [
+            MatchArm(At: 199:43, Body: StringLiteral(At: 199:65, Value: "Rijndael (AES)"), Pattern: OrPattern(Alternatives: [
+              LiteralPattern(At: 199:43, Value: StringLiteral(At: 199:43, Value: "AES"))
+              LiteralPattern(At: 199:51, Value: StringLiteral(At: 199:51, Value: "Rijndael"))], At: 199:43))
+            MatchArm(At: 199:83, Body: StringLiteral(At: 199:93, Value: "3DES (Triple DES)"), Pattern: LiteralPattern(At: 199:83, Value: StringLiteral(At: 199:83, Value: "3DES")))
+            MatchArm(At: 199:114, Body: PathExpr(At: 199:123, Segments: [
+              "other"], Text: "other"), Pattern: IdentifierPattern(At: 199:114, Name: "other"))], At: 199:30, Scrutinee: PathExpr(At: 199:36, Segments: [
+            "name"], Text: "name")), Pattern: IdentifierPattern(At: 199:21, Name: "mapped"))
+          LetStatement(At: 200:17, Initializer: CallExpr(Arguments: [
+            PathExpr(At: 200:41, Segments: [
+              "mapped"], Text: "mapped")], At: 200:40, Callee: PathExpr(At: 200:33, Segments: [
+            "vh_find"], Text: "vh_find")), Pattern: IdentifierPattern(At: 200:21, Mutable: true, Name: "found"))
+          ExpressionStatement(At: 201:17, Expression: IfExpr(At: 201:17, Condition: MethodCallExpr(At: 201:26, Name: "is_null", Receiver: PathExpr(At: 201:20, Segments: [
+            "found"], Text: "found")), Then: Block(At: 201:36, Statements: [
+            ExpressionStatement(At: 201:38, Expression: AssignExpr(At: 201:44, Op: "=", Target: PathExpr(At: 201:38, Segments: [
+              "found"], Text: "found"), Value: CallExpr(Arguments: [
+              PathExpr(At: 201:54, Segments: [
+                "name"], Text: "name")], At: 201:53, Callee: PathExpr(At: 201:46, Segments: [
+              "vh_find"], Text: "vh_find"))))])))
+          LetStatement(At: 202:17, Initializer: IfExpr(At: 202:25, Condition: MethodCallExpr(At: 202:34, Name: "is_null", Receiver: PathExpr(At: 202:28, Segments: [
+            "found"], Text: "found")), Else: BlockExpr(At: 202:67, Block: Block(At: 202:67, Tail: MethodCallExpr(At: 202:119, Name: "obj", Receiver: MethodCallExpr(Arguments: [
+            StringLiteral(At: 202:80, Value: "CreateInstance")
+            MacroExpr(Arguments: [
+              MethodCallExpr(At: 202:109, Name: "to_js", Receiver: BoolLiteral(At: 202:103))], At: 202:98, Name: "vec")], At: 202:75, Name: "call", Receiver: PathExpr(At: 202:69, Segments: [
+            "found"], Text: "found"))))), Then: Block(At: 202:44, Tail: CallExpr(At: 202:57, Callee: PathExpr(At: 202:46, Segments: [
+            "JsObj"
+            "null"], Text: "JsObj::null")))), Pattern: IdentifierPattern(At: 202:21, Name: "c"))
+          ExpressionStatement(At: 203:17, Expression: IfExpr(At: 203:17, Condition: MethodCallExpr(At: 203:22, Name: "is_null", Receiver: PathExpr(At: 203:20, Segments: [
+            "c"], Text: "c")), Then: Block(At: 203:32, Statements: [
+            ExpressionStatement(At: 203:34, Expression: CallExpr(Arguments: [
+              StringLiteral(At: 203:49, Value: "Error")
+              ReferenceExpr(At: 203:58, Operand: MacroExpr(Arguments: [
+                StringLiteral(At: 203:67, Value: "Vector field 'cipher' is not applied: no block cipher named '{}' is registered")
+                PathExpr(At: 203:149, Segments: [
+                  "name"], Text: "name")], At: 203:59, Name: "format"))], At: 203:48, Callee: PathExpr(At: 203:34, Segments: [
+              "js_throw_error"], Text: "js_throw_error")))])))], Tail: PathExpr(At: 204:17, Segments: [
+          "c"], Text: "c"))), Pattern: TupleStructPattern(At: 198:13, Elements: [
+          IdentifierPattern(At: 198:18, Name: "name")], Path: PathExpr(At: 198:13, Segments: [
+          "Some"], Text: "Some")))
+        MatchArm(At: 206:13, Body: CallExpr(Arguments: [
+          CallExpr(At: 206:54, Callee: PathExpr(At: 206:32, Segments: [
+            "VhDummyCipher"
+            "default"], Text: "VhDummyCipher::default"))], At: 206:31, Callee: PathExpr(At: 206:21, Segments: [
+          "JsObj"
+          "new"], Text: "JsObj::new")), Pattern: IdentifierPattern(At: 206:13, Name: "None"))], At: 197:29, Scrutinee: MethodCallExpr(Arguments: [
+        ClosureExpr(At: 197:49, Body: FieldExpr(At: 197:55, Name: "cipher", Target: PathExpr(At: 197:53, Segments: [
+          "m"], Text: "m")), Parameters: [
+          Parameter(At: 197:50, Name: "m", Pattern: IdentifierPattern(At: 197:50, Name: "m"))])], At: 197:40, Name: "and_then", Receiver: PathExpr(At: 197:35, Segments: [
+        "mode"], Text: "mode"))), Pattern: IdentifierPattern(At: 197:13, Name: "cipher"), Type: TypeRef(At: 197:21, Name: "JsObj", Text: "JsObj"))
+      ExpressionStatement(At: 208:9, Expression: IfExpr(At: 208:9, Condition: UnaryExpr(At: 208:12, Op: "!", Operand: FieldExpr(At: 208:18, Name: "multi_key", Target: PathExpr(At: 208:13, Segments: [
+        "spec"], Text: "spec"))), Then: Block(At: 208:28, Statements: [
+        LetStatement(At: 209:13, Initializer: IfExpr(At: 209:23, Condition: MethodCallExpr(Arguments: [
+          BoolLiteral(At: 209:63)], At: 209:53, Name: "unwrap_or", Receiver: MethodCallExpr(Arguments: [
+          ClosureExpr(At: 209:35, Body: FieldExpr(At: 209:41, Name: "key_truthy", Target: PathExpr(At: 209:39, Segments: [
+            "m"], Text: "m")), Parameters: [
+            Parameter(At: 209:36, Name: "m", Pattern: IdentifierPattern(At: 209:36, Name: "m"))])], At: 209:31, Name: "map", Receiver: PathExpr(At: 209:26, Segments: [
+          "mode"], Text: "mode"))), Else: BlockExpr(At: 209:97, Block: Block(At: 209:97, Tail: CallExpr(At: 209:115, Callee: PathExpr(At: 209:99, Segments: [
+          "vh_default_bytes"], Text: "vh_default_bytes")))), Then: Block(At: 209:70, Tail: MethodCallExpr(Arguments: [
+          StringLiteral(At: 209:83, Value: "key")], At: 209:79, Name: "get", Receiver: PathExpr(At: 209:72, Segments: [
+          "vector"], Text: "vector")))), Pattern: IdentifierPattern(At: 209:17, Name: "key"))
+        ExpressionStatement(At: 210:13, Expression: MethodCallExpr(Arguments: [
+          StringLiteral(At: 210:24, Value: "key")
+          PathExpr(At: 210:31, Segments: [
+            "key"], Text: "key")], At: 210:20, Name: "set", Receiver: PathExpr(At: 210:13, Segments: [
+          "cipher"], Text: "cipher")))])))
+      ExpressionStatement(At: 212:9, Expression: IfExpr(At: 212:9, Condition: MethodCallExpr(Arguments: [
+        ReferenceExpr(At: 212:33, Operand: StringLiteral(At: 212:34, Value: "cipher"))], At: 212:24, Name: "contains", Receiver: FieldExpr(At: 212:17, Name: "fields", Target: PathExpr(At: 212:12, Segments: [
+        "plan"], Text: "plan"))), Then: Block(At: 212:44, Statements: [
+        ExpressionStatement(At: 212:46, Expression: MethodCallExpr(Arguments: [
+          StringLiteral(At: 212:59, Value: "cipher")], At: 212:54, Name: "push", Receiver: PathExpr(At: 212:46, Segments: [
+          "applied"], Text: "applied")))])))
+      ExpressionStatement(At: 213:9, Expression: IfExpr(At: 213:9, Condition: BinaryExpr(At: 213:41, Left: MethodCallExpr(Arguments: [
+        ReferenceExpr(At: 213:33, Operand: StringLiteral(At: 213:34, Value: "key"))], At: 213:24, Name: "contains", Receiver: FieldExpr(At: 213:17, Name: "fields", Target: PathExpr(At: 213:12, Segments: [
+        "plan"], Text: "plan"))), Op: "&&", Right: UnaryExpr(At: 213:44, Op: "!", Operand: FieldExpr(At: 213:50, Name: "multi_key", Target: PathExpr(At: 213:45, Segments: [
+        "spec"], Text: "spec")))), Then: Block(At: 213:60, Statements: [
+        ExpressionStatement(At: 213:62, Expression: MethodCallExpr(Arguments: [
+          StringLiteral(At: 213:75, Value: "key")], At: 213:70, Name: "push", Receiver: PathExpr(At: 213:62, Segments: [
+          "applied"], Text: "applied")))])))
+      ExpressionStatement(At: 214:9, Expression: IfExpr(At: 214:9, Condition: MethodCallExpr(Arguments: [
+        StringLiteral(At: 214:32, Value: "setBlockCipher")], At: 214:21, Name: "has_method", Receiver: PathExpr(At: 214:12, Segments: [
+        "instance"], Text: "instance")), Then: Block(At: 214:50, Statements: [
+        ExpressionStatement(At: 214:52, Expression: MethodCallExpr(Arguments: [
+          StringLiteral(At: 214:66, Value: "setBlockCipher")
+          MacroExpr(Arguments: [
+            MethodCallExpr(At: 214:96, Name: "to_js", Receiver: PathExpr(At: 214:89, Segments: [
+              "cipher"], Text: "cipher"))], At: 214:84, Name: "vec")], At: 214:61, Name: "call", Receiver: PathExpr(At: 214:52, Segments: [
+          "instance"], Text: "instance")))])))], Tail: IfExpr(At: 215:9, Condition: MethodCallExpr(Arguments: [
+      StringLiteral(At: 215:32, Value: "setIV")], At: 215:21, Name: "has_method", Receiver: PathExpr(At: 215:12, Segments: [
+      "instance"], Text: "instance")), Then: Block(At: 215:41, Tail: IfExpr(At: 216:13, Condition: MethodCallExpr(Arguments: [
+      BoolLiteral(At: 216:52)], At: 216:42, Name: "unwrap_or", Receiver: MethodCallExpr(Arguments: [
+      ClosureExpr(At: 216:25, Body: FieldExpr(At: 216:31, Name: "iv_truthy", Target: PathExpr(At: 216:29, Segments: [
+        "m"], Text: "m")), Parameters: [
+        Parameter(At: 216:26, Name: "m", Pattern: IdentifierPattern(At: 216:26, Name: "m"))])], At: 216:21, Name: "map", Receiver: PathExpr(At: 216:16, Segments: [
+      "mode"], Text: "mode"))), Else: BlockExpr(At: 220:20, Block: Block(At: 220:20, Statements: [
+      ExpressionStatement(At: 221:17, Expression: MethodCallExpr(Arguments: [
+        StringLiteral(At: 221:31, Value: "setIV")
+        MacroExpr(Arguments: [
+          CallExpr(At: 221:61, Callee: PathExpr(At: 221:45, Segments: [
+            "vh_default_bytes"], Text: "vh_default_bytes"))], At: 221:40, Name: "vec")], At: 221:26, Name: "call", Receiver: PathExpr(At: 221:17, Segments: [
+        "instance"], Text: "instance")))])), Then: Block(At: 216:59, Statements: [
+      LetStatement(At: 217:17, Initializer: MethodCallExpr(Arguments: [
+        StringLiteral(At: 217:37, Value: "iv")], At: 217:33, Name: "get", Receiver: PathExpr(At: 217:26, Segments: [
+        "vector"], Text: "vector")), Pattern: IdentifierPattern(At: 217:21, Name: "iv"))
+      ExpressionStatement(At: 218:17, Expression: CallExpr(Arguments: [
+        StringLiteral(At: 218:30, Value: "iv")
+        ClosureExpr(At: 218:36, Body: BlockExpr(At: 218:39, Block: Block(At: 218:39, Statements: [
+          ExpressionStatement(At: 218:41, Expression: MethodCallExpr(Arguments: [
+            StringLiteral(At: 218:55, Value: "setIV")
+            MacroExpr(Arguments: [
+              PathExpr(At: 218:69, Segments: [
+                "iv"], Text: "iv")], At: 218:64, Name: "vec")], At: 218:50, Name: "call", Receiver: PathExpr(At: 218:41, Segments: [
+            "instance"], Text: "instance")))])))], At: 218:29, Callee: PathExpr(At: 218:17, Segments: [
+        "vh_set_field"], Text: "vh_set_field")))
+      ExpressionStatement(At: 219:17, Expression: MethodCallExpr(Arguments: [
+        StringLiteral(At: 219:30, Value: "iv")], At: 219:25, Name: "push", Receiver: PathExpr(At: 219:17, Segments: [
+        "applied"], Text: "applied")))])))))))
+    ExpressionStatement(At: 225:5, Expression: ForExpr(At: 225:5, Body: Block(At: 225:29, Statements: [
+      LetStatement(At: 226:9, Initializer: MethodCallExpr(Arguments: [
+        FieldExpr(At: 226:37, Name: "field", Target: PathExpr(At: 226:32, Segments: [
+          "step"], Text: "step"))], At: 226:28, Name: "get", Receiver: PathExpr(At: 226:21, Segments: [
+        "vector"], Text: "vector")), Pattern: IdentifierPattern(At: 226:13, Name: "value"))], Tail: IfExpr(At: 227:9, Condition: BinaryExpr(At: 227:22, Left: FieldExpr(At: 227:17, Name: "kind", Target: PathExpr(At: 227:12, Segments: [
+      "step"], Text: "step")), Op: "==", Right: StringLiteral(At: 227:25, Value: "kek")), Else: IfExpr(At: 231:16, Condition: CallExpr(Arguments: [
+      PathExpr(At: 231:28, Segments: [
+        "instance"], Text: "instance")
+      FieldExpr(At: 231:43, Name: "field", Target: PathExpr(At: 231:38, Segments: [
+        "step"], Text: "step"))
+      FieldExpr(At: 231:55, Name: "setter", Target: PathExpr(At: 231:50, Segments: [
+        "step"], Text: "step"))
+      PathExpr(At: 231:63, Segments: [
+        "value"], Text: "value")], At: 231:27, Callee: PathExpr(At: 231:19, Segments: [
+      "vh_apply"], Text: "vh_apply")), Then: Block(At: 231:70, Statements: [
+      ExpressionStatement(At: 232:13, Expression: MethodCallExpr(Arguments: [
+        FieldExpr(At: 232:31, Name: "field", Target: PathExpr(At: 232:26, Segments: [
+          "step"], Text: "step"))], At: 232:21, Name: "push", Receiver: PathExpr(At: 232:13, Segments: [
+        "applied"], Text: "applied")))])), Then: Block(At: 227:31, Statements: [
+      LetStatement(At: 228:13, Initializer: CallExpr(Arguments: [
+        PathExpr(At: 228:35, Segments: [
+          "instance"], Text: "instance")
+        StringLiteral(At: 228:45, Value: "kek")
+        StringLiteral(At: 228:52, Value: "setKEK")
+        MethodCallExpr(At: 228:68, Name: "clone", Receiver: PathExpr(At: 228:62, Segments: [
+          "value"], Text: "value"))], At: 228:34, Callee: PathExpr(At: 228:26, Segments: [
+        "vh_apply"], Text: "vh_apply")), Pattern: IdentifierPattern(At: 228:17, Name: "as_kek"))
+      LetStatement(At: 229:13, Initializer: BinaryExpr(At: 229:90, Left: BinaryExpr(At: 229:57, Left: UnaryExpr(At: 229:26, Op: "!", Operand: MethodCallExpr(Arguments: [
+        StringLiteral(At: 229:47, Value: "setKEK")], At: 229:36, Name: "has_method", Receiver: PathExpr(At: 229:27, Segments: [
+        "instance"], Text: "instance"))), Op: "&&", Right: MethodCallExpr(Arguments: [
+        StringLiteral(At: 229:80, Value: "setKey")], At: 229:69, Name: "has_method", Receiver: PathExpr(At: 229:60, Segments: [
+        "instance"], Text: "instance"))), Op: "&&", Right: CallExpr(Arguments: [
+        PathExpr(At: 229:102, Segments: [
+          "instance"], Text: "instance")
+        StringLiteral(At: 229:112, Value: "key")
+        StringLiteral(At: 229:119, Value: "setKey")
+        PathExpr(At: 229:129, Segments: [
+          "value"], Text: "value")], At: 229:101, Callee: PathExpr(At: 229:93, Segments: [
+        "vh_apply"], Text: "vh_apply"))), Pattern: IdentifierPattern(At: 229:17, Name: "as_key"))], Tail: IfExpr(At: 230:13, Condition: BinaryExpr(At: 230:23, Left: PathExpr(At: 230:16, Segments: [
+      "as_kek"], Text: "as_kek"), Op: "||", Right: PathExpr(At: 230:26, Segments: [
+      "as_key"], Text: "as_key")), Then: Block(At: 230:33, Statements: [
+      ExpressionStatement(At: 230:35, Expression: MethodCallExpr(Arguments: [
+        StringLiteral(At: 230:48, Value: "kek")], At: 230:43, Name: "push", Receiver: PathExpr(At: 230:35, Segments: [
+        "applied"], Text: "applied")))]))))), Iterable: ReferenceExpr(At: 225:17, Operand: FieldExpr(At: 225:23, Name: "steps", Target: PathExpr(At: 225:18, Segments: [
+      "plan"], Text: "plan"))), Pattern: IdentifierPattern(At: 225:9, Name: "step")))], Tail: ForExpr(At: 235:5, Body: Block(At: 235:31, Tail: IfExpr(At: 236:9, Condition: UnaryExpr(At: 236:12, Op: "!", Operand: MethodCallExpr(Arguments: [
+    PathExpr(At: 236:30, Segments: [
+      "field"], Text: "field")], At: 236:21, Name: "contains", Receiver: PathExpr(At: 236:13, Segments: [
+    "applied"], Text: "applied"))), Then: Block(At: 236:37, Statements: [
+    ExpressionStatement(At: 237:13, Expression: CallExpr(Arguments: [
+      StringLiteral(At: 237:28, Value: "Error")
+      ReferenceExpr(At: 237:37, Operand: MacroExpr(Arguments: [
+        StringLiteral(At: 237:46, Value: "Vector field '{}' is not applied: {} has no setter or property of that name")
+        PathExpr(At: 237:125, Segments: [
+          "field"], Text: "field")
+        FieldExpr(At: 237:137, Name: "name", Target: PathExpr(At: 237:132, Segments: [
+          "spec"], Text: "spec"))], At: 237:38, Name: "format"))], At: 237:27, Callee: PathExpr(At: 237:13, Segments: [
+      "js_throw_error"], Text: "js_throw_error")))]))), Iterable: ReferenceExpr(At: 235:18, Operand: FieldExpr(At: 235:24, Name: "fields", Target: PathExpr(At: 235:19, Segments: [
+    "plan"], Text: "plan"))), Pattern: IdentifierPattern(At: 235:9, Name: "field"))), Name: "vh_configure", Parameters: [
+    Parameter(At: 193:17, Name: "spec", Pattern: IdentifierPattern(At: 193:17, Name: "spec"), Type: TypeRef(At: 193:23, Element: TypeRef(At: 193:24, Name: "VhAlgorithm", Text: "VhAlgorithm"), Name: "&VhAlgorithm", Shape: Reference, Text: "&VhAlgorithm"))
+    Parameter(At: 193:37, Name: "plan", Pattern: IdentifierPattern(At: 193:37, Name: "plan"), Type: TypeRef(At: 193:43, Element: TypeRef(At: 193:44, Name: "VhPlan", Text: "VhPlan"), Name: "&VhPlan", Shape: Reference, Text: "&VhPlan"))
+    Parameter(At: 193:52, Name: "instance", Pattern: IdentifierPattern(At: 193:52, Name: "instance"), Type: TypeRef(At: 193:62, Element: TypeRef(At: 193:63, Name: "JsObj", Text: "JsObj"), Name: "&JsObj", Shape: Reference, Text: "&JsObj"))
+    Parameter(At: 193:70, Name: "vector", Pattern: IdentifierPattern(At: 193:70, Name: "vector"), Type: TypeRef(At: 193:78, Element: TypeRef(At: 193:79, Name: "JsObj", Text: "JsObj"), Name: "&JsObj", Shape: Reference, Text: "&JsObj"))], ReceiverAt: 193:17)
+  FunctionItem(At: 242:1, Body: Block(At: 242:119, Statements: [
+    LetStatement(At: 243:5, Initializer: MethodCallExpr(At: 243:76, Name: "obj", Receiver: MethodCallExpr(Arguments: [
+      StringLiteral(At: 243:35, Value: "CreateInstance")
+      MacroExpr(Arguments: [
+        MethodCallExpr(At: 243:66, Name: "to_js", Receiver: PathExpr(At: 243:58, Segments: [
+          "inverse"], Text: "inverse"))], At: 243:53, Name: "vec")], At: 243:30, Name: "call", Receiver: PathExpr(At: 243:20, Segments: [
+      "algorithm"], Text: "algorithm"))), Pattern: IdentifierPattern(At: 243:9, Name: "instance"))
+    ExpressionStatement(At: 244:5, Expression: IfExpr(At: 244:5, Condition: MethodCallExpr(At: 244:17, Name: "is_null", Receiver: PathExpr(At: 244:8, Segments: [
+      "instance"], Text: "instance")), Then: Block(At: 244:27, Statements: [
+      ExpressionStatement(At: 244:29, Expression: CallExpr(Arguments: [
+        StringLiteral(At: 244:44, Value: "Error")
+        ReferenceExpr(At: 244:53, Operand: MacroExpr(Arguments: [
+          StringLiteral(At: 244:62, Value: "Failed to create algorithm instance (inverse={})")
+          PathExpr(At: 244:114, Segments: [
+            "inverse"], Text: "inverse")], At: 244:54, Name: "format"))], At: 244:43, Callee: PathExpr(At: 244:29, Segments: [
+        "js_throw_error"], Text: "js_throw_error")))])))
+    ExpressionStatement(At: 245:5, Expression: CallExpr(Arguments: [
+      PathExpr(At: 245:18, Segments: [
+        "spec"], Text: "spec")
+      PathExpr(At: 245:24, Segments: [
+        "plan"], Text: "plan")
+      ReferenceExpr(At: 245:30, Operand: PathExpr(At: 245:31, Segments: [
+        "instance"], Text: "instance"))
+      PathExpr(At: 245:41, Segments: [
+        "vector"], Text: "vector")], At: 245:17, Callee: PathExpr(At: 245:5, Segments: [
+      "vh_configure"], Text: "vh_configure")))
+    ExpressionStatement(At: 246:5, Expression: MethodCallExpr(Arguments: [
+      StringLiteral(At: 246:19, Value: "Feed")
+      MacroExpr(Arguments: [
+        PathExpr(At: 246:32, Segments: [
+          "input"], Text: "input")], At: 246:27, Name: "vec")], At: 246:14, Name: "call", Receiver: PathExpr(At: 246:5, Segments: [
+      "instance"], Text: "instance")))], Tail: MethodCallExpr(Arguments: [
+    StringLiteral(At: 247:19, Value: "Result")
+    MacroExpr(At: 247:29, Name: "vec")], At: 247:14, Name: "call", Receiver: PathExpr(At: 247:5, Segments: [
+    "instance"], Text: "instance"))), Name: "vh_run", Parameters: [
+    Parameter(At: 242:11, Name: "algorithm", Pattern: IdentifierPattern(At: 242:11, Name: "algorithm"), Type: TypeRef(At: 242:22, Element: TypeRef(At: 242:23, Name: "JsObj", Text: "JsObj"), Name: "&JsObj", Shape: Reference, Text: "&JsObj"))
+    Parameter(At: 242:30, Name: "spec", Pattern: IdentifierPattern(At: 242:30, Name: "spec"), Type: TypeRef(At: 242:36, Element: TypeRef(At: 242:37, Name: "VhAlgorithm", Text: "VhAlgorithm"), Name: "&VhAlgorithm", Shape: Reference, Text: "&VhAlgorithm"))
+    Parameter(At: 242:50, Name: "plan", Pattern: IdentifierPattern(At: 242:50, Name: "plan"), Type: TypeRef(At: 242:56, Element: TypeRef(At: 242:57, Name: "VhPlan", Text: "VhPlan"), Name: "&VhPlan", Shape: Reference, Text: "&VhPlan"))
+    Parameter(At: 242:65, Name: "vector", Pattern: IdentifierPattern(At: 242:65, Name: "vector"), Type: TypeRef(At: 242:73, Element: TypeRef(At: 242:74, Name: "JsObj", Text: "JsObj"), Name: "&JsObj", Shape: Reference, Text: "&JsObj"))
+    Parameter(At: 242:81, Name: "inverse", Pattern: IdentifierPattern(At: 242:81, Name: "inverse"), Type: TypeRef(At: 242:90, Name: "bool", Text: "bool"))
+    Parameter(At: 242:96, Name: "input", Pattern: IdentifierPattern(At: 242:96, Name: "input"), Type: TypeRef(At: 242:103, Name: "JsAny", Text: "JsAny"))], ReceiverAt: 242:11, ReturnType: TypeRef(At: 242:113, Name: "JsAny", Text: "JsAny"))
+  FunctionItem(At: 250:1, Body: Block(At: 250:101, Statements: [
+    LetStatement(At: 251:5, Initializer: MethodCallExpr(Arguments: [
+      StringLiteral(At: 251:28, Value: "input")], At: 251:24, Name: "get", Receiver: PathExpr(At: 251:17, Segments: [
+      "vector"], Text: "vector")), Pattern: IdentifierPattern(At: 251:9, Name: "input"))
+    LetStatement(At: 252:5, Initializer: CallExpr(Arguments: [
+      PathExpr(At: 252:25, Segments: [
+        "algorithm"], Text: "algorithm")
+      PathExpr(At: 252:36, Segments: [
+        "spec"], Text: "spec")
+      PathExpr(At: 252:42, Segments: [
+        "plan"], Text: "plan")
+      PathExpr(At: 252:48, Segments: [
+        "vector"], Text: "vector")
+      FieldExpr(At: 252:61, Name: "inverse", Target: PathExpr(At: 252:56, Segments: [
+        "plan"], Text: "plan"))
+      MethodCallExpr(At: 252:76, Name: "clone", Receiver: PathExpr(At: 252:70, Segments: [
+        "input"], Text: "input"))], At: 252:24, Callee: PathExpr(At: 252:18, Segments: [
+      "vh_run"], Text: "vh_run")), Pattern: IdentifierPattern(At: 252:9, Name: "output"))
+    ExpressionStatement(At: 253:5, Expression: IfExpr(At: 253:5, Condition: BinaryExpr(At: 253:20, Left: FieldExpr(At: 253:13, Name: "expect", Target: PathExpr(At: 253:8, Segments: [
+      "plan"], Text: "plan")), Op: "&&", Right: UnaryExpr(At: 253:23, Op: "!", Operand: CallExpr(Arguments: [
+      ReferenceExpr(At: 253:38, Operand: PathExpr(At: 253:39, Segments: [
+        "output"], Text: "output"))
+      ReferenceExpr(At: 253:47, Operand: MethodCallExpr(Arguments: [
+        StringLiteral(At: 253:59, Value: "expected")], At: 253:55, Name: "get", Receiver: PathExpr(At: 253:48, Segments: [
+        "vector"], Text: "vector")))], At: 253:37, Callee: PathExpr(At: 253:24, Segments: [
+      "vh_same_bytes"], Text: "vh_same_bytes")))), Then: Block(At: 253:72, Statements: [
+      ExpressionStatement(At: 254:9, Expression: ReturnExpr(At: 254:9, Value: CallExpr(Arguments: [
+        MacroExpr(Arguments: [
+          StringLiteral(At: 254:29, Value: "output {} expected {}")
+          CallExpr(Arguments: [
+            ReferenceExpr(At: 254:61, Operand: PathExpr(At: 254:62, Segments: [
+              "output"], Text: "output"))], At: 254:60, Callee: PathExpr(At: 254:54, Segments: [
+            "vh_hex"], Text: "vh_hex"))
+          CallExpr(Arguments: [
+            ReferenceExpr(At: 254:78, Operand: MethodCallExpr(Arguments: [
+              StringLiteral(At: 254:90, Value: "expected")], At: 254:86, Name: "get", Receiver: PathExpr(At: 254:79, Segments: [
+              "vector"], Text: "vector")))], At: 254:77, Callee: PathExpr(At: 254:71, Segments: [
+            "vh_hex"], Text: "vh_hex"))], At: 254:21, Name: "format")], At: 254:20, Callee: PathExpr(At: 254:16, Segments: [
+        "Some"], Text: "Some"))))])))
+    ExpressionStatement(At: 256:5, Expression: IfExpr(At: 256:5, Condition: BinaryExpr(At: 256:16, Left: FieldExpr(At: 256:13, Name: "rt", Target: PathExpr(At: 256:8, Segments: [
+      "plan"], Text: "plan")), Op: "==", Right: StringLiteral(At: 256:19, Value: "decode")), Else: IfExpr(At: 259:12, Condition: BinaryExpr(At: 259:23, Left: FieldExpr(At: 259:20, Name: "rt", Target: PathExpr(At: 259:15, Segments: [
+      "plan"], Text: "plan")), Op: "==", Right: StringLiteral(At: 259:26, Value: "stability")), Then: Block(At: 259:38, Statements: [
+      LetStatement(At: 260:9, Initializer: CallExpr(Arguments: [
+        PathExpr(At: 260:30, Segments: [
+          "algorithm"], Text: "algorithm")
+        PathExpr(At: 260:41, Segments: [
+          "spec"], Text: "spec")
+        PathExpr(At: 260:47, Segments: [
+          "plan"], Text: "plan")
+        PathExpr(At: 260:53, Segments: [
+          "vector"], Text: "vector")
+        BoolLiteral(At: 260:61, Value: true)
+        MethodCallExpr(At: 260:74, Name: "clone", Receiver: PathExpr(At: 260:67, Segments: [
+          "output"], Text: "output"))], At: 260:29, Callee: PathExpr(At: 260:23, Segments: [
+        "vh_run"], Text: "vh_run")), Pattern: IdentifierPattern(At: 260:13, Name: "decoded"))
+      LetStatement(At: 261:9, Initializer: CallExpr(Arguments: [
+        PathExpr(At: 261:28, Segments: [
+          "algorithm"], Text: "algorithm")
+        PathExpr(At: 261:39, Segments: [
+          "spec"], Text: "spec")
+        PathExpr(At: 261:45, Segments: [
+          "plan"], Text: "plan")
+        PathExpr(At: 261:51, Segments: [
+          "vector"], Text: "vector")
+        BoolLiteral(At: 261:59)
+        PathExpr(At: 261:66, Segments: [
+          "decoded"], Text: "decoded")], At: 261:27, Callee: PathExpr(At: 261:21, Segments: [
+        "vh_run"], Text: "vh_run")), Pattern: IdentifierPattern(At: 261:13, Name: "again"))], Tail: IfExpr(At: 262:9, Condition: UnaryExpr(At: 262:12, Op: "!", Operand: CallExpr(Arguments: [
+      ReferenceExpr(At: 262:27, Operand: PathExpr(At: 262:28, Segments: [
+        "again"], Text: "again"))
+      ReferenceExpr(At: 262:35, Operand: PathExpr(At: 262:36, Segments: [
+        "output"], Text: "output"))], At: 262:26, Callee: PathExpr(At: 262:13, Segments: [
+      "vh_same_bytes"], Text: "vh_same_bytes"))), Then: Block(At: 262:44, Statements: [
+      ExpressionStatement(At: 262:46, Expression: ReturnExpr(At: 262:46, Value: CallExpr(Arguments: [
+        MacroExpr(Arguments: [
+          StringLiteral(At: 262:66, Value: "encoding is not stable: re-encoding gave {} expected {}")
+          CallExpr(Arguments: [
+            ReferenceExpr(At: 262:132, Operand: PathExpr(At: 262:133, Segments: [
+              "again"], Text: "again"))], At: 262:131, Callee: PathExpr(At: 262:125, Segments: [
+            "vh_hex"], Text: "vh_hex"))
+          CallExpr(Arguments: [
+            ReferenceExpr(At: 262:148, Operand: PathExpr(At: 262:149, Segments: [
+              "output"], Text: "output"))], At: 262:147, Callee: PathExpr(At: 262:141, Segments: [
+            "vh_hex"], Text: "vh_hex"))], At: 262:58, Name: "format")], At: 262:57, Callee: PathExpr(At: 262:53, Segments: [
+        "Some"], Text: "Some"))))])))), Then: Block(At: 256:28, Statements: [
+      LetStatement(At: 257:9, Initializer: CallExpr(Arguments: [
+        PathExpr(At: 257:27, Segments: [
+          "algorithm"], Text: "algorithm")
+        PathExpr(At: 257:38, Segments: [
+          "spec"], Text: "spec")
+        PathExpr(At: 257:44, Segments: [
+          "plan"], Text: "plan")
+        PathExpr(At: 257:50, Segments: [
+          "vector"], Text: "vector")
+        UnaryExpr(At: 257:58, Op: "!", Operand: FieldExpr(At: 257:64, Name: "inverse", Target: PathExpr(At: 257:59, Segments: [
+          "plan"], Text: "plan")))
+        PathExpr(At: 257:73, Segments: [
+          "output"], Text: "output")], At: 257:26, Callee: PathExpr(At: 257:20, Segments: [
+        "vh_run"], Text: "vh_run")), Pattern: IdentifierPattern(At: 257:13, Name: "back"))], Tail: IfExpr(At: 258:9, Condition: UnaryExpr(At: 258:12, Op: "!", Operand: CallExpr(Arguments: [
+      ReferenceExpr(At: 258:27, Operand: PathExpr(At: 258:28, Segments: [
+        "back"], Text: "back"))
+      ReferenceExpr(At: 258:34, Operand: PathExpr(At: 258:35, Segments: [
+        "input"], Text: "input"))], At: 258:26, Callee: PathExpr(At: 258:13, Segments: [
+      "vh_same_bytes"], Text: "vh_same_bytes"))), Then: Block(At: 258:42, Statements: [
+      ExpressionStatement(At: 258:44, Expression: ReturnExpr(At: 258:44, Value: CallExpr(Arguments: [
+        MacroExpr(Arguments: [
+          StringLiteral(At: 258:64, Value: "round trip gave {} expected the input {}")
+          CallExpr(Arguments: [
+            ReferenceExpr(At: 258:115, Operand: PathExpr(At: 258:116, Segments: [
+              "back"], Text: "back"))], At: 258:114, Callee: PathExpr(At: 258:108, Segments: [
+            "vh_hex"], Text: "vh_hex"))
+          CallExpr(Arguments: [
+            ReferenceExpr(At: 258:130, Operand: PathExpr(At: 258:131, Segments: [
+              "input"], Text: "input"))], At: 258:129, Callee: PathExpr(At: 258:123, Segments: [
+            "vh_hex"], Text: "vh_hex"))], At: 258:56, Name: "format")], At: 258:55, Callee: PathExpr(At: 258:51, Segments: [
+        "Some"], Text: "Some"))))])))))], Tail: PathExpr(At: 264:5, Segments: [
+    "None"], Text: "None")), Name: "vh_check", Parameters: [
+    Parameter(At: 250:13, Name: "algorithm", Pattern: IdentifierPattern(At: 250:13, Name: "algorithm"), Type: TypeRef(At: 250:24, Element: TypeRef(At: 250:25, Name: "JsObj", Text: "JsObj"), Name: "&JsObj", Shape: Reference, Text: "&JsObj"))
+    Parameter(At: 250:32, Name: "spec", Pattern: IdentifierPattern(At: 250:32, Name: "spec"), Type: TypeRef(At: 250:38, Element: TypeRef(At: 250:39, Name: "VhAlgorithm", Text: "VhAlgorithm"), Name: "&VhAlgorithm", Shape: Reference, Text: "&VhAlgorithm"))
+    Parameter(At: 250:52, Name: "plan", Pattern: IdentifierPattern(At: 250:52, Name: "plan"), Type: TypeRef(At: 250:58, Element: TypeRef(At: 250:59, Name: "VhPlan", Text: "VhPlan"), Name: "&VhPlan", Shape: Reference, Text: "&VhPlan"))
+    Parameter(At: 250:67, Name: "vector", Pattern: IdentifierPattern(At: 250:67, Name: "vector"), Type: TypeRef(At: 250:75, Element: TypeRef(At: 250:76, Name: "JsObj", Text: "JsObj"), Name: "&JsObj", Shape: Reference, Text: "&JsObj"))], ReceiverAt: 250:13, ReturnType: TypeRef(Arguments: [
+    TypeRef(At: 250:93, Name: "String", Text: "String")], At: 250:86, Name: "Option", Text: "Option<String>"))
+  FunctionItem(At: 267:1, Body: Block(At: 267:11, Statements: [
+    ExpressionStatement(At: 268:5, Expression: CallExpr(Arguments: [
+      CallExpr(Arguments: [
+        ClosureExpr(At: 268:35, Body: BlockExpr(At: 268:39, Block: Block(At: 268:39)), Parameters: [
+          Parameter(At: 268:36, Pattern: WildcardPattern(At: 268:36))])], At: 268:34, Callee: PathExpr(At: 268:26, Segments: [
+        "Box"
+        "new"], Text: "Box::new"))], At: 268:25, Callee: PathExpr(At: 268:5, Segments: [
+      "std"
+      "panic"
+      "set_hook"], Text: "std::panic::set_hook")))
+    LetStatement(At: 270:5, Initializer: MethodCallExpr(At: 270:91, Name: "unwrap", Receiver: MethodCallExpr(Arguments: [
+      PathExpr(At: 270:82, Segments: [
+        "vh_main"], Text: "vh_main")], At: 270:76, Name: "spawn", Receiver: MethodCallExpr(Arguments: [
+      BinaryExpr(At: 270:68, Left: BinaryExpr(At: 270:61, Left: IntegerLiteral(At: 270:57, Value: 256), Op: "*", Right: IntegerLiteral(At: 270:63, Value: 1024)), Op: "*", Right: IntegerLiteral(At: 270:70, Value: 1024))], At: 270:46, Name: "stack_size", Receiver: CallExpr(At: 270:43, Callee: PathExpr(At: 270:18, Segments: [
+      "std"
+      "thread"
+      "Builder"
+      "new"], Text: "std::thread::Builder::new"))))), Pattern: IdentifierPattern(At: 270:9, Name: "worker"))
+    LetStatement(At: 271:5, Initializer: MethodCallExpr(At: 271:20, Name: "join", Receiver: PathExpr(At: 271:13, Segments: [
+      "worker"], Text: "worker")), Pattern: WildcardPattern(At: 271:9))
+    ExpressionStatement(At: 272:5, Expression: RefusedExpr(At: 272:5, Refusal: Refusal(At: 272:5, Code: "PLY1531", Construct: "println!")))]), Name: "main", ReceiverAt: 267:9)
+  FunctionItem(At: 275:1, Body: Block(At: 275:14, Statements: [
+    ExpressionStatement(At: 276:5, Expression: IfExpr(At: 276:5, Condition: CallExpr(Arguments: [
+      ClosureExpr(At: 276:34, Body: BlockExpr(At: 276:37, Block: Block(At: 276:37, Tail: PathExpr(At: 276:39, Segments: [
+        "__MODULE_INITS__"], Text: "__MODULE_INITS__"))))], At: 276:33, Callee: PathExpr(At: 276:27, Segments: [
+      "vh_try"], Text: "vh_try")), Pattern: TupleStructPattern(At: 276:12, Elements: [
+      IdentifierPattern(At: 276:16, Name: "failure")], Path: PathExpr(At: 276:12, Segments: [
+      "Err"], Text: "Err")), Then: Block(At: 276:59, Statements: [
+      ExpressionStatement(At: 277:9, Expression: RefusedExpr(At: 277:9, Refusal: Refusal(At: 277:9, Code: "PLY1531", Construct: "println!")))])))], Tail: ForExpr(At: 279:5, Body: Block(At: 279:51, Statements: [
+    LetStatement(At: 280:9, Initializer: MatchExpr(Arms: [
+      MatchArm(At: 281:13, Body: PathExpr(At: 281:22, Segments: [
+        "x"], Text: "x"), Pattern: TupleStructPattern(At: 281:13, Elements: [
+        IdentifierPattern(At: 281:16, Name: "x")], Path: PathExpr(At: 281:13, Segments: [
+        "Ok"], Text: "Ok")))
+      MatchArm(At: 282:13, Body: BlockExpr(At: 282:23, Block: Block(At: 282:23, Statements: [
+        ExpressionStatement(At: 282:25, Expression: RefusedExpr(At: 282:25, Refusal: Refusal(At: 282:25, Code: "PLY1531", Construct: "println!")))
+        ExpressionStatement(At: 282:79, Expression: ContinueExpr(At: 282:79))])), Pattern: TupleStructPattern(At: 282:13, Elements: [
+        IdentifierPattern(At: 282:17, Name: "f")], Path: PathExpr(At: 282:13, Segments: [
+        "Err"], Text: "Err")))], At: 280:25, Scrutinee: CallExpr(Arguments: [
+      ClosureExpr(At: 280:38, Body: CallExpr(Arguments: [
+        FieldExpr(At: 280:54, Name: "name", Target: PathExpr(At: 280:49, Segments: [
+          "spec"], Text: "spec"))], At: 280:48, Callee: PathExpr(At: 280:41, Segments: [
+        "vh_find"], Text: "vh_find")))], At: 280:37, Callee: PathExpr(At: 280:31, Segments: [
+      "vh_try"], Text: "vh_try"))), Pattern: IdentifierPattern(At: 280:13, Name: "algorithm"))
+    ExpressionStatement(At: 284:9, Expression: IfExpr(At: 284:9, Condition: MethodCallExpr(At: 284:22, Name: "is_null", Receiver: PathExpr(At: 284:12, Segments: [
+      "algorithm"], Text: "algorithm")), Then: Block(At: 284:32, Statements: [
+      ExpressionStatement(At: 285:13, Expression: RefusedExpr(At: 285:13, Refusal: Refusal(At: 285:13, Code: "PLY1531", Construct: "println!")))
+      ExpressionStatement(At: 286:13, Expression: ContinueExpr(At: 286:13))])))
+    LetStatement(At: 288:9, Initializer: MatchExpr(Arms: [
+      MatchArm(At: 289:13, Body: PathExpr(At: 289:22, Segments: [
+        "t"], Text: "t"), Pattern: TupleStructPattern(At: 289:13, Elements: [
+        IdentifierPattern(At: 289:16, Name: "t")], Path: PathExpr(At: 289:13, Segments: [
+        "Ok"], Text: "Ok")))
+      MatchArm(At: 290:13, Body: BlockExpr(At: 290:23, Block: Block(At: 290:23, Statements: [
+        ExpressionStatement(At: 290:25, Expression: RefusedExpr(At: 290:25, Refusal: Refusal(At: 290:25, Code: "PLY1531", Construct: "println!")))
+        ExpressionStatement(At: 290:98, Expression: ContinueExpr(At: 290:98))])), Pattern: TupleStructPattern(At: 290:13, Elements: [
+        IdentifierPattern(At: 290:17, Name: "f")], Path: PathExpr(At: 290:13, Segments: [
+        "Err"], Text: "Err")))], At: 288:21, Scrutinee: CallExpr(Arguments: [
+      ClosureExpr(At: 288:34, Body: MethodCallExpr(At: 288:67, Name: "unwrap_or_default", Receiver: MethodCallExpr(At: 288:60, Name: "list", Receiver: MethodCallExpr(Arguments: [
+        StringLiteral(At: 288:51, Value: "tests")], At: 288:47, Name: "get", Receiver: PathExpr(At: 288:37, Segments: [
+        "algorithm"], Text: "algorithm")))))], At: 288:33, Callee: PathExpr(At: 288:27, Segments: [
+      "vh_try"], Text: "vh_try"))), Pattern: IdentifierPattern(At: 288:13, Name: "tests"))
+    ExpressionStatement(At: 292:9, Expression: IfExpr(At: 292:9, Condition: BinaryExpr(At: 292:24, Left: MethodCallExpr(At: 292:18, Name: "len", Receiver: PathExpr(At: 292:12, Segments: [
+      "tests"], Text: "tests")), Op: "!=", Right: MethodCallExpr(At: 292:40, Name: "len", Receiver: FieldExpr(At: 292:32, Name: "vectors", Target: PathExpr(At: 292:27, Segments: [
+      "spec"], Text: "spec")))), Then: Block(At: 292:46, Statements: [
+      ExpressionStatement(At: 292:48, Expression: RefusedExpr(At: 292:48, Refusal: Refusal(At: 292:48, Code: "PLY1531", Construct: "println!")))])))], Tail: ForExpr(At: 293:9, Body: Block(At: 293:58, Statements: [
+    LetStatement(At: 294:13, Initializer: IfExpr(At: 294:27, Condition: BinaryExpr(At: 294:32, Left: PathExpr(At: 294:30, Segments: [
+      "v"], Text: "v"), Op: "<", Right: MethodCallExpr(At: 294:40, Name: "len", Receiver: PathExpr(At: 294:34, Segments: [
+      "tests"], Text: "tests"))), Else: BlockExpr(At: 299:20, Block: Block(At: 299:20, Tail: CallExpr(Arguments: [
+      MethodCallExpr(At: 299:44, Name: "to_string", Receiver: StringLiteral(At: 299:27, Value: "vector missing"))], At: 299:26, Callee: PathExpr(At: 299:22, Segments: [
+      "Some"], Text: "Some")))), Then: Block(At: 294:46, Statements: [
+      LetStatement(At: 295:17, Initializer: MethodCallExpr(At: 295:39, Name: "obj", Receiver: IndexExpr(At: 295:35, Index: PathExpr(At: 295:36, Segments: [
+        "v"], Text: "v"), Target: PathExpr(At: 295:30, Segments: [
+        "tests"], Text: "tests"))), Pattern: IdentifierPattern(At: 295:21, Name: "vector"))], Tail: IfExpr(At: 296:17, Condition: MethodCallExpr(At: 296:27, Name: "is_null", Receiver: PathExpr(At: 296:20, Segments: [
+      "vector"], Text: "vector")), Else: BlockExpr(At: 296:94, Block: Block(At: 296:94, Tail: MatchExpr(Arms: [
+      MatchArm(At: 297:82, Body: PathExpr(At: 297:91, Segments: [
+        "r"], Text: "r"), Pattern: TupleStructPattern(At: 297:82, Elements: [
+        IdentifierPattern(At: 297:85, Name: "r")], Path: PathExpr(At: 297:82, Segments: [
+        "Ok"], Text: "Ok")))
+      MatchArm(At: 297:94, Body: CallExpr(Arguments: [
+        PathExpr(At: 297:109, Segments: [
+          "f"], Text: "f")], At: 297:108, Callee: PathExpr(At: 297:104, Segments: [
+        "Some"], Text: "Some")), Pattern: TupleStructPattern(At: 297:94, Elements: [
+        IdentifierPattern(At: 297:98, Name: "f")], Path: PathExpr(At: 297:94, Segments: [
+        "Err"], Text: "Err")))], At: 297:21, Scrutinee: CallExpr(Arguments: [
+      ClosureExpr(At: 297:34, Body: CallExpr(Arguments: [
+        ReferenceExpr(At: 297:46, Operand: PathExpr(At: 297:47, Segments: [
+          "algorithm"], Text: "algorithm"))
+        PathExpr(At: 297:58, Segments: [
+          "spec"], Text: "spec")
+        PathExpr(At: 297:64, Segments: [
+          "plan"], Text: "plan")
+        ReferenceExpr(At: 297:70, Operand: PathExpr(At: 297:71, Segments: [
+          "vector"], Text: "vector"))], At: 297:45, Callee: PathExpr(At: 297:37, Segments: [
+        "vh_check"], Text: "vh_check")))], At: 297:33, Callee: PathExpr(At: 297:27, Segments: [
+      "vh_try"], Text: "vh_try"))))), Then: Block(At: 296:37, Tail: CallExpr(Arguments: [
+      MethodCallExpr(At: 296:74, Name: "to_string", Receiver: StringLiteral(At: 296:44, Value: "the vector is not an object"))], At: 296:43, Callee: PathExpr(At: 296:39, Segments: [
+      "Some"], Text: "Some")))))), Pattern: IdentifierPattern(At: 294:17, Name: "failure"))], Tail: MatchExpr(Arms: [
+    MatchArm(At: 301:17, Body: RefusedExpr(At: 301:25, Refusal: Refusal(At: 301:25, Code: "PLY1531", Construct: "println!")), Pattern: IdentifierPattern(At: 301:17, Name: "None"))
+    MatchArm(At: 302:17, Body: RefusedExpr(At: 302:28, Refusal: Refusal(At: 302:28, Code: "PLY1531", Construct: "println!")), Pattern: TupleStructPattern(At: 302:17, Elements: [
+      IdentifierPattern(At: 302:22, Name: "f")], Path: PathExpr(At: 302:17, Segments: [
+      "Some"], Text: "Some")))], At: 300:13, Scrutinee: PathExpr(At: 300:19, Segments: [
+    "failure"], Text: "failure"))), Iterable: MethodCallExpr(At: 293:46, Name: "enumerate", Receiver: MethodCallExpr(At: 293:39, Name: "iter", Receiver: FieldExpr(At: 293:31, Name: "vectors", Target: PathExpr(At: 293:26, Segments: [
+    "spec"], Text: "spec")))), Pattern: TuplePattern(At: 293:13, Elements: [
+    IdentifierPattern(At: 293:14, Name: "v")
+    IdentifierPattern(At: 293:17, Name: "plan")]))), Iterable: MethodCallExpr(At: 279:39, Name: "enumerate", Receiver: MethodCallExpr(At: 279:32, Name: "iter", Receiver: CallExpr(At: 279:29, Callee: PathExpr(At: 279:22, Segments: [
+    "vh_spec"], Text: "vh_spec")))), Pattern: TuplePattern(At: 279:9, Elements: [
+    IdentifierPattern(At: 279:10, Name: "a")
+    IdentifierPattern(At: 279:13, Name: "spec")]))), Name: "vh_main", ReceiverAt: 275:12)])

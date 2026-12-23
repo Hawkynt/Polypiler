@@ -12,10 +12,26 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// the IR, a reference is <c>null</c>. JavaScript's own meaning stays: an operator that computes with
 /// a value that may be absent takes <c>null</c> as 0 and <c>undefined</c> as a NaN (ECMA-262 §7.1.4,
 /// <c>ToNumber</c>), written out as a coalesce - never C#'s lifting. <c>== null</c> tests both absent
-/// values; <c>=== null</c> and <c>=== undefined</c> tell them apart, which a place both reach cannot
-/// be imported for (<c>PLY1105</c>): the IR has one absent value.
+/// values; <c>=== null</c> and <c>=== undefined</c> tell them apart. A number or a truth value both
+/// reach is an optional of both missing values (#2029), which says which one it holds.
 /// </summary>
 internal sealed partial class Lowering {
+
+  /// <summary>The missing values of a place both <c>null</c> and <c>undefined</c> reach.</summary>
+  private const IrMissing BothAbsent = IrMissing.Null | IrMissing.Undefined;
+
+  /// <summary>Whether an IR type is an optional both absent values reach (#2029).</summary>
+  private static bool HoldsBoth(IrType type) => type.IsOptional && type.Missing == BothAbsent;
+
+  /// <summary>The none of an optional type for an absent value: <c>undefined</c> where the type holds it and the value is undefined, its one missing value otherwise.</summary>
+  private static IrNone None(IrType type, bool undefined)
+    => new(type) { Missing = undefined && (type.Missing & IrMissing.Undefined) != 0 ? IrMissing.Undefined : IrMissings.First(type.Missing) };
+
+  /// <summary>Whether the absent value of a type is <c>undefined</c>: where nothing else absent reaches it.</summary>
+  private static bool IsUndefined(JsType type) => type.MayBeUndefined && !type.MayBeNull;
+
+  /// <summary>A test for <c>null</c> alone of an optional both reach.</summary>
+  private static IrIsNone IsNull(IrExpr value) => new(value) { Missing = IrMissing.Null };
 
   /// <summary>The temporaries an operand evaluated once is assigned to, declared at the start of the function being lowered.</summary>
   private readonly List<IrLocal> _bound = [];
@@ -53,11 +69,32 @@ internal sealed partial class Lowering {
       return new Typed(new IrUnwrap(value.Expr) { IsTested = true }, value.Type.Present);
 
     var underlying = value.Expr.Type.Underlying!;
-    if (value.Type.MayBeNull && value.Type.MayBeUndefined)
-      throw this.Unsupported(node, $"{types.Text(node)} as a number, which may be null or undefined");
+    if (value.Type.MayBeNull && value.Type.MayBeUndefined) {
+      if (!HoldsBoth(value.Expr.Type) || !(underlying.IsNumeric || underlying == IrType.Bool) || value.Type.Kind == JsKind.BigInt)
+        throw this.Unsupported(node, $"{types.Text(node)} as a number, which may be null or undefined");
+
+      // ToBoolean makes false of both; ToNumber 0 of null and a NaN of undefined (#2029).
+      if (underlying == IrType.Bool)
+        return new Typed(new IrCoalesce(value.Expr, new IrConst(IrType.Bool, 0)), value.Type.Present);
+
+      var (held, test) = this.Bound(value.Expr);
+      IrExpr present = new IrUnwrap(test) { IsTested = true };
+      if (underlying != IrType.F64)
+        present = new IrConvert(IrType.F64, present);
+
+      return new Typed(new IrConditional(IsNull(held), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 0)),
+        new IrConditional(new IrIsNone(test), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, double.NaN)), present)), JsType.F64);
+    }
 
     if (value.Type.MayBeNull)
       return new Typed(new IrCoalesce(value.Expr, new IrConst(underlying, 0)), value.Type.Present);
+
+    // An integer an optional key of a typedef states (#1409) is a double here, a NaN where it is undefined.
+    if (underlying.IsNumeric && underlying != IrType.F64) {
+      var (first, again) = this.Bound(value.Expr);
+      var number = new IrConvert(IrType.F64, new IrUnwrap(again) { IsTested = true });
+      return new Typed(new IrConditional(new IrIsNone(first), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, double.NaN)), number), JsType.F64);
+    }
 
     // undefined is a NaN, and a truth value false; a number undefined reaches is a double.
     IrExpr fallback = underlying == IrType.Bool ? new IrConst(IrType.Bool, 0) : new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, double.NaN));
@@ -72,7 +109,7 @@ internal sealed partial class Lowering {
   private IrExpr? ToOptional(Typed value, IrType type, Node node) {
     var from = value.Expr.Type;
     if (value.Expr is IrNull { Type.Kind: IrTypeKind.Void })
-      return type.IsOptional ? new IrNone(type) : type.IsNullable ? new IrNull(type) : throw this.Unsupported(node, types.Text(node));
+      return type.IsOptional ? None(type, IsUndefined(value.Type)) : type.IsNullable ? new IrNull(type) : throw this.Unsupported(node, types.Text(node));
 
     if (from == type)
       return null;
@@ -81,11 +118,13 @@ internal sealed partial class Lowering {
       return from.IsOptional ? this.To(this.Present(value, node), type, node) : null;
 
     if (!from.IsOptional)
-      return new IrSome(this.To(value with { Type = value.Type.Present }, type.Underlying!, node));
+      return new IrSome(this.To(value with { Type = value.Type.Present }, type.Underlying!, node), type.Missing);
 
     var (first, again) = this.Bound(value.Expr);
     var held = new Typed(new IrUnwrap(again) { IsTested = true }, value.Type.Present);
-    return new IrConditional(new IrIsNone(first), new IrNone(type), new IrSome(this.To(held, type.Underlying!, node)));
+    // An optional of both keeps which one it holds; one of a single absent value is the one its type says.
+    var none = HoldsBoth(from) && HoldsBoth(type) ? new IrConditional(IsNull(again), None(type, false), None(type, true)) : (IrExpr)None(type, IsUndefined(value.Type));
+    return new IrConditional(new IrIsNone(first), none, new IrSome(this.To(held, type.Underlying!, node), type.Missing));
   }
 
   /// <summary>
@@ -104,12 +143,12 @@ internal sealed partial class Lowering {
 
     var strict = op is Operator.StrictEquality or Operator.StrictInequality;
     var type = types.Of(other);
-    // Two objects, or one and null, compare by identity, as the classes do.
-    if (strict && type.Kind == JsKind.Object)
+    // Two objects, or one and null, compare by identity, as the classes do; a variant by its tag, as the table does (#1989).
+    if (type.IsDynamic || (strict && type.Kind == JsKind.Object))
       return null;
 
     var equal = op is Operator.Equality or Operator.StrictEquality;
-    if (strict && type.MayBeNull && type.MayBeUndefined)
+    if (strict && type.MayBeNull && type.MayBeUndefined && !(type.Ir is { } both && HoldsBoth(both)))
       throw this.Refuse(other, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(other)}' holds both null and undefined, and the program tells them apart");
 
     var value = this.Expression(other);
@@ -119,16 +158,50 @@ internal sealed partial class Lowering {
       // null == undefined; null === undefined is not.
       test = new IrConst(IrType.Bool, !strict || (other is NullLiteral) == isNull ? 1 : 0);
     else if (value.Type.IsOptional)
-      test = strict && !(isNull ? type.MayBeNull : type.MayBeUndefined) ? this.Never(value, other) : new IrIsNone(value);
-    else if (value.Type.IsString)
-      // A string tells which absent value reaches it as a number does (#1370).
-      test = strict && !(isNull ? type.MayBeNull : type.MayBeUndefined) ? this.Never(value, other) : new IrIsNull(value);
+      test = strict && !(isNull ? type.MayBeNull : type.MayBeUndefined) ? this.Never(value, other)
+        : new IrIsNone(value) { Missing = strict && HoldsBoth(value.Type) ? (isNull ? IrMissing.Null : IrMissing.Undefined) : IrMissing.None };
+    else if (value.Type.IsString || value.Type.IsList)
+      // A string tells which absent value reaches it as a number does (#1370), and so does a list (#1403).
+      test = (strict && !(isNull ? type.MayBeNull : type.MayBeUndefined)) || (value.Type.IsList && !type.IsAbsent) ? this.Never(value, other) : new IrIsNull(value);
+    else if (value.Type.IsArray && strict && (isNull ? !type.MayBeNull && type.MayBeUndefined : !type.MayBeUndefined))
+      // An array is null where it is absent - JSDoc's T[] admits null, and a test vector's input: null is no input left
+      // out - so it is undefined only where the program shows it, and null then only where it may be that too (#1365).
+      test = this.Never(value, other);
     else if (value.Type.IsNullable)
       test = new IrIsNull(value);
     else
       test = this.Never(value, other);
 
     return equal ? test : new IrUnary(IrUnaryOp.LogicalNot, test);
+  }
+
+  /// <summary>
+  /// <c>a === b</c>, <c>a !== b</c>, <c>==</c> and <c>!=</c> of an optional truth value or integer and a value
+  /// that is never absent (#1409): an absent value equals no value of these kinds - <c>undefined !== false</c>,
+  /// <c>null != 0</c> - so it is unequal, and a present one is compared as it is. The optional operand is
+  /// evaluated once and first; the other one only where it is present, so it may have no effect. <see langword="null"/> for any
+  /// other comparison.
+  /// </summary>
+  private IrExpr? AbsentOperandEquality(Operator op, Node left, Node right, IrType operand) {
+    var (a, b) = (types.Of(left), types.Of(right));
+    if (op is not (Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality) || a.IsAbsent == b.IsAbsent)
+      return null;
+
+    var (absent, present) = a.IsAbsent ? (left, right) : (right, left);
+    if (types.Of(absent).Ir is not { IsOptional: true })
+      return null;
+
+    var value = this.Evaluate(absent);
+    var (first, again) = this.Bound(value.Expr);
+    var other = this.To(this.Evaluate(present), operand, present);
+    // The absent operand is tested first, and the other one is evaluated only where it is present.
+    if (!IrShapeFree(other))
+      throw this.Unsupported(present, $"a comparison with {types.Text(absent)}, which may be absent, of an operand with an effect");
+
+    var held = this.To(new Typed(new IrUnwrap(again) { IsTested = true }, value.Type.Present), operand, absent);
+    var compared = absent == left ? new IrBinary(Operation(op), held, other) : new IrBinary(Operation(op), other, held);
+    var unequal = new IrConst(IrType.Bool, op is Operator.Inequality or Operator.StrictInequality ? 1 : 0);
+    return new IrConditional(new IrIsNone(first), unequal, compared);
   }
 
   /// <summary>The test of a value the absent value it is compared with never reaches: false, where nothing else happens in it.</summary>
@@ -151,6 +224,14 @@ internal sealed partial class Lowering {
     var left = this.Evaluate(logical.Left);
     if (left.Expr is IrNull { Type.Kind: IrTypeKind.Void })
       return this.Value(logical.Right, type);
+
+    // A variant is absent where it holds null or undefined, which its tag tells (#2062).
+    if (left.Expr.Type == IrType.Variant) {
+      var (held, read) = this.Bound(left.Expr);
+      IrExpr Is(IrExpr value, IrVariantTag tag) => new IrBinary(IrBinaryOp.Equal, new IrVariantTagOf(value), new IrConst(IrType.I32, (int)tag));
+      var absent = new IrBinary(IrBinaryOp.LogicalOr, Is(held, IrVariantTag.Null), Is(read, IrVariantTag.Undefined));
+      return new IrConditional(absent, this.Value(logical.Right, type), this.To(left with { Expr = read }, type, logical.Left));
+    }
 
     if (left.Expr.Type.IsOptional) {
       var optional = type.IsOptional ? type : IrType.Optional(type);
@@ -184,7 +265,7 @@ internal sealed partial class Lowering {
     this._substitutes[member.Object] = again;
     try {
       var read = new Typed(this.Expression(member), types.Of(member));
-      var absent = type.IsOptional ? (IrExpr)new IrNone(type) : new IrNull(type);
+      var absent = type.IsOptional ? (IrExpr)None(type, true) : new IrNull(type);
       return new IrConditional(new IrIsNull(first), absent, this.ToOptional(read, type, member) ?? this.To(read, type, member));
     } finally {
       this._substitutes.Remove(member.Object);
@@ -213,7 +294,7 @@ internal sealed partial class Lowering {
     foreach (var parameter in target.Parameters.Skip(given)) {
       var type = parameter.Parameter?.Type ?? this.Storable(parameter.Entry, call);
       yield return parameter.Default is { } value ? this.Value(value, type)
-        : type.IsOptional ? new IrNone(type) : type.IsNullable ? new IrNull(type)
+        : type.IsOptional ? None(type, true) : type.IsNullable ? new IrNull(type)
         : throw this.Unsupported(call, $"a call of {target.Candidate.Name} with {given} arguments for {target.Parameters.Count} parameters");
     }
   }
@@ -234,8 +315,11 @@ internal sealed partial class Lowering {
     if (other is not Identifier identifier || this._model.Bindings.GetValueOrDefault(identifier) is not Variable { Local: { Type.IsOptional: true } local, IsGlobal: false })
       return (null, null);
 
-    // A strict test for the one absent value proves nothing where both may reach; the refusal of that comes elsewhere.
+    // A strict test for one absent value proves nothing where both may reach.
     var equal = compared.Operator is Operator.Equality or Operator.StrictEquality;
+    if (compared.Operator is Operator.StrictEquality or Operator.StrictInequality && HoldsBoth(local.Type))
+      return (null, null);
+
     return equal ? (null, local) : (local, null);
   }
 

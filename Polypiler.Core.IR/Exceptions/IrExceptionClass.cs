@@ -44,10 +44,14 @@ public static class IrExceptionClass {
     KeyNotFoundException = Library("KeyNotFoundException", Exception, "The given key was not present in the dictionary.");
     FormatException = Library("FormatException", Exception, "One of the identified items was in an invalid format.");
     AssertionException = Library("AssertionException", Exception, "Assertion failed.");
+    NotSupportedException = Library("NotSupportedException", Exception, "Specified method is not supported.");
+    Kind = new IrField("Kind", IrType.I32, true);
+    Path = new IrField("Path", IrType.String, true);
+    IoError = Library("IoError", Exception, "I/O error occurred.", [Kind, Path], true);
     All = [
       Exception, ArithmeticException, DivideByZeroException, OverflowException, IndexOutOfRangeException, NullReferenceException,
       InvalidCastException, InvalidOperationException, ArgumentException, ArgumentOutOfRangeException, KeyNotFoundException, FormatException,
-      AssertionException
+      AssertionException, NotSupportedException, IoError
     ];
   }
 
@@ -72,7 +76,7 @@ public static class IrExceptionClass {
   /// <summary>The class of <see cref="IrTrap.InvalidCast"/>.</summary>
   public static IrClassType InvalidCastException { get; }
 
-  /// <summary>The class of <see cref="IrTrap.MissingValue"/> and <see cref="IrTrap.CollectionModified"/>.</summary>
+  /// <summary>The class of <see cref="IrTrap.MissingValue"/>, <see cref="IrTrap.CollectionModified"/> and <see cref="IrTrap.FileClosed"/>.</summary>
   public static IrClassType InvalidOperationException { get; }
 
   /// <summary>The class of <see cref="IrTrap.KeyNotFound"/>.</summary>
@@ -92,6 +96,44 @@ public static class IrExceptionClass {
 
   /// <summary>The class of <see cref="IrTrap.ArgumentOutOfRange"/>.</summary>
   public static IrClassType ArgumentOutOfRangeException { get; }
+
+  /// <summary>An operation an object does not support: the class of <see cref="IrTrap.UnsupportedOperation"/>, a read of a file opened for writing and a write of one opened for reading.</summary>
+  public static IrClassType NotSupportedException { get; }
+
+  /// <summary>
+  /// A host operation that failed (ADR 0010): its <see cref="Kind"/>, an <see cref="IrIoErrorKind"/>,
+  /// the <see cref="Path"/> it concerns or <c>null</c>, and the platform's message. Each language's
+  /// semantics table maps the kind onto its own classes.
+  /// </summary>
+  public static IrClassType IoError { get; }
+
+  /// <summary>
+  /// The constructor of an <see cref="IoError"/> of a kind the program names (#1851): the message, then
+  /// the <c>i32</c> of an <see cref="IrIoErrorKind"/>; the path is <c>null</c>. A decode that fails, which
+  /// is no operation of the host, fails with it as a read of the host does.
+  /// </summary>
+  public static IrConstructor IoErrorOfKind => IoError.Constructors[3];
+
+  /// <summary>
+  /// What a backend without the kinds of <see cref="IoError"/> says of a module that makes one with
+  /// <see cref="IoErrorOfKind"/> or reads its <see cref="Kind"/> or <see cref="Path"/>: one message for
+  /// each function that does.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <param name="target">The name of the target, for example <c>Python</c>.</param>
+  /// <returns>The messages; empty for a module that does neither.</returns>
+  public static IEnumerable<string> KindRefusals(IrModule module, string target) {
+    ArgumentNullException.ThrowIfNull(module);
+    return module.Functions
+      .Where(function => IrTree.Nodes(function.Body).Any(node => node is IrNew { Constructor: var made } && ReferenceEquals(made, IoErrorOfKind) || node is IrFieldLoad { Field: var field } && (ReferenceEquals(field, Kind) || ReferenceEquals(field, Path))))
+      .Select(function => $"an IoError of a kind cannot be expressed in {target}: it has no file system (function '{function.Name}')");
+  }
+
+  /// <summary>The kind of an <see cref="IoError"/>, the <c>i32</c> of an <see cref="IrIoErrorKind"/>.</summary>
+  public static IrField Kind { get; }
+
+  /// <summary>The path an <see cref="IoError"/> concerns, or <c>null</c>.</summary>
+  public static IrField Path { get; }
 
   /// <summary>Every library class, each after its base class.</summary>
   public static IReadOnlyList<IrClassType> All { get; }
@@ -120,6 +162,8 @@ public static class IrExceptionClass {
     IrTrap.KeyNotFound => KeyNotFoundException,
     IrTrap.DuplicateKey or IrTrap.UnknownName => ArgumentException,
     IrTrap.InvalidFormat => FormatException,
+    IrTrap.FileClosed => InvalidOperationException,
+    IrTrap.UnsupportedOperation => NotSupportedException,
     _ => throw new ArgumentOutOfRangeException(nameof(trap), trap, "The trap has no exception class.")
   };
 
@@ -165,14 +209,14 @@ public static class IrExceptionClass {
 
   private static readonly Dictionary<IrClassType, string> _defaults = new(ReferenceEqualityComparer.Instance);
 
-  private static IrClassType Library(string name, IrClassType? @base, string message) {
+  private static IrClassType Library(string name, IrClassType? @base, string message, IReadOnlyList<IrField>? fields = null, bool ofKind = false) {
     var type = new IrClassType(name) { IsLibrary = true };
     if (@base is not null)
-      type.Define([]);
+      type.Define(fields ?? []);
 
     type.Inherit(@base, []);
-    IrConstructor[] constructors = [new($"{name}..ctor()"), new($"{name}..ctor(str)"), new($"{name}..ctor(str,Exception)")];
-    IReadOnlyList<IrType>[] parameters = [[], [IrType.String], [IrType.String, IrType.Object(@base?.Lineage.Last() ?? type)]];
+    IrConstructor[] constructors = [new($"{name}..ctor()"), new($"{name}..ctor(str)"), new($"{name}..ctor(str,Exception)"), .. ofKind ? [new IrConstructor($"{name}..ctor(str,i32)")] : (IrConstructor[])[]];
+    IReadOnlyList<IrType>[] parameters = [[], [IrType.String], [IrType.String, IrType.Object(@base?.Lineage.Last() ?? type)], [IrType.String, IrType.I32]];
     for (var index = 0; index < constructors.Length; ++index)
       _constructors[constructors[index]] = (type, parameters[index]);
 

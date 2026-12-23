@@ -1,0 +1,31 @@
+id: CATALOG.demo.old.gone
+title: A retired entry
+version: 1
+status: deprecated
+owner: Hawkynt
+issue: CAT-STORE
+tests: []
+introducedIn: P2
+deprecatedIn: P3
+compatibility: none
+reviewedRevision: 0
+normative: "The entry MUST NOT be offered for new translations."
+spec:
+  algorithm: demo.old.gone
+  summary: An entry that is no longer offered
+  source:
+    repository: Hawkynt/Hawkynt.github.io
+    commit: b3a8a8e92cbca83475986391c3cac56f0b185d29
+    path: demo/gone.js
+    language: LANGUAGES.javascript
+  exports: [{name: gone, signature: "() -> u32"}]
+  variants: []
+  requires: []
+  vectors:
+    - {export: gone, input: "", output: "00000000", origin: independent, reference: "a constant 0"}
+  determinism: deterministic
+  exactness: exact
+  licence: LGPL-3.0-or-later
+  redistribution: notice-required
+  obligations: [{kind: notice, text: "keep the LGPL-3.0-or-later notice of the source", appliesTo: all}]
+  artifacts: [{kind: notice, path: LICENSE}]

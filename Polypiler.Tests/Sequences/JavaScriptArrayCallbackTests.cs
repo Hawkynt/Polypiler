@@ -81,7 +81,7 @@ internal sealed class JavaScriptArrayCallbackTests {
   [TestCase("/** @param {string} s */ function g(s) { return s.length; } export function f() { return [1].map(g)[0]; }", "a callback of map whose parameter 1 is string, not")]
   [TestCase("export function f() { let n = 0; const a = [2, 1]; a.sort((x, y) => x - y + (n++) * 0); return a[0]; }", "a sort comparator with effects")]
   [TestCase("export function f() { const b = [0]; const a = [2, 1]; a.sort((x, y) => x - y + (b[0]++) * 0); return a[0]; }", "a sort comparator with effects")]
-  [TestCase("export function f() { const v = [\"a\"].find((x) => x === \"a\"); return v === undefined ? 0 : 1; }", "a string that may be undefined")]
+  [TestCase("export function f() { const v = [\"a\"].find((x) => x === \"a\"); return v === undefined ? 0 : 1; }", "find of string[], whose undefined the IR has no value for")]
   [TestCase("export function f() { [\"a\"].find((x) => x === \"a\"); return 0; }", "whose undefined the IR has no value for")]
   public void Construct_IsRefusedByName(string source, string? what) {
     var result = Import(source);

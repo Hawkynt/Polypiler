@@ -1,0 +1,110 @@
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 9:1, Initializer: KInteger(At: 9:19, Value: 0), Modifiers: [
+    "private"], Mutable: true, Name: "log")
+  KClass(At: 11:1, Constructor: [
+    KClassParameter(At: 11:14, Binding: "val", Modifiers: [
+      "private"], Name: "failOnClose", Type: KTypeRef(At: 11:39, Name: "Boolean"))], Members: [
+    KProperty(At: 12:5, Initializer: KBoolean(At: 12:24, Value: true), Modifiers: [
+      "private"], Mutable: true, Name: "open")
+    KFunction(At: 14:5, Body: KBlock(At: 14:27, Statements: [
+      KExpressionStatement(At: 15:9, Expression: KIf(At: 15:9, Condition: KPrefix(At: 15:13, Operand: KName(At: 15:14, Name: "open"), Operator: "!"), Then: KExpressionStatement(At: 15:20, Expression: KThrowExpression(At: 15:20, Value: KCall(Arguments: [
+        KString(At: 15:48, Value: "closed")], At: 15:47, Callee: KName(At: 15:26, Name: "IllegalStateException"))))))
+      KAssignment(At: 16:9, Operator: "=", Target: KName(At: 16:9, Name: "log"), Value: KBinary(At: 16:24, Left: KBinary(At: 16:19, Left: KName(At: 16:15, Name: "log"), Operator: "*", Right: KInteger(At: 16:21, Value: 10)), Operator: "+", Right: KInteger(At: 16:26, Value: 1)))
+      KExpressionStatement(At: 17:9, Expression: KIf(At: 17:9, Condition: KBinary(At: 17:15, Left: KName(At: 17:13, Name: "a"), Operator: "<", Right: KInteger(At: 17:17, Value: 0)), Then: KExpressionStatement(At: 17:20, Expression: KThrowExpression(At: 17:20, Value: KCall(Arguments: [
+        KString(At: 17:48, Value: "read")], At: 17:47, Callee: KName(At: 17:26, Name: "IllegalStateException"))))))
+      KReturn(At: 18:9, Value: KBinary(At: 18:18, Left: KName(At: 18:16, Name: "a"), Operator: "*", Right: KInteger(At: 18:20, Value: 2)))]), Name: "read", Parameters: [
+      KParameter(At: 14:14, Name: "a", Type: KTypeRef(At: 14:17, Name: "Int"))], Result: KTypeRef(At: 14:23, Name: "Int"))
+    KFunction(At: 21:5, Body: KBlock(At: 21:26, Statements: [
+      KAssignment(At: 22:9, Operator: "=", Target: KName(At: 22:9, Name: "open"), Value: KBoolean(At: 22:16))
+      KAssignment(At: 23:9, Operator: "=", Target: KName(At: 23:9, Name: "log"), Value: KBinary(At: 23:24, Left: KBinary(At: 23:19, Left: KName(At: 23:15, Name: "log"), Operator: "*", Right: KInteger(At: 23:21, Value: 10)), Operator: "+", Right: KInteger(At: 23:26, Value: 2)))
+      KExpressionStatement(At: 24:9, Expression: KIf(At: 24:9, Condition: KName(At: 24:13, Name: "failOnClose"), Then: KExpressionStatement(At: 24:26, Expression: KThrowExpression(At: 24:26, Value: KCall(Arguments: [
+        KString(At: 24:57, Value: "close")], At: 24:56, Callee: KName(At: 24:32, Name: "IllegalArgumentException"))))))]), Modifiers: [
+      "override"], Name: "close")], Name: "Reader", Supertypes: [
+    KSupertype(At: 11:50, Type: KTypeRef(At: 11:50, Name: "AutoCloseable"))])
+  KClass(At: 28:1, IsInterface: true, Members: [
+    KFunction(At: 29:5, Name: "put", Parameters: [
+      KParameter(At: 29:13, Name: "v", Type: KTypeRef(At: 29:16, Name: "Int"))])], Name: "Sink", Supertypes: [
+    KSupertype(At: 28:18, Type: KTypeRef(At: 28:18, Name: "AutoCloseable"))])
+  KClass(At: 32:1, Members: [
+    KProperty(At: 33:5, Initializer: KInteger(At: 33:17, Value: 0), Mutable: true, Name: "total")
+    KFunction(At: 35:5, Body: KBlock(At: 35:30, Statements: [
+      KAssignment(At: 36:9, Operator: "+=", Target: KName(At: 36:9, Name: "total"), Value: KName(At: 36:18, Name: "v"))]), Modifiers: [
+      "override"], Name: "put", Parameters: [
+      KParameter(At: 35:22, Name: "v", Type: KTypeRef(At: 35:25, Name: "Int"))])
+    KFunction(At: 39:5, Body: KBlock(At: 39:26, Statements: [
+      KAssignment(At: 40:9, Operator: "=", Target: KName(At: 40:9, Name: "log"), Value: KBinary(At: 40:24, Left: KBinary(At: 40:19, Left: KName(At: 40:15, Name: "log"), Operator: "*", Right: KInteger(At: 40:21, Value: 10)), Operator: "+", Right: KInteger(At: 40:26, Value: 3)))]), Modifiers: [
+      "override"], Name: "close")], Modifiers: [
+    "private"], Name: "Adder", Supertypes: [
+    KSupertype(At: 32:23, Type: KTypeRef(At: 32:23, Name: "Sink"))])
+  KObject(At: 44:1, Members: [
+    KProperty(At: 45:5, Initializer: KInteger(At: 45:18, Value: 0), Mutable: true, Name: "closes")
+    KFunction(At: 47:5, Body: KBlock(At: 47:26, Statements: [
+      KExpressionStatement(At: 48:9, Expression: KPostfix(At: 48:15, Operand: KName(At: 48:9, Name: "closes"), Operator: "++"))]), Modifiers: [
+      "override"], Name: "close")], Modifiers: [
+    "private"], Name: "Quiet", Supertypes: [
+    KSupertype(At: 44:24, Type: KTypeRef(At: 44:24, Name: "AutoCloseable"))])
+  KFunction(At: 52:1, Body: KBlock(At: 52:24, Statements: [
+    KAssignment(At: 53:5, Operator: "=", Target: KName(At: 53:5, Name: "log"), Value: KInteger(At: 53:11, Value: 0))
+    KVariable(At: 54:5, Initializer: KCall(At: 54:35, Callee: KMember(At: 54:30, Name: "use", Receiver: KCall(Arguments: [
+      KBoolean(At: 54:24)], At: 54:23, Callee: KName(At: 54:17, Name: "Reader"))), Trailing: KLambda(At: 54:35, Body: [
+      KExpressionStatement(At: 54:37, Expression: KCall(Arguments: [
+        KBinary(At: 54:47, Left: KName(At: 54:45, Name: "a"), Operator: "and", Right: KInteger(At: 54:51, Value: 255))], At: 54:44, Callee: KMember(At: 54:39, Name: "read", Receiver: KName(At: 54:37, Name: "it"))))])), Name: "value")
+    KReturn(At: 55:5, Value: KBinary(At: 55:25, Left: KBinary(At: 55:18, Left: KName(At: 55:12, Name: "value"), Operator: "*", Right: KInteger(At: 55:20, Value: 1000)), Operator: "+", Right: KName(At: 55:27, Name: "log")))]), Name: "reads", Parameters: [
+    KParameter(At: 52:11, Name: "a", Type: KTypeRef(At: 52:14, Name: "Int"))], Result: KTypeRef(At: 52:20, Name: "Int"))
+  KFunction(At: 58:1, Body: KBlock(At: 58:32, Statements: [
+    KExpressionStatement(At: 59:5, Expression: KCall(At: 59:23, Callee: KMember(At: 59:18, Name: "use", Receiver: KCall(Arguments: [
+      KBoolean(At: 59:12)], At: 59:11, Callee: KName(At: 59:5, Name: "Reader"))), Trailing: KLambda(At: 59:23, Body: [
+      KExpressionStatement(At: 60:9, Expression: KIf(At: 60:9, Condition: KBinary(At: 60:21, Left: KBinary(At: 60:15, Left: KName(At: 60:13, Name: "a"), Operator: "and", Right: KInteger(At: 60:19, Value: 1)), Operator: "==", Right: KInteger(At: 60:24, Value: 1)), Then: KReturn(At: 60:27, Value: KCall(Arguments: [
+        KBinary(At: 60:43, Left: KName(At: 60:41, Name: "a"), Operator: "and", Right: KInteger(At: 60:47, Value: 15))], At: 60:40, Callee: KMember(At: 60:35, Name: "read", Receiver: KName(At: 60:34, Name: "r"))))))], Parameters: [
+      KParameter(At: 59:25, Name: "r")])))
+    KReturn(At: 62:5, Value: KPrefix(At: 62:12, Operand: KInteger(At: 62:13, Value: 1), Operator: "-"))]), Modifiers: [
+    "private"], Name: "early", Parameters: [
+    KParameter(At: 58:19, Name: "a", Type: KTypeRef(At: 58:22, Name: "Int"))], Result: KTypeRef(At: 58:28, Name: "Int"))
+  KFunction(At: 65:1, Body: KBlock(At: 65:26, Statements: [
+    KAssignment(At: 66:5, Operator: "=", Target: KName(At: 66:5, Name: "log"), Value: KInteger(At: 66:11, Value: 0))
+    KReturn(At: 67:5, Value: KBinary(At: 67:28, Left: KBinary(At: 67:21, Left: KCall(Arguments: [
+      KName(At: 67:18, Name: "a")], At: 67:17, Callee: KName(At: 67:12, Name: "early")), Operator: "*", Right: KInteger(At: 67:23, Value: 1000)), Operator: "+", Right: KName(At: 67:30, Name: "log")))]), Name: "returns", Parameters: [
+    KParameter(At: 65:13, Name: "a", Type: KTypeRef(At: 65:16, Name: "Int"))], Result: KTypeRef(At: 65:22, Name: "Int"))
+  KFunction(At: 70:1, Body: KBlock(At: 70:24, Statements: [
+    KAssignment(At: 71:5, Operator: "=", Target: KName(At: 71:5, Name: "log"), Value: KInteger(At: 71:11, Value: 0))
+    KVariable(At: 72:5, Initializer: KInteger(At: 72:15, Value: 0), Mutable: true, Name: "sum")
+    KFor(At: 73:5, Body: KBlock(At: 73:38, Statements: [
+      KExpressionStatement(At: 74:9, Expression: KCall(At: 74:27, Callee: KMember(At: 74:22, Name: "use", Receiver: KCall(Arguments: [
+        KBoolean(At: 74:16)], At: 74:15, Callee: KName(At: 74:9, Name: "Reader"))), Trailing: KLambda(At: 74:27, Body: [
+        KExpressionStatement(At: 75:13, Expression: KIf(At: 75:13, Condition: KBinary(At: 75:19, Left: KName(At: 75:17, Name: "i"), Operator: "==", Right: KInteger(At: 75:22, Value: 1)), Then: KContinue(At: 75:25)))
+        KAssignment(At: 76:13, Operator: "+=", Target: KName(At: 76:13, Name: "sum"), Value: KCall(Arguments: [
+          KName(At: 76:27, Name: "i")], At: 76:26, Callee: KMember(At: 76:21, Name: "read", Receiver: KName(At: 76:20, Name: "r"))))], Parameters: [
+        KParameter(At: 74:29, Name: "r")])))]), Range: KBinary(At: 73:17, Left: KInteger(At: 73:15, Value: 0), Operator: "until", Right: KBinary(At: 73:33, Left: KBinary(At: 73:26, Left: KName(At: 73:24, Name: "a"), Operator: "and", Right: KInteger(At: 73:30, Value: 3)), Operator: "+", Right: KInteger(At: 73:35, Value: 1))), Variable: "i")
+    KReturn(At: 79:5, Value: KBinary(At: 79:25, Left: KBinary(At: 79:16, Left: KName(At: 79:12, Name: "sum"), Operator: "*", Right: KInteger(At: 79:18, Value: 100000)), Operator: "+", Right: KName(At: 79:27, Name: "log")))]), Name: "loops", Parameters: [
+    KParameter(At: 70:11, Name: "a", Type: KTypeRef(At: 70:14, Name: "Int"))], Result: KTypeRef(At: 70:20, Name: "Int"))
+  KFunction(At: 82:1, Body: KBlock(At: 82:25, Statements: [
+    KAssignment(At: 83:5, Operator: "=", Target: KName(At: 83:5, Name: "log"), Value: KInteger(At: 83:11, Value: 0))
+    KVariable(At: 84:5, Initializer: KIf(At: 84:17, Condition: KBinary(At: 84:29, Left: KBinary(At: 84:23, Left: KName(At: 84:21, Name: "a"), Operator: "and", Right: KInteger(At: 84:27, Value: 1)), Operator: "==", Right: KInteger(At: 84:32, Value: 0)), Else: KExpressionStatement(At: 84:43, Expression: KBinary(At: 84:45, Left: KName(At: 84:43, Name: "a"), Operator: "and", Right: KInteger(At: 84:49, Value: 15))), Then: KExpressionStatement(At: 84:35, Expression: KPrefix(At: 84:35, Operand: KInteger(At: 84:36, Value: 1), Operator: "-"))), Name: "value")
+    KReturn(At: 85:5, Value: KTry(At: 85:12, Body: KBlock(At: 85:16, Statements: [
+      KExpressionStatement(At: 86:9, Expression: KCall(At: 86:34, Callee: KMember(At: 86:29, Name: "use", Receiver: KCall(Arguments: [
+        KBinary(At: 86:24, Left: KBinary(At: 86:18, Left: KName(At: 86:16, Name: "a"), Operator: "and", Right: KInteger(At: 86:22, Value: 2)), Operator: "==", Right: KInteger(At: 86:27, Value: 2))], At: 86:15, Callee: KName(At: 86:9, Name: "Reader"))), Trailing: KLambda(At: 86:34, Body: [
+        KExpressionStatement(At: 86:36, Expression: KCall(Arguments: [
+          KName(At: 86:44, Name: "value")], At: 86:43, Callee: KMember(At: 86:38, Name: "read", Receiver: KName(At: 86:36, Name: "it"))))])))]), Catches: [
+      KCatch(At: 87:7, Body: KBlock(At: 87:40, Statements: [
+        KExpressionStatement(At: 88:9, Expression: KBinary(At: 88:16, Left: KPrefix(At: 88:9, Operand: KInteger(At: 88:10, Value: 10000), Operator: "-"), Operator: "-", Right: KName(At: 88:18, Name: "log")))]), Name: "e", Type: KTypeRef(At: 87:17, Name: "IllegalStateException"))
+      KCatch(At: 89:7, Body: KBlock(At: 89:43, Statements: [
+        KExpressionStatement(At: 90:9, Expression: KBinary(At: 90:16, Left: KPrefix(At: 90:9, Operand: KInteger(At: 90:10, Value: 20000), Operator: "-"), Operator: "-", Right: KName(At: 90:18, Name: "log")))]), Name: "e", Type: KTypeRef(At: 89:17, Name: "IllegalArgumentException"))]))]), Name: "throws", Parameters: [
+    KParameter(At: 82:12, Name: "a", Type: KTypeRef(At: 82:15, Name: "Int"))], Result: KTypeRef(At: 82:21, Name: "Int"))
+  KFunction(At: 94:1, Body: KBlock(At: 94:24, Statements: [
+    KAssignment(At: 95:5, Operator: "=", Target: KName(At: 95:5, Name: "log"), Value: KInteger(At: 95:11, Value: 0))
+    KVariable(At: 96:5, Initializer: KCall(At: 96:22, Callee: KName(At: 96:17, Name: "Adder")), Name: "adder")
+    KVariable(At: 97:5, Initializer: KName(At: 97:22, Name: "adder"), Name: "sink", Type: KTypeRef(At: 97:15, Name: "Sink"))
+    KExpressionStatement(At: 98:5, Expression: KCall(At: 98:14, Callee: KMember(At: 98:9, Name: "use", Receiver: KName(At: 98:5, Name: "sink")), Trailing: KLambda(At: 98:14, Body: [
+      KExpressionStatement(At: 99:9, Expression: KCall(Arguments: [
+        KBinary(At: 99:18, Left: KName(At: 99:16, Name: "a"), Operator: "and", Right: KInteger(At: 99:22, Value: 255))], At: 99:15, Callee: KMember(At: 99:11, Name: "put", Receiver: KName(At: 99:9, Name: "it"))))
+      KExpressionStatement(At: 100:9, Expression: KCall(Arguments: [
+        KInteger(At: 100:16, Value: 1)], At: 100:15, Callee: KMember(At: 100:11, Name: "put", Receiver: KName(At: 100:9, Name: "it"))))])))
+    KReturn(At: 102:5, Value: KBinary(At: 102:29, Left: KBinary(At: 102:24, Left: KMember(At: 102:17, Name: "total", Receiver: KName(At: 102:12, Name: "adder")), Operator: "*", Right: KInteger(At: 102:26, Value: 10)), Operator: "+", Right: KName(At: 102:31, Name: "log")))]), Name: "sinks", Parameters: [
+    KParameter(At: 94:11, Name: "a", Type: KTypeRef(At: 94:14, Name: "Int"))], Result: KTypeRef(At: 94:20, Name: "Int"))
+  KFunction(At: 105:1, Body: KBlock(At: 105:24, Statements: [
+    KAssignment(At: 106:5, Operator: "=", Target: KMember(At: 106:10, Name: "closes", Receiver: KName(At: 106:5, Name: "Quiet")), Value: KInteger(At: 106:20, Value: 0))
+    KVariable(At: 107:5, Initializer: KName(At: 107:28, Name: "Quiet"), Name: "c", Type: KTypeRef(At: 107:12, Name: "AutoCloseable"))
+    KExpressionStatement(At: 108:5, Expression: KCall(At: 108:12, Callee: KMember(At: 108:6, Name: "close", Receiver: KName(At: 108:5, Name: "c"))))
+    KReturn(At: 109:5, Value: KBinary(At: 109:42, Left: KBinary(At: 109:37, Left: KCall(At: 109:22, Callee: KMember(At: 109:17, Name: "use", Receiver: KName(At: 109:12, Name: "Quiet")), Trailing: KLambda(At: 109:22, Body: [
+      KExpressionStatement(At: 109:24, Expression: KBinary(At: 109:26, Left: KName(At: 109:24, Name: "a"), Operator: "and", Right: KInteger(At: 109:30, Value: 255)))])), Operator: "*", Right: KInteger(At: 109:39, Value: 10)), Operator: "+", Right: KMember(At: 109:49, Name: "closes", Receiver: KName(At: 109:44, Name: "Quiet"))))]), Name: "quiet", Parameters: [
+    KParameter(At: 105:11, Name: "a", Type: KTypeRef(At: 105:14, Name: "Int"))], Result: KTypeRef(At: 105:20, Name: "Int"))], Package: "closeables")

@@ -1,0 +1,82 @@
+# The cost profile of csharp/net10.0, derived by `polypiler-tooling cost derive` from the report and run under
+# `source` (#2201): measure again with the workflow cost-bench.yml and derive, never edit by hand.
+# A latency is in tenths of Add.u32 on the same runtime; a size is in IL bytes.
+profile: net10.0
+source:
+  kind: measured
+  report: "docs/benchmarks/cost/csharp-net10.0.json"
+  run: "https://github.com/Hawkynt/Polypiler/actions/runs/48838786624"
+  machine: "ubuntu26 20261129.15.1, AMD EPYC 9V74 80-Core Processor"
+  runtime: "dotnet-sdk@10.0.405, Microsoft.NETCore.App 10.0.16"
+unknownTripCount: 16
+default: { latency: 10, size: 4 }
+loop: { overhead: 11 }
+operations:
+  Add.u32:
+    native: { latency: 10, size: 4 }
+  Subtract.u32:
+    native: { latency: 10, size: 4 }
+  And.u32:
+    native: { latency: 10, size: 4 }
+  Or.u32:
+    native: { latency: 10, size: 4 }
+  Xor.u32:
+    native: { latency: 10, size: 4 }
+  ShiftLeft.u32:
+    native: { latency: 10, size: 7 }
+  ShiftRightLogical.u32:
+    native: { latency: 10, size: 7 }
+  Multiply.u32:
+    native: { latency: 33, size: 4 }
+  Add.u64:
+    native: { latency: 10, size: 4 }
+  Subtract.u64:
+    native: { latency: 10, size: 4 }
+  And.u64:
+    native: { latency: 10, size: 4 }
+  Or.u64:
+    native: { latency: 10, size: 4 }
+  Xor.u64:
+    native: { latency: 10, size: 4 }
+  ShiftLeft.u64:
+    native: { latency: 10, size: 7 }
+  ShiftRightLogical.u64:
+    native: { latency: 10, size: 7 }
+  Multiply.u64:
+    native: { latency: 33, size: 4 }
+  RotateLeft.u32:
+    native: { latency: 10, size: 8 }
+    sequence: { latency: 22, size: 18 }
+    helper:
+      call: { latency: 22, size: 8 }
+      body: { latency: 0, size: 18 }
+  RotateRight.u32:
+    native: { latency: 10, size: 8 }
+    sequence: { latency: 22, size: 18 }
+    helper:
+      call: { latency: 22, size: 8 }
+      body: { latency: 0, size: 18 }
+  PopCount.u32:
+    native: { latency: 11, size: 7 }
+    sequence: { latency: 149, size: 55 }
+    helper:
+      call: { latency: 149, size: 7 }
+      body: { latency: 0, size: 56 }
+  LeadingZeroCount.u32:
+    native: { latency: 11, size: 7 }
+    sequence: { latency: 24, size: 93 }
+    helper:
+      call: { latency: 24, size: 7 }
+      body: { latency: 0, size: 92 }
+  TrailingZeroCount.u32:
+    native: { latency: 11, size: 7 }
+    sequence: { latency: 24, size: 87 }
+    helper:
+      call: { latency: 24, size: 7 }
+      body: { latency: 0, size: 86 }
+  ByteSwap.u32:
+    native: { latency: 11, size: 7 }
+    sequence: { latency: 57, size: 30 }
+    helper:
+      call: { latency: 57, size: 7 }
+      body: { latency: 0, size: 30 }

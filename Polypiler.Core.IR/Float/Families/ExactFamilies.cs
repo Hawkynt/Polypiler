@@ -30,6 +30,12 @@ internal static class ExactFamilies {
       FloatOperations.IeeeRemainderF, FloatOperations.IeeeRemainder)
       .With(Special.Of(IrIntrinsicOp.IeeeRemainder, [Special.NegativeZero, 1.0], Special.NegativeZero, "a zero remainder has the sign of the dividend")),
     FloatOperation.Unary(IrIntrinsicOp.Reciprocal, Arithmetic, _exact, nameof(FloatOperations.Reciprocal), FloatOperations.ReciprocalF, FloatOperations.Reciprocal),
+    FloatOperation.Unary(IrIntrinsicOp.Square, Arithmetic, _exact, nameof(FloatOperations.Square), FloatOperations.SquareF, FloatOperations.Square)
+      .With(Special.Of(IrIntrinsicOp.Square, Special.NegativeZero, 0.0, "the square of -0 is +0"),
+        Special.Of(IrIntrinsicOp.Square, double.NegativeInfinity, double.PositiveInfinity, "the square of an infinity is +∞")),
+    FloatOperation.Unary(IrIntrinsicOp.Cube, Arithmetic, _exact, nameof(FloatOperations.Cube), FloatOperations.CubeF, FloatOperations.Cube)
+      .With(Special.Of(IrIntrinsicOp.Cube, Special.NegativeZero, Special.NegativeZero, "the cube keeps the sign of zero"),
+        Special.Of(IrIntrinsicOp.Cube, 1.5, 3.375, "an exact cube is exact")),
 
     FloatOperation.Existing(IrIntrinsicOp.Floor, Rounding, FloatShape.Unary, _exact),
     FloatOperation.Existing(IrIntrinsicOp.Ceiling, Rounding, FloatShape.Unary, _exact),
@@ -91,9 +97,15 @@ internal static class Special {
   public const double NegativeZero = -0.0;
 
   /// <summary>The special value of <c>RootN</c> in both formats: the integer operand is carried as its value.</summary>
-  public static FloatSpecialValue[] Rooted(double operand, int n, double result, string note) => [
-    new(IrIntrinsicOp.RootN, IrType.F64, [IrOperators.Bits(IrType.F64, operand), n], IrOperators.Bits(IrType.F64, result), note),
-    new(IrIntrinsicOp.RootN, IrType.F32, [IrOperators.Bits(IrType.F32, operand), n], IrOperators.Bits(IrType.F32, result), note)
+  public static FloatSpecialValue[] Rooted(double operand, int n, double result, string note) => WithInteger(IrIntrinsicOp.RootN, operand, n, result, note);
+
+  /// <summary>The special value of <c>PowInteger</c> in both formats: the integer operand is carried as its value (#649).</summary>
+  public static FloatSpecialValue[] Raised(double operand, int n, double result, string note) => WithInteger(IrIntrinsicOp.PowInteger, operand, n, result, note);
+
+  /// <summary>The special value of an operation of a float and an <c>i32</c>, in both formats.</summary>
+  private static FloatSpecialValue[] WithInteger(IrIntrinsicOp op, double operand, int n, double result, string note) => [
+    new(op, IrType.F64, [IrOperators.Bits(IrType.F64, operand), n], IrOperators.Bits(IrType.F64, result), note),
+    new(op, IrType.F32, [IrOperators.Bits(IrType.F32, operand), n], IrOperators.Bits(IrType.F32, result), note)
   ];
 
   /// <summary>The special value of an operation with one operand, in both formats.</summary>

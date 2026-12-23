@@ -8,7 +8,14 @@
   <ItemGroup>
     <ProjectReference Include="..\Polypiler.Core\Polypiler.Core.csproj" />
     <ProjectReference Include="..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Analysis\Polypiler.Core.Analysis.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.DataFlow\Polypiler.Core.DataFlow.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Recognize\Polypiler.Core.Recognize.csproj" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\spec\optimize\forms.yaml" LogicalName="Polypiler.Core.Optimize.Cost.forms.yaml" Link="Cost\forms.yaml" />
   </ItemGroup>
 
 </Project>

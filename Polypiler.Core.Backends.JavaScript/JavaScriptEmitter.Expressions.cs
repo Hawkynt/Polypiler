@@ -47,6 +47,9 @@ public static partial class JavaScriptEmitter {
           return this.BinaryBig(big);
         case IrIntrinsic intrinsic:
           return this.Intrinsic(intrinsic);
+        case IrLocalRef reference when reference.Local == this._receiver && this._detached:
+          // The constructor that skips its base classes makes its object itself (#1388).
+          return (Id(Self), true);
         case IrLocalRef reference when reference.Local == this._receiver && this._functionDepth > 0 && !this.Arrows:
           // A function expression has a this of its own; the method's is kept in a variable.
           this._self = true;
@@ -62,6 +65,8 @@ public static partial class JavaScriptEmitter {
         case IrBinary { Left: IrIntrinsic { Op: IrIntrinsicOp.StrCompareOrdinal } ordinal, Right: IrConst { Value: 0 } } binary:
           // The sign of an ordinal comparison against 0 is the relational comparison of the strings, by code unit (ECMA-262 §7.2.13).
           return (Infix(this.Operand(ordinal.Arguments[0]), Sign(binary.Op), this.Operand(ordinal.Arguments[1])), false);
+        case IrBinary { Left.Type.IsUnion: true } union:
+          return this.UnionEquals(union);
         case IrBinary binary:
           var operands = binary.Left.Type;
           return operands.IsFloat ? this.BinaryFloat(binary)
@@ -74,6 +79,8 @@ public static partial class JavaScriptEmitter {
           var test = this.Operand(choice.Condition);
           var whenTrue = this.Operand(choice.WhenTrue);
           return (new JsConditional(test, whenTrue, this.Operand(choice.WhenFalse)), false);
+        case IrArrayLoad { Array.Type.IsVolatile: true } load:
+          return (this.Helper("$aload", load.Array, load.Index), true);
         case IrArrayLoad load when this.Plain(load.Array):
           return (this.ViewElement(load), true);
         case IrArrayLoad load:
@@ -86,10 +93,13 @@ public static partial class JavaScriptEmitter {
           if (element.StructType is { } elements)
             return (Invoke(this.StructHelper("newArray", elements), count), true);
 
-          if (element.IsFunction)
+          if (element.IsFunction || element.IsOptional)
             return (this.Helper("$new", [count, new JsNull()]), true);
+          // An element of the dynamic type is a pair, which no typed array holds; a new one is Empty.
+          if (element.IsVariant)
+            return (this.Helper("$new", [count, new JsArray([Number("0")])]), true);
 
-          return (this.Native(Storage(element)) ? new JsNew(Id(Storage(element)), [count]) : this.Helper("$new", [count, this.Zero(element)]), true);
+          return (this.TypedStorage(element) ? new JsNew(Id(Storage(element)), [count]) : this.Helper("$new", [count, this.Zero(element)]), true);
         case IrStep step:
           return this.Step(step);
         case IrNull { Type.IsArray: true } or IrNone or IrSome or IrIsNone or IrUnwrap or IrCoalesce or IrIsNull or IrBind:
@@ -118,8 +128,16 @@ public static partial class JavaScriptEmitter {
           return this.FunctionValue(expression);
         case IrArraySequence sequence:
           return this.ArraySequence(sequence);
+        case IrCursor cursor:
+          return this.CursorWrite(cursor);
         case IrAwait or IrAsync:
           return this.AsyncWrite(expression);
+        case IrHost operation:
+          return (this.Host(operation), true);
+        case IrVariantOf or IrVariantTagOf or IrVariantValue:
+          return this.Variant(expression);
+        case IrUnionOf or IrUnionTagOf or IrUnionValue:
+          return this.Union(expression);
         default:
           var call = (IrCall)expression;
           return (new JsCall(Id(this.Name(call.Function)), [.. call.Arguments.Select(this.Value)]), true);
@@ -132,13 +150,13 @@ public static partial class JavaScriptEmitter {
 
       var arguments = intrinsic.Arguments;
       switch (intrinsic.Op) {
-        case IrIntrinsicOp.ArrayOf when intrinsic.Type.Element!.IsStruct || intrinsic.Type.Element.IsString || intrinsic.Type.Element.IsFunction:
+        case IrIntrinsicOp.ArrayOf when intrinsic.Type.Element!.IsStruct || intrinsic.Type.Element.IsString || intrinsic.Type.Element.IsFunction || intrinsic.Type.Element.IsVariant || Referenced(intrinsic.Type.Element):
           // Typed arrays hold numbers: an array of structs or of strings is an Array of objects.
           return (new JsArray([.. arguments.Select(this.Value)]), true);
         case IrIntrinsicOp.ArrayOf:
           return (this.ArrayOf(intrinsic.Type.Element!, [.. arguments.Select(this.Text)]), true);
         case IrIntrinsicOp.ArrayCopy:
-          var typed = this.Native(Storage(arguments[0].Type.Element!)) && this.Native(".set") && this.Native(".subarray");
+          var typed = !arguments[0].Type.Element!.IsVariant && this.TypedStorage(arguments[0].Type.Element!) && this.Native(".set") && this.Native(".subarray");
           return (this.Helper(typed ? "$copy" : "$copya", arguments.ToArray()), true);
         case IrIntrinsicOp.ArrayFill:
           return (this.Fill(arguments[0], this.Text(arguments[1])), true);
@@ -146,19 +164,32 @@ public static partial class JavaScriptEmitter {
           return (this.Fill(arguments[0], this.Zero(arguments[0].Type.Element!)), true);
       }
 
-      if (StringOperations.IsString(intrinsic.Op))
-        return this.StringOperation(intrinsic);
-      if (NumberTextOperations.IsNumberText(intrinsic.Op))
-        return this.NumberText(intrinsic);
-      if (EnumOperations.IsEnum(intrinsic.Op))
-        return this.EnumOperation(intrinsic);
-
       // An operation the profile has only as a helper of the library reaches the writer only where the module was not legalized.
       if (JavaScriptLibrary.Covers(intrinsic, this._profile, this._capabilities)) {
         if (this._refused.Add(intrinsic.Op.ToString()))
           this._problems.Add(InexpressibleDescriptor.At($"'{intrinsic.Op}' needs its helper of the library in JavaScript profile '{this._profile.LevelName}'; the module was not legalized"));
 
         return (new JsNumber(double.NaN), true);
+      }
+
+      if (StringOperations.IsString(intrinsic.Op))
+        return this.StringOperation(intrinsic);
+      if (UncheckedStringOperations.IsUnchecked(intrinsic.Op))
+        return this.UncheckedStringOperation(intrinsic);
+      if (NumberTextOperations.IsNumberText(intrinsic.Op))
+        return this.NumberText(intrinsic);
+      if (EnumOperations.IsEnum(intrinsic.Op))
+        return this.EnumOperation(intrinsic);
+      if (intrinsic.Op == IrIntrinsicOp.RegexExec) {
+        // A pattern made at run time, in the canonical form both .NET and ECMAScript read alike (#1895).
+        this.Native("RegExp hasIndices");
+        return (this.Helper("$regexExec", [.. arguments.Select(this.Text)]), true);
+      }
+      if (RegexOperations.IsRegex(intrinsic.Op)) {
+        // The literal as the source wrote it, which every level of ECMAScript reads alike (#1399).
+        var (pattern, flags) = RegexOperations.Of(intrinsic);
+        this.Native(".test");
+        return (new JsCall(new JsMember(new JsRegExp(pattern, flags), "test"), [this.Text(arguments[0])]), true);
       }
 
       // The integer and bit operations, also those defined on floating-point numbers as well, are written by their families.
@@ -178,7 +209,7 @@ public static partial class JavaScriptEmitter {
         case IrIntrinsicOp.Max:
           return (Invoke("Math.max", all), true);
         case IrIntrinsicOp.Sqrt:
-          return (type == IrType.F32 ? this.Fround(Invoke("Math.sqrt", all)) : Invoke("Math.sqrt", all), true);
+          return (type.Representation == IrType.F32 ? this.Fround(Invoke("Math.sqrt", all)) : Invoke("Math.sqrt", all), true);
         case IrIntrinsicOp.Floor:
           return (Invoke("Math.floor", all), true);
         case IrIntrinsicOp.Ceiling:
@@ -188,7 +219,7 @@ public static partial class JavaScriptEmitter {
           this.Native("Math.trunc");
           return (Invoke("Math.trunc", all), true);
         case IrIntrinsicOp.FloatBits:
-          return (this.Helper(type == IrType.F64 ? "$bits64" : "$bits32", all), true);
+          return (this.Helper(type.Representation == IrType.F64 ? "$bits64" : "$bits32", all), true);
         case IrIntrinsicOp.RoundHalfUp:
           // The result is integral, and an integral number that a binary32 operand rounds to is a binary32 number.
           this.Native("Math.round");
@@ -236,10 +267,10 @@ public static partial class JavaScriptEmitter {
           return (this.Helper("$stepck", arguments), true);
         }
 
-        if (type == IrType.F64 || this.Native(Storage(type)))
+        if (type.Representation == IrType.F64 || this.TypedStorage(type))
           return (this.Helper("$step", arguments), true);
 
-        if (type == IrType.F32)
+        if (type.Representation == IrType.F32)
           return (this.Helper("$stepf", arguments), true);
 
         arguments.AddRange([Number((32 - type.Bits).ToString(CultureInfo.InvariantCulture)), Flag(type.IsSigned)]);
@@ -254,8 +285,8 @@ public static partial class JavaScriptEmitter {
       var current = step.Postfix ? Previous : name;
       JsExpression One() => type.IsLong ? new JsBigInt(1) : Number("1");
       JsExpression Moved() => Infix(Dotted(current), step.Increment ? "+" : "-", One());
-      var stepped = type == IrType.F64 ? Moved()
-        : type == IrType.F32 ? this.Fround(Moved())
+      var stepped = type.Representation == IrType.F64 ? Moved()
+        : type.Representation == IrType.F32 ? this.Fround(Moved())
         : type.IsWideInteger ? Wrap(type, Moved()).Node
         : Narrow(type, Parenthesized(Moved()));
       if (!step.Postfix)
@@ -308,7 +339,7 @@ public static partial class JavaScriptEmitter {
     /// <summary>An operator on numbers: 32-bit integers and truth values.</summary>
     private (JsExpression Node, bool Atomic) Binary(IrBinary binary) {
       var type = binary.Left.Type;
-      var signed = type.Integral == IrType.I32;
+      var signed = type.Integral.Representation == IrType.I32;
       switch (binary.Op) {
         case IrBinaryOp.Multiply:
           var left = this.Text(binary.Left);
@@ -351,7 +382,7 @@ public static partial class JavaScriptEmitter {
     /// </summary>
     private (JsExpression Node, bool Atomic) Binary64(IrBinary binary) {
       var type = binary.Left.Type;
-      var signed = type.Integral == IrType.I64;
+      var signed = type.Integral.Representation == IrType.I64;
       switch (binary.Op) {
         case IrBinaryOp.Divide:
           return (this.Helper(signed ? "$div64" : "$udiv64", binary.Left, binary.Right), true);
@@ -416,7 +447,7 @@ public static partial class JavaScriptEmitter {
         _ => Sign(binary.Op)
       };
       var result = Infix(left, sign, right);
-      return binary.Type == IrType.F32 ? (this.Fround(result), true) : (result, false);
+      return binary.Type.Representation == IrType.F32 ? (this.Fround(result), true) : (result, false);
     }
 
     /// <summary>The operators JavaScript writes as the IR means them, whatever the type of the operands.</summary>
@@ -437,6 +468,10 @@ public static partial class JavaScriptEmitter {
     private (JsExpression Node, bool Atomic) Convert(IrConvert conversion) {
       var from = conversion.Operand.Type;
       var to = conversion.Type;
+      // A change of the logical type alone changes no bit (ADR 0011).
+      if (from.Representation == to.Representation)
+        return this.Expression(conversion.Operand);
+
       if (from.IsBigInt || to.IsBigInt)
         return this.ConvertBig(conversion);
 
@@ -493,7 +528,7 @@ public static partial class JavaScriptEmitter {
     /// </summary>
     private (JsExpression Node, bool Atomic) ToFloat(IrConvert conversion) {
       var from = conversion.Operand.Type;
-      var single = conversion.Type == IrType.F32;
+      var single = conversion.Type.Representation == IrType.F32;
       if (from.IsLong && this.Halves)
         return this.Unlegalized("conversion", true);
 

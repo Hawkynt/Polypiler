@@ -1,0 +1,2 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_Control.kt.tree.golden: the tree of Control.kt with the functions bucket, scaled and shadowed added, whose when declares its subject (#2554); the trees of the other functions are unchanged (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)
+- tests/fixtures/kotlin/golden/probes.golden: the probe `fun f() = when (val x = 1) { else -> 1 }` now parses, to a KWhenVariable subject, instead of the refusal (#2554) (source: the same parser, run on each probe)

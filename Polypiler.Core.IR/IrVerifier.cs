@@ -16,7 +16,16 @@ public static partial class IrVerifier {
   /// <summary>Checks every function of a module.</summary>
   /// <param name="module">The module to check.</param>
   /// <returns>One diagnostic per violated rule; empty when the module is well-typed.</returns>
-  public static IReadOnlyList<Diagnostic> Verify(IrModule module) {
+  public static IReadOnlyList<Diagnostic> Verify(IrModule module) => Verify(module, null);
+
+  /// <summary>
+  /// Checks the declarations of a module and only the bodies of some of its functions: those a pass
+  /// changed, the rest being as the verifier last accepted them (#157).
+  /// </summary>
+  /// <param name="module">The module to check.</param>
+  /// <param name="bodies">The names of the functions whose bodies are checked; <see langword="null"/> checks every one.</param>
+  /// <returns>One diagnostic per violated rule; empty when the module is well-typed.</returns>
+  public static IReadOnlyList<Diagnostic> Verify(IrModule module, IReadOnlySet<string>? bodies) {
     var diagnostics = new List<Diagnostic>();
     var functions = new Dictionary<string, IrFunction>();
     foreach (var function in module.Functions)
@@ -48,24 +57,42 @@ public static partial class IrVerifier {
     var globals = Globals(module, names, functions, constants, types, diagnostics);
     var members = Members(module, types, functions, diagnostics);
     var signatures = Hierarchy(types, functions, diagnostics);
-    Generics(module, diagnostics);
-    Disposables(types, functions, diagnostics);
-    Pointers(module, diagnostics);
-    Timed(module, diagnostics);
     var foreign = Foreign(module, names, types, diagnostics);
     // The initializer runs once at load: it takes nothing, gives nothing and nothing outside calls it.
     if (module.Initializer is { } initializer
-        && !(functions.TryGetValue(initializer, out var start) && start is { IsPublic: false, Parameters.Count: 0, IsAsync: false } && start.ReturnType == IrType.Void))
+        && !(functions.TryGetValue(initializer, out var start) && start is { IsPublic: false, Parameters.Count: 0, IsAsync: false } && start.ReturnType.Representation == IrType.Void))
       diagnostics.Add(Error(initializer, "the initializer of the module is no private function of the module that takes and gives nothing"));
 
-    foreach (var function in module.Functions)
+    // The functions are checked before the checks that walk every body of the module, so that a kind
+    // of node no arm of the check names stops it here, named (#1993).
+    foreach (var function in module.Functions.Where(function => bodies?.Contains(function.Name) ?? true))
       new FunctionCheck(function, functions, constants, types, diagnostics) { Globals = globals, Members = members, Signatures = signatures, ForeignFunctions = foreign }.Run();
+
+    References(module, members, diagnostics);
+    Generics(module, diagnostics);
+    Disposables(types, functions, diagnostics);
+    Pointers(module, diagnostics);
+    Volatiles(module, diagnostics);
+    Overlays(module, diagnostics);
+    PackedFields(module, diagnostics);
+    Streams(module, diagnostics);
+    Unchecked(module, bodies, diagnostics);
+    Timed(module, diagnostics);
 
     if (diagnostics.Count == 0)
       foreach (var (constructor, call) in IrConstruction.VirtualCalls(module))
         diagnostics.Add(Error(constructor, $"a virtual call of '{call.Method.Name}' on 'this' during construction"));
 
+    diagnostics.AddRange(OriginRule.Check(module, bodies));
     return diagnostics;
+  }
+
+  /// <summary>Every unchecked string operation outside the helpers of the library (#1358, <see cref="UncheckedStringOperations"/>).</summary>
+  private static void Unchecked(IrModule module, IReadOnlySet<string>? bodies, List<Diagnostic> diagnostics) {
+    foreach (var function in module.Functions.Where(function => bodies?.Contains(function.Name) ?? true))
+      foreach (var intrinsic in function.Body.Statements.SelectMany(IrTree.Nodes).OfType<IrIntrinsic>())
+        if (UncheckedStringOperations.Problem(intrinsic, module) is { } problem)
+          diagnostics.Add(Error(function.Name, problem));
   }
 
   /// <summary>What the verifier says of a view that would outlive the stack: in a field, a constant or an array.</summary>
@@ -98,13 +125,17 @@ public static partial class IrVerifier {
     private int _breakable;
 
     public void Run() {
-      this.Require(function.ReturnType.IsStorable || function.ReturnType == IrType.Void || (function.IsAsync && IrAsyncFunctions.IsResult(function.ReturnType.Element!)),
+      this.Require(function.ReturnType.IsStorable || function.ReturnType.Representation == IrType.Void || (function.IsAsync && IrAsyncFunctions.IsResult(function.ReturnType.Element!)),
         $"the return type {function.ReturnType} is not a type of the IR");
       this.Declared(function.ReturnType);
+      this.UnionType(function.ReturnType);
+      this.Optionals(function.ReturnType);
       foreach (var parameter in function.Parameters) {
         this.Require(!OnHeap(parameter.Type), Stored);
         this.Require(parameter.Type.IsStorable, $"parameter '{parameter.Name}' has the type {parameter.Type}");
         this.Declared(parameter.Type);
+        this.UnionType(parameter.Type);
+        this.Optionals(parameter.Type);
         this.Require(this._visible.Add(parameter), $"parameter '{parameter.Name}' is declared twice");
       }
 
@@ -112,13 +143,28 @@ public static partial class IrVerifier {
         this.Require(!OnHeap(local.Type), Stored);
         this.Require(local.Type.IsStorable, $"local '{local.Name}' has the type {local.Type}");
         this.Declared(local.Type);
+        this.UnionType(local.Type);
+        this.Optionals(local.Type);
       }
 
       this.Block(function.Body);
       this.Iterator();
       this.Constructed();
       this.Pointers();
+      this.OutParameters();
       this.Awaited();
+    }
+
+    /// <summary>Every optional a type is or holds is one of a value or of a reference (#1756): not of an optional, of void or of a scalar of any kind.</summary>
+    private void Optionals(IrType type) {
+      if (type.IsOptional && !type.Underlying!.IsOptionalUnderlying) {
+        this.Require(false, $"an optional of the type {type.Underlying}");
+        return;
+      }
+
+      foreach (var inner in new[] { type.Underlying, type.Element, type.Key })
+        if (inner is not null)
+          this.Optionals(inner);
     }
 
     private void Require(bool holds, string message) {
@@ -156,10 +202,18 @@ public static partial class IrVerifier {
         case IrBlock block:
           this.Block(block);
           break;
+        case IrAlternativeStmt alternative:
+          // Both parts are checked as the code they are; the original holds the code a rule was offered, no alternative (ADR 0400).
+          this.Block(alternative.Chosen);
+          this.Block(alternative.Original);
+          this.Require(!IrAlternatives.Holds(alternative.Original), "nested alternative: the original part of an alternative holds another");
+          break;
         case IrDeclare declare:
           this.Require(this._locals.Contains(declare.Local),
             $"local '{declare.Local.Name}' is not among the locals of the function");
-          if (declare.Initializer is not null)
+          if (declare.Local.IsReference)
+            this.ReferenceDeclaration(declare);
+          else if (declare.Initializer is not null)
             this.Value(declare.Initializer, declare.Local.Type, $"the initializer of '{declare.Local.Name}'");
 
           if (this._visible.Add(declare.Local))
@@ -170,6 +224,7 @@ public static partial class IrVerifier {
           break;
         case IrAssign assign:
           this.Require(assign.Local != this.Receiver, "the receiver of a method is assigned");
+          this.Require(!assign.Local.IsReference, $"the reference '{assign.Local.Name}' is assigned, which binds it once only; a write through it is IrRefStore");
           this.InScope(assign.Local);
           this.Value(assign.Value, assign.Local.Type, $"the value assigned to '{assign.Local.Name}'");
           break;
@@ -185,6 +240,9 @@ public static partial class IrVerifier {
           break;
         case IrExprStmt expression:
           this.Expression(expression.Expression);
+          break;
+        case IrWriteLine write:
+          this.Value(write.Value, IrType.String, "the text written to standard output");
           break;
         case IrFieldStore store:
           this.Expression(store.Target);
@@ -233,7 +291,7 @@ public static partial class IrVerifier {
           this.Require(this._finally == 0, "a return inside a finally block");
           var returned = this.Returned;
           if (result.Value is null)
-            this.Require(returned == IrType.Void || returned.IsLazySequence, "a return without a value in a function that returns one");
+            this.Require(returned.Representation == IrType.Void || returned.IsLazySequence, "a return without a value in a function that returns one");
           else
             this.Value(result.Value, returned, "the value returned");
 
@@ -241,9 +299,12 @@ public static partial class IrVerifier {
         case IrUsing scope:
           this.Using(scope);
           break;
+        case IrRefStore store:
+          this.RefStore(store);
+          break;
         default:
           if (!this.ExceptionStatement(statement) && !this.SequenceStatement(statement))
-            this.Require(false, $"unknown statement {statement.GetType().Name}");
+            throw IrTree.Unknown(statement);
 
           break;
       }
@@ -280,6 +341,19 @@ public static partial class IrVerifier {
 
       this.Require(defaults <= 1, "a switch with more than one default section");
     }
+
+    /// <summary>
+    /// Whether a statement of the body of a block value leaves it other than by its end: a return, a
+    /// yield, or a break or continue of no loop or switch of the body. A lambda in it is no part of it.
+    /// </summary>
+    private static bool Leaves(IrStmt statement, bool inLoop, bool inBreakable) => statement switch {
+      IrReturn or IrYield or IrYieldBreak or IrYieldFrom => true,
+      IrBreak => !inBreakable,
+      IrContinue => !inLoop,
+      IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence => IrTree.Blocks(statement).Any(block => block.Statements.Any(inner => Leaves(inner, true, true))),
+      IrSwitch => IrTree.Blocks(statement).Any(block => block.Statements.Any(inner => Leaves(inner, inLoop, true))),
+      _ => IrTree.Blocks(statement).Any(block => block.Statements.Any(inner => Leaves(inner, inLoop, inBreakable)))
+    };
 
     private void InScope(IrLocal local)
       => this.Require(this._visible.Contains(local), $"'{local.Name}' is used outside the scope that declares it");
@@ -326,9 +400,13 @@ public static partial class IrVerifier {
           break;
         case IrLocalRef reference:
           this.InScope(reference.Local);
+          this.Require(!reference.Local.IsReference, $"the reference '{reference.Local.Name}' is read as a variable; a read through it is IrRefLoad");
           break;
         case IrGlobalRef reference:
           this.Global(reference.Global);
+          break;
+        case IrRef or IrRefLoad:
+          this.ReferenceExpression(expression);
           break;
         case IrStrConst or IrBigConst:
           break;
@@ -425,6 +503,12 @@ public static partial class IrVerifier {
         case IrNone or IrSome or IrIsNone or IrUnwrap or IrCoalesce or IrIsNull or IrBind:
           this.Optional(expression);
           break;
+        case IrVariantOf or IrVariantTagOf or IrVariantValue:
+          this.Variant(expression);
+          break;
+        case IrUnionOf or IrUnionTagOf or IrUnionValue:
+          this.Union(expression);
+          break;
         case IrGenericEquals or IrGenericCompare:
           this.Generic(expression);
           break;
@@ -440,8 +524,18 @@ public static partial class IrVerifier {
         case IrSequence operation:
           this.SequenceOperation(operation);
           break;
+        case IrCursor operation:
+          this.CursorOperation(operation);
+          break;
         case IrAwait or IrAsync:
           this.AsyncExpression(expression);
+          break;
+        case IrHost operation:
+          foreach (var argument in operation.Arguments)
+            this.Expression(argument);
+
+          this.Require(IrHostEffects.Declares(operation.Op), $"host operation {operation.Op} declares no effects (ADR 0012)");
+          this.Require(IrHostOperations.Problem(operation) is null, IrHostOperations.Problem(operation)!);
           break;
         case IrForeignCall or IrLastError:
           this.Foreign(expression);
@@ -453,16 +547,24 @@ public static partial class IrVerifier {
             else
               this.Expression(intrinsic.Arguments[index]);
 
-          this.Require(IrOperators.Accepts(intrinsic.Op, intrinsic.Type, intrinsic.Arguments.Select(argument => argument.Type).ToList()),
+          // The volatile qualifier is checked apart (IrVerifier.Volatile): an operation takes a volatile pointer or view as the plain one.
+          this.Require(IrOperators.Accepts(intrinsic.Op, intrinsic.Type.Unqualified, intrinsic.Arguments.Select(argument => argument.Type.Unqualified).ToList()),
             $"{intrinsic.Op} with the type {intrinsic.Type} is applied to ({string.Join(", ", intrinsic.Arguments.Select(argument => argument.Type))})");
           if (FloatOperationTable.Problem(intrinsic) is { } problem)
             this.Require(false, problem);
           if (StringOperations.Problem(intrinsic) is { } malformed)
             this.Require(false, malformed);
+          foreach (var encoded in Strings.StringRules.Problems(intrinsic))
+            this.Require(false, encoded);
+          diagnostics.AddRange(Strings.StringRules.Diagnostics(intrinsic));
           if (NumberTextOperations.Problem(intrinsic) is { } unformatted)
             this.Require(false, unformatted);
           if (EnumOperations.Problem(intrinsic) is { } unnamed)
             this.Require(false, unnamed);
+          if (RegexOperations.Problem(intrinsic) is { } unmatched)
+            this.Require(false, unmatched);
+          if (IntegerOperations.Problem(intrinsic) is { } outside)
+            this.Require(false, outside);
 
           this.Declared(intrinsic.Type);
 
@@ -476,9 +578,24 @@ public static partial class IrVerifier {
           this.Require(step.Type.IsNumeric, $"a step of the type {step.Type}");
           this.Require(!step.Trap || !step.Type.IsFloat, $"a trapping step of the type {step.Type}");
           break;
-        default:
-          this.Require(false, $"unknown expression {expression.GetType().Name}");
+        case IrBlockValue block:
+          this.Require(!block.Body.Statements.Any(statement => Leaves(statement, false, false)), "a block value whose body leaves it other than by its end");
+          var declared = new List<IrLocal>();
+          foreach (var statement in block.Body.Statements)
+            this.Statement(statement, declared);
+
+          this.Expression(block.Value);
+          this._visible.ExceptWith(declared);
           break;
+        case IrAlternative alternative:
+          this.Expression(alternative.Chosen);
+          this.Expression(alternative.Original);
+          this.Require(alternative.Chosen.Type == alternative.Original.Type,
+            $"alternative types differ: the chosen part is {alternative.Chosen.Type}, the original part {alternative.Original.Type}");
+          this.Require(!IrAlternatives.Holds(alternative.Original), "nested alternative: the original part of an alternative holds another");
+          break;
+        default:
+          throw IrTree.Unknown(expression);
       }
     }
 
@@ -511,15 +628,14 @@ public static partial class IrVerifier {
     /// <summary>Whether an expression names a place a field can be written in: a variable, an array element, or a field of a place.</summary>
     private static bool IsPlace(IrExpr target) => target switch {
       IrLocalRef => true,
+      IrRefLoad load => load.Reference.Mode != IrLocalMode.In,
       IrArrayLoad load => load.Array is not IrConstRef,
       IrFieldLoad load => IsPlace(load.Target),
       _ => false
     };
 
     private void Call(IrCall call) {
-      foreach (var argument in call.Arguments)
-        this.Expression(argument);
-
+      this.Arguments(call.Arguments, functions.GetValueOrDefault(call.Function)?.Parameters, call.Function);
       if (!functions.TryGetValue(call.Function, out var target)) {
         this.Require(false, $"the called function '{call.Function}' does not exist");
         return;
@@ -552,7 +668,7 @@ public static partial class IrVerifier {
     internal static bool InRange(IrConst constant) => constant.Type.Kind switch {
       IrTypeKind.Bool => constant.Value is 0 or 1,
       // An arbitrary-precision integer is a constant of its own node, IrBigConst.
-      IrTypeKind.BigInt or IrTypeKind.Void or IrTypeKind.Array or IrTypeKind.Struct or IrTypeKind.Span or IrTypeKind.ReadOnlySpan or IrTypeKind.Object or IrTypeKind.Optional or IrTypeKind.Function or IrTypeKind.Memory or IrTypeKind.ReadOnlyMemory => false,
+      IrTypeKind.BigInt or IrTypeKind.Variant or IrTypeKind.Union or IrTypeKind.Void or IrTypeKind.Array or IrTypeKind.Struct or IrTypeKind.Span or IrTypeKind.ReadOnlySpan or IrTypeKind.Object or IrTypeKind.Optional or IrTypeKind.Function or IrTypeKind.Memory or IrTypeKind.ReadOnlyMemory => false,
       IrTypeKind.F32 => constant.Value is >= int.MinValue and <= int.MaxValue,
       IrTypeKind.F64 => true,
       _ => constant.Type.IsLong || (constant.Value >= IrOperators.Minimum(constant.Type) && constant.Value <= IrOperators.Maximum(constant.Type))

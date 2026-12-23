@@ -34,7 +34,7 @@ public static partial class IrInterpreter {
         frame.Declare(function.Parameters[index], arguments[index]);
 
       try {
-        if (this.Run(function.Body, frame) != Flow.Return && function.ReturnType.Element != IrType.Void)
+        if (this.Run(function.Body, frame) != Flow.Return && function.ReturnType.Element?.Representation != IrType.Void)
           throw new InvalidOperationException($"'{function.Name}' ended without returning a value.");
       } catch (IrException fault) {
         return new Settled(null, fault);
@@ -60,7 +60,7 @@ public static partial class IrInterpreter {
             return faulted;
 
           var element = operation.Type.Element!;
-          return new Settled(element == IrType.Void ? null : ArrayOf(element.Element!, [.. settled.Select(value => value.Result!)]), null);
+          return new Settled(element.Representation == IrType.Void ? null : ArrayOf(element.Element!, [.. settled.Select(value => value.Result!)]), null);
       }
     }
 

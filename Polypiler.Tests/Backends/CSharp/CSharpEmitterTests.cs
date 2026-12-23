@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
@@ -280,6 +281,21 @@ public sealed class CSharpEmitterTests {
   public void WrapAround_DoesNotDependOnTheOverflowSetting() {
     var build = GeneratedCSharp.Compile(Emit(Import("public static int F(int a, int b) => a * b + 1;")), checkOverflow: true);
     Assert.That(build.Method("F").Invoke(null, [65536, 65536]), Is.EqualTo(1));
+  }
+
+  /// <summary>A throw expression evaluated for its effect alone is a throw statement: C# allows the expression only where it gives a value.</summary>
+  [Test]
+  public void AThrowExpressionAsAStatement_IsAThrowStatement() {
+    var x = new IrLocal("x", IrType.I32);
+    var thrown = new IrThrowExpression(IrType.I64, new IrNew(IrType.Object(IrExceptionClass.Exception),
+      IrExceptionClass.Constructor(IrExceptionClass.Exception, 1), [new IrStrConst("bad")]));
+    var module = new IrModule("M", [Function("F", IrType.I32, [x],
+      new IrIf(Op(IrBinaryOp.Less, new IrLocalRef(x), Int(0)), new IrBlock([new IrExprStmt(thrown)]), null),
+      new IrReturn(new IrLocalRef(x)))]);
+    Assert.That(EmittedCSharp.Body(Emit(module)), Does.Contain("throw new global::System.Exception(\"bad\");"));
+    var build = GeneratedCSharp.Compile(Emit(module), checkOverflow: false);
+    Assert.That(build.Method("F").Invoke(null, [3]), Is.EqualTo(3));
+    Assert.That(() => build.Method("F").Invoke(null, [-1]), Throws.InstanceOf<TargetInvocationException>().With.InnerException.Message.EqualTo("bad"));
   }
 
   /// <summary>Scenario: Byte arithmetic is truncated where the source truncated it.</summary>
@@ -571,22 +587,30 @@ public sealed class CSharpEmitterTests {
   private static IEnumerable<TestCaseData> UnknownConstructs() {
     var a = new IrLocal("a", IrType.I32);
     var odd = new IrLocal("odd", Unheard);
-    var mystery = new Mystery(IrType.I32);
     IrModule Of(params IrStmt[] body) => new("M", [Function("F", IrType.I32, [a], body)]);
-    yield return new TestCaseData(Of(new IrReturn(mystery)), new[] { "Mystery" }).SetName("Unknown: an expression kind");
-    yield return new TestCaseData(Of(new IrReturn(Op(IrBinaryOp.Add, new IrUnary(IrUnaryOp.Negate, mystery), Int(1)))), new[] { "Mystery" }).SetName("Unknown: an expression kind inside known ones");
-    yield return new TestCaseData(Of(new Riddle(), new IrReturn(Int(1))), new[] { "Riddle" }).SetName("Unknown: a statement kind");
-    yield return new TestCaseData(Of(new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock([new IrIf(new IrConst(IrType.Bool, 1), new IrBlock([new Riddle()]), new IrBlock([new Riddle()]))]))), new[] { "Riddle" })
-      .SetName("Unknown: a statement kind inside known ones, reported once");
     yield return new TestCaseData(Of(new IrReturn(new IrUnary((IrUnaryOp)99, new IrLocalRef(a)))), new[] { "99" }).SetName("Unknown: a unary operator");
     yield return new TestCaseData(Of(new IrReturn(Op((IrBinaryOp)98, new IrLocalRef(a), Int(1)))), new[] { "98" }).SetName("Unknown: a binary operator");
     yield return new TestCaseData(Of(new IrReturn(new IrConvert(IrType.I32, new IrConst(Unheard, 1)))), new[] { "99" }).SetName("Unknown: the type of an expression");
     yield return new TestCaseData(Of(new IrDeclare(odd, null), new IrReturn(Int(1))), new[] { "99" }).SetName("Unknown: the type of a local");
     yield return new TestCaseData(new IrModule("M", [new IrFunction("F", true, IrType.Void, [odd], [], new IrBlock([]))]), new[] { "99" }).SetName("Unknown: the type of a parameter");
     yield return new TestCaseData(new IrModule("M", [new IrFunction("F", true, IrType.Array(Unheard), [], [], new IrBlock([]))]), new[] { "99[]" }).SetName("Unknown: the element type of the returned array");
+    var unheard = new IrUnary((IrUnaryOp)99, new IrLocalRef(a));
     yield return new TestCaseData(
-      Of(new Riddle(), new IrExprStmt(new IrCall("F", IrType.I32, [mystery])), new IrStore(mystery, mystery, new IrArrayLength(new IrNewArray(IrType.Array(Unheard), mystery))), new IrAssign(a, new IrConditional(mystery, mystery, mystery))),
-      new[] { "Riddle", "Mystery", "99[]" }).SetName("Unknown: several, each reported once in the order met");
+      Of(new IrExprStmt(new IrCall("F", IrType.I32, [unheard])), new IrExprStmt(new IrArrayLength(new IrNewArray(IrType.Array(Unheard), unheard))), new IrAssign(a, new IrConditional(new IrConst(IrType.Bool, 1), unheard, unheard))),
+      new[] { "99", "99[]" }).SetName("Unknown: several, each reported once in the order met");
+  }
+
+  /// <summary>
+  /// A kind of node no switch of the IR's core names is no construct the backend could refuse: the passes
+  /// before it stop on it, naming it (#1993), as a node added without its arms.
+  /// </summary>
+  [Test]
+  public void AnUnknownKindOfNode_StopsTheLegalization() {
+    var a = new IrLocal("a", IrType.I32);
+    Assert.That(() => LegalizedCSharp.Check(new("M", [Function("F", IrType.I32, [a], new IrReturn(new Mystery(IrType.I32)))])),
+      Throws.TypeOf<UnreachableException>().With.Message.Contains("Mystery"));
+    Assert.That(() => LegalizedCSharp.Check(new("M", [Function("F", IrType.I32, [a], new Riddle(), new IrReturn(Int(1)))])),
+      Throws.TypeOf<UnreachableException>().With.Message.Contains("Riddle"));
   }
 
   /// <summary>Test design 9: what the backend does not know is refused as PLY1052 — before the verifier is asked — and nothing is emitted.</summary>

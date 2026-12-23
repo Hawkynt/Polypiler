@@ -27,6 +27,8 @@ blocks:
   - { first: PLY0400, last: PLY0499, area: recognition }
   - { first: PLY0500, last: PLY0599, area: legalization }
   - { first: PLY0600, last: PLY0699, area: interop }
+  # objects is divided by concern (OBJ-REGISTRY): contracts and runtime 0700-0710, lowering rules
+  # 0711-0739, reverse recognition 0740-0749, target profiles 0750-0769; 0770-0799 are reserved.
   - { first: PLY0700, last: PLY0799, area: objects }
   # permutation is divided by concern (PERM-MODEL): model and hierarchy 0800-0809, networks and
   # primitives 0810-0819, search and equivalence 0820-0829, recovery 0830-0839, target profiles
@@ -52,6 +54,7 @@ blocks:
   - { first: PLY2500, last: PLY2599, area: ruby }
   - { first: PLY2600, last: PLY2699, area: visualbasic }
   - { first: PLY2700, last: PLY2799, area: vintagebasic }
+  - { first: PLY2800, last: PLY2899, area: batch }
   - { first: PLY3000, last: PLY3999, area: formats }
   - { first: PLY3000, last: PLY3099, area: msil }
   - { first: PLY3100, last: PLY3199, area: jvm }
@@ -64,6 +67,7 @@ blocks:
   - { first: PLY3800, last: PLY3899, area: arm }
   - { first: PLY3900, last: PLY3999, area: tokenized-basic }
   - { first: PLY4000, last: PLY4099, area: machine }
+  - { first: PLY4100, last: PLY4199, area: dataflow }
 
 codes:
   - code: PLY0001
@@ -92,7 +96,7 @@ codes:
     rule: adr-0004.grammar
     area: infrastructure
     owner: INFRA-TOOLCHAINS
-    surfaces: "standard error of polypiler, alone, for a command line the grammar of ADR 0004 refuses (unknown option, option without its value, flag given a value, option given more than once, value outside its set, empty list element, missing required option, missing or surplus operand, no command), and of polypiler translate for a language it does not know or an option that does not apply to the languages chosen; standard error of polypiler-tooling toolchains, diagnostics and fuzz as '<command>: error PLY0003: <reason>', for fuzz also an unknown target and a corpus directory that is missing or empty; standard error of polypiler-tooling rebuild check for '--runs' below 2 or not a number, a missing '--output' or '-- <toolchain key>', an '--output' that is absolute or contains '..', and an '--input' that does not exist, and of rebuild compare for a directory that does not exist"
+    surfaces: "standard error of polypiler, alone, for a command line the grammar of ADR 0004 refuses (unknown option, option without its value, flag given a value, option given more than once, value outside its set, empty list element, missing required option, missing or surplus operand, no command), and of polypiler translate for a language it does not know or an option that does not apply to the languages chosen; standard error of polypiler-tooling toolchains, diagnostics and fuzz as '<command>: error PLY0003: <reason>', for fuzz also an unknown target and a corpus directory that is missing or empty; standard error of polypiler-tooling rebuild check for '--runs' below 2 or not a number, a missing '--output' or '-- <toolchain key>', an '--output' that is absolute or contains '..', and an '--input' that does not exist, and of rebuild compare for a directory that does not exist; standard error of polypiler-tooling report dashboard for an unknown, repeated or missing option and a '--commit' that is not 40 lower-case hexadecimal digits"
   - code: PLY0004
     severity: error
     exit: EnvironmentError
@@ -101,7 +105,7 @@ codes:
     rule: io.read
     area: infrastructure
     owner: INFRA-TOOLCHAINS
-    surfaces: "standard error of polypiler-tooling toolchains validate and probe; standard error of polypiler as \"input '<path>' does not exist or is not readable\" for an input of the command line; standard error of polypiler-tooling ci as \"'<path>' cannot be read: <reason>\" for a workflow, category file, test listing, lock, changed-file list or test build it needs and cannot read"
+    surfaces: "standard error of polypiler-tooling toolchains validate and probe; standard error of polypiler as \"input '<path>' does not exist or is not readable\" for an input of the command line; standard error of polypiler-tooling ci as \"'<path>' cannot be read: <reason>\" for a workflow, category file, test listing, lock, changed-file list or test build it needs and cannot read; standard error of polypiler-tooling report capabilities as \"'<path>' cannot be read: the spec root does not exist\" or \"... the gate directory does not exist\"; standard error of polypiler-tooling report capability-matrix as \"'<path>' cannot be read: <reason>\" for a capability report it cannot read; standard error of polypiler-tooling report dashboard as \"'<path>' cannot be read: the run tree does not exist\" or \"... the capability report does not exist\""
   - code: PLY0005
     severity: error
     exit: EnvironmentError
@@ -110,7 +114,7 @@ codes:
     rule: io.write
     area: infrastructure
     owner: CLI-FOUNDATION
-    surfaces: "standard error of polypiler for an output directory that is not empty without --force, and as \"output path '<path>' cannot be created: <reason>\" for one that is a file or cannot be created or written; standard error of polypiler-tooling report errors as \"the output directory '<path>' cannot be written: <reason>\" when the output directory cannot be created or a page cannot be written or deleted; standard error of polypiler-tooling fuzz run and fuzz minimize, in that form too, after the PLY0070 of a finding whose record under artifacts/fuzz/<target>/ cannot be written"
+    surfaces: "standard error of polypiler for an output directory that is not empty without --force, and as \"output path '<path>' cannot be created: <reason>\" for one that is a file or cannot be created or written; standard error of polypiler-tooling report errors as \"the output directory '<path>' cannot be written: <reason>\" when the output directory cannot be created or a page cannot be written or deleted; standard error of polypiler-tooling fuzz run and fuzz minimize, in that form too, after the PLY0070 of a finding whose record under artifacts/fuzz/<target>/ cannot be written; standard error of polypiler-tooling report capabilities in that form when docs/capabilities.json or docs/capabilities.md cannot be written, leaving no partial file; standard error of polypiler-tooling report capability-matrix as \"the output '<path>' cannot be written: <reason>\" when the page cannot be written, leaving the previous page; standard error of polypiler-tooling report dashboard as \"the output directory '<path>' cannot be written: <reason>\""
   - code: PLY0006
     severity: error
     exit: UsageError
@@ -197,25 +201,28 @@ codes:
     exit: EnvironmentError
     title: no manifest
     message: "no manifest in '<path>'"
+    rule: cli.verify.manifest
     area: infrastructure
     owner: CLI-VERIFY
-    reserved: true
+    surfaces: standard error of polypiler verify for a directory without polypiler.manifest.json
   - code: PLY0017
     severity: error
     exit: UsageError
     title: vectors not understood
     message: "'<path>' holds no test vectors: <reason>"
+    rule: cli.verify.vectors
     area: infrastructure
     owner: CLI-VERIFY
-    reserved: true
+    surfaces: standard error of polypiler verify for a vector file that is not JSON or not of the vector file format, or whose call signature the JavaScript driver cannot pass
   - code: PLY0018
     severity: error
     exit: EnvironmentError
     title: catalogue index unreadable
     message: "catalogue index '<path>' not found"
+    rule: catalog.index
     area: infrastructure
     owner: CLI-SEARCH
-    reserved: true
+    surfaces: "standard error of polypiler search for a --catalog path (or the catalogue CatalogLocator finds) without an index; also \"catalogue index '<path>' is not valid: <problems>\" for an index CatalogLoader does not load"
   - code: PLY0019
     severity: error
     exit: UsageError
@@ -286,7 +293,7 @@ codes:
     rule: corpus.manifest
     area: infrastructure
     owner: INFRA-CORPUS
-    surfaces: "standard error of polypiler-tooling corpus import, verify and discover; reasons include a schema violation of corpus.yaml or corpus.lock.json, a fixture naming an undeclared repository, a duplicated fixture ID, an absolute path or one containing '..', a file under corpus/upstream that is not in the lock, a file not yet in the lock and an unknown fixture or repository asked for; also standard error of polypiler-tooling licenses scan and licenses inventory with the reasons 'licence policy: <detail>' (tooling/licensing/policy.yaml or its DECISIONS.md), 'licence declarations: <detail>' (licences.yaml of a scanned tree) and 'licence inventory: <detail>' (tooling/licensing/third-party.yaml); also standard error of polypiler-tooling rebuild check and rebuild compare with the reason 'rebuild ignore: <detail>' for a tooling/ci/rebuild-ignore.yaml that is not schema 1, has an unknown key, an entry without its reason or a manifest pointer that is not an RFC 6901 pointer below the root"
+    surfaces: "standard error of polypiler-tooling corpus import, verify and discover; reasons include a schema violation of corpus.yaml or corpus.lock.json, a fixture naming an undeclared repository, a duplicated fixture ID, an absolute path or one containing '..', a file under corpus/upstream that is not in the lock, a file not yet in the lock and an unknown fixture or repository asked for; also standard error of polypiler-tooling licenses scan and licenses inventory with the reasons 'licence policy: <detail>' (tooling/licensing/policy.yaml or its DECISIONS.md), 'licence declarations: <detail>' (licences.yaml of a scanned tree) and 'licence inventory: <detail>' (tooling/licensing/third-party.yaml); also standard error of polypiler-tooling rebuild check and rebuild compare with the reason 'rebuild ignore: <detail>' for a tooling/ci/rebuild-ignore.yaml that is not schema 1, has an unknown key, an entry without its reason or a manifest pointer that is not an RFC 6901 pointer below the root; and of polypiler-tooling ci audit for tooling/corpus/matrix.yaml ('tooling/corpus/matrix.yaml: <reason>'): a schema violation, an empty matrix, an unknown fixture or toolchain, entries not sorted by fixture or pairs not sorted by to and targetProfile"
   - code: PLY0027
     severity: error
     exit: EnvironmentError
@@ -295,7 +302,7 @@ codes:
     rule: golden.lock
     area: infrastructure
     owner: INFRA-INTEGRITY
-    surfaces: "standard error of polypiler-tooling integrity check and seal; reasons are 'hash differs from the golden lock', 'not in the golden lock', 'missing on disk', 'changed together with '<file>'[, ...] in commit <sha>', 'no entry in tests/fixtures/golden.changes.md', 'the entry in tests/fixtures/golden.changes.md does not name the source '<source>'' and 'not a valid golden lock: <reason>' for tests/fixtures/golden.lock.json itself"
+    surfaces: "standard error of polypiler-tooling integrity check and seal; reasons are 'hash differs from the golden lock', 'not in the golden lock', 'missing on disk', 'changed together with '<file>'[, ...] in commit <sha>', 'no entry in tests/fixtures/golden.changes/', 'the entry is in the frozen tests/fixtures/golden.changes.md; put it in a file of its own in tests/fixtures/golden.changes/', 'the entry in tests/fixtures/golden.changes/ does not name the source '<source>'' and 'not a valid golden lock file: <reason>' for a file below tests/fixtures/golden.lock itself"
   - code: PLY0028
     severity: error
     exit: EnvironmentError
@@ -373,9 +380,10 @@ codes:
     exit: LicenseBlocker
     title: SBOM component unlicensed
     message: "SBOM component '<component>' lacks a licence"
+    rule: licences.sbom
     area: infrastructure
     owner: INFRA-SBOM
-    reserved: true
+    surfaces: "standard error of polypiler-tooling sbom generate, and the diagnostics of SbomWriter.Write and Render, for a component whose licence is empty, does not parse as an SPDX expression, or is NOASSERTION while the package redistributes it; nothing is written"
   - code: PLY0038
     severity: error
     exit: EnvironmentError
@@ -393,7 +401,7 @@ codes:
     rule: spec.schema
     area: infrastructure
     owner: SPEC-META
-    surfaces: "standard error of polypiler-tooling spec validate as '<file>(<line>,<column>): error PLY0040: <message>', or one JSON line with --diagnostics json"
+    surfaces: "standard error of polypiler-tooling spec validate as '<file>(<line>,<column>): error PLY0040: <message>', or one JSON line with --diagnostics json; standard error of polypiler-tooling report capabilities --check as 'docs/capabilities.json: <json pointer>: <message>' for a committed report that breaks spec/schemas/capabilities.schema.json; standard error of polypiler-tooling report capability-matrix as '<report>: <json pointer>: <message>' for a capability report the loader refuses for a reason other than a claim without evidence, or '<report>: not JSON: <reason>'; nothing is written; standard error of polypiler-tooling report dashboard as '<capabilities>: <json pointer>: <message>' for a capability report the loader refuses"
   - code: PLY0041
     severity: error
     exit: EnvironmentError
@@ -504,27 +512,30 @@ codes:
     surfaces: "the diagnostics of ManifestReader and ManifestValidator for a polypiler.manifest.json whose state is higher than its build, execution and verification records support"
   - code: PLY0055
     severity: warning
-    title: proof budget exhausted
-    message: "proof of <rule> gave up after <budget>"
+    title: proof inconclusive
+    message: "proof of <rule> inconclusive (<reason>); rewrite not applied"
+    rule: verification.proof.inconclusive
     area: infrastructure
     owner: VER-SMT
-    reserved: true
+    surfaces: "the diagnostic of a proof that showed nothing either way, so the rewrite stays off: the reason is 'vacuous: no input satisfies the preconditions' from the exhaustive prover, 'timeout' when the solver's budget ran out or was zero, or 'solver returned unknown: <text>'"
   - code: PLY0056
     severity: error
     exit: SemanticMismatch
     title: counterexample
-    message: "proof of <rule> refuted: <name>=<hex>[, ...]: before <hex>, after <hex>"
+    message: "proof of <rule> refuted[ at width <w>]: <name>=<hex>[, ...]: before <hex>, after <hex>"
+    rule: verification.proof.refuted
     area: infrastructure
     owner: VER-SMT
-    reserved: true
+    surfaces: "the diagnostic of a proof that found an input on which the rewrite changes the value: the first in enumeration order from the exhaustive prover, or the solver's model at the smallest failing width after the reference interpreter confirmed it; an after side that is invalid there reads 'after invalid (<why>)'"
   - code: PLY0057
     severity: error
     exit: BudgetExceeded
     title: domain too large
     message: "exhaustive proof of <rule> needs <n> input bits, budget is <m>"
+    rule: verification.proof.budget
     area: infrastructure
     owner: VER-EXHAUSTIVE
-    reserved: true
+    surfaces: "the diagnostic of an exhaustive proof whose inputs together have more bits than ProofBudget.MaxInputBits (24 by default); nothing is evaluated"
   - code: PLY0058
     severity: error
     exit: EnvironmentError
@@ -533,7 +544,7 @@ codes:
     rule: gates.record
     area: infrastructure
     owner: VER-GATES
-    surfaces: "the diagnostics of GateStore.Load, one per problem of a rejected gate record: evidence file missing, evidence hash differs, evidence kind '<k>' not accepted for this state, manifest state '<m>' is below '<required>', unknown state '<text>'; a record that is no JSON, fails spec/schemas/gate-record.schema.json or is named after another pair reads 'gate record '<file>': <reason>'"
+    surfaces: "the diagnostics of GateStore.Load, one per problem of a rejected gate record: evidence file missing, evidence hash differs, evidence kind '<k>' not accepted for this state, manifest state '<m>' is below '<required>', unknown state '<text>'; a record that is no JSON, fails spec/schemas/gate-record.schema.json or is named after another pair reads 'gate record '<file>': <reason>'; passed through by polypiler-tooling report dashboard for a record of any CI leg, and the dashboard is not written"
   - code: PLY0059
     severity: error
     exit: SemanticMismatch
@@ -556,17 +567,19 @@ codes:
     exit: EnvironmentError
     title: capability claim invalid
     message: "<reason>"
+    rule: capabilities.evidence
     area: infrastructure
     owner: SPEC-CAPABILITIES
-    reserved: true
+    surfaces: "standard error of polypiler-tooling report capabilities as 'gate record '<file>' names a pair with no language or target document' for a valid gate record of a pair that spec/ has no source or target profile for, and under --check as 'docs/capabilities.json: pair <from>/<source profile> -> <to>/<target profile> is committed as '<state>' but the evidence gives '<state>'' for a committed cell above the state its gate records prove; standard error of polypiler-tooling report capability-matrix as '<report>: pair <from>/<source profile> -> <to>/<target profile> claims '<state>' without evidence' for a pair of the report above planned with no evidence reference or no fixture; nothing is written"
   - code: PLY0062
     severity: error
     exit: UnsupportedConstruct
     title: unmodelled operation
-    message: "the proof of <rule> meets the unmodelled operation <operation>"
+    message: "proof of <rule>: operation '<operation>' is not modelled by prover '<prover>'"
+    rule: verification.proof.model
     area: infrastructure
     owner: VER-SMT
-    reserved: true
+    surfaces: "the diagnostic of an obligation the prover cannot model: floating point, a load, a store or a call, an operation the IR notation does not know, a constant that does not fit the width, or a rotation of a width the IR has no integer type for"
   - code: PLY0063
     severity: error
     exit: OracleFailure
@@ -638,7 +651,7 @@ codes:
     rule: ci.layer
     area: infrastructure
     owner: INFRA-CI-CORE
-    surfaces: "standard error of polypiler-tooling ci audit, matrix and env, for a layer file of tooling/ci/layers that is not valid ('<file>: <reason>'), no layer file at all, a layer without its job layer-<name> in .github/workflows/ci.yml or a job layer-<name> without its layer file, a toolchain the lock does not hold, an entry of tooling/ci/categories.yaml that is not valid, an unknown layer of ci env, and a decision record of docs/adr that breaks the numbering rule: a number used twice, a number outside the block of its area, a record missing from docs/adr/README.md or a row of it without a file"
+    surfaces: "standard error of polypiler-tooling ci audit, matrix and env, for a layer file of tooling/ci/layers that is not valid ('<file>: <reason>'), no layer file at all, a layer without its job layer-<name> in .github/workflows/ci.yml or a job layer-<name> without its layer file, a toolchain the lock does not hold, an entry of tooling/ci/categories.yaml that is not valid, an unknown layer of ci env, and a decision record of docs/adr that breaks the numbering rule: a number used twice, a number outside the block of its area, a record missing from docs/adr/README.md or a row of it without a file, or a record whose header says it supersedes another (in part) while that record is missing or its index row does not say so ('record <a> supersedes <b> in part, but <b>'s index row does not say so'), or evidence under docs/adr/evidence that belongs to no record ('docs/adr/evidence/<nnnn> holds the evidence of no record: there is no record <nnnn>', a folder not named after a four-digit number, a file outside a record's folder)"
   - code: PLY0076
     severity: error
     exit: EnvironmentError
@@ -647,7 +660,7 @@ codes:
     rule: ci.unrun
     area: infrastructure
     owner: INFRA-CI-CORE
-    surfaces: "standard error of polypiler-tooling ci audit, for a category of tooling/ci/categories.yaml whose step does not run it ('category '<name>' is not run by any step: <reason>') or that has no tests and is not pending, and for a test of the acceptance project without exactly one Layer category, in a layer without a layer file, or requiring a toolchain its layer does not provide"
+    surfaces: "standard error of polypiler-tooling ci audit, for a category of tooling/ci/categories.yaml whose step does not run it ('category '<name>' is not run by any step: <reason>') or that has no tests and is not pending, and for a test of the acceptance project without exactly one Layer category, in a layer without a layer file, or requiring a toolchain its layer does not provide, and for a fixture of tooling/corpus/matrix.yaml that runs in one language only once any pair is registered ('corpus fixture '<id>' runs in one language only (<language>); PRD §7.1 item 7 asks for at least two'; before the first pair the same text is a notice)"
   - code: PLY0077
     severity: error
     exit: EnvironmentError
@@ -728,10 +741,11 @@ codes:
     severity: error
     exit: EnvironmentError
     title: dashboard input invalid
-    message: "<reason>"
+    message: "dashboard evidence missing or stale: <reason>"
+    rule: dashboard.evidence
     area: infrastructure
     owner: INFRA-DASHBOARD
-    reserved: true
+    surfaces: "standard error of polypiler-tooling report dashboard, nothing written: 'no CI leg found in '<runs>'' for a run tree without a leg folder, 'leg '<folder>' has no run.json', 'leg '<folder>': run.json <JSON pointer>: <reason>' or '... run.json not JSON: <reason>' for a description that breaks spec/schemas/run-description.schema.json, 'leg '<leg>' ran commit <sha>' for a leg of another commit than --commit, 'two legs are named '<leg>'', and 'gate record '<folder>/gates/<file>' names commit <sha>, but leg '<leg>' ran <sha>' for a record of another commit than its leg"
   - code: PLY0091
     severity: error
     exit: EnvironmentError
@@ -740,7 +754,7 @@ codes:
     rule: docs.generated
     area: infrastructure
     owner: INFRA-DEVDOCS
-    surfaces: "standard error of polypiler-tooling report errors: 'generated document out of date: '<path>' <differs|is missing|has no registered code>' under --check, and for a note of docs/errors/notes 'note '<path>' belongs to no registered code', 'note '<path>' has an unknown section '<heading>'', 'note '<path>' has the section '<heading>' twice' and 'note '<path>' has text before its first section'"
+    surfaces: "standard error of polypiler-tooling report errors: 'generated document out of date: '<path>' <differs|is missing|has no registered code>' under --check, and for a note of docs/errors/notes 'note '<path>' belongs to no registered code', 'note '<path>' has an unknown section '<heading>'', 'note '<path>' has the section '<heading>' twice' and 'note '<path>' has text before its first section'; standard error of polypiler-tooling report capabilities --check as 'docs/capabilities.json is stale: pair <pair> reached '<state>', committed '<state>'', 'docs/capabilities.json is stale: pair <pair> differs from the evidence in its fixtures, evidence or limitations', 'docs/capabilities.json: pair set differs from spec/ (<n> added, <m> removed)', 'docs/capabilities.md does not match docs/capabilities.json' or 'generated document out of date: '<path>' is missing'; standard error of polypiler-tooling report showcase --check as 'generated document out of date: '<path>' <differs|is missing>'; standard error of polypiler-tooling report capability-matrix --check as 'generated document out of date: '<path>' <differs|is missing>'"
   - code: PLY0100
     severity: error
     exit: InternalError
@@ -759,6 +773,507 @@ codes:
     area: ir
     owner: PROTOTYPE
     surfaces: "standard error of polypiler translate, as 'error PLY0101: <reason>' with the reason that the executable carries no float-implementations resource or the reason IrModuleFormat refuses its bytes, when a strict float translation needs the float-implementations module the executable embeds and it is absent or does not read back"
+  - code: PLY0102
+    severity: error
+    exit: UnsupportedConstruct
+    title: no form for a construct left after legalization
+    message: "'<function>': <language> has no form yet for <construct>"
+    rule: ir.blockvalue.form
+    area: ir
+    owner: "#1994"
+    surfaces: "standard error of polypiler translate, from IrBlockValues.Refusals after legalization, for a function that still holds a block value - an assignment or a comma inside a JavaScript expression under &&, || or ?:, in a loop's condition or after another operand - when the target's profile names no form for it; and from AlternativeSelection.Refusals in a backend's check, as 'an alternative that legalization did not select', for a function that still holds an alternative of a recovered operation (ADR 0400, #2194)"
+  - code: PLY0103
+    severity: error
+    exit: UnsupportedConstruct
+    title: optional of several missing values the target does not write
+    message: "'<type>', an optional of several missing values, cannot be written by the <backend> backend"
+    rule: ir.missing-set
+    area: ir
+    owner: "#2029"
+    surfaces: "standard error of polypiler translate, for a module that holds an optional of more than one of null, undefined and Empty (IrType.Missing) in a field of a declaration, or whose value has no tag of the variant, for a target other than javascript, csharp, python, rust and cpp, which write it natively or as a struct; every other target writes the rest as a variant"
+  - code: PLY0115
+    severity: error
+    exit: InternalError
+    title: instruction without origin
+    message: "instruction <number> (<kind>) in '@<function>' has no origin and is not marked synthetic"
+    rule: ir.sourcemap.origin
+    area: ir
+    owner: IR-SOURCEMAP
+    surfaces: "IrVerifier.Verify and OriginRule.Check, for a statement that is no block, in a module that declares its sources (IrModule.Sources), whose Origins are empty; a module that declares no sources is exempt"
+  - code: PLY0116
+    severity: error
+    exit: InvalidSource
+    title: malformed location
+    message: "malformed location '<text>'"
+    rule: ir.sourcemap.syntax
+    area: ir
+    owner: IR-SOURCEMAP
+    surfaces: "Origin.TryParse for a suffix that is not !loc(s:l:c-l:c), !addr(s:0x<hex>+n) or !synthetic(\"<pass>\") or describes no span (a line or column below 1, an end before the start, a negative offset); SourceArtifact.TryParseTable for a sources table or entry that is malformed, out of order or names an absolute path; IrVerifier.Verify for such an origin or source in a module"
+  - code: PLY0117
+    severity: error
+    exit: InvalidSource
+    title: location names an undeclared source
+    message: "location refers to source <index>, but the module declares <count> sources"
+    rule: ir.sourcemap.source
+    area: ir
+    owner: IR-SOURCEMAP
+    surfaces: "Origin.TryParse and IrVerifier.Verify, for a !loc or !addr whose source index is not below the number of sources the module declares"
+  - code: PLY0120
+    severity: error
+    exit: InternalError
+    title: no meaning for what the run reached
+    message: "<what>"
+    rule: ir.interp.meaning
+    area: ir
+    owner: IR-INTERP
+    surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown: \"'Undef' value '%<variable>' was evaluated\" for a variable read before it was given a value, \"the evaluator of '<operation>' gave <value>, not a value of <type>\" for an evaluator of the run's OpcodeEvaluatorRegistry that gave no value of its node's type"
+  - code: PLY0121
+    severity: error
+    exit: InternalError
+    title: execution budget exceeded
+    message: "<what>"
+    rule: ir.interp.budget
+    area: ir
+    owner: IR-INTERP
+    surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown: \"step budget of <n> exceeded in '@<function>'\" when the run takes more steps than InterpreterOptions.MaxSteps, \"call depth <n> exceeded\" when it nests more frames than InterpreterOptions.MaxCallDepth or than the stack of its thread holds"
+  - code: PLY0122
+    severity: error
+    exit: InternalError
+    title: arguments do not fit the function
+    message: "<what>"
+    rule: ir.interp.arguments
+    area: ir
+    owner: IR-INTERP
+    surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, nothing executed: \"'@<function>' expects (<types>), got (<types>)\" for arguments of another number or type, \"'@<function>' returns <type>, which does not cross as a value\" for a function whose result is no scalar IrValue"
+  - code: PLY0123
+    severity: error
+    exit: InternalError
+    title: external without a model
+    message: "<what>"
+    rule: ir.interp.external
+    area: ir
+    owner: IR-INTERP
+    surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown: \"external '@<function>' has no model\" for a foreign call (or a read of its last error) that InterpreterOptions.Externals does not cover, \"the model of external '@<function>' gave <value>, not a value of <type>\" for a model that gave a value of another type"
+  - code: PLY0124
+    severity: error
+    exit: InternalError
+    title: module does not verify
+    message: "module does not verify: <count> diagnostics"
+    rule: ir.interp.verified
+    area: ir
+    owner: IR-INTERP
+    surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, nothing executed, followed by the verifier's own diagnostics"
+  - code: PLY0138
+    severity: error
+    exit: InternalError
+    title: mixed float formats
+    message: "'<operation>' mixes float formats <format> and <other>"
+    rule: ir.float.format-identity
+    area: ir
+    owner: TYPE-HALFQUAD
+    surfaces: "FloatEvaluator.Verify, for a float operation one of whose operands is of another format than the operation's type suffix (a binary16 operand of FAdd.f32); a frontend converts with FloatConvert first"
+  - code: PLY0141
+    severity: error
+    exit: InternalError
+    title: conversion without its contract
+    message: "<reason>"
+    rule: ir.float.conversion-contract
+    area: ir
+    owner: TYPE-HALFQUAD
+    surfaces: "FloatEvaluator.Verify, for FloatToInt without a rounding mode or a range policy, IntToFloat or FloatConvert without a rounding mode, and FloatBits or BitsToFloat whose integer width is not the storage of the format"
+  - code: PLY0142
+    severity: error
+    exit: InternalError
+    title: access outside its region
+    message: "'<operation>' accesses <access>, outside its region"
+    rule: ir.interp.bounds
+    area: ir
+    owner: IR-INTERP
+    surfaces: "ExecutionResult.Diagnostics of IrInterpreter.Run, outcome Aborted, never thrown, when an evaluator reports an access outside its region (EvaluationContext.OutOfBounds) under InterpreterOptions.Bounds = CheckAll; under Contract the access behaves as its contract says"
+  - code: PLY0159
+    severity: error
+    exit: InvalidSource
+    title: bit cast of two widths
+    message: "'<operation>' from <type> (<bits> bits) to <type> (<bits> bits): widths differ"
+    rule: ir.overlay.width
+    area: ir
+    owner: "#375"
+    surfaces: "IrVerifier.Verify, for a BitCast or BitCastValidated whose operand and result take different numbers of bits in storage (a bool takes 8)"
+  - code: PLY0160
+    severity: error
+    exit: InvalidSource
+    title: overlay beyond its union
+    message: "overlay of <type> at offset <offset> exceeds the <size> bytes of '<union>'"
+    rule: ir.overlay.bounds
+    area: ir
+    owner: "#375"
+    surfaces: "IrVerifier.Verify, for a field of an overlay union that takes more bytes than the size the union states; at run time a PointerReinterpret whose element does not lie in its region with all its bytes traps InvalidCast"
+  - code: PLY0161
+    severity: error
+    exit: InvalidSource
+    title: overlay read refused
+    message: "'<operation>' to <type> needs [validate …]: not every bit pattern is a <type> | overlay read of <type> through <type> is not allowed under aliasing(strict-c)"
+    rule: ir.overlay.read
+    area: ir
+    owner: "#375"
+    surfaces: "IrVerifier.Verify, for a BitCast to bool or a BCD byte (BitCastValidated checks the pattern and traps InvalidCast), an overlay union field of such a type or of a pointer type (PtrToInt[expose] reads a pointer's address), and, in a module of aliasing(strict-c), a PointerLoad or PointerStore through a PointerCast or PointerReinterpret from an element of another representation that is neither a byte nor the same integer width"
+  - code: PLY0162
+    severity: error
+    exit: InvalidSource
+    title: bit field outside its unit
+    message: "bit field '<field>' (<bits> bits at offset <offset>) does not fit its <bits>-bit unit | bit fields '<field>' and '<field>' overlap"
+    rule: ir.packed.placement
+    area: ir
+    owner: "#377"
+    surfaces: "IrVerifier.Verify, for a field of a packed record or a PackedLoad, PackedStore or PackedStoreChecked whose bits reach past its storage unit, and for two fields of a packed record that share bits of one unit; a field never spans two units"
+  - code: PLY0163
+    severity: error
+    exit: InvalidSource
+    title: bit field width
+    message: "bit field width <width> is outside 1..<bits>"
+    rule: ir.packed.width
+    area: ir
+    owner: "#377"
+    surfaces: "IrVerifier.Verify, for a field of a packed record or a packed load or store of a width of 0 or of more bits than its unit or its own type has"
+  - code: PLY0170
+    severity: error
+    exit: InvalidSource
+    title: stream capability missing
+    message: "'<operation>' needs capability '<letter>', stream type is <type> | '<operation>' needs capability '<letter>', the view <type> is read-only"
+    rule: ir.stream.capability
+    area: ir
+    owner: "#378"
+    surfaces: "IrVerifier.Verify, for an operation on a stream whose type lacks a capability the operation needs (read r, write w, seek and position s, length l), a StreamRestrict to a capability its stream lacks, and a StreamOver stating w over a read-only view"
+  - code: PLY0171
+    severity: error
+    exit: InvalidSource
+    title: stream element mismatch
+    message: "'<operation>' transfers <type> elements through a stream of <type>"
+    rule: ir.stream.element
+    area: ir
+    owner: "#378"
+    surfaces: "IrVerifier.Verify, for a StreamRead, StreamReadExact or StreamWrite whose view holds values of another type than the stream, a StreamOver whose stream type is of another type than its view and a StreamRestrict that changes the type of the values"
+  - code: PLY0172
+    severity: error
+    exit: InternalError
+    title: strings of two encodings
+    message: "'<operation>' mixes strings of <encoding> and <encoding>; transcode first"
+    rule: ir.string.mixed
+    area: ir
+    owner: IR-STRING
+    surfaces: "IrVerifier.Verify, for a StrConcat, StrEq or StrCmp whose arguments are encoded strings of two encodings (string<utf8> and string<utf16le>, for example); only a transcoding joins them"
+  - code: PLY0173
+    severity: error
+    exit: InternalError
+    title: malformed string constant
+    message: "string constant is not well-formed <encoding> at code unit <index>"
+    rule: ir.string.malformed
+    area: ir
+    owner: IR-STRING
+    surfaces: "IrVerifier.Verify, for a StrLiteral of a validated encoded string type whose code units are ill formed in the encoding; the index is the first code unit of the first maximal subpart that is ill formed. A constant of a type marked [unvalidated] may hold any units"
+  - code: PLY0200
+    severity: error
+    exit: InvalidSource
+    title: unknown type
+    message: "unknown type '<spelling>'"
+    rule: types.registry.unknown
+    area: types
+    owner: TYPE-REGISTRY
+    surfaces: "TypeRegistryException of ITypeRegistry.Require and RequireAlias, for a spelling or an alias that names no type (spellings are exact: 'U32' and ' u32' are not 'u32'), and of RegisterAlias and RegisterConversion, for a target or a side that resolves to no type"
+  - code: PLY0201
+    severity: error
+    exit: InternalError
+    title: type already registered
+    message: "type '<spelling>' is already registered"
+    rule: types.registry.duplicate
+    area: types
+    owner: TYPE-REGISTRY
+    surfaces: "TypeRegistryException of ITypeRegistry.Register, for an identity that already resolves, registered or of a family, and of RegisterAlias, as '<namespace>:<name>', for a name its namespace already has"
+  - code: PLY0202
+    severity: error
+    exit: InternalError
+    title: invalid type descriptor
+    message: "invalid descriptor for '<spelling>': <reason>"
+    rule: types.registry.invalid
+    area: types
+    owner: TYPE-REGISTRY
+    surfaces: "TypeRegistryException of ITypeRegistry.Register, for a spelling that is not lower-case ASCII, negative storage bits, an alignment that is no power of two, an undefined family or compute class, or a parameter the family requires that is missing or out of its values; of RegisterAlias, for a malformed namespace or name; of RegisterConversion, for a conversion from a type to itself, an undefined exactness, no opcode or a pair that already has one"
+  - code: PLY0203
+    severity: error
+    exit: UnsupportedConstruct
+    title: no conversion defined
+    message: "no conversion from <from> to <to> is defined"
+    rule: types.registry.conversion
+    area: types
+    owner: TYPE-REGISTRY
+    surfaces: "TypeRegistryException of ITypeRegistry.RequireConversion, for a pair no contract is registered for; equal storage sizes never imply one"
+  - code: PLY0204
+    severity: error
+    exit: InvalidSource
+    title: ambiguous alias
+    message: "alias '<name>' is ambiguous without a namespace: <namespace>:<name>, ..."
+    rule: types.registry.ambiguous
+    area: types
+    owner: TYPE-REGISTRY
+    surfaces: "TypeRegistryException of ITypeRegistry.ResolveAlias and RequireAlias without a namespace, for a name that names different types in different namespaces, listed in ordinal order of the namespaces"
+  - code: PLY0206
+    severity: error
+    exit: InvalidSource
+    title: unsupported x87 encoding
+    message: "f80 constant <bits> is an unsupported x87 encoding (<kind>)"
+    rule: types.f80.unsupported-encoding
+    area: types
+    owner: TYPE-EXTENDED80
+    surfaces: "FloatEvaluator.VerifyConstant, for an f80 constant whose integer bit is clear under a non-zero exponent: an unnormal, a pseudo-NaN or a pseudo-infinity (Intel SDM vol. 1 §8.2.2). Loaded at run time, an operand of such an encoding traps InvalidOperation instead; a pseudo-denormal is accepted and normalized"
+  - code: PLY0208
+    severity: error
+    exit: InvalidSource
+    title: VAX reserved operand constant
+    message: "vaxf constant <bits> is a reserved operand"
+    rule: types.legacyfloat.reserved-operand
+    area: types
+    owner: TYPE-LEGACYFLOAT
+    surfaces: "FloatEvaluator.VerifyConstant, for a vaxf constant whose exponent is 0 and whose sign is 1, whatever its fraction: the VAX reserved operand is no value. Loaded at run time, an operand of that encoding traps InvalidOperation instead"
+  - code: PLY0211
+    severity: error
+    exit: InvalidSource
+    title: invalid netdec constant
+    message: "netdec constant has scale <scale>, allowed 0..28 | reserved flag bits are set in netdec constant <bits>"
+    rule: types.netdecimal.flags
+    area: types
+    owner: TYPE-NETDECIMAL
+    surfaces: "FloatEvaluator.VerifyConstant, for a netdec constant whose flags word has a scale above 28 or a bit set outside the scale (bits 16-23) and the sign (bit 31); loaded at run time, an operand of such an encoding traps InvalidOperation"
+  - code: PLY0214
+    severity: error
+    exit: InvalidSource
+    title: invalid posit parameters
+    message: "invalid posit parameters n=<n>, es=<es>"
+    rule: types.posit.parameters
+    area: types
+    owner: TYPE-POSIT
+    surfaces: "TypeRegistryException of ITypeRegistry.Require and of FloatFormats.Find, for a canonical spelling posit<n,es> whose width n is outside 2..64 or whose exponent size es is outside 0..4"
+  - code: PLY0215
+    severity: error
+    exit: InvalidSource
+    title: MX block element without its scale
+    message: "<reason>"
+    rule: types.reducedprecision.block-scale
+    area: types
+    owner: TYPE-AIFLOAT
+    surfaces: "FloatEvaluator.Verify, for an operation other than MxDecode and MxEncode (FloatConvert, arithmetic, FloatBits) whose type or an operand's type is an mxfp4<N> block, \"'<operation>' needs a block scale: use MxDecode/MxEncode on <block>\": an element means something only with its shared e8m0 scale; and for an mxfp4<N> spelling whose count is outside 1..65536, \"mx block count <count> is outside 1..65536\""
+  - code: PLY0250
+    severity: error
+    exit: InternalError
+    title: unknown intrinsic
+    message: "unknown intrinsic '<name>'"
+    rule: intrinsics.registry.known
+    area: types
+    owner: INT-REGISTRY
+    surfaces: "the diagnostics of IntrinsicVerifier.Verify for an IrIntrinsic node whose operation has no contract in the registry, and the IntrinsicRegistryException of a registry lookup or of IntrinsicCatalog for a contract that names no operation of the IR; invalid IR, a defect of Polypiler"
+  - code: PLY0251
+    severity: error
+    exit: InternalError
+    title: intrinsic contract unreadable
+    message: "intrinsic contract '<file>': <finding>"
+    rule: intrinsics.registry.contract
+    area: types
+    owner: INT-REGISTRY
+    surfaces: "the IntrinsicRegistryException of ContractLoader.Load when a document of spec/intrinsics/ has a property outside the schema; the finding names the property"
+  - code: PLY0252
+    severity: error
+    exit: InternalError
+    title: intrinsic operand not admitted
+    message: "intrinsic '<name>' does not admit <type> as <position>"
+    rule: intrinsics.registry.types
+    area: types
+    owner: INT-REGISTRY
+    surfaces: "the diagnostics of IntrinsicVerifier.Verify and IntrinsicContract.Check for a node with an operand, attribute or result of a type its contract does not admit, or with too few or too many operands"
+  - code: PLY0253
+    severity: error
+    exit: InternalError
+    title: intrinsic registered twice
+    message: "intrinsic '<name>' is registered twice"
+    rule: intrinsics.registry.unique
+    area: types
+    owner: INT-REGISTRY
+    surfaces: "the IntrinsicRegistryException of IntrinsicRegistryBuilder.Build when two contracts have one name; a defect found at start-up"
+  - code: PLY0254
+    severity: error
+    exit: InternalError
+    title: intrinsic without fallback
+    message: "intrinsic '<name>' has no fallback"
+    rule: intrinsics.registry.fallback
+    area: types
+    owner: INT-REGISTRY
+    surfaces: "the IntrinsicRegistryException of IntrinsicRegistryBuilder.Build for an intrinsic with neither a decomposition nor requiresRuntime: true; a defect found at start-up"
+  - code: PLY0255
+    severity: error
+    exit: InternalError
+    title: intrinsic attribute outside its range
+    message: "intrinsic '<name>': attribute '<attribute>' = <value> is outside [<low>, <high>]"
+    rule: intrinsics.registry.attribute
+    area: types
+    owner: INT-REGISTRY
+    surfaces: "the diagnostics of IntrinsicVerifier.Verify and IntrinsicContract.Check for a constant attribute operand outside the range its contract declares"
+  - code: PLY0256
+    severity: error
+    exit: InternalError
+    title: intrinsic lowers to itself
+    message: "intrinsic '<name>' lowers to itself through <path>"
+    rule: intrinsics.registry.acyclic
+    area: types
+    owner: INT-REGISTRY
+    surfaces: "the IntrinsicRegistryException of IntrinsicRegistryBuilder.Build when the lowersTo lists of the registered contracts form a cycle; the path lists the intrinsics, 'A -> B -> A'"
+  - code: PLY0262
+    severity: error
+    exit: UnsupportedConstruct
+    title: accuracy contract not available
+    message: "<op>.<format>: accuracy contract '<contract>' is not available (<reason>)"
+    rule: intrinsics.floatmath.accuracy
+    area: types
+    owner: INT-FLOATREF
+    surfaces: "AccuracyContract.Check for the accuracy attribute of a floating-point operation: an unknown contract, cr without a correctly rounded implementation, ulp(n) under the profile strict or beyond the registered implementation, library(<name>) without an identical implementation, or any contract on an exact operation (docs/intrinsics-float-accuracy.md)"
+  - code: PLY0300
+    severity: error
+    exit: InternalError
+    title: no provider of a required fact domain
+    message: "no analysis provides facts of domain '<domain>'"
+    rule: analysis.facade.require
+    area: optimization
+    owner: ANA-FACADE
+    surfaces: "the FactException of ValueFacts.Require when no provider of the domain is registered; a defect of the pass that required it"
+  - code: PLY0301
+    severity: info
+    title: analysis stopped at its budget
+    message: "analysis '<domain>' stopped at its budget in '<function>'; affected facts are Unknown"
+    rule: analysis.facade.budget
+    area: optimization
+    owner: ANA-FACADE
+    surfaces: "ValueFacts.Diagnostics, once per domain whose provider ran out of its budget, and FixedPointScheduler.Diagnostics, once per function and analysis whose sweeps or rounds ran out; every fact it would have answered is Unknown"
+  - code: PLY0302
+    severity: error
+    exit: InternalError
+    title: unsound fact
+    message: "unsound fact: <domain> claims <fact> for <value> at <point>, observed <observed>"
+    rule: analysis.facade.soundness
+    area: optimization
+    owner: ANA-FACADE
+    surfaces: "the diagnostics of FactChecker.Run when a run of the interpreter observes a value a queried fact excludes, and the FactException of ValueFacts.Decide when two providers decide a comparison differently"
+  - code: PLY0303
+    severity: error
+    exit: InternalError
+    title: analysis dependency cycle
+    message: "analysis '<analysis>' depends on itself through <path>"
+    rule: analysis.manager.cycle
+    area: optimization
+    owner: ANA-MANAGER
+    surfaces: "the FactException of AnalysisManager.Register, ModuleAnalysisManager.Register and the first Get of a key when the declared dependencies of the keys form a cycle, or a computation asks for an analysis still being computed; the path names the analyses, 'A -> B -> A'"
+  - code: PLY0304
+    severity: error
+    exit: InternalError
+    title: stale analysis result
+    message: "stale fact: '<analysis>' result for '<function>' was read after the IR changed without invalidation"
+    rule: analysis.manager.stale
+    area: optimization
+    owner: ANA-MANAGER
+    surfaces: "the FactException of AnalysisManager.Get, ModuleAnalysisManager.Get and a cached fact of AnalysisManager.Facts read after Edit and before Invalidate, when CheckStaleReads is on, as it is by default in a debug build"
+  - code: PLY0309
+    severity: error
+    exit: InternalError
+    title: rewrite not equivalent
+    message: "rewrite by '<rule>' in '<function>' is not equivalent: <counterexample>"
+    rule: optimization.translation-validation
+    area: optimization
+    owner: "#2240"
+    surfaces: "the TranslationValidationException of TranslationValidator.Validate, through Optimizer.Run and IrPassPipeline.Run with OptimizerOptions.ValidateRewrites, when the solver finds parameters for which a changed pure, loop-free region gives another value after the rewrite than before; the counterexample names each parameter and its value and the two values"
+  - code: PLY0352
+    severity: warning
+    title: optimizer stage ended before its fixed point
+    message: "stage '<stage>' stopped after <n> iterations without reaching a fixed point | function '<function>' exceeded its optimization budget in stage '<stage>'; it is left as it is | function '<function>' exceeded its optimization budget in stage 'saturation'; its regions keep the cheapest form found so far"
+    rule: optimize.fixed-point
+    area: optimization
+    owner: "#157"
+    surfaces: "standard error of polypiler translate, when the rule fixpoint (stage 'rules', cap OptimizerOptions.PassLimit) or the passes over the legalized module (stage 'module passes', cap IrPassPipeline.RoundLimit) still changed the module in their last iteration, or when a function spent its work-unit budget (OptimizationBudget: 64 units per statement and expression node plus 10 000) and was left as it is for the rest of the stage, or when a region of equality saturation (O0602, stage 'saturation') stopped at its node, round or work limit and kept the cheapest form found by then, or when a pass of the DataFlow stage (stage 'dataflow') would have taken a function over its budget and the function kept its tree; the output is valid and written"
+  - code: PLY0353
+    severity: error
+    exit: InternalError
+    title: a pass produced invalid IR
+    message: "pass '<id>' produced invalid IR in '<function>': <verifier messages>"
+    rule: optimize.pass-verification
+    area: optimization
+    owner: "#157"
+    surfaces: "standard error of polypiler translate, when a rule of the rule fixpoint or a pass over the legalized module leaves a function the IR verifier rejects, or a pass of the DataFlow stage leaves DIR the DIR verifier rejects or a tree the IR verifier rejects; only the functions the rule or pass changed or made are verified again, the verifier's own messages follow the colon, and no output is written; the PassVerificationException of Optimizer.Run and IrPassPipeline.Run with OptimizerOptions.Verify"
+  - code: PLY0354
+    severity: error
+    exit: InternalError
+    title: a pass declared a changed analysis preserved
+    message: "pass '<id>' declared analysis '<analysis>' preserved but changed its result in '<function>'"
+    rule: optimize.preserved-analysis
+    area: optimization
+    owner: "#157"
+    surfaces: "the PreservationException of IrPassPipeline.Run with OptimizerOptions.VerifyPreserved, on in every test and in a debug build: after a pass over the legalized module changed a function, every analysis result of that function the pass declared preserved (IIrPass.Preserves) is computed again on the changed function and compared with the cached one"
+  - code: PLY0355
+    severity: error
+    exit: UnsupportedConstruct
+    title: no cost profile for the target profile
+    message: "target profile '<language>/<profile>' has no cost profile"
+    rule: opt-cost.profile-missing
+    area: optimization
+    owner: OPT-COST
+    surfaces: "the CostProfileException of TargetCostProfile.ForTarget and CostModel.ForTarget when spec/targets/<language>/<profile>/cost.yaml does not exist; the cost model never falls back to a default profile"
+  - code: PLY0356
+    severity: error
+    exit: InvalidSource
+    title: cost profile malformed
+    message: "cost profile '<path>': <key>: <problem>"
+    rule: opt-cost.profile-invalid
+    area: optimization
+    owner: OPT-COST
+    surfaces: "the CostProfileException of TargetCostProfile.Load and Parse, at the line and column of the offending node: invalid YAML, a missing required key such as default, a negative or non-integer number, an unknown key, an operation name the IR's operator enums and scalar types do not know, or a forms entry that is no list of strings ('forms: expected a list of strings'), names no form of spec/optimize/forms.yaml ('forms: unknown form '<name>' (registered: <list>)') or is listed twice ('forms: '<name>' listed twice')"
+  - code: PLY0400
+    severity: error
+    exit: BudgetExceeded
+    title: recognition proof out of time
+    message: "the proof of <rule> ran out of its time limit of <milliseconds> ms before its work limit; the rewrite chosen would depend on the speed of the machine"
+    rule: recognition.proof-time
+    area: recognition
+    owner: "#1700"
+    surfaces: "standard error of polypiler translate, when the solver proof of a recognition candidate runs out of the time limit of its ProofBudget before its work limit; the ProofTimeLimitException of SmtRecognitionProver.Prove"
+  - code: PLY0401
+    severity: warning
+    title: internal error in a rule
+    message: "internal error in rule <rule> at <site>: <exception type>: <message>; the rewrite was not applied"
+    rule: recognition.rule-failure
+    area: recognition
+    owner: "#1998"
+    surfaces: "standard error of polypiler translate, when the check of an optimizer rule throws: the rule is refused at that site with the reason code error, the pipeline goes on, and --explain-opt lists the refusal"
+  - code: PLY0700
+    severity: error
+    exit: UsageError
+    title: invalid feature registry
+    message: "feature registry '<file>': <reason>"
+    rule: objects.registry.invalid
+    area: objects
+    owner: OBJ-REGISTRY
+    surfaces: "the IDiagnosticSink of FeatureRegistry.Load and Read, and standard error of polypiler-tooling spec feature-names, for a registry file that cannot be read, is not YAML of the registry's form, has another schema, a name not in kebab case, a duplicate name, a row that is not one of the 20 of PRD §30.1, or a planned feature without a lowering issue or without fallbacks; the registry is then not returned"
+  - code: PLY0701
+    severity: error
+    exit: InternalError
+    title: unknown object-model feature
+    message: "unknown object-model feature '<name>'; did you mean '<feature>'?"
+    rule: objects.registry.unknown
+    area: objects
+    owner: OBJ-REGISTRY
+    surfaces: "FeatureDiagnostics.NeedsContract and UnknownFeature, for a name that is no feature of the registry; the suggestion is the feature FeatureRegistry.Suggest names, at an edit distance of at most 2, and is left out when there is none"
+  - code: PLY0703
+    severity: error
+    exit: UnsupportedConstruct
+    title: object-model contract needed
+    message: "<construct> needs the object-model contract '<feature>'"
+    rule: objects.contract.needed
+    area: objects
+    owner: OBJ-REGISTRY
+    surfaces: "FeatureDiagnostics.NeedsContract, the one factory frontends call for a construct whose feature of the registry has no contract yet, at the construct in the source"
   - code: PLY0800
     severity: error
     exit: UnsupportedConstruct
@@ -831,6 +1346,78 @@ codes:
     area: permutation
     owner: PERM-HIERARCHY
     surfaces: "the DiagnosticBag given to BitBooleanTransform.TryGetTruthTable when the transform has more than 16 inputs, and PermutationModelException from MappingEvaluator.TruthTable for a mapping of more than 16 input bits; the structural cross-check of TryAsRouting is skipped silently above that limit instead"
+  - code: PLY0810
+    severity: error
+    exit: UnsupportedConstruct
+    title: ill-formed candidate network
+    message: "network step <n> (<op>): <problem>"
+    rule: permutation.network.well-formed
+    area: permutation
+    owner: PERM-NETWORK
+    surfaces: "the diagnostics NetworkVerifier.Check returns for a network that breaks rule N1 (an operand defined after its use), N2 (operand widths), N3 (an immediate of the wrong kind or range, a constant that does not fit), N4 (the result, a width that is not positive; step 0), N5 ('is unused') or N6 (an operation without semantics); PermutationModelException from NetworkText.Parse for a step that cannot be read, from NetworkEvaluator and NetworkLowering for an operand defined after its use or an unregistered operation, and from CompositeNetwork.Assemble (step 0, Assemble) for a term that breaks the term contract, two terms that route one bit, or a source bit no term routes"
+  - code: PLY0811
+    severity: error
+    exit: InvalidSource
+    title: primitive not available in the cost table
+    message: "primitive '<primitive>' is not available in cost table '<table>'"
+    rule: permutation.network.primitive-available
+    area: permutation
+    owner: PERM-NETWORK
+    surfaces: "PermutationModelException from PrimitiveCostTable.Cycles, NetworkStatistics.Cost and PrimitiveRegistry.Require for a primitive the cost table has no entry for, or that is not registered"
+  - code: PLY0812
+    severity: error
+    exit: InvalidSource
+    title: primitive does not support the width
+    message: "primitive '<primitive>' does not support width <width>"
+    rule: permutation.network.primitive-width
+    area: permutation
+    owner: PERM-NETWORK
+    surfaces: "PermutationModelException from PrimitiveRegistry.Require for a primitive asked for a width it does not support, and from NetworkLowering for an input, output or step width the IR has no integer type of (8, 16, 32 and 64 bits); the primitive is then 'input', 'output' or the step's operation"
+  - code: PLY0813
+    severity: error
+    exit: SemanticMismatch
+    title: multiply routing refuted by the exact product
+    message: "multiply routing refuted: x=<input> gives <actual>, the mapping requires <expected> on mask <mask>"
+    rule: permutation.multiply.exact
+    area: permutation
+    owner: PERM-MULFIX
+    surfaces: "MultiplyRoutingProof.Diagnose for a MultiplyVerdict.Refuted: the first input, in ascending order, on which the exact modular product of a multiply form differs from the mapping it was claimed to compute on the mapping's required bits, found by the exhaustive step or by the SMT solver"
+  - code: PLY0900
+    severity: error
+    exit: EnvironmentError
+    title: catalogue breaks a model rule
+    message: "<subject> violates rule '<rule>': <detail>"
+    rule: catalog.model
+    area: catalog
+    owner: CAT-MODEL
+    surfaces: "standard error of polypiler-tooling catalog check, once per CatalogProblem of CatalogLoader.Load; the subject is \"catalogue entry '<id>'\" or, for a problem without an entry, \"catalogue '<path>'\"; the rules are index-format, id-grammar, unique-id, alias-collision, use-requires-blocked, gpl-needs-notice, obligation-missing, vector-set-missing, export-unknown and alternate-is-source"
+  - code: PLY0901
+    severity: error
+    exit: EnvironmentError
+    title: catalogue selector refused
+    message: "selector '<selector>' <is not valid: <reason>|matches no catalogue entry>"
+    rule: catalog.naming.selector
+    area: catalog
+    owner: CAT-NAMING
+    surfaces: "standard error of polypiler-tooling catalog list for a '--select' that breaks the selector grammar (exit 2, a usage error: 'it is empty', 'segment <n> is empty', 'segment '<s>' is not a lower-case letter followed by lower-case letters, digits and '-'', ''*' stands alone or ends the selector as '.*' or '.**'', 'it has more than 8 segments', 'it is longer than 128 characters') and for one that selects no entry (exit 1)"
+  - code: PLY0902
+    severity: error
+    exit: EnvironmentError
+    title: catalogue index stale or inconsistent
+    message: "catalogue index '<path>' is stale or inconsistent: <reason>"
+    rule: catalog.store
+    area: catalog
+    owner: CAT-STORE
+    surfaces: "standard error of polypiler-tooling catalog build; the reasons are 'spec tree is invalid' (after the PLY0040-PLY0049 findings of spec validate --family catalog), 'entry '<id>': vector of <n> bytes must be a vector set', 'vector file '<path>' is referenced by no entry', 'vector file '<path>' does not exist', 'targets file 'targets.json' <is not JSON|has no 'targets' list|has a row without id, language, profile or a gate state>' and, with --check, 'entry '<id>' is missing from the index', 'entry '<id>' has no document', 'entry '<id>' differs from its document', 'index does not exist' or 'index is not in canonical form'; a built index that breaks a model rule is PLY0900"
+  - code: PLY0908
+    severity: error
+    exit: EnvironmentError
+    title: catalogue naming conflict
+    message: "'<id>' and '<id>' both map to '<name>' for <language>"
+    rule: catalog.naming.collision
+    area: catalog
+    owner: CAT-NAMING
+    surfaces: "standard error of polypiler-tooling catalog build, once per pair of entries whose target names are equal without case in a language of the mapping table (rule namespace-collision, naming the first such language in the table's order) and once per ID that is also the namespace of another entry, as ''<id>' is both an algorithm and a namespace' (rule id-shadows-namespace); nothing is written"
   - code: PLY0950
     severity: error
     exit: LicenseBlocker
@@ -885,6 +1472,42 @@ codes:
     area: csharp
     owner: PROTOTYPE
     surfaces: standard error of polypiler translate --to csharp
+  - code: PLY1091
+    severity: error
+    exit: TargetBuildFailure
+    title: C# compiler rejected the input
+    message: "the C# compiler rejected the input: <every CS error with its file, line, column and text>"
+    rule: csharp.runner.compile
+    area: csharp
+    owner: "#220"
+    surfaces: the diagnostics of CSharpRunner.Compile and RunTests, after PLY0030
+  - code: PLY1092
+    severity: error
+    exit: OracleFailure
+    title: C# driver crashed
+    message: "the C# driver crashed with exit code <code>: <standard error>"
+    rule: csharp.runner.crash
+    area: csharp
+    owner: "#220"
+    surfaces: the diagnostics of CSharpRunner for a driver that called Environment.FailFast, overflowed its stack or was killed, or a test host that wrote no results
+  - code: PLY1094
+    severity: error
+    exit: SemanticMismatch
+    title: C# call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: csharp.runner.mismatch
+    area: csharp
+    owner: "#220"
+    surfaces: CSharpRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1095
+    severity: error
+    exit: OracleFailure
+    title: C# driver protocol error
+    message: "<reason>"
+    rule: csharp.runner.protocol
+    area: csharp
+    owner: "#220"
+    surfaces: "the diagnostics of CSharpRunner: an unknown profile or export, a signature that does not fit the declaration or has no derived image, an input image the driver cannot read, a function under test that writes to standard output"
   - code: PLY1100
     severity: error
     exit: InvalidSource
@@ -966,6 +1589,303 @@ codes:
     area: javascript
     owner: PROTOTYPE
     surfaces: standard error of polypiler translate --to javascript
+  - code: PLY1191
+    severity: error
+    exit: TargetBuildFailure
+    title: node rejected the input
+    message: "node rejected the input: <file>:<line>: SyntaxError: <text>"
+    rule: javascript.runner.compile
+    area: javascript
+    owner: "#234"
+    surfaces: the diagnostics of NodeRunner.Compile, after PLY0030, for a module node --check rejects
+  - code: PLY1192
+    severity: error
+    exit: OracleFailure
+    title: JavaScript driver crashed
+    message: "the JavaScript driver exited with code <code>: <standard error>"
+    rule: javascript.runner.crash
+    area: javascript
+    owner: "#234"
+    surfaces: the diagnostics of NodeRunner for a module that throws while it loads, an export that does not exist, an aborted engine, or a node --test run that printed no report
+  - code: PLY1194
+    severity: error
+    exit: SemanticMismatch
+    title: JavaScript call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: javascript.runner.mismatch
+    area: javascript
+    owner: "#234"
+    surfaces: NodeRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1195
+    severity: error
+    exit: OracleFailure
+    title: JavaScript driver protocol error
+    message: "<reason>"
+    rule: javascript.runner.protocol
+    area: javascript
+    owner: "#234"
+    surfaces: "the diagnostics of NodeRunner: driver output that is no image or trap line or has the wrong line count, output written by the function under test, an input image the driver cannot read, a program without an entry module"
+  - code: PLY1200
+    severity: error
+    exit: InvalidSource
+    title: PowerBASIC syntax error
+    message: "PowerBASIC syntax error: <detail>"
+    rule: powerbasic.frontend.syntax
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for source PowerBASIC 3.5 does not compile, an unbalanced $IF and an $INCLUDE nested deeper than 16 files; stops import
+  - code: PLY1201
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported PowerBASIC construct
+    message: "PowerBASIC construct '<construct>' is not supported"
+    rule: powerbasic.frontend.construct
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for a statement or function the frontend does not import yet (devices, the graphics screen, inline assembler, REPLACE ANY, ENVIRON$ of a number, an array of strings laid over memory, FRE, ARRAY COLLATE); stops import
+  - code: PLY1202
+    severity: error
+    exit: InvalidSource
+    title: unresolved PowerBASIC symbol
+    message: "unresolved PowerBASIC symbol: <detail>"
+    rule: powerbasic.frontend.symbol
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for a name, label, type or field that is not declared, a wrong number of arguments and a type mismatch; stops import
+  - code: PLY1203
+    severity: error
+    exit: InvalidSource
+    title: PowerBASIC include file not found
+    message: "the $INCLUDE file '<file>' is not found"
+    rule: powerbasic.frontend.include
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for an $INCLUDE file that is neither beside the source nor found without regard to case; stops import
+  - code: PLY1250
+    severity: error
+    exit: UnsupportedConstruct
+    title: type has no PowerBASIC representation
+    message: "<reason>"
+    rule: powerbasic.backend.type
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1251
+    severity: error
+    exit: UnsupportedConstruct
+    title: operation cannot be expressed in PowerBASIC
+    message: "<reason>"
+    rule: powerbasic.backend.operation
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1255
+    severity: error
+    exit: UnsupportedConstruct
+    title: control construct has no PowerBASIC form
+    message: "<reason>"
+    rule: powerbasic.backend.control
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1265
+    severity: error
+    exit: UnsupportedConstruct
+    title: PowerBASIC names collide
+    message: "<reason>"
+    rule: powerbasic.backend.names
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1267
+    severity: error
+    exit: UnsupportedConstruct
+    title: signature has no PowerBASIC procedure form
+    message: "<reason>"
+    rule: powerbasic.backend.signature
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+    retired: true
+  - code: PLY1291
+    severity: error
+    exit: TargetBuildFailure
+    title: PB-Compiler rejected the input
+    message: "PB-Compiler rejected the input: <file>(<line>,<column>): <message>"
+    rule: powerbasic.runner.compile
+    area: powerbasic
+    owner: "#248"
+    surfaces: the diagnostics of PowerBasicRunner.Compile and of a driver or test program that does not build, after PLY0030, one for each error line of pbc with the file named by its own name, not its DOS alias
+  - code: PLY1292
+    severity: error
+    exit: OracleFailure
+    title: PowerBASIC program ended outside its error handler
+    message: "the PowerBASIC program ended outside its error handler: <how>"
+    rule: powerbasic.runner.crash
+    area: powerbasic
+    owner: "#248"
+    surfaces: "the diagnostics of PowerBasicRunner: a driver that stopped before its last input line (an error outside the per-call handler, SYSTEM, an emulator fault), a test program whose [SUITE] has no [RESULT], a project without TESTS.BAS"
+  - code: PLY1294
+    severity: error
+    exit: SemanticMismatch
+    title: PowerBASIC call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: powerbasic.runner.mismatch
+    area: powerbasic
+    owner: "#248"
+    surfaces: PowerBasicRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1295
+    severity: error
+    exit: OracleFailure
+    title: PowerBASIC driver protocol error
+    message: "<reason>"
+    rule: powerbasic.runner.protocol
+    area: powerbasic
+    owner: "#248"
+    surfaces: "the diagnostics of PowerBasicRunner: driver output that is no image or trap line or has the wrong line count, an export without a DECLARE line, a DECLARE line that is not canonical, a signature that does not agree with it or uses opt or out, a profile that is not powerbasic/pb35 or powerbasic/pb36"
+  - code: PLY1400
+    severity: error
+    exit: InvalidSource
+    title: C++ syntax error
+    message: "C++ syntax error: <detail>"
+    rule: cpp.frontend.syntax
+    area: cpp
+    owner: "#400"
+    surfaces: standard error of polypiler translate --from cpp; stops import
+  - code: PLY1401
+    severity: error
+    exit: UnsupportedConstruct
+    title: C++ construct not supported
+    message: "C++ construct '<construct>' is not supported by the C++ frontend"
+    rule: cpp.frontend.construct
+    area: cpp
+    owner: "#400"
+    surfaces: standard error of polypiler translate --from cpp; stops import
+  - code: PLY1402
+    severity: error
+    exit: UnsupportedConstruct
+    title: C++ type not supported
+    message: "C++ type '<type>' is not supported by the C++ frontend"
+    rule: cpp.frontend.type
+    area: cpp
+    owner: "#400"
+    surfaces: standard error of polypiler translate --from cpp; stops import
+  - code: PLY1403
+    severity: error
+    exit: UnsupportedConstruct
+    title: C++ call not supported
+    message: "C++ call '<call>' is not supported by the C++ frontend"
+    rule: cpp.frontend.call
+    area: cpp
+    owner: "#400"
+    surfaces: standard error of polypiler translate --from cpp; stops import
+  - code: PLY1404
+    severity: error
+    exit: InvalidSource
+    title: unresolved C++ symbol
+    message: "unresolved C++ symbol '<symbol>'"
+    rule: cpp.frontend.symbol
+    area: cpp
+    owner: "#400"
+    surfaces: standard error of polypiler translate --from cpp; stops import
+  - code: PLY1450
+    severity: error
+    exit: UnsupportedConstruct
+    title: construct cannot be emitted as C++
+    message: "construct '<construct>' cannot be emitted as C++"
+    rule: cpp.backend.construct
+    area: cpp
+    owner: "#399"
+    surfaces: standard error of polypiler translate --to cpp; stops emission
+  - code: PLY1451
+    severity: error
+    exit: UnsupportedConstruct
+    title: type has no C++ representation
+    message: "type '<type>' has no C++ representation in profile '<profile>'"
+    rule: cpp.backend.type
+    area: cpp
+    owner: "#399"
+    surfaces: standard error of polypiler translate --to cpp; stops emission
+  - code: PLY1452
+    severity: error
+    exit: UnsupportedConstruct
+    title: intrinsic cannot be emitted as C++
+    message: "intrinsic '<intrinsic>' cannot be emitted as C++"
+    rule: cpp.backend.intrinsic
+    area: cpp
+    owner: "#399"
+    surfaces: standard error of polypiler translate --to cpp; stops emission
+  - code: PLY1491
+    severity: error
+    exit: TargetBuildFailure
+    title: C++ compiler rejected the input
+    message: "<compiler> (<configuration>) rejected the input: <first error line>"
+    rule: cpp.runner.compile
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.Compile and RunTests, after PLY0030, once per compiler that rejects the sources or the driver"
+  - code: PLY1492
+    severity: error
+    exit: OracleFailure
+    title: C++ driver died outside a call
+    message: "the C++ driver died outside a call with <exit code or signal>: <standard error>"
+    rule: cpp.runner.crash
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.ExecuteFunction for a driver that died before its first call, after its last line or without evidence of a trap; of RunTests for a test executable that wrote no report"
+  - code: PLY1494
+    severity: error
+    exit: OracleFailure
+    title: C++ call outcome differs
+    message: "tuple <index>: expected <expected>, actual <actual>"
+    rule: cpp.runner.mismatch
+    area: cpp
+    owner: "#412"
+    surfaces: "CppRunner.Explain, after the PLY0051 or PLY0052 of a vector that failed"
+  - code: PLY1495
+    severity: error
+    exit: OracleFailure
+    title: C++ driver protocol error
+    message: "<reason>"
+    rule: cpp.runner.protocol
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.ExecuteFunction: driver output that is no image or trap line, an input image that does not decode completely under the signature"
+  - code: PLY1496
+    severity: error
+    exit: OracleFailure
+    title: C++ builds disagree
+    message: "tuple <index>: <build> gives <outcome>, <build> gives <outcome>"
+    rule: cpp.runner.disagreement
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.ExecuteFunction when two compilers or configurations give different outcomes for a call that is not undefined"
+  - code: PLY1497
+    severity: error
+    exit: OracleFailure
+    title: C++ call has undefined behaviour
+    message: "tuple <index> has undefined behaviour: <first report line>"
+    rule: cpp.runner.undefined
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.ExecuteFunction without AllowUndefinedBehaviour, and CppRunner.Explain for a vector expecting a value"
+  - code: PLY1498
+    severity: error
+    exit: OracleFailure
+    title: C++ declaration does not fit
+    message: "<reason>"
+    rule: cpp.runner.declaration
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of CppRunner.Compile and Derive, before anything is built: an export that is not found or is overloaded, a type without an image, a signature that does not fit the declaration"
+  - code: PLY1499
+    severity: info
+    title: C++ sanitize build skipped
+    message: "the sanitize build of <compiler> was skipped: the platform has no sanitizers for it"
+    rule: cpp.runner.sanitizers
+    area: cpp
+    owner: "#412"
+    surfaces: "the diagnostics of a successful CppRunner.Compile on a platform whose row of native.sanitizers.yaml says none"
   - code: PLY1500
     severity: error
     exit: InvalidSource
@@ -1275,12 +2195,12 @@ codes:
   - code: PLY1567
     severity: error
     exit: UnsupportedConstruct
-    title: mutable overlay view without unsafe Rust
-    message: "mutable overlay view in '<function>' requires unsafe Rust; the target profile sets allowUnsafe to false"
+    title: mutable overlay view or volatile access without unsafe Rust
+    message: "mutable overlay view in '<function>' requires unsafe Rust; the target profile sets allowUnsafe to false | volatile access in '<function>' requires unsafe Rust; the target profile sets allowUnsafe to false"
     rule: rust.backend.unsafe
     area: rust
     owner: "#460"
-    surfaces: standard error of polypiler translate --to rust, for a Reinterpret view that is written while the profile allows no unsafe code
+    surfaces: standard error of polypiler translate --to rust, for a Reinterpret view that is written, or a load or store through a volatile view (#2048), while the profile allows no unsafe code
   - code: PLY1574
     severity: error
     exit: UnsupportedConstruct
@@ -1326,15 +2246,429 @@ codes:
     area: rust
     owner: "#468"
     surfaces: "the diagnostics of RustRunner.ExecuteAsync: a signature that does not fit the declaration or has no pairing, an unknown export, an answer that is no output image"
+  - code: PLY1600
+    severity: error
+    exit: InvalidSource
+    title: Kotlin syntax error
+    message: "Kotlin syntax error: <detail>"
+    rule: kotlin.frontend.syntax
+    area: kotlin
+    owner: "#424"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1601
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin number or operator outside the imported subset
+    message: "<the operator, conversion or literal and why>"
+    rule: kotlin.frontend.scalar
+    area: kotlin
+    owner: "#424"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1610
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin control construct outside the imported subset
+    message: "<the construct and why>"
+    rule: kotlin.frontend.control
+    area: kotlin
+    owner: "#421"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1620
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin array or string construct outside the imported subset
+    message: "<the construct and why>"
+    rule: kotlin.frontend.memory
+    area: kotlin
+    owner: "#423"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1630
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin function, call or name outside the imported subset or unresolved
+    message: "<the function or name and why>"
+    rule: kotlin.frontend.function
+    area: kotlin
+    owner: "#422"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1640
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin declared type outside the imported subset
+    message: "<the class, interface, object or nullable type>"
+    rule: kotlin.frontend.type
+    area: kotlin
+    owner: "#425"
+    surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1641
+    severity: warning
+    title: Kotlin guarantee or annotation dropped
+    message: "the lock of '@Synchronized' is dropped: the translated code does not synchronize"
+    strict: true
+    rule: kotlin.frontend.dropped
+    area: kotlin
+    owner: "#2361"
+    surfaces: "standard error of polypiler translate --from kotlin; the import goes on"
+  - code: PLY1650
+    severity: error
+    exit: UnsupportedConstruct
+    title: type has no Kotlin representation
+    message: "type '<type>' has no Kotlin representation in profile '<profile>'"
+    rule: kotlin.backend.type
+    area: kotlin
+    owner: "#419"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1651
+    severity: error
+    exit: UnsupportedConstruct
+    title: operation cannot be expressed in Kotlin
+    message: "'<operation>' cannot be expressed in Kotlin profile '<profile>'"
+    rule: kotlin.backend.operation
+    area: kotlin
+    owner: "#419"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1658
+    severity: error
+    exit: UnsupportedConstruct
+    title: control construct has no Kotlin form
+    message: "<the statement or jump and why>"
+    rule: kotlin.backend.control
+    area: kotlin
+    owner: "#416"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1666
+    severity: error
+    exit: UnsupportedConstruct
+    title: memory construct has no Kotlin form
+    message: "<the layout, view or pointer and why>"
+    rule: kotlin.backend.memory
+    area: kotlin
+    owner: "#418"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1674
+    severity: error
+    exit: UnsupportedConstruct
+    title: Kotlin names of exports collide
+    message: "exports '<a>' and '<b>' both map to the Kotlin name '<name>'"
+    rule: kotlin.backend.names
+    area: kotlin
+    owner: "#417"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1682
+    severity: error
+    exit: UnsupportedConstruct
+    title: declared type has no Kotlin form yet
+    message: "<the class, interface or struct and why>"
+    rule: kotlin.backend.types
+    area: kotlin
+    owner: "#420"
+    surfaces: "standard error of polypiler translate --to kotlin; stops emission"
+  - code: PLY1691
+    severity: error
+    exit: TargetBuildFailure
+    title: Kotlin toolchain rejected the input
+    message: "the Kotlin toolchain rejected the input: <the compiler's errors with file and line>"
+    rule: kotlin.runner.compile
+    area: kotlin
+    owner: "#426"
+    surfaces: "the diagnostics of KotlinRunner.Compile, after PLY0030"
+  - code: PLY1692
+    severity: error
+    exit: OracleFailure
+    title: Kotlin driver died
+    message: "the Kotlin driver died with exit code <code>: <standard error>"
+    rule: kotlin.runner.crash
+    area: kotlin
+    owner: "#426"
+    surfaces: "the diagnostics of KotlinRunner.ExecuteFunction for a driver that ended with an uncaught error"
+  - code: PLY1694
+    severity: error
+    exit: OracleFailure
+    title: Kotlin call outcome differs
+    message: "call <call>: expected <expected>, actual <actual>"
+    rule: kotlin.runner.mismatch
+    area: kotlin
+    owner: "#426"
+    surfaces: "the detail of a mismatching call of the Kotlin runner"
+  - code: PLY1695
+    severity: error
+    exit: OracleFailure
+    title: Kotlin driver protocol error
+    message: "<reason>"
+    rule: kotlin.runner.protocol
+    area: kotlin
+    owner: "#426"
+    surfaces: "the diagnostics of KotlinRunner: a signature that contradicts the declaration or has no Kotlin type, an export the unit does not define, an input image the driver cannot read"
+  - code: PLY1700
+    severity: error
+    exit: InvalidSource
+    title: Perl syntax error or malformed contract
+    message: "Perl <detail>"
+    rule: perl.frontend.compile
+    area: perl
+    owner: "#1561"
+    surfaces: "standard error of polypiler translate --from perl, for a source that is no valid Perl as the frontend's own lexer and parser find it (Perl syntax error: ...) - an unbalanced bracket, an unterminated string or heredoc, a term where an operator belongs - or for a malformed --perl-contract (Perl compilation failed: ...); stops import"
+  - code: PLY1701
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl construct outside the parser
+    message: "Perl construct outside the parser: <construct>"
+    rule: perl.frontend.parse
+    area: perl
+    owner: "#1561"
+    surfaces: "standard error of polypiler translate --from perl, for a construct the parser does not decide without running the file - a source filter or keyword plugin, format, the class feature, a regex code block, a call whose parse depends on a sub a module or BEGIN code may define; stops import"
+  - code: PLY1702
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl scalar construct not supported
+    message: "'<construct>' is not supported by the Perl frontend"
+    rule: perl.frontend.scalar
+    area: perl
+    owner: "#438"
+    surfaces: "standard error of polypiler translate --from perl for scalar expressions outside the supported subset"
+  - code: PLY1710
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl control-flow construct not supported
+    message: "'<construct>' is not supported by the Perl frontend"
+    rule: perl.frontend.control
+    area: perl
+    owner: "#435"
+    surfaces: "standard error of polypiler translate --from perl for goto, redo, continue blocks, string ranges, flip-flops and non-lexical loop variables"
+  - code: PLY1711
+    severity: error
+    exit: UnsupportedConstruct
+    title: dynamic Perl loop control not supported
+    message: "'<construct>' does not target a loop that lexically encloses it in the same sub; dynamic loop control is not imported"
+    rule: perl.frontend.loop-control
+    area: perl
+    owner: "#435"
+    surfaces: "standard error of polypiler translate --from perl for last or next inside do-while or targeting an unknown label"
+  - code: PLY1720
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl array or list operation not supported
+    message: "array or list operation '<construct>' is not supported by the Perl frontend"
+    rule: perl.frontend.array
+    area: perl
+    owner: "#437"
+    surfaces: "standard error of polypiler translate --from perl for splice, non-numeric sort, array length mutation and unsupported list forms"
+  - code: PLY1721
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl reference construct not supported
+    message: "reference construct '<construct>' is not supported by the Perl frontend"
+    rule: perl.frontend.reference
+    area: perl
+    owner: "#437"
+    surfaces: "standard error of polypiler translate --from perl for symbolic references, ref() and reference arithmetic"
+  - code: PLY1722
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl string operation not supported
+    message: "string operation '<construct>' is not supported; the Perl subset handles byte strings only"
+    rule: perl.frontend.string
+    area: perl
+    owner: "#437"
+    surfaces: "standard error of polypiler translate --from perl for regular expressions, sprintf of a format that is not a constant, split and wide characters above 255"
+  - code: PLY1723
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl pack or unpack template not supported
+    message: "pack/unpack template '<template>' is not supported: <reason>"
+    rule: perl.frontend.pack
+    area: perl
+    owner: "#437"
+    surfaces: "standard error of polypiler translate --from perl for host-endian or non-constant pack/unpack templates"
+  - code: PLY1730
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl sub or module construct not supported
+    message: "'<construct>' is not supported for subs and modules by the Perl frontend"
+    rule: perl.frontend.sub
+    area: perl
+    owner: "#436"
+    surfaces: "standard error of polypiler translate --from perl for writes to @_, prototypes, local, AUTOLOAD, nested named subs and user BEGIN blocks"
+  - code: PLY1732
+    severity: error
+    exit: UnsupportedConstruct
+    title: escaping Perl code reference not supported
+    message: "the code reference '<name>' escapes; only anonymous subs called through the lexical they are assigned to are imported"
+    rule: perl.frontend.closure
+    area: perl
+    owner: "#436"
+    surfaces: "standard error of polypiler translate --from perl for returned, stored or reassigned code references and \\&sub"
+  - code: PLY1733
+    severity: error
+    exit: UnsupportedConstruct
+    title: unknown Perl module or unresolved sub
+    message: "'<name>' is neither part of this import nor in the Perl call map"
+    rule: perl.frontend.module
+    area: perl
+    owner: "#436"
+    surfaces: "standard error of polypiler translate --from perl for unknown modules and unresolved subroutine calls"
+  - code: PLY1740
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl object-system construct not supported
+    message: "'<construct>' uses Perl's object system, which is outside the first Perl subset"
+    rule: perl.frontend.object
+    area: perl
+    owner: "#439"
+    surfaces: "standard error of polypiler translate --from perl for bless, method calls, @ISA, parent/base and Moo/Moose"
+  - code: PLY1741
+    severity: error
+    exit: UnsupportedConstruct
+    title: order-dependent Perl hash operation not supported
+    message: "'<construct>' observes the order of a hash, which Perl leaves unspecified; sort the keys"
+    rule: perl.frontend.hash
+    area: perl
+    owner: "#439"
+    surfaces: "standard error of polypiler translate --from perl for unsorted keys, values, each, hashes in list context and hash slices"
+  - code: PLY1742
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl error-handling construct not supported
+    message: "error-handling construct '<construct>' is not supported by the Perl frontend"
+    rule: perl.frontend.error
+    area: perl
+    owner: "#439"
+    surfaces: "standard error of polypiler translate --from perl for string eval, die with a reference, warn, local $@ and signal handlers"
+  - code: PLY1743
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl tie, typeglob or magic variable not supported
+    message: "'<construct>' relies on tie, typeglob or special-variable behaviour that is not imported"
+    rule: perl.frontend.magic
+    area: perl
+    owner: "#439"
+    surfaces: "standard error of polypiler translate --from perl for tie, typeglobs and magic variables such as %ENV, @ARGV and $0"
+  - code: PLY1750
+    severity: error
+    exit: UnsupportedConstruct
+    title: type has no Perl representation
+    message: "type '<type>' has no Perl representation in profile '<profile>'"
+    rule: perl.backend.type
+    area: perl
+    owner: "#433"
+    surfaces: "standard error of polypiler translate --to perl for types the Perl profile cannot represent"
+  - code: PLY1751
+    severity: error
+    exit: UnsupportedConstruct
+    title: operation cannot be emitted as Perl
+    message: "operation '<operation>' cannot be emitted as Perl"
+    rule: perl.backend.operation
+    area: perl
+    owner: "#433"
+    surfaces: "standard error of polypiler translate --to perl for operations without a Perl lowering"
+  - code: PLY1758
+    severity: error
+    exit: UnsupportedConstruct
+    title: control construct has no Perl form
+    message: "control construct '<construct>' has no Perl form"
+    rule: perl.backend.control
+    area: perl
+    owner: "#430"
+    surfaces: "standard error of polypiler translate --to perl for unsupported control-flow shapes"
+  - code: PLY1766
+    severity: error
+    exit: UnsupportedConstruct
+    title: pointer construct cannot be represented in Perl
+    message: "pointer '<construct>' cannot be represented in Perl"
+    rule: perl.backend.pointer
+    area: perl
+    owner: "#432"
+    surfaces: "standard error of polypiler translate --to perl for raw or unsupported pointer operations"
+  - code: PLY1767
+    severity: error
+    exit: UnsupportedConstruct
+    title: live reinterpreting view not supported by Perl backend
+    message: "a live view of '<source>' as '<target>' is not supported by the Perl backend; use explicit loads and stores"
+    rule: perl.backend.overlay
+    area: perl
+    owner: "#432"
+    surfaces: "standard error of polypiler translate --to perl for reinterpreting overlay views"
+  - code: PLY1774
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl export name collision or empty name
+    message: "<reason>"
+    rule: perl.backend.names
+    area: perl
+    owner: "#431"
+    surfaces: "standard error of polypiler translate --to perl when two exports map to one Perl name or a name is empty"
+  - code: PLY1775
+    severity: error
+    exit: UnsupportedConstruct
+    title: Perl export signature not supported
+    message: "the signature of export '<export>' uses '<construct>', which the Perl backend cannot expose"
+    rule: perl.backend.export
+    area: perl
+    owner: "#431"
+    surfaces: "standard error of polypiler translate --to perl for exports exposing function pointers or async/coroutine contracts"
+  - code: PLY1782
+    severity: error
+    exit: UnsupportedConstruct
+    title: construct beyond plain Perl subset
+    message: "'<construct>' is beyond the Perl backend's plain-Perl subset (hash records, constants, undef, die/eval)"
+    rule: perl.backend.types
+    area: perl
+    owner: "#434"
+    surfaces: "standard error of polypiler translate --to perl for virtual/interface dispatch, nested optionals or unsupported map/set forms"
+  - code: PLY1783
+    severity: error
+    exit: UnsupportedConstruct
+    title: trap kind has no Perl mapping
+    message: "trap kind '<kind>' has no Perl mapping"
+    rule: perl.backend.traps
+    area: perl
+    owner: "#434"
+    surfaces: "standard error of polypiler translate --to perl for unmapped exception or trap kinds"
+  - code: PLY1791
+    severity: error
+    exit: TargetBuildFailure
+    title: the Perl toolchain rejected the input
+    message: "the Perl toolchain rejected the input: <message> at <file> line <line>"
+    rule: perl.runner.compile
+    area: perl
+    owner: "#440"
+    surfaces: the diagnostics of PerlRunner.Compile, after PLY0030, one for each message of perl -c that names a file and line
+  - code: PLY1792
+    severity: error
+    exit: OracleFailure
+    title: Perl driver crashed
+    message: "the Perl driver exited with code <code>: <standard error>"
+    rule: perl.runner.crash
+    area: perl
+    owner: "#440"
+    surfaces: the diagnostics of PerlRunner for a module that dies while it loads, an exit inside the sub, or a distribution without t/*.t
+  - code: PLY1794
+    severity: error
+    exit: SemanticMismatch
+    title: Perl call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: perl.runner.mismatch
+    area: perl
+    owner: "#440"
+    surfaces: PerlRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1795
+    severity: error
+    exit: OracleFailure
+    title: Perl driver protocol error
+    message: "<reason>"
+    rule: perl.runner.protocol
+    area: perl
+    owner: "#440"
+    surfaces: "the diagnostics of PerlRunner: driver output that is no image or trap line or has the wrong line count, output written by the sub under test or by a module while it loads, an input image that does not fit the signature, a signature with a type the driver cannot carry (bigint, union), an export that is no defined sub"
   - code: PLY1800
     severity: error
     exit: InvalidSource
-    title: Python syntax error or helper failure
-    message: "<python's exception class>: <python's message>"
+    title: Python syntax or compile-time error
+    message: "<CPython's exception class>: <CPython's message>"
     rule: python.syntax
     area: python
     owner: "#452"
-    surfaces: "standard error of polypiler translate --from python: a source CPython's ast module rejects, an interpreter that cannot be started, or a helper that speaks another wire format"
+    surfaces: "standard error of polypiler translate --from python, for a source CPython refuses - a tokenizer or parser error (SyntaxError, IndentationError, TabError), an error of its compile-time checks such as 'return' outside function or no binding for nonlocal, a construct of a later version than --python-version, an undecodable source - as the frontend's own tokenizer, parser and checks find it, with CPython's message; stops import"
   - code: PLY1801
     severity: error
     exit: UnsupportedConstruct
@@ -1443,6 +2777,15 @@ codes:
     area: python
     owner: "#451"
     surfaces: "standard error of polypiler translate --from python, for struct formats of native byte order or size, letters outside x B b H h I i L l Q q f d ?, a format that is no constant, and a byte order that is no constant"
+  - code: PLY1824
+    severity: error
+    exit: UnsupportedConstruct
+    title: Python protocol operation while O0063 is switched off
+    message: "the protocol operation '<operation>' (<method>) is not resolved: --disable-opt O0063 switches off its static resolution, and the Python frontend has no dynamic form of it"
+    rule: python.protocols
+    area: python
+    owner: "#780"
+    surfaces: "standard error of polypiler translate --from python with --disable-opt O0063, for the first subscription, slice, len, iteration, in, attribute load or attribute store, whatever the target"
   - code: PLY1830
     severity: error
     exit: UnsupportedConstruct
@@ -1456,7 +2799,7 @@ codes:
     severity: error
     exit: UnsupportedConstruct
     title: function value escapes
-    message: "the function value '<name>' escapes, or '<name>' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported"
+    message: "the function value '<name>' escapes, or '<name>' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported"
     rule: python.function-values
     area: python
     owner: "#450"
@@ -1514,7 +2857,7 @@ codes:
     rule: python.exceptions
     area: python
     owner: "#453"
-    surfaces: "standard error of polypiler translate --from python, for raise ... from, with, except*, exception classes with members, return, break and continue in finally"
+    surfaces: "standard error of polypiler translate --from python, for a raise ... from whose cause is no exception, with, except*, exception classes with members, return, break and continue in finally"
   - code: PLY1844
     severity: error
     exit: UnsupportedConstruct
@@ -1560,6 +2903,1188 @@ codes:
     area: python
     owner: BE-PY-FUNCTIONS
     surfaces: standard error of polypiler translate --to python; stops emission, no file is written
+  - code: PLY1991
+    severity: error
+    exit: TargetBuildFailure
+    title: the TypeScript compiler rejected the input
+    message: "the TypeScript compiler rejected the input: <file>(<line>,<column>): TS<id>: <text>"
+    rule: typescript.runner.compile
+    area: typescript
+    owner: "#747"
+    surfaces: the diagnostics of TypeScriptRunner.Compile, Derive and RunTests, after PLY0030, one for each error tsc reports
+  - code: PLY1992
+    severity: error
+    exit: OracleFailure
+    title: TypeScript driver crashed
+    message: "the TypeScript driver exited with code <code>: <standard error>"
+    rule: typescript.runner.crash
+    area: typescript
+    owner: "#747"
+    surfaces: the diagnostics of TypeScriptRunner for a module that throws or exits while it loads, an aborted engine, or a node --test run that printed no report
+  - code: PLY1994
+    severity: error
+    exit: SemanticMismatch
+    title: TypeScript call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: typescript.runner.mismatch
+    area: typescript
+    owner: "#747"
+    surfaces: TypeScriptRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY1995
+    severity: error
+    exit: OracleFailure
+    title: TypeScript driver protocol error
+    message: "<reason>"
+    rule: typescript.runner.protocol
+    area: typescript
+    owner: "#747"
+    surfaces: "the diagnostics of TypeScriptRunner: driver output that is no image or trap line or has the wrong line count, output written by the function under test, an input image that does not fit the signature, a signature incompatible with the declaration, an export that does not exist or has no derivable signature, a program without an entry module"
+  - code: PLY1996
+    severity: error
+    exit: UnsupportedConstruct
+    title: TypeScript package not acceptable for the sandbox
+    message: "the package is not acceptable for the sandbox: <reason>"
+    rule: typescript.runner.package
+    area: typescript
+    owner: "#747"
+    surfaces: 'the diagnostics of TypeScriptRunner.Compile, Derive and RunTests for a package.json with dependencies or devDependencies or without "type": "module", or a CommonJS module; nothing is built or installed'
+  - code: PLY2000
+    severity: error
+    exit: InvalidSource
+    title: Java syntax error
+    message: "Java syntax error: <javac's reason>, at javac's line and column"
+    rule: java.syntax
+    area: java
+    owner: "#1683"
+    surfaces: "JavaFrontend.Parse and Import, and translate --from java, where javac's parser refuses the source at the release --java-release names (17 or 21)"
+  - code: PLY2001
+    severity: error
+    exit: UnsupportedConstruct
+    title: Java construct not supported
+    message: "Java construct not supported: <the construct named>"
+    rule: java.subset
+    area: java
+    owner: "#1683"
+    surfaces: "JavaFrontend.Parse for valid Java the grammar does not read (a module declaration, nesting deeper than the parser's limit), and JavaFrontend.Import and translate --from java for every source that parses, naming the lowering that comes with the FE-JAVA issues"
+  - code: PLY2091
+    severity: error
+    exit: TargetBuildFailure
+    title: javac rejected the input
+    message: "javac rejected the input: <every error as file:line:column: javac key: text>"
+    rule: java.runner.compile
+    area: java
+    owner: "#713"
+    surfaces: "the diagnostics of JavaRunner.Compile and JavaRunner.RunTests, after PLY0030"
+  - code: PLY2092
+    severity: error
+    exit: OracleFailure
+    title: Java driver or test host died
+    message: "the Java driver died with exit code <code>: <standard error>"
+    rule: java.runner.crash
+    area: java
+    owner: "#713"
+    surfaces: "the diagnostics of JavaRunner.ExecuteFunction for a driver that ended outside a call, and of JavaRunner.RunTests for a launcher that wrote no report"
+  - code: PLY2094
+    severity: error
+    exit: OracleFailure
+    title: Java call outcome differs
+    message: "call <call>: expected <expected>, actual <actual>"
+    rule: java.runner.mismatch
+    area: java
+    owner: "#713"
+    surfaces: "the detail of a mismatching call of the Java runner, after the PLY0051 or PLY0052 of the comparer (JavaRunner.Explain)"
+  - code: PLY2095
+    severity: error
+    exit: OracleFailure
+    title: Java driver protocol error
+    message: "<reason>"
+    rule: java.runner.protocol
+    area: java
+    owner: "#713"
+    surfaces: "the diagnostics of JavaRunner: output that is no image or trap line, an image that does not fit the signature, a signature that contradicts the declaration, an export the unit does not define"
+  - code: PLY2096
+    severity: error
+    exit: OracleFailure
+    title: Java export ambiguous or dependency unsupported
+    message: "<reason>"
+    rule: java.runner.unsupported
+    area: java
+    owner: "#713"
+    surfaces: "the diagnostics of JavaRunner.Compile for an export two overloads with the same parameter count match, and of JavaRunner.RunTests for a pom.xml that needs a dependency other than JUnit"
+  - code: PLY2100
+    severity: error
+    exit: InvalidSource
+    title: Go syntax or type error
+    message: "Go <kind> error: <message>"
+    rule: go.check
+    area: go
+    owner: "#697"
+    surfaces: "standard error of polypiler translate --from go, for a source that is no valid Go - a syntax error (Go syntax error) or a type error (Go type error) such as an unused variable or import, a mismatched type, a constant that overflows, a missing return - as the frontend's own parser and type checker find it; stops import"
+  - code: PLY2101
+    severity: error
+    exit: UnsupportedConstruct
+    title: type outside the Go frontend's subset
+    message: "type '<type>' is not supported by the Go frontend"
+    rule: go.frontend.type
+    area: go
+    owner: "#697"
+    surfaces: standard error of polypiler translate --from go; stops import
+  - code: PLY2102
+    severity: error
+    exit: UnsupportedConstruct
+    title: construct outside the Go frontend's subset
+    message: "'<construct>' is not supported by the Go frontend"
+    rule: go.frontend.construct
+    area: go
+    owner: "#697"
+    surfaces: standard error of polypiler translate --from go; stops import
+  - code: PLY2150
+    severity: error
+    exit: UnsupportedConstruct
+    title: type without a Go representation
+    message: "type '<type>' has no Go representation in profile '<profile>' (function '<function>')"
+    rule: go.backend.type
+    area: go
+    owner: "#692"
+    surfaces: standard error of polypiler translate --to go; stops emission, no file is written
+  - code: PLY2151
+    severity: error
+    exit: UnsupportedConstruct
+    title: operation that cannot be emitted as Go
+    message: "operation '<operation>' cannot be emitted as Go in profile '<profile>' (function '<function>')"
+    rule: go.backend.operation
+    area: go
+    owner: "#692"
+    surfaces: standard error of polypiler translate --to go; stops emission, no file is written
+  - code: PLY2160
+    severity: error
+    exit: UnsupportedConstruct
+    title: control construct without a Go form
+    message: "control-flow construct '<construct>' cannot be emitted as Go (function '<function>')"
+    rule: go.backend.control
+    area: go
+    owner: "#689"
+    surfaces: standard error of polypiler translate --to go; stops emission, no file is written
+  - code: PLY2170
+    severity: error
+    exit: UnsupportedConstruct
+    title: function feature without a Go form
+    message: "function feature '<feature>' cannot be emitted as Go"
+    rule: go.backend.function
+    area: go
+    owner: "#690"
+    surfaces: standard error of polypiler translate --to go; stops emission, no file is written
+  - code: PLY2172
+    severity: error
+    exit: UnsupportedConstruct
+    title: functions whose Go names collide
+    message: "functions '<first>' and '<second>' collide as '<name>'"
+    rule: go.backend.names
+    area: go
+    owner: "#690"
+    surfaces: standard error of polypiler translate --to go; Go has no overloading; stops emission, no file is written
+  - code: PLY2173
+    severity: error
+    exit: UnsupportedConstruct
+    title: missing or invalid Go layout setting
+    message: "profile setting '<setting>' is missing or invalid: <reason>"
+    rule: go.backend.settings
+    area: go
+    owner: "#690"
+    surfaces: standard error of polypiler translate --to go --go-module <path>; stops emission, no file is written
+  - code: PLY2591
+    severity: error
+    exit: TargetBuildFailure
+    title: ruby rejected a file
+    message: "ruby rejected '<file>': <message>"
+    rule: ruby.runner.compile
+    area: ruby
+    owner: "#733"
+    surfaces: the diagnostics of RubyRunner.Compile, after PLY0030, when ruby -wc prints a syntax error or a warning for a file
+  - code: PLY2592
+    severity: error
+    exit: OracleFailure
+    title: Ruby driver crashed
+    message: "ruby driver exited with code <code>: <stderr>"
+    rule: ruby.runner.crash
+    area: ruby
+    owner: "#733"
+    surfaces: the diagnostics of RubyRunner for a driver that exited non-zero outside a per-call trap, such as a file that raised while it loaded or called exit!, and for a test run with no test file or no minitest summary
+  - code: PLY2594
+    severity: error
+    exit: SemanticMismatch
+    title: Ruby call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: ruby.runner.mismatch
+    area: ruby
+    owner: "#733"
+    surfaces: RubyRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY2595
+    severity: error
+    exit: OracleFailure
+    title: Ruby driver protocol error
+    message: "<reason>"
+    rule: ruby.runner.protocol
+    area: ruby
+    owner: "#733"
+    surfaces: "the diagnostics of RubyRunner: driver output that is no image or trap line or has the wrong line count, output written by the method under test or by a file while it loads, an input image that does not fit the signature, a signature with a type the driver cannot carry (utf16, union), an export that is no defined method"
+  - code: PLY2600
+    severity: error
+    exit: InvalidSource
+    title: VBScript syntax error
+    message: "VBScript syntax error: <detail>"
+    rule: vbscript.frontend.syntax
+    area: visualbasic
+    owner: "#1133"
+    surfaces: standard error of polypiler translate --from vbscript; stops import
+  - code: PLY2601
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported VBScript construct
+    message: "VBScript construct '<construct>' is not supported"
+    rule: vbscript.frontend.construct
+    area: visualbasic
+    owner: "#1133"
+    surfaces: standard error of polypiler translate --from vbscript; stops import
+  - code: PLY2602
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported VBScript call
+    message: "VBScript call '<call>' is not supported"
+    rule: vbscript.frontend.call
+    area: visualbasic
+    owner: "#1133"
+    surfaces: standard error of polypiler translate --from vbscript; stops import
+  - code: PLY2603
+    severity: error
+    exit: InvalidSource
+    title: unresolved VBScript symbol
+    message: "unresolved VBScript symbol '<symbol>'"
+    rule: vbscript.frontend.symbol
+    area: visualbasic
+    owner: "#1133"
+    surfaces: standard error of polypiler translate --from vbscript; stops import
+  - code: PLY2604
+    severity: error
+    exit: InvalidSource
+    title: invalid VBScript type contract
+    message: "invalid VBScript contract: <detail>"
+    rule: vbscript.frontend.contract
+    area: visualbasic
+    owner: "#1133"
+    surfaces: standard error of polypiler translate --from vbscript; stops import
+  - code: PLY2610
+    severity: error
+    exit: InvalidSource
+    title: Visual Basic .NET compiler error
+    message: "<BC id>: <the message of the Visual Basic compiler>"
+    rule: visualbasic.net.compiler
+    area: visualbasic
+    owner: "#1083"
+    surfaces: standard error of polypiler translate --from visualbasic of a .vb file; stops import
+  - code: PLY2611
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported Visual Basic .NET construct
+    message: "'<construct>' is not supported by the Visual Basic .NET frontend"
+    rule: visualbasic.net.construct
+    area: visualbasic
+    owner: "#1083"
+    surfaces: standard error of polypiler translate --from visualbasic of a .vb file; stops import
+  - code: PLY2645
+    severity: error
+    exit: InvalidSource
+    title: classic Visual Basic syntax error
+    message: "the classic Visual Basic parser reports: line <n>: <detail>"
+    rule: visualbasic.frontend.syntax
+    area: visualbasic
+    owner: "#1090"
+    surfaces: standard error of polypiler translate --from visualbasic; stops import
+  - code: PLY2646
+    severity: error
+    exit: UnsupportedConstruct
+    title: construct outside the classic Visual Basic profile
+    message: "'<construct>' is not supported by the classic Visual Basic profile"
+    rule: visualbasic.frontend.construct
+    area: visualbasic
+    owner: "#1090"
+    surfaces: standard error of polypiler translate --from visualbasic; stops import
+  - code: PLY2648
+    severity: error
+    exit: InvalidSource
+    title: unresolved name or type mismatch in classic Visual Basic
+    message: "<what is not declared, or the operation and the type that do not fit>"
+    rule: visualbasic.frontend.symbol
+    area: visualbasic
+    owner: "#1090"
+    surfaces: standard error of polypiler translate --from visualbasic; stops import
+  - code: PLY2650
+    severity: error
+    exit: UnsupportedConstruct
+    title: construct cannot be emitted as VBScript
+    message: "construct '<construct>' cannot be emitted as VBScript"
+    rule: vbscript.backend.construct
+    area: visualbasic
+    owner: "#1133"
+    surfaces: standard error of polypiler translate --to vbscript; stops emission, no file is written
+  - code: PLY2651
+    severity: error
+    exit: UnsupportedConstruct
+    title: type has no VBScript representation
+    message: "type '<type>' has no VBScript representation in profile '<profile>'"
+    rule: vbscript.backend.type
+    area: visualbasic
+    owner: "#1133"
+    surfaces: standard error of polypiler translate --to vbscript; stops emission, no file is written
+  - code: PLY2652
+    severity: error
+    exit: UnsupportedConstruct
+    title: intrinsic cannot be emitted as VBScript
+    message: "intrinsic '<intrinsic>' cannot be emitted as VBScript"
+    rule: vbscript.backend.intrinsic
+    area: visualbasic
+    owner: "#1133"
+    surfaces: standard error of polypiler translate --to vbscript; stops emission, no file is written
+  - code: PLY2655
+    severity: error
+    exit: UnsupportedConstruct
+    title: control construct has no Visual Basic form
+    message: "'<construct>' has no form in Visual Basic profile '<profile>'"
+    rule: visualbasic.backend.control
+    area: visualbasic
+    owner: "#1085"
+    surfaces: standard error of polypiler translate --to visualbasic; stops emission, no file is written
+  - code: PLY2656
+    severity: error
+    exit: UnsupportedConstruct
+    title: type has no Visual Basic representation
+    message: "type '<type>' has no Visual Basic representation in profile '<profile>'"
+    rule: visualbasic.backend.type
+    area: visualbasic
+    owner: "#1088"
+    surfaces: standard error of polypiler translate --to visualbasic; stops emission, no file is written
+  - code: PLY2657
+    severity: error
+    exit: UnsupportedConstruct
+    title: operation cannot be expressed in Visual Basic
+    message: "'<operation>' cannot be expressed in Visual Basic profile '<profile>'"
+    rule: visualbasic.backend.profile
+    area: visualbasic
+    owner: "#1088"
+    surfaces: standard error of polypiler translate --to visualbasic; stops emission, no file is written
+  - code: PLY2658
+    severity: error
+    exit: UnsupportedConstruct
+    title: Visual Basic names collide
+    message: "exports '<first>' and '<second>' both map to the Visual Basic name '<name>'"
+    rule: visualbasic.backend.names
+    area: visualbasic
+    owner: "#1086"
+    surfaces: standard error of polypiler translate --to visualbasic; stops emission, no file is written
+  - code: PLY2690
+    severity: error
+    exit: TargetBuildFailure
+    title: Visual Basic .NET project rejected by dotnet-sdk
+    message: "the Visual Basic compiler of dotnet-sdk rejected the project: <what the build printed>"
+    rule: visualbasic.net.runner.compile
+    area: visualbasic
+    owner: "#1096"
+    surfaces: the diagnostics of VbNetRunner
+  - code: PLY2691
+    severity: error
+    exit: TargetBuildFailure
+    title: LibreOffice Basic gave no answer
+    message: "LibreOffice Basic did not answer (<outcome>): a module it cannot compile or an uncaught run-time error stops it at a dialog"
+    rule: visualbasic.runner.compile
+    area: visualbasic
+    owner: "#1096"
+    surfaces: the diagnostics of VisualBasicRunner
+  - code: PLY2692
+    severity: error
+    exit: OracleFailure
+    title: LibreOffice Basic driver ended without its answer
+    message: "the LibreOffice Basic driver exited with code <code>: <standard error>"
+    rule: visualbasic.runner.crash
+    area: visualbasic
+    owner: "#1096"
+    surfaces: the diagnostics of VisualBasicRunner
+  - code: PLY2693
+    severity: error
+    exit: OracleFailure
+    title: Visual Basic .NET driver without its answer
+    message: "the Visual Basic .NET driver exited with code <code> without its answer: <standard error>"
+    rule: visualbasic.net.runner.crash
+    area: visualbasic
+    owner: "#1096"
+    surfaces: the diagnostics of VbNetRunner
+  - code: PLY2695
+    severity: error
+    exit: OracleFailure
+    title: LibreOffice Basic driver protocol error
+    message: "<the driver answered another number of calls, or a line that is no answer>"
+    rule: visualbasic.runner.protocol
+    area: visualbasic
+    owner: "#1096"
+    surfaces: the diagnostics of VisualBasicRunner
+  - code: PLY2696
+    severity: error
+    exit: OracleFailure
+    title: vbnet error table differs
+    message: "the recorded dialect table differs from spec/languages/visualbasic/vbnet-errors.yaml at '<entry>'"
+    rule: visualbasic.net.runner.table
+    area: visualbasic
+    owner: "#1096"
+    surfaces: the diagnostics of VbNetRunner
+  - code: PLY2800
+    severity: error
+    exit: InvalidSource
+    title: malformed Batch source
+    message: "invalid Batch script: <detail>"
+    rule: batch.frontend.syntax
+    area: batch
+    owner: "#1455"
+    surfaces: standard error of polypiler translate --from batch; stops import
+  - code: PLY2802
+    severity: error
+    exit: UnsupportedConstruct
+    title: construct outside the Batch source profile
+    message: "'<construct>' is not supported by the Batch frontend"
+    rule: batch.frontend.profile
+    area: batch
+    owner: "#1455"
+    surfaces: standard error of polypiler translate --from batch; stops import
+  - code: PLY2850
+    severity: error
+    exit: UnsupportedConstruct
+    title: construct outside the cmd Batch target profile
+    message: "'<construct>' cannot be emitted for the cmd Batch profile"
+    rule: batch.backend.profile
+    area: batch
+    owner: "#1456"
+    surfaces: standard error of polypiler translate --to batch; stops emission
+  - code: PLY2851
+    severity: error
+    exit: UnsupportedConstruct
+    title: construct or resource requirement outside the dos622 Batch target profile
+    message: "'<construct>' cannot be emitted for the dos622 Batch profile"
+    rule: batch.backend.dos622
+    area: batch
+    owner: "#1467"
+    surfaces: standard error of polypiler translate --to batch --profile dos622; stops emission
+  - code: PLY3000
+    severity: error
+    exit: InvalidSource
+    title: input is not a PE/CLI assembly
+    message: "<detail>"
+    rule: msil.frontend.pe
+    area: msil
+    owner: "#833"
+    surfaces: standard error of polypiler translate --from msil; stops import
+  - code: PLY3001
+    severity: error
+    exit: InvalidSource
+    title: corrupt CLI metadata or method header
+    message: "<detail>"
+    rule: msil.frontend.metadata
+    area: msil
+    owner: "#833"
+    surfaces: standard error of polypiler translate --from msil; stops import
+  - code: PLY3002
+    severity: error
+    exit: InvalidSource
+    title: requested MSIL export not found or ambiguous
+    message: "<detail>"
+    rule: msil.frontend.export
+    area: msil
+    owner: "#833"
+    surfaces: standard error of polypiler translate --from msil; stops import
+  - code: PLY3003
+    severity: error
+    exit: UnsupportedConstruct
+    title: mixed-mode assembly not supported
+    message: "<detail>"
+    rule: msil.frontend.mixed-mode
+    area: msil
+    owner: "#833"
+    surfaces: standard error of polypiler translate --from msil; stops import
+  - code: PLY3004
+    severity: error
+    exit: UnsupportedConstruct
+    title: MSIL method has no IL body
+    message: "<detail>"
+    rule: msil.frontend.method-body
+    area: msil
+    owner: "#833"
+    surfaces: standard error of polypiler translate --from msil; stops import
+  - code: PLY3005
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported CIL opcode
+    message: "<detail>"
+    rule: msil.frontend.opcode
+    area: msil
+    owner: "#833"
+    surfaces: standard error of polypiler translate --from msil; stops import
+  - code: PLY3006
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported CLR type
+    message: "<detail>"
+    rule: msil.frontend.type
+    area: msil
+    owner: "#833"
+    surfaces: standard error of polypiler translate --from msil; stops import
+  - code: PLY3007
+    severity: error
+    exit: InvalidSource
+    title: unverifiable CIL evaluation stack
+    message: "<detail>"
+    rule: msil.frontend.stack
+    area: msil
+    owner: "#833"
+    surfaces: standard error of polypiler translate --from msil; stops import
+  - code: PLY3008
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported MSIL call target
+    message: "<detail>"
+    rule: msil.frontend.call
+    area: msil
+    owner: "#833"
+    surfaces: standard error of polypiler translate --from msil; stops import
+  - code: PLY3050
+    severity: error
+    exit: UnsupportedConstruct
+    title: construct unsupported by MSIL backend
+    message: "construct '<construct>' is not supported by the MSIL backend"
+    rule: msil.backend.construct
+    area: msil
+    owner: "#833"
+    surfaces: standard error of polypiler translate --to msil; stops emission
+  - code: PLY3051
+    severity: error
+    exit: UnsupportedConstruct
+    title: type unsupported by MSIL backend
+    message: "type '<type>' is not supported by the MSIL backend"
+    rule: msil.backend.type
+    area: msil
+    owner: "#833"
+    surfaces: standard error of polypiler translate --to msil; stops emission
+  - code: PLY3052
+    severity: error
+    exit: UnsupportedConstruct
+    title: intrinsic unsupported by MSIL backend
+    message: "intrinsic '<intrinsic>' is not supported by the MSIL backend"
+    rule: msil.backend.intrinsic
+    area: msil
+    owner: "#833"
+    surfaces: standard error of polypiler translate --to msil; stops emission
+  - code: PLY3090
+    severity: error
+    exit: OracleFailure
+    title: CLR oracle failed
+    message: "CLR oracle failed for '<export>': <cause>"
+    rule: msil.oracle
+    area: msil
+    owner: "#867"
+    surfaces: the diagnostics of ClrOracle and IlVerifyRunner for a fixture that does not build, a harness that ends with a code of its own, a limit hit, or an ilverify run with no verdict
+  - code: PLY3091
+    severity: error
+    exit: TargetBuildFailure
+    title: ilverify rejects an assembly
+    message: "ilverify rejects '<assembly>': <method> at IL_<offset>: <message>"
+    rule: msil.ilverify
+    area: msil
+    owner: "#867"
+    surfaces: IlVerifyReport.Diagnostics, one per finding of ilverify
+  - code: PLY3092
+    severity: error
+    exit: OracleFailure
+    title: CLR harness cannot invoke the export
+    message: "the CLR harness cannot invoke '<export>': parameter <index> has type <type>"
+    rule: msil.harness
+    area: msil
+    owner: "#867"
+    surfaces: the diagnostics of ClrOracle for an instance or generic method, a string, a user type or a ref, out or in scalar parameter
+  - code: PLY3100
+    severity: error
+    exit: InvalidSource
+    title: input is not a JVM class file or JAR archive
+    message: "<detail>"
+    rule: jvm.frontend.format
+    area: jvm
+    owner: "#831"
+    surfaces: standard error of polypiler translate --from jvm; stops import
+  - code: PLY3101
+    severity: error
+    exit: InvalidSource
+    title: corrupt JVM class file or JAR archive
+    message: "<detail>"
+    rule: jvm.frontend.corrupt
+    area: jvm
+    owner: "#831"
+    surfaces: standard error of polypiler translate --from jvm; stops import
+  - code: PLY3102
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported JVM class file version
+    message: "<detail>"
+    rule: jvm.frontend.version
+    area: jvm
+    owner: "#831"
+    surfaces: standard error of polypiler translate --from jvm; stops import
+  - code: PLY3103
+    severity: error
+    exit: UnsupportedConstruct
+    title: requested JVM export not found
+    message: "<detail>"
+    rule: jvm.frontend.export
+    area: jvm
+    owner: "#831"
+    surfaces: standard error of polypiler translate --from jvm; stops import
+  - code: PLY3104
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported JVM bytecode opcode
+    message: "<detail>"
+    rule: jvm.frontend.opcode
+    area: jvm
+    owner: "#831"
+    surfaces: standard error of polypiler translate --from jvm; stops import
+  - code: PLY3105
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported JVM field or method descriptor
+    message: "<detail>"
+    rule: jvm.frontend.descriptor
+    area: jvm
+    owner: "#831"
+    surfaces: standard error of polypiler translate --from jvm; stops import
+  - code: PLY3106
+    severity: error
+    exit: InvalidSource
+    title: invalid JVM StackMapTable attribute
+    message: "<detail>"
+    rule: jvm.frontend.stackmap
+    area: jvm
+    owner: "#831"
+    surfaces: standard error of polypiler translate --from jvm; stops import
+  - code: PLY3107
+    severity: error
+    exit: UnsupportedConstruct
+    title: invokedynamic not supported by JVM frontend
+    message: "<detail>"
+    rule: jvm.frontend.invokedynamic
+    area: jvm
+    owner: "#831"
+    surfaces: standard error of polypiler translate --from jvm; stops import
+  - code: PLY3108
+    severity: error
+    exit: UnsupportedConstruct
+    title: JVM method has no liftable bytecode body
+    message: "<detail>"
+    rule: jvm.frontend.method-body
+    area: jvm
+    owner: "#831"
+    surfaces: standard error of polypiler translate --from jvm; stops import
+  - code: PLY3150
+    severity: error
+    exit: UnsupportedConstruct
+    title: construct unsupported by JVM backend
+    message: "<detail>"
+    rule: jvm.backend.construct
+    area: jvm
+    owner: "#831"
+    surfaces: standard error of polypiler translate --to jvm; stops emission
+  - code: PLY3151
+    severity: error
+    exit: UnsupportedConstruct
+    title: type unsupported by JVM backend
+    message: "<detail>"
+    rule: jvm.backend.type
+    area: jvm
+    owner: "#831"
+    surfaces: standard error of polypiler translate --to jvm; stops emission
+  - code: PLY3152
+    severity: error
+    exit: UnsupportedConstruct
+    title: intrinsic unsupported by JVM backend
+    message: "<detail>"
+    rule: jvm.backend.intrinsic
+    area: jvm
+    owner: "#831"
+    surfaces: standard error of polypiler translate --to jvm; stops emission
+  - code: PLY3190
+    severity: error
+    exit: OracleFailure
+    title: JVM oracle failed
+    message: "JVM oracle failed for '<export>': <cause>"
+    rule: jvm.oracle
+    area: jvm
+    owner: "#843"
+    surfaces: the diagnostics of JvmOracle and JvmVerifyRunner for a fixture that does not compile, a harness that ends with a code of its own, a limit hit, or a load with no verdict
+  - code: PLY3191
+    severity: error
+    exit: OracleFailure
+    title: JVM harness cannot invoke the export
+    message: "the JVM harness cannot invoke '<export>': parameter <index> has type <descriptor>"
+    rule: jvm.harness
+    area: jvm
+    owner: "#843"
+    surfaces: the diagnostics of JvmOracle for an instance or generic method, an object, String or multi-dimensional array parameter
+  - code: PLY3192
+    severity: error
+    exit: TargetBuildFailure
+    title: the JVM rejects a class
+    message: "the JVM rejects class '<name>': <error class>: <message>"
+    rule: jvm.verify
+    area: jvm
+    owner: "#843"
+    surfaces: JvmVerifyReport.Diagnostics, for a class that fails verification or is malformed under java -Xverify:all
+  - code: PLY3400
+    severity: error
+    exit: InvalidSource
+    title: machine profile malformed
+    message: "machine profile '<id>': <problem>"
+    rule: mos6502.profile
+    area: mos65xx
+    owner: ISA-6502-PROFILE
+    surfaces: "MachineProfiles.Load for a document that is not JSON, lacks id, cpu, entryPoints or regions, has an unknown property, an address that is no address, an unknown region kind, regions that overlap or end before they start; and the 6502 image loaders for a profile of another cpu, without entry points, or without loadAddress for a raw image"
+  - code: PLY3401
+    severity: error
+    exit: InvalidSource
+    title: PRG load address contradicts the profile
+    message: "PRG load address $<header> differs from profile load address $<profile>"
+    rule: mos6502.prg-address
+    area: mos65xx
+    owner: ISA-6502-PROFILE
+    surfaces: "PrgImageLoader.Load when the profile states a loadAddress other than the PRG header's"
+  - code: PLY3402
+    severity: error
+    exit: InvalidSource
+    title: image outside the address space
+    message: "<problem>"
+    rule: mos6502.address-space
+    area: mos65xx
+    owner: ISA-6502-PROFILE
+    surfaces: "the 6502 image loaders for an empty image, a PRG header cut short, an image or listing address beyond $FFFF or an entry point outside the image; MachineProfiles.Load for an entry point or load address beyond $FFFF"
+  - code: PLY3403
+    severity: error
+    exit: InvalidSource
+    title: listing line not accepted
+    message: "listing line <line>: <problem>"
+    rule: mos6502.listing
+    area: mos65xx
+    owner: ISA-6502-PROFILE
+    surfaces: "ListingLoader.Load for a line that is not of a ca65 listing, a relocatable line with bytes, a hex column that is not hex or holds more than four bytes, and an address filled twice"
+  - code: PLY3404
+    severity: error
+    exit: UnsupportedConstruct
+    title: container format not supported for mos6502
+    message: "container format '<format>' is not supported for mos6502"
+    rule: mos6502.container
+    area: mos65xx
+    owner: ISA-6502-PROFILE
+    surfaces: "the 6502 image loaders for an Intel HEX, Motorola S-record or o65 file"
+  - code: PLY3410
+    severity: error
+    exit: UnsupportedConstruct
+    title: undocumented NMOS 6502 opcode
+    message: "$<address>: opcode $<opcode> is not a documented NMOS 6502 instruction"
+    rule: mos6502.decode.undocumented
+    area: mos65xx
+    owner: ISA-6502-DECODE
+    surfaces: "Mos6502Decoder.Decode, Disassemble and Sweep at one of the 105 byte values spec/binary/mos6502/instructions.yaml marks documented: false"
+  - code: PLY3411
+    severity: error
+    exit: InvalidSource
+    title: 6502 instruction without its operand bytes
+    message: "$<address>: <mnemonic> needs <needed> operand byte(s), <available> available"
+    rule: mos6502.decode.truncated
+    area: mos65xx
+    owner: ISA-6502-DECODE
+    surfaces: "Mos6502Decoder.Decode, Disassemble and Sweep at an instruction whose operand bytes run past the end of the image's bytes"
+  - code: PLY3412
+    severity: error
+    exit: InvalidSource
+    title: no byte to decode
+    message: "$<address>: no byte to decode"
+    rule: mos6502.decode.no-byte
+    area: mos65xx
+    owner: ISA-6502-DECODE
+    surfaces: "Mos6502Decoder.Decode and Disassemble at an address without a byte, or Disassemble at an address beyond $FFFF"
+  - code: PLY3415
+    severity: error
+    exit: UnsupportedConstruct
+    title: 6502 instruction without semantics
+    message: "$<address>: <mnemonic> has no semantics in this profile"
+    rule: mos6502.semantics.unsupported
+    area: mos65xx
+    owner: ISA-6502-SEM-CORE
+    surfaces: "Mos6502Semantics.Expand for ADC and SBC, whose binary and decimal arithmetic is the extension of #1026"
+  - code: PLY3430
+    severity: error
+    exit: InternalError
+    title: 6502 instruction in a mode the chip lacks
+    message: "<mnemonic> has no <mode> addressing mode"
+    rule: mos6502.encode.mode
+    area: mos65xx
+    owner: ISA-6502-ENCODE
+    surfaces: "Mos6502Assembler.Assemble and AsmTextWriter sizing for an Instruction item whose mnemonic and mode, after the zero-page choice, have no opcode in spec/binary/mos6502/instructions.yaml (STX abs,X, JMP zp, a branch not in relative mode); the item's bytes are left out"
+  - code: PLY3431
+    severity: error
+    exit: InternalError
+    title: 6502 operand out of range
+    message: "operand <operand> does not fit <mode>"
+    rule: mos6502.encode.range
+    area: mos65xx
+    owner: ISA-6502-ENCODE
+    surfaces: "Mos6502Assembler.Assemble for an immediate or zero-page operand outside 0-255 after the low/high byte selection, a 16-bit operand outside 0-65535, or a branch target that is no label"
+  - code: PLY3432
+    severity: error
+    exit: InternalError
+    title: 6502 label not defined
+    message: "label '<label>' is not defined"
+    rule: mos6502.encode.undefined
+    area: mos65xx
+    owner: ISA-6502-ENCODE
+    surfaces: "Mos6502Assembler.Assemble for an operand naming a label no LabelDef item defines, once per label"
+  - code: PLY3433
+    severity: error
+    exit: InternalError
+    title: 6502 label defined twice
+    message: "label '<label>' is defined twice"
+    rule: mos6502.encode.duplicate
+    area: mos65xx
+    owner: ISA-6502-ENCODE
+    surfaces: "Mos6502Assembler.Assemble for a second LabelDef of a name; the first definition stays"
+  - code: PLY3450
+    severity: error
+    exit: OracleFailure
+    title: fixture the py65 oracle cannot run
+    message: "fixture '<fixture>' cannot be run by the <oracle> oracle: <reason>"
+    rule: mos6502.oracle.py65
+    area: mos65xx
+    owner: ISA-6502-ORACLE
+    surfaces: "Py65Oracle.Run for a machine vector file whose isa is not mos6502, a program whose mode is not nmos, or a vector whose initial SP leaves no room for the return address the driver pushes"
+  - code: PLY3602
+    severity: error
+    exit: UnsupportedConstruct
+    title: opcode outside the 8086 decoder subset
+    message: "<segment>:<offset>: opcode 0x<opcode> is outside the supported 8086 decoder subset"
+    rule: x86.decode.subset
+    area: x86-16
+    owner: "#1576"
+    surfaces: return of the typed 8086 decoder for an unsupported opcode
+  - code: PLY3603
+    severity: error
+    exit: InvalidSource
+    title: truncated 8086 instruction
+    message: "<segment>:<offset>: instruction is truncated after <count> byte(s)"
+    rule: x86.decode.truncated
+    area: x86-16
+    owner: "#1576"
+    surfaces: return of the typed 8086 decoder when a required byte is absent
+  - code: PLY3640
+    severity: error
+    exit: InvalidSource
+    title: invalid DOS MZ header
+    message: "MZ header: <reason>"
+    rule: dos.mz.header
+    area: x86-16
+    owner: "#1657"
+    surfaces: "the failure of MzReader.Read for a short or malformed MZ header, invalid page or header extents, or a relocation table outside the header; and of MzCodec.Read for a nonzero overlay number"
+  - code: PLY3641
+    severity: error
+    exit: InvalidSource
+    title: DOS MZ relocation outside load module
+    message: "relocation <index> at <segment>:<offset> lies outside the load module"
+    rule: dos.mz.relocation
+    area: x86-16
+    owner: "#1657"
+    surfaces: "the failure of MzReader.Read when either byte of a 16-bit relocation target word lies outside the declared load module"
+  - code: PLY3644
+    severity: error
+    exit: UnsupportedConstruct
+    title: extended executable with DOS stub
+    message: "'<file>' is a <format> executable with a DOS stub; only the MZ format is supported"
+    rule: dos.mz.extended
+    area: x86-16
+    owner: "#1657"
+    surfaces: "the failure of MzReader.Read and MzCodec.Read when a PE, NE, LE or LX container is passed to the DOS MZ reader"
+  - code: PLY3645
+    severity: warning
+    title: DOS MZ trailing overlay bytes
+    message: "<count> byte(s) follow the load module and are kept as an overlay"
+    rule: dos.mz.overlay
+    area: x86-16
+    owner: "#1657"
+    surfaces: "the warning on MzReader.Read and MzCodec.Read when bytes follow the declared MZ file extent"
+  - code: PLY3646
+    severity: error
+    exit: InvalidSource
+    title: invalid DOS COM image
+    message: "invalid DOS COM file: <reason>"
+    rule: dos.com.input
+    area: x86-16
+    owner: FMT-DOS-COM-READER
+    surfaces: "the failure of ComCodec.Read for an empty or oversized COM image or a full DOS EXE signature"
+  - code: PLY3647
+    severity: error
+    exit: UnsupportedConstruct
+    title: instruction outside the DOS COM exit-status recovery
+    message: "<segment>:<offset>: <construct> is outside the DOS COM exit-status recovery profile"
+    rule: x86.dos.exit-status
+    area: x86-16
+    owner: "#1651"
+    surfaces: DosComExitRecovery.Recover for a reachable instruction other than an immediate move to AX or INT 21h function 4Ch
+  - code: PLY3648
+    severity: error
+    exit: UnsupportedConstruct
+    title: entry outside the DOS COM exit emission
+    message: "entry '<name>': <reason>; the DOS COM exit profile emits only a parameterless entry that returns one i32 literal from 0 to 255"
+    rule: x86.dos.exit-emit
+    area: x86-16
+    owner: "#1652"
+    surfaces: "DosComExitEmitter.Emit for an absent entry, an entry with parameters, a module initializer, a result other than i32, a body other than one literal return, or a status outside 0 to 255; no artifact is made"
+  - code: PLY3700
+    severity: error
+    exit: UnsupportedConstruct
+    title: invalid x86 encoding
+    message: "bytes <bytes> at <address> are not a defined x86 instruction in mode <mode>"
+    rule: isa.x86.invalid
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode for undefined or unlisted protected32 encodings; the i386 ELF scalar recovery reports it with the file
+  - code: PLY3701
+    severity: error
+    exit: UnsupportedConstruct
+    title: truncated x86 instruction
+    message: "instruction at <address> is truncated after <count> byte(s)"
+    rule: isa.x86.truncated
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode when the input ends in an instruction; the i386 ELF scalar recovery reports it with the file for an instruction past its symbol
+  - code: PLY3702
+    severity: error
+    exit: UnsupportedConstruct
+    title: x86 instruction longer than 15 bytes
+    message: "instruction at <address> exceeds 15 bytes"
+    rule: isa.x86.length
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode when an encoding requires more than 15 bytes
+  - code: PLY3703
+    severity: warning
+    title: x86 instruction in an opaque group
+    message: "'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction"
+    rule: isa.x86.opaque
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode when the instruction table marks the group opaque
+  - code: PLY3704
+    severity: error
+    exit: UnsupportedConstruct
+    title: x86 instruction or mode mismatch
+    message: "mode '<mode>' is not a mode of ISA 'x86'"
+    rule: isa.x86.mode
+    area: x86
+    owner: ISA-X86-DECODE-CORE
+    surfaces: X86Decoder.Decode for a mode other than protected32 or a complete long-mode-only instruction
+  - code: PLY3705
+    severity: error
+    exit: UnsupportedConstruct
+    title: x86 CPU feature not enabled
+    message: "'<mnemonic>' at <address> requires CPU feature '<feature>', which the profile does not enable"
+    rule: isa.x86.feature
+    area: x86
+    owner: ISA-X86-DECODE-EXT
+    surfaces: X86Decoder.Decode for POPCNT, a VEX BMI instruction or MOVBE outside the declared X86Features; X86Features.Parse for a feature name it does not know
+  - code: PLY3800
+    severity: error
+    exit: UnsupportedConstruct
+    title: undefined A32 encoding
+    message: "word <word> at <address> is not a defined <set> instruction"
+    rule: isa.arm32.undefined
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for a word the ARMv7-A ARM instruction set leaves UNDEFINED, including a conditional UDF and the unallocated encodings of condition 1111
+  - code: PLY3801
+    severity: error
+    exit: UnsupportedConstruct
+    title: truncated or misaligned A32 instruction
+    message: "instruction at <address> is truncated (<count> of <length> byte(s))"
+    rule: isa.arm32.truncated
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode when fewer than four bytes remain, or with "address <address> is not aligned to <alignment> for mode <mode>" for an address that is not a multiple of 4
+  - code: PLY3802
+    severity: warning
+    title: A32 instruction in an opaque group
+    message: "'<instruction>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction"
+    rule: isa.arm32.opaque
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for the float-simd, atomic, system and dsp groups of spec/binary/arm32/instructions.yaml
+  - code: PLY3803
+    severity: error
+    exit: UnsupportedConstruct
+    title: UNPREDICTABLE A32 encoding
+    message: "word <word> at <address> is UNPREDICTABLE (<reason>)"
+    rule: isa.arm32.unpredictable
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for an encoding the Arm ARM calls UNPREDICTABLE (the PC where an operand may not be the PC, writeback to the transfer register, a should-be field that is not as the manual gives it) and for the SP or PC as a shifted register, which llvm-mc refuses
+  - code: PLY3804
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported ARM mode or byte order
+    message: "mode '<mode>' or byte order '<order>' is not supported for ISA 'arm32'"
+    rule: isa.arm32.mode
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for Thumb state or big-endian instructions; ArmDecoder.Disassemble for a mode other than arm
+  - code: PLY3805
+    severity: error
+    exit: UnsupportedConstruct
+    title: A32 instruction needs a CPU feature
+    message: "'<mnemonic>' at <address> requires CPU feature '<feature>'"
+    rule: isa.arm32.feature
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for SDIV and UDIV without ArmFeatures.Idiv
+  - code: PLY3850
+    severity: error
+    exit: UnsupportedConstruct
+    title: unallocated A64 encoding
+    message: "word <word> at <address> is not an allocated A64 instruction"
+    rule: isa.aarch64.unallocated
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode for a word that no ARMv8.0-A instruction encodes, including a reserved logical-immediate pattern and a reserved MOVZ/MOVN shift
+  - code: PLY3851
+    severity: error
+    exit: UnsupportedConstruct
+    title: truncated or misaligned A64 instruction
+    message: "instruction at <address> is truncated (<count> of 4 byte(s))"
+    rule: isa.aarch64.truncated
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode when fewer than four bytes remain, or with "address <address> is not aligned to 4" for an address that is not a multiple of 4
+  - code: PLY3852
+    severity: warning
+    title: A64 instruction in an opaque group
+    message: "'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction"
+    rule: isa.aarch64.opaque
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode for the FP/SIMD, atomic, system and (with the crc feature) CRC32 groups of spec/binary/aarch64/instructions.yaml
+  - code: PLY3853
+    severity: error
+    exit: UnsupportedConstruct
+    title: A64 CPU feature not enabled
+    message: "'<mnemonic>' at <address> requires CPU feature '<feature>'"
+    rule: isa.aarch64.feature
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode for a CRC32 instruction without A64Features.Crc
+  - code: PLY3854
+    severity: error
+    exit: UnsupportedConstruct
+    title: A64 mode or byte order not supported
+    message: "mode '<mode>' or byte order '<order>' is not supported for ISA 'aarch64'"
+    rule: isa.aarch64.mode
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode and Disassemble for a mode other than a64 or a big-endian byte order
+  - code: PLY3900
+    severity: error
+    exit: InvalidSource
+    title: Commodore BASIC file too short
+    message: "'<file>' is too short to be a Commodore BASIC program (<n> byte(s))"
+    rule: tokenized-basic.load.short
+    area: tokenized-basic
+    owner: "#1005"
+    surfaces: CbmBasicPrgLoader.Load for a file of fewer than 4 bytes
+  - code: PLY3901
+    severity: error
+    exit: InvalidSource
+    title: load address of no known dialect
+    message: "load address $<address> is not the BASIC start of a known dialect; pass a dialect explicitly"
+    rule: tokenized-basic.load.address
+    area: tokenized-basic
+    owner: "#1005"
+    surfaces: CbmBasicPrgLoader.Load without a dialect for a load address CbmBasicDialects does not know, such as machine code with a PRG header
+  - code: PLY3902
+    severity: warning
+    title: stale BASIC line link
+    message: "line <n>: stored link $<link> differs from the next line's address $<address>"
+    rule: tokenized-basic.load.link
+    area: tokenized-basic
+    owner: "#1005"
+    surfaces: CbmBasicPrgLoader.Load; the walk follows the terminators, as the relink does
+  - code: PLY3903
+    severity: error
+    exit: InvalidSource
+    title: unterminated BASIC line
+    message: "line <n> at offset <offset> is not terminated"
+    rule: tokenized-basic.load.unterminated
+    area: tokenized-basic
+    owner: "#1005"
+    surfaces: CbmBasicPrgLoader.Load for line content that runs to the end of the file
+  - code: PLY3904
+    severity: warning
+    title: BASIC line number out of order or range
+    message: "line number <n> follows <previous> | line number <n> exceeds 63999"
+    rule: tokenized-basic.load.number
+    area: tokenized-basic
+    owner: "#1005"
+    surfaces: CbmBasicPrgLoader.Load for a line number not above its predecessor or above 63999
+  - code: PLY3905
+    severity: error
+    exit: InvalidSource
+    title: BASIC program without end marker
+    message: "program ends at offset <offset> without an end marker"
+    rule: tokenized-basic.load.end
+    area: tokenized-basic
+    owner: "#1005"
+    surfaces: CbmBasicPrgLoader.Load when the file ends where a link or a line number is expected
+  - code: PLY3910
+    severity: error
+    exit: InvalidSource
+    title: byte is no token of the dialect
+    message: "line <n>: byte $<byte> is not a token of dialect '<dialect>'"
+    rule: tokenized-basic.codec.token
+    area: tokenized-basic
+    owner: "#1008"
+    surfaces: "ITokenizedBasicDialect.Detokenize for a byte outside strings, REM and DATA that the dialect's token table does not hold, such as a C128 token in a C64 program; the byte is still listed, as {$XX}"
+  - code: PLY3911
+    severity: error
+    exit: InvalidSource
+    title: character without a PETSCII code
+    message: "line <n>: character U+<code> has no PETSCII code"
+    rule: tokenized-basic.codec.character
+    area: tokenized-basic
+    owner: "#1008"
+    surfaces: "ITokenizedBasicDialect.Tokenize for a character of the listing text outside the PETSCII codes $20-$5F and the lower-case letters, such as an accented letter; the character is left out"
+  - code: PLY3912
+    severity: error
+    exit: InvalidSource
+    title: malformed escape in BASIC text
+    message: "line <n>: malformed escape '<escape>': <reason>"
+    rule: tokenized-basic.codec.escape
+    area: tokenized-basic
+    owner: "#1008"
+    surfaces: "ITokenizedBasicDialect.Tokenize for an escape that is not {$XX} with two hexadecimal digits or {pi}, an escape of the zero byte, which ends a line, or a { without a closing brace"
+  - code: PLY3913
+    severity: error
+    exit: InvalidSource
+    title: listing line without a line number
+    message: "listing line <n>: expected a line number from 0 to 63999"
+    rule: tokenized-basic.codec.number
+    area: tokenized-basic
+    owner: "#1008"
+    surfaces: CbmBasicListing.FromText for a line of the listing that does not start with a line number from 0 to 63999; the line is left out
   - code: PLY3935
     severity: error
     exit: OracleFailure
@@ -1587,3 +4112,478 @@ codes:
     area: tokenized-basic
     owner: FMT-GWBASIC-ORACLE
     surfaces: "the PcBasicException of a conversion to ASCII or to a token file, and the diagnostics of a PcBasicRun, when PC-BASIC exited non-zero, hit a runner limit (the cause names the runner's PLY0031, PLY0032 or PLY0033), wrote no conversion, or wrote an empty one for an input that is not empty"
+  - code: PLY4000
+    severity: error
+    exit: InvalidSource
+    title: unknown machine register or flag
+    message: "'<name>' is not a register or flag of machine profile '<profile>'"
+    rule: machine.ir.storage
+    area: machine
+    owner: MACH-IR
+    surfaces: the diagnostics of MachineVerifier.Verify for a RegRead, RegWrite, FlagRead, FlagWrite or FlagUndef that names storage its module's profile does not declare
+  - code: PLY4001
+    severity: error
+    exit: InvalidSource
+    title: machine access of the wrong width
+    message: "'<instruction>' has type <type> but register '<register>' is <bits> bits wide"
+    rule: machine.ir.width
+    area: machine
+    owner: MACH-IR
+    surfaces: the diagnostics of MachineVerifier.Verify for a register access whose type is not as wide as the register
+  - code: PLY4002
+    severity: error
+    exit: InvalidSource
+    title: read of an undefined flag
+    message: "flag '<flag>' is read at <where> but is undefined after <undefined at>"
+    rule: machine.ir.undefined-flag
+    area: machine
+    owner: MACH-IR
+    surfaces: the diagnostics of MachineVerifier.Verify for a FlagRead that only a FlagUndef reaches on every path
+  - code: PLY4003
+    severity: error
+    exit: InvalidSource
+    title: machine profile missing or invalid
+    message: "'@<function>' uses machine operations but module '<module>' declares no machine profile; or: machine profile '<profile>': <reason>"
+    rule: machine.ir.profile
+    area: machine
+    owner: MACH-IR
+    surfaces: "the diagnostics of MachineVerifier.Verify for machine operations in a module without a machine line; the MachineException of IsaProfile.Load, ProfileLoader.Parse and MachineSyntax.Parse for a profile file that breaks a rule (duplicate name, unknown or cyclic parent, sub-register exceeding its parent, flag outside its register) or an unknown profile ID"
+  - code: PLY4004
+    severity: error
+    exit: InvalidSource
+    title: sub-register after normalization
+    message: "'<instruction>' is not allowed in '@<function>' after normalization to root registers"
+    rule: machine.ir.normalized
+    area: machine
+    owner: MACH-IR
+    surfaces: the diagnostics of MachineVerifier.Verify for a sub-register access in a function with the attribute root-registers
+  - code: PLY4005
+    severity: error
+    exit: InvalidSource
+    title: malformed MachineIR
+    message: "'@<function>' is not well-formed MachineIR: <problem>"
+    rule: machine.ir.well-formed
+    area: machine
+    owner: MACH-IR
+    surfaces: "the diagnostics of MachineVerifier.Verify for a block without a terminator or with an instruction after it, a duplicate label, an unknown jump target, a value used before its definition or defined twice, and operands or types an opcode does not take"
+  - code: PLY4006
+    severity: error
+    exit: InvalidSource
+    title: MachineIR text not valid
+    message: "MachineIR text is not valid: <problem>"
+    rule: machine.ir.syntax
+    area: machine
+    owner: MACH-IR
+    surfaces: the MachineException of MachineSyntax.Parse, naming the line
+  - code: PLY4009
+    severity: error
+    exit: InvalidSource
+    title: address ranges overlap
+    message: "address ranges '<a>' and '<b>' overlap at <address>"
+    rule: machine.regions.overlap
+    area: machine
+    owner: MACH-REGIONS
+    surfaces: the MachineException of new AddressMap and the diagnostics of AddressMap.Validate
+  - code: PLY4010
+    severity: warning
+    title: constant address outside every region
+    message: "'<instruction>' at <where> accesses constant address <address>, which no declared region covers; treated as unknown memory"
+    rule: machine.regions.uncovered
+    area: machine
+    owner: MACH-REGIONS
+    surfaces: the diagnostic sink of RegionClassifier.Classify and RegionClassifier.Annotate
+  - code: PLY4011
+    severity: error
+    exit: InvalidSource
+    title: address range invalid
+    message: "address range '<name>' ends before it starts; or: address range '<name>' exceeds the <bits>-bit address space of '<isa>'"
+    rule: machine.regions.range
+    area: machine
+    owner: MACH-REGIONS
+    surfaces: the MachineException of new AddressMap and the diagnostics of AddressMap.Validate
+  - code: PLY4023
+    severity: error
+    exit: InvalidSource
+    title: volatile access resized
+    message: "volatile access of <type> cannot be resized to <type>"
+    rule: ir.volatile.resize
+    area: machine
+    owner: "#146"
+    surfaces: the diagnostics of IrVerifier.Verify for a PointerCast or Reinterpret of a volatile pointer or view to an element of another width, and for an endian load or store on a volatile view
+  - code: PLY4024
+    severity: error
+    exit: InvalidSource
+    title: volatile view accessed in bulk or unqualified
+    message: "'<operation>' in '<function>' cannot be applied to the volatile view <type>; expand it to single volatile accesses | '<operation>' in '<function>' drops the volatile qualifier of <type>"
+    rule: ir.volatile.access
+    area: machine
+    owner: "#146"
+    surfaces: the diagnostics of IrVerifier.Verify for ViewCopy, ViewTryCopy, ViewFill, ViewEqual or ViewToArray on a volatile view, and for a pointer or view made from a volatile one without the qualifier
+  - code: PLY4025
+    severity: error
+    exit: InvalidSource
+    title: interrupt vector invalid
+    message: "interrupt vector <vector> is outside 0..<last> for machine profile '<profile>'; or: trap kind '<kind>' requires a vector"
+    rule: machine.trap.vector
+    area: machine
+    owner: MACH-TRAP
+    surfaces: the diagnostics of MachineVerifier.Verify for a MachineTrap whose vector lies outside the profile's interruptVectors, or a software interrupt without a vector
+  - code: PLY4026
+    severity: warning
+    title: software interrupt without a service contract
+    message: "software interrupt <vector> at <where> has no service contract; all registers and unknown memory are assumed read and written"
+    rule: machine.trap.contract
+    area: machine
+    owner: MACH-TRAP
+    surfaces: the diagnostics of MachineVerifier.Verify for a resuming software interrupt without service(...); MachineEffects then gives it the conservative summary
+  - code: PLY4030
+    severity: error
+    exit: EnvironmentError
+    title: machine vector file not valid
+    message: "machine vector file '<file>' is not valid: <reason>"
+    rule: machine.vectors.valid
+    area: machine
+    owner: MACH-TRACE
+    surfaces: "MachineVectorFile.Load and MachineVectorFile.Parse, for a machine vector file that cannot be read or breaks a rule; the reason ends in \"(rule: <rule>)\""
+  - code: PLY4031
+    severity: error
+    exit: SemanticMismatch
+    title: machine trace differs
+    message: "'<fixture>' vector '<vector>': <what> expected <expected>, actual <actual>"
+    rule: machine.trace.mismatch
+    area: machine
+    owner: MACH-TRACE
+    surfaces: TraceComparer.ToDiagnostic, for the first difference TraceComparer.Compare found between a reference trace and a trace under test
+  - code: PLY4032
+    severity: error
+    exit: EnvironmentError
+    title: observed storage not in the profile
+    message: "'<file>' observes '<name>', which machine profile '<profile>' does not define"
+    rule: machine.vectors.observed
+    area: machine
+    owner: MACH-TRACE
+    surfaces: MachineVectorFile.Load and MachineVectorFile.Parse, for an observe.registers or observe.flags entry the machine profile does not define
+  - code: PLY4033
+    severity: error
+    exit: EnvironmentError
+    title: reference reports unobserved events
+    message: "'<fixture>' vector '<vector>': the reference produced <count> event(s) of kind '<kind>' but the projection does not observe that kind"
+    rule: machine.trace.unobserved-events
+    area: machine
+    owner: MACH-TRACE
+    surfaces: TraceComparer.CheckReference, for each device, external or trap kind a reference trace has events of while the projection does not observe it
+  - code: PLY4034
+    severity: error
+    exit: UnsupportedConstruct
+    title: opaque instruction not interpretable
+    message: "opaque instruction <id> at <where> cannot be interpreted; or: <kind> trap <id> at <where> resumes but no trap model handles it"
+    rule: machine.interp.opaque
+    area: machine
+    owner: MACH-INTERP
+    surfaces: the Diagnostics of MachineInterpreter.Run with outcome Aborted for a resuming MachineTrap that no ITrapModel handles
+  - code: PLY4035
+    severity: error
+    exit: SemanticMismatch
+    title: undefined machine state read
+    message: "undefined flag '<flag>' is read at <where>; or: uninitialized register '<register>' is read at <where>; or: unwritten memory at <address> is read at <where>"
+    rule: machine.interp.undefined
+    area: machine
+    owner: MACH-INTERP
+    surfaces: the Diagnostics of MachineInterpreter.Run with outcome Aborted for a read of an undefined flag, an uninitialized register or unwritten memory
+  - code: PLY4036
+    severity: error
+    exit: SemanticMismatch
+    title: device model exhausted
+    message: "device model has no value for a <bits>-bit read of <space>:<address>"
+    area: machine
+    owner: MACH-INTERP
+    reserved: true
+  - code: PLY4037
+    severity: error
+    exit: UnsupportedConstruct
+    title: code write over a lifted instruction
+    message: "code write at <address> overlaps the lifted instruction at <instruction>"
+    area: machine
+    owner: MACH-INTERP
+    reserved: true
+  - code: PLY4038
+    severity: error
+    exit: SemanticMismatch
+    title: indirect jump outside its targets
+    message: "indirect jump at <where> went to <address>, which is not among its listed targets; or: indirect jump at <where> has unresolved targets"
+    rule: machine.interp.indirect-jump
+    area: machine
+    owner: MACH-INTERP
+    surfaces: the Diagnostics of MachineInterpreter.Run with outcome Aborted for an IndirectJump whose address is no listed target's origin, or whose targets are unresolved
+  - code: PLY4039
+    severity: error
+    exit: BudgetExceeded
+    title: machine interpretation over budget
+    message: "the interpretation of '@<function>' exceeded its budget of <steps> steps"
+    rule: machine.interp.budget
+    area: machine
+    owner: MACH-INTERP
+    surfaces: the Diagnostics of MachineInterpreter.Run with outcome BudgetExceeded
+  - code: PLY4055
+    severity: error
+    exit: EnvironmentError
+    title: binary manifest not valid
+    message: "binary manifest '<file>' is not valid: <reason>"
+    rule: machine.binary.manifest
+    area: machine
+    owner: MACH-BIN-MANIFEST
+    surfaces: "the failure of BinaryManifest.Load and BinaryManifest.Parse naming the broken rule (for example \"'isa' is required in the manifest\", \"unknown field '<name>' in <where>\", \"the manifest needs at least one entry\"); of RawBinaryCodec.Read for a missing 'byteOrder' or 'loadAddress'; and of ImageBuilder.Load for an isa without a machine profile when a catalog is given"
+  - code: PLY4056
+    severity: error
+    exit: EnvironmentError
+    title: image hash mismatch
+    message: "'<image>' has SHA-256 <actual>, the manifest expects <expected>"
+    rule: machine.binary.hash
+    area: machine
+    owner: MACH-BIN-MANIFEST
+    surfaces: "the failure of ImageBuilder.Load when the image's SHA-256 is not the manifest's image.sha256"
+  - code: PLY4057
+    severity: error
+    exit: EnvironmentError
+    title: manifest contradicted
+    message: "manifest states <field> '<value>' but <other> states '<other value>'"
+    rule: machine.binary.conflict
+    area: machine
+    owner: MACH-BIN-MANIFEST
+    surfaces: "the failure of ImageBuilder.Load for a container or machine profile that contradicts isa, mode, byteOrder or an import slot of the manifest; BinaryManifest.CheckAgainst for a command-line value, with exit UsageError"
+  - code: PLY4058
+    severity: error
+    exit: EnvironmentError
+    title: entry or range outside the image
+    message: "entry '<name>' at <address> is not inside executable code; or: range <start>..<end> lies outside the image"
+    rule: machine.binary.range
+    area: machine
+    owner: MACH-BIN-MANIFEST
+    surfaces: "the failure of ImageBuilder.Load for an entry outside an executable section or the code ranges, and as 'range <start>..<end> lies outside the image' for a code or data range no section holds"
+  - code: PLY4059
+    severity: error
+    exit: EnvironmentError
+    title: container not recognized
+    message: "'<file>' is not a recognized container; give the manifest field 'container' or use a raw profile"
+    rule: machine.binary.container
+    area: machine
+    owner: MACH-BIN-MANIFEST
+    surfaces: "the failure of ImageBuilder.Load and BinaryCodecRegistry.Select for a file whose magic no registered codec claims; as \"'<file>' is a <format> file, which no registered codec reads; ...\" for a known container (ELF, PE, Mach-O, Mach-O universal) and as \"'<file>' is declared as container '<id>', which no registered codec reads; ...\" for a manifest container without a codec"
+  - code: PLY4060
+    severity: error
+    exit: EnvironmentError
+    title: incomplete ELF file
+    message: "'<file>' is not a complete ELF file: <detail>"
+    rule: machine.elf.incomplete
+    area: machine
+    owner: MACH-BIN-ELF
+    surfaces: ElfCodec.Read for invalid magic or a truncated header
+  - code: PLY4061
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported ELF header field
+    message: "ELF <field> '<value>' is not supported"
+    rule: machine.elf.unsupported
+    area: machine
+    owner: MACH-BIN-ELF
+    surfaces: ElfCodec.Read for a class, encoding, machine or object type outside the admitted formats
+  - code: PLY4062
+    severity: error
+    exit: EnvironmentError
+    title: corrupt ELF structure
+    message: "ELF structure is corrupt: <detail>"
+    rule: machine.elf.corrupt
+    area: machine
+    owner: MACH-BIN-ELF
+    surfaces: ElfCodec.Read for inconsistent or out-of-file structures
+  - code: PLY4063
+    severity: warning
+    title: unsupported ELF relocation
+    message: "relocation type <type> at <address> is not supported; code that depends on it cannot be translated standalone"
+    rule: machine.elf.relocation
+    area: machine
+    owner: MACH-BIN-ELF
+    surfaces: ElfCodec.Read when a relocation is preserved as unsupported
+  - code: PLY4064
+    severity: error
+    exit: EnvironmentError
+    title: incomplete PE/COFF file
+    message: "'<file>' is not a complete PE/COFF file: <detail>"
+    rule: machine.pe.incomplete
+    area: machine
+    owner: MACH-BIN-PE
+    surfaces: PeCodec.Read for a missing executable signature or truncated headers
+  - code: PLY4065
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported PE/COFF format
+    message: "PE/COFF <field> '<value>' is not supported"
+    rule: machine.pe.unsupported
+    area: machine
+    owner: MACH-BIN-PE
+    surfaces: PeCodec.Read for an unsupported machine or header layout, including managed assemblies
+  - code: PLY4066
+    severity: error
+    exit: EnvironmentError
+    title: corrupt PE structure
+    message: "PE structure is corrupt: <detail>"
+    rule: machine.pe.corrupt
+    area: machine
+    owner: MACH-BIN-PE
+    surfaces: PeCodec.Read for inconsistent or out-of-range sections and tables
+  - code: PLY4067
+    severity: warning
+    title: unsupported PE/COFF relocation
+    message: "relocation type <type> at <address> is not supported; code that depends on it cannot be translated standalone"
+    rule: machine.pe.relocation
+    area: machine
+    owner: MACH-BIN-PE
+    surfaces: PeCodec.Read when a relocation is preserved as unsupported
+  - code: PLY4070
+    severity: warning
+    title: indirect jump not resolved
+    message: "indirect <jump> at <address> could not be resolved; code reachable only through it stays undecoded"
+    rule: machine.discovery.unresolved
+    area: machine
+    owner: "#942"
+    surfaces: Discovery.Run for an indirect jump no jump-table resolver proved targets for
+  - code: PLY4071
+    severity: warning
+    title: reached bytes do not decode
+    message: "bytes at <address> reached from <address> do not decode as <isa> <mode>; '<function>' is incomplete"
+    rule: machine.discovery.undecodable
+    area: machine
+    owner: "#942"
+    surfaces: Discovery.Run when control flow reaches an invalid or truncated instruction
+  - code: PLY4072
+    severity: warning
+    title: overlapping instructions
+    message: "byte <address> belongs to instructions starting at <address> and at <address>"
+    rule: machine.discovery.overlap
+    area: machine
+    owner: "#942"
+    surfaces: Discovery.Run when two traversed instructions share a byte; both functions are incomplete
+  - code: PLY4073
+    severity: warning
+    title: control flow leaves the code
+    message: "control flow from <address> leaves the code at <address>"
+    rule: machine.discovery.external
+    area: machine
+    owner: "#942"
+    surfaces: Discovery.Run for a jump, call or fall-through to an address outside every executable section or code range that is no import slot
+  - code: PLY4074
+    severity: error
+    exit: BudgetExceeded
+    title: discovery budget exhausted
+    message: "discovery stopped after <n> instructions"
+    rule: machine.discovery.budget
+    area: machine
+    owner: "#942"
+    surfaces: Discovery.Run when the instruction budget of DiscoveryOptions is spent; every function is incomplete
+  - code: PLY4080
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported linked Linux ELF kernel
+    message: "'<construct>' cannot be emitted as a linked Linux ELF kernel"
+    rule: elf.backend.scalar
+    area: machine
+    owner: MACH-BIN-ELF
+    surfaces: polypiler translate --to elf for an entry or IR construct outside the freestanding scalar subset
+  - code: PLY4090
+    severity: error
+    exit: InvalidSource
+    title: invalid x86-64 instruction
+    message: "invalid x86-64 instruction in '<file>' at <address>"
+    rule: machine.elf.scalar.instruction
+    area: machine
+    owner: "#1575"
+    surfaces: ELF scalar recovery for an invalid or truncated instruction in the selected function or a direct callee
+  - code: PLY4091
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported ELF scalar recovery
+    message: "ELF scalar recovery of '<file>' cannot continue: <detail>"
+    rule: machine.elf.scalar.contract
+    area: machine
+    owner: "#1575"
+    surfaces: ELF scalar recovery (x86-64 and i386 cdecl) for an unsupported image, symbol, call, instruction, stack frame or register dataflow
+  - code: PLY4100
+    severity: error
+    exit: InternalError
+    title: DIR value of the wrong type
+    message: "DIR '<function>' block <b> instruction <i>: operand <n> of '<operation>' has type <actual>, expected <expected>"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for an instruction its tree form does not type: an operand of an operator other than the type its name carries ('operand 0 of 'add.i32' has type i64, expected i32'), a result other than the tree node's ('the result of 'lt.i32' has type i32, expected bool'), a wrong number of operands, a call result other than the callee's return type, or else the tree verifier's own reason ('is not well-typed: ...'); and, with 'terminator' in place of the instruction, a branch on a value other than a bool, a switch on a non-integer and a return of a value other than the function's type"
+  - code: PLY4101
+    severity: error
+    exit: InternalError
+    title: DIR use not dominated by its definition
+    message: "DIR '<function>': use of <value> in block <b> is not dominated by its definition"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for a value read in a block the entry reaches where its definition does not dominate the read: an instruction defined later in the same block, in a block that does not dominate, in an unreachable block, or a parameter removed from its block; constants and the uses in unreachable blocks are exempt"
+  - code: PLY4102
+    severity: error
+    exit: InternalError
+    title: DIR edge arguments do not fit the target
+    message: "DIR '<function>': edge <e> of block <b> to block <t> passes <k> arguments, the target has <m> parameters"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for an edge of a jump, branch, switch or indirect jump with another number of arguments than its target has parameters, or, with the same number, 'argument <j> has type <actual>, parameter has <expected>'"
+  - code: PLY4103
+    severity: info
+    title: structured through a dispatch loop
+    message: "'<function>': structured through a dispatch loop (<reason>)"
+    rule: dataflow.dir.structuring
+    area: dataflow
+    owner: "#2209"
+    surfaces: "DirToTree.Structure for a function whose graph has an irreducible loop ('an irreducible loop'), or whose structured form is larger than 64 units per instruction plus 10 000 ('<size> units over the size budget of <budget>'), or whose constructs nest deeper than 256 ('constructs nested deeper than 256'): the whole function becomes while (true) switch (label); BatchFrontend.Import for a script whose GOTO graph has a loop with two entries (#2226)"
+  - code: PLY4104
+    severity: error
+    exit: InternalError
+    title: DIR block malformed
+    message: "DIR '<function>' block <b>: <reason>"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for a block without a terminator ('no terminator'), an entry block that edges lead to ('the entry block has predecessors'), entry parameters other than those of the function's signature in the context ('entry parameters differ from the function's') and a switch with a label twice ('duplicate switch label <v>')"
+  - code: PLY4105
+    severity: error
+    exit: InternalError
+    title: DIR interpreter step budget exhausted
+    message: "DIR interpreter step budget of <n> exhausted in '<function>'"
+    rule: dataflow.dir.budget
+    area: dataflow
+    owner: "#2207"
+    surfaces: "DirInterpreter.Run, thrown as a DirException, when the run takes more steps than DirInterpreterOptions.MaxSteps: each instruction and each terminator executed is one step, so a loop such as 'loop(): jump loop()' ends at the budget"
+  - code: PLY4106
+    severity: error
+    exit: InvalidSource
+    title: DIR text not valid
+    message: "DIR text line <n>: <reason>"
+    rule: dataflow.dir.syntax
+    area: dataflow
+    owner: "#2206"
+    surfaces: "DirText.Parse for text that does not describe a DIR function: a token out of place, an unbalanced parenthesis, an operation that does not exist ('frob' is not a DIR operation), a block without a terminator, a name defined twice or not defined, and a constant whose type its position does not fix or that is no value of its type"
+  - code: PLY4107
+    severity: warning
+    title: function stays a tree
+    message: "'<function>' stays a tree: <construct> has no DIR form yet"
+    rule: dataflow.dir.construction
+    area: dataflow
+    owner: "#2208"
+    surfaces: "TreeToDir.Convert for a function that uses a construct DIR has no operation for, which it leaves as a tree instead of converting part of it: a lambda, try, throw, a reference to a place, a global, a string, an object, a collection, a sequence, an await, a step of a place other than a local or an element, a call of a function the module does not define, and a value without a DIR constant"
+
+  - code: PLY4108
+    severity: error
+    exit: InternalError
+    title: DIR call does not fit its callee
+    message: "DIR '<function>': call of '<callee>' with <k> arguments, it takes <m>"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for a call of a function whose signature the context knows, with another number of arguments, or, with the same number, ': argument <j> has type <actual>, expected <expected>'"

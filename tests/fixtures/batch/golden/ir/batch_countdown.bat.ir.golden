@@ -1,0 +1,14 @@
+fn Run() : i32
+  var i32 batchErrorLevel = 0:i32
+  var i32 v0 = 0:i32
+  var i32 v1 = 0:i32
+  v0 = 6:i32
+  v1 = 0:i32
+  while 1:bool
+    if (v0 LessOrEqual 0:i32)
+      batchErrorLevel = v1
+      return batchErrorLevel
+    else
+      v1 = (v1 Add (v0 Multiply 2:i32))
+      v0 = (v0 Subtract 1:i32)
+      continue

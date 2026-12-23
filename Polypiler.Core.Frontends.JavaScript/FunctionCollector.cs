@@ -49,8 +49,17 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
   /// <summary>The method of a base class this method replaces, or <see langword="null"/>.</summary>
   public Candidate? Overrides { get; set; }
 
+  /// <summary>
+  /// The method of a base class of the same key this method hides, as it takes another number of parameters
+  /// (#2371): a call that may reach it through the base class is refused where it is lowered, or <see langword="null"/>.
+  /// </summary>
+  public Candidate? Hides { get; set; }
+
   /// <summary>Whether a method of a class derived from this one's replaces it.</summary>
   public bool IsOverridden { get; set; }
+
+  /// <summary>The field of a base class a getter or a setter replaces (#1402), or <see langword="null"/>.</summary>
+  public ClassField? OverridesField { get; set; }
 
   /// <summary>The key of a member as the source spells it, with <c>#</c> when it is private.</summary>
   public string Key { get; init; } = "";
@@ -155,9 +164,13 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
   public List<Candidate> Collect(Program program) {
     this.Escapes(program, null, null);
+    this.ReadInFunctions(program, null, false);
+    this.ReadByState(program);
     // A file that exports nothing is a script, whose declarations are all visible to whoever loads it.
     var isScript = !program.Body.Any(statement => statement is ExportNamedDeclaration or ExportDefaultDeclaration or ExportAllDeclaration);
     var constructors = ConstructorFunctions(program);
+    this._created.UnionWith(Created(program));
+    this._named.UnionWith(Named(program));
     foreach (var statement in program.Body) {
       if (this.ClassOf(statement, isScript, constructors))
         continue;
@@ -231,7 +244,10 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     this.Effects = [.. program.Body.Where(statement => statement switch {
       FunctionDeclaration or ClassDeclaration or Directive or EmptyStatement or ImportDeclaration or ExportNamedDeclaration or ExportDefaultDeclaration or ExportAllDeclaration => false,
       VariableDeclaration declaration => !declaration.Declarations.Select(declarator => declarator.Id).OfType<Identifier>().Any(id => held.Contains(id.Name)),
-      _ => !this.ClassStatements.Contains(statement) && Wrapped(statement) is null
+      // A function invoked on the spot that declares no function or class runs as the module loads: it fills a table (#2572).
+      // A TypeScript-style enum stays refused by name.
+      _ => !this.ClassStatements.Contains(statement) && (Wrapped(statement) is not { } wrapped || !wrapped.Body.Any(inner => inner is FunctionDeclaration or ClassDeclaration))
+        && Lowering.TypeScriptEnum(statement) is null
     })];
     if (this.Effects.Count == 0)
       return;
@@ -268,9 +284,19 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       return;
 
     foreach (var declarator in declaration.Declarations)
-      if (declarator is { Id: Identifier { Name: var name }, Init: { } value } && !name.Contains('$') && ConstantOf(name, value) is { } constant)
+      if (declarator is { Id: Identifier { Name: var name }, Init: { } value } && !name.Contains('$') && (ConstantOf(name, value) ?? this.Alias(name, value)) is { } constant)
         this._constants.Add(constant);
   }
+
+  /// <summary>
+  /// A <c>const</c> that names a constant of a number, a truth value or a string declared before it, <c>const FOLD = N</c>
+  /// (#2663): a constant of the same value. A table is left out: two names of one array share its elements, which two
+  /// constants do not.
+  /// </summary>
+  private ModuleConstant? Alias(string name, Node value)
+    => value is Identifier { Name: var other } && this._constants.Where(constant => constant.Name == other).ToList() is [{ Type.Kind: not JsKind.Array } named]
+      ? new ModuleConstant(name, named.Type, named.Constant with { Name = name })
+      : null;
 
   /// <summary>
   /// Takes the variables a declaration at the top level of the file declares: those of a <c>let</c> or
@@ -288,7 +314,12 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         continue;
 
       var constant = declaration.Kind == VariableDeclarationKind.Const;
-      if (constant && !IsArray(declarator.Init))
+      if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator))
+        continue;
+
+      // An object a var or let of the top level makes with new, which no function names, is a local of the module's initializer,
+      // which makes it when the module loads, as a const of one is: no initializer of a variable of the module makes objects (#2506).
+      if (!constant && !exported && declarator.Init is NewExpression && !IsArray(declarator.Init) && !this._readInFunctions.Contains(name))
         continue;
 
       this._globals.Add(new Variable(name, id, false) {
@@ -296,25 +327,123 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         IsConstant = constant,
         IsUninitialized = declarator.Init is null,
         Initializer = declarator.Init,
-        Problem = exported ? $"the exported variable {name}" : null
+        Problem = exported ? $"the exported variable {name}" : null,
+        Spelling = declaration.Declarations.Count == 1 ? JsDoc.TypeSpelling(this.Documentation(statement)) : null
       });
     }
   }
 
-  /// <summary>Whether an initializer is an array: a list, or a new typed array.</summary>
+  /// <summary>The names a function of the file reads, which a top-level <c>const</c> of them has to be state of the module for.</summary>
+  private readonly HashSet<string> _readInFunctions = [];
+
+  /// <summary>The paths of the functions objects hold that a <c>new</c> calls, <c>OpCodes._BitStream</c> (#2521).</summary>
+  private readonly HashSet<string> _created = [];
+
+  /// <summary>The keys the program names a property by, <c>o.key</c>, but where it gives an object a function by that key (#2521).</summary>
+  private readonly HashSet<string> _named = [];
+
+  private static IEnumerable<string> Named(Node node) {
+    var nodes = new Stack<Node>([node]);
+    while (nodes.TryPop(out var current)) {
+      if (current is MemberExpression { Computed: false, Property: Identifier { Name: var key } })
+        yield return key;
+
+      // The key of a definition, o.key = function (…) { … }, is no use of it; its object and its function are looked at all the same.
+      if (current is AssignmentExpression { Left: MemberExpression { Computed: false } defined, Right: FunctionExpression function }) {
+        nodes.Push(defined.Object);
+        nodes.Push(function);
+        continue;
+      }
+
+      foreach (var child in current.ChildNodes)
+        nodes.Push(child);
+    }
+  }
+
+  /// <summary>The paths <c>new</c> calls through an object, <c>new A.B(…)</c> and <c>new A.B.C(…)</c>, anywhere in the program.</summary>
+  private static IEnumerable<string> Created(Node node)
+    => (node is NewExpression { Callee: MemberExpression path } && Path(path) is { } created ? [created] : System.Array.Empty<string>())
+      .Concat(node.ChildNodes.SelectMany(Created));
+
+  /// <summary>The dotted path a member expression of names spells, <c>A.B.C</c>, or <see langword="null"/>.</summary>
+  internal static string? Path(Expression expression) => expression switch {
+    Identifier { Name: var name } => name,
+    MemberExpression { Computed: false, Object: var inner, Property: Identifier { Name: var property } } when Path(inner) is { } outer => $"{outer}.{property}",
+    _ => null
+  };
+
+  /// <summary>
+  /// Notes every name the initializer of a variable of the top level reads whose name a function reads, until no more are
+  /// found (#2666): <c>const GF = build(); const EXP = GF[0];</c> with a function reading <c>EXP</c> makes <c>GF</c> state of the
+  /// module as well, which the module's initializer gives its value before <c>EXP</c>'s, rather than a local of the initializer
+  /// that no variable of the module can read.
+  /// </summary>
+  private void ReadByState(Program program) {
+    var declarators = program.Body.Select(statement => statement is ExportNamedDeclaration { Declaration: VariableDeclaration exported } ? exported : statement as VariableDeclaration)
+      .OfType<VariableDeclaration>().SelectMany(declaration => declaration.Declarations).Where(declarator => declarator is { Id: Identifier, Init: not null }).ToList();
+    for (var count = -1; count != this._readInFunctions.Count;) {
+      count = this._readInFunctions.Count;
+      foreach (var declarator in declarators.Where(declarator => this._readInFunctions.Contains(((Identifier)declarator.Id).Name)))
+        this.ReadInFunctions(declarator.Init!, declarator, true);
+    }
+  }
+
+  /// <summary>Notes every name read inside a function: not a key of a member or of a property, which names no variable.</summary>
+  private void ReadInFunctions(Node node, Node? parent, bool inside) {
+    if (inside && node is Identifier { Name: var name }
+        && !(parent is MemberExpression { Computed: false } member && member.Property == node)
+        && !(parent is Property { Computed: false } property && property.Key == node && !property.Shorthand))
+      this._readInFunctions.Add(name);
+
+    foreach (var child in node.ChildNodes)
+      this.ReadInFunctions(child, node, inside || node is IFunction);
+  }
+
+  /// <summary>
+  /// Whether a top-level <c>const</c> is a value the module computes when it is loaded (#1410): a call,
+  /// an operation, a template or a key of another value - no literal or table, which are constants, no
+  /// enum object, object, function, class or <c>require</c> - that a function of the file reads. It is then
+  /// a read-only variable of the module, which its initializer gives its value once, in source order; one
+  /// that only the top level reads stays a local of the module's initializer.
+  /// </summary>
+  private bool IsComputed(string name, VariableDeclarator declarator)
+    => declarator.Init is CallExpression or BinaryExpression or LogicalExpression or ConditionalExpression or MemberExpression or TemplateLiteral or UnaryExpression or BigIntLiteral
+      && declarator.Init is not CallExpression { Callee: Identifier { Name: "require" } }
+      && ConstantOf(name, declarator.Init) is null
+      && EnumObject.Of(name, declarator, declarator.Init, false) is null
+      && this._readInFunctions.Contains(name);
+
+  /// <summary>Whether an initializer is an array: a list, a new typed array, or a new <c>Array</c> the top level fills (#2500).</summary>
   private static bool IsArray(Node? value)
-    => value is ArrayExpression || value is NewExpression { Callee: Identifier { Name: var constructor } } && TypeInference.TypedArrays.ContainsKey(constructor);
+    => value is ArrayExpression || value is NewExpression { Callee: Identifier { Name: var constructor } } && (constructor == "Array" || TypeInference.TypedArrays.ContainsKey(constructor));
+
+  /// <summary>
+  /// The string a literal text spells: a string literal, a template without substitutions, or the
+  /// concatenation of such texts with <c>+</c>, as a long table is written over several lines (#2377);
+  /// <see langword="null"/> for any other node.
+  /// </summary>
+  private static string? Text(Node node) => node switch {
+    StringLiteral literal => literal.Value,
+    TemplateLiteral { Expressions.Count: 0, Quasis: [{ Value.Cooked: { } cooked }] } => cooked,
+    BinaryExpression { Operator: Operator.Addition } sum when Text(sum.Left) is { } left && Text(sum.Right) is { } right => left + right,
+    _ => null
+  };
 
   private static ModuleConstant? ConstantOf(string name, Node value) {
     // A string, and a list of strings, which is a table of strings.
-    if (value is StringLiteral text)
-      return new ModuleConstant(name, JsType.String, IrModuleConst.OfStrings(name, IrType.String, [text.Value]));
+    if (Text(value) is { } text)
+      return new ModuleConstant(name, JsType.String, IrModuleConst.OfStrings(name, IrType.String, [text]));
 
-    if (value is ArrayExpression { Elements.Count: > 0 } texts && texts.Elements.All(item => item is StringLiteral))
-      return new ModuleConstant(name, JsType.ArrayOf(JsType.String, true), IrModuleConst.OfStrings(name, IrType.Array(IrType.String), [.. texts.Elements.Select(item => ((StringLiteral)item!).Value)]));
+    if (value is ArrayExpression { Elements.Count: > 0 } texts && texts.Elements.Select(item => item is null ? null : Text(item)).ToList() is var strings && !strings.Contains(null))
+      return new ModuleConstant(name, JsType.ArrayOf(JsType.String, true), IrModuleConst.OfStrings(name, IrType.Array(IrType.String), [.. strings.Select(item => item!)]));
+
+    // A truth value, which a flag of the module is (#2533).
+    if (value is BooleanLiteral flag)
+      return new ModuleConstant(name, JsType.Boolean, new IrModuleConst(name, IrType.Bool, [flag.Value ? 1 : 0]));
 
     if (Literal(value) is { } scalar)
-      return scalar.Type.Ir is { } type ? new ModuleConstant(name, scalar.Type, new IrModuleConst(name, type, [Encode(scalar, type)!.Value])) : null;
+      // A BigInt beyond 64 bits is no constant of the IR: a global holds it.
+      return scalar.Type.Ir is { IsBigInt: false } type ? new ModuleConstant(name, scalar.Type, new IrModuleConst(name, type, [Encode(scalar, type)!.Value])) : null;
 
     // A typed array of listed numbers holds them as its elements do; a list holds them as they are.
     var typed = value is NewExpression { Callee: Identifier { Name: var constructor }, Arguments: [ArrayExpression] } && TypeInference.TypedArrays.TryGetValue(constructor, out var stated) ? stated : null;
@@ -388,6 +517,13 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         continue;
 
       var named = property is { Computed: false, Key: Identifier };
+      // A function of an object that a new calls and that assigns properties of this is a constructor function (#2521).
+      if (named && owner is not null && function is FunctionExpression constructor && this._created.Contains($"{owner}.{((Identifier)property.Key).Name}")
+          && AssignsThis(constructor.Body)) {
+        this.ObjectConstructor(owner, ((Identifier)property.Key).Name, property, constructor);
+        continue;
+      }
+
       var problem = !named ? "a computed or quoted property name"
         : property.Kind == PropertyKind.Get ? "a getter"
         : property.Kind == PropertyKind.Set ? "a setter"

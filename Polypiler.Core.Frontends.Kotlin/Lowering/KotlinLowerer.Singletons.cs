@@ -1,0 +1,105 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.Frontends.Kotlin.Syntax;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Frontends.Kotlin.Lowering;
+
+/// <summary>
+/// Objects with supertypes (#2580): <c>object O : I { … }</c> and <c>data object O : S</c> are a class
+/// with one instance. The declaration is read as the class it stands for, whose constructor takes
+/// nothing; the module's initializer (#2579) makes the instance into a global, and <c>O</c> as a value,
+/// as a receiver and in a <c>when</c> is that global, which the class names as its
+/// <see cref="IrClassType.Instance"/> (#2598). Its members are the instance's.
+/// </summary>
+internal sealed partial class KotlinLowerer {
+
+  #region Objects with supertypes
+
+  /// <summary>The classes that stand for objects with supertypes, by their declaration.</summary>
+  private readonly HashSet<KClass> _singletonClasses = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The classes that stand for data objects, whose text is their name (#2599).</summary>
+  private readonly HashSet<KClass> _dataObjects = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The global of the one instance of each object with supertypes, by its container.</summary>
+  private readonly Dictionary<Container, IrGlobal> _singletons = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>A file whose objects with supertypes are classes, in its classes, objects and interfaces too.</summary>
+  private KFile Singled(KFile file) => file with { Declarations = this.Singled(file.Declarations) };
+
+  private List<KDeclaration> Singled(IReadOnlyList<KDeclaration> declarations) {
+    var singled = new List<KDeclaration>();
+    foreach (var declaration in declarations)
+      singled.Add(declaration switch {
+        KObject { Companion: false, Name: { } name, Supertypes.Count: > 0 } value => this.SingletonClass(value, name),
+        KClass type => type with { Members = this.Singled(type.Members) },
+        KObject value => value with { Members = this.Singled(value.Members) },
+        _ => declaration
+      });
+
+    return singled;
+  }
+
+  /// <summary>The class an object with supertypes stands for: its members the instance's, a <c>const val</c> a <c>val</c> of it.</summary>
+  private KClass SingletonClass(KObject value, string name) {
+    var members = this.Singled(value.Members).Select(member => member is KProperty property && property.Modifiers.Contains("const")
+      ? property with { Modifiers = [.. property.Modifiers.Where(modifier => modifier != "const")] }
+      : member).ToList();
+    var type = new KClass(name, [], [], value.Supertypes, members, []) {
+      At = value.At, Modifiers = [.. value.Modifiers.Where(modifier => modifier != "data")], Annotations = value.Annotations
+    };
+    this._singletonClasses.Add(type);
+    if (value.Modifiers.Contains("data"))
+      this._dataObjects.Add(type);
+
+    return type;
+  }
+
+  /// <summary>The global of the instance of every object with supertypes, declared before any body is lowered.</summary>
+  private void DeclareSingletons(Container container) {
+    foreach (var nested in container.Nested.Values)
+      this.DeclareSingletons(nested);
+
+    if (container.Class is { } type && this._singletonClasses.Contains(type) && container.Type is not null && !container.Failed)
+      this._singletons[container] = new IrGlobal(this.TakeName(container.Name.Replace('.', '_') + "_INSTANCE"), ReferenceOf(container), null);
+  }
+
+  /// <summary>
+  /// The instances, made by the module's initializer before any other property it computes, since one of
+  /// those may read an object; their globals come before every other global for the same reason.
+  /// </summary>
+  private void MakeSingletons() {
+    if (this._singletons.Count == 0)
+      return;
+
+    var statements = new List<IrStmt>();
+    this.BeginFunction(null);
+    foreach (var (container, global) in this._singletons) {
+      this.Guard(container.Class!, () => {
+        var made = this.Invoke(container.Constructor ?? throw Refuse(KotlinFrontend.Type, container.Class!, $"the object '{container.Name}' has no constructor"), null, [], container.Class!);
+        this.Flush(statements);
+        statements.Add(new IrGlobalAssign(global, made));
+      });
+      this._initialized.Add(global);
+    }
+
+    this._initialization.InsertRange(0, statements);
+    this._initializationLocals.AddRange(this._locals);
+    this._globals.InsertRange(0, this._singletons.Values);
+  }
+
+  /// <summary>The data object a type names, or <see langword="null"/>.</summary>
+  private Container? DataObjectOf(IrType type) => this.ContainerOf(type) is { Class: { } declared } container && this._dataObjects.Contains(declared) ? container : null;
+
+  /// <summary>The function of the module that writes a data object as Kotlin's generated toString does: its name.</summary>
+  private string DataObjectText(Container data)
+    => this.Helper($"text {data.Type!.Name}", IrType.String, [new IrLocal("value", IrType.Object(data.Type))], _ => [new IrReturn(new IrStrConst(data.SimpleName))]);
+
+  /// <summary>The instance of the object with supertypes an expression names, or <see langword="null"/>.</summary>
+  private IrExpr? SingletonValue(KExpression expression)
+    => this.NamedContainer(expression) is { } container && this._singletons.TryGetValue(container, out var global) ? new IrGlobalRef(global) : null;
+
+  #endregion
+}

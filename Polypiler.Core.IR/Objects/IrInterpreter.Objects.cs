@@ -39,7 +39,7 @@ public static partial class IrInterpreter {
     => type.StructType is { } nested ? Default(nested)
       : type.IsMemory ? EmptyView(type.Element!)
       : type.IsNullable || type.IsArray || type.IsString ? NullReference.Value
-      : type.IsOptional ? Absent.Value
+      : type.IsOptional ? Absent.Default(type)
       : Constant(type, 0);
 
   /// <summary>
@@ -80,6 +80,7 @@ public static partial class IrInterpreter {
 
     /// <summary>A new object: its fields at their defaults, then its constructor run on it.</summary>
     private object New(IrNew creation, Frame frame) {
+      this.Allocated();
       var arguments = creation.Arguments.Select(argument => this.Evaluate(argument, frame)).ToArray();
       var type = creation.Type.ClassType!;
       var created = new Instance(type, [.. type.AllFields.Select(field => FieldDefault(field.Type))]);

@@ -16,6 +16,17 @@ internal sealed partial class FunctionLowering {
     return (this._prefix, value.Value, value.Type, this._locals);
   }
 
+  /// <summary>The default of a parameter, worked out where the module is loaded: its value, converted to the parameter's type (#2018).</summary>
+  public (List<IrStmt> Prefix, IrExpr Value, List<IrLocal> Locals) ModuleDefault(PyNode expression, PyType type) {
+    this._prefix = [];
+    this._locals = [];
+    var value = this.Coerce(this.Value(expression, type), type, expression);
+    return (this._prefix, value, this._locals);
+  }
+
+  /// <summary>The zero of a type, which a variable holds before anything is stored into it; <see langword="null"/> for the IR's own.</summary>
+  public IrExpr? Nothing(PyType type) => this.Zero(type);
+
   /// <summary>A module-level <c>x op= v</c>: the value of <c>x op v</c>.</summary>
   public (List<IrStmt> Prefix, IrExpr Value, PyType Type, List<IrLocal> Locals) ModuleAugmented(PyNode statement) {
     this._prefix = [];

@@ -36,10 +36,10 @@ Feature: Identify data types of untyped JavaScript
     When it is imported and interpreted with 2147483647 and 2147483647
     Then the result is 1
 
-  Scenario: An unbounded BigInt is refused, a bounded one is a 64-bit integer
+  Scenario: A BigInt multiplied by a Number is refused, a bounded one is a 64-bit integer
     Given the JavaScript "export function f(a) { return a * 1099511628211n; }"
     When it is imported
-    Then the import fails with PLY1103
+    Then the import fails with PLY1102
     But "export function f(a) { return BigInt.asUintN(64, a * 1099511628211n); }" with JSDoc "@param {uint64} a" imports with the result type U64
 
   Scenario: A variable holding a number and an array is refused
@@ -47,7 +47,7 @@ Feature: Identify data types of untyped JavaScript
     When it is imported
     Then the import fails with PLY1105 naming "x"
 
-  Scenario: A switch section that falls through into statements is refused
+  Scenario: A switch section that falls through into statements runs into the next
     Given a JavaScript switch whose first section has statements and no break
     When it is imported
-    Then the import fails with PLY1102 at that section
+    Then node on the original, the interpreter and node on the re-emitted module return 2 for f(1)

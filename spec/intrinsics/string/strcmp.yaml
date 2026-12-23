@@ -1,0 +1,30 @@
+id: INTRINSICS.StrCmp
+title: Ordinal order of encoded strings
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#379"
+tests: [Polypiler.Tests/IR/StringTests.cs, Polypiler.Tests/IR/StringTwinTests.cs]
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: StrCmp
+  group: String
+  typeParameters: [{name: S, constraint: any}]
+  parameters: [{name: left, type: S}, {name: right, type: S}]
+  returns: [{name: order, type: TYPES.i32}]
+  legality:
+    - {id: same-encoding, text: "both strings have one encoding; strings of two encodings are PLY0172", fact: range}
+  effects: [pure]
+  exactness: {mode: exact}
+  reference:
+    algorithm: "-1, 0 or 1 by the first differing code unit, a proper prefix first; so UTF-8 orders by scalar and UTF-16 does not for supplementary characters"
+    source: "The Unicode Standard 16.0, ch. 3 (D76-D93b, Table 3-7); the Rust and Python twins of tests/fixtures/ir/string"
+  mustSurviveUntil: IR.stage.legalized-target
+  requiresRuntime: true
+  vectors:
+    - {types: {S: TYPES.string_utf16le}, inputs: [[65374], [55357, 56832]], outputs: [1]}
+    - {types: {S: TYPES.string_utf8}, inputs: [[239, 189, 158], [240, 159, 152, 128]], outputs: [-1]}
+    - {types: {S: TYPES.string_utf8}, inputs: [[97, 98], [97, 98, 99]], outputs: [-1]}

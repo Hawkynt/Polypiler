@@ -1,0 +1,3 @@
+LIBRARY ORDINALS.dll
+EXPORTS
+  OrdinalRoutine@0 @7 NONAME

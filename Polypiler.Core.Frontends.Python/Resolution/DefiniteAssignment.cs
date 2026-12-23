@@ -86,6 +86,9 @@ internal sealed class DefiniteAssignment(SourceFile file, FunctionModel function
         if (statement.Node("exc") is { } raised)
           this.Reads(raised, state);
 
+        if (statement.Node("cause") is { } cause)
+          this.Reads(cause, state);
+
         return null;
       case "If":
         this.Reads(statement.Node("test")!, state);
@@ -187,7 +190,7 @@ internal sealed class DefiniteAssignment(SourceFile file, FunctionModel function
       var entry = handler.Text("name") is { } name ? Assigned(state, [], name) : [.. state];
       // Python deletes the name of the exception at the end of the handler.
       var afterHandler = this.Block(handler.Nodes("body"), entry);
-      if (afterHandler is not null && handler.Text("name") is { } caught && !state.Contains(caught))
+      if (afterHandler is not null && handler.Text("name") is { } caught)
         afterHandler.Remove(caught);
 
       result = Meet(result, afterHandler);
@@ -245,10 +248,10 @@ internal sealed class DefiniteAssignment(SourceFile file, FunctionModel function
 
   /// <summary>Whether a condition is a constant that is true: <c>while True</c>, <c>while 1</c>.</summary>
   private static bool AlwaysTrue(PyNode test)
-    => test.Is("Constant") && test.Text("kind") switch {
-      "bool" => test.Text("value") == "True",
-      "int" => test.Text("value") != "0",
-      "float" => Constants.Float(test.Text("value")!) != 0,
+    => test.Is("Constant") && test.ConstantKind switch {
+      "bool" => test.Value is true,
+      "int" => !((System.Numerics.BigInteger)test.Value!).IsZero,
+      "float" => (double)test.Value! != 0,
       _ => false
     };
 

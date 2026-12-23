@@ -1,0 +1,18 @@
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 7:44-7:44, Statements: [
+    CppExprStmt(Expr: CppCallExpr(Arguments: [
+      CppCallExpr(Callee: CppMemberExpr(Member: "begin", Span: 7:59-7:62, Target: CppIdentExpr(Name: "data", Span: 7:59-7:62)), Span: 7:59-7:62)
+      CppCallExpr(Callee: CppMemberExpr(Member: "end", Span: 7:73-7:76, Target: CppIdentExpr(Name: "data", Span: 7:73-7:76)), Span: 7:73-7:76)], Callee: CppIdentExpr(Name: "std::reverse", Span: 7:46-7:48), Span: 7:46-7:48), Span: 7:46-7:48)]), Name: "reverse", Params: [
+    CppParamDecl(Name: "data", Span: 7:14-7:16, Type: CppTypeRef(Name: "std::span", Span: 7:14-7:16, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "std::uint8_t", Span: 7:24-7:26))]))], ReturnType: CppTypeRef(Name: "void", Span: 7:1-7:4), Span: 7:1-7:4)
+  CppFuncDecl(Body: CppBlockStmt(Span: 9:19-9:19, Statements: [
+    CppExprStmt(Expr: CppUnaryExpr(Op: "++", Operand: CppIdentExpr(Name: "x", Span: 9:23-9:23), Span: 9:21-9:22), Span: 9:21-9:22)]), Name: "bump", Params: [
+    CppParamDecl(Name: "x", Span: 9:11-9:13, Type: CppTypeRef(IsReference: true, Name: "int", Span: 9:11-9:13))], ReturnType: CppTypeRef(Name: "void", Span: 9:1-9:4), Span: 9:1-9:4)
+  CppFuncDecl(Body: CppBlockStmt(Span: 11:21-11:21, Statements: [
+    CppExprStmt(Expr: CppAssignExpr(Op: "=", Span: 11:25-11:25, Target: CppIdentExpr(Name: "x", Span: 11:23-11:23), Value: CppIntLiteral(Span: 11:27-11:28, Value: 42, WidthBits: 32)), Span: 11:23-11:23)]), Name: "answer", Params: [
+    CppParamDecl(Name: "x", Span: 11:13-11:15, Type: CppTypeRef(IsReference: true, Name: "int", Span: 11:13-11:15))], ReturnType: CppTypeRef(Name: "void", Span: 11:1-11:4), Span: 11:1-11:4)
+  CppFuncDecl(Body: CppBlockStmt(Span: 13:44-13:44, Statements: [
+    CppReturnStmt(Span: 13:46-13:51, Value: CppBinaryExpr(Left: CppBinaryExpr(Left: CppBinaryExpr(Left: CppIndexExpr(Index: CppIntLiteral(Span: 13:60-13:60, Value: 0, WidthBits: 32), Span: 13:53-13:58, Target: CppIdentExpr(Name: "values", Span: 13:53-13:58)), Op: "+", Right: CppIndexExpr(Index: CppIntLiteral(Span: 13:72-13:72, Value: 1, WidthBits: 32), Span: 13:65-13:70, Target: CppIdentExpr(Name: "values", Span: 13:65-13:70)), Span: 13:63-13:63), Op: "+", Right: CppIndexExpr(Index: CppIntLiteral(Span: 13:84-13:84, Value: 2, WidthBits: 32), Span: 13:77-13:82, Target: CppIdentExpr(Name: "values", Span: 13:77-13:82)), Span: 13:75-13:75), Op: "+", Right: CppIndexExpr(Index: CppIntLiteral(Span: 13:96-13:96, Value: 3, WidthBits: 32), Span: 13:89-13:94, Target: CppIdentExpr(Name: "values", Span: 13:89-13:94)), Span: 13:87-13:87))]), Name: "sum4", Params: [
+    CppParamDecl(Name: "values", Span: 13:10-13:14, Type: CppTypeRef(IsConst: true, IsReference: true, Name: "std::array", Span: 13:10-13:14, TypeArgs: [
+      CppTypeArg(Type: CppTypeRef(Name: "int", Span: 13:27-13:29))
+      CppTypeArg(IntValue: 4)]))], ReturnType: CppTypeRef(Name: "int", Span: 13:1-13:3), Span: 13:1-13:3)])

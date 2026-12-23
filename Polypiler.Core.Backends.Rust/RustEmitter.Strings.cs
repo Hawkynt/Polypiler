@@ -25,9 +25,9 @@ public static partial class RustEmitter {
     private bool IsBorrowedString(IrExpr expression)
       => expression is IrLocalRef { Local: var local } && this._function.Parameters.Contains(local) && !this._ownedStringParameters.Contains(local) && !this._owned.Contains(local);
 
-    /// <summary>A helper of the string representation the crate carries, with the helpers it calls; its name.</summary>
+    /// <summary>A helper of the string representation the crate carries, with the helpers it calls, in the forms of the crate's trap policy; its name.</summary>
     private string StringHelper(string name) {
-      foreach (var helper in Strings.With(name))
+      foreach (var helper in Strings.With(name, this.Results))
         this.Spell(helper.Name, () => helper);
 
       return name;
@@ -61,6 +61,7 @@ public static partial class RustEmitter {
     /// an array cloned; the result of an operation as it is.
     /// </summary>
     private RsExpression StringValue(IrExpr text, bool move = false) => text switch {
+      _ when this.IsNullableString(text) => this.NonNullString(text, true),
       IrStrConst constant => this.Utf16(constant.Value),
       IrConstRef constant => this.ConstantText(constant),
       IrArrayLoad { Array: IrConstRef table } load => this.TableText(table, load.Index),
@@ -74,15 +75,19 @@ public static partial class RustEmitter {
 
     /// <summary>A string where a <c>&amp;[u16]</c> is taken: a borrowed one as it is, anything else borrowed for the statement.</summary>
     private RsExpression StringArgument(IrExpr text) => text switch {
+      _ when this.IsNullableString(text) => this.NonNullStringBorrow(text),
       IrLocalRef reference when this.IsBorrowedString(reference) => new RsPath(this._locals[reference.Local]) { Type = IrType.String },
       IrIntrinsic { Op: IrIntrinsicOp.StrFromCodeUnit } unit => new RsReference(false, new RsArray([this.Expression(unit.Arguments[0])])) { Type = IrType.String },
       IrArrayLoad { Array: IrGlobalRef { Global: var locked } } when IsLocked(locked) => new RsReference(false, this.Operand(this.StringValue(text), 15)) { Type = IrType.String },
+      // A string bound for a second read is lent from the variable it is bound to, which the second read names again (#2549).
+      IrBind bind => new RsBlockExpression(new RsBlock([new RsExpressionStatement(this.Assignment(bind.Local, bind.Value))], this.StringArgument(new IrLocalRef(bind.Local)))) { Type = IrType.String },
       IrLocalRef or IrArrayLoad => new RsReference(false, this.StringPlace(text)) { Type = IrType.String },
       _ => new RsReference(false, this.Operand(this.StringValue(text), 15)) { Type = IrType.String }
     };
 
     /// <summary>A string as a slice of exactly the type <c>&amp;[u16]</c>, as the elements of an array of slices must be.</summary>
     private RsExpression StringSlice(IrExpr text) => text switch {
+      _ when this.IsNullableString(text) => new RsReference(false, new RsIndex(this.Operand(this.NonNullString(text, false), 15), new RsRange(null, null, false))) { Type = IrType.String },
       IrLocalRef reference when this.IsBorrowedString(reference) => new RsPath(this._locals[reference.Local]) { Type = IrType.String },
       IrArrayLoad { Array: IrGlobalRef { Global: var locked } } when IsLocked(locked) => new RsReference(false, new RsIndex(this.Operand(this.StringValue(text), 15), new RsRange(null, null, false))) { Type = IrType.String },
       IrLocalRef or IrArrayLoad => new RsReference(false, new RsIndex(this.StringPlace(text), new RsRange(null, null, false))) { Type = IrType.String },
@@ -91,6 +96,7 @@ public static partial class RustEmitter {
 
     /// <summary>A string as it stands for a comparison, a length or an index: a variable or an element in place, anything else as its value.</summary>
     private RsExpression StringPlace(IrExpr text) => text switch {
+      _ when this.IsNullableString(text) => this.Operand(this.NonNullString(text, false), 15),
       IrLocalRef reference => new RsPath(this._locals[reference.Local]) { Type = IrType.String },
       IrArrayLoad { Array: not (IrConstRef or IrGlobalRef) } load => this.Element(this.ArrayTarget(load.Array), this.Index(load.Index), IrType.String),
       _ => this.Operand(this.StringValue(text), 15)
@@ -112,7 +118,7 @@ public static partial class RustEmitter {
     private RsExpression StringOperation(IrIntrinsic operation) {
       var arguments = operation.Arguments;
       RsExpression I32(RsExpression value) => this.Cast(value, IrType.I32);
-      RsExpression Call(string helper, params IReadOnlyList<RsExpression> values) => new RsCall(new RsPath(this.StringHelper(helper)), values) { Type = operation.Type };
+      RsExpression Call(string helper, params IReadOnlyList<RsExpression> values) => this.HelperCall(helper, operation.Type, values);
       RsExpression Length(IrExpr text) => new RsMethodCall(this.StringPlace(text), "len", []);
       switch (operation.Op) {
         case IrIntrinsicOp.StrLength:
@@ -143,10 +149,13 @@ public static partial class RustEmitter {
           var range = this.Spelled(new RsCall(new RsPath(this.RangeHelper()), [this.Expression(arguments[1]), length, new RsMethodCall(text, "len", [])]));
           return new RsMethodCall(new RsIndex(text, range), "to_vec", []) { Type = IrType.String };
         }
+        case IrIntrinsicOp.StrEquals when this.IsNullableString(arguments[0]) || this.IsNullableString(arguments[1]) || arguments[0] is IrNull || arguments[1] is IrNull:
+          // Equality is null-safe: two nulls are equal, null and a string are not.
+          return this.Binary(this.NullableStringOperand(arguments[0]), "==", this.NullableStringOperand(arguments[1]), IrType.Bool);
         case IrIntrinsicOp.StrEquals:
           return this.Binary(this.StringPlace(arguments[0]), "==", this.StringPlace(arguments[1]), IrType.Bool);
         case IrIntrinsicOp.StrCompareOrdinal:
-          return this.Cast(new RsMethodCall(this.StringSlice(arguments[0]), "cmp", [this.StringSlice(arguments[1])]), IrType.I32);
+          return this.Cast(new RsCall(new RsPath("Ord::cmp"), [this.StringSlice(arguments[0]), this.StringSlice(arguments[1])]), IrType.I32);
         case IrIntrinsicOp.StrIndexOf:
           return Call("ply_index_of", this.StringArgument(arguments[0]), this.Needle(arguments[1]), arguments.Count > 2 ? this.Expression(arguments[2]) : new RsLiteral("0"));
         case IrIntrinsicOp.StrLastIndexOf:
@@ -183,6 +192,48 @@ public static partial class RustEmitter {
     /// <summary>The tables of white space the crate carries, by name.</summary>
     private readonly SortedDictionary<string, RsConst> _whitespace = new(StringComparer.Ordinal);
 
+    /// <summary>The compiled NFA tables for regular expressions tested by the module, by pattern and flags.</summary>
+    private readonly Dictionary<(string Pattern, string Flags), (string Ops, string? Ranges)> _regexes = [];
+
+    /// <summary>The static arrays of NFA instructions and ranges emitted for regular expressions.</summary>
+    private readonly List<RsConst> _regexTables = [];
+
+    /// <summary>
+    /// A regular-expression test (#1419): <c>ply_regex_test</c> over the UTF-16 code units of the
+    /// subject using static NFA bytecode and range tables compiled once per distinct pattern and flags.
+    /// </summary>
+    private RsExpression RegexTest(IrIntrinsic operation) {
+      var key = RegexOperations.Of(operation);
+      if (!this._regexes.TryGetValue(key, out var table)) {
+        var program = RegexOperations.ToProgram(key.Pattern, key.Flags);
+        if (program is null)
+          return this.Refuse("a regular expression with too many states");
+
+        var index = this._regexes.Count + 1;
+        var opsName = $"PLY_REGEX_OPS_{index.ToString(CultureInfo.InvariantCulture)}";
+        var opsValues = program.Instructions
+          .SelectMany(instruction => new int[] { instruction.Op, instruction.First, instruction.Second })
+          .Select(value => (RsExpression)new RsLiteral(value.ToString(CultureInfo.InvariantCulture)))
+          .ToList();
+        this._regexTables.Add(new RsConst(opsName, "", $"[usize; {opsValues.Count}]", new RsArray(opsValues)) { IsStatic = true });
+        string? rangesName = null;
+        if (program.Ranges.Count > 0) {
+          rangesName = $"PLY_REGEX_RANGES_{index.ToString(CultureInfo.InvariantCulture)}";
+          var rangeValues = program.Ranges
+            .SelectMany(range => new ushort[] { range.Low, range.High })
+            .Select(value => (RsExpression)new RsLiteral(value.ToString(CultureInfo.InvariantCulture)))
+            .ToList();
+          this._regexTables.Add(new RsConst(rangesName, "", $"[u16; {rangeValues.Count}]", new RsArray(rangeValues)) { IsStatic = true });
+        }
+
+        table = (opsName, rangesName);
+        this._regexes[key] = table;
+      }
+
+      RsExpression ranges = table.Ranges is { } name ? new RsReference(false, new RsPath(name)) : new RsReference(false, new RsArray([]));
+      return this.HelperCall("ply_regex_test", IrType.Bool, [this.StringArgument(operation.Arguments[0]), new RsReference(false, new RsPath(table.Ops)), ranges]);
+    }
+
     /// <summary>The table of the code units of a white-space set, a <c>static</c> of the crate; its name.</summary>
     private string WhitespaceTable(WhitespaceSet set) {
       var (name, units) = Strings.Whitespace(set);
@@ -204,6 +255,9 @@ public static partial class RustEmitter {
 
       var rest = arguments.Skip(1).ToList();
       if (rest.Any(part => IrTree.Nodes(part).Any(node => node is IrLocalRef reference && reference.Local == local)))
+        return null;
+      // Inside a try a handler sees the variable: a part that may leave would leave the parts before it appended.
+      if (this._tries.Count > 0 && rest.Skip(1).Any(part => !this.TrapFree(part) || IrTree.Nodes(part).Any(node => node is IrThrowExpression || node is IrCall call && this._throwing.Contains(call.Function))))
         return null;
 
       var target = new RsPath(this._locals[local]) { Type = IrType.String };

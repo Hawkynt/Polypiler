@@ -9,7 +9,7 @@ namespace Polypiler.Core.Frontends.JavaScript;
 
 /// <summary>
 /// Exceptions: <c>try</c>, <c>catch (e)</c>, <c>catch</c> and <c>finally</c>, <c>throw</c>, classes
-/// that extend <c>Error</c> with <c>super(m)</c> and <c>super(m, { cause })</c>, <c>new Error(…)</c>,
+/// that extend <c>Error</c> with <c>super(m)</c> and <c>super(m, { cause })</c>, <c>new Error(…)</c>, <c>new RangeError(…)</c>, <c>new TypeError(…)</c>,
 /// <c>e.message</c>, <c>e.cause</c>, and <c>instanceof</c> a class of the file, <c>Error</c>,
 /// <c>RangeError</c> or <c>TypeError</c> (<see cref="ErrorLibrary"/>). A catch catches every
 /// exception into its binding, and the tests of its block stay type tests, which is what JavaScript
@@ -165,11 +165,9 @@ internal sealed partial class Lowering {
   private IrExpr? ErrorExpression(Node node) {
     switch (node) {
       case NewExpression creation when types.Names.ClassNamed(creation.Callee) is { IsLibrary: true } library:
-        if (library.Ir != IrExceptionClass.Exception)
-          throw this.Unsupported(creation, $"new {library.Name}");
-
+        // A RangeError and a TypeError are the exceptions of the library they stand for (#2499), with the message and cause given.
         var arguments = this.ErrorArguments(creation, creation.Arguments);
-        return new IrNew(IrExceptionClass.Reference, IrExceptionClass.Constructor(IrExceptionClass.Exception, arguments.Count), arguments);
+        return new IrNew(IrType.Object(library.Ir), IrExceptionClass.Constructor(library.Ir, arguments.Count), arguments);
       case BinaryExpression { Operator: Operator.InstanceOf, Right: Identifier { Name: var name } } test
           when ErrorLibrary.Others.Contains(name) && !this._model.Bindings.ContainsKey(test.Right):
         throw this.Unsupported(test, $"instanceof {name}");
@@ -178,9 +176,12 @@ internal sealed partial class Lowering {
     }
   }
 
-  /// <summary>The arguments of the constructor of <c>Error</c>: none, the message, or the message and <c>{ cause }</c>.</summary>
+  /// <summary>
+  /// The arguments of the constructor of <c>Error</c>: the message, or the message and <c>{ cause }</c>; none is the empty message,
+  /// which JavaScript gives an error made without one, where the library would give a text of its own (#2499).
+  /// </summary>
   private List<IrExpr> ErrorArguments(Node call, IReadOnlyList<Node> arguments) => arguments switch {
-    [] => [],
+    [] => [new IrStrConst("")],
     [var message] => [this.Value(message, IrType.String)],
     [var message, ObjectExpression { Properties: [Property { Computed: false, Key: Identifier { Name: "cause" }, Value: var cause }] }]
       => [this.Value(message, IrType.String), this.Value(cause, IrExceptionClass.Reference)],

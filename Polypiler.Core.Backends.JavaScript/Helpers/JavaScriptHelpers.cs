@@ -35,12 +35,12 @@ internal static partial class JavaScriptHelpers {
     "$imul", "$f32a", "$fround", "$trunc",
     "$div64", "$rem64", "$udiv64", "$urem64",
     "$f2l", "$f2lc", "$f32", "$bigfit",
-    "$get", "$set", "$new", "$fill",
+    "$get", "$set", "$aload", "$astore", "$new", "$fill",
     "$view", "$bits64", "$bits32", "$float64", "$float32", "$key64",
     "$copy", "$copya", "$step", "$stepi", "$stepf", "$stepck", "$len",
+    "$regexExec",
     .. ViewOrder,
     .. PointerOrder,
-    .. StringOrder,
     .. OptionalOrder,
     .. GenericOrder,
     .. ExceptionOrder,
@@ -48,7 +48,9 @@ internal static partial class JavaScriptHelpers {
     .. NumberTextOrder,
     .. EnumOrder,
     .. SequenceOrder,
-    .. AsyncOrder
+    .. AsyncOrder,
+    .. VariantOrder,
+    .. HostOrder
   ];
 
   private static readonly HashSet<string> _names = [.. Order];
@@ -187,6 +189,9 @@ internal static partial class JavaScriptHelpers {
     // Arrays.
     "$get" => Lines("function $get(array, index) {", OutOfRange, "  return array[index];", "}"),
     "$set" => Lines("function $set(array, index, value) {", OutOfRange, "  array[index] = value;", "}"),
+    // A volatile access (#2051): Atomics.load and Atomics.store after the check of a plain access, never merged or hoisted.
+    "$aload" => Lines("function $aload(array, index) {", OutOfRange, "  return Atomics.load(array, index);", "}"),
+    "$astore" => Lines("function $astore(array, index, value) {", OutOfRange, "  Atomics.store(array, index, value);", "}"),
     "$new" => """
       function $new(length, zero) {
         @const array = [];
@@ -276,6 +281,56 @@ internal static partial class JavaScriptHelpers {
       }
       """,
 
+    // The first match of a canonical pattern from a start on (#1895): start and length of the match and of each group, -1 and 0 for a group without a match.
+    "$regexExec" => Lines(
+      "function $regexExec(subject, pattern, start) {",
+      "  if (start < 0 || start > subject.length) return new Int32Array(0);",
+      "  // The global RegExp, which a class of the module may shadow by its name.",
+      "  @const expression = new globalThis.RegExp(pattern, \"dg\");",
+      "  expression.lastIndex = start;",
+      "  @const match = expression.exec(subject);",
+      "  if (match === null) return new Int32Array(0);",
+      "  @const result = new Int32Array(match.indices.length * 2);",
+      "  @let missing = false;",
+      "  for (@let group = 0; group < match.indices.length; ++group) {",
+      "    @const span = match.indices[group];",
+      "    result[group * 2] = span === undefined ? -1 : span[0];",
+      "    result[group * 2 + 1] = span === undefined ? 0 : span[1] - span[0];",
+      "    missing = missing || span === undefined;",
+      "  }",
+      "  if (!missing) return result;",
+      "  // A group inside a repetition keeps its capture of an earlier repetition in the canonical form,",
+      "  // which ECMAScript forgets: such a group without a capture is refused rather than told wrongly.",
+      "  @const open = [];",
+      "  @let groups = 0;",
+      "  @let inClass = false;",
+      "  for (@let index = 0; index < pattern.length; ++index) {",
+      "    @const unit = pattern.charAt(index);",
+      "    if (unit === \"\\\\\") { ++index; continue; }",
+      "    if (inClass) { inClass = unit !== \"]\"; continue; }",
+      "    if (unit === \"[\") { inClass = true; continue; }",
+      "    if (unit === \"(\") {",
+      "      if (pattern.charAt(index + 1) !== \"?\") ++groups;",
+      "      open.push(groups + 1);",
+      "      continue;",
+      "    }",
+      "    if (unit !== \")\" || open.length === 0) continue;",
+      "    @const first = open.pop();",
+      "    @const next = pattern.charAt(index + 1);",
+      "    @let repeats = next === \"*\" || next === \"+\";",
+      "    if (next === \"{\") {",
+      "      @const bounds = pattern.substring(index + 2, pattern.indexOf(\"}\", index)).split(\",\");",
+      "      @const most = bounds[bounds.length - 1];",
+      "      repeats = most === \"\" || +most > 1;",
+      "    }",
+      "    if (!repeats) continue;",
+      "    for (@let group = first; group <= groups; ++group) {",
+      "      if (match.indices[group] === undefined) throw new Error(\"RegexExec: group \" + group + \" inside a repetition has no capture, which ECMAScript forgets where the pattern keeps one\");",
+      "    }",
+      "  }",
+      "  return result;",
+      "}"),
+
     // Whole arrays and steps of an element.
     "$copy" => Lines("function $copy(source, from, target, to, length) {", RangeOutOfRange, "  target.set(source.subarray(from, from + length), to);", "}"),
     "$copya" => Lines(
@@ -318,7 +373,6 @@ internal static partial class JavaScriptHelpers {
       "}"),
     _ when ViewSource(name, native) is { } view => view,
     _ when PointerSource(name, native) is { } pointer => pointer,
-    _ when StringSource(name, native) is { } text => text,
     _ when OptionalSource(name) is { } optional => optional,
     _ when GenericSource(name) is { } generic => generic,
     _ when ErrorSource(name, native) is { } error => error,
@@ -327,6 +381,8 @@ internal static partial class JavaScriptHelpers {
     _ when EnumSource(name, native) is { } named => named,
     _ when SequenceSource(name) is { } sequence => sequence,
     _ when AsyncSource(name, native) is { } async => async,
+    _ when VariantSource(name) is { } variant => variant,
+    _ when HostSource(name, native) is { } host => host,
     _ => Lines("function $len(length) {", "  if (length < 0) " + Overflow, "  return length;", "}")
   };
 

@@ -1,0 +1,1 @@
+class LexIntTooLargeHex { int a = 0x1FFFFFFFF; }

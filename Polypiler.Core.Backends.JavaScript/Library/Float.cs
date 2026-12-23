@@ -18,8 +18,8 @@ internal static partial class JavaScriptLibrary {
     (IrIntrinsicOp.RoundEven, Floating(node => "RoundEven")),
     (IrIntrinsicOp.RoundAway, Floating(node => "RoundAway")),
     (IrIntrinsicOp.Truncate, new Row((node, context) => IsFloat(node) && context.Replaces("Math.trunc"), (node, calls) => calls.Call("Truncate", node.Type, node.Arguments))),
-    (IrIntrinsicOp.Clamp, Floating(node => node.Type == IrType.F32 ? "ClampF" : "Clamp")),
-    (IrIntrinsicOp.RoundDigits, Floating(node => node.Type == IrType.F32 ? "RoundDigitsF" : "RoundDigits"))
+    (IrIntrinsicOp.Clamp, Floating(node => node.Type.Representation == IrType.F32 ? "ClampF" : "Clamp")),
+    (IrIntrinsicOp.RoundDigits, Floating(node => node.Type.Representation == IrType.F32 ? "RoundDigitsF" : "RoundDigits"))
   ];
 
   private static bool IsFloat(IrIntrinsic node) => node.Arguments[0].Type.IsFloat;

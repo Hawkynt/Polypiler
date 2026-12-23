@@ -1,0 +1,20 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:58, Statements: [
+    KVariable(At: 6:5, Initializer: KCall(At: 6:27, Callee: KName(At: 6:17, Name: "FramePacer")), Name: "pacer")
+    KVariable(At: 7:5, Initializer: KName(At: 7:16, Name: "start"), Mutable: true, Name: "time")
+    KVariable(At: 8:5, Initializer: KInteger(At: 8:15, Long: true, Value: 0), Mutable: true, Name: "due")
+    KFor(At: 9:5, Body: KBlock(At: 9:26, Statements: [
+      KExpressionStatement(At: 10:9, Expression: KCall(Arguments: [
+        KName(At: 10:23, Name: "time")], At: 10:22, Callee: KMember(At: 10:14, Name: "arrived", Receiver: KName(At: 10:9, Name: "pacer"))))
+      KAssignment(At: 11:9, Operator: "=", Target: KName(At: 11:9, Name: "due"), Value: KCall(Arguments: [
+        KBinary(At: 11:32, Left: KName(At: 11:27, Name: "time"), Operator: "+", Right: KInteger(At: 11:34, Value: 1))
+        KName(At: 11:37, Name: "queued")], At: 11:26, Callee: KMember(At: 11:20, Name: "dueAt", Receiver: KName(At: 11:15, Name: "pacer"))))
+      KExpressionStatement(At: 12:9, Expression: KCall(Arguments: [
+        KName(At: 12:21, Name: "due")], At: 12:20, Callee: KMember(At: 12:14, Name: "shown", Receiver: KName(At: 12:9, Name: "pacer"))))
+      KAssignment(At: 13:9, Operator: "+=", Target: KName(At: 13:9, Name: "time"), Value: KBinary(At: 13:21, Left: KName(At: 13:17, Name: "gap"), Operator: "and", Right: KInteger(At: 13:25, Long: true, Value: 536870911)))]), Range: KBinary(At: 9:17, Left: KInteger(At: 9:15, Value: 0), Operator: "until", Right: KInteger(At: 9:23, Value: 6)), Variable: "i")
+    KReturn(At: 15:5, Value: KName(At: 15:12, Name: "due"))]), Name: "probePace", Parameters: [
+    KParameter(At: 5:15, Name: "start", Type: KTypeRef(At: 5:22, Name: "Long"))
+    KParameter(At: 5:28, Name: "gap", Type: KTypeRef(At: 5:33, Name: "Long"))
+    KParameter(At: 5:39, Name: "queued", Type: KTypeRef(At: 5:47, Name: "Int"))], Result: KTypeRef(At: 5:53, Name: "Long"))
+  KFunction(At: 18:1, Expression: KBinary(At: 18:48, Left: KName(At: 18:41, Name: "queued"), Operator: ">=", Right: KMember(At: 18:61, Name: "MAX_QUEUED", Receiver: KName(At: 18:51, Name: "FramePacer"))), Name: "probeQueued", Parameters: [
+    KParameter(At: 18:17, Name: "queued", Type: KTypeRef(At: 18:25, Name: "Int"))], Result: KTypeRef(At: 18:31, Name: "Boolean"))], Package: "com.hawkynt.mediadroyd.player")

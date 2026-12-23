@@ -1,0 +1,3 @@
+*.COM binary
+*.BAT -text whitespace=cr-at-eol
+EXPECTED.TXT -text whitespace=cr-at-eol

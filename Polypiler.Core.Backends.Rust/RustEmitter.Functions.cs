@@ -58,7 +58,7 @@ public static partial class RustEmitter {
       this._breakables.Clear();
       this._function = function;
       this._definition = this._definitions.GetValueOrDefault(function.Name);
-      this._standIns = this._definition?.Parameters.ToDictionary(parameter => parameter.StandIn, parameter => parameter.Name) ?? [];
+      this._standIns = this._definition?.Parameters.ToDictionary(parameter => parameter.StandIn, parameter => parameter.Name) ?? this.GenericClassOf(function.Name)?.StandIns ?? [];
       this._arrayFacts = this._arrays.GetValueOrDefault(function.Name) ?? new();
       this._arrayParameters = function.Parameters.Select((parameter, index) => (parameter, index)).Where(pair => pair.parameter.Type.IsArray).ToDictionary(pair => pair.parameter, pair => pair.index);
       if (this._arrayFacts.Problem is { } problem)
@@ -82,20 +82,23 @@ public static partial class RustEmitter {
       if (this._free.TryGetValue(function.Name, out var owner)) {
         // The object of a method of a hierarchy: a reference to its struct, or to any type of its class's trait.
         var polymorphic = this._traits.Contains(owner);
-        parameters[0] = parameters[0] with { TypeName = polymorphic ? "&T" : "&" + this.StructName(owner) };
-        generics = polymorphic ? $"<T: {this._types[owner]} + ?Sized>" : "";
+        // Of a hierarchy that passes its object on, the Rc of a type of its own, which an Rc of any trait it implements takes.
+        var shared = this._rcFree.Contains(function.Name);
+        parameters[0] = parameters[0] with { TypeName = polymorphic ? shared ? "&Rc<T>" : "&T" : shared ? $"&Rc<{this.StructName(owner)}>" : "&" + this.StructName(owner) };
+        generics = polymorphic ? shared ? $"<T: {this._types[owner]} + 'static>" : $"<T: {this._types[owner]} + ?Sized>" : "";
       }
 
       if (member is { Kind: MemberKind.Maker })
         return this.Maker(new RsFunction(name, "pub", parameters, null, new RsBlock([], null)), member);
 
+      var returnType = function.ReturnType.IsAsync ? function.ReturnType.Element! : function.ReturnType;
       var returns = this.ResultType(function);
       if (this._throwing.Contains(function.Name))
         returns = Fallible(returns, this.FailureType);
-      var statements = new List<RsStatement>();
+      var statements = new List<RsStatement>(this.Load());
       foreach (var parameter in function.Parameters.Where(this._reassigned.Contains)) {
         // A parameter given a string or a new array of its own holds a copy it owns from the start.
-        var copied = parameter.Type.IsString || parameter.Type.IsArray && !this.IsReference(parameter);
+        var copied = parameter.Type.IsString && !this.IsNullableString(parameter) || parameter.Type.IsArray && !this.IsReference(parameter);
         var nullable = copied && this.IsNullableArray(parameter);
         var type = parameter.Type.IsString ? OwnedString : nullable ? this.NullableArrayType(parameter.Type, false) : parameter.Type.IsArray && copied ? $"Vec<{this.ElementType(parameter.Type)}>" : null;
         var own = parameter.Type.IsObject && !this.MayBeNull(parameter);
@@ -106,15 +109,26 @@ public static partial class RustEmitter {
           : new RsPath(this._locals[parameter])));
       }
 
+      // A parameter that may be null and is written through is rebound to be written: `let mut a = a;`.
+      foreach (var parameter in function.Parameters.Where(parameter => parameter.Type.IsArray && !this._reassigned.Contains(parameter) && this.IsNullableArray(parameter)
+        && this._arrayFacts.MutableParameters.Contains(function.Parameters.ToList().IndexOf(parameter))))
+        statements.Add(new RsLet(this._locals[parameter], true, null, new RsPath(this._locals[parameter])));
+
+      // A collection the function takes to give back, changed in it: `let mut s = s;`.
+      foreach (var index in this._movedCollections.GetValueOrDefault(function.Name) ?? [])
+        if (this._changedCollections.GetValueOrDefault(function.Name)?.Contains(index) == true && !this._reassigned.Contains(function.Parameters[index]))
+          statements.Add(new RsLet(this._locals[function.Parameters[index]], true, null, new RsPath(this._locals[function.Parameters[index]])));
+
       foreach (var parameter in function.Parameters.Where(this._shared.Contains))
         statements.Add(this.SharedDeclaration(parameter, new RsPath(this._locals[parameter]) { Type = parameter.Type }));
       statements.AddRange(this.NestedFunctions());
       this.Statements(function.Body.Statements, statements);
-      if (this._throwing.Contains(function.Name) && function.ReturnType == IrType.Void && !(statements.Count > 0 && Diverges(statements[^1])))
+      if (this._throwing.Contains(function.Name) && returnType.Representation == IrType.Void && !(statements.Count > 0 && Diverges(statements[^1])))
         statements.Add(new RsExpressionStatement(this.Returned(null)));
-      var body = Tidy.Function(new RsBlock(statements, null), function.ReturnType == IrType.Void && !this._throwing.Contains(function.Name));
-      var lifetime = Lifetime(function, this._arrayFacts).Length > 0 ? "'a" : "";
+      var body = Tidy.Function(new RsBlock(statements, null), returnType.Representation == IrType.Void && !this._throwing.Contains(function.Name));
+      var lifetime = this.Lifetime(function, this._arrayFacts).Length > 0 ? "'a" : "";
       var written = new RsFunction(name, function.IsPublic || this._free.ContainsKey(function.Name) ? "pub" : "", parameters, returns, body) {
+        IsAsync = function.IsAsync,
         Generics = generics.Length > 0 ? generics : this._definition?.Generics(lifetime) ?? (lifetime.Length > 0 ? $"<{lifetime}>" : ""),
         Where = this._definition?.Where ?? []
       };
@@ -223,6 +237,9 @@ public static partial class RustEmitter {
           break;
         case IrExprStmt expression:
           this.CountIn(expression.Expression, bindings, depth);
+          break;
+        case IrWriteLine write:
+          this.CountIn(write.Value, bindings, depth);
           break;
         case IrStore store:
           this.CountIn(store.Array, bindings, depth);

@@ -1,0 +1,6 @@
+fn Run() : i32
+  var i32 batchErrorLevel = 0:i32
+  var i32 v0 = 0:i32
+  v0 = 7:i32
+  batchErrorLevel = v0
+  return batchErrorLevel

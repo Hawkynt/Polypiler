@@ -37,18 +37,18 @@ public static partial class IrVerifier {
         }
 
         if (!member.IsStatic)
-          Require(body.Parameters.Count > 0 && body.Parameters[0].Type == IrType.Object(type), $"the function '{function}' does not take the receiver of {type.Name} first");
+          Require(body.Parameters.Count > 0 && body.Parameters[0].Type.Representation == IrType.Object(type), $"the function '{function}' does not take the receiver of {type.Name} first");
 
         if (member.IsConstructor)
-          Require(body.ReturnType == IrType.Void, $"the constructor '{function}' returns a value");
+          Require(body.ReturnType.Representation == IrType.Void, $"the constructor '{function}' returns a value");
 
         var arity = body.Parameters.Count;
         switch (member.Method?.Kind) {
           case IrMethodKind.Getter:
-            Require(arity == 1 && body.ReturnType != IrType.Void, $"the getter '{function}' takes a value or returns none");
+            Require(arity == 1 && body.ReturnType.Representation != IrType.Void, $"the getter '{function}' takes a value or returns none");
             break;
           case IrMethodKind.Setter:
-            Require(arity == 2 && body.ReturnType == IrType.Void, $"the setter '{function}' does not take one value and return nothing");
+            Require(arity == 2 && body.ReturnType.Representation == IrType.Void, $"the setter '{function}' does not take one value and return nothing");
             break;
         }
       }
@@ -71,7 +71,75 @@ public static partial class IrVerifier {
         Require(globals.Contains(global), $"the static field '{global.Name}' is not a global of the module");
     }
 
+    Instances(module, types, functions, diagnostics);
+    Values(module, types, functions, members, diagnostics);
     return members;
+  }
+
+  /// <summary>
+  /// Checks the values of the classes (<see cref="IrClassType.Equality"/>, <see cref="IrClassType.Text"/>):
+  /// the equality is a function of the module and no member, <c>(T, T) → bool</c>, of no record; its fields
+  /// are the class's own, and there are none without it; the text is a function of the module and no member,
+  /// <c>T → str</c>. And what the module shows a caller in another language (<see cref="Surface"/>).
+  /// </summary>
+  private static void Values(IrModule module, TypeTable types, Dictionary<string, IrFunction> functions, Dictionary<string, Member> members, List<Diagnostic> diagnostics) {
+    foreach (var type in types.Classes.Where(type => type.HasValue)) {
+      void Require(bool holds, string message) {
+        if (!holds)
+          diagnostics.Add(Error(type.Name, message));
+      }
+
+      var self = IrType.Object(type);
+      bool Takes(string name, int count) => !members.ContainsKey(name) && functions.GetValueOrDefault(name) is { } body && body.Parameters.Count == count
+        && body.Parameters.All(parameter => parameter.Type.Representation == self);
+      if (type.Equality is { } equality)
+        Require(!type.IsRecord && Takes(equality, 2) && functions[equality].ReturnType.Representation == IrType.Bool,
+          $"the equality '{equality}' is no function of the module that compares two objects of the class, or the class is a record");
+
+      foreach (var field in type.EqualityFields.Where(field => type.Equality is null || !type.Owns(field)).Take(1))
+        Require(false, $"the equality compares a field '{field.Name}' that is not the class's, or the class has no equality");
+
+      if (type.Text is { } text)
+        Require(Takes(text, 1) && functions[text].ReturnType.Representation == IrType.String, $"the text '{text}' is no function of the module that writes an object of the class");
+    }
+
+    Surface(module, functions, members, diagnostics);
+  }
+
+  /// <summary>
+  /// Checks the classes with one instance (<see cref="IrClassType.Instance"/>): the instance is a global of
+  /// the module without an initializer, of the class's own type, which is no abstract class and has a
+  /// constructor that takes nothing; the module's initializer makes it with that constructor in one of the
+  /// statements it begins with, each of which makes an instance; and no other statement makes an object of
+  /// the class or writes the global.
+  /// </summary>
+  private static void Instances(IrModule module, TypeTable types, Dictionary<string, IrFunction> functions, List<Diagnostic> diagnostics) {
+    var singles = types.Classes.Where(type => type.Instance is not null).ToList();
+    if (singles.Count == 0)
+      return;
+
+    var globals = module.Globals.ToHashSet();
+    var instances = singles.Select(type => type.Instance!).ToHashSet();
+    var initializer = module.Initializer is { } name ? functions.GetValueOrDefault(name) : null;
+    var leading = (initializer?.Body.Statements ?? []).TakeWhile(statement => statement is IrGlobalAssign { Value: IrNew { Arguments.Count: 0 } } assignment && instances.Contains(assignment.Global)).Cast<IrGlobalAssign>().ToList();
+    var all = module.Functions.SelectMany(function => function.Body.Statements.SelectMany(Statements)).ToList();
+    foreach (var type in singles) {
+      void Require(bool holds, string message) {
+        if (!holds)
+          diagnostics.Add(Error(type.Name, message));
+      }
+
+      var instance = type.Instance!;
+      Require(globals.Contains(instance) && instance.Initializer is null && instance.Type.Representation == IrType.Object(type),
+        $"the instance '{instance.Name}' is no global of the module of the class's type without an initializer");
+      Require(!type.IsAbstract && type.Constructors.Any(constructor => functions.GetValueOrDefault(constructor.Function) is { Parameters.Count: 1 }),
+        $"the class with one instance is abstract or has no constructor that takes nothing");
+      var made = leading.Where(assignment => assignment.Global == instance).ToList();
+      Require(made is [{ Value: IrNew creation }] && creation.Type.ClassType == type, $"the initializer of the module does not make the instance '{instance.Name}' first, once");
+      Require(all.OfType<IrGlobalAssign>().Count(assignment => assignment.Global == instance) == 1
+        && all.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).OfType<IrNew>().Count(creation => creation.Type.ClassType == type) == 1,
+        $"an object of the class with one instance is made, or its instance '{instance.Name}' written, outside the initializer's first statements");
+    }
   }
 
   private sealed partial class FunctionCheck {
@@ -117,7 +185,11 @@ public static partial class IrVerifier {
           var identity = (IrReferenceEquals)expression;
           this.Expression(identity.Left);
           this.Expression(identity.Right);
-          this.Reference(identity.Left.Type);
+          // A list, a map or a set is a reference too, whose identity JavaScript's === compares (#1639).
+          if (identity.Left.Type.IsCollection)
+            this.Declared(identity.Left.Type);
+          else
+            this.Reference(identity.Left.Type);
           this.Require(identity.Right.Type.IsAssignableTo(identity.Left.Type) || identity.Left.Type.IsAssignableTo(identity.Right.Type),
             $"a reference to {identity.Left.Type} is compared with one of the type {identity.Right.Type}");
           break;
@@ -208,11 +280,18 @@ public static partial class IrVerifier {
       if (this.Self is not { IsConstructor: true } self)
         return;
 
-      if (self.Owner.Base is { } @base)
+      if (self.Owner.Constructors.FirstOrDefault(constructor => constructor.Function == function.Name) is { SkipsBase: true }) {
+        // A constructor that runs none of its lineage begins with no call of another and stands in no class of the library's (#1388).
+        this.Require(!(function.Body.Statements is [IrExprStmt { Expression: IrCall first }, ..] && this.Members.TryGetValue(first.Function, out var chained) && chained.IsConstructor),
+          "the constructor that skips its base classes calls a constructor");
+        this.Require(!self.Owner.Lineage.Any(type => type.IsLibrary), $"the constructor of {self.Owner.Name} skips the constructor of a class of the library");
+        this.Require(self.Owner.Constructors.Count == 1, $"the class {self.Owner.Name} has a constructor that skips its base classes beside another");
+      } else if (self.Owner.Base is { } @base) {
         this.Require(function.Body.Statements is [IrExprStmt { Expression: IrCall first }, ..]
           && ((this.Members.TryGetValue(first.Function, out var called) && called.IsConstructor && (called.Owner == self.Owner || called.Owner == @base))
             || (IrExceptionClass.ConstructorOf(first.Function) is { } library && @base.Constructors.Contains(library))),
           $"the constructor does not begin with the call of a constructor of {@base.Name} or of {self.Owner.Name}");
+      }
 
       if (this.Chains(function.Body, self.Owner))
         return;

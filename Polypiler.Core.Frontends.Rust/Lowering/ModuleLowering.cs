@@ -396,7 +396,7 @@ internal sealed partial class ModuleLowering {
     if (this._textHelpers.Count > 0)
       source += TextHelpers.Source(this._textHelpers, this.TextPrefix);
 
-    var file = Parser.Parse(source);
+    var file = RustFrontend.ParseSource(source);
     var lowered = Run(file, "helpers.rs", source, new RustImportOptions(OverflowChecks.Wrap) { Internal = true }, report);
     return lowered?.Functions.ToList();
   }

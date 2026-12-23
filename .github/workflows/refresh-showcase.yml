@@ -1,0 +1,53 @@
+name: Refresh translation showcase
+
+# Regenerates docs/translation-showcase.md with the latest polypiler build, so the cross-backend
+# examples stay in step with the backends and frontends. On every working-branch push it commits the
+# refreshed file straight back onto that branch; after every merge-train landing the train dispatches
+# it on main, where commit-generated-file proposes the file as a `generated` pull request instead. The
+# showcase is therefore never gated: two pull requests can each be current alone and stale together,
+# and the refresh after the landing is what settles that. See RepositoryTemplate's CONTRIBUTING.md,
+# "The merge train" (Refresh).
+on:
+  push:
+    branches-ignore: [main, master, merge-train]
+  workflow_dispatch: {}
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: refresh-showcase-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  refresh-showcase:
+    name: refresh translation showcase
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build CLI and tooling
+        run: |
+          dotnet build Polypiler.Cli/Polypiler.Cli.csproj -c Release
+          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release
+      - name: Regenerate docs/translation-showcase.md
+        run: time dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- report showcase
+      - uses: actions/upload-artifact@v4
+        with:
+          name: translation-showcase
+          path: docs/translation-showcase.md
+          if-no-files-found: error
+      # Signed through the contents API, then the gate is dispatched for the new head, so the pull
+      # request can still board the merge train.
+      - uses: Hawkynt/RepositoryTemplate/commit-generated-file@v1
+        with:
+          file: docs/translation-showcase.md
+          message: '* docs: refresh generated translation showcase'

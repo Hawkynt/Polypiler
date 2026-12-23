@@ -13,8 +13,18 @@ spec/
                           evidence.schema.json: evidence.json of a BDD scenario's evidence bundle, not a spec document
                           gate-record.schema.json: artifacts/gates/<pair>.json, how far each fixture of a pair got
   <family>/**/*.yaml      the documents of one family
+  targets/**/cost.yaml    not spec documents: the cost profiles beside the target documents
+                          (schemas/cost-profile.schema.json, targets/README.md), checked by the cost model
+  languages/visualbasic/vbnet-errors.yaml
+                          not a spec document: the error table of the dialect vbnet, read by the
+                          Visual Basic .NET runner and checked against the runtime by the oracle
+  objects/features.yaml   not a spec document: the shared semantic feature registry of PRD §30.1
+                          (schemas/features.schema.json), read by FeatureRegistry.Load; the constants
+                          of FeatureNames.g.cs are generated from it by polypiler-tooling spec feature-names
   adapters/<adapter>/     not spec documents: the adapter licence audits (schemas/adapter-audit.schema.json),
                           checked by polypiler-tooling catalog audit-adapter
+  optimize/forms.yaml     not a spec document: the registry of the optional forms a cost.yaml may list
+                          (schemas/optimization-forms.schema.json), loaded and checked by the cost model
 ```
 
 ## The metadata block
@@ -110,6 +120,34 @@ vendor's manual, never filled in from memory; `documented: false` marks an opcod
 The rules (`PLY0046`): `layout`, `register-unique`, `opcode-unique`, `mode-declared`, `flags-declared`,
 `length-matches-mode` (opcode bytes plus the mode's `operandBytes`), `token-unique`, `token-in-range`
 and `fields-ordered`. `cpu.parent` names the instruction document a variant extends (`PLY0043`).
+
+## Family `catalog`
+
+One algorithm of the catalogue (PRD §4.1, §11) per document: `spec/catalog/<segment>/…/<name>.yaml`
+with the ID `CATALOG.<segment>.….<name>`, and `spec.algorithm` the same dotted path without the prefix -
+2 to 8 lower-case segments, so `spec/catalog/video/deinterlace/yadif.yaml` is `video.deinterlace.yadif`.
+The body ([`schemas/catalog.schema.json`](schemas/catalog.schema.json)) records the pinned upstream
+`source` (repository, 40-digit commit, path, language document), the callable `exports`, the `variants`,
+the `TYPES.` and `INTRINSICS.` documents a translation `requires`, the test `vectors` - input and output
+as hex bytes, each with its `origin` (`upstream`, `published`, `independent`) and a reference - or
+`vectorSets` in separate files, `determinism`, `exactness`, the SPDX `licence`, the `redistribution`
+outcome (`allowed`, `notice-required`, `blocked`), the `artifacts` a generated package redistributes,
+and optionally `aliases`, `tags`, `source.profile`, `alternates` (further implementations, used as
+oracles and never packaged) and `obligations`. The rules (`PLY0046`):
+
+| Rule | What it checks |
+| --- | --- |
+| `layout` | the path has 2 to 8 lower-case segments; the ID and `algorithm` follow from it. Nothing else is checked when it fails |
+| `pin-matches-corpus` | `source.repository` and every alternate's repository are listed in `tooling/corpus/corpus.yaml`, at its pin |
+| `blocked-has-no-artifacts` | `redistribution: blocked` lists no artifact |
+| `notice-listed` | `redistribution: notice-required` lists an artifact of kind `notice` |
+| `vector-export-known` | every vector and vector set names one of `exports` |
+| `independent-vector` | a `normative` entry has a vector or vector set of origin `published` or `independent` (PRD §11.2) |
+| `copyleft-obligation` | a licence of strong copyleft the policy allows carries the obligation `{kind: output-licence, text: GPL-3.0-or-later}`; a reference-only licence (`GPL-2.0-only`, AGPL) is `blocked` |
+| `unique-algorithm` | no earlier entry, in path order, has this entry's algorithm or one of its aliases as its own algorithm or alias |
+
+`source.language` and the IDs of `requires` that name no document are `PLY0043`. The seed is
+`catalog/checksum/adler32.yaml`, Adler-32 of RFC 1950 with two vectors computed with zlib's `adler32`.
 
 ## Family `effects`
 
@@ -247,7 +285,7 @@ network built from a grammar must prove before it is recorded is
 `spec/recognition/O<4 digits>.yaml`, ID `RECOGNITION.O<4 digits>`: one recognition rule of the block
 `O0100`–`O0169`, or of the bit-permutation recovery block `O0200`–`O0229` (PRD §4.1, §4.5).
 [`schemas/recognition.schema.json`](schemas/recognition.schema.json) states the body: the `level` it
-matches at (`source-ast`, `typed-ssa`), the `pattern` (`before`, `bindings`), the `replacement`
+matches at (`source-ast`, `typed-tree`; `typed-ssa` remains for older work orders), the `pattern` (`before`, `bindings`), the `replacement`
 (`after`, and the `INTRINSICS.` or `IR.` documents it `introduces`), at least one each of
 `preconditions` `{id, text, fact}`, `proofObligations` `{id, class, widths, budgetSeconds?}` and
 `counterexamples` `{description, input, naive, correct}` — `naive` what the near-miss source computes,
@@ -288,7 +326,7 @@ there is no mode for an unguarded guess. `RecoverySpecFamily` adds the rules `la
 ## Family `rewrites`
 
 `spec/rewrites/O####.yaml`, ID `REWRITES.O####`: one semantics-preserving transformation of the blocks
-`O0001`–`O0099` and `O0230`–`O0299` — its `before` and `after` IR text, `predicates`, `proof` class,
+`O0001`–`O0099`, `O0230`–`O0299` and `O0380`–`O0396` — its `before` and `after` IR text, `predicates`, `proof` class,
 `floatingPoint` claims, `negativeFixtures`, `switch`, `optLevels`, `interactions` and optimization page
 ([`schemas/rewrites.schema.json`](schemas/rewrites.schema.json)). Recognition rules (`O0100`–`O0169`)
 are not rewrites of this family. Its rules, each `PLY0046`:
@@ -296,7 +334,7 @@ are not rewrites of this family. Its rules, each `PLY0046`:
 | Rule | What it refuses |
 | --- | --- |
 | `layout` | a path other than `rewrites/O####.yaml`, or an ID, `optimization` or `document` that does not follow from the file name; stops the other rules |
-| `id-in-block` | a number outside `O0001`–`O0099` and `O0230`–`O0299` |
+| `id-in-block` | a number outside `O0001`–`O0099`, `O0230`–`O0299` and `O0380`–`O0396` |
 | `no-unproven-reassociation` | `reassociates` or `contracts` without proof class `float-exactness` and a predicate with fact `float-exactness`; there is no waiver |
 | `float-flags-consistent` | `reassociates` or `contracts` while `touchesFloat` is false |
 | `interaction-acyclic` | a cycle of `interactions.after` over all documents, reported once at its smallest optimization |
@@ -305,6 +343,9 @@ are not rewrites of this family. Its rules, each `PLY0046`:
 
 Every optimization under `interactions` must have a document (`PLY0043`). The valid example and one
 fixture per rule and per required property live in `tests/fixtures/spec/rewrites/`.
+
+Proof class `structural` records a graph argument such as O0381's complete reachability census;
+it does not waive the `float-exactness` requirement for reassociation or contraction.
 
 ## Family `types`
 
@@ -319,6 +360,12 @@ and mbf; `nan` for float, posit and mbf; `subnormals` for float and mbf; `lanes`
 `encoding` exactly for encoded-integer; signedness `none` only for boolean, text and custom). The seed
 documents are the scalar types of the IR: `bool`, `i8` … `u64`, `f32` and `f64`, and the string type
 `str` of the family `text`, whose `bits` and `layout` describe one UTF-16 code unit.
+
+Three files directly in `spec/types/` are not spec documents. `SpecTree.DataPaths` keeps them out of validation, and the type registry (#133) reads them instead:
+
+- `builtin.yaml`: the built-in descriptors, checked against [`types/type.schema.json`](types/type.schema.json).
+- `aliases.yaml`: the names that languages give the types.
+- `families.yaml`: every family of types and the issue that delivers it.
 
 ## Family `targets`
 
@@ -353,13 +400,14 @@ native from ES2015). The fixtures are in `tests/fixtures/spec/targets/`.
 
 What a comparison of generated code with its oracle runs under (PRD §4.1, §7.2, §23), body schema
 [`schemas/verification.schema.json`](schemas/verification.schema.json). A document of kind `generator`,
-`tolerance` or `oracle` lives in `verification/<kind>s/<name>.yaml` with the ID
+`tolerance`, `oracle` or `proof` lives in `verification/<kind>s/<name>.yaml` with the ID
 `VERIFICATION.<kind>.<name>`.
 
 | Kind | Body |
 | --- | --- |
 | `generator` | `type` (a `TYPES.` ID) and `strategy`: `boundary` with the explicit `values` (quoted bit patterns `"0x…"` or decimal integers, unique), `uniform` and `bit-pattern` with `seed` (0 … 4294967295) and `count` (1 … 1000000), `corpus` with neither |
 | `tolerance` | `operation` (an `INTRINSICS.` or `IR.` ID), `mode` (`exact`, `ulp`, `relative`, `absolute`), `bound` (> 0, a whole number in `ulp` mode), `specialValues` (`bitwise`, `signed-zero` when absent, `class`): the modes and rules of [ADR 0005](../docs/adr/0005-floating-point-tolerance.md). The ID is the policy name vector files and manifests refer to |
+| `proof` | `prover` (`exhaustive` or `smt`, the prover that issues the proof class), `widths` (the widths a width-generic obligation is proved at, 1 … 64), `maxInputBits` (the default enumeration budget of an exhaustive proof, ≤ 62), `solverTimeoutSeconds` (a solver's default time per obligation), `solver` (the key of `tooling/toolchains.lock` that pins the solver). The ID is the proof class a rule names, `VERIFICATION.proof.exhaustive` for the classes `exhaustive-<n>bit` |
 | `oracle` | `implementation` (what produces the reference result: `node`, `published-vectors`, …), `toolchain` (a key of `tooling/toolchains.lock`, optional), `observes` (≥ 1 of `return-value`, `buffers`, `flags`, `registers`, `memory-writes`, `io`, `external-calls`, `traps`, `cycles`) |
 
 An operation without a tolerance document is compared `exact`; a tolerance document's bound is the one
@@ -376,6 +424,6 @@ raises `version`. The rules, each `PLY0046`:
 | `one-tolerance-per-operation` | a second tolerance document for an operation, reported on the later path |
 | `oracle-not-self` | an oracle whose `implementation` is `polypiler` |
 
-A generator's `type` and a tolerance's `operation` resolve or fail with `PLY0043`. The seed document is
-`verification/generators/u32-boundary.yaml`; tolerance documents arrive with the intrinsics they belong
+A generator's `type` and a tolerance's `operation` resolve or fail with `PLY0043`. The seed documents are
+`verification/generators/u32-boundary.yaml` and the proof classes `verification/proofs/exhaustive.yaml` and `verification/proofs/smt-bitvector.yaml`; tolerance documents arrive with the intrinsics they belong
 to. The fixtures live in `tests/fixtures/spec/verification/`.

@@ -66,6 +66,20 @@ internal sealed partial class Lowering {
     var name = $"$fill{this._fills.Count}";
     this._fills[type] = name;
     var (array, value) = (new IrLocal("a", type), new IrLocal("v", type.Element!));
+    // A span views numbers only: an array of BigInts or of references is filled element by element (#2428).
+    if (!type.Element!.IsNumeric) {
+      var at = new IrLocal("i", IrType.I32);
+      this.Callbacks.Add(new IrFunction(name, false, type, [array, value], [at], new IrBlock([
+        new IrDeclare(at, I32(0)),
+        new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrArrayLength(new IrLocalRef(array))), new IrBlock([
+          new IrStore(new IrLocalRef(array), new IrLocalRef(at), new IrLocalRef(value)),
+          new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+        ])),
+        new IrReturn(new IrLocalRef(array))
+      ])));
+      return name;
+    }
+
     this.Callbacks.Add(new IrFunction(name, false, type, [array, value], [], new IrBlock([
       new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(type.Element!), [new IrLocalRef(array)]), new IrLocalRef(value)])),
       new IrReturn(new IrLocalRef(array))
@@ -73,20 +87,73 @@ internal sealed partial class Lowering {
     return name;
   }
 
-  /// <summary>A call of <c>concat</c> on an Array whose length never changes; <see langword="null"/> for any other call.</summary>
+  /// <summary>A call of <c>concat</c> on an Array or a list; <see langword="null"/> for any other call.</summary>
   private IrExpr? Concatenated(CallExpression call) {
     if (call.Callee is not MemberExpression { Computed: false, Property: Identifier { Name: "concat" } } member
-        || types.Of(member.Object) is not { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false })
+        || types.Of(member.Object) is not { Kind: JsKind.Array, IsPlain: true, IsView: false } receiver)
       return null;
 
-    if (types.Of(call).Ir is not { IsArray: true } type)
+    var joinedType = types.Of(call).Ir;
+    if (joinedType is not { IsArray: true } and not { Kind: IrTypeKind.List })
       throw this.Unsupported(call, $"concat of {types.Of(member.Object).Describe()} with {string.Join(" and ", call.Arguments.Select(argument => types.Of(argument).Describe()))}");
+
+    // A list among them is joined through a new list, which becomes the Array or the list the place takes (#2410).
+    if (receiver.IsGrowable || joinedType.Kind == IrTypeKind.List || call.Arguments.Any(argument => types.Of(argument).IsGrowable))
+      return this.ConcatenatedList(call, member, joinedType);
+
+    var type = joinedType;
 
     var joined = this.Value(member.Object, type);
     foreach (var argument in call.Arguments)
       joined = new IrCall(this.Concat(type), type, [joined, this.Value(argument, type)]);
 
     return joined;
+  }
+
+  /// <summary>The functions that append the elements of a part to a list, by the list's type and the part's.</summary>
+  private readonly Dictionary<(IrType List, IrType Part), string> _listAppends = [];
+
+  /// <summary>
+  /// <c>a.concat(b, …)</c> where a list takes part (#2410): a new list that each part - a list or an Array -
+  /// is appended to, left to right, an element of another number type converted as the element is; the
+  /// list is the result or is copied into the Array it is. A part of records of another class, or of no
+  /// list or Array, is refused by name.
+  /// </summary>
+  private IrExpr ConcatenatedList(CallExpression call, MemberExpression member, IrType joinedType) {
+    var list = IrType.List(joinedType.Element!);
+    IrExpr Append(IrExpr joined, Node node) {
+      var part = this.Expression(node);
+      if (part.Type is not ({ Kind: IrTypeKind.List } or { IsArray: true }) || (part.Type.Element != list.Element && !(part.Type.Element!.IsNumeric && list.Element!.IsNumeric)))
+        throw this.Unsupported(node, $"concat of {JsType.Spell(part.Type)} where {JsType.Spell(list)} is joined");
+
+      return new IrCall(this.ListAppend(list, part.Type), list, [joined, part]);
+    }
+
+    var joined = call.Arguments.Aggregate(Append(ListOp(IrCollectionOp.ListNew, list), member.Object), Append);
+    return joinedType == list ? joined : ListOp(IrCollectionOp.ListCopyToArray, list, joined);
+  }
+
+  /// <summary>The function of the module that appends the elements of a list or an Array to a list and returns the list, each converted to the list's element.</summary>
+  private string ListAppend(IrType list, IrType part) {
+    if (this._listAppends.TryGetValue((list, part), out var known))
+      return known;
+
+    var name = $"$appendlist{this._listAppends.Count}";
+    this._listAppends[(list, part)] = name;
+    var (joined, source, at) = (new IrLocal("r", list), new IrLocal("p", part), new IrLocal("i", IrType.I32));
+    IrExpr Ref(IrLocal local) => new IrLocalRef(local);
+    var (count, element) = part.Kind == IrTypeKind.List
+      ? (ListOp(IrCollectionOp.ListCount, part, Ref(source)), ListOp(IrCollectionOp.ListGet, part, Ref(source), Ref(at)))
+      : ((IrExpr)new IrArrayLength(Ref(source)), (IrExpr)new IrArrayLoad(Ref(source), Ref(at)));
+    this.Callbacks.Add(new IrFunction(name, false, list, [joined, source], [at], new IrBlock([
+      new IrDeclare(at, I32(0)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(at), count), new IrBlock([
+        new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, Ref(joined), Convert(element, list.Element!))),
+        new IrAssign(at, new IrBinary(IrBinaryOp.Add, Ref(at), I32(1)))
+      ])),
+      new IrReturn(Ref(joined))
+    ])));
+    return name;
   }
 
   /// <summary>The function of the module that joins two arrays of a type: <c>r = new T[a.length + b.length]</c>, both copied into it.</summary>
@@ -99,6 +166,29 @@ internal sealed partial class Lowering {
     var (first, second, joined) = (new IrLocal("a", type), new IrLocal("b", type), new IrLocal("r", type));
     IrExpr View(IrExpr array) => new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(type.Element!), [array]);
     var length = new IrArrayLength(new IrLocalRef(first));
+    // Only numbers have views, and an array of strings or objects is made of its elements: those of any other array - BigInts,
+    // strings, objects (#2528) - are added to a new list one by one, which becomes the array.
+    if (!type.Element!.IsNumeric) {
+      var (list, at) = (IrType.List(type.Element), new IrLocal("i", IrType.I32));
+      var collected = new IrLocal("l", list);
+      IrExpr Ref(IrLocal local) => new IrLocalRef(local);
+      IrStmt Append(IrLocal from) => new IrBlock([
+        new IrAssign(at, I32(0)),
+        new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(at), new IrArrayLength(Ref(from))), new IrBlock([
+          new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, Ref(collected), new IrArrayLoad(Ref(from), Ref(at)))),
+          new IrAssign(at, new IrBinary(IrBinaryOp.Add, Ref(at), I32(1)))
+        ]))
+      ]);
+      this.Callbacks.Add(new IrFunction(name, false, type, [first, second], [collected, at], new IrBlock([
+        new IrDeclare(collected, ListOp(IrCollectionOp.ListNew, list)),
+        new IrDeclare(at, I32(0)),
+        Append(first),
+        Append(second),
+        new IrReturn(ListOp(IrCollectionOp.ListCopyToArray, list, Ref(collected)))
+      ])));
+      return name;
+    }
+
     this.Callbacks.Add(new IrFunction(name, false, type, [first, second], [joined], new IrBlock([
       new IrDeclare(joined, new IrNewArray(type, new IrBinary(IrBinaryOp.Add, length, new IrArrayLength(new IrLocalRef(second))))),
       new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [View(new IrLocalRef(first)), View(new IrLocalRef(joined))])),

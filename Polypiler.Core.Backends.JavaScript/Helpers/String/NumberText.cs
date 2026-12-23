@@ -17,6 +17,15 @@ internal static partial class JavaScriptHelpers {
 
   /// <summary>Every helper of the conversions with its text for a profile.</summary>
   private static IEnumerable<(string Name, Func<Func<string, bool>, string> Text)> NumberTextHelpers => [
+    // .NET's trim of white space, which the parsing helpers below and the enum helpers call; the string operations take it from the library (#1358) and it goes with this family.
+    Same("$trimNet", Lines(
+      "function $trimNet(s, start, end) {",
+      "  @let first = 0;",
+      "  @let last = s.length;",
+      "  while (start && first < last && \"\\u0009\\n\\u000B\\u000C\\u000D \\u0085\\u00A0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\".indexOf(s.charAt(first)) >= 0) ++first;",
+      "  while (end && last > first && \"\\u0009\\n\\u000B\\u000C\\u000D \\u0085\\u00A0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\".indexOf(s.charAt(last - 1)) >= 0) --last;",
+      "  return s.substring(first, last);",
+      "}")),
     Same("$radix", """
       function $radix(x, radix, min, upper) {
         @let s = (x < 0 ? -x : x).toString(radix);
@@ -141,6 +150,43 @@ internal static partial class JavaScriptHelpers {
           digits += "0000000".substring(part.length) + part;
         }
         return { digits: digits, scale: e < 0 ? e : 0 };
+      }
+      """),
+    Same("$fmtVb", """
+      function $fmtVb(x, p, s) {
+        if (x !== x) return "-1.#IND";
+        if (x === Infinity || x === -Infinity) return x < 0 ? "-1.#INF" : "1.#INF";
+        if (x === 0) return "0";
+        @const exact = $exact(x < 0 ? -x : x);
+        @let digits = exact.digits;
+        @let first = digits.length - 1 + exact.scale;
+        if (digits.length > p) {
+          @let rest = false;
+          for (@let k = p + 1; k < digits.length && !rest; ++k) rest = digits.charAt(k) !== "0";
+          @let up = digits.charAt(p) > "5" || digits.charAt(p) === "5" && (rest || +digits.charAt(p - 1) % 2 === 1);
+          digits = digits.substring(0, p);
+          for (@let k = p - 1; up && k >= 0; --k) {
+            up = digits.charAt(k) === "9";
+            digits = digits.substring(0, k) + (up ? 0 : +digits.charAt(k) + 1) + digits.substring(k + 1);
+          }
+          if (up) {
+            digits = "1" + digits.substring(0, p - 1);
+            ++first;
+          }
+        }
+        while (digits.length > 1 && digits.charAt(digits.length - 1) === "0") digits = digits.substring(0, digits.length - 1);
+        @const sign = x < 0 ? "-" : "";
+        if (first >= p || digits.length - 1 - first > p) {
+          @const m = first < 0 ? -first : first;
+          return sign + digits.charAt(0) + (digits.length > 1 ? s + digits.substring(1) : "") + (first < 0 ? "E-" : "E+") + (m < 10 ? "0" : "") + m;
+        }
+        if (first < 0) {
+          @let zeros = "";
+          for (@let k = 1; k < -first; ++k) zeros += "0";
+          return sign + "0" + s + zeros + digits;
+        }
+        while (digits.length < first + 1) digits += "0";
+        return sign + digits.substring(0, first + 1) + (digits.length > first + 1 ? s + digits.substring(first + 1) : "");
       }
       """),
     Same("$fixedNet", """

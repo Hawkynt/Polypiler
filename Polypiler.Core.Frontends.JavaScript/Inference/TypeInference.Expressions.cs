@@ -12,9 +12,6 @@ internal enum Plan {
   /// <summary>The operator is not defined on the operands, or an operand has no type.</summary>
   Invalid,
 
-  /// <summary>A <c>BigInt</c> operator whose result nothing bounds.</summary>
-  Unbounded,
-
   /// <summary>A bitwise operator or a shift: <c>ToInt32</c> of both operands, an <c>int32</c> result.</summary>
   Bitwise,
 
@@ -36,14 +33,20 @@ internal enum Plan {
   /// <summary>A comparison of two doubles.</summary>
   CompareFloat,
 
-  /// <summary>A <c>BigInt</c> operator directly under <c>BigInt.asIntN(64, …)</c> or <c>asUintN</c>: computed modulo 2^64.</summary>
+  /// <summary>
+  /// A <c>BigInt</c> operator: directly under <c>BigInt.asIntN(64, …)</c> or <c>asUintN</c> computed
+  /// modulo 2^64, anywhere else on arbitrary-precision integers.
+  /// </summary>
   Big,
 
-  /// <summary><c>&gt;&gt;</c> of a bounded <c>BigInt</c> by a literal count, under a wrapper.</summary>
+  /// <summary>A shift under a wrapper that needs the value of its operand: of the operand's type, or of an arbitrary-precision integer, then cut.</summary>
   BigShiftRight,
 
-  /// <summary><c>/</c> or <c>%</c> of two bounded <c>BigInt</c>s of one type, under a wrapper.</summary>
+  /// <summary><c>/</c> or <c>%</c> under a wrapper: of two bounded <c>BigInt</c>s of one type, or of arbitrary-precision integers, then cut.</summary>
   BigDivide,
+
+  /// <summary><c>**</c> of two <c>BigInt</c>s (#2443): of arbitrary-precision integers, then cut under a wrapper; a negative exponent raises a <c>RangeError</c>.</summary>
+  BigPower,
 
   /// <summary><c>**</c> of two numbers: ECMA-262's exponentiation of doubles, which is <c>Math.pow</c>.</summary>
   Power,
@@ -55,7 +58,10 @@ internal enum Plan {
   CompareString,
 
   /// <summary><c>===</c> or <c>!==</c> of references to objects of one class, or of one and <c>null</c>: identity.</summary>
-  Identity
+  Identity,
+
+  /// <summary>An operator on a variant, or on values of kinds no typed operator takes: a call of a helper of JavaScript's semantics table (#1593).</summary>
+  Dynamic
 
 }
 
@@ -97,8 +103,9 @@ internal sealed partial class TypeInference {
   /// </summary>
   public JsType Of(Node node, Coercion coercion = Coercion.None) {
     // A copy of a function shares its nodes with the function, so a type is known per function.
+    // A value read from a place of stated integers is the integer it is: only the place takes whole doubles (#1416).
     if (!this._known.TryGetValue((this._scope, node, coercion), out var type))
-      this._known[(this._scope, node, coercion)] = type = this.Compute(node, coercion);
+      this._known[(this._scope, node, coercion)] = type = this.Compute(node, coercion).Read;
 
     return type;
   }
@@ -116,6 +123,9 @@ internal sealed partial class TypeInference {
       return inherited;
 
     switch (node) {
+      // An element of the Array spread into the parameters of a call (#2507).
+      case SpreadElement spread:
+        return this.Of(spread.Argument) is { Kind: JsKind.Array, Element: { } spreadOne } ? spreadOne : JsType.Unknown;
       case NumericLiteral literal:
         return JsType.Literal(literal.Value);
       case BigIntLiteral literal:
@@ -124,10 +134,11 @@ internal sealed partial class TypeInference {
         return JsType.Boolean;
       case Identifier identifier:
         return this._scope!.Bindings.GetValueOrDefault(identifier) switch {
-          Variable variable => variable.Type,
+          Variable variable => this._narrowed.GetValueOrDefault(variable) ?? variable.Type,
           ModuleConstant constant => constant.Type,
           _ => identifier.Name == "undefined" ? JsType.UndefinedValue
-            : this._scope.FunctionValues.TryGetValue(identifier, out var function) ? JsType.Function(function.Shape) : JsType.Unknown
+            : this._scope.FunctionValues.TryGetValue(identifier, out var function) ? JsType.Function(function.Shape)
+            : JavaScriptFloatApi.FindConstant(identifier.Name) is { } global ? JsType.Literal(global.Value) : JsType.Unknown
         };
       case ChainExpression chain:
         // a?.b is undefined where a is null or undefined.
@@ -135,7 +146,10 @@ internal sealed partial class TypeInference {
         return chained.Kind is JsKind.Unknown or JsKind.Conflict ? chained : JsType.Join(chained, JsType.UndefinedValue);
       case UpdateExpression step:
         var stepped = this.Of(step.Argument);
-        return step.Argument is not Identifier ? stepped : stepped.Kind is JsKind.Number or JsKind.BigInt ? Stepped(stepped) : JsType.Unknown;
+        // A postfix step of an element yields the element from before; a prefix one the Number one away from it, which a typed
+        // array then wraps as it stores (#2679).
+        return step.Argument is not Identifier ? (step.Prefix && stepped.Kind == JsKind.Number ? JsType.F64 : stepped)
+          : stepped.Kind is JsKind.Number or JsKind.BigInt ? Stepped(stepped) : JsType.Unknown;
       case UnaryExpression unary:
         return this.Unary(unary, coercion);
       case LogicalExpression logical:
@@ -154,24 +168,43 @@ internal sealed partial class TypeInference {
 
         // Values of two kinds are no value of the IR: the expression has no type, and the lowering says why.
         // a || b is a only where a counts as true, which an absent value never does (#1370).
+        if (this.Leftmost(logical) is { } leftmost)
+          return leftmost;
+
         var left = this.Of(logical.Left);
         var joined = JsType.Join(logical.Operator == Operator.LogicalOr && left.Kind != JsKind.Null ? left.Present : left, this.Of(logical.Right));
-        return joined.Kind == JsKind.Conflict ? JsType.Unknown : joined;
+        return joined is { Kind: JsKind.Conflict, IsDynamic: false } ? JsType.Unknown : joined;
       case BinaryExpression binary:
         return this.Decide(binary.Operator, binary.Left, binary.Right, coercion).Result;
       case ConditionalExpression choice:
-        var either = JsType.Join(this.Of(choice.Consequent), this.Of(choice.Alternate));
-        return either.Kind == JsKind.Conflict ? JsType.Unknown : either;
+        // The branch that reads what the test proves present reads it present (#1409).
+        var proven = this.PresentBranch(choice);
+        JsType Branch(Node branch) => branch == proven ? this.Of(branch).Present : this.Of(branch);
+        var either = this.Narrowed(choice, Branch);
+        return either is { Kind: JsKind.Conflict, IsDynamic: false } ? JsType.Unknown : either;
       case ThisExpression:
         return this._scope!.Candidate.ThisClass is { } owner ? JsType.Object(owner) : JsType.Unknown;
       case ArrowFunctionExpression or FunctionExpression or FunctionDeclaration when this._scope!.Nested.TryGetValue(node, out var nested):
         return JsType.Function(nested.Shape);
       case NullLiteral:
         return JsType.Null;
+      case AssignmentExpression { Left: Identifier target }:
+        // An assignment inside an expression yields the variable as it leaves it (#1994).
+        return this.Of(target);
+      // A store of an element or a field yields its right-hand side, which a chain of stores hands on (ECMA-262 §13.15.2, #2424).
+      case AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression } stored:
+        return this.Of(stored.Right);
+      case SequenceExpression sequence:
+        return this.Of(sequence.Expressions[^1], coercion);
       case NewExpression creation when this.Names.ClassNamed(creation.Callee) is { } created:
         return JsType.Object(created);
       case MemberExpression member when this._scope!.Bindings.GetValueOrDefault(member) is Variable field:
         return field.Type;
+      // A static getter is what it returns (#2494).
+      case MemberExpression member when this.Names.StaticGetter(member) is { } getter:
+        return this.ModelOf(getter).Result;
+      case MemberExpression held when this._scope!.FunctionValues.TryGetValue(held, out var property):
+        return JsType.Function(property.Shape);
       case MemberExpression { Computed: false } member when this.Of(member.Object).Class is { } holder:
         return this.MemberType(holder, member);
       case MemberExpression member when this.Names.Library(member) is { } library:
@@ -200,8 +233,8 @@ internal sealed partial class TypeInference {
         if (!member.Computed)
           return member.Property is Identifier { Name: "length" } ? JsType.I32 : JsType.Unknown;
 
-        // A binary32 element is read as the double it is.
-        return array.Element!.Float == 32 ? JsType.F64 : array.Element;
+        // A binary32 element is read as the double it is, one of a list only absent values reach as the optional double it holds.
+        return array.Element!.Float == 32 ? JsType.F64 : array is { IsGrowable: true, Element.Kind: JsKind.Null } ? JsType.Join(JsType.F64, array.Element) : array.Element;
       case CallExpression call:
         return this.Call(call);
       case AwaitExpression awaited:
@@ -210,6 +243,8 @@ internal sealed partial class TypeInference {
         return creation.Callee is Identifier { Name: var name } constructor && !this._scope!.Bindings.ContainsKey(constructor)
           ? TypedArrays.TryGetValue(name, out var element) ? JsType.ArrayOf(JsType.Of(element), false)
             : name == "Array" ? JsType.ArrayOf(JsType.Unknown, true)
+            // The bytes of an ArrayBuffer only a DataView reads and writes (#2530).
+            : name == "ArrayBuffer" ? JsType.ArrayOf(JsType.Of(IrType.U8), false)
             : JsType.Unknown
           : JsType.Unknown;
       case ArrayExpression literal:
@@ -235,7 +270,9 @@ internal sealed partial class TypeInference {
       case Operator.TypeOf:
         return JsType.String;
       case Operator.BitwiseNot:
-        return this.IsBig(unary.Argument, coercion) ? Wide(coercion) ?? JsType.UnboundedBigInt : JsType.I32;
+        // ~ of what may still be a BigInt waits for it, as a binary operator does (#2677).
+        return this.IsBig(unary.Argument, coercion) ? Wide(coercion) ?? JsType.UnboundedBigInt
+          : this.Waits(unary.Argument, this.Of(unary.Argument)) ? JsType.Unknown : JsType.I32;
       case Operator.UnaryNegation when unary.Argument is NumericLiteral literal:
         return JsType.Literal(-literal.Value);
       case Operator.UnaryNegation when unary.Argument is BigIntLiteral literal:
@@ -247,10 +284,10 @@ internal sealed partial class TypeInference {
         if (Word(coercion) is { } word && Depth(unary) <= ExactSumDepth && this.Of(unary.Argument, Modulo(coercion)).IsWord)
           return word;
 
-        return this.Of(unary.Argument).Kind == JsKind.Number ? JsType.F64 : JsType.Unknown;
+        return this.Of(unary.Argument).IsVariantable ? JsType.F64 : JsType.Unknown;
       case Operator.UnaryPlus:
         var operand = this.Of(unary.Argument);
-        return operand.Kind == JsKind.Number ? operand : JsType.Unknown;
+        return operand.Kind == JsKind.Number ? operand : operand.IsVariantable ? JsType.F64 : JsType.Unknown;
       default:
         return JsType.Unknown;
     }
@@ -270,16 +307,48 @@ internal sealed partial class TypeInference {
     switch (builtin) {
       case "Math.imul" or "Math.clz32":
         return JsType.I32;
-      case "Array.isArray":
+      // A random number and the milliseconds of performance.now are doubles; those of Date.now whole ones, never a NaN (#2574).
+      case "Math.random" or "performance.now":
+        return JsType.F64;
+      // getRandomValues gives back the array it fills (#2687).
+      case "crypto.getRandomValues" when call.Arguments.Count == 1:
+        return this.Of(call.Arguments[0]);
+      case "Date.now":
+        return JsType.Whole(0, (System.Int128)1 << 53, false);
+      case "Array.isArray" or "ArrayBuffer.isView":
         return JsType.Boolean;
+      // Object.freeze yields the Array it is handed; Array.from of an array or a list a new Array of its elements.
+      case "Object.freeze" when call.Arguments is [not SpreadElement and var frozen] && this.Of(frozen) is { Kind: JsKind.Array, IsPlain: true } array:
+        return array;
+      case "Array.from" when call.Arguments is [not SpreadElement and var source] && this.Of(source) is { Kind: JsKind.Array } from:
+        // The copy of a stated T[] is as stated as it is, as its slice is (#1374).
+        return from.IsGrowable ? JsType.ListOf(from.Element!) : from.IsStated ? JsType.ArrayOf(from.Element!, true).AsStated() : JsType.ArrayOf(from.Element!, true);
+      // Uint8Array.from of an array is a new typed array of its elements, as new Uint8Array of it is (#2515).
+      case { } typedFrom when typedFrom.EndsWith(".from", System.StringComparison.Ordinal) && TypedArrays.TryGetValue(typedFrom[..^5], out var typedElement):
+        return JsType.ArrayOf(JsType.Of(typedElement), false);
       case "Math.fround":
         return JsType.F32;
+      // Math.min, max and abs of whole doubles and integers are whole doubles (#1416).
+      case "Math.min" or "Math.max" or "Math.abs" when this.WholeCall(builtin, call) is { } whole:
+        return whole;
+      // A number rounded to an integer is a whole double of no bound, which % of a literal bounds (#1413).
+      case "Math.trunc" or "Math.floor" or "Math.ceil" or "Math.round" when call.Arguments is [var rounded] && this.Of(rounded).Kind == JsKind.Number:
+        return this.Quotient(rounded) ?? JsType.Whole(System.Int128.MinValue, System.Int128.MaxValue);
       case "Math.trunc" or "Math.floor" or "Math.ceil" or "Math.round" or "Math.abs" or "Math.sign" or "Math.sqrt" or "Math.min" or "Math.max":
         return JsType.F64;
       case "BigInt.asUintN":
         return _u64;
-      case "BigInt.asIntN" or "BigInt":
+      case "BigInt.asIntN":
         return _i64;
+      // BigInt of a 32-bit integer is a 64-bit one, of any other number, a double, one of no bound, and of a BigInt that BigInt.
+      case "BigInt":
+        return call.Arguments is not [var number] ? _i64 : this.Of(number) switch {
+          { Kind: JsKind.BigInt } big => big,
+          // Of a string, the integer it spells: of a literal that literal, of any other text one of no bound (#2489).
+          { Kind: JsKind.String, IsAbsent: false } => number is StringLiteral { Value: var text } && Lowering.BigIntOf(text) is { } spelled ? JsType.BigLiteral(spelled) : JsType.UnboundedBigInt,
+          { Kind: JsKind.Number, IsWord: false } => JsType.UnboundedBigInt,
+          _ => _i64
+        };
       case { } library when JavaScriptFloatApi.Find(library) is { } member:
         return JsType.Of(member.Result);
       // A view of a typed array or of a view, and the copy of a part of one (#1325).
@@ -298,15 +367,18 @@ internal sealed partial class TypeInference {
       case null when call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "slice" } } member
         && this.Of(member.Object) is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } copied:
         return JsType.ArrayOf(copied.Element!, true);
+      // A list joined, or joined to, is a new Array of the elements as well (#2410). An array JSDoc states as T[] that nothing
+      // has decided is an Array there too (#2665): concat would append a typed array as one element, of no type T[] holds.
       case null when call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "concat" } } member
-        && this.Of(member.Object) is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } first:
-        return call.Arguments.Select(argument => this.Of(argument)).Aggregate(first, (joined, next) => joined.Kind == JsKind.Array && next is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false }
+        && this.Of(member.Object) is { Kind: JsKind.Array, IsPlain: true, IsView: false } first:
+        return call.Arguments.Select(argument => this.Of(argument)).Aggregate(JsType.ArrayOf(first.Element!, true), (joined, next) => joined.Kind == JsKind.Array && next is { Kind: JsKind.Array, IsView: false } && (next.IsPlain || next.IsStated)
           ? JsType.ArrayOf(JsType.Join(joined.Element!, next.Element!), true) : JsType.Unknown);
-      case null when call.Callee is MemberExpression { Computed: false } invoked && this.Of(invoked.Object).Class is { } owner:
-        return Binder.KeyOf(invoked) is { } key && owner.Member(MemberKind.Method, key) is { } called ? this.ResultOf(this.ModelOf(called)) : JsType.Unknown;
+      // A field of the object is the function value it holds, which hides a method of the same key (#1408).
+      case null when call.Callee is MemberExpression { Computed: false } invoked && this.Of(invoked.Object).Class is { } owner && (Binder.KeyOf(invoked) is not { } field || owner.Field(field) is null):
+        return Binder.KeyOf(invoked) is { } key && this.MethodOf(owner, key) is { } called ? this.ResultOf(this.ModelOf(called)) : JsType.Unknown;
       case null when this.Names.Callee(call.Callee) is { } callee:
         var model = this.ModelOf(callee);
-        return this.ResultOf(model);
+        return this.Specialised(model, call) ?? this.ResultOf(model);
       case null when this.Of(call.Callee) is { Kind: JsKind.Function } function:
         return function.Callable!.Members.Select(member => this.ResultOf(this.ModelOf(member))).Aggregate(JsType.Join);
       default:
@@ -350,8 +422,58 @@ internal sealed partial class TypeInference {
     return left.Within(signed) && right.Within(signed) ? signed : left.Within(unsigned) && right.Within(unsigned) ? unsigned : null;
   }
 
-  /// <summary>Decides how a binary operator is computed on two operands where a coercion is applied to its value.</summary>
+  /// <summary>
+  /// Decides how a binary operator is computed on two operands where a coercion is applied to its
+  /// value. An operand that is a variant, and two values of kinds no typed operator takes, such as
+  /// <c>true + 1</c>, are computed by JavaScript's semantics table (#1593).
+  /// </summary>
+  /// <summary>
+  /// Whether an operand no value has reached yet may still be a BigInt (#2677): a parameter JSDoc states as a BigInt of any magnitude, or a
+  /// call of a function of the file, whose result its own operands decide.
+  /// </summary>
+  private bool Waits(Node operand, JsType type)
+    => type.Kind == JsKind.Unknown && (operand is CallExpression call && this.Names.Callee(call.Callee) is not null
+      || operand is Identifier && this._scope?.Bindings.GetValueOrDefault(operand) is Variable { IsParameter: true } parameter && JavaScriptFrontend.IsStatedBigInt(parameter));
+
   public Operation Decide(Operator op, Node left, Node right, Coercion coercion) {
+    var (a, b) = (this.Of(left), this.Of(right));
+    // Text joined to anything is text, a variant as well.
+    if (this.DecideString(op, left, right) is { Plan: not Plan.Invalid } text)
+      return text;
+
+    if ((a.IsDynamic || b.IsDynamic) && DecideDynamic(op, a, b) is { } variant)
+      return variant;
+
+    // A parameter JSDoc states as a BigInt that no call has reached yet may still be one, as a helper's parameter is before its calls
+    // are seen, and so may the result of a call whose function has not decided it yet: an operator BigInts have as well waits for them,
+    // rather than make the result a Number for good (#2677). Any other operand no value has reached is a Number, as a field the operator
+    // itself computes is - this.count = (this.count | 0) + 1.
+    if ((this.Waits(left, a) || this.Waits(right, b)) && op is Operator.Addition or Operator.Subtraction or Operator.Multiplication
+        or Operator.Division or Operator.Remainder or Operator.Exponentiation or Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd
+        or Operator.LeftShift or Operator.RightShift)
+      return new(Plan.Invalid, JsType.Unknown);
+
+    var typed = this.DecideTyped(op, left, right, coercion);
+    return typed.Plan == Plan.Invalid && DecideDynamic(op, a, b) is { } dynamic ? dynamic : typed;
+  }
+
+  /// <summary>An operator on two values a variant holds, as the helpers of JavaScript's table compute it; <see langword="null"/> for one they do not.</summary>
+  private static Operation? DecideDynamic(Operator op, JsType left, JsType right) {
+    if (!left.IsVariantable || !right.IsVariantable)
+      return null;
+
+    return op switch {
+      Operator.Addition => new(Plan.Dynamic, JsType.Dynamic, IrType.Variant),
+      Operator.Subtraction or Operator.Multiplication or Operator.Division or Operator.Remainder or Operator.Exponentiation => new(Plan.Dynamic, JsType.F64, IrType.F64),
+      Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd or Operator.LeftShift or Operator.RightShift => new(Plan.Dynamic, JsType.I32, IrType.I32),
+      Operator.UnsignedRightShift => new(Plan.Dynamic, JsType.U32, IrType.U32),
+      Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality
+        or Operator.LessThan or Operator.LessThanOrEqual or Operator.GreaterThan or Operator.GreaterThanOrEqual => new(Plan.Dynamic, JsType.Boolean, IrType.Bool),
+      _ => null
+    };
+  }
+
+  private Operation DecideTyped(Operator op, Node left, Node right, Coercion coercion) {
     if (this.DecideString(op, left, right) is { } text)
       return text;
 
@@ -364,7 +486,8 @@ internal sealed partial class TypeInference {
         var second = this.Of(right, Coercion.Int32);
         return IsNumber(first) && IsNumber(second) ? new(Plan.Bitwise, Masked(op, first, second), IrType.I32) : new(Plan.Invalid, JsType.I32);
       case Operator.UnsignedRightShift:
-        return IsNumber(this.Of(left, Coercion.Uint32)) && IsNumber(this.Of(right, Coercion.Int32)) ? new(Plan.ShiftLogical, JsType.U32, IrType.U32) : new(Plan.Invalid, JsType.U32);
+        var shifted = this.Of(left, Coercion.Uint32);
+        return IsNumber(shifted) && IsNumber(this.Of(right, Coercion.Int32)) ? new(Plan.ShiftLogical, Unsigned(shifted, right), IrType.U32) : new(Plan.Invalid, JsType.U32);
       case Operator.Addition or Operator.Subtraction when Word(coercion) is { } word:
         if (System.Math.Max(Depth(left), Depth(right)) < ExactSumDepth && this.Of(left, Modulo(coercion)).IsWord && this.Of(right, Modulo(coercion)).IsWord)
           return new(Plan.WrapAdd, word, word.Ir);
@@ -383,11 +506,15 @@ internal sealed partial class TypeInference {
       case Operator.Remainder when a.Low >= 0 && b.Low >= 0 && Unify(a, b, IrType.I32, IrType.U32) is { } unsigned:
         return new(Plan.IntegerDivide, JsType.Of(unsigned), unsigned);
       case Operator.Addition or Operator.Subtraction or Operator.Multiplication or Operator.Division or Operator.Remainder:
-        return a.Kind == JsKind.Number && b.Kind == JsKind.Number ? new(Plan.Float, JsType.F64, IrType.F64) : new(Plan.Invalid, JsType.Unknown);
+        return a.Kind == JsKind.Number && b.Kind == JsKind.Number ? new(Plan.Float, WholeResult(op, a, b, right) ?? JsType.F64, IrType.F64) : new(Plan.Invalid, JsType.Unknown);
       case Operator.Exponentiation:
         return a.Kind == JsKind.Number && b.Kind == JsKind.Number ? new(Plan.Power, JsType.F64, IrType.F64) : new(Plan.Invalid, JsType.Unknown);
       case Operator.StrictEquality or Operator.StrictInequality when a.Kind is JsKind.Object or JsKind.Null && b.Kind is JsKind.Object or JsKind.Null:
         return JsType.Join(a, b).Kind == JsKind.Conflict || a.Kind == b.Kind && a.Kind == JsKind.Null ? new(Plan.Invalid, JsType.Boolean) : new(Plan.Identity, JsType.Boolean);
+      // Two Arrays are equal only where they are one Array (ECMA-262 §7.2.14, §7.2.15), of one representation; a view is no reference (#2421).
+      case Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality
+        when a is { Kind: JsKind.Array, IsView: false, IsAbsent: false, Ir: { } shared } && b is { Kind: JsKind.Array, IsView: false, IsAbsent: false } && b.Ir == shared:
+        return new(Plan.Identity, JsType.Boolean);
       case Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality when a.Kind == JsKind.Boolean && b.Kind == JsKind.Boolean:
         return new(Plan.Compare, JsType.Boolean, IrType.Bool);
       // Two values of one enum - members, and literals that are members - are compared as the enum.
@@ -405,6 +532,38 @@ internal sealed partial class TypeInference {
   }
 
   private static bool IsNumber(JsType type) => type.Kind is JsKind.Number or JsKind.Unknown;
+
+  /// <summary>
+  /// The type of <c>x &gt;&gt;&gt; 0</c>: an integer that is never negative is itself, as ToUint32 leaves it (#2608); any other
+  /// value, or a shift by anything but 0, is a 32-bit unsigned integer.
+  /// </summary>
+  private static JsType Unsigned(JsType shifted, Node count)
+    => count is NumericLiteral { Value: 0 } && shifted.IsInteger && shifted.Low >= 0 && shifted.Within(IrType.U32) ? shifted : JsType.U32;
+
+  /// <summary>
+  /// The result of a call of a small function of the file at this call (#2608): one whose body only returns bitwise operators
+  /// of its parameters and integer literals - <c>OpCodes.Xor32(a, b)</c>, <c>return (a ^ b) &gt;&gt;&gt; 0</c> - yields at
+  /// this call what those operators yield of the arguments given, as the same expression written in place would: <c>Xor32</c> of
+  /// two bytes is a byte. A call whose arguments are no integers, or a function of any other body, yields its result.
+  /// </summary>
+  private JsType? Specialised(FunctionModel model, CallExpression call) {
+    if (model.Candidate.Function.Body is not FunctionBody { Body: [ReturnStatement { Argument: { } returned }] } || call.Arguments.Count != model.Parameters.Count || call.Arguments.Any(argument => argument is SpreadElement)
+        || model.Parameters.Exists(parameter => parameter.Default is not null || parameter.Computed is not null)
+        || this.ResultOf(model) is not { Kind: JsKind.Number, IsInteger: true, Ir: { } general } result)
+      return null;
+
+    JsType? Range(Expression expression) => expression switch {
+      NumericLiteral { Value: var value } when value == System.Math.Truncate(value) && System.Math.Abs(value) <= int.MaxValue => JsType.Literal(value),
+      Identifier name when model.Bindings.GetValueOrDefault(name) is Variable { IsParameter: true } parameter
+        && this.Of(call.Arguments[model.Parameters.IndexOf(parameter)]) is { Kind: JsKind.Number, IsInteger: true } given => given,
+      BinaryExpression { Operator: Operator.UnsignedRightShift } shift when Range(shift.Left) is { } value && Range(shift.Right) is not null
+        => Unsigned(value, shift.Right),
+      BinaryExpression { Operator: Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd or Operator.LeftShift or Operator.RightShift } bitwise
+        when Range(bitwise.Left) is { } first && Range(bitwise.Right) is { } second => Masked(bitwise.Operator, first, second),
+      _ => null
+    };
+    return Range(returned) is { IsInteger: true } narrowed && narrowed.Within(general) && narrowed != result ? narrowed : null;
+  }
 
   /// <summary>
   /// The type of a bitwise result. <c>&amp;</c> with an operand that is never negative yields at most
@@ -430,39 +589,58 @@ internal sealed partial class TypeInference {
     return JsType.I32;
   }
 
+  /// <summary>The type of <c>a &amp; b</c> where an operand is a <c>BigInt</c> no smaller than 0 with a 64-bit bound: from 0 to the smaller such bound; <see langword="null"/> where neither is one.</summary>
+  private static JsType? Masked(JsType left, JsType right) {
+    static System.Int128? Bound(JsType type) => type is { Kind: JsKind.BigInt, IsUnbounded: false, IsAbsent: false } && type.Low >= 0 ? type.High : null;
+    var (one, other) = (Bound(left), Bound(right));
+    return one is null && other is null ? null : JsType.BigWhole(0, System.Int128.Min(one ?? other!.Value, other ?? one!.Value));
+  }
+
   /// <summary>
   /// A <c>BigInt</c> operator. Directly under <c>BigInt.asIntN(64, …)</c> or <c>asUintN</c> the
   /// operators that are the same modulo 2^64 - <c>+ - * &amp; | ^</c> and <c>&lt;&lt;</c> by a literal -
-  /// are 64-bit operations; <c>&gt;&gt;</c>, <c>/</c> and <c>%</c> need the values of their operands,
-  /// which must be bounded themselves. Anywhere else the result has no bound.
+  /// are 64-bit operations; <c>&gt;&gt;</c>, <c>/</c>, <c>%</c> and any other shift need the values of
+  /// their operands, computed in their bounded type or exactly, and cut after. Anywhere else the operator is one of arbitrary-precision
+  /// integers, <see cref="IrType.BigInt"/>, as JavaScript computes it.
   /// </summary>
   private Operation DecideBig(Operator op, Node left, Node right, Coercion coercion) {
     var wide = Wide(coercion);
     var count = right is BigIntLiteral { Value: var places } && places >= 0 && places <= 63;
 
-    // Under a wrapper a BigInt and a number do not mix: JavaScript throws, and there is nothing to
-    // compute. Without one the result has no bound whatever the operands are.
-    var mixed = this.Of(left).Kind is not (JsKind.BigInt or JsKind.Unknown) || this.Of(right).Kind is not (JsKind.BigInt or JsKind.Unknown);
-    if (mixed && (wide is not null || op is not (Operator.Addition or Operator.Subtraction or Operator.Multiplication or Operator.Division or Operator.Remainder
-        or Operator.BitwiseAnd or Operator.BitwiseOr or Operator.BitwiseXor or Operator.LeftShift or Operator.RightShift)))
+    // A BigInt and a number do not mix: JavaScript throws, and there is nothing to compute.
+    if (this.Of(left).Kind is not (JsKind.BigInt or JsKind.Unknown) || this.Of(right).Kind is not (JsKind.BigInt or JsKind.Unknown))
       return new(Plan.Invalid, JsType.Unknown);
 
     switch (op) {
       case Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality
         or Operator.LessThan or Operator.LessThanOrEqual or Operator.GreaterThan or Operator.GreaterThanOrEqual:
-        return Unify(this.Of(left), this.Of(right), IrType.I64, IrType.U64) is { } compared ? new(Plan.Compare, JsType.Boolean, compared) : new(Plan.Invalid, JsType.Boolean);
+        if (Unify(this.Of(left), this.Of(right), IrType.I64, IrType.U64) is { } compared)
+          return new(Plan.Compare, JsType.Boolean, compared);
+
+        // Integers of which one has no bound compare as arbitrary-precision integers.
+        return new(Plan.Compare, JsType.Boolean, IrType.BigInt);
+      // x & m of a BigInt m between 0 and 2^64 - 1 is between 0 and m, whatever x is (#2651): ECMA-262 §6.1.6.2.20 ands the two's
+      // complements, so the bits above m's are 0, and the low 64 bits of x, which a wrap into the 64-bit type keeps, are all it needs.
+      case Operator.BitwiseAnd when wide is null && Masked(this.Of(left), this.Of(right)) is { } masked:
+        return new(Plan.Big, masked, masked.Ir!);
       case Operator.Addition or Operator.Subtraction or Operator.Multiplication or Operator.BitwiseAnd or Operator.BitwiseOr or Operator.BitwiseXor:
-        return wide is null ? new(Plan.Unbounded, JsType.UnboundedBigInt) : new(Plan.Big, wide, wide.Ir);
+        return new(Plan.Big, wide ?? JsType.UnboundedBigInt, wide?.Ir ?? IrType.BigInt);
+      // Without a wrapper a shift is one of arbitrary-precision integers: no bit is lost.
       case Operator.LeftShift or Operator.RightShift when wide is null:
-        return new(Plan.Unbounded, JsType.UnboundedBigInt);
+        return new(Plan.Big, JsType.UnboundedBigInt, IrType.BigInt);
       case Operator.LeftShift when count:
         return new(Plan.Big, wide!, wide!.Ir);
-      case Operator.RightShift when count:
-        return this.Of(left) is { Kind: JsKind.BigInt, Ir: { } shifted } ? new(Plan.BigShiftRight, wide!, shifted) : new(Plan.Invalid, wide!);
+      // A shift by any other count needs the value of its operand: computed exactly, then cut (#2383).
+      case Operator.RightShift when count && this.Of(left) is { Kind: JsKind.BigInt, Ir: { IsBigInt: false } shifted }:
+        return new(Plan.BigShiftRight, wide!, shifted);
+      case Operator.LeftShift or Operator.RightShift:
+        return new(Plan.BigShiftRight, wide!, IrType.BigInt);
+      // BigInt::exponentiate (ECMA-262 §6.1.6.2.3): exact, so under a wrapper computed exactly and cut.
+      case Operator.Exponentiation:
+        return new(Plan.BigPower, wide ?? JsType.UnboundedBigInt, IrType.BigInt);
       case Operator.Division or Operator.Remainder:
-        return wide is null ? new(Plan.Unbounded, JsType.UnboundedBigInt)
-          : Unify(this.Of(left), this.Of(right), IrType.I64, IrType.U64) is { } divided ? new(Plan.BigDivide, wide, divided)
-          : new(Plan.Invalid, wide);
+        return wide is null ? new(Plan.Big, JsType.UnboundedBigInt, IrType.BigInt)
+          : new(Plan.BigDivide, wide, Unify(this.Of(left), this.Of(right), IrType.I64, IrType.U64) ?? IrType.BigInt);
       default:
         return new(Plan.Invalid, JsType.Unknown);
     }

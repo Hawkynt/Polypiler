@@ -39,7 +39,7 @@ the unclean columns). Each product also passes `MultiplyRoutingProof.Prove`.
 
 the whole slice against the replacement: `exhaustive-<n>bit` for inputs up to 24 bits,
 else `smt-bitvector` with `bvmul`; the report also names the per-product class (`carry-free-columns`).
-Any verdict but proved — including a timeout — leaves the IR unchanged.
+Any verdict but proved — including running out of work — leaves the IR unchanged.
 - **Counterexamples** (values where carries overlap, PRD §23.4):
 - `((x & 0x03) · 0x03) & 0x05`: for `x = 0x03` the product is `0x09`, masked `0x01`; the routing "bit 0 → 0, bit 1 → 2" would give `0x05`.
 - `((x & 0x1111) · 0x1111) & 0x4000` at 32 bits: no partial product lands on bit 14, yet `x = 0x1111` gives `0x01234321` with bit 14 set.

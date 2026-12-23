@@ -81,7 +81,7 @@ public static partial class JavaScriptEmitter {
       var callee = JavaScriptWords.IsIdentifier(function.Symbol) ? new JsMember(binding, function.Symbol) : (JsExpression)new JsIndex(binding, new JsString(function.Symbol));
       var call = new JsCall(callee, [.. parameters.Select(parameter => (JsExpression)Id(parameter))]);
       List<JsStatement> body;
-      if (function.ReturnType == IrType.Void) {
+      if (function.ReturnType.Representation == IrType.Void) {
         body = [new JsExpressionStatement(call)];
       } else if (function.ReturnType.IsLong) {
         var result = Id("$r");

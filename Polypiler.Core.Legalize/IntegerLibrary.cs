@@ -46,6 +46,8 @@ public static class IntegerLibrary {
     switch (intrinsic.Op) {
       case IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight or IrIntrinsicOp.PopCount or IrIntrinsicOp.LeadingZeroCount or IrIntrinsicOp.TrailingZeroCount:
         return ByWidth(name);
+      case IrIntrinsicOp.LeadingOneCount or IrIntrinsicOp.TrailingOneCount:
+        return ByWidth(name);
       case IrIntrinsicOp.Log2:
         return wide ? Helper("Log2Of64", arguments) : bits == 32 ? Helper("Log2Of32", arguments) : Helper("Log2Narrow", [.. arguments, Int(bits)]);
       case IrIntrinsicOp.Parity:
@@ -55,6 +57,8 @@ public static class IntegerLibrary {
         return bits == 8 ? arguments[0] : Helper("ByteSwap" + bits, arguments);
       case IrIntrinsicOp.BitReverse:
         return ByWidth(name);
+      case IrIntrinsicOp.ReverseBitsInBytes:
+        return Helper(name + (wide ? "64" : "32"), arguments);
       case IrIntrinsicOp.IsPow2:
         return Signedness(name);
       case IrIntrinsicOp.RoundUpPow2:
@@ -90,14 +94,23 @@ public static class IntegerLibrary {
         return calls.Legalize(Narrowed(new IrBinary(op, new IrBinary(op, left, right), new IrConditional(arguments[2], One(left.Type), Zero(left.Type))), type));
       case IrIntrinsicOp.CarryOut or IrIntrinsicOp.BorrowOut:
         return wide ? Helper(name + "64", arguments) : null;
-      case IrIntrinsicOp.ExtractBits or IrIntrinsicOp.InsertBits or IrIntrinsicOp.TestBit or IrIntrinsicOp.SetBit or IrIntrinsicOp.ClearBit or IrIntrinsicOp.ToggleBit:
+      case IrIntrinsicOp.ExtractBits or IrIntrinsicOp.ExtractBitsSigned or IrIntrinsicOp.InsertBits or IrIntrinsicOp.TestBit or IrIntrinsicOp.SetBit or IrIntrinsicOp.ClearBit or IrIntrinsicOp.ToggleBit:
         return Sized(name);
       case IrIntrinsicOp.LowMask:
         return wide ? Helper("LowMask64", arguments) : Helper("LowMask32", [.. arguments, Int(bits)]);
       case IrIntrinsicOp.IsolateLowestSet or IrIntrinsicOp.ClearLowestSet or IrIntrinsicOp.MaskToLowestSet:
         return Helper(name + (wide ? "64" : "32"), arguments);
+      case IrIntrinsicOp.Nand or IrIntrinsicOp.Nor or IrIntrinsicOp.Xnor or IrIntrinsicOp.AndNot or IrIntrinsicOp.OrNot or IrIntrinsicOp.Implies
+        or IrIntrinsicOp.BitSelect or IrIntrinsicOp.Majority or IrIntrinsicOp.TernaryLogic:
+        return Helper(name + (wide ? "64" : "32"), arguments);
       case IrIntrinsicOp.SignExtend or IrIntrinsicOp.ZeroExtend:
         return wide ? Helper(name + "64", arguments) : Helper(name + "32", [.. arguments, Int(bits)]);
+      case IrIntrinsicOp.Limb:
+        return Helper(wide ? "LimbOf64" : "LimbOf32", arguments);
+      case IrIntrinsicOp.WithLimb:
+        return Helper(wide ? "WithLimbOf64" : "WithLimbOf32", arguments);
+      case IrIntrinsicOp.ISqrt:
+        return Helper(wide ? "ISqrt64" : "ISqrt32", arguments);
       case IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig when !arguments[0].Type.IsArray:
         // An access to a view is the view's own business.
         return null;
@@ -109,6 +122,14 @@ public static class IntegerLibrary {
         return wide
           ? Helper("Store64", [.. arguments, Truth(intrinsic.Op == IrIntrinsicOp.StoreLittle)])
           : Helper("Store32", [.. arguments, Int(bits / 8), Truth(intrinsic.Op == IrIntrinsicOp.StoreLittle)]);
+      case IrIntrinsicOp.ParallelBitExtract or IrIntrinsicOp.ParallelBitDeposit or IrIntrinsicOp.CrcUpdate:
+        return Sized(name);
+      case IrIntrinsicOp.ByteShuffle:
+        return Helper(name + bits, arguments);
+      case IrIntrinsicOp.Interleave or IrIntrinsicOp.PairwiseInterleave:
+        return Interleaved(intrinsic, type, intrinsic.Op == IrIntrinsicOp.PairwiseInterleave ? Int(2) : arguments[2], Helper, calls);
+      case IrIntrinsicOp.Deinterleave or IrIntrinsicOp.PairwiseDeinterleave:
+        return Deinterleaved(intrinsic, type, intrinsic.Op == IrIntrinsicOp.PairwiseDeinterleave ? Int(2) : arguments[1], Helper, calls);
       default:
         return null;
     }
@@ -173,6 +194,60 @@ public static class IntegerLibrary {
 
     return type.IsSigned ? helper(helperName, [arguments[0], arguments[1], Smallest(type), Largest(type)]) : helper(helperName, [arguments[0], arguments[1], Largest(type)]);
   }
+
+  /// <summary>
+  /// An interleave: with a constant group size, the two halves zero-extended and deposited at the even
+  /// and at the odd groups of the result, and the two deposits joined; with a variable one, the helper,
+  /// which traps on a size that does not divide the width. The helper works on 64 bits, so the
+  /// conversions to and from its <c>ulong</c> are legalized in turn, as a target without 64-bit
+  /// integers needs.
+  /// </summary>
+  private static IrExpr Interleaved(IrIntrinsic intrinsic, IrType half, IrExpr group, Func<string, IReadOnlyList<IrExpr>, IrExpr> helper, LibraryCalls calls) {
+    var (a, b) = (intrinsic.Arguments[0], intrinsic.Arguments[1]);
+    if (EvenGroups(group, half.Bits) is not { } even)
+      return calls.Legalize(helper("Interleave64", [a, b, group, Int(half.Bits)]));
+
+    var whole = intrinsic.Type;
+    var odd = Ones(whole.Bits) & ~even;
+    var low = new IrIntrinsic(IrIntrinsicOp.ParallelBitDeposit, whole, [new IrConvert(whole, a), Mask(whole, even)]);
+    var high = new IrIntrinsic(IrIntrinsicOp.ParallelBitDeposit, whole, [new IrConvert(whole, b), Mask(whole, odd)]);
+    return calls.Legalize(Narrowed(new IrBinary(IrBinaryOp.Or, Widened(low), Widened(high)), whole));
+  }
+
+  /// <summary>
+  /// A deinterleave: with a constant group size and an operand that can be read twice, the even and the
+  /// odd groups extracted, the odd ones shifted to the upper half and both joined; otherwise the helper,
+  /// which traps on a size that does not divide the width of a half.
+  /// </summary>
+  private static IrExpr Deinterleaved(IrIntrinsic intrinsic, IrType whole, IrExpr group, Func<string, IReadOnlyList<IrExpr>, IrExpr> helper, LibraryCalls calls) {
+    var value = intrinsic.Arguments[0];
+    var half = whole.Bits / 2;
+    if (EvenGroups(group, half) is not { } even || value is not (IrLocalRef or IrConst))
+      return calls.Legalize(helper("Deinterleave64", [value, group, Int(half)]));
+
+    var odd = Ones(whole.Bits) & ~even;
+    var low = new IrIntrinsic(IrIntrinsicOp.ParallelBitExtract, whole, [value, Mask(whole, even)]);
+    var high = new IrIntrinsic(IrIntrinsicOp.ParallelBitExtract, whole, [value, Mask(whole, odd)]);
+    return calls.Legalize(Narrowed(new IrBinary(IrBinaryOp.Or, Widened(low), new IrBinary(IrBinaryOp.ShiftLeft, Widened(high), Int(half))), whole));
+  }
+
+  /// <summary>
+  /// The mask of the even groups of a constant group size within twice a width, or <see langword="null"/>
+  /// for a size that is not constant or does not divide the width.
+  /// </summary>
+  private static ulong? EvenGroups(IrExpr group, int width) {
+    if (group is not IrConst { Value: >= 1 and <= 32 and var size } || width % size != 0 || size > width)
+      return null;
+
+    var mask = 0UL;
+    for (var start = 0; start < width; start += (int)size)
+      mask |= Ones((int)size) << (2 * start);
+    return mask;
+  }
+
+  private static ulong Ones(int count) => count == 64 ? ulong.MaxValue : (1UL << count) - 1;
+
+  private static IrConst Mask(IrType type, ulong pattern) => new(type, IrOperators.Wrap(type, (long)pattern));
 
   /// <summary>A value of a type narrower than 32 bits as the <c>int</c> or <c>uint</c> the arithmetic of the IR takes; a wider one as it is.</summary>
   private static IrExpr Widened(IrExpr value)

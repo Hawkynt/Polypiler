@@ -1,0 +1,9 @@
+
+MS-DOS Version 6.22
+
+S0=0
+S1=1
+S254=254
+S255=255
+S42=42
+PLY_DONE

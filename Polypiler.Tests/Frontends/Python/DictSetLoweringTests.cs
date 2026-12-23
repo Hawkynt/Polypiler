@@ -192,25 +192,22 @@ public sealed class DictSetLoweringTests {
   [TestCase("    d = {1: 'a'}\n    x = d.get(1)\n", "error PLY1842: dict or set operation 'get without a default from a dict of str values' is not supported by the Python frontend, which gives str | None")]
   [TestCase("    d = {1: 2}\n    x = d.get(1, 2.5)\n", "error PLY1842: dict or set operation 'get with a default of the type float from a dict of int values' is not supported")]
   [TestCase("    d = {1: 2}\n    x = d.get(1, default=2)\n", "error PLY1842: dict or set operation 'get with keyword arguments' is not supported")]
-  [TestCase("    d = {1: 2}\n    d.setdefault(1, 2)\n", "error PLY1842: dict or set operation 'setdefault' is not supported")]
+  [TestCase("    d = {1: 2}\n    d.union({3})\n", "error PLY1842: dict or set operation 'union' is not supported")]
   [TestCase("    d = {1: 2}\n    d.popitem()\n", "error PLY1842: dict or set operation 'popitem' is not supported")]
-  [TestCase("    d = {1: 2}\n    d.update({3: 4})\n", "error PLY1842: dict or set operation 'update' is not supported")]
+  [TestCase("    d = {1: 2}\n    d.fromkeys([3])\n", "error PLY1842: dict or set operation 'fromkeys' is not supported")]
   [TestCase("    d = {1: 2}\n    d.pop()\n", "error PLY1842: dict or set operation 'dict.pop' is not supported by the Python frontend with these arguments")]
   [TestCase("    s = {1}\n    s.union({2})\n", "error PLY1842: dict or set operation 'union' is not supported")]
   [TestCase("    s = {1}\n    s.pop()\n", "error PLY1842: dict or set operation 'set.pop' is not supported")]
   [TestCase("    s = {1}\n    s.add(1, 2)\n", "error PLY1842: dict or set operation 'set.add' is not supported")]
-  [TestCase("    x = len(dict(a=1))\n", "error PLY1842: dict or set operation 'dict(a=1)' is not supported")]
+  [TestCase("    x = len(dict({1: 2}, a=1))\n", "error PLY1842: dict or set operation 'dict({1: 2}, a=1)' is not supported by the Python frontend: the keywords of a dict of a value of the type dict[int, int]")]
   [TestCase("    x = len(dict([(1, 2)]))\n", "error PLY1842: dict or set operation 'dict([(1, 2)])' is not supported by the Python frontend: dict of a value of the type list[tuple[int, int]]")]
-  [TestCase("    x = frozenset([1])\n", "error PLY1842: dict or set operation 'frozenset([1])' is not supported")]
+  [TestCase("    x = frozenset([1], [2])\n", "error PLY1842: dict or set operation 'frozenset([1], [2])' is not supported")]
   [TestCase("    s = {1}\n    x = list(s)\n", "error PLY1842: dict or set operation 'iteration over a set, whose order Python leaves to the hash,' is not supported by the Python frontend; sorted(s) iterates it in order")]
   [TestCase("    s = {1}\n    x = [v for v in s]\n", "error PLY1842: dict or set operation 'iteration over a set")]
   [TestCase("    s = {1}\n    x = sorted(s, key=lambda v: -v)\n", "error PLY1842: dict or set operation 'iteration over a set")]
   [TestCase("    s = {1}\n    x = min(s, key=lambda v: -v)\n", "error PLY1842: dict or set operation 'iteration over a set")]
   [TestCase("    s = {C()}\n    x = any(s)\n", "error PLY1842: dict or set operation 'iteration over a set")]
   [TestCase("    s = {1}\n    x = sum(v for v in s)\n", "error PLY1842: dict or set operation 'iteration over a set")]
-  [TestCase("    d = {'a': 1}\n    x = len(list(d.items()))\n", "error PLY1842: dict or set operation 'items() of a dict of the types str and int outside 'for k, v in d.items()'' is not supported by the Python frontend, as a tuple of the IR holds no str, list or object")]
-  [TestCase("    d = {'a': 1}\n    x = [kv[1] for kv in d.items()]\n", "error PLY1842: dict or set operation 'items() of a dict of the types str and int")]
-  [TestCase("    d = {1: [1]}\n    for kv in d.items():\n        pass\n", "error PLY1842: dict or set operation 'items() of a dict of the types int and list[int]")]
   [TestCase("    d = {1: 2}\n    for x in enumerate(d):\n        pass\n", "error PLY1813: iteration over 'enumerate(d)' is not supported: enumerate takes one sequence and a start, its target two names")]
   [TestCase("    d = {1: 2}\n    x = 'a' in d\n", "error PLY1803")]
   [TestCase("    s = {1}\n    t = {2}\n    x = len(s | t)\n", "error PLY1842: dict or set operation '| of the types set[int] and set[int]' is not supported")]
@@ -233,15 +230,14 @@ public sealed class DictSetLoweringTests {
   [TestCase("    s = {1}\n    s.get(1)\n", "error PLY1842: dict or set operation 'set.get' is not supported")]
   [TestCase("    s = {1}\n    s.keys()\n", "error PLY1842: dict or set operation 'set.keys' is not supported")]
   [TestCase("    l = [1]\n    del l[0]\n", "error PLY1820: sequence operation 'del l[0]' is not supported by the Python frontend")]
-  [TestCase("    l = [1]\n    l.remove(1)\n", "error PLY1820: sequence operation 'remove' is not supported by the Python frontend")]
-  [TestCase("    l = [1]\n    l.clear()\n", "error PLY1820: sequence operation 'clear' is not supported by the Python frontend")]
+  [TestCase("    l = [1]\n    l.remove()\n", "error PLY1820: sequence operation 'remove' with these arguments is not supported by the Python frontend")]
+  [TestCase("    l = [1]\n    l.clear(1)\n", "error PLY1820: sequence operation 'clear' with these arguments is not supported by the Python frontend")]
   public void DictOrSetOutsideTheSubset_IsRefusedByName(string body, string diagnostic)
     => Assert.That(PythonSnippet.Refusals("from dataclasses import dataclass\n\n@dataclass\nclass P:\n    a: int\n\nclass C:\n    def __init__(self):\n        self.a = 1\n\n"
       + "def g(x: list[int]) -> int:\n    return 0\n\ndef f() -> int:\n" + body + "    return 0\n"),
       Has.Some.Contains(diagnostic));
 
-  /// <summary>A dict or a set at module level, as a default or as an attribute is refused: no table holds one, and a default would be shared across calls.</summary>
-  [TestCase("D = {1: 2}\n\ndef f() -> int:\n    return 0\n", "error PLY1810: statement 'module-level {1: 2}' of the type dict[int, int] is not supported")]
+  /// <summary>A set at module level, a dict or a set as a default or as an attribute is refused: a default would be shared across calls.</summary>
   [TestCase("S = {1}\n\ndef f() -> int:\n    return 0\n", "error PLY1810: statement 'module-level {1}' of the type set[int] is not supported")]
   [TestCase("def f(d={}) -> int:\n    return 0\n", "error PLY1834")]
   [TestCase("def f(d=dict()) -> int:\n    return 0\n", "error PLY1834")]

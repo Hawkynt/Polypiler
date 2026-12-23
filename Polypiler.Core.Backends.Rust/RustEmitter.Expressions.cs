@@ -23,7 +23,7 @@ public static partial class RustEmitter {
   /// </summary>
   public static int Precedence(RsExpression expression) => expression switch {
     RsLiteral literal when literal.Text.StartsWith('-') => 13,
-    RsLiteral or RsString or RsPath or RsParenthesized or RsCall or RsMethodCall or RsMacro or RsIndex or RsArray or RsField or RsStructLiteral or RsTuple or RsTry => 15,
+    RsLiteral or RsString or RsPath or RsParenthesized or RsCall or RsMethodCall or RsMacro or RsIndex or RsArray or RsField or RsStructLiteral or RsTuple or RsTry or RsAwait => 15,
     RsUnary or RsReference => 13,
     RsCast => 12,
     RsBinary binary => RustPrinter.Precedence(binary.Operator),
@@ -34,7 +34,7 @@ public static partial class RustEmitter {
 
   /// <summary>A literal with its type as suffix, <c>5u32</c>, where nothing around it says the type; any other expression as it is.</summary>
   private static RsExpression Suffixed(RsExpression expression) => expression switch {
-    RsLiteral { Type: { } type } literal when TypeName(type) is { } name && type != IrType.Bool => literal with { Text = literal.Text + name },
+    RsLiteral { Type: { } type } literal when TypeName(type) is { } name && type.Representation != IrType.Bool => literal with { Text = literal.Text + name },
     RsIf { Then.Tail: { } then, Else: RsBlockExpression { Block.Tail: { } otherwise } elseBlock } choice
       => choice with { Then = choice.Then with { Tail = Suffixed(then) }, Else = elseBlock with { Block = elseBlock.Block with { Tail = Suffixed(otherwise) } } },
     RsIf { Then.Tail: { } then, Else: RsIf chained } choice
@@ -69,7 +69,8 @@ public static partial class RustEmitter {
         var minimum = isLeft && !comparison ? precedence : precedence + 1;
         if (operand is RsBinary inner && !IsLogical(op) && !IsLogical(inner.Operator) && !IsComparison(inner.Operator) && IsBitwise(op) != IsBitwise(inner.Operator))
           minimum = 15;
-        if (isLeft && operand is RsCast && op is "<" or "<<" or "<=")
+        // The cast may end a longer operand too, i as f64 + n as f64 < m (#2419): rustc reads the < after its type as generic arguments.
+        if (isLeft && EndsInCast(operand) && op is "<" or "<<" or "<=")
           minimum = 15;
 
         return this.Operand(operand, minimum);
@@ -82,6 +83,14 @@ public static partial class RustEmitter {
       return new RsBinary(leftSide, op, Side(right, false)) { Type = type };
     }
 
+    /// <summary>Whether the last token of an expression is the type of a cast: a cast, or an operator whose right operand ends in one.</summary>
+    private static bool EndsInCast(RsExpression expression) => expression switch {
+      RsCast => true,
+      RsBinary binary => EndsInCast(binary.Right),
+      RsUnary unary => EndsInCast(unary.Operand),
+      _ => false
+    };
+
     private static bool IsBitwise(string op) => op is "<<" or ">>" or "&" or "^" or "|";
 
     private static bool IsLogical(string op) => op is "&&" or "||";
@@ -90,6 +99,7 @@ public static partial class RustEmitter {
 
     /// <summary>An IR expression.</summary>
     private RsExpression Expression(IrExpr expression) => expression switch {
+      IrHost { Op: IrHostOp.SecureRandomBytes } secure => this.SecureBytes(secure),
       IrConst constant when this._standIns.TryGetValue(constant.Type, out var parameter) => new RsCall(new RsPath(parameter + "::default"), []) { Type = constant.Type },
       IrConst constant when TypeName(constant.Type) is not null => Literal(constant),
       IrConst { Type.IsEnum: true } constant => this.EnumConstant(constant),
@@ -101,6 +111,7 @@ public static partial class RustEmitter {
       IrStrConst or IrConstRef { Type.IsString: true } or IrConditional { Type.IsString: true } => this.StringValue(expression),
       IrArrayLoad { Array: IrConstRef table, Type.IsString: true } load => this.TableText(table, load.Index),
       IrIntrinsic operation when StringOperations.IsString(operation.Op) => this.StringOperation(operation),
+      IrIntrinsic operation when RegexOperations.IsRegex(operation.Op) => this.RegexTest(operation),
       IrLocalRef reference when this._shared.Contains(reference.Local) => this.SharedRead(reference.Local),
       IrLocalRef { Type.IsBigInt: true } reference => this.BigValue(reference),
       IrBigConst constant => this.BigLiteral(constant.Value),
@@ -108,35 +119,46 @@ public static partial class RustEmitter {
       IrLocalRef reference when IsBuffer(reference.Type) => this.BufferValue(reference),
       IrLocalRef reference => new RsPath(this._locals[reference.Local]) { Type = reference.Type },
       IrLambda lambda => this.Closure(lambda),
+      IrHost { Op: IrHostOp.Random or IrHostOp.MonotonicClock or IrHostOp.WallClock } host => this.HostValue(host.Op),
       IrSome or IrNone or IrIsNone or IrUnwrap or IrCoalesce or IrBind => this.Optional(expression),
       IrCollection operation => this.Settled(operation, this.Collection),
       IrInvoke invoke => this.Invoke(invoke),
       IrFunctionRef reference => this.FunctionReference(reference),
       IrBoundMethod bound => this.BoundMethod(bound),
       IrNull { Type.IsFunction: true } => new RsPath("None") { Type = expression.Type },
+      IrNull { Type.IsCollection: true } when this.IsNullableCollection(expression.Type) => new RsPath("None") { Type = expression.Type },
+      IrIsNull test when this.IsNullableCollection(test.Value.Type) => this.CollectionIsNull(test.Value, false),
       IrReferenceEquals equality when equality.Left.Type.IsFunction || equality.Right.Type.IsFunction => this.FunctionEquals(equality.Left, equality.Right),
+      // An array or a list is held by value and cloned where it is copied: it has no identity to compare (#2421).
+      IrReferenceEquals { Left: not IrNull, Right: not IrNull } equality when equality.Left.Type.IsArray || equality.Left.Type.IsList => this.Refuse("the identity of an array or a list"),
       IrIsNull test when test.Value.Type.IsFunction => this.FunctionIsNull(test.Value),
       IrIsNull test when test.Value.Type.IsArray => this.ArrayIsNull(test.Value, false),
+      IrIsNull test when test.Value.Type.IsString => this.StringIsNull(test.Value, false),
+      IrReferenceEquals { Left: IrNull, Right.Type.IsString: true } equality => this.StringIsNull(equality.Right, false),
+      IrReferenceEquals { Right: IrNull, Left.Type.IsString: true } equality => this.StringIsNull(equality.Left, false),
+      IrNull { Type.IsString: true } => new RsPath("None") { Type = expression.Type },
       IrConstRef constant when !constant.Type.IsArray && this._constants.TryGetValue(constant.Constant.Name, out var name) => new RsPath(name) { Type = constant.Type },
       IrUnary unary => this.Unary(unary),
       IrBinary binary => this.Binary(binary),
       IrConvert convert => this.Convert(convert),
       IrConditional choice => this.Conditional(choice),
       IrCall call when this._throwing.Contains(call.Function)
-        => this.Propagated(this._members.TryGetValue(call.Function, out var thrower) ? this.MemberCall(call, thrower) : new RsCall(new RsPath(this._functions[call.Function]), this.Arguments(call)) { Type = call.Type }),
+        => this.Propagated(this._members.TryGetValue(call.Function, out var thrower) ? this.MemberCall(call, thrower) : this.FunctionCall(call, this._functions[call.Function])),
       IrNew creation when IsError(creation.Type) => this.ErrorNew(creation),
       IrFieldLoad load when IsError(load.Target.Type) => this.ErrorField(load),
       IrCall call when this._members.TryGetValue(call.Function, out var member) => this.MemberCall(call, member),
       IrCall call when this._functions.TryGetValue(call.Function, out var callee)
-        => new RsCall(new RsPath(callee), this.Arguments(call)) { Type = call.Type },
+        => this.FunctionCall(call, callee),
       IrStep { Target: IrLocalRef target } step when this._shared.Contains(target.Local) => this.SharedStep(target.Local, step, false),
       IrStep { Target: IrLocalRef target } step => this.StepExpression(target, step),
       IrStep { Target: IrGlobalRef global } step when Atomic(global.Type) is not null => this.GlobalStep(step, global),
       IrStep { Target: IrArrayLoad { Array: IrGlobalRef { Global: var locked } } load } step when IsLocked(locked) => this.LockedStep(step, load, locked),
       IrStep { Target: IrArrayLoad load } step => this.ElementStep(load, step, false),
+      IrArrayLoad { Array.Type.IsVolatile: true } load => this.VolatileLoad(load),
       IrArrayLoad { Index: IrLocalRef counter } when this._elements.TryGetValue(counter.Local, out var element) => new RsPath(element) { Type = expression.Type },
       IrArrayLoad load when this.ZippedElement(load.Array, load.Index) is { } zipped => zipped,
       IrArrayLoad { Array: IrGlobalRef { Global: var locked } } load when IsLocked(locked) => this.LockedElement(locked, load.Index),
+      IrArrayLoad { Type.IsBigInt: true } load => new RsMethodCall(this.Operand(this.Element(this.ArrayTarget(load.Array), this.Index(load.Index), load.Type), 15), "clone", []) { Type = IrType.BigInt },
       IrArrayLoad load => this.Element(this.ArrayTarget(load.Array), this.Index(load.Index), load.Type),
       IrArrayLength { Array: IrGlobalRef { Global: var locked } } when this._globalLengths.TryGetValue(locked.Name, out var count)
         => Literal(new IrConst(IrType.I32, count)),
@@ -160,11 +182,16 @@ public static partial class RustEmitter {
       IrGenericCompare comparison => this.GenericCompare(comparison),
       IrIsNull test when test.Value.Type.IsObject => this.IsNull(test.Value),
       IrNull { Type.IsObject: true } => new RsPath("None") { Type = expression.Type },
+      IrNull { Type: var optional } when IsOptionalValue(optional) => new RsPath("None") { Type = expression.Type },
+      IrGlobalRef global when IsThreadLocalType(global.Type) => this.ThreadLocalValue(global.Global),
       IrGlobalRef global when !global.Type.IsArray && IsLocked(global.Global) => this.LockedValue(global.Global),
       IrGlobalRef global when !global.Type.IsArray => this.GlobalValue(global),
       IrStructEquals equality when IsBuffer(equality.Left.Type) => this.Refuse("the equality of a struct holding an array"),
       IrStructEquals equality when equality.Left.Type.IsStruct => this.Binary(this.Expression(equality.Left), "==", this.Expression(equality.Right), IrType.Bool),
       IrThrowExpression thrown => this.Throw(thrown.Exception),
+      IrAwait awaited => this.Await(awaited),
+      IrForeignCall call => this.ForeignCall(call),
+      IrLastError => this.Refuse("LastError"),
       _ => this.Refuse(expression.GetType().Name[2..])
     };
 
@@ -178,7 +205,7 @@ public static partial class RustEmitter {
       if (type.IsObject)
         return type.ClassType is { IsRecord: true } ? this.ObjectEquals(equality.Left, equality.Right) : this.SameObject(equality.Left, equality.Right);
       if (type.IsFloat)
-        return new RsCall(new RsPath(this.StringHelper(type == IrType.F32 ? "ply_same_value_f32" : "ply_same_value_f64")), [this.Expression(equality.Left), this.Expression(equality.Right)]) { Type = IrType.Bool };
+        return new RsCall(new RsPath(this.StringHelper(type.Representation == IrType.F32 ? "ply_same_value_f32" : "ply_same_value_f64")), [this.Expression(equality.Left), this.Expression(equality.Right)]) { Type = IrType.Bool };
       if (TypeName(type) is null)
         return this.Refuse($"the equality of a generic definition at {type}");
 
@@ -200,7 +227,7 @@ public static partial class RustEmitter {
       }
 
       if (type.IsFloat)
-        return new RsCall(new RsPath(this.StringHelper(type == IrType.F32 ? "ply_compare_f32" : "ply_compare_f64")), [left, right]) { Type = IrType.I32 };
+        return new RsCall(new RsPath(this.StringHelper(type.Representation == IrType.F32 ? "ply_compare_f32" : "ply_compare_f64")), [left, right]) { Type = IrType.I32 };
       if (TypeName(type) is null)
         return this.Refuse($"the order of a generic definition at {type}");
 
@@ -250,6 +277,10 @@ public static partial class RustEmitter {
           return this.Bound(test.Value, value => new RsMethodCall(this.Receiver(value), "is_some", []) { Type = IrType.Bool });
         case IrIsNull { Value.Type.IsArray: true } test:
           return this.ArrayIsNull(test.Value, true);
+        case IrIsNull { Value.Type.IsString: true } test:
+          return this.StringIsNull(test.Value, true);
+        case IrIsNull test when this.IsNullableCollection(test.Value.Type):
+          return this.CollectionIsNull(test.Value, true);
         case IrConst { Type.Kind: IrTypeKind.Bool } constant:
           return Literal(new IrConst(IrType.Bool, constant.Value == 0 ? 1 : 0));
         case IrTypeTest test when test.Value.Type.IsAssignableTo(test.Target) && this.MayBeNull(test.Value):
@@ -289,7 +320,7 @@ public static partial class RustEmitter {
         return this.BigBinary(binary);
 
       // A comparison with a truth value constant is the value itself or its negation (clippy's bool_comparison).
-      if (binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual && operandType == IrType.Bool) {
+      if (binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual && operandType.Representation == IrType.Bool) {
         if (binary.Right is IrConst right)
           return (right.Value != 0) == (binary.Op == IrBinaryOp.Equal) ? this.Expression(binary.Left) : this.Not(binary.Left);
         if (binary.Left is IrConst left)
@@ -389,7 +420,7 @@ public static partial class RustEmitter {
     /// <c>!c || x</c>, <c>c ? x : false</c> <c>c &amp;&amp; x</c>; <see langword="null"/> for any other choice.
     /// </summary>
     private static IrBinary? Lazy(IrConditional choice) {
-      if (choice.Type != IrType.Bool)
+      if (choice.Type.Representation != IrType.Bool)
         return null;
 
       var negated = new IrUnary(IrUnaryOp.LogicalNot, choice.Condition);
@@ -452,7 +483,8 @@ public static partial class RustEmitter {
       if (TypeName(source) is null || TypeName(target) is null || source == IrType.Bool || target == IrType.Bool)
         return this.Refuse($"conversion from {source} to {target}");
 
-      if (source == target)
+      // A change of the logical type alone changes no bit (ADR 0011).
+      if (source.Representation == target.Representation)
         return this.Expression(convert.Operand);
 
       // A constant integer is converted here: a cast of a literal is what clippy's unnecessary_cast warns about.
@@ -477,6 +509,10 @@ public static partial class RustEmitter {
         return this.Spelled(new RsCall(new RsPath(this.CheckedNarrowing(source, target)), [operand]) { Type = target });
       }
 
+      // An integer literal the emitter folded, the length of a fixed array: the float literal, not a cast clippy calls unnecessary.
+      if (target.IsFloat && source.IsInteger && operand is RsLiteral { Text: var whole } && long.TryParse(whole, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var exact)
+        && Math.Abs(exact) < 1L << 24)
+        return Literal(new IrConst(target, IrOperators.Bits(target, exact)));
       if (target.IsFloat)
         return source == IrType.F32 && target == IrType.F64 ? new RsCall(new RsPath("f64::from"), [operand]) { Type = target } : this.Cast(operand, target);
 
@@ -589,8 +625,12 @@ public static partial class RustEmitter {
         IrIntrinsicOp.PopCount => As(Call("count_ones"), IrType.U32),
         IrIntrinsicOp.LeadingZeroCount => As(Call("leading_zeros"), IrType.U32),
         IrIntrinsicOp.TrailingZeroCount => As(Call("trailing_zeros"), IrType.U32),
+        IrIntrinsicOp.LeadingOneCount => As(Call("leading_ones"), IrType.U32),
+        IrIntrinsicOp.TrailingOneCount => As(Call("trailing_ones"), IrType.U32),
         IrIntrinsicOp.ByteSwap => Call("swap_bytes"),
         IrIntrinsicOp.BitReverse => Call("reverse_bits"),
+        // The bits of every byte reversed are all of them reversed with the bytes swapped back.
+        IrIntrinsicOp.ReverseBitsInBytes => this.Method(Call("swap_bytes"), "reverse_bits", operand),
         IrIntrinsicOp.IsPow2 => Call("is_power_of_two"),
         IrIntrinsicOp.Min => Call("min", arguments[1]),
         IrIntrinsicOp.Max => Call("max", arguments[1]),
@@ -617,9 +657,9 @@ public static partial class RustEmitter {
         IrIntrinsicOp.IsNegative => Call("is_sign_negative"),
         IrIntrinsicOp.IsNormal => Call("is_normal"),
         IrIntrinsicOp.IsSubnormal => Call("is_subnormal"),
-        IrIntrinsicOp.FloatBits => As(Call("to_bits"), operand == IrType.F32 ? IrType.U32 : IrType.U64),
+        IrIntrinsicOp.FloatBits => As(Call("to_bits"), operand.Representation == IrType.F32 ? IrType.U32 : IrType.U64),
         IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 => new RsCall(new RsPath(this.WrappingFloatToInteger(type)), [first]) { Type = type },
-        _ => new RsCall(new RsPath(TypeName(type)! + "::from_bits"), [operand.IsSigned ? this.Cast(first, operand == IrType.I32 ? IrType.U32 : IrType.U64) : first]) { Type = type }
+        _ => new RsCall(new RsPath(TypeName(type)! + "::from_bits"), [operand.IsSigned ? this.Cast(first, operand.Representation == IrType.I32 ? IrType.U32 : IrType.U64) : first]) { Type = type }
       };
     }
 

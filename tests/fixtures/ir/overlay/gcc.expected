@@ -1,0 +1,12 @@
+bitcast-f32-1.0 3F800000
+bitcast-u32-C0000000 -2.0
+bitcast-f64-minus-zero 8000000000000000
+nan-7FA00001 7FA00001
+nan-FF800001 FF800001
+nan-7FF4000000000001 7FF4000000000001
+word-little 44 33 22 11
+word-big 11 22 33 44
+wide-size 8
+wide-little 55667788 88
+wide-big 11223344 11
+rounded-size 8

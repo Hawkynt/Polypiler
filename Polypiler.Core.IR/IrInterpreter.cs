@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Polypiler.Core.IR.Interpreter;
 
 namespace Polypiler.Core.IR;
 
@@ -51,7 +52,13 @@ public enum IrTrap {
   InvalidFormat,
 
   /// <summary>A text that names no member of an enum (<see cref="IrIntrinsicOp.EnumParse"/>), for which .NET throws an <c>ArgumentException</c>.</summary>
-  UnknownName
+  UnknownName,
+
+  /// <summary>A read or a write of a host file that was closed (<see cref="IrHostOp.Read"/>), which Python reports as a <c>ValueError</c>.</summary>
+  FileClosed,
+
+  /// <summary>A read of a host file opened for writing or a write of one opened for reading, Python's <c>io.UnsupportedOperation</c>.</summary>
+  UnsupportedOperation
 
 }
 
@@ -123,6 +130,8 @@ public sealed class IrTrapException : IrException {
     IrTrap.CollectionModified => "collection modified",
     IrTrap.InvalidFormat => "invalid format",
     IrTrap.UnknownName => "unknown name",
+    IrTrap.FileClosed => "file closed",
+    IrTrap.UnsupportedOperation => "unsupported operation",
     _ => "integer overflow"
   };
 
@@ -155,9 +164,12 @@ public static partial class IrInterpreter {
   /// <returns>The value returned, or <see langword="null"/> for a function that returns nothing.</returns>
   /// <exception cref="ArgumentException">The function does not exist or the arguments do not fit it.</exception>
   /// <exception cref="IrTrapException">An operation trapped, also one of an initializer.</exception>
+  /// <exception cref="InvalidOperationException">A write ran without an output sink. Bind one with <see cref="Instantiate(IrModule, Action{string})"/>.</exception>
   public static object? Call(IrModule module, string function, object[] arguments)
-    // A module without globals has no state to keep apart, and the many calls of the equivalence tests need no instance each.
-    => module.Globals.Count == 0 ? Call(_programs.GetValue(module, Index), [], module, function, arguments) : Instantiate(module).Call(function, arguments);
+    // A module without globals or an initializer needs no instance for each call.
+    => module.Globals.Count == 0 && module.Initializer is null
+      ? Call(_programs.GetValue(module, Index), [], module, function, arguments)
+      : Instantiate(module).Call(function, arguments);
 
 
   /// <summary>The deepest a call within a budget may nest calls, which keeps the interpreter well inside the stack of its thread.</summary>
@@ -165,7 +177,7 @@ public static partial class IrInterpreter {
 
   /// <summary>
   /// Calls a function of a module without globals within a budget of steps: each statement executed is
-  /// one step, and so is each call. A compile-time evaluation runs so, and gives up on a call that
+  /// one step, and so is each call and each pass of a loop. A compile-time evaluation runs so, and gives up on a call that
   /// needs more.
   /// </summary>
   /// <param name="module">The module, which declares no globals.</param>
@@ -185,7 +197,7 @@ public static partial class IrInterpreter {
   }
 
   /// <summary>A function of the module called with values taken across the boundary, in the globals of an instance.</summary>
-  private static object? Call(Program program, Dictionary<IrGlobal, object> globals, IrModule module, string function, object[] arguments, long steps = long.MaxValue) {
+  private static object? Call(Program program, Dictionary<IrGlobal, object> globals, IrModule module, string function, object[] arguments, long steps = long.MaxValue, IIrObserver? observer = null, Action<string>? standardOutput = null, IIrHost? host = null) {
     var functions = program.Functions;
     if (!functions.TryGetValue(function, out var target))
       throw new ArgumentException($"The module '{module.Name}' has no function '{function}'.", nameof(function));
@@ -194,7 +206,7 @@ public static partial class IrInterpreter {
       throw new ArgumentException($"'{function}' takes {target.Parameters.Count} arguments, not {arguments.Length}.", nameof(arguments));
 
     var values = arguments.Select((argument, index) => FromHost(target.Parameters[index], argument)).ToArray();
-    var machine = new Machine(program, globals);
+    var machine = new Machine(program, globals, standardOutput) { Observer = observer, Host = host };
     if (steps != long.MaxValue)
       machine.Limit(steps);
 
@@ -220,7 +232,7 @@ public static partial class IrInterpreter {
   /// <summary>A constant as the interpreter carries a value of its type.</summary>
   private static object Constant(IrType type, long value) => type.Kind switch {
     // The default of an optional field: none.
-    IrTypeKind.Optional => Absent.Value,
+    IrTypeKind.Optional => Absent.Default(type),
     IrTypeKind.Bool => value != 0,
     IrTypeKind.F32 => (float)IrOperators.Float(type, value),
     IrTypeKind.F64 => IrOperators.Float(type, value),
@@ -249,6 +261,22 @@ public static partial class IrInterpreter {
 
     if (type.IsOptional)
       return AcceptedOptional(type, value);
+
+    if (type.IsStream)
+      return AcceptedStream(type, value);
+
+    if (type.IsVariant)
+      return AcceptedVariant(value);
+
+    if (type.IsUnion)
+      return AcceptedUnion(type, value);
+
+    // A string of an encoding is a value of its encoding, well formed when its type says so (#379).
+    if (type.IsEncodedString)
+      return value is Strings.IrText text && text.Encoding == type.Encoding && (!type.Validated || text.IsWellFormed) ? text : null;
+
+    if (type.Element is { IsVariant: true } && type.IsArray)
+      return AcceptedVariants(value);
 
     // A string is a reference that may be null as an array is (#1370).
     if ((type.IsArray || type.IsString) && value is null)
@@ -320,7 +348,7 @@ public static partial class IrInterpreter {
 
   /// <summary>A .NET value as the interpreter carries it: every integer as a <see cref="long"/>.</summary>
   private static object Internal(object value) => value switch {
-    Array or bool or float or double or BigInteger or Record or string or Instance or Closure or FunctionReference or BoundMethod or NullReference => value,
+    Array or bool or float or double or BigInteger or Record or string or Instance or Closure or FunctionReference or BoundMethod or NullReference or Absent or ListValue or TableValue or Tagged or Held => value,
     ulong large => (long)large,
     char unit => (long)unit,
     _ => Convert.ToInt64(value, CultureInfo.InvariantCulture)
@@ -342,16 +370,19 @@ public static partial class IrInterpreter {
   private static object? ToHost(IrType type, object? value) => value switch {
     Settled settled => Settle(type, settled),
     not null when type.IsOptional => OptionalToHost(type, value),
+    Tagged variant => VariantToHost(variant),
+    Held union => UnionToHost(type, union),
+    object[] elements when type.Element is { IsVariant: true } => VariantsToHost(elements),
     View view => ToArray(view),
     Record record => record.Fields.Select((field, index) => ToHost(type.StructType!.Fields[index].Type, field)).ToArray(),
     NullReference => null,
-    null or Array or bool or Instance => value,
+    null or Array or bool or Instance or Strings.IrText or IrStreamModel => value,
     _ => External(HostType(type), value)
   };
 
   private sealed record Program(Dictionary<string, IrFunction> Functions, Dictionary<IrModuleConst, object> Constants);
 
-  private sealed partial class Machine(Program program, Dictionary<IrGlobal, object> globals) {
+  private sealed partial class Machine(Program program, Dictionary<IrGlobal, object> globals, Action<string>? standardOutput) {
 
     /// <summary>The steps left: without a budget more than any run takes.</summary>
     private long _steps = long.MaxValue;
@@ -360,6 +391,12 @@ public static partial class IrInterpreter {
     private int _depth;
 
     private bool _budgeted;
+
+    /// <summary>The run of <see cref="Run"/> this machine executes, with its options, trace and probes; <see langword="null"/> for a call.</summary>
+    public RunSession? Session { get; init; }
+
+    /// <summary>The steps left of the budget; below 0 once it ran out.</summary>
+    public long StepsLeft => this._steps;
 
     /// <summary>Sets the budget of the run: the most steps, and calls nested no deeper than <see cref="BudgetDepth"/>.</summary>
     public void Limit(long steps) {
@@ -370,10 +407,21 @@ public static partial class IrInterpreter {
     /// <summary>Takes one step of the budget.</summary>
     private void Step() {
       if (--this._steps < 0)
-        throw new IrBudgetException("The call needs more steps than its budget allows.");
+        throw this.Session?.Abort(InterpreterDiagnostics.Budget, InterpreterDiagnostics.Steps(this.Session.Options.MaxSteps, this.Session.Function))
+          ?? new IrBudgetException("The call needs more steps than its budget allows.");
     }
 
     public object? Invoke(IrFunction function, object[] arguments) {
+      if (this.Session is { } session) {
+        this.Step();
+        var outer = session.Enter(function.Name);
+        try {
+          return this.Body(function, arguments);
+        } finally {
+          session.Leave(outer);
+        }
+      }
+
       if (!this._budgeted)
         return this.Body(function, arguments);
 
@@ -398,10 +446,12 @@ public static partial class IrInterpreter {
         return this.Started(function, arguments);
 
       var frame = new Frame();
-      for (var index = 0; index < arguments.Length; ++index)
-        frame.Declare(function.Parameters[index], arguments[index]);
+      for (var index = 0; index < arguments.Length; ++index) {
+        frame.Declare(function.Parameters[index], Parameter(function.Parameters[index], arguments[index]));
+        this.Session?.Record(function.Parameters[index], arguments[index]);
+      }
 
-      if (this.Run(function.Body, frame) != Flow.Return && function.ReturnType != IrType.Void)
+      if (this.Run(function.Body, frame) != Flow.Return && function.ReturnType.Representation != IrType.Void)
         throw new InvalidOperationException($"'{function.Name}' ended without returning a value.");
 
       return frame.Result;
@@ -409,10 +459,14 @@ public static partial class IrInterpreter {
 
     /// <summary>Executes a statement and says how it ended; a statement other than a block is a step of the budget.</summary>
     private Flow Run(IrStmt statement, Frame frame) {
-      if (statement is not IrBlock)
+      if (statement is not IrBlock) {
+        this.Session?.Statement = statement;
         this.Step();
+      }
 
       switch (statement) {
+        case IrBlock block when this.Observer is { } observer:
+          return this.Observed(block, frame, observer);
         case IrBlock block:
           foreach (var inner in block.Statements) {
             var ended = this.Run(inner, frame);
@@ -423,13 +477,19 @@ public static partial class IrInterpreter {
           return Flow.Next;
         case IrDeclare declare:
           // Every run of a declaration makes a new variable, which a closure made before keeps apart.
-          frame.Declare(declare.Local, declare.Initializer is null ? frame.Locals.GetValueOrDefault(declare.Local)?.Value : this.Evaluate(declare.Initializer, frame));
+          // An optional declared without a value starts as the first missing value of its type, as a field does.
+          frame.Declare(declare.Local, declare.Initializer is not null ? this.Evaluated(declare.Local, declare.Initializer, frame)
+            : frame.Locals.GetValueOrDefault(declare.Local)?.Value ?? (declare.Local.Type.IsOptional ? Absent.Default(declare.Local.Type) : null));
           return Flow.Next;
         case IrAssign assign:
-          frame.Set(assign.Local, this.Evaluate(assign.Value, frame));
+          frame.Set(assign.Local, this.Evaluated(assign.Local, assign.Value, frame));
           return Flow.Next;
         case IrGlobalAssign assign:
           globals[assign.Global] = this.Evaluate(assign.Value, frame);
+          return Flow.Next;
+        case IrRefStore store:
+          var through = Through(store.Reference, frame);
+          through.Value = this.Evaluate(store.Value, frame);
           return Flow.Next;
         case IrStore store:
           var array = this.Evaluate(store.Array, frame);
@@ -440,8 +500,26 @@ public static partial class IrInterpreter {
         case IrExprStmt expression:
           this.Evaluate(expression.Expression, frame);
           return Flow.Next;
+        case IrWriteLine write:
+          var textValue = this.Evaluate(write.Value, frame);
+          var line = textValue is NullReference ? "" : (string)textValue;
+          if (this.Session is { } run)
+            run.Trace.Add(new EffectEvent(EffectEvent.StandardOutput, EffectEvent.Write, line));
+          else if (standardOutput is null)
+            throw new InvalidOperationException("This invocation has no standard output sink.");
+          else
+            standardOutput(line);
+
+          return Flow.Next;
         case IrFieldStore store when store.Target.Type.IsObject:
           this.StoreObjectField(store, frame);
+          return Flow.Next;
+        case IrFieldStore store when store.Target.Type.StructType?.Overlay is not null:
+          var union = (Record)this.Place(store.Target, frame);
+          OverlayStore(union, store.Field, store.Target.Type, this.Evaluate(store.Value, frame));
+          return Flow.Next;
+        case IrFieldStore store when store.Target.Type.StructType?.Packing is not null:
+          PackedFieldStore((Record)this.Place(store.Target, frame), store.Field, store.Target.Type, this.Evaluate(store.Value, frame));
           return Flow.Next;
         case IrFieldStore store:
           var place = (Record)this.Place(store.Target, frame);
@@ -453,7 +531,7 @@ public static partial class IrInterpreter {
 
           return conditional.Else is null ? Flow.Next : this.Run(conditional.Else, frame);
         case IrWhile loop:
-          while ((bool)this.Evaluate(loop.Condition, frame)) {
+          while (this.Passes(loop.Condition, frame)) {
             var pass = this.Run(loop.Body, frame);
             if (pass is Flow.Break or Flow.Return)
               return pass & Flow.Return;
@@ -465,12 +543,12 @@ public static partial class IrInterpreter {
             var pass = this.Run(loop.Body, frame);
             if (pass is Flow.Break or Flow.Return)
               return pass & Flow.Return;
-          } while ((bool)this.Evaluate(loop.Condition, frame));
+          } while (this.Passes(loop.Condition, frame));
 
           return Flow.Next;
         case IrFor loop:
           frame.Renew(loop.PerIteration);
-          while ((bool)this.Evaluate(loop.Condition, frame)) {
+          while (this.Passes(loop.Condition, frame)) {
             var pass = this.Run(loop.Body, frame);
             if (pass is Flow.Break or Flow.Return)
               return pass & Flow.Return;
@@ -500,8 +578,10 @@ public static partial class IrInterpreter {
           return Flow.Return;
         case IrUsing scope:
           return this.Using(scope, frame);
+        case IrAlternativeStmt alternative:
+          return this.Alternative(alternative, frame);
         default:
-          return this.ExceptionStatement(statement, frame) ?? this.SequenceStatement(statement, frame) ?? throw new NotSupportedException($"Unknown statement {statement.GetType().Name}.");
+          return this.ExceptionStatement(statement, frame) ?? this.SequenceStatement(statement, frame) ?? throw IrTree.Unknown(statement);
       }
     }
 
@@ -511,18 +591,32 @@ public static partial class IrInterpreter {
           return Constant(constant.Type, constant.Value);
         case IrConstRef reference:
           return program.Constants[reference.Constant];
+        case IrIntrinsic { Op: IrIntrinsicOp.PackedLoad or IrIntrinsicOp.PackedStore or IrIntrinsicOp.PackedStoreChecked } intrinsic:
+          return this.Packed(intrinsic, frame)!;
         case IrIntrinsic intrinsic when IrPointers.IsPointerNode(intrinsic):
           return this.Pointer(intrinsic, frame)!;
+        case IrIntrinsic { Op: IrIntrinsicOp.BitCast or IrIntrinsicOp.BitCastValidated or IrIntrinsicOp.PointerReinterpret } intrinsic:
+          return this.Overlay(intrinsic, frame);
         case IrIntrinsic { Op: IrIntrinsicOp.StableSort or IrIntrinsicOp.RangeCount } intrinsic:
           return this.SequenceIntrinsic(intrinsic, frame);
         case IrIntrinsic intrinsic:
           return this.Intrinsic(intrinsic, frame)!;
         case IrLocalRef reference:
-          return Copied(frame.Get(reference.Local));
+          var read = frame.Get(reference.Local);
+          if (read is null && this.Session is { } reading)
+            throw reading.Undef(reference.Local);
+
+          return Copied(read!);
         case IrGlobalRef reference:
           return Copied(globals[reference.Global]);
+        case IrRef reference:
+          return this.Bind(reference.Place, frame);
+        case IrRefLoad load:
+          return Copied(Through(load.Reference, frame).Value);
         case IrStrConst text:
           return text.Value;
+        case IrAlternative alternative:
+          return this.Alternative(alternative, frame);
         case IrBigConst big:
           return big.Value;
         case IrUnary unary:
@@ -555,12 +649,17 @@ public static partial class IrInterpreter {
           if (count < 0)
             throw new IrTrapException(IrTrap.IntegerOverflow);
 
+          this.Allocated();
           var created = Array.CreateInstance(HostType(creation.Type.Element!), count);
           if (creation.Type.Element!.StructType is { } element)
             for (var index = 0; index < count; ++index)
               created.SetValue(Default(element), index);
           else if (creation.Type.Element.IsFunction)
             Array.Fill((object[])created, NullReference.Value);
+          else if (creation.Type.Element.IsOptional)
+            Array.Fill((object[])created, Absent.Default(creation.Type.Element));
+          else if (creation.Type.Element.IsVariant)
+            Array.Fill((object[])created, EmptyVariant);
 
           return created;
         case IrStructNew creation:
@@ -569,6 +668,10 @@ public static partial class IrInterpreter {
           return Default(value.Type.StructType!);
         case IrFieldLoad load when load.Target.Type.IsObject:
           return this.ObjectField(load, frame);
+        case IrFieldLoad load when load.Target.Type.StructType?.Overlay is not null:
+          return OverlayField((Record)this.Place(load.Target, frame), load.Field, load.Target.Type);
+        case IrFieldLoad load when load.Target.Type.StructType?.Packing is not null:
+          return PackedFieldOf((Record)this.Place(load.Target, frame), load.Field, load.Target.Type);
         case IrFieldLoad load:
           return Copied(((Record)this.Place(load.Target, frame)).Fields[Position(load.Field, load.Target.Type)]);
         case IrStructEquals equality:
@@ -603,6 +706,10 @@ public static partial class IrInterpreter {
           return this.Step(step, frame);
         case IrNone or IrSome or IrIsNone or IrUnwrap or IrCoalesce or IrIsNull or IrBind:
           return this.Optional(expression, frame);
+        case IrVariantOf or IrVariantTagOf or IrVariantValue:
+          return this.Variant(expression, frame);
+        case IrUnionOf or IrUnionTagOf or IrUnionValue:
+          return this.Union(expression, frame);
         case IrCollection operation:
           return this.Collection(operation, frame);
         case IrLambda or IrFunctionRef or IrBoundMethod or IrInvoke:
@@ -611,19 +718,30 @@ public static partial class IrInterpreter {
           return ArraySequence((Array)NotNull(this.Evaluate(sequence.Array, frame)));
         case IrSequence operation:
           return this.SequenceOperation(operation, frame);
+        case IrCursor operation:
+          return this.CursorOperation(operation, frame);
         case IrAwait awaited:
           return Awaited((Settled)this.Evaluate(awaited.Operand, frame));
         case IrAsync operation:
           return this.AsyncOperation(operation, frame);
         case IrForeignCall or IrLastError:
           return this.Foreign(expression, frame);
+        case IrHost operation:
+          return this.HostOperation(operation, frame);
+        case IrBlockValue block:
+          // The body leaves only by its end or by an exception (the verifier sees to it).
+          this.Run(block.Body, frame);
+          return this.Evaluate(block.Value, frame);
         default:
-          throw new NotSupportedException($"Unknown expression {expression.GetType().Name}.");
+          throw IrTree.Unknown(expression);
       }
     }
 
     private object? Intrinsic(IrIntrinsic intrinsic, Frame frame) {
       var arguments = intrinsic.Arguments.Select(argument => this.Evaluate(argument, frame)).ToArray();
+      if (this.Session?.Evaluator(intrinsic) is { } evaluator)
+        return this.Session.Evaluated(intrinsic, evaluator, arguments);
+
       // Equality of strings is null-safe, as string.Equals and === are: two nulls are equal, null and a string are not (#1370).
       if (intrinsic.Op == IrIntrinsicOp.StrEquals && (arguments[0] is NullReference || arguments[1] is NullReference))
         return arguments[0] is NullReference && arguments[1] is NullReference;
@@ -631,11 +749,14 @@ public static partial class IrInterpreter {
       // A null array or string traps; an element of a new array of function values may be null.
       if (intrinsic.Op != IrIntrinsicOp.ArrayOf)
         Array.ForEach(arguments, argument => NotNull(argument));
+      if (IrStreams.Operations.Contains(intrinsic.Op))
+        return Streams(intrinsic, arguments);
       if (IsView(intrinsic))
         return Views(intrinsic, arguments);
 
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayOf:
+          this.Allocated();
           return ArrayOf(intrinsic.Type.Element!, arguments);
         case IrIntrinsicOp.ArrayCopy:
           Copy((Array)arguments[0], (long)arguments[1], (Array)arguments[2], (long)arguments[3], (long)arguments[4]);
@@ -651,14 +772,22 @@ public static partial class IrInterpreter {
           Array.Clear(cleared);
           return null;
         default:
+          if (Strings.StringOpcodes.Handles(intrinsic))
+            return Strings.StringEvaluators.Evaluate(intrinsic, arguments);
           if (StringOperations.IsString(intrinsic.Op))
             return StringOperations.Evaluate(intrinsic, arguments);
+          if (UncheckedStringOperations.IsUnchecked(intrinsic.Op))
+            return UncheckedStringOperations.Evaluate(intrinsic, arguments);
           if (NumberTextOperations.IsNumberText(intrinsic.Op))
             return NumberTextOperations.Evaluate(intrinsic, arguments);
           if (intrinsic.Op == IrIntrinsicOp.EnumValues)
             return ArrayOf(intrinsic.Type.Element!, [.. EnumOperations.Values(EnumOperations.Of(intrinsic)).Select(value => (object)value)]);
           if (EnumOperations.IsEnum(intrinsic.Op))
             return EnumOperations.Evaluate(intrinsic, arguments);
+          if (RegexOperations.IsRegex(intrinsic.Op))
+            return RegexOperations.Evaluate(arguments);
+          if (intrinsic.Op == IrIntrinsicOp.RegexExec)
+            return RegexRuntime.Exec((string)arguments[0], (string)arguments[1], (int)(long)arguments[2]);
           if (IntegerOperations.Evaluates(intrinsic))
             return IntegerOperations.Evaluate(intrinsic, arguments);
           if (FloatOperationTable.TryEvaluate(intrinsic.Op, arguments, out var computed))
@@ -729,6 +858,28 @@ public static partial class IrInterpreter {
       }
     }
 
+    /// <summary>
+    /// The test of a loop, before each pass: a step of the budget, so that a loop whose body executes no
+    /// statement, such as <c>while (true) { }</c>, still ends at the budget.
+    /// </summary>
+    private bool Passes(IrExpr condition, Frame frame) {
+      this.Step();
+      return (bool)this.Evaluate(condition, frame);
+    }
+
+    /// <summary>The value of an expression a variable is given, recorded for a run that records values.</summary>
+    private object Evaluated(IrLocal local, IrExpr value, Frame frame) {
+      var result = this.Evaluate(value, frame);
+      this.Session?.Record(local, result);
+      return result;
+    }
+
+    /// <summary>Counts an allocation of a run.</summary>
+    private void Allocated() {
+      if (this.Session is { } session)
+        ++session.Allocations;
+    }
+
     private object Step(IrStep step, Frame frame) {
       object before;
       object after;
@@ -747,6 +898,7 @@ public static partial class IrInterpreter {
         before = frame.Get(local);
         after = Stepped(step, before);
         frame.Set(local, after);
+        this.Session?.Record(local, after);
       }
 
       return step.Postfix ? before : after;
@@ -775,6 +927,9 @@ public static partial class IrInterpreter {
       }
 
       var second = this.Evaluate(binary.Right, frame);
+      if (first is Held union)
+        return UnionEquals(binary.Left.Type, union, (Held)second) == (binary.Op == IrBinaryOp.Equal);
+
       if (first is bool)
         return binary.Op == IrBinaryOp.Equal ? first.Equals(second) : !first.Equals(second);
 
@@ -782,10 +937,10 @@ public static partial class IrInterpreter {
         return IrBigInts.Evaluate(binary.Op, big, second is BigInteger other ? other : (long)second);
 
       var type = binary.Left.Type;
-      if (type == IrType.F32)
+      if (type.Representation == IrType.F32)
         return Binary(binary.Op, (float)first, (float)second);
 
-      if (type == IrType.F64)
+      if (type.Representation == IrType.F64)
         return Binary(binary.Op, (double)first, (double)second);
 
       var left = (long)first;
@@ -874,6 +1029,10 @@ public static partial class IrInterpreter {
     private static object Convert(IrConvert conversion, object operand) {
       var from = conversion.Operand.Type;
       var to = conversion.Type;
+      // A change of the logical type alone changes no bit (ADR 0011).
+      if (from.Representation == to.Representation)
+        return operand;
+      (from, to) = (from.Representation, to.Representation);
       if (from.IsBigInt || to.IsBigInt)
         return ConvertBig(from, to, conversion.Contract, operand);
 
@@ -989,10 +1148,26 @@ public static partial class IrInterpreter {
     /// <summary>The cursor the body of an iterator function runs for, which its yields hand their values to; <see langword="null"/> in any other function.</summary>
     public BodyCursor? Cursor { get; init; }
 
-    public object Get(IrLocal local) => this.Locals[local].Value!;
+    /// <summary>
+    /// The variables the two parts of an alternative left with different values (<see cref="CheckAlternatives"/>),
+    /// with how they differ: a read of one before it is written again is a mismatch; <see langword="null"/> while none is.
+    /// </summary>
+    public Dictionary<IrLocal, string>? Disputed { get; set; }
+
+    public object Get(IrLocal local) {
+      this.Touch(local);
+      return this.Locals[local].Value!;
+    }
+
+    /// <summary>Fails when the variable is disputed: the parts of an alternative left it different and the code reads it.</summary>
+    public void Touch(IrLocal local) {
+      if (this.Disputed is { } disputed && disputed.TryGetValue(local, out var difference))
+        throw new AlternativeMismatchException(difference);
+    }
 
     /// <summary>Writes a variable: the cell it has, or a new one for a variable that has none yet.</summary>
     public void Set(IrLocal local, object value) {
+      this.Disputed?.Remove(local);
       if (this.Locals.TryGetValue(local, out var cell))
         cell.Value = value;
       else
@@ -1000,7 +1175,10 @@ public static partial class IrInterpreter {
     }
 
     /// <summary>A new variable, in a cell of its own.</summary>
-    public void Declare(IrLocal local, object? value) => this.Locals[local] = new Cell(value);
+    public void Declare(IrLocal local, object? value) {
+      this.Disputed?.Remove(local);
+      this.Locals[local] = new Cell(value);
+    }
 
     /// <summary>Gives each variable a new cell that starts with the value of its old one, which a closure made before keeps.</summary>
     public void Renew(IReadOnlyList<IrLocal> variables) {

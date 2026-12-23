@@ -91,6 +91,10 @@ public sealed record CsRealLiteral(double Value, bool IsSingle = false) : CsExpr
 /// <param name="Value">The value.</param>
 public sealed record CsBooleanLiteral(bool Value) : CsExpression;
 
+/// <summary>A character literal, such as <c>'a'</c> or <c>'\u0000'</c>.</summary>
+/// <param name="Value">The UTF-16 code unit.</param>
+public sealed record CsCharLiteral(char Value) : CsExpression;
+
 /// <summary>A string literal.</summary>
 /// <param name="Value">The characters.</param>
 public sealed record CsStringLiteral(string Value) : CsExpression;
@@ -409,6 +413,9 @@ public sealed record CsParameter(CsType ParameterType, string Name, string? Modi
 
   /// <summary>The attributes, each as it stands between its brackets in front of the parameter, such as <c>global::System.Runtime.InteropServices.In</c>.</summary>
   public IReadOnlyList<string> Attributes { get; init; } = [];
+
+  /// <summary>The value of an optional parameter, <c>T name = value</c> (C# 4), which a caller may leave out; <see langword="null"/> for a parameter every call passes.</summary>
+  public CsExpression? Default { get; init; }
 
 }
 

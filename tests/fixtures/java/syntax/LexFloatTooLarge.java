@@ -1,0 +1,1 @@
+class LexFloatTooLarge { float a = 3.5e38f; }

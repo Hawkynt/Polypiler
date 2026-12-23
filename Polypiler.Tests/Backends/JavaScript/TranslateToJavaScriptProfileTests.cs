@@ -53,6 +53,8 @@ public sealed class TranslateToJavaScriptProfileTests {
   [TestCase(new[] { "--module", "cjs", "--profile", "es2015" }, "Snippet.cjs", "es2015, cjs")]
   [TestCase(new[] { "--profile", "es2015", "--typed-arrays" }, "Snippet.mjs", "es2015, esm")]
   [TestCase(new[] { "--profile", "es5" }, "Snippet.cjs", "es5, cjs")]
+  [TestCase(new[] { "--js-host", "browser" }, "Snippet.mjs", "es2022, esm, browser host")]
+  [TestCase(new[] { "--js-host", "node" }, "Snippet.mjs", "es2022, esm")]
   [TestCase(new[] { "--profile", "es5", "--module", "cjs" }, "Snippet.cjs", "es5, cjs")]
   [TestCase(new[] { "--typed-arrays", "--profile", "es5" }, "Snippet.cjs", "es5 with typed arrays, cjs")]
   [TestCase(new[] { "--profile", "es5", "--global", "$lib", "--module", "iife", "--typed-arrays" }, "Snippet.js", "es5 with typed arrays, iife as the global $lib")]
@@ -94,6 +96,7 @@ public sealed class TranslateToJavaScriptProfileTests {
   [TestCase(new[] { "--module", "iife", "--global", "2fast" }, "'2fast' is not a name a JavaScript global can have")]
   [TestCase(new[] { "--module", "iife", "--global", "my-lib" }, "'my-lib' is not a name a JavaScript global can have")]
   [TestCase(new[] { "--module", "iife", "--global", "class" }, "'class' is not a name a JavaScript global can have")]
+  [TestCase(new[] { "--js-host", "deno" }, "unknown JavaScript host 'deno'; the hosts are 'node', 'browser'")]
   public void InvalidProfile_IsAUsageError(string[] options, string message) {
     var (exitCode, output, error) = this.Translate("javascript", options);
     Assert.That((exitCode, output), Is.EqualTo(((int)ExitCode.UsageError, "")));
@@ -105,6 +108,7 @@ public sealed class TranslateToJavaScriptProfileTests {
   [TestCase(new[] { "--module", "cjs" }, "the option '--module' does not apply to the target language 'csharp'")]
   [TestCase(new[] { "--global", "Lib" }, "the option '--global' does not apply to the target language 'csharp'")]
   [TestCase(new[] { "--typed-arrays" }, "the option '--typed-arrays' does not apply to the target language 'csharp'")]
+  [TestCase(new[] { "--js-host", "node" }, "the option '--js-host' does not apply to the target language 'csharp'")]
   public void ProfileOption_DoesNotApplyToAnotherTarget(string[] options, string message) {
     var (exitCode, output, error) = this.Translate("csharp", options);
     Assert.That((exitCode, output), Is.EqualTo(((int)ExitCode.UsageError, "")));

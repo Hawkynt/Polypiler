@@ -38,7 +38,7 @@ element count. `[checked]`, signed `[sat]` and all floating-point combiners fail
 
 ## How it is proven
 
-`exhaustive-8bit+smt-bitvector` for associativity (built-in operations proven once; user combiners per function, 5 s budget, timeout → `not applied: proof timeout`), plus `effect-facts` for (3) and (4).
+`exhaustive-8bit+smt-bitvector` for associativity (built-in operations proven once; user combiners per function, a work budget, out of work → `not applied: proof work limit`), plus `effect-facts` for (3) and (4).
 
 ## When it must not fire
 

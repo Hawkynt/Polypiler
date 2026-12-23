@@ -13,7 +13,7 @@ namespace Polypiler.Core.Backends.Rust.Helpers;
 /// which the IR has no weaker operation to write them with. Each is Rust source in rustfmt's layout,
 /// read into the syntax tree when a crate needs it, with the functions it calls.
 /// </summary>
-internal static class Strings {
+internal static partial class Strings {
 
   /// <summary>Every helper by name: its source, and the helpers it calls.</summary>
   private static readonly Dictionary<string, (string Source, string[] Calls)> _helpers = new(StringComparer.Ordinal) {
@@ -258,6 +258,12 @@ internal static class Strings {
           index as usize
       }
       """, []),
+    ["ply_list_row_mut"] = ("""
+      fn ply_list_row_mut<T>(list: &mut [T], index: i32) -> &mut T {
+          let at = ply_list_index(index, list.len());
+          &mut list[at]
+      }
+      """, ["ply_list_index"]),
     ["ply_list_insert_index"] = ("""
       fn ply_list_insert_index(index: i32, count: usize) -> usize {
           if index < 0 || index as usize > count {
@@ -409,6 +415,11 @@ internal static class Strings {
           value.as_ref().expect("NullReference")
       }
       """, []),
+    ["ply_non_null_mut"] = ("""
+      fn ply_non_null_mut<T>(value: &mut Option<T>) -> &mut T {
+          value.as_mut().expect("NullReference")
+      }
+      """, []),
     ["ply_cast"] = ("""
       fn ply_cast<T: ?Sized, U: ?Sized>(value: Option<Rc<T>>, cast: fn(Rc<T>) -> Option<Rc<U>>) -> Option<Rc<U>> {
           match value.map(cast) {
@@ -471,6 +482,55 @@ internal static class Strings {
               panic!("ArgumentOutOfRange");
           }
           &source[start as usize..]
+      }
+      """, []),
+    // The host operations of JavaScript's Math.random, performance.now and Date.now (#2584), with the
+    // standard library alone. The draw is SplitMix64 (Steele, Lea and Flood; the constants of Vigna's
+    // public-domain splitmix64.c), its state the static PLY_RANDOM_STATE seeded once from the random
+    // keys of RandomState; the monotonic clock counts from the Instant PLY_MONOTONIC_START takes on its
+    // first reading. The emitter writes both statics (RustEmitter.HostValue).
+    ["ply_random"] = ("""
+      fn ply_random() -> f64 {
+          let mut current = PLY_RANDOM_STATE.load(std::sync::atomic::Ordering::Relaxed);
+          let mut next = ply_random_step(current);
+          while let Err(actual) = PLY_RANDOM_STATE.compare_exchange_weak(current, next, std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed) {
+              current = actual;
+              next = ply_random_step(current);
+          }
+          let mut mixed = next;
+          mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+          mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+          mixed ^= mixed >> 31;
+          (mixed >> 11) as f64 / 9007199254740992.0
+      }
+      """, ["ply_random_step"]),
+    ["ply_random_step"] = ("""
+      fn ply_random_step(state: u64) -> u64 {
+          let base = if state == 0 { ply_random_seed() } else { state };
+          base.wrapping_add(0x9e37_79b9_7f4a_7c15)
+      }
+      """, ["ply_random_seed"]),
+    ["ply_random_seed"] = ("""
+      fn ply_random_seed() -> u64 {
+          let keys = std::collections::hash_map::RandomState::new();
+          std::hash::Hasher::finish(&std::hash::BuildHasher::build_hasher(&keys)) | 1
+      }
+      """, []),
+    ["ply_monotonic_clock"] = ("""
+      fn ply_monotonic_clock() -> i64 {
+          let elapsed = PLY_MONOTONIC_START.get_or_init(std::time::Instant::now).elapsed();
+          elapsed.as_secs() as i64 * 1_000_000_000 + i64::from(elapsed.subsec_nanos())
+      }
+      """, []),
+    ["ply_wall_clock"] = ("""
+      fn ply_wall_clock() -> i64 {
+          match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+              Ok(after) => after.as_secs() as i64 * 1_000_000_000 + i64::from(after.subsec_nanos()),
+              Err(before) => {
+                  let span = before.duration();
+                  -(span.as_secs() as i64 * 1_000_000_000 + i64::from(span.subsec_nanos()))
+              }
+          }
       }
       """, []),
     ["ply_view_mut"] = ("""
@@ -589,6 +649,40 @@ internal static class Strings {
           ply_utf16(&format!("{:.*}", digits, x))
       }
       """, ["ply_utf16"]),
+    ["ply_fixed_ecma"] = ("""
+      fn ply_fixed_ecma(x: f64, digits: usize) -> Vec<u16> {
+          if x.is_nan() || x.abs() >= 1e21 {
+              return ply_format_f64(x, true);
+          }
+          let exact = format!("{:.1074}", x.abs());
+          let point = exact.find('.').unwrap_or(exact.len());
+          let mut kept: Vec<u8> = exact[..point].bytes().chain(exact[point + 1..point + 1 + digits].bytes()).collect();
+          if exact.as_bytes()[point + 1 + digits] >= b'5' {
+              let mut index = kept.len();
+              loop {
+                  if index == 0 {
+                      kept.insert(0, b'1');
+                      break;
+                  }
+                  index -= 1;
+                  if kept[index] == b'9' {
+                      kept[index] = b'0';
+                  } else {
+                      kept[index] += 1;
+                      break;
+                  }
+              }
+          }
+          let whole = kept.len() - digits;
+          let mut text = String::from(if x < 0.0 { "-" } else { "" });
+          text.push_str(std::str::from_utf8(&kept[..whole]).unwrap_or("0"));
+          if digits > 0 {
+              text.push('.');
+              text.push_str(std::str::from_utf8(&kept[whole..]).unwrap_or(""));
+          }
+          ply_utf16(&text)
+      }
+      """, ["ply_utf16", "ply_format_f64"]),
     ["ply_signed_digits"] = ("""
       fn ply_signed_digits(value: i128, digits: usize) -> Vec<u16> {
           if value < 0 {
@@ -598,6 +692,29 @@ internal static class Strings {
           }
       }
       """, ["ply_utf16"]),
+    ["ply_radix_digits"] = ("""
+      fn ply_radix_digits(value: i128, radix: u32, digits: usize, upper: bool) -> Vec<u16> {
+          let base = u128::from(radix);
+          let mut magnitude = value.unsigned_abs();
+          let mut text = Vec::new();
+          loop {
+              let digit = char::from_digit((magnitude % base) as u32, radix).unwrap_or('0');
+              text.push((if upper { digit.to_ascii_uppercase() } else { digit }) as u16);
+              magnitude /= base;
+              if magnitude == 0 {
+                  break;
+              }
+          }
+          while text.len() < digits {
+              text.push(u16::from(b'0'));
+          }
+          if value < 0 {
+              text.push(u16::from(b'-'));
+          }
+          text.reverse();
+          text
+      }
+      """, []),
     ["ply_parse_integer"] = ("""
       fn ply_parse_integer(text: &[u16], low: i128, high: i128) -> i128 {
           let mut start = 0;
@@ -705,6 +822,112 @@ internal static class Strings {
           ply_float_text(text).parse().unwrap_or(f32::NAN)
       }
       """, ["ply_float_text"]),
+    ["ply_ecma_space"] = ("""
+      fn ply_ecma_space(unit: u16) -> bool {
+          (9..=13).contains(&unit)
+              || unit == 32
+              || unit == 160
+              || unit == 5760
+              || (8192..=8202).contains(&unit)
+              || unit == 8232
+              || unit == 8233
+              || unit == 8239
+              || unit == 8287
+              || unit == 12288
+              || unit == 65279
+      }
+      """, []),
+    ["ply_ecma_digit"] = ("""
+      fn ply_ecma_digit(unit: u16) -> u32 {
+          if (48..=57).contains(&unit) {
+              u32::from(unit) - 48
+          } else if (97..=122).contains(&unit) {
+              u32::from(unit) - 87
+          } else if (65..=90).contains(&unit) {
+              u32::from(unit) - 55
+          } else {
+              99
+          }
+      }
+      """, []),
+    ["ply_parse_int_ecma"] = ("""
+      fn ply_parse_int_ecma(text: &[u16], radix: i32) -> f64 {
+          let mut at = 0;
+          while at < text.len() && ply_ecma_space(text[at]) {
+              at += 1;
+          }
+          let negative = at < text.len() && text[at] == 45;
+          if at < text.len() && (text[at] == 43 || text[at] == 45) {
+              at += 1;
+          }
+          let mut base = 10;
+          let mut strip = true;
+          if radix != 0 {
+              if !(2..=36).contains(&radix) {
+                  return f64::NAN;
+              }
+              base = radix as u32;
+              strip = radix == 16;
+          }
+          if strip && at + 2 <= text.len() && text[at] == 48 && (text[at + 1] == 120 || text[at + 1] == 88) {
+              at += 2;
+              base = 16;
+          }
+          let first = at;
+          while at < text.len() && ply_ecma_digit(text[at]) < base {
+              at += 1;
+          }
+          if at == first {
+              return f64::NAN;
+          }
+          let mut number = 0.0;
+          if base == 10 {
+              number = String::from_utf16_lossy(&text[first..at]).parse().unwrap_or(f64::NAN);
+          } else if base.is_power_of_two() {
+              let width = base.trailing_zeros();
+              let mut bits: Vec<bool> = Vec::new();
+              for unit in &text[first..at] {
+                  let digit = ply_ecma_digit(*unit);
+                  for bit in (0..width).rev() {
+                      if !bits.is_empty() || (digit >> bit) & 1 == 1 {
+                          bits.push((digit >> bit) & 1 == 1);
+                      }
+                  }
+              }
+              let kept = bits.len().min(53);
+              let mut mantissa: u64 = 0;
+              for bit in &bits[..kept] {
+                  mantissa = mantissa * 2 + u64::from(*bit);
+              }
+              if bits.len() > 53 {
+                  let sticky = bits[54..].iter().any(|bit| *bit);
+                  if bits[53] && (sticky || mantissa & 1 == 1) {
+                      mantissa += 1;
+                  }
+                  let shift = i32::try_from(bits.len() - 53).unwrap_or(i32::MAX).min(2000);
+                  number = mantissa as f64 * 2.0f64.powi(shift);
+              } else {
+                  number = mantissa as f64;
+              }
+          } else {
+              let mut index = first;
+              while index < at && text[index] == 48 {
+                  index += 1;
+              }
+              while index < at {
+                  let mut part: u32 = 0;
+                  let mut multiplier: u32 = 1;
+                  while index < at && multiplier * base <= 119304647 {
+                      part = part * base + ply_ecma_digit(text[index]);
+                      multiplier *= base;
+                      index += 1;
+                  }
+                  number = number * f64::from(multiplier) + f64::from(part);
+              }
+          }
+          if negative { -number } else { number }
+      }
+      """, ["ply_ecma_space", "ply_ecma_digit"]),
     ["ply_upper"] = ("""
       fn ply_upper(unit: u16) -> u16 {
           if (97..=122).contains(&unit) {
@@ -712,6 +935,84 @@ internal static class Strings {
           } else {
               unit
           }
+      }
+      """, []),
+    ["ply_regex_test"] = ("""
+      fn ply_regex_test(text: &[u16], ops: &[usize], ranges: &[u16]) -> bool {
+          let count = ops.len() / 3;
+          let mut current = vec![false; count];
+          let mut next = vec![false; count];
+          let mut stack = Vec::new();
+          let mut pos = 0;
+          while pos <= text.len() {
+              if !current[0] {
+                  current[0] = true;
+                  stack.push(0);
+              }
+              let mut head = 0;
+              while head < stack.len() {
+                  let pc = stack[head];
+                  head += 1;
+                  let base = pc * 3;
+                  let op = ops[base];
+                  let a = ops[base + 1];
+                  let b = ops[base + 2];
+                  if op == 0 {
+                      return true;
+                  }
+                  if ((op == 1 && pos == 0) || (op == 2 && pos == text.len())) && !current[pc + 1] {
+                      current[pc + 1] = true;
+                      stack.push(pc + 1);
+                  } else if op == 4 && !current[a] {
+                      current[a] = true;
+                      stack.push(a);
+                  } else if op == 5 {
+                      if !current[a] {
+                          current[a] = true;
+                          stack.push(a);
+                      }
+                      if !current[b] {
+                          current[b] = true;
+                          stack.push(b);
+                      }
+                  }
+              }
+              stack.clear();
+              if pos == text.len() {
+                  return false;
+              }
+              let unit = text[pos];
+              let mut pc = 0;
+              while pc < count {
+                  if current[pc] {
+                      current[pc] = false;
+                      let base = pc * 3;
+                      if ops[base] == 3 {
+                          let mut at = ops[base + 1] * 2;
+                          let end = ops[base + 2] * 2;
+                          while at < end {
+                              if (ranges[at]..=ranges[at + 1]).contains(&unit) {
+                                  next[pc + 1] = true;
+                                  break;
+                              }
+                              at += 2;
+                          }
+                      }
+                  }
+                  pc += 1;
+              }
+              pc = 0;
+              while pc < count {
+                  if next[pc] {
+                      current[pc] = true;
+                      next[pc] = false;
+                      stack.push(pc);
+                  }
+                  pc += 1;
+              }
+              pos += 1;
+          }
+          false
       }
       """, [])
   };
@@ -731,30 +1032,36 @@ internal static class Strings {
   /// cannot.
   /// </summary>
   /// <param name="name">The helper.</param>
+  /// <param name="results">Whether the forms of the trap policy <c>result</c> are asked about (<see cref="ResultForms"/>).</param>
   /// <returns><see langword="true"/> when a call of it may panic.</returns>
-  public static bool Panics(string name)
-    => _helpers.ContainsKey(name) && _panics.GetOrAdd(name, helper => With(helper).Any(function => RustSyntaxRewriter.DescendantsAndSelf(function).Any(node =>
+  public static bool Panics(string name, bool results = false)
+    => _helpers.ContainsKey(name) && (results ? _resultPanics : _panics).GetOrAdd(name, helper => With(helper, results).Any(function => RustSyntaxRewriter.DescendantsAndSelf(function).Any(node =>
       node is RsMacro { Name: "panic" } || node is RsMethodCall { Name: "expect" or "unwrap" })));
 
   /// <summary>Whether a helper panics, by name, as <see cref="Panics"/> found it.</summary>
   private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _panics = new(StringComparer.Ordinal);
 
+  /// <summary>Whether a helper's form under the trap policy <c>result</c> panics, by name, as <see cref="Panics"/> found it.</summary>
+  private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _resultPanics = new(StringComparer.Ordinal);
+
   /// <summary>A helper as its function, and every helper it calls, each once, the helper first.</summary>
   /// <param name="name">The helper.</param>
+  /// <param name="results">Whether to take the forms of the trap policy <c>result</c> where a helper has one.</param>
   /// <returns>The functions.</returns>
-  public static IReadOnlyList<RsFunction> With(string name) {
+  public static IReadOnlyList<RsFunction> With(string name, bool results = false) {
+    (string Source, string[] Calls) Of(string helper) => results && _resultForms.TryGetValue(helper, out var form) ? (form.Source, form.Calls) : _helpers[helper];
     var names = new List<string>();
     void Add(string helper) {
       if (names.Contains(helper))
         return;
 
       names.Add(helper);
-      foreach (var call in _helpers[helper].Calls)
+      foreach (var call in Of(helper).Calls)
         Add(call);
     }
 
     Add(name);
-    return [.. names.Select(helper => (RsFunction)RustSyntaxReader.Read(_helpers[helper].Source.Replace("\r", "", StringComparison.Ordinal) + "\n").Items[0])];
+    return [.. names.Select(helper => (RsFunction)RustSyntaxReader.Read(Of(helper).Source.Replace("\r", "", StringComparison.Ordinal) + "\n").Items[0])];
   }
 
 }

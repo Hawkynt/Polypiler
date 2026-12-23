@@ -23,17 +23,17 @@ writes one module, `<module in snake_case>.py`, and the manifest beside it.
 | `Library/` | `PythonLibrary`: which integer operations legalization binds from the IR's helper library |
 | `Helpers/` | `PythonHelpers` and its parts by area (objects, strings, collections, views, pointers, number text): the operations Python has no expression for and the classes that represent what Python has no type for (listed in [backends](BACKENDS.md#helpers-that-stay-with-a-backend)) |
 | `Writing/` | the writer: module, functions and names; expressions; statements; switches and counted loops; objects (classes, structs, interfaces); exceptions; functions and closures; values (strings, enums, optional values, collections); sequences; views and pointers; number text |
-| `Passes/` | `PythonTargetPasses`: O0501, which removes a helper and an `import` nothing names |
+| `Passes/` | `PythonTargetPasses`: O0502, which drops the conversions and masks a wider mask makes redundant, then O0501, which removes a helper and an `import` nothing names |
 
 ## Pipeline
 
 ```mermaid
 flowchart LR
-  IR["Optimized IR"] --> Legalize["Legalize: portable float<br/>implementations, integer helpers<br/>of the library"]
+  IR["Optimized IR"] --> Legalize["Legalize: integral float trees, variables<br/>and calls as integers (O0030),<br/>operator wrappers inlined,<br/>portable float implementations,<br/>integer helpers of the library"]
   Legalize --> Check{"Check: types, operations,<br/>control, names"}
   Check -->|"refused"| Diagnose["PLY1850 / PLY1851 /<br/>PLY1858 / PLY1874"]
   Check -->|"accepted"| Build["Writer: Python tree"]
-  Build --> Passes["O0501"]
+  Build --> Passes["O0502, O0501"]
   Passes --> Print["PythonPrinter"]
   Print --> File["module.py"]
 ```
@@ -61,7 +61,7 @@ flowchart LR
 | array | `list` (`List` from `typing` before 3.9); a constant table a `tuple` |
 | `str` | `str` whose every character is one UTF-16 code unit - a character beyond the BMP is its two surrogates - so that lengths, indexes and the ordinal comparison are the IR's |
 | class | a class: `__init__` for its constructor, the fields its attributes with their defaults, methods, properties for accessors, static fields as class attributes; a base class and the interfaces the base does not implement as bases |
-| interface | a class whose methods raise `NotImplementedError`, which an implementing class derives from, so that a type test is `isinstance` |
+| interface | a class whose methods raise `NotImplementedError`, which an implementing class derives from, so that a type test is `isinstance`; an async method is an `async def` stub typed with its result (#1380) |
 | struct | a `@dataclass`, `frozen=True` where nothing writes one of its fields; a mutable one is copied with `copy.copy` wherever a value is read from a place that can still be used |
 | record class, equatable struct | `__eq__` and `__hash__` field by field as `IrStructEquals` says (a float by `Equals`: NaN equal to NaN) |
 | enum | `enum.IntEnum`, members in UPPER_SNAKE_CASE; a value is an `int`, the member where the IR names one |
@@ -87,6 +87,9 @@ flowchart LR
 | integer to `f32` | `float(x)` up to 24 bits, `_ply_f32_of_int(x)` beyond, which rounds once rather than through a double |
 | float to integer | `_ply_f2i_sat` (NaN to 0, saturating) or `_ply_f2i_trap` (`OverflowError`) |
 | `FloatBits`, `BitsFloat` | `struct.unpack("<q", struct.pack("<d", x))[0]` and the reverse |
+| The record of a structural shape ([records](../reference/records.md), #1588) | `@dataclass(slots=True, eq=False)` from 3.10, fields at their defaults; before, a class with `__slots__` and an `__init__`; compared by identity |
+| `union<…>`, a closed tagged union ([unions](../reference/unions.md), #1599) | the member's own value, hinted `A \| B`, where `type(value)` tells every member apart (`bool`, `int`, `float`, `str`, one struct or object as what is none of them): the tag `_ply_union_tag(u, kinds)`, an untested payload `_ply_union(u, kinds, i)`, `==` `_ply_union_eq`; otherwise - two integers, an optional member - the tuple `(tag, payload)`, hinted `tuple`, its payload checked by `_ply_variant`, `==` `_ply_union_pair_eq`, an object by identity. `==` of a union with a struct member is refused |
+| `variant`, the dynamic type ([variants](../reference/variants.md)) | a tuple `(tag, payload)`, `(0,)` and `(1,)` for `Empty` and `Null`, `(6, ten thousandths)` and `(7, days)`, lists of them, new elements `(0,)`; the tag `v[0]`, a tested payload `v[1]`, an untested one `_ply_variant(v, tag)`, which raises the `InvalidCastError` |
 | `bigint`, the arbitrary-precision integer | Python's `int`: its operators, `//` and `%` of a dividend that is not negative by a positive constant, `<<` and `>>` by a constant; `_ply_big_div` and `_ply_big_rem` (truncating), `_ply_big_shl` and `_ply_big_shr` (a count of any sign), `_ply_big_float` (an infinity where `float()` raises), `_ply_float_big` (`OverflowError` for a NaN and an infinity); to a fixed width the mask and sign-wrap or `_ply_checked` |
 | `HighWord`, `JoinWords` (the limbs of O0075) | `(x >> 32) & 0xFFFFFFFF`; `(high << 32) \| low` sign-wrapped to `i64` |
 | square root, floor, ceiling, truncation, the roundings, sign, IEEE minimum and maximum | helpers that keep -0 and NaN as IEEE 754 does; `abs` |
@@ -100,8 +103,8 @@ flowchart LR
 | any other `for` | `while` with the step at the end of every pass and before every `continue` |
 | `switch` | `match` (3.10): `case 1 \| 2:`, `case _ if 3 <= x <= 9:` for a run of three or more, `case _:`; before 3.10 an `if`/`elif` chain; the `break`s of a section are taken out (a `break` in a branch moves what follows into the other branch), and where that would copy more than three statements the `match` stands in a loop of one pass |
 | a function | `def name(p: int) -> int:`; public ones in snake_case and in `__all__`, private ones behind `_` |
-| constants, globals | `_NAME: int = 5`, a table as a tuple; globals assigned after every function, `global` in a function that assigns one |
-| a `throw` | `raise` of the Python class of the [trap table](../reference/exceptions.md#python) or of the module; `throw;` a bare `raise` |
+| constants, globals | `_NAME: int = 5`, a table as a tuple; globals assigned after every function, `global` in a function that assigns one; the module's initializer (the top level of a JavaScript module, a JVM class's static initializer) called once at the end of the module, after the globals (#1788) |
+| a `throw` | `raise` of the Python class of the [trap table](../reference/exceptions.md#python) or of the module, or of the Python built-in a class stands for (`struct.error`, `LookupError`, #2016), which the module does not declare; `throw;` a bare `raise` |
 | `try`/`catch`/`finally` | `try`/`except`/`finally`, or one `except Exception as e:` testing the clauses in order where a clause has a filter (see the [exceptions](../reference/exceptions.md#python)) |
 | `using` | the resource, then `try:` the body `finally:` its `dispose()` unless it is `None` |
 | `new` of a class | `Class(args)`; several constructors are `__init<k>` methods `__init__` chooses by the number of arguments |
@@ -179,3 +182,25 @@ repository's architecture is followed:
   point the interpreter, which runs the same portable implementations) and with the IR interpreter.
   The driver maps the built-in exceptions back to the traps. Where the interpreter on the host is not
   the pinned one, the tests are inconclusive; with `POLYPILER_REQUIRE_TOOLCHAINS=1`, as in CI, they fail.
+
+## Cipher known-answer tests
+
+`polypiler-tooling cipher kat --targets python` ([#2433](https://github.com/Hawkynt/Polypiler/issues/2433))
+translates a Cipher algorithm file with `--to python` into `src/`, writes the driver `kat.py` and the
+vectors `kats.json` beside it and runs `python3 -I -X utf8 -B kat.py` on the pinned CPython. Python
+reflects, so the driver is one fixed script (`Templates/kat.py.txt`) rather than generated code: it
+imports every module of `src/`, finds the registry - a list in a module's globals holding an object
+whose `name` is the algorithm's - and runs each vector:
+
+| What the vector does | What the driver uses |
+| --- | --- |
+| `CreateInstance(isInverse)` | the method `create_instance` of the algorithm |
+| call a method, `Feed`, `Result` | the method of the same name in `snake_case`; each recorded value converted to the type its parameter annotation states (`int`, `float`, `bool`, `str`, `bytes`, `list[...]`, `tuple[...]`), a fraction where an integer is taken failing the vector |
+| set a property | the property of that name, or `name_<n>` where the backend renamed it beside a field, else the attribute |
+
+It writes one line of `results.jsonl` per vector as it goes, so a run that times out keeps the
+vectors it finished. A failing comparison names the first differing byte, an exception of the
+translation its type, message and the deepest frame in `src/`, a translation that does not import
+Python's error with its file and line. `CipherKatPythonTests` (layer `pyperl`) checks
+`checksum/adler.js` (11 of 11), `hash/sha3.js` (15 of 15), `block/rijndael.js` (9 of 9) and
+`compression/lzf.js` (11 of 11).

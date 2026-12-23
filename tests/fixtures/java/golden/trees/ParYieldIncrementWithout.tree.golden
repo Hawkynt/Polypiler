@@ -1,0 +1,38 @@
+(CompilationUnit 1:1
+  (Class 1:1 "ParYieldIncrementWithout"
+    (Modifiers 1:1)
+    (Body 1:32
+      (Method 2:7 "f"
+        (Modifiers 2:3)
+        (PrimitiveType 2:3 "int")
+        (Parameters 2:8
+          (Parameter 2:13 "k"
+            (Modifiers 2:9)
+            (PrimitiveType 2:9 "int")
+          )
+          (Parameter 2:20 "yield"
+            (Modifiers 2:16)
+            (PrimitiveType 2:16 "int")
+          )
+        )
+        (Block 2:27
+          (Return 3:5
+            (SwitchExpression 3:12
+              (Name 3:20 "k")
+              (Case 3:25 "->"
+                (Default 3:25)
+                (Block 3:36
+                  (Yield 3:38
+                    (Unary 3:44 "++"
+                      (Name 3:46 "yield")
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+)

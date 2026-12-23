@@ -16,11 +16,24 @@ internal sealed class RecordShape : IEquatable<RecordShape> {
   /// <param name="registry">The shapes of the import, which turn this one into a struct.</param>
   /// <param name="keys">The keys, in source order.</param>
   /// <param name="types">The type of the value of each key.</param>
-  public RecordShape(Shapes registry, IReadOnlyList<string> keys, IReadOnlyList<JsType> types) {
+  /// <param name="partial">Whether some value of the shape lacks a key or lists the keys in another order (#2385).</param>
+  /// <param name="parts">The shapes of the literals a partial shape joins, one per list of keys (#2406).</param>
+  public RecordShape(Shapes registry, IReadOnlyList<string> keys, IReadOnlyList<JsType> types, bool partial = false, IReadOnlyList<RecordShape>? parts = null) {
     this.Registry = registry;
     this.Keys = keys;
     this.Types = types;
+    this.IsPartial = partial;
+    this._parts = parts;
   }
+
+  private readonly IReadOnlyList<RecordShape>? _parts;
+
+  /// <summary>
+  /// The shapes of the literals the shape joins, one per list of keys (#2406): those of a partial shape,
+  /// the shape itself for any other. Where a partial shape meets objects of a class, each is an object of
+  /// the class made for its own keys, as it would be alone.
+  /// </summary>
+  public IReadOnlyList<RecordShape> Parts => this._parts ?? [this];
 
   /// <summary>The shapes of the import.</summary>
   public Shapes Registry { get; }
@@ -31,13 +44,19 @@ internal sealed class RecordShape : IEquatable<RecordShape> {
   /// <summary>The type of the value of each key.</summary>
   public IReadOnlyList<JsType> Types { get; }
 
+  /// <summary>
+  /// Whether the shape is the union of literals of other keys (#2385): a key some literal lacks reads
+  /// <c>undefined</c> on its values, and what lists the keys of a value, which differ, is refused.
+  /// </summary>
+  public bool IsPartial { get; }
+
   /// <summary>The type of the value of a key, or <see langword="null"/> when the shape has no such key.</summary>
   public JsType? TypeOf(string key) => this.Keys.ToList().IndexOf(key) is var index and >= 0 ? this.Types[index] : null;
 
   /// <summary>The shape as a diagnostic names it: <c>{ x, y }</c>.</summary>
   public override string ToString() => this.Keys.Count == 0 ? "{}" : $"{{ {string.Join(", ", this.Keys)} }}";
 
-  public bool Equals(RecordShape? other) => other is not null && this.Keys.SequenceEqual(other.Keys) && this.Types.SequenceEqual(other.Types);
+  public bool Equals(RecordShape? other) => other is not null && this.Keys.SequenceEqual(other.Keys) && this.Types.SequenceEqual(other.Types) && this.IsPartial == other.IsPartial;
 
   public override bool Equals(object? obj) => this.Equals(obj as RecordShape);
 
@@ -60,6 +79,9 @@ internal sealed class Shapes {
   private readonly Dictionary<string, string> _names = [];
   private readonly HashSet<string> _taken = [];
   private readonly Dictionary<string, IrStructType> _declared = [];
+
+  /// <summary>The classes synthesized where literals of a shape meet objects of a class (#1388).</summary>
+  public RecordClasses Classes { get; } = new();
 
   /// <summary>Whether the names are given, so that structs can be made.</summary>
   public bool IsNamed { get; private set; }

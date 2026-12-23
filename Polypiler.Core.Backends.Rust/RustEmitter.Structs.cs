@@ -140,7 +140,44 @@ public static partial class RustEmitter {
     private static bool HasFloat(IrStructType type) => type.Fields.Any(field => field.Type.IsFloat || field.Type.StructType is { } nested && HasFloat(nested));
 
     /// <summary>The Rust name of a field.</summary>
-    private string FieldName(IrField field) => RustNames.Snake(field.Name.Trim('_'), this.Edition);
+    private string FieldName(IrField field) {
+      var name = RustNames.Snake(field.Name.Trim('_'), this.Edition);
+      return (this._renamedFields ??= this.RenamedFields()).GetValueOrDefault(field, name);
+    }
+
+    /// <summary>The fields of a struct whose name another field of it has, its own class's or a base class's, with the names that tell them apart.</summary>
+    private Dictionary<IrField, string>? _renamedFields;
+
+    /// <summary>
+    /// The names of the fields that would meet another of their struct (#2448): a field <c>_aad</c> beside a
+    /// field <c>aad</c> keeps its underscore; a field a derived class declares again under its base class's
+    /// name, or one that is the same in snake case (<c>tagSize</c> and <c>TAG_SIZE</c>), has the class's name after it.
+    /// </summary>
+    private Dictionary<IrField, string> RenamedFields() {
+      var renamed = new Dictionary<IrField, string>(ReferenceEqualityComparer.Instance);
+      foreach (var type in this._module.Types.OfType<IrClassType>()) {
+        var fields = type.Lineage.Reverse().SelectMany(owner => owner.Fields.Select(field => (Owner: owner, Field: field))).DistinctBy(pair => pair.Field, ReferenceEqualityComparer.Instance).ToList();
+        foreach (var group in fields.GroupBy(pair => RustNames.Snake(pair.Field.Name.Trim('_'), this.Edition), StringComparer.Ordinal).Where(group => group.Count() > 1)) {
+          var seen = new HashSet<string>(StringComparer.Ordinal);
+          foreach (var (owner, field) in group) {
+            if (renamed.TryGetValue(field, out var given)) {
+              seen.Add(given);
+              continue;
+            }
+
+            var name = (field.Name.StartsWith('_') ? "_" : "") + group.Key;
+            if (seen.Contains(name))
+              name += "_" + RustNames.Snake(owner.Name, this.Edition);
+            var unique = name;
+            for (var index = 2; !seen.Add(unique); ++index)
+              unique = $"{name}_{index}";
+            renamed[field] = unique;
+          }
+        }
+      }
+
+      return renamed;
+    }
 
     /// <summary><c>Name { a: x, b }</c>, the fields in declaration order, which is the order the IR evaluates them in.</summary>
     private RsExpression StructNew(IrStructNew creation) {

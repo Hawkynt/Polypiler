@@ -1,0 +1,1 @@
+- tests/fixtures/python/listmethods/golden/listmethods.golden: what CPython does for every function of tests/fixtures/python/listmethods/listmethods.py on every int from -3 to 12, the oracle of the list methods sort, reverse, insert, index, count, remove, clear and pop(i) (#1831) (source: tests/fixtures/prototype/python/oracle.py run by CPython 3.14.10 with -I -B)

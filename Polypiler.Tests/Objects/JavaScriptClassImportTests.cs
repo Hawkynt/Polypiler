@@ -82,15 +82,15 @@ public sealed class JavaScriptClassImportTests {
     Assert.That(IrInterpreter.Call(module, "f", [4.0]), Is.EqualTo(110.0));
   }
 
-  /// <summary>Test design 12: a field values of two kinds reach.</summary>
+  /// <summary>Test design 12: a field values of two kinds reach is a variant (#1593); node gives "1 true".</summary>
   [Test]
-  public void FieldOfTwoKinds_IsMixed() {
-    var diagnostic = Refusal("class P { constructor() { this.f = 1; } flip() { this.f = true; } } export function g() { return new P().f; }");
-    Assert.That((diagnostic.Code, diagnostic.Message), Is.EqualTo((JavaScriptFrontend.MixedKinds, "'f' holds both number and boolean")));
+  public void FieldOfTwoKinds_IsAVariant() {
+    var result = JavaScriptFrontend.Import("m.mjs", "class P { constructor() { this.f = 1; } flip() { this.f = true; } } export function g() { const p = new P(); const a = String(p.f); p.flip(); return a + ' ' + String(p.f); }");
+    Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
+    Assert.That(IrInterpreter.Call(result.Module!, "g", []), Is.EqualTo("1 true"));
   }
 
   /// <summary>Test design 11: what the construct table refuses, by name.</summary>
-  [TestCase("export class P { constructor() { this.a = 1; } } export function f() { const p = new P(); p.b = 2; return p.a; }", "a property added outside the constructor")]
   [TestCase("export class P extends Array { } export function f() { return 1; }", "extends Array, which is no class of the file")]
   [TestCase("export class P { ['x']() { return 1; } } export function f() { return 1; }", "a computed member name")]
   [TestCase("function P() { this.a = 1; } P.prototype = {}; export function f() { return new P().a; }", "prototype mutation")]

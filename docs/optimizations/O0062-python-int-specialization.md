@@ -86,7 +86,7 @@ with the interpreter on the emitted JavaScript. No solver, no timeout path.
 
 - `2 ** n` for an unbounded `n` stays exact: `2 ** 64` is 18446744073709551616, not 0.
 - `(a // b) & 0xFFFFFFFF`: the low 32 bits of a quotient depend on the high bits of the dividend - the
-  division stays exact (`O0062 not applied: masked expression contains a call of 'PyFloorDivideInt'`);
+  division stays exact (`O0062 not applied (shape): 'F' statement 1: masked expression contains a call of 'PyFloorDivideInt'`);
   `(2**40 // 2) & 0xFFFFFFFF` is 0.
 - `(a >> 3) & 0xFF` for an unbounded `a`: the shift pulls in bits above the mask and stays exact
   (`... contains >>`).
@@ -94,8 +94,9 @@ with the interpreter on the emitted JavaScript. No solver, no timeout path.
   width`); `(1 << 40) & 0xFFFFFFFF` is 0.
 - A value used unmasked as well as masked (`p = a * b; return (p & 0xFFFFFFFF) + p`): `p` stays exact.
 - `-7 // 2` is -4 and `-7 % 2` is 1: the floor operations are the frontend's, which the pass keeps.
-- The result of a method, of a function used as a value and of a function with a lambda in it stays
-  exact: only a direct call is widened back. A variable a closure captures or a walrus (`:=`) assigns
+- The result of a method, of a function used as a value, of a function with a lambda in it and of a
+  function the initializer of a global calls (`P = [q(5n), q(7n)]`, #2629) stays exact: only a direct
+  call in a function is widened back. A variable a closure captures or a walrus (`:=`) assigns
   stays exact too: the closure and the binding name the variable itself.
 
 ## Switching it off
@@ -105,7 +106,7 @@ refuses it with its own diagnostic - C# `net2.0` and `net3.5` with PLY1053, Java
 PLY1152 - rather than with PLY0505 of the plan. `--explain-opt` writes each decision as a note:
 `O0062 applied: & 0xFFFFFFFF -> u32 [wrap] (mask) [proof: range-facts]`, `O0062 applied: 'h' held in u64,
 its values proven in [0, 18446744073709551615] [proof: range-facts]`, `O0062 applied: 'n' kept as
-arbitrary-precision integer, ...`, `O0062 not applied: <reason>`.
+arbitrary-precision integer, ...`, `O0062 not applied (shape): 'F' statement 1: <reason>`.
 
 ## Interactions with other passes
 

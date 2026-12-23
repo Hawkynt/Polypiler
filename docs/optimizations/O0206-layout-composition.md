@@ -38,7 +38,7 @@ bijective, else `BitRoute`. All operations are pure, so no effect lies between t
 ## How it is proven
 
 `exhaustive-<n>bit` (≤ 24 input bits) or `smt-bitvector` on the pair against the
-registered decomposition of the replacement; on a timeout the pair stays.
+registered decomposition of the replacement; out of work, the pair stays.
 
 ## When it must not fire
 

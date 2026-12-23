@@ -60,8 +60,8 @@ which obliges every later pass to keep element order and to stop at the first tr
 original source elements, everything else unchanged), discharged by SMT for one symbolic iteration
 under the alias facts; alias, bounds and effect preconditions as fact obligations; bounded
 `exhaustive` interpretation for `n` ∈ 0..3 over 8-bit elements for the fixtures' bodies. A failed,
-unknown or timed-out obligation (budget 5 s each) leaves the IR unchanged and reports `not applied:
-proof timeout` or the failing precondition.
+unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports `not applied:
+proof work limit` or the failing precondition.
 
 ## When it must not fire
 
