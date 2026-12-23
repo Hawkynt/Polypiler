@@ -882,7 +882,7 @@ public sealed class CipherKatRustTests {
     var result = this.Check(runner);
     var folder = Path.Combine(this._root, "work", "checksum", "xorsum", "rust");
     Assert.That(runner.Calls[0].Skip(5), Is.EqualTo(new[] { "--to", "rust", "--output", Path.Combine(folder, "crate") }));
-    Assert.That(runner.Calls[1], Is.EqualTo(new[] { "cargo", "test", "--offline", "--no-fail-fast", "--manifest-path", Path.Combine(folder, "Cargo.toml"), "--test", "kat" }));
+    Assert.That(runner.Calls[1], Is.EqualTo(new[] { "cargo", "test", "--offline", "--no-fail-fast", "--manifest-path", Path.Combine(folder, "Cargo.toml"), "--test", "kat", "--", "--test-threads=1" }));
     Assert.That((result.Stage, result.Reason, result.Passed, result.AllPassed), Is.EqualTo((KatStage.Ran, (string?)null, 1, false)));
     Assert.That(result.Failures, Is.EqualTo(new[] { "XorSum-0 #2: failed without a message", "XorSum-7 #1: did not run" }));
     Assert.That(File.Exists(Path.Combine(folder, "tests", "kat.rs")), Is.True);
