@@ -63,6 +63,41 @@ internal sealed partial class Lowering {
     }
   }
 
+  /// <summary>
+  /// <c>a.length = n</c> of a list (#2738, #2806), as ECMA-262 §10.4.2.4 sets it. A length that is no integer from 0 to 2^32 - 1
+  /// throws the RangeError <c>Invalid array length</c>, which a catch catches. A shorter one removes the elements from <c>n</c> on,
+  /// and an equal one changes nothing. A longer one leaves holes in JavaScript, which no list of the IR holds: it adds the value a
+  /// new array of the IR holds there - zero, false, the empty string or the null reference (caveat js-oob-read) - and, for elements
+  /// that have none, throws the RangeError a store past the end of a list throws (#2732).
+  /// </summary>
+  private void SetLength(AssignmentExpression assignment, IrType list, Node holder, Node value, List<IrStmt> into) {
+    if (types.Of(value) is { Kind: not JsKind.Number } given)
+      throw this.Unsupported(value, $"a length that is no number, which is {given.Describe()}");
+
+    var element = list.Element!;
+    IrExpr? hole = element switch {
+      { IsFloat: true } => new IrConst(element, IrOperators.Bits(element, 0.0)),
+      { IsInteger: true } => new IrConst(element, 0),
+      { IsBigInt: true } => new IrBigConst(0),
+      _ when element == IrType.Bool => new IrConst(IrType.Bool, 0),
+      { IsString: true } => new IrStrConst(""),
+      { IsNullable: true } => new IrNull(element),
+      _ => null
+    };
+    var items = this.Once(this.Expression(holder), into);
+    var wanted = this.Once(this.Float(this.Evaluate(value), value), into);
+    IrStmt Thrown(string message) => new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException), IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 1), [new IrStrConst(message)]));
+    // ToUint32(n) is n exactly for a valid length: a fraction, a NaN, a negative length and 2^32 or more are none.
+    var valid = new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.F64, new IrConvert(IrType.U32, wanted, IrConversion.Saturate)), wanted);
+    into.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, valid), new IrBlock([Thrown("Invalid array length")]), null));
+    var target = this.Once(new IrConvert(IrType.I32, wanted, IrConversion.Saturate), into);
+    IrExpr Count() => ListOp(IrCollectionOp.ListCount, list, items);
+    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Greater, Count(), target), new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListRemoveAt, list, items, new IrBinary(IrBinaryOp.Subtract, Count(), I32(1))))])));
+    into.Add(hole is null
+      ? new IrIf(new IrBinary(IrBinaryOp.Less, Count(), target), new IrBlock([Thrown("store past the end leaves a hole")]), null)
+      : new IrWhile(new IrBinary(IrBinaryOp.Less, Count(), target), new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, items, hole))])));
+  }
+
   /// <summary>An index of a list as an <c>int32</c>; one outside the list traps.</summary>
   private IrExpr ListIndex(Node node) => Convert(this.Index(node), IrType.I32);
 
@@ -114,35 +149,6 @@ internal sealed partial class Lowering {
 
     var position = this.Evaluate(call.Arguments[index]);
     return position.Type.IsWord && position.Type.Within(IrType.I32) ? Convert(position.Expr, IrType.I32) : new IrConvert(IrType.I32, this.Float(position, call.Arguments[index]), IrConversion.Saturate);
-  }
-
-  /// <summary>
-  /// <c>a.length = n</c> of a list (ECMA-262 §10.4.2.4, ArraySetLength): the list, then the length, a valid array length or a
-  /// trap where JavaScript throws its RangeError; elements past it go from the end, and a longer length adds, where JavaScript
-  /// has holes, the value a new array of the IR holds: zero, false, the empty string or the null reference (caveat js-oob-read).
-  /// </summary>
-  private void Resize(AssignmentExpression assignment, Expression receiver, IrType list, List<IrStmt> into) {
-    var element = list.Element!;
-    IrExpr? hole = element switch {
-      { IsFloat: true } => new IrConst(element, IrOperators.Bits(element, 0.0)),
-      { IsInteger: true } => new IrConst(element, 0),
-      { IsBigInt: true } => new IrBigConst(0),
-      _ when element == IrType.Bool => new IrConst(IrType.Bool, 0),
-      { IsString: true } => new IrStrConst(""),
-      { IsNullable: true } => new IrNull(element),
-      _ => null
-    };
-    if (hole is null)
-      throw this.Unsupported(assignment, $"{types.Text(assignment)} of a list of {JsType.Spell(element)}");
-
-    var target = this.Once(this.Expression(receiver), into);
-    var wanted = this.ArrayLength(assignment.Right);
-    var length = this.Once(wanted.Type == IrType.I32 ? wanted : new IrConvert(IrType.I32, wanted, IrConversion.Trap), into);
-    IrExpr Count() => ListOp(IrCollectionOp.ListCount, list, target);
-    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Greater, Count(), length), new IrBlock([
-      new IrExprStmt(ListOp(IrCollectionOp.ListRemoveAt, list, target, new IrBinary(IrBinaryOp.Subtract, Count(), I32(1))))
-    ])));
-    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, Count(), length), new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, hole))])));
   }
 
   /// <summary>
@@ -260,7 +266,7 @@ internal sealed partial class Lowering {
           return true;
         }
 
-        this.Resize(assignment, length.Object, list, into);
+        this.SetLength(assignment, list, length.Object, assignment.Right, into);
         return true;
       case AssignmentExpression { Left: MemberExpression { Computed: true } element } assignment when this.ListOf(element.Object) is { } list:
         this.ListStore(assignment, element, list, into);

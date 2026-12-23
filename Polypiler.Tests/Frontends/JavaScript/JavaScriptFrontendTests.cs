@@ -590,7 +590,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("const x = 1; return x++;", "an assignment to the constant x")]
   [TestCase("zz = 1; return a;", "zz")]
   [TestCase("a.x = 1; return a;", "a.x")]
-  [TestCase("d.length = 1; return a;", "d.length = 1, a length other than 0")]
   [TestCase("const p = new Proxy(d, d); return a;", "new Proxy")]
   [TestCase("function* g() { yield 1; } return a;", "a nested generator")]
   [TestCase("try { a = 1; } catch ({ m }) { a = 2; } return a;", "a destructuring catch binding")]
