@@ -11,9 +11,10 @@ namespace Polypiler.Core.Frontends.JavaScript.Inference;
 /// skips read <c>undefined</c>. An Array of numbers that every function of the file grows by indexed stores alone - no <c>push</c>,
 /// <c>pop</c>, <c>splice</c> or write of its length, so that it never shrinks - and makes empty or of known elements, holds
 /// <c>undefined</c> as well where a store into it is not proven at or inside its length; the lowering grows it with holes there.
-/// Proven at or inside are a store inside the length the Array is made with (<see cref="Bounds"/>), one at <c>a.length</c>, the
-/// only store into an Array made empty at the counter of a loop from 0 that its body runs before anything may leave the pass, and
-/// stores at <c>p++</c> of a counter from 0 that steps nowhere else, as every store into an Array made empty is. An Array
+/// Proven at or inside are a store inside the length the Array is made with (<see cref="Bounds"/>), one at <c>a.length</c>, one at an
+/// integer index whose range lies inside the shortest literal it is made as, the only store into the Array at the counter of a loop
+/// from 0 that its body runs before anything may leave the pass, and stores at <c>p++</c> of a counter from 0 that steps nowhere
+/// else, as every store into the Array is. An Array
 /// <c>new Array(n)</c> makes, whose own holes read as the zeros of its elements, keeps the write that traps past its length.
 /// </summary>
 internal sealed partial class TypeInference {
@@ -86,8 +87,8 @@ internal sealed partial class TypeInference {
     if (range.Kind == JsKind.Unknown || (range is { IsInteger: true, IsUnbounded: false } && range.Low >= 0 && range.High < shortest))
       return false;
 
-    var empty = made.TrueForAll(node => node is ArrayExpression { Elements.Count: 0 } or NewExpression { Arguments: [] or [NumericLiteral { Value: 0 }] });
-    return !(empty && (Counted(model, store, index, stores) || Appended(model, index, stores)));
+    // A counter from 0 that steps by one past every store never runs ahead of the length, whatever the literal starts it at.
+    return !(Counted(model, store, index, stores) || Appended(model, index, stores));
   }
 
   /// <summary>Whether the store, the only one into the Array, is at the counter of a loop from 0 whose body runs it before anything may leave the pass.</summary>
