@@ -339,6 +339,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>x++</c>, <c>++x</c>: a step of a variable or an array element, which wraps as Kotlin's <c>inc</c> does; a <c>Char</c> stays one.</summary>
   private IrExpr Step(KExpression target, bool increment, bool postfix) {
+    if ((target is KName { Name: var named } && this.Scope.Find(named) is null || target is KMember { Receiver: KName, Safe: false }) && this.IsBackingField(target))
+      return this.PropertyStep(target, increment, postfix);
+
     IrExpr place;
     switch (target) {
       case KName name:
@@ -365,11 +368,52 @@ internal sealed partial class KotlinLowerer {
     if (!place.Type.IsNumeric)
       throw Refuse(KotlinFrontend.Scalar, target, $"the step of a {place.Type}");
 
+    // A Char of the file is a u16 the global does not mark as a character, so u16 globals keep their refusal.
+    if (place is IrGlobalRef && place.Type != IrType.U16)
+      return this.PropertyStep(target, increment, postfix);
+
     if (place is IrConstRef or IrGlobalRef)
-      throw Refuse(KotlinFrontend.Scalar, target, "the step of a property of the file is outside the imported subset");
+      throw Refuse(KotlinFrontend.Scalar, target, "the step of a constant, or of a Char or UShort property of the file, is outside the imported subset");
 
     var step = new IrStep(place, increment, postfix, false);
     return this.IsChar(place) ? this.Char(step) : step;
+  }
+
+  /// <summary>Whether a name or a member reads a field of an object without an accessor, so that reading it again after a write gives what was written.</summary>
+  private bool IsBackingField(KExpression target) {
+    try {
+      return this.Probe(() => this.Expression(target, null)) is IrFieldLoad;
+    } catch (KotlinRefusal) {
+      return false;
+    }
+  }
+
+  /// <summary>
+  /// <c>++count</c>, <c>count++</c>, <c>this.count++</c> of a property backed by a field, used as a value (#2840): the
+  /// assignment <c>count += 1</c> the statement is, inside an expression that runs it where it stands and
+  /// is the value after it (a prefix) or the value read before it (a postfix). A property is no place of
+  /// the IR's step, which a variable and an array element are.
+  /// </summary>
+  private IrExpr PropertyStep(KExpression target, bool increment, bool postfix) {
+    var outer = new List<IrStmt>(this._pending);
+    this._pending.Clear();
+    var body = new List<IrStmt>();
+    try {
+      IrLocal? old = null;
+      if (postfix) {
+        var before = this.Value(this.Expression(target, null));
+        old = this.NewLocal("old", before.Type);
+        this.Flush(body);
+        body.Add(new IrDeclare(old, before));
+      }
+
+      this.Assignment(new KAssignment(target, increment ? "+=" : "-=", new KInteger(1, false, false) { At = target.At }) { At = target.At }, body);
+      var value = old is null ? this.Value(this.Expression(target, null)) : new IrLocalRef(old);
+      this.Flush(body);
+      return new IrBlockValue(new IrBlock(body), value);
+    } finally {
+      this._pending.InsertRange(0, outer);
+    }
   }
 
   /// <summary>A name that may be assigned, as its value: a <c>var</c>, or a <c>var</c> property of the file.</summary>
