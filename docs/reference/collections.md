@@ -14,7 +14,8 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
 - **Types.** `IrType.List(T)` (`list<T>`), `IrType.Map(K, V, order)` (`map<K, V, order>`) and
   `IrType.Set(T, order)` (`set<T, order>`): references with an identity, never `null`. An element
   or a value is a scalar, a string, a class reference, a struct or a collection; a key or an element
-  of a set is no struct. An optional value is no element yet.
+  of a set is no struct. An element of a list may be an optional number (`list<u8?>`, #2676), which
+  `ListRemoveLast` does not take yet; no other optional value is an element yet.
 - **Order** (`MapOrder`). `Insertion` is JavaScript's: the order keys were first inserted, a removed
   key gone, inserted again last (ECMA-262 §24.1, §24.2). `SlotReuse` is .NET's: entries in the order
   of their slots; a removal frees its slot, the next insertion takes the slot freed last, or else

@@ -198,6 +198,7 @@ internal sealed partial class Lowering {
 
     // n = list[i]++ reads and writes one element of a list, and yields the number before or after the step (#2537).
     if (step.Argument is MemberExpression { Computed: true } listed && this.ListOf(listed.Object) is { } list) {
+      this.Unwrapped(listed.Object, step, JsType.F64);
       var steps = new List<IrStmt>();
       var holder = this.Once(this.Expression(listed.Object), steps);
       var at = this.Once(this.ListIndex(listed.Property), steps);
@@ -1316,6 +1317,12 @@ internal sealed partial class Lowering {
         && from.Element is { IsEnum: false } held && type.Element is { IsEnum: false } listed
         && (type.IsList && from.IsArray && held == listed || held != listed && (type.IsList && from.IsArray || !this._passing) && held.IsNumeric && !held.IsLong && listed.IsNumeric && !listed.IsLong
           && (listed == IrType.F64 || held.IsInteger && listed.IsInteger && IrOperators.Contains(listed, held)))) {
+      // A typed array enters a list as a copy only where no other holder writes it after (#2688): a write through the copy would
+      // be seen through the typed array in JavaScript. An array JSDoc states, which its calls may give as either, is copied as an
+      // Array is (#2571).
+      if (type.IsList && value.Type is { Kind: JsKind.Array, IsPlain: false, IsStated: false } && !this.IsFresh(node) && !this.IsMoved(node))
+        throw this.Unsupported(node, $"{value.Type.Describe()} another place may hold where a list is expected");
+
       this.CopiesArray = true;
       IrExpr Copied(IrExpr given) {
         var array = from.IsArray ? given : ListOp(IrCollectionOp.ListCopyToArray, from, given);
@@ -1430,6 +1437,92 @@ internal sealed partial class Lowering {
       foreach (var child in node.ChildNodes)
         Visit(child, node);
     }
+  }
+
+  /// <summary>
+  /// Whether a typed array a local holds is handed over where a list is expected (#2688): the local is one declaration started with a new
+  /// array, which no function inside names; up to the hand-over the function reads and writes its elements and hands it only to functions
+  /// that only read it, after it the function reads no more than its length. The list made of it is then the one place its elements live.
+  /// </summary>
+  private bool IsMoved(Node node) {
+    if (node is not Identifier { Name: var name } handed || this._model.Bindings.GetValueOrDefault(node) is not Variable { IsParameter: false } local)
+      return false;
+
+    var declared = new List<VariableDeclarator>();
+    var loops = new List<Node>();
+    Node[] around = [];
+    Node[] made = [];
+    var writes = new List<Node[]>();
+    var moved = true;
+    Visit((Node)this._model.Candidate.Function.Body, null, null);
+    // A write in a loop around the hand-over that does not make the array anew runs after it as well.
+    return moved && declared is [{ Init: { } start }] && this.IsFresh(start) && writes.TrueForAll(loop => !loop.Intersect(around.Except(made)).Any());
+
+    void Visit(Node visited, Node? parent, Node? above) {
+      if (visited is VariableDeclarator { Id: Identifier { Name: var named } } declarator && named == name) {
+        declared.Add(declarator);
+        made = [.. loops];
+        if (declarator.Init is { } init)
+          Visit(init, declarator, parent);
+
+        return;
+      }
+
+      // A function inside that names it could hand it on whenever it runs.
+      if (visited is IFunction) {
+        moved &= !Names(visited, name);
+        return;
+      }
+
+      if (visited == handed) {
+        around = [.. loops];
+        return;
+      }
+
+      if (visited is Identifier { Name: var used } use && used == name && this._model.Bindings.GetValueOrDefault(use) == local)
+        moved &= this.Kept(use, parent, above, handed, loops, writes);
+
+      var loop = visited is ForStatement or ForInStatement or ForOfStatement or WhileStatement or DoWhileStatement;
+      if (loop)
+        loops.Add(visited);
+
+      foreach (var child in visited.ChildNodes)
+        Visit(child, visited, parent);
+
+      if (loop)
+        loops.RemoveAt(loops.Count - 1);
+    }
+  }
+
+  /// <summary>
+  /// Whether a use of a typed array a local holds leaves it the local's own (<see cref="IsMoved"/>): a read of the length anywhere, since
+  /// neither side may change it, or before the hand-over - noted with the loops around it, which run after it as well - a read or write of
+  /// an element, or an argument of a function that only reads it. Anything later would see the local's array, not the list's copy.
+  /// </summary>
+  private bool Kept(Identifier use, Node? parent, Node? above, Node handed, List<Node> loops, List<Node[]> writes) {
+    switch (parent) {
+      case MemberExpression { Computed: true } element when element.Object == use:
+        writes.Add([.. loops]);
+        return use.End <= handed.Start
+          && above is not (UnaryExpression { Operator: Operator.Delete } or ForInStatement or ForOfStatement or ArrayPattern or ObjectPattern or Acornima.Ast.Property or AssignmentPattern or RestElement);
+      case MemberExpression { Computed: false, Property: Identifier { Name: "length" } } measured when measured.Object == use:
+        return !(above is AssignmentExpression written && written.Left == parent || above is UpdateExpression stepped && stepped.Argument == parent);
+      case CallExpression call when call.Arguments.ToList().IndexOf(use) is var index and >= 0:
+        writes.Add([.. loops]);
+        var callees = this.Callees(call);
+        return use.End <= handed.Start && callees.Count > 0
+          && callees.TrueForAll(callee => types.ModelOf(callee).Parameters.ElementAtOrDefault(index) is { } parameter && types.OnlyReads(parameter));
+      default:
+        return false;
+    }
+  }
+
+  /// <summary>The functions of the file a call may call: the function it names, or every method of the name for a method of <c>this</c>.</summary>
+  private List<Candidate> Callees(CallExpression call) {
+    if (call.Callee is MemberExpression { Object: ThisExpression } member && Binder.KeyOf(member) is { } key)
+      return types.Names.Classes.Values.Select(type => type.OwnMember(MemberKind.Method, key)).OfType<Candidate>().ToList();
+
+    return types.Names.Callee(call.Callee) is { } callee ? [callee] : [];
   }
 
   /// <summary>Whether a node or one inside it is an identifier of a name.</summary>

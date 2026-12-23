@@ -27,9 +27,9 @@ public static partial class JavaScriptFrontend {
     var initialized = inference.Initializers.Flows.Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
     foreach (var model in models.Where(model => !model.IsPublic && model.Candidate is { Class: null, IsNested: false } && !initialized.Contains(model.Candidate)
         // A parameter JSDoc states keeps one type: calls that pass an Array and a typed array to its T[] are refused, not copied (#1374).
-        && model.Parameters.Exists(parameter => (Undecided(parameter) && parameter.Entry.Kind == JsKind.Conflict) || inference.IsCopiedPerArray(model, parameter)))) {
+        && model.Parameters.Exists(parameter => (Undecided(parameter) && Split(parameter.Entry)) || inference.IsCopiedPerArray(model, parameter)))) {
       // An array the function writes an element of is the caller's: a list of bytes and one of words are two copies, not one of words (#2611).
-      var fine = !model.Parameters.Exists(parameter => Undecided(parameter) && parameter.Entry.Kind == JsKind.Conflict);
+      var fine = !model.Parameters.Exists(parameter => Undecided(parameter) && Split(parameter.Entry));
       var calls = models
         .SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate && flow.Source is CallExpression).Select(flow => (Caller: caller, Call: (CallExpression)flow.Source!)))
         .DistinctBy(entry => entry.Call)
@@ -51,6 +51,12 @@ public static partial class JavaScriptFrontend {
 
     return wanted;
   }
+
+  /// <summary>
+  /// Whether the calls pass a parameter values of two kinds: a conflict, or a list and a typed array, which a copy each keeps as they are
+  /// rather than the typed array copied into a list where it enters (#2688).
+  /// </summary>
+  private static bool Split(JsType entry) => entry.Kind == JsKind.Conflict || entry.Present.Wrapped is not null;
 
   /// <summary>Whether the calls decide a parameter: one JSDoc states nothing of, or a BigInt it states, which Numbers may take (#2677).</summary>
   private static bool Undecided(Variable parameter) => parameter.Declared is null || IsStatedBigInt(parameter);

@@ -19,8 +19,10 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
   none. A reference may also be `null` (`IrNull`, `IrIsNull`). A string is such a reference (#1370): every operation of strings but
   equality traps with `IrTrap.NullReference` on `null`, and equality is null-safe, as `string.Equals`
   and `===` are. An optional value may be a field of a class that is no record (#1386); it is no field
-  of a struct or a record and no element of an array or a [collection](collections.md) yet, and a new
-  object holds none in it before its constructor runs.
+  of a struct or a record and no element of an array, a map or a set yet, and a new object holds none
+  in it before its constructor runs. A [list](collections.md) holds optional numbers (`list<u8?>`,
+  #2676): the JavaScript frontend makes one of an Array that `null` and integers reach, and of doubles
+  (`list<f64?>`) where only `null` reaches; C#, Python and Perl write it, Rust refuses it by name.
 - **Missing values (#2029).** An optional type holds a set of missing values, `IrType.Missing`:
   `Null`, JavaScript's `Undefined`, Visual Basic's `Empty`. `IrType.Optional(T)` is the set of `Null`
   alone, the optional every frontend makes, written `T?`; `IrType.Optional(T, set)` of another set is

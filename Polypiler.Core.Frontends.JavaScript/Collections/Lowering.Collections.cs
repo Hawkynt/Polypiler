@@ -24,6 +24,24 @@ internal sealed partial class Lowering {
   private IrType? ListOf(Node node) => types.Of(node) is { Kind: JsKind.Array, IsGrowable: true } list ? list.Ir : null;
 
   /// <summary>
+  /// Refuses a change of a list a typed array may be (#2688) that the typed array would not make as the Array does: a change of its
+  /// length, or a store of a value its elements would not hold as it is, which the typed array wraps and the Array keeps.
+  /// </summary>
+  /// <param name="list">The list changed.</param>
+  /// <param name="change">The change.</param>
+  /// <param name="stored">The type of the value stored, <see langword="null"/> for a change of the length.</param>
+  private void Unwrapped(Node list, Node change, JsType? stored) {
+    if (types.Of(list).Wrapped is not { } wraps)
+      return;
+
+    if (stored is null)
+      throw this.Unsupported(change, $"{types.Text(change)} of a list that may be a typed array, whose length is fixed");
+
+    if (wraps.IsInteger && !(stored.IsInteger && stored.Within(wraps)))
+      throw this.Unsupported(change, $"a store of {stored.Describe()} into a list that may be a typed array of {wraps}, which would wrap it");
+  }
+
+  /// <summary>
   /// What a list gives as a value - an element, its length, the value of <c>pop</c>, <c>indexOf</c> or
   /// <c>includes</c> - or <see langword="null"/> where the expression is about no list. A literal and
   /// <c>new Array()</c> are lists where the place they go to is one (<see cref="Value"/>).
@@ -147,14 +165,18 @@ internal sealed partial class Lowering {
     switch (expression) {
       // a.push.apply(a, b), the push of every element of b before spread arguments existed.
       case CallExpression call when Binder.PushApply(call) is { } apply && this.ListOf(apply.Receiver) is { } pushed:
+        this.Unwrapped(apply.Receiver, call, null);
         this.PushAll(apply.Receiver, pushed, [apply.Spread], into);
         return true;
       // A method with a callback stands as a statement as any call does (#1329).
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } member } call when this.ListOf(member.Object) is { } list
           && !TypeInference.IsCallbackMethod(method):
+        // fill stores its value as a store of an element does; every other change of a list is one of its length.
+        this.Unwrapped(member.Object, call, method == "fill" && call.Arguments is [var filled, ..] ? types.Of(filled) : null);
         this.ListChange(call, method, member, list, into);
         return true;
       case AssignmentExpression { Left: MemberExpression { Computed: false, Property: Identifier { Name: "length" } } length } assignment when this.ListOf(length.Object) is { } list:
+        this.Unwrapped(length.Object, assignment, null);
         if (assignment.Operator != Operator.Assignment || assignment.Right is not NumericLiteral { Value: 0 })
           throw this.Unsupported(assignment, $"{types.Text(assignment)}, a length other than 0");
 
@@ -164,7 +186,9 @@ internal sealed partial class Lowering {
         this.ListStore(assignment, element, list, into);
         return true;
       case UpdateExpression { Argument: MemberExpression { Computed: true } stepped } step when this.ListOf(stepped.Object) is { } list:
-        // a[i]++ reads and writes one element, in double arithmetic as every ++ of JavaScript.
+        // a[i]++ reads and writes one element, in double arithmetic as every ++ of JavaScript; of a list a typed array may be the step
+        // may leave the range of its elements.
+        this.Unwrapped(stepped.Object, step, JsType.F64);
         var target = this.Once(this.Expression(stepped.Object), into);
         var index = this.Once(this.ListIndex(stepped.Property), into);
         var current = this.Float(new Typed(Read(ListOp(IrCollectionOp.ListGet, list, target, index)), types.Of(stepped)), stepped);
@@ -264,8 +288,12 @@ internal sealed partial class Lowering {
     if (compound is null && assignment.Operator != Operator.Assignment)
       throw this.Unsupported(assignment, types.Text(assignment));
 
+    // A list a typed array may be stores what both keep alike, at an index inside it: a typed array grows no more than it wraps (#2688).
+    var wrapped = types.Of(element.Object).Wrapped is not null;
+    this.Unwrapped(element.Object, assignment, types.Of(compound is null ? assignment.Right : assignment));
     if (element.Property is MemberExpression { Computed: false, Object: Identifier measured, Property: Identifier { Name: "length" } } && element.Object is Identifier held
         && measured.Name == held.Name && compound is null) {
+      this.Unwrapped(element.Object, assignment, null);
       into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, this.Value(assignment.Right, type))));
       return;
     }
@@ -286,6 +314,11 @@ internal sealed partial class Lowering {
     target = this.Once(target, into);
     index = this.Once(index, into);
     var stored = this.Once(this.Value(assignment.Right, type), into);
+    if (wrapped) {
+      into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, target, index, stored)));
+      return;
+    }
+
     into.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, index, ListOp(IrCollectionOp.ListCount, list, target)),
       new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, stored))]),
       new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, target, index, stored))])));
