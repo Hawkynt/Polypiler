@@ -51,6 +51,9 @@ internal sealed partial class Lowering {
         if (receiver is { Kind: JsKind.Array, Element.Kind: JsKind.String } && method == "join")
           return this.Join(call, callee);
 
+        if (receiver is { Kind: JsKind.Array, Element: { Kind: JsKind.Number or JsKind.Boolean or JsKind.BigInt, IsAbsent: false } written } && method == "join")
+          return this.Join(call, callee, written);
+
         if (receiver.Kind == JsKind.String)
           return this.Method(call, callee, method);
 
@@ -501,6 +504,45 @@ internal sealed partial class Lowering {
 
     var separator = call.Arguments.Count == 0 ? new IrStrConst(",") : this.Text(call.Arguments[0], "the separator of join");
     return Str(IrIntrinsicOp.StrJoin, _str, separator, parts);
+  }
+
+  /// <summary>
+  /// <c>join</c> of an Array, a list or a typed array of numbers, truth values or BigInts (ECMA-262 §23.1.3.18): the elements,
+  /// each written as ToString writes it, joined by the separator, <c>,</c> without one. No element is absent, which JavaScript
+  /// would write as nothing.
+  /// </summary>
+  private IrExpr Join(CallExpression call, MemberExpression callee, JsType element) {
+    if (call.Arguments.Count > 1)
+      throw this.Unsupported(call, $"join with {call.Arguments.Count} arguments");
+
+    var into = new List<IrStmt>();
+    IrLocal Local(IrType type) {
+      var local = new IrLocal($"$t{this._locals.Count}", type);
+      this._locals.Add(local);
+      return local;
+    }
+
+    var source = this.Expression(callee.Object);
+    if (!(source.Type.IsList || source.Type.IsArray))
+      throw this.Unsupported(call, $"join of {types.Of(callee.Object).Describe()}");
+
+    var held = Local(source.Type);
+    into.Add(new IrDeclare(held, source));
+    var separator = Local(_str);
+    into.Add(new IrDeclare(separator, call.Arguments.Count == 0 ? new IrStrConst(",") : this.Text(call.Arguments[0], "the separator of join")));
+    IrExpr Ref(IrLocal local) => new IrLocalRef(local);
+    var length = source.Type.IsList ? ListOp(IrCollectionOp.ListCount, source.Type, Ref(held)) : (IrExpr)new IrArrayLength(Ref(held));
+    var written = IrType.List(_str);
+    var texts = Local(written);
+    var at = Local(IrType.I32);
+    into.Add(new IrDeclare(texts, ListOp(IrCollectionOp.ListNew, written)));
+    into.Add(new IrDeclare(at, I32(0)));
+    var read = source.Type.IsList ? ListOp(IrCollectionOp.ListGet, source.Type, Ref(held), Ref(at)) : (IrExpr)new IrArrayLoad(Ref(held), Ref(at));
+    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(at), length), new IrBlock([
+      new IrExprStmt(ListOp(IrCollectionOp.ListAdd, written, Ref(texts), this.Written(new Typed(read, element), call, "an element of join"))),
+      new IrAssign(at, new IrBinary(IrBinaryOp.Add, Ref(at), I32(1)))
+    ])));
+    return new IrBlockValue(new IrBlock(into), Str(IrIntrinsicOp.StrJoin, _str, Ref(separator), ListOp(IrCollectionOp.ListCopyToArray, written, Ref(texts))));
   }
 
   /// <summary><c>String.fromCharCode</c>: each argument through ToUint16, a spread one each of its elements (#1400), the code units joined.</summary>

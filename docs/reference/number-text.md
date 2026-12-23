@@ -71,8 +71,9 @@ an alignment.
 ## JavaScript frontend
 
 `JavaScriptNumberTextApi` is the table. A number, a `BigInt` or a truth value joined to a string by
-`+`, in a template hole, in `concat`, in `String(x)` and by `x.toString()` is `FormatEcma` or
-`FormatBoolEcma`; a proven integer keeps its integer type. `n.toString(r)` with a literal radix of a
+`+`, in a template hole, in `concat`, in `String(x)`, by `x.toString()` and as an element of `join` of an
+Array, a list or a typed array of them (#2739) is `FormatEcma` or `FormatBoolEcma`; a proven integer keeps
+its integer type. `n.toString(r)` with a literal radix of a
 proven integer or a `BigInt` is `FormatRadix` with a sign; of a number that may have a fraction it is
 the module's function `$radix`, which writes the digits V8 writes (`DoubleToRadixCString`): the fraction
 as far as the precision of the double reaches, rounded to even with its carry, the integer digits past
