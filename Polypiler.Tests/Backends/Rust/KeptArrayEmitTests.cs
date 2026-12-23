@@ -9,7 +9,7 @@ namespace Polypiler.Tests.Backends.Rust;
 /// <summary>
 /// An array a constructor or a method keeps in a field, <c>this.data = data</c>, is copied into the field's vector; .NET
 /// shares it with the caller's variable. Where a caller still names the array after the call and one side writes it, the
-/// copy would part the two, so it is refused (#2631, compression/repair.js); where the caller gives the array away, or
+/// copy would part the two, so it is refused (#2631); where the caller declared the array and goes on through the object's field, the uses after go through the field (#2838, compression/repair.js); where the caller gives the array away, or
 /// nobody writes it after, the copy computes the same.
 /// </summary>
 [TestFixture]
@@ -53,12 +53,9 @@ public sealed class KeptArrayEmitTests {
 
   private const string Refusal = "'an array a field keeps that its caller writes after'";
 
-  [TestCase("const h = new Holder(data);\n  data[2] = 40;\n  return h.at(2);", TestName = "TheCallerWritesTheArrayAfter_IsRefused")]
-  [TestCase("const h = new Holder(data);\n  for (let i = 0; i < 4; i++) data[i] = (data[i] + k) | 0;\n  return h.at(2);", TestName = "TheCallerStepsTheArrayAfter_IsRefused")]
+  [TestCase("let h = new Holder(data);\n  data[2] = 40;\n  if (k > 9) h = new Holder([1, 2, 3, 4]);\n  return h.at(2);", TestName = "TheCallerWritesTheArrayAfterAndAssignsTheObjectAgain_IsRefused")]
   [TestCase("const p = new Poker(data);\n  p.poke(k);\n  return data[0];", TestName = "TheObjectWritesTheFieldAndTheCallerReadsAfter_IsRefused")]
   [TestCase("let s = 0;\n  for (let r = 0; r < 2; r++) { data[r] = k; const h = new Holder(data); s += h.at(r); }\n  return s;", TestName = "AWriteInTheLoopAroundTheCall_IsRefused")]
-  [TestCase("const h = new Holder(data);\n  data.fill(k);\n  return h.at(2);", TestName = "TheCallerFillsTheArrayAfter_IsRefused")]
-  [TestCase("const h = new Holder(data);\n  zero(data);\n  return h.at(0);", TestName = "TheCallerHandsTheArrayToAFunctionThatWritesItAfter_IsRefused")]
   [TestCase("const h = wrap(data);\n  data[2] = 40;\n  return h.at(2);", TestName = "TheCallerOfAFunctionThatHandsTheArrayOnWritesItAfter_IsRefused")]
   [TestCase("const p = new Poker([1, 2, 3, 4]);\n  p.keep(data);\n  data[0] = k;\n  return p.cells[0];", TestName = "TheCallerOfAMethodThatKeepsTheArrayWritesItAfter_IsRefused")]
   [TestCase("const pair = new Pair();\n  const p = new Poker(pair.left);\n  p.poke(k);\n  return pair.left[0];", TestName = "AFieldOfAnotherObjectTheObjectWrites_IsRefused")]
@@ -77,6 +74,34 @@ public sealed class KeptArrayEmitTests {
   [TestCase("const pair = new Pair();\n  const h = new Holder(pair.left);\n  return h.at(2) + pair.left[1];", TestName = "AFieldOfAnotherObjectNobodyWrites_IsCopied")]
   public void ACallerThatGivesTheArrayAway_OrWritesItBeforeOnly_IsNotRefused(string tail)
     => Assert.That(Problems(Body(tail)), Has.None.Contain(Refusal));
+
+  /// <summary>
+  /// An array a constructor keeps, used by the caller after the construction (#2838, compression/repair.js): the uses go
+  /// through the field, so there is one array again, and nothing is refused.
+  /// </summary>
+  [TestCase("const h = new Holder(data);\n  data[2] = 40;\n  return h.at(2);", TestName = "TheCallerWritesTheArrayAfter_IsForwarded")]
+  [TestCase("const h = new Holder(data);\n  for (let i = 0; i < 4; i++) data[i] = (data[i] + k) | 0;\n  return h.at(2);", TestName = "TheCallerStepsTheArrayAfter_IsForwarded")]
+  [TestCase("const h = new Holder(data);\n  data.fill(k);\n  return h.at(2);", TestName = "TheCallerFillsTheArrayAfter_IsForwarded")]
+  [TestCase("const h = new Holder(data);\n  zero(data);\n  return h.at(0);", TestName = "TheCallerHandsTheArrayToAFunctionThatWritesItAfter_IsForwarded")]
+  [TestCase("const h = new Holder(data);\n  if (k > 0) { data[1] = k; }\n  return h.at(1) + data[1];", TestName = "TheCallerWritesTheArrayInABlockAfter_IsForwarded")]
+  public void ACallerThatUsesTheArrayAfter_ThroughTheField_IsNotRefused(string tail)
+    => Assert.That(Problems(Body(tail)), Has.None.Contain(Refusal));
+
+  /// <summary>An array variable assigned again after the construction is not the field's array any more, so it is not forwarded.</summary>
+  [Test]
+  public void AnArrayVariableAssignedAgain_IsRefused()
+    => Assert.That(Problems("""
+
+      /** @param {int32} k @returns {int32} */
+      export function run(k) {
+        /** @type {int32[]} */
+        let data = [k, 2, 3, 4];
+        const h = new Holder(data);
+        data[1] = k;
+        if (k > 9) data = [5, 6, 7, 8];
+        return h.at(1) + data[0];
+      }
+      """), Has.Some.Contain(Refusal));
 
   /// <summary>An array nobody writes at all, read after the call: the two copies stay alike.</summary>
   [Test]
@@ -123,8 +148,17 @@ public sealed class KeptArrayEmitTests {
   [TestCase("System.Array.Copy(new int[] { k, k, k, k }, 0, data, 0, 4);", TestName = "TheCallerCopiesIntoTheArrayAfter_IsRefused")]
   public void ACallerThatWritesTheArrayOtherwiseAfter_IsRefused(string write) {
     var source = "public sealed class Holder { private readonly int[] data; public Holder(int[] data) { this.data = data; } public int At(int i) => this.data[i & 3]; } "
-      + PrototypeFixture.Wrap("public static int F(int k) { var data = new int[4]; var h = new Holder(data); " + write + " return h.At(1) + data[0]; }");
+      + PrototypeFixture.Wrap("public static int F(int k, int[] data) { var h = new Holder(data); " + write + " return h.At(1) + data[0]; }");
     Assert.That(RustCrates.Check(PrototypeFixture.Import("Kept.cs", source)).Select(problem => problem.Message), Has.Some.Contain(Refusal));
+  }
+
+  /// <summary>The C# forms of the writes after the construction of an array of the caller's own go through the field.</summary>
+  [TestCase("data[1]++;", TestName = "TheCallerStepsAnElementOfItsOwnArrayAfter_IsForwarded")]
+  [TestCase("System.Array.Fill(data, k);", TestName = "TheCallerFillsItsOwnArrayAfter_IsForwarded")]
+  public void ACallerThatWritesItsOwnArrayOtherwiseAfter_IsForwarded(string write) {
+    var source = "public sealed class Holder { private readonly int[] data; public Holder(int[] data) { this.data = data; } public int At(int i) => this.data[i & 3]; } "
+      + PrototypeFixture.Wrap("public static int F(int k) { var data = new int[4]; var h = new Holder(data); " + write + " return h.At(1) + data[0]; }");
+    Assert.That(RustCrates.Check(PrototypeFixture.Import("Kept.cs", source)).Select(problem => problem.Message), Has.None.Contain(Refusal));
   }
 
   /// <summary>
