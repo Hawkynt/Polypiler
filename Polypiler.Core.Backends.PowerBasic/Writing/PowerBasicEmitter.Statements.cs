@@ -124,7 +124,8 @@ public static partial class PowerBasicEmitter {
       var guarded = this._bodies.TryGetValue(function.Name, out var inner);
       this._procedure = guarded ? inner! : this._functions[function.Name];
       // A function that returns an array is a SUB that fills one more parameter, the caller's array.
-      this._isFunction = function.ReturnType.Representation != IrType.Void && !function.ReturnType.IsArray;
+      var pooledResult = this.ReturnsPooled(function.Name);
+      this._isFunction = function.ReturnType.Representation != IrType.Void && (!function.ReturnType.IsArray || pooledResult);
       if (function.ReturnType.IsAsync)
         this.ControlRefused("async function");
 
@@ -134,7 +135,10 @@ public static partial class PowerBasicEmitter {
       foreach (var parameter in function.Parameters) {
         var name = this.LocalName(parameter);
         var type = this.TypeName(parameter.Type);
-        if (parameter.Type.IsArray) {
+        if (this.IsPooled(parameter)) {
+          // A handle, which the procedure may change as its own.
+          parameters.Add(new(true, name, new("LONG")));
+        } else if (parameter.Type.IsArray) {
           if (changed.Contains(parameter))
             this.Refuse(InexpressibleDescriptor, $"the array parameter '{parameter.Name}' is assigned, which a PowerBASIC array passed by reference would carry back to the caller");
           parameters.Add(new(false, name, type) { IsArray = true });
@@ -146,7 +150,7 @@ public static partial class PowerBasicEmitter {
       foreach (var local in function.Locals)
         this.LocalName(local);
 
-      if (function.ReturnType.IsArray) {
+      if (function.ReturnType.IsArray && !pooledResult) {
         this._result = PowerBasicNaming.Free("result", this._localNames.Contains);
         this._localNames.Add(this._result);
         parameters.Add(new(false, this._result, this.TypeName(function.ReturnType)) { IsArray = true });
@@ -170,7 +174,7 @@ public static partial class PowerBasicEmitter {
       }
 
       var variables = new List<PbVariable>();
-      variables.AddRange(function.Locals.Where(local => !function.Parameters.Contains(local)).Distinct().Select(local => this.LocalVariable(this._locals[local], local.Type)));
+      variables.AddRange(function.Locals.Where(local => !function.Parameters.Contains(local)).Distinct().Select(this.LocalOf));
       variables.AddRange(this._temps);
       var declarations = new List<PbStatement>();
       if (variables.Count > 0)
@@ -178,9 +182,12 @@ public static partial class PowerBasicEmitter {
       if (callsInit)
         declarations.Add(new PbIf([new(new PbUnary("NOT", new PbName(ReadyName)), [new PbCallStatement(InitName, [])])], null));
 
-      var returns = this._isFunction ? this.TypeName(function.ReturnType) : null;
+      var returns = !this._isFunction ? null : pooledResult ? new PbTypeName("LONG") : this.TypeName(function.ReturnType);
       var written = new PbProcedure(this._procedure, parameters, returns, [.. declarations, .. touches, .. body]);
-      return guarded ? [written, this.Wrapper(this._functions[function.Name], written)] : [written];
+      List<PbProcedure> procedures = guarded ? [written, this.Wrapper(this._functions[function.Name], written)] : [written];
+      if (this._boundaries.ContainsKey(function.Name))
+        procedures.Add(this.Boundary(function, procedures[^1]));
+      return procedures;
     }
 
     /// <summary>
@@ -251,6 +258,9 @@ public static partial class PowerBasicEmitter {
     }
 
     private void Statement(IrStmt statement, bool last) {
+      if (this.ArrayStatement(statement) || this.ObjectStatement(statement) || this.ListStatement(statement))
+        return;
+
       switch (statement) {
         case IrBlock block:
           this.Block(block, last);
@@ -332,7 +342,7 @@ public static partial class PowerBasicEmitter {
     private bool IsSub(string function) => this._functionsByName.TryGetValue(function, out var called) && called.ReturnType.Representation == IrType.Void;
 
     /// <summary>Whether a function of the module returns an array, which its SUB writes into the caller's.</summary>
-    private bool ReturnsArray(string function) => this._functionsByName.TryGetValue(function, out var called) && called.ReturnType.IsArray;
+    private bool ReturnsArray(string function) => this._functionsByName.TryGetValue(function, out var called) && called.ReturnType.IsArray && !this.ReturnsPooled(function);
 
     /// <summary>
     /// The call of a function that returns an array, into an array variable: the variable is given one
@@ -432,7 +442,8 @@ public static partial class PowerBasicEmitter {
           this.CallInto(target, type, call);
           break;
         default:
-          this.Refuse(InexpressibleDescriptor, $"an array of type '{type}' assigned from another array, which PowerBASIC would copy where the IR shares it");
+          if (!this.ListIntoArray(target, value))
+            this.Refuse(InexpressibleDescriptor, $"an array of type '{type}' assigned from another array, which PowerBASIC would copy where the IR shares it");
           break;
       }
     }
@@ -447,6 +458,8 @@ public static partial class PowerBasicEmitter {
           return new PbName(this.LocalName(reference.Local));
         case IrGlobalRef global:
           return new PbName(this._globals[global.Global.Name]);
+        case IrArrayLoad load when this.IsPooledValue(load.Array):
+          return this.PooledLoad(load);
         case IrArrayLoad load when this.Place(load.Array) is { } array:
           return new PbCall(array, [this.Expression(load.Index)]);
         default:
@@ -486,15 +499,20 @@ public static partial class PowerBasicEmitter {
     /// a step after the pass that a <c>continue</c> also reaches. A test that needs statements of its
     /// own is written inside the loop, ending it with <c>EXIT DO</c>.
     /// </summary>
-    private void Loop(IrExpr condition, bool pretest, IrBlock body, IrBlock? step) {
+    private void Loop(IrExpr condition, bool pretest, IrBlock body, IrBlock? step)
+      => this.Loop(() => this.Isolated(condition), pretest, [], body, () => step is null ? [] : this.Statements(step));
+
+    /// <summary>A loop whose test, statements before the body and step are PowerBASIC already: the loop over a list.</summary>
+    private void Loop(Func<(List<PbStatement> Statements, PbExpression Value)> condition, bool pretest, List<PbStatement> head, IrBlock body, Func<List<PbStatement>> step) {
       var frame = new Frame(true) { TryDepth = this._tries.Count };
       // The condition runs at the loop's head, which is no point of a block: the facts before the loop miss what its body changes.
       this._point = null;
-      var (testStatements, test) = this.Isolated(condition);
+      var (testStatements, test) = condition();
       this._frames.Push(frame);
-      var pass = this.Statements(body);
+      var pass = new List<PbStatement>(head);
+      pass.AddRange(this.Statements(body));
       this._frames.Pop();
-      var after = step is null ? [] : this.Statements(step);
+      var after = step();
       var always = test is PbInteger { Value: -1 };
       var inline = testStatements.Count == 0 && !always;
       var statements = new List<PbStatement>();
@@ -610,7 +628,9 @@ public static partial class PowerBasicEmitter {
 
     private void Return(IrReturn ret, bool last) {
       if (ret.Value is { } value) {
-        if (this._result is null)
+        if (this.ReturnsPooled(this._function))
+          this._out.Add(new PbAssign(new PbName(this._procedure), this.Handle(value)));
+        else if (this._result is null)
           this.Store(new PbName(this._procedure), value.Type, value);
         else if (value is IrLocalRef { Local: var returned } && !this._parameters.Contains(returned))
           // A local array, which nothing reads after the return: a copy shares nothing the IR shares.
@@ -677,11 +697,12 @@ public static partial class PowerBasicEmitter {
         case IrIntrinsicOp.ArrayCopy:
           // An array, a table among them, is written as a variable: its name.
           var copy = this.Sequence(intrinsic.Arguments);
-          this.CopyLoop(copy[0], copy[1], copy[2], copy[3], copy[4]);
+          this.CopyLoop(this.View(intrinsic.Arguments[0], copy[0]), copy[1], this.View(intrinsic.Arguments[2], copy[2]), copy[3], copy[4]);
           break;
-        case IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear when this.Place(intrinsic.Arguments[0]) is { } array:
+        case IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear when this.IsPooledValue(intrinsic.Arguments[0]) || this.Place(intrinsic.Arguments[0]) is not null:
           // The IR clears arrays of numbers only.
           var element = intrinsic.Arguments[0].Type.Element!;
+          var array = this.View(intrinsic.Arguments[0], this.Expression(intrinsic.Arguments[0]));
           var fill = intrinsic.Op == IrIntrinsicOp.ArrayFill ? this.Expression(intrinsic.Arguments[1]) : this.Literal(element, 0);
           this.FillLoop(array, fill, element);
           break;
@@ -695,17 +716,16 @@ public static partial class PowerBasicEmitter {
     /// The copy of a range of elements, forward or backward so that an overlapping range of one array
     /// is copied as a whole, after the bounds test of <c>Array.Copy</c>.
     /// </summary>
-    private void CopyLoop(PbExpression source, PbExpression from, PbExpression destination, PbExpression to, PbExpression count) {
+    private void CopyLoop(ArrayView source, PbExpression from, ArrayView destination, PbExpression to, PbExpression count) {
       var (s, d, n, i) = (this.Hold(IrType.I32, "from"), this.Hold(IrType.I32, "to"), this.Hold(IrType.I32, "count"), this.Temporary(IrType.I32, "i"));
       this._out.Add(new PbAssign(new PbName(s), from));
       this._out.Add(new PbAssign(new PbName(d), to));
       this._out.Add(new PbAssign(new PbName(n), count));
-      PbExpression Length(PbExpression array) => new PbBinary(new PbCall(new PbName("UBOUND"), [array]), "+", new PbInteger(1));
       var outside = new PbBinary(new PbBinary(new PbBinary(new PbName(s), "<", new PbInteger(0)), "OR", new PbBinary(new PbName(d), "<", new PbInteger(0))), "OR",
         new PbBinary(new PbBinary(new PbName(n), "<", new PbInteger(0)), "OR",
-          new PbBinary(new PbBinary(new PbBinary(new PbName(s), "+", new PbName(n)), ">", Length(source)), "OR", new PbBinary(new PbBinary(new PbName(d), "+", new PbName(n)), ">", Length(destination)))));
+          new PbBinary(new PbBinary(new PbBinary(new PbName(s), "+", new PbName(n)), ">", source.Length), "OR", new PbBinary(new PbBinary(new PbName(d), "+", new PbName(n)), ">", destination.Length))));
       this._out.Add(new PbIf([new(outside, [new PbError(new PbInteger(ErrorNumbers[IrTrap.IndexOutOfRange]))])], null));
-      PbStatement Move(PbExpression offset) => new PbAssign(new PbCall(destination, [new PbBinary(new PbName(d), "+", offset)]), new PbCall(source, [new PbBinary(new PbName(s), "+", offset)]));
+      PbStatement Move(PbExpression offset) => new PbAssign(destination.At(new PbBinary(new PbName(d), "+", offset)), source.At(new PbBinary(new PbName(s), "+", offset)));
       var forward = new List<PbStatement> {
         new PbAssign(new PbName(i), new PbInteger(0)),
         new PbDoLoop(new(false, new PbBinary(new PbName(i), "<", new PbName(n))), null, [Move(new PbName(i)), new PbAssign(new PbName(i), new PbBinary(new PbName(i), "+", new PbInteger(1)))])
@@ -718,7 +738,7 @@ public static partial class PowerBasicEmitter {
     }
 
     /// <summary>Every element of an array set to a value.</summary>
-    private void FillLoop(PbExpression array, PbExpression value, IrType element) {
+    private void FillLoop(ArrayView array, PbExpression value, IrType element) {
       PbExpression held = value;
       if (!this.IsHeld(value)) {
         held = new PbName(this.Hold(element));
@@ -727,8 +747,23 @@ public static partial class PowerBasicEmitter {
 
       var i = this.Temporary(IrType.I32, "i");
       this._out.Add(new PbAssign(new PbName(i), new PbInteger(0)));
-      this._out.Add(new PbDoLoop(new(false, new PbBinary(new PbName(i), "<=", new PbCall(new PbName("UBOUND"), [array]))), null,
-        [new PbAssign(new PbCall(array, [new PbName(i)]), held), new PbAssign(new PbName(i), new PbBinary(new PbName(i), "+", new PbInteger(1)))]));
+      this._out.Add(new PbDoLoop(new(false, array.Below(new PbName(i))), null,
+        [new PbAssign(array.At(new PbName(i)), held), new PbAssign(new PbName(i), new PbBinary(new PbName(i), "+", new PbInteger(1)))]));
+    }
+
+    /// <summary>An array as a loop over it sees it: its element at an index, its length and the test of an index within it.</summary>
+    private sealed record ArrayView(System.Func<PbExpression, PbExpression> At, PbExpression Length, System.Func<PbExpression, PbExpression> Below);
+
+    /// <summary>The view of an array written: a native array's elements and <c>UBOUND</c>; a handle's elements in its store and its count, the handle held.</summary>
+    private ArrayView View(IrExpr array, PbExpression written) {
+      if (!this.IsPooledValue(array))
+        return new(index => new PbCall(written, [index]), new PbBinary(new PbCall(new PbName("UBOUND"), [written]), "+", new PbInteger(1)),
+          index => new PbBinary(index, "<=", new PbCall(new PbName("UBOUND"), [written])));
+
+      var handle = written is PbName ? written : this.Kept(IrType.I32, written);
+      var store = this.ArrayStoreOf(array.Type);
+      var length = new PbCall(new PbName(this.SequenceProcedure("{Len}")), [handle]);
+      return new(index => this.PooledElement(store, handle, index), length, index => new PbBinary(index, "<", length));
     }
 
   }

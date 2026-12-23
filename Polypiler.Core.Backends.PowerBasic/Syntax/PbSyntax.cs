@@ -188,7 +188,12 @@ public sealed record PbLabel(string Name) : PbStatement;
 /// <summary><c>REDIM target(bounds)</c>: a new array in a dynamic array variable.</summary>
 /// <param name="Target">The array variable.</param>
 /// <param name="Bounds">Its bounds.</param>
-public sealed record PbReDim(PbExpression Target, PbBounds Bounds) : PbStatement;
+public sealed record PbReDim(PbExpression Target, PbBounds Bounds) : PbStatement {
+
+  /// <summary>Whether it keeps the elements the old and the new bounds share, <c>REDIM PRESERVE</c>.</summary>
+  public bool Preserve { get; init; }
+
+}
 
 /// <summary><c>SHIFT LEFT</c> or <c>SHIFT RIGHT</c> of an integer variable by a count.</summary>
 /// <param name="Left">Whether the bits move left.</param>

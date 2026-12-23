@@ -75,11 +75,16 @@ public sealed class PowerBasicSyntaxTests {
     => Assert.That(PbPrinter.Print(new PbUnary("-", new PbInteger(-1))), Is.EqualTo("-(-1)"));
 
   [Test]
+  public void NumberThatStartsWithItsPoint_IsReadAsANumber_AndAPointBeforeALetterAsAMember()
+    => Assert.That(PbPrinter.Print(PbSyntaxReader.Statements("a = .5 + b.E\n")), Is.EqualTo("a = 0.5# + b.E\n"));
+
+  [Test]
   public void SingleLiteral_IsWrittenWithItsOwnDigits()
     => Assert.That(PbPrinter.Print(new PbFloat(0.1f, true)), Is.EqualTo("0.1!"));
 
   [TestCase("LOCAL a AS LONG, b() AS DOUBLE, c(0 TO 9) AS BYTE")]
   [TestCase("a = 1")]
+  [TestCase("PlyObj(h).Count = 0.5# + PlyObj(h).Back")]
   [TestCase("a(i) = b(i) + 1")]
   [TestCase("CALL Proc")]
   [TestCase("CALL Proc(a, b())")]
@@ -97,6 +102,7 @@ public sealed class PowerBasicSyntaxTests {
   [TestCase("GOTO Again")]
   [TestCase("Again:")]
   [TestCase("REDIM a(0 TO n - 1)")]
+  [TestCase("REDIM PRESERVE a(0 TO n - 1)")]
   [TestCase("SHIFT LEFT a, 3")]
   [TestCase("SHIFT RIGHT a, n AND 31")]
   [TestCase("ERROR 5")]
@@ -150,6 +156,7 @@ public sealed class PowerBasicSyntaxTests {
   [TestCase("CALL\n", "expected an operand after CALL")]
   [TestCase("EXIT\n", "expected an operand after EXIT")]
   [TestCase("REDIM a(0 TO 1) x\n", "the end of the line")]
+  [TestCase("REDIM PRESERVE\n", "an operand after PRESERVE")]
   [TestCase("CALL P(a\n", "expected ')'")]
   [TestCase("a = \"open\n", "has no end")]
   [TestCase("a = )\n", "expected an operand")]

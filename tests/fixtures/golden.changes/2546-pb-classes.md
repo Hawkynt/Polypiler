@@ -1,0 +1,2 @@
+- tests/fixtures/backend/golden/classes/SharedArrays.cs.csharp.golden: added for #2546, the C# output of the shared-arrays fixture in every variant (source: GoldenOutputRecorder.Record on branch 2546-pb-classes)
+- tests/fixtures/backend/golden/classes/SharedArrays.cs.javascript.golden: added for #2546, the JavaScript output of the shared-arrays fixture in every variant (source: GoldenOutputRecorder.Record on branch 2546-pb-classes)
