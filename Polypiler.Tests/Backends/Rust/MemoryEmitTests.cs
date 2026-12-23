@@ -142,6 +142,18 @@ public sealed class MemoryEmitTests {
     Assert.That(text, Does.Contain("fn box_copy_aliased01(s: &mut [i32]) {\n    s[0] = s[1];\n}").And.Not.Contain("fn box_copy("));
   }
 
+  /// <summary>#2630: one field of a field passed twice is one place too and calls the copy of the callee with one parameter.</summary>
+  [Test]
+  public void OneFieldOfAFieldPassedTwiceWhereItIsWritten_CallsACopyOfTheCalleeWithOneParameter() {
+    var text = EmittedClass("  private readonly Box _inner = null;\n  private readonly int[] _s = new int[2];\n  public int F() { if (_inner != null) Copy(_inner._s, _inner._s); return _s[0]; }");
+    Assert.That(text, Does.Contain("box_copy_aliased01(").And.Not.Contain("fn box_copy("));
+  }
+
+  /// <summary>The fields of two different fields are no one array.</summary>
+  [Test]
+  public void FieldsOfTwoFields_KeepBothParameters()
+    => Assert.That(EmittedClass("  private readonly Box _inner = null;\n  private readonly Box _outer = null;\n  private readonly int[] _s = new int[2];\n  public int F() { if (_inner != null && _outer != null) Copy(_inner._s, _outer._s); return _s[0]; }"), Does.Not.Contain("aliased"));
+
   /// <summary>Equivalence classes: two fields, a field and a variable, the field of two objects and of a call are no one array.</summary>
   [TestCase("  private readonly int[] _s = new int[2];\n  private readonly int[] _t = new int[2];\n  public int F() { Copy(_s, _t); return _t[0]; }")]
   [TestCase("  private readonly int[] _s = new int[2];\n  public int F() { var a = new int[2]; Copy(a, _s); return _s[0]; }")]

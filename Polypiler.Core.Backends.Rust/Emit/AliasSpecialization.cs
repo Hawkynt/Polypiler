@@ -52,7 +52,7 @@ internal static class AliasSpecialization {
 
       // The object whose field a call passes twice is dropped where the callee never names it: Rust would borrow the object
       // and its field at once (mac/pelican.js, this.aesEncrypt(this.state, this.state)).
-      var unused = merged.Select(pair => call.Arguments[pair.Dropped]).OfType<IrFieldLoad>().Select(load => ((IrLocalRef)load.Target).Local)
+      var unused = merged.Select(pair => call.Arguments[pair.Dropped]).OfType<IrFieldLoad>().Select(Root)
         .SelectMany(owner => call.Arguments.Select((argument, index) => (argument, index)).Where(pair => pair.argument is IrLocalRef reference && reference.Local == owner).Select(pair => pair.index))
         .Where(index => !IrTree.Nodes(callee.Body).Any(node => node is IrLocalRef reference && reference.Local == callee.Parameters[index])).ToHashSet();
       var name = $"{callee.Name}Aliased{string.Concat(merged.Select(pair => pair.Kept.ToString(CultureInfo.InvariantCulture) + pair.Dropped.ToString(CultureInfo.InvariantCulture)))}{string.Concat(unused.Order().Select(index => "Without" + index.ToString(CultureInfo.InvariantCulture)))}";
@@ -103,6 +103,9 @@ internal static class AliasSpecialization {
     IrFieldLoad load => IsPlace(load.Target),
     _ => false
   };
+
+  /// <summary>The variable a place starts from: <c>self</c> of <c>self.inner.state</c>.</summary>
+  private static IrLocal Root(IrExpr place) => place is IrFieldLoad load ? Root(load.Target) : ((IrLocalRef)place).Local;
 
   /// <summary>Whether two places are one: the same variable, or the same field of one place.</summary>
   private static bool SamePlace(IrExpr first, IrExpr second) => (first, second) switch {
