@@ -61,7 +61,7 @@ public sealed class JavaScriptOptionalListTests {
     return result.Module!;
   }
 
-  private static object?[] Arguments(int? argument) => argument is { } given ? [given] : [];
+  private static object[] Arguments(int? argument) => argument is { } given ? [given] : [];
 
   /// <summary>Happy path, boundaries and equivalence classes in the interpreter and in C#: a list of no, one and three elements.</summary>
   [Test]
