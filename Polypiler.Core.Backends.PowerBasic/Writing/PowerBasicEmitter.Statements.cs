@@ -251,6 +251,9 @@ public static partial class PowerBasicEmitter {
     }
 
     private void Statement(IrStmt statement, bool last) {
+      if (this.ObjectStatement(statement))
+        return;
+
       switch (statement) {
         case IrBlock block:
           this.Block(block, last);

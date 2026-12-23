@@ -109,6 +109,8 @@ public static partial class PowerBasicEmitter {
         shared.Add(new PbShared(new(PendingName, new("INTEGER"))));
         procedures.Add(this.Caught());
       }
+      shared.InsertRange(0, this.PoolDeclarations());
+      procedures.AddRange(this.PoolProcedures());
       declarations.AddRange(shared.Select((declaration, index) => declaration with { Leading = index == 0 ? PbTrivia.Blank : PbTrivia.None }));
       declarations.AddRange(procedures.Select(procedure => procedure with { Leading = PbTrivia.Blank }));
       if (needsInit) {
@@ -161,8 +163,12 @@ public static partial class PowerBasicEmitter {
       foreach (var function in module.Functions)
         this._functionsByName[function.Name] = function;
 
-      this._members.UnionWith(module.Types.OfType<IrClassType>().SelectMany(type => type.Functions));
-      var procedures = module.Functions.Where(function => !this._members.Contains(function.Name)).ToList();
+      this._members.UnionWith(module.Types.OfType<IrClassType>().Where(type => !this._pools.ContainsKey(type)).SelectMany(type => type.Functions));
+      var owners = new Dictionary<string, IrClassType>(StringComparer.Ordinal);
+      foreach (var type in this._pools.Keys)
+        foreach (var function in type.Functions)
+          owners.TryAdd(function, type);
+      var procedures = module.Functions.Where(function => !this._members.Contains(function.Name) && !owners.ContainsKey(function.Name)).ToList();
       foreach (var group in procedures.Where(function => function.IsPublic).GroupBy(function => PowerBasicNaming.Valid(function.Name, "Function"), StringComparer.OrdinalIgnoreCase)) {
         var first = group.First();
         if (group.Skip(1).FirstOrDefault() is { } second)
@@ -174,9 +180,14 @@ public static partial class PowerBasicEmitter {
           this._functions[function.Name] = name + Suffix(function.ReturnType);
       }
 
+      foreach (var function in module.Functions.Where(function => owners.ContainsKey(function.Name))) {
+        var member = PowerBasicNaming.Valid(function.Name, "Method");
+        this._functions[function.Name] = this.Take(PowerBasicNaming.Valid(owners[function.Name].Name, "Object") + char.ToUpperInvariant(member[0]) + member[1..]) + Suffix(function.ReturnType);
+      }
+
       foreach (var function in procedures.Where(function => !function.IsPublic))
         this._functions[function.Name] = this.Take(PowerBasicNaming.Valid(function.Name, "Function")) + Suffix(function.ReturnType);
-      foreach (var function in procedures.Where(function => Flattened(function.Body).OfType<IrTry>().Any()))
+      foreach (var function in module.Functions.Where(function => !this._members.Contains(function.Name) && Flattened(function.Body).OfType<IrTry>().Any()))
         this._bodies[function.Name] = this.Take(PowerBasicNaming.Valid(function.Name, "Function") + "Body") + Suffix(function.ReturnType);
     }
 
@@ -197,6 +208,7 @@ public static partial class PowerBasicEmitter {
       { Kind: IrTypeKind.F64 } => "DOUBLE",
       { IsString: true } => "STRING",
       _ when this.IsExceptionType(type) => "STRING",
+      _ when this.IsObjectType(type) => "LONG",
       _ => null
     };
 

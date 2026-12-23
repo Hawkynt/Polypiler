@@ -114,6 +114,41 @@ public sealed class PowerBasicDifferentialTests {
     Assert.That(mismatches, Is.Empty, string.Join("\n", translated.Files!.Select(generated => generated.Content)));
   }
 
+  /// <summary>
+  /// The class and dispatch fixtures (#2546): objects in pools, fields, constructors that chain,
+  /// properties, identity, virtual and interface calls, type tests and casts - each call with the
+  /// outcome the C# compiler's build and the interpreter give it.
+  /// </summary>
+  [TestCase("classes", "Counter", "CounterDemo", "pb35")]
+  [TestCase("classes", "Counter", "CounterDemo", "pb36")]
+  [TestCase("classes", "null", "NullDemo", "pb35")]
+  [TestCase("classes", "Adler32", "Adler32Demo", "pb35")]
+  [TestCase("dispatch", "Animals", "AnimalsDemo", "pb35")]
+  [TestCase("dispatch", "Shapes", "ShapesDemo", "pb35")]
+  [TestCase("dispatch", "Shapes", "ShapesDemo", "pb36")]
+  public void ObjectFixture_Interpreter_AndCompiledFixture_Agree(string folder, string file, string className, string dialect) {
+    var classes = folder == "classes";
+    var module = classes ? ClassFixtures.Imported(file) : DispatchFixtures.Imported(file);
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    var calls = (classes ? ClassFixtures.Calls() : DispatchFixtures.Calls()).Where(call => call.File == file).Select(call => call.Call)
+      .Where(call => PowerBasicDriver.Crosses(translated.Module!, call, translated.Names!)).ToList();
+    Assert.That(calls, Is.Not.Empty);
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var compiled = classes ? ClassFixtures.Compiled(className, calls[index].Method) : DispatchFixtures.Compiled(className, calls[index].Method);
+      var oracle = PrototypeFixture.InvokedOutcome(compiled, calls[index]);
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != oracle || reference != oracle)
+        mismatches.Add($"{calls[index]}: oracle {oracle}, powerbasic {outcomes[index]}, interpreter {reference}");
+    }
+
+    Assert.That(mismatches, Is.Empty, string.Join("\n", translated.Files!.Select(generated => generated.Content)));
+  }
+
   private void Compare(string fixture, PowerBasicProfile profile) {
     var module = PrototypeFixture.Imported(fixture);
     var calls = PrototypeFixture.Typed(fixture, PrototypeCases.For(fixture));

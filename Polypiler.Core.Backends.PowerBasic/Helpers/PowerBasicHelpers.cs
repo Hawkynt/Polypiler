@@ -22,6 +22,9 @@ internal static class PowerBasicHelpers {
   /// <summary>The folder of the helpers in the repository, which their origin names.</summary>
   public const string Folder = "Polypiler.Core.Backends.PowerBasic/Helpers";
 
+  /// <summary>A reference that names an object, as it is; error 91 for <c>null</c> (#2546).</summary>
+  public const string Reference = "PlyRef&";
+
   /// <summary>An exact value reduced modulo 2^32 to an <c>i32</c>.</summary>
   public const string Wrap32 = "PlyWrap32&";
 
@@ -757,8 +760,17 @@ internal static class PowerBasicHelpers {
     END FUNCTION
     """;
 
+  private const string ObjectSource = """
+    FUNCTION PlyRef&(BYVAL h AS LONG)
+      IF h = 0 THEN
+        ERROR 91
+      END IF
+      PlyRef& = h
+    END FUNCTION
+    """;
+
   private static readonly Lazy<IReadOnlyDictionary<string, PbProcedure>> _declarations = new(() =>
-    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
+    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource + "\n\n" + ObjectSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
 
   /// <summary>Every helper, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
@@ -766,7 +778,8 @@ internal static class PowerBasicHelpers {
     MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf,
     High64, Low64, Join64, AsQuad, AsQword,
     IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat,
-    HalfwayDouble, ResidualSign, SideDouble, AddDouble, SubtractDouble, MultiplyDouble, DivideDouble, DoubleBits, BitsDouble
+    HalfwayDouble, ResidualSign, SideDouble, AddDouble, SubtractDouble, MultiplyDouble, DivideDouble, DoubleBits, BitsDouble,
+    Reference
   ];
 
   /// <summary>The names of every helper without their suffixes, which no name of a module may take.</summary>
