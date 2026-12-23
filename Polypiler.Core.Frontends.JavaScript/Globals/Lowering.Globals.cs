@@ -44,8 +44,9 @@ internal sealed partial class Lowering {
       if (type.IsString && global.Initializer is null)
         throw this.Unsupported(global.Declaration, $"a string in the variable {global.Name} of the module without an initializer");
 
-      // An object a function reads that the module makes with new has no initializer of the IR: that holds no objects (#2506).
-      if (global.Initializer is NewExpression made && type.IsObject)
+      // An object a function reads that the module makes with new in a variable it may assign again has no initializer of the IR:
+      // that holds no objects (#2506). A const of one is made when the module loads, as a const of a call is.
+      if (global.Initializer is NewExpression made && type.IsObject && !global.IsConstant)
         throw this.Unsupported(made, $"an object made by new in the variable {global.Name} of the module, which a function reads");
 
       var initializer = global.Initializer is null ? null : this.Value(global.Initializer, type);
