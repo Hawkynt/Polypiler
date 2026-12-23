@@ -1318,8 +1318,9 @@ internal sealed partial class Lowering {
         && (type.IsList && from.IsArray && held == listed || held != listed && (type.IsList && from.IsArray || !this._passing) && held.IsNumeric && !held.IsLong && listed.IsNumeric && !listed.IsLong
           && (listed == IrType.F64 || held.IsInteger && listed.IsInteger && IrOperators.Contains(listed, held)))) {
       // A typed array enters a list as a copy only where no other holder writes it after (#2688): a write through the copy would
-      // be seen through the typed array in JavaScript.
-      if (type.IsList && value.Type is { Kind: JsKind.Array, IsPlain: false } && !this.IsFresh(node) && !this.IsMoved(node))
+      // be seen through the typed array in JavaScript. An array JSDoc states, which its calls may give as either, is copied as an
+      // Array is (#2571).
+      if (type.IsList && value.Type is { Kind: JsKind.Array, IsPlain: false, IsStated: false } && !this.IsFresh(node) && !this.IsMoved(node))
         throw this.Unsupported(node, $"{value.Type.Describe()} another place may hold where a list is expected");
 
       this.CopiesArray = true;
@@ -1494,23 +1495,23 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// Whether a use of a typed array a local holds leaves it the local's own (<see cref="IsMoved"/>): a read of an element or of the length,
-  /// a write of an element before the hand-over - noted with the loops around it - or an argument of a function that only reads it.
+  /// Whether a use of a typed array a local holds leaves it the local's own (<see cref="IsMoved"/>): a read of the length anywhere, since
+  /// neither side may change it, or before the hand-over - noted with the loops around it, which run after it as well - a read or write of
+  /// an element, or an argument of a function that only reads it. Anything later would see the local's array, not the list's copy.
   /// </summary>
   private bool Kept(Identifier use, Node? parent, Node? above, Node handed, List<Node> loops, List<Node[]> writes) {
     switch (parent) {
       case MemberExpression { Computed: true } element when element.Object == use:
-        if (above is AssignmentExpression assignment && assignment.Left == parent || above is UpdateExpression step && step.Argument == parent) {
-          writes.Add([.. loops]);
-          return use.End <= handed.Start;
-        }
-
-        return above is not (UnaryExpression { Operator: Operator.Delete } or ForInStatement or ForOfStatement or ArrayPattern or ObjectPattern or Acornima.Ast.Property or AssignmentPattern or RestElement);
+        writes.Add([.. loops]);
+        return use.End <= handed.Start
+          && above is not (UnaryExpression { Operator: Operator.Delete } or ForInStatement or ForOfStatement or ArrayPattern or ObjectPattern or Acornima.Ast.Property or AssignmentPattern or RestElement);
       case MemberExpression { Computed: false, Property: Identifier { Name: "length" } } measured when measured.Object == use:
         return !(above is AssignmentExpression written && written.Left == parent || above is UpdateExpression stepped && stepped.Argument == parent);
       case CallExpression call when call.Arguments.ToList().IndexOf(use) is var index and >= 0:
+        writes.Add([.. loops]);
         var callees = this.Callees(call);
-        return callees.Count > 0 && callees.TrueForAll(callee => types.ModelOf(callee).Parameters.ElementAtOrDefault(index) is { } parameter && types.OnlyReads(parameter));
+        return use.End <= handed.Start && callees.Count > 0
+          && callees.TrueForAll(callee => types.ModelOf(callee).Parameters.ElementAtOrDefault(index) is { } parameter && types.OnlyReads(parameter));
       default:
         return false;
     }
