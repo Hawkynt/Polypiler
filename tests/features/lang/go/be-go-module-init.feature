@@ -1,0 +1,24 @@
+@EndToEnd @Layer.go
+Feature: Go backend: the module initializer
+  What a module runs once when it is loaded is Go's own func init, which runs after the variables of
+  the package have their values and before anything else of it is called. No other declaration of the
+  package takes that name.
+
+  Scenario: A table computed at the top level is computed when the package loads
+    Given a module whose initializer fills a CRC-32 table in a loop
+    When it is translated to Go
+    Then the package contains "func init() {"
+    And "At" of 1 is 1996959894 and of 255 is 755167117
+
+  Scenario: Statements at the top level of a JavaScript file run in their order
+    Given the JavaScript source "let count = 5; count = count * 3 + 1; /** @returns {number} */ export function get() { return count; }"
+    When it is translated to Go
+    Then the package contains "func init() {"
+    And "get" of nothing is 16
+
+  Scenario: A function named init is no initializer
+    Given the C# source "public static class S { static int init(int a) { while (a > 9) a -= init(a - 1); return a; } public static int F(int a) => init(a); }"
+    When it is translated to Go
+    Then the package contains "func init2(a int32) int32 {"
+    And the package does not contain "func init("
+    And "F" of 3 is 3 and of 10 is 1
