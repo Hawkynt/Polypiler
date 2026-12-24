@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Backends.Testing;
@@ -127,13 +128,59 @@ internal static class GoClassCases {
       public static int F3() => Areas(new Other());
       public static int F4() { System.Func<int, Node> f = k => new Leaf(k); return f(4).V() + f(5).Self; }
       public static int F5() { var l = new Leaf(1); Node n = l; for (var i = 0; i < 3; ++i) { n = new Leaf(i); } return n.V() * 10 + (n == l ? 1 : 0) + n.Object(); }
+      static Leaf Pick(bool none) { if (none) return null; return new Leaf(4); }
+      public static int F7(bool none) {
+        var known = new Leaf(1);
+        var l = new System.Collections.Generic.List<Node> { known, Pick(none), new Other() };
+        l.Add(known); l.Add(Pick(none)); l.Insert(1, new Other()); l[2] = known; l[0] = Pick(false);
+        var sum = l.IndexOf(known) * 10 + (l.Contains(known) ? 1 : 0);
+        foreach (var n in l) sum = sum * 3 + (n == null ? 1 : n.Tag() + n.V());
+        return sum;
+      }
       public static int F6(int a, int self) { var o = new Other(); o.X = a; return o.Twice() + self; }
     }
     """;
 
   /// <summary>The calls of <see cref="Levels"/>.</summary>
   public static IReadOnlyList<PrototypeCall> LevelCalls { get; } = [
-    new("F1", []), new("F2", []), new("F3", []), new("F4", []), new("F5", []), new("F6", [7, 9]), new("F6", [int.MinValue, 0])
+    new("F1", []), new("F2", []), new("F3", []), new("F4", []), new("F5", []), new("F6", [7, 9]), new("F6", [int.MinValue, 0]), new("F7", [false]), new("F7", [true])
+  ];
+
+  /// <summary>Type tests and casts (#2914) over three levels, an abstract class between them and a sibling, on objects of every class and on <c>null</c>.</summary>
+  public const string Casts = """
+    public class Shape { public int Id; public Shape(int id) { this.Id = id; } public virtual int Sides() => 0; }
+    public abstract class Polygon : Shape { protected Polygon(int id) : base(id) { } }
+    public class Square : Polygon { public int Edge = 4; public Square(int id) : base(id) { } public override int Sides() => 4; }
+    public class Tile : Square { public int Color = 9; public Tile(int id) : base(id) { this.Edge = 6; } }
+    public class Circle : Shape { public int Radius = 3; public Circle(int id) : base(id) { } }
+    public static class Casts {
+      static int made = 0;
+      static Shape Make(int which) {
+        ++made;
+        if (which == 0) return new Shape(1);
+        if (which == 1) return new Square(2);
+        if (which == 2) return new Tile(3);
+        if (which == 3) return new Circle(4);
+        return null;
+      }
+      public static int Tests(int which) {
+        var s = Make(which);
+        return (s is Shape ? 1 : 0) + (s is Polygon ? 2 : 0) + (s is Square ? 4 : 0) + (s is Tile ? 8 : 0) + (!(s is Circle) ? 16 : 0);
+      }
+      public static int Cast(int which) { var q = (Square)Make(which); return q == null ? -1 : q.Edge * 10 + q.Id; }
+      public static int Deep(int which) => ((Tile)Make(which)).Color;
+      public static int As(int which) { var q = Make(which) as Square; return q == null ? -1 : q.Edge; }
+      public static int Middle(int which) { var p = Make(which) as Polygon; return p == null ? -1 : p.Sides() + ((Tile)p).Color; }
+      public static int Pattern(int which) { if (Make(which) is Circle c) return c.Radius; return 0; }
+      public static bool Same(int which) { var s = Make(which); return (Shape)(s as Polygon) == s; }
+      public static int Once() { var before = made; var seen = Make(2) is Square; return made - before; }
+    }
+    """;
+
+  /// <summary>The calls of <see cref="Casts"/>: every function that takes one on every class and on <c>null</c>.</summary>
+  public static IReadOnlyList<PrototypeCall> CastCalls { get; } = [
+    .. from name in new[] { "Tests", "Cast", "Deep", "As", "Middle", "Pattern", "Same" } from which in Enumerable.Range(0, 5) select new PrototypeCall(name, [which]),
+    new("Once", [])
   ];
 
   /// <summary>The calls whose outcomes are .NET's.</summary>

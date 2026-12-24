@@ -50,7 +50,7 @@ public static partial class GoEmitter {
         case IrCollectionOp.ListNew:
           return new GoUnary("&", new GoComposite(new GoArrayType(null, this.TypeOf(operation.Type.Element!)), []));
         case IrCollectionOp.ListOf: {
-          var elements = this.Operands(operation.Arguments);
+          var elements = this.Operands([.. operation.Arguments.Select(argument => As(argument, operation.Type.Element!))]);
           return new GoUnary("&", new GoComposite(new GoArrayType(null, this.TypeOf(operation.Type.Element!)), elements) { PerLine = elements.Length > 8 ? 8 : 0 });
         }
         case IrCollectionOp.ListFromArray: {
@@ -88,8 +88,10 @@ public static partial class GoEmitter {
     /// The operands of an operation on a list, the list first. The specification of Go ("Order of
     /// evaluation") leaves open whether <c>*l</c> is read before or after a call of the same statement, so
     /// where an operand may change the length of a list of the type, it and those before it are taken first.
+    /// An element of a derived class is converted to the class of the elements.
     /// </summary>
     private GoExpr[] ListOperands(params IReadOnlyList<IrExpr> operands) {
+      operands = [operands[0], .. operands.Skip(1).Select(operand => As(operand, operands[0].Type.Element!))];
       var written = this.Operands(operands);
       var last = operands.Count - 1;
       while (last > 0 && !this.MayChange(IrTree.Nodes(operands[last]), operands[0].Type, false))
@@ -272,15 +274,20 @@ public static partial class GoEmitter {
     /// <summary>
     /// Whether expressions may change a list of a type, themselves or through a function they call: its
     /// length, or an element as well where <paramref name="elements"/> counts one. A list of another
-    /// type is another list; of a function value or a method nothing is known.
+    /// type is another list; of a function value nothing is known.
     /// </summary>
-    private bool MayChange(IEnumerable<IrExpr> nodes, IrType list, bool elements) => nodes.Any(node => node switch {
-      IrCollection operation => IrCollections.Invalidates(operation.Op) && operation.Arguments[0].Type == list && (elements || operation.Op != IrCollectionOp.ListSet),
-      IrCall call => this.MayChange(call.Function, list, elements),
-      IrNew created => this.MayChange(created.Constructor.Function, list, elements),
-      IrInvoke or IrMethodCall => true,
-      _ => false
-    });
+    private bool MayChange(IEnumerable<IrExpr> nodes, IrType list, bool elements) => nodes.Any(node => node is IrCollection operation
+      ? IrCollections.Invalidates(operation.Op) && operation.Arguments[0].Type == list && (elements || operation.Op != IrCollectionOp.ListSet)
+      : node is IrInvoke || this.Reached(node).Any(function => this.MayChange(function, list, elements)));
+
+    /// <summary>The functions of the module an expression itself may run: the one it calls, the constructor, or every body a virtual call may select.</summary>
+    private IEnumerable<string> Reached(IrExpr node) => node switch {
+      IrCall call => [call.Function],
+      IrNew created => [created.Constructor.Function],
+      IrMethodCall { Kind: IrMethodCallKind.Virtual } call => this._classes.SelectMany(type => type.Methods).Where(method => ReferenceEquals(method.Root, call.Method.Root)).Select(method => method.Function),
+      IrMethodCall call => [call.Method.Function],
+      _ => []
+    };
 
     /// <summary>Whether a function may change a list of a type; one that calls itself changes what the rest of it changes.</summary>
     private bool MayChange(string function, IrType list, bool elements) {
@@ -298,10 +305,10 @@ public static partial class GoEmitter {
         }
 
         var nodes = IrTree.Nodes(called.Body).ToList();
-        foreach (var next in nodes.Select(node => node switch { IrCall call => call.Function, IrNew created => created.Constructor.Function, _ => null }).OfType<string>().Where(reached.Add))
+        foreach (var next in nodes.SelectMany(this.Reached).Where(reached.Add))
           open.Enqueue(next);
 
-        changes = this.MayChange(nodes.Where(node => node is not IrCall and not IrNew), list, elements);
+        changes = this.MayChange(nodes.Where(node => !this.Reached(node).Any()), list, elements);
       }
 
       this._changing[key] = changes;

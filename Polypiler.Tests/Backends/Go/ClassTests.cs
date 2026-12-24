@@ -112,20 +112,45 @@ public sealed class ClassTests {
     IrFunction Returning(string name, IrExpr value) => new(name, true, IrType.Bool, [flag], [held], new IrBlock([new IrDeclare(held, value), new IrReturn(new IrIsNull(new IrLocalRef(held)))]));
     var text = GoIr.Emit(module with {
       Functions = [.. module.Functions, Returning("Choice", new IrConditional(new IrLocalRef(flag), Call(), new IrNull(b)) { Type = b }), Returning("Written", new IrCast(a, Call())),
-        Returning("AsWritten", new IrAsCast(a, Call())), Returning("Same", new IrCast(a, new IrCast(a, Call()))), Returning("Nil", new IrNull(b))]
+        Returning("AsWritten", new IrAsCast(a, Call())), Returning("Same", new IrCast(a, new IrCast(a, Call()))), Returning("Nil", new IrNull(b)),
+        new("Several", true, IrType.List(a), [], [], new IrBlock([new IrReturn(new IrCollection(IrCollectionOp.ListOf, IrType.List(a), [Call(), new IrNull(b)]))]))]
     });
     Assert.Multiple(() => {
       Assert.That(text, Does.Contain("var held *A\n\tif flag {\n\t\theld = plyBAsA(pick())\n\t} else {\n\t\theld = nil\n\t}"));
       Assert.That(text, Does.Contain("func Written(flag bool) bool {\n\theld := plyBAsA(pick())"));
       Assert.That(text, Does.Contain("func AsWritten(flag bool) bool {\n\theld := plyBAsA(pick())"));
       Assert.That(text, Does.Contain("func Same(flag bool) bool {\n\theld := plyBAsA(pick())"));
+      Assert.That(text, Does.Contain("return &[]*A{plyBAsA(pick()), nil}"));
       Assert.That(text, Does.Contain("func Nil(flag bool) bool {\n\tvar held *A\n"));
     });
   }
 
+  /// <summary>Every operand of a list of a base class that is an element: the literal, the changes and the searches.</summary>
+  [TestCase("l.Add(x);", "append(*l, plyBAsA(x))")]
+  [TestCase("l.Insert(0, x);", "slices.Insert(*l, 0, plyBAsA(x))")]
+  [TestCase("l[0] = x;", "(*l)[0] = plyBAsA(x)")]
+  [TestCase("l = new System.Collections.Generic.List<A> { x, new B() };", "append(*t2, plyBAsA(x))\n\t*t2 = append(*t2, &NewB().A)")]
+  [TestCase("seen = l.Contains(x);", "slices.Contains(*l, plyBAsA(x))")]
+  [TestCase("at = l.IndexOf(x);", "slices.Index(*l, plyBAsA(x))")]
+  public void AList_TakesAnElementOfADerivedClass(string statement, string form) {
+    var text = Emit($"public class A {{ public int X; }} public class B : A {{ }} public static class S {{ public static int F(System.Collections.Generic.List<A> l, B x) {{ var seen = false; var at = 0; {statement} return seen ? at : l.Count; }} }}");
+    Assert.That(text, Does.Contain(form));
+  }
+
+  /// <summary>.NET's checked loop is a <c>range</c> where no body its calls may select changes a list of the type, and refused where one does.</summary>
+  [TestCase("x.X", "x.X", true)]
+  [TestCase("S.Seen.Count", "x.Same()", true)]
+  [TestCase("S.Grow()", "x.X", false)]
+  public void ACheckedLoop_FollowsTheMethodsItsBodyCalls(string derived, string called, bool ranged) {
+    var module = PrototypeFixture.Import("S.cs", $"public class A {{ public int X; public virtual int M() => 1; public int Same() => this.X; }} public class B : A {{ public override int M() {{ var x = this; return {derived}; }} }} "
+      + $"public static class S {{ internal static System.Collections.Generic.List<int> Seen = new System.Collections.Generic.List<int>(); static readonly System.Collections.Generic.List<A> All = new System.Collections.Generic.List<A>(); internal static int Grow() {{ All.Add(new B()); return 1; }} public static int F() {{ var sum = 0; foreach (var x in All) sum += x.M() + {called}; return sum; }} }}");
+    if (ranged)
+      Assert.That(GoIr.Emit(module), Does.Contain("for _, x := range *"));
+    else
+      Assert.That(GoIr.Problems(module), Has.Some.Contains(GoEmitter.ControlUnsupported));
+  }
+
   [TestCase("public interface I { int M(); } public class A : I { public int M() => 1; } public static class S { public static int F() { I i = new A(); return i.M(); } }", GoEmitter.TypeUnsupported)]
-  [TestCase("public class A { public int X; } public class B : A { } public static class S { public static bool F() { A a = new B(); return a is B; } }", GoEmitter.Inexpressible)]
-  [TestCase("public class A { public int X; } public class B : A { } public static class S { public static int F() { A a = new B(); return ((B)a).X; } }", GoEmitter.Inexpressible)]
   [TestCase("public class E : System.Exception { } public static class S { public static void F() { throw new E(); } }", GoEmitter.TypeUnsupported)]
   public void WhatHasNoFormYet_IsRefused(string source, string code)
     => Assert.That(GoIr.Problems(PrototypeFixture.Import("S.cs", source)), Has.Some.Contains(code));
