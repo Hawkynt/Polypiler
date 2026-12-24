@@ -53,10 +53,14 @@ public sealed class JavaScriptConstObjectTests {
   [TestCase("same", "1")]
   public void AConstObjectOfTheModule_IsMadeWhenTheModuleLoads(string function, string node) => Agrees(Profiles, function, node);
 
-  /// <summary>Error path: a let of the module holding an object made with new, which a function may assign again, stays refused.</summary>
+  /// <summary>
+  /// Equivalence class: a let of the module holding an object made with new, which a function may assign again, is a variable of the
+  /// module the module's initializer makes the object of when it loads (#2752); node gives 1.
+  /// </summary>
   [Test]
-  public void ALetObjectOfTheModule_IsRefused() {
+  public void ALetObjectOfTheModule_IsMadeWhenTheModuleLoads() {
     var imported = JavaScriptFrontend.Import("profiles.mjs", "class P { constructor() { /** @type {number} */ this.n = 1; } }\nlet p = new P();\n/** @returns {number} */ export function f() { return p.n; }\n");
-    Assert.That(imported.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Message.Contains("an object made by new in the variable p", StringComparison.Ordinal)), Is.True, string.Join("; ", imported.Diagnostics));
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(imported.Module!, "f", [])), Is.EqualTo(1.0));
   }
 }
