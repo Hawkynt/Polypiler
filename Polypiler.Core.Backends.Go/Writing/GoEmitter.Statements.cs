@@ -387,7 +387,7 @@ public static partial class GoEmitter {
 
     /// <summary>A store into an array element: <c>a[i] = v</c>, <c>a[i]++</c> or <c>a[i] += y</c> where the value is an operator on the same element.</summary>
     private IEnumerable<GoStmt> Store(IrStore store) {
-      if (!store.Array.Type.IsArray) {
+      if (!IsSlice(store.Array.Type)) {
         this.Inexpressible($"Store into {store.Array.Type}");
         return [];
       }
@@ -413,11 +413,12 @@ public static partial class GoEmitter {
     /// </summary>
     private IEnumerable<GoStmt> Effect(IrExpr expression) {
       switch (expression) {
-        case IrStep step when step.Target is IrLocalRef or IrGlobalRef or IrArrayLoad { Array.Type.IsArray: true }: {
+        case IrStep step when step.Target is IrLocalRef or IrGlobalRef || step.Target is IrArrayLoad { Array.Type: var stepped } && IsSlice(stepped): {
           var target = step.Target is IrArrayLoad element ? this.Load(element) : this.Expression(step.Target);
           return [this.Stepped(step, target)];
         }
         case IrCall or IrMethodCall or IrThrowExpression:
+        case IrIntrinsic change when ChangesView(change):
           return [new GoExprStmt(this.Expression(expression))];
         case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef:
           return [];

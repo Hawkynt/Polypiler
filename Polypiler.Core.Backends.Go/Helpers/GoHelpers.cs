@@ -138,6 +138,9 @@ internal static partial class GoHelpers {
         }
         """;
 
+    if (_views.Value.TryGetValue(name, out var view))
+      return view;
+
     foreach (var type in Integers) {
       var t = GoName(type);
       var title = Title(type);
@@ -174,7 +177,7 @@ internal static partial class GoHelpers {
   private static readonly IrType[] Integers = [IrType.I8, IrType.U8, IrType.I16, IrType.U16, IrType.I32, IrType.U32, IrType.I64, IrType.U64];
 
   private static string Body(string name, string parameters, string result, IEnumerable<string> lines)
-    => $"func {name}({parameters}) {result} {{\n" + string.Concat(lines.Select(line => "\t" + line + "\n")) + "}";
+    => $"func {name}({parameters}) {(result.Length == 0 ? "" : result + " ")}{{\n" + string.Concat(lines.Select(line => "\t" + line + "\n")) + "}";
 
   private static string Number(BigInteger value) => value.ToString(CultureInfo.InvariantCulture);
 

@@ -226,12 +226,13 @@ public static partial class GoEmitter {
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger,
       IrUnary { Op: IrUnaryOp.NegateChecked } => true,
       IrConvert { Contract: not IrConversion.Wrap } => true,
+      IrIntrinsic operation => ChangesView(operation) || MayLeaveView(operation),
       IrCast { Type.ClassType: { } type } cast => cast.Value.Type.ClassType?.DerivesFrom(type) != true,
       _ => false
     });
 
-    /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list.</summary>
-    private static bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection);
+    /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list, a view.</summary>
+    private static bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection || (node is IrIntrinsic operation && ReadsView(operation)));
 
     private GoExpr Unary(IrUnary unary) {
       switch (unary.Op) {
@@ -439,7 +440,7 @@ public static partial class GoEmitter {
     }
 
     private GoExpr Load(IrArrayLoad load) {
-      if (!load.Array.Type.IsArray)
+      if (!IsSlice(load.Array.Type))
         return this.Inexpressible($"ArrayLoad of {load.Array.Type}");
 
       var operands = this.Operands(load.Array, Unclamped(load.Index));
@@ -475,7 +476,7 @@ public static partial class GoEmitter {
         case IrLocalRef or IrGlobalRef:
           target = this.Expression(step.Target);
           break;
-        case IrArrayLoad { Array.Type.IsArray: true } element: {
+        case IrArrayLoad element when IsSlice(element.Array.Type): {
           var operands = this.Operands(element.Array, element.Index);
           var array = operands[0] is GoIdent ? operands[0] : this.Hoist(operands[0], element.Array.Type);
           var index = operands[1] is GoIdent || IsUntyped(operands[1]) ? operands[1] : this.Hoist(operands[1], element.Index.Type);
