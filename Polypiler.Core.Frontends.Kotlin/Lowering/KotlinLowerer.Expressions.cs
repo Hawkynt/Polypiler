@@ -48,9 +48,19 @@ internal sealed partial class KotlinLowerer {
     if (value.Type.IsOptional && !type.IsOptional)
       return this.Coerce(this.Value(value), type, at);
 
+    // A nullable class where a nullable supertype goes (#2921): null stays null, a value is upcast.
+    if (value.Type.IsOptional && type.IsOptional && value.Type.Underlying!.IsObject && type.Underlying!.IsObject && value.Type.Underlying.IsAssignableTo(type.Underlying)) {
+      var held = this.Once(value, "upcast");
+      return new IrConditional(new IrIsNone(held), new IrNone(type), new IrSome(new IrCast(type.Underlying, new IrUnwrap(held)), type.Missing));
+    }
+
     // A class to a supertype, or to the subtype a smart cast proved it is of.
     if (value.Type.IsObject && type.IsObject && (value.Type.IsAssignableTo(type) || type.IsAssignableTo(value.Type)))
       return new IrCast(type, value);
+
+    // A list, set or map of objects of a class where one of a supertype goes (#2921).
+    if (this.Covariant(value, type, at) is { } upcast)
+      return upcast;
 
     if (value is IrConst constant && constant.Type.IsInteger && type.IsInteger && Fits(IrOperators.Number(constant.Type, constant.Value), type))
       return new IrConst(type, IrOperators.Wrap(type, (long)IrOperators.Number(constant.Type, constant.Value)));
@@ -59,6 +69,69 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, at, $"a function value of {value.Type} where one of {type} is expected");
 
     throw Refuse(KotlinFrontend.Scalar, at, $"a {value.Type} where a {type} is expected: Kotlin converts numbers only explicitly");
+  }
+
+  /// <summary>The functions of the library that return a new collection, which nothing else holds.</summary>
+  private static readonly HashSet<string> _freshCollections = new(StringComparer.Ordinal) {
+    "listOf", "setOf", "mapOf", "mutableListOf", "mutableSetOf", "mutableMapOf", "arrayListOf", "linkedSetOf", "linkedMapOf", "listOfNotNull",
+    "buildList", "buildSet", "buildMap", "map", "mapNotNull", "mapIndexed", "filter", "filterNot", "filterIsInstance", "sorted", "sortedBy",
+    "sortedByDescending", "sortedDescending", "sortedWith", "reversed", "distinct", "toList", "toMutableList", "toSet", "toMutableSet",
+    "take", "drop", "takeLast", "dropLast", "flatMap", "plus", "minus", "associate", "associateBy", "associateWith", "filterKeys", "filterValues", "mapValues", "toMap"
+  };
+
+  /// <summary>
+  /// A read-only collection of objects where one of a supertype of them goes (#2921), <c>List&lt;Movie&gt;</c> as a
+  /// <c>List&lt;Item&gt;</c>: Kotlin's is the same collection, which the IR, whose collections are of one element
+  /// type, copies element by element. The copy is the same only where nothing else holds the collection, so only a
+  /// new one - the result of <c>listOf</c>, <c>map</c>, <c>filter</c>, a builder … - is copied; one a variable, a
+  /// property or a function hands over is refused. <see langword="null"/> where the types are no such collections.
+  /// </summary>
+  private IrExpr? Covariant(IrExpr value, IrType type, KNode at) {
+    var (from, to) = (value.Type, type);
+    if (!CollectionUpcast(from, to))
+      return null;
+
+    var (element, wanted) = (from.Element!, to.Element!);
+
+    var fresh = at switch {
+      KCall { Callee: KName { Name: var called } } => _freshCollections.Contains(called) && this.Scope.FindFunction(called) is null && !this._functions.ContainsKey(called),
+      KCall { Callee: KMember { Name: var called } } => _freshCollections.Contains(called),
+      _ => false
+    };
+    if (!fresh)
+      throw Refuse(KotlinFrontend.Type, at, $"a {Spelled(from)} where a {Spelled(to)} is expected: Kotlin's is the same collection, which a copy is only where nothing else holds it - give the collection its wider type where it is made");
+
+    var helper = this.Helper($"upcast {from} {to}", to, [new IrLocal("source", from)], parameters => {
+      var copy = new IrLocal("copy", to);
+      if (from.Kind == IrTypeKind.Map) {
+        var (key, item) = (new IrLocal("key", from.Key!), new IrLocal("value", element));
+        return [
+          new IrDeclare(copy, new IrCollection(IrCollectionOp.MapNew, to, [])),
+          new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, key, item,
+            new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [Local(copy), Local(key), this.Coerce(Local(item), wanted, at)]))])),
+          new IrReturn(Local(copy))
+        ];
+      }
+
+      var each = new IrLocal("element", element);
+      return [
+        new IrDeclare(copy, new IrCollection(to.IsList ? IrCollectionOp.ListNew : IrCollectionOp.SetNew, to, [])),
+        new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, each, null,
+          new IrBlock([new IrExprStmt(new IrCollection(to.IsList ? IrCollectionOp.ListAdd : IrCollectionOp.SetAdd, to.IsList ? IrType.Void : IrType.Bool, [Local(copy), this.Coerce(Local(each), wanted, at)]))])),
+        new IrReturn(Local(copy))
+      ];
+    });
+    return new IrCall(helper, to, [value]);
+  }
+
+  /// <summary>Whether a collection type is one of the same kind whose elements - the values of a map - are of a supertype, or the nullable numbers of its numbers.</summary>
+  private static bool CollectionUpcast(IrType from, IrType to) {
+    if (!from.IsCollection || from.Kind != to.Kind || from.Kind == IrTypeKind.Map && from.Key != to.Key || from == to)
+      return false;
+
+    var (element, wanted) = (from.Element!, to.Element!);
+    // A collection of nullable objects the subset refuses; one of nullable numbers it has (#2676).
+    return element.IsObject && wanted.IsObject && element.IsAssignableTo(wanted) || wanted.IsOptional && element == wanted.Underlying;
   }
 
   private static bool Fits(Int128 value, IrType type) => value >= IrOperators.Minimum(type) && value <= IrOperators.Maximum(type);
@@ -681,6 +754,23 @@ internal sealed partial class KotlinLowerer {
     return new IrConditional(condition, a, b);
   }
 
+  /// <summary>
+  /// The nearest supertype two objects, nullable or not, share: a class or an interface of the module, nullable
+  /// where either is (#2921); <see langword="null"/> where they share none, or are no objects.
+  /// </summary>
+  private IrType? SharedSupertype(IrType first, IrType second) {
+    var (a, b) = (first.IsOptional ? first.Underlying! : first, second.IsOptional ? second.Underlying! : second);
+    if (!a.IsObject || !b.IsObject || a == b && first.IsOptional == second.IsOptional)
+      return null;
+
+    var common = a.IsAssignableTo(b) ? b : b.IsAssignableTo(a) ? a : this.CommonType([a, b]);
+    if (!a.IsAssignableTo(common) || !b.IsAssignableTo(common))
+      return null;
+
+    var optional = first.IsOptional ? first : second.IsOptional ? second : null;
+    return optional is null ? common : IrType.Optional(common, optional.Missing);
+  }
+
   /// <summary>Two branch values of one type: a literal of one takes the other's type.</summary>
   private (IrExpr First, IrExpr Second) Branches(KExpression first, KExpression second, IrType? expected, KNode at,
     IReadOnlyList<(string Name, IrType Type)>? firstProven = null, IReadOnlyList<(string Name, IrType Type)>? secondProven = null) {
@@ -707,6 +797,12 @@ internal sealed partial class KotlinLowerer {
     if (expected is { IsObject: true } or { IsOptional: true, Underlying.IsObject: true } && a.Type != b.Type) {
       a = this.Coerce(a, expected, first);
       b = this.Coerce(b, expected, second);
+    }
+
+    // Objects of two classes, none expected, have the nearest supertype they share (#2921).
+    if (expected is null && a.Type != b.Type && this.SharedSupertype(a.Type, b.Type) is { } shared) {
+      a = this.Coerce(a, shared, first);
+      b = this.Coerce(b, shared, second);
     }
 
     // A value and a nullable value of its type have the nullable type in common.
