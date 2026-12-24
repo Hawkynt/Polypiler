@@ -126,7 +126,6 @@ claim that every JavaScript input has the same behavior after translation.
 | `js-param-array-inferred` | An unannotated array parameter takes the element/type contract of the arrays its calls supply |
 | `js-sort-order` | An inconsistent double comparator, including NaN cases, is given the translation's stable-sort order |
 | `js-throw-string` | Text thrown out of a function becomes an `Error` carrying that message |
-| `js-downcast` | A value of a class reaching a parameter JSDoc states as a class derived from it is cast to that class, which traps where the object is of no class below it; JavaScript goes on until it reads a member the object lacks |
 
 ## Refusals and diagnostics
 
