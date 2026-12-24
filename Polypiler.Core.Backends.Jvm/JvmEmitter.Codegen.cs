@@ -410,11 +410,12 @@ public static partial class JvmEmitter {
       }
 
       public void PrepareBodyStorage(IReadOnlyList<IrLocal> parameters, IReadOnlyList<IrLocal> locals, IrBlock body) {
-        var captured = IrClosures.Captured(body);
+        var variables = new MethodVariables(body);
+        var captured = variables.Captured;
         var addressed = FindAddressedLocals(body);
 
         // Bind declared locals first so slots are allocated cleanly.
-        foreach (var local in locals) {
+        foreach (var local in locals.Concat(variables.InPlace)) {
           if (captured.Contains(local)) {
             var cellClass = this._owner.EnsureCellClass(local.Type);
             var cellVType = VType.Object(this.Pool.AddClass(cellClass));
