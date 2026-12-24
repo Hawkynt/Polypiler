@@ -122,6 +122,7 @@ public sealed class CSharpStaticClassesTests {
 
   /// <summary>Test design 8: what one of the classes has that the subset has not is refused by name.</summary>
   [TestCase("internal static class T<X> { }", "a generic class")]
+  [TestCase("namespace N { }", "a file that is not one namespace of types")]
   [TestCase("internal static class T { static T() { } }", "a static constructor")]
   [TestCase("internal static class T { internal static int P => 1; }", "a static property")]
   [TestCase("internal static class T { internal static int G(this int a) => a; }", "this")]
