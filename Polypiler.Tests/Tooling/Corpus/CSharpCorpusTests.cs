@@ -393,7 +393,38 @@ public sealed class CSharpCorpusTests {
     var run = this.Run(new FakeRunner(), "mini.mixer", "mini.mixer", "--targets", "csharp,perl", "--require", "csharp", "--jobs", "2", "--polypiler", "tool", "--work", work, "--report", report);
     Assert.That(run, Is.EqualTo((0, "mini.mixer: 357 cases, 1 published; csharp 357 / 357 pass; perl 357 / 357 pass\n", "")));
     Assert.That(Directory.Exists(Path.Combine(work, "mini.mixer")), Is.True);
-    Assert.That(File.ReadAllText(report), Does.StartWith("# C# corpus\n\nClasses of `mini/csharp` at `0123456789abcdef0123456789abcdef01234567`").And.Contain("| `mini.mixer` |"));
+    Assert.That(File.ReadAllText(report), Does.StartWith("# C# corpus: mini/csharp\n\nClasses of `mini/csharp` at `0123456789abcdef0123456789abcdef01234567`").And.Contain("corpus csharp mini.mixer --targets csharp,perl --report").And.Contain("| `mini.mixer` |"));
+  }
+
+  [TestCase("--all")]
+  [TestCase("--repository mini/csharp")]
+  public void Selection_OfSeveralEntries_StandsInTheReport(string selection) {
+    var list = Path.Combine(this._root, CSharpCorpusList.RepositoryPath);
+    var text = File.ReadAllText(list).ReplaceLineEndings("\n");
+    // From here on the mini corpus has entries the harness cannot check.
+    File.WriteAllText(list, text[..text.IndexOf("  - id: mini.wrong-vector", StringComparison.Ordinal)]);
+    var report = Path.Combine(this._root, "report.md");
+    var run = this.Run(new FakeRunner(), [.. selection.Split(' '), "--targets", "csharp", "--report", report]);
+    Assert.That((run.ExitCode, run.Error), Is.EqualTo((0, "")));
+    Assert.That(File.ReadAllText(report), Does.Contain($"corpus csharp {selection} --targets csharp --report").And.Contain("| `mini.mixer` |").And.Contain("| `mini.refused` |"));
+  }
+
+  [Test]
+  public void RepositoryNoEntryComesFrom_IsReported() {
+    var run = this.Run(new FakeRunner(), "--repository", "mini/other");
+    Assert.That((run.ExitCode, run.Output), Is.EqualTo((1, "")));
+    Assert.That(run.Error, Does.Contain("PLY0026").And.Contain("no entry comes from the repository 'mini/other'"));
+  }
+
+  [TestCase("Hawkynt/CompressionWorkbench", "docs/corpus/compression.md")]
+  [TestCase("Hawkynt/PNGCrushCS", "docs/corpus/images.md")]
+  public void ReportOfTheRepository_HasARowForEveryEntry_AndNamesThePin(string repository, string path) {
+    var root = PrototypeFixture.RepositoryRoot;
+    var manifest = CorpusManifest.Load(Path.Combine(root, CorpusManifest.RepositoryPath));
+    var report = File.ReadAllText(Path.Combine(root, path)).ReplaceLineEndings("\n");
+    var entries = CSharpCorpusList.Load(root).Entries.Where(entry => manifest.Fixture(entry.Fixture)!.Repository == repository).Select(entry => entry.Id);
+    Assert.That(report.Split('\n').Where(line => line.StartsWith("| `", StringComparison.Ordinal)).Select(line => line.Split('`')[1]), Is.EqualTo(entries), $"write it again: polypiler-tooling corpus csharp --repository {repository} --report {path}");
+    Assert.That(report, Does.Contain($"`{repository}` at `{manifest.Repository(repository)!.Commit}`"));
   }
 
   [Test]
@@ -419,8 +450,11 @@ public sealed class CSharpCorpusTests {
     Assert.That(run.Error, Does.Contain("PLY0026").And.Contain("there is no entry 'mini.other'"));
   }
 
-  [TestCase("", "needs the entries to check or '--all', not both")]
-  [TestCase("--all mini.mixer", "needs the entries to check or '--all', not both")]
+  [TestCase("", "needs one of the entries to check, '--all' and '--repository'")]
+  [TestCase("--all mini.mixer", "needs one of the entries to check, '--all' and '--repository'")]
+  [TestCase("--all --repository mini/csharp", "needs one of the entries to check, '--all' and '--repository'")]
+  [TestCase("mini.mixer --repository mini/csharp", "needs one of the entries to check, '--all' and '--repository'")]
+  [TestCase("--repository", "option '--repository' requires a value")]
   [TestCase("--all --what", "unknown option '--what'")]
   [TestCase("--all --targets", "option '--targets' requires a value")]
   [TestCase("--all --targets csharp,cobol", "unknown target 'cobol'")]
