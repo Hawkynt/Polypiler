@@ -416,6 +416,13 @@ public sealed class CSharpCorpusTests {
     Assert.That(run.Error, Does.Contain("PLY0026").And.Contain("no entry comes from the repository 'mini/other'"));
   }
 
+  [Test]
+  public void EntryOfAnUnknownFixture_ComesFromNoRepository() {
+    var list = Path.Combine(this._root, CSharpCorpusList.RepositoryPath);
+    File.WriteAllText(list, File.ReadAllText(list).Replace("mini.csharp", "mini.gone"));
+    Assert.That(this.Run(new FakeRunner(), "--repository", "mini/csharp").Error, Does.Contain("no entry comes from the repository 'mini/csharp'"));
+  }
+
   [TestCase("Hawkynt/CompressionWorkbench", "docs/corpus/compression.md")]
   [TestCase("Hawkynt/PNGCrushCS", "docs/corpus/images.md")]
   public void ReportOfTheRepository_HasARowForEveryEntry_AndNamesThePin(string repository, string path) {

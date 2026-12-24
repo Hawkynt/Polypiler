@@ -29,14 +29,13 @@ public sealed class CSharpCorpusCommandSteps(ScenarioWorkspace workspace) {
     CSharpMiniCorpus.Create(workspace.Path);
   }
 
-  /// <summary>Runs the command in the workspace, with polypiler as the tests' configuration built it.</summary>
-  [When("^I run " + StepText.Quoted + "$")]
-  public void Run(string line) {
-    var args = line.Split(' ').Select(word => word == Report ? workspace.Resolve(Report) : word).ToArray();
-    Assert.That(args[0], Is.EqualTo(CorpusCommand.Verb));
+  /// <summary>Runs <c>corpus csharp</c> in the workspace, with polypiler as the tests' configuration built it.</summary>
+  [When("^I check the C# corpus with " + StepText.Quoted + "$")]
+  public void Check(string line) {
+    var args = line.Split(' ').Select(word => word == Report ? workspace.Resolve(Report) : word);
     using var output = new StringWriter();
     using var error = new StringWriter();
-    this._exitCode = new CorpusCommand(new GitProcess(), workspace.Path).Run([.. args[1..], "--polypiler", CSharpCorpusSteps.Polypiler()[^1]], output, error);
+    this._exitCode = new CorpusCommand(new GitProcess(), workspace.Path).Run([CSharpCorpusCommand.Verb, .. args, "--polypiler", CSharpCorpusSteps.Polypiler()[^1]], output, error);
     this._error = error.ToString();
   }
 
