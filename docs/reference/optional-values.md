@@ -88,6 +88,7 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | `return;`, the end of a function that returns a value elsewhere, a missing argument | `undefined` | supported |
 | `x == null`, `x != null` | `IrIsNone` / `IrIsNull` - both absent values | supported |
 | `x === null`, `x === undefined` | `IrIsNone`, of that one missing value where both reach `x`; false where it never reaches `x` | supported |
+| `x === null \|\| x === undefined`, `x !== null && x !== undefined` of one name or field of `this` (#2876) | `x == null`, `x != null`: they take both absent values alike, so a place both reach is not refused | supported |
 | `a ?? b`, `a?.length`, `o?.f`, `x ??= v` | `IrCoalesce`, the conditional of `IrIsNull`, an `if` | supported |
 | `+`, `-`, `<`, a condition, an index … of a value that may be absent | ToNumber written out: `null` is 0, `undefined` a NaN, through `IrCoalesce` | supported |
 | a place both absent values and values of two kinds reach (#1989) | `variant`: `null` and `undefined` are tags of their own; `typeof`, `===`, `==` through JavaScript's semantics table | supported |
@@ -98,6 +99,7 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | `x === undefined`, `x !== undefined` of an array, `x === null` of one only ever undefined (#2389) | `false`, `true`: an array is `null` where it is absent - JSDoc's `T[]` admits `null`, a test vector's `input: null` is no input left out - so it is undefined only where the program shows it | supported |
 | a function or getter whose every `return` is `null`, `@returns {uint8[]\|null}` (#2389) | a result of the stated reference type | supported; without a stated reference type `PLY1102` |
 | `typeof x` of a value of a known kind (#1372) | the constant; of a value an absent value reaches, a test of absence | supported |
+| an `if` on `typeof x === 'k'` (`==`, `!==`, `!=`, under `!`) that the type of `x` decides (#2875) | the branch never taken is not lowered (#2373), and what it assigns, stores or pushes says nothing of the types | supported |
 | a string that `undefined` alone reaches besides its strings - a function that returns one or `undefined`, a property a test vector leaves out (#2505) | `string` that may be null, whose null the types read as `undefined`: written as `undefined`, `typeof` `'undefined'`, `=== undefined` and `== null` true, `=== null` false | supported |
 | a parameter JSDoc states, of a function the file alone calls, that an argument may pass `null` or `undefined` (#2505) | the stated type with the absent value besides, as for a missing argument (#2407) | supported |
 | the undefined of a string from a collection (`pop`, `Map.get`, `find`), `obj?.[key]`, `f?.()`, an object literal that may be absent | - | `PLY1102` naming it |
