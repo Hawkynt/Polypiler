@@ -106,12 +106,53 @@ public sealed class CSharpReferenceStepTests {
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("a step of a parameter passed by reference whose value is used"), string.Join("; ", result.Diagnostics));
   }
 
+  /// <summary>#3056, test design 1 to 3: a <c>for</c> that has a <c>continue</c> and steps a parameter passed by reference.</summary>
+  [TestCase("for (var i = 0; i < 6; ++i, ++p) { if (i == 3) continue; q += p; } return q;"), TestCase("for (; p < 6; p++) { if (p == 3) continue; q += p; } return q;"), TestCase("for (; p < 6; p += 2) if (p == 2) continue; else q *= 3; return q;")]
+  [TestCase("for (var i = 0; i < 6; p--, i++) { if (i < 2) continue; if (i == 4) { q++; continue; } if (i == 5) break; q += i; } return q;"), TestCase("for (; p < 6; p++) { q += p; continue; } return q;"), TestCase("for (; p < 6; p++) { if (p == 1) continue; return q; } return 9;")]
+  [TestCase("for (var i = 0; i < 4; i++, p = i * 2) { switch (i) { case 1: continue; case 2: q += 5; break; default: q++; break; } q += p; } return q;"), TestCase("for (var i = 9; i < 5; p++) continue; return q;"), TestCase("for (; p < 6; p++, q += d[p & 7]) { if (p == 3) continue; o[p & 3]++; } return q;"), TestCase("for (var i = 0; i < 6; i += p++) { if (i == 3 || p > 5) { if (p > 9) break; continue; } q += i; } return q;")]
+  public void ForWithContinue_StepsTheReference(string body) => AgreesWithDotNet(G(body), 0, 1, 2, 3);
+
+  /// <summary>#3056, test design 4: a <c>continue</c> belongs to the loop around it, not to the one that steps the reference.</summary>
+  [TestCase("for (; p < 6; p++) { for (var j = 0; j < 4; j++) { if (j == p) continue; q += j; } if (p == 2) continue; q *= 2; } return q;"), TestCase("for (; p < 6; p++) { foreach (var x in d) { if (x > p) continue; q += x; } } return q;")]
+  [TestCase("for (var i = 0; i < 3; i++) { for (; p < i * 2; p++) { if (p == 1) continue; q += p; } if (i == 1) continue; q += 7; } return q;"), TestCase("for (; p < 6; p++) { for (; q < p; q++) { if (q == 2) continue; o[q & 3]++; } if (p == 4) continue; o[0] += 5; } return q;")]
+  [TestCase("for (; p < 6; p++) { var j = 0; while (j < 3) { j++; if (j == 2) continue; q += j; } do { j--; if (j == 1) continue; q += j; } while (j > 0); } return q;")]
+  public void InnerContinue_StepsItsOwnLoop(string body) => AgreesWithDotNet(G(body), 0, 1, 2, 3);
+
+  /// <summary>#3056, test design 5: a step that traps does so after the <c>continue</c>, with the variables as they are then.</summary>
+  [Test]
+  public void CheckedStep_TrapsAfterTheContinue()
+    => AgreesWithDotNet(G("p += int.MaxValue - 3; for (var i = 0; i < 6; i++, p = checked(p + 1)) { if (i == 1) continue; q += 10; } return q;"), 0, 1, 2, 3);
+
   /// <summary>A member read through <c>this</c> in a generic class, which has no place in the parameters of the closed method (#3055).</summary>
   [Test]
   public void ThisOfAGenericClass_IsNoParameterOfTheMethod() {
     const string source = "public sealed class Ring<T> { T[] _items; public Ring(int n) { this._items = new T[n]; } public int Count { get { return this._items.Length; } } public int Twice() { var c = this.Count; return c * 2; } } public static class Snippet { public static int F(int n) { var a = new Ring<long>(n); var b = new Ring<byte>(3); return a.Twice() + b.Twice(); } }";
     var call = new PrototypeCall("F", [2]);
     Assert.That(PrototypeFixture.InterpretedOutcome(PrototypeFixture.Import("Snippet.cs", source), call), Is.EqualTo(GeneratedCSharp.Compile(source, false).Outcome(call)));
+  }
+
+  /// <summary>#3056, test design 6: the C# written back compiles and computes the same.</summary>
+  [Test]
+  public void ForWithContinue_WrittenBack() {
+    var module = AgreesWithDotNet(G("for (var i = 0; i < 6; ++i, ++p) { if (i == 3) continue; q += p; } return q;"), 0);
+    var text = LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content;
+    var call = new PrototypeCall("F", [1]);
+    Assert.That(GeneratedCSharp.Compile(text, false).Outcome(call), Is.EqualTo(PrototypeFixture.InterpretedOutcome(module, call)), text);
+  }
+
+  /// <summary>#3056, test design 7: a <c>continue</c> that leaves a <c>try</c> or a <c>using</c> runs what they end with before the step.</summary>
+  [TestCase("for (; p < 6; p++) { try { if (p == 3) continue; q += p; } finally { q += p * 2; } } return q;"), TestCase("for (; p < 6; p++) { try { q += d[p]; } catch (Exception) { continue; } } return q;")]
+  [TestCase("for (; p < 6; p++) { using (var m = new System.IO.MemoryStream()) { if (p == 3) continue; } } return q;"), TestCase("for (; p < 6; p++) { using var m = new System.IO.MemoryStream(); if (p == 3) continue; } return q;")]
+  public void ContinueOutOfAProtectedBlock_IsRefusedByName(string body) => Refused(G(body), "a continue out of a try or using in a for that steps a parameter passed by reference");
+
+  /// <summary>#3056, test design 7: the protected block around the loop, or closed before the <c>continue</c>, changes nothing.</summary>
+  [TestCase("try { for (; p < 6; p++) { if (p == 3) continue; q += d[p]; } } finally { q++; } return q;"), TestCase("for (; p < 6; p++) { try { q += d[p]; } finally { q++; } if (p == 3) continue; q *= 2; } return q;")]
+  public void ProtectedBlockElsewhere_IsNoObstacle(string body) => AgreesWithDotNet(G(body), 0, 1, 3);
+
+  private static void Refused(string members, string reason) {
+    var result = CSharpFrontend.Import("Snippet.cs", Source(members));
+    Assert.That(result.Module, Is.Null);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(reason), string.Join("; ", result.Diagnostics));
   }
 
 }

@@ -448,7 +448,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case BreakStatementSyntax:
         into.Add(new IrBreak());
         break;
-      case ContinueStatementSyntax:
+      case ContinueStatementSyntax next:
+        this.StepBeforeContinue(next, into);
         into.Add(new IrContinue());
         break;
       case ReturnStatementSyntax result:
@@ -478,7 +479,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     foreach (var incrementor in loop.Incrementors)
       this.Effect(incrementor, step);
 
-    outer.Add(Loop(condition, body, step, loop.Statement));
+    outer.Add(this.StepsReference(loop) ? ReferenceLoop(condition, body, step) : Loop(condition, body, step, loop.Statement));
     return new IrBlock(outer);
   }
 
