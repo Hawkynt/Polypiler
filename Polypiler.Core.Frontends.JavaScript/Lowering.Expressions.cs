@@ -476,13 +476,19 @@ internal sealed partial class Lowering {
     if (this.Diverges(choice.Consequent) || this.Diverges(choice.Alternate))
       throw this.NoValue(choice);
 
-    var condition = this.Condition(choice.Test);
     if (types.Of(choice).Ir is not { IsStorable: true } type) {
+      this.Condition(choice.Test);
       this.Expression(choice.Consequent);
       this.Expression(choice.Alternate);
       throw this.Unsupported(choice, $"?: on {types.Of(choice.Consequent).Describe()} and {types.Of(choice.Alternate).Describe()}");
     }
 
+    // A test of whether an array has a method is decided by its type: only the branch taken is lowered (#3019).
+    if (this.TakenBranch(choice.Test, has => this.Value(has ? choice.Consequent : choice.Alternate, type),
+        (isNull, thrown, taken) => new IrConditional(isNull, new IrThrowExpression(type, thrown), taken)) is { } decided)
+      return decided;
+
+    var condition = this.Condition(choice.Test);
     var (whenTrue, whenFalse) = this.Narrowed(choice.Test);
     // The branch that reads what the test proves present reads it present (#1409).
     var proven = types.PresentBranch(choice);
@@ -1051,7 +1057,7 @@ internal sealed partial class Lowering {
       return new IrBinary(or ? IrBinaryOp.LogicalOr : IrBinaryOp.LogicalAnd, first, this.Within(or ? whenFalse : whenTrue, logical.Right, () => this.Condition(logical.Right)));
     }
 
-    return this.ElementTruth(node) ?? this.MethodTruth(node) ?? this.Truth(this.Evaluate(node), node);
+    return this.ElementTruth(node) ?? this.MethodTruth(node) ?? this.ArrayMethodTruth(node) ?? this.Truth(this.Evaluate(node), node);
   }
 
   /// <summary>
