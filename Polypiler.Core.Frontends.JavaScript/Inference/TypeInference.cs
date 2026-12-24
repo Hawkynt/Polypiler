@@ -440,15 +440,38 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// (#2650), as the lowering leaves that branch out. Types only widen, so a branch skipped while the variable is decided is taken
   /// up once it no longer is.
   /// </summary>
-  private static bool Reached(Flow flow)
-    => flow.Guards.All(guard => (guard.Typeof is null ? IsArray(guard.Tested.Type) : Typeof(guard.Tested.Type) is { } kind ? kind == guard.Typeof : null) != !guard.Holds);
+  private static bool Reached(Flow flow) => flow.Guards.All(Reached);
+
+  /// <summary>
+  /// Whether a branch a guard sets may run: unless the type the inference gives its variable - the join of what its callers pass, or
+  /// for a function nobody of the file calls the type it is translated with, which its signature enforces - decides the test
+  /// against it; an &amp;&amp; or || where all or any of its parts may.
+  /// </summary>
+  private static bool Reached(KindGuard guard) {
+    if (guard.Parts is { } parts)
+      return guard.All ? parts.All(Reached) : parts.Any(Reached);
+
+    var type = guard.Tested.Type;
+    var decided = guard.Truth ? Truthy(type)
+      : guard.Typeof is null ? IsArray(type)
+      : (guard.Member is null ? Typeof(type) : TypeofLength(type)) is { } kind ? kind == guard.Typeof : null;
+    return decided != !guard.Holds;
+  }
+
+  /// <summary>The truth of a value of a type (ECMA-262 §7.1.2, ToBoolean): true of an array, an object, a Map, a Set or a function no absent value reaches; <see langword="null"/> where the type does not decide it.</summary>
+  internal static bool? Truthy(JsType type)
+    => type is { MayBeNull: false, MayBeUndefined: false, Kind: JsKind.Array or JsKind.Record or JsKind.Object or JsKind.Map or JsKind.Set or JsKind.Function } ? true : null;
+
+  /// <summary>What <c>typeof</c> says of the <c>length</c> of a value of a type: <c>number</c> of an array or a string no absent value reaches; <see langword="null"/> where the type does not decide it.</summary>
+  internal static string? TypeofLength(JsType type)
+    => type is { MayBeNull: false, MayBeUndefined: false, Kind: JsKind.Array or JsKind.String } ? "number" : null;
 
   /// <summary>
   /// What <c>typeof</c> says of a value of a type (ECMA-262 §13.5.3): <c>object</c> of an array - an Array, a typed array or either - an
   /// object, a Map or a Set, which <c>null</c> is as well, and the kind of a number, a string, a boolean, a BigInt or a function no absent value reaches; <see langword="null"/> where
   /// the type does not decide it.
   /// </summary>
-  private static string? Typeof(JsType type) => type switch {
+  internal static string? Typeof(JsType type) => type switch {
     { MayBeUndefined: true } => null,
     { Kind: JsKind.Array or JsKind.Record or JsKind.Object or JsKind.Map or JsKind.Set } => "object",
     { MayBeNull: true } => null,
@@ -461,7 +484,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   };
 
   /// <summary>What <c>Array.isArray</c> of a value of a type is: true of an <c>Array</c> no absent value reaches, false of a number, a string, a boolean or a BigInt; <see langword="null"/> where the type does not decide it.</summary>
-  private static bool? IsArray(JsType type) => type switch {
+  internal static bool? IsArray(JsType type) => type switch {
     { IsMixed: true } => null,
     { Kind: JsKind.Array, IsPlain: true, IsAbsent: false } => true,
     { Kind: JsKind.Number or JsKind.String or JsKind.Boolean or JsKind.BigInt } => false,

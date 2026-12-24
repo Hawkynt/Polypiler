@@ -351,7 +351,10 @@ internal sealed partial class Lowering(TypeInference types) {
     // A test of the key of a key loop is decided as the loop is written out (#1373): only the branch taken is lowered.
     // So is a test of what typeof says of a value whose type decides it (#2373): the branch for a kind the value never is
     // cannot run, and is not lowered, as the string branch of a key setter whose key is always an array.
-    if ((this._keys.Count > 0 || TestsKind(conditional.Test)) && Decided(condition) is { } taken)
+    // So is a test of the truth of an array and of what typeof says of its length (#2912), decided by the types the inference gives
+    // the values - the join of what the callers pass, or the type a function nobody of the file calls is translated with - as the
+    // inference decides the flows of the branch (TypeInference.Reached).
+    if ((this._keys.Count > 0 || TestsKind(conditional.Test)) && (Decided(condition) ?? this.KindDecided(conditional.Test)) is { } taken)
       return this.Taken(taken ? conditional.Consequent : conditional.Alternate);
     var (whenTrue, whenFalse) = this.Narrowed(conditional.Test);
     var before = this._assigned;
@@ -393,8 +396,40 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>The name of a variable's local: its own, and of one that hides another of its name in an inner block a number as well (#2374).</summary>
   private static string LocalName(Variable variable) => variable.Shadow == 0 ? variable.Name : $"{variable.Name}${variable.Shadow}";
 
-  /// <summary>Whether a test is a typeof comparison, <c>Array.isArray</c> or <c>ArrayBuffer.isView</c>, alone or under !, &amp;&amp; and ||.</summary>
+  /// <summary>
+  /// What a kind test comes out as by the types of the values it tests (#2912): the truth of a name, <c>typeof</c> of a name or of its
+  /// <c>length</c> beside a string literal and <c>Array.isArray</c> of a name, under !, &amp;&amp; and ||; <see langword="null"/> where
+  /// the types do not decide it.
+  /// </summary>
+  private bool? KindDecided(Node test) {
+    switch (test) {
+      case UnaryExpression { Operator: Operator.LogicalNot, Argument: var negated }:
+        return !this.KindDecided(negated);
+      case LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } both:
+        var or = both.Operator == Operator.LogicalOr;
+        var (left, right) = (this.KindDecided(both.Left), this.KindDecided(both.Right));
+        return left == or || right == or ? or : left is not null && right is not null ? !or : null;
+      case Identifier name when this._model.Bindings.GetValueOrDefault(name) is Variable:
+        return TypeInference.Truthy(types.Of(name));
+      case CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" } holder, Property: Identifier { Name: "isArray" } }, Arguments: [Identifier tested] }
+        when !this._model.Bindings.ContainsKey(holder):
+        return TypeInference.IsArray(types.Of(tested));
+      case BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality or Operator.StrictInequality or Operator.Inequality } comparison
+        when (comparison.Left is StringLiteral ? (comparison.Right, comparison.Left) : (comparison.Left, comparison.Right)) is (UnaryExpression { Operator: Operator.TypeOf, Argument: var operand }, StringLiteral { Value: var kind }):
+        var said = operand switch {
+          Identifier name => TypeInference.Typeof(types.Of(name)),
+          MemberExpression { Computed: false, Object: Identifier name, Property: Identifier { Name: "length" } } => TypeInference.TypeofLength(types.Of(name)),
+          _ => null
+        };
+        return said is null ? null : (said == kind) == (comparison.Operator is Operator.StrictEquality or Operator.Equality);
+      default:
+        return null;
+    }
+  }
+
+  /// <summary>Whether a test is the truth of a name, a typeof comparison, <c>Array.isArray</c> or <c>ArrayBuffer.isView</c>, alone or under !, &amp;&amp; and ||.</summary>
   private static bool TestsKind(Node test) => test switch {
+    Identifier => true,
     BinaryExpression { Left: UnaryExpression { Operator: Operator.TypeOf } } or BinaryExpression { Right: UnaryExpression { Operator: Operator.TypeOf } } => true,
     CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" or "ArrayBuffer" }, Property: Identifier { Name: "isArray" or "isView" } } } => true,
     UnaryExpression { Operator: Operator.LogicalNot } not => TestsKind(not.Argument),
