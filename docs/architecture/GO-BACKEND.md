@@ -73,6 +73,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | conditional, step as a value | statements before the use, the arms in an `if` |
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
 | trap, throw | a panic with the text of the trap |
+| the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
 | optional of a slice or a function value (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
 | optional of a string, a number or a truth value | `*string`, `*int32`, …; some `&[]string{x}[0]`, unwrap `*x` |
 | class of fields alone: a [shape](../reference/records.md) (#1588) or a class like it, without base, interface, method, property or static field (#1601) | a struct with exported fields, held through a pointer `*T`, so that two variables share one object; `new` is `&T{}`, then the constructor's function on it, `boxCtor(t)`, unless its body is empty; `null` is `nil`, identity `==` |
