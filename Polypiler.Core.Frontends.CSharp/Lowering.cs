@@ -588,7 +588,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     }
 
     var first = declaration.GetFirstToken();
-    if (first != declaration.Declaration.GetFirstToken())
+    if (first != declaration.Declaration.GetFirstToken() && !(first.IsKind(SyntaxKind.UsingKeyword) && this.DeclaresBuffers(declaration.Declaration)))
       throw new UnsupportedException(declaration, first.Text);
 
     if (scope is null && this.Paired(declaration.Declaration, into))
@@ -604,10 +604,13 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   private void Declaration(VariableDeclarationSyntax declaration, List<IrStmt> into, List<IrStmt>? scope) {
     foreach (var variable in declaration.Variables) {
       var symbol = (ILocalSymbol)model.GetDeclaredSymbol(variable)!;
-      var local = this.Local(symbol.Name, this.Map(symbol.Type, declaration.Type));
+      var isBuffer = IsMemoryStream(symbol.Type);
+      var local = this.Local(symbol.Name, isBuffer ? _bytes : this.Map(symbol.Type, declaration.Type));
       IrExpr? initializer = null;
       List<IrStmt> after = [];
-      if (variable.Initializer?.Value is InitializerExpressionSyntax list)
+      if (isBuffer)
+        initializer = this.Buffer(symbol, variable, declaration.Parent is UsingStatementSyntax or LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 }, into);
+      else if (variable.Initializer?.Value is InitializerExpressionSyntax list)
         initializer = this.ArrayOf(local.Type, list);
       else if (variable.Initializer is { } given) {
         this.StepsInFront(given.Value, into);
@@ -658,7 +661,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.Appending(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into):
         break;
       case AwaitExpressionSyntax:
       case InvocationExpressionSyntax:
@@ -943,6 +946,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.CollectionNatural(expression, type) is { } collectionNode)
       return collectionNode;
+
+    if (this.BufferNatural(expression) is { } buffered)
+      return buffered;
 
     if (this.ObjectNatural(expression, type) is { } objectNode)
       return objectNode;

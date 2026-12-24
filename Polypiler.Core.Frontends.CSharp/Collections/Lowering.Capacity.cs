@@ -18,9 +18,9 @@ internal sealed partial class Lowering {
   /// <summary>The creations whose capacity was evaluated and checked in front of the statement they stand in.</summary>
   private readonly HashSet<BaseObjectCreationExpressionSyntax> _sized = [];
 
-  /// <summary>The capacity a creation gives a <c>List</c>, <c>Dictionary</c> or <c>HashSet</c> as its only argument, or <see langword="null"/>.</summary>
+  /// <summary>The capacity a creation gives a <c>List</c>, <c>Dictionary</c> or <c>HashSet</c>, or a <c>MemoryStream</c>, as its only argument, or <see langword="null"/>.</summary>
   private ExpressionSyntax? CapacityOf(BaseObjectCreationExpressionSyntax creation)
-    => CollectionName(model.GetTypeInfo(creation).Type) is "List`1" or "Dictionary`2" or "HashSet`1"
+    => (CollectionName(model.GetTypeInfo(creation).Type) is "List`1" or "Dictionary`2" or "HashSet`1" || IsMemoryStream(model.GetTypeInfo(creation).Type))
       && model.GetSymbolInfo(creation).Symbol is IMethodSymbol { Parameters: [{ Type.SpecialType: SpecialType.System_Int32 }] }
       ? creation.ArgumentList!.Arguments[0].Expression
       : null;

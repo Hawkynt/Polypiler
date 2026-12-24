@@ -48,7 +48,7 @@ internal sealed class ResourceImportTests {
   [TestCase("public static class C { public static async System.Threading.Tasks.Task F(System.IAsyncDisposable r) { await using (r) { } } }", "await using")]
   [TestCase("public static class C { public static async System.Threading.Tasks.Task F(System.IAsyncDisposable r) { await using var s = r; } }", "await using")]
   [TestCase(Resource + "public sealed class Q : System.IDisposable { ~Q() { } public void Dispose() { } } public static class C { public static int F() => 1; }", "a finalizer")]
-  [TestCase("public static class C { public static int F() { using (var s = new System.IO.MemoryStream()) { return 1; } } }", "MemoryStream")]
+  [TestCase("public static class C { public static int F() { using (var s = new System.IO.StringReader(\"\")) { return 1; } } }", "StringReader")]
   [TestCase("public static class C { public static int F(int[] o) { lock (o) { return 1; } } }", "LockStatement")]
   public void CSharp_RefusesByName(string source, string what) {
     var refusal = CSharpRefusal(source);

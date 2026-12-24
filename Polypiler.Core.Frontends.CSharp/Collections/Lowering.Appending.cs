@@ -40,6 +40,12 @@ internal sealed partial class Lowering {
     if (!(source.Type.IsArray || source.Type.IsView || source.Type.IsList) || source.Type.Element != type.Element)
       throw this.NotAppended(member, appended);
 
+    this.AppendRun(type, list, source, invocation, into);
+    return true;
+  }
+
+  /// <summary>Appends the elements an array, a view or a list has now to a list.</summary>
+  private void AppendRun(IrType type, IrExpr list, IrExpr source, InvocationExpressionSyntax invocation, List<IrStmt> into) {
     // The loop needs a variable, which C# before version 13 does not allow to be a span there.
     if (source.Type.IsView && source is not IrLocalRef && IsSuspended(invocation))
       source = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(type.Element!), [source]);
@@ -57,7 +63,6 @@ internal sealed partial class Lowering {
       new IrBinary(IrBinaryOp.Less, position, count),
       new IrBlock([new IrExprStmt(CollectionOp(IrCollectionOp.ListAdd, type, list, element))]),
       new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, position, new IrConst(IrType.I32, 1)))])));
-    return true;
   }
 
   private UnsupportedException NotAppended(MemberAccessExpressionSyntax member, ExpressionSyntax source)
