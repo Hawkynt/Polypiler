@@ -160,7 +160,7 @@ public static partial class JvmEmitter {
 
     private static void CheckExpr(IrExpr expr, List<Diagnostic> problems) {
       switch (expr) {
-        case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef:
+        case IrConst or IrBigConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef:
           CheckType(expr.Type, "expression", problems);
           break;
         case IrNull:

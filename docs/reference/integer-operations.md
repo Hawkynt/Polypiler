@@ -309,6 +309,7 @@ to `f32`, which would round twice.
 | C# `net2.0`, `net3.5` | none: `PLY1053` |
 | JavaScript ES2020 and later | `BigInt`; division through `$udiv64`/`$urem64`, a trapping conversion through `$bigfit` |
 | JavaScript below ES2020 | none: `PLY1152` |
+| JVM bytecode, every profile | `java.math.BigInteger` (#2919), a constant a `static final` field of the module's class; the helpers `$bigOfU64` and `$bigToU64`, because it has no unsigned 64-bit conversion, and `$bigOfDouble`, which traps for a NaN and an infinity with `ArithmeticException` |
 | Python, every profile | `int`, with helpers for the truncating division, shifts by a count of any sign and the conversions to and from `float` |
 
 [O0062](../optimizations/O0062-python-int-specialization.md) narrows it to a fixed width wherever masks

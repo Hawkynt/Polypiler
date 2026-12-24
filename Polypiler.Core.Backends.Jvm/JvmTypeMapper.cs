@@ -15,9 +15,12 @@ namespace Polypiler.Core.Backends.Jvm;
 /// </summary>
 internal static class JvmTypeMapper {
 
-  /// <summary>Whether an <see cref="IrType"/> is supported by the JVM backend.</summary>
+  /// <summary>The class of the arbitrary-precision integer.</summary>
+  public const string BigIntegerClass = "java/math/BigInteger";
+
+  /// <summary>Whether an <see cref="IrType"/> is supported by the JVM backend: every type but the dynamic one.</summary>
   public static bool IsSupportedType(IrType type) => type.Kind switch {
-    IrTypeKind.BigInt => false,
+    IrTypeKind.Variant => false,
     IrTypeKind.Optional => IsSupportedType(type.Underlying!),
     IrTypeKind.Array or IrTypeKind.List or IrTypeKind.Set or IrTypeKind.Sequence or IrTypeKind.Async => IsSupportedType(type.Element!),
     IrTypeKind.Map => IsSupportedType(type.Key!) && IsSupportedType(type.Element!),
@@ -284,6 +287,8 @@ internal sealed class JvmModuleNames {
   public string ReferenceInternalName(IrType type) {
     if (type.IsString)
       return "java/lang/String";
+    if (type.IsBigInt)
+      return JvmTypeMapper.BigIntegerClass;
     // An optional reference is the reference itself, null for none (#1756).
     if (type.IsOptional && type.Underlying!.IsOptionalReference)
       return this.ReferenceInternalName(type.Underlying);
