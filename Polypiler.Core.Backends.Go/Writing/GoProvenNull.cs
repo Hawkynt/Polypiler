@@ -1,0 +1,342 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Go;
+
+/// <summary>
+/// Which reads of a string or an array of a function are known not to give <c>null</c> (#2965): behind a
+/// test for <c>null</c>, or behind a read that would have trapped on it. A place is a variable, a field of a
+/// variable or a global; what may write it takes the knowledge away again: an assignment, a store to the field
+/// of any object, and for fields and globals every call. A loop starts without what it writes itself, so one
+/// walk is enough. A variable a lambda reads is never known.
+/// </summary>
+internal sealed class GoProvenNull {
+
+  /// <summary>A place: a variable, a field of the object a variable holds, or a global by its name.</summary>
+  private readonly record struct Place(IrLocal? Local, Identity Field, string? Global) {
+
+    /// <summary>Whether a call may write the place.</summary>
+    public bool IsShared => this.Field.Of is not null || this.Global is not null;
+
+  }
+
+  /// <summary>A field as itself, not by its value: two classes may have fields that are written alike.</summary>
+  private readonly struct Identity(IrField? field) : IEquatable<Identity> {
+
+    public IrField? Of { get; } = field;
+
+    public bool Equals(Identity other) => ReferenceEquals(this.Of, other.Of);
+
+    public override bool Equals(object? obj) => obj is Identity other && this.Equals(other);
+
+    public override int GetHashCode() => this.Of is null ? 0 : RuntimeHelpers.GetHashCode(this.Of);
+
+  }
+
+  /// <summary>What is known at a point of a function: the places that hold a value; everything where no path leads.</summary>
+  private sealed class State(IEnumerable<Place> places, bool isDead) {
+
+    public HashSet<Place> Places { get; } = [.. places];
+
+    public bool IsDead { get; } = isDead;
+
+    public State Copy() => new(this.Places, this.IsDead);
+
+    public State Dead() => new(this.Places, true);
+
+    /// <summary>What two paths that meet both know.</summary>
+    public State Meet(State other) => this.IsDead ? other.Copy() : other.IsDead ? this.Copy() : new(this.Places.Intersect(other.Places), false);
+
+  }
+
+  private readonly HashSet<IrExpr> _proven = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<IrExpr> _open = new(ReferenceEqualityComparer.Instance);
+  private HashSet<IrLocal> _captured = [];
+
+  /// <summary>Whether a read is known to give a value wherever the module has the node; a node the walk has not seen is not.</summary>
+  public bool Contains(IrExpr read) => this._proven.Contains(read) && !this._open.Contains(read);
+
+  /// <summary>Walks a function.</summary>
+  public void Add(IrFunction function) {
+    this._captured = [.. IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => IrTree.Nodes(lambda.Body)).OfType<IrLocalRef>().Select(reference => reference.Local)];
+    this.Block(function.Body, new([], false));
+  }
+
+  private static bool IsTracked(IrType type) => type.IsString || type.IsArray;
+
+  /// <summary>Whether a node may run code that writes a field or a global.</summary>
+  private static bool Calls(IrExpr node) => node is IrCall or IrMethodCall or IrInvoke or IrNew or IrSequence or IrCursor or IrAwait or IrAsync or IrHost or IrForeignCall or IrBlockValue or IrGenericEquals or IrGenericCompare;
+
+  /// <summary>Whether evaluating an expression writes no place.</summary>
+  private static bool IsQuiet(IrExpr expression) => !IrTree.Nodes(expression).Any(node => Calls(node) || node is IrBind);
+
+  /// <summary>The places an expression reads its value from: one, two for an assignment that is a value, none for any other.</summary>
+  private IEnumerable<Place> PlacesOf(IrExpr value) => value switch {
+    IrLocalRef { Local: var local } when !this._captured.Contains(local) => [new Place(local, default, null)],
+    IrFieldLoad { Target: IrLocalRef { Local: var holder }, Field: var field } when !this._captured.Contains(holder) => [new Place(holder, new(field), null)],
+    IrGlobalRef { Global: var global } => [new Place(null, default, global.Name)],
+    IrBind { Local: var bound } bind when !this._captured.Contains(bound) => [new Place(bound, default, null), .. this.PlacesOf(bind.Value)],
+    _ => []
+  };
+
+  private void Know(IrExpr value, State state) {
+    if (IsTracked(value.Type))
+      state.Places.UnionWith(this.PlacesOf(value));
+  }
+
+  private static void ForgetLocal(IrLocal local, State state) => state.Places.RemoveWhere(place => place.Local == local);
+
+  private static void ForgetField(IrField field, State state) => state.Places.RemoveWhere(place => ReferenceEquals(place.Field.Of, field));
+
+  private static void ForgetShared(State state) => state.Places.RemoveWhere(place => place.IsShared);
+
+  /// <summary>Whether a value just walked is never <c>null</c>, whatever the module does.</summary>
+  private bool IsValue(IrExpr value) => value switch {
+    IrStrConst or IrConstRef or IrNewArray or IrIntrinsic => true,
+    IrCollection { Op: IrCollectionOp.ListCopyToArray } => true,
+    IrConditional choice => this.IsValue(choice.WhenTrue) && this.IsValue(choice.WhenFalse),
+    IrBind bind => this.IsValue(bind.Value),
+    _ => this.Contains(value)
+  };
+
+  /// <summary>What is known where a condition holds and where it does not.</summary>
+  private (State True, State False) Condition(IrExpr condition, State state) {
+    switch (condition) {
+      case IrConst { Value: var truth }:
+        return truth != 0 ? (state.Copy(), state.Dead()) : (state.Dead(), state.Copy());
+      case IrUnary { Op: IrUnaryOp.LogicalNot } negation: {
+        var (holds, fails) = this.Condition(negation.Operand, state);
+        return (fails, holds);
+      }
+      case IrBinary { Op: IrBinaryOp.LogicalAnd } both: {
+        var (left, leftFails) = this.Condition(both.Left, state);
+        var (right, rightFails) = this.Condition(both.Right, left);
+        return (right, leftFails.Meet(rightFails));
+      }
+      case IrBinary { Op: IrBinaryOp.LogicalOr } either: {
+        var (left, leftFails) = this.Condition(either.Left, state);
+        var (right, rightFails) = this.Condition(either.Right, leftFails);
+        return (left.Meet(right), rightFails);
+      }
+      case IrConditional choice: {
+        var (chosen, other) = this.Condition(choice.Condition, state);
+        var (first, firstFails) = this.Condition(choice.WhenTrue, chosen);
+        var (second, secondFails) = this.Condition(choice.WhenFalse, other);
+        return (first.Meet(second), firstFails.Meet(secondFails));
+      }
+      case IrIsNull test: {
+        this.Expression(test.Value, state);
+        var given = state.Copy();
+        this.Know(test.Value, given);
+        return (state.Copy(), given);
+      }
+      default:
+        this.Expression(condition, state);
+        return (state.Copy(), state.Copy());
+    }
+  }
+
+  private static void Become(State state, State other) {
+    state.Places.Clear();
+    state.Places.UnionWith(other.Places);
+  }
+
+  /// <summary>Walks an expression in the order it is evaluated, changing what is known on the way.</summary>
+  private void Expression(IrExpr expression, State state) {
+    switch (expression) {
+      case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } or IrUnary { Op: IrUnaryOp.LogicalNot } or IrIsNull: {
+        var (holds, fails) = this.Condition(expression, state);
+        Become(state, holds.Meet(fails));
+        return;
+      }
+      case IrConditional choice: {
+        var (chosen, other) = this.Condition(choice.Condition, state);
+        this.Expression(choice.WhenTrue, chosen);
+        this.Expression(choice.WhenFalse, other);
+        Become(state, chosen.Meet(other));
+        return;
+      }
+      case IrCoalesce coalesce: {
+        this.Expression(coalesce.Value, state);
+        var fallback = state.Copy();
+        this.Expression(coalesce.Fallback, fallback);
+        Become(state, state.Meet(fallback));
+        return;
+      }
+      case IrBind bind:
+        this.Expression(bind.Value, state);
+        this.Written(bind.Local, bind.Value, state);
+        return;
+      case IrLambda lambda:
+        this.Block(lambda.Body, new([], false));
+        return;
+    }
+
+    foreach (var operand in IrTree.Operands(expression))
+      this.Expression(operand, state);
+
+    if (expression is IrLocalRef or IrFieldLoad or IrGlobalRef && IsTracked(expression.Type))
+      (this.PlacesOf(expression).Any(state.Places.Contains) ? this._proven : this._open).Add(expression);
+
+    if (Calls(expression))
+      ForgetShared(state);
+
+    // What traps on null has a value behind it; an operand evaluated later may have written the place again.
+    IReadOnlyList<IrExpr> read = expression switch {
+      IrArrayLoad load => [load.Array],
+      IrArrayLength length => [length.Array],
+      IrIntrinsic { Op: not (IrIntrinsicOp.StrEquals or IrIntrinsicOp.ArrayOf) } operation => operation.Arguments,
+      _ => []
+    };
+    if (IrTree.Operands(expression).All(IsQuiet))
+      foreach (var value in read)
+        this.Know(value, state);
+  }
+
+  private void Written(IrLocal local, IrExpr? value, State state) {
+    ForgetLocal(local, state);
+    if (value is not null && IsTracked(local.Type) && !this._captured.Contains(local) && this.IsValue(value))
+      state.Places.Add(new(local, default, null));
+  }
+
+  private State Block(IrBlock block, State state) => block.Statements.Aggregate(state, (known, statement) => this.Statement(statement, known));
+
+  /// <summary>Walks a statement and gives what is known behind it.</summary>
+  private State Statement(IrStmt statement, State state) {
+    switch (statement) {
+      case IrBlock block:
+        return this.Block(block, state);
+      case IrIf conditional: {
+        var (holds, fails) = this.Condition(conditional.Condition, state);
+        var then = this.Block(conditional.Then, holds);
+        return then.Meet(conditional.Else is { } otherwise ? this.Block(otherwise, fails) : fails);
+      }
+      case IrWhile or IrFor or IrDoWhile or IrForEachCollection or IrForEachSequence:
+        return this.Loop(statement, state);
+      case IrReturn or IrThrow or IrRethrow or IrBreak or IrContinue:
+        foreach (var value in IrTree.Expressions(statement))
+          this.Expression(value, state);
+
+        return state.Dead();
+    }
+
+    foreach (var value in IrTree.Expressions(statement))
+      this.Expression(value, state);
+
+    switch (statement) {
+      case IrDeclare declaration:
+        this.Written(declaration.Local, declaration.Initializer, state);
+        return state;
+      case IrAssign assignment:
+        this.Written(assignment.Local, assignment.Value, state);
+        return state;
+      case IrGlobalAssign assignment:
+        state.Places.Remove(new(null, default, assignment.Global.Name));
+        if (this.IsValue(assignment.Value))
+          this.Know(new IrGlobalRef(assignment.Global), state);
+
+        return state;
+      case IrFieldStore store:
+        ForgetField(store.Field, state);
+        if (this.IsValue(store.Value))
+          this.Know(new IrFieldLoad(store.Target, store.Field), state);
+
+        return state;
+      case IrStore store:
+        if (IsQuiet(store.Index) && IsQuiet(store.Value))
+          this.Know(store.Array, state);
+
+        return state;
+    }
+
+    // A switch and what else holds blocks: each starts from what no block writes, which is what holds behind them.
+    var blocks = IrTree.Blocks(statement);
+    if (blocks.Count == 0)
+      return state;
+
+    Forget(blocks, state);
+    foreach (var block in blocks)
+      this.Block(block, state.Copy());
+
+    return state;
+  }
+
+  /// <summary>A loop: every pass starts without what one of them writes.</summary>
+  private State Loop(IrStmt loop, State state) {
+    foreach (var value in loop is IrForEachCollection or IrForEachSequence ? IrTree.Expressions(loop) : [])
+      this.Expression(value, state);
+
+    Forget([new IrBlock([loop])], state);
+    var condition = loop switch {
+      IrWhile { Condition: var test } => test,
+      IrFor { Condition: var test } => test,
+      IrDoWhile { Condition: var test } => test,
+      _ => null
+    };
+    if (loop is IrDoWhile || condition is null) {
+      foreach (var block in IrTree.Blocks(loop))
+        this.Block(block, state.Copy());
+
+      if (condition is not null)
+        this.Condition(condition, state.Copy());
+
+      return state;
+    }
+
+    var (holds, fails) = this.Condition(condition, state.Copy());
+    var body = this.Block(IrTree.Blocks(loop)[0], holds);
+    if (loop is IrFor { Step: var step })
+      this.Block(step, Leaves<IrContinue>(IrTree.Blocks(loop)[0]) ? state.Copy() : body);
+
+    return Leaves<IrBreak>(IrTree.Blocks(loop)[0]) ? state : fails;
+  }
+
+  /// <summary>Whether a body has a statement of a kind, those of its inner loops counted as well.</summary>
+  private static bool Leaves<T>(IrBlock body) => Statements(body).Any(statement => statement is T);
+
+  /// <summary>Forgets every place the statements of blocks may write.</summary>
+  private static void Forget(IReadOnlyList<IrBlock> blocks, State state) {
+    foreach (var statement in blocks.SelectMany(Statements)) {
+      switch (statement) {
+        case IrDeclare declaration:
+          ForgetLocal(declaration.Local, state);
+          break;
+        case IrAssign assignment:
+          ForgetLocal(assignment.Local, state);
+          break;
+        case IrFieldStore store:
+          ForgetField(store.Field, state);
+          break;
+        case IrGlobalAssign assignment:
+          state.Places.Remove(new(null, default, assignment.Global.Name));
+          break;
+        case IrForEachCollection { Element: { } element }:
+          ForgetLocal(element, state);
+          break;
+      }
+
+      foreach (var node in IrTree.Expressions(statement).SelectMany(IrTree.Nodes)) {
+        if (node is IrBind bind)
+          ForgetLocal(bind.Local, state);
+
+        if (Calls(node))
+          ForgetShared(state);
+      }
+    }
+  }
+
+  /// <summary>Every statement of a block and of the blocks in it.</summary>
+  internal static IEnumerable<IrStmt> Statements(IrBlock body) {
+    foreach (var statement in body.Statements) {
+      if (statement is not IrBlock)
+        yield return statement;
+
+      foreach (var inner in IrTree.Blocks(statement).SelectMany(Statements))
+        yield return inner;
+    }
+  }
+
+}

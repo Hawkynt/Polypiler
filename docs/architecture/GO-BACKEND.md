@@ -57,7 +57,8 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | IR | Go |
 | --- | --- |
 | `i8` … `u64`, `f32`, `f64`, `bool`, `str` | `int8` … `uint64`, `float32`, `float64`, `bool`, `string` |
-| array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))` |
+| array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))`; `null` is `nil` ([below](#strings-and-arrays-that-may-be-null)) |
+| string that may be `null` (#2965) | `*string`, every other one stays `string`; [below](#strings-and-arrays-that-may-be-null) |
 | list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
 | view, memory ([views](../reference/views.md), #2950) | the slice `[]T` of the same elements; the operations below |
 | struct | struct type with exported fields; `==` where Go compares as the IR does, a generated `plyEqual<T>` where a float field must let a NaN equal a NaN |
@@ -73,12 +74,17 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | other float operations | the portable implementation, as in every backend |
 | length of a string (#2933) | `plyUTF16Len(s)`, the UTF-16 code units, since `len` counts bytes; a comparison that only tells the empty string is `s == ""`, `s != ""` |
 | code unit of a string (#2933) | `plyCodeUnitAt(s, i)`, which counts from the start of the string and gives a half of the surrogate pair above U+FFFF; `index out of range` outside |
+| substring (#2994) | `plySubstring(s, i, n)`, `plySubstringFrom(s, i)`: a slice of the same bytes, cut where the UTF-16 code units end; `index out of range` outside |
+| string repeated (#2994) | `strings.Repeat(s, n)` of a constant count, else `plyRepeat(s, n)`, `integer overflow` for a negative one |
+| string of a code unit (#2994) | a literal of a constant, `string(rune(b))` of a byte, else `plyUnitText(u)` |
+| ordinal comparison of strings (#2994) | `plyCompareText(a, b)`, by UTF-16 code units: Go orders by code points, which differs above U+FFFF |
+| test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
 | `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion and `math.Mod` elsewhere; `uint32(plyToInt32(x))` |
 | other integer operations | the helper of the library (`Library/GoLibrary.cs`) |
 | conditional, step as a value | statements before the use, the arms in an `if` |
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
-| trap, throw | a panic with the text of the trap |
+| trap, throw | a panic with the text of the trap; of an exception its message, computed where it is no constant (#2968), or the text of its class where it has none or `null` |
 | the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
 | optional of a slice or a function value (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
 | optional of a string, a number or a truth value | `*string`, `*int32`, …; some `&[]string{x}[0]`, unwrap `*x` |
@@ -110,13 +116,46 @@ A local of a union written as an interface is declared with its type, `var u Int
 a union made in place is converted to the interface before a type assertion. Every profile writes the
 same forms: Go 1 has interfaces, methods, type assertions and pointers.
 
-A Go `string` holds UTF-8, which has no form for half a surrogate pair: the operations that make a string
-of code units - a substring, a string of a code unit, a split - are refused until they have one.
+A Go `string` holds UTF-8, which has no form for half of a surrogate pair. A substring, or the string of a
+code unit, that would hold one panics with `half of a surrogate pair`, where Go's own conversion would put
+U+FFFD there: a program that takes a character above U+FFFF apart and joins it again does not run in Go. The
+operations not in the table, such as searches, splits, trims and arrays of code units, are refused.
 
-Refused: interfaces, classes that implement one, type tests and casts between a class and an interface,
-exception classes, strings and arrays that may be `null`, the value equality of a record class, closures, function values, exceptions with handlers, maps and
+Refused: the identity of two arrays (#3001), since Go compares a slice with `nil` alone; interfaces, classes that implement one, type tests and casts between a class and an interface,
+exception classes, a string that may be `null` as an element, a member of a union or for a function value, the value equality of a record class, closures, function values, exceptions with handlers, maps and
 sets, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
+
+## Regular expressions
+
+Go's `regexp` matches code points, ECMA-262 code units (#2994). Both find a match in the same strings where
+no set of characters of the pattern holds a surrogate, `^[0-9A-Fa-f]*$`, and where the whole pattern is one
+set, or a run of one, with every surrogate in it, `[^0-9]`: then a character above U+FFFF is in the set, as
+its halves are. Such a pattern is written with the sets of `RegexOperations`, so that no class, flag or
+anchor of Go decides anything. `PLY2151` refuses any other, `^.{2}$` for one, and a pattern that repeats a
+part more than 1000 times, nested repetitions multiplied: `regexp` would panic while the package is loaded.
+
+## Strings and arrays that may be null
+
+`GoNullness` finds which places of a module - variables, parameters, results, fields, globals - may hold
+`null` (#2965): those the module gives `null` or a value that may be, tests for `null`, or leaves unset in
+a constructor. The methods of a virtual slot share their parameters and result. An exported parameter
+the module does not test is taken to be given a value; a caller passes an empty array as an empty slice,
+since `nil` is `null`. `GoProvenNull` walks each function once for what a test or an earlier read has
+shown: behind `x != nil &&`, in the arm of an `if`, after an `if x == nil` that leaves; until the variable, or
+the field of any object, may be written, which for fields and globals is every call.
+
+| IR | Go |
+| --- | --- |
+| a string stored in such a place | the pointer it already is; `&[]string{s}[0]` of any other |
+| such a string read as a string | `*x`, whose panic for `nil` is the trap |
+| `null`, the test for it | `nil`, `x == nil`; `false` of a string that is never `null` |
+| equality of strings | `==`; `x != nil && *x == s` where one may be `null`; `plyEqualText(a, b)` where both may |
+| length or view of an array | `len(a)` where it is proven, otherwise `len(plyNotNilUint8s(a))`, which panics with `null reference`: Go's `len(nil)` is 0 |
+| element of a `null` array | `a[i]`, which panics with Go's own `index out of range` |
+
+An array of strings holds the empty string where nothing was stored, so a test of an element for `null`
+is `PLY2151`.
 
 ## Lists
 

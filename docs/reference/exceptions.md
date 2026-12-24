@@ -224,9 +224,10 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 | `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) of a list's index | Go's own `index out of range` or `slice bounds out of range`, which does not tell a list from an array |
 | `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) of a [view](views.md) | `"argument out of range"`: a part, a copy or an endian access outside it (`polyrt.go`) |
 | `ArithmeticException` (`InvalidOperation`) | `"invalid operation"`: the sign of a NaN (`plySign`) |
-| `NullReferenceException` (`NullReference`) | Go's own `invalid memory address or nil pointer dereference` |
+| `NullReferenceException` (`NullReference`) | Go's own `invalid memory address or nil pointer dereference`; `"null reference"` of the length or a view of a `null` array, `index out of range` of an element of one |
 | `InvalidCastException` (`InvalidCast`) | Go's own `interface conversion` error of a type assertion, `"invalid cast"` of the checked accessor of a union of scalars ([unions](unions.md)) and of a cast to a derived class ([classes](classes.md)) |
 | a thrown library exception | its message, `panic("…")` |
+| none | `"half of a surrogate pair"`: a string that Go, whose strings hold UTF-8, cannot hold (#2994) |
 
 Handlers (`IrTry`) are not written yet (`PLY2160`); error results are #693.
 

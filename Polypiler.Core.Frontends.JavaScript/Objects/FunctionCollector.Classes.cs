@@ -380,7 +380,80 @@ internal sealed partial class FunctionCollector {
     }
 
     this.Hierarchy();
+    this.Specialise();
   }
+
+  /// <summary>
+  /// Replaces every method with a parameter JSDoc states as a union - <c>string|uint8[]</c> - that a <c>typeof</c>,
+  /// <c>Array.isArray</c> or <c>ArrayBuffer.isView</c> test of the body separates by a specialisation per alternative (#2744),
+  /// each of which takes one alternative and folds the test. The one of the alternative the method of the base class takes
+  /// replaces that method, and comes first; the others are methods of their own of the same key, whose functions
+  /// are named with a <c>$</c> no name of the source has. A method without such a test,
+  /// one a derived class overrides, and one that replaces a method of a base class none of whose alternatives that method takes
+  /// stay one: the union is refused, never narrowed to one alternative.
+  /// </summary>
+  private void Specialise() {
+    foreach (var owner in this._classes)
+      foreach (var member in owner.Members.Where(member => member is { Member: MemberKind.Method, IsOverridden: false }).ToList()) {
+        if (Union(member, this.ClassNamed) is not var (parameter, alternatives))
+          continue;
+
+        if (member.Overrides is { } inherited) {
+          var position = member.Function.Params.ToList().FindIndex(declared => declared is Identifier { Name: var name } && name == parameter);
+          var taken = inherited.Function.Params[position] is Identifier { Name: var named } && JsDoc.ParameterSpelling(inherited.Documentation, named) is { } spelling
+            ? JsDoc.Stated(spelling, this.ClassNamed)?.Describe()
+            : null;
+          var matching = alternatives.FindIndex(alternative => JsDoc.Stated(alternative, this.ClassNamed)!.Describe() == taken);
+          if (matching < 0)
+            continue;
+
+          alternatives.Insert(0, alternatives[matching]);
+          alternatives.RemoveAt(matching + 1);
+        }
+
+        var specialised = alternatives.Select((alternative, index) => new Candidate(index == 0 ? member.Name : $"{member.Name}${index + 1}", member.Anchor, member.Function) {
+          Class = owner, Member = member.Member, Key = member.Key, IsStatic = member.IsStatic, IsPublic = member.IsPublic, Documentation = member.Documentation,
+          Problem = member.Problem, Hides = member.Hides, Overrides = index == 0 ? member.Overrides : null,
+          Alternatives = new Dictionary<string, string> { [parameter] = alternative }
+        }).ToList();
+        owner.Members.InsertRange(owner.Members.IndexOf(member), specialised);
+        owner.Members.Remove(member);
+        this._candidates.InsertRange(this._candidates.IndexOf(member), specialised);
+        this._candidates.Remove(member);
+      }
+  }
+
+  /// <summary>
+  /// The first parameter of a function that JSDoc states as a union no single type is, every alternative of which is a supported
+  /// type of its own, and that a test of the body separates; with the alternatives, each of them nullable where the union admits
+  /// <c>null</c> or <c>undefined</c>. <see langword="null"/> where no parameter is one.
+  /// </summary>
+  private static (string Parameter, List<string> Alternatives)? Union(Candidate function, System.Func<string, ClassModel?> classes) {
+    foreach (var declared in function.Function.Params) {
+      if (declared is not Identifier { Name: var name } || JsDoc.ParameterSpelling(function.Documentation, name) is not { } spelling || JsDoc.Stated(spelling, classes) is not null)
+        continue;
+
+      var alternatives = JsDoc.Alternatives(spelling);
+      var present = alternatives.Where(alternative => alternative is not ("null" or "undefined")).ToList();
+      if (present.Count != alternatives.Count)
+        present = [.. present.Select(alternative => alternative + "|null")];
+
+      if (present.Count < 2 || present.Exists(alternative => JsDoc.Stated(alternative, classes) is null)
+          || present.Select(alternative => JsDoc.Stated(alternative, classes)!.Describe()).Distinct().Count() != present.Count || !Separates((Node)function.Function, name))
+        continue;
+
+      return (name, present);
+    }
+
+    return null;
+  }
+
+  /// <summary>Whether a node tests what a variable is: <c>typeof name</c>, <c>Array.isArray(name)</c> or <c>ArrayBuffer.isView(name)</c>.</summary>
+  private static bool Separates(Node node, string name) => node switch {
+    UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier { Name: var tested } } when tested == name => true,
+    CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" or "ArrayBuffer" }, Property: Identifier { Name: "isArray" or "isView" } }, Arguments: [Identifier { Name: var tested }] } when tested == name => true,
+    _ => node.ChildNodes.Any(child => Separates(child, name))
+  };
 
   /// <summary>
   /// Gives every class the class of the file it extends, refusing one that is no class of the file or

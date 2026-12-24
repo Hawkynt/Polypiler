@@ -50,11 +50,11 @@ public static partial class GoEmitter {
         case IrCollectionOp.ListNew:
           return new GoUnary("&", new GoComposite(new GoArrayType(null, this.TypeOf(operation.Type.Element!)), []));
         case IrCollectionOp.ListOf: {
-          var elements = this.Operands([.. operation.Arguments.Select(argument => As(argument, operation.Type.Element!))]);
+          var elements = this.Operands([.. operation.Arguments.Select(argument => this.As(argument, operation.Type.Element!))]);
           return new GoUnary("&", new GoComposite(new GoArrayType(null, this.TypeOf(operation.Type.Element!)), elements) { PerLine = elements.Length > 8 ? 8 : 0 });
         }
         case IrCollectionOp.ListFromArray: {
-          var array = this.Expression(operation.Arguments[0]);
+          var array = this.Measured(operation.Arguments[0], this.Expression(operation.Arguments[0]));
           if (array is GoComposite)
             return new GoUnary("&", array);
 
@@ -91,7 +91,7 @@ public static partial class GoEmitter {
     /// An element of a derived class is converted to the class of the elements.
     /// </summary>
     private GoExpr[] ListOperands(params IReadOnlyList<IrExpr> operands) {
-      operands = [operands[0], .. operands.Skip(1).Select(operand => As(operand, operands[0].Type.Element!))];
+      operands = [operands[0], .. operands.Skip(1).Select(operand => this.As(operand, operands[0].Type.Element!))];
       var written = this.Operands(operands);
       var last = operands.Count - 1;
       while (last > 0 && !this.MayChange(IrTree.Nodes(operands[last]), operands[0].Type, false))

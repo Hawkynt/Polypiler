@@ -30,6 +30,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   private readonly List<(Variable Place, JsType Stated, bool IsParameter)> _statedLongs = [];
   private readonly List<Variable> _storedByCall = [];
 
+  /// <summary>
+  /// The places JSDoc states as 64-bit integers that are BigInts only because nothing decided them (#1401): an operator on one and a
+  /// Number literal stays refused, as a caller from outside may pass a Number, which never throws (#2755).
+  /// </summary>
+  private readonly HashSet<Variable> _defaultedLongs = [];
+
   /// <summary>Whether a stated type is a 64-bit integer, which the values decide to be a Number or a <c>BigInt</c> (#1401).</summary>
   private static bool IsStatedLong(JsType stated) => stated is { Kind: JsKind.BigInt, IsStated: true };
 
@@ -133,7 +139,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (function.Generator && this.GeneratorProblem(candidate) is { } generator)
       return generator;
 
-    if (candidate.Name.Contains('$'))
+    if (candidate.Name.Contains('$') && candidate.Alternatives is null)
       return Unsupported(candidate.Anchor, $"the name {candidate.Name}");
 
     foreach (var declared in function.Params) {
@@ -152,7 +158,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       if (model.Parameters.Exists(earlier => earlier.Name == name))
         return Unsupported(parameter, $"a second parameter named {name}");
 
-      var (stated, given) = JsDoc.ParameterType(candidate.Documentation, name, this.Named, declared is AssignmentPattern);
+      // A specialisation takes its alternative of the union the comment states (#2744).
+      var (stated, given) = candidate.Alternatives?.GetValueOrDefault(name) is { } alternative
+        ? (true, JsDoc.Stated(alternative, this.Named))
+        : JsDoc.ParameterType(candidate.Documentation, name, this.Named, declared is AssignmentPattern);
       var type = this.Stating(given);
       var isFunction = stated && type is null && JsDoc.StatesFunction(candidate.Documentation, name, this.Named);
       if (stated && type is null && !isFunction)
@@ -232,6 +241,16 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       if (candidate is { Member: MemberKind.Constructor, Class: { Path: not null } made })
         foreach (var member in made.Members)
           pending.Enqueue(member);
+    }
+
+    // A parameter of an override that JSDoc states nothing for takes what it states for the method it overrides, or for one that
+    // overrides it, as a result does (#1413): a call through the base class passes what the base states (#2757).
+    foreach (var slot in this._slots ??= Inheritance.Slots(this.Classes.Values)) {
+      var overrides = slot.Select(this.ModelOf).ToList();
+      for (var index = 0; index < overrides.Min(model => model.Parameters.Count); ++index)
+        if (overrides.Select(model => model.Parameters[index].Declared).FirstOrDefault(declared => declared is not null) is { } stated)
+          foreach (var parameter in overrides.Select(model => model.Parameters[index]).Where(parameter => parameter.Declared is null && !parameter.StatesFunction))
+            parameter.Declared = stated;
     }
 
     var called = this.Flowing(models).SelectMany(model => model.Flows).Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
@@ -332,6 +351,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         this._statedLongs.Add((parameter, declared, true));
         return;
       }
+
+      // A stated 64-bit integer no call of the file passes is the BigInt it states only because nothing decides it.
+      if (IsStatedLong(declared))
+        this._defaultedLongs.Add(parameter);
 
       parameter.IsBigIntOnly = declared is { IsInteger: true, IsAbsent: false, Enum: null } && parameter.Prologue is null && parameter.Uses.Count > 0
         && parameter.Uses.TrueForAll(use => use.Use is CallExpression { Arguments: [Identifier] } converted && this._binders[model].Builtin(converted) == "BigInt")
@@ -501,16 +524,24 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       case FlowKind.KeyedStore:
         return this.KeyedStore(flow);
       default:
-        var called = this.ModelOf(flow.Callee!).Parameters.ElementAtOrDefault(flow.Index);
+        // A call of a static method of a class reaches the specialisation of the kind it passes (#2744).
+        var reached = flow.Source is CallExpression invoked ? this.Specialised(flow.Callee!, invoked) : flow.Callee!;
+        var called = this.ModelOf(reached).Parameters.ElementAtOrDefault(flow.Index);
         if (called is { Computed: not null } && flow.Missing)
           return this.Omitted(called);
+
+        // A stated 64-bit integer that only a BigInt nothing decided is passed is undecided as well (#2755).
+        if (called is { Declared: { } long64 } && IsStatedLong(long64) && this.Defaulted(flow.Node) && this._defaultedLongs.Add(called)) {
+          this._known.Clear();
+          return true;
+        }
 
         return (called is { Declared: null } parameter && this.Pass(parameter, flow.Missing ? JsType.UndefinedValue : this.Of(flow.Node), flow.Node))
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
           | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } listed && !flow.Missing && this.Listed(listed, this.Of(flow.Node)))
           | (called is { Declared.Kind: JsKind.Object } general && !flow.Missing && this.Generalized(general, this.Of(flow.Node)))
-          | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(flow.Callee!), called) && this.Alias(model, flow.Node, called.Type))
+          | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(reached), called) && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
@@ -734,13 +765,62 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
   /// <summary>Whether its function only reads the elements and the length of a parameter (#2453), see <see cref="OnlyRead"/>.</summary>
   public bool OnlyReads(Variable parameter) {
-    if (!this._readOnly.TryGetValue(parameter, out var reads))
-      this._readOnly[parameter] = reads = parameter.IsParameter
-        && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter);
+    if (this._readOnly.TryGetValue(parameter, out var known))
+      return known;
+
+    // A parameter handed on to the function that asks is read there while the question is open: a cycle of hand-overs writes nothing
+    // the functions on it do not write themselves. Only an answer that rests on no open question is kept, and a no always.
+    if (!this._reading.Add(parameter))
+      return true;
+
+    var reads = parameter.IsParameter
+      && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter)
+      && this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(owner.Parameters.IndexOf(parameter)) is { } overriding && this.OnlyReads(overriding));
+    this._reading.Remove(parameter);
+    if (!reads || this._reading.Count == 0)
+      this._readOnly[parameter] = reads;
+
     return reads;
   }
 
+  /// <summary>
+  /// The functions of the methods that override the method of a function, directly or further down: a call of the method may reach any
+  /// of them, so it only reads what all of them only read (#2756).
+  /// </summary>
+  private List<FunctionModel> OverridesOf(FunctionModel model) {
+    if (this._models.FirstOrDefault(pair => pair.Value == model).Key is not { IsOverridden: true } method)
+      return [];
+
+    return [.. this.Classes.Values.Distinct().SelectMany(type => type.Members)
+      .Where(member => member != method && Overrides(member, method)).Select(this.ModelOf)];
+
+    static bool Overrides(Candidate member, Candidate method) {
+      for (var above = member.Overrides; above is not null; above = above.Overrides)
+        if (above == method)
+          return true;
+
+      return false;
+    }
+  }
+
   private readonly Dictionary<Variable, bool> _readOnly = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<Variable> _reading = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The parameter a call of a function or a method of the file hands an argument to (#2756), or <see langword="null"/> for a call of
+  /// anything else, a spread argument, or a method of a receiver of no class of the file.
+  /// </summary>
+  private Variable? HandedTo(FunctionModel scope, CallExpression call, Node argument) {
+    var index = call.Arguments.ToList<Node>().IndexOf(argument);
+    if (index < 0 || call.Arguments.Take(index + 1).Any(item => item is SpreadElement))
+      return null;
+
+    if (this.Names.Callee(call.Callee) is { } callee)
+      return this.ModelOf(callee).Parameters.ElementAtOrDefault(index);
+
+    return call.Callee is MemberExpression { Computed: false } member && this.Of(member.Object).Class is { } type && Binder.KeyOf(member) is { } name
+      && this.MethodOf(type, name) is { } method ? this.ModelOf(method).Parameters.ElementAtOrDefault(index) : null;
+  }
 
   /// <summary>
   /// Whether the function only reads the elements and the length of a parameter (#2431): every use of it takes an element
@@ -756,6 +836,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         if (parent is MemberExpression { Computed: false } named && named.Property == node || parent is Property { Computed: false, Shorthand: false } key && key.Key == node
             || scope.Bindings.GetValueOrDefault(node) is Variable other && other != parameter)
           return true;
+
+        // Handed on to a function or a method of the file that only reads it there, it is read (#2756).
+        if (parent is CallExpression handing && handing.Callee != node && this.HandedTo(scope, handing, node) is { } handed)
+          return this.OnlyReads(handed);
 
         // A test of the reference, !a or a == null, and a typed array or an Array made of its elements read it as well (#2611).
         if (parent is UnaryExpression { Operator: Acornima.Operator.LogicalNot }
@@ -868,6 +952,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     var promoted = false;
     // What enters a parameter decides it, what a field holds decides the field.
     foreach (var (place, stated, isParameter) in this._statedLongs.Where(item => (item.IsParameter ? item.Place.Entry : item.Place.Type).Kind is JsKind.Unknown or JsKind.Null)) {
+      this._defaultedLongs.Add(place);
       if (isParameter)
         place.Entry = JsType.Join(place.Entry, stated.Decided);
 
