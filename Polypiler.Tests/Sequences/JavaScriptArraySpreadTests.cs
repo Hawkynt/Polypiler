@@ -113,7 +113,7 @@ public sealed class JavaScriptArraySpreadTests {
   [TestCase("export function f() { return ['x', ...'ab'].length; }", "a spread of string")]
   [TestCase("export function f() { const m = new Map(); m.set(1, 2); return [...m].length; }", "a spread of a Map of")]
   [TestCase("export function f(n) { return [1, ...n].length; }", "a spread of")]
-  [TestCase("export function f() { const a = [1]; return new Uint8Array([...a]).length; }", "a spread element in the elements of a typed array, a Map or a Set")]
+  [TestCase("export function f() { const a = [1]; const s = new Set([...a]); return s.size; }", "a spread element in the elements of a Map or a Set")]
   public void Construct_IsRefusedByName(string source, string named) {
     var result = JavaScriptFrontend.Import("m.mjs", source);
     Assert.That(result.Module, Is.Null);

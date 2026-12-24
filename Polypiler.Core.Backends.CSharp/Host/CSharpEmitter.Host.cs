@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Backends.CSharp.Syntax;
@@ -26,6 +27,14 @@ public static class CSharpHostRows {
 }
 
 public static partial class CSharpEmitter {
+
+  /// <summary>A host operation as the writer writes it, outside any module: how a test reaches the arms of its switches (#2978).</summary>
+  internal static CsExpression HostOperation(IrHost operation) => Bare().HostNode(operation)!.Value.Node;
+
+  /// <summary>An operation as the writer writes one of the files, outside any module (#2978).</summary>
+  internal static CsExpression FileOperation(IrHost operation) => Bare().FileNode(operation);
+
+  private static Writer Bare() => new(new IrModule("Host", []), CSharpProfile.Net100, CSharpCapabilities.Default, [], FloatMode.Accurate);
 
   private const string Environment = "global::System.Environment.";
 
@@ -69,7 +78,7 @@ public static partial class CSharpEmitter {
     /// secure random bytes through <c>HostSecureRandom</c> (#2687);
     /// the files through the nested class <c>HostFile</c>.
     /// </summary>
-    private (CsExpression Node, int Binding)? HostNode(IrExpr expression) {
+    internal (CsExpression Node, int Binding)? HostNode(IrExpr expression) {
       if (expression is not IrHost operation)
         return null;
 
@@ -85,7 +94,9 @@ public static partial class CSharpEmitter {
         IrHostOp.Random => new CsInvocation(new CsMemberAccess(CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostRandomName)), "Next"), []),
         IrHostOp.SecureRandomBytes => new CsInvocation(new CsMemberAccess(CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostSecureRandomName)), "Bytes"), [this.Stored(operation.Arguments[0])]),
         _ when IrHostOperations.IsClock(operation.Op) => this.ClockNode(operation),
-        _ => this.FileNode(operation)
+        _ when IrHostOperations.IsFile(operation.Op) => this.FileNode(operation),
+        // An operation without an arm is a defect of this switch, never an operation of the files (#2978).
+        _ => throw Unwritten(operation)
       };
       return (node with { Type = operation.Type }, Primary);
     }
@@ -112,7 +123,7 @@ public static partial class CSharpEmitter {
     /// and <c>HostFile.Size</c> (#1942), and the status of a path, <c>HostFile.IsDirectory</c>,
     /// <c>HostFile.Modified</c>, <c>HostFile.Rename</c> and <c>HostFile.WorkingDirectory</c> (#2720).
     /// </summary>
-    private CsExpression FileNode(IrHost operation) {
+    internal CsExpression FileNode(IrHost operation) {
       var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostFileName));
       if (operation.Op is IrHostOp.Input or IrHostOp.WorkingDirectory or IrHostOp.Rename)
         return new CsInvocation(new CsMemberAccess(type, operation.Op.ToString()), [.. operation.Arguments.Select(this.Stored)]);
@@ -128,9 +139,15 @@ public static partial class CSharpEmitter {
         IrHostOp.Read or IrHostOp.ReadLine => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "ReadBytes" : "ReadText"), [new CsBooleanLiteral(operation.Op == IrHostOp.ReadLine)]),
         IrHostOp.WriteFile => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "WriteBytes" : "WriteText"), [this.Stored(operation.Arguments[1])]),
         IrHostOp.Close => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), "Close"), []),
-        _ => new CsInvocation(new CsMemberAccess(type, operation.Op.ToString()), [this.Stored(operation.Arguments[0])])
+        IrHostOp.Exists or IrHostOp.Remove or IrHostOp.MakeDirectory or IrHostOp.RemoveDirectory or IrHostOp.List or IrHostOp.Size or IrHostOp.IsDirectory or IrHostOp.Modified
+          => new CsInvocation(new CsMemberAccess(type, operation.Op.ToString()), [this.Stored(operation.Arguments[0])]),
+        _ => throw Unwritten(operation)
       };
     }
+
+    /// <summary>The failure of a host operation the switches have no arm for (#2978): a defect of the backend, which writes no other operation in its place.</summary>
+    private static ArgumentException Unwritten(IrHost operation)
+      => new($"The host operation '{IrHostOperations.Name(operation.Op)}' has no form in the C# backend.", nameof(operation));
 
   }
 

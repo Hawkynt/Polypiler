@@ -149,8 +149,14 @@ whose element type is the join of everything the literal holds and the program s
 a store into the copy no longer wraps (`[...new Uint8Array([200])]` then `c[0] + 100` holds 300); a
 source of other elements is widened by a function of the module per pair of element types. A hole
 (`[1, , 2]`) is refused as 'an array literal with a hole', a spread of a string, a `Map`, a `Set`, a
-generator or a number as 'a spread of X', a spread into the elements of a typed array, a `Map` or a
-`Set`, and into a literal of a list of objects, arrays or collections, by name.
+generator or a number as 'a spread of X', a spread into the elements of a `Map` or a `Set`, and into a
+literal of a list of objects, arrays or collections, by name.
+
+A typed array of a literal with spread elements (#2756), `new Uint8Array([...a, ...b, x])`, joins the
+parts in order as the literal does and converts each element as the constructor converts it, so
+`new Uint8Array([...[255, 256], -1])` holds 255, 0, 255. `new Uint8Array(v)` of an array that is `null`
+or `undefined` there is empty, as `ToIndex(undefined)` and a `null` length are 0; a spread of `null`
+throws the `TypeError` node throws.
 
 `Array.from(a)` of an Array, a list or a typed array (#2343) is the copy `[...a]` makes, in the type of
 the place it goes to; of a list in its own type it is the slice of the whole list.

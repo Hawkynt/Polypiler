@@ -174,6 +174,8 @@ internal sealed record JsType {
   public JsType? ShapedAs(JsType argument)
     // A stated 64-bit integer is a Number where a Number is passed, the stated BigInt where a BigInt is (#1401), which the call then keeps or is refused for.
     => this.Kind == JsKind.BigInt ? (argument.Kind == JsKind.Number ? argument : argument.Kind == JsKind.BigInt ? this.Decided : null)
+    // A view of the stated elements is a view: the place takes the whole typed array as a view of all of it as well (#2757).
+    : argument is { Kind: JsKind.Array, IsView: true, IsStated: false } && this.Element?.Ir is { IsNumeric: true } viewed && viewed == argument.Element!.Ir ? argument
     // An argument that is a stated array nothing has decided either decides nothing.
     : argument.Kind != JsKind.Array || argument.IsView || argument.IsStated ? null
       : argument.IsGrowable ? ListOf(this.InnerShapedAs(argument))
@@ -588,8 +590,17 @@ internal sealed record JsType {
           return Listed(first, second);
 
         // A view that escapes makes every view that reaches the same place one that escapes.
-        if (first.IsView && second.IsView && first.ViewedElement == second.ViewedElement)
-          return first.IsMemory ? first : second;
+        // Two views otherwise join what they view and what they may be, whichever comes first: a join that kept one of them would
+        // swap between two calls that pass views of different ranges, and the fixpoint would never end.
+        if (first.IsView && second.IsView && first.ViewedElement == second.ViewedElement) {
+          var (kept, other) = second.IsMemory && !first.IsMemory ? (second, first) : (first, second);
+          return kept with { Element = Join(kept.Element!, other.Element!), MayBeNull = kept.MayBeNull || other.MayBeNull, MayBeUndefined = kept.MayBeUndefined || other.MayBeUndefined };
+        }
+
+        // A typed array and a view of the same elements: a view, the whole array a view of all of it, through which a write is seen
+        // by the array as JavaScript sees it (#2757).
+        if (first.IsView != second.IsView && !first.IsPlain && !second.IsPlain && first.Element!.Ir is { IsNumeric: true } viewed && viewed == second.Element!.Ir)
+          return (first.IsView ? first : second) with { MayBeNull = first.MayBeNull || second.MayBeNull, MayBeUndefined = first.MayBeUndefined || second.MayBeUndefined };
 
         if (first.Ir == second.Ir && first.IsPlain == second.IsPlain)
           return first;
