@@ -182,7 +182,9 @@ internal sealed partial class Lowering {
         || assignment.Left is not (IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax }))
       throw new UnsupportedException(statement, logic);
 
-    var field = this._fields[model.GetSymbolInfo(assignment.Left).Symbol!];
+    if (this.FieldOf(assignment.Left) is not { } field)
+      throw new UnsupportedException(statement, model.GetSymbolInfo(assignment.Left).Symbol is IPropertySymbol property ? $"the property {property.Name} of a struct" : logic);
+
     var value = assignment.Right is ParenthesizedExpressionSyntax parenthesized ? parenthesized.Expression : assignment.Right;
     if (model.GetSymbolInfo(value).Symbol is IParameterSymbol parameter && SymbolEqualityComparer.Default.Equals(parameter.ContainingSymbol, constructor)) {
       var from = this.Map(parameter.Type, value);
@@ -222,7 +224,10 @@ internal sealed partial class Lowering {
       throw new UnsupportedException(creation, "a named argument");
 
     var values = arguments.Select(argument => this.Value(argument.Expression)).ToList();
-    var sources = this._constructors[constructor];
+    // The struct or its constructor was refused: that is reported, and the module is never used.
+    if (!this._constructors.TryGetValue(constructor, out var sources))
+      return new IrStructNew(type, []);
+
     var fields = type.StructType!.Fields;
     var taken = sources.Where(source => source.Parameter >= 0).Select(source => source.Parameter).ToList();
     // The arguments are evaluated left to right, the fields of the IR in declaration order: where the
