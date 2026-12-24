@@ -409,8 +409,9 @@ a function capture:
 - every other variable has one value from its declaration on, which the closure copies: a value by
   `move`, a function value or an object by cloning its `Rc`, a string by a copy, an array nothing
   writes by a copy of its own - only where the closure is the argument of a call whose callee does
-  nothing with it but call it, so that no one can write the array while the copy lives (any other
-  captured array is refused). A variable declared in a loop's body is a new one each pass, as `let`
+  nothing with it but call it, or is called where it is made (the branch of a conditional that needs
+  statements, block/magma.js's key schedule, #2870), so that no one can write the array while the
+  copy lives (any other captured array is refused). A variable declared in a loop's body is a new one each pass, as `let`
   in Rust is;
 - a local function that captures nothing but such functions is a `fn` item at the start of the body.
 
