@@ -120,6 +120,17 @@ public sealed class JavaScriptOptionalBigIntTests {
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("bigint or null as a bigint"));
   }
 
+  /// <summary>
+  /// Error path in Rust: the crate's BigInt is no Copy, so the untested unwrap of an optional one clones it out of its Option, where
+  /// the unwrap of a value copies.
+  /// </summary>
+  [Test]
+  public void RustClonesAnUntestedBigIntOutOfItsOption() {
+    var text = RustCrates.ModuleText(RustCrates.Emit(_module.Value));
+    Assert.That(text, Does.Contain("fn ply_value_cloned<T: Clone>(value: &Option<T>) -> T {\n    value.as_ref().expect(\"MissingValue\").clone()\n}"));
+    Assert.That(text, Does.Contain("ply_value_cloned(&x.clone())"));
+  }
+
   /// <summary>Python, Perl and Rust write the module.</summary>
   [Test]
   public void EveryTarget_WritesTheModule() {
