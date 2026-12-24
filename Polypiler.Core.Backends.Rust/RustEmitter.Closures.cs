@@ -102,11 +102,12 @@ public static partial class RustEmitter {
 
       // A closure called where it is made, as the lowering makes one for a statement inside an expression, runs before
       // anything after it may assign what it captures: one that does not assign the variable itself sees the value it has
-      // then, a copy (#2901). A value shares its cell as before; another type is copied rather than refused.
+      // then, a copy (#2901). A value shares its cell as before, and so does an optional value (#2907); another type is
+      // copied rather than refused.
       var atOnce = IrTree.Nodes(function.Body).OfType<IrInvoke>().Select(invoke => invoke.Callee).OfType<IrLambda>().ToHashSet(ReferenceEqualityComparer.Instance);
       var held = Lambdas(function.Body).SelectMany(lambda => lambda.Captures.Where(capture => !atOnce.Contains(lambda) || Assigns(lambda, capture))).ToHashSet();
-      this._shared = [.. captured.Where(local => assigned.Contains(local) && !this._nested.ContainsKey(local) && (IsValue(local.Type) || held.Contains(local)))];
-      foreach (var local in this._shared.Where(local => !IsValue(local.Type)))
+      this._shared = [.. captured.Where(local => assigned.Contains(local) && !this._nested.ContainsKey(local) && (IsValue(local.Type) || IsOptionalValue(local.Type) || held.Contains(local)))];
+      foreach (var local in this._shared.Where(local => !IsValue(local.Type) && !IsOptionalValue(local.Type)))
         this.Refuse($"a captured variable of the type {local.Type} that is assigned");
     }
 
@@ -432,11 +433,11 @@ public static partial class RustEmitter {
     private RsExpression SharedWrite(IrLocal local, RsExpression value)
       => new RsMethodCall(new RsPath(this._locals[local]) { Type = local.Type }, "set", [value]);
 
-    /// <summary>The declaration of a shared variable: <c>let x = Rc::new(Cell::new(v));</c>, a variable declared without a value starting at its zero.</summary>
+    /// <summary>The declaration of a shared variable: <c>let x = Rc::new(Cell::new(v));</c>, a variable declared without a value starting at its zero, an optional one at <c>None</c>.</summary>
     private RsLet SharedDeclaration(IrLocal local, RsExpression? value) {
       this._uses.Add("std::rc::Rc");
       this._uses.Add("std::cell::Cell");
-      var initial = value ?? (local.Type.IsStruct || local.Type.IsEnum ? new RsCall(new RsPath(this.Type(local.Type) + "::default"), []) : Literal(new IrConst(local.Type, 0)));
+      var initial = value ?? (local.Type.IsOptional ? new RsPath("None") { Type = local.Type } : local.Type.IsStruct || local.Type.IsEnum ? new RsCall(new RsPath(this.Type(local.Type) + "::default"), []) : Literal(new IrConst(local.Type, 0)));
       var cell = new RsCall(new RsPath("Cell::new"), [Suffixed(initial)]);
       return new RsLet(this._locals[local], false, null, new RsCall(new RsPath("Rc::new"), [cell]) { Type = local.Type });
     }
