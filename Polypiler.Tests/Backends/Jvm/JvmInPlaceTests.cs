@@ -188,6 +188,27 @@ public sealed class JvmInPlaceTests {
     }
   }
 
+  /// <summary>A resource used in place is released, whether its body ends or throws, while an operand waits.</summary>
+  [TestCase("jvm/8")]
+  [TestCase("jvm/21")]
+  public void AUsing_InPlace_ReleasesItsResource(string profile) {
+    var imported = CSharpFrontend.Import("Used.cs", """
+      using System;
+      public sealed class Door : IDisposable { public static int Closed; public void Dispose() { Closed = Closed + 1; } }
+      public static class Used {
+        public static int Run(int x) { int r = 0; using (var door = new Door()) { if (x > 5) throw new InvalidOperationException("over"); r = x; } return r; }
+        public static int Closed() => Door.Closed;
+      }
+      """);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    var module = imported.Module!;
+    var run = module.Functions.Single(function => function.Name == "Run");
+    Assert.That(run.Body.Statements.Any(statement => statement is IrUsing || (statement is IrBlock block && block.Statements.Any(inner => inner is IrUsing))), Is.True);
+    var written = run with { Locals = [], Body = Block(new IrReturn(Add(Times(R(run.Parameters[0]), 100), Here(IrType.I32, [.. run.Locals], [.. run.Body.Statements])))) };
+    Assert.That(Printed(module with { Functions = [.. module.Functions.Select(function => function == run ? written : function)] }, profile, ["Run(4)", "Closed()", "Run(6)", "Closed()"]),
+      Is.EqualTo(new[] { "404", "1", "over", "2" }));
+  }
+
   /// <summary>JavaScript that assigns inside its expressions, as node computes it, through the legalization the command runs.</summary>
   [TestCase("jvm/8")]
   [TestCase("jvm/21")]
@@ -196,6 +217,7 @@ public sealed class JvmInPlaceTests {
       export function drain(n) { let i = 0; let k = 0; while ((k = i * 2) < n) { i = i + 1; } return i * 100 + k; }
       export function inCall(a) { let x = 1; return Math.max(x, (x = a, x + 1)) * 10 + x; }
       export function order(a) { let i = a; const r = i * 100 + i++ * 10 + i; return r; }
+      export function steps(n) { let t = 0; let c = 0; for (let i = 0; (c = i * 2) < n; i++) t += c; return t * 100 + c; }
       export function* each(n) { let i = n; let k = 0; while ((k = i--) > 0) yield i * 10 + k; }
       export function total(n) { let t = 0; for (const v of each(n)) t += v; return t; }
       """);
@@ -203,8 +225,8 @@ public sealed class JvmInPlaceTests {
     Assert.That(imported.Module!.Functions.Any(IrBlockValues.Holds), Is.True);
     var module = JvmEmitter.Legalize(imported.Module!, () => PrecomputedImplementations.Module, JvmProfile.Parse(profile));
     Assert.That(IrBlockValues.Refusals(module, "jvm"), Is.Empty);
-    Assert.That(Printed(module, profile, ["drain(7)", "drain(0)", "inCall(0)", "inCall(5)", "order(3)", "total(3)"]),
-      Is.EqualTo(new[] { "408.0", "0.0", "10.0", "65.0", "334.0", "36.0" }));
+    Assert.That(Printed(module, profile, ["drain(7)", "drain(0)", "inCall(0)", "inCall(5)", "order(3)", "steps(7)", "total(3)"]),
+      Is.EqualTo(new[] { "408.0", "0.0", "10.0", "65.0", "334.0", "1208.0", "36.0" }));
     Assert.That(Closures(module), Is.Empty);
   }
 
