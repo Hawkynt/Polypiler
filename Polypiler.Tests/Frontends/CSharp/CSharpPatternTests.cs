@@ -218,4 +218,13 @@ public sealed class CSharpPatternTests {
       }
       """, "internal static class T { internal const int Low = 2; internal const int High = 8; internal static int Twice(int a) => a * 2; internal static int Twice(int a, int b) => a * 2 * b; }", _around);
 
+  /// <summary>Patterns beside assignments whose value is used (#3017): an assigned operand is stored once, and a chain stores the value of a <c>switch</c> expression.</summary>
+  [TestCase("var c = 0; return (c = Next(n)) is > 2 and < 9 or 1 ? c + _calls * 100 : -c - _calls * 100;")]
+  [TestCase("var c = 0; var s = 0; while ((c = Next(n)) is > -5 and not 5 and < 9) s += c; return s * 100 + c;")]
+  [TestCase("int a, b; a = b = Next(n) switch { 1 or 2 => 10, > 5 and < 9 => 20, _ => 30 }; return a * 100 + b + _calls;")]
+  [TestCase("var x = new int[4]; var i = 0; x[i] = x[i + 1] = (i = Next(n)) is 1 or 3 ? 7 : 8; return x[0] * 100 + x[1] * 10 + i;")]
+  [TestCase("var c = 0; var r = (c = Next(n)) switch { 1 or 3 => c, > 4 when (c = 50) is > 40 and < 60 => c, _ => -c }; return r * 100 + c;")]
+  public void Patterns_ReadAnAssignedValueOnce(string body)
+    => AgreesWithDotNet($"private static int _calls; private static int Next(int n) => n + ++_calls; public static int F(int n) {{ _calls = 0; {body} }}", "", _around);
+
 }
