@@ -508,6 +508,27 @@ public static partial class RustEmitter {
       if (source is IrLocalRef { Local: var a } && target is IrLocalRef { Local: var b } && a == b)
         return this.Spelled(new RsCall(new RsPath(this.CopyHelper(true)), [this.Borrow(target, true), this.Expression(sourceIndex), this.Expression(targetIndex), this.Expression(count)]));
 
+      // A copy into a global array, the slice a module's start copies into its global (#2668, block/darkcrypt-cobra128576.js):
+      // the copy runs under the global's lock, the source and the positions evaluated before it, as they may take a lock themselves.
+      if (target is IrGlobalRef { Global: var global } && IsLocked(global)) {
+        if (source is IrGlobalRef { Global: var same } && same == global)
+          return this.WithLocked(global, held => this.Spelled(new RsCall(new RsPath(this.CopyHelper(true)), [held, this.Expression(sourceIndex), this.Expression(targetIndex), this.Expression(count)])));
+
+        var operands = new List<RsStatement>();
+        RsPath Bound(string stem, RsExpression value) {
+          var name = this.Temporary(stem);
+          operands.Add(new RsLet(name, false, null, value));
+          return new RsPath(name) { Type = value.Type };
+        }
+        // A source that is a table under a lock of its own is copied out of it first (#2713).
+        var from = source is IrGlobalRef { Global: var table } && table.Type.IsArray && IsLocked(table)
+          ? new RsReference(false, Bound("source", this.LockedCopy(table))) { Type = table.Type }
+          : (RsExpression)Bound("source", this.Borrow(source, false));
+        var (at, to, length) = (Bound("from", this.Expression(sourceIndex)), Bound("to", this.Expression(targetIndex)), Bound("length", this.Expression(count)));
+        var copied = this.WithLocked(global, held => this.Spelled(new RsCall(new RsPath(this.CopyHelper(false)), [from, at, held, to, length])));
+        return new RsBlockExpression(new RsBlock(operands, copied)) { Type = IrType.Void };
+      }
+
       return this.Spelled(new RsCall(new RsPath(this.CopyHelper(false)), [this.Borrow(source, false), this.Expression(sourceIndex), this.Borrow(target, true), this.Expression(targetIndex), this.Expression(count)]));
     }
 

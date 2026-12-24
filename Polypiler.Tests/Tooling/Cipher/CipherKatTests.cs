@@ -256,8 +256,8 @@ public sealed class CipherKatTests {
 
   [Test]
   public void TargetWithoutATestProject_IsTranslatedAndNotRun() {
-    var result = this.Harness(new FakeRunner(), ("a.js", Golden("a.js", Algorithm("A", Vector())))).Check("a.js", [new KatTarget("go", "go", null)]).Targets[0];
-    Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.Translated, "no test project for go yet")));
+    var result = this.Harness(new FakeRunner(), ("a.js", Golden("a.js", Algorithm("A", Vector())))).Check("a.js", [new KatTarget("kotlin", "kotlin", null)]).Targets[0];
+    Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.Translated, "no test project for kotlin yet")));
   }
 
   /// <summary>Test design 3 and 4: one vector passes, an altered one fails with its first differing byte, one that never ran fails too.</summary>
@@ -418,7 +418,7 @@ public sealed class CipherKatTests {
   [TestCase(new[] { "kat", "a.js", "--targets" }, "option '--targets' requires a value")]
   [TestCase(new[] { "kat" }, "cipher kat needs the files to check or '--all', not both")]
   [TestCase(new[] { "kat", "a.js", "--all" }, "cipher kat needs the files to check or '--all', not both")]
-  [TestCase(new[] { "kat", "--all", "--targets", "csharp,go" }, "unknown target 'go'")]
+  [TestCase(new[] { "kat", "--all", "--targets", "csharp,cobol" }, "unknown target 'cobol'")]
   [TestCase(new[] { "kat", "--all", "--targets", "csharp", "--require", "rust" }, "the required target 'rust' is not checked")]
   [TestCase(new[] { "kat", "--all", "--jobs", "0" }, "--jobs needs a number of at least 1, not '0'")]
   [TestCase(new[] { "kat", "--all", "--jobs", "many" }, "--jobs needs a number of at least 1, not 'many'")]

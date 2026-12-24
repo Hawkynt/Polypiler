@@ -1116,6 +1116,10 @@ internal sealed partial class Lowering {
     if (type.IsList && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false } own && (parameter.IsCopiedIn || Holds(type, own) && types.OnlyReads(parameter))
         && this.Expression(argument) is { Type.IsArray: true } array) {
       var element = type.Element!;
+      // A list of optional numbers, which no array holds, takes every element present (#2732).
+      if (element.IsOptional)
+        return this.ListCopy(array, type, value => new IrSome(Convert(value, element.Underlying!), element.Missing));
+
       var copied = array.Type.Element == element ? array : this.Copy(array, IrType.Array(element), value => Convert(value, element));
       return ListOp(IrCollectionOp.ListFromArray, type, copied);
     }
@@ -1161,9 +1165,10 @@ internal sealed partial class Lowering {
   /// <summary>Whether an argument is lowered, which a function may write through: no copy of wider numbers is taken of it (#2519).</summary>
   private bool _passing;
 
-  /// <summary>Whether the elements of an array of one type hold every element of another, as a number of a wider type does.</summary>
+  /// <summary>Whether the elements of an array of one type hold every element of another, as a number of a wider type does, an optional one too (#2732).</summary>
   private static bool Holds(IrType array, JsType given)
-    => given.Element?.Ir is { } element && (element == array.Element || element.IsNumeric && array.Element!.IsNumeric && JsType.Join(given.Element!, JsType.Of(array.Element!)).Ir == array.Element);
+    => given.Element?.Ir is { } element && (array.Element!.IsOptional ? array.Element.Underlying! : array.Element) is var wanted
+      && (element == wanted || element.IsNumeric && wanted.IsNumeric && JsType.Join(given.Element!, JsType.Of(wanted)).Ir == wanted);
 
   private IrExpr Value(Node node, IrType type) {
     if (this.Diverges(node))
@@ -1207,11 +1212,12 @@ internal sealed partial class Lowering {
         return ListOp(IrCollectionOp.ListNew, type);
 
       // new Array(n) where a list is expected is a list of n elements: each the value a new array of the length holds, or
-      // for elements no array holds - arrays, objects, collections - the null reference (#2341).
+      // for elements no array holds - arrays, objects, collections - the null reference (#2341), and for optional numbers a
+      // hole, which reads undefined (#2732).
       if (node is NewExpression { Callee: Identifier { Name: "Array" } sized, Arguments: [not SpreadElement] } length && !this._model.Bindings.ContainsKey(sized))
         return type.Element!.IsNumeric || type.Element == IrType.Bool || type.Element.IsBigInt || type.Element.IsStruct || type.Element.IsString || type.Element.IsFunction
           ? ListOp(IrCollectionOp.ListFromArray, type, this.New(length, IrType.Array(type.Element)))
-          : type.Element.IsNullable ? new IrCall(this.NullList(type), type, [Convert(this.ArrayLength(length.Arguments[0]), IrType.I32)])
+          : type.Element.IsNullable || type.Element.IsOptional ? new IrCall(this.NullList(type), type, [Convert(this.ArrayLength(length.Arguments[0]), IrType.I32)])
           : throw this.Unsupported(length, $"new Array of a length where a list of {JsType.Spell(type.Element)} is expected");
     }
 
@@ -1329,8 +1335,9 @@ internal sealed partial class Lowering {
     // So is an Array or a list of narrower numbers where one of wider numbers is expected, which a hint widened (#2569).
     if (type.Kind is IrTypeKind.Array or IrTypeKind.List && from.Kind is IrTypeKind.Array or IrTypeKind.List && !from.IsView && value.Expr is not IrNull
         && from.Element is { IsEnum: false } held && type.Element is { IsEnum: false } listed
-        && (type.IsList && from.IsArray && held == listed || held != listed && (type.IsList && from.IsArray || !this._passing) && held.IsNumeric && !held.IsLong && listed.IsNumeric && !listed.IsLong
-          && (listed == IrType.F64 || held.IsInteger && listed.IsInteger && IrOperators.Contains(listed, held)))) {
+        && (type.IsList && listed.IsOptional ? listed.Underlying! : listed) is var present
+        && (type.IsList && from.IsArray && held == listed || held != listed && (type.IsList && from.IsArray || !this._passing) && held.IsNumeric && !held.IsLong && present.IsNumeric && !present.IsLong
+          && (present == IrType.F64 || held.IsInteger && present.IsInteger && IrOperators.Contains(present, held)))) {
       // A typed array enters a list as a copy only where no other holder writes it after (#2688): a write through the copy would
       // be seen through the typed array in JavaScript. An array JSDoc states, which its calls may give as either, is copied as an
       // Array is (#2571).
@@ -1340,6 +1347,10 @@ internal sealed partial class Lowering {
       this.CopiesArray = true;
       IrExpr Copied(IrExpr given) {
         var array = from.IsArray ? given : ListOp(IrCollectionOp.ListCopyToArray, from, given);
+        // A list of optional numbers, which no array holds, takes every element present (#2732).
+        if (listed.IsOptional)
+          return this.ListCopy(array, type, element => new IrSome(Convert(element, present), listed.Missing));
+
         var converted = held == listed ? array : this.Copy(array, IrType.Array(listed), element => Convert(element, listed));
         return type.IsArray ? converted : ListOp(IrCollectionOp.ListFromArray, type, converted);
       }

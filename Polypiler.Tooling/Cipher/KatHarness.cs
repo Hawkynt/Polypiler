@@ -29,7 +29,7 @@ public enum KatStage {
 }
 
 /// <summary>What one target made of one file.</summary>
-/// <param name="Target">The target, <c>csharp</c>, <c>rust</c>, <c>python</c>, <c>perl</c> or <c>powerbasic</c>.</param>
+/// <param name="Target">The target, <c>csharp</c>, <c>rust</c>, <c>python</c>, <c>perl</c>, <c>powerbasic</c>, <c>go</c> or <c>cpp</c>.</param>
 /// <param name="Stage">How far it got.</param>
 /// <param name="Reason">The first diagnostic of a refusal, the first error of a build, why nothing ran; <see langword="null"/> after a run.</param>
 /// <param name="Passed">The vectors that passed.</param>
@@ -70,13 +70,21 @@ public sealed record KatTarget(string Name, string Language, string? Profile) {
   /// <summary>PowerBASIC 3.5 for DOS, the default profile: translated, its vectors not run yet.</summary>
   public static KatTarget PowerBasic { get; } = new("powerbasic", "powerbasic", null);
 
+  /// <summary>Go, the default profile.</summary>
+  public static KatTarget Go { get; } = new("go", "go", null);
+
+  /// <summary>C++, the default profile: translated, its vectors not run yet.</summary>
+  public static KatTarget Cpp { get; } = new("cpp", "cpp", null);
+
   /// <summary>The targets the command knows, by name.</summary>
   public static IReadOnlyDictionary<string, KatTarget> Known { get; } = new Dictionary<string, KatTarget>(StringComparer.Ordinal) {
     [CSharp.Name] = CSharp,
     [Rust.Name] = Rust,
     [Python.Name] = Python,
     [Perl.Name] = Perl,
-    [PowerBasic.Name] = PowerBasic
+    [PowerBasic.Name] = PowerBasic,
+    [Go.Name] = Go,
+    [Cpp.Name] = Cpp
   };
 
 }
@@ -154,6 +162,8 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
       "rust" => this.RunRust(folder, target, checkable),
       "python" => this.RunPython(folder, target, checkable),
       "perl" => this.RunPerl(folder, target, checkable),
+      "go" => this.RunGo(folder, target, checkable),
+      "cpp" => this.RunCpp(folder, target, checkable),
       _ => new(target.Name, KatStage.Translated, $"no test project for {target.Name} yet", 0, [])
     };
   }
