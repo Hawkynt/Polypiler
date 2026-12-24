@@ -24,6 +24,42 @@ internal sealed partial class TypeInference {
     => parameter.IsParameter && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.ReadOnly(parameter, owner, 1);
 
   /// <summary>
+  /// Whether a new list a <c>slice</c> or a <c>concat</c> makes of rows reaches a variable whose rows nobody writes, from rows
+  /// nobody writes (#2810): the declaration it initialises names a variable every use of which reads its rows only, or adds
+  /// to it, stores into it or sets its length, and each list it copies is a variable of the function every other use of
+  /// which reads its rows only. A copy of the rows is then seen by no one.
+  /// </summary>
+  public bool OnlyReadsRowsOf(Node value, FunctionModel model) {
+    var parents = this.Parents(model);
+    if (value is not CallExpression { Callee: MemberExpression { Computed: false, Object: var receiver, Property: Identifier { Name: "slice" or "concat" } method } } call
+      || parents.GetValueOrDefault(value) is not VariableDeclarator { Id: Identifier name } declarator || declarator.Init != value
+      || this.Bound(model, name, parents) is not { } place)
+      return false;
+
+    // The lists copied: every other use of each reads its rows only.
+    var sources = method.Name == "concat" ? [receiver, .. call.Arguments] : new List<Node> { receiver };
+    return sources.TrueForAll(source => source is Identifier named && this.Bound(model, named, parents) is { } variable
+        && this.Uses(variable, model, parents).All(use => call.Arguments.Contains(use) || this.Read(use, model, parents, 1)))
+      && this.Uses(place, model, parents).All(use => Adds(use, parents) || this.Read(use, model, parents, 1));
+  }
+
+  /// <summary>The names of the function that stand for a variable and do not declare it.</summary>
+  private IEnumerable<Identifier> Uses(Variable variable, FunctionModel model, Dictionary<Node, Node> parents)
+    => parents.Keys.OfType<Identifier>().Where(node => node.Name == variable.Name && this.Bound(model, node, parents) == variable && !Declares(node, parents));
+
+  /// <summary>Whether a use of a list changes the list and none of its rows: a <c>push</c> or an <c>unshift</c> of rows, a store of one, a new length.</summary>
+  private static bool Adds(Node node, Dictionary<Node, Node> parents) {
+    var parent = parents.GetValueOrDefault(node);
+    var above = parent is null ? null : parents.GetValueOrDefault(parent);
+    return parent switch {
+      MemberExpression { Computed: false, Property: Identifier { Name: "push" or "unshift" } } added when added.Object == node => above is CallExpression invoked && invoked.Callee == added,
+      MemberExpression { Computed: false, Property: Identifier { Name: "length" } } length when length.Object == node => above is AssignmentExpression { Operator: Acornima.Operator.Assignment } set && set.Left == length,
+      MemberExpression { Computed: true } element when element.Object == node => above is AssignmentExpression { Operator: Acornima.Operator.Assignment } stored && stored.Left == element,
+      _ => false
+    };
+  }
+
+  /// <summary>
   /// Whether every use of a variable reads it, and below <paramref name="depth"/> levels of rows reads them, only. A use under
   /// way is taken as one, so that a function calling itself reads what it reads elsewhere.
   /// </summary>
@@ -34,8 +70,7 @@ internal sealed partial class TypeInference {
       return true;
 
     var parents = this.Parents(model);
-    var read = parents.Keys.OfType<Identifier>().Where(node => node.Name == variable.Name && this.Bound(model, node, parents) == variable && !Declares(node, parents))
-      .All(node => this.Read(node, model, parents, depth));
+    var read = this.Uses(variable, model, parents).All(node => this.Read(node, model, parents, depth));
     this._rowsChecked.Remove((variable, depth));
     // An answer that took a use under way as a read holds once that use is decided: only one with none under way is kept.
     if (this._rowsChecked.Count == 0)
