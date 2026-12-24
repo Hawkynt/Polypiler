@@ -116,11 +116,21 @@ qualification.
 | `PLY1002` | Valid C# outside the supported subset; exit 3 |
 | `PLY1003` | An overflowing constant expression (`CS0220` or `CS0221`); exit 4 |
 
-The host class is not a general overload set: same-named host methods are refused. Parameter
-modifiers such as `ref`, `out`, `in` and `params`, and default parameter values, are also refused
-by this import path. A static constructor, unsupported static property, unknown BCL call or
-unsupported type is not silently omitted. Family-specific diagnostics are listed in the
-[error catalogue](../errors/README.md).
+Methods of the host class may share a name. A call or a method group reaches the overload the
+compiler bound, and every overload is a function of its own: the first public one, or the first
+where none is public, keeps the name, and any other is named after its parameters as well -
+`Decode(int)` beside `Decode(byte)` is `Decode_i32`, one that takes `ref int` `Decode_ref_i32`, one
+without parameters `Decode_void`, with `_2`, `_3` and so on where the source has that name. C#
+output gives a public overload the name of the source again (`IrFunction.OverloadOf`) where C# binds
+each call to it whatever the arguments look like: the overloads take different numbers of arguments,
+or one takes a number where the other takes an array, a span or a string. `byte` and `int` are not
+told apart, since the constant 5 is written alike for both. Overloads of which one is generic,
+native or an intrinsic are refused.
+
+Parameter modifiers such as `ref`, `out`, `in` and `params`, and default parameter values, are also
+refused by this import path. A static constructor, unsupported static property, unknown BCL call or
+unsupported type is not silently omitted. Family-specific diagnostics are listed in the [error
+catalogue](../errors/README.md).
 
 For example, a host method taking `ref int x` is valid C# but receives `PLY1002`; a source that fails
 Roslyn binding receives `PLY1000` instead. Neither result produces a usable imported module.

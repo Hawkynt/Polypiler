@@ -44,12 +44,12 @@ public sealed class CSharpPartialClassTests {
   }
 
   [Test]
-  public void AMethodDeclaredInTwoParts_IsOverloading() {
+  public void AMethodDeclaredInTwoParts_IsOverloaded() {
     var result = Import(
       ("A.cs", "public static partial class C { public static int F() => 1; }"),
       ("B.cs", "public static partial class C { public static int F(int x) => x; }"));
-    Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Message, diagnostic.File)),
-      Is.EqualTo(new[] { ("'method overloading' is not supported yet", "B.cs") }));
+    Assert.That(result.Diagnostics, Is.Empty);
+    Assert.That(result.Module!.Functions.Select(function => (function.Name, function.OverloadOf)), Is.EqualTo(new[] { ("F", null), ("F_i32", "F") }));
   }
 
   [Test]
