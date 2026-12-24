@@ -160,20 +160,10 @@ public sealed class JavaScriptUnionSpecialisationTests {
   [Test]
   public void TheDynamicTargets_TestTheValueInOneMethod() {
     var module = Imported();
-    Assert.That(Python(module), Does.Contain("""
-          def feed(self, data) -> None:
-              if isinstance(data, str):
-                  return self._feed_1(data)
-              return self._feed_2(data)
-      """).And.Contain("if isinstance(data, list):\n            return self._weigh_1(data, times)"));
+    Assert.That(Python(module), Does.Contain("    def feed(self, data) -> None:\n        if isinstance(data, str):\n            return self._feed_1(data)\n        return self._feed_2(data)").And.Contain("if isinstance(data, list):\n            return self._weigh_1(data, times)"));
     Assert.That(Perl(module), Does.Contain("    sub feed {\n        goto &_feed_1 if !ref($_[1]);\n        goto &_feed_2;\n    }")
       .And.Contain("goto &_weigh_1 if ref($_[1]) eq 'ARRAY';"));
-    Assert.That(JavaScript(module), Does.Contain("""
-        Feed(data) {
-          if (typeof data === "string") return this.Feed$1(data);
-          return this.Feed$2(data);
-        }
-      """).And.Contain("if (typeof data === \"object\") return this.Weigh$1(data, times);"));
+    Assert.That(JavaScript(module), Does.Contain("  Feed(data) {\n    if (typeof data === \"string\") return this.Feed$1(data);\n    return this.Feed$2(data);\n  }").And.Contain("if (typeof data === \"object\") return this.Weigh$1(data, times);"));
   }
 
   /// <summary>Equivalence class: a static method's test calls the specialisation of the class, and a class or a truth value is told apart as well.</summary>
