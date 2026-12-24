@@ -293,6 +293,9 @@ internal sealed partial class Lowering {
     if (logical.Operator == Operator.NullishCoalescing)
       return this.Coalesce(logical);
 
+    if (this.EitherAbsent(logical) is { } absent)
+      return absent;
+
     var or = logical.Operator == Operator.LogicalOr;
     var (left, right) = (types.Of(logical.Left), types.Of(logical.Right));
     if (left.Kind == JsKind.Boolean && right.Kind == JsKind.Boolean)
@@ -1034,6 +1037,9 @@ internal sealed partial class Lowering {
   /// <c>BigInt</c> unless it is zero. <c>&amp;&amp;</c> and <c>||</c> combine what their operands count as.
   /// </summary>
   private IrExpr Condition(Node node) {
+    if (node is LogicalExpression loose && this.EitherAbsent(loose) is { } absent)
+      return absent;
+
     if (node is LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } logical) {
       var or = logical.Operator == Operator.LogicalOr;
       var (whenTrue, whenFalse) = this.Narrowed(logical.Left);
@@ -1043,6 +1049,38 @@ internal sealed partial class Lowering {
 
     return this.ElementTruth(node) ?? this.MethodTruth(node) ?? this.Truth(this.Evaluate(node), node);
   }
+
+  /// <summary>
+  /// <c>x === null || x === undefined</c>, and <c>x !== null &amp;&amp; x !== undefined</c>, of one name or one field of <c>this</c>, in either
+  /// order and with the literals on either side: the loose <c>x == null</c> and <c>x != null</c>, which take both absent values alike, so
+  /// that a place both reach need not tell them apart (#2876); <see langword="null"/> for any other expression.
+  /// </summary>
+  private IrExpr? EitherAbsent(LogicalExpression logical) {
+    var strict = logical.Operator switch {
+      Operator.LogicalOr => Operator.StrictEquality,
+      Operator.LogicalAnd => Operator.StrictInequality,
+      _ => (Operator?)null
+    };
+    if (strict is null || logical.Left is not BinaryExpression first || logical.Right is not BinaryExpression second
+        || first.Operator != strict || second.Operator != strict || this.Absent(first) is not var (one, oneLiteral) || this.Absent(second) is not var (other, otherLiteral)
+        || (oneLiteral is NullLiteral) == (otherLiteral is NullLiteral) || !SameReference(one, other))
+      return null;
+
+    return this.AbsentTest(strict == Operator.StrictEquality ? Operator.Equality : Operator.Inequality, one, oneLiteral);
+  }
+
+  /// <summary>The operand and the absent literal of a comparison with <c>null</c> or <c>undefined</c>, or <see langword="null"/>.</summary>
+  private (Node Operand, Node Literal)? Absent(BinaryExpression comparison)
+    => types.Names.IsAbsentLiteral(comparison.Right) && !types.Names.IsAbsentLiteral(comparison.Left) ? (comparison.Left, comparison.Right)
+      : types.Names.IsAbsentLiteral(comparison.Left) && !types.Names.IsAbsentLiteral(comparison.Right) ? (comparison.Right, comparison.Left)
+      : null;
+
+  /// <summary>Whether two operands are one name, or one field of <c>this</c>, which reading twice does not change.</summary>
+  private static bool SameReference(Node first, Node second) => (first, second) switch {
+    (Identifier a, Identifier b) => a.Name == b.Name,
+    (MemberExpression { Computed: false, Object: ThisExpression } a, MemberExpression { Computed: false, Object: ThisExpression } b) => Binder.KeyOf(a) == Binder.KeyOf(b),
+    _ => false
+  };
 
   /// <summary>Whether a value that is evaluated already counts as true, by the rules of <see cref="Condition"/>.</summary>
   private IrExpr Truth(Typed evaluated, Node node) {
