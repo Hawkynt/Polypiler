@@ -401,14 +401,14 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
   /// <summary>
   /// Whether a top-level <c>const</c> is a value the module computes when it is loaded (#1410): a call,
-  /// an object a class of the file makes with <c>new</c> (no built-in collection or Array), an operation, a template or a key of another value - no literal or table, which are constants, no
+  /// an object a class of the file makes with <c>new</c>, a <c>new Map()</c> or <c>new Set()</c> (#2787) - no other built-in and no Array -, an operation, a template or a key of another value - no literal or table, which are constants, no
   /// enum object, object, function, class or <c>require</c> - that a function of the file reads. It is then
   /// a read-only variable of the module, which its initializer gives its value once, in source order; one
   /// that only the top level reads stays a local of the module's initializer.
   /// </summary>
   private bool IsComputed(string name, VariableDeclarator declarator)
     => (declarator.Init is CallExpression or BinaryExpression or LogicalExpression or ConditionalExpression or MemberExpression or TemplateLiteral or UnaryExpression or BigIntLiteral
-      || declarator.Init is NewExpression { Callee: Identifier { Name: not ("Map" or "Set" or "WeakMap" or "WeakSet" or "Date" or "RegExp" or "Promise" or "Object" or "Error" or "TypeError" or "RangeError") } } && !IsArray(declarator.Init))
+      || declarator.Init is NewExpression { Callee: Identifier { Name: not ("WeakMap" or "WeakSet" or "Date" or "RegExp" or "Promise" or "Object" or "Error" or "TypeError" or "RangeError") } } && !IsArray(declarator.Init))
       && declarator.Init is not CallExpression { Callee: Identifier { Name: "require" } }
       && ConstantOf(name, declarator.Init) is null
       && EnumObject.Of(name, declarator, declarator.Init, false) is null

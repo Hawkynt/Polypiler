@@ -87,6 +87,7 @@ differently.
 | `Object.keys(p)` of such a record, whose keys differ between its values | — | `PLY1102` |
 | one variable reached by two shapes whose common key holds values of two kinds | — | `PLY1105` |
 | a literal whose shape reaches a place that objects of a class reach (#1388) | an object of a class made for the shape - see below | supported |
+| a literal whose shape `null` reaches, as `let cache = null` later set to one (#2793) | an object of a class `Literal` made for the keys, of no base class: its fields are the keys, read-only, and the place may be null as a struct may not. A copy shares the object, as in JavaScript, so `===` compares identity. C# writes a class compared with null, Rust `Option<Rc<Literal>>`, Python `None`, Perl `undef` | supported; a shape only `undefined` reaches, a partial shape, and one that also meets objects of a class stay refused |
 
 Each distinct shape - the keys in source order and the IR type of each value - is one struct, named
 after the first variable or parameter in source order that holds it, in PascalCase (`point` becomes
@@ -110,6 +111,8 @@ class both reach is no record: the literals of that shape are objects of a class
 | `Object.keys(o)` of a value that may be such a literal | the keys of the class `o` is of: the literal's in its order, otherwise the fields base first; a loop over them is written once per class | supported for a variable |
 | `r[key] = o[key]` in a loop over `Object.keys(o)`, of keys `C` lacks, where `r` is a `const` of one `new C(…)` | the `new` makes an object of a class `CExtended` derived from `C`, with the keys copied as fields - one per list of keys, chosen by the class of `o`: a genuine `C` | supported where `o` is a `const` or a parameter never assigned and every key is copied on every pass |
 | literals of different keys at one place that meets objects of `C`, as vectors a few of which add `rounds` or `seed` (#2406) | each literal an object of the class made for its own keys, as it would be alone, not one class of all the keys; the place holds objects of the nearest class they derive from | supported |
+| a new list or Array of such objects where one of `C` is expected: `map` of literals, an Array literal joined by `concat` (#2791) | a module function `$upcastN` copies the elements, in order, into a list of `C`; nothing else holds the new list, so the copy shares nothing. The Array literal `concat` takes is typed by the list it joins | supported for a literal, `new`, `slice`, `concat`, `map`, `filter` and `Array.from` |
+| a list a variable states as one of a class derived from `C`, stored where one of `C` is expected | — | `PLY1102`: the two places would share it |
 | one shape whose key holds values of two kinds | — | `PLY1105` |
 | a literal meeting a class of the library (`Error`) or of a frozen object, or whose keys met objects of an unrelated class at another place | — | `PLY1105` |
 | `instanceof` or `Object.keys` of an expression that may be such a literal and is no variable; keys copied from a variable assigned again, or only under a condition | — | `PLY1102` naming it |
