@@ -53,6 +53,13 @@ public sealed record IrMethod(string Name, string Function, bool IsStatic) {
   /// <summary>Who may call the method.</summary>
   public IrVisibility Visibility { get; init; } = IrVisibility.Public;
 
+  /// <summary>
+  /// Whether the method is one of the specialisations of one method of the source, each for one alternative of a union a parameter
+  /// takes (#2744): they share the name, and a target without overloads writes one method of the name that tests the value and
+  /// calls the specialisation of its kind.
+  /// </summary>
+  public bool IsSpecialisation { get; init; }
+
   /// <summary>Whether the method is called by its name or is an accessor of a property.</summary>
   public IrMethodKind Kind { get; init; } = IrMethodKind.Method;
 

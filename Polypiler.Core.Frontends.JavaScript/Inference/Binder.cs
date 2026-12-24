@@ -72,6 +72,58 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       model.Flows[index] = model.Flows[index] with { Guards = [.. model.Flows[index].Guards, guard] };
   }
 
+  /// <summary>
+  /// What a test of what a parameter of a specialisation is gives (#2744): <c>typeof data === 'string'</c> of the alternative it takes,
+  /// under !, &amp;&amp; and ||; <see langword="null"/> where it is not decided so.
+  /// </summary>
+  private bool? Taken(Expression test) => test switch {
+    UnaryExpression { Operator: Operator.LogicalNot, Argument: var negated } => !this.Taken(negated),
+    // Decided by its left operand, or by the right one where the left is decided as well: an undecided left one runs, effects and all.
+    LogicalExpression { Operator: Operator.LogicalAnd } both => this.Taken(both.Left) switch {
+      false => false,
+      true => this.Taken(both.Right),
+      _ => null
+    },
+    LogicalExpression { Operator: Operator.LogicalOr } either => this.Taken(either.Left) switch {
+      true => true,
+      false => this.Taken(either.Right),
+      _ => null
+    },
+    // The parameter itself as a test: an array or an object that cannot be null is always true.
+    Identifier tested when this.Alternative(tested) is { Kind: JsKind.Array or JsKind.Record or JsKind.Object or JsKind.Map or JsKind.Set, IsAbsent: false } => true,
+    BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality or Operator.StrictInequality or Operator.Inequality } compared
+      when (this.TypeOf(compared.Left, compared.Right) ?? this.TypeOf(compared.Right, compared.Left)) is { } equal
+      => compared.Operator is Operator.StrictEquality or Operator.Equality ? equal : !equal,
+    _ => null
+  };
+
+  /// <summary>Whether <c>typeof</c> of a parameter a specialisation takes an alternative for gives a string literal; <see langword="null"/> for any other pair.</summary>
+  private bool? TypeOf(Expression operand, Expression text) => (operand, text) switch {
+    (UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier tested }, StringLiteral { Value: var name }) when this.Alternative(tested) is { } type && TypeName(type) is { } named
+      => named == name,
+    // The length of an array or a string that cannot be null is a number.
+    (UnaryExpression { Operator: Operator.TypeOf, Argument: MemberExpression { Computed: false, Object: Identifier tested, Property: Identifier { Name: "length" } } }, StringLiteral { Value: var name })
+      when this.Alternative(tested) is { Kind: JsKind.Array or JsKind.String, IsAbsent: false }
+      => name == "number",
+    _ => null
+  };
+
+  /// <summary>The type of the alternative a specialisation takes for the parameter a name reads, or <see langword="null"/> for any other name.</summary>
+  private JsType? Alternative(Identifier name)
+    => model.Bindings.GetValueOrDefault(name) is Variable { IsParameter: true, Declared: { } type } parameter && model.Candidate.Alternatives?.ContainsKey(parameter.Name) == true ? type : null;
+
+  /// <summary>What <c>typeof</c> gives of every value of a type, or <see langword="null"/> where values of the type differ in it.</summary>
+  private static string? TypeName(JsType type) => type switch {
+    { MayBeUndefined: true } => null,
+    { Kind: JsKind.Array or JsKind.Record or JsKind.Object or JsKind.Map or JsKind.Set } => "object",
+    { MayBeNull: true } => null,
+    { Kind: JsKind.String } => "string",
+    { Kind: JsKind.Number } => "number",
+    { Kind: JsKind.Boolean } => "boolean",
+    { Kind: JsKind.BigInt } => "bigint",
+    _ => null
+  };
+
   /// <summary>The variable <c>Array.isArray</c> tests and the side the branch needs, through any !; <see langword="null"/> for any other test.</summary>
   private KindGuard? KindTest(Expression test, bool side) => test switch {
     UnaryExpression { Operator: Operator.LogicalNot, Argument: var negated } => this.KindTest(negated, !side),
@@ -299,8 +351,13 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         break;
       case IfStatement conditional:
         this.Test(conditional.Test);
-        this.Guarded(conditional.Test, true, conditional.Consequent);
-        if (conditional.Alternate is not null)
+        // The branch a specialisation's test of its own parameter rules out is not seen: it never runs, and is not lowered (#2744).
+        var taken = this.Taken(conditional.Test);
+        if (taken is { } decided)
+          model.Taken[conditional] = decided;
+        if (taken != false)
+          this.Guarded(conditional.Test, true, conditional.Consequent);
+        if (conditional.Alternate is not null && taken != true)
           this.Guarded(conditional.Test, false, conditional.Alternate);
 
         break;

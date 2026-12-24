@@ -129,7 +129,7 @@ public static partial class GoEmitter {
           return type.IsSigned ? this.Result(result, reversed) : reversed with { Type = result };
         }
         case IrIntrinsicOp.ArrayOf when result.IsArray: {
-          var operands = this.Operands(intrinsic.Arguments);
+          var operands = this.Operands([.. intrinsic.Arguments.Select(argument => this.As(argument, result.Element!))]);
           return new GoComposite(this.TypeOf(result), operands) { Type = result, PerLine = operands.Length > 8 ? 8 : 0 };
         }
         case IrIntrinsicOp.HighWord: {
@@ -145,10 +145,6 @@ public static partial class GoEmitter {
         case IrIntrinsicOp.StrConcat when intrinsic.Arguments.Count >= 2: {
           var operands = this.Operands(intrinsic.Arguments);
           return operands.Skip(1).Aggregate(operands[0], (all, next) => new GoBinary(all, "+", next) { Type = IrType.String });
-        }
-        case IrIntrinsicOp.StrEquals when intrinsic.Arguments.Count == 2: {
-          var operands = this.Operands(intrinsic.Arguments);
-          return new GoBinary(operands[0], "==", operands[1]) { Type = IrType.Bool };
         }
         case IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma when type.IsInteger && intrinsic.Arguments.Count == 1: {
           var value = this.Expression(intrinsic.Arguments[0]);

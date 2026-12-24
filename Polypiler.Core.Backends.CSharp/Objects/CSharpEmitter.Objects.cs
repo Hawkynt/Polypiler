@@ -434,9 +434,22 @@ public static partial class CSharpEmitter {
             IrMethodKind.Setter when owner is not null && this.SetsApart(call.Method, owner)
               => (new CsInvocation(member with { Member = this.SetterName(call.Method, owner) }, [this.Stored(call.Arguments[0])]), Primary),
             IrMethodKind.Setter => (new CsAssignment(member, "=", this.Stored(call.Arguments[0])), Loose),
-            _ => (new CsInvocation(member, [.. call.Arguments.Select(this.Stored)]), Primary)
+            _ => (new CsInvocation(member, [.. call.Arguments.Select(argument => this.Overloaded(owner, call.Method, argument))]), Primary)
           };
       }
+    }
+
+    /// <summary>
+    /// An argument of a method call, a null of a reference type cast to it where the class has overloads of the method (#2744): a bare
+    /// <c>null</c> would fit a <c>string</c> and a <c>byte[]</c> alike, which the compiler rejects as ambiguous.
+    /// </summary>
+    private CsExpression Overloaded(IrClassType? owner, IrMethod method, IrExpr argument) {
+      var stored = this.Stored(argument);
+      if (argument is not IrNull { Type: var type } || owner is null || owner.Methods.Count(other => other.Name == method.Name && other.Kind == method.Kind) < 2)
+        return stored;
+
+      var held = type.IsOptional ? type.Underlying! : type;
+      return held.IsString || held.IsArray || held.IsList || held.IsObject ? new CsCast(new CsType(this.TypeName(held)), new CsNullLiteral()) { Type = held } : stored;
     }
 
   }
