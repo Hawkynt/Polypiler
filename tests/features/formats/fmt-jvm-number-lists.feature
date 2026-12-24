@@ -21,7 +21,7 @@ Feature: Lists of numbers on the JVM
     And java prints "0 3" for f of 0 and 3, as node does
 
   Scenario: An index behind the last element is refused
-    Given the C# method "static int At(int i) { var list = new List<int> { 1, 2, 3 }; return list[i]; }"
+    Given the C# list method "static int At(int i) { var list = new List<int> { 1, 2, 3 }; return list[i]; }"
     When it is translated to JVM bytecode
     Then java prints "3" for At of 2
     And At of 3 throws java.lang.IndexOutOfBoundsException with "Index 3 out of bounds for length 3"

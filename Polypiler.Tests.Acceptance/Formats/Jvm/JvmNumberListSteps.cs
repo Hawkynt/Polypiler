@@ -29,7 +29,7 @@ public sealed class JvmNumberListSteps {
     return (imported.Module, imported.Diagnostics);
   };
 
-  [Given("^the C# method \"(.*)\"$")]
+  [Given("^the C# list method \"(.*)\"$")]
   public void CSharp(string method) => this._import = () => {
     var imported = CSharpFrontend.Import("Lists.cs", $"using System.Collections.Generic; public static class Lists {{ public {method} }}");
     return (imported.Module, imported.Diagnostics);
