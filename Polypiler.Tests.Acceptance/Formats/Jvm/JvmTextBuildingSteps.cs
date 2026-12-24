@@ -43,7 +43,13 @@ public sealed class JvmTextBuildingSteps {
   }
 
   [Given("^a module that writes a double with two fixed digits$")]
-  public void WritesFixed() => this._module = Module(IrType.F64, value => NumberTextOperations.Fixed(IrIntrinsicOp.FixedEcma, value, 2));
+  public void WritesFixed() {
+    this._module = Module(IrType.F64, value => NumberTextOperations.Fixed(IrIntrinsicOp.FixedEcma, value, 2));
+    this._argument = number => number;
+  }
+
+  [Given("^a module that writes a double with two fixed digits as .NET does$")]
+  public void WritesFixedOfDotNet() => this._module = Module(IrType.F64, value => NumberTextOperations.Fixed(IrIntrinsicOp.FixedDotNet, value, 2));
 
   [When("^it is checked for the JVM$")]
   public void Checked() => this._diagnostics = JvmEmitter.Check(this._module!);
