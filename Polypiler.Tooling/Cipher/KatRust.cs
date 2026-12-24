@@ -4,10 +4,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Polypiler.Core.Backends.Rust.Naming;
 using Polypiler.Core.Backends.Rust.Printing;
 using Polypiler.Core.Backends.Rust.Syntax;
+using Polypiler.Tooling.Toolchains;
 
 namespace Polypiler.Tooling.Cipher;
 
@@ -800,6 +802,49 @@ public static partial class KatRustCrate {
 
     return outcomes;
   }
+
+  /// <summary>
+  /// What <c>cargo clippy --message-format json -- -D warnings</c> and <c>cargo fmt --check</c> found in a crate (#2897):
+  /// <c>clippy: 2 findings, first clippy::needless_borrow at sha3.rs:40; fmt: 1 hunk, first at sha3.rs:12</c>, each
+  /// finding by its lint, each hunk of the diff once. <see langword="null"/> where neither finds anything.
+  /// </summary>
+  public static string? Lint(ProcessResult clippy, ProcessResult fmt) {
+    var findings = clippy.StandardOutput.Split('\n').Select(Finding).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+    var hunks = FmtHunk().Matches(fmt.StandardOutput).Select(match => $"{Path.GetFileName(match.Groups["file"].Value)}:{match.Groups["line"].Value}").ToList();
+    string?[] parts = [
+      clippy.TimedOut ? "clippy: timed out" : findings.Count == 0 ? null : $"clippy: {Count(findings.Count, "finding")}, first {findings[0]}",
+      fmt.TimedOut ? "fmt: timed out" : hunks.Count == 0 ? null : $"fmt: {Count(hunks.Count, "hunk")}, first at {hunks[0]}"
+    ];
+    var found = parts.OfType<string>().ToList();
+    return found.Count == 0 ? null : string.Join("; ", found);
+
+    static string Count(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
+  }
+
+  /// <summary>A diagnostic of a lint in a line of Cargo's JSON messages, <c>clippy::needless_borrow at sha3.rs:40</c>.</summary>
+  private static string? Finding(string line) {
+    if (!line.TrimStart().StartsWith('{'))
+      return null;
+
+    try {
+      using var json = JsonDocument.Parse(line);
+      var root = json.RootElement;
+      if (!root.TryGetProperty("reason", out var reason) || reason.GetString() != "compiler-message"
+          || !root.TryGetProperty("message", out var message)
+          || !message.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.Object || code.GetProperty("code").GetString() is not { } lint)
+        return null;
+
+      var span = message.GetProperty("spans").EnumerateArray().FirstOrDefault(candidate => candidate.GetProperty("is_primary").GetBoolean());
+      return span.ValueKind == JsonValueKind.Object
+        ? $"{lint} at {Path.GetFileName(span.GetProperty("file_name").GetString())}:{span.GetProperty("line_start").GetInt32()}"
+        : lint;
+    } catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException) {
+      return null;
+    }
+  }
+
+  [GeneratedRegex(@"^Diff in (?<file>.+?):(?<line>\d+):", RegexOptions.Multiline)]
+  private static partial Regex FmtHunk();
 
   /// <summary>
   /// The first error of a build Cargo gave up on: <c>E0599: no method named …</c> of

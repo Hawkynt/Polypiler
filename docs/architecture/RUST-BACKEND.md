@@ -793,6 +793,10 @@ the first differing byte, a panic of the translation its message, a crate that d
 compiler's first error. Since #1422 the framework's registry, metadata and instances translate: `checksum/adler.js`
 (11 of 11), `checksum/check-digit.js` (12 of 12) and `checksum/isbn.js` (6 of 6) pass every checked vector, their
 crates clean under `cargo clippy -- -D warnings` (`CipherKatRustTests`, layer `rust`).
+A crate that passes every vector is then checked on the translation alone by `cargo clippy -- -D warnings` (JSON
+messages) and `cargo fmt --check`; a finding adds to its line the count and the first of each, `7 / 7 pass; clippy: 2 findings,
+first clippy::needless_borrow at sha3.rs:40; fmt: 1 hunk, first at sha3.rs:12`, each lint at a line once, Cargo's summaries
+left out; a clean crate's line stays `7 / 7 pass` (#2897).
 A step whose value is an instance of a registered algorithm (`{"t":"instance"}`, the cipher of a mode) is
 made with `create_instance` and converted to the concrete class the step's parameter takes (`into_c()`); a step the
 trait lacks is called on that class (#2563). A public field of a class is a `pub` field of its struct, as in the source; a private one stays private. An instance `create_instance` gives as its struct, not as a trait object - `Rc<SipHashInstance>` of `hash/siphash.js` - is of that class alone: a property is set through its own field and a step it lacks is refused by name, never tried on another class `PlyObject` converts to (#2671); `hash/siphash.js` (7 of 7) and `aead/oribatida.js` (10 of 10) pass.

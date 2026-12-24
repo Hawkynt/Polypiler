@@ -864,13 +864,17 @@ public sealed class CipherKatRustTests {
 
     public ProcessResult Test { get; set; } = new(0, "", "", false);
 
+    public ProcessResult Clippy { get; set; } = new(0, "", "", false);
+
+    public ProcessResult Fmt { get; set; } = new(0, "", "", false);
+
     /// <summary>A file of module state the translation also writes, where it is set.</summary>
     public string? State { get; set; }
 
     public ProcessResult Run(IReadOnlyList<string> argv, TimeSpan timeout) {
       this.Calls.Add(argv);
       if (!argv.Contains("translate"))
-        return this.Test;
+        return argv[1] switch { "clippy" => this.Clippy, "fmt" => this.Fmt, _ => this.Test };
 
       var output = argv[argv.ToList().IndexOf("--output") + 1];
       if (writeCrate)
@@ -928,5 +932,81 @@ public sealed class CipherKatRustTests {
     Assert.That(result.Reason, Does.StartWith("the tests cannot reach the translation: ").And.Contain("Cargo.toml"));
     Assert.That(runner.Calls, Has.Count.EqualTo(1), "cargo does not run");
   }
+
+  private const string Passing = "test kat_1 ... ok\ntest kat_2 ... ok\ntest kat_3 ... ok\n";
+
+  /// <summary>A line of Cargo's JSON messages: a diagnostic of a lint at a line of a file, or with no span.</summary>
+  private static string Message(string? lint, string? file = "src/xorsum.rs", int line = 4, bool primary = true) {
+    var code = lint is null ? "null" : $"{{\"code\":\"{lint}\",\"explanation\":null}}";
+    var spans = file is null ? "" : $"{{\"file_name\":\"{file}\",\"is_primary\":{(primary ? "true" : "false")},\"line_start\":{line},\"line_end\":{line}}}";
+    return $"{{\"reason\":\"compiler-message\",\"message\":{{\"code\":{code},\"level\":\"error\",\"message\":\"m\",\"spans\":[{spans}]}}}}";
+  }
+
+  /// <summary>
+  /// A crate that passes every vector is checked by clippy, every warning an error, and by rustfmt, on the translation
+  /// alone (#2897); a clean one adds nothing to its line.
+  /// </summary>
+  [Test]
+  public void Harness_OfACrateThatPassesEveryVector_RunsClippyAndFmtOnTheTranslation() {
+    var runner = new FakeCargo { Test = new(0, Passing, "", false) };
+    var result = this.Check(runner);
+    var folder = Path.Combine(this._root, "work", "checksum", "xorsum", "rust");
+    var manifest = Path.Combine(folder, "crate", "Cargo.toml");
+    Assert.That(runner.Calls[2], Is.EqualTo(new[] {
+      "cargo", "clippy", "--offline", "--quiet", "--message-format", "json", "--manifest-path", manifest, "--target-dir", Path.Combine(folder, "target"), "--", "-D", "warnings"
+    }));
+    Assert.That(runner.Calls[3], Is.EqualTo(new[] { "cargo", "fmt", "--check", "--manifest-path", manifest }));
+    Assert.That((result.AllPassed, result.Lint, KatReport.Status(result)), Is.EqualTo((true, (string?)null, "3 / 3 pass")));
+  }
+
+  /// <summary>The line of a crate that passes every vector names the first clippy finding and the first fmt hunk (#2897).</summary>
+  [Test]
+  public void Harness_OfACrateWithFindings_NamesThemInItsLine() {
+    var runner = new FakeCargo {
+      Test = new(0, Passing, "", false),
+      Clippy = new(101, Message("clippy::needless_borrow") + "\n" + Message(null, null) + "\n", "", false),
+      Fmt = new(1, "Diff in /w/crate/src/xorsum.rs:12:\n-    a\n+    b\n", "", false)
+    };
+    var result = this.Check(runner);
+    Assert.That((result.AllPassed, KatReport.Status(result)),
+      Is.EqualTo((true, "3 / 3 pass; clippy: 1 finding, first clippy::needless_borrow at xorsum.rs:4; fmt: 1 hunk, first at xorsum.rs:12")));
+  }
+
+  /// <summary>A crate with a vector that fails, or one that does not build, is not linted: its line names the failure.</summary>
+  [Test]
+  public void Harness_OfACrateWithAFailingVector_RunsNoLinter() {
+    var runner = new FakeCargo { Test = new(101, "test kat_1 ... ok\ntest kat_2 ... FAILED\ntest kat_3 ... ok\n", "", false), Clippy = new(101, Message("unused_variables") + "\n", "", false) };
+    var result = this.Check(runner);
+    Assert.That((runner.Calls.Count, result.Lint), Is.EqualTo((2, (string?)null)));
+  }
+
+  /// <summary>
+  /// What clippy's JSON messages and rustfmt's diff hold (#2897): each finding by its lint and where it is once, Cargo's
+  /// summaries and other messages not, each hunk of the diff; a finding without a primary span by its lint alone.
+  /// </summary>
+  [TestCase(new string[0], "", null)]
+  [TestCase(new[] { "not json", "{\"reason\":\"build-finished\",\"success\":false}", "{broken" }, "", null)]
+  [TestCase(new[] { "{\"reason\":\"compiler-message\"}", "{\"reason\":\"compiler-message\",\"message\":{\"code\":{}}}" }, "", null)]
+  [TestCase(new[] { "S:clippy::if_same_then_else" }, "", "clippy: 1 finding, first clippy::if_same_then_else at xorsum.rs:4")]
+  [TestCase(new[] { "S:unused_variables", "S:unused_variables", "S:clippy::needless_borrow" }, "", "clippy: 2 findings, first unused_variables at xorsum.rs:4")]
+  [TestCase(new[] { "N:clippy::useless_vec" }, "", "clippy: 1 finding, first clippy::useless_vec")]
+  [TestCase(new[] { "P:clippy::useless_vec" }, "", "clippy: 1 finding, first clippy::useless_vec")]
+  [TestCase(new string[0], "Diff in /a/src/x.rs:3:\n Diff in /a/src/x.rs:9:\nDiff in /a/src/y.rs:7:\n", "fmt: 2 hunks, first at x.rs:3")]
+  [TestCase(new[] { "S:clippy::manual_range_contains" }, "Diff in /a/src/x.rs:3:\n", "clippy: 1 finding, first clippy::manual_range_contains at xorsum.rs:4; fmt: 1 hunk, first at x.rs:3")]
+  public void Lint_NamesEachFindingOnce_AndEachHunk(string[] lines, string fmt, string? expected) {
+    var messages = lines.Select(line => line.Length > 2 && line[1] == ':' ? line[0] switch {
+      'S' => Message(line[2..]),
+      'N' => Message(line[2..], null),
+      _ => Message(line[2..], primary: false)
+    } : line);
+    Assert.That(KatRustCrate.Lint(new(101, string.Join("\n", messages), "", false), new(1, fmt, "", false)), Is.EqualTo(expected));
+  }
+
+  /// <summary>A linter that runs out of time says so, whatever it wrote before.</summary>
+  [TestCase(true, false, "clippy: timed out")]
+  [TestCase(false, true, "fmt: timed out")]
+  [TestCase(true, true, "clippy: timed out; fmt: timed out")]
+  public void Lint_OfALinterThatTimesOut_SaysSo(bool clippy, bool fmt, string expected)
+    => Assert.That(KatRustCrate.Lint(new(-1, clippy ? Message("unused_variables") : "", "", clippy), new(-1, "", "", fmt)), Is.EqualTo(expected));
 
 }
