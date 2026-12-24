@@ -33,17 +33,6 @@ public sealed class CSharpPartialClassTests {
   }
 
   [Test]
-  public void PartsOfDifferentClasses_AreRefusedInTheFileOfTheSecond() {
-    var result = Import(
-      ("A.cs", "public static partial class C { public static int F() => 1; }"),
-      ("B.cs", "public static partial class D { public static int G() => 2; }"));
-    Assert.That(result.Module, Is.Null);
-    Assert.That(result.Diagnostics, Is.EqualTo(new[] {
-      CSharpFrontend.UnsupportedDescriptor.At("'files that declare different classes' is not supported yet", "B.cs", 1, 1)
-    }));
-  }
-
-  [Test]
   public void AMethodDeclaredInTwoParts_IsOverloaded() {
     var result = Import(
       ("A.cs", "public static partial class C { public static int F() => 1; }"),
@@ -66,7 +55,7 @@ public sealed class CSharpPartialClassTests {
       ("A.cs", "public static partial class C { public static int F() => 1; }"),
       ("B.cs", "public partial class E { }"));
     Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Message, diagnostic.File)),
-      Is.EqualTo(new[] { ("'a class that is not static' is not supported yet", "B.cs") }));
+      Is.EqualTo(new[] { ("'a partial class' is not supported yet", "B.cs") }));
   }
 
   [Test]

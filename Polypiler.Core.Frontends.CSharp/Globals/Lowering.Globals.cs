@@ -104,7 +104,7 @@ internal sealed partial class Lowering {
   /// </summary>
   private void State(FieldDeclarationSyntax field, VariableDeclaratorSyntax variable, IFieldSymbol symbol, IrType type, bool owned = false) {
     var readOnly = field.Modifiers.Any(SyntaxKind.ReadOnlyKeyword);
-    if (!owned && symbol.DeclaredAccessibility is Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal && (!readOnly || type.IsArray))
+    if (!owned && (!this._qualified.ContainsKey(symbol) || IsVisible(symbol.ContainingType)) && symbol.DeclaredAccessibility is Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal && (!readOnly || type.IsArray))
       throw new UnsupportedException(variable, $"a public mutable static field {symbol.Name}");
 
     if ((type.Element ?? type).IsStruct)
@@ -133,7 +133,7 @@ internal sealed partial class Lowering {
           { } value => this.Value(value)
         };
         // A static field of a class is named after its class, so that two classes may each have one of a name.
-        var global = new IrGlobal(this._staticOwners.TryGetValue(symbol, out var owner) ? $"{owner.Name}.{symbol.Name}" : symbol.Name, type, initializer);
+        var global = new IrGlobal(this._staticOwners.TryGetValue(symbol, out var owner) ? $"{owner.Name}.{symbol.Name}" : this.BaseName(symbol), type, initializer);
         this._globals[symbol] = global;
         this._initialized.Add((global, file, variable));
       } catch (UnsupportedException unsupported) {

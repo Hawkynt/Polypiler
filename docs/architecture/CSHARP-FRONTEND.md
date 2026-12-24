@@ -37,7 +37,8 @@ flowchart LR
 | Source | Responsibility |
 | --- | --- |
 | [CSharpFrontend.cs](../../Polypiler.Core.Frontends.CSharp/CSharpFrontend.cs) | `Import`, Roslyn references, compiler diagnostics and the source list |
-| [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The host class, declarations, method bodies, expressions and type mapping |
+| [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The module, declarations, method bodies, expressions and type mapping |
+| [Lowering.StaticClasses.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.StaticClasses.cs) | The static classes of the files, the host among them and the names of the others' members |
 | [Integer/](../../Polypiler.Core.Frontends.CSharp/Integer/) | Symbol-based mapping of integer and bit APIs |
 | [Records/](../../Polypiler.Core.Frontends.CSharp/Records/), [Objects/](../../Polypiler.Core.Frontends.CSharp/Objects/) | Value records, classes and their declarations and bodies |
 | [Functions/](../../Polypiler.Core.Frontends.CSharp/Functions/), [Generics/](../../Polypiler.Core.Frontends.CSharp/Generics/) | Function values, captures and generic specialization |
@@ -47,10 +48,17 @@ flowchart LR
 
 ## Parsing, binding and the import boundary
 
-`CSharpFrontend.Import(path, source)` imports one file. The overload taking an ordered list of
-`CSharpSource` imports parts of the same host class; it refuses files declaring different host
-classes. Supporting types can be beside or inside that class. Namespaces and `using` directives
-are resolved by Roslyn; the module is named after the host class.
+`CSharpFrontend.Import(path, source)` imports one file; the overload taking an ordered list of
+`CSharpSource` compiles several together. They hold one or more static classes, each in one part or
+several, beside or nested in one another, and supporting types beside or inside them; a file may
+declare supporting types alone. Namespaces and `using` directives are resolved by Roslyn.
+
+The host class is the first static class that is public, with every class around it, or the first
+where none is. The module is named after it and its members keep their names. A field or method of
+any other static class is named after its class as well, `Tables_Crc`, with `_2`, `_3` and so on where
+the source has that name, and is public in the module where it and its class are public. The fields
+of the other classes are initialised before the host's, in source order; an initializer that reads a
+field initialised after it is refused, as is a native function outside the host.
 
 Parsing uses `LanguageVersion.Latest` of the Roslyn package shipped with the frontend. The
 documented source dialect is C# 14 on .NET 10; the target's `--profile` does not select the source
@@ -132,7 +140,7 @@ truth value, a `char`, an enum member or a string, or `null` for a nullable valu
 or a delegate; any other, one beside an attribute such as `[CallerLineNumber]`, and named arguments
 that would change the order of effects are refused.
 
-Methods of the host class may share a name. A call or a method group reaches the overload the
+Methods of a static class may share a name. A call or a method group reaches the overload the
 compiler bound, and every overload is a function of its own: the first public one, or the first
 where none is public, keeps the name, and any other is named after its parameters as well -
 `Decode(int)` beside `Decode(byte)` is `Decode_i32`, one that takes `ref int` `Decode_ref_i32`, one
@@ -144,7 +152,7 @@ told apart, since the constant 5 is written alike for both, and `G(int a)` is no
 `G(int a, int b = 5)`, since a call may leave `b` out. Overloads of which one is generic, native or an
 intrinsic are refused.
 
-`ref`, `out` and `in` parameters are imported on methods of the host class only
+`ref`, `out` and `in` parameters are imported on methods of the static classes only
 ([storage references](../reference/storage-references.md)), `params` nowhere, and a default value not
 on a lambda, a struct constructor or a positional record. A static constructor, unsupported static
 property, unknown BCL call or unsupported type is not silently omitted. Family-specific diagnostics are

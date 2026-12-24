@@ -88,7 +88,7 @@ internal sealed partial class Lowering {
     if (method.MethodKind == MethodKind.LocalFunction)
       return new IrLocalRef(this.LocalFunction(method));
 
-    if (method.IsStatic && SymbolEqualityComparer.Default.Equals(method.ContainingType, this._class))
+    if (this.IsOwn(method))
       return new IrFunctionRef(type, method.IsGenericMethod ? this.Instance(method, expression) : this.NameOf(method));
 
     if (!this._methods.TryGetValue(method, out var called))
