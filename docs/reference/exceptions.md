@@ -258,8 +258,14 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
 - **C#:** `try`, `catch`, `catch (T)`, `catch (T e)`, `when` filters, `finally`, `throw e`, `throw;`,
   throw expressions (`x ?? throw …`, `c ? v : throw …`), classes deriving from `Exception` or a class
   of the table with the constructors `()`, `(string)`, `(string, Exception)`, `Message` and
-  `InnerException`. Any other library exception class, `ArgumentOutOfRangeException(string paramName)`
-  and any other member of an exception are refused by name (`PLY1002`).
+  `InnerException`. `System.IO.InvalidDataException`, which no operation of the IR throws, is a class the
+  module declares (#2913): sealed, derived from `Exception`, with those of its three constructors the
+  source calls and .NET's text for one made without a message. The module then carries the caveat
+  **`cs-exception-class`**: a caller outside it that catches the class of .NET does not catch the
+  module's, one that catches `System.Exception` does. Any other library exception class - `IOException`
+  and those derived from it among them, since a host operation throws `IoError` -,
+  `ArgumentOutOfRangeException(string paramName)` and any other member of an exception are refused by
+  name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
   `super(m)` and `super(m, { cause })` (their `this.name = '…'` is dropped: every backend names the
   class it writes), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`

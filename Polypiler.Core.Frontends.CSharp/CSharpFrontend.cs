@@ -58,6 +58,13 @@ public static class CSharpFrontend {
   public const string InvariantCultureDescription =
     "a number converted to text or back without a format provider uses the culture of the thread in .NET; the imported code uses the invariant culture";
 
+  /// <summary>
+  /// The caveat of a module that declares an exception class of .NET as a class of its own, such as
+  /// <c>System.IO.InvalidDataException</c>: a caller outside the module that catches the class of .NET
+  /// does not catch the module's; one that catches <c>System.Exception</c> does.
+  /// </summary>
+  public const string ExceptionClass = "cs-exception-class";
+
   private static readonly Lazy<MetadataReference> _coreLibrary = new(() => Loaded(typeof(object).Assembly));
   private static readonly Lazy<MetadataReference> _runtime = new(() => Loaded(System.Reflection.Assembly.Load("System.Runtime")));
   private static readonly Lazy<MetadataReference> _console = new(() => Loaded(typeof(Console).Assembly));
