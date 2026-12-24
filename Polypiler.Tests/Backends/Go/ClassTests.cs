@@ -50,6 +50,29 @@ public sealed class ClassTests {
     Assert.That(text, Does.Contain("return a.Get()").And.Contain("func (a *A) Get() int32 {\n\treturn a.X\n}").And.Not.Contain("self"));
   }
 
+  /// <summary>Go hides a member behind one of its name in the same line of descent only (#3025): two classes of one base class share their names.</summary>
+  [Test]
+  public void ClassesOfOneBaseClass_HaveMembersOfOneName() {
+    var text = Emit("public class A { public int X; } public class B : A { private int _key; public int Key { get => this._key; set => this._key = value; } public int Size; public int Sum() => this.Size; } "
+      + "public class C : A { private int _key; public int Key { get => this._key; set => this._key = value; } public int Size; public int Sum() => this.Size + 1; } "
+      + "public static class S { public static int F() { var b = new B(); var c = new C(); b.Key = 1; c.Key = 2; b.Size = 3; c.Size = 4; return b.Key + c.Key + b.Sum() + c.Sum(); } }");
+    foreach (var (type, receiver) in new[] { ("B", "b"), ("C", "c") }) {
+      Assert.That(text, Does.Contain($"type {type} struct {{\n\tA\n\tkey  int32\n\tSize int32\n}}"));
+      Assert.That(text, Does.Contain($"func ({receiver} *{type}) Key() int32").And.Contain($"func ({receiver} *{type}) SetKey(value int32)").And.Contain($"func ({receiver} *{type}) Sum() int32"));
+    }
+  }
+
+  /// <summary>A name taken anywhere in the line of descent - by a member of a base class, however far, of a derived one, or by the struct embedded - gets a number, in a sibling none.</summary>
+  [Test]
+  public void AMemberInTheLineOfDescentOfItsName_GetsANumber() {
+    var text = Emit("public class A { public int deep_level; } public class B : A { public int near_level; } public class C : B { public int DeepLevel() => 1; public int NearLevel() => 2; public int B() => 4; } "
+      + "public class D : A { public int B() => 3; public int near_level; } public static class S { public static int F() { var c = new C(); var d = new D(); return c.DeepLevel() + c.NearLevel() + c.B() + d.B() + d.near_level; } }");
+    Assert.That(text, Does.Contain("func (c *C) DeepLevel() int32").And.Contain("func (c *C) NearLevel() int32"), "the methods take their names first");
+    Assert.That(text, Does.Contain("\tDeepLevel2 int32").And.Contain("\tNearLevel2 int32"), "a field of a base class gives way to a method of a derived one");
+    Assert.That(text, Does.Contain("func (c *C) B2() int32"), "C embeds B");
+    Assert.That(text, Does.Contain("func (d *D) B() int32").And.Contain("\tNearLevel int32"), "D does not");
+  }
+
   [Test]
   public void AVirtualCall_NamesTheBodyWhereEveryObjectSelectsIt() {
     var text = Emit("public abstract class A { public abstract int M(); } public class B : A { public override int M() => 2; } public class C : B { public int N() => 3; } "
