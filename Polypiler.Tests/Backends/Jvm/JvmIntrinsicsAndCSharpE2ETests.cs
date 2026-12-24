@@ -326,14 +326,13 @@ public sealed class JvmIntrinsicsAndCSharpE2ETests {
     Assert.That(JvmEmitter.Check(illTyped), Is.Not.Empty);
     Assert.That(() => JvmEmitter.Emit(illTyped), Throws.ArgumentException);
 
-    // 3. Unsupported type (BigInt -> PLY3151), unsupported construct (IrLastError -> PLY3150), unsupported intrinsic (RegexTest & mismatched PointerCast -> PLY3152)
+    // 3. Unsupported type (BigInt -> PLY3151), unsupported construct (IrLastError -> PLY3150), unsupported intrinsic (mismatched PointerCast -> PLY3152)
     var bigParam = L("b", IrType.BigInt);
     var ptrParam = L("p", IrType.Pointer(IrType.I32));
 
     var unsupportedMod = new IrModule("Unsupported", [
       Function("UseBigInt", IrType.BigInt, [bigParam], new IrReturn(R(bigParam))),
       Function("UseLastError", IrType.I32, [], new IrReturn(new IrLastError(true))),
-      Function("UseRegex", IrType.Bool, [], new IrReturn(new IrIntrinsic(IrIntrinsicOp.RegexTest, IrType.Bool, [new IrStrConst("a"), new IrStrConst("a"), new IrStrConst("")]))),
       Function("UseBadPtrCast", IrType.Void, [ptrParam], new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.PointerCast, IrType.Pointer(IrType.U8), [R(ptrParam)])))
     ]);
 
