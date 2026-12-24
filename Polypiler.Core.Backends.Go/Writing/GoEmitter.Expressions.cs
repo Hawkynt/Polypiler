@@ -329,6 +329,9 @@ public static partial class GoEmitter {
       if (this.EmptyTest(binary) is { } empty)
         return empty;
 
+      if (this.PresenceTest(binary) is { } presence)
+        return presence;
+
       if (type.IsUnion && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)
         return this.UnionEquality(binary);
 

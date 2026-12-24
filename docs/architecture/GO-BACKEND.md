@@ -79,6 +79,12 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | string repeated (#2994) | `strings.Repeat(s, n)` of a constant count, else `plyRepeat(s, n)`, `integer overflow` for a negative one |
 | string of a code unit (#2994) | a literal of a constant, `string(rune(b))` of a byte, else `plyUnitText(u)` |
 | ordinal comparison of strings (#2994) | `plyCompareText(a, b)`, by UTF-16 code units: Go orders by code points, which differs above U+FFFF |
+| search in a string (#3053) | `strings.Contains`, `strings.HasPrefix`, `strings.HasSuffix`; a position `plyIndexText(s, t)`, `plyLastIndexText(s, t)`, from a start `plyIndexTextFrom(s, t, i)`, `plyLastIndexTextFrom(s, t, i)`, which count its code units; `strings.Contains(s, t)` for a position compared with a constant that only tells whether there is one, `!= -1` |
+| replace, split, join (#3053) | `strings.ReplaceAll`, `strings.Replace(s, t, r, 1)`, `strings.Split`, `strings.Join(a, t)`; `plyReplaceText` where the needle may be empty, which panics with `invalid operation`, `plySplitText(s, t, limit)` where the separator may be empty or a limit counts |
+| trim (#3053) | of .NET's white space `strings.TrimSpace(s)`, `strings.TrimLeftFunc(s, unicode.IsSpace)`; of ECMA-262's `strings.TrimFunc(s, plyEcmaSpace)`, with U+FEFF and without U+0085 |
+| padding (#3053) | `plyPadStart(s, n, t)`, `plyPadEnd(s, n, t)`, the width in code units |
+| code point, its code units (#3053) | `plyCodePointAt(s, i)`, `plyCodePointUnits(s, i)`; `index out of range` outside |
+| string of an array of code units, its code units (#3053) | `plyTextOfUnits(a)`, `plyTextOfUnitRange(a, i, n)`; `utf16.Encode([]rune(s))` |
 | test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
 | `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion and `math.Mod` elsewhere; `uint32(plyToInt32(x))` |
@@ -125,7 +131,9 @@ same forms: Go 1 has interfaces, methods, type assertions and pointers.
 A Go `string` holds UTF-8, which has no form for half of a surrogate pair. A substring, or the string of a
 code unit, that would hold one panics with `half of a surrogate pair`, where Go's own conversion would put
 U+FFFD there: a program that takes a character above U+FFFF apart and joins it again does not run in Go. The
-operations not in the table, such as searches, splits, trims and arrays of code units, are refused.
+same holds for half a pair as a needle or a separator, in an array of code units or at the end of a padding
+(#3053). No other text is lost: valid UTF-8 is found only at the start of a character, as its code units are,
+and a search that starts inside a pair goes on behind it.
 
 Refused: the identity of two arrays (#3001), since Go compares a slice with `nil` alone; interfaces, classes that implement one, type tests and casts between a class and an interface,
 exception classes of the module, a clause or a type test for one class of exception, a string that may be `null` as an element, a member of a union or for a function value, the value equality of a record class, closures, function values, maps and

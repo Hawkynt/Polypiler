@@ -102,7 +102,7 @@ internal static partial class GoHelpers {
   /// <exception cref="ArgumentException">No helper has the name.</exception>
   public static string Text(string name) {
     ArgumentNullException.ThrowIfNull(name);
-    if (_text.TryGetValue(name, out var written))
+    if (_text.TryGetValue(name, out var written) || _searches.TryGetValue(name, out written))
       return written;
 
     if (name == Sign)

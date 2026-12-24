@@ -71,16 +71,7 @@ public static partial class GoEmitter {
     /// empty, as the comparison with <c>""</c>, which counts nothing; <see langword="null"/> for any other.
     /// </summary>
     private GoBinary? EmptyTest(IrBinary binary) {
-      var (length, constant, op) = (binary.Left, binary.Right, binary.Op);
-      if (length is IrConst)
-        (length, constant, op) = (constant, length, op switch {
-          IrBinaryOp.Less => IrBinaryOp.Greater,
-          IrBinaryOp.LessOrEqual => IrBinaryOp.GreaterOrEqual,
-          IrBinaryOp.Greater => IrBinaryOp.Less,
-          IrBinaryOp.GreaterOrEqual => IrBinaryOp.LessOrEqual,
-          _ => op
-        });
-
+      var (length, constant, op) = Turned(binary);
       if (length is not IrIntrinsic { Op: IrIntrinsicOp.StrLength } counted || constant is not IrConst { Value: var bound })
         return null;
 
