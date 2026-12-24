@@ -274,18 +274,18 @@ public static partial class GoEmitter {
     /// <summary>
     /// Whether expressions may change a list of a type, themselves or through a function they call: its
     /// length, or an element as well where <paramref name="elements"/> counts one. A list of another
-    /// type is another list; of a function value nothing is known.
+    /// type is another list; of a function value or a method of an interface nothing is known.
     /// </summary>
     private bool MayChange(IEnumerable<IrExpr> nodes, IrType list, bool elements) => nodes.Any(node => node is IrCollection operation
       ? IrCollections.Invalidates(operation.Op) && operation.Arguments[0].Type == list && (elements || operation.Op != IrCollectionOp.ListSet)
-      : node is IrInvoke || this.Reached(node).Any(function => this.MayChange(function, list, elements)));
+      : node is IrInvoke or IrMethodCall { Kind: IrMethodCallKind.Interface } || this.Reached(node).Any(function => this.MayChange(function, list, elements)));
 
     /// <summary>The functions of the module an expression itself may run: the one it calls, the constructor, or every body a virtual call may select.</summary>
     private IEnumerable<string> Reached(IrExpr node) => node switch {
       IrCall call => [call.Function],
       IrNew created => [created.Constructor.Function],
       IrMethodCall { Kind: IrMethodCallKind.Virtual } call => this._classes.SelectMany(type => type.Methods).Where(method => ReferenceEquals(method.Root, call.Method.Root)).Select(method => method.Function),
-      IrMethodCall call => [call.Method.Function],
+      IrMethodCall { Kind: not IrMethodCallKind.Interface } call => [call.Method.Function],
       _ => []
     };
 
@@ -299,12 +299,7 @@ public static partial class GoEmitter {
       var open = new Queue<string>(reached);
       var changes = false;
       while (!changes && open.TryDequeue(out var name)) {
-        if (!this._byName.TryGetValue(name, out var called)) {
-          changes = true;
-          break;
-        }
-
-        var nodes = IrTree.Nodes(called.Body).ToList();
+        var nodes = IrTree.Nodes(this._byName[name].Body).ToList();
         foreach (var next in nodes.SelectMany(this.Reached).Where(reached.Add))
           open.Enqueue(next);
 

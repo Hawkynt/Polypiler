@@ -150,6 +150,14 @@ public sealed class ClassTests {
       Assert.That(GoIr.Problems(module), Has.Some.Contains(GoEmitter.ControlUnsupported));
   }
 
+  /// <summary>What an interface method changes is not known: the loop is refused beside the interface, and nothing looks for a body the method has not.</summary>
+  [Test]
+  public void ACheckedLoopThatCallsAnInterface_IsRefused() {
+    var problems = GoIr.Problems(PrototypeFixture.Import("S.cs", "public interface I { int M(); } public class A : I { public int M() => 1; } public static class S { static int Of(I i) => i.M(); "
+      + "public static int F(System.Collections.Generic.List<int> l, I i) { var sum = 0; foreach (var x in l) sum += x + i.M() + Of(i); return sum; } }"));
+    Assert.That(problems, Has.Some.Contains(GoEmitter.TypeUnsupported).And.Some.Contains(GoEmitter.ControlUnsupported));
+  }
+
   [TestCase("public interface I { int M(); } public class A : I { public int M() => 1; } public static class S { public static int F() { I i = new A(); return i.M(); } }", GoEmitter.TypeUnsupported)]
   [TestCase("public class E : System.Exception { } public static class S { public static void F() { throw new E(); } }", GoEmitter.TypeUnsupported)]
   public void WhatHasNoFormYet_IsRefused(string source, string code)
