@@ -28,7 +28,18 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of ECMA-262's <c>ToInt32</c> (§7.1.6).</summary>
   public const string ToInt32 = "plyToInt32";
 
+  /// <summary>The name of the helper of the equality of two strings that may both be <c>null</c> (#2965).</summary>
+  public const string EqualText = "plyEqualText";
+
   private static readonly Dictionary<string, string> _text = new(StringComparer.Ordinal) {
+    [EqualText] = """
+      func plyEqualText(a, b *string) bool {
+      	if a == nil || b == nil {
+      		return a == b
+      	}
+      	return *a == *b
+      }
+      """,
     [Utf16Length] = """
       func plyUTF16Len(s string) int32 {
       	var n int32

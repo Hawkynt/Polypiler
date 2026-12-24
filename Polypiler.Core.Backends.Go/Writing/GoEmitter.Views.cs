@@ -42,6 +42,9 @@ public static partial class GoEmitter {
 
       var operands = this.Operands(operation.Arguments);
       var result = operation.Type;
+      if (operation.Op == IrIntrinsicOp.ViewOf)
+        operands[0] = this.Measured(operation.Arguments[0], operands[0]);
+
       if (operation.Op == IrIntrinsicOp.StackAlloc)
         return new GoCall(Name("make"), [this.TypeOf(result), operands[0]]) { Type = result };
 

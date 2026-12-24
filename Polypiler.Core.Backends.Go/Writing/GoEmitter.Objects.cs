@@ -25,7 +25,7 @@ public static partial class GoEmitter {
         || !this._byName.TryGetValue(created.Constructor.Function, out var constructor))
         return this.Inexpressible($"New of {created.Type}");
 
-      var arguments = this.Operands([.. As(created.Arguments, constructor.Parameters.Skip(1))]);
+      var arguments = this.Operands([.. this.As(created.Arguments, constructor, 1)]);
       var made = new GoUnary("&", new GoComposite(Name(this._types[type]), [])) { Type = created.Type };
       if (constructor.Body.Statements.Count == 0)
         return made;
@@ -46,7 +46,7 @@ public static partial class GoEmitter {
 
     /// <summary><c>==</c> or <c>!=</c> of two references, the one of a derived class as one of the other's class, since Go compares pointers of one type.</summary>
     private GoExpr Identity(IrExpr left, IrExpr right, string op) {
-      var operands = this.Operands(As(left, right.Type), As(right, left.Type));
+      var operands = this.Operands(this.As(left, right.Type), this.As(right, left.Type));
       return new GoBinary(operands[0], op, operands[1]) { Type = IrType.Bool };
     }
 
