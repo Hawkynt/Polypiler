@@ -258,14 +258,14 @@ public static partial class GoEmitter {
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt,
       IrUnary { Op: IrUnaryOp.NegateChecked } => true,
       IrConvert { Contract: not IrConversion.Wrap } => true,
-      IrIntrinsic operation => ChangesView(operation) || MayLeaveView(operation) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
+      IrIntrinsic operation => ChangesElements(operation) || MayLeaveView(operation) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
       IrArrayLength length => this.MayBeNull(length.Array),
       IrCast { Type.ClassType: { } type } cast => cast.Value.Type.ClassType?.DerivesFrom(type) != true,
       _ => false
     });
 
     /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list, a view.</summary>
-    private static bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection || (node is IrIntrinsic operation && ReadsView(operation)));
+    private static bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection || (node is IrIntrinsic operation && ReadsElements(operation)));
 
     private GoExpr Unary(IrUnary unary) {
       if (unary.Type.IsBigInt)

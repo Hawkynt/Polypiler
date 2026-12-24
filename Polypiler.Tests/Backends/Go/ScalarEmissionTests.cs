@@ -291,9 +291,8 @@ public sealed class ScalarEmissionTests {
   }
 
   [Test]
-  public void IdentityOfArrays_IsRefused_ButTheTestForNullIsNot() {
-    var (left, right) = (L("a", IrType.Array(IrType.I32)), L("b", IrType.Array(IrType.I32)));
-    Assert.That(Problems(Returning(IrType.Bool, [left, right], new IrReferenceEquals(R(left), R(right)))), Has.One.Contains("PLY2151").And.One.Contains("identity of two arrays"));
+  public void IdentityOfAnArrayAndNull_IsTheTestForNil() {
+    var left = L("a", IrType.Array(IrType.I32));
     Assert.That(Body(IrType.Bool, [left], new IrReferenceEquals(R(left), new IrNull(left.Type))), Does.Contain("return a == nil"));
   }
 

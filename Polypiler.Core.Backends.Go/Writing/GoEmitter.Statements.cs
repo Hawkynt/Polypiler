@@ -478,7 +478,7 @@ public static partial class GoEmitter {
           return [this.Stepped(step, target)];
         }
         case IrCall or IrMethodCall or IrInvoke or IrThrowExpression:
-        case IrIntrinsic change when ChangesView(change):
+        case IrIntrinsic change when ChangesElements(change):
           return [new GoExprStmt(this.Expression(expression))];
         case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef:
           return [];

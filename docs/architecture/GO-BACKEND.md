@@ -59,6 +59,9 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | --- | --- |
 | `i8` … `u64`, `f32`, `f64`, `bool`, `str` | `int8` … `uint64`, `float32`, `float64`, `bool`, `string` |
 | array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))`; `null` is `nil` ([below](#strings-and-arrays-that-may-be-null)) |
+| word in an array of bytes (#3081) | `binary.LittleEndian.Uint32(b[i:])`, `binary.BigEndian.PutUint64(b[i:], x)`, a signed or floating-point one through the unsigned type of its width; Go tests the range itself and panics before it writes a byte |
+| copy between two arrays (#3082) | `copy(t[j:j+n:len(t)], s[i:i+n:len(s)])`: Go slices up to the capacity, so the third index holds each range inside its array; both are tested before anything is copied |
+| fill, clear of an array (#3082) | `clear(a)` for zero, from Go 1.21; else `plyFillInt32(a, x)` |
 | identity of two arrays (#3001) | `plySameInt32s(a, b)`: the addresses of their first elements, `&a[:1][0] == &b[:1][0]`; [below](#identity-of-two-arrays) |
 | string that may be `null` (#2965) | `*string`, every other one stays `string`; [below](#strings-and-arrays-that-may-be-null) |
 | list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
