@@ -417,7 +417,7 @@ public static partial class GoEmitter {
           var target = step.Target is IrArrayLoad element ? this.Load(element) : this.Expression(step.Target);
           return [this.Stepped(step, target)];
         }
-        case IrCall or IrMethodCall or IrThrowExpression:
+        case IrCall or IrMethodCall or IrInvoke or IrThrowExpression:
         case IrIntrinsic change when ChangesView(change):
           return [new GoExprStmt(this.Expression(expression))];
         case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef:
@@ -575,6 +575,11 @@ public static partial class GoEmitter {
         default:
           return false;
       }
+
+      // The last statement of a while may read a variable of the body, which the clause of the loop does not see.
+      var declared = IrTreeDeclarations(new IrBlock(body));
+      if (IrTree.Nodes(step).Any(node => node is IrLocalRef reference && declared.Contains(reference.Local)))
+        return false;
 
       // A closure of the body that captures the counter sees one variable for every pass in the IR unless
       // the loop lists it as a variable of its own per pass: Go's for clause gives every pass its own from 1.22.

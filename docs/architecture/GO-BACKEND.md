@@ -74,6 +74,11 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | other float operations | the portable implementation, as in every backend |
 | length of a string (#2933) | `plyUTF16Len(s)`, the UTF-16 code units, since `len` counts bytes; a comparison that only tells the empty string is `s == ""`, `s != ""` |
 | code unit of a string (#2933) | `plyCodeUnitAt(s, i)`, which counts from the start of the string and gives a half of the surrogate pair above U+FFFF; `index out of range` outside |
+| substring (#2994) | `plySubstring(s, i, n)`, `plySubstringFrom(s, i)`: a slice of the same bytes, cut where the UTF-16 code units end; `index out of range` outside |
+| string repeated (#2994) | `strings.Repeat(s, n)` of a constant count, else `plyRepeat(s, n)`, `integer overflow` for a negative one |
+| string of a code unit (#2994) | a literal of a constant, `string(rune(b))` of a byte, else `plyUnitText(u)` |
+| ordinal comparison of strings (#2994) | `plyCompareText(a, b)`, by UTF-16 code units: Go orders by code points, which differs above U+FFFF |
+| test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
 | `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion and `math.Mod` elsewhere; `uint32(plyToInt32(x))` |
 | other integer operations | the helper of the library (`Library/GoLibrary.cs`) |
@@ -111,13 +116,24 @@ A local of a union written as an interface is declared with its type, `var u Int
 a union made in place is converted to the interface before a type assertion. Every profile writes the
 same forms: Go 1 has interfaces, methods, type assertions and pointers.
 
-A Go `string` holds UTF-8, which has no form for half a surrogate pair: the operations that make a string
-of code units - a substring, a string of a code unit, a split - are refused until they have one.
+A Go `string` holds UTF-8, which has no form for half of a surrogate pair. A substring, or the string of a
+code unit, that would hold one panics with `half of a surrogate pair`, where Go's own conversion would put
+U+FFFD there: a program that takes a character above U+FFFF apart and joins it again does not run in Go. The
+operations not in the table, such as searches, splits, trims and arrays of code units, are refused.
 
-Refused: interfaces, classes that implement one, type tests and casts between a class and an interface,
+Refused: the identity of two arrays (#3001), since Go compares a slice with `nil` alone; interfaces, classes that implement one, type tests and casts between a class and an interface,
 exception classes, a string that may be `null` as an element, a member of a union or for a function value, the value equality of a record class, closures, function values, exceptions with handlers, maps and
 sets, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
+
+## Regular expressions
+
+Go's `regexp` matches code points, ECMA-262 code units (#2994). Both find a match in the same strings where
+no set of characters of the pattern holds a surrogate, `^[0-9A-Fa-f]*$`, and where the whole pattern is one
+set, or a run of one, with every surrogate in it, `[^0-9]`: then a character above U+FFFF is in the set, as
+its halves are. Such a pattern is written with the sets of `RegexOperations`, so that no class, flag or
+anchor of Go decides anything. `PLY2151` refuses any other, `^.{2}$` for one, and a pattern that repeats a
+part more than 1000 times, nested repetitions multiplied: `regexp` would panic while the package is loaded.
 
 ## Strings and arrays that may be null
 

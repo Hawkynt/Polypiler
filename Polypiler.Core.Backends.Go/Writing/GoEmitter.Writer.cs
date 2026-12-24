@@ -106,6 +106,7 @@ public static partial class GoEmitter {
       }
 
       this._function = "";
+      declarations.AddRange(this._patternDeclarations);
       var texts = new List<HelperText>();
       foreach (var name in this._helpers.Order(StringComparer.Ordinal)) {
         helpers.Add(GoHelpers.Declaration(name));
@@ -136,7 +137,7 @@ public static partial class GoEmitter {
       return [.. _packages.Where(pair => used.Contains(pair.Name)).Select(pair => pair.Path).Order(StringComparer.Ordinal)];
     }
 
-    private static readonly (string Name, string Path)[] _packages = [("binary", "encoding/binary"), ("bits", "math/bits"), ("fmt", "fmt"), ("math", "math"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings")];
+    private static readonly (string Name, string Path)[] _packages = [("binary", "encoding/binary"), ("bits", "math/bits"), ("fmt", "fmt"), ("math", "math"), ("regexp", "regexp"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings")];
 
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {

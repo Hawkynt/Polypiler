@@ -48,6 +48,22 @@ public sealed class ControlEmissionTests {
   }
 
   [Test]
+  public void StepThatReadsAVariableOfTheBody_StandsBehindIt() {
+    var take = new IrDeclare(_b, Bin(IrBinaryOp.And, R(_n), I(3)));
+    var advance = new IrAssign(_i, Bin(IrBinaryOp.Add, R(_i), R(_b)));
+    Assert.That(Text(IrType.Void, [_n], new IrDeclare(_i, I(0)), new IrWhile(Bin(IrBinaryOp.Less, R(_i), R(_n)), Block(take, advance))),
+      Does.Contain("\tfor i < n {\n\t\tb := n & 3\n\t\ti += b\n\t}\n"));
+  }
+
+  [Test]
+  public void FunctionValueCalledForItsEffect_IsAStatement() {
+    var act = L("act", IrType.Function(IrType.Void, IrType.I32));
+    var next = L("next", IrType.Function(IrType.I32));
+    var text = Emit(new("M", [new IrFunction("f", false, IrType.Void, [act, next], [], Block(new IrExprStmt(new IrInvoke(IrType.Void, R(act), [I(1)])), new IrExprStmt(new IrInvoke(IrType.I32, R(next), []))))]));
+    Assert.That(text, Does.Contain("\tact(1)\n\tnext()\n"));
+  }
+
+  [Test]
   public void Loops_TakeEveryFormOfFor() {
     Assert.That(Text(IrType.Void, [_c], new IrWhile(R(_c), Block())), Does.Contain("\tfor c {\n\t}\n"));
     Assert.That(Text(IrType.I32, [], new IrWhile(C(IrType.Bool, 1), Block(new IrReturn(I(1))))), Does.Contain("\tfor {\n\t\treturn 1\n\t}\n}"));
