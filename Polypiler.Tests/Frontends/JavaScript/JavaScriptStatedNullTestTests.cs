@@ -125,6 +125,59 @@ public sealed class JavaScriptStatedNullTestTests {
     AssertResult("filled", v, node);
   }
 
+  /// <summary>
+  /// Equivalence class: a stated number of a function a call of the file reaches takes what the calls pass, which is never absent, as
+  /// special/rc2wrap.js's getRC2Cipher does: it keeps its type, so a field that holds undefined until it stores the number holds no
+  /// null besides. node gives 100, 101, 102 and 105 for k of 0, 1, 2 and 5.
+  /// </summary>
+  [TestCase(0, 100)]
+  [TestCase(1, 101)]
+  [TestCase(2, 102)]
+  [TestCase(5, 105)]
+  public void AStatedNumberEveryCallOfTheFilePasses_KeepsItsType(int k, int node) {
+    var result = JavaScriptFrontend.Import("k.mjs", """
+      class Box { constructor() { this.bits = undefined; } }
+      /** @param {Box} box @param {int32} bits @param {boolean} force */
+      function put(box, bits, force) { if (force || (bits !== undefined && bits !== null)) box.bits = bits; }
+      /** @param {int32} k @returns {int32} */
+      export function kept(k) { const b = new Box(); const before = b.bits === undefined ? 100 : 0; put(b, k, k > 1); return before + (b.bits === undefined ? -1 : b.bits); }
+      """);
+    Assert.That(result.Module, Is.Not.Null, string.Join("; ", result.Diagnostics));
+    Assert.That(result.Module!.Functions.Single(function => function.Name == "put").Parameters[1].Type, Is.EqualTo(IrType.I32));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module, "kept", [k])), Is.EqualTo(node));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(result.Module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(Convert.ToDouble(compiled.Method("kept").Invoke(null, [k])), Is.EqualTo(node), "C#");
+  }
+
+  /// <summary>
+  /// Boundary: a stated number of a function calls of the file reach, one of which leaves it out, takes the undefined that call
+  /// passes. node gives -99 for k of 0 and -96 for k of 3.
+  /// </summary>
+  [TestCase(0, -99)]
+  [TestCase(3, -96)]
+  public void AStatedNumberACallOfTheFileLeavesOut_AdmitsNull(int k, int node) {
+    var result = JavaScriptFrontend.Import("k.mjs", """
+      /** @param {int32} k @returns {int32} */
+      function inc(k) { return k === undefined ? -1 : k + 1; }
+      /** @param {int32} k @returns {int32} */
+      export function g(k) { return inc() * 100 + inc(k); }
+      """);
+    Assert.That(result.Module, Is.Not.Null, string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "g", [k])), Is.EqualTo(node));
+  }
+
+  /// <summary>Equivalence class: a stated number of an entry point that replaces it where it is absent keeps its type; node gives 8 for 4.</summary>
+  [Test]
+  public void AStatedNumberAnEntryPointDefaults_KeepsItsType() {
+    var result = JavaScriptFrontend.Import("k.mjs", """
+      /** @param {int32} v @returns {int32} */
+      export function doubled(v) { v = v !== undefined ? v : 7; return v * 2; }
+      """);
+    Assert.That(result.Module, Is.Not.Null, string.Join("; ", result.Diagnostics));
+    Assert.That(result.Module!.Functions.Single(function => function.Name == "doubled").Parameters[0].Type, Is.EqualTo(IrType.I32));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module, "doubled", [4])), Is.EqualTo(8));
+  }
+
   /// <summary>Error path: a parameter its function does not test is read as it is, and null fails there as in node (a TypeError).</summary>
   [Test]
   public void AnUntestedParameter_FailsOnNull()
