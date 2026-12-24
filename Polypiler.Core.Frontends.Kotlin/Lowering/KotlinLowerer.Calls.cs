@@ -111,6 +111,9 @@ internal sealed partial class KotlinLowerer {
       case KMember { Name: "startsWith", Receiver: KCall { Callee: KMember { Receiver: KName { Name: "System" }, Name: "getProperty" }, Arguments: [KString { Value: "os.name" }] } }
         when call.Arguments.Count == 1 && call.Trailing is null && this.Scope.Find("System") is null && this.TypeNamed("System") is null:
         return this.OperatingSystemStarts(call.Arguments[0]);
+      case KMember { Name: "toFloat" or "toDouble" } member when member.Receiver is KCall { Callee: KMember { Name: "setScale", Receiver: KCall { Callee: KName { Name: "BigDecimal" } } constructor } } scaled
+        && call.Arguments.Count == 0 && call.Trailing is null && this.Scope.Find("BigDecimal") is null && this.TypeNamed("BigDecimal") is null:
+        return this.ScaledDecimal(constructor, scaled, member.Name == "toFloat" ? IrType.F32 : IrType.F64);
       case KMember member when this.JavaNioStatic(member, call) is { } nio:
         return nio;
       case KMember member when this.JavaStatic(member, call) is { } java:
@@ -206,6 +209,8 @@ internal sealed partial class KotlinLowerer {
         return this.Char(new IrConvert(IrType.U16, this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])));
       case "require" or "check" when arguments.Count == 1:
         throw Refuse(KotlinFrontend.Function, call, $"{name} is a statement, not a value");
+      case "BigDecimal" when this.TypeNamed(name) is null:
+        throw Refuse(KotlinFrontend.Function, call, "java.math.BigDecimal but as BigDecimal(d).setScale(n, RoundingMode.HALF_EVEN).toFloat() or toDouble() is outside the imported subset");
       case "exitProcess" when arguments.Count == 1 && call.Trailing is null && arguments[0] is not (KNamedArgument or KSpread):
         return this.ExitProcess(call, expected);
       case "synchronized" when arguments.Count == 1 && call.Trailing is { } block && arguments[0] is not (KNamedArgument or KSpread):

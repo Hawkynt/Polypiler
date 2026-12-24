@@ -184,4 +184,32 @@ internal sealed partial class KotlinLowerer {
     return produced is null ? Unit : new IrLocalRef(produced);
   }
 
+  /// <summary>
+  /// <c>BigDecimal(d).setScale(n, RoundingMode.HALF_EVEN).toFloat()</c> or <c>toDouble()</c> of a <c>Double</c>
+  /// (#2956): the exact value of the double rounded to <c>n</c> decimal places, a tie to the even digit, as
+  /// <c>FixedDotNet</c> writes it, then the nearest <c>Float</c> or <c>Double</c> of that decimal, as
+  /// <c>BigDecimal.floatValue</c> and <c>doubleValue</c> give it. The result is never a negative zero:
+  /// a <c>BigDecimal</c> carries no sign of zero. A NaN or an infinity throws <c>NumberFormatException</c>
+  /// "Infinite or NaN", as the constructor does. Any other use of <c>BigDecimal</c> is refused.
+  /// </summary>
+  private IrExpr ScaledDecimal(KCall constructor, KCall scaled, IrType type) {
+    if (constructor.Arguments is not [var argument] || argument is KNamedArgument or KSpread || constructor.Trailing is not null)
+      throw Refuse(KotlinFrontend.Function, constructor, "BigDecimal of anything but one Double is outside the imported subset");
+    if (scaled.Arguments is not [KInteger { Unsigned: false, Long: false, Value: <= NumberTextOperations.MaxDotNetDigits } digits, KMember { Receiver: KName { Name: "RoundingMode" }, Name: var mode }] || scaled.Trailing is not null)
+      throw Refuse(KotlinFrontend.Function, scaled, $"setScale of BigDecimal takes a constant scale of 0 to {NumberTextOperations.MaxDotNetDigits} and a RoundingMode here");
+    if (mode != "HALF_EVEN" || this.Scope.Find("RoundingMode") is not null || this.TypeNamed("RoundingMode") is not null)
+      throw Refuse(KotlinFrontend.Function, scaled.Arguments[1], $"setScale of BigDecimal with RoundingMode.{mode}, a rounding but RoundingMode.HALF_EVEN, is outside the imported subset");
+
+    var value = this.Value(this.Expression(argument, IrType.F64));
+    if (value.Type != IrType.F64)
+      throw Refuse(KotlinFrontend.Function, argument, $"BigDecimal of a {value.Type} is outside the imported subset: it takes a Double here");
+
+    var exact = this.Once(value, "exact");
+    this._pending.Add(new IrIf(Not(new IrIntrinsic(IrIntrinsicOp.IsFinite, IrType.Bool, [exact])),
+      new IrBlock([new IrThrow(this.NewException(IrExceptionClass.FormatException, "Infinite or NaN"))]), null));
+    var rounded = this.Once(Intrinsic(IrIntrinsicOp.ParseDotNet, type, Intrinsic(IrIntrinsicOp.FixedDotNet, IrType.String, exact, Integer((int)digits.Value))), "rounded");
+    var zero = new IrConst(type, 0);
+    return new IrConditional(new IrBinary(IrBinaryOp.Equal, rounded, zero), zero, rounded);
+  }
+
 }
