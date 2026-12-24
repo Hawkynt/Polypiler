@@ -24,6 +24,14 @@ Related: [backends](BACKENDS.md) · [pipeline](PIPELINE.md) · [exceptions](../r
 The backend builds a Rust syntax tree from the IR (`Polypiler.Core.Backends.Rust/Syntax/RustSyntax.cs`),
 runs the target passes over it - helper inlining (O0500), removal of what nothing names (O0501) -
 and prints it with `RustPrinter`, which writes what `rustfmt` writes in its default configuration.
+Among the layout rules taken from rustfmt 1.99.0, its output the oracle of each test (#2897): the condition of an `if` or a
+`while` has the whole line and puts the brace on the next one where ` {` does not fit after it; an `if` as the value of a
+`let` goes on the next line where that saves more than one line; an operand of one column and an operator of one keep the
+last operand on their line, `i < KEY_SIZES` and its chain below (`rewrite_pairs_one_line`); and a method chain as the one
+argument of a callee of four columns or more overflows only with all its links on one line, the last one's arguments broken
+from there (`force_one_line_chain`), where a narrower callee, `Ok(`, takes any one argument broken inside
+(`combine_arg_with_callee`); the links after a root of several lines that is a call, an array, a struct or a block stand at
+the root's indentation (`is_block_expr`), after a path or an expression in parentheses one step in.
 `RustSyntaxReader` reads every generated file back into the tree for the parse-back sweep;
 `RustSyntaxRewriter` walks and rewrites it; `RustLiveness` finds the values a function stores and
 never reads.
@@ -682,7 +690,7 @@ finished function never reads (`unused_variables`, #2880) is decided on the tree
 parameter takes a leading `_`, which keeps its position, its type and every caller, and a local named
 only in its `let` and in plain stores goes, a stored value that may do something kept as `let _ = v;`
 (a literal, a variable, a field read or a clone of one goes with it), while anything else that names
-it, a string or a pattern too, keeps it. Before that, `RustLintShapes` (#2897) rewrites what the lowerings leave in a shape clippy flags: a minimum or maximum of two integer literals is folded (`unnecessary_min_or_max`), an `else if` with the same block as the `if` joins the conditions with `||` (`if_same_then_else`), an `if` with an empty body and no `else` keeps only a call in its condition (`needless_if`), a statement `&x;` or `&mut x.fill(0);` loses the borrow (`unused_must_use`, `unnecessary_operation`), `(&a).to_vec()` and `(&a).len()` read the value itself (`needless_borrow`), `.to_vec().to_vec()` copies once (`unnecessary_to_owned`) and a copied slice handed to a function as `&a[r].to_vec()` is lent as `&a[r]` (`unnecessary_to_owned`); a field accessor of a hierarchy trait drops the field's leading underscores, `field_key` for `_key`, not `field__key` (`non_snake_case`), unless another field of the class trims to the same name; a loop whose
+it, a string or a pattern too, keeps it. Before that, `RustLintShapes` (#2897) rewrites what the lowerings leave in a shape clippy flags: a minimum or maximum of two integer literals is folded (`unnecessary_min_or_max`), an `else if` with the same block as the `if` joins the conditions with `||` (`if_same_then_else`), an `if` with an empty body and no `else` keeps only a call in its condition (`needless_if`), a statement `&x;` or `&mut x.fill(0);` loses the borrow (`unused_must_use`, `unnecessary_operation`), `(&a).to_vec()` and `(&a).len()` read the value itself (`needless_borrow`), `.to_vec().to_vec()` copies once (`unnecessary_to_owned`) and a copied slice handed to a function as `&a[r].to_vec()` is lent as `&a[r]` (`unnecessary_to_owned`); a field accessor of a hierarchy trait drops the field's leading underscores, `field_key` for `_key`, not `field__key` (`non_snake_case`), unless another field of the class trims to the same name; a variable given its own value, also through a constant condition, `value = value !== undefined ? value : 0` of a value never undefined, is no store, so a parameter is not rebound as `let mut` (`self_assignment`, an IR pass before emission, `SelfAssignments`); a method of a trait that takes `self: Rc<Self>` lends a function of a class without a trait `&self`, which Rust derefs, rather than `&*self` (`explicit_auto_deref`); a loop whose
 first pass always leaves it is a block (labelled where a `break` leaves it early, `never_loop`), an empty
 option handed on is `?` (`question_mark`), a struct literal in a condition is parenthesized.
 
@@ -693,13 +701,15 @@ option handed on is `?` (`question_mark`), a struct literal in a condition is pa
   every prototype fixture and every Rust fixture in both overflow modes.
 - `RustPrinterLayoutTests`, `RustEmitEdgeTests`, `RustTargetPassTests`, `RustReaderAndAnalysisTests`:
   the printer, the emitter, the target passes, the reader and the liveness analysis on the forms the
-  fixtures do not reach, rule by rule.
+  fixtures do not reach, rule by rule; the layout rules of #2897 at their boundaries, on and either side, as rustfmt
+  1.99.0 writes them.
 - `ZipAndViewEmitTests`, `PointerEmitTests`, `OverlayEmitTests`: parallel loops, moves, view copies, `split_at_mut`,
   pointers and overlay views, their forms, refusals and the unsafe audit over every prototype fixture.
 - `UnusedBindingEmitTests`, `RustUnusedBindingTests`: parameters and locals nothing reads, the stores kept for what
   they do, and a crate clean under clippy with `-D warnings` and rustfmt.
 - `LintShapeEmitTests`: every rewrite of `RustLintShapes` and its near miss, the folds of mismatched suffixes refused,
-  a mutable borrow kept, a call kept from an empty `if`, the accessor name and its collision.
+  a mutable borrow kept, a call kept from an empty `if`, the accessor name and its collision, a variable given itself
+  through constant conditions and the stores kept beside it; `SharedStateEmitTests` the `Rc` lent as it is.
 - `MemoryEmitTests`, `TypeEmitTests`, `ObjectEmitTests`, `ClosureEmitTests`, `OptionalEmitTests`, `StateEmitTests`, `CollectionEmitTests`, `FieldAliasEmitTests`, `ExceptionEmitTests`, `IteratorEmitTests`: arrays, ownership and aliasing, structs, classes, traits, module state, function values, optional values and arrays that may be null, lazy sequences, their forms and refusals.
 - `SharedStateEmitTests` (#1422): shared collections, module state of each thread and its readers, the initializer run
   once, strings, array fields and optional fields that may be null, methods that pass their object on, upcasts,
