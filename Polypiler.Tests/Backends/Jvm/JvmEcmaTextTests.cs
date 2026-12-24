@@ -101,6 +101,55 @@ public sealed class JvmEcmaTextTests {
   public void FormatEcma_AtItsLimits_IsNodesText(JvmProfile profile)
     => Assert.That(Lines(profile, FormatModule(), _formats.Select(row => $"Ecma.Format({row.Value})")), Is.EqualTo(string.Join('\n', _formats.Select(row => row.Text))));
 
+  private static IrModule FixedModule(params int[] digits) => new("Ecma", [
+    .. digits.Distinct().Select(count => Function($"Fixed{count}", IrType.String, [_number], new IrReturn(NumberTextOperations.Fixed(IrIntrinsicOp.FixedEcma, R(_number), count))))
+  ]);
+
+  /// <summary>A double by its Java spelling, the digits, and what <c>toFixed</c> of node 22 writes.</summary>
+  private static readonly (string Value, int Digits, string Text)[] _fixed = [
+    ("123.456", 15, "123.456000000000003"), ("0.5", 0, "1"), ("1.5", 0, "2"), ("2.5", 0, "3"), ("-2.5", 0, "-3"), ("0.125", 2, "0.13"), ("-0.125", 2, "-0.13"),
+    ("1.005", 2, "1.00"), ("8.345", 2, "8.35"), ("1.45", 1, "1.4"), ("9.995", 2, "9.99"), ("99.5", 0, "100"),
+    ("0.0", 0, "0"), ("-0.0", 2, "0.00"), ("-0.001", 2, "-0.00"), ("-0.4", 0, "-0"),
+    ("0.1", 100, "0.1000000000000000055511151231257827021181583404541015625" + new string('0', 45)), ("Double.MIN_VALUE", 0, "0"), ("Double.MIN_VALUE", 100, "0." + new string('0', 100)),
+    ("1000000000000000128.0", 1, "1000000000000000128.0"), ("1e20", 2, "100000000000000000000.00"), ("999999999999999900000.0", 0, "999999999999999868928"), ("999999999999999900000.0", 3, "999999999999999868928.000"),
+    ("1e21", 2, "1e+21"), ("-1e21", 0, "-1e+21"), ("Double.MAX_VALUE", 2, "1.7976931348623157e+308"),
+    ("Double.NaN", 2, "NaN"), ("Double.POSITIVE_INFINITY", 1, "Infinity"), ("Double.NEGATIVE_INFINITY", 1, "-Infinity")
+  ];
+
+  /// <summary><c>toFixed</c> (#2967), test design 1 to 7 and 9: ties, signs, the limits of the digits and of the magnitude, in every profile.</summary>
+  [TestCaseSource(nameof(Profiles))]
+  public void FixedEcma_AtItsLimits_IsNodesText(JvmProfile profile)
+    => Assert.That(Lines(profile, FixedModule([.. _fixed.Select(row => row.Digits)]), _fixed.Select(row => $"Ecma.Fixed{row.Digits}({row.Value})")), Is.EqualTo(string.Join('\n', _fixed.Select(row => row.Text))));
+
+  /// <summary><c>toFixed</c>, test design 8: every double of the reference vectors with 0, 2 and 100 digits; the CRC-32 is that of the texts node 22.24.0 writes.</summary>
+  [Test]
+  public void FixedEcma_OfTheReferenceVectors_IsNodesText() {
+    var output = RunHarness(JvmEmitter.Emit(FixedModule(0, 2, 100)), $$"""
+      import java.nio.file.*;
+      public class Harness {
+        public static void main(String[] args) throws Exception {
+          int count = 0;
+          java.util.zip.CRC32 sum = new java.util.zip.CRC32();
+          for (String line : Files.readAllLines(Paths.get({{Java(NumberTextModules.VectorsPath)}}))) {
+            String[] parts = line.trim().split(" ");
+            if (!parts[0].equals("f64")) continue;
+            ++count;
+            double x = Double.longBitsToDouble(Long.parseUnsignedLong(parts[1], 16));
+            sum.update((Ecma.Fixed0(x) + " " + Ecma.Fixed2(x) + " " + Ecma.Fixed100(x) + "\n").getBytes("US-ASCII"));
+          }
+          System.out.println(count + " " + Long.toHexString(sum.getValue()));
+        }
+      }
+      """);
+    Assert.That(output, Is.EqualTo("20000 fe3d4aa5"));
+  }
+
+  /// <summary><c>toFixed</c>, test design 10: two calls share one helper, which brings the text of a large number.</summary>
+  [Test]
+  public void FixedEcma_CalledTwice_HasOneHelper()
+    => Assert.That(Lines(JvmProfile.Default, FixedModule(1, 2), ["java.util.Arrays.stream(Ecma.class.getDeclaredMethods()).map(m -> m.getName()).filter(m -> m.startsWith(\"$\")).sorted().toList()"]),
+      Is.EqualTo("[$fixedEcma, $formatEcma]"));
+
   /// <summary>A text, a radix (<see langword="null"/> for none) and what node 22 gives, as Java prints the double.</summary>
   private static readonly (string Text, int? Radix, string Value)[] _parses = [
     ("", null, "NaN"), ("12", null, "12.0"), ("12px", null, "12.0"), ("px", null, "NaN"), ("-", null, "NaN"), ("+5", null, "5.0"), ("-7", null, "-7.0"), ("-0", null, "-0.0"),

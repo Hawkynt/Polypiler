@@ -28,7 +28,19 @@ Feature: Text built by count, from code units and in a radix on the JVM
     When it is translated to JVM bytecode and run by java on "-1"
     Then java printed "ArithmeticException"
 
-  Scenario: toFixed stays refused
+  Scenario Outline: A double is written with fixed digits as toFixed does
     Given a module that writes a double with two fixed digits
+    When it is translated to JVM bytecode and run by java on "<value>"
+    Then java printed "<text>"
+
+    Examples:
+      | value  | text  |
+      | 0.125  | 0.13  |
+      | 1.005  | 1.00  |
+      | -0.001 | -0.00 |
+      | 1e21   | 1e+21 |
+
+  Scenario: The fixed digits of .NET stay refused
+    Given a module that writes a double with two fixed digits as .NET does
     When it is checked for the JVM
-    Then it is refused with PLY3152 and "intrinsic 'FixedEcma'"
+    Then it is refused with PLY3152 and "intrinsic 'FixedDotNet'"
