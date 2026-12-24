@@ -557,6 +557,11 @@ public static partial class JvmEmitter {
       private void EmitCollection(IrCollection col) {
         var args = col.Arguments;
         var colType = IrCollections.Constructs(col.Op) ? col.Type : args[0].Type;
+        if (this.Names.NumberListName(colType) is { } numberList) {
+          this.EmitNumberList(col, colType, numberList);
+          return;
+        }
+
         var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
         switch (col.Op) {
           case IrCollectionOp.ListNew:
@@ -937,6 +942,11 @@ public static partial class JvmEmitter {
 
       private void EmitForEachCollection(IrForEachCollection loop) {
         var colType = loop.Collection.Type;
+        if (this.Names.NumberListName(colType) is { } numberList) {
+          this.EmitForEachNumber(loop, numberList);
+          return;
+        }
+
         var iterType = VType.Object(this.Pool.AddClass("java/util/Iterator"));
         var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
         var iterSlot = this.Code.AllocateLocal(iterType);

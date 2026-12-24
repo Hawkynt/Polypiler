@@ -123,6 +123,7 @@ public static partial class JvmEmitter {
       var hasMain = this.EmitMainBridgeIfNeeded(writer);
       for (var i = 0; i < this._moduleHelpers.Count; ++i)
         writer.AddMethod(this._moduleHelpers[i]);
+      this.EmitNumberListClasses();
       var classBytes = writer.ToBytes();
       var classEntryPath = this._internalClassName + ".class";
 

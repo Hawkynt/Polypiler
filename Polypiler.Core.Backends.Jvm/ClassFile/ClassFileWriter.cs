@@ -42,6 +42,7 @@ internal sealed class ClassFileWriter {
   public const ushort AccStatic = 0x0008;
   public const ushort AccFinal = 0x0010;
   public const ushort AccSuper = 0x0020;
+  public const ushort AccVarargs = 0x0080;
   public const ushort AccNative = 0x0100;
   public const ushort AccInterface = 0x0200;
   public const ushort AccAbstract = 0x0400;

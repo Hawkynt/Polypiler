@@ -272,8 +272,8 @@ build. What the driver reaches a translation through:
 | makes the instance | `CreateInstance`, with or without the parameter `isInverse` |
 | sets a property | the method of its name with one parameter, else the public field |
 | calls a method | the public method of the name, the most derived one where two differ in the result only |
-| gives a value | the declared type: primitives and their boxes with a range check, `String`, `BigInteger`, arrays, views, lists, `null` for null and undefined |
-| expects bytes | an array, a view or a list of `Byte`, or of whole numbers from 0 to 255 |
+| gives a value | the declared type: primitives and their boxes with a range check, `String`, `BigInteger`, arrays, views, lists, [lists of numbers](../reference/collections.md#jvm-backend) by their factory `of`, `null` for null and undefined |
+| expects bytes | an array, a view, a list of numbers or a list of `Byte`, or of whole numbers from 0 to 255 |
 
 A class file has `byte`, `int` and `long` for signed and unsigned integers alike, so these take the
 numbers of both. It does not say what an `ArrayList` or an `Object` holds either: only where the
