@@ -334,6 +334,12 @@ public static partial class JvmEmitter {
         case IrThrowExpression thrown:
           CheckExpr(thrown.Exception, problems);
           break;
+        case IrHost operation:
+          foreach (var arg in operation.Arguments)
+            CheckExpr(arg, problems);
+          if (!IsSupportedHostOperation(operation.Op))
+            problems.Add(UnsupportedConstruct.At($"host operation '{IrHostOperations.Name(operation.Op)}' is not supported by the JVM backend"));
+          break;
         case IrIntrinsic intrinsic:
           foreach (var arg in intrinsic.Arguments)
             CheckExpr(arg, problems);

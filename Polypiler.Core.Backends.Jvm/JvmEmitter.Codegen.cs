@@ -1262,6 +1262,9 @@ public static partial class JvmEmitter {
             this.EmitExpr(thrown.Exception);
             this.Code.EmitAthrow();
             break;
+          case IrHost operation:
+            this.EmitHost(operation);
+            break;
           case IrIntrinsic intrinsic:
             this.EmitIntrinsic(intrinsic);
             break;
