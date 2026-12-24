@@ -701,6 +701,11 @@ public sealed class CipherKatRustTests {
   [TestCase("fn result(&self) -> &Vec<u8>;", "check(&instance.result()[..], &[10]);")]
   [TestCase("fn result(&self) -> [u32; 4];", "check(&instance.result()[..], &[10]);")]
   [TestCase("fn result(&self) -> Option<Vec<u8>>;", ".expect(\"Result gave nothing, not a sequence of bytes\")")]
+  [TestCase("fn result(&self) -> Vec<Option<u32>>;", "check(&instance.result()[..], &[10]);")]
+  [TestCase("fn result(&self) -> &[Option<u8>];", "check(&instance.result()[..], &[10]);")]
+  [TestCase("fn result(&self) -> Option<Vec<Option<u8>>>;", ".expect(\"Result gave nothing, not a sequence of bytes\")")]
+  [TestCase("fn result(&self) -> Vec<Option<Vec<u8>>>;", "\"Result gives Vec<Option<Vec<u8>>>, not a sequence of bytes\"")]
+  [TestCase("fn result(&self) -> Vec<Option<bool>>;", "\"Result gives Vec<Option<bool>>, not a sequence of bytes\"")]
   [TestCase("fn result(&self) -> Result<Vec<u8>, Rc<PlyError>>;", "Err(_) => panic!(\"{}\", \"Result threw\"),")]
   [TestCase("fn result(&self) -> Result<Vec<u8>>;", "Err(_) => panic!(\"{}\", \"Result threw\"),")]
   public void Test_ComparesWhatResultGives_AsASequenceOfNumbers(string result, string expected)

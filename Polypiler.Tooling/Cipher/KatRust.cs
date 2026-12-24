@@ -450,7 +450,7 @@ public static partial class KatRustCrate {
   /// </summary>
   private static RsStatement Statement(RsExpression call) => call is RsMatch ? new RsLet("_", false, null, call) : new RsExpressionStatement(call);
 
-  /// <summary>What a method gives as a sequence of numbers: a vector, a slice or an array of numbers, also behind an <c>Option</c>; a panic of the test for anything else.</summary>
+  /// <summary>What a method gives as a sequence of numbers: a vector, a slice or an array of numbers or of <c>Option</c>s of numbers, also behind an <c>Option</c>; a panic of the test for anything else.</summary>
   private static RsExpression Sequence(RsExpression result, string type) {
     if (KatRustApi.Generic(type, "Option") is { } optional) {
       result = new RsMethodCall(result, "expect", [new RsString("Result gave nothing, not a sequence of bytes")]);
@@ -464,6 +464,10 @@ public static partial class KatRustCrate {
     }
 
     var element = KatRustApi.Generic(type, "Vec") ?? KatRustApi.Generic(type.TrimStart('&'), "Vec") ?? Slice(type.TrimStart('&').Trim());
+    // An element JavaScript may leave null, solution.push(null) filled in later, is an Option of a number (#2984).
+    if (element is not null && KatRustApi.Generic(element, "Option") is { } present)
+      element = present;
+
     return element is not null && Scalar(element)
       ? result is RsMatch ? new RsParenthesized(result) : result
       : throw new KatRustException($"Result gives {(type.Length == 0 ? "nothing" : type)}, not a sequence of bytes");
