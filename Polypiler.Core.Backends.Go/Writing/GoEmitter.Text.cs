@@ -9,7 +9,7 @@ public static partial class GoEmitter {
 
     /// <summary>
     /// An operation on the code units of a string, a number's text by ECMA-262 or its conversion of a
-    /// double to 32 bits (#2933), a string made of code units (#2994), whose helper panics where half of a
+    /// double to 32 bits (#2933), its digits in a radix or a fixed number of them (#3073), a string made of code units (#2994), whose helper panics where half of a
     /// surrogate pair would be left, or <see langword="null"/> for any other operation. Each reads its operands alone.
     /// </summary>
     private GoExpr? TextOperation(IrIntrinsic intrinsic) {
@@ -21,6 +21,13 @@ public static partial class GoEmitter {
           return this.CallHelper(GoHelpers.CodeUnitAt, intrinsic.Type, this.Operands(arguments));
         case IrIntrinsicOp.FormatEcma when arguments[0].Type.IsFloat:
           return this.CallHelper(GoHelpers.FormatEcma, intrinsic.Type, this.Expression(arguments[0]));
+        case IrIntrinsicOp.FormatRadix:
+          return this.Digits(intrinsic);
+        case IrIntrinsicOp.FixedEcma or IrIntrinsicOp.FixedDotNet: {
+          this.Helper(GoHelpers.FormatEcma);
+          var digits = new GoInt(NumberTextOperations.DigitsOf(intrinsic)!.Value);
+          return this.CallHelper(intrinsic.Op == IrIntrinsicOp.FixedEcma ? GoHelpers.FixedEcma : GoHelpers.FixedDotNet, IrType.String, this.Expression(arguments[0]), digits);
+        }
         case IrIntrinsicOp.ParseIntEcma: {
           this.Helper(GoHelpers.EcmaDigit);
           var operands = this.Operands(arguments);
@@ -44,6 +51,27 @@ public static partial class GoEmitter {
         default:
           return null;
       }
+    }
+
+    /// <summary>
+    /// The digits of an integer (#3073) by Go's own functions, which box nothing: of its bits where the mode
+    /// asks for them or the type has no sign, else with a minus sign, which the padding stays behind.
+    /// </summary>
+    private GoExpr Digits(IrIntrinsic intrinsic) {
+      var (radix, padding, upper, mode) = NumberTextOperations.RadixOf(intrinsic)!.Value;
+      var type = intrinsic.Arguments[0].Type.Representation;
+      var value = this.Expression(intrinsic.Arguments[0]);
+      var signed = type.IsSigned && mode == RadixMode.SignMagnitude;
+      if (type.IsSigned && !signed)
+        value = this.AsUnsigned(type, value);
+      if (type.Bits < 64)
+        value = this.Conversion(signed ? IrType.I64 : IrType.U64, value);
+
+      GoExpr text = Call(Member("strconv", signed ? "FormatInt" : "FormatUint"), value, new GoInt(radix)) with { Type = IrType.String };
+      if (upper && radix > 10)
+        text = Call(Member("strings", "ToUpper"), text) with { Type = IrType.String };
+
+      return padding > 1 ? this.CallHelper(GoHelpers.PadZeros, IrType.String, text, new GoInt(padding)) : text;
     }
 
     /// <summary>

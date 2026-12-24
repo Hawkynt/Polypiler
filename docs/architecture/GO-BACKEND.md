@@ -88,6 +88,8 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | string of an array of code units, its code units (#3053) | `plyTextOfUnits(a)`, `plyTextOfUnitRange(a, i, n)`; `utf16.Encode([]rune(s))` |
 | test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
+| digits of an integer in a radix (#3073) | `strconv.FormatInt(int64(x), 16)`, of the bits or of an unsigned type `strconv.FormatUint(uint64(x), 16)`; `strings.ToUpper` around it for upper case, `plyPadZeros(…, n)` for a padding, which stands behind the sign |
+| fixed digits of an `f64` (#3073) | `plyFixedEcma(x, d)`, `plyFixedDotNet(x, d)`: the exact value rounded by `strconv.FormatFloat`, a tie to the larger magnitude for `toFixed` and to the even digit for .NET |
 | `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion and `math.Mod` elsewhere; `uint32(plyToInt32(x))` |
 | other integer operations | the helper of the library (`Library/GoLibrary.cs`) |
 | conditional, step as a value | statements before the use, the arms in an `if` |
