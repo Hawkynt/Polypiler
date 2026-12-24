@@ -39,6 +39,9 @@ public static partial class GoEmitter {
     /// <summary>Whether an expression of the tree is an untyped constant of Go: a literal, or a unary minus in front of one.</summary>
     private static bool IsUntyped(GoExpr expression) => expression is GoInt or GoFloat or GoUnary { Operand: GoInt or GoFloat };
 
+    /// <summary>Whether an expression of the tree is a constant of Go, which no statement changes: an untyped one, a text, <c>nil</c>, which gives a variable no type (#3068), or a truth value.</summary>
+    private static bool IsConstant(GoExpr expression) => IsUntyped(expression) || expression is GoString or GoIdent { Name: "nil" or "true" or "false" };
+
     /// <summary>An expression with the Go type of its IR type also where Go would give a constant another: an untyped literal is converted.</summary>
     private GoExpr Typed(GoExpr expression, IrType type) => IsUntyped(expression) ? this.Conversion(type, expression) : expression;
 
@@ -221,7 +224,7 @@ public static partial class GoEmitter {
         this._prelude.AddRange(written[index].Prelude);
         var value = written[index].Value;
         var later = Enumerable.Range(index + 1, operands.Count - index - 1);
-        var hoist = !IsUntyped(value) && operands[index] is not IrConst and not IrConstRef
+        var hoist = !IsConstant(value) && operands[index] is not IrConst and not IrConstRef
           && (value is GoIdent && operands[index] is IrLocalRef { Local: { Type.IsStruct: false } local }
             ? later.Any(next => this.MayWrite(operands[next], local))
             : later.Any(next => written[next].Prelude.Count > 0) || (later.Any(next => this.Calls(operands[next])) && ReadsState(operands[index])));

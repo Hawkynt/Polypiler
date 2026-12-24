@@ -115,8 +115,9 @@ Operands are evaluated in the IR's order: Go fixes the order of calls but not of
 element, a field or a global around them, nor of statements an operand needs, so an earlier operand
 that could see a later one's effect is taken into a temporary first; a variable that no later operand
 writes, itself or through a closure, stands where it is read. `x op= y` is written where `y` does not
-write `x`, `a[i] op= y` where `y` writes nothing (#3044). Nothing is declared that nothing
-reads; a function whose end Go cannot see ends in `panic("unreachable")`.
+write `x`, `a[i] op= y` where `y` writes nothing (#3044). A constant, `nil` among them, waits in no
+temporary. Nothing is declared that nothing reads: a choice evaluated for its effect is an `if` with what
+its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`.
 
 The fields, methods and embedded structs of a class and of those it derives from are one name space, in
 which the methods take their names first and a clash gets a number: a name of a derived class would hide

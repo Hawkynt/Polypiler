@@ -166,6 +166,36 @@ public sealed class ControlEmissionTests {
     Assert.That(text, Does.Contain("func F(log []int32) {\n\tG()\n\t_ = log[1]\n\t_ = int32(len(log))\n}").And.Not.Contains("unused"));
   }
 
+  /// <summary>An operand no statement can change stands in the call, also in front of one that needs statements; an element waits in a temporary (#3068).</summary>
+  [Test]
+  public void AConstantOperand_WaitsInNoTemporary() {
+    var data = L("data", IrType.Array(IrType.I32));
+    var (text, flag) = (L("text", IrType.String), L("flag", IrType.Bool));
+    var callee = Function("g", IrType.Void, [data, text, flag, _a, _b, _n], new IrReturn(null));
+    var step = new IrStep(new IrArrayLoad(R(data), I(0)), true, true, false);
+    var module = new IrModule("M", [Function("f", IrType.Void, [data], new IrExprStmt(new IrCall("g", IrType.Void,
+      [new IrNull(IrType.Array(IrType.I32)), new IrStrConst("x"), C(IrType.Bool, 1), I(4), new IrArrayLoad(R(data), I(1)), step]))), callee]);
+    Assert.That(Emit(module), Does.Contain("\tt2 := data[1]\n\tt := data[0]\n\tdata[0]++\n\tG(nil, \"x\", true, 4, t2, t)\n"));
+  }
+
+  /// <summary>A choice evaluated for its effect is the test and what its alternatives do, no variable (#3068).</summary>
+  [TestCase(0, 0, "func F(c bool, log []int32) {\n}")]
+  [TestCase(1, 0, "\tif c {\n\t\tG()\n\t}\n}")]
+  [TestCase(0, 1, "\tif !c {\n\t\tG()\n\t}\n}")]
+  [TestCase(1, 2, "\tif c {\n\t\tG()\n\t} else {\n\t\t_ = log[1]\n\t}\n}")]
+  public void AChoiceNothingReads_IsWhatItsAlternativesDo(int whenTrue, int whenFalse, string expected) {
+    var log = L("log", IrType.Array(IrType.I32));
+    IrExpr Alternative(int kind) => kind switch { 0 => I(4), 1 => new IrCall("g", IrType.I32, []), _ => new IrArrayLoad(R(log), I(1)) };
+    var module = new IrModule("M", [Function("f", IrType.Void, [_c, log], new IrDeclare(_a, new IrConditional(R(_c), Alternative(whenTrue), Alternative(whenFalse)))), Function("g", IrType.I32, [], new IrReturn(I(1)))]);
+    Assert.That(Emit(module), Does.Contain(expected));
+  }
+
+  [Test]
+  public void AChoiceThatDoesNothing_KeepsTheEffectOfItsTest() {
+    var module = new IrModule("M", [Function("f", IrType.Void, [], new IrDeclare(_a, new IrConditional(new IrCall("g", IrType.Bool, []), I(4), I(8)))), Function("g", IrType.Bool, [], new IrReturn(C(IrType.Bool, 1)))]);
+    Assert.That(Emit(module), Does.Contain("func F() {\n\tG()\n}"));
+  }
+
   [Test]
   public void Stores_AreAssignmentsToElements_AndStepsOfThem() {
     var data = L("data", IrType.Array(IrType.U8));

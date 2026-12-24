@@ -482,6 +482,8 @@ public static partial class GoEmitter {
           return [new GoExprStmt(this.Expression(expression))];
         case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef:
           return [];
+        case IrConditional choice:
+          return this.EffectOf(choice);
         case IrCollection operation when this.ListChange(operation) is { } change:
           return change;
         case IrHost operation when this.HostChange(operation) is { } change:
@@ -528,6 +530,18 @@ public static partial class GoEmitter {
 
       var elseStatements = this.Statements(otherwise.Statements);
       return [new GoIf(null, condition, new GoBlock(then), elseStatements.Count == 0 ? null : new GoBlockStmt(new GoBlock(elseStatements)))];
+    }
+
+    /// <summary>A choice evaluated for its effect (#3068): an <c>if</c> with what the alternatives do, the test alone where neither does anything.</summary>
+    private IEnumerable<GoStmt> EffectOf(IrConditional choice) {
+      var (then, otherwise) = (this.Statements([new IrExprStmt(choice.WhenTrue)]), this.Statements([new IrExprStmt(choice.WhenFalse)]));
+      if (then.Count == 0 && otherwise.Count == 0)
+        return this.Effect(choice.Condition);
+
+      var condition = this.Expression(choice.Condition);
+      return then.Count == 0
+        ? [new GoIf(null, Not(condition), new GoBlock(otherwise), null)]
+        : [new GoIf(null, condition, new GoBlock(then), otherwise.Count == 0 ? null : new GoBlockStmt(new GoBlock(otherwise)))];
     }
 
     /// <summary>Whether statements declare a name in their own scope.</summary>

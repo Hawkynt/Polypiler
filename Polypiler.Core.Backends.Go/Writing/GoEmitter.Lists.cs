@@ -98,7 +98,7 @@ public static partial class GoEmitter {
         --last;
 
       for (var index = 0; last > 0 && index <= last; ++index)
-        if (written[index] is not GoIdent && !IsUntyped(written[index]))
+        if (written[index] is not GoIdent && !IsConstant(written[index]))
           written[index] = this.Hoist(written[index], operands[index].Type);
 
       return written;
