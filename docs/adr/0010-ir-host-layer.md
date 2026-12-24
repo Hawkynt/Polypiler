@@ -123,6 +123,15 @@ the host reach each language's own exceptions?
        `IrWriteLine` there is its text and then `\n`, each written to `process.stdout` as
        `WriteOutput` writes it (#1900).
      - On `browser` it has neither, and there is no virtual file system.
+   - **JVM bytecode** has the process, the clock and random numbers on every profile (#2937), and neither
+     the files nor `HostArguments`, `HostProgram`, `HostLocalIsDst` and `HostLocalAbbreviation`:
+     - `System.out` and `System.err`, `System.exit`, `System.getenv`, the property `os.name`, `Math.random`,
+       `SecureRandom.nextBytes`, `Instant.now`, `System.nanoTime` and `TimeZone.getOffset`. A write or a
+       variable name that may be null is checked first, since `print` writes "null" and `getenv` throws.
+     - `HostSleep` is `Thread.sleep` of the milliseconds rounded up: its form with nanoseconds rounds to the
+       nearest millisecond on Java 8, which would wake too early.
+     - Each other operation is refused with `PLY3150`: "host operation '<name>' is not supported by the JVM
+       backend".
    - **Every other backend** has neither until an issue fills its row. A profile without the
      capability refuses each host operation with the backend's own diagnostic for an operation it
      cannot express (its `InexpressibleDescriptor`): "host
