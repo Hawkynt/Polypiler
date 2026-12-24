@@ -227,6 +227,7 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 | `NullReferenceException` (`NullReference`) | Go's own `invalid memory address or nil pointer dereference`; `"null reference"` of the length or a view of a `null` array, `index out of range` of an element of one |
 | `InvalidCastException` (`InvalidCast`) | Go's own `interface conversion` error of a type assertion, `"invalid cast"` of the checked accessor of a union of scalars ([unions](unions.md)) and of a cast to a derived class ([classes](classes.md)) |
 | a thrown library exception | its message, `panic("…")` |
+| none | `"half of a surrogate pair"`: a string that Go, whose strings hold UTF-8, cannot hold (#2994) |
 
 Handlers (`IrTry`) are not written yet (`PLY2160`); error results are #693.
 
@@ -508,6 +509,11 @@ deepest first, so the first clause whose JVM class matches runs:
 | `NullPointerException` | `NullReferenceException` |
 | `ClassCastException` | `InvalidCastException` |
 | `NoSuchElementException` | `KeyNotFoundException` |
+
+`java.nio.ByteBuffer` (#2726) throws `ArgumentException` with the JDK's message for a capacity, a
+position or a limit outside, `IndexOutOfRangeException` for an index or a range outside, and the IR's
+`Exception` without a message where a relative get or put runs past the limit, as the JDK's
+`BufferUnderflowException` and `BufferOverflowException` of no message do.
 
 The .NET type each Kotlin exception arrives as in C#, from `throw` and from the operations that fail,
 is the table "Exceptions as .NET types" of [the Kotlin frontend](../architecture/KOTLIN-FRONTEND.md)

@@ -40,6 +40,8 @@ public static partial class GoEmitter {
       IrNew created when created.Type.IsObject && !this._makers.ContainsKey(created.Constructor.Function) && !(created.Type.Declaration is IrClassType library && IrExceptionClass.IsLibrary(library)) => this.New(created),
       IrNull { Type.IsObject: true } => Name("nil") with { Type = expression.Type },
       IrIsNull { Value.Type.IsObject: true } test => new GoBinary(this.Expression(test.Value), "==", Name("nil")) { Type = IrType.Bool },
+      // Go compares no slices, and the address of the first element does not tell two empty arrays apart.
+      IrReferenceEquals { Left.Type.IsArray: true } => this.Inexpressible("identity of two arrays"),
       IrReferenceEquals identity => this.Identity(identity.Left, identity.Right, "=="),
       _ => this.Classes(expression)
     };

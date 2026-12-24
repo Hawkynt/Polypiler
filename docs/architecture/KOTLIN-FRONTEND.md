@@ -236,8 +236,15 @@ mapping lives in the lowering's library table, as the `String` members and `Rege
 | `mkdir()`, `mkdirs()`, `delete()`, `renameTo(f)` | `HostMakeDirectory` (`mkdirs` on each missing parent), `HostRemove` or `HostRemoveDirectory`, `HostRename`; a failure is `false` | `Directory.CreateDirectory`, `File.Delete`, `Directory.Delete`, `File.Move`, `Directory.Move` |
 | `readText()`, `writeText(s)` with no charset, `Charsets.UTF_8` or `StandardCharsets.UTF_8`; `readBytes()`, `writeBytes(b)` | `HostOpen` in UTF-8 with the line ends untranslated, or in binary, then `HostRead` or `HostWrite` and `HostClose` in a `finally` | `FileStream`, `UTF8Encoding(false)` |
 | `IOException`, `FileNotFoundException`, `EOFException` | `IoError`, caught by kind as [the exception table](../reference/exceptions.md#kotlin) states | the translation's `IoError` |
+| `java.nio.ByteBuffer.allocate(n)`, `allocateDirect(n)`, `wrap(a)`, `wrap(a, offset, length)`; `ByteOrder.BIG_ENDIAN`, `LITTLE_ENDIAN`, `nativeOrder()` | an object of the module's class `ByteBuffer` over a `ByteArray` it shares with `wrap` and `array()`, with its position, its limit and its order, big-endian until `order(o)` changes it; `ByteOrder` a class of one flag, `nativeOrder()` little-endian as on x86 and ARM (#2726) | a class of the translation over `byte[]` |
+| `position`, `limit` (both read and set), `capacity`, `remaining`, `hasRemaining`, `rewind`, `flip`, `clear`, `order`, `array`, `arrayOffset`, `hasArray`, `isDirect`, `toString` | field reads and stores; a position or a limit outside throws `IllegalArgumentException` with the JDK's message, and a limit below the position moves the position | - |
+| `get`, `put` of a byte, at the position or at an index, and of a `ByteArray` or a range of one; `getShort` … `getDouble`, `putShort` … `putDouble`, at the position or at an index, and the properties `short` … `double` | functions of the module that assemble the bytes in the buffer's order with shifts, `FloatBits` and `BitsFloat`; past the limit a relative get throws `BufferUnderflowException` and a put `BufferOverflowException`, an index outside `IndexOutOfBoundsException`, a range outside the array `IndexOutOfBoundsException` | - |
 
-Every other member of `File` is refused (PLY1630), as is a charset other than UTF-8. A class of the
+Every other member of `File` is refused (PLY1630), as is a charset other than UTF-8. So are the views of
+a buffer (`asFloatBuffer`, `slice`, `duplicate`), `mark` and `reset`, `compact`, `getChar` and
+`putChar`, a `put` of a buffer, and `==` of two buffers or a buffer as a key, which the JDK compares by
+what remains of it. `BufferUnderflowException` and `BufferOverflowException` are thrown as the IR's
+`Exception` of no message, which a catch of `RuntimeException` selects; a catch naming either is refused. A class of the
 program named `File`, or a file that imports no `java.io.File` (nor `java.io.*`), keeps its own meaning.
 
 ## Refusals

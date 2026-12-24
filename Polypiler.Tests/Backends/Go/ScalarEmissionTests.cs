@@ -282,4 +282,21 @@ public sealed class ScalarEmissionTests {
     Assert.That(sine.Single(file => file.Path == GoEmitter.RuntimeFile).Helpers, Is.Not.Empty);
   }
 
+  [Test]
+  public void NarrowedComputation_WritesItsOperandsOnce() {
+    var (bytes, flag) = (L("a", IrType.Array(IrType.U8)), L("c", IrType.Bool));
+    IrExpr Wide(IrExpr value) => new IrConvert(IrType.I32, value);
+    var value = Bin(IrBinaryOp.Xor, Wide(new IrArrayLoad(R(bytes), I(0))), Wide(new IrConditional(R(flag), new IrArrayLoad(R(bytes), I(1)), C(IrType.U8, 0))));
+    var body = Body(IrType.U8, [bytes, flag], new IrConvert(IrType.U8, value));
+    Assert.That(body.Split("a[0]").Length - 1, Is.EqualTo(1), "a value computed twice leaves a variable nothing reads, which Go refuses");
+    Assert.That(body, Does.Contain("t2 := a[0]").Or.Contain("t := a[0]"));
+  }
+
+  [Test]
+  public void IdentityOfArrays_IsRefused_ButTheTestForNullIsNot() {
+    var (left, right) = (L("a", IrType.Array(IrType.I32)), L("b", IrType.Array(IrType.I32)));
+    Assert.That(Problems(Returning(IrType.Bool, [left, right], new IrReferenceEquals(R(left), R(right)))), Has.One.Contains("PLY2151").And.One.Contains("identity of two arrays"));
+    Assert.That(Body(IrType.Bool, [left], new IrReferenceEquals(R(left), new IrNull(left.Type))), Does.Contain("return a == nil"));
+  }
+
 }
