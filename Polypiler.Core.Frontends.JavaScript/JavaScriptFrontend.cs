@@ -317,6 +317,8 @@ public static partial class JavaScriptFrontend {
     var collector = new FunctionCollector(source, comments) { Errors = errors, EntryLine = entryLine };
     var candidates = collector.Collect(program);
     var redirects = Copies(candidates, copies);
+    // The copies by the constant key the calls pass (#2955), named after the key: the copies by kind are named after their types below.
+    var keyCopies = KeyCopies(candidates, program, redirects);
     var constants = collector.Constants;
     var classes = collector.Classes;
     var enums = collector.EnumObjects;
@@ -324,7 +326,7 @@ public static partial class JavaScriptFrontend {
       // A native error is a class wherever no class of the file has its name.
       Classes = classes.GroupBy(owner => owner.Name).Select(group => group.First())
         .Concat(errors.ByName.Values.Where(error => classes.All(owner => owner.Name != error.Name))).ToDictionary(owner => owner.Name),
-      Redirects = redirects,
+      Redirects = keyCopies.Count == 0 ? redirects : redirects.Concat(keyCopies).ToDictionary(),
       Enums = enums.ToDictionary(named => named.Name),
       Typedefs = Typedefs.Read(program, source, comments),
       Contracts = contracts

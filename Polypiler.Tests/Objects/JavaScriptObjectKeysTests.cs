@@ -80,7 +80,7 @@ public sealed class JavaScriptObjectKeysTests {
     "'Object.keys of int32[], whose keys are not known' is not supported yet")]
   [TestCase("class A { constructor() { this.x = 1; } } export function f() { return Object.keys(new A()).length; }",
     "'Object.keys of an operand with an effect' is not supported yet")]
-  [TestCase("class A { constructor() { this.x = 1; } } export function f() { const a = new A(); return a[Object.keys(a)[0]]; }",
+  [TestCase("class A { constructor() { this.x = 1; } } export function f() { const a = new A(); return a[1]; }",
     "'a computed member name' is not supported yet")]
   public void OutOfScope_IsRefusedByName(string source, string message) => Assert.That(Refusal(source), Is.EqualTo(message));
 
