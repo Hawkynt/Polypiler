@@ -769,12 +769,33 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return true;
 
     var reads = parameter.IsParameter
-      && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter);
+      && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter)
+      && this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(owner.Parameters.IndexOf(parameter)) is { } overriding && this.OnlyReads(overriding));
     this._reading.Remove(parameter);
     if (!reads || this._reading.Count == 0)
       this._readOnly[parameter] = reads;
 
     return reads;
+  }
+
+  /// <summary>
+  /// The functions of the methods that override the method of a function, directly or further down: a call of the method may reach any
+  /// of them, so it only reads what all of them only read (#2756).
+  /// </summary>
+  private List<FunctionModel> OverridesOf(FunctionModel model) {
+    if (this._models.FirstOrDefault(pair => pair.Value == model).Key is not { IsOverridden: true } method)
+      return [];
+
+    return [.. this.Classes.Values.Distinct().SelectMany(type => type.Members)
+      .Where(member => member != method && Overrides(member, method)).Select(this.ModelOf)];
+
+    static bool Overrides(Candidate member, Candidate method) {
+      for (var above = member.Overrides; above is not null; above = above.Overrides)
+        if (above == method)
+          return true;
+
+      return false;
+    }
   }
 
   private readonly Dictionary<Variable, bool> _readOnly = new(ReferenceEqualityComparer.Instance);
