@@ -44,6 +44,7 @@ flowchart LR
 | [Functions/](../../Polypiler.Core.Frontends.CSharp/Functions/), [Generics/](../../Polypiler.Core.Frontends.CSharp/Generics/) | Function values, captures and generic specialization |
 | [Globals/](../../Polypiler.Core.Frontends.CSharp/Globals/), [Interop/](../../Polypiler.Core.Frontends.CSharp/Interop/) | Module initialization and foreign function declarations |
 | [Sequences/](../../Polypiler.Core.Frontends.CSharp/Sequences/), [String/](../../Polypiler.Core.Frontends.CSharp/String/) | Iterators, LINQ, strings and number/text conversion |
+| [Lowering.Chains.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.Chains.cs) | Assignments whose value is used |
 | [Views/](../../Polypiler.Core.Frontends.CSharp/Views/), [Pointers/](../../Polypiler.Core.Frontends.CSharp/Pointers/) | Bounded views and unsafe source operations |
 
 ## Parsing, binding and the import boundary
@@ -138,6 +139,13 @@ An assignment to a discard, `_ = f()`, evaluates its value where that has an eff
 nothing where it does not, as in `_ = unused;`.
 Unsafe source is parsed with `allowUnsafe`, but only the bounded pointer forms described in the
 pointer reference lower successfully.
+
+An assignment is a value in a chain and, of a variable, in any expression. `a[i] = a[i + 1] = v` becomes one
+store after the other from the inside out: the value is computed once, and the object, the array and
+the index of an outer target are copied to a temporary only where the right side could change them or
+where evaluating them may trap. `while ((c = Next()) != 0)` assigns the variable inside the condition.
+An assignment to anything else inside a larger expression, a compound assignment to anything but a
+variable whose value is used, and a discard in a chain are refused.
 
 Number/text conversions without a provider use invariant culture in the imported module, rather
 than the caller's thread culture. The caveat `cs-invariant-culture` records this difference. A
