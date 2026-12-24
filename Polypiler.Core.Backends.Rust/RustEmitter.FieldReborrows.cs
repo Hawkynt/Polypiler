@@ -46,6 +46,22 @@ public static partial class RustEmitter {
       return [.. following.Take(last + 1)];
     }
 
+    /// <summary>The variable an object is read from: itself, or through the fields that hold objects on the way (<c>this.perm</c>); otherwise <see langword="null"/>.</summary>
+    private static IrLocal? HeldRoot(IrExpr target) => target switch {
+      IrLocalRef { Local: var owner, Type.IsObject: true } => owner,
+      IrFieldLoad { Type.IsObject: true, Target: var inner } => HeldRoot(inner),
+      _ => null
+    };
+
+    /// <summary>The fields a load reads on the way to its array: its own and those of the objects it goes through.</summary>
+    private static List<IrField> Chain(IrFieldLoad load) {
+      var fields = new List<IrField> { load.Field };
+      for (var target = load.Target; target is IrFieldLoad inner; target = inner.Target)
+        fields.Add(inner.Field);
+
+      return fields;
+    }
+
     /// <summary>A function with the variables of fields it touches otherwise read as the fields (<see cref="ReborrowedFieldAliases"/>).</summary>
     private IrFunction Reborrowed(IrFunction function, IReadOnlyDictionary<string, HashSet<IrField>?> stored, Lazy<IrEffectTable> effects) {
       var statements = ArrayOwnership.Statements(function.Body).ToList();
@@ -54,8 +70,9 @@ public static partial class RustEmitter {
       var aliases = new Dictionary<IrLocal, IrExpr>(ReferenceEqualityComparer.Instance);
       var binds = statements.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).OfType<IrBind>().ToList();
       // The object is evaluated where each use stands: nothing may give its variable another object while the variable lives.
+      // The object may itself be the object a field holds, `this.perm.words` (#2900): it is evaluated where each use stands too.
       IrFieldLoad? Named(IrLocal local, IrExpr? value, IrBlock scope)
-        => local.Type.IsArray && value is IrFieldLoad { Target: IrLocalRef { Local: var owner, Type.IsObject: true } } load
+        => local.Type.IsArray && value is IrFieldLoad { Target: var target } load && HeldRoot(target) is { } owner
           && !assigned.Contains(local) && !ArrayOwnership.Statements(scope).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, owner))
           && !captured.Contains(local) && !function.Parameters.Contains(local) ? load : null;
 
@@ -85,12 +102,18 @@ public static partial class RustEmitter {
       foreach (var (local, load, scope, used) in candidates) {
         var nodes = IrTree.Nodes(scope).ToList();
         var touches = nodes.Any(node => node is IrFieldLoad other && other.Field == load.Field || node is IrMethodCall or IrInvoke
-          || node is IrCall call && (this.FieldsTouched(call.Function) is not { } fields || fields.Contains(load.Field)));
+          || node is IrCall call && (this.FieldsTouched(call.Function) is not { } fields || fields.Contains(load.Field)))
+          // A plain struct's field borrowed for the variable's life holds the struct, which a use of it as a whole - a call
+          // given the struct - would find held, whatever that call touches (#2891).
+          || load.Target is IrLocalRef { Local: var owner } && this.IsPlain(owner.Type)
+            && nodes.Any(node => node is IrLocalRef reference && ReferenceEquals(reference.Local, owner) && !IsFieldTarget(scope, node));
         var usedNodes = IrTree.Nodes(used).ToList();
-        var replaced = ArrayOwnership.Statements(used).Any(statement => statement is IrFieldStore store && store.Field == load.Field)
+        // The field, and each field of the objects on the way to it, which a store would give another object (#2900).
+        var chain = Chain(load);
+        var replaced = ArrayOwnership.Statements(used).Any(statement => statement is IrFieldStore store && chain.Contains(store.Field))
           || usedNodes.Any(node => node is IrInvoke
-            || node is IrCall call && stored.TryGetValue(call.Function, out var fields) && (fields is null || fields.Contains(load.Field))
-            || node is IrMethodCall method && Implementations(method, this._classes).Any(name => !stored.TryGetValue(name, out var fields) || fields is null || fields.Contains(load.Field)));
+            || node is IrCall call && stored.TryGetValue(call.Function, out var fields) && (fields is null || chain.Any(fields.Contains))
+            || node is IrMethodCall method && Implementations(method, this._classes).Any(name => !stored.TryGetValue(name, out var fields) || fields is null || chain.Any(fields.Contains)));
         if (touches && !replaced)
           aliases[local] = load;
       }

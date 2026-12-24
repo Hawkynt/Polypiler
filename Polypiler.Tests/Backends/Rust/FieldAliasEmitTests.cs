@@ -101,10 +101,14 @@ public sealed class FieldAliasEmitTests {
     Assert.That(read, Does.Contain("pub fn g(&self) -> i32 {\n        let s = &self.s;"));
   }
 
+  /// <summary>
+  /// A variable of a plain struct's field while the struct is passed on as a whole to a call that does not replace the
+  /// field: read as the field where each use stands, since a borrow for the variable's life would hold the struct (#2891).
+  /// </summary>
   [Test]
-  public void AliasOfAPlainStruct_WhileItsObjectIsPassedOn_IsRefused()
-    => Assert.That(Problems("public int G() { var s = this._s; s[0] = 1; return Other(this) + s[0]; } static int Other(H h) => h._k;", Single),
-      Has.Some.Contain("'a variable that names a field's array where the function touches the field otherwise while it lives'"));
+  public void AliasOfAPlainStruct_WhileItsObjectIsPassedOn_IsTheField()
+    => Assert.That(Emitted("public int G() { var s = this._s; s[0] = 1; return Other(this) + s[0]; } static int Other(H h) => h._k;", Single),
+      Does.Contain("pub fn g(&mut self) -> i32 {\n        self.s[0] = 1;\n        H::other(self).wrapping_add(self.s[0])\n    }"));
 
   [TestCase("public int G() => Give()[0]; int[] Give() { var s = this._s; return s; }", "'a variable that names a field's array given away as a whole'")]
   public void FieldTouchedWhileTheAliasLives_IsRefused(string members, string construct = "'a variable that names a field's array where the function touches the field otherwise while it lives'")

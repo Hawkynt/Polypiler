@@ -13,18 +13,33 @@ namespace Polypiler.Tooling.Corpus;
 /// <param name="Vector">The published value the call has, or <see langword="null"/> for a generated input.</param>
 public sealed record CSharpCorpusCase(string Method, IReadOnlyList<string> Arguments, CSharpCorpusVector? Vector) {
 
+  /// <summary>
+  /// The published value as a driver writes it, <see cref="CSharpCorpusDriver.Thrown"/> for an input the
+  /// method has to reject, or <see langword="null"/> for a generated input.
+  /// </summary>
+  public string? Published { get; init; }
+
   /// <summary>The line of the case file.</summary>
   public string Line => string.Join(' ', [this.Method, .. this.Arguments]);
 
   /// <summary>The call as a message names it, a long argument cut.</summary>
-  public string Shown => $"{this.Method}({string.Join(", ", this.Arguments.Select(argument => argument.Length <= 40 ? argument : $"{argument[..32]}… {argument.Length / 2} bytes"))})";
+  public string Shown => $"{this.Method}({string.Join(", ", this.Arguments.Select(Short))})";
+
+  /// <summary>An argument or a result, a long one cut.</summary>
+  internal static string Short(string text) => text.Length <= 40 ? text : $"{text[..32]}… {text.Length / 2} bytes";
 
 }
+
+/// <summary>What an encoder of the original made of a span (#2944).</summary>
+/// <param name="Data">The stream, hexadecimal bytes or <c>-</c> for none.</param>
+/// <param name="Length">How many bytes it encodes.</param>
+public sealed record CSharpCorpusStream(string Data, int Length);
 
 /// <summary>
 /// The inputs of an entry (#2886): the published ones, then generated ones that are the same on every
 /// run and machine - byte sequences around the lengths where block, word and modulus loops change
-/// course, and the edges of every integer type.
+/// course, sequences with repetitions, and the edges of every integer type. A decoder gets streams of its
+/// encoder instead (#2944), and damaged ones where it may reject them.
 /// </summary>
 public static class CSharpCorpusCases {
 
@@ -39,22 +54,57 @@ public static class CSharpCorpusCases {
   /// <summary>The lengths of the sequences of <c>0xFF</c>, which make every sum as large as it gets.</summary>
   private static readonly int[] _full = [1, 256, 5552, 5553, 65536];
 
+  /// <summary>The lengths of the sequences made of few values and of copies of what came before, where a compressor finds matches.</summary>
+  private static readonly int[] _repeating = [16, 64, 256, 1024, 5553, 65536];
+
+  /// <summary>The longest input whose stream is also damaged.</summary>
+  private const int LongestDamaged = 1024;
+
   /// <summary>The cases of the methods of an entry, a method's published values first.</summary>
   /// <param name="entry">The entry.</param>
   /// <param name="methods">The signatures of its methods, in the order of the entry.</param>
+  /// <param name="streams">What the encoder of each method that decodes made of <see cref="Spans"/>, by the method.</param>
   /// <exception cref="CorpusException">A published value does not fit its method (<c>PLY0026</c>).</exception>
-  public static IReadOnlyList<CSharpCorpusCase> Of(CSharpCorpusEntry entry, IReadOnlyList<CSharpCorpusSignature> methods) {
+  public static IReadOnlyList<CSharpCorpusCase> Of(CSharpCorpusEntry entry, IReadOnlyList<CSharpCorpusSignature> methods, IReadOnlyDictionary<string, IReadOnlyList<CSharpCorpusStream>>? streams = null) {
     ArgumentNullException.ThrowIfNull(entry);
     ArgumentNullException.ThrowIfNull(methods);
     var cases = new List<CSharpCorpusCase>();
     foreach (var (method, signature) in entry.Methods.Zip(methods)) {
-      cases.AddRange(method.Vectors.Select(vector => Published(entry, signature, vector)));
+      cases.AddRange(method.Vectors.Select(vector => Published(entry, method, signature, vector)));
+      if (streams is not null && streams.TryGetValue(method.Name, out var made)) {
+        cases.AddRange(made.SelectMany(stream => Decoded(stream, method.Throws)).Select(arguments => new CSharpCorpusCase(signature.Name, [.. arguments.Take(signature.Parameters.Count)], null)).DistinctBy(checking => checking.Line));
+        continue;
+      }
+
       var values = signature.Parameters.Select((type, index) => Values(type, Seed + (ulong)index)).ToList();
       for (var index = 0; index < values.Select(list => list.Count).DefaultIfEmpty(1).Max(); ++index)
         cases.Add(new(signature.Name, [.. values.Select(list => list[index % list.Count])], null));
     }
 
     return cases;
+  }
+
+  /// <summary>The generated spans, as the case file writes them: also the inputs of an encoder.</summary>
+  public static IReadOnlyList<string> Spans() => Values(CSharpCorpusSource.Span, Seed);
+
+  /// <summary>
+  /// The arguments a decoder gets for a stream: the stream and its length and, where it may reject them,
+  /// the stream without its last byte, with other upper bits in its first - which in many formats say
+  /// what follows - and with three wrong lengths.
+  /// </summary>
+  private static IEnumerable<string[]> Decoded(CSharpCorpusStream stream, bool damaged) {
+    string Length(int length) => length.ToString(CultureInfo.InvariantCulture);
+
+    yield return [stream.Data, Length(stream.Length)];
+    if (!damaged || stream.Length is 0 or > LongestDamaged || stream.Data == "-")
+      yield break;
+
+    var data = Convert.FromHexString(stream.Data);
+    yield return [Bytes(data[..^1]), Length(stream.Length)];
+    yield return [Bytes([(byte)(data[0] ^ 0xE0), .. data[1..]]), Length(stream.Length)];
+    yield return [stream.Data, Length(stream.Length - 1)];
+    yield return [stream.Data, Length(stream.Length + 1)];
+    yield return [stream.Data, Length(-1)];
   }
 
   /// <summary>A number as the entry list writes it: decimal, or hexadecimal after <c>0x</c>; <see langword="null"/> for anything else.</summary>
@@ -66,21 +116,24 @@ public static class CSharpCorpusCases {
       : BigInteger.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : null;
   }
 
-  private static CSharpCorpusCase Published(CSharpCorpusEntry entry, CSharpCorpusSignature signature, CSharpCorpusVector vector) {
+  private static CSharpCorpusCase Published(CSharpCorpusEntry entry, CSharpCorpusMethod method, CSharpCorpusSignature signature, CSharpCorpusVector vector) {
     CorpusException Problem(string reason) => CSharpCorpusList.Problem($"entry '{entry.Id}': a vector of {signature.Name} {reason}");
 
     if (vector.Arguments.Count != signature.Parameters.Count)
       throw Problem($"has {vector.Arguments.Count} arguments, the method takes {signature.Parameters.Count}");
-    if (Number(vector.Expected) is null)
-      throw Problem($"expects '{vector.Expected}', which is no number");
+    if (vector.Expected == CSharpCorpusVector.Throws && !method.Throws)
+      throw Problem("expects 'throws' of a method that is not listed with 'throws: true'");
+    var published = vector.Expected == CSharpCorpusVector.Throws ? CSharpCorpusDriver.Thrown
+      : signature.Returns == CSharpCorpusSource.Bytes ? Hexadecimal(vector.Expected) ?? throw Problem($"expects '{vector.Expected}', which is neither bytes nor 'throws'")
+      : Number(vector.Expected)?.ToString(CultureInfo.InvariantCulture) ?? throw Problem($"expects '{vector.Expected}', which is no number");
 
     var arguments = signature.Parameters.Zip(vector.Arguments, (type, text) => Argument(type, text) ?? throw Problem($"gives '{text}' for {type}")).ToList();
-    return new(signature.Name, arguments, vector);
+    return new(signature.Name, arguments, vector) { Published = published };
   }
 
   private static string? Argument(string type, string text) {
     if (type == CSharpCorpusSource.Span)
-      return text.Length % 2 != 0 || !text.All(char.IsAsciiHexDigit) ? null : Bytes(Convert.FromHexString(text));
+      return Hexadecimal(text);
 
     var (bits, signed) = CSharpCorpusSource.Integers[type];
     var limit = BigInteger.One << (signed ? bits - 1 : bits);
@@ -92,7 +145,8 @@ public static class CSharpCorpusCases {
       var random = new SeededRandom(seed);
       return [
         .. _lengths.Select(length => Bytes([.. Enumerable.Range(0, length).Select(_ => (byte)random.NextBits(8))])),
-        .. _full.Select(length => Bytes([.. Enumerable.Repeat(byte.MaxValue, length)]))
+        .. _full.Select(length => Bytes([.. Enumerable.Repeat(byte.MaxValue, length)])),
+        .. _repeating.Select(length => Bytes(Repeating(random, length)))
       ];
     }
 
@@ -100,6 +154,23 @@ public static class CSharpCorpusCases {
     var patterns = bits == 8 ? Enumerable.Range(0, 256).Select(value => (ulong)value) : BitPatterns.Sequence(bits, seed).Take(Patterns);
     return [.. patterns.Select(pattern => signed ? BitPatterns.AsSigned(pattern, bits).ToString(CultureInfo.InvariantCulture) : pattern.ToString(CultureInfo.InvariantCulture))];
   }
+
+  /// <summary>Runs of up to 16 literals of 16 values, and copies of 3 to 1026 bytes from anywhere before; a copy may overlap what it writes.</summary>
+  private static byte[] Repeating(SeededRandom random, int length) {
+    var data = new List<byte>(length);
+    while (data.Count < length) {
+      for (var literals = random.NextBelow(16); literals >= 0; --literals)
+        data.Add((byte)(0x40 | random.NextBits(4)));
+
+      var distance = 1 + random.NextBelow(data.Count);
+      for (var count = 3 + random.NextBelow(random.NextBits(3) == 0 ? 1024 : 16); count > 0; --count)
+        data.Add(data[^distance]);
+    }
+
+    return [.. data.Take(length)];
+  }
+
+  private static string? Hexadecimal(string text) => text.Length % 2 != 0 || !text.All(char.IsAsciiHexDigit) ? null : Bytes(Convert.FromHexString(text));
 
   private static string Bytes(byte[] data) => data.Length == 0 ? "-" : Convert.ToHexStringLower(data);
 
