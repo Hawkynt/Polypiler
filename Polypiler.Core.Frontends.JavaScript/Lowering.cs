@@ -408,7 +408,16 @@ internal sealed partial class Lowering(TypeInference types) {
       case LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } both:
         var or = both.Operator == Operator.LogicalOr;
         var (left, right) = (this.KindDecided(both.Left), this.KindDecided(both.Right));
-        return left == or || right == or ? or : left is not null && right is not null ? !or : null;
+        var decided = left == or || right == or ? or : left is not null && right is not null ? !or : (bool?)null;
+        // A side the other decides alone is not evaluated: where it reads a variable the deciding side does not, as isView in
+        // Array.isArray(v) || isView, that variable would be left unread, and the test stays as it is.
+        if (decided is not null && (left is null || right is null)) {
+          var (deciding, skipped) = left is null ? (both.Right, both.Left) : (both.Left, both.Right);
+          if (this.Variables(skipped).Except(this.Variables(deciding)).Any())
+            return null;
+        }
+
+        return decided;
       case Identifier name when this._model.Bindings.GetValueOrDefault(name) is Variable:
         return TypeInference.Truthy(types.Of(name));
       case CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" } holder, Property: Identifier { Name: "isArray" } }, Arguments: [Identifier tested] }
@@ -426,6 +435,10 @@ internal sealed partial class Lowering(TypeInference types) {
         return null;
     }
   }
+
+  /// <summary>The variables a part of a test names.</summary>
+  private IEnumerable<Variable> Variables(Node part)
+    => part.DescendantNodesAndSelf().OfType<Identifier>().Select(name => this._model.Bindings.GetValueOrDefault(name)).OfType<Variable>();
 
   /// <summary>Whether a test is the truth of a name, a typeof comparison, <c>Array.isArray</c> or <c>ArrayBuffer.isView</c>, alone or under !, &amp;&amp; and ||.</summary>
   private static bool TestsKind(Node test) => test switch {
