@@ -79,6 +79,10 @@ internal sealed partial class Lowering {
     if (variable.Initializer?.Value is not { } initializer)
       return true;
 
+    // Rows are arrays of their own, which no list of constants holds.
+    if (symbol.Type is IArrayTypeSymbol { ElementType: IArrayTypeSymbol })
+      return true;
+
     if (symbol.Type is not IArrayTypeSymbol)
       return !model.GetConstantValue(initializer).HasValue;
 

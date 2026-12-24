@@ -295,7 +295,7 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// The type of a field of a class: a truth value, a number, a struct, an array of numbers, a reference to an
+  /// The type of a field of a class: a truth value, a number, a struct, an array of numbers or of rows, a reference to an
   /// object, or outside a record a <c>Memory&lt;T&gt;</c> or <c>ReadOnlyMemory&lt;T&gt;</c> of a number type.
   /// </summary>
   private IrType ClassFieldType(ITypeSymbol type, SyntaxNode node) {
@@ -303,7 +303,7 @@ internal sealed partial class Lowering {
     if (mapped.IsMemory && node.FirstAncestorOrSelf<TypeDeclarationSyntax>() is RecordDeclarationSyntax)
       throw new UnsupportedException(node, $"a field of the type {type.ToDisplayString()} in a record, which compares it");
 
-    return mapped.IsString || mapped.Element is { IsNumeric: false } element && !this.IsStandIn(element) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
+    return mapped.IsString || mapped.Element is { IsNumeric: false } element && !this.IsStandIn(element) && !IsRow(element) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
   }
 
   /// <summary>

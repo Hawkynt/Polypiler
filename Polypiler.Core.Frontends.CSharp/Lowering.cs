@@ -395,7 +395,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (type is IArrayTypeSymbol { Rank: 1 } array) {
       var element = this.Map(array.ElementType, node);
-      if (element.IsNumeric || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element))
+      if (element.IsNumeric || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element))
         return IrType.Array(element);
     }
 
@@ -1021,6 +1021,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case ArrayCreationExpressionSyntax { Initializer: null } creation when type.Element!.IsString:
         throw new UnsupportedException(creation, "new string[n], an array of strings without its elements, which .NET fills with null");
       case ArrayCreationExpressionSyntax { Initializer: null } creation:
+        RequireRows(creation, type);
         if (type.Element!.IsStruct)
           this.Default(type.Element, creation);
 
@@ -1197,6 +1198,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.Integer(method, operands, type) is { } integer)
       return integer;
 
+    this.RefuseWholeRows(method, operands);
     var parameters = method.Parameters.Select(parameter => parameter.Type.SpecialType).ToList();
     if (CSharpFloatApi.Find(method.ContainingType.ToDisplayString(), method.Name, operands.Count) is { } member)
       return this.Floating(member, method, operands, type);
