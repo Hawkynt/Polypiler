@@ -139,7 +139,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (function.Generator && this.GeneratorProblem(candidate) is { } generator)
       return generator;
 
-    if (candidate.Name.Contains('$'))
+    if (candidate.Name.Contains('$') && candidate.Alternatives is null)
       return Unsupported(candidate.Anchor, $"the name {candidate.Name}");
 
     foreach (var declared in function.Params) {
@@ -158,7 +158,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       if (model.Parameters.Exists(earlier => earlier.Name == name))
         return Unsupported(parameter, $"a second parameter named {name}");
 
-      var (stated, given) = JsDoc.ParameterType(candidate.Documentation, name, this.Named, declared is AssignmentPattern);
+      // A specialisation takes its alternative of the union the comment states (#2744).
+      var (stated, given) = candidate.Alternatives?.GetValueOrDefault(name) is { } alternative
+        ? (true, JsDoc.Stated(alternative, this.Named))
+        : JsDoc.ParameterType(candidate.Documentation, name, this.Named, declared is AssignmentPattern);
       var type = this.Stating(given);
       var isFunction = stated && type is null && JsDoc.StatesFunction(candidate.Documentation, name, this.Named);
       if (stated && type is null && !isFunction)
@@ -521,7 +524,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       case FlowKind.KeyedStore:
         return this.KeyedStore(flow);
       default:
-        var called = this.ModelOf(flow.Callee!).Parameters.ElementAtOrDefault(flow.Index);
+        // A call of a static method of a class reaches the specialisation of the kind it passes (#2744).
+        var reached = flow.Source is CallExpression invoked ? this.Specialised(flow.Callee!, invoked) : flow.Callee!;
+        var called = this.ModelOf(reached).Parameters.ElementAtOrDefault(flow.Index);
         if (called is { Computed: not null } && flow.Missing)
           return this.Omitted(called);
 
@@ -536,7 +541,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
           | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } listed && !flow.Missing && this.Listed(listed, this.Of(flow.Node)))
           | (called is { Declared.Kind: JsKind.Object } general && !flow.Missing && this.Generalized(general, this.Of(flow.Node)))
-          | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(flow.Callee!), called) && this.Alias(model, flow.Node, called.Type))
+          | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(reached), called) && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));

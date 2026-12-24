@@ -260,11 +260,11 @@ public sealed class JvmTextBuildingTests {
 
   /// <summary>Test design 14: an operation that has no form yet is refused by name.</summary>
   [Test]
-  public void FixedEcma_StaysRefused() {
+  public void FixedDotNet_StaysRefused() {
     var number = L("x", IrType.F64);
-    var module = new IrModule("Texts", [Function("F", IrType.String, [number], new IrReturn(NumberTextOperations.Fixed(IrIntrinsicOp.FixedEcma, R(number), 2)))]);
+    var module = new IrModule("Texts", [Function("F", IrType.String, [number], new IrReturn(NumberTextOperations.Fixed(IrIntrinsicOp.FixedDotNet, R(number), 2)))]);
     Assert.That(JvmEmitter.Check(module).Select(problem => (problem.Code, problem.Message)),
-      Is.EqualTo(new[] { (JvmEmitter.UnsupportedIntrinsicCode, "intrinsic 'FixedEcma' is not supported by the JVM backend") }));
+      Is.EqualTo(new[] { (JvmEmitter.UnsupportedIntrinsicCode, "intrinsic 'FixedDotNet' is not supported by the JVM backend") }));
   }
 
 }
