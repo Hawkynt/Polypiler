@@ -359,6 +359,8 @@ internal sealed partial class TypeInference {
           { Kind: JsKind.BigInt } big => big,
           // Of a string, the integer it spells: of a literal that literal, of any other text one of no bound (#2489).
           { Kind: JsKind.String, IsAbsent: false } => number is StringLiteral { Value: var text } && Lowering.BigIntOf(text) is { } spelled ? JsType.BigLiteral(spelled) : JsType.UnboundedBigInt,
+          // Of the counter of a loop up from a non-negative start, a 64-bit integer of no sign, as BigInt(r) of a round (#2850).
+          { Kind: JsKind.Number, IsWord: true } word when this.CountedFrom(number) is { } low => JsType.BigWhole(low, word.High),
           { Kind: JsKind.Number, IsWord: false } => JsType.UnboundedBigInt,
           _ => _i64
         };
