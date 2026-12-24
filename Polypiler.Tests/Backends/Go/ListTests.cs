@@ -200,6 +200,13 @@ public sealed class ListTests {
     Assert.That(Loop(EnumerationMode.Live, null, Do(IrCollectionOp.ListAdd, Op(IrCollectionOp.ListNew, Doubles), F64(1))), Does.Contain(Ranged), "a list of another type");
   });
 
+  /// <summary>A throw makes an object of a library class, whose constructor is no function of the module and changes no list (#3025).</summary>
+  [Test]
+  public void ALoopThatThrows_Ranges() {
+    var thrown = new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException), IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 1), [new IrStrConst("negative")]));
+    Assert.That(Loop(EnumerationMode.Live, null, new IrIf(Bin(IrBinaryOp.Equal, R(Index), I(0)), Block(thrown), null)), Does.Contain(Ranged).And.Contain("panic(\"negative\")"));
+  }
+
   [Test]
   public void AListExpressionWalkedByIndex_IsEvaluatedOnce() {
     var (made, element) = (L("made", Ints), L("x", IrType.I32));

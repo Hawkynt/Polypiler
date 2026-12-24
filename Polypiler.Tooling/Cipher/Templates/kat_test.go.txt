@@ -136,6 +136,7 @@ func katInstance(name string, inverse bool, steps []katStep) katreflect.Value {
 	if !instance.IsValid() || katIsNil(instance) {
 		katFail("CreateInstance gave no instance")
 	}
+	instance = katObject(instance)
 	for _, step := range steps {
 		if step.Call != nil {
 			katCall(instance, *step.Call, step.Args)
@@ -159,7 +160,7 @@ func katRegistered(name string) katreflect.Value {
 				item = item.Elem()
 			}
 			if item.IsValid() && !katIsNil(item) && katName(item) == name {
-				return item
+				return katObject(item)
 			}
 		}
 	}
@@ -181,6 +182,35 @@ func katName(item katreflect.Value) string {
 		return ""
 	}
 	return name.String()
+}
+
+// katObject is the object a pointer to the struct of a base class belongs to, which the method Object of
+// the base class gives; the value itself where it has none, or one of another meaning.
+func katObject(value katreflect.Value) katreflect.Value {
+	method, ok := katMethod(value, "Object")
+	if !ok || method.Type() != katreflect.TypeFor[func() any]() {
+		return value
+	}
+	if object := method.Call(nil)[0].Elem(); object.IsValid() && katBase(object, value.Type()).IsValid() {
+		return object
+	}
+	return value
+}
+
+// katBase is a pointer to an object as one to its base class, whose struct is embedded in the object's
+// first; the zero Value where the object derives from no such class.
+func katBase(object katreflect.Value, base katreflect.Type) katreflect.Value {
+	for object.Type() != base {
+		if object.Kind() != katreflect.Pointer || object.IsNil() || object.Elem().Kind() != katreflect.Struct || object.Elem().NumField() == 0 {
+			return katreflect.Value{}
+		}
+		embedded := object.Type().Elem().Field(0)
+		if !embedded.Anonymous || !embedded.IsExported() || embedded.Type.Kind() != katreflect.Struct {
+			return katreflect.Value{}
+		}
+		object = object.Elem().Field(0).Addr()
+	}
+	return object
 }
 
 // katConcrete follows interfaces and pointers to what they hold; the zero Value where one is nil.
@@ -300,6 +330,9 @@ func katGiven(value katValue, target katreflect.Type) katreflect.Value {
 		return result
 	case "instance":
 		instance := katInstance(value.Algorithm, value.Inverse, value.Steps)
+		if base := katBase(instance, target); base.IsValid() {
+			instance = base
+		}
 		if !instance.Type().AssignableTo(target) {
 			katFail("the instance of %s, a %s, cannot be given as %s", value.Algorithm, katTypeName(instance), target)
 		}

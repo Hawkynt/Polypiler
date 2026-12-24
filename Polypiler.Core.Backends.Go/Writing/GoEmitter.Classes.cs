@@ -93,50 +93,54 @@ public static partial class GoEmitter {
     }
 
     /// <summary>
-    /// The names of the members. The fields, methods and embedded structs of one hierarchy share one name
-    /// space, since a name of a derived class would hide the base's; the methods come first, as they are
-    /// what a caller names. An override has the name of the method it overrides.
+    /// The names of the members. The fields, methods and embedded structs of a class and of those it derives
+    /// from share one name space, since a name of a derived class would hide the base's; two classes of one
+    /// base class may use a name both (#3025). The methods come first, as they are what a caller names. An
+    /// override has the name of the method it overrides.
     /// </summary>
     private void NameMembers() {
       foreach (var hierarchy in this._classes.GroupBy(type => type.Lineage.Last(), ReferenceEqualityComparer.Instance).Select(group => group.OrderBy(type => type.Lineage.Count()).ToList())) {
-        var taken = hierarchy.Where(this._bases.Contains).Select(type => this._types[type]).ToHashSet(StringComparer.Ordinal);
-        string TakeMember(string wanted) {
-          var name = GoNaming.Free(wanted, taken.Contains);
-          taken.Add(name);
+        // The names of a class itself, the struct it embeds among them.
+        var own = hierarchy.ToDictionary(type => type, type => type.Base is { } @base ? new HashSet<string>(StringComparer.Ordinal) { this._types[@base] } : new(StringComparer.Ordinal));
+        var related = hierarchy.ToDictionary(type => type, type => hierarchy.Where(other => type.DerivesFrom(other) || other.DerivesFrom(type)).Select(other => own[other]).ToList());
+        string TakeMember(IrClassType type, string wanted) {
+          var name = GoNaming.Free(wanted, candidate => related[type].Any(names => names.Contains(candidate)));
+          own[type].Add(name);
           return name;
         }
 
-        var methods = hierarchy.SelectMany(type => type.Methods).Where(method => !method.IsStatic).ToList();
-        var overridden = methods.Where(method => method.Overrides is not null).Select(method => method.Root).ToHashSet(ReferenceEqualityComparer.Instance);
-        foreach (var method in methods.Where(method => method.Overrides is null)) {
+        var methods = hierarchy.SelectMany(type => type.Methods.Where(method => !method.IsStatic).Select(method => (Class: type, Method: method))).ToList();
+        var overridden = methods.Where(member => member.Method.Overrides is not null).Select(member => member.Method.Root).ToHashSet(ReferenceEqualityComparer.Instance);
+        foreach (var (type, method) in methods.Where(member => member.Method.Overrides is null)) {
           var exported = IsExported(method.Name, method.Visibility);
           var wanted = method.Kind == IrMethodKind.Setter ? (exported ? "Set" : "set") + GoNaming.Mixed(method.Name, true) : GoNaming.Mixed(method.Name, exported);
-          var name = TakeMember(wanted);
+          var name = TakeMember(type, wanted);
           if (!overridden.Contains(method) && method.Dispatch != IrDispatch.Abstract) {
             this._bodies[method] = name;
             continue;
           }
 
           this._dispatchers[method] = name;
-          this._bodies[method] = TakeMember(exported ? GoNaming.Mixed(wanted, false) : name + "Body");
+          this._bodies[method] = TakeMember(type, exported ? GoNaming.Mixed(wanted, false) : name + "Body");
         }
 
-        foreach (var method in methods.Where(method => method.Overrides is not null))
+        foreach (var (_, method) in methods.Where(member => member.Method.Overrides is not null))
           this._bodies[method] = this._bodies[method.Root];
 
         if (this._bases.Contains(hierarchy[0]))
-          this._dynamicObjects[hierarchy[0]] = TakeMember(DynamicObject);
+          this._dynamicObjects[hierarchy[0]] = TakeMember(hierarchy[0], DynamicObject);
 
         foreach (var type in hierarchy) {
           if (type.Methods.Any(this._dispatchers.ContainsKey))
             this._selfTypes[type] = this.Take(GoNaming.Mixed(type.Name, false) + "Methods");
 
           if (this._selfTypes.ContainsKey(type) || this._dynamicObjects.ContainsKey(type))
-            this._selves[type] = TakeMember("self");
+            this._selves[type] = TakeMember(type, "self");
         }
 
-        foreach (var field in hierarchy.SelectMany(type => type.Fields))
-          this._fields[field] = TakeMember(GoNaming.Mixed(field.Name, IsExported(field.Name, field.Visibility)));
+        foreach (var type in hierarchy)
+          foreach (var field in type.Fields)
+            this._fields[field] = TakeMember(type, GoNaming.Mixed(field.Name, IsExported(field.Name, field.Visibility)));
       }
     }
 

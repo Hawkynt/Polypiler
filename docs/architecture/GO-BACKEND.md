@@ -97,8 +97,9 @@ element, a field or a global around them, nor of statements an operand needs, so
 that could see a later one's effect is taken into a temporary first. Nothing is declared that nothing
 reads; a function whose end Go cannot see ends in `panic("unreachable")`.
 
-The fields, methods and embedded structs of one hierarchy are one name space, in which the methods take
-their names first and a clash gets a number: a name of a derived class would hide the base's. What is
+The fields, methods and embedded structs of a class and of those it derives from are one name space, in
+which the methods take their names first and a clash gets a number: a name of a derived class would hide
+the base's. Two classes of one base class may have members of one name (#3025). What is
 public and starts with no underscore is exported. The root of a hierarchy has `Object() any`, the object
 as the pointer to its own class, since a pointer to an embedded struct has lost it.
 
@@ -207,7 +208,8 @@ through:
 | What the vector does | What the test uses |
 | --- | --- |
 | names its algorithm | an element of a slice a package variable holds, whose field `Name` or method `Name()` is the name |
-| makes the instance | `CreateInstance`, with or without the parameter `isInverse` |
+| makes the instance | `CreateInstance`, with or without the parameter `isInverse`; of an algorithm and an instance given as the struct of a base class, the object `Object()` gives (#3025) |
+| gives an instance to a method | the instance, or the struct of the base class the parameter names |
 | sets a property | the method `Set<Name>` of one parameter, else the exported field |
 | calls a method | the exported method of the name, compared without case and underscores: `setKey` is `SetKey` |
 | gives a value | the declared type: sized integers with a range check, floats, `bool`, `string`, slices, arrays, pointers, `*big.Int`, `nil` for null and undefined |
