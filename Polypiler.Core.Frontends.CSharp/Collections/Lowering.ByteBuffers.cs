@@ -38,7 +38,7 @@ internal sealed partial class Lowering {
     }
 
     this.StepsInFront(value, into);
-    if (creation.ArgumentList?.Arguments.Count > 0 && this.CapacityOf(creation) is null)
+    if (creation.ArgumentList!.Arguments.Count > 0 && this.CapacityOf(creation) is null)
       throw new UnsupportedException(creation, "a MemoryStream over an array");
 
     return this.CollectionCreation(creation, _bytes);

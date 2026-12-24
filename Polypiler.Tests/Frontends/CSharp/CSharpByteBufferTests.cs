@@ -37,6 +37,7 @@ public sealed class CSharpByteBufferTests {
       static int _calls;
       static int N(int n) { _calls++; return n; }
       static byte Throws(int n) { _calls++; if (n > 1) throw new InvalidOperationException("no"); return (byte)n; }
+      {{(body.Contains("Keep(") ? "static void Keep(MemoryStream s) { }" : body.Contains("Kept") ? "static readonly MemoryStream Kept = new MemoryStream();" : "")}}
       static byte[] G(byte[] a, int n) { {{body}} }
       public static string F(int n) { _calls = 0; var a = new byte[] { 1, 2, 3, 250 }; var s = ""; try { foreach (var x in G(a, n)) s += " " + x; } catch (ArgumentOutOfRangeException) { s = "range"; } catch (InvalidOperationException) { s = "invalid"; } return s + " " + _calls; }
     }
@@ -106,6 +107,8 @@ public sealed class CSharpByteBufferTests {
   [TestCase("var m = new MemoryStream(); m?.WriteByte(1); return a;", "handed on, assigned or captured whole"), TestCase("var m = new MemoryStream(); using (m) { } return a;", "handed on, assigned or captured whole"), TestCase("var m = new MemoryStream(); m.CopyTo(m); return a;", "MemoryStream.CopyTo"), TestCase("var m = new MemoryStream(); m.WriteTo(Stream.Null); return a;", "MemoryStream.WriteTo of a stream that is no buffer of the method")]
   [TestCase("var m = new MemoryStream(); m.Write(buffer: a, count: 1, offset: 0); return a;", "MemoryStream.Write with named arguments"), TestCase("var m = new MemoryStream(); Action<byte> put = m.WriteByte; return a;", "MemoryStream.WriteByte")]
   [TestCase("using var m = new MemoryStream(); Action put = () => m.WriteByte(1); return a;", "a MemoryStream of a using inside a function of its own"), TestCase("using var m = new MemoryStream(); void Put() { m.WriteByte(1); } Put(); return a;", "a MemoryStream of a using inside a function of its own"), TestCase("Stream m = new MemoryStream(); m.WriteByte(1); return a;", "System.IO.Stream")]
+  [TestCase("var m = new MemoryStream(); Keep(m); return a;", "handed on, assigned or captured whole"), TestCase("var m = new MemoryStream(); Console.Out.Write(m); return a;", "handed on, assigned or captured whole"), TestCase("var m = new MemoryStream(); var w = new BinaryWriter(m); return a;", "handed on, assigned or captured whole"), TestCase("var m = new MemoryStream(); var t = (m, 1); return a;", "handed on, assigned or captured whole")]
+  [TestCase("var m = new MemoryStream(); if (m == null) return null; return a;", "handed on, assigned or captured whole"), TestCase("Action<int> put = Write; put(n); return a; static void Write(int x) { var m = new MemoryStream(); m.Position = x; }", "MemoryStream.Position set or stepped"), TestCase("Kept.WriteByte(1); Kept.Write(a); return Kept.ToArray();", "MemoryStream")]
   [TestCase("return new MemoryStream().ToArray();", "MemoryStream"), TestCase("var m = new MemoryStream(); m.Write([1, .. a]); return a;", "a spread in a collection expression"), TestCase("var m = new MemoryStream(); m.WriteAsync(a, 0, 1); return a;", "MemoryStream.WriteAsync")]
   public void OtherUses_AreRefusedByName(string body, string message) {
     var result = CSharpFrontend.Import("Snippet.cs", Source(body));
