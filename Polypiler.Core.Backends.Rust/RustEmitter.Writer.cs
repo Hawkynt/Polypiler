@@ -275,7 +275,7 @@ public static partial class RustEmitter {
     /// </summary>
     private string FunctionName(IrFunction function) {
       if (function.Origin is not { } origin || !IrGenerics.IsInstance(function.Name))
-        return RustNames.Snake(function.Name, this.Edition);
+        return RustNames.Snake(this.Specialised(function), this.Edition);
 
       var arguments = origin.TypeArguments.Select(type => TypeName(type) ?? RustNames.Snake(type.Declaration?.Name[(type.Declaration.Name.LastIndexOf('.') + 1)..] ?? type.ToString(), this.Edition).Replace("r#", "", StringComparison.Ordinal));
       return RustNames.Snake(IrGenerics.SourceName(function.Name), this.Edition) + "_" + string.Join("_", arguments);
