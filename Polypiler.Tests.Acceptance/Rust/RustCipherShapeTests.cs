@@ -460,6 +460,77 @@ public sealed class RustCipherShapeTests {
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 
+  /// <summary>
+  /// Global arrays used as a whole (#2668): slices of a table a module's start takes and a function spreads (block/darkcrypt-cobra128576.js),
+  /// a slice a function takes (block/darkcrypt-dfc.js) and a variable given one table or another (hash/fugue.js).
+  /// </summary>
+  private const string Whole = """
+    const STREAM = [1, 2, 3, 4, 5, 6, 7, 8];
+    const HEAD = STREAM.slice(0, 3);
+    const TAIL = STREAM.slice(3, 8);
+    /** @param {int32} k @returns {number} */
+    export function spread(k) {
+      const a = [...HEAD];
+      const b = [...TAIL];
+      a[0] = k;
+      return a[0] + a[2] + b[4];
+    }
+    /** @param {int32} k @returns {number} */
+    export function head(k) { return HEAD[1] + k; }
+    /** @param {int32} k @returns {number} */
+    export function sliced(k) { const a = STREAM.slice(0, 3); return a[1] + k; }
+    const IVA = new Uint32Array([1, 2, 3, 4]);
+    const IVB = new Uint32Array([5, 6, 7, 8]);
+    class F {
+      /** @param {int32} v */
+      constructor(v) { this.v = v; /** @type {uint32[]} */ this.state = new Uint32Array(4); }
+      reset() {
+        /** @type {uint32[]} */
+        let iv;
+        if (this.v === 1) iv = IVA;
+        else iv = IVB;
+        for (let i = 0; i < 4; ++i) this.state[i] = iv[i];
+      }
+      again() {
+        /** @type {uint32[]} */
+        let iv = IVB;
+        if (this.v === 1) iv = IVA;
+        for (let i = 0; i < 4; ++i) this.state[i] = iv[i] + 1;
+      }
+    }
+    /** @param {int32} k @returns {number} */
+    export function chosen(k) { const f = new F(k); f.reset(); return f.state[2]; }
+    /** @param {int32} k @returns {number} */
+    export function defaulted(k) { const f = new F(k); f.again(); return f.state[2]; }
+    const BASE = [3, 5, 7, 9];
+    /** @type {uint32[]} */
+    const ROT = new Uint32Array(4);
+    for (let i = 0; i < 4; ++i) ROT[i] = OpRot(BASE[i]);
+    /** @param {number} v @returns {number} */
+    function OpRot(v) { return ((v << 1) | (v >>> 31)) >>> 0; }
+    /** @type {uint8[]} */
+    const PAD = new Array(4);
+    PAD.fill(2);
+    /** @param {uint32[]} t @param {uint8[]} p @returns {number} */
+    function mix(t, p) { return t[1] + t[3] + p[2] + p.length; }
+    /** @type {uint32[]} */
+    const BUF = new Uint32Array(4);
+    /** @param {int32} k @returns {number} */
+    export function tables(k) { return mix(ROT, PAD) + k; }
+    /** @param {int32} k @returns {number} */
+    export function scratch(k) { BUF[2] = k; const s = BUF[2]; BUF.fill(k >>> 1); const t = BUF[0]; BUF.fill(0); return s + t + BUF[3]; }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task TheGlobalArraysUsedAsAWhole_RunAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("whole.mjs", Whole).Module!;
+    PrototypeCall[] calls = [new("spread", [1]), new("spread", [9]), new("head", [1]), new("head", [9]), new("sliced", [1]), new("sliced", [9]), new("chosen", [1]), new("chosen", [9]), new("defaulted", [1]), new("defaulted", [9]), new("tables", [1]), new("scratch", [6])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "12", "20", "3", "11", "3", "11", "3", "7", "4", "8", "35", "9" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
   /// <summary>A list variable given the list another one holds, or one of two, where nothing changes either (#2669, block/kalyna.js, modes/ffx.js).</summary>
   private const string Copies = """
     /** @param {BigInt[]} l @returns {BigInt} */
