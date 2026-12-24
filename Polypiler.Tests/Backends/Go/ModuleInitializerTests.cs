@@ -51,8 +51,8 @@ public sealed class ModuleInitializerTests {
   /// <summary>What Go has no form for is refused in the initializer as in any function, by its own reason.</summary>
   [Test]
   public void AConstructOutsideTheSubset_IsStillRefused() {
-    var list = L("list", IrType.List(IrType.I32));
-    var problems = Problems(Starting("initialize", new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, IrType.List(IrType.I32), []))));
+    var type = IrType.Map(IrType.I32, IrType.I32, MapOrder.Insertion);
+    var problems = Problems(Starting("initialize", new IrDeclare(L("map", type), new IrCollection(IrCollectionOp.MapNew, type, []))));
     Assert.That(problems, Is.Not.Empty);
     Assert.That(problems.Any(problem => problem.Contains("PLY2170")), Is.False, string.Join("\n", problems));
   }
