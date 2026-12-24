@@ -263,6 +263,12 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   their `OrEqual` forms - on integers and `char` are the check they make and the throw; the parameter name
   and .NET's message are not kept, as for a trap. On floating-point numbers they are refused: .NET's
   `CompareTo` orders NaN and `IsNegative` holds for -0.0.
+  `ArgumentNullException.ThrowIfNull` and `throw new ArgumentNullException()` or `(paramName)` (#2957), as a
+  statement or behind `??`, throw a class the module declares, derived from `ArgumentException`, with .NET's
+  message: `Value cannot be null. (Parameter 'data')`. A guard of a value that is never `null` - a number, a
+  struct, a `static readonly` table - leaves only what evaluating the value does. The class has no other use:
+  methods of .NET throw it where the IR traps with `NullReference`, so a `catch`, a type test, a variable or a
+  derived class of it, which would miss those, is refused by name.
   `System.IO.InvalidDataException`, which no operation of the IR throws, is a class the
   module declares (#2913): sealed, derived from `Exception`, with those of its three constructors the
   source calls and .NET's text for one made without a message. The module then carries the caveat

@@ -27,6 +27,24 @@ internal sealed partial class Lowering {
     if (!_declaredExceptions.TryGetValue($"{type.ContainingNamespace.ToDisplayString()}.{type.Name}", out var defaultMessage))
       return null;
 
+    var declared = this.Declare(type, IrExceptionClass.Exception);
+    this._classes[type] = declared;
+    var constructors = new List<IrConstructor>();
+    foreach (var constructor in this.CalledConstructors(type)) {
+      List<IrLocal> parameters = [new("message", IrType.String), new("innerException", IrExceptionClass.Reference)];
+      parameters = parameters[..constructor.Parameters.Length];
+      var creator = this.ExceptionConstructor(declared, $"{type.Name}.ctor{(constructors.Count == 0 ? "" : constructors.Count + 1)}", IrExceptionClass.Exception, parameters,
+        parameters.Count == 0 ? [new IrStrConst(defaultMessage)] : [.. parameters.Select(parameter => new IrLocalRef(parameter))]);
+      constructors.Add(creator);
+      this._creators[constructor] = creator;
+    }
+
+    this.DefineConstructors(declared, constructors);
+    return declared;
+  }
+
+  /// <summary>Declares a class of its own for an exception class of .NET; a type of the source that has the name already is refused.</summary>
+  private IrClassType Declare(INamedTypeSymbol type, IrClassType @base) {
     if (model.Compilation.GetSymbolsWithName(type.Name, SymbolFilter.Type).FirstOrDefault() is { } own) {
       var node = own.DeclaringSyntaxReferences[0].GetSyntax();
       var outer = path;
@@ -35,34 +53,31 @@ internal sealed partial class Lowering {
       path = outer;
     }
 
-    var declared = new IrClassType(type.Name) { IsSealed = type.IsSealed, Visibility = IrVisibility.Public };
-    this._classes[type] = declared;
+    var declared = new IrClassType(type.Name) { IsSealed = true, Visibility = IrVisibility.Public };
     this._types.Add(declared);
     this._declaresException = true;
-    declared.Inherit(IrExceptionClass.Exception, []);
+    declared.Inherit(@base, []);
     declared.Define([]);
-    var constructors = new List<IrConstructor>();
-    foreach (var constructor in this.CalledConstructors(type)) {
-      var arity = constructor.Parameters.Length;
-      var creator = new IrConstructor($"{type.Name}.ctor{(constructors.Count == 0 ? "" : constructors.Count + 1)}");
-      constructors.Add(creator);
-      this._creators[constructor] = creator;
-      this.Body(declared, () => {
-        var receiver = Receiver(declared);
-        List<IrLocal> parameters = [new("message", IrType.String), new("innerException", IrExceptionClass.Reference)];
-        parameters = parameters[..arity];
-        List<IrExpr> arguments = arity == 0 ? [new IrStrConst(defaultMessage)] : [.. parameters.Select(parameter => new IrLocalRef(parameter))];
-        var library = IrExceptionClass.Constructor(IrExceptionClass.Exception, arguments.Count);
-        return new IrFunction(creator.Function, false, IrType.Void, [receiver, .. parameters], [],
-          new IrBlock([new IrExprStmt(new IrCall(library.Function, IrType.Void, [new IrLocalRef(receiver), .. arguments]))]));
-      });
-    }
+    return declared;
+  }
 
+  /// <summary>A constructor of a declared exception class, which calls the one of its library base class with as many arguments.</summary>
+  private IrConstructor ExceptionConstructor(IrClassType declared, string name, IrClassType @base, List<IrLocal> parameters, List<IrExpr> arguments) {
+    var creator = new IrConstructor(name);
+    this.Body(declared, () => {
+      var receiver = Receiver(declared);
+      var library = IrExceptionClass.Constructor(@base, arguments.Count);
+      return new IrFunction(creator.Function, false, IrType.Void, [receiver, .. parameters], [],
+        new IrBlock([new IrExprStmt(new IrCall(library.Function, IrType.Void, [new IrLocalRef(receiver), .. arguments]))]));
+    });
+    return creator;
+  }
+
+  /// <summary>Gives a declared exception class its constructors, at once where the classes of the source have their members already.</summary>
+  private void DefineConstructors(IrClassType declared, List<IrConstructor> constructors) {
     this._members[declared] = (constructors, [], [], []);
     if (this._membersDefined)
       this.DefineMembers();
-
-    return declared;
   }
 
   /// <summary>

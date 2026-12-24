@@ -36,16 +36,11 @@ internal sealed partial class Lowering {
         || LibraryClass(method.ContainingType) != IrExceptionClass.ArgumentOutOfRangeException)
       return false;
 
-    if (invocation.Parent is ForStatementSyntax loop && loop.Incrementors.Contains(invocation))
-      throw new UnsupportedException(invocation, "a guard as the step of a for");
-
+    RefuseGuardForms(invocation, method);
     var arguments = invocation.ArgumentList.Arguments;
-    if (arguments.Where((argument, index) => argument.NameColon is { } name && name.Name.Identifier.ValueText != method.Parameters[index].Name).Any())
-      throw new UnsupportedException(invocation, "named arguments out of order");
-
     var count = guard.HasBound ? 2 : 1;
-    if (arguments.Count > count && !model.GetConstantValue(arguments[count].Expression).HasValue)
-      throw new UnsupportedException(arguments[count], "a parameter name that is no constant");
+    if (arguments.Count > count)
+      _ = this.ParameterName(arguments[count]);
 
     var value = this.Value(arguments[0].Expression);
     if (!value.Type.IsInteger)
@@ -70,6 +65,15 @@ internal sealed partial class Lowering {
     var exception = new IrNew(IrType.Object(IrExceptionClass.ArgumentOutOfRangeException), IrExceptionClass.Constructor(IrExceptionClass.ArgumentOutOfRangeException, 0), []);
     into.Add(new IrIf(Binary(throws, Convert(value, type), bound, invocation, false), new IrBlock([new IrThrow(exception)]), null));
     return true;
+  }
+
+  /// <summary>Refuses a guard where it is no statement of its own, and one whose named arguments stand in another order than its parameters.</summary>
+  private static void RefuseGuardForms(InvocationExpressionSyntax invocation, IMethodSymbol method) {
+    if (invocation.Parent is ForStatementSyntax loop && loop.Incrementors.Contains(invocation))
+      throw new UnsupportedException(invocation, "a guard as the step of a for");
+
+    if (invocation.ArgumentList.Arguments.Where((argument, index) => argument.NameColon is { } name && name.Name.Identifier.ValueText != method.Parameters[index].Name).Any())
+      throw new UnsupportedException(invocation, "named arguments out of order");
   }
 
 }
