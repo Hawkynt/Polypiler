@@ -162,7 +162,7 @@ public static partial class GoEmitter {
       if (this._selves.TryGetValue(type, out var self))
         fields.Add(new GoField([self], Name(this._selfTypes.GetValueOrDefault(type, "any"))));
 
-      fields.AddRange(type.Fields.Select(field => new GoField([this._fields[field]], this.TypeOf(field.Type))));
+      fields.AddRange(type.Fields.Select(field => new GoField([this._fields[field]], this.TypeOf(this.PlaceType(field)))));
       yield return new GoTypeDecl(name, new GoStructType(this.Sized(fields, type)));
 
       var receiver = GoNaming.Usable(char.ToLowerInvariant(name[0]).ToString());
@@ -176,8 +176,8 @@ public static partial class GoEmitter {
           this.BeginFunction(function);
           var spelling = this.Receiver(function);
           var parameters = this.Parameters(function.Parameters.Skip(1));
-          var results = this.Results(function.ReturnType);
-          methods.Add(new GoField([this._bodies[method]], new GoFuncType([.. function.Parameters.Skip(1).Select(parameter => new GoField([], this.TypeOf(parameter.Type)))], results)));
+          var results = this.Results(this.ResultType(function));
+          methods.Add(new GoField([this._bodies[method]], new GoFuncType([.. function.Parameters.Skip(1).Select(parameter => new GoField([], this.TypeOf(this.PlaceType(parameter))))], results)));
           var call = Call(new GoSelector(new GoSelector(Name(spelling), self!), this._bodies[method]), [.. function.Parameters.Skip(1).Select(parameter => (GoExpr)Name(this.LocalName(parameter)))]);
           dispatchers.Add(new GoFuncDecl(this._dispatchers[method], new GoFuncType(parameters, results), new GoBlock([results.Count == 0 ? new GoExprStmt(call) : new GoReturn([call])])) { Receiver = Receiver(spelling) });
         }
@@ -261,23 +261,30 @@ public static partial class GoEmitter {
       return function with { Signature = function.Signature with { Parameters = rest }, Receiver = new GoField([first.Names[0]], first.FieldType) };
     }
 
-    /// <summary>A value as a place of a type takes it: converted to the base class where it is of a derived one, which the IR leaves implicit and Go does not.</summary>
-    private static IrExpr As(IrExpr value, IrType target) {
+    /// <summary>
+    /// A value as a place of a type takes it: converted to the base class where it is of a derived one, which
+    /// the IR leaves implicit and Go does not; a string as a pointer where the place may hold <c>null</c>.
+    /// </summary>
+    private IrExpr As(IrExpr value, IrType target) {
+      if (value.Type.IsString)
+        return target == _nullableString ? this.Nullable(value) : target.IsString ? this.NeverNull(value) : value;
+
       if (!value.Type.IsObject || !target.IsObject || value.Type.ClassType is not { } from || target.ClassType is not { } to || ReferenceEquals(from, to) || !from.DerivesFrom(to))
         return value;
 
-      return value is IrConditional choice ? choice with { Type = target, WhenTrue = As(choice.WhenTrue, target), WhenFalse = As(choice.WhenFalse, target) }
+      return value is IrConditional choice ? choice with { Type = target, WhenTrue = this.As(choice.WhenTrue, target), WhenFalse = this.As(choice.WhenFalse, target) }
         : value is IrNull ? new IrNull(target)
         : new IrCast(target, value);
     }
 
-    /// <summary>The arguments of a call as the parameters take them.</summary>
-    private static IEnumerable<IrExpr> As(IReadOnlyList<IrExpr> arguments, IEnumerable<IrLocal> parameters) => arguments.Zip(parameters, (argument, parameter) => As(argument, parameter.Type));
+    /// <summary>The arguments of a call as the parameters of the function take them, the first ones left out.</summary>
+    private IEnumerable<IrExpr> As(IReadOnlyList<IrExpr> arguments, IrFunction called, int first)
+      => arguments.Zip(called.Parameters.Skip(first), (argument, parameter) => this.As(argument, this.PlaceType(called.Name, parameter)));
 
     /// <summary>The nodes of classes; <see langword="null"/> for any other expression.</summary>
     private GoExpr? Classes(IrExpr expression) => expression switch {
       IrNew creation when this._makers.TryGetValue(creation.Constructor.Function, out var maker)
-        => new GoCall(Name(maker), this.Operands([.. As(creation.Arguments, this._byName[creation.Constructor.Function].Parameters.Skip(1))])) { Type = creation.Type },
+        => new GoCall(Name(maker), this.Operands([.. this.As(creation.Arguments, this._byName[creation.Constructor.Function], 1)])) { Type = creation.Type },
       IrMethodCall call => this.MethodCall(call),
       _ => this.Casts(expression)
     };
@@ -349,9 +356,9 @@ public static partial class GoEmitter {
 
       var function = this._byName[call.Method.Function];
       if (call.Target is not { } target)
-        return new GoCall(Name(this._functions[function.Name]), this.Operands([.. As(call.Arguments, function.Parameters)])) { Type = call.Type };
+        return new GoCall(Name(this._functions[function.Name]), this.Operands([.. this.As(call.Arguments, function, 0)])) { Type = call.Type };
 
-      IReadOnlyList<IrExpr> arguments = [.. As(call.Arguments, function.Parameters.Skip(1))];
+      IReadOnlyList<IrExpr> arguments = [.. this.As(call.Arguments, function, 1)];
       if (call.Kind == IrMethodCallKind.Base) {
         var embedded = new GoSelector(this.Expression(target), this._types[member.Class]);
         return new GoCall(new GoSelector(embedded, this._bodies[call.Method]), this.Operands([.. arguments])) { Type = call.Type };

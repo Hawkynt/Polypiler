@@ -25,8 +25,3 @@ Feature: Go backend: text and numbers
     When it is translated to Go for "go1.27"
     Then F of "a😀" gives 97, 55357 and 56832 at 0, 1 and 2
     And F of "a😀" traps with an index out of range at -1 and 3
-
-  Scenario: A substring is still refused
-    Given the C# source "public static class Texts { public static string F(string s) => s.Substring(1); }"
-    When it is checked for Go
-    Then it is refused with "PLY2151"

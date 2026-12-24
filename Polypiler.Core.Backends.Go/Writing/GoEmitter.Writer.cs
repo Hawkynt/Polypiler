@@ -70,6 +70,8 @@ public static partial class GoEmitter {
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 
+      this._nulls = GoNullness.Of(module);
+
       this.FindClasses(module);
       this.NameTypes(module);
       this.NameFunctions(module);
@@ -104,6 +106,7 @@ public static partial class GoEmitter {
       }
 
       this._function = "";
+      declarations.AddRange(this._patternDeclarations);
       var texts = new List<HelperText>();
       foreach (var name in this._helpers.Order(StringComparer.Ordinal)) {
         helpers.Add(GoHelpers.Declaration(name));
@@ -134,7 +137,7 @@ public static partial class GoEmitter {
       return [.. _packages.Where(pair => used.Contains(pair.Name)).Select(pair => pair.Path).Order(StringComparer.Ordinal)];
     }
 
-    private static readonly (string Name, string Path)[] _packages = [("binary", "encoding/binary"), ("bits", "math/bits"), ("fmt", "fmt"), ("math", "math"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings")];
+    private static readonly (string Name, string Path)[] _packages = [("binary", "encoding/binary"), ("bits", "math/bits"), ("fmt", "fmt"), ("math", "math"), ("regexp", "regexp"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings")];
 
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {
@@ -240,7 +243,7 @@ public static partial class GoEmitter {
         };
         this._function = declaration.Name;
         if (fields is not null)
-          yield return new GoTypeDecl(this._types[declaration], new GoStructType(this.Sized([.. fields.Select(field => new GoField([this._fields[field]], this.TypeOf(field.Type)))], declaration)));
+          yield return new GoTypeDecl(this._types[declaration], new GoStructType(this.Sized([.. fields.Select(field => new GoField([this._fields[field]], this.TypeOf(this.PlaceType(field))))], declaration)));
         else if (declaration is IrClassType type && this._classes.Contains(type))
           foreach (var written in this.ClassDeclarations(type))
             yield return written;
@@ -306,13 +309,13 @@ public static partial class GoEmitter {
       this.BeginFunction(null);
       var name = this._globals[global];
       if (global.Initializer is not { } initializer)
-        return new GoVarDecl(new GoValueSpec([name], this.TypeOf(global.Type), []));
+        return new GoVarDecl(new GoValueSpec([name], this.TypeOf(this.PlaceType(global)), []));
 
-      var value = this.Expression(As(initializer, global.Type));
+      var value = this.Expression(this.As(initializer, this.PlaceType(global)));
       if (this._prelude.Count > 0)
         this.Refuse(InexpressibleDescriptor, $"the initializer of the global '{global.Name}' needs statements, which a Go variable declaration cannot hold");
 
-      return new GoVarDecl(new GoValueSpec([name], this.TypeOf(global.Type), [value]));
+      return new GoVarDecl(new GoValueSpec([name], this.TypeOf(this.PlaceType(global)), [value]));
     }
 
   }

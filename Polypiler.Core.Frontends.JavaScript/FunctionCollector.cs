@@ -55,6 +55,12 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
   /// </summary>
   public Candidate? Hides { get; set; }
 
+  /// <summary>
+  /// The alternative of a JSDoc union each parameter of a specialisation takes (#2744), by name, which stands for the union the comment
+  /// states; <see langword="null"/> for a function that is no specialisation.
+  /// </summary>
+  public IReadOnlyDictionary<string, string>? Alternatives { get; init; }
+
   /// <summary>Whether a method of a class derived from this one's replaces it.</summary>
   public bool IsOverridden { get; set; }
 

@@ -28,7 +28,36 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of ECMA-262's <c>ToInt32</c> (§7.1.6).</summary>
   public const string ToInt32 = "plyToInt32";
 
+  /// <summary>The name of the helper of the equality of two strings that may both be <c>null</c> (#2965).</summary>
+  public const string EqualText = "plyEqualText";
+
+  /// <summary>The name of the helper of the byte at which a number of UTF-16 code units ends, which panics inside a surrogate pair and behind the string (#2994).</summary>
+  public const string Utf16Offset = "plyUTF16Offset";
+
+  /// <summary>The name of the helper of the code units of a string from a start on; it calls <see cref="Utf16Offset"/>.</summary>
+  public const string SubstringFrom = "plySubstringFrom";
+
+  /// <summary>The name of the helper of a range of the code units of a string; it calls <see cref="Utf16Offset"/>.</summary>
+  public const string Substring = "plySubstring";
+
+  /// <summary>The name of the helper of a string a number of times, which panics for a negative one.</summary>
+  public const string Repeat = "plyRepeat";
+
+  /// <summary>The name of the helper of the string of one UTF-16 code unit, which panics for half of a surrogate pair.</summary>
+  public const string UnitText = "plyUnitText";
+
+  /// <summary>The name of the helper of the order of two strings by their UTF-16 code units.</summary>
+  public const string CompareText = "plyCompareText";
+
   private static readonly Dictionary<string, string> _text = new(StringComparer.Ordinal) {
+    [EqualText] = """
+      func plyEqualText(a, b *string) bool {
+      	if a == nil || b == nil {
+      		return a == b
+      	}
+      	return *a == *b
+      }
+      """,
     [Utf16Length] = """
       func plyUTF16Len(s string) int32 {
       	var n int32
@@ -62,6 +91,92 @@ internal static partial class GoHelpers {
       		}
       	}
       	panic("index out of range")
+      }
+      """,
+    // Go's conversion and its range over a string put U+FFFD in place of half a surrogate pair, silently: a
+    // string that would hold one panics. The first loop passes the ASCII most strings consist of.
+    [Utf16Offset] = """
+      func plyUTF16Offset(s string, n int32) int {
+      	if n < 0 {
+      		panic("index out of range")
+      	}
+      	i := 0
+      	for n > 0 && i < len(s) && s[i] < 128 {
+      		i++
+      		n--
+      	}
+      	if n == 0 {
+      		return i
+      	}
+      	for j, r := range s[i:] {
+      		if n == 0 {
+      			return i + j
+      		}
+      		n--
+      		if r > 0xFFFF {
+      			if n == 0 {
+      				panic("half of a surrogate pair")
+      			}
+      			n--
+      		}
+      	}
+      	if n > 0 {
+      		panic("index out of range")
+      	}
+      	return len(s)
+      }
+      """,
+    [SubstringFrom] = """
+      func plySubstringFrom(s string, start int32) string {
+      	return s[plyUTF16Offset(s, start):]
+      }
+      """,
+    [Substring] = """
+      func plySubstring(s string, start, length int32) string {
+      	s = s[plyUTF16Offset(s, start):]
+      	return s[:plyUTF16Offset(s, length)]
+      }
+      """,
+    [Repeat] = """
+      func plyRepeat(s string, n int32) string {
+      	if n < 0 {
+      		panic("integer overflow")
+      	}
+      	return strings.Repeat(s, int(n))
+      }
+      """,
+    [UnitText] = """
+      func plyUnitText(u uint16) string {
+      	if u >= 0xD800 && u <= 0xDFFF {
+      		panic("half of a surrogate pair")
+      	}
+      	return string(rune(u))
+      }
+      """,
+    // The bytes of UTF-8 order text by code points. UTF-16 differs where one string has a character above
+    // U+FFFF, whose first byte is 0xF0 or more, and the other one from U+E000 on, whose first byte is 0xEE or 0xEF.
+    [CompareText] = """
+      func plyCompareText(a, b string) int32 {
+      	for i := 0; i < len(a) && i < len(b); i++ {
+      		x, y := a[i], b[i]
+      		if x == y {
+      			continue
+      		}
+      		if x >= 0xEE && y >= 0xEE && (x >= 0xF0) != (y >= 0xF0) {
+      			x, y = y, x
+      		}
+      		if x < y {
+      			return -1
+      		}
+      		return 1
+      	}
+      	if len(a) < len(b) {
+      		return -1
+      	}
+      	if len(a) > len(b) {
+      		return 1
+      	}
+      	return 0
       }
       """,
     // The shortest digits that read back, which Go and ECMA-262 agree on: 102 is the notation 'f', 101 'e',
