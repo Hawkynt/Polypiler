@@ -98,7 +98,7 @@ public sealed class JvmClassBodiesTests {
     Assert.That(output, Is.EqualTo("5 70 0\nhigh low high < inner low"));
   }
 
-  /// <summary>A constructor whose lambda reads <c>this</c>: without a base, after a base with arguments and behind a chain to its own class.</summary>
+  /// <summary>A constructor whose lambda reads <c>this</c>, and one of them a parameter too: without a base, after a base with arguments and behind a chain to its own class.</summary>
   [TestCase("jvm/8")]
   [TestCase("jvm/21")]
   public void ConstructorLambda_CapturesTheConstructedObject(string profile) {
@@ -114,17 +114,17 @@ public sealed class JvmClassBodiesTests {
         private int _scale;
         private Func<int, int> _scaled;
         public Scaled(int start, int scale) : base(start > 0 ? start : 1) { this._scale = scale; this._scaled = by => this.Step(by) * this._scale; }
-        public Scaled(int start) : this(start, 10) { this._scaled = by => this.Step(by) * this._scale + 1; }
+        public Scaled(int start) : this(start, 10) { this._scaled = by => this.Step(by) * this._scale + start; }
         public int Both(int by) => this._scaled(by);
       }
       public static class Bodies {
         public static int Plain() { var c = new Counter(5); c.Step(2); return c.Step(3); }
         public static int Based() => new Scaled(4, 3).Both(2);
-        public static int Chained() => new Scaled(0).Both(2);
+        public static int Chained() => new Scaled(-2).Both(2);
       }
       """;
-    // 5 + 2 + 3, then (4 + 2) * 3, then (1 + 2) * 10 + 1.
-    Assert.That(Run(Source, "System.out.println(Bodies.Plain() + \" \" + Bodies.Based() + \" \" + Bodies.Chained());", JvmProfile.Parse(profile)), Is.EqualTo("10 18 31"));
+    // 5 + 2 + 3, then (4 + 2) * 3, then (1 + 2) * 10 - 2.
+    Assert.That(Run(Source, "System.out.println(Bodies.Plain() + \" \" + Bodies.Based() + \" \" + Bodies.Chained());", JvmProfile.Parse(profile)), Is.EqualTo("10 18 28"));
   }
 
   /// <summary>
