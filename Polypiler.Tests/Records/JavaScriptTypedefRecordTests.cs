@@ -374,14 +374,14 @@ public sealed class JavaScriptTypedefRecordTests {
     Assert.That(refusal.Message, Does.Contain(reason));
   }
 
-  /// <summary>Boundary: || of an object that may be null and one of another class stays refused; only a typedef takes an object literal there.</summary>
+  /// <summary>Boundary: || of an object that may be null and one of another class, whose value is read, stays refused; only a typedef takes an object literal there.</summary>
   [Test]
   public void OrOfTwoClasses_StaysRefused() {
     var refusal = Refusal("""
       class A { constructor() { this.x = 1; } }
       class B { constructor() { this.y = 2; } }
       /** @param {A|null} a @returns {number} */
-      function f(a) { const c = a || new B(); return 1; }
+      function f(a) { const c = a || new B(); return c === a ? 1 : 0; }
       export function run() { return f(null); }
       """);
     Assert.That(refusal.Message, Does.Contain("|| on A or null and B"));

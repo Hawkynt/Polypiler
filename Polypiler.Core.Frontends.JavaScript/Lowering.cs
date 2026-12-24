@@ -686,7 +686,8 @@ internal sealed partial class Lowering(TypeInference types) {
       return;
     }
 
-    var value = init is null ? null : this.Value(init, local.Type);
+    // A const read only as a condition is the truth of its value (#2930).
+    var value = init is null ? null : types.IsTruth(variable) ? this.Condition(init) : this.Value(init, local.Type);
     variable.Local = local;
     this._locals.Add(local);
     if (value is null && (local.Type.IsArray || local.Type.IsObject))
