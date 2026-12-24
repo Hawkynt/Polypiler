@@ -69,7 +69,7 @@ public sealed class JavaScriptObjectFreezeTests {
   [TestCase("left", null, 4113.0)]
   public void AnOptionalParameterStatedAsAClass_IsTheClassOrUndefined(string function, bool? alt, double expected) {
     var module = Imported();
-    object?[] arguments = alt is { } given ? [given] : [];
+    object[] arguments = alt is { } given ? [given] : [];
     var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
     Assert.That(System.Convert.ToDouble(IrInterpreter.Call(module, function, arguments)), Is.EqualTo(expected));
     Assert.That(System.Convert.ToDouble(compiled.Method(function).Invoke(null, arguments)), Is.EqualTo(expected));
