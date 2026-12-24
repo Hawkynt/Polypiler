@@ -1,9 +1,13 @@
+using System;
 using Polypiler.Core.Backends.JavaScript.Syntax;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.JavaScript;
 
 public static partial class JavaScriptEmitter {
+
+  /// <summary>A host operation as the writer writes it, outside any module: how a test reaches the arms of its switch (#2978).</summary>
+  internal static JsExpression HostOperation(IrHost operation) => new Writer(JavaScriptProfile.Default, JavaScriptCapabilities.Standard).Host(operation);
 
   private sealed partial class Writer {
 
@@ -14,7 +18,7 @@ public static partial class JavaScriptEmitter {
     /// process refuses it, once per operation. Standard input is file descriptor 0 (#1844). The directories (#1942) are <c>mkdirSync</c>,
     /// <c>rmdirSync</c>, <c>readdirSync</c> sorted by code unit, and <c>statSync</c>'s size.
     /// </summary>
-    private JsExpression Host(IrHost operation) {
+    internal JsExpression Host(IrHost operation) {
       if (IrHostOperations.IsZoneRecord(operation.Op)) {
         // Neither Intl nor the offsets give the zone file's type record (#2077): Dublin keeps daylight time in winter, and Intl's short names are no abbreviations.
         var refusal = IrHostOperations.Refusal(operation.Op, this._profile.LevelName);
@@ -83,7 +87,9 @@ public static partial class JavaScriptEmitter {
         IrHostOp.RemoveDirectory => this.Helper("$dirRemove", operation.Arguments[0]),
         IrHostOp.List => this.Helper("$dirList", operation.Arguments[0]),
         IrHostOp.Size => this.Helper("$fileSize", operation.Arguments[0]),
-        _ => this.Helper("$fileRemove", operation.Arguments[0])
+        IrHostOp.Remove => this.Helper("$fileRemove", operation.Arguments[0]),
+        // An operation without an arm is a defect of this switch, never another operation (#2978).
+        _ => throw new ArgumentException($"The host operation '{IrHostOperations.Name(operation.Op)}' has no form in the JavaScript backend.", nameof(operation))
       };
     }
 
