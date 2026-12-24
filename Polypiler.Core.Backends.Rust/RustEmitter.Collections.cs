@@ -154,9 +154,6 @@ public static partial class RustEmitter {
       if (type.IsList)
         return $"Vec<{this.ElementTypeOf(element, type)}>";
 
-      if (type.Order != MapOrder.SlotReuse)
-        return ((RsPath)this.Refuse($"a collection in the order of insertion ({type})")).Name;
-
       var key = type.Key ?? element;
       if (!(key.IsInteger || key == IrType.Bool || key.IsEnum || key.IsString) || !(IsValue(element) || element.IsString))
         return ((RsPath)this.Refuse($"the collection {type}")).Name;
@@ -489,6 +486,11 @@ public static partial class RustEmitter {
           return this.Helper("ply_map_add", type, this.CollectionArgument(collection, true), this.Entry(arguments[1]), this.Entry(arguments[2]));
         case IrCollectionOp.MapTryAdd:
           return this.Helper("ply_map_try_add", type, this.CollectionArgument(collection, true), this.Entry(arguments[1]), this.Entry(arguments[2]));
+        // A map or a set in the order of insertion takes the entry out, so that a key added again comes last (#2788).
+        case IrCollectionOp.MapRemove when collection.Type.Order == MapOrder.Insertion:
+          return this.Helper("ply_map_delete", type, this.CollectionArgument(collection, true), this.Key(arguments[1]));
+        case IrCollectionOp.SetRemove when collection.Type.Order == MapOrder.Insertion:
+          return this.Helper("ply_set_delete", type, this.CollectionArgument(collection, true), this.Key(arguments[1]));
         case IrCollectionOp.MapRemove:
           return this.Helper("ply_map_remove", type, this.CollectionArgument(collection, true), this.Key(arguments[1]));
         case IrCollectionOp.SetAdd:

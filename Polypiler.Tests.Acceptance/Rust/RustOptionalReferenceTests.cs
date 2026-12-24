@@ -29,6 +29,7 @@ public sealed class RustOptionalReferenceTests {
   [TestCase("array")]
   [TestCase("string")]
   [TestCase("function")]
+  [TestCase("map")]
   [RequiresToolchain(RustRunner.Toolchain)]
   public async Task EveryKindRustHas_HoldsSomeAndNone(string kind)
     => Assert.That(await Run(OptionalReferenceModules.SomeOrNone(kind), new("F", [true]) { Returns = typeof(bool) }, new("F", [false]) { Returns = typeof(bool) }),
