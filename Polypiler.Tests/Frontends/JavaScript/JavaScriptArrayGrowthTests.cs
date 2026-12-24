@@ -90,6 +90,14 @@ public sealed class JavaScriptArrayGrowthTests {
     => Assert.That(_imported.Module!.Functions.Single(candidate => candidate.Name == function).ReturnType.IsArray, Is.True);
 
   /// <summary>
+  /// Error path: a write past the length and one more of an Array new Array(n) makes, which leaves a hole in JavaScript, still traps:
+  /// the holes of new Array(n) read as zeros, and only an Array made empty or of its elements grows with holes (#2732).
+  /// </summary>
+  [Test]
+  public void WriteLeavingAHoleInANewArray_Traps()
+    => Assert.That(() => IrInterpreter.Call(_imported.Module!, "atLength", [3.0]), Throws.InstanceOf<IrTrapException>());
+
+  /// <summary>
   /// Equivalence classes of arrays of arrays: an Array that grows makes the literal it is listed in, the list it is pushed into
   /// and the arrays listed beside it lists, and a parameter both a list and a typed array reach, which the function only reads, a list.
   /// </summary>
@@ -154,10 +162,5 @@ public sealed class JavaScriptArrayGrowthTests {
     var imported = JavaScriptFrontend.Import("copied.mjs", source);
     return [.. imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message)];
   }
-
-  /// <summary>Error path: a write past the length and one more, which leaves a hole in JavaScript, still traps.</summary>
-  [Test]
-  public void WriteLeavingAHole_Traps()
-    => Assert.That(() => IrInterpreter.Call(_imported.Module!, "atLength", [3.0]), Throws.InstanceOf<IrTrapException>());
 
 }

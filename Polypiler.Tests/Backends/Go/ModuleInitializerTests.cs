@@ -1,0 +1,60 @@
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Core.IR;
+using static Polypiler.Tests.Backends.Go.GoIr;
+
+namespace Polypiler.Tests.Backends.Go;
+
+/// <summary>
+/// The initializer of a module in Go (#2888): <c>func init()</c>, whatever the IR calls it, in every
+/// profile; a name nothing else of the package has. The package is built and run in
+/// <c>tests/features/lang/go/be-go-module-init.feature</c>.
+/// </summary>
+[TestFixture]
+public sealed class ModuleInitializerTests {
+
+  private static readonly IrGlobal _counter = new("Counter", IrType.I32, I(5));
+
+  private static IrFunction Private(IrFunction function) => function with { IsPublic = false };
+
+  private static IrModule Starting(string name, params IrStmt[] body)
+    => new("M", [Private(Function(name, IrType.Void, [], body)), Function("Get", IrType.I32, [], new IrReturn(new IrGlobalRef(_counter)))]) { Globals = [_counter], Initializer = name };
+
+  [TestCase("initialize", "go1.18")]
+  [TestCase("initialize", "go1.27")]
+  [TestCase("init", "go1.27")]
+  [TestCase("<top>", "go1.27")]
+  public void Initializer_IsFuncInit(string name, string profile) {
+    var module = Starting(name, new IrGlobalAssign(_counter, Bin(IrBinaryOp.Multiply, new IrGlobalRef(_counter), I(3))));
+    Assert.That(Problems(module, profile), Is.Empty);
+    Assert.That(Emit(module, profile), Does.Contain("var counter int32 = 5\n").And.Contain("func init() {\n\tcounter = counter * 3\n}\n"));
+  }
+
+  [Test]
+  public void Initializer_WithoutAStatement_IsAnEmptyInit()
+    => Assert.That(Emit(Starting("initialize")), Does.Match(@"func init\(\) \{\n?\}\n"));
+
+  /// <summary>Go runs every <c>func init</c> and lets nothing else have the name.</summary>
+  [Test]
+  public void AnythingElseNamedInit_TakesAnotherName() {
+    var a = L("a", IrType.I32);
+    var called = Private(Function("init", IrType.I32, [a], new IrReturn(R(a))));
+    var calling = Function("F", IrType.I32, [a], new IrReturn(new IrCall("init", IrType.I32, [R(a)])));
+    Assert.That(Emit(new IrModule("M", [called, calling])), Does.Contain("func init2(a int32) int32 {").And.Contain("return init2(a)").And.Not.Contain("func init("));
+
+    var global = new IrGlobal("init", IrType.I32, I(1));
+    var constant = new IrModuleConst("init_", IrType.U32, [2]);
+    var both = new IrModule("M", [Function("F", IrType.I32, [], new IrReturn(new IrGlobalRef(global))), Function("Init", IrType.U32, [], new IrReturn(new IrConstRef(constant)))], [constant]) { Globals = [global] };
+    Assert.That(Emit(both), Does.Contain("const init2 uint32 = 2").And.Contain("var init3 int32 = 1").And.Contain("func Init() uint32 {").And.Not.Contain("func init("));
+  }
+
+  /// <summary>What Go has no form for is refused in the initializer as in any function, by its own reason.</summary>
+  [Test]
+  public void AConstructOutsideTheSubset_IsStillRefused() {
+    var list = L("list", IrType.List(IrType.I32));
+    var problems = Problems(Starting("initialize", new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, IrType.List(IrType.I32), []))));
+    Assert.That(problems, Is.Not.Empty);
+    Assert.That(problems.Any(problem => problem.Contains("PLY2170")), Is.False, string.Join("\n", problems));
+  }
+
+}

@@ -177,9 +177,34 @@ internal sealed partial class Lowering {
     if (types.Of(source).Kind != JsKind.Array)
       throw this.Unsupported(source, $"a destructuring of {types.Of(source).Describe()}");
 
-    // An array is evaluated once. [s, t] = s cannot assign the array itself: s would hold an array and its element.
+    // An array is evaluated once. [s, t] = s cannot assign the array itself: s would hold an array and its element. It is made as
+    // the type its elements are read as: [b, a] of two lists is a list of them, never an array of the IR (#2758).
     var names = pattern.Elements.OfType<Identifier>().ToList();
-    this._substitutes[source] = this.Once(this.Expression(source), into);
+    var held = new List<Node>();
+    if (source is ArrayExpression literal && literal.Elements.Count >= pattern.Elements.Count && literal.Elements.All(item => item is not (null or SpreadElement))
+      && types.Of(source).Element?.Ir is { } each) {
+      // A literal needs no array: each element is evaluated in order into a temporary before any name is assigned, as JavaScript
+      // makes the array first, so [a, b] = [b, a] swaps.
+      for (var at = 0; at < literal.Elements.Count; ++at) {
+        var value = this.Value(literal.Elements[at]!, each);
+        var read = at < pattern.Elements.Count && pattern.Elements[at] is Identifier name ? this._model.Elements.GetValueOrDefault(name) : null;
+        // An element no name takes is evaluated for its effects only.
+        if (read is null && IrPurity.IsPure(value))
+          continue;
+
+        var temporary = new IrLocal($"$t{this._locals.Count}", each);
+        this._locals.Add(temporary);
+        into.Add(new IrDeclare(temporary, value));
+        if (read is not null) {
+          this._substitutes[read] = new IrLocalRef(temporary);
+          held.Add(read);
+        }
+      }
+    } else {
+      this._substitutes[source] = this.Once(types.Of(source).Ir is { } made ? this.Value(source, made) : this.Expression(source), into);
+      held.Add(source);
+    }
+
     try {
       foreach (var name in names) {
         // A name the scoping rules refuse has no read of its own: its refusal comes first.
@@ -196,7 +221,8 @@ internal sealed partial class Lowering {
         into.Add(Write(variable, value));
       }
     } finally {
-      this._substitutes.Remove(source);
+      foreach (var node in held)
+        this._substitutes.Remove(node);
     }
   }
 
