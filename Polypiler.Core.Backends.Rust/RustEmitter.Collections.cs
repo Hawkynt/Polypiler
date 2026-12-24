@@ -591,7 +591,16 @@ public static partial class RustEmitter {
         if (loop.Value is { } value)
           statements.Add(new RsLet(this._locals[value], Assigns(loop.Body.Statements, value), null, Part("1", value.Type)));
       } else if (loop.Element is { } element) {
-        statements.Add(new RsLet(this._locals[element], Assigns(loop.Body.Statements, element), null, Copied(new RsPath(entry), element.Type)));
+        // The loop's variable is a copy of the row: a write of it misses the list, which only a list nobody reads after the loop,
+        // and no caller, never sees (modes/xts.js clearing its tweaks, #2863).
+        var written = element.Type.IsArray && this._arrayFacts.MutableLocals.Contains(element)
+          && IrClosures.Within(loop.Body).Any(statement => this.WritesArray(statement, array => array is IrLocalRef { Local: var named } && named == element));
+        if (written && (this._function.Parameters.Contains(local) || !Moves.IsUnreadAfter(this._function.Body, loop, local))) {
+          into.Add(new RsExpressionStatement(this.Refuse("a row a loop over its list writes, which the list keeps")));
+          return;
+        }
+
+        statements.Add(new RsLet(this._locals[element], written || Assigns(loop.Body.Statements, element), null, Copied(new RsPath(entry), element.Type)));
       }
 
       var label = this.NewLabel("l");

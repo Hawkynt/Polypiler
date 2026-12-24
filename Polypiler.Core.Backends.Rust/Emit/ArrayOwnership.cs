@@ -244,6 +244,11 @@ internal static class ArrayOwnership {
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf or IrIntrinsicOp.StrToCodeUnits or IrIntrinsicOp.StrSplit or IrIntrinsicOp.ViewToArray or IrIntrinsicOp.EnumNames or IrIntrinsicOp.EnumValues }:
           created.Add(node);
           break;
+        case IrInvoke { Callee: IrLambda lambda } when MakesItsResult(lambda):
+          // A closure called where it is made that gives back an array it makes (gift-cofb.js's `this._key ? new
+          // Uint8Array(this._key) : null`, whose branch needs statements, #2872): a new array, as a call that makes one gives.
+          created.Add(node);
+          break;
         case IrCall call when facts.TryGetValue(call.Function, out var callee):
           if (callee.Result == ArrayHolder.Borrowed)
             foreach (var index in callee.ResultParameters)
@@ -564,6 +569,24 @@ internal static class ArrayOwnership {
         this._parents[b] = a;
     }
 
+  }
+
+  /// <summary>Whether every value a closure gives back is an array it makes: a new one, a variable of its own that holds only new ones, or what a closure of the same kind called where it is made gives.</summary>
+  private static bool MakesItsResult(IrLambda lambda) {
+    var statements = Statements(lambda.Body).ToList();
+    bool Fresh(IrExpr value) => value switch {
+      IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } or IrNull => true,
+      IrInvoke { Callee: IrLambda inner } => MakesItsResult(inner),
+      IrConditional choice => Fresh(choice.WhenTrue) && Fresh(choice.WhenFalse),
+      IrLocalRef { Local: var local } when lambda.Locals.Contains(local) => statements.All(statement => statement switch {
+        IrDeclare { Local: var declared, Initializer: var initial } when declared == local => initial is null || Fresh(initial),
+        IrAssign { Local: var assigned, Value: var given } when assigned == local => Fresh(given),
+        _ => true
+      }),
+      _ => false
+    };
+    var results = statements.OfType<IrReturn>().ToList();
+    return results.Count > 0 && results.All(result => result.Value is { } value && Fresh(value));
   }
 
 }
