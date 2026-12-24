@@ -165,7 +165,7 @@ public static partial class JvmEmitter {
 
     /// <summary>
     /// Sleeps the milliseconds that hold the nanoseconds, <c>(count - 1) / 1000000 + 1</c>, none for a count below 1:
-    /// <c>Thread.sleep</c> of milliseconds and nanoseconds rounds to the nearest millisecond before Java 21.
+    /// <c>Thread.sleep</c> of milliseconds and nanoseconds rounds to the nearest millisecond on Java 8.
     /// </summary>
     private string EnsureHostSleepHelper() {
       const string name = "$hostSleep";
