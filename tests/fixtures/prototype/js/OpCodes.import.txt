@@ -54,7 +54,7 @@ Words32ToBytesBE	imported
 BytesToWords32BE	imported
 GetByte	imported
 SetByte	imported
-Split64	imported
+Split64	OpCodes.js(738,21): error PLY1102: '& on bigint and number' is not supported yet
 Combine64	imported
 AnsiToBytes	imported
 BytesToAnsi	imported
@@ -95,8 +95,8 @@ GetPooledArray	imported
 ReturnToPool	imported
 TimingSafeAddMod	imported
 TimingSafeSelect	imported
-EncodeMsgLength64LE	imported
-EncodeMsgLength128BE	imported
+EncodeMsgLength64LE	OpCodes.js(738,21): error PLY1102: '& on bigint and number' is not supported yet
+EncodeMsgLength128BE	OpCodes.js(738,21): error PLY1102: '& on bigint and number' is not supported yet
 ModSafe	imported
 CreateArray	imported
 ArraySlice	imported
@@ -128,14 +128,14 @@ GHashMul	imported
 GCMIncrement	imported
 Add64_HL	imported
 Add3L64	imported
-Add3H64	imported
+Add3H64	OpCodes.js(3911,32): error PLY1102: '/ on bigint and number' is not supported yet
 RotR64_HL	imported
 RotL64_HL	imported
 Swap64_HL	imported
 Xor64_HL	imported
-ToUint32	imported
-ToUint16	imported
-ToUint8	imported
+ToUint32	OpCodes.js(3999,14): error PLY1102: '>>> on bigint and number' is not supported yet
+ToUint16	OpCodes.js(4008,15): error PLY1102: '>>> on bigint and number' is not supported yet
+ToUint8	OpCodes.js(4017,15): error PLY1102: '>>> on bigint and number' is not supported yet
 ArraysEqual	imported
 AndN	imported
 OrN	imported

@@ -622,6 +622,10 @@ internal sealed partial class TypeInference {
         or Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd or Operator.LeftShift or Operator.RightShift or Operator.UnsignedRightShift
       && (leftType is { Kind: JsKind.BigInt, IsAbsent: false } && IsNumberLiteral(right) || rightType is { Kind: JsKind.BigInt, IsAbsent: false } && IsNumberLiteral(left));
 
+  /// <summary>Whether a name reads a stated 64-bit integer that is a BigInt only because nothing decided it (#2755).</summary>
+  private bool Defaulted(Node node)
+    => node is Identifier name && this._scope?.Bindings.GetValueOrDefault(name) is Variable variable && this._defaultedLongs.Contains(variable);
+
   private static bool IsNumberLiteral(Node node)
     => node is NumericLiteral or UnaryExpression { Operator: Operator.UnaryNegation, Argument: NumericLiteral };
 
@@ -631,7 +635,7 @@ internal sealed partial class TypeInference {
 
     // A BigInt and a number do not mix: JavaScript throws a TypeError, and there is nothing to compute.
     if (this.Of(left).Kind is not (JsKind.BigInt or JsKind.Unknown) || this.Of(right).Kind is not (JsKind.BigInt or JsKind.Unknown))
-      return new(Mixes(op, left, this.Of(left), right, this.Of(right)) ? Plan.Mixed : Plan.Invalid, JsType.Unknown);
+      return new(Mixes(op, left, this.Of(left), right, this.Of(right)) && !this.Defaulted(left) && !this.Defaulted(right) ? Plan.Mixed : Plan.Invalid, JsType.Unknown);
 
     switch (op) {
       case Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality

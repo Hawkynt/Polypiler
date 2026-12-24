@@ -30,6 +30,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   private readonly List<(Variable Place, JsType Stated, bool IsParameter)> _statedLongs = [];
   private readonly List<Variable> _storedByCall = [];
 
+  /// <summary>
+  /// The places JSDoc states as 64-bit integers that are BigInts only because nothing decided them (#1401): an operator on one and a
+  /// Number literal stays refused, as a caller from outside may pass a Number, which never throws (#2755).
+  /// </summary>
+  private readonly HashSet<Variable> _defaultedLongs = [];
+
   /// <summary>Whether a stated type is a 64-bit integer, which the values decide to be a Number or a <c>BigInt</c> (#1401).</summary>
   private static bool IsStatedLong(JsType stated) => stated is { Kind: JsKind.BigInt, IsStated: true };
 
@@ -343,6 +349,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return;
       }
 
+      // A stated 64-bit integer no call of the file passes is the BigInt it states only because nothing decides it.
+      if (IsStatedLong(declared))
+        this._defaultedLongs.Add(parameter);
+
       parameter.IsBigIntOnly = declared is { IsInteger: true, IsAbsent: false, Enum: null } && parameter.Prologue is null && parameter.Uses.Count > 0
         && parameter.Uses.TrueForAll(use => use.Use is CallExpression { Arguments: [Identifier] } converted && this._binders[model].Builtin(converted) == "BigInt")
         && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step);
@@ -514,6 +524,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         var called = this.ModelOf(flow.Callee!).Parameters.ElementAtOrDefault(flow.Index);
         if (called is { Computed: not null } && flow.Missing)
           return this.Omitted(called);
+
+        // A stated 64-bit integer that only a BigInt nothing decided is passed is undecided as well (#2755).
+        if (called is { Declared: { } long64 } && IsStatedLong(long64) && this.Defaulted(flow.Node) && this._defaultedLongs.Add(called)) {
+          this._known.Clear();
+          return true;
+        }
 
         return (called is { Declared: null } parameter && this.Pass(parameter, flow.Missing ? JsType.UndefinedValue : this.Of(flow.Node), flow.Node))
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
@@ -910,6 +926,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     var promoted = false;
     // What enters a parameter decides it, what a field holds decides the field.
     foreach (var (place, stated, isParameter) in this._statedLongs.Where(item => (item.IsParameter ? item.Place.Entry : item.Place.Type).Kind is JsKind.Unknown or JsKind.Null)) {
+      this._defaultedLongs.Add(place);
       if (isParameter)
         place.Entry = JsType.Join(place.Entry, stated.Decided);
 
