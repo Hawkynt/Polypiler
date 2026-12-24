@@ -13,7 +13,7 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// could change them, which no target language reproduces in the same order. So a module with state
 /// may have nothing at its top level but declarations.
 /// </summary>
-internal static class ModuleState {
+internal static partial class ModuleState {
 
   /// <summary>
   /// Lowers the variables of the module that the functions use, and those their initializers read,

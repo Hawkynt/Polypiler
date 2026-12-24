@@ -23,8 +23,8 @@ internal sealed partial class Lowering {
   /// diagnostics. It has the type the inference found for it from every value that reaches it, and
   /// the value of its initializer in that type; a variable declared without one starts as zero,
   /// which no function can see: a read that an assignment of the same function does not precede is
-  /// refused, as for a local. The initializer is an expression, which declares no temporary; a
-  /// variable of the module holds no object.
+  /// refused, as for a local. The initializer is an expression, which declares no temporary; an
+  /// object new makes is made when the module loads.
   /// </summary>
   public void Global(Variable global, FunctionModel initializers, List<Diagnostic> diagnostics) {
     this._model = initializers;
@@ -44,10 +44,19 @@ internal sealed partial class Lowering {
       if (type.IsString && global.Initializer is null)
         throw this.Unsupported(global.Declaration, $"a string in the variable {global.Name} of the module without an initializer");
 
-      // An object a function reads that the module makes with new in a variable it may assign again has no initializer of the IR:
-      // that holds no objects (#2506). A const of one is made when the module loads, as a const of a call is.
-      if (global.Initializer is NewExpression made && type.IsObject && !global.IsConstant)
-        throw this.Unsupported(made, $"an object made by new in the variable {global.Name} of the module, which a function reads");
+      // A class declared after the variable is not yet initialized when the module makes the object: JavaScript throws (#2752).
+      if (global.Initializer is NewExpression { Callee: Identifier { Name: var made } } && types.Classes.GetValueOrDefault(made) is { } early
+          && early.Declaration.Start > global.Declaration.Start)
+        throw this.Unsupported(global.Initializer, $"new {made}, a class the module declares after {global.Name}");
+
+      // A value an earlier import folded is the constant it computes, which is static (#2754).
+      if (this.Folded.TryGetValue(global.Name, out var computed) && ModuleState.Constant(type, computed) is { } folded) {
+        global.Global = new IrGlobal(global.Name, type, folded);
+        if (global.IsConstant)
+          this._constantGlobals.Add(global.Global);
+
+        return;
+      }
 
       var initializer = global.Initializer is null ? null : this.Value(global.Initializer, type);
       // An initializer the IR does not take as static - objects made with new, the length of an array - is assigned by the
@@ -57,14 +66,22 @@ internal sealed partial class Lowering {
         // An array global holds one array for the whole life of the module: a listed one is made of its length and filled, a
         // computed one of the length it has whatever the module did before (#2660) and filled with a copy of its elements.
         var length = initializer is IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } listed ? listed.Arguments.Count : type.IsArray ? this.StaticLength(initializer) : 0;
-        if (length is null)
-          throw this.Unsupported(global.Initializer!, $"an array in the variable {global.Name} of the module that is computed when the module loads");
+        // One of a length only the call knows may fold, once the functions are lowered (#2754); it is refused where it does not.
+        if (length is null) {
+          if (this.Folded.Count > 0)
+            throw this.Unsupported(global.Initializer!, UnsizedText(global.Name));
+
+          this.Unsized.Add(global);
+          length = 0;
+        }
 
         // Until then the variable holds an empty value of its type, which nothing reads.
         IrExpr? placeholder = type.Kind switch {
           IrTypeKind.Array => new IrNewArray(type, new IrConst(IrType.I32, length.Value)),
           IrTypeKind.String => new IrStrConst(""),
           IrTypeKind.List => new IrCollection(IrCollectionOp.ListNew, type, []),
+          // An object new makes - a parameter set of a class of the file - is null until the module makes it (#2506, #2752).
+          IrTypeKind.Object => new IrNull(type),
           _ => null
         };
         global.Global = new IrGlobal(global.Name, type, placeholder);
@@ -79,6 +96,17 @@ internal sealed partial class Lowering {
       diagnostics.Add(refusal.Diagnostic);
     }
   }
+
+  /// <summary>The values of the variables of the module an earlier import of the file folded, by name (#2754).</summary>
+  public IReadOnlyDictionary<string, object> Folded { get; init; } = new Dictionary<string, object>();
+
+  /// <summary>The array variables of the module computed when it loads to a length no static evaluation finds, which only a fold sizes (#2754).</summary>
+  public List<Variable> Unsized { get; } = [];
+
+  /// <summary>Refuses an array variable of the module computed to a length only the module knows when it loads.</summary>
+  public Diagnostic UnsizedRefusal(Variable global) => this.Unsupported(global.Initializer!, UnsizedText(global.Name)).Diagnostic;
+
+  private static string UnsizedText(string name) => $"an array in the variable {name} of the module that is computed when the module loads";
 
   /// <summary>The variables of the module declared <c>const</c> whose initializers are static, which keep their first values (#2660).</summary>
   private readonly HashSet<IrGlobal> _constantGlobals = new(ReferenceEqualityComparer.Instance);

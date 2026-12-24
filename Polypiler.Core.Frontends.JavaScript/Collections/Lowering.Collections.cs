@@ -203,8 +203,8 @@ internal sealed partial class Lowering {
     if (literal.Elements.Count == 0)
       return ListOp(IrCollectionOp.ListNew, list);
 
-    // Objects, arrays and collections, which no array holds, are the elements of a list of their own (#1365).
-    if (element.IsCollection || element.IsObject || element.IsArray) {
+    // Objects, arrays, collections and optional numbers, which no array holds, are the elements of a list of their own (#1365, #2732).
+    if (element.IsCollection || element.IsObject || element.IsArray || element.IsOptional) {
       if (literal.Elements.Any(item => item is null))
         throw this.Unsupported(literal, "an array literal with a hole");
 
@@ -489,10 +489,26 @@ internal sealed partial class Lowering {
       return;
     }
 
+    // A store past the length leaves holes before it, which read undefined (#2732).
+    if (types.Holes(assignment) && type.IsOptional)
+      into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, ListOp(IrCollectionOp.ListCount, list, target), index),
+        new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, None(type, true)))])));
+
+    IrStmt set = new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, target, index, stored));
+    // A store no proof keeps inside an Array made with elements throws past the length, where JavaScript would leave a hole (#2732).
+    if (types.PastEnd(assignment))
+      set = new IrIf(new IrBinary(IrBinaryOp.Greater, index, ListOp(IrCollectionOp.ListCount, list, target)),
+        new IrBlock([new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException), IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 1),
+          [new IrStrConst(PastEndMessage)]))]),
+        new IrBlock([set]));
+
     into.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, index, ListOp(IrCollectionOp.ListCount, list, target)),
       new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, stored))]),
-      new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, target, index, stored))])));
+      new IrBlock([set])));
   }
+
+  /// <summary>The message of the <c>RangeError</c> a checked store throws past the length of its list (#2732).</summary>
+  public const string PastEndMessage = "store past the end leaves a hole";
 
   /// <summary>
   /// <c>for (const x of a)</c> over a list - a live loop, which sees what the body adds - or over an

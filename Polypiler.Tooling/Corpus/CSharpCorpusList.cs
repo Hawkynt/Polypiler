@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using Polypiler.Tooling.Spec;
+
+namespace Polypiler.Tooling.Corpus;
+
+/// <summary>A published value of a method, which the original has to reproduce before anything is compared with it.</summary>
+/// <param name="Arguments">The arguments: hexadecimal bytes for a span, a number otherwise.</param>
+/// <param name="Expected">The result, a decimal number or a hexadecimal one after <c>0x</c>.</param>
+/// <param name="Source">Who published the value.</param>
+public sealed record CSharpCorpusVector(IReadOnlyList<string> Arguments, string Expected, string Source);
+
+/// <summary>A method an entry checks.</summary>
+/// <param name="Name">Its name, which one method of the class has.</param>
+/// <param name="Vectors">Its published values, possibly none.</param>
+public sealed record CSharpCorpusMethod(string Name, IReadOnlyList<CSharpCorpusVector> Vectors);
+
+/// <summary>One class of a pinned C# file (#2886).</summary>
+/// <param name="Id">The name of the entry, <c>checksum.adler</c>.</param>
+/// <param name="Fixture">The fixture of <c>corpus.yaml</c> whose file declares the class.</param>
+/// <param name="Type">The class.</param>
+/// <param name="Methods">The methods to check, at least one.</param>
+public sealed record CSharpCorpusEntry(string Id, string Fixture, string Type, IReadOnlyList<CSharpCorpusMethod> Methods);
+
+/// <summary>
+/// <c>tooling/corpus/csharp.yaml</c> (#2886): the classes of pinned C# repositories that are translated
+/// and held against the original. A property it does not know, a missing one, a value of another kind
+/// and an entry named twice are <c>PLY0026</c>.
+/// </summary>
+/// <param name="Schema">The version of the format, 1.</param>
+/// <param name="Entries">The entries, in the order of the report.</param>
+public sealed record CSharpCorpusList(int Schema, IReadOnlyList<CSharpCorpusEntry> Entries) {
+
+  /// <summary>Where the list is, relative to the repository root.</summary>
+  public const string RepositoryPath = "tooling/corpus/csharp.yaml";
+
+  private static readonly JsonSerializerOptions _strict = new() {
+    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    RespectRequiredConstructorParameters = true,
+    RespectNullableAnnotations = true
+  };
+
+  /// <summary>Reads the list of a repository.</summary>
+  /// <param name="root">The repository root.</param>
+  /// <exception cref="CorpusException">The file cannot be read or is no valid list (<c>PLY0026</c>).</exception>
+  public static CSharpCorpusList Load(string root) {
+    try {
+      return Parse(File.ReadAllText(Path.Combine(root, RepositoryPath)));
+    } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) {
+      throw Problem($"cannot be read: {exception.Message}");
+    }
+  }
+
+  /// <summary>Reads the text of a list.</summary>
+  /// <param name="text">The YAML.</param>
+  /// <exception cref="CorpusException">The text is no valid list (<c>PLY0026</c>).</exception>
+  public static CSharpCorpusList Parse(string text) {
+    CSharpCorpusList? list;
+    try {
+      var document = YamlToJson.Read(text, out _);
+      if (HoldsNull(document))
+        throw Problem("a value is missing");
+
+      list = document.Deserialize<CSharpCorpusList>(_strict);
+    } catch (Exception exception) when (exception is YamlToJsonException or JsonException) {
+      throw Problem(exception.Message);
+    }
+
+    if (list!.Schema != 1)
+      throw Problem($"unsupported schema {list.Schema}");
+    if (list.Entries.GroupBy(entry => entry.Id, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } twice)
+      throw Problem($"entry '{twice.Key}' is declared twice");
+    if (list.Entries.FirstOrDefault(entry => entry.Methods.Count == 0) is { } empty)
+      throw Problem($"entry '{empty.Id}' names no method");
+    return list;
+  }
+
+  /// <summary>A <c>PLY0026</c> about the list.</summary>
+  internal static CorpusException Problem(string reason) => new(CorpusDiagnostics.Manifest($"{RepositoryPath}: {reason}"));
+
+  private static bool HoldsNull(JsonNode? node) => node switch {
+    null => true,
+    JsonArray items => items.Any(HoldsNull),
+    JsonObject properties => properties.Any(property => HoldsNull(property.Value)),
+    _ => false
+  };
+
+}

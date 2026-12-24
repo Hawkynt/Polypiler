@@ -77,7 +77,7 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// The function of the module that makes a list of a length of elements no array holds - arrays,
-  /// objects, collections - each the null reference, where JavaScript's <c>new Array(n)</c> has holes.
+  /// objects, collections, optional numbers - each the null reference or the none, where JavaScript's <c>new Array(n)</c> has holes.
   /// </summary>
   private string NullList(IrType list) {
     if (this._nullLists.TryGetValue(list, out var known))
@@ -91,7 +91,7 @@ internal sealed partial class Lowering {
       new IrDeclare(made, ListOp(IrCollectionOp.ListNew, list)),
       new IrDeclare(at, I32(0)),
       new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(at), Ref(length)), new IrBlock([
-        new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, Ref(made), new IrNull(list.Element!))),
+        new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, Ref(made), list.Element!.IsOptional ? None(list.Element, true) : new IrNull(list.Element))),
         new IrAssign(at, new IrBinary(IrBinaryOp.Add, Ref(at), I32(1)))
       ])),
       new IrReturn(Ref(made))

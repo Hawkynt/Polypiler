@@ -281,9 +281,20 @@ public static partial class JavaScriptFrontend {
 
     // A function the file does not export that its calls pass values of two kinds is imported once more with a copy per kind.
     // Each import with copies may group their calls again, a few times at most (#2647).
-    var result = Imported(path, source, program, comments, exports, entryLine, contracts, [], true, out var copies);
+    // The values of the variables of the module a call computes when it loads, which an import folds, are constants of the next (#2754).
+    var folded = new Dictionary<string, object>();
+    ImportResult Run(Dictionary<Node, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
+      var run = Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out var computed);
+      if (computed.Count == 0)
+        return run;
+
+      folded = computed;
+      return Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out _);
+    }
+
+    var result = Run([], true, out var copies);
     for (var round = 1; copies.Count > 0; ++round)
-      result = Imported(path, source, program, comments, exports, entryLine, contracts, copies, round < CopyRounds, out copies);
+      result = Run(copies, round < CopyRounds, out copies);
 
     return result;
   }
@@ -298,8 +309,10 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
+      Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<Node, (IFunction Function, int Copy)> wanted,
+      out Dictionary<string, object> computed) {
     wanted = [];
+    computed = [];
     var errors = new ErrorLibrary(program);
     var collector = new FunctionCollector(source, comments) { Errors = errors, EntryLine = entryLine };
     var candidates = collector.Collect(program);
@@ -371,7 +384,7 @@ public static partial class JavaScriptFrontend {
     var made = Made(program);
     bool Held(ClassModel type) => classes.Any(other => other.Lineage.Contains(type) && (other.IsPublic || made is null || made.Contains(other.Name)));
     var lowering = new Lowering(inference) {
-      ModuleInitializer = collector.Initializer, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))]
+      ModuleInitializer = collector.Initializer, Folded = folded, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))]
     };
     // What the module does when it is loaded runs only where its functions have state it could change; otherwise it is not looked at.
     var initializer = collector.Initializer;
@@ -400,6 +413,19 @@ public static partial class JavaScriptFrontend {
 
     if (diagnostics.Count > 0)
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
+
+    // A variable of the module a call of the file computes when it loads is the constant it computes, where it folds: the file is then
+    // imported again with those constants (#2754). An array no fold sizes is refused.
+    if (folded.Count == 0 && state.Count > 0) {
+      var available = functions.Values.Concat(lowering.Callbacks).GroupBy(function => function.Name).ToDictionary(group => group.Key, group => group.First());
+      if (ModuleState.Fold(state, lowering, available) is { Count: > 0 } values) {
+        computed = values;
+        return Refused([]);
+      }
+    }
+
+    if (lowering.Unsized.Count > 0)
+      return Refused([.. lowering.Unsized.Select(lowering.UnsizedRefusal)]);
 
     // The module's initializer assigns the variables whose initializers are not static, in source order (#2641).
     IrFunction? assigning = null;

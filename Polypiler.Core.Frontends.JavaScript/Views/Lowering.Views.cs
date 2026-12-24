@@ -175,6 +175,23 @@ internal sealed partial class Lowering {
     return new IrBlockValue(new IrBlock(into), new IrLocalRef(copy));
   }
 
+  /// <summary>A new list of the elements of an array, each converted (#2732): the elements of a list no array holds, optional numbers.</summary>
+  private IrBlockValue ListCopy(IrExpr source, IrType list, System.Func<IrExpr, IrExpr> convert) {
+    var into = new List<IrStmt>();
+    var from = this.Once(source, into);
+    var copy = new IrLocal($"$t{this._locals.Count}", list);
+    this._locals.Add(copy);
+    into.Add(new IrDeclare(copy, ListOp(IrCollectionOp.ListNew, list)));
+    var at = new IrLocal($"$t{this._locals.Count}", IrType.I32);
+    this._locals.Add(at);
+    into.Add(new IrDeclare(at, I32(0)));
+    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrArrayLength(from)), new IrBlock([
+      new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, new IrLocalRef(copy), convert(new IrArrayLoad(from, new IrLocalRef(at))))),
+      new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+    ])));
+    return new IrBlockValue(new IrBlock(into), new IrLocalRef(copy));
+  }
+
   /// <summary>
   /// <c>a.fill(v)</c> as a value, an array of the type of the place it goes to - the type the value
   /// makes it where the place has none: the array, filled whole, which a function of the module yields.

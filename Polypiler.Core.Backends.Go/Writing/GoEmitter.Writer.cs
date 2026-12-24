@@ -136,11 +136,15 @@ public static partial class GoEmitter {
       return this._functions;
     }
 
-    /// <summary>Takes the names of the helpers and of what the package imports, which nothing of the package may have.</summary>
+    /// <summary>The function Go runs once when the package is loaded, after the variables have their values: the initializer of the module.</summary>
+    private const string Initializer = "init";
+
+    /// <summary>Takes the names of the helpers and of what the package imports, and <see cref="Initializer"/>, which nothing else of the package may have.</summary>
     private void Reserve() {
       this._packageNames.UnionWith(GoNaming.Keywords);
       this._packageNames.UnionWith(GoNaming.Reserved);
       this._packageNames.Add(package);
+      this._packageNames.Add(Initializer);
     }
 
     /// <summary>A name at the level of the package that no other name there has.</summary>
@@ -163,7 +167,7 @@ public static partial class GoEmitter {
     /// <summary>
     /// The Go name of every function. Exported functions keep their MixedCaps name, which two of them
     /// may not share (<see cref="NameCollision"/>): Go has no overloading; an unexported one takes the
-    /// next free name.
+    /// next free name, the initializer of the module, which nothing calls, Go's own.
     /// </summary>
     private void NameFunctions(IrModule module) {
       foreach (var group in module.Functions.Where(function => function.IsPublic).GroupBy(function => GoNaming.Function(function.Name, true), StringComparer.Ordinal)) {
@@ -179,7 +183,7 @@ public static partial class GoEmitter {
       }
 
       foreach (var function in module.Functions.Where(function => !function.IsPublic))
-        this._functions[function.Name] = this.Take(GoNaming.Function(function.Name, false));
+        this._functions[function.Name] = function.Name == module.Initializer ? Initializer : this.Take(GoNaming.Function(function.Name, false));
     }
 
     /// <summary>The names of the struct types and their fields: exported, as a caller builds and reads the values.</summary>
@@ -203,13 +207,10 @@ public static partial class GoEmitter {
       }
     }
 
-    /// <summary>Refuses what the package has outside the subset: foreign functions, an initializer, classes with more than fields, interfaces, generic and enum declarations of their own.</summary>
+    /// <summary>Refuses what the package has outside the subset: foreign functions, classes with more than fields, interfaces, generic and enum declarations of their own.</summary>
     private void Unsupported(IrModule module) {
       if (module.ForeignFunctions.Count > 0)
         this.Refuse(FunctionUnsupportedDescriptor, $"function feature 'foreign function {module.ForeignFunctions[0].Name}' cannot be emitted as Go");
-
-      if (module.Initializer is { } initializer)
-        this.Refuse(FunctionUnsupportedDescriptor, $"function feature 'module initializer {initializer}' cannot be emitted as Go");
 
       foreach (var declaration in module.Types.Where(declaration => declaration is not IrStructType and not IrEnumType && !IsPlainClass(declaration)))
         this.Refuse(TypeUnsupportedDescriptor, $"type '{declaration.Name}' ({KindOf(declaration)}) has no Go representation in profile '{profile.Name}'");
