@@ -18,15 +18,21 @@ internal sealed partial class Lowering {
   private readonly Dictionary<ExpressionSyntax, IrLocalRef> _stepped = [];
 
   /// <summary>
-  /// Takes the steps of parameters passed by reference in an expression in front of the statement that
-  /// begins with it. The first that cannot be moved ends this, and is refused where its value is read.
+  /// Takes the steps of parameters passed by reference in an expression, and the checks of the capacities
+  /// of collections, in front of the statement that begins with it. The first step that cannot be moved ends this, and is refused where its value is read.
   /// </summary>
   private void StepsInFront(ExpressionSyntax root, List<IrStmt> into) {
-    foreach (var step in root.DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax).OfType<ExpressionSyntax>()) {
+    var candidates = root.DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax).OfType<ExpressionSyntax>()
+      .Where(node => node is BaseObjectCreationExpressionSyntax || StepOf(node) is not null)
+      .OrderBy(node => node.Span.End); // a step in a capacity comes before its check
+    foreach (var step in candidates) {
+      if (step is BaseObjectCreationExpressionSyntax creation)
+        this.CapacityInFront(creation, root, into);
+
       if (StepOf(step) is not { } operand || this.VariableOf(operand) is not { IsReference: true, Type: { IsInteger: true } or { IsFloat: true } } reference)
         continue;
 
-      if (!this.RunsFirst(step, root))
+      if (!this.RunsFirst(step, root, this.EffectsOf(step)))
         return;
 
       var increment = step.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PostIncrementExpression;
@@ -49,8 +55,7 @@ internal sealed partial class Lowering {
   };
 
   /// <summary>Whether an expression evaluates a step in it always, once, and after nothing the step could change or that could trap.</summary>
-  private bool RunsFirst(ExpressionSyntax step, ExpressionSyntax root) {
-    var effects = this.EffectsOf(step);
+  private bool RunsFirst(ExpressionSyntax step, ExpressionSyntax root, Effects effects) {
     for (SyntaxNode child = step; child != root; child = child.Parent!)
       if (!Before(child.Parent!, child))
         return false;

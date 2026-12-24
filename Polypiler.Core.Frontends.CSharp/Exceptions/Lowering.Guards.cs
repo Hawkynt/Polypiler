@@ -62,8 +62,7 @@ internal sealed partial class Lowering {
       throws = IrBinaryOp.Equal;
     }
 
-    var exception = new IrNew(IrType.Object(IrExceptionClass.ArgumentOutOfRangeException), IrExceptionClass.Constructor(IrExceptionClass.ArgumentOutOfRangeException, 0), []);
-    into.Add(new IrIf(Binary(throws, Convert(value, type), bound, invocation, false), new IrBlock([new IrThrow(exception)]), null));
+    into.Add(OutOfRangeWhere(Binary(throws, Convert(value, type), bound, invocation, false)));
     return true;
   }
 

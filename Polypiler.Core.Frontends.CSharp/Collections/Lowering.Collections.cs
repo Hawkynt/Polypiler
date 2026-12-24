@@ -127,15 +127,17 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// <c>new List&lt;T&gt;()</c>, <c>new List&lt;T&gt;(array)</c>, <c>new Dictionary&lt;TKey, TValue&gt;()</c>
-  /// and <c>new HashSet&lt;T&gt;()</c>; a capacity, a comparer and any other argument is refused.
+  /// and <c>new HashSet&lt;T&gt;()</c>, each also with a capacity; a comparer and any other argument is refused.
   /// </summary>
   private IrExpr CollectionCreation(BaseObjectCreationExpressionSyntax creation, IrType type) {
     var arguments = creation.ArgumentList?.Arguments ?? [];
-    if (arguments.Count == 0)
+    if (arguments.Count == 0 || (this.CapacityOf(creation) is { } capacity && this.IsSized(creation, capacity)))
       return CollectionOp(type.Kind switch { IrTypeKind.List => IrCollectionOp.ListNew, IrTypeKind.Map => IrCollectionOp.MapNew, _ => IrCollectionOp.SetNew }, type);
 
     var created = model.GetTypeInfo(creation).Type!;
     var refused = $"new {created.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}({string.Join(", ", arguments.Select(argument => model.GetTypeInfo(argument.Expression).Type?.ToDisplayString()))})";
+    if (this.CapacityOf(creation) is not null)
+      throw new UnsupportedException(creation, $"{refused} with a capacity that may be negative or has an effect, where it cannot be checked in front of the statement");
     if (!type.IsList || arguments.Count != 1)
       throw new UnsupportedException(creation, refused);
 

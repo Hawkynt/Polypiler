@@ -73,8 +73,9 @@ reference source (`Dictionary.Remove` links the freed entry as the new head of t
 | `Dictionary<K, V>`: `new()`, `{ k, v }` (`Add`) and `[k] = v` initializers, the indexer (`Get`, `Put`, `d[k] op= v`), `Add`, `TryAdd`, `ContainsKey`, `Remove`, `Clear`, `Count` | `Map(SlotReuse)` | supported |
 | `if (d.TryGetValue(k, out var v)) … else …`, also negated | `ContainsKey`, `Get`; the default value where the key is missing | supported |
 | `HashSet<T>`: `new()`, initializers, `Add`, `Remove`, `Contains`, `Clear`, `Count` | `Set(SlotReuse)` | supported |
+| a capacity, `new List<T>(n)`, as the only argument of any of the three (#3045) | the creation without it; `if (n < 0) throw new ArgumentOutOfRangeException()` in front of the statement unless its form shows it is not negative: a constant, a `Length` or `Count`, a `byte`, `ushort` or `char`, and `/`, `%`, `>>`, `&` on such | supported; a check that C# takes only sometimes, again, or behind something that could trap or change is refused |
 | `foreach` over a list, a set, a dictionary (`kv.Key`, `kv.Value`, `var (k, v)`), `d.Keys`, `d.Values` | `Checked` | supported |
-| a capacity, a comparer, `SortedDictionary`, `SortedSet`, `Queue`, `Stack`, `LinkedList`, any other member, `TryGetValue` elsewhere | - | `PLY1002` naming it |
+| a comparer, `SortedDictionary`, `SortedSet`, `Queue`, `Stack`, `LinkedList`, any other member, `TryGetValue` elsewhere | - | `PLY1002` naming it |
 
 ## JavaScript frontend
 

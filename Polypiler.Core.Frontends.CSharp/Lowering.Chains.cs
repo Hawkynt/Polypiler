@@ -159,6 +159,7 @@ internal sealed partial class Lowering {
 
     switch (expression) {
       case ThisExpressionSyntax:
+      case BaseObjectCreationExpressionSyntax { Initializer: null } creation when this._sized.Contains(creation): // an empty collection, checked in front
       case var _ when this._stepped.ContainsKey(expression): // taken in front already
         return true;
       case ParenthesizedExpressionSyntax parenthesized:
