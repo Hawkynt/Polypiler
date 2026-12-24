@@ -40,8 +40,9 @@ stand before `.`, `?.`, `?:`, `&&`, `||`, `as` and `else` - the predicates of th
 on the first token or two, and the messages. The `${…}` of a template may hold strings with templates of
 their own, to any depth, `"${n?.let { "[$it]" } ?: ""}"` (#2684); type arguments may stand before a trailing
 lambda, `compareByDescending<Pair<String, Int>> { … }`, and a trailing lambda may carry a label,
-`run stages@{ … }`; a `where` clause and the annotations of a setter's parameter are read and dropped, as
-the bounds written in the type parameters and the annotations of a function's parameters are; and
+`run stages@{ … }`; a function's `where` clause and the annotations of a setter's parameter are read and
+dropped, as the bounds written in a function's type parameters and the annotations of a function's parameters
+are, while a class's `where` clause bounds its type parameters, refused as a bound written in them is (#2728); and
 `return`, `break`, `continue` and `throw` stand as operands, `File(dir ?: return, NAME)`. The specification's own ANTLR grammar (Apache-2.0) was not
 taken into the product: it needs a parser runtime, and a parser of the subset keeps the import free of a
 JVM, as the Rust frontend is; it served as the naming source of the rules. The pinned `kotlinc` is the

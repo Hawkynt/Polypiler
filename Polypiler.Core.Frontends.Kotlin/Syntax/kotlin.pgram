@@ -99,10 +99,11 @@ Function[KFunction]:
     | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] w=[WhereClause] b=Block { new KFunction(n.Text, ps, r, b, null) { At = at.At, TypeParameters = Names(tp) } }
     | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] w=[WhereClause] ?bodiless_end { new KFunction(n.Text, ps, r, null, null) { At = at.At, TypeParameters = Names(tp) } }
 
-# The constraints of the type parameters (spec: typeConstraints), fun <T> f(x: T) where T : A, T : B: read and
-# dropped, as the bounds written in the type parameters are.
-WhereClause[object]: ?where_ahead 'where' c=&&(TypeConstraint) cs=(',' x=&&(TypeConstraint) { x })* { Dummy }
-TypeConstraint[object]: an=Annotations n=&&(NAME) &&':' t=&&(Type) { Dummy }
+# The constraints of the type parameters (spec: typeConstraints), fun <T> f(x: T) where T : A, T : B: of a
+# function read and dropped, as the bounds written in its type parameters are; of a class the bounds of its
+# type parameters (Constrained), which a generic class refuses as it refuses a bound written in them.
+WhereClause[List<KTypeParameter>]: ?where_ahead 'where' c=&&(TypeConstraint) cs=(',' x=&&(TypeConstraint) { x })* { Gathered(c, cs) }
+TypeConstraint[KTypeParameter]: an=Annotations n=&&(NAME) &&':' t=&&(Type) { new KTypeParameter(n.Text, null, t) { At = n.At } }
 
 # The type an extension extends and the dot after it (spec: receiverType): String., List<Int>., Text?.,
 # Outer.Inner. - the name after the last dot is the extension's.
@@ -140,11 +141,11 @@ ObjectDeclaration[KDeclaration]:
     | at='object' n=[?same_line x=NAME { x }] st=[Supertypes] b=[ClassBody] { new KObject(n?.Text, false, st ?? [], b?.Members ?? []) { At = at.At } }
 
 ClassDeclaration[KDeclaration]:
-    | at='class' n=&&(NAME) tp=[TypeParameters] pc=[PrimaryConstructor] st=[Supertypes] w=[WhereClause] b=[ClassBody] { this.Class(n.Text, tp, pc, st, b, at.At) }
+    | at='class' n=&&(NAME) tp=[TypeParameters] pc=[PrimaryConstructor] st=[Supertypes] w=[WhereClause] b=[ClassBody] { this.Class(n.Text, Constrained(tp, w), pc, st, b, at.At) }
 
 # An interface (spec: classDeclaration with 'interface'): a class of the tree marked as one.
 InterfaceDeclaration[KDeclaration]:
-    | at='interface' n=&&(NAME) tp=[TypeParameters] st=[Supertypes] w=[WhereClause] b=[ClassBody] { ((KClass)this.Class(n.Text, tp, null, st, b, at.At)) with { IsInterface = true } }
+    | at='interface' n=&&(NAME) tp=[TypeParameters] st=[Supertypes] w=[WhereClause] b=[ClassBody] { ((KClass)this.Class(n.Text, Constrained(tp, w), null, st, b, at.At)) with { IsInterface = true } }
 
 TypeParameters[List<KTypeParameter>]: '<' t=&&(TypeParameter) ts=(',' x=&&(TypeParameter) { x })* &&'>' { Gathered(t, ts) }
 TypeParameter[KTypeParameter]: v=[?variance_ahead x=NAME { x }] n=&&(NAME) b=[':' x=&&(Type) { x }] { new KTypeParameter(n.Text, v?.Text, b) { At = n.At } }
