@@ -66,9 +66,12 @@ internal sealed partial class Lowering {
     return true;
   }
 
+  /// <summary>Whether a call is a step of a <c>for</c>, which holds no check.</summary>
+  private static bool IsStepOfFor(InvocationExpressionSyntax invocation) => invocation.Parent is ForStatementSyntax loop && loop.Incrementors.Contains(invocation);
+
   /// <summary>Refuses a guard where it is no statement of its own, and one whose named arguments stand in another order than its parameters.</summary>
   private static void RefuseGuardForms(InvocationExpressionSyntax invocation, IMethodSymbol method) {
-    if (invocation.Parent is ForStatementSyntax loop && loop.Incrementors.Contains(invocation))
+    if (IsStepOfFor(invocation))
       throw new UnsupportedException(invocation, "a guard as the step of a for");
 
     if (invocation.ArgumentList.Arguments.Where((argument, index) => argument.NameColon is { } name && name.Name.Identifier.ValueText != method.Parameters[index].Name).Any())

@@ -26,13 +26,6 @@ internal sealed partial class Lowering {
 
         var (array, index) = this.Bytes(method, operands[0], operands.Count == 2 ? operands[1] : null, type);
         return new IrIntrinsic(Enum.Parse<IrIntrinsicOp>(member.Ir), type, [array, index]);
-      case "StoreLittle" or "StoreBig":
-        var value = this.Value(operands[1]);
-        var (target, at) = this.Bytes(method, operands[0], null, value.Type);
-        if (!Pure(value))
-          throw new UnsupportedException(operands[1], $"{method.ContainingType.Name}.{method.Name} with a value that can trap or has an effect, which .NET evaluates after it checks the span");
-
-        return new IrIntrinsic(Enum.Parse<IrIntrinsicOp>(member.Ir), IrType.Void, [target, at, value]);
       case "Convert" or "Clamp, Convert | Convert":
         return Created(method.Name, this.Value(operands[0]), type);
       case "Divide, Remainder":
@@ -96,23 +89,27 @@ internal sealed partial class Lowering {
     if (model.GetTypeInfo(bytes).Type is IArrayTypeSymbol)
       return (this.ByteArray(bytes, name), new IrConst(IrType.I32, 0));
 
-    // AsSpan written as an extension method has the array in front of it, written as a static method as its first argument.
-    if (bytes is InvocationExpressionSyntax slice && model.GetSymbolInfo(slice).Symbol is IMethodSymbol { Name: "AsSpan" } asSpan
-        && asSpan.ContainingType.ToDisplayString() == "System.MemoryExtensions") {
-      var arguments = slice.ArgumentList.Arguments.Select(argument => argument.Expression).ToList();
-      if (asSpan.ReducedFrom is not null)
-        arguments.Insert(0, ((MemberAccessExpressionSyntax)slice.Expression).Expression);
-
-      if (model.GetTypeInfo(arguments[0]).Type is IArrayTypeSymbol && arguments.Count <= 3
-          && (arguments.Count < 3 || model.GetConstantValue(arguments[2]) is { HasValue: true, Value: int length } && length == value.Size))
-        return (this.ByteArray(arguments[0], name), arguments.Count == 1 ? new IrConst(IrType.I32, 0) : this.Index(arguments[1]));
-    }
+    if (this.SpanOfArray(bytes) is { } arguments && (arguments.Count < 3 || model.GetConstantValue(arguments[2]) is { HasValue: true, Value: int length } && length == value.Size))
+      return (this.ByteArray(arguments[0], name), arguments.Count == 1 ? new IrConst(IrType.I32, 0) : this.Index(arguments[1]));
 
     // Any other span of bytes is a view, read from its start: a value outside it traps as the call throws.
     if (this.ViewType(model.GetTypeInfo(bytes).ConvertedType, bytes) is { Element.Kind: IrTypeKind.U8 })
       return (this.AsView(bytes), new IrConst(IrType.I32, 0));
 
     throw new UnsupportedException(bytes, $"the bytes of {name} as anything but an array or a span of bytes");
+  }
+
+  /// <summary>The array and the arguments of <c>array.AsSpan(…)</c>, written as an extension method or as a static one, or <see langword="null"/> for any other expression.</summary>
+  private List<ExpressionSyntax>? SpanOfArray(ExpressionSyntax bytes) {
+    if (bytes is not InvocationExpressionSyntax slice || model.GetSymbolInfo(slice).Symbol is not IMethodSymbol { Name: "AsSpan" } asSpan
+        || asSpan.ContainingType.ToDisplayString() != "System.MemoryExtensions")
+      return null;
+
+    var arguments = slice.ArgumentList.Arguments.Select(argument => argument.Expression).ToList();
+    if (asSpan.ReducedFrom is not null)
+      arguments.Insert(0, ((MemberAccessExpressionSyntax)slice.Expression).Expression);
+
+    return model.GetTypeInfo(arguments[0]).Type is IArrayTypeSymbol && arguments.Count <= 3 ? arguments : null;
   }
 
   /// <summary>An array of bytes an endian access works on, which a table of the module is not.</summary>

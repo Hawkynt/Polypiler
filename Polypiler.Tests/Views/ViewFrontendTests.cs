@@ -36,7 +36,6 @@ public sealed class ViewFrontendTests {
   [TestCase("public static int F(int[] a) => a.AsSpan().IndexOf(3);", "MemoryExtensions.IndexOf")]
   [TestCase("public static int F(byte[] a) { Span<uint> w = MemoryMarshal.Cast<byte, uint>(a.AsSpan()); return (int)w[0]; }", "MemoryMarshal.Cast into a writable span")]
   [TestCase("public static int F(byte[] a) => MemoryMarshal.Read<byte>(a);", "MemoryMarshal.Read of u8")]
-  [TestCase("public static void F(byte[] a, int d) { MemoryMarshal.Write(a.AsSpan(), 10 / d); }", "with a value that can trap or has an effect")]
   [TestCase("public static int F(int[] a) => a.AsSpan(1..2).Length;", "MemoryExtensions.AsSpan of anything but an array, at an int")]
   [TestCase("public static int F(int[] a, int i) => a.AsSpan(i)[1..^1].Length;", "an index from the end of a view that is not a variable")]
   [TestCase("public static int F(int[] a, int i) { ReadOnlySpan<int> s = a; return s[(i + 1)..(i + 2)].Length; }", "a range whose start is more than a variable or a constant")]

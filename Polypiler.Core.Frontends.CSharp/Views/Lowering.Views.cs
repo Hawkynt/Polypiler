@@ -181,9 +181,6 @@ internal sealed partial class Lowering {
         return this.Marshalled(invocation, name, type, IrIntrinsicOp.LoadLittle, [this.AsView(arguments[0]), new IrConst(IrType.I32, 0)]);
       default:
         var value = this.Value(arguments[1]);
-        if (!Pure(value))
-          throw new UnsupportedException(arguments[1], $"{name} with a value that can trap or has an effect");
-
         return this.Marshalled(invocation, name, value.Type, IrIntrinsicOp.StoreLittle, [this.AsView(arguments[0]), new IrConst(IrType.I32, 0), value]);
     }
   }

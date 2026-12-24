@@ -50,7 +50,7 @@ public static class CSharpViewApi {
     new(Marshal, "Cast", [1], "Reinterpret", "between number types; little-endian, the length truncated to whole elements"),
     new(Marshal, "AsBytes", [1], "Reinterpret", "to bytes"),
     new(Marshal, "Read", [1], "LoadLittle", "of a number type of more than one byte; a value outside the span traps with ArgumentOutOfRange"),
-    new(Marshal, "Write", [2], "StoreLittle", "of a number type of more than one byte, the value free of traps and effects")
+    new(Marshal, "Write", [2], "StoreLittle", "of a number type of more than one byte")
   ];
 
   /// <summary>The syntax of views the frontend imports, each with the construct of the IR it becomes.</summary>
