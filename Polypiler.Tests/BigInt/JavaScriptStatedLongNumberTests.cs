@@ -196,20 +196,14 @@ public sealed class JavaScriptStatedLongNumberTests {
   }
 
   /// <summary>
-  /// <c>&gt;&gt;&gt;</c> of a stated int64 nothing decides is a Number (#2755): a BigInt there would throw node's TypeError whatever it
-  /// is, and a caller that passes a Number gets its ToUint32. Boundaries: 0, -1 and 2^32 + 5.
+  /// Exception: <c>&gt;&gt;&gt;</c> of a stated int64 nothing decides is a BigInt only because nothing decides it, and stays refused:
+  /// a caller from outside may pass a Number, which never throws (#2755). The same holds for one only such a BigInt is passed.
   /// </summary>
-  [TestCase(5.0, 5.0)]
-  [TestCase(0.0, 0.0)]
-  [TestCase(-1.0, 4294967295.0)]
-  [TestCase(4294967301.0, 5.0)]
-  public void UnsignedShiftOfUndecidedInt64_IsOfANumber(double value, double expected) {
-    var result = JavaScriptFrontend.Import("m.mjs", """
-      /** @param {int64} v */
-      export function f(v) { return v >>> 0; }
-      """);
-    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
-    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [value])), Is.EqualTo(expected));
+  [TestCase("/** @param {int64} v */\nexport function f(v) { return v >>> 0; }")]
+  [TestCase("/** @param {int64} v */\nfunction g(v) { return v >>> 0; }\n/** @param {int64} w */\nexport function f(w) { return g(w); }")]
+  public void UnsignedShiftOfUndecidedInt64_IsRefused(string source) {
+    var result = JavaScriptFrontend.Import("m.mjs", source);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(">>> on bigint and number"), string.Join("; ", result.Diagnostics));
   }
 
   /// <summary>Error path: a BigInt a call of the file passes there throws node's TypeError, which the caller catches.</summary>
