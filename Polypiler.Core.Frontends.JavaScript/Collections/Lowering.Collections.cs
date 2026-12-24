@@ -148,9 +148,11 @@ internal sealed partial class Lowering {
   /// <summary>
   /// A literal with spread elements of a list of what no array holds (ECMA-262 §13.2.4.1, ArrayAccumulation): a new list, to which
   /// each value and each element of a list or array spread is added, left to right; a spread of the list's own elements reads
-  /// them before the literal adds any, as it is a new list. A spread of elements of another type is refused.
+  /// them before the literal adds any, as it is a new list. A spread of elements of another type is refused; where
+  /// <paramref name="renest"/> allows it, one of arrays where lists are the elements, or of lists where arrays are, is spread
+  /// as copies of them (#2759).
   /// </summary>
-  private IrBlockValue SpreadList(ArrayExpression literal, IrType list) {
+  private IrBlockValue SpreadList(ArrayExpression literal, IrType list, bool renest = false) {
     var element = list.Element!;
     var into = new List<IrStmt>();
     IrLocal Local(IrType type) {
@@ -168,6 +170,9 @@ internal sealed partial class Lowering {
       }
 
       var source = this.Expression(spread.Argument);
+      if (renest && Renests(source.Type, list))
+        source = this.Renested(source, IrType.List(list.Element!));
+
       if (!(source.Type.IsList || source.Type.IsArray) || source.Type.Element != element)
         throw this.Unsupported(spread, $"a spread of {types.Of(spread.Argument).Describe()} in a literal of a list of {types.Of(literal).Element!.Describe()}");
 
