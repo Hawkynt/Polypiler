@@ -691,12 +691,16 @@ internal sealed partial class Lowering {
   /// <summary>
   /// The array a call of <c>Object.freeze</c> hands over, which the translation takes as the value of
   /// the call: an Array, whose elements nothing the translation keeps writes afterwards - a write to a
-  /// frozen Array is the deviation the caveat <c>js-frozen</c> names. A typed array, which JavaScript
-  /// refuses to freeze unless it is empty, an object and anything else are refused.
+  /// frozen Array is the deviation the caveat <c>js-frozen</c> names - or an object of a class of the file that nothing writes
+  /// once it is frozen (#2879), which is no deviation at all. A typed array, which JavaScript refuses to freeze unless it is empty,
+  /// an object that may be written afterwards and anything else are refused.
   /// </summary>
   private Node Frozen(CallExpression call) {
     if (call.Arguments is not [not SpreadElement and var frozen])
       throw this.Unsupported(call, $"Object.freeze with {call.Arguments.Count} arguments");
+
+    if (types.Of(frozen) is { Kind: JsKind.Object, IsAbsent: false, Class: { } type } && types.Freezable(type, frozen is ThisExpression ? call : null))
+      return frozen;
 
     if (types.Of(frozen) is not { Kind: JsKind.Array, IsPlain: true })
       throw this.Unsupported(call, $"Object.freeze of {types.Of(frozen).Describe()}");
