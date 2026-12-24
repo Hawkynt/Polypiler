@@ -84,6 +84,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion and `math.Mod` elsewhere; `uint32(plyToInt32(x))` |
 | other integer operations | the helper of the library (`Library/GoLibrary.cs`) |
 | conditional, step as a value | statements before the use, the arms in an `if` |
+| statement inside an expression, `x && (y = f()) > 1`; a lambda without parameters called where it is made (#3044) | the statements before the use, in the branch of the `if` or at the top of the `for { … }` that evaluates it; no closure. A second variable of one name in a function gets a number. A lambda that returns before its end stays a function literal |
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
 | trap, throw | a panic with the text of the trap; of an exception its message, computed where it is no constant (#2968), or the text of its class where it has none or `null` |
 | exception of the library held as a value, `try` (#3032) | an `error`; a function literal `plyTry` runs and a `defer`; [below](#exceptions) |
@@ -101,7 +102,9 @@ overloading). An invalid `--go-module` is `PLY2173`.
 
 Operands are evaluated in the IR's order: Go fixes the order of calls but not of the reads of an
 element, a field or a global around them, nor of statements an operand needs, so an earlier operand
-that could see a later one's effect is taken into a temporary first. Nothing is declared that nothing
+that could see a later one's effect is taken into a temporary first; a variable that no later operand
+writes, itself or through a closure, stands where it is read. `x op= y` is written where `y` does not
+write `x`, `a[i] op= y` where `y` writes nothing (#3044). Nothing is declared that nothing
 reads; a function whose end Go cannot see ends in `panic("unreachable")`.
 
 The fields, methods and embedded structs of a class and of those it derives from are one name space, in

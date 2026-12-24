@@ -45,6 +45,7 @@ public static partial class GoEmitter {
     /// <summary>A string as a place takes it that may hold <c>null</c>: the pointer it is, or <c>some</c> of a string that never is <c>null</c>.</summary>
     private IrExpr Nullable(IrExpr value) => value switch {
       IrNull => new IrNone(_nullableString),
+      IrBlockValue block => new IrBlockValue(block.Body, this.Nullable(block.Value)),
       IrConditional choice when this.IsPointer(choice) => choice with { Type = _nullableString, WhenTrue = this.Nullable(choice.WhenTrue), WhenFalse = this.Nullable(choice.WhenFalse) },
       _ when this.IsPointer(value) => new IrCast(_nullableString, value),
       _ => new IrSome(value)
@@ -61,6 +62,8 @@ public static partial class GoEmitter {
     /// <summary>The strings held through a pointer, read as strings, and the tests of strings and arrays for <c>null</c>; <see langword="null"/> for any other expression.</summary>
     private GoExpr? Nulls(IrExpr expression) {
       switch (expression) {
+        case IrBlockValue:
+          return null;
         case IrCast { Value: { Type.IsString: true } value } cast when cast.Type == _nullableString:
           return this.Read(value) with { Type = _nullableString };
         case IrConditional { Type.IsString: true } choice when this.MayBeNull(choice):
@@ -84,6 +87,12 @@ public static partial class GoEmitter {
 
     /// <summary>The test of a string or an array for <c>null</c>; of a string that never is the constant answer, behind what evaluating it does.</summary>
     private GoExpr? IsNull(IrExpr tested, string op) {
+      if (tested is IrBlockValue block) {
+        var statements = this.Statements(block.Body.Statements);
+        this._prelude.AddRange(statements);
+        return this.IsNull(block.Value, op);
+      }
+
       if (tested is IrNull)
         return Name(op == "==" ? "true" : "false") with { Type = IrType.Bool };
 

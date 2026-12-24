@@ -14,6 +14,10 @@ public static partial class GoEmitter {
     private readonly HashSet<string> _localNames = new(StringComparer.Ordinal);
     private readonly HashSet<IrLocal> _read = [];
     private readonly List<HashSet<IrLocal>> _scopes = [];
+
+    /// <summary>The variables a closure of the function writes, which any call may change.</summary>
+    private readonly HashSet<IrLocal> _shared = [];
+
     private IrType _result = IrType.Void;
 
     /// <summary>Starts a function, or the initializers of the package for <see langword="null"/>: no locals yet.</summary>
@@ -22,6 +26,7 @@ public static partial class GoEmitter {
       this._locals.Clear();
       this._localNames.Clear();
       this._read.Clear();
+      this._shared.Clear();
       this._scopes.Clear();
       this._prelude = [];
       this._result = function is null ? IrType.Void : this.ResultType(function);
@@ -63,6 +68,8 @@ public static partial class GoEmitter {
       foreach (var node in IrTree.Nodes(function.Body))
         if (node is IrLocalRef reference)
           this._read.Add(reference.Local);
+        else if (node is IrLambda lambda)
+          this._shared.UnionWith(lambda.Captures.Where(local => Writes(lambda.Body, local)));
     }
 
     /// <summary>The Go name of a parameter or local, the same for the whole function, no name of the package and no other local's.</summary>
@@ -155,7 +162,7 @@ public static partial class GoEmitter {
     /// <summary>Every statement of a body, the body first.</summary>
     private static IEnumerable<IrStmt> IrTreeStatements(IrStmt statement) {
       yield return statement;
-      var nested = statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).Cast<IrStmt>();
+      var nested = statement is IrBlock block ? block.Statements : GoBlockValues.Blocks(statement).Cast<IrStmt>();
       foreach (var inner in nested)
         foreach (var descendant in IrTreeStatements(inner))
           yield return descendant;
@@ -181,7 +188,7 @@ public static partial class GoEmitter {
           return;
         }
 
-        foreach (var nested in IrTree.Blocks(statement))
+        foreach (var nested in GoBlockValues.Blocks(statement))
           Walk(nested);
       }
 
@@ -240,9 +247,8 @@ public static partial class GoEmitter {
           return this.Store(store);
         case IrFieldStore store: {
           var value = this.As(store.Value, this.PlaceType(store.Field));
-          // An object that is computed is computed before the value; a variable is read where it stands.
-          var operands = store.Target is { Type.IsObject: true } and not IrLocalRef ? this.Operands(store.Target, value) : [this.Expression(store.Target), this.Expression(value)];
-          return [new GoAssign([new GoSelector(operands[0], this.FieldName(store.Field))], "=", [operands[1]])];
+          var (target, written) = this.Holder(store.Target, value);
+          return [new GoAssign([new GoSelector(target, this.FieldName(store.Field))], "=", [written])];
         }
         case IrExprStmt expression:
           return this.Effect(expression.Expression);
@@ -346,7 +352,7 @@ public static partial class GoEmitter {
       if (value is IrConditional choice)
         return this.AssignChoice(target, choice);
 
-      if (value is IrBinary { Left: IrLocalRef reference } binary && reference.Local == local && Compound(binary) is { } op) {
+      if (value is IrBinary { Left: IrLocalRef reference } binary && reference.Local == local && Compound(binary) is { } op && !this.MayWrite(binary.Right, local)) {
         if (op is "+" or "-" && binary.Right is IrConst { Value: 1 } && !binary.Type.IsFloat)
           return [new GoIncDec(target, op == "+")];
 
@@ -409,6 +415,36 @@ public static partial class GoEmitter {
       return [new GoIf(null, condition, new GoBlock([.. truePrelude, new GoReturn([whenTrue])]), null), .. falsePrelude, new GoReturn([whenFalse])];
     }
 
+    /// <summary>
+    /// What a store into a field names and the value it stores: an object that is computed is computed before the
+    /// value, and so are the array and the index of a struct that is an element.
+    /// </summary>
+    private (GoExpr Target, GoExpr Value) Holder(IrExpr target, IrExpr value) {
+      switch (target) {
+        case { Type.IsObject: true }: {
+          var operands = this.Operands(target, value);
+          return (operands[0], operands[1]);
+        }
+        case IrArrayLoad element when IsSlice(element.Array.Type): {
+          var operands = this.Operands(element.Array, Unclamped(element.Index), value);
+          return (new GoIndex(operands[0], operands[1]) { Type = element.Type }, operands[2]);
+        }
+        case IrFieldLoad load: {
+          var (holder, written) = this.Holder(load.Target, value);
+          return (new GoSelector(holder, this.FieldName(load.Field)) { Type = load.Type }, written);
+        }
+        default:
+          return (this.Expression(target), this.Expression(value));
+      }
+    }
+
+    /// <summary>
+    /// Whether evaluating an expression writes nothing at all: only then does <c>a[i] op= y</c> read the element, or
+    /// panic for its index, as if before <c>y</c>, as the IR does.
+    /// </summary>
+    private bool WritesNothing(IrExpr expression)
+      => !IrTree.Nodes(expression).Any(node => node is IrBlockValue) && !IrEffectQuery.Of(this._module).Expression(expression).WritesAnything;
+
     /// <summary>A store into an array element: <c>a[i] = v</c>, <c>a[i]++</c> or <c>a[i] += y</c> where the value is an operator on the same element.</summary>
     private IEnumerable<GoStmt> Store(IrStore store) {
       if (!IsSlice(store.Array.Type)) {
@@ -417,7 +453,7 @@ public static partial class GoEmitter {
       }
 
       if (store.Value is IrBinary { Left: IrArrayLoad element } binary && element.Array is IrLocalRef or IrConstRef or IrGlobalRef
-        && element.Index is IrLocalRef or IrConst && element.Array == store.Array && element.Index == store.Index && Compound(binary) is { } op
+        && element.Index is IrLocalRef or IrConst && element.Array == store.Array && element.Index == store.Index && Compound(binary) is { } op && this.WritesNothing(binary.Right)
         && binary.Op is not IrBinaryOp.ShiftLeft and not IrBinaryOp.ShiftRight and not IrBinaryOp.ShiftRightLogical) {
         var place = (GoIndex)this.Load(element);
         if (op is "+" or "-" && binary.Right is IrConst { Value: 1 } && !binary.Type.IsFloat)
@@ -498,8 +534,8 @@ public static partial class GoEmitter {
     /// <summary>
     /// A loop that tests before every pass: <c>for c { … }</c>, <c>for { … }</c> for a condition that is
     /// always true; with a step <c>for ; c; step { … }</c>, or the step at the end of the body where no
-    /// <c>continue</c> skips it. A condition that needs statements, or a step that is no simple statement
-    /// while a <c>continue</c> would skip it, makes the loop <c>for first := true; ; first = false</c>
+    /// <c>continue</c> skips it. A condition that needs statements stands at the top of a <c>for { … }</c>.
+    /// Beside a step, or with a step that is no simple statement while a <c>continue</c> would skip it, the loop is <c>for first := true; ; first = false</c>
     /// with the step and the test at its top.
     /// </summary>
     private IEnumerable<GoStmt> While(IrExpr conditionIr, IrBlock bodyIr, IrBlock? stepIr) {
@@ -520,16 +556,11 @@ public static partial class GoEmitter {
           return [new GoFor(null, test, null, new GoBlock([.. body, .. step]))];
       }
 
-      if (!continues && step.Count == 0)
+      if (step.Count == 0)
         return [new GoFor(null, null, null, new GoBlock([.. prelude, .. this.Exit(condition, always), .. body]))];
 
       var first = Name(this.Temporary());
-      var top = new List<GoStmt>();
-      if (step.Count > 0)
-        top.Add(new GoIf(null, new GoUnary("!", first), new GoBlock(step), null));
-
-      top.AddRange(prelude);
-      top.AddRange(this.Exit(condition, always));
+      List<GoStmt> top = [new GoIf(null, new GoUnary("!", first), new GoBlock(step), null), .. prelude, .. this.Exit(condition, always)];
       return [new GoFor(new GoAssign([first], ":=", [Name("true")]), null, new GoAssign([first], "=", [Name("false")]), new GoBlock([.. top, .. body]))];
     }
 

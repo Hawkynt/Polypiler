@@ -61,7 +61,7 @@ internal sealed class GoProvenNull {
 
   /// <summary>Walks a function.</summary>
   public void Add(IrFunction function) {
-    this._captured = [.. IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => IrTree.Nodes(lambda.Body)).OfType<IrLocalRef>().Select(reference => reference.Local)];
+    this._captured = [.. IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => lambda.Captures)];
     this.Block(function.Body, new([], false));
   }
 
@@ -79,6 +79,7 @@ internal sealed class GoProvenNull {
     IrFieldLoad { Target: IrLocalRef { Local: var holder }, Field: var field } when !this._captured.Contains(holder) => [new Place(holder, new(field), null)],
     IrGlobalRef { Global: var global } => [new Place(null, default, global.Name)],
     IrBind { Local: var bound } bind when !this._captured.Contains(bound) => [new Place(bound, default, null), .. this.PlacesOf(bind.Value)],
+    IrBlockValue block => this.PlacesOf(block.Value),
     _ => []
   };
 
@@ -99,6 +100,7 @@ internal sealed class GoProvenNull {
     IrCollection { Op: IrCollectionOp.ListCopyToArray } => true,
     IrConditional choice => this.IsValue(choice.WhenTrue) && this.IsValue(choice.WhenFalse),
     IrBind bind => this.IsValue(bind.Value),
+    IrBlockValue block => this.IsValue(block.Value),
     _ => this.Contains(value)
   };
 
@@ -127,6 +129,8 @@ internal sealed class GoProvenNull {
         var (second, secondFails) = this.Condition(choice.WhenFalse, other);
         return (first.Meet(second), firstFails.Meet(secondFails));
       }
+      case IrBlockValue block:
+        return this.Condition(block.Value, this.Block(block.Body, state.Copy()));
       case IrIsNull test: {
         this.Expression(test.Value, state);
         var given = state.Copy();
@@ -169,6 +173,10 @@ internal sealed class GoProvenNull {
       case IrBind bind:
         this.Expression(bind.Value, state);
         this.Written(bind.Local, bind.Value, state);
+        return;
+      case IrBlockValue block:
+        Become(state, this.Block(block.Body, state.Copy()));
+        this.Expression(block.Value, state);
         return;
       case IrLambda lambda:
         this.Block(lambda.Body, new([], false));
@@ -332,13 +340,13 @@ internal sealed class GoProvenNull {
     }
   }
 
-  /// <summary>Every statement of a block and of the blocks in it.</summary>
+  /// <summary>Every statement of a block and of the blocks in it, those of its block values as well.</summary>
   internal static IEnumerable<IrStmt> Statements(IrBlock body) {
     foreach (var statement in body.Statements) {
       if (statement is not IrBlock)
         yield return statement;
 
-      foreach (var inner in IrTree.Blocks(statement).SelectMany(Statements))
+      foreach (var inner in GoBlockValues.Blocks(statement).SelectMany(Statements))
         yield return inner;
     }
   }

@@ -69,6 +69,7 @@ internal sealed class GoNullness {
   public bool IsNullable(string function, IrExpr value) => IsTracked(value.Type) && value switch {
     IrNull => true,
     IrConditional choice => this.IsNullable(function, choice.WhenTrue) || this.IsNullable(function, choice.WhenFalse),
+    IrBlockValue block => this.IsNullable(function, block.Value),
     _ => this.PlaceOf(function, value) is { } fact && this._facts.Contains(fact)
   };
 
@@ -76,12 +77,14 @@ internal sealed class GoNullness {
   public bool MayBeNull(string function, IrExpr value) => IsTracked(value.Type) && value switch {
     IrConditional choice => this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse),
     IrBind bind => this.MayBeNull(function, bind.Value),
+    IrBlockValue block => this.MayBeNull(function, block.Value),
     _ => this.IsNullable(function, value) && !this._proven.Contains(value)
   };
 
   private Fact? PlaceOf(string function, IrExpr value) => value switch {
     IrLocalRef reference => this.Of(function, reference.Local),
     IrBind bind => this.Of(function, bind.Local),
+    IrBlockValue block => this.PlaceOf(function, block.Value),
     IrFieldLoad load when IsPlace(load.Field, load.Target.Type) => Of(load.Field),
     IrGlobalRef global => Of(global.Global),
     IrCall call => this.ResultOf(call.Function),

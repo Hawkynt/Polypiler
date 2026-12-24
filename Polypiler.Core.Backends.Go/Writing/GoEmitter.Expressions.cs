@@ -97,6 +97,7 @@ public static partial class GoEmitter {
         IrInvoke invoke => this.Invoke(invoke),
         IrFunctionRef reference when this._functions.ContainsKey(reference.Function) => this.FunctionValue(reference.Function),
         IrBind bind => this.Bind(bind),
+        IrBlockValue block => this.BlockValue(block),
         IrNull { Type.IsFunction: true } => Name("nil"),
         IrThrowExpression thrown => this.Thrown(thrown),
         _ => this.Optional(expression) ?? this.Union(expression) ?? this.Exceptions(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(expression switch {
@@ -209,7 +210,8 @@ public static partial class GoEmitter {
     /// The operands of a node, left to right, in the order the IR evaluates them: Go evaluates the
     /// calls of an expression in lexical order, but not the reads of an element, a field or a global
     /// around them, nor the statements an operand needs. Where a later operand calls or needs
-    /// statements, an earlier one that reads what that could change is taken into a temporary first.
+    /// statements, an earlier one that reads what that could change is taken into a temporary first; a
+    /// variable that none of them writes is read where it stands.
     /// </summary>
     private GoExpr[] Operands(params IReadOnlyList<IrExpr> operands) {
       var written = operands.Select(this.Capture).ToArray();
@@ -219,13 +221,31 @@ public static partial class GoEmitter {
         var value = written[index].Value;
         var later = Enumerable.Range(index + 1, operands.Count - index - 1);
         var hoist = !IsUntyped(value) && operands[index] is not IrConst and not IrConstRef
-          && (later.Any(next => written[next].Prelude.Count > 0)
-            || (later.Any(next => this.Calls(operands[next])) && ReadsState(operands[index])));
+          && (value is GoIdent && operands[index] is IrLocalRef { Local: { Type.IsStruct: false } local }
+            ? later.Any(next => this.MayWrite(operands[next], local))
+            : later.Any(next => written[next].Prelude.Count > 0) || (later.Any(next => this.Calls(operands[next])) && ReadsState(operands[index])));
         results[index] = hoist ? this.Hoist(value, operands[index].Type) : value;
       }
 
       return results;
     }
+
+    /// <summary>Whether evaluating an expression may give a variable another value: by a step, an assignment, or the call of what may run a closure that writes it.</summary>
+    private bool MayWrite(IrExpr expression, IrLocal local)
+      => IrTree.Nodes(expression).Any(node => node switch {
+        IrStep { Target: IrLocalRef stepped } => stepped.Local == local,
+        IrBind bind => bind.Local == local,
+        IrBlockValue block => Writes(block.Body, local),
+        _ => false
+      }) || (this._shared.Contains(local) && this.Calls(expression));
+
+    /// <summary>Whether a block itself gives a variable another value, its closures aside.</summary>
+    private static bool Writes(IrBlock body, IrLocal local) => IrTreeStatements(body).Any(statement => statement switch {
+      IrDeclare declaration => declaration.Local == local,
+      IrAssign assignment => assignment.Local == local,
+      IrForEachCollection loop => loop.Element == local,
+      _ => false
+    }) || IrTree.Nodes(body).Any(node => (node is IrStep { Target: IrLocalRef stepped } && stepped.Local == local) || (node is IrBind bind && bind.Local == local));
 
     /// <summary>Whether an expression calls a function of the module or a helper that may trap: what could change state or trap before an earlier read.</summary>
     private bool Calls(IrExpr expression) => IrTree.Nodes(expression).Any(node => node switch {
@@ -688,6 +708,13 @@ public static partial class GoEmitter {
       var target = Name(this.LocalName(bind.Local));
       this._prelude.Add(new GoAssign([target], "=", [value]));
       return target with { Type = this.PlaceType(bind.Local) };
+    }
+
+    /// <summary>A statement inside an expression: its statements in front of the statement that holds it, and the value.</summary>
+    private GoExpr BlockValue(IrBlockValue block) {
+      var statements = this.Statements(block.Body.Statements);
+      this._prelude.AddRange(statements);
+      return this.Expression(block.Value);
     }
 
     /// <summary>A throw as a value: the call of a function literal that panics, with the statements the message needs in it.</summary>

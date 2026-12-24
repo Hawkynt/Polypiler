@@ -65,6 +65,7 @@ public static partial class GoEmitter {
 
     /// <summary>The package of a module as one file: its declarations in source order, the helpers after them, which the emitter puts into a file of their own.</summary>
     public GoFile Module(IrModule module) {
+      module = GoBlockValues.Restore(module);
       this._module = module;
       this.Reserve();
       foreach (var function in module.Functions)

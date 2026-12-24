@@ -415,7 +415,7 @@ public static partial class GoEmitter {
       };
 
       // An element of another array could be out of range before the field is read.
-      bool Harmless(IrExpr expression) => !this.Calls(expression) && !IrTree.Nodes(expression).Any(node => node is IrArrayLoad { Array: not IrFieldLoad } or IrNewArray or IrIntrinsic);
+      bool Harmless(IrExpr expression) => !this.Calls(expression) && !IrTree.Nodes(expression).Any(node => node is IrArrayLoad { Array: not IrFieldLoad } or IrNewArray or IrIntrinsic or IrBlockValue);
       return function.Body.Statements is [var first, ..] && first switch {
         IrFieldStore store => Harmless(store.Value) && (IsSelf(store.Target) || Reads(store.Target) || Reads(store.Value)),
         IrReturn { Value: { } value } => Harmless(value) && Reads(value),
