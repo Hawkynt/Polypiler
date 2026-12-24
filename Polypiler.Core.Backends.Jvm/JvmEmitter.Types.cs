@@ -662,6 +662,26 @@ public static partial class JvmEmitter {
         }
       }
 
+      /// <summary>
+      /// Evaluates the arguments of a constructor before its object is on the stack, and gives what loads each: an
+      /// argument with a branch would need stack map frames that name the uninitialized object below it, which
+      /// <see cref="JvmCodeBuilder"/> does not write. A text constant has no branch and is loaded where it is used.
+      /// </summary>
+      private List<Action> EvaluateBeforeConstruction(IReadOnlyList<IrExpr> arguments) {
+        var loads = new List<Action>(arguments.Count);
+        foreach (var argument in arguments) {
+          if (argument is IrStrConst) {
+            loads.Add(() => this.EmitExpr(argument));
+            continue;
+          }
+
+          var (slot, type) = this.EvaluateToTempLocals([argument])[0];
+          loads.Add(() => this.Code.EmitLoad(slot, type));
+        }
+
+        return loads;
+      }
+
       private List<(ushort Slot, VType Type)> EvaluateToTempLocals(IReadOnlyList<IrExpr> exprs) {
         var result = new List<(ushort, VType)>(exprs.Count);
         foreach (var expr in exprs) {

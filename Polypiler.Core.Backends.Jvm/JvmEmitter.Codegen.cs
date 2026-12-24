@@ -1417,23 +1417,24 @@ public static partial class JvmEmitter {
       private void EmitNewException(IrNew created) {
         var cls = created.Type.ClassType!;
         var internalName = JvmTypeMapper.ExceptionInternalName(cls);
+        var arguments = this.EvaluateBeforeConstruction(created.Arguments);
         this.Code.EmitNew(internalName);
         this.Code.EmitDup();
         if (created.Arguments.Count == 0) {
           this.Code.EmitConstString(IrExceptionClass.DefaultMessage(cls));
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;)V", 1);
         } else if (created.Arguments.Count == 1) {
-          this.EmitExpr(created.Arguments[0]);
+          arguments[0]();
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;)V", 1);
         } else if (JvmTypeMapper.HasMessageAndCauseCtor(internalName)) {
-          this.EmitExpr(created.Arguments[0]);
-          this.EmitExpr(created.Arguments[1]);
+          arguments[0]();
+          arguments[1]();
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V", 2);
         } else {
-          this.EmitExpr(created.Arguments[0]);
+          arguments[0]();
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;)V", 1);
           this.Code.EmitDup();
-          this.EmitExpr(created.Arguments[1]);
+          arguments[1]();
           this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/lang/Throwable", "initCause", "(Ljava/lang/Throwable;)Ljava/lang/Throwable;", 1,
             VType.Object(this.Pool.AddClass("java/lang/Throwable")));
           this.Code.EmitPop();
