@@ -227,6 +227,9 @@ public static partial class JvmEmitter {
           this.EmitClassConstructor(writer, pool, cls, internalName, superInternal, ctor);
       }
 
+      if (this._skippedBases.Contains(cls))
+        this.EmitSkippedConstructor(writer, pool, cls, internalName);
+
       // Methods
       foreach (var method in cls.Methods) {
         var fn = this._functions[method.Function];
@@ -251,6 +254,36 @@ public static partial class JvmEmitter {
         this.EmitStructuralEqualsMethod(writer, pool, internalName, cls.AllFields, nullCheck: true);
 
       this.RegisterExtraClass(internalName, writer.ToBytes());
+    }
+
+    /// <summary>
+    /// The constructor of a class that a derived class's constructor skips (<see cref="IrConstructor.SkipsBase"/>):
+    /// it leaves the fields at their defaults and runs nothing of the source. Its parameter, always null, is of the
+    /// module's class, which no constructor of the source can take, so none of them is mistaken for it.
+    /// </summary>
+    private void EmitSkippedConstructor(ClassFileWriter writer, ConstantPool pool, IrClassType cls, string internalName) {
+      var thisType = VType.Object(pool.AddClass(internalName));
+      var ctx = new MethodContext(this, pool, [], IrType.Void, receiver: (internalName, null), isConstructor: true);
+      // The place of the parameter, which nothing reads.
+      ctx.Code.AllocateLocal(VType.Object(pool.AddClass(this._internalClassName)));
+      this.EmitSkippingInvoke(ctx.Code, cls, thisType);
+      this.EmitClassDefaultFieldInits(ctx, cls, internalName, thisType);
+      ctx.Code.EmitReturn(JvmOpcode.Return);
+      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccSynthetic, "<init>", this.SkippedConstructorDescriptor, ctx.Code.Build()));
+    }
+
+    private string SkippedConstructorDescriptor => $"(L{this._internalClassName};)V";
+
+    /// <summary>The call of the base class's constructor that runs nothing of the source; <c>Object</c>'s for a class without a base.</summary>
+    private void EmitSkippingInvoke(JvmCodeBuilder code, IrClassType cls, VType thisType) {
+      code.EmitLoad(0, thisType);
+      if (cls.Base is null) {
+        code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/Object", "<init>", "()V", 0);
+        return;
+      }
+
+      code.EmitNull();
+      code.EmitInvoke(JvmOpcode.Invokespecial, this._names.DeclarationInternalName(cls.Base), "<init>", this.SkippedConstructorDescriptor, 1);
     }
 
     private void EmitClassConstructor(
@@ -280,8 +313,7 @@ public static partial class JvmEmitter {
       }
 
       if (initCallIdx < 0) {
-        ctx.Code.EmitLoad(0, thisType);
-        ctx.Code.EmitInvoke(JvmOpcode.Invokespecial, superInternal, "<init>", "()V", 0);
+        this.EmitSkippingInvoke(ctx.Code, cls, thisType);
         this.EmitClassDefaultFieldInits(ctx, cls, internalName, thisType);
         ctx.EmitStmt(fn.Body);
       } else {

@@ -98,4 +98,43 @@ public sealed class JvmClassBodiesTests {
     Assert.That(output, Is.EqualTo("5 70 0\nhigh low high < inner low"));
   }
 
+  /// <summary>
+  /// A constructor that skips its base classes runs none of theirs, not even one without parameters: x of the root
+  /// and m of the middle class stay 0, while an object of the middle class made by its own constructor has both.
+  /// </summary>
+  [TestCase("jvm/8")]
+  [TestCase("jvm/21")]
+  public void SkippingConstructor_RunsNoConstructorOfItsBases(string name) {
+    var profile = JvmProfile.Parse(name);
+    var (root, middle, leaf) = (new IrClassType("Root"), new IrClassType("Middle"), new IrClassType("Leaf"));
+    var (x, m, y) = (new IrField("x", IrType.I32, false), new IrField("m", IrType.I32, false), new IrField("y", IrType.I32, false));
+    var (rootCtor, middleCtor, leafCtor) = (new IrConstructor("Root.ctor"), new IrConstructor("Middle.ctor"), new IrConstructor("Leaf.ctor") { SkipsBase = true });
+    middle.Inherit(root, []);
+    leaf.Inherit(middle, []);
+    root.Define([x]);
+    middle.Define([m]);
+    leaf.Define([y]);
+    root.DefineMembers([rootCtor], [], [], []);
+    middle.DefineMembers([middleCtor], [], [], []);
+    leaf.DefineMembers([leafCtor], [], [], []);
+    var (rootThis, middleThis, leafThis) = (L("this", IrType.Object(root)), L("this", IrType.Object(middle)), L("this", IrType.Object(leaf)));
+    var (start, value, made, other) = (L("start", IrType.I32), L("value", IrType.I32), L("made", IrType.Object(leaf)), L("other", IrType.Object(middle)));
+    var module = new IrModule("Bodies", [
+      Function("Root.ctor", false, IrType.Void, [rootThis], new IrFieldStore(R(rootThis), x, I(7))),
+      Function("Middle.ctor", false, IrType.Void, [middleThis, start], new IrExprStmt(new IrCall("Root.ctor", IrType.Void, [R(middleThis)])), new IrFieldStore(R(middleThis), m, R(start))),
+      Function("Leaf.ctor", false, IrType.Void, [leafThis, value], new IrFieldStore(R(leafThis), y, R(value))),
+      Function("Skipped", IrType.I32, [], new IrDeclare(made, new IrNew(IrType.Object(leaf), leafCtor, [I(3)])),
+        new IrReturn(Bin(IrBinaryOp.Add, new IrFieldLoad(R(made), x), Bin(IrBinaryOp.Add, new IrFieldLoad(R(made), m), Bin(IrBinaryOp.Multiply, new IrFieldLoad(R(made), y), I(10)))))),
+      Function("Made", IrType.I32, [], new IrDeclare(other, new IrNew(IrType.Object(middle), middleCtor, [I(5)])),
+        new IrReturn(Bin(IrBinaryOp.Add, new IrFieldLoad(R(other), x), new IrFieldLoad(R(other), m))))
+    ]) { Types = [root, middle, leaf] };
+
+    Assert.That(JvmEmitter.Check(module, profile), Is.Empty);
+    Assert.That((IrInterpreter.Call(module, "Skipped", []), IrInterpreter.Call(module, "Made", [])), Is.EqualTo((30, 12)));
+    var output = RunHarness(JvmEmitter.Emit(module, profile), """
+      public class Harness { public static void main(String[] args) { System.out.println(Bodies.Skipped() + " " + Bodies.Made()); } }
+      """);
+    Assert.That(output, Is.EqualTo("30 12"));
+  }
+
 }

@@ -22,6 +22,9 @@ public static partial class JvmEmitter {
     private readonly Dictionary<IrMethod, IrTypeDeclaration> _methodOwners = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, IrClassType> _ctorOwners = new(StringComparer.Ordinal);
     private readonly HashSet<string> _memberFunctions = new(StringComparer.Ordinal);
+
+    /// <summary>The classes whose constructors a derived class's constructor runs none of (<see cref="IrConstructor.SkipsBase"/>).</summary>
+    private readonly HashSet<IrClassType> _skippedBases = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrModuleConst, string> _constFieldNames = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The static final <c>VarHandle</c> field of each array descriptor a volatile view accesses (#2049).</summary>
@@ -54,6 +57,8 @@ public static partial class JvmEmitter {
           foreach (var ctor in cls.Constructors) {
             this._ctorOwners[ctor.Function] = cls;
             this._memberFunctions.Add(ctor.Function);
+            for (var skipped = ctor.SkipsBase ? cls.Base : null; skipped is not null; skipped = skipped.Base)
+              this._skippedBases.Add(skipped);
           }
 
           foreach (var method in cls.Methods) {
