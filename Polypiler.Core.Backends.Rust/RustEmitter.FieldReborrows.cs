@@ -85,7 +85,11 @@ public static partial class RustEmitter {
       foreach (var (local, load, scope, used) in candidates) {
         var nodes = IrTree.Nodes(scope).ToList();
         var touches = nodes.Any(node => node is IrFieldLoad other && other.Field == load.Field || node is IrMethodCall or IrInvoke
-          || node is IrCall call && (this.FieldsTouched(call.Function) is not { } fields || fields.Contains(load.Field)));
+          || node is IrCall call && (this.FieldsTouched(call.Function) is not { } fields || fields.Contains(load.Field)))
+          // A plain struct's field borrowed for the variable's life holds the struct, which a use of it as a whole - a call
+          // given the struct - would find held, whatever that call touches (#2891).
+          || load.Target is IrLocalRef { Local: var owner } && this.IsPlain(owner.Type)
+            && nodes.Any(node => node is IrLocalRef reference && ReferenceEquals(reference.Local, owner) && !IsFieldTarget(scope, node));
         var usedNodes = IrTree.Nodes(used).ToList();
         var replaced = ArrayOwnership.Statements(used).Any(statement => statement is IrFieldStore store && store.Field == load.Field)
           || usedNodes.Any(node => node is IrInvoke
