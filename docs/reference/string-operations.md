@@ -105,7 +105,9 @@ literal every match of which is one code unit of a class or a maximal run of the
 character, alone, in a group, with `{1}`, a lazy `+?` or a greedy `+` (#2473), the flag `i` included -
 and a constant replacement whose only pattern is `$$`: a function of the module per pattern walks the
 code units and replaces every match with `g` and the first without, so no backend needs a
-regular-expression engine for it; `replaceAll` without `g` is refused, as node throws a `TypeError`. An operand that the translation reads twice - the
+regular-expression engine for it; `replaceAll` without `g` is refused, as node throws a `TypeError`. `split` by such a literal
+without a limit is a function of the module per pattern as well, which collects the pieces between the matches,
+an empty one before a match at the start and after one at the end, the whole string where nothing matches (#2743). An operand that the translation reads twice - the
 receiver and the position of `charAt`, the positions of `substring`, a needle `$&` repeats - is
 evaluated once into a local where it has an effect, the receiver first where an argument has one, so
 every effect happens once and in JavaScript's order (#2477).

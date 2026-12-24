@@ -377,6 +377,8 @@ internal sealed partial class Lowering {
       case "replace" or "replaceAll":
         Takes(2, 2);
         return this.Replace(call, text, method);
+      case "split" when arguments is [RegExpLiteral separator]:
+        return this.SplitUnits(text, separator);
       case "split":
         Takes(1, 2);
         // split takes its limit through ToUint32; one of 2^31 or more is as good as none, which -1 says.
