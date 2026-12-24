@@ -134,21 +134,30 @@ code it was derived from, with its licence, in its header.
 
 ## JVM backend
 
-`FormatRadix` is a member of `Integer`, or of `Long` for 64 bits (#2927):
+Only the class library of Java 8 is used, the same bytecode in `jvm/8`, `jvm/17` and `jvm/21`. A helper is
+a static method of the module's class, written only where it is called. `FormatRadix` is a member of `Integer`, or of `Long` for 64 bits (#2927).
 
 | IR | JVM |
 | --- | --- |
+| `FormatEcma` of an integer | `toString`, `toUnsignedString` of `Integer` or `Long` |
+| `FormatEcma` of `f64` | helper `$formatEcma`: `Long.toString` of an integer up to 2^53, else the shortest `BigDecimal` that reads back; `Double.toString` is the shortest only from Java 19 on and writes `4.9E-324` for `5e-324` there too |
 | `FormatRadix`, two's complement | `toHexString`, `toOctalString`, `toBinaryString`, an `i8` or `i16` masked to its width first |
 | `FormatRadix`, sign and magnitude | `toString(x, radix)`, `toUnsignedString(x, radix)` of an unsigned type |
 | its padding, from 2 digits on | helper `$padDigits`: zeros behind the sign |
 | its upper case, above radix 10 | `toUpperCase(Locale.ROOT)`: a Turkish default locale would write `İ` for `i` |
+| `ParseIntEcma` | helper `$parseIntEcma`: `Long.parseLong` up to ten digits, `BigInteger` above in the radices 2, 4, 8, 10, 16 and 32, V8's approximation in the others |
+| `FormatDotNet` of `f64`, `f32` | `Double.toString`, `Float.toString`, which lay out large and small values as Java does, not as .NET |
+| `FormatBoolEcma`, `FormatBoolDotNet` | the two texts by a branch |
+
+Refused (`PLY3152`): `FixedEcma`, `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseDotNet` and `FormatVisualBasic`.
 
 ## Checks
 
 - `tests/vectors/numtext/shortest.txt`: 20 000 doubles and 10 000 floats of xorshift64 from the seed
   0x2026 with what .NET 10 and node write, with the generator and the tool versions. The interpreter,
   the C# helpers and the JavaScript helpers write them all; the C# helpers also write what this
-  runtime writes for 200 000 doubles and 100 000 floats of the same generator.
+  runtime writes for 200 000 doubles and 100 000 floats of the same generator. The JVM helper writes the
+  20 000 doubles.
 - Every operation is written and run in every profile against the interpreter
   (`CSharpNumberTextEmissionTests`); the fixtures of `tests/fixtures/prototype/numtext` run in every
   profile of the other language against .NET and node (`NumberTextTests`), and the scenarios of

@@ -37,7 +37,8 @@ public static partial class JvmEmitter {
         or IrIntrinsicOp.StrPadStart or IrIntrinsicOp.StrPadEnd or IrIntrinsicOp.StrCodePointAt or IrIntrinsicOp.StrNextCodePoint
         or IrIntrinsicOp.FormatRadix
         or IrIntrinsicOp.StrTrim or IrIntrinsicOp.StrTrimStart or IrIntrinsicOp.StrTrimEnd or IrIntrinsicOp.StrSplit
-        or IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatBoolDotNet or IrIntrinsicOp.FormatBoolEcma
+        or IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma or IrIntrinsicOp.FormatBoolDotNet or IrIntrinsicOp.FormatBoolEcma
+        or IrIntrinsicOp.ParseIntEcma or IrIntrinsicOp.RegexTest
         or IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.ViewLength or IrIntrinsicOp.StackAlloc
         or IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy or IrIntrinsicOp.ViewFill
         or IrIntrinsicOp.ViewEqual or IrIntrinsicOp.ViewToArray
@@ -50,7 +51,6 @@ public static partial class JvmEmitter {
         || intrinsic.Arguments[0].Type.Element?.Representation == IrType.Void
         || intrinsic.Type.Element?.Representation == IrType.Void,
       IrIntrinsicOp.Reinterpret => intrinsic.Arguments[0].Type.Element == intrinsic.Type.Element,
-      IrIntrinsicOp.FormatEcma => intrinsic.Arguments[0].Type.IsInteger,
       IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig
         => intrinsic.Arguments[0].Type.IsArray || intrinsic.Arguments[0].Type.IsView,
       _ => false
@@ -277,6 +277,16 @@ public static partial class JvmEmitter {
             this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", "signum", "(I)I", 1, VType.Int);
             break;
           }
+          case IrIntrinsicOp.FormatEcma when args[0].Type.IsFloat:
+            this.EmitExpr(args[0]);
+            this.EmitHelperCall(this._owner.EnsureFormatEcmaHelper(), FormatEcmaDescriptor, 1, VType.Object(this.Pool.AddClass(StringClass)));
+            break;
+          case IrIntrinsicOp.ParseIntEcma:
+            this.EmitParseIntEcma(intrinsic);
+            break;
+          case IrIntrinsicOp.RegexTest:
+            this.EmitRegexTest(intrinsic);
+            break;
           case IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma:
             this.EmitFormatNumber(args[0]);
             break;

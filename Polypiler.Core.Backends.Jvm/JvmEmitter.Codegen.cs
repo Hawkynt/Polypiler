@@ -22,6 +22,9 @@ public static partial class JvmEmitter {
     private readonly Dictionary<IrMethod, IrTypeDeclaration> _methodOwners = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, IrClassType> _ctorOwners = new(StringComparer.Ordinal);
     private readonly HashSet<string> _memberFunctions = new(StringComparer.Ordinal);
+
+    /// <summary>The classes whose constructors a derived class's constructor runs none of (<see cref="IrConstructor.SkipsBase"/>).</summary>
+    private readonly HashSet<IrClassType> _skippedBases = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrModuleConst, string> _constFieldNames = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The static final <c>VarHandle</c> field of each array descriptor a volatile view accesses (#2049).</summary>
@@ -54,6 +57,8 @@ public static partial class JvmEmitter {
           foreach (var ctor in cls.Constructors) {
             this._ctorOwners[ctor.Function] = cls;
             this._memberFunctions.Add(ctor.Function);
+            for (var skipped = ctor.SkipsBase ? cls.Base : null; skipped is not null; skipped = skipped.Base)
+              this._skippedBases.Add(skipped);
           }
 
           foreach (var method in cls.Methods) {
@@ -62,6 +67,27 @@ public static partial class JvmEmitter {
           }
         }
       }
+
+      this.NameFields();
+    }
+
+    /// <summary>
+    /// Names the static field of every table, of every <c>VarHandle</c> and of every variable of the module: before any
+    /// body is written, since the members of the classes, written first, read them too.
+    /// </summary>
+    private void NameFields() {
+      foreach (var constant in this._module.Constants)
+        if (constant.Type.IsArray)
+          this._constFieldNames[constant] = "$const_" + JvmTypeMapper.SanitizeIdentifier(constant.Name);
+
+      // One VarHandle per element type of a volatile view, made in the class initializer (#2049).
+      foreach (var (_, type) in IrVolatileTypes.Of(this._module)) {
+        var arrayDescriptor = this._names.Descriptor(IrType.Array(type.Element!));
+        this._varHandleFields[arrayDescriptor] = "$vh_" + arrayDescriptor.TrimStart('[');
+      }
+
+      foreach (var global in this._module.Globals)
+        this._globalFieldNames[global] = JvmTypeMapper.SanitizeIdentifier(global.Name);
     }
 
     /// <summary>Compiles the module into <c>.class</c> or deterministic <c>.jar</c> generated files.</summary>
@@ -121,32 +147,15 @@ public static partial class JvmEmitter {
       => $"{this._internalClassName}${prefix}{++this._syntheticCounter}";
 
     private void DeclareFields(ClassFileWriter writer) {
-      foreach (var constant in this._module.Constants) {
-        if (!constant.Type.IsArray)
-          continue;
+      foreach (var constant in this._module.Constants)
+        if (this._constFieldNames.TryGetValue(constant, out var fieldName))
+          writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, this._names.Descriptor(constant.Type)));
 
-        var fieldName = "$const_" + JvmTypeMapper.SanitizeIdentifier(constant.Name);
-        this._constFieldNames[constant] = fieldName;
-        writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, this._names.Descriptor(constant.Type)));
-      }
-
-      // One VarHandle per element type of a volatile view, made in the class initializer (#2049).
-      foreach (var (_, type) in IrVolatileTypes.Of(this._module)) {
-        var arrayDescriptor = this._names.Descriptor(IrType.Array(type.Element!));
-        if (this._varHandleFields.ContainsKey(arrayDescriptor))
-          continue;
-
-        var fieldName = "$vh_" + arrayDescriptor.TrimStart('[');
-        this._varHandleFields[arrayDescriptor] = fieldName;
+      foreach (var fieldName in this._varHandleFields.Values)
         writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, VarHandleDescriptor));
-      }
 
-      foreach (var global in this._module.Globals) {
-        var fieldName = JvmTypeMapper.SanitizeIdentifier(global.Name);
-        this._globalFieldNames[global] = fieldName;
-        var flags = (ushort)(ClassFileWriter.AccPublic | ClassFileWriter.AccStatic);
-        writer.AddField(new JvmFieldDef(flags, fieldName, this._names.Descriptor(global.Type)));
-      }
+      foreach (var global in this._module.Globals)
+        writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic | ClassFileWriter.AccStatic, this._globalFieldNames[global], this._names.Descriptor(global.Type)));
     }
 
     private void EmitDefaultConstructor(ClassFileWriter writer) {
@@ -342,6 +351,7 @@ public static partial class JvmEmitter {
       private ushort? _yieldListSlot;
       private readonly Dictionary<IrLocal, ushort> _slots = new(ReferenceEqualityComparer.Instance);
       private readonly Dictionary<IrLocal, VType> _localVTypes = new(ReferenceEqualityComparer.Instance);
+      private readonly bool _isConstructor;
       private readonly Dictionary<IrLocal, (ushort CellSlot, string CellClass)> _capturedCells = new(ReferenceEqualityComparer.Instance);
       private readonly Dictionary<IrLocal, (string FieldName, string CellClass)> _closureCaptures = new(ReferenceEqualityComparer.Instance);
       private readonly Dictionary<IrLocal, (ushort ArraySlot, VType ArrayVType)> _addressedLocals = new(ReferenceEqualityComparer.Instance);
@@ -395,6 +405,7 @@ public static partial class JvmEmitter {
           foreach (var (cap, fieldName, cellClass) in closureCaptures)
             this._closureCaptures[cap] = (fieldName, cellClass);
 
+        this._isConstructor = isConstructor;
         this.Code = new JvmCodeBuilder(pool, paramVTypes, isConstructor);
       }
 
@@ -439,14 +450,9 @@ public static partial class JvmEmitter {
 
           if (captured.Contains(param)) {
             var cellClass = this._owner.EnsureCellClass(param.Type);
-            var cellVType = VType.Object(this.Pool.AddClass(cellClass));
-            var cellSlot = this.Code.AllocateLocal(cellVType);
-            this.Code.EmitNew(cellClass);
-            this.Code.EmitDup();
-            this.Code.EmitLoad(paramSlot, this._localVTypes[param]);
-            this.Code.EmitInvoke(JvmOpcode.Invokespecial, cellClass, "<init>", $"({this.Names.Descriptor(param.Type)})V", 1);
-            this.Code.EmitStore(cellSlot, cellVType);
-            this._capturedCells[param] = (cellSlot, cellClass);
+            this._capturedCells[param] = (this.Code.AllocateLocal(VType.Object(this.Pool.AddClass(cellClass))), cellClass);
+            if (paramSlot != 0 || !this._isConstructor)
+              this.EmitFillCell(param);
           } else if (addressed.Contains(param)) {
             var arrType = IrType.Array(param.Type);
             var arrVType = this.VTypeOf(arrType);
@@ -461,6 +467,24 @@ public static partial class JvmEmitter {
             this._addressedLocals[param] = (arrSlot, arrVType);
           }
         }
+      }
+
+      private void EmitFillCell(IrLocal param) {
+        var (cellSlot, cellClass) = this._capturedCells[param];
+        this.Code.EmitNew(cellClass);
+        this.Code.EmitDup();
+        this.Code.EmitLoad(this._slots[param], this._localVTypes[param]);
+        this.Code.EmitInvoke(JvmOpcode.Invokespecial, cellClass, "<init>", $"({this.Names.Descriptor(param.Type)})V", 1);
+        this.Code.EmitStore(cellSlot, VType.Object(this.Pool.AddClass(cellClass)));
+      }
+
+      /// <summary>
+      /// Fills the cell of a constructor's captured receiver. The verifier lets nobody store the object before
+      /// the base constructor returned (JVMS 4.10.1.9), so this follows the chaining call.
+      /// </summary>
+      public void EmitReceiverCell(IrLocal receiver) {
+        if (this._capturedCells.ContainsKey(receiver))
+          this.EmitFillCell(receiver);
       }
 
       private static HashSet<IrLocal> FindAddressedLocals(IrBlock body) {
@@ -1413,23 +1437,24 @@ public static partial class JvmEmitter {
       private void EmitNewException(IrNew created) {
         var cls = created.Type.ClassType!;
         var internalName = JvmTypeMapper.ExceptionInternalName(cls);
+        var arguments = this.EvaluateBeforeConstruction(created.Arguments);
         this.Code.EmitNew(internalName);
         this.Code.EmitDup();
         if (created.Arguments.Count == 0) {
           this.Code.EmitConstString(IrExceptionClass.DefaultMessage(cls));
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;)V", 1);
         } else if (created.Arguments.Count == 1) {
-          this.EmitExpr(created.Arguments[0]);
+          arguments[0]();
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;)V", 1);
         } else if (JvmTypeMapper.HasMessageAndCauseCtor(internalName)) {
-          this.EmitExpr(created.Arguments[0]);
-          this.EmitExpr(created.Arguments[1]);
+          arguments[0]();
+          arguments[1]();
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V", 2);
         } else {
-          this.EmitExpr(created.Arguments[0]);
+          arguments[0]();
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;)V", 1);
           this.Code.EmitDup();
-          this.EmitExpr(created.Arguments[1]);
+          arguments[1]();
           this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/lang/Throwable", "initCause", "(Ljava/lang/Throwable;)Ljava/lang/Throwable;", 1,
             VType.Object(this.Pool.AddClass("java/lang/Throwable")));
           this.Code.EmitPop();
