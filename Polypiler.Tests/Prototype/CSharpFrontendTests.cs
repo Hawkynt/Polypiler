@@ -148,7 +148,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("public static extern int F();", "an extern method without [DllImport]", 1, TestName = "extern")]
   [TestCase("public static int F() => 1; public static int F(int a) => a;", "method overloading", 29, TestName = "overload")]
   [TestCase("public static int F() { using var m = new System.IO.MemoryStream(); return 1; }", "a resource of the type MemoryStream, which implements System.IDisposable through no class of the file", 31, TestName = "resource of a library class")]
-  [TestCase("public static int F(int a) { int b = a = 1; return b; }", "SimpleAssignmentExpression", 38, TestName = "assignment as a value")]
+  [TestCase("public static int F(int[] a) => 1 + (a[0] = 2);", "SimpleAssignmentExpression", 38, TestName = "assignment of an element as a value")]
   [TestCase("public static int F(object o) => 1;", "object", 21, TestName = "object")]
   [TestCase("public static void F() { new object(); }", "ObjectCreationExpression", 26, TestName = "object creation statement")]
   [TestCase("public static double F(double a) => System.Double.SinPi(a);", "Double.SinPi", 37, TestName = "call outside the class")]

@@ -710,6 +710,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     }
 
     if (assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)) {
+      if (this.Chain(assignment, into))
+        return;
+
       var simple = this.Target(assignment.Left, into, false);
       // An object initializer is stored into a temporary first, where nothing but a variable is evaluated before it.
       var value = assignment.Left is IdentifierNameSyntax ? this.Initialized(assignment.Right, into).Value : this.Value(assignment.Right);
@@ -843,7 +846,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
   private IrExpr Once(IrExpr expression, List<IrStmt> into) {
     // An array global holds one array for good; any other global may change while the rest is evaluated.
-    if (expression is IrLocalRef or IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true })
+    if (expression is IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true } || (expression is IrLocalRef variable && !this._moving.Contains(variable.Local)))
       return expression;
 
     var temporary = this.Local($"$t{this._localBase + this._locals.Count}", expression.Type);
@@ -1033,6 +1036,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.Call(invocation, type);
       case QueryExpressionSyntax query:
         return this.Query(query);
+      case AssignmentExpressionSyntax assignment:
+        return this.AssignmentValue(assignment);
       case MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax inner } part
         when model.GetSymbolInfo(inner).Symbol is IMethodSymbol { Name: "SinCos" or "SinCosPi" } sinCos && inner.ArgumentList.Arguments.Count == 1:
         return this.SinCos(sinCos, inner.ArgumentList.Arguments[0].Expression, part.Name.Identifier.Text, type)
