@@ -142,6 +142,12 @@ Rows: `Map`, `Set`, `.entries`, `.keys`, `.values`, `.next` (2015, `$Keyed`), `.
 `.delete`, `.clear`, `.add`, `.push`, `.pop`, `.splice`, `.slice`, `.map` (5), `.includes of an
 array` (2016, `$lincludes`).
 
+## Go backend
+
+A list is a pointer to a slice, `*[]T`, which `append`, the index, `range` and the package `slices`
+work on ([Go backend](../architecture/GO-BACKEND.md#lists), #2890). A checked loop whose body may
+change a list of the type is `PLY2160`; maps and sets are `PLY2150`.
+
 ## Windows Batch backend
 
 For a closed Int32 kernel with a finite pool of string keys, the `cmd` target has a compact

@@ -36,7 +36,7 @@ public static partial class GoEmitter {
 
     /// <summary>Some of a reference is the reference; of a string, number or truth value a pointer to a copy of it, <c>&amp;[]string{x}[0]</c>, which cannot be told apart.</summary>
     private GoExpr Some(IrSome some) {
-      var value = this.Expression(some.Value);
+      var value = this.Expression(As(some.Value, some.Type.Underlying!));
       if (!IsHeldByPointer(some.Value.Type))
         return value with { Type = some.Type };
 
@@ -76,7 +76,7 @@ public static partial class GoEmitter {
     /// </summary>
     private GoExpr Coalesce(IrCoalesce coalesce) {
       var held = this.Once(coalesce.Value);
-      var (fallback, prelude) = this.Capture(coalesce.Fallback);
+      var (fallback, prelude) = this.Capture(As(coalesce.Fallback, coalesce.Type));
       var result = Name(this.Temporary());
       var some = coalesce.Fallback.Type.IsOptional ? held : Held(held, coalesce.Value.Type, coalesce.Type);
       this._prelude.Add(new GoVarStmt(new GoValueSpec([result.Name], this.TypeOf(coalesce.Type), [])));

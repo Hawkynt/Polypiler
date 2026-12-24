@@ -111,6 +111,7 @@ public static class GoSyntaxRewriter {
       GoValueSpec spec => string.Join(",", spec.Names),
       GoRange range => range.Define ? ":=" : "=",
       GoCaseClause clause => clause.Values is null ? "default" : null,
+      GoSwitch choice => choice.Bound,
       GoBranch branch => branch.Keyword + " " + branch.Label,
       GoLabeled labeled => labeled.Label,
       GoFuncDecl function => function.Name,

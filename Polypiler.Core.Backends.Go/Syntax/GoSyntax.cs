@@ -227,9 +227,14 @@ public sealed record GoRange(GoExpr? Key, GoExpr? Value, bool Define, GoExpr Ove
 
 /// <summary><c>switch init; tag { clauses }</c>; without a tag every clause lists conditions.</summary>
 /// <param name="Init">The simple statement first, or <see langword="null"/>.</param>
-/// <param name="Tag">The value compared, or <see langword="null"/>.</param>
+/// <param name="Tag">The value compared, or <see langword="null"/>; a <see cref="GoTypeAssert"/> to <c>type</c> makes it a type switch, whose clauses list types.</param>
 /// <param name="Clauses">The clauses.</param>
-public sealed record GoSwitch(GoStmt? Init, GoExpr? Tag, IReadOnlyList<GoCaseClause> Clauses) : GoStmt;
+public sealed record GoSwitch(GoStmt? Init, GoExpr? Tag, IReadOnlyList<GoCaseClause> Clauses) : GoStmt {
+
+  /// <summary>The name a type switch gives the value in every clause, <c>switch d := x.(type)</c>, or <see langword="null"/>.</summary>
+  public string? Bound { get; init; }
+
+}
 
 /// <summary><c>case values:</c> or <c>default:</c> with its statements.</summary>
 /// <param name="Values">The values, or <see langword="null"/> for <c>default</c>.</param>
