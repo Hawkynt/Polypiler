@@ -27,13 +27,6 @@ public sealed class JavaScriptEitherAbsentTests {
     export function h(n) { let a = [1, 2]; if (n > 0) a = null; if (n > 1) a = undefined; return undefined !== a && null !== a ? a.length : -1; }
     /** @param {number} n */
     export function v(n) { let a = [1, 2]; if (n > 0) a = null; if (n > 1) a = undefined; const gone = a === undefined || a === null; return gone ? 1 : 0; }
-    class F {
-      /** @param {number} n */
-      constructor(n) { this.v = [1, 2, 3]; if (n > 0) this.v = null; if (n > 1) this.v = undefined; }
-      size() { return this.v !== null && this.v !== undefined ? this.v.length : -1; }
-    }
-    /** @param {number} n */
-    export function field(n) { return new F(n).size(); }
     """;
 
   private static IrModule Imported(string source = Source) {
@@ -45,7 +38,7 @@ public sealed class JavaScriptEitherAbsentTests {
 
   /// <summary>
   /// The array present, null and undefined, through <c>||</c> of <c>===</c> as a condition and as a value, <c>&amp;&amp;</c> of <c>!==</c> with
-  /// the literals first, and a field of <c>this</c>, in the interpreter and in C#.
+  /// the literals first, in the interpreter and in C#.
   /// </summary>
   [TestCase("g", 0.0, 2.0)]
   [TestCase("g", 1.0, -1.0)]
@@ -55,9 +48,6 @@ public sealed class JavaScriptEitherAbsentTests {
   [TestCase("v", 0.0, 0.0)]
   [TestCase("v", 1.0, 1.0)]
   [TestCase("v", 2.0, 1.0)]
-  [TestCase("field", 0.0, 3.0)]
-  [TestCase("field", 1.0, -1.0)]
-  [TestCase("field", 2.0, -1.0)]
   public void BothAbsentValuesTestedAlike_AreTheLooseTest(string function, double n, double expected) {
     var module = Imported();
     var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
@@ -82,5 +72,25 @@ public sealed class JavaScriptEitherAbsentTests {
     var result = JavaScriptFrontend.Import("absent.mjs",
       "/** @param {number} n */\nexport function s(n) { let a = [1, 2]; let b = [3]; if (n > 0) { a = null; b = null; } if (n > 1) { a = undefined; b = undefined; } return " + test + "; }\n");
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("holds both null and undefined, and the program tells them apart"));
+  }
+
+  /// <summary>
+  /// Error path: the pair of a member is no loose test, which would read it once where JavaScript reads it twice - a getter runs on
+  /// each read, node counts 2 - so a member both absent values reach stays refused by name.
+  /// </summary>
+  [Test]
+  public void ThePairOfAMember_IsRefusedByName() {
+    var result = JavaScriptFrontend.Import("absent.mjs", """
+      let reads = 0;
+      class G {
+        /** @param {number} n */
+        constructor(n) { this._v = [1]; if (n > 0) this._v = null; if (n > 1) this._v = undefined; }
+        get v() { reads++; return this._v; }
+        gone() { return this.v === null || this.v === undefined ? 1 : 0; }
+      }
+      /** @param {number} n */
+      export function f(n) { reads = 0; const g = new G(n); return g.gone() * 10 + reads; }
+      """);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'this.v' holds both null and undefined, and the program tells them apart"));
   }
 }
