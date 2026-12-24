@@ -79,7 +79,7 @@ internal sealed partial class TypeInference {
     if (!this._literals.Exists(seen => seen.Literal == literal))
       this._literals.Add((this._scope, literal));
 
-    return this.Shapes.Classes.RecordOf(keys) is { } made ? JsType.Object(made) : JsType.Record(new RecordShape(this.Shapes, keys, types));
+    return this.Shapes.Classes.RecordOf(keys) is { } made ? JsType.Object(made) : JsType.Record(new RecordShape(this.Shapes, keys, types) { Origin = literal });
   }
 
   /// <summary>Every object literal of the file the subset takes, with the function it stands in.</summary>
@@ -115,7 +115,7 @@ internal sealed partial class TypeInference {
         changed |= this.Reach(field.Variable, this.Of(value).Stored(), value);
       }
 
-      foreach (var lacking in made.Base!.Lineage.SelectMany(type => type.Fields).Where(field => !field.IsPrivate && properties.TrueForAll(property => property.Key != field.Key)))
+      foreach (var lacking in (made.Base?.Lineage ?? []).SelectMany(type => type.Fields).Where(field => !field.IsPrivate && properties.TrueForAll(property => property.Key != field.Key)))
         changed |= this.Reach(lacking.Variable, JsType.UndefinedValue, literal);
     }
 

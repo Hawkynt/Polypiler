@@ -349,6 +349,12 @@ internal static partial class Strings {
           }
       }
       """, ["ply_map_find", "ply_slot_stamp"]),
+    ["ply_map_delete"] = ("""
+      fn ply_map_delete<K: PartialEq, V>(map: &mut Vec<Result<(K, V), u32>>, key: &K) -> bool {
+          let found = ply_map_find(map, key);
+          found.map(|at| map.remove(at)).is_some()
+      }
+      """, ["ply_map_find"]),
     ["ply_set_find"] = ("""
       fn ply_set_find<T: PartialEq>(set: &[Result<T, u32>], element: &T) -> Option<usize> {
           set.iter().position(|slot| slot.as_ref().ok() == Some(element))
@@ -363,6 +369,12 @@ internal static partial class Strings {
           true
       }
       """, ["ply_set_find", "ply_slot_insert"]),
+    ["ply_set_delete"] = ("""
+      fn ply_set_delete<T: PartialEq>(set: &mut Vec<Result<T, u32>>, element: &T) -> bool {
+          let found = ply_set_find(set, element);
+          found.map(|at| set.remove(at)).is_some()
+      }
+      """, ["ply_set_find"]),
     ["ply_set_remove"] = ("""
       fn ply_set_remove<T: PartialEq>(set: &mut [Result<T, u32>], element: &T) -> bool {
           let found = ply_set_find(set, element);

@@ -73,13 +73,21 @@ internal sealed class RecordClasses {
       return classes.Contains(null) ? null : classes[0];
     }
 
+    // Objects of the class of a shape that null reaches meet the literals of its own keys only (#2793).
+    if (met.Lineage.All(type => type.IsSynthesized))
+      return this.RecordOf(shape.Keys) == met ? met : null;
+
     var root = met.Lineage.First(type => !type.IsSynthesized);
     var signature = Signature(shape.Keys);
     if (this._records.TryGetValue(signature, out var known)) {
-      if (root.Lineage.Contains(known.Base!))
+      // The class of a shape that null reaches derives from no class (#2793).
+      if (known.Base is null)
+        return null;
+
+      if (root.Lineage.Contains(known.Base))
         return known;
 
-      if (known.Base!.Lineage.FirstOrDefault(root.Lineage.Contains) is not { } common)
+      if (known.Base.Lineage.FirstOrDefault(root.Lineage.Contains) is not { } common)
         return null;
 
       known.Base = common;
@@ -88,6 +96,28 @@ internal sealed class RecordClasses {
     }
 
     var made = new ClassModel(this.Unique(root.Name + "Literal"), root.Declaration) { RecordKeys = shape.Keys, Base = root, BaseName = root.Name };
+    this._records[signature] = made;
+    this._made.Add(made);
+    this._changed = true;
+    return made;
+  }
+
+  /// <summary>
+  /// The class of the literals of a shape that null reaches (#2793), made the first time: one of no base class, whose fields are
+  /// the keys. A shape whose literals met objects of a class already is of that class. <see langword="null"/> for a partial shape
+  /// (#2385) and for one no literal of the file made.
+  /// </summary>
+  /// <param name="shape">The shape.</param>
+  /// <returns>The class.</returns>
+  public ClassModel? Alone(RecordShape shape) {
+    if (shape.IsPartial || shape.Origin is not { } origin)
+      return null;
+
+    var signature = Signature(shape.Keys);
+    if (this._records.TryGetValue(signature, out var known))
+      return known;
+
+    var made = new ClassModel(this.Unique("Literal"), origin) { RecordKeys = shape.Keys };
     this._records[signature] = made;
     this._made.Add(made);
     this._changed = true;

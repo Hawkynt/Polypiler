@@ -77,7 +77,7 @@ internal static class Classes {
   /// record, in its order, then every field of the lineage that is no private one and that it lacks.
   /// </summary>
   public static List<ClassField> RecordFields(ClassModel owner)
-    => [.. owner.RecordKeys!.Select(key => owner.Field(key)!), .. owner.Base!.Lineage.Reverse().SelectMany(type => type.Fields).Where(field => !field.IsPrivate && !owner.RecordKeys!.Contains(field.Key))];
+    => [.. owner.RecordKeys!.Select(key => owner.Field(key)!), .. (owner.Base?.Lineage ?? []).Reverse().SelectMany(type => type.Fields).Where(field => !field.IsPrivate && !owner.RecordKeys!.Contains(field.Key))];
 
   /// <summary>
   /// Gives every class its members once they are lowered: the constructor - one that does nothing for
