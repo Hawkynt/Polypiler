@@ -8,8 +8,8 @@ Feature: Endian stores of any value in C# sources
     Then the exit code is 0
     And the file "out/Snippet.cs" contains "throw new global::System.ArgumentOutOfRangeException()"
 
-  Scenario: A store to a table of the module is refused
-    Given the file "Snippet.cs" with content "using System; using System.Buffers.Binary; public static class Snippet { static readonly byte[] T = { 1, 2, 3, 4 }; public static void F(uint[] s) { BinaryPrimitives.WriteUInt32BigEndian(T, s[0]); } }"
+  Scenario: A store to a public table of the module is refused
+    Given the file "Snippet.cs" with content "using System; using System.Buffers.Binary; public static class Snippet { public static readonly byte[] T = { 1, 2, 3, 4 }; public static void F(uint[] s) { BinaryPrimitives.WriteUInt32BigEndian(T, s[0]); } }"
     When I run "polypiler translate Snippet.cs --from csharp --to python --output out"
     Then the exit code is 3
     And stderr contains "the static readonly array 'T'"

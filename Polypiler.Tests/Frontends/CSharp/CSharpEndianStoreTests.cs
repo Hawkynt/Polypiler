@@ -123,10 +123,10 @@ public sealed class CSharpEndianStoreTests {
     }
   }
 
-  /// <summary>Test design 8: a table as the target, and a step of a <c>for</c> that needs a check.</summary>
+  /// <summary>Test design 8: a public table as the target, and a step of a <c>for</c> that needs a check.</summary>
   [TestCase("BinaryPrimitives.WriteUInt32LittleEndian(Table, s[n]);", "the static readonly array 'Table'"), TestCase("BinaryPrimitives.WriteUInt32LittleEndian(Table.AsSpan(n), s[n]);", "the static readonly array 'Table'"), TestCase("for (var i = 0; i < 2; BinaryPrimitives.WriteInt32LittleEndian(a.AsSpan(i), Call(i++))) a[i] = 50;", "as the step of a for")]
   public void OtherForms_AreRefusedByName(string body, string message) {
-    var result = CSharpFrontend.Import("Snippet.cs", Source(body).Replace("static int _calls;", "static readonly byte[] Table = { 1, 2, 3, 4 }; static int _calls;"));
+    var result = CSharpFrontend.Import("Snippet.cs", Source(body).Replace("static int _calls;", "public static readonly byte[] Table = { 1, 2, 3, 4 }; static int _calls;"));
     Assert.That(result.Module, Is.Null);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(message), string.Join("; ", result.Diagnostics));
   }

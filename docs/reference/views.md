@@ -91,6 +91,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | --- | --- |
 | `Span<T>`, `ReadOnlySpan<T>` of `sbyte` … `double` | the view types (`char` waits for strings, #1314) |
 | an array converted to a span, a span to a read-only span | `ViewOf` |
+| a `static readonly` table of constants converted to a read-only span or memory, `Table.AsSpan(…)` where one is expected, `Table.CopyTo(span)`, `Table.ToArray()`, `BinaryPrimitives.Read…(Table)` (#3080) | `ViewOf` of the constant table: it stays a constant, and no array is made for it |
 | `array.AsSpan()`, `AsSpan(start)`, `AsSpan(start, length)`, `new Span<T>(array[, start, length])` | `ViewOf` |
 | `.Slice(a)`, `.Slice(a, n)`, `v[a..b]`, `v[..b]`, `v[a..]`, `v[^n..]`, `v[a..^n]` | `Slice` (an end from the end needs a view in a variable) |
 | `array[a..b]` | `ViewToArray` of the slice: C# copies |

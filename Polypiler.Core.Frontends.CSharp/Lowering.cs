@@ -85,6 +85,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     this.DeclareOverloads(classes);
     this.FindWrittenArrays(parts);
     this.FindWholeTables(parts);
+    this.FindHandedOnTables(parts);
     foreach (var (file, semantics, type) in classes) {
       path = file;
       model = semantics;
@@ -851,7 +852,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
   /// <summary>
   /// Lowers an expression to a value of the type the compiler converts it to. A table of the module
-  /// is not a value: handing it on would give it a second name under which it could be written.
+  /// is a value only as a read-only view: handing the array on would give it a second name under which it could be written.
   /// </summary>
   private IrExpr Value(ExpressionSyntax expression) {
     if (this.MemberOfStruct(expression) is { } member)
@@ -893,10 +894,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     // A target-typed expression, such as c ? 4 : null for an int?, has no type of its own: it has the one it is converted to.
     var natural = this.Natural(expression, this.Map(info.Type ?? info.ConvertedType, expression));
-    if (natural is IrConstRef { Type.IsArray: true } table)
+    var converted = this.Map(info.ConvertedType, expression);
+    if (natural is IrConstRef { Type.IsArray: true } table && converted.Kind is not (IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory))
       throw new UnsupportedException(expression, $"the static readonly array '{table.Constant.Name}' used as a value");
 
-    var converted = this.Map(info.ConvertedType, expression);
     if (this.ToSequence(natural, converted, expression) is { } sequence)
       return sequence;
 

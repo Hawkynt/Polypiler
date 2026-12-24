@@ -55,8 +55,11 @@ internal sealed partial class Lowering {
   private static IrExpr ToView(IrExpr value, IrType view)
     => value.Type == view ? value : new IrIntrinsic(IrIntrinsicOp.ViewOf, view, [value]);
 
-  /// <summary>An expression as a view of its elements: a view, or an array as a writable view of the whole of it.</summary>
+  /// <summary>An expression as a view of its elements: a view, an array as a writable view of the whole of it, or a table of the module as a read-only one.</summary>
   private IrExpr AsView(ExpressionSyntax expression) {
+    if (model.GetTypeInfo(expression).ConvertedType is IArrayTypeSymbol && this.TableOf(expression) is { } table)
+      return Viewed(table);
+
     var value = this.Value(expression);
     return value.Type.IsArray ? ToView(value, IrType.Span(value.Type.Element!)) : value;
   }
@@ -158,7 +161,10 @@ internal sealed partial class Lowering {
         if (model.GetTypeInfo(arguments[0]).Type is not IArrayTypeSymbol || method.Parameters.Skip(method.ReducedFrom is null ? 1 : 0).Any(parameter => parameter.Type.SpecialType != SpecialType.System_Int32))
           throw new UnsupportedException(invocation, $"{name} of anything but an array, at an int");
 
-        return Node(IrIntrinsicOp.ViewOf, type, [this.Written(arguments[0]), .. arguments.Skip(1).Select(this.Index)]);
+        // A part of a table of the module is viewed where it is only read: the writable view C# makes first is never seen.
+        return model.GetTypeInfo(invocation).ConvertedType is var expected && IsReadOnlyView(expected) && this.TableOf(arguments[0]) is { } table
+          ? Node(IrIntrinsicOp.ViewOf, this.ViewType(expected, invocation)!, [table, .. arguments.Skip(1).Select(this.Index)])
+          : Node(IrIntrinsicOp.ViewOf, type, [this.Written(arguments[0]), .. arguments.Skip(1).Select(this.Index)]);
       case "Slice":
         return Node(IrIntrinsicOp.Slice, type, [this.Value(arguments[0]), .. arguments.Skip(1).Select(this.Index)]);
       case "CopyTo":

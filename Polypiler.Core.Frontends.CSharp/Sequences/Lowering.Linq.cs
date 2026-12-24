@@ -95,6 +95,9 @@ internal sealed partial class Lowering {
     if (operands.Count == 0 || definition.Parameters.Length != operands.Count)
       throw new UnsupportedException(invocation, name);
 
+    if (definition.Name == "ToArray" && this.TableOf(operands[0]) is { } table)
+      return new IrIntrinsic(IrIntrinsicOp.ViewToArray, table.Type, [Viewed(table)]);
+
     var source = this.LinqSource(operands[0]);
     IrExpr Operand(int index) => this.Value(operands[index]);
     IrSequence Of(IrSequenceOp op, params IrExpr[] rest) => Operation(invocation, name, op, [source, .. rest]);

@@ -24,7 +24,7 @@ internal sealed partial class Lowering {
         if (operands.Count == 1 && member.Type == "System.BitConverter" && type.IsFloat)
           return null;
 
-        var (array, index) = this.Bytes(method, operands[0], operands.Count == 2 ? operands[1] : null, type);
+        var (array, index) = this.Bytes(method, operands[0], operands.Count == 2 ? operands[1] : null, type, true);
         return new IrIntrinsic(Enum.Parse<IrIntrinsicOp>(member.Ir), type, [array, index]);
       case "Convert" or "Clamp, Convert | Convert":
         return Created(method.Name, this.Value(operands[0]), type);
@@ -81,16 +81,16 @@ internal sealed partial class Lowering {
   /// the size of the value as its constant length - the forms in which the span has the bounds the
   /// IR checks - or, for <c>BitConverter</c>, the array and its start index.
   /// </summary>
-  private (IrExpr Array, IrExpr Index) Bytes(IMethodSymbol method, ExpressionSyntax bytes, ExpressionSyntax? start, IrType value) {
+  private (IrExpr Array, IrExpr Index) Bytes(IMethodSymbol method, ExpressionSyntax bytes, ExpressionSyntax? start, IrType value, bool isRead = false) {
     var name = $"{method.ContainingType.Name}.{method.Name}";
     if (start is not null)
-      return (this.ByteArray(bytes, name), this.Index(start));
+      return (this.ByteArray(bytes, name, isRead), this.Index(start));
 
     if (model.GetTypeInfo(bytes).Type is IArrayTypeSymbol)
-      return (this.ByteArray(bytes, name), new IrConst(IrType.I32, 0));
+      return (this.ByteArray(bytes, name, isRead), new IrConst(IrType.I32, 0));
 
     if (this.SpanOfArray(bytes) is { } arguments && (arguments.Count < 3 || model.GetConstantValue(arguments[2]) is { HasValue: true, Value: int length } && length == value.Size))
-      return (this.ByteArray(arguments[0], name), arguments.Count == 1 ? new IrConst(IrType.I32, 0) : this.Index(arguments[1]));
+      return (this.ByteArray(arguments[0], name, isRead), arguments.Count == 1 ? new IrConst(IrType.I32, 0) : this.Index(arguments[1]));
 
     // Any other span of bytes is a view, read from its start: a value outside it traps as the call throws.
     if (this.ViewType(model.GetTypeInfo(bytes).ConvertedType, bytes) is { Element.Kind: IrTypeKind.U8 })
@@ -112,9 +112,12 @@ internal sealed partial class Lowering {
     return model.GetTypeInfo(arguments[0]).Type is IArrayTypeSymbol && arguments.Count <= 3 ? arguments : null;
   }
 
-  /// <summary>An array of bytes an endian access works on, which a table of the module is not.</summary>
-  private IrExpr ByteArray(ExpressionSyntax expression, string name) {
+  /// <summary>An array of bytes an endian access works on; a table of the module is read through a view and never written.</summary>
+  private IrExpr ByteArray(ExpressionSyntax expression, string name, bool isRead) {
     var array = this.Read(expression);
+    if (isRead && array is IrConstRef { Type.Element.Kind: IrTypeKind.U8 } bytes)
+      return Viewed(bytes);
+
     return array is IrConstRef or { Type.Element: not { Kind: IrTypeKind.U8 } }
       ? throw new UnsupportedException(expression, $"{name} on {(array is IrConstRef table ? $"the static readonly array '{table.Constant.Name}'" : array.Type.ToString())}")
       : array;

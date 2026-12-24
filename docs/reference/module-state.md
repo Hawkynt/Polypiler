@@ -63,6 +63,9 @@ and the code they rewrite computes with and without them alike.
 | --- | --- | --- |
 | `private`/`internal` `static` field of a supported type, with or without an initializer | a global | supported |
 | `static readonly` field whose initializer is no constant, or an array one whose elements a method writes (assignment, compound assignment, `++`/`--`, `Array.Fill`/`Clear`, the target of `Array.Copy` or `CopyTo`) | a global | supported; a `static readonly` table only read stays a constant table |
+| `static readonly` table of constants whose array is handed on (#3080): passed as `T[]`, returned, assigned, an arm of `?:`, a row, a source of LINQ other than `ToArray`, a `Span<T>` | a global, one array made once: every name of it is a name of that array | supported; a row may name a table of another class wherever that is declared |
+| `static readonly` table of constants that is copied (`ToArray()` of numbers, `CopyTo`) or read through a `ReadOnlySpan<T>` or `ReadOnlyMemory<T>` (#3080) | a constant table, copied or read through a read-only view of it ([views](views.md)) | supported |
+| a `public static readonly` table of a `public` class whose array is handed on | — | `PLY1002`: code outside the module could write it |
 | reads, assignments, `++`, `--`, compound assignments, also as `Class.field` | `IrGlobalRef`, `IrGlobalAssign`, `IrStep` | supported |
 | a local or parameter of the name of a field | hides the field, as in C# | supported; the backend renames what would clash |
 | `public` mutable static field (a `public static readonly` array whose elements are written as well) | — | `PLY1002`: JavaScript code that imports a module cannot assign its exports, and the field made private would no longer be what the class shows |
