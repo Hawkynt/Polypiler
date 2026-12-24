@@ -68,7 +68,28 @@ public static partial class RustEmitter {
       var bound = new RsPath(name) { Type = source.Type };
       var measured = this.Cast(new RsMethodCall(bound, "len", []) { Type = IrType.U64 }, IrType.I32);
       var into = this.HelperCall("ply_view_mut", target.Type, [this.ViewSource(target, true), new RsLiteral("0"), measured]);
-      return new RsBlockExpression(new RsBlock([new RsLet(name, false, null, value)], new RsMethodCall(into, "copy_from_slice", [bound])));
+      var statements = new List<RsStatement>();
+      statements.Add(new RsLet(name, false, null, this.Guarded(value, statements)));
+      return new RsBlockExpression(new RsBlock(statements, new RsMethodCall(into, "copy_from_slice", [bound])));
+    }
+
+    /// <summary>
+    /// A value whose borrows of a cell, <c>&amp;cell.borrow()</c> among the arguments of its calls, are bound first: the guard
+    /// of a borrow taken in a binding's value is dropped at the end of the binding, while what the call gives still borrows it
+    /// (E0716, #2866; <c>ply_non_null(&amp;this.nonce.borrow())</c> of aead/orange.js's <c>state.set(this._nonce, 0)</c>).
+    /// </summary>
+    private RsExpression Guarded(RsExpression value, List<RsStatement> statements) {
+      switch (value) {
+        case RsReference { Operand: RsMethodCall { Name: "borrow" or "borrow_mut", Arguments.Count: 0 } borrow } reference: {
+          var guard = this.Temporary("guard");
+          statements.Add(new RsLet(guard, reference.Mutable, null, borrow));
+          return reference with { Operand = new RsPath(guard) { Type = borrow.Type } };
+        }
+        case RsCall call:
+          return call with { Arguments = [.. call.Arguments.Select(argument => this.Guarded(argument, statements))] };
+        default:
+          return value;
+      }
     }
 
     /// <summary>A part of one variable a view expression names directly: the variable, and the start and length of the part where it has them.</summary>
