@@ -108,6 +108,8 @@ internal sealed partial class KotlinLowerer {
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
+      case KMember member when this.DiscoveredThrough(member, call) is { } discovered:
+        return discovered;
       case KMember member when this.JavaNioStatic(member, call) is { } nio:
         return nio;
       case KMember member when this.JavaStatic(member, call) is { } java:
@@ -147,6 +149,12 @@ internal sealed partial class KotlinLowerer {
   private IrExpr Function(string name, KCall call, IrType? expected, bool mathOnly = false) {
     var arguments = call.Arguments;
     var folded = call.Trailing is { } trailing ? call with { Arguments = [.. call.Arguments, trailing], Trailing = null } : call;
+    if (!mathOnly && this.BuilderCall(name, call) is { } member)
+      return member;
+
+    if (!mathOnly && this.Scope.Find(name) is null && this.Built(name, call, expected) is { } built)
+      return built;
+
     if (!mathOnly && this.ContainerCall(name, folded) is { } called)
       return called;
 

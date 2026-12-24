@@ -367,6 +367,53 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(name, target, [source]);
   }
 
+  /// <summary>
+  /// <c>list.addAll(xs)</c> and <c>set.addAll(xs)</c> of a list or a set of the same elements: each element added in the
+  /// order of <c>xs</c>; whether the receiver changed. A list's own elements, added to it, are those it had before.
+  /// </summary>
+  private IrExpr AddAll(IrExpr target, IrExpr source, KExpression at) {
+    if (source.Type.IsMap() || !source.Type.IsCollection || source.Type.Element != target.Type.Element)
+      throw Refuse(KotlinFrontend.Memory, at, $"addAll of a {Spelled(source.Type)} to a {Spelled(target.Type)} is outside the imported subset: it takes a list or a set of the same elements");
+
+    var name = this.Helper($"addAll {target.Type} {source.Type}", IrType.Bool, [new IrLocal("target", target.Type), new IrLocal("source", source.Type)], parameters => {
+      var element = target.Type.Element!;
+      var changed = new IrLocal("changed", IrType.Bool);
+      IrStmt Add(IrExpr value) => target.Type.IsList
+        ? new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(parameters[0]), value]))
+        : new IrIf(new IrCollection(IrCollectionOp.SetAdd, IrType.Bool, [Local(parameters[0]), value]), new IrBlock([new IrAssign(changed, new IrConst(IrType.Bool, 1))]), null);
+      List<IrStmt> body = [new IrDeclare(changed, target.Type.IsList ? new IrBinary(IrBinaryOp.NotEqual, Count(Local(parameters[1])), Integer(0)) : new IrConst(IrType.Bool, 0))];
+      if (source.Type.IsList) {
+        var (count, index) = (new IrLocal("count", IrType.I32), new IrLocal("index", IrType.I32));
+        body.Add(new IrDeclare(count, Count(Local(parameters[1]))));
+        body.Add(new IrDeclare(index, Integer(0)));
+        body.Add(new IrFor(new IrBinary(IrBinaryOp.Less, Local(index), Local(count)), new IrBlock([Add(Get(Local(parameters[1]), Local(index)))]),
+          new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))])));
+      } else {
+        var item = new IrLocal("element", element);
+        body.Add(new IrForEachCollection(Local(parameters[1]), EnumerationMode.Checked, item, null, new IrBlock([Add(Local(item))])));
+      }
+
+      body.Add(new IrReturn(Local(changed)));
+      return body;
+    });
+    return new IrCall(name, IrType.Bool, [target, source]);
+  }
+
+  /// <summary><c>map.putAll(other)</c> of a map of the same keys and values: each entry put in the order of <c>other</c>.</summary>
+  private IrExpr PutAll(IrExpr target, IrExpr source, KExpression at) {
+    if (source.Type != target.Type)
+      throw Refuse(KotlinFrontend.Memory, at, $"putAll of a {Spelled(source.Type)} to a {Spelled(target.Type)} is outside the imported subset: it takes a map of the same keys and values");
+
+    var name = this.Helper($"putAll {target.Type}", IrType.Void, [new IrLocal("target", target.Type), new IrLocal("source", source.Type)], parameters => {
+      var (key, value) = (new IrLocal("key", target.Type.Key!), new IrLocal("value", target.Type.Element!));
+      return [
+        new IrForEachCollection(Local(parameters[1]), EnumerationMode.Checked, key, value,
+          new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [Local(parameters[0]), Local(key), Local(value)]))]))
+      ];
+    });
+    return new IrCall(name, IrType.Void, [target, source]);
+  }
+
   /// <summary>A new map of the keys and the values of two lists, in order, a later key replacing the value of an equal earlier one: <c>mapOf(k to v, …)</c>.</summary>
   private IrExpr MapOf(IrType type, IReadOnlyList<IrExpr> keys, IReadOnlyList<IrExpr> values) {
     var (keyList, valueList) = (IrType.List(type.Key!), IrType.List(type.Element!));
@@ -575,6 +622,10 @@ internal sealed partial class KotlinLowerer {
         return this.Copy(receiver, IrType.List(element));
       case ("toSet" or "toMutableSet", 0) when !type.IsMap():
         return this.Copy(receiver, this.Checked(IrType.Set(element, MapOrder.Insertion), call));
+      case ("addAll", 1) when !type.IsMap():
+        return this.AddAll(receiver, this.Value(this.Expression(arguments[0], type)), arguments[0]);
+      case ("putAll", 1) when type.IsMap():
+        return this.PutAll(receiver, this.Value(this.Expression(arguments[0], type)), arguments[0]);
     }
 
     if (type.IsList) {

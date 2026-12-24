@@ -155,6 +155,9 @@ internal sealed partial class KotlinLowerer {
     if (this.Scope.Find(name.Name) is { } variable)
       return new IrLocalRef(variable.Local);
 
+    if (this.BuilderName(name) is { } builder)
+      return builder;
+
     if (name.Name == "this" && this._this is { } self)
       return new IrLocalRef(self);
 
