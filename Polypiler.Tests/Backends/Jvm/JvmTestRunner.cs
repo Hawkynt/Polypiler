@@ -183,10 +183,11 @@ internal static class JvmTestRunner {
       psi.ArgumentList.Add(arg);
 
     using var proc = Process.Start(psi)!;
+    // Both at once: the VerifyError of a long method fills the pipe of the error output (#2988).
+    var stderr = proc.StandardError.ReadToEndAsync();
     var stdout = proc.StandardOutput.ReadToEnd();
-    var stderr = proc.StandardError.ReadToEnd();
     proc.WaitForExit();
-    return (proc.ExitCode, stdout, stderr);
+    return (proc.ExitCode, stdout, stderr.GetAwaiter().GetResult());
   }
 
 }
