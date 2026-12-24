@@ -671,9 +671,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       case MemberExpression member:
         this.Expression(member.Object);
         // An element or the length is taken; the name of the property is read from the source, whatever kind of name it is.
-        // A method with a callback is one of an array as well (#1329).
+        // A method with a callback is one of an array as well (#1329), and so is one that grows or shrinks it in place (#2934).
         if (member.Object is Identifier array && model.Bindings.GetValueOrDefault(array) is Variable used && !(member.Computed && this.IsKey(member.Property))
-            && (member.Computed || source[member.Property.Start..member.Property.End] == "length" || (member.Property is Identifier { Name: var method } && TypeInference.IsCallbackMethod(method))))
+            && (member.Computed || source[member.Property.Start..member.Property.End] == "length"
+              || (member.Property is Identifier { Name: var method } && (TypeInference.IsCallbackMethod(method) || method is "push" or "pop" or "shift" or "unshift" or "splice"))))
           used.UsedAsArray ??= member;
 
         if (member.Computed)
