@@ -209,21 +209,17 @@ internal sealed partial class Lowering {
     if (this.ClassOf(type)?.Base is null)
       return [];
 
-    IMethodSymbol target;
-    List<IrExpr> arguments = [];
-    if (initializer is not null) {
-      target = (IMethodSymbol)model.GetSymbolInfo(initializer).Symbol!;
-      arguments = this.ByValue(target, initializer.ArgumentList.Arguments, initializer);
-    } else {
-      // The compiler takes the one without parameters before one whose parameters all have a default.
-      target = type.BaseType!.InstanceConstructors.Where(constructor => constructor.Parameters.All(parameter => parameter.IsOptional) && model.Compilation.IsSymbolAccessibleWithin(constructor, type))
+    // Without base(…) the compiler takes the one without parameters before one whose parameters all have a default.
+    var target = initializer is not null
+      ? (IMethodSymbol)model.GetSymbolInfo(initializer).Symbol!
+      : type.BaseType!.InstanceConstructors.Where(constructor => constructor.Parameters.All(parameter => parameter.IsOptional) && model.Compilation.IsSymbolAccessibleWithin(constructor, type))
         .MinBy(constructor => constructor.Parameters.Length)
         ?? throw new UnsupportedException(node, "a constructor without base(...) in a class whose base class has no constructor without parameters");
-      arguments = this.ByValue(target, [], node);
-    }
-
-    var function = LibraryClass(target.ContainingType) is { } library ? this.LibraryConstructor(library, target, initializer ?? node).Function : this._creators[target].Function;
-    return [new IrExprStmt(new IrCall(function, IrType.Void, [new IrLocalRef(this._receiver!), .. arguments]))];
+    IReadOnlyList<ArgumentSyntax> given = initializer is null ? [] : initializer.ArgumentList.Arguments;
+    var (creator, arguments) = LibraryClass(target.ContainingType) is { } library
+      ? this.LibraryCreation(library, target, given, initializer ?? node)
+      : (this._creators[target], this.ByValue(target, given, initializer ?? node));
+    return [new IrExprStmt(new IrCall(creator.Function, IrType.Void, [new IrLocalRef(this._receiver!), .. arguments]))];
   }
 
   /// <summary>A reference as its own type, for a type test or a cast.</summary>
