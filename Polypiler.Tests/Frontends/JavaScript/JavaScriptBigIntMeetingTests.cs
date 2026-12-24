@@ -67,7 +67,8 @@ public sealed class JavaScriptBigIntMeetingTests {
     var module = Imported();
     Assert.That(PythonEmitter.Check(IrBlockValues.Lower(module, PythonEmitter.BlockValueForms), PythonProfile.Default), Is.Empty);
     Assert.That(PerlEmitter.Check(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), Is.Empty);
-    var plain = Imported(string.Join("\n", Source.Split('\n').Where(line => !line.Contains("catch"))));
+    // Without the catches nothing passes split a BigInt, which is then undecided and refused beside a Number literal: it goes as well.
+    var plain = Imported(string.Join("\n", Source.Split('\n').Where(line => !line.Contains("catch") && !line.Contains("split(") && !line.Contains("{uint64} v */"))));
     Assert.That(RustEmitter.Check(RustEmitter.Legalize(plain, () => PrecomputedImplementations.Module, RustProfile.Default), RustProfile.Default), Is.Empty);
   }
 
