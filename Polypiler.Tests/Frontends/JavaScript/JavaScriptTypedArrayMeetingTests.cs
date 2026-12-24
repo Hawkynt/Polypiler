@@ -88,6 +88,45 @@ public sealed class JavaScriptTypedArrayMeetingTests {
     Assert.That(System.Convert.ToDouble(compiled.Method("handed").Invoke(null, [])), Is.EqualTo(7.0));
   }
 
+  private const string Overridden = """
+    class R { read(x) { return x[0]; } }
+    class W extends R { read(x) { OVERRIDE } }
+    class G extends W { }
+    /** @param {R} r */
+    function hand(r, v) { return r.read(v); }
+    /** @param {bool} k */
+    export function f(k) {
+      const t = new Uint8Array([1, 2]);
+      /** @type {R} */
+      let r = new R();
+      if (k) r = new G();
+      return hand(r, t) * 100 + t[0];
+    }
+    """;
+
+  /// <summary>
+  /// A typed array handed to a method that only reads it, of a class whose subclass overrides the method and only reads it too,
+  /// is copied for either: node gives 301 through the override and 101 through the method.
+  /// </summary>
+  [TestCase(true, 301.0)]
+  [TestCase(false, 101.0)]
+  public void ATypedArrayHandedToAMethodWhoseOverrideReads_IsCopied(bool k, double expected) {
+    var module = Imported(Overridden.Replace("OVERRIDE", "return x[1] + 1;"));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(module, "f", [k])), Is.EqualTo(expected));
+    Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [k])), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Error path: a method that only reads the typed array it is handed, overridden by one that writes it, does not only read it -
+  /// a copy would lose the write node shows as 909 - so the typed array is refused by name where a list is expected.
+  /// </summary>
+  [Test]
+  public void ATypedArrayHandedToAMethodWhoseOverrideWrites_IsRefusedByName() {
+    var result = JavaScriptFrontend.Import("meeting.mjs", Overridden.Replace("OVERRIDE", "x[0] = 9; return x[0];") + "export function g() { const l = [5, 6]; l.push(7); hand(new R(), l); return l[0]; }\n");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("another place may hold where a list is expected"));
+  }
+
   /// <summary>Python, Perl and Rust write the module.</summary>
   [Test]
   public void EveryTarget_WritesTheModule() {
