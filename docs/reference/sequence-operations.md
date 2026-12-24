@@ -212,7 +212,11 @@ which the Array JavaScript fills keeps and the translation traps on with 'intege
 no guard proves - stays a double, which the stated place refuses with `PLY1102` ('float64 list where
 uint8 list is expected').
 
-Refused with `PLY1102`: `sort()` without a comparator (it orders by the text of the elements), a
+`sort()` of a typed array without a comparator orders by number, as TypedArraySortCompare (ECMA-262
+23.2.4.7) does: -0 before +0 and every NaN after every number, by the same stable sort with that
+comparator; an integer narrower than 32 bits compares as an `int32` (#2760).
+
+Refused with `PLY1102`: `sort()` of an Array without a comparator (it orders by the text of the elements), a
 comparator with effects - one that writes anything but its own locals, or calls a function, whose call
 order ECMA-262 leaves to the engine - and one that is no function expression, `findLast`,
 `findLastIndex`, `copyWithin`, a library function as the callback (`["1", "2"].map(parseInt)`), a
