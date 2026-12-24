@@ -118,6 +118,29 @@ internal sealed class MiniUpstream : IDisposable {
 
 }
 
+/// <summary>
+/// A repository root holding the corpus of <c>tests/fixtures/infra/csharp-mini</c> (#2886) where
+/// <c>corpus import</c> would have put it: the manifest, the entry list and the one C# file.
+/// </summary>
+internal static class CSharpMiniCorpus {
+
+  /// <summary>The folder of the fixture, relative to the repository root.</summary>
+  public const string Fixture = "tests/fixtures/infra/csharp-mini";
+
+  /// <summary>Creates the root in an empty folder and returns its manifest.</summary>
+  public static CorpusManifest Create(string root) {
+    var fixture = Path.Combine(PrototypeFixture.RepositoryRoot, Fixture);
+    Scratch.Write(root, CSharpCorpusList.RepositoryPath, File.ReadAllBytes(Path.Combine(fixture, "csharp.yaml")));
+    var manifest = CorpusManifest.Load(Scratch.Write(root, CorpusManifest.RepositoryPath, File.ReadAllBytes(Path.Combine(fixture, "corpus.yaml"))));
+    var file = manifest.Fixtures[0];
+    var target = CorpusImporter.FilePath(root, file.Repository, manifest.Repositories[0].Commit, file.Path);
+    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+    File.Copy(Path.Combine(fixture, "Mini.cs"), target);
+    return manifest;
+  }
+
+}
+
 /// <summary>Scratch folders under the system's temporary folder, deleted with their read-only files.</summary>
 internal static class Scratch {
 
