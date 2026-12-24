@@ -103,6 +103,25 @@ public sealed class CipherKatGoTests {
     Assert.That((result.Stage, result.Passed), Is.EqualTo((KatStage.Ran, 10)));
   }
 
+  /// <summary>
+  /// A property is set by its accessor, also by one that gave way to a method of the program, never by that
+  /// method (#3063): <c>SetTurns</c> beside the field <c>Turns</c>, <c>SetMask</c> beside <c>SetMaskProperty</c>.
+  /// </summary>
+  [Test]
+  [RequiresToolchain("go")]
+  public void AMethodNamedAsASetter_IsNotTakenForTheProperty() {
+    const string wrong = " {\n\tpanic(\"a method was called for a property\")\n}\n";
+    var expected = this.Check("go-values");
+    Directory.Delete(this._work, true);
+    var result = this.Check("go-values", output => {
+      Replacing(") SetMask(", ") SetMaskProperty(")(output);
+      File.WriteAllText(Path.Combine(output, "methods.go"), "package xorsum\n\nfunc (this *XorSumInstance) SetTurns(turns float64)" + wrong + "\nfunc (this *XorSumInstance) SetMask(mask []uint8)" + wrong
+        + "\nfunc (this *XorSumInstance) SetWidthProperty()" + wrong);
+    });
+    Assert.That((result.Stage, result.Passed), Is.EqualTo((KatStage.Ran, expected.Passed)), result.Reason);
+    Assert.That(result.Failures, Is.EqualTo(expected.Failures));
+  }
+
   private const string ByteResult = "return []uint8{uint8(sum)}";
 
   /// <summary>What a result may be, and how one that is no answer fails.</summary>

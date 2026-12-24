@@ -95,8 +95,10 @@ public static partial class GoEmitter {
     /// <summary>
     /// The names of the members. The fields, methods and embedded structs of a class and of those it derives
     /// from share one name space, since a name of a derived class would hide the base's; two classes of one
-    /// base class may use a name both (#3025). The methods come first, as they are what a caller names. An
-    /// override has the name of the method it overrides.
+    /// base class may use a name both (#3025). The methods come first, as they are what a caller names, each
+    /// name to the first that wants it before any clash gets a number; the getter or setter of a property
+    /// gives way to a method as <c>SetKeyProperty</c> (#3063). An override has the name of the method it
+    /// overrides.
     /// </summary>
     private void NameMembers() {
       foreach (var hierarchy in this._classes.GroupBy(type => type.Lineage.Last(), ReferenceEqualityComparer.Instance).Select(group => group.OrderBy(type => type.Lineage.Count()).ToList())) {
@@ -111,17 +113,30 @@ public static partial class GoEmitter {
 
         var methods = hierarchy.SelectMany(type => type.Methods.Where(method => !method.IsStatic).Select(method => (Class: type, Method: method))).ToList();
         var overridden = methods.Where(member => member.Method.Overrides is not null).Select(member => member.Method.Root).ToHashSet(ReferenceEqualityComparer.Instance);
+        var named = new Dictionary<IrMethod, string>(ReferenceEqualityComparer.Instance);
+        void NameMethods(bool accessors, Func<string, string> otherwise) {
+          var clashing = new List<(IrClassType Class, IrMethod Method)>();
+          foreach (var (type, method) in methods.Where(member => member.Method.Overrides is null && (member.Method.Kind != IrMethodKind.Method) == accessors))
+            if (related[type].Any(names => names.Contains(WantedName(method))))
+              clashing.Add((type, method));
+            else
+              named[method] = TakeMember(type, WantedName(method));
+
+          foreach (var (type, method) in clashing)
+            named[method] = TakeMember(type, otherwise(WantedName(method)));
+        }
+
+        NameMethods(false, wanted => wanted);
+        NameMethods(true, wanted => wanted.TrimEnd('_') + "Property");
         foreach (var (type, method) in methods.Where(member => member.Method.Overrides is null)) {
-          var exported = IsExported(method.Name, method.Visibility);
-          var wanted = method.Kind == IrMethodKind.Setter ? (exported ? "Set" : "set") + GoNaming.Mixed(method.Name, true) : GoNaming.Mixed(method.Name, exported);
-          var name = TakeMember(type, wanted);
+          var name = named[method];
           if (!overridden.Contains(method) && method.Dispatch != IrDispatch.Abstract) {
             this._bodies[method] = name;
             continue;
           }
 
           this._dispatchers[method] = name;
-          this._bodies[method] = TakeMember(type, exported ? GoNaming.Mixed(wanted, false) : name + "Body");
+          this._bodies[method] = TakeMember(type, IsExported(method.Name, method.Visibility) ? GoNaming.Mixed(name, false) : name + "Body");
         }
 
         foreach (var (_, method) in methods.Where(member => member.Method.Overrides is not null))
@@ -142,6 +157,12 @@ public static partial class GoEmitter {
           foreach (var field in type.Fields)
             this._fields[field] = TakeMember(type, GoNaming.Mixed(field.Name, IsExported(field.Name, field.Visibility)));
       }
+    }
+
+    /// <summary>The name a method has where nothing else wants it: that of the source, of the setter of <c>key</c> <c>SetKey</c>.</summary>
+    private static string WantedName(IrMethod method) {
+      var exported = IsExported(method.Name, method.Visibility);
+      return method.Kind == IrMethodKind.Setter ? (exported ? "Set" : "set") + GoNaming.Mixed(method.Name, true) : GoNaming.Mixed(method.Name, exported);
     }
 
     /// <summary>The names of the functions that make objects, after the functions of the module have theirs: <c>NewCounter</c> of a public class and constructor, <c>newCounter</c> of any other one used.</summary>

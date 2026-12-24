@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.Go;
+using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 
@@ -18,6 +19,8 @@ namespace Polypiler.Tests.Backends.Go;
 public sealed class ClassTests {
 
   private static readonly Lazy<string> _hierarchy = new(() => GoIr.Emit(PrototypeFixture.Import("Hierarchy.cs", GoClassCases.Source)));
+
+  private static string Emit(IrModule module) => GoIr.Emit(module);
 
   private static string Emit(string source) => GoIr.Emit(PrototypeFixture.Import("S.cs", source));
 
@@ -71,6 +74,51 @@ public sealed class ClassTests {
     Assert.That(text, Does.Contain("\tDeepLevel2 int32").And.Contain("\tNearLevel2 int32"), "a field of a base class gives way to a method of a derived one");
     Assert.That(text, Does.Contain("func (c *C) B2() int32"), "C embeds B");
     Assert.That(text, Does.Contain("func (d *D) B() int32").And.Contain("\tNearLevel int32"), "D does not");
+  }
+
+  /// <summary>
+  /// A method keeps its name, the accessor of a property that wants it as well gives way (#3063), whichever
+  /// class of the line of descent declares which; without such a method the accessors have their usual names.
+  /// </summary>
+  [TestCase("public class A { public int K; public int Key { get => this.K; set => this.K = value; } } public class B : A { public void SetKey(int k) => this.K = 2 * k; public void SetKey2(int k) => this.K = 3 * k; }", "A", "B", TestName = "Go class: the property is the base's")]
+  [TestCase("public class A { public int K; public void SetKey(int k) => this.K = 2 * k; public void SetKey2(int k) => this.K = 3 * k; } public class B : A { public int Key { get => this.K; set => this.K = value; } }", "B", "A", TestName = "Go class: the methods are the base's")]
+  [TestCase("public class B { public int K; public int Key { get => this.K; set => this.K = value; } public void SetKey(int k) => this.K = 2 * k; public void SetKey2(int k) => this.K = 3 * k; }", "B", "B", TestName = "Go class: both are of one class")]
+  public void AnAccessor_GivesWayToAMethodOfItsName(string classes, string property, string methods) {
+    var text = Emit(classes + " public static class S { public static int F() { var b = new B(); b.SetKey(1); b.SetKey2(2); b.Key = 3; return b.Key; } }");
+    var (accessors, declaring) = ($"func ({property.ToLowerInvariant()} *{property}) ", $"func ({methods.ToLowerInvariant()} *{methods}) ");
+    Assert.That(text, Does.Contain(declaring + "SetKey(k int32) {").And.Contain(declaring + "SetKey2(k int32) {"));
+    Assert.That(text, Does.Contain(accessors + "SetKeyProperty(value int32) {").And.Contain(accessors + "Key() int32 {"));
+    Assert.That(text, Does.Contain(".SetKey(1)").And.Contain(".SetKey2(2)").And.Contain(".SetKeyProperty(3)").And.Contain(".Key()"));
+  }
+
+  /// <summary>The other accessor, one that is not exported, and the number as the last resort (#3063).</summary>
+  [Test]
+  public void AnAccessorThatGivesWay_MayBeAGetter_AndGetsANumberLast() {
+    var text = Emit("public class A { public int X; public int Size { get => this.X; set => this.X = value; } public int size() => 7; public void SetSize(int n) => this.X = n; public void SetSizeProperty(int n) => this.X = -n; "
+      + "private int Turn { get => this.X; } private int turn() => 8; public int Both() => this.Turn + this.turn(); } "
+      + "public static class S { public static int F() { var a = new A(); a.Size = 4; return a.Size + a.size() + a.Both(); } }");
+    Assert.That(text, Does.Contain("func (a *A) Size() int32 {\n\treturn 7\n}").And.Contain("func (a *A) SizeProperty() int32 {\n\treturn a.X\n}"));
+    Assert.That(text, Does.Contain("func (a *A) SetSizeProperty(n int32) {").And.Contain("func (a *A) SetSizeProperty2(value int32) {"));
+    Assert.That(text, Does.Contain("func (a *A) turn() int32 {\n\treturn 8\n}").And.Contain("func (a *A) turnProperty() int32 {"));
+  }
+
+  /// <summary>An accessor a derived class overrides gives way with its body, which every class of the hierarchy names alike (#3063).</summary>
+  [Test]
+  public void AnOverriddenAccessorThatGivesWay_SelectsTheOverride() {
+    var imported = JavaScriptFrontend.Import("m.js", "class A { constructor() { this.x = 1; } get size() { return this.x | 0; } set size(v) { this.x = v | 0; } setSize(v) { this.x = (v | 0) * 2 | 0; } } "
+      + "class B extends A { constructor() { super(); this.y = 0; } get size() { return 5; } set size(v) { this.y = v | 0; } } "
+      + "function use(a) { a.setSize(3); a.size = 4; return a.size; } export function f() { return (use(new A()) + use(new B())) | 0; }");
+    Assert.That(imported.Module, Is.Not.Null, string.Join("\n", imported.Diagnostics));
+    var text = Emit(imported.Module!);
+    Assert.That(text, Does.Contain("func (a *A) SetSize(v int32) {").And.Contain(".SetSize(3)\n").And.Contain("a.SetSizeProperty(4)\n"));
+    Assert.That(text, Does.Contain("func (a *A) SetSizeProperty(v int32) {\n\ta.self.setSizeProperty(v)\n}").And.Contain("func (b *B) setSizeProperty(v int32) {"));
+  }
+
+  /// <summary>An overload takes the next number that is no name of a method declared after it (#3063).</summary>
+  [Test]
+  public void AnOverload_LeavesTheNamesOfTheOtherMethods() {
+    var text = Emit("public class A { public int Get() => 1; public int Get(int x) => x; public int get2() => 3; } public static class S { public static int F() { var a = new A(); return a.Get() + a.Get(2) + a.get2(); } }");
+    Assert.That(text, Does.Contain("func (a *A) Get() int32 {\n\treturn 1\n}").And.Contain("func (a *A) Get2() int32 {\n\treturn 3\n}").And.Contain("func (a *A) Get3(x int32) int32 {"));
   }
 
   [Test]

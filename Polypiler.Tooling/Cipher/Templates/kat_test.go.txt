@@ -268,16 +268,29 @@ func katTypeName(target katreflect.Value) string {
 	return katstrings.TrimLeft(target.Type().String()[katstrings.LastIndex(target.Type().String(), ".")+1:], "*")
 }
 
+// katSet sets a property: by its setter where a method of the program has the setter's usual name, else
+// its field, else by the setter. A field comes before Set<name>, which beside it is a method of the program.
 func katSet(target katreflect.Value, name string, value katValue) {
-	if method, ok := katMethod(target, "Set"+name); ok && method.Type().NumIn() == 1 {
-		katCall(target, "Set"+name, []katValue{value})
+	if katSetter(target, "Set"+name+"Property", value) {
 		return
 	}
-	field, ok := katField(target, name)
-	if !ok || !field.CanSet() {
+	if field, ok := katField(target, name); ok && field.CanSet() {
+		field.Set(katGiven(value, field.Type()))
+		return
+	}
+	if !katSetter(target, "Set"+name, value) {
 		katFail("the translation of %s has no property '%s' to set", katTypeName(target), name)
 	}
-	field.Set(katGiven(value, field.Type()))
+}
+
+// katSetter calls a method of one parameter with a value and gives whether there is such a method.
+func katSetter(target katreflect.Value, name string, value katValue) bool {
+	method, ok := katMethod(target, name)
+	if !ok || method.Type().NumIn() != 1 {
+		return false
+	}
+	katCall(target, name, []katValue{value})
+	return true
 }
 
 // katCall calls a method and gives its first result, the zero Value where it has none. A parameter

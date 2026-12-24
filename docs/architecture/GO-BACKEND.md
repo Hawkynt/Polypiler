@@ -120,7 +120,10 @@ reads; a function whose end Go cannot see ends in `panic("unreachable")`.
 
 The fields, methods and embedded structs of a class and of those it derives from are one name space, in
 which the methods take their names first and a clash gets a number: a name of a derived class would hide
-the base's. Two classes of one base class may have members of one name (#3025). What is
+the base's. A method of the source keeps its name also where the accessor of a property wants it, whichever
+class declares which: the accessor gives way as `SetKeyProperty` or `KeyProperty` (#3063). An overload takes
+the first number that makes no name of another method. Two classes of one base class may have members of one
+name (#3025). What is
 public and starts with no underscore is exported. The root of a hierarchy has `Object() any`, the object
 as the pointer to its own class, since a pointer to an embedded struct has lost it.
 
