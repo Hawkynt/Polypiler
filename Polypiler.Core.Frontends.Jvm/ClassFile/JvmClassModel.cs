@@ -6,6 +6,7 @@ internal static class JvmAccessFlags {
 
   public const ushort Public = 0x0001;
   public const ushort Static = 0x0008;
+  public const ushort Final = 0x0010;
   public const ushort Native = 0x0100;
   public const ushort Abstract = 0x0400;
   public const ushort Bridge = 0x0040;

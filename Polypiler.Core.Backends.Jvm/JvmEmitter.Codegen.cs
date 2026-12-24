@@ -88,6 +88,8 @@ public static partial class JvmEmitter {
         this._varHandleFields[arrayDescriptor] = "$vh_" + arrayDescriptor.TrimStart('[');
       }
 
+      this.NameByteOrderFields();
+
       foreach (var global in this._module.Globals)
         this._globalFieldNames[global] = JvmTypeMapper.SanitizeIdentifier(global.Name);
     }
@@ -153,7 +155,7 @@ public static partial class JvmEmitter {
         if (this._constFieldNames.TryGetValue(constant, out var fieldName))
           writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, this._names.Descriptor(constant.Type)));
 
-      foreach (var fieldName in this._varHandleFields.Values)
+      foreach (var fieldName in this._varHandleFields.Values.Concat(this._byteOrderFields.Values))
         writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, VarHandleDescriptor));
 
       foreach (var name in this._bigConstants.Values)
@@ -176,7 +178,7 @@ public static partial class JvmEmitter {
       var hasArrayConsts = this._constFieldNames.Count > 0;
       var hasInitializedGlobals = this._module.Globals.Any(g => g.Initializer is not null || g.Type.IsBigInt);
       var hasModuleInit = this._module.Initializer is not null;
-      if (!hasArrayConsts && !hasInitializedGlobals && !hasModuleInit && this._varHandleFields.Count == 0 && this._bigConstants.Count == 0)
+      if (!hasArrayConsts && !hasInitializedGlobals && !hasModuleInit && this._varHandleFields.Count == 0 && this._byteOrderFields.Count == 0 && this._bigConstants.Count == 0)
         return;
 
       var ctx = new MethodContext(this, this._pool, [], IrType.Void);
@@ -186,6 +188,7 @@ public static partial class JvmEmitter {
         ctx.Code.EmitStaticField(JvmOpcode.Putstatic, this._internalClassName, fieldName, VarHandleDescriptor, VType.Object(this._pool.AddClass(VarHandleClass)));
       }
 
+      this.EmitByteOrderHandles(ctx.Code);
       this.EmitBigConstants(ctx.Code);
       foreach (var constant in this._module.Constants) {
         if (!this._constFieldNames.TryGetValue(constant, out var fieldName))

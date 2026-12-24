@@ -22,10 +22,13 @@ internal static class JvmModuleLifter {
     var globals = new List<IrGlobal>();
     var arrayInitializers = new Dictionary<(string Owner, string Name, string Descriptor), IrExpr>();
 
+    var handles = new JvmByteOrderHandles();
     foreach (var cls in classes) {
       var clinit = cls.Methods.FirstOrDefault(m => m.Name == "<clinit>" && m.Descriptor == "()V");
-      if (clinit?.Code is { Code.Length: > 0 })
-        ExtractStaticArrayInitializers(cls, clinit.Code, arrayInitializers, diagnostics);
+      if (clinit?.Code is { Code.Length: > 0 } && JvmBytecodeDecoder.Decode(clinit.Code.Code, cls.SourceName, diagnostics) is { } instructions) {
+        handles.Read(cls, instructions);
+        ExtractStaticArrayInitializers(cls, instructions, arrayInitializers);
+      }
     }
 
     if (diagnostics.Count > 0)
@@ -34,7 +37,7 @@ internal static class JvmModuleLifter {
     foreach (var cls in classes) {
       var simpleClass = SimpleName(cls.ThisClass);
       foreach (var field in cls.Fields) {
-        if ((field.AccessFlags & JvmAccessFlags.Static) == 0)
+        if ((field.AccessFlags & JvmAccessFlags.Static) == 0 || handles.Find((cls.ThisClass, field.Name, field.Descriptor)) is not null)
           continue;
 
         var jvmType = JvmDescriptor.TryParseField(field.Descriptor);
@@ -116,8 +119,8 @@ internal static class JvmModuleLifter {
       return new(null, diagnostics);
     }
 
-    var intrinsics = new JvmIntrinsics();
-    var ctx = new JvmLiftContext(methodMap, fieldMap, intrinsics, diagnostics);
+    var intrinsics = new JvmIntrinsics(handles);
+    var ctx = new JvmLiftContext(methodMap, fieldMap, handles, intrinsics, diagnostics);
     var lifted = new Dictionary<JvmMethodRef, IrFunction>();
     var queue = new Queue<JvmMethodRef>(orderedMethods.Where(exported.Contains));
 
@@ -193,13 +196,8 @@ internal static class JvmModuleLifter {
 
   private static void ExtractStaticArrayInitializers(
     JvmClassFile cls,
-    JvmCodeAttribute codeAttr,
-    Dictionary<(string Owner, string Name, string Descriptor), IrExpr> arrayInitializers,
-    List<Diagnostic> diagnostics) {
-    var insts = JvmBytecodeDecoder.Decode(codeAttr.Code, cls.SourceName, diagnostics);
-    if (insts is null)
-      return;
-
+    IReadOnlyList<JvmInstruction> insts,
+    Dictionary<(string Owner, string Name, string Descriptor), IrExpr> arrayInitializers) {
     for (var i = 1; i < insts.Count; ++i) {
       if (insts[i].Opcode is not (JvmOpcodes.Newarray or JvmOpcodes.Anewarray))
         continue;

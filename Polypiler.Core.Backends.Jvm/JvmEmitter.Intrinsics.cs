@@ -1677,10 +1677,21 @@ public static partial class JvmEmitter {
       }
 
       private void EmitEndianLoad(IrExpr srcExpr, IrExpr idxExpr, IrType resultType, bool littleEndian) {
+        var byteCount = resultType.Size;
+        var word = WordOf(byteCount);
+        var hasHandle = this._owner._byteOrderFields.ContainsKey((word, littleEndian));
+        if (hasHandle && !srcExpr.Type.IsView) {
+          this.EmitWordHandle(word, littleEndian);
+          this.EmitExpr(srcExpr);
+          this.EmitExpr(idxExpr);
+          this.EmitWordGet(word);
+          this.EmitWordToValue(resultType);
+          return;
+        }
+
         var arrType = VType.Object(this.Pool.AddClass("[B"));
         var (arrSlot, baseOffSlot, lenSlot) = this.PrepareByteSource(srcExpr);
         var idxSlot = this.Code.AllocateLocal(VType.Int);
-        var byteCount = resultType.Size;
 
         this.EmitExpr(idxExpr);
         this.Code.EmitStore(idxSlot, VType.Int);
@@ -1691,6 +1702,15 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(idxSlot, VType.Int);
         this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
         this.Code.EmitStore(idxSlot, VType.Int);
+
+        if (hasHandle) {
+          this.EmitWordHandle(word, littleEndian);
+          this.Code.EmitLoad(arrSlot, arrType);
+          this.Code.EmitLoad(idxSlot, VType.Int);
+          this.EmitWordGet(word);
+          this.EmitWordToValue(resultType);
+          return;
+        }
 
         var wide = byteCount == 8;
         for (var i = 0; i < byteCount; ++i) {
@@ -1727,28 +1747,35 @@ public static partial class JvmEmitter {
 
         if (resultType.Representation == IrType.I16)
           this.Code.EmitOp(JvmOpcode.I2s, 1, VType.Int);
-        else if (resultType.Representation == IrType.F32)
-          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "intBitsToFloat", "(I)F", 1, VType.Float);
-        else if (resultType.Representation == IrType.F64)
-          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "longBitsToDouble", "(J)D", 1, VType.Double);
+        else if (byteCount > 2)
+          this.EmitWordToValue(resultType);
       }
 
       private void EmitEndianStore(IrExpr srcExpr, IrExpr idxExpr, IrExpr valExpr, bool littleEndian) {
+        var valType = valExpr.Type.Integral;
+        var byteCount = valType.Size;
+        var word = WordOf(byteCount);
+        var hasHandle = this._owner._byteOrderFields.ContainsKey((word, littleEndian));
+        if (hasHandle && !srcExpr.Type.IsView) {
+          this.EmitWordHandle(word, littleEndian);
+          this.EmitExpr(srcExpr);
+          this.EmitExpr(idxExpr);
+          this.EmitExpr(valExpr);
+          this.EmitValueToWord(valType);
+          this.EmitWordSet(word);
+          return;
+        }
+
         var arrType = VType.Object(this.Pool.AddClass("[B"));
         var (arrSlot, baseOffSlot, lenSlot) = this.PrepareByteSource(srcExpr);
         var idxSlot = this.Code.AllocateLocal(VType.Int);
-        var valType = valExpr.Type.Integral;
-        var byteCount = valType.Size;
         var wide = byteCount == 8;
         var valSlot = this.Code.AllocateLocal(wide ? VType.Long : VType.Int);
 
         this.EmitExpr(idxExpr);
         this.Code.EmitStore(idxSlot, VType.Int);
         this.EmitExpr(valExpr);
-        if (valType.Representation == IrType.F32)
-          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "floatToRawIntBits", "(F)I", 1, VType.Int);
-        else if (valType.Representation == IrType.F64)
-          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "doubleToRawLongBits", "(D)J", 1, VType.Long);
+        this.EmitValueToWord(valType);
         this.Code.EmitStore(valSlot, wide ? VType.Long : VType.Int);
 
         this.EmitEndianBoundsCheck(lenSlot, idxSlot, byteCount, srcExpr.Type.IsView);
@@ -1757,6 +1784,15 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(idxSlot, VType.Int);
         this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
         this.Code.EmitStore(idxSlot, VType.Int);
+
+        if (hasHandle) {
+          this.EmitWordHandle(word, littleEndian);
+          this.Code.EmitLoad(arrSlot, arrType);
+          this.Code.EmitLoad(idxSlot, VType.Int);
+          this.Code.EmitLoad(valSlot, wide ? VType.Long : VType.Int);
+          this.EmitWordSet(word);
+          return;
+        }
 
         for (var i = 0; i < byteCount; ++i) {
           var shift = (littleEndian ? i : byteCount - 1 - i) * 8;
