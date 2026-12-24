@@ -49,6 +49,16 @@ internal sealed partial class KotlinLowerer {
       captured.Add((name, variable));
     }
 
+    // A local function of a builder's lambda that adds to it takes the builders around it (#2835); while
+    // the element types are found out, it is not declared.
+    if (this.UsesBuilder(function) && this._builders.Any(builder => builder.Collection is null))
+      throw Refuse(KotlinFrontend.Type, function, $"the local function '{function.Name}' of a builder whose elements are not known");
+
+    if (this.UsesBuilder(function))
+      foreach (var builder in this._builders)
+        if (this.Scope.Find(builder.Hidden) is { } held && !captured.Any(capture => capture.Name == builder.Hidden))
+          captured.Add((builder.Hidden, held));
+
     // A local function declared before, called here: what it reads is read here too, and passed on.
     var calls = KotlinAstWalker.Descendants(function).Select(pair => pair.Node).OfType<KCall>()
       .Select(call => call.Callee is KName { Name: var name } && name != function.Name && !own.Contains(name) ? this.Scope.FindFunction(name) : null)

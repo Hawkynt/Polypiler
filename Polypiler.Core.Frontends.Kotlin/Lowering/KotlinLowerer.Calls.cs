@@ -102,7 +102,7 @@ internal sealed partial class KotlinLowerer {
       case KName name when this.Scope.Find(name.Name) is { Local.Type.IsObject: true } variable:
         return this.OperatorInvoke(new IrLocalRef(variable.Local), call)
           ?? throw Refuse(KotlinFrontend.Function, call, $"the call of '{name.Name}', a {variable.Local.Type} whose class has no operator function invoke of {call.Arguments.Count + (call.Trailing is null ? 0 : 1)} parameters");
-      case KName name when this.Scope.FindFunction(name.Name) is { } local:
+      case KName name when this.Scope.FindFunction(name.Name) is { } local && !this.BuilderOverload(name.Name, local, call):
         return this.LocalCall(local, call);
       case KName name:
         return this.Function(name.Name, call, expected);

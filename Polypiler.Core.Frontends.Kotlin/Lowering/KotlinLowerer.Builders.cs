@@ -22,13 +22,15 @@ internal sealed partial class KotlinLowerer {
   #region Builders
 
   /// <summary>
-  /// An implicit receiver of a builder's lambda: the label of its <c>this</c>, the kind of collection and its local;
-  /// while the lambda is lowered to find out its element types, no local and the types the first value gave.
+  /// An implicit receiver of a builder's lambda: the label of its <c>this</c>, the kind of collection, its local and
+  /// the hidden name a local function of the lambda captures it by; while the lambda is lowered to find out its
+  /// element types, no local and the types the first value gave.
   /// </summary>
-  private sealed class Builder(string label, IrTypeKind kind, IrLocal? collection) {
+  private sealed class Builder(string label, IrTypeKind kind, IrLocal? collection, string hidden = "") {
     public string Label { get; } = label;
     public IrTypeKind Kind { get; } = kind;
     public IrLocal? Collection { get; } = collection;
+    public string Hidden { get; } = hidden;
     public (IrType? Key, IrType? Value) Found { get; set; }
   }
 
@@ -87,7 +89,9 @@ internal sealed partial class KotlinLowerer {
     }
 
     statements.Add(new IrDeclare(builder, new IrCollection(kind switch { IrTypeKind.List => IrCollectionOp.ListNew, IrTypeKind.Set => IrCollectionOp.SetNew, _ => IrCollectionOp.MapNew }, type, [])));
-    this._builders.Add(new Builder(label, kind, builder));
+    var hidden = $"{HiddenMark}builder{++this._hiddenNames}";
+    this.Scope.Add(hidden, new Variable(builder, false));
+    this._builders.Add(new Builder(label, kind, builder, hidden));
     try {
       this.Inline(lambda, name, [], IrType.Void, statements);
     } finally {
@@ -133,6 +137,19 @@ internal sealed partial class KotlinLowerer {
     var (builders, lambdas, loops) = (this._builders.Count, this._lambdas.Count, this._loops.Count);
     this._builders.Add(discovering);
     try {
+      // A local function of the lambda that adds, add(x) inside fun add(a, b), is lowered first, its parameters unknown values.
+      foreach (var function in KotlinAstWalker.Descendants(lambda).Select(pair => pair.Node).OfType<KLocalFunction>().Select(local => local.Function)) {
+        try {
+          this.Probe(() => {
+            IReadOnlyList<KStatement> body = function.Body is { } block ? block.Statements : [new KExpressionStatement(function.Expression!) { At = function.Expression!.At }];
+            this.Inline(new KLambda(function.Parameters, body) { At = function.At }, function.Name,
+              [.. function.Parameters.Select(parameter => (IrExpr)new IrLocalRef(this.NewLocal(parameter.Name, this.ParameterType(parameter))))], IrType.Void, []);
+            return 0;
+          });
+        } catch (KotlinRefusal) {
+        }
+      }
+
       this.Probe(() => {
         this.Inline(lambda, name, [], IrType.Void, []);
         return 0;
@@ -179,7 +196,7 @@ internal sealed partial class KotlinLowerer {
       return null;
 
     var builder = this._builders[^1];
-    return builder.Collection is { } collection
+    return this.LocalOf(builder) is { } collection
       ? this.CollectionMethod(name, new IrLocalRef(collection), [.. call.Arguments, .. call.Trailing is { } trailing ? [trailing] : (KExpression[])[]], call)
       : this.Discovered(builder, name, call);
   }
@@ -192,11 +209,26 @@ internal sealed partial class KotlinLowerer {
     var builder = name.Name == "size" ? this._builders[^1] : this.ThisBuilder(name);
     return builder switch {
       null => null,
-      { Collection: { } collection } => name.Name == "size" ? Count(new IrLocalRef(collection)) : new IrLocalRef(collection),
+      { Collection: not null } => name.Name == "size" ? Count(new IrLocalRef(this.LocalOf(builder)!)) : new IrLocalRef(this.LocalOf(builder)!),
       _ when name.Name == "size" => new IrConst(IrType.I32, 0),
       _ => throw Refuse(KotlinFrontend.Type, name, "the receiver of a builder whose elements are not known")
     };
   }
+
+  /// <summary>The local of a builder: its own, or in a local function of its lambda the parameter it is captured as; <see langword="null"/> while its element types are found out.</summary>
+  private IrLocal? LocalOf(Builder builder) => builder.Collection is null ? null : this.Scope.Find(builder.Hidden)?.Local ?? builder.Collection;
+
+  /// <summary>Whether a local function of a builder's lambda uses the builder: a member of it without a receiver, <c>this</c> or <c>size</c>.</summary>
+  private bool UsesBuilder(KFunction function) => this._builders.Count > 0 && KotlinAstWalker.Descendants(function).Any(pair => pair.Node switch {
+    KCall { Callee: KName { Name: var called } } => _builderMembers.Contains(called),
+    KName { Name: var used } => used is "this" or "size" || used.StartsWith("this@", StringComparison.Ordinal),
+    _ => false
+  });
+
+  /// <summary>Whether a call of a local function's name, in a builder's lambda, is the builder's member of that name instead: the local function takes another number of arguments.</summary>
+  private bool BuilderOverload(string name, LocalFunction local, KCall call)
+    => this._builders.Count > 0 && _builderMembers.Contains(name)
+      && local.Signature.Parameters.Count - local.Captures.Count != call.Arguments.Count + (call.Trailing is null ? 0 : 1);
 
   /// <summary>The builder <c>this</c> or <c>this@label</c> names in a builder's lambda: the innermost, or the innermost of the label; <see langword="null"/> where it names none.</summary>
   private Builder? ThisBuilder(KName name) => this._builders.Count == 0 ? null
