@@ -86,6 +86,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | conditional, step as a value | statements before the use, the arms in an `if` |
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
 | trap, throw | a panic with the text of the trap; of an exception its message, computed where it is no constant (#2968), or the text of its class where it has none or `null` |
+| exception of the library held as a value, `try` (#3032) | an `error`; a function literal `plyTry` runs and a `defer`; [below](#exceptions) |
 | the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
 | optional of a slice or a function value (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
 | optional of a string, a number or a truth value | `*string`, `*int32`, …; some `&[]string{x}[0]`, unwrap `*x` |
@@ -124,7 +125,7 @@ U+FFFD there: a program that takes a character above U+FFFF apart and joins it a
 operations not in the table, such as searches, splits, trims and arrays of code units, are refused.
 
 Refused: the identity of two arrays (#3001), since Go compares a slice with `nil` alone; interfaces, classes that implement one, type tests and casts between a class and an interface,
-exception classes, a string that may be `null` as an element, a member of a union or for a function value, the value equality of a record class, closures, function values, exceptions with handlers, maps and
+exception classes of the module, a clause or a type test for one class of exception, a string that may be `null` as an element, a member of a union or for a function value, the value equality of a record class, closures, function values, maps and
 sets, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
@@ -177,6 +178,39 @@ caller of the package must not change one it gave or got.
 | a local, global, field or element of a new array nothing was stored into | the constant 0, where Go would leave `nil`: `v := plyBig0`, `&T{Sum: plyBig0}`, `plyNewBigs(int(n))`. A field the constructor stores into before it does anything else gets none |
 
 A search in a list of them is `PLY2151`. The text comes from the frontend's own function, digit by digit.
+
+## Exceptions
+
+`plyTry` runs a function and gives the panic that ended it as an `error` (#3032): Go's own run-time error, the
+error thrown, or one with the text of the panic. The body of a `try` is a function literal, its clauses stand
+behind it in the function itself:
+
+```go
+func (i *Instance) Valid(k float64) bool {
+	var result bool
+	if err := plyTry(func() {
+		i.Result(k)
+		result = true
+	}); err != nil {
+		return false
+	}
+	return result
+}
+```
+
+| IR | Go |
+| --- | --- |
+| exception of the library as a value | `error`; made `errors.New("…")`, its message `e.Error()`, `null` `nil`. Its class and its inner exception are not kept, and what reads them is refused |
+| `throw e;`, `throw;` | `panic(e)` with the error itself, `panic(plyNotNilError(e))` where it may be `nil`: `null reference` |
+| filters and several clauses | `if e.Error() == "one" { … }`, in order; `panic(e)` where none takes it. A filter that has to run before the `finally` blocks inside its `try` is `PLY2160` |
+| a clause without a statement | `_ = plyTry(…)` |
+| `finally` | `defer func() { … }()` of the function where the `try` is its last statement, otherwise of a function literal around the `try`. A panic in it replaces the one that runs, as in the IR |
+| `return v` in a literal | `result = v`, and `return result` behind it; where the body may come to its end as well, behind `if returned` |
+| `break`, `continue` out of a literal | the same with `broke`, `continued`; `way`, a number, where there are several ways |
+
+A clause for another class than `Exception` is `PLY2160`, a type test of an exception `PLY2151`: Go has one text
+for an index outside an array and one outside a list, and `null` arrays give it as well. A stack that overflows ends
+a Go program; no `recover` stops that.
 
 ## Lists
 

@@ -273,7 +273,7 @@ public static partial class GoEmitter {
       if (value.Type.IsString)
         return target == _nullableString ? this.Nullable(value) : target.IsString ? this.NeverNull(value) : value;
 
-      if (!value.Type.IsObject || !target.IsObject || value.Type.ClassType is not { } from || target.ClassType is not { } to || ReferenceEquals(from, to) || !from.DerivesFrom(to))
+      if (!value.Type.IsObject || !target.IsObject || value.Type.ClassType is not { } from || target.ClassType is not { } to || ReferenceEquals(from, to) || !from.DerivesFrom(to) || IrExceptionClass.IsLibrary(from))
         return value;
 
       return value is IrConditional choice ? choice with { Type = target, WhenTrue = this.As(choice.WhenTrue, target), WhenFalse = this.As(choice.WhenFalse, target) }

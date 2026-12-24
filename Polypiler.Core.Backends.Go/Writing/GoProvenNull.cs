@@ -223,6 +223,10 @@ internal sealed class GoProvenNull {
         return state.Dead();
     }
 
+    // The filters of a try run after its body.
+    if (statement is IrTry)
+      Forget(IrTree.Blocks(statement), state);
+
     foreach (var value in IrTree.Expressions(statement))
       this.Expression(value, state);
 

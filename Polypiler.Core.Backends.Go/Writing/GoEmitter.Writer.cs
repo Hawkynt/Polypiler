@@ -138,7 +138,7 @@ public static partial class GoEmitter {
       return [.. _packages.Where(pair => used.Contains(pair.Name)).Select(pair => pair.Path).Order(StringComparer.Ordinal)];
     }
 
-    private static readonly (string Name, string Path)[] _packages = [("big", "math/big"), ("binary", "encoding/binary"), ("bits", "math/bits"), ("fmt", "fmt"), ("math", "math"), ("regexp", "regexp"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings")];
+    private static readonly (string Name, string Path)[] _packages = [("big", "math/big"), ("binary", "encoding/binary"), ("bits", "math/bits"), ("errors", "errors"), ("fmt", "fmt"), ("math", "math"), ("regexp", "regexp"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings")];
 
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {
@@ -275,6 +275,8 @@ public static partial class GoEmitter {
           return this.OptionalTypeOf(held);
         case { IsStruct: true, Declaration: { } declaration } when this._types.TryGetValue(declaration, out var name):
           return new GoIdent(name);
+        case { IsObject: true } when IsError(type):
+          return new GoIdent("error");
         case { IsObject: true, Declaration: { } declaration } when IsClass(declaration) && this._types.TryGetValue(declaration, out var name):
           return new GoStar(new GoIdent(name));
         case { UnionType: { } union }:

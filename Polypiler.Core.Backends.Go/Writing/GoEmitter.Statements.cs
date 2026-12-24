@@ -26,6 +26,9 @@ public static partial class GoEmitter {
       this._prelude = [];
       this._result = function is null ? IrType.Void : this.ResultType(function);
       this._receiver = null;
+      this._enclosed = null;
+      this._caught = null;
+      this._last = function?.Body.Statements.LastOrDefault();
       this._referenced.Clear();
       this._referenced.UnionWith(this._types.Values);
       if (function is null) {
@@ -67,7 +70,8 @@ public static partial class GoEmitter {
       if (this._locals.TryGetValue(local, out var name))
         return name;
 
-      name = GoNaming.Free(Unhelper(GoNaming.Local(local.Name)), this.Taken);
+      // Go calls an error err, and error is its type.
+      name = GoNaming.Free(IsError(local.Type) && local.Name == "error" ? "err" : Unhelper(GoNaming.Local(local.Name)), this.Taken);
       this._localNames.Add(name);
       this._locals[local] = name;
       return name;
@@ -167,6 +171,9 @@ public static partial class GoEmitter {
         if (statement is IrForEachCollection { Element: { } element })
           declared.Add(element);
 
+        if (statement is IrTry attempt)
+          declared.UnionWith(attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>());
+
         if (statement is IrBlock block) {
           foreach (var inner in block.Statements)
             Walk(inner);
@@ -203,11 +210,13 @@ public static partial class GoEmitter {
     private void Statement(IrStmt statement, List<GoStmt> output) {
       var saved = this._prelude;
       this._prelude = [];
+      this.Within(statement, 1);
       try {
-        var written = this.Produce(statement);
+        var written = this.Produce(statement).ToList();
         output.AddRange(this._prelude);
         output.AddRange(written);
       } finally {
+        this.Within(statement, -1);
         this._prelude = saved;
       }
     }
@@ -255,15 +264,21 @@ public static partial class GoEmitter {
         case IrSwitch choice:
           return [this.Switch(choice)];
         case IrBreak:
-          return [new GoBranch("break")];
+          return this.Jump(Way.Break);
         case IrContinue:
-          return [new GoBranch("continue")];
+          return this.Jump(Way.Continue);
         case IrReturn { Value: null }:
-          return [new GoReturn([])];
+          return this.Leaves(Way.Return) ? this.Leave(Way.Return) : [new GoReturn([])];
+        case IrReturn { Value: { } value } when this.Leaves(Way.Return):
+          return this.LeaveWith(this.As(value, this._result));
         case IrReturn result:
           return this.As(result.Value, this._result) is IrConditional chosen ? this.ReturnChoice(chosen) : [new GoReturn([this.Expression(this.As(result.Value, this._result))])];
         case IrThrow thrown:
           return [this.Panic(thrown.Exception)];
+        case IrRethrow:
+          return [new GoExprStmt(Call(Name("panic"), Name(this._caught!)))];
+        case IrTry attempt:
+          return this.Try(attempt);
         default:
           this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct '{KindOf(statement)}' cannot be emitted as Go");
           return [];
@@ -436,7 +451,7 @@ public static partial class GoEmitter {
       }
 
       var value = this.Expression(expression);
-      if (expression is IrNew && value is GoCall)
+      if (expression is IrNew && value is GoCall && !IsError(expression.Type))
         return [new GoExprStmt(value)];
 
       if (value is GoCall { Callee: GoIdent { Name: var name } } && this._byName.ContainsKey(name))
@@ -616,7 +631,9 @@ public static partial class GoEmitter {
 
         var init = declare ? new GoAssign([name], ":=", [this.Typed(value, local.Type)]) : new GoAssign([name], "=", [value]);
         var test = this.Expression(condition);
+        this.Within(statements[index + 1], 1);
         var written = this.Statements(body);
+        this.Within(statements[index + 1], -1);
         this._scopes.RemoveAt(this._scopes.Count - 1);
         var always = condition is IrConst { Value: not 0 };
         output.Add(new GoFor(init, always ? null : test, post[0], new GoBlock(written)));

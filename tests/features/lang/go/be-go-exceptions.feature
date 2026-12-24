@@ -1,0 +1,40 @@
+@EndToEnd @Layer.go
+Feature: Go backend: handlers of exceptions
+  The body of a try is a function literal whose panic a helper gives back as an error, a finally block a
+  deferred one. The values are .NET's, of the C# compiler's build of the same source, and node's.
+
+  Scenario Outline: Handlers give what .NET gives
+    Given the C# handlers of every way out of a try
+    When they are translated to Go for "<profile>"
+    Then every call gives what .NET gives
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario Outline: Handlers give what node gives
+    Given the JavaScript handlers
+    When they are translated to Go for "<profile>"
+    Then every call gives what node gives
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A finally block at the end of a function is deferred by it
+    Given the C# source "public static class S { static int _n; public static int F(int k) { try { return 10 / k; } finally { _n = 0; } } }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "defer func() {"
+    And the package does not contain "plyTry"
+
+  Scenario Outline: What Go's panics do not tell is refused
+    Given the C# source "<source>"
+    When it is checked for Go
+    Then it is refused with "<code>"
+
+    Examples:
+      | source                                                                                                                                                               | code    |
+      | public static class S { public static int F(int k) { try { return 10 / k; } catch (System.ArithmeticException) { return 0; } } }                                      | PLY2160 |
+      | public static class S { public static bool F(int k) { try { return 10 / k > 0; } catch (System.Exception e) { return e is System.ArithmeticException; } } }           | PLY2151 |

@@ -89,8 +89,8 @@ internal sealed class GoNullness {
     _ => null
   };
 
-  /// <summary>Whether a field is a place of its own: of an object, or an array; a string in a struct is part of a value Go compares with <c>==</c>.</summary>
-  private static bool IsPlace(IrField field, IrType target) => field.Type.IsArray || target.IsObject;
+  /// <summary>Whether a field is a place of its own: of an object, or an array; a string in a struct is part of a value Go compares with <c>==</c>, the message of an exception never <c>null</c>.</summary>
+  private static bool IsPlace(IrField field, IrType target) => (field.Type.IsArray || target.IsObject) && !(target.ClassType is { } type && IrExceptionClass.IsLibrary(type));
 
   /// <summary>The facts of a module.</summary>
   /// <param name="module">The module to write.</param>

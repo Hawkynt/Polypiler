@@ -90,7 +90,7 @@ public static partial class GoEmitter {
         IrStep step => this.Step(step),
         IrStructNew creation => this.StructNew(creation),
         IrStructDefault value => new GoComposite(this.TypeOf(value.Type), []) { Type = value.Type },
-        IrFieldLoad load => new GoSelector(this.Expression(load.Target), this.FieldName(load.Field)) { Type = load.Type },
+        IrFieldLoad load when !IsError(load.Target.Type) => new GoSelector(this.Expression(load.Target), this.FieldName(load.Field)) { Type = load.Type },
         IrStructEquals equality => this.StructEquals(equality),
         IrIntrinsic intrinsic => this.Intrinsic(intrinsic),
         IrLambda lambda => this.Lambda(lambda),
@@ -99,7 +99,7 @@ public static partial class GoEmitter {
         IrBind bind => this.Bind(bind),
         IrNull { Type.IsFunction: true } => Name("nil"),
         IrThrowExpression thrown => this.Thrown(thrown),
-        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(expression switch {
+        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Exceptions(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(expression switch {
           IrNull missing => $"Null of {missing.Type}",
           IrIsNull test => $"IsNull of {test.Value.Type}",
           _ => KindOf(expression)
@@ -657,7 +657,10 @@ public static partial class GoEmitter {
       this._prelude = [];
       var result = this._result;
       this._result = signature.Result;
+      var enclosed = this._enclosed;
+      this._enclosed = null;
       var body = this.Statements(lambda.Body.Statements);
+      this._enclosed = enclosed;
       this._result = result;
       this._prelude = saved;
       this._scopes.RemoveAt(this._scopes.Count - 1);
@@ -685,24 +688,6 @@ public static partial class GoEmitter {
       var target = Name(this.LocalName(bind.Local));
       this._prelude.Add(new GoAssign([target], "=", [value]));
       return target with { Type = this.PlaceType(bind.Local) };
-    }
-
-    /// <summary>
-    /// The panic of a thrown exception: its message as the text of the trap, computed where it is no
-    /// constant (#2968); of a library exception without one, or with <c>null</c>, the text of its class.
-    /// </summary>
-    private GoStmt Panic(IrExpr exception) {
-      IrExpr? message = exception switch {
-        IrNew { Arguments: [IrStrConst constant, ..] } => constant,
-        IrNew { Type.Declaration: IrClassType type, Arguments: [{ Type.IsString: true } given, ..] } when IrExceptionClass.IsLibrary(type)
-          => this.MayBeNull(given) ? new IrCoalesce(this.Nullable(given), new IrStrConst(IrExceptionClass.DefaultMessage(type))) : given,
-        IrNew { Type.Declaration: IrClassType type } when IrExceptionClass.IsLibrary(type) => new IrStrConst(IrExceptionClass.DefaultMessage(type)),
-        _ => null
-      };
-      if (message is null)
-        this.Inexpressible("throw of " + KindOf(exception));
-
-      return new GoExprStmt(Call(Name("panic"), this.Expression(message ?? new IrStrConst(""))));
     }
 
     /// <summary>A throw as a value: the call of a function literal that panics, with the statements the message needs in it.</summary>

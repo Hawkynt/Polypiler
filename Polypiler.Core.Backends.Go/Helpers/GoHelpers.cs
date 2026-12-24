@@ -141,6 +141,9 @@ internal static partial class GoHelpers {
     if (_views.Value.TryGetValue(name, out var view))
       return view;
 
+    if (ExceptionText(name) is { } handling)
+      return handling;
+
     if (BigText(name) is { } big)
       return big;
 
