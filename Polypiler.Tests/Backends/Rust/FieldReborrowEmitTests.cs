@@ -108,4 +108,51 @@ public sealed class FieldReborrowEmitTests {
     Assert.That(RustCrates.Check(JavaScriptFrontend.Import("given.mjs", source).Module!).Select(problem => problem.Message), Has.Some.Contain("touches the field otherwise"));
   }
 
+  /// <summary>A typed array of an object a field holds, <c>this.perm.words</c>, written through the variable the store binds while a method of that object runs (aead/gimli24.js).</summary>
+  private const string Held = """
+    class Perm {
+      constructor() { this.words = new Uint32Array(4); }
+      permute() { for (let i = 0; i < 4; i++) this.words[i] = (this.words[i] * 3 + i) >>> 0; }
+    }
+    class Inst {
+      constructor() { this.perm = new Perm(); }
+      /** @param {int32} n */
+      absorb(n) {
+        const w = n & 3;
+        this.perm.words[w] = (this.perm.words[w] ^ 0x01) >>> 0;
+        this.perm.words[3] = (this.perm.words[3] ^ 0x0100) >>> 0;
+        this.perm.permute();
+      }
+      REPLACE
+    }
+    /** @returns {number} */
+    export function run() { const a = new Inst(); a.absorb(1); a.absorb(6); return a.perm.words[1] + a.perm.words[3]; }
+    """;
+
+  /// <summary>The field of a field read as the field where each use stands: nothing replaces the object or its array while the variable lives (#2900).</summary>
+  [Test]
+  public void AFieldOfAFieldTouchedOtherwise_IsTheField() {
+    var module = JavaScriptFrontend.Import("held.mjs", Held.Replace("REPLACE", "", System.StringComparison.Ordinal)).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Contain(".words.borrow_mut()["));
+  }
+
+  /// <summary>The object replaced after the variable's last use: what the variable named is no longer read.</summary>
+  [Test]
+  public void AFieldOfAFieldWhoseObjectIsReplacedAfterItsLastUse_IsTheField() {
+    var source = Held.Replace("this.perm.permute();", "this.renew();", System.StringComparison.Ordinal).Replace("REPLACE", "renew() { this.perm = new Perm(); }", System.StringComparison.Ordinal);
+    Assert.That(RustCrates.Check(JavaScriptFrontend.Import("after.mjs", source).Module!), Is.Empty);
+  }
+
+  /// <summary>
+  /// The same where a call inside the store replaces the object the field holds: JavaScript stores into the array it read
+  /// before the call, which a read of the field at the store would miss.
+  /// </summary>
+  [Test]
+  public void AFieldOfAFieldWhoseObjectACallReplacesWhileItIsNamed_IsRefused() {
+    var source = Held.Replace("(this.perm.words[w] ^ 0x01) >>> 0", "(this.perm.words[w] ^ this.renew()) >>> 0", System.StringComparison.Ordinal)
+      .Replace("REPLACE", "/** @returns {int32} */\n      renew() { this.perm = new Perm(); return 1; }", System.StringComparison.Ordinal);
+    Assert.That(RustCrates.Check(JavaScriptFrontend.Import("renewed.mjs", source).Module!).Select(problem => problem.Message), Has.Some.Contain("touches the field otherwise"));
+  }
+
 }

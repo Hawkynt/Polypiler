@@ -1,9 +1,12 @@
 # The classes of pinned C# repositories that are translated and held against the original run by dotnet
 # (#2886, Polypiler.Tooling/Corpus/CSharpCorpusHarness.cs). An entry names a fixture of corpus.yaml, a
 # top-level class of the fixture's file and its methods: public, static, not overloaded, taking
-# ReadOnlySpan<byte> and integers and returning an integer. `vectors` are published values, which the
-# original has to reproduce before a translation is compared with it; every method gets generated inputs
-# besides. Every value is a quoted string: hexadecimal bytes for a span, a decimal or 0x number otherwise.
+# ReadOnlySpan<byte> and integers and returning an integer or byte[]. `vectors` are published values, which
+# the original has to reproduce before a translation is compared with it; every method gets generated inputs
+# besides. Every value is a quoted string: hexadecimal bytes for a span and for byte[], a decimal or 0x
+# number otherwise. `throws: true` says that the original rejects some inputs, by an exception, and a
+# translation has to reject the same ones; `expected: throws` is a published one of them. `decodes` names
+# the encoder in the fixture's files whose streams are the inputs, whole and, with `throws`, damaged (#2944).
 schema: 1
 entries:
   - id: checksum.adler
@@ -82,3 +85,84 @@ entries:
       - name: BlockParity
         vectors:
           - { arguments: ['313233343536373839'], expected: '0x31', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+  - id: checksum.internet
+    fixture: cwb.checksum.algorithms
+    type: InternetChecksum
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['0001f203f4f5f6f7'], expected: '0x220D', source: 'RFC 1071, section 3: the sum ddf2, complemented' }
+  - id: checksum.nmea0183
+    fixture: cwb.checksum.algorithms
+    type: Nmea0183
+    methods:
+      - { name: Compute, vectors: [] }
+  - id: checksum.crc32-register
+    fixture: cwb.archives.rar-recovery-math
+    type: RarCrc32Raw
+    methods:
+      - name: Update
+        vectors:
+          - { arguments: ['0xFFFFFFFF', '313233343536373839'], expected: '0x340BC6D9', source: 'CRC-32/JAMCRC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+  - id: checksum.crc64-xz
+    fixture: cwb.archives.rar-recovery-math
+    type: RarCrc64
+    methods:
+      - { name: Update, vectors: [] }
+      - name: Xz
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x995DC9BBDF1939FA', source: 'CRC-64/XZ, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+  - id: checksum.crc32c
+    fixture: cwb.filesystems.hammer-crc
+    type: HammerCrc
+    methods:
+      - name: Crc32
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xCBF43926', source: 'CRC-32/ISO-HDLC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+      - name: IscsiCrc32
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xE3069283', source: 'CRC-32/ISCSI, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+      - { name: DataCrc, vectors: [] }
+  - id: codec.lzf-compress
+    fixture: cwb.dictionary.lzf-compressor
+    type: LzfCompressor
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['74'], expected: '0074', source: 'liblzf 3.6, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzfVectors/text-1.lzf' }
+          - { arguments: ['6a75'], expected: '016A75', source: 'liblzf 3.6, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzfVectors/text-2.lzf' }
+          - { arguments: ['0a7468'], expected: '020A7468', source: 'liblzf 3.6, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzfVectors/text-3.lzf' }
+  - id: codec.lzfx-decompress
+    fixture: cwb.dictionary.lzfx-decompressor
+    type: LzfxDecompressor
+    methods:
+      - { name: Decompress, throws: true, decodes: LzfxCompressor.Compress, vectors: [] }
+  - id: audio.alaw
+    fixture: cwb.audio.alaw
+    type: ALawCodec
+    methods:
+      - { name: DecodeSample, vectors: [] }
+      - { name: EncodeSample, vectors: [] }
+  - id: audio.mulaw
+    fixture: cwb.audio.mulaw
+    type: MuLawCodec
+    methods:
+      - { name: DecodeSample, vectors: [] }
+      - { name: EncodeSample, vectors: [] }
+  - id: image.ccitt-fill-order
+    fixture: png.ccitt.fill-order
+    type: CcittFillOrder
+    methods:
+      - { name: Reverse, vectors: [] }
+  - id: image.frame-blend
+    fixture: png.core.frame-blend
+    type: FrameBlend
+    methods:
+      - { name: Average, vectors: [] }
+  - id: image.samcoupe-palette
+    fixture: png.samcoupe.palette
+    type: SamCoupePalette
+    methods:
+      - { name: ToRgb, vectors: [] }
+      - { name: FromRgb, vectors: [] }
+      - { name: ToRgbTriplets, vectors: [] }

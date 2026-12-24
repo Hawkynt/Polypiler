@@ -58,3 +58,43 @@ public static class Fails {
   public static int Divide(byte value) => 1 / value;
 
 }
+
+/// <summary>A codec: a count and a byte for every run of equal bytes.</summary>
+public static class Pairs {
+
+  public static byte[] Encode(ReadOnlySpan<byte> data) {
+    var output = new byte[2 * data.Length];
+    var used = 0;
+    for (var start = 0; start < data.Length;) {
+      var count = 1;
+      while (count < 255 && start + count < data.Length && data[start + count] == data[start])
+        ++count;
+      output[used] = (byte)count;
+      output[used + 1] = data[start];
+      used += 2;
+      start += count;
+    }
+
+    return output[..used];
+  }
+
+  public static byte[] Decode(ReadOnlySpan<byte> data, int length) {
+    var output = new byte[length];
+    var used = 0;
+    for (var pair = 0; pair < data.Length; pair += 2)
+      for (var count = 0; count < data[pair]; ++count)
+        output[used++] = data[pair + 1];
+
+    if (used != length)
+      throw new InvalidOperationException("the stream is shorter than its length");
+    return output;
+  }
+
+  public static int Size(ReadOnlySpan<byte> data) {
+    var size = 0;
+    for (var pair = 0; pair < data.Length; pair += 2)
+      size += data[pair];
+    return size;
+  }
+
+}
