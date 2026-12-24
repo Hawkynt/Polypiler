@@ -273,6 +273,12 @@ internal sealed partial class KotlinLowerer {
     if (type.IsFloat && member.Name == "NaN")
       return new IrConst(type, type == IrType.F32 ? JavaFloatNaN : JavaDoubleNaN);
 
+    // Float.SIZE_BYTES and its siblings, which Kotlin has since 1.4 (#2975).
+    if (type.IsFloat && member.Name is "SIZE_BITS" or "SIZE_BYTES") {
+      var bits = type == IrType.F32 ? 32 : 64;
+      return new IrConst(IrType.I32, member.Name == "SIZE_BITS" ? bits : bits / 8);
+    }
+
     if (type.IsFloat) {
       var value = member.Name switch {
         "POSITIVE_INFINITY" => double.PositiveInfinity,

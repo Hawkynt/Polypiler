@@ -82,6 +82,8 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f(a: Int, b: Int): Int = (Double.fromBits(a.toLong()).toRawBits() + Float.fromBits(b).toRawBits()).toInt()", 5, 6, "11")]
   [TestCase("fun f(a: Int, b: Int): Int = if (a.toDouble().isNaN() || Double.NaN.isFinite() || (1.0 / b).isInfinite()) 1 else 0", 1, 0, "1")]
   [TestCase("fun f(a: Int, b: Int): Int = (Int.MAX_VALUE + a) + Long.SIZE_BITS + Int.SIZE_BYTES + UInt.MIN_VALUE.toInt() + Byte.MAX_VALUE + b", 1, 0, "-2147483453")]
+  [TestCase("fun f(a: Int, b: Int): Int = Float.SIZE_BYTES * a + Double.SIZE_BITS + Float.SIZE_BITS * b + Double.SIZE_BYTES", 1, 0, "76")]
+  [TestCase("fun f(a: Int, b: Int): Int = Float.SIZE_BYTES * a + Double.SIZE_BITS + Float.SIZE_BITS * b + Double.SIZE_BYTES", 2, 3, "176")]
   [TestCase("fun f(a: Int, b: Int): Int = if (Double.POSITIVE_INFINITY > Double.MAX_VALUE && Float.NEGATIVE_INFINITY < -Float.MAX_VALUE && Double.MIN_VALUE > 0.0) a else b", 1, 2, "1")]
   [TestCase("fun f(a: Int, b: Int): Int = (-a.toLong()).toInt() + (-1.5).toInt() + (+b)", 3, 4, "0")]
   [TestCase("fun f(a: Int, b: Int): Int = kotlin.math.round(2.5).toInt() + kotlin.math.truncate(-2.7).toInt() + Math.abs(-3) + kotlin.math.abs(-1.5f).toInt() + (-a).absoluteValue + b", 1, 0, "5")]
