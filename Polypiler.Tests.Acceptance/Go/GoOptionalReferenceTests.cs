@@ -29,6 +29,7 @@ public sealed class GoOptionalReferenceTests {
   [TestCase("array")]
   [TestCase("string")]
   [TestCase("function")]
+  [TestCase("list")]
   public void EveryKindGoHas_HoldsSomeAndNone(string kind)
     => Assert.That(Run(OptionalReferenceModules.SomeOrNone(kind), new("F", [true]), new("F", [false])), Is.EqualTo(new[] { "false", "true" }));
 

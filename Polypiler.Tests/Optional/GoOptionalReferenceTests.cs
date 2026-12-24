@@ -7,7 +7,7 @@ using Polypiler.Tests.Acceptance.IR;
 namespace Polypiler.Tests.Optional;
 
 /// <summary>
-/// Optional references in Go (#1756): a slice and a function value are <c>nil</c> for none and
+/// Optional references in Go (#1756): a slice, a list and a function value are <c>nil</c> for none and
 /// themselves for some, a string is a <c>*string</c>; an unwrap that was not tested panics with
 /// "missing value".
 /// </summary>
@@ -24,6 +24,7 @@ public sealed class GoOptionalReferenceTests {
   [TestCase("array", "var held []int32", "held == nil")]
   [TestCase("string", "var held *string", "held = &[]string{\"held\"}[0]")]
   [TestCase("function", "var held func(int32) int32", "held = G")]
+  [TestCase("list", "var held *[]int32", "held = &[]int32{}")]
   public void EveryKindGoHas_IsItsReferenceOrNil(string kind, string declared, string written) {
     var text = Emit(OptionalReferenceModules.SomeOrNone(kind));
     Assert.That(text, Does.Contain(declared).And.Contain(written), text);
@@ -31,7 +32,6 @@ public sealed class GoOptionalReferenceTests {
 
   /// <summary>A kind Go has no type for is refused by that type, not by its optional.</summary>
   [TestCase("map", "map<str, i32, insertion>")]
-  [TestCase("list", "list<i32>")]
   [TestCase("object", "Exception")]
   public void AKindGoLacks_IsRefusedByItsType(string kind, string type) {
     var problems = GoFixtures.Translate(OptionalReferenceModules.SomeOrNone(kind)).Problems;
