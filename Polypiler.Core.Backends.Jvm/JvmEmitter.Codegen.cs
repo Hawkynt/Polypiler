@@ -62,6 +62,27 @@ public static partial class JvmEmitter {
           }
         }
       }
+
+      this.NameFields();
+    }
+
+    /// <summary>
+    /// Names the static field of every table, of every <c>VarHandle</c> and of every variable of the module: before any
+    /// body is written, since the members of the classes, written first, read them too.
+    /// </summary>
+    private void NameFields() {
+      foreach (var constant in this._module.Constants)
+        if (constant.Type.IsArray)
+          this._constFieldNames[constant] = "$const_" + JvmTypeMapper.SanitizeIdentifier(constant.Name);
+
+      // One VarHandle per element type of a volatile view, made in the class initializer (#2049).
+      foreach (var (_, type) in IrVolatileTypes.Of(this._module)) {
+        var arrayDescriptor = this._names.Descriptor(IrType.Array(type.Element!));
+        this._varHandleFields[arrayDescriptor] = "$vh_" + arrayDescriptor.TrimStart('[');
+      }
+
+      foreach (var global in this._module.Globals)
+        this._globalFieldNames[global] = JvmTypeMapper.SanitizeIdentifier(global.Name);
     }
 
     /// <summary>Compiles the module into <c>.class</c> or deterministic <c>.jar</c> generated files.</summary>
@@ -121,32 +142,15 @@ public static partial class JvmEmitter {
       => $"{this._internalClassName}${prefix}{++this._syntheticCounter}";
 
     private void DeclareFields(ClassFileWriter writer) {
-      foreach (var constant in this._module.Constants) {
-        if (!constant.Type.IsArray)
-          continue;
+      foreach (var constant in this._module.Constants)
+        if (this._constFieldNames.TryGetValue(constant, out var fieldName))
+          writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, this._names.Descriptor(constant.Type)));
 
-        var fieldName = "$const_" + JvmTypeMapper.SanitizeIdentifier(constant.Name);
-        this._constFieldNames[constant] = fieldName;
-        writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, this._names.Descriptor(constant.Type)));
-      }
-
-      // One VarHandle per element type of a volatile view, made in the class initializer (#2049).
-      foreach (var (_, type) in IrVolatileTypes.Of(this._module)) {
-        var arrayDescriptor = this._names.Descriptor(IrType.Array(type.Element!));
-        if (this._varHandleFields.ContainsKey(arrayDescriptor))
-          continue;
-
-        var fieldName = "$vh_" + arrayDescriptor.TrimStart('[');
-        this._varHandleFields[arrayDescriptor] = fieldName;
+      foreach (var fieldName in this._varHandleFields.Values)
         writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, VarHandleDescriptor));
-      }
 
-      foreach (var global in this._module.Globals) {
-        var fieldName = JvmTypeMapper.SanitizeIdentifier(global.Name);
-        this._globalFieldNames[global] = fieldName;
-        var flags = (ushort)(ClassFileWriter.AccPublic | ClassFileWriter.AccStatic);
-        writer.AddField(new JvmFieldDef(flags, fieldName, this._names.Descriptor(global.Type)));
-      }
+      foreach (var global in this._module.Globals)
+        writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic | ClassFileWriter.AccStatic, this._globalFieldNames[global], this._names.Descriptor(global.Type)));
     }
 
     private void EmitDefaultConstructor(ClassFileWriter writer) {
