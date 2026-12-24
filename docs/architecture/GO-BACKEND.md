@@ -74,6 +74,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | conditional, step as a value | statements before the use, the arms in an `if` |
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
 | trap, throw | a panic with the text of the trap |
+| the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
 | optional of a slice or a function value (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
 | optional of a string, a number or a truth value | `*string`, `*int32`, …; some `&[]string{x}[0]`, unwrap `*x` |
 | class with methods or a base class ([classes](../reference/classes.md), #2898) | a struct held through a pointer, the struct of the base class embedded first; methods with a receiver, `func (c *Counter) Next() int32`, the getter of `p` `P()` and its setter `SetP(v)`; a static method and a static field a function and a variable of the package; `NewCounter(start)` makes the object and holds the body of the constructor, which has a function of its own, `counterCtor(c, start)`, where another constructor calls it or it returns early |
