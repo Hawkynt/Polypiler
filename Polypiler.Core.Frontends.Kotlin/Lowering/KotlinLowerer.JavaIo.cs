@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.Kotlin.Syntax;
@@ -153,6 +154,9 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrExpr? JavaFileCall(IrExpr receiver, KMember member, KCall call) {
     var arguments = call.Arguments;
+    if (member.Name == "copyTo" && call.Trailing is null)
+      return this.FileCopy(receiver, call);
+
     if (call.Trailing is not null || arguments.Any(argument => argument is KNamedArgument or KSpread))
       return null;
 
@@ -413,6 +417,84 @@ internal sealed partial class KotlinLowerer {
       new IrDeclare(parent, new IrCall(this.FileParent(), IrType.Optional(IrType.String), [Local(absolute)])),
       new IrIf(new IrIsNone(Local(parent)), Returning(False), null),
       new IrReturn(Binary(IrBinaryOp.LogicalAnd, Binary(IrBinaryOp.LogicalOr, new IrCall(name, IrType.Bool, [up]), IrHost.Of(IrHostOp.Exists, up)), made))
+    ];
+  });
+
+  /// <summary>
+  /// <c>copyTo(target, overwrite, bufferSize)</c> of <c>kotlin.io</c> (#2977), its arguments by position or by
+  /// name, evaluated in the order written: the target returned once the copy is made. <c>bufferSize</c>, a
+  /// positive constant, changes nothing a program sees; any other is refused, as a size of zero or less
+  /// fails or never ends on the JVM.
+  /// </summary>
+  private IrExpr FileCopy(IrExpr receiver, KCall call) {
+    string[] names = ["target", "overwrite", "bufferSize"];
+    var given = new KExpression?[names.Length];
+    var order = new List<int>();
+    var position = 0;
+    foreach (var argument in call.Arguments) {
+      var index = argument switch {
+        KNamedArgument named => Array.IndexOf(names, named.Name),
+        KSpread => -1,
+        _ => position++
+      };
+      if (index < 0 || index >= names.Length || given[index] is not null)
+        throw Refuse(KotlinFrontend.Function, argument, "copyTo takes a target, overwrite and bufferSize, each once");
+
+      given[index] = argument is KNamedArgument { Value: var value } ? value : argument;
+      order.Add(index);
+    }
+
+    if (given[0] is not { } targetArgument)
+      throw Refuse(KotlinFrontend.Function, call, "copyTo without a target is outside the imported subset");
+    if (given[2] is { } size && size is not KInteger { Long: false, Unsigned: false, Value: > 0 and <= int.MaxValue })
+      throw Refuse(KotlinFrontend.Function, size, "copyTo with a bufferSize but a positive constant is outside the imported subset");
+
+    var source = this.Once(receiver, "source");
+    IrExpr? target = null;
+    IrExpr overwrite = False;
+    foreach (var index in order) {
+      if (index == 0) {
+        var file = this.Value(this.Expression(targetArgument, receiver.Type));
+        if (!this.IsJavaFile(file.Type))
+          throw Refuse(KotlinFrontend.Function, targetArgument, $"copyTo of a {Spelled(file.Type)}, which is no File, is outside the imported subset");
+
+        target = this.Once(file, "target");
+      } else if (index == 1) {
+        overwrite = this.Once(this.Coerce(this.Expression(given[1]!, IrType.Bool), IrType.Bool, given[1]!), "overwrite");
+      }
+    }
+
+    this._pending.Add(new IrExprStmt(new IrCall(this.FileCopied(), IrType.Void, [this.PathOf(source), this.PathOf(target!), overwrite])));
+    return target!;
+  }
+
+  /// <summary>
+  /// The copy of <c>kotlin.io</c>'s <c>File.copyTo</c> (#2977): a missing source a <c>NoSuchFileException</c>, a
+  /// target that exists a <c>FileAlreadyExistsException</c> without <c>overwrite</c> and removed with it, a
+  /// directory made for a directory, and for a file the directories of the target made and the bytes
+  /// copied. The exceptions are the IR's <c>IoError</c> with the messages of <c>FileSystemException</c>,
+  /// <c>"source -> target: reason"</c>, of kinds no <c>FileNotFoundException</c> clause selects.
+  /// </summary>
+  private string FileCopied() => this.Helper("java file copy", IrType.Void, [new IrLocal("from", IrType.String), new IrLocal("to", IrType.String), new IrLocal("overwrite", IrType.Bool)], parameters => {
+    var (from, to, overwrite) = (Local(parameters[0]), Local(parameters[1]), Local(parameters[2]));
+    IrStmt Fail(IrIoErrorKind kind, IrExpr message)
+      => new IrThrow(new IrNew(IrType.Object(IrExceptionClass.IoError), IrExceptionClass.IoErrorOfKind, [message, new IrConst(IrType.I32, (int)kind)]));
+    IrExpr Both(string reason) => Concat(from, new IrStrConst(" -> "), to, new IrStrConst(": " + reason));
+    IrStmt Unless(IrExpr condition, IrStmt failure) => new IrIf(Not(condition), new IrBlock([failure]), null);
+    var parent = new IrLocal("parent", IrType.Optional(IrType.String));
+    return [
+      Unless(IrHost.Of(IrHostOp.Exists, from), Fail(IrIoErrorKind.Other, Concat(from, new IrStrConst(": The source file doesn't exist.")))),
+      new IrIf(IrHost.Of(IrHostOp.Exists, to), new IrBlock([
+        Unless(overwrite, Fail(IrIoErrorKind.AlreadyExists, Both("The destination file already exists."))),
+        Unless(new IrCall(this.FileDelete(), IrType.Bool, [to]), Fail(IrIoErrorKind.AlreadyExists, Both("Tried to overwrite the destination, but failed to delete it.")))
+      ]), null),
+      new IrIf(IrHost.Of(IrHostOp.IsDirectory, from),
+        new IrBlock([Unless(new IrCall(this.FileMakeDirectories(), IrType.Bool, [to]), Fail(IrIoErrorKind.Other, Both("Failed to create target directory.")))]),
+        new IrBlock([
+          new IrDeclare(parent, new IrCall(this.FileParent(), IrType.Optional(IrType.String), [to])),
+          new IrIf(Not(new IrIsNone(Local(parent))), new IrBlock([new IrExprStmt(new IrCall(this.FileMakeDirectories(), IrType.Bool, [new IrUnwrap(Local(parent))]))]), null),
+          new IrExprStmt(new IrCall(this.FileWriteBytes(), IrType.Void, [to, new IrCall(this.FileReadBytes(), IrType.Array(IrType.I8), [from])]))
+        ]))
     ];
   });
 

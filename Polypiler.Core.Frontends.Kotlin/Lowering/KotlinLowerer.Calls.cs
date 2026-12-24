@@ -209,6 +209,8 @@ internal sealed partial class KotlinLowerer {
         return this.Char(new IrConvert(IrType.U16, this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])));
       case "require" or "check" when arguments.Count == 1:
         throw Refuse(KotlinFrontend.Function, call, $"{name} is a statement, not a value");
+      case "ProcessBuilder" when this.TypeNamed(name) is null:
+        throw Refuse(KotlinFrontend.Function, call, "java.lang.ProcessBuilder and Process are outside the imported subset: the host of the IR starts no processes");
       case "BigDecimal" when this.TypeNamed(name) is null:
         throw Refuse(KotlinFrontend.Function, call, "java.math.BigDecimal but as BigDecimal(d).setScale(n, RoundingMode.HALF_EVEN).toFloat() or toDouble() is outside the imported subset");
       case "exitProcess" when arguments.Count == 1 && call.Trailing is null && arguments[0] is not (KNamedArgument or KSpread):
