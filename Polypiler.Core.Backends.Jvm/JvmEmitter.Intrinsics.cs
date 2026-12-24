@@ -33,6 +33,9 @@ public static partial class JvmEmitter {
         or IrIntrinsicOp.StrStartsWith or IrIntrinsicOp.StrEndsWith or IrIntrinsicOp.StrContains
         or IrIntrinsicOp.StrIndexOf or IrIntrinsicOp.StrLastIndexOf or IrIntrinsicOp.StrJoin
         or IrIntrinsicOp.StrReplaceAll or IrIntrinsicOp.StrReplaceFirst
+        or IrIntrinsicOp.StrRepeat or IrIntrinsicOp.StrFromCodeUnits or IrIntrinsicOp.StrToCodeUnits
+        or IrIntrinsicOp.StrPadStart or IrIntrinsicOp.StrPadEnd or IrIntrinsicOp.StrCodePointAt or IrIntrinsicOp.StrNextCodePoint
+        or IrIntrinsicOp.FormatRadix
         or IrIntrinsicOp.StrTrim or IrIntrinsicOp.StrTrimStart or IrIntrinsicOp.StrTrimEnd or IrIntrinsicOp.StrSplit
         or IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma or IrIntrinsicOp.FormatBoolDotNet or IrIntrinsicOp.FormatBoolEcma
         or IrIntrinsicOp.ParseIntEcma or IrIntrinsicOp.RegexTest
@@ -56,7 +59,7 @@ public static partial class JvmEmitter {
     private sealed partial class MethodContext {
 
       private void EmitIntrinsic(IrIntrinsic intrinsic) {
-        if (this.TryEmitExtendedIntrinsic(intrinsic))
+        if (this.TryEmitExtendedIntrinsic(intrinsic) || this.TryEmitTextBuilding(intrinsic))
           return;
 
         var args = intrinsic.Arguments;
