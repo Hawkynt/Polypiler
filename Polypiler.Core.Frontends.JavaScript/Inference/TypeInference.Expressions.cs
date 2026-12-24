@@ -61,7 +61,14 @@ internal enum Plan {
   Identity,
 
   /// <summary>An operator on a variant, or on values of kinds no typed operator takes: a call of a helper of JavaScript's semantics table (#1593).</summary>
-  Dynamic
+  Dynamic,
+
+  /// <summary>
+  /// An arithmetic or bitwise operator on a <c>BigInt</c> and a Number (#2755): both operands are evaluated, then a <c>TypeError</c> is
+  /// thrown, as ECMA-262 §13.15.3 ApplyStringOrNumericBinaryOperator throws where the types of the two numerics differ. The result is
+  /// never made: its type is that of a place nothing reaches, so that an operand still on its way to its type decides nothing.
+  /// </summary>
+  Mixed
 
 }
 
@@ -606,13 +613,29 @@ internal sealed partial class TypeInference {
   /// their operands, computed in their bounded type or exactly, and cut after. Anywhere else the operator is one of arbitrary-precision
   /// integers, <see cref="IrType.BigInt"/>, as JavaScript computes it.
   /// </summary>
+  /// <summary>
+  /// Whether an operator throws a TypeError of a BigInt and a Number for certain: one operand is a BigInt, present, and the other a
+  /// numeric literal, which no inference makes a Number that may be a BigInt after all. A Number the types only infer stays refused.
+  /// </summary>
+  private static bool Mixes(Operator op, Node left, JsType leftType, Node right, JsType rightType)
+    => op is Operator.Addition or Operator.Subtraction or Operator.Multiplication or Operator.Division or Operator.Remainder or Operator.Exponentiation
+        or Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd or Operator.LeftShift or Operator.RightShift or Operator.UnsignedRightShift
+      && (leftType is { Kind: JsKind.BigInt, IsAbsent: false } && IsNumberLiteral(right) || rightType is { Kind: JsKind.BigInt, IsAbsent: false } && IsNumberLiteral(left));
+
+  /// <summary>Whether a name reads a stated 64-bit integer that is a BigInt only because nothing decided it (#2755).</summary>
+  private bool Defaulted(Node node)
+    => node is Identifier name && this._scope?.Bindings.GetValueOrDefault(name) is Variable variable && this._defaultedLongs.Contains(variable);
+
+  private static bool IsNumberLiteral(Node node)
+    => node is NumericLiteral or UnaryExpression { Operator: Operator.UnaryNegation, Argument: NumericLiteral };
+
   private Operation DecideBig(Operator op, Node left, Node right, Coercion coercion) {
     var wide = Wide(coercion);
     var count = right is BigIntLiteral { Value: var places } && places >= 0 && places <= 63;
 
-    // A BigInt and a number do not mix: JavaScript throws, and there is nothing to compute.
+    // A BigInt and a number do not mix: JavaScript throws a TypeError, and there is nothing to compute.
     if (this.Of(left).Kind is not (JsKind.BigInt or JsKind.Unknown) || this.Of(right).Kind is not (JsKind.BigInt or JsKind.Unknown))
-      return new(Plan.Invalid, JsType.Unknown);
+      return new(Mixes(op, left, this.Of(left), right, this.Of(right)) && !this.Defaulted(left) && !this.Defaulted(right) ? Plan.Mixed : Plan.Invalid, JsType.Unknown);
 
     switch (op) {
       case Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality

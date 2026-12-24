@@ -1,0 +1,26 @@
+@EndToEnd @Layer.jvm
+Feature: Arbitrary-precision integers on the JVM
+  The IR's bigint, a JavaScript BigInt nothing bounds, is java.math.BigInteger (#2919): exact at any magnitude,
+  a trap where the IR traps.
+
+  Scenario Outline: An operation is exact at any magnitude
+    Given a module that computes "<operation>" of two arbitrary-precision integers
+    When it is translated to JVM bytecode and run by java on "<a>" and "<b>"
+    Then java printed "<result>"
+
+    Examples:
+      | operation | a                    | b                    | result                                  |
+      | Multiply  | 18446744073709551615 | 18446744073709551615 | 340282366920938463426481119284349108225 |
+      | Divide    | -7                   | 2                    | -3                                      |
+      | Remainder | -7                   | 2                    | -1                                      |
+      | And       | -1                   | 255                  | 255                                     |
+
+  Scenario: A zero divisor traps
+    Given a module that computes "Divide" of two arbitrary-precision integers
+    When it is translated to JVM bytecode and run by java on "5" and "0"
+    Then java printed "java.lang.ArithmeticException"
+
+  Scenario: A value of the dynamic type is still refused
+    Given a module with a parameter of the dynamic type
+    When it is checked for the JVM
+    Then it is refused with PLY3151

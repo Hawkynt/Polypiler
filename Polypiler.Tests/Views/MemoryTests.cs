@@ -352,9 +352,12 @@ internal sealed class MemoryTests {
     Assert.That(IrInterpreter.Call(module, "f", [SpanFixtures.D]), Is.EqualTo(16034));
   }
 
-  /// <summary>A field that a view and a number reach holds two kinds, PLY1105, naming the view; views of two element types do not join either.</summary>
+  /// <summary>
+  /// A field that a view and a number reach holds two kinds, PLY1105, naming the view, and so does one a view and an Array reach;
+  /// views of two element types do not join either. A view and the typed array it views make a memory instead (#2757).
+  /// </summary>
   [TestCase("this.v = d.subarray(1); this.v = 5;", "uint8 view")]
-  [TestCase("let v = d.subarray(1); v = d; this.v = v;", "uint8[]")]
+  [TestCase("let v = d.subarray(1); v = [1, 2]; this.v = v;", "int32[]")]
   [TestCase("let v = d.subarray(1); v = w.subarray(1); this.v = v;", "uint16 view")]
   public void FieldOfTwoKinds_IsRefused(string body, string named) {
     var script = $"export class H {{ /** @param {{uint8[]}} d @param {{uint16[]}} w */ constructor(d, w) {{ {body} }} }}";

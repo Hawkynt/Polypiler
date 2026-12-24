@@ -15,7 +15,12 @@ internal sealed partial class Lowering {
   /// <param name="Type">The type of the value, which can be narrower than the type the IR computes it in.</param>
   private readonly record struct Typed(IrExpr Expr, JsType Type);
 
-  private Typed Evaluate(Node node, Coercion coercion = Coercion.None) => new(this.Expression(node, coercion), types.Of(node, coercion));
+  private Typed Evaluate(Node node, Coercion coercion = Coercion.None) {
+    var expression = this.Expression(node, coercion);
+    var type = types.Of(node, coercion);
+    // An operator that always throws, as one on a BigInt and a Number does (#2755), gives no value: to what reads it, a Number.
+    return new(expression, type.Kind == JsKind.Unknown && this.Throws(expression) is not null ? JsType.F64 : type);
+  }
 
   /// <summary>Lowers an expression where the given coercion is applied to its value.</summary>
   private IrExpr Expression(Node node, Coercion coercion = Coercion.None) {
@@ -383,6 +388,13 @@ internal sealed partial class Lowering {
       case Plan.Dynamic:
         expression = this.DynamicBinary(op, left, right);
         break;
+      case Plan.Mixed:
+        // Both operands are evaluated first, in order (ECMA-262 §13.15.3), then the TypeError is thrown.
+        // A constant or a variable read does nothing, and is not written as a statement of its own.
+        expression = new IrBlockValue(new IrBlock([.. new[] { this.Expression(left), this.Expression(right) }.Where(operand => operand is not (IrConst or IrBigConst or IrLocalRef))
+          .Select(operand => new IrExprStmt(operand))]), this.Mixed(IrType.F64));
+        // The value is never made: a Number to whatever reads it, and any number a place takes (To).
+        return new Typed(expression, JsType.F64);
       default:
         // An operand that is refused for what it is comes first: it is the reason the operator has no type.
         this.Expression(left);
@@ -396,6 +408,30 @@ internal sealed partial class Lowering {
 
     return new Typed(expression, operation.Result);
   }
+
+  /// <summary>The message of the TypeError of an operator on a BigInt and a Number, node's own.</summary>
+  public const string MixedMessage = "Cannot mix BigInt and other types, use explicit conversions";
+
+  private readonly Dictionary<IrType, string> _mixed = [];
+
+  /// <summary>
+  /// A call of the function of the module that throws the TypeError of a BigInt beside a Number (#2755) where a value of a type is
+  /// expected: it never returns, and no target sees a statement behind a throw it would call unreachable.
+  /// </summary>
+  private IrCall Mixed(IrType type) {
+    if (!this._mixed.TryGetValue(type, out var name)) {
+      name = $"$mixed{this._mixed.Count}";
+      this._mixed[type] = name;
+      this.Callbacks.Add(new IrFunction(name, false, type, [], [], new IrBlock([
+        new IrThrow(new IrNew(IrType.Object(IrExceptionClass.NullReferenceException), IrExceptionClass.Constructor(IrExceptionClass.NullReferenceException, 1), [new IrStrConst(MixedMessage)]))])));
+    }
+
+    return new IrCall(name, type, []);
+  }
+
+  /// <summary>The operands an operator on a BigInt and a Number evaluates before it throws, or <see langword="null"/> for any other value.</summary>
+  private IrBlock? Throws(IrExpr value)
+    => value is IrBlockValue { Value: IrCall { Arguments: [] } call } block && this._mixed.ContainsValue(call.Function) ? block.Body : null;
 
   private static IrBinaryOp Operation(Operator op) => op switch {
     Operator.BitwiseOr => IrBinaryOp.Or,
@@ -896,24 +932,59 @@ internal sealed partial class Lowering {
     return this.TypedFrom(given, types.Of(call).Ir!, element, source, false);
   }
 
-  /// <summary>The typed array of the elements an Array literal lists, each converted as a store into it converts it.</summary>
+  /// <summary>
+  /// The typed array of the elements an Array literal lists, each converted as a store into it converts it. A spread element adds
+  /// the elements of an Array, a list or a typed array, each converted alike (#2756): <c>new Uint8Array([...a, ...b])</c> iterates
+  /// each part in order (ECMA-262 §13.2.4.1 ArrayAccumulation, then §23.2.5.1.2 InitializeTypedArrayFromList). A spread of
+  /// <c>null</c> traps where JavaScript throws a TypeError; a spread of anything but an array is refused by name.
+  /// </summary>
   private IrExpr TypedOf(ArrayExpression elements, IrType type, IrType element) {
     var coercion = element.IsInteger && !element.IsLong ? Coercion.Int32 : Coercion.None;
-    return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, this.Elements(elements).Select(item => this.Stored(this.Evaluate(item, coercion), element, false, item)).ToList());
+    IrExpr Item(Node item) => this.Stored(this.Evaluate(item, coercion), element, false, item);
+    if (!elements.Elements.Any(item => item is SpreadElement))
+      return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, this.Elements(elements).Select(Item).ToList());
+
+    if (elements.Elements.Any(item => item is null))
+      throw this.Unsupported(elements, "an array literal with a hole");
+
+    var parts = new List<IrExpr>();
+    var run = new List<IrExpr>();
+    foreach (var item in elements.Elements) {
+      if (item is not SpreadElement spread) {
+        run.Add(Item(item!));
+        continue;
+      }
+
+      if (run.Count > 0)
+        parts.Add(new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, run));
+
+      run = [];
+      var held = this.Evaluate(spread.Argument);
+      if (held.Type.Kind != JsKind.Array)
+        throw this.Unsupported(spread, $"a spread of {held.Type.Describe()}");
+
+      parts.Add(this.TypedFrom(held, type, element, spread, false));
+    }
+
+    if (run.Count > 0)
+      parts.Add(new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, run));
+
+    return parts.Aggregate((joined, next) => new IrCall(this.Concat(type), type, [joined, next]));
   }
 
   /// <summary>
   /// <c>new Uint8Array(a)</c> of an Array, a list or a typed array (#2479; ECMA-262 §23.2.5.1.2, InitializeTypedArrayFromArrayLike
   /// and InitializeTypedArrayFromTypedArray): a new typed array of as many elements, each converted as a store into it converts
-  /// it - ToUint8 of a number wraps, a fraction is cut. <c>null</c>, which is no object, is the length 0, and so is an empty array.
+  /// it - ToUint8 of a number wraps, a fraction is cut. <c>null</c> and <c>undefined</c>, which are no objects, are the length 0
+  /// (ToIndex of both is 0), and so is an empty array; an array that may be either is the null reference of the IR (#2756).
   /// </summary>
   private IrExpr TypedFrom(Typed source, IrType type, IrType element, Node node, bool nullIsEmpty = true) {
-    if (source.Type.MayBeUndefined || source.Type.Element is not { } items || source.Expr.Type is not { } given || !(given.IsArray || given.IsList))
+    if (source.Type.Element is not { } items || source.Expr.Type is not { } given || !(given.IsArray || given.IsList))
       throw this.Unsupported(node, $"new {JsType.Spell(element)} array of {source.Type.Describe()}");
 
     IrExpr Converted(IrExpr item) => this.Stored(new Typed(item, items), element, false, node);
     IrExpr Copied(IrExpr array) => this.Copy(array.Type.IsList ? ListOp(IrCollectionOp.ListCopyToArray, array.Type, array) : array, type, Converted);
-    if (!source.Type.MayBeNull || !nullIsEmpty)
+    if (!(source.Type.MayBeNull || source.Type.MayBeUndefined) || !nullIsEmpty)
       return Copied(source.Expr);
 
     var into = new List<IrStmt>();
@@ -954,7 +1025,7 @@ internal sealed partial class Lowering {
   private List<Node> Elements(ArrayExpression literal)
     => literal.Elements.Select(item => item switch {
       null => throw this.Unsupported(literal, "an array literal with a hole"),
-      SpreadElement spread => throw this.Unsupported(spread, "a spread element in the elements of a typed array, a Map or a Set"),
+      SpreadElement spread => throw this.Unsupported(spread, "a spread element in the elements of a Map or a Set"),
       _ => (Node)item
     }).ToList();
 
@@ -1253,8 +1324,20 @@ internal sealed partial class Lowering {
     if (from == type || from.IsAssignableTo(type))
       return value.Expr;
 
+    // An operator that always throws, as one on a BigInt and a Number does (#2755), gives no value: any number the place takes.
+    if (this.Throws(value.Expr) is { } never && (type.IsNumeric || type == IrType.Bool || type.IsBigInt))
+      return new IrBlockValue(never, this.Mixed(type));
+
     if (from.IsView && type.IsMemory && from.Element == type.Element)
       return this.Memoried(value.Expr, type, node);
+
+    // A typed array where a view of its elements is expected is the view of all of it, through which a write reaches the array (#2757).
+    if (from.IsArray && (type.IsView || type.IsMemory) && from.Element == type.Element && value.Expr is not IrNull) {
+      if (value.Type.IsAbsent)
+        throw this.Unsupported(node, $"{value.Type.Describe()} where a view is expected");
+
+      return type.IsMemory ? this.Memoried(AsView(value.Expr), type, node) : AsView(value.Expr);
+    }
 
     if (type.IsStruct && this.Reshaped(value, type, node) is { } reshaped)
       return reshaped;
