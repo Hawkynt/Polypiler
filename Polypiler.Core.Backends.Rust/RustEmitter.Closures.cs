@@ -100,10 +100,20 @@ public static partial class RustEmitter {
             assigned.Add(target.Local);
       }
 
-      this._shared = [.. captured.Where(local => assigned.Contains(local) && !this._nested.ContainsKey(local))];
+      // A closure called where it is made, as the lowering makes one for a statement inside an expression, runs before
+      // anything after it may assign what it captures: one that does not assign the variable itself sees the value it has
+      // then, a copy (#2901). A value shares its cell as before; another type is copied rather than refused.
+      var atOnce = IrTree.Nodes(function.Body).OfType<IrInvoke>().Select(invoke => invoke.Callee).OfType<IrLambda>().ToHashSet(ReferenceEqualityComparer.Instance);
+      var held = Lambdas(function.Body).SelectMany(lambda => lambda.Captures.Where(capture => !atOnce.Contains(lambda) || Assigns(lambda, capture))).ToHashSet();
+      this._shared = [.. captured.Where(local => assigned.Contains(local) && !this._nested.ContainsKey(local) && (IsValue(local.Type) || held.Contains(local)))];
       foreach (var local in this._shared.Where(local => !IsValue(local.Type)))
         this.Refuse($"a captured variable of the type {local.Type} that is assigned");
     }
+
+    /// <summary>Whether a lambda gives a variable another value: assigns it, declares it without one or steps it.</summary>
+    private static bool Assigns(IrLambda lambda, IrLocal local)
+      => IrClosures.Within(lambda.Body).Any(statement => statement is IrAssign assign && assign.Local == local || statement is IrDeclare { Initializer: null } declare && declare.Local == local)
+        || IrTree.Nodes(lambda.Body).Any(node => node is IrStep { Target: IrLocalRef target } && target.Local == local);
 
     /// <summary>The local functions of a body that capture nothing but one another, the source's local functions without a closure.</summary>
     private static Dictionary<IrLocal, IrLambda> Nested(IrBlock body) {
