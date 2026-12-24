@@ -1055,7 +1055,7 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// <c>x === null || x === undefined</c>, and <c>x !== null &amp;&amp; x !== undefined</c>, of one name or one field of <c>this</c>, in either
+  /// <c>x === null || x === undefined</c>, and <c>x !== null &amp;&amp; x !== undefined</c>, of one name, in either
   /// order and with the literals on either side: the loose <c>x == null</c> and <c>x != null</c>, which take both absent values alike, so
   /// that a place both reach need not tell them apart (#2876); <see langword="null"/> for any other expression.
   /// </summary>
@@ -1079,12 +1079,11 @@ internal sealed partial class Lowering {
       : types.Names.IsAbsentLiteral(comparison.Left) && !types.Names.IsAbsentLiteral(comparison.Right) ? (comparison.Right, comparison.Left)
       : null;
 
-  /// <summary>Whether two operands are one name, or one field of <c>this</c>, which reading twice does not change.</summary>
-  private static bool SameReference(Node first, Node second) => (first, second) switch {
-    (Identifier a, Identifier b) => a.Name == b.Name,
-    (MemberExpression { Computed: false, Object: ThisExpression } a, MemberExpression { Computed: false, Object: ThisExpression } b) => Binder.KeyOf(a) == Binder.KeyOf(b),
-    _ => false
-  };
+  /// <summary>
+  /// Whether two operands are one name, which reading twice does not change. A member is not: a getter runs on each read, and the
+  /// loose test reads it once.
+  /// </summary>
+  private static bool SameReference(Node first, Node second) => first is Identifier a && second is Identifier b && a.Name == b.Name;
 
   /// <summary>Whether a value that is evaluated already counts as true, by the rules of <see cref="Condition"/>.</summary>
   private IrExpr Truth(Typed evaluated, Node node) {
