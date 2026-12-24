@@ -37,6 +37,7 @@ capability table (`Profiles/GoCapabilities.cs`):
 | `slices`, `clear` | 1.21 | a loop |
 | `for i := range n` | 1.22 | a three-clause `for` |
 | a new loop variable in every pass | 1.22 | a copy in the body |
+| `math/rand/v2` | 1.22 | 53 bits of `crypto/rand`, `plyRandom()` |
 | `for x := range f` | 1.23 | a callback |
 
 ## Layout
@@ -94,6 +95,10 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
 | trap, throw | a panic with the text of the trap; of an exception its message, computed where it is no constant (#2968), or the text of its class where it has none or `null` |
 | exception of the library held as a value, `try` (#3032) | an `error`; a function literal `plyTry` runs and a `defer`; [below](#exceptions) |
+| write to a stream, exit, sleep of the [host](../adr/0010-ir-host-layer.md) (#3059) | `os.Stdout.WriteString(s)`, `os.Stderr.WriteString(s)`, under `if s != nil` where the string may be `null`; `os.Exit(int(n))`, after which no `defer` runs; `time.Sleep(time.Duration(n))` |
+| arguments, environment, platform, program of the host (#3059) | `plyArguments()`, `plyEnvironment(name)`, a `*string` that is `nil` for a variable that is not set, `plyPlatform()`, `plyProgram()` |
+| random number, secure random bytes (#3059) | `rand.Float64()` of `math/rand/v2`; `plySecureBytes(n)` of `crypto/rand`, `integer overflow` for a negative count |
+| clocks and the zone of the host (#3059) | `time.Now().UnixNano()`; `int64(time.Since(plyStart))` with `var plyStart = time.Now()`; `plyLocalOffset(t)`, `plyLocalAbbreviation(t)`, `time.Unix(0, t).IsDST()` |
 | the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
 | optional of a slice, a function value or an exception (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
 | optional of a string, a number or a truth value | `*string`, `*int32`, …; some `&[]string{x}[0]`, unwrap `*x` |
@@ -135,7 +140,11 @@ same holds for half a pair as a needle or a separator, in an array of code units
 (#3053). No other text is lost: valid UTF-8 is found only at the start of a character, as its code units are,
 and a search that starts inside a pair goes on behind it.
 
-Refused: the identity of two arrays (#3001), since Go compares a slice with `nil` alone; interfaces, classes that implement one, type tests and casts between a class and an interface,
+Text the process is given, an argument or a variable of the environment, may hold any bytes: what is no valid
+UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of `math/rand`: before Go 1.20 its
+source starts every run of a program with the same seed.
+
+Refused: the files, directories and standard input of the host; the identity of two arrays (#3001), since Go compares a slice with `nil` alone; interfaces, classes that implement one, type tests and casts between a class and an interface,
 exception classes of the module, a clause or a type test for one class of exception, a string that may be `null` as an element, a member of a union or for a function value, the value equality of a record class, closures, function values, maps and
 sets, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).

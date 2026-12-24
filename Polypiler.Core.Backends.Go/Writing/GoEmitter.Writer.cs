@@ -108,6 +108,7 @@ public static partial class GoEmitter {
 
       this._function = "";
       declarations.AddRange(this._patternDeclarations);
+      declarations.AddRange(this.StartDeclaration());
       declarations.AddRange(this._bigDeclarations);
       var texts = new List<HelperText>();
       foreach (var name in this._helpers.Order(StringComparer.Ordinal)) {
@@ -133,13 +134,18 @@ public static partial class GoEmitter {
       return new GoFile(header, package, [], [.. declarations, .. helpers]);
     }
 
-    /// <summary>The packages of the standard library a file names, through the selectors it uses.</summary>
+    /// <summary>
+    /// The packages of the standard library a file names, through the selectors it uses. Two are called <c>rand</c>:
+    /// a helper reads bytes from <c>crypto/rand</c>, the package itself draws numbers from <c>math/rand/v2</c>, and no file does both.
+    /// </summary>
     public static IReadOnlyList<string> Imports(GoFile file) {
-      var used = GoSyntaxRewriter.DescendantsAndSelf(file).OfType<GoSelector>().Select(selector => selector.Target).OfType<GoIdent>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
-      return [.. _packages.Where(pair => used.Contains(pair.Name)).Select(pair => pair.Path).Order(StringComparer.Ordinal)];
+      var used = GoSyntaxRewriter.DescendantsAndSelf(file).OfType<GoSelector>().Where(selector => selector.Target is GoIdent).Select(selector => (Package: ((GoIdent)selector.Target).Name, selector.Name)).ToHashSet();
+      var names = used.Select(member => member.Package).ToHashSet(StringComparer.Ordinal);
+      return [.. _packages.Where(pair => names.Contains(pair.Name)).Select(pair => pair.Path)
+        .Concat(names.Contains("rand") ? [used.Contains(("rand", "Read")) ? "crypto/rand" : "math/rand/v2"] : []).Order(StringComparer.Ordinal)];
     }
 
-    private static readonly (string Name, string Path)[] _packages = [("big", "math/big"), ("binary", "encoding/binary"), ("bits", "math/bits"), ("errors", "errors"), ("fmt", "fmt"), ("math", "math"), ("regexp", "regexp"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings"), ("unicode", "unicode"), ("utf16", "unicode/utf16"), ("utf8", "unicode/utf8")];
+    private static readonly (string Name, string Path)[] _packages = [("big", "math/big"), ("binary", "encoding/binary"), ("bits", "math/bits"), ("errors", "errors"), ("fmt", "fmt"), ("math", "math"), ("os", "os"), ("regexp", "regexp"), ("runtime", "runtime"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings"), ("time", "time"), ("unicode", "unicode"), ("utf16", "unicode/utf16"), ("utf8", "unicode/utf8")];
 
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {

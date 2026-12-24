@@ -100,6 +100,7 @@ public static partial class GoEmitter {
         IrBlockValue block => this.BlockValue(block),
         IrNull { Type.IsFunction: true } => Name("nil"),
         IrThrowExpression thrown => this.Thrown(thrown),
+        IrHost operation => this.Host(operation),
         _ => this.Optional(expression) ?? this.Union(expression) ?? this.Exceptions(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(expression switch {
           IrNull missing => $"Null of {missing.Type}",
           IrIsNull test => $"IsNull of {test.Value.Type}",
@@ -247,9 +248,9 @@ public static partial class GoEmitter {
       _ => false
     }) || IrTree.Nodes(body).Any(node => (node is IrStep { Target: IrLocalRef stepped } && stepped.Local == local) || (node is IrBind bind && bind.Local == local));
 
-    /// <summary>Whether an expression calls a function of the module or a helper that may trap: what could change state or trap before an earlier read.</summary>
+    /// <summary>Whether an expression calls a function of the module, the host or a helper that may trap: what could change state or trap before an earlier read.</summary>
     private bool Calls(IrExpr expression) => IrTree.Nodes(expression).Any(node => node switch {
-      IrCall or IrMethodCall or IrStep or IrInvoke or IrBind => true,
+      IrCall or IrMethodCall or IrStep or IrInvoke or IrBind or IrHost => true,
       IrNew created => this._makers.ContainsKey(created.Constructor.Function),
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt,
       IrUnary { Op: IrUnaryOp.NegateChecked } => true,

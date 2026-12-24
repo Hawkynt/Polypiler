@@ -137,14 +137,49 @@ internal static class GoDriver {
     }
   }
 
+  /// <summary>
+  /// Vets a generated module, builds a program of the test's own on it and runs the program once for each
+  /// list of arguments; its streams, its exit status and its environment are the test's.
+  /// </summary>
+  /// <param name="files">The files of the generated module.</param>
+  /// <param name="main">The Go text of the program, which imports the package as <c>polytest/gen</c>.</param>
+  /// <param name="environment">The variables of the environment the program is given besides those of the test.</param>
+  /// <param name="runs">The arguments of each run.</param>
+  /// <returns>The exit status and both streams of each run.</returns>
+  public static IReadOnlyList<(int ExitCode, string Output, string Errors)> Programs(IReadOnlyList<GeneratedFile> files, string main, IReadOnlyDictionary<string, string> environment, params string[][] runs) {
+    var directory = Directory.CreateTempSubdirectory("polypiler-go-program-").FullName;
+    try {
+      var package = Directory.CreateDirectory(Path.Combine(directory, "gen")).FullName;
+      foreach (var file in files.Where(file => file.Path.EndsWith(".go", StringComparison.Ordinal)))
+        File.WriteAllText(Path.Combine(package, file.Path), file.Content);
+
+      var version = files.Single(file => file.Path == "go.mod").Content.Split('\n').Single(line => line.StartsWith("go ", StringComparison.Ordinal));
+      File.WriteAllText(Path.Combine(directory, "go.mod"), $"module polytest\n\n{version}\n");
+      File.WriteAllText(Path.Combine(directory, "main.go"), main);
+      Assert.That(Run(package, "vet", "."), Is.EqualTo((0, "")), "go vet");
+      Assert.That(Execute("gofmt", directory, "-l", package).Output.Trim(), Is.Empty, "gofmt -l lists the generated files");
+      var program = Path.Combine(directory, OperatingSystem.IsWindows() ? "program.exe" : "program");
+      Assert.That(Run(directory, "build", "-o", program, "."), Is.EqualTo((0, "")), "go build");
+      return [.. runs.Select(arguments => Execute(program, directory, environment, arguments))];
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
   /// <summary>Runs a <c>go</c> command in a folder and returns its exit code and output, both streams.</summary>
   public static (int ExitCode, string Output) Run(string directory, params string[] arguments) {
     var result = Execute("go", directory, arguments);
     return (result.ExitCode, result.Output + result.Errors);
   }
 
-  private static (int ExitCode, string Output, string Errors) Execute(string program, string directory, params string[] arguments) {
-    var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = directory };
+  private static (int ExitCode, string Output, string Errors) Execute(string program, string directory, params string[] arguments)
+    => Execute(program, directory, new Dictionary<string, string>(), arguments);
+
+  private static (int ExitCode, string Output, string Errors) Execute(string program, string directory, IReadOnlyDictionary<string, string> environment, string[] arguments) {
+    var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, UseShellExecute = false, WorkingDirectory = directory };
+    foreach (var (name, value) in environment)
+      start.Environment[name] = value;
+
     foreach (var argument in arguments)
       start.ArgumentList.Add(argument);
 

@@ -147,6 +147,9 @@ internal static partial class GoHelpers {
     if (BigText(name) is { } big)
       return big;
 
+    if (HostText(name) is { } host)
+      return host;
+
     foreach (var type in Integers) {
       var t = GoName(type);
       var title = Title(type);

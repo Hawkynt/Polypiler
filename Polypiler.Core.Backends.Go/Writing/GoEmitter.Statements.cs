@@ -484,6 +484,8 @@ public static partial class GoEmitter {
           return [];
         case IrCollection operation when this.ListChange(operation) is { } change:
           return change;
+        case IrHost operation when this.HostChange(operation) is { } change:
+          return change;
       }
 
       var value = this.Expression(expression);
