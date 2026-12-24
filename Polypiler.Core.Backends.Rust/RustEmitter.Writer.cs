@@ -313,6 +313,8 @@ public static partial class RustEmitter {
         : type.IsFunction ? this.FunctionType(type)
         : IsOptionalValue(type) ? $"Option<{this.Type(type.Underlying!)}>"
         : IsOptionalCollection(type) ? $"Option<{this.CollectionType(type.Underlying!)}>"
+        // An optional arbitrary-precision integer (#2850): an Option of the crate's BigInt, which a read clones as it does the BigInt.
+        : type.IsOptional && type.Underlying is { IsBigInt: true } ? $"Option<{this.BigType()}>"
         : type.IsBigInt ? this.BigType()
         : ((RsPath)this.Refuse($"the type {type}")).Name);
 

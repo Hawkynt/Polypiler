@@ -495,8 +495,8 @@ public sealed record IrType {
   /// <summary>Whether the type is an optional value <c>T?</c>.</summary>
   public bool IsOptional => this.Kind == IrTypeKind.Optional;
 
-  /// <summary>Whether a type may be the underlying type of an optional one: a truth value, a number or a struct.</summary>
-  public bool IsOptionalValue => this == Bool || this.IsNumeric || this.IsStruct;
+  /// <summary>Whether a type may be the underlying type of an optional one: a truth value, a number, an arbitrary-precision integer (#2850) or a struct.</summary>
+  public bool IsOptionalValue => this == Bool || this.IsNumeric || this.IsStruct || this.IsBigInt;
 
   /// <summary>
   /// Whether a type is a reference an optional may hold (#1756): a map, a list, an array, an object, a

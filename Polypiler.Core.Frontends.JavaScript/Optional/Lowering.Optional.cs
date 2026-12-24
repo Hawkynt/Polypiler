@@ -339,10 +339,14 @@ internal sealed partial class Lowering {
     return equal ? (null, local) : (local, null);
   }
 
+  /// <summary>Whether a part of the source assigns or steps a variable.</summary>
+  private static bool Assigns(Node part, IrLocal variable)
+    => Contains(part, node => node is AssignmentExpression { Left: Identifier { Name: var name } } && name == variable.Name
+      || node is UpdateExpression { Argument: Identifier { Name: var stepped } } && stepped == variable.Name);
+
   /// <summary>Lowers a part with a variable proven present in it, unless the part assigns the variable.</summary>
   private T Within<T>(IrLocal? present, Node part, System.Func<T> lower) {
-    if (present is null || this._present.Contains(present)
-        || Contains(part, node => node is AssignmentExpression { Left: Identifier { Name: var name } } && name == present.Name || node is UpdateExpression { Argument: Identifier { Name: var stepped } } && stepped == present.Name))
+    if (present is null || this._present.Contains(present) || Assigns(part, present))
       return lower();
 
     this._present.Add(present);
