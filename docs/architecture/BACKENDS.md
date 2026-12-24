@@ -254,3 +254,28 @@ a helper over its budget whose body is one expression.
   `KotlinSyntaxReader` into a tree that prints the same text (`KotlinParseBackTests`); `kotlinc` with
   warnings as errors compiles and the JDK runs the generated files in the differential tests of the
   Kotlin/Java layer (`KotlinDifferentialTests`).
+
+## Cipher known-answer tests of the JVM backend
+
+`polypiler-tooling cipher kat --targets jvm` ([#2911](https://github.com/Hawkynt/Polypiler/issues/2911))
+translates a Cipher algorithm file with `--to jvm` into `src/`, writes the driver `PolypilerKat.java`
+(`Templates/PolypilerKat.java.txt`) and the vectors `kats.json` beside it and runs the driver with the
+JDK of `JAVA_HOME`, else the `java` of `PATH`. Before the first vector it loads, verifies and
+initializes every class of the jar: one the JVM refuses is reported as a translation that does not
+build. What the driver reaches a translation through:
+
+| What the vector does | What the driver uses |
+| --- | --- |
+| names its algorithm | an element of a list or an array a static field holds, whose field `name` or method `name()` is the name |
+| makes the instance | `CreateInstance`, with or without the parameter `isInverse` |
+| sets a property | the method of its name with one parameter, else the public field |
+| calls a method | the public method of the name, the most derived one where two differ in the result only |
+| gives a value | the declared type: primitives and their boxes with a range check, `String`, `BigInteger`, arrays, views, lists, `null` for null and undefined |
+| expects bytes | an array, a view or a list of `Byte`, or of whole numbers from 0 to 255 |
+
+A class file has `byte`, `int` and `long` for signed and unsigned integers alike, so these take the
+numbers of both. It does not say what an `ArrayList` or an `Object` holds either: only where the
+translation fails with a `ClassCastException` does the driver run the vector again, on a new instance,
+with the next box or array the backend uses, at most 256 times. Whatever a translation throws fails its
+vector alone. Each outcome is a line of `results.jsonl`, written when the vector is done: the vectors
+before a hang keep theirs, the others are named as not run.

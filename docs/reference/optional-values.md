@@ -197,8 +197,8 @@ type, beside a bare `return`, returns that reference. A map has no `null`, so a 
 map<str, i32, insertion>?`. A contract's `nullable(T)` and `optional<T>` of a map give the same
 optional; of a reference that may be `null`, the reference itself.
 
-**Go.** Go has no map, list or object type yet: an optional of one is refused by that type
-(`PLY2150`), not by the optional. Optional values (`int32?`) are not written yet.
+**Go.** An optional list is the pointer to its slice or `nil`. Go has no map type and no exception
+classes yet: an optional of one is refused by that type (`PLY2150`), not by the optional. Optional values (`int32?`) are not written yet.
 
 **Kotlin.** A tested unwrap is `x!!`; an untested one throws the `IllegalStateException` the
 `MissingValue` trap is in Kotlin. Kotlin has no list, map, object or function value type yet: their

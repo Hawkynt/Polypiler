@@ -118,7 +118,7 @@ public static partial class GoEmitter {
       switch (expression) {
         case IrUnionOf made: {
           var union = made.Union.UnionType!;
-          var value = this.Expression(made.Value);
+          var value = this.Expression(As(made.Value, union.Members[made.Member]));
           if (IsTaggedStruct(union))
             return new GoComposite(Name(this._unions[union]), [new GoKeyValue(Name("Tag"), new GoInt(made.Member)), new GoKeyValue(Name($"Value{made.Member}"), value)]) { Type = made.Type };
 

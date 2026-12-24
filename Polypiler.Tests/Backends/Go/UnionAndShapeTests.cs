@@ -157,18 +157,6 @@ public sealed class UnionAndShapeTests {
   }
 
   [Test]
-  public void AClassWithAMethod_IsStillRefused() {
-    var type = new IrClassType("Counter");
-    type.Inherit(null, []);
-    type.Define([]);
-    type.DefineMembers([], [new IrMethod("Get", "Counter.Get", false)], [], []);
-    var self = new IrLocal("this", IrType.Object(type));
-    var get = new IrFunction("Counter.Get", false, IrType.I32, [self], [], new IrBlock([new IrReturn(I(1))]));
-    var module = new IrModule("M", [get, new IrFunction("F", true, IrType.I32, [], [], new IrBlock([new IrReturn(I(1))]))]) { Types = [type] };
-    Assert.That(GoIr.Problems(module), Has.Some.Contains(GoEmitter.TypeUnsupported).And.Some.Contains("'Counter' (ClassType)"));
-  }
-
-  [Test]
   public void AnOptionalNumber_IsAPointer() {
     var flag = new IrLocal("flag", IrType.Bool);
     var optional = IrType.Optional(IrType.I32);
