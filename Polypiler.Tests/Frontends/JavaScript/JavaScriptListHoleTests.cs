@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Cli;
 using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.Perl;
@@ -87,10 +88,12 @@ public sealed class JavaScriptListHoleTests {
     Assert.That(PerlEmitter.Check(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), Is.Empty);
   }
 
-  /// <summary>Error path: Rust, which has no lists of optional numbers yet, refuses one by name, never by an ill-typed module.</summary>
+  /// <summary>Rust writes a list with holes as a vector of optional numbers (#2814), which gives node's 47 and true.</summary>
   [Test]
-  public void Rust_RefusesAListWithHolesByName()
-    => Assert.That(RustEmitter.Check(Imported(Source.Split('\n')[0]), RustProfile.Default).Select(problem => problem.Message), Has.Some.Contains("a list of f64?"));
+  public void Rust_WritesAListWithHoles() {
+    var module = Imported(string.Join('\n', Source.Split('\n').Take(2)));
+    Assert.That(RustEmitter.Check(RustEmitter.Legalize(module, () => PrecomputedImplementations.Module, RustProfile.Default), RustProfile.Default), Is.Empty);
+  }
 
   /// <summary>
   /// Equivalence class: a field its own class grows by <c>push</c>, stored into through a field of another object, keeps its elements
