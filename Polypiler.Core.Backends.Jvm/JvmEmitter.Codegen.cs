@@ -195,7 +195,10 @@ public static partial class JvmEmitter {
         var count = elem.IsString ? constant.Strings.Count : constant.Values.Count;
         ctx.Code.EmitConstInt(count);
         this.EmitArrayAlloc(ctx.Code, elem, this._names.Descriptor(constant.Type));
-        for (var i = 0; i < count; ++i) {
+        if (IsDecoded(constant))
+          this.EmitDecodedElements(ctx.Code, constant);
+        var stored = IsDecoded(constant) ? 0 : count;
+        for (var i = 0; i < stored; ++i) {
           ctx.Code.EmitDup();
           ctx.Code.EmitConstInt(i);
           if (elem.IsString)

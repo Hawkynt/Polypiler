@@ -36,14 +36,18 @@ internal sealed partial class KotlinLowerer {
     _ => null
   };
 
-  /// <summary>A class of the module with properties of the types and a constructor that stores them.</summary>
-  private Container LibraryClass(string name, (string Name, KTypeRef Type, IrType Ir)[] properties, KNode at) {
+  /// <summary>
+  /// A class of the module with properties of the types and a constructor that stores them; those named
+  /// in <paramref name="mutable"/> are fields the functions of the module write.
+  /// </summary>
+  private Container LibraryClass(string name, (string Name, KTypeRef Type, IrType Ir)[] properties, KNode at, IReadOnlyCollection<string>? mutable = null) {
     var container = new Container(name, this._file);
-    var parameters = properties.Select(property => new KClassParameter(property.Name, "val", property.Type, null) { At = at.At }).ToList();
+    bool Mutable(string property) => mutable?.Contains(property) == true;
+    var parameters = properties.Select(property => new KClassParameter(property.Name, Mutable(property.Name) ? "var" : "val", property.Type, null) { At = at.At }).ToList();
     container.Class = new KClass(name, [], parameters, [], [], []) { At = at.At };
     container.Type = new IrClassType(this.TakeName(name)) { IsSealed = true };
     foreach (var property in properties)
-      this.AddMember(container, property.Name, property.Ir, false, false, false, at);
+      this.AddMember(container, property.Name, property.Ir, Mutable(property.Name), false, false, at);
 
     container.Type.Define(container.Fields);
     var creator = new IrConstructor(this.TakeName(container.Type.Name + ".ctor"));

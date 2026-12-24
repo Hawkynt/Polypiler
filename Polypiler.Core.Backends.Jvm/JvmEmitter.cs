@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using Polypiler.Core.Backends.Jvm.ClassFile;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Core.Optimize.Target;
@@ -111,7 +112,17 @@ public static partial class JvmEmitter {
       return [.. streams.Select(name => UnsupportedConstruct.At($"a stream in '{name}' is not supported by the JVM backend"))];
 
     var emitter = new ModuleEmitter(module, profile ?? JvmProfile.Default, JvmEmitOptions.Default);
-    return emitter.CheckOnly();
+    var unsupported = emitter.CheckOnly();
+    if (unsupported.Count > 0)
+      return unsupported;
+
+    // Only the written code tells how long a method is (#2969).
+    try {
+      emitter.EmitFiles();
+      return [];
+    } catch (JvmMethodTooLongException tooLong) {
+      return [UnsupportedConstruct.At(tooLong.Message)];
+    }
   }
 
   /// <summary>Emits a verified IR module as JVM bytecode (<c>.jar</c> or <c>.class</c>).</summary>
@@ -142,7 +153,11 @@ public static partial class JvmEmitter {
     if (checkProblems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {checkProblems[0].Message}.", nameof(module));
 
-    return new(emitter.EmitFiles(), []);
+    try {
+      return new(emitter.EmitFiles(), []);
+    } catch (JvmMethodTooLongException tooLong) {
+      throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {tooLong.Message}.", nameof(module), tooLong);
+    }
   }
 
 }

@@ -1,0 +1,78 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 10:1, Body: KBlock(At: 10:26, Statements: [
+    KVariable(At: 11:5, Initializer: KIf(At: 11:17, Condition: KBinary(At: 11:31, Left: KBinary(At: 11:24, Left: KName(At: 11:22, Name: "n"), Operator: "and", Right: KInteger(At: 11:28, Value: 1)), Operator: "==", Right: KInteger(At: 11:34, Value: 1)), Else: KExpressionStatement(At: 11:66, Expression: KMember(At: 11:75, Name: "BIG_ENDIAN", Receiver: KName(At: 11:66, Name: "ByteOrder"))), Then: KExpressionStatement(At: 11:37, Expression: KMember(At: 11:46, Name: "LITTLE_ENDIAN", Receiver: KName(At: 11:37, Name: "ByteOrder")))), Name: "order")
+    KVariable(At: 12:5, Initializer: KCall(Arguments: [
+      KName(At: 12:43, Name: "order")], At: 12:42, Callee: KMember(At: 12:36, Name: "order", Receiver: KCall(Arguments: [
+      KInteger(At: 12:33, Value: 23)], At: 12:32, Callee: KMember(At: 12:23, Name: "allocate", Receiver: KName(At: 12:13, Name: "ByteBuffer"))))), Name: "b")
+    KExpressionStatement(At: 13:5, Expression: KCall(Arguments: [
+      KBinary(At: 13:104, Left: KName(At: 13:102, Name: "n"), Operator: "/", Right: KFloat(At: 13:106, Value: 4))], At: 13:101, Callee: KMember(At: 13:91, Name: "putDouble", Receiver: KCall(Arguments: [
+      KBinary(At: 13:84, Left: KCall(At: 13:81, Callee: KMember(At: 13:74, Name: "toLong", Receiver: KName(At: 13:73, Name: "n"))), Operator: "*", Right: KPrefix(At: 13:86, Operand: KInteger(At: 13:87, Long: true, Value: 11), Operator: "-"))], At: 13:72, Callee: KMember(At: 13:64, Name: "putLong", Receiver: KCall(Arguments: [
+      KBinary(At: 13:60, Left: KName(At: 13:58, Name: "n"), Operator: "*", Right: KInteger(At: 13:62, Value: 7))], At: 13:57, Callee: KMember(At: 13:50, Name: "putInt", Receiver: KCall(Arguments: [
+      KCall(At: 13:47, Callee: KMember(At: 13:39, Name: "toShort", Receiver: KBinary(At: 13:35, Left: KName(At: 13:33, Name: "n"), Operator: "*", Right: KInteger(At: 13:37, Value: 3))))], At: 13:31, Callee: KMember(At: 13:22, Name: "putShort", Receiver: KCall(Arguments: [
+      KCall(At: 13:19, Callee: KMember(At: 13:12, Name: "toByte", Receiver: KName(At: 13:11, Name: "n")))], At: 13:10, Callee: KMember(At: 13:6, Name: "put", Receiver: KName(At: 13:5, Name: "b"))))))))))))
+    KExpressionStatement(At: 14:5, Expression: KCall(At: 14:11, Callee: KMember(At: 14:6, Name: "flip", Receiver: KName(At: 14:5, Name: "b"))))
+    KVariable(At: 15:5, Initializer: KBinary(At: 15:95, Left: KBinary(At: 15:89, Left: KBinary(At: 15:75, Left: KBinary(At: 15:69, Left: KBinary(At: 15:56, Left: KBinary(At: 15:50, Left: KBinary(At: 15:35, Left: KBinary(At: 15:29, Left: KBinary(At: 15:19, Left: KString(At: 15:16, Value: ""), Operator: "+", Right: KCall(At: 15:26, Callee: KMember(At: 15:22, Name: "get", Receiver: KName(At: 15:21, Name: "b")))), Operator: "+", Right: KString(At: 15:31, Value: " ")), Operator: "+", Right: KCall(At: 15:47, Callee: KMember(At: 15:38, Name: "getShort", Receiver: KName(At: 15:37, Name: "b")))), Operator: "+", Right: KString(At: 15:52, Value: " ")), Operator: "+", Right: KCall(At: 15:66, Callee: KMember(At: 15:59, Name: "getInt", Receiver: KName(At: 15:58, Name: "b")))), Operator: "+", Right: KString(At: 15:71, Value: " ")), Operator: "+", Right: KCall(At: 15:86, Callee: KMember(At: 15:78, Name: "getLong", Receiver: KName(At: 15:77, Name: "b")))), Operator: "+", Right: KString(At: 15:91, Value: " ")), Operator: "+", Right: KBinary(At: 15:112, Left: KCall(At: 15:109, Callee: KMember(At: 15:99, Name: "getDouble", Receiver: KName(At: 15:98, Name: "b"))), Operator: "==", Right: KBinary(At: 15:117, Left: KName(At: 15:115, Name: "n"), Operator: "/", Right: KFloat(At: 15:119, Value: 4)))), Name: "back")
+    KReturn(At: 16:5, Value: KBinary(At: 16:84, Left: KBinary(At: 16:78, Left: KBinary(At: 16:71, Left: KBinary(At: 16:65, Left: KBinary(At: 16:35, Left: KBinary(At: 16:29, Left: KCall(At: 16:26, Callee: KMember(At: 16:17, Name: "toString", Receiver: KName(At: 16:12, Name: "order"))), Operator: "+", Right: KString(At: 16:31, Value: " ")), Operator: "+", Right: KCall(Arguments: [
+      KString(At: 16:60, Value: ",")], At: 16:59, Callee: KMember(At: 16:46, Name: "joinToString", Receiver: KCall(At: 16:44, Callee: KMember(At: 16:38, Name: "array", Receiver: KName(At: 16:37, Name: "b")))))), Operator: "+", Right: KString(At: 16:67, Value: " ")), Operator: "+", Right: KName(At: 16:73, Name: "back")), Operator: "+", Right: KString(At: 16:80, Value: " ")), Operator: "+", Right: KCall(At: 16:97, Callee: KMember(At: 16:87, Name: "remaining", Receiver: KName(At: 16:86, Name: "b")))))]), Name: "pack", Parameters: [
+    KParameter(At: 10:10, Name: "n", Type: KTypeRef(At: 10:13, Name: "Int"))], Result: KTypeRef(At: 10:19, Name: "String"))
+  KFunction(At: 19:1, Body: KBlock(At: 19:30, Statements: [
+    KVariable(At: 20:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KInteger(At: 20:39, Value: 8)], At: 20:38, Callee: KName(At: 20:29, Name: "ByteArray"))], At: 20:28, Callee: KMember(At: 20:23, Name: "wrap", Receiver: KName(At: 20:13, Name: "ByteBuffer"))), Name: "b")
+    KExpressionStatement(At: 21:5, Expression: KCall(Arguments: [
+      KInteger(At: 21:35, Value: 2)
+      KCall(At: 21:55, Callee: KMember(At: 21:47, Name: "toShort", Receiver: KBinary(At: 21:41, Left: KName(At: 21:39, Name: "n"), Operator: "shr", Right: KInteger(At: 21:45, Value: 8))))], At: 21:34, Callee: KMember(At: 21:25, Name: "putShort", Receiver: KCall(Arguments: [
+      KBinary(At: 21:16, Left: KName(At: 21:14, Name: "n"), Operator: "and", Right: KInteger(At: 21:20, Value: 4))
+      KName(At: 21:23, Name: "n")], At: 21:13, Callee: KMember(At: 21:6, Name: "putInt", Receiver: KName(At: 21:5, Name: "b"))))))
+    KReturn(At: 22:5, Value: KBinary(At: 22:93, Left: KBinary(At: 22:87, Left: KBinary(At: 22:72, Left: KBinary(At: 22:66, Left: KBinary(At: 22:55, Left: KBinary(At: 22:49, Left: KBinary(At: 22:35, Left: KBinary(At: 22:29, Left: KBinary(At: 22:15, Left: KString(At: 22:12, Value: ""), Operator: "+", Right: KCall(Arguments: [
+      KInteger(At: 22:26, Value: 0)], At: 22:25, Callee: KMember(At: 22:18, Name: "getInt", Receiver: KName(At: 22:17, Name: "b")))), Operator: "+", Right: KString(At: 22:31, Value: " ")), Operator: "+", Right: KCall(Arguments: [
+      KInteger(At: 22:46, Value: 4)], At: 22:45, Callee: KMember(At: 22:38, Name: "getInt", Receiver: KName(At: 22:37, Name: "b")))), Operator: "+", Right: KString(At: 22:51, Value: " ")), Operator: "+", Right: KCall(Arguments: [
+      KInteger(At: 22:63, Value: 3)], At: 22:62, Callee: KMember(At: 22:58, Name: "get", Receiver: KName(At: 22:57, Name: "b")))), Operator: "+", Right: KString(At: 22:68, Value: " ")), Operator: "+", Right: KCall(At: 22:84, Callee: KMember(At: 22:75, Name: "position", Receiver: KName(At: 22:74, Name: "b")))), Operator: "+", Right: KString(At: 22:89, Value: " ")), Operator: "+", Right: KName(At: 22:95, Name: "b")))]), Name: "absolute", Parameters: [
+    KParameter(At: 19:14, Name: "n", Type: KTypeRef(At: 19:17, Name: "Int"))], Result: KTypeRef(At: 19:23, Name: "String"))
+  KFunction(At: 25:1, Body: KBlock(At: 25:28, Statements: [
+    KVariable(At: 26:5, Initializer: KCall(Arguments: [
+      KInteger(At: 26:33, Value: 8)], At: 26:32, Callee: KMember(At: 26:23, Name: "allocate", Receiver: KName(At: 26:13, Name: "ByteBuffer"))), Name: "b")
+    KReturn(At: 27:5, Value: KTry(At: 27:12, Body: KBlock(At: 27:16, Statements: [
+      KExpressionStatement(At: 28:9, Expression: KCall(Arguments: [
+        KBinary(At: 28:39, Left: KBinary(At: 28:32, Left: KName(At: 28:30, Name: "n"), Operator: "and", Right: KInteger(At: 28:36, Value: 7)), Operator: "-", Right: KInteger(At: 28:41, Value: 1))], At: 28:28, Callee: KMember(At: 28:19, Name: "position", Receiver: KCall(Arguments: [
+        KInteger(At: 28:17, Value: 6)], At: 28:16, Callee: KMember(At: 28:10, Name: "limit", Receiver: KName(At: 28:9, Name: "b"))))))
+      KExpressionStatement(At: 29:9, Expression: KBinary(At: 29:33, Left: KBinary(At: 29:27, Left: KBinary(At: 29:12, Left: KString(At: 29:9, Value: ""), Operator: "+", Right: KCall(At: 29:24, Callee: KMember(At: 29:15, Name: "getShort", Receiver: KName(At: 29:14, Name: "b")))), Operator: "+", Right: KString(At: 29:29, Value: " ")), Operator: "+", Right: KCall(At: 29:45, Callee: KMember(At: 29:36, Name: "position", Receiver: KName(At: 29:35, Name: "b")))))]), Catches: [
+      KCatch(At: 30:7, Body: KBlock(At: 30:43, Statements: [
+        KExpressionStatement(At: 31:9, Expression: KBinary(At: 31:16, Left: KString(At: 31:9, Value: "iae "), Operator: "+", Right: KMember(At: 31:19, Name: "message", Receiver: KName(At: 31:18, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 30:17, Name: "IllegalArgumentException"))
+      KCatch(At: 32:7, Body: KBlock(At: 32:44, Statements: [
+        KExpressionStatement(At: 33:9, Expression: KString(At: 33:9, Value: "ioobe"))]), Name: "e", Type: KTypeRef(At: 32:17, Name: "IndexOutOfBoundsException"))
+      KCatch(At: 34:7, Body: KBlock(At: 34:35, Statements: [
+        KExpressionStatement(At: 35:9, Expression: KBinary(At: 35:22, Left: KString(At: 35:9, Value: "underflow "), Operator: "+", Right: KCall(At: 35:34, Callee: KMember(At: 35:25, Name: "position", Receiver: KName(At: 35:24, Name: "b")))))]), Name: "e", Type: KTypeRef(At: 34:17, Name: "RuntimeException"))]))]), Name: "bounds", Parameters: [
+    KParameter(At: 25:12, Name: "n", Type: KTypeRef(At: 25:15, Name: "Int"))], Result: KTypeRef(At: 25:21, Name: "String"))
+  KFunction(At: 39:1, Expression: KTry(At: 39:29, Body: KBlock(At: 39:33, Statements: [
+    KExpressionStatement(At: 40:5, Expression: KBinary(At: 40:8, Left: KString(At: 40:5, Value: ""), Operator: "+", Right: KCall(Arguments: [
+      KBinary(At: 40:42, Left: KName(At: 40:40, Name: "n"), Operator: "%", Right: KInteger(At: 40:44, Value: 5))], At: 40:39, Callee: KMember(At: 40:32, Name: "getInt", Receiver: KCall(Arguments: [
+      KInteger(At: 40:30, Value: 6)], At: 40:29, Callee: KMember(At: 40:20, Name: "allocate", Receiver: KName(At: 40:10, Name: "ByteBuffer")))))))]), Catches: [
+    KCatch(At: 41:3, Body: KBlock(At: 41:40, Statements: [
+      KExpressionStatement(At: 42:5, Expression: KString(At: 42:5, Value: "ioobe"))]), Name: "e", Type: KTypeRef(At: 41:13, Name: "IndexOutOfBoundsException"))]), Name: "index", Parameters: [
+    KParameter(At: 39:11, Name: "n", Type: KTypeRef(At: 39:14, Name: "Int"))], Result: KTypeRef(At: 39:20, Name: "String"))
+  KFunction(At: 45:1, Body: KBlock(At: 45:26, Statements: [
+    KVariable(At: 46:5, Initializer: KCall(Arguments: [
+      KInteger(At: 46:33, Value: 4)], At: 46:32, Callee: KMember(At: 46:23, Name: "allocate", Receiver: KName(At: 46:13, Name: "ByteBuffer"))), Name: "b")
+    KVariable(At: 47:5, Initializer: KCall(Arguments: [
+      KInteger(At: 47:30, Value: 1)
+      KInteger(At: 47:33, Value: 2)
+      KInteger(At: 47:36, Value: 3)
+      KInteger(At: 47:39, Value: 4)
+      KInteger(At: 47:42, Value: 5)
+      KInteger(At: 47:45, Value: 6)
+      KInteger(At: 47:48, Value: 7)], At: 47:29, Callee: KName(At: 47:18, Name: "byteArrayOf")), Name: "source")
+    KReturn(At: 48:5, Value: KTry(At: 48:12, Body: KBlock(At: 48:16, Statements: [
+      KExpressionStatement(At: 49:9, Expression: KCall(Arguments: [
+        KName(At: 49:15, Name: "source")
+        KInteger(At: 49:23, Value: 1)
+        KBinary(At: 49:36, Left: KBinary(At: 49:29, Left: KName(At: 49:27, Name: "n"), Operator: "and", Right: KInteger(At: 49:33, Value: 7)), Operator: "-", Right: KInteger(At: 49:38, Value: 1))], At: 49:14, Callee: KMember(At: 49:10, Name: "put", Receiver: KName(At: 49:9, Name: "b"))))
+      KExpressionStatement(At: 50:9, Expression: KBinary(At: 50:33, Left: KBinary(At: 50:27, Left: KBinary(At: 50:12, Left: KString(At: 50:9, Value: ""), Operator: "+", Right: KCall(At: 50:24, Callee: KMember(At: 50:15, Name: "position", Receiver: KName(At: 50:14, Name: "b")))), Operator: "+", Right: KString(At: 50:29, Value: " ")), Operator: "+", Right: KCall(Arguments: [
+        KString(At: 50:58, Value: ",")], At: 50:57, Callee: KMember(At: 50:44, Name: "joinToString", Receiver: KCall(At: 50:42, Callee: KMember(At: 50:36, Name: "array", Receiver: KName(At: 50:35, Name: "b")))))))]), Catches: [
+      KCatch(At: 51:7, Body: KBlock(At: 51:44, Statements: [
+        KExpressionStatement(At: 52:9, Expression: KString(At: 52:9, Value: "ioobe"))]), Name: "e", Type: KTypeRef(At: 51:17, Name: "IndexOutOfBoundsException"))
+      KCatch(At: 53:7, Body: KBlock(At: 53:35, Statements: [
+        KExpressionStatement(At: 54:9, Expression: KBinary(At: 54:21, Left: KString(At: 54:9, Value: "overflow "), Operator: "+", Right: KCall(At: 54:33, Callee: KMember(At: 54:24, Name: "position", Receiver: KName(At: 54:23, Name: "b")))))]), Name: "e", Type: KTypeRef(At: 53:17, Name: "RuntimeException"))]))]), Name: "bulk", Parameters: [
+    KParameter(At: 45:10, Name: "n", Type: KTypeRef(At: 45:13, Name: "Int"))], Result: KTypeRef(At: 45:19, Name: "String"))], Imports: [
+  "java.nio.ByteBuffer"
+  "java.nio.ByteOrder"], Package: "javabuffers")
