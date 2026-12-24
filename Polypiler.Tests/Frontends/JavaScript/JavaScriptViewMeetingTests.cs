@@ -120,14 +120,22 @@ public sealed class JavaScriptViewMeetingTests {
     Assert.That(RustEmitter.Check(RustEmitter.Legalize(module, () => PrecomputedImplementations.Module, RustProfile.Default), RustProfile.Default), Is.Empty);
   }
 
-  /// <summary>Error path: an array that may be null where a view is expected is refused by name.</summary>
+  /// <summary>
+  /// Error path: an array that may be null where a view is expected makes a view that may be none (#2848); the view of null traps
+  /// where node throws a TypeError, 'a is not iterable'.
+  /// </summary>
   [Test]
-  public void AnArrayThatMayBeNull_IsRefusedWhereAViewIsExpected() {
+  public void AnArrayThatMayBeNull_WhereAViewIsExpected_TrapsOnNull() {
     var result = JavaScriptFrontend.Import("views.mjs", """
       function s(a) { let t = 0; for (const x of a) t += x; return t; }
       /** @param {number} k */
       export function f(k) { const u = new Uint8Array([1, 2]); const w = k > 0 ? u : null; return s(u.subarray(1)) + s(w); }
       """);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("where a view is expected"));
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(result.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [1.0])), Is.EqualTo(5.0), "interpreter");
+    Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [1.0])), Is.EqualTo(5.0), "C#");
+    Assert.That(() => IrInterpreter.Call(result.Module!, "f", [0.0]), Throws.Exception, "interpreter");
+    Assert.That(() => compiled.Method("f").Invoke(null, [0.0]), Throws.Exception, "C#");
   }
 }

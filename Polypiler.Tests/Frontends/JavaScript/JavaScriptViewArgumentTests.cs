@@ -157,17 +157,22 @@ public sealed class JavaScriptViewArgumentTests {
     Assert.That(called.Select(name => Module.Functions.Single(function => function.Name == name).Parameters[0].Type.IsView), Has.Some.True);
   }
 
-  /// <summary>Error path: a typed array that may be null where a view is expected is refused.</summary>
+  /// <summary>
+  /// Error path: a typed array that may be null where a view is expected makes the parameter a view that may be none (#2848),
+  /// which traps where it holds none, as node throws a TypeError writing to null; node gives 4 for k of 1.
+  /// </summary>
   [Test]
-  public void ATypedArrayThatMayBeNull_WhereAViewIsExpected_IsRefused() {
+  public void ATypedArrayThatMayBeNull_WhereAViewIsExpected_TrapsWhereNull() {
     var result = JavaScriptFrontend.Import("e.mjs", """
       /** @param {Uint8Array} x @returns {int32} */
       function g(x) { x[0] = 1; return x.length; }
       /** @param {int32} k @returns {int32} */
       export function e(k) { const b = new Uint8Array(3); const m = k > 0 ? new Uint8Array(2) : null; return g(b.subarray(1)) + g(m); }
       """);
-    Assert.That(result.Module, Is.Null);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("that may be null where a view is expected"));
+    Assert.That(result.Module, Is.Not.Null, string.Join("; ", result.Diagnostics));
+    Assert.That(result.Module!.Functions.Single(function => function.Name == "g").Parameters.Single().Type, Is.EqualTo(IrType.Optional(IrType.Memory(IrType.U8))));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module, "e", [1])), Is.EqualTo(4));
+    Assert.That(() => IrInterpreter.Call(result.Module, "e", [0]), Throws.Exception);
   }
 
   /// <summary>

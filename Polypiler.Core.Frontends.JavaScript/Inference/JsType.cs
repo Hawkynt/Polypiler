@@ -423,9 +423,10 @@ internal sealed record JsType {
   /// The IR type that holds the values, or <see langword="null"/> when there is none: for an
   /// unbounded <c>BigInt</c>, a conflict, and a place nothing has reached.
   /// </summary>
-  public IrType? Ir => this.IsAbsent && this.Kind is JsKind.Number or JsKind.Boolean or JsKind.BigInt
-    // A place both absent values reach keeps them apart: an optional of both (#2029).
-    ? (this.Present.Ir is { } present ? IrType.Optional(present, this.MayBeNull && this.MayBeUndefined ? IrMissing.Null | IrMissing.Undefined : IrMissing.Null) : null)
+  public IrType? Ir => this.IsAbsent && (this.Kind is JsKind.Number or JsKind.Boolean or JsKind.BigInt || this is { Kind: JsKind.Array, IsView: true, MayBeUndefined: false })
+    // A place both absent values reach keeps them apart: an optional of both (#2029). A view that may be null is an optional memory,
+    // where a span could be of the stack (#2848).
+    ? ((this.IsView ? this.Present.Stored() : this.Present).Ir is { } present ? IrType.Optional(present, this.MayBeNull && this.MayBeUndefined ? IrMissing.Null | IrMissing.Undefined : IrMissing.Null) : null)
     : this.Kind switch {
       JsKind.Undefined => IrType.Void,
       JsKind.Boolean => IrType.Bool,

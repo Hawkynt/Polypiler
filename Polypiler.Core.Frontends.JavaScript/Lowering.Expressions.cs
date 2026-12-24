@@ -1212,7 +1212,7 @@ internal sealed partial class Lowering {
     // A view passed for an array of the same elements that the function only reads is a copy of the view: nobody writes the copy,
     // so nobody sees it is one (#2839).
     if (type is { IsArray: true, Element: { } stored } && types.Of(argument) is { IsView: true } && types.OnlyReads(parameter)
-        && this.Expression(argument) is { Type.IsView: true, Type.Element: var viewed } view && viewed == stored)
+        && Spanned(this.Expression(argument)) is { Type.IsView: true, Type.Element: var viewed } view && viewed == stored)
       return new IrIntrinsic(IrIntrinsicOp.ViewToArray, type, [view]);
 
     // So is each view of an array literal passed for arrays of those elements that the function only reads, and their arrays (#2839).
@@ -1220,7 +1220,7 @@ internal sealed partial class Lowering {
         && ofViews.Elements.All(item => item is not null and not SpreadElement) && ofViews.Elements.Any(item => types.Of(item!).IsView)
         && types.OnlyReadsElements(parameter)) {
       var made = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(inner), ofViews.Elements.Select(item => types.Of(item!).IsView
-        && this.Expression(item!) is { Type.IsView: true, Type.Element: var part } partView && part == parts
+        && Spanned(this.Expression(item!)) is { Type.IsView: true, Type.Element: var part } partView && part == parts
         ? new IrIntrinsic(IrIntrinsicOp.ViewToArray, inner, [partView]) : this.Value(item!, inner)).ToList());
       return type.IsList ? ListOp(IrCollectionOp.ListFromArray, type, made) : made;
     }
@@ -1389,12 +1389,9 @@ internal sealed partial class Lowering {
       return this.Memoried(value.Expr, type, node);
 
     // A typed array where a view of its elements is expected is the view of all of it, through which a write reaches the array (#2757).
-    if (from.IsArray && (type.IsView || type.IsMemory) && from.Element == type.Element && value.Expr is not IrNull) {
-      if (value.Type.IsAbsent)
-        throw this.Unsupported(node, $"{value.Type.Describe()} where a view is expected");
-
+    // One that may be null reaches a view that may be none instead (#2848), so what arrives here is present.
+    if (from.IsArray && (type.IsView || type.IsMemory) && from.Element == type.Element && value.Expr is not IrNull)
       return type.IsMemory ? this.Memoried(AsView(value.Expr), type, node) : AsView(value.Expr);
-    }
 
     if (type.IsStruct && this.Reshaped(value, type, node) is { } reshaped)
       return reshaped;

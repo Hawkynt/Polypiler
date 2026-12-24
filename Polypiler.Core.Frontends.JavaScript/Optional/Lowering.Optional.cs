@@ -117,6 +117,13 @@ internal sealed partial class Lowering {
     if (!type.IsOptional)
       return from.IsOptional ? this.To(this.Present(value, node), type, node) : null;
 
+    // A reference that may be null - a typed array where an optional memory is expected (#2848) - is none where it is null.
+    if (!from.IsOptional && from.IsNullable && value.Type.IsAbsent && !type.Underlying!.IsNullable) {
+      var (reference, read) = this.Bound(value.Expr);
+      return new IrConditional(new IrIsNull(reference), None(type, IsUndefined(value.Type)),
+        new IrSome(this.To(new Typed(read, value.Type.Present), type.Underlying!, node), type.Missing));
+    }
+
     if (!from.IsOptional)
       return new IrSome(this.To(value with { Type = value.Type.Present }, type.Underlying!, node), type.Missing);
 
