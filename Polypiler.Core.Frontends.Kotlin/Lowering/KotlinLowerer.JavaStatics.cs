@@ -78,10 +78,26 @@ internal sealed partial class KotlinLowerer {
         return new IrConditional(new IrBinary(IrBinaryOp.Less, left, right), Integer(-1),
           new IrConditional(new IrBinary(IrBinaryOp.Equal, left, right), Integer(0), Integer(1)));
       }
+      case ("compareUnsigned", 2): {
+        // The values as unsigned numbers of the same bits (#2952): -1 is the largest.
+        var unsigned = Unsigned(type);
+        var (left, right) = (this.Once(new IrConvert(unsigned, Value(0)), "left"), this.Once(new IrConvert(unsigned, Value(1)), "right"));
+        return new IrConditional(new IrBinary(IrBinaryOp.Less, left, right), Integer(-1),
+          new IrConditional(new IrBinary(IrBinaryOp.Equal, left, right), Integer(0), Integer(1)));
+      }
+      case ("divideUnsigned" or "remainderUnsigned", 2): {
+        // A zero divisor throws ArithmeticException, as the IR's division by zero does.
+        var unsigned = Unsigned(type);
+        return new IrConvert(type, new IrBinary(member.Name == "divideUnsigned" ? IrBinaryOp.Divide : IrBinaryOp.Remainder,
+          new IrConvert(unsigned, Value(0)), new IrConvert(unsigned, Value(1))));
+      }
       default:
         throw Refuse(KotlinFrontend.Function, call, $"the function '{owner}.{member.Name}' of java.lang is outside the imported subset");
     }
   }
+
+  /// <summary>The unsigned type of the bits of <c>Int</c> or <c>Long</c>.</summary>
+  private static IrType Unsigned(IrType type) => type == IrType.I32 ? IrType.U32 : IrType.U64;
 
   /// <summary>
   /// The members of <c>java.lang.System</c> (#2920) with an equivalent on every host: <c>nanoTime</c> the
