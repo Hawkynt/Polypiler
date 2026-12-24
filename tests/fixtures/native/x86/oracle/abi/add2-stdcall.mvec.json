@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.add2-stdcall",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "add2-stdcall.s: the sum modulo 2^32 in EAX and no change of ESP across the call; RET 8 removes the arguments, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [
+      "eax",
+      "esp"
+    ],
+    "flags": [],
+    "memory": [],
+    "events": [
+      "return"
+    ],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "call",
+      "call": {
+        "contract": "stdcall (u32, u32) -> u32",
+        "arguments": [
+          "0xFFFFFFFF",
+          "0x2"
+        ]
+      },
+      "initial": {
+        "registers": {},
+        "flags": {},
+        "memory": []
+      },
+      "expected": {
+        "registers": {
+          "eax": "0x1",
+          "esp": "0x0"
+        },
+        "flags": {},
+        "memory": [],
+        "events": [
+          {
+            "kind": "return",
+            "value": "0x1"
+          }
+        ],
+        "outcome": "returned"
+      }
+    }
+  ]
+}
