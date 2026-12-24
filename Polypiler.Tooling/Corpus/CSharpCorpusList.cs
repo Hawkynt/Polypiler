@@ -11,14 +11,21 @@ namespace Polypiler.Tooling.Corpus;
 
 /// <summary>A published value of a method, which the original has to reproduce before anything is compared with it.</summary>
 /// <param name="Arguments">The arguments: hexadecimal bytes for a span, a number otherwise.</param>
-/// <param name="Expected">The result, a decimal number or a hexadecimal one after <c>0x</c>.</param>
+/// <param name="Expected">The result: a decimal number or a hexadecimal one after <c>0x</c>, hexadecimal bytes of a method that returns <c>byte[]</c>, or <see cref="Throws"/>.</param>
 /// <param name="Source">Who published the value.</param>
-public sealed record CSharpCorpusVector(IReadOnlyList<string> Arguments, string Expected, string Source);
+public sealed record CSharpCorpusVector(IReadOnlyList<string> Arguments, string Expected, string Source) {
+
+  /// <summary>What a vector expects whose input the method has to reject.</summary>
+  public const string Throws = "throws";
+
+}
 
 /// <summary>A method an entry checks.</summary>
 /// <param name="Name">Its name, which one method of the class has.</param>
 /// <param name="Vectors">Its published values, possibly none.</param>
-public sealed record CSharpCorpusMethod(string Name, IReadOnlyList<CSharpCorpusVector> Vectors);
+/// <param name="Throws">Whether the original rejects some inputs, by any exception; a translation then has to reject the same ones.</param>
+/// <param name="Decodes">The encoder whose streams are the inputs, <c>LzfxCompressor.Compress</c>: a method of a class in the fixture's files.</param>
+public sealed record CSharpCorpusMethod(string Name, IReadOnlyList<CSharpCorpusVector> Vectors, bool Throws = false, string? Decodes = null);
 
 /// <summary>One class of a pinned C# file (#2886).</summary>
 /// <param name="Id">The name of the entry, <c>checksum.adler</c>.</param>

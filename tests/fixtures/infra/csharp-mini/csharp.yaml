@@ -27,3 +27,18 @@ entries:
     type: Fails
     methods:
       - { name: Divide, vectors: [] }
+  - id: mini.codec
+    fixture: mini.csharp
+    type: Pairs
+    methods:
+      - name: Encode
+        vectors:
+          - { arguments: ['070707'], expected: '0307', source: 'three times 7' }
+      - name: Decode
+        throws: true
+        decodes: Pairs.Encode
+        vectors:
+          - { arguments: ['0307', '3'], expected: '070707', source: 'three times 7' }
+          - { arguments: ['03', '3'], expected: throws, source: 'a count without its byte' }
+          - { arguments: ['0307', '4'], expected: throws, source: 'three bytes of four' }
+      - { name: Size, decodes: Pairs.Encode, vectors: [] }
