@@ -156,7 +156,8 @@ holds a growing primitive array, so no element is boxed
 of the JVM, beside the class of the module: `<Module>$BooleanList`, `$ByteList` (`i8`, `u8`),
 `$ShortList`, `$CharList` (`u16`), `$IntList` (`i32`, `u32`), `$LongList`, `$FloatList` and
 `$DoubleList`. A list of references, an optional number among them, is a `java.util.ArrayList`, a map
-a `LinkedHashMap`, a set a `LinkedHashSet`.
+a `LinkedHashMap`, a set a `LinkedHashSet`; a map or a set whose loops may change it is a linked
+table (below).
 
 | IR | list of numbers | list of references |
 | --- | --- | --- |
@@ -165,12 +166,31 @@ a `LinkedHashMap`, a set a `LinkedHashSet`.
 | `ListCopyToArray` | `toArray()` | a loop |
 | `ListIndexOfStrict` | `indexOf`, by `==` | `indexOf`, by `equals` |
 | `ListIndexOfEquals`, `ListContains`, `ListIncludesSameValueZero` | `indexOfSame` of a `float` or `double`, which finds a NaN; `contains` | `indexOf`, `contains` |
-| a live loop | by index up to the size at each step | the iterator, which throws after a change |
-| a checked loop | `checkUnchanged` before every step; `set` counts as a change where the module has such a loop | the iterator, which does not see `set` |
+| a live loop | by index up to the size at each step | the same |
+| a checked loop | `checkUnchanged` before every step; `set` counts as a change where the module has such a loop | the iterator, which does not see `set`, nor a removal in the last pass but one ([#3077](https://github.com/Hawkynt/Polypiler/issues/3077)) |
 
 An index outside the list throws `IndexOutOfBoundsException`, a changed list in a checked loop
 `ConcurrentModificationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
 reads it with `toArray()`.
+
+The iterator of a `LinkedHashMap` does not go on after a change. So a map or set type is a **linked
+table** where the module has a loop over it whose body may insert into, remove from or clear a
+collection of that type - itself, in a function it reaches, or in a function value, a method of an
+interface or a lazy sequence, of which nothing is known
+([#3078](https://github.com/Hawkynt/Polypiler/issues/3078)). Its class `<Module>$LinkedTable` keeps a
+`HashMap` of the keys over entries (`<Module>$LinkedEntry`) in the order of their insertion.
+
+| IR | linked table |
+| --- | --- |
+| `MapNew`, `SetNew`; `Count`; `ContainsKey`, `Contains` | `new`; `size`; `contains` |
+| `MapPut`; `MapAdd`, `MapTryAdd`, `SetAdd` | `put`; `add`, which tells whether the key was new |
+| `MapGet`; `MapTryGet` | `require`, which throws `NoSuchElementException`; `get`, `null` for a missing key |
+| `Remove`; `Clear` | `remove`, which tells whether the key was there; `clear` |
+| a live loop | entry by entry; a removed one keeps its way to the one before it, from where the loop goes on, and what was inserted is behind the last |
+| a checked loop | the same, and `checkUnchanged` before every step: only the insertion of a key counts |
+
+Both kinds keep the order of insertion; the slots a .NET dictionary uses again are not modelled
+([#3076](https://github.com/Hawkynt/Polypiler/issues/3076)).
 
 ## Windows Batch backend
 

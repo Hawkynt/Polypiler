@@ -562,6 +562,11 @@ public static partial class JvmEmitter {
           return;
         }
 
+        if (this.Names.LinkedTableName(colType) is { } table) {
+          this.EmitLinkedTable(col, colType, table);
+          return;
+        }
+
         var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
         switch (col.Op) {
           case IrCollectionOp.ListNew:
@@ -944,6 +949,16 @@ public static partial class JvmEmitter {
         var colType = loop.Collection.Type;
         if (this.Names.NumberListName(colType) is { } numberList) {
           this.EmitForEachNumber(loop, numberList);
+          return;
+        }
+
+        if (this.Names.LinkedTableName(colType) is not null) {
+          this.EmitForEachLinked(loop);
+          return;
+        }
+
+        if (colType.IsList && loop.Mode == EnumerationMode.Live) {
+          this.EmitForEachIndexed(loop);
           return;
         }
 

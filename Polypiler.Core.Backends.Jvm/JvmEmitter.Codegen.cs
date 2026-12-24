@@ -129,6 +129,7 @@ public static partial class JvmEmitter {
       for (var i = 0; i < this._moduleHelpers.Count; ++i)
         writer.AddMethod(this._moduleHelpers[i]);
       this.EmitNumberListClasses();
+      this.EmitLinkedTableClasses();
       this.EmitLongTextsIfNeeded();
       var classBytes = writer.ToBytes();
       var classEntryPath = this._internalClassName + ".class";

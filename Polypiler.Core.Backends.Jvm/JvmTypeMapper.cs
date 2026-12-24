@@ -161,6 +161,7 @@ internal sealed class JvmModuleNames {
     this._moduleSimpleName = JvmTypeMapper.ClassName(module.Name);
     this._packagePrefix = string.IsNullOrWhiteSpace(packageName) ? "" : packageName.Trim().Replace('.', '/') + "/";
     this.ModuleInternalName = this._packagePrefix + this._moduleSimpleName;
+    this._linkedTypes = JvmLinkedTables.Of(module);
 
     var used = this._used;
     used.Add(this.ModuleInternalName);
@@ -217,13 +218,36 @@ internal sealed class JvmModuleNames {
     if (this._numberLists.TryGetValue(descriptor, out var known))
       return known.Name;
 
-    var simple = this.ModuleInternalName + "$" + JvmTypeMapper.PrimitiveArrayType(type.Element!) + "List";
-    var name = simple;
-    for (var number = 2; !this._used.Add(name); ++number)
-      name = simple + number.ToString(CultureInfo.InvariantCulture);
-
+    var name = this.Unused(JvmTypeMapper.PrimitiveArrayType(type.Element!) + "List");
     this._numberLists[descriptor] = (type.Element!, name);
     return name;
+  }
+
+  /// <summary>The maps and sets whose loops may change them (#3078).</summary>
+  private readonly HashSet<IrType> _linkedTypes;
+
+  private (string Table, string Entry)? _linkedTable;
+
+  /// <summary>The internal names of the class of the linked tables and of their entries; <see langword="null"/> while no type named one.</summary>
+  public (string Table, string Entry)? LinkedTable => this._linkedTable;
+
+  /// <summary>The internal name of the class of a map or a set whose loops may change it, <c>$LinkedTable</c> behind the module's; <see langword="null"/> for any other type.</summary>
+  public string? LinkedTableName(IrType type) {
+    if (!this._linkedTypes.Contains(type))
+      return null;
+
+    this._linkedTable ??= (this.Unused("LinkedTable"), this.Unused("LinkedEntry"));
+    return this._linkedTable.Value.Table;
+  }
+
+  /// <summary>A name of a class of the module no other class has: the module's class, <c>$</c>, the name, and a number where it is taken.</summary>
+  private string Unused(string name) {
+    var simple = this.ModuleInternalName + "$" + name;
+    var unused = simple;
+    for (var number = 2; !this._used.Add(unused); ++number)
+      unused = simple + number.ToString(CultureInfo.InvariantCulture);
+
+    return unused;
   }
 
   /// <summary>Every union type the module uses, with the internal name of its interface or abstract class, in the order of first use.</summary>
@@ -336,9 +360,9 @@ internal sealed class JvmModuleNames {
     if (type.IsList)
       return this.NumberListName(type) ?? "java/util/ArrayList";
     if (type.Kind == IrTypeKind.Map)
-      return "java/util/LinkedHashMap";
+      return this.LinkedTableName(type) ?? "java/util/LinkedHashMap";
     if (type.Kind == IrTypeKind.Set)
-      return "java/util/LinkedHashSet";
+      return this.LinkedTableName(type) ?? "java/util/LinkedHashSet";
     if (type.IsLazySequence)
       return this.SequenceInterfaceName;
     if (type.IsAsync)
