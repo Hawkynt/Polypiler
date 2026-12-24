@@ -730,8 +730,7 @@ public static partial class JvmEmitter {
         var condLabel = this.Code.DefineLabel();
         var breakLabel = this.Code.DefineLabel();
         this.Code.MarkLabel(condLabel);
-        this.EmitExpr(loop.Condition);
-        this.Code.EmitBranch(JvmOpcode.Ifeq, breakLabel);
+        this.EmitLoopTest(loop.Condition, JvmOpcode.Ifeq, breakLabel);
         this._controls.Push((breakLabel, condLabel, this._finallyBlocks.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
@@ -748,9 +747,23 @@ public static partial class JvmEmitter {
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.MarkLabel(condLabel);
-        this.EmitExpr(loop.Condition);
-        this.Code.EmitBranch(JvmOpcode.Ifne, bodyLabel);
+        this.EmitLoopTest(loop.Condition, JvmOpcode.Ifne, bodyLabel);
         this.Code.MarkLabel(breakLabel);
+      }
+
+      /// <summary>
+      /// Jumps to <paramref name="target"/> where the condition is false (<c>ifeq</c>) or true (<c>ifne</c>). The constant true
+      /// is not tested: a jump behind the loop, which nothing takes, may have no instruction to go to.
+      /// </summary>
+      private void EmitLoopTest(IrExpr condition, JvmOpcode branch, JvmLabel target) {
+        if (condition is IrConst { Value: 1 }) {
+          if (branch == JvmOpcode.Ifne)
+            this.Code.EmitGoto(target);
+          return;
+        }
+
+        this.EmitExpr(condition);
+        this.Code.EmitBranch(branch, target);
       }
 
       private void EmitFor(IrFor loop) {
@@ -759,8 +772,7 @@ public static partial class JvmEmitter {
         var breakLabel = this.Code.DefineLabel();
         this.EmitClonePerIterationCells(loop.PerIteration);
         this.Code.MarkLabel(condLabel);
-        this.EmitExpr(loop.Condition);
-        this.Code.EmitBranch(JvmOpcode.Ifeq, breakLabel);
+        this.EmitLoopTest(loop.Condition, JvmOpcode.Ifeq, breakLabel);
         this._controls.Push((breakLabel, stepLabel, this._finallyBlocks.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
