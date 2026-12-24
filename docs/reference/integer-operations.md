@@ -132,6 +132,7 @@ A spelled-out idiom such as `(x << n) | (x >>> (32 - n))` is no member; recognis
 | `DataView` `get`/`set` `Int16` … `BigUint64` | `LoadLittle`, `LoadBig`, `StoreLittle`, `StoreBig` | as above, at a proven integer index; the byte order a literal, big-endian when it is missing; also of `new DataView(v.buffer, v.byteOffset, v.byteLength)` of a [view](views.md) `v`, the loads and stores then on the view |
 | `DataView` `getFloat32`, `getFloat64` | `LoadLittle`, `LoadBig` of `f32`, `f64` | as above; the binary32 number read is a double exactly (ECMA-262 `RawBytesToNumeric`) |
 | `DataView` `setFloat32`, `setFloat64` | `Convert` to `f32` and `StoreLittle`, `StoreBig`; `StoreLittle`, `StoreBig` of `f64` | as above; the value a number, which `setFloat32` rounds to binary32, to the nearest with ties to even (`NumericToRawBytes`) |
+| Typed arrays over `new ArrayBuffer(n)` (#2926) | a `Uint8Array` is the bytes; an element of any other is `LoadLittle` and `StoreLittle` of its width at the index times the width, one byte an element of the array; `length` is the bytes by the width | a `const` of `new ArrayBuffer(n)` that only `new DataView` and `new` of typed arrays over all of it read, in the function that makes it; the views a `const` or used at once, `new Float64Array(buffer)[0] = v`, for their elements and length only; little-endian, the byte order of every host the targets run on; a part of the buffer, a view handed on and a compound assignment of an element are refused |
 
 The types the frontend proves around these operations (#1365):
 
