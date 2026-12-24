@@ -164,6 +164,9 @@ public static partial class GoEmitter {
         if (statement is IrDeclare declaration)
           declared.Add(declaration.Local);
 
+        if (statement is IrForEachCollection { Element: { } element })
+          declared.Add(element);
+
         if (statement is IrBlock block) {
           foreach (var inner in block.Statements)
             Walk(inner);
@@ -247,6 +250,8 @@ public static partial class GoEmitter {
           return this.While(loop.Condition, loop.Body, loop.Step);
         case IrDoWhile loop:
           return this.DoWhile(loop);
+        case IrForEachCollection { Collection.Type.IsList: true } loop:
+          return this.ForEachList(loop);
         case IrSwitch choice:
           return [this.Switch(choice)];
         case IrBreak:
@@ -416,6 +421,8 @@ public static partial class GoEmitter {
           return [new GoExprStmt(this.Expression(expression))];
         case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef:
           return [];
+        case IrCollection operation when this.ListChange(operation) is { } change:
+          return change;
       }
 
       var value = this.Expression(expression);
