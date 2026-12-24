@@ -1,3 +1,4 @@
+@Layer.core
 Feature: Default parameter values and named arguments of C# sources
   A call of the IR passes one argument per parameter, in parameter order. The C# frontend puts a
   named argument in the place of its parameter and the constant of the declaration in the place of an
