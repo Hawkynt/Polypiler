@@ -218,7 +218,10 @@ module-level `_PATTERN_1 = re.compile(…)` per distinct pattern and flags using
 the expanded sets) and tests with `_PATTERN_N.search(s) is not None`. The Rust backend compiles each
 distinct pattern and flags into static Thompson NFA bytecode and UTF-16 range tables (`PLY_REGEX_OPS_N`,
 `PLY_REGEX_RANGES_N`) executed by the dependency-free helper `ply_regex_test`, refusing oversized
-repetitions that exceed the instruction cap by name (`PLY1550`).
+repetitions that exceed the instruction cap by name (`PLY1550`). The JVM backend walks the same
+program over the UTF-16 code units in the helper `$regexTest`, its instructions and ranges string constants
+of the class: `java.util.regex` matches code points, so `^[^]$` would match a surrogate pair there. A pattern
+of more than 4096 states, or whose ranges fill more than one constant, is refused (`PLY3152`).
 
 ### A pattern made when the program runs
 
