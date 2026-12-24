@@ -258,7 +258,12 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
 - **C#:** `try`, `catch`, `catch (T)`, `catch (T e)`, `when` filters, `finally`, `throw e`, `throw;`,
   throw expressions (`x ?? throw …`, `c ? v : throw …`), classes deriving from `Exception` or a class
   of the table with the constructors `()`, `(string)`, `(string, Exception)`, `Message` and
-  `InnerException`. `System.IO.InvalidDataException`, which no operation of the IR throws, is a class the
+  `InnerException`. The guards of `ArgumentOutOfRangeException` (#2923) - `ThrowIfNegative`, `ThrowIfZero`,
+  `ThrowIfNegativeOrZero`, `ThrowIfEqual`, `ThrowIfNotEqual`, `ThrowIfGreaterThan`, `ThrowIfLessThan` and
+  their `OrEqual` forms - on integers and `char` are the check they make and the throw; the parameter name
+  and .NET's message are not kept, as for a trap. On floating-point numbers they are refused: .NET's
+  `CompareTo` orders NaN and `IsNegative` holds for -0.0.
+  `System.IO.InvalidDataException`, which no operation of the IR throws, is a class the
   module declares (#2913): sealed, derived from `Exception`, with those of its three constructors the
   source calls and .NET's text for one made without a message. The module then carries the caveat
   **`cs-exception-class`**: a caller outside it that catches the class of .NET does not catch the

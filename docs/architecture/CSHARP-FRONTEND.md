@@ -102,6 +102,7 @@ The importer keeps evaluation order and models traps, `try`/`catch`/`finally` an
 IR. The [exception reference](../reference/exceptions.md) gives their cross-language mapping.
 `System.IO.InvalidDataException` becomes a class the module declares, which the caveat
 `cs-exception-class` records.
+The `ThrowIf…` guards of `ArgumentOutOfRangeException` on integers are lowered to the check and the throw.
 Unsafe source is parsed with `allowUnsafe`, but only the bounded pointer forms described in the
 pointer reference lower successfully.
 
