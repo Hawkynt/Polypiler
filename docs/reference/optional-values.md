@@ -88,7 +88,7 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | `return;`, the end of a function that returns a value elsewhere, a missing argument | `undefined` | supported |
 | `x == null`, `x != null` | `IrIsNone` / `IrIsNull` - both absent values | supported |
 | `x === null`, `x === undefined` | `IrIsNone`, of that one missing value where both reach `x`; false where it never reaches `x` | supported |
-| `x === null \|\| x === undefined`, `x !== null && x !== undefined` of one name or field of `this` (#2876) | `x == null`, `x != null`: they take both absent values alike, so a place both reach is not refused | supported |
+| `x === null \|\| x === undefined`, `x !== null && x !== undefined` of one name (#2876); of a member, which a getter may read twice, no | `x == null`, `x != null`: they take both absent values alike, so a place both reach is not refused | supported |
 | `a ?? b`, `a?.length`, `o?.f`, `x ??= v` | `IrCoalesce`, the conditional of `IrIsNull`, an `if` | supported |
 | `+`, `-`, `<`, a condition, an index … of a value that may be absent | ToNumber written out: `null` is 0, `undefined` a NaN, through `IrCoalesce` | supported |
 | a place both absent values and values of two kinds reach (#1989) | `variant`: `null` and `undefined` are tags of their own; `typeof`, `===`, `==` through JavaScript's semantics table | supported |
