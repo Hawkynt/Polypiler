@@ -1,7 +1,7 @@
 # O0030 — Narrow f64 values proven integral to integer types
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The Python backend's legalization runs it, with Python's integers; a backend passes `i64` to get the 32-bit and 64-bit integers instead. Switched off with `--disable-opt O0030`, off at `--opt none`. The other backends' pipelines ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) are still to come.
+> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The Python backend's legalization runs it, with Python's integers, and the JVM backend's with `int` and `long` ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)); a backend passes `i64` to get the 32-bit and 64-bit integers. Switched off with `--disable-opt O0030`, off at `--opt none`. The pipelines of C#, Rust and Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) are still to come.
 
 ## What runs today
 
@@ -132,6 +132,27 @@ panama's 12 KATs on Python take 6.44 s of CPU before and 5.65 s after (the least
 `IrIntegralFloatsTests` compares the interpreter on the floats and on both integer forms over the
 edges of `i32` and `u32`, the webs, the copies and the negative zeros included. In the Cipher corpus, darkcrypt-iraqi's KATs take 7.8 s of CPU before and
 5.3 s after. In panama, the index function's integer copy replaces the float function at 14 calls.
+
+### On the JVM
+
+`JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of
+the library, so that a second legalization changes nothing. An index whose range is proven is converted by `l2i`;
+any other by `Math.toIntExact`, which throws the `ArithmeticException` of the check on the double. What may show
+the sign of a zero, has a fraction or may reach 2^53 stays a `double`.
+
+```text
+// sha256.js, block[i * 4] in the loop for (let i = 0; i < 16; i++), before
+iload_3; i2d; ldc2_w 4.0d; dmul; dstore 39
+dload 39; invokestatic Double.isNaN; ifne trap
+dload 39; ldc2_w -2.147483649E9d; dcmpg; ifle trap
+dload 39; ldc2_w 2.147483648E9d; dcmpl; ifge trap; goto ok
+ok: dload 39; d2i; baload
+// after
+iload_3; i2l; ldc2_w 4l; lmul; l2i; baload
+```
+
+The block function of `hash/sha256.js` does 134 MB/s of CPU time after and 74 MB/s before (jdk 27, the best of 12
+rounds of 100,000 blocks).
 
 ## What it does
 

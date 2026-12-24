@@ -3,6 +3,7 @@ using System.Linq;
 using System.Collections.Generic;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Jvm;
@@ -45,6 +46,13 @@ public static partial class JvmEmitter {
     "{0}", "jvm.backend.intrinsic");
 
   /// <summary>
+  /// O0030 as the JVM's legalization runs it (#3018): the expressions of integral floats converted to an
+  /// integer or compared, the float variables they write and the functions of their results, computed
+  /// with <c>int</c> and <c>long</c> (<see cref="IrIntegralFloats"/>).
+  /// </summary>
+  public static PassEntry IntegralFloats { get; } = new("O0030", "integral float narrowing", PassStage.Target, PassKind.Optional);
+
+  /// <summary>
   /// Replaces floating-point and integer intrinsics that the JVM backend does not emit natively
   /// with calls into Polypiler's verified IR libraries.
   /// </summary>
@@ -52,18 +60,26 @@ public static partial class JvmEmitter {
   /// <param name="implementations">Supplies the precomputed float and integer helper library module.</param>
   /// <param name="profile">The target JVM profile, or <see langword="null"/> for default.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
+  /// <param name="passes">Whether <see cref="IntegralFloats"/> runs; it does by default.</param>
   /// <returns>The legalized IR module.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, JvmProfile? profile = null, FloatMode floatMode = FloatMode.Accurate) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, JvmProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
+    // O0030 before the floats are legalized, in int and long; and again over the helpers of the library the
+    // legalization adds, so that a second legalization finds nothing to do.
+    passes ??= TargetPassOptions.Default;
+    var narrows = passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(IntegralFloats.Id);
+    if (narrows)
+      module = IrIntegralFloats.Lower(module, IrType.I64);
     var floats = FloatLegalization.Rewrite(intrinsic => floatMode == FloatMode.Accurate && JvmLibrary.WritesFloat(intrinsic));
     var ecma = JvmLibrary.EcmaRewrite();
     var integers = JvmLibrary.IntegerRewrite();
-    return LibraryLegalization.Lower(SequenceFusion.Run(LowerBlockValues(module)), implementations,
+    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(LowerBlockValues(module)), implementations,
       (expression, calls) => floats(expression, calls) ?? ecma(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return narrows ? IrIntegralFloats.Lower(legalized, IrType.I64) : legalized;
   }
 
   /// <summary>The classfile version of Java 9, the first with <c>java.lang.invoke.VarHandle</c> (#2049).</summary>

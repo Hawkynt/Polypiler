@@ -1893,6 +1893,12 @@ public static partial class JvmEmitter {
           return;
         }
 
+        if (conv.Contract == IrConversion.Trap && src == IrType.I64 && dst == IrType.I32) {
+          // The check and the conversion of the index O0030 leaves (#3018): ArithmeticException outside of int.
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "toIntExact", "(J)I", 1, VType.Int);
+          return;
+        }
+
         if (conv.Contract == IrConversion.Trap && !IrOperators.Contains(dst, src))
           this.EmitIntRangeCheck(src, dst);
 

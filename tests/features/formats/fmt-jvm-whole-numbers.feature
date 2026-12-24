@@ -1,0 +1,23 @@
+@EndToEnd @Layer.jvm
+Feature: Whole-number arithmetic on the JVM
+  O0030 on the JVM (#3018): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on integers;
+  what shows the sign of a zero stays a double.
+
+  Scenario: An index of whole numbers is computed with integers
+    Given the JavaScript
+      """
+      const B = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 11];
+      export function f(i) { i = i | 0; return B[i * 4 + 1]; }
+      """
+    When it is translated to JVM bytecode
+    Then the method f has no floating-point instruction
+    And java prints "1 9 3 7" for f of 0 to 3, as node does
+
+  Scenario: A value whose negative zero is seen stays a double
+    Given the JavaScript
+      """
+      export function f(x) { const p = (x | 0) % 17; return 1 / p; }
+      """
+    When it is translated to JVM bytecode
+    Then the method f has floating-point instructions
+    And java prints "-Infinity" for f of -17 to -17, as node does
