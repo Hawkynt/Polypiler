@@ -31,9 +31,6 @@ internal sealed partial class Lowering {
 
     into.Add(new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [source, new IrConst(IrType.I32, 0), target, this.Value(at.Expression), new IrArrayLength(source)])));
     return true;
-
-    // The compiler converts what stands in parentheses to System.Array; the array before that conversion is meant.
-    static ExpressionSyntax Bare(ExpressionSyntax expression) => expression is ParenthesizedExpressionSyntax parenthesized ? Bare(parenthesized.Expression) : expression;
   }
 
 }
