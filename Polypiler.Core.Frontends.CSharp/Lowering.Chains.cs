@@ -164,25 +164,30 @@ internal sealed partial class Lowering {
         return this.IsStill(parenthesized.Expression, effects);
       case CastExpressionSyntax cast:
         return IsInteger(cast) && IsInteger(cast.Expression) && !this.IsChecked(cast) && this.IsStill(cast.Expression, effects);
-      case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AddExpression or (int)SyntaxKind.SubtractExpression or (int)SyntaxKind.MultiplyExpression
-          or (int)SyntaxKind.LeftShiftExpression or (int)SyntaxKind.RightShiftExpression or (int)SyntaxKind.BitwiseAndExpression or (int)SyntaxKind.BitwiseOrExpression } binary:
+      case BinaryExpressionSyntax binary when IsWrapping(binary.Kind()):
         return IsInteger(binary) && !this.IsChecked(binary) && this.IsStill(binary.Left, effects) && this.IsStill(binary.Right, effects);
       case IdentifierNameSyntax or MemberAccessExpressionSyntax:
         if (this.VariableOf(expression) is { } variable)
           return !variable.IsReference && !effects.Variables.Contains(variable);
 
-        return model.GetSymbolInfo(expression).Symbol switch {
-          INamespaceOrTypeSymbol => true,
-          { } member and (IFieldSymbol or IPropertySymbol) => (member.IsStatic || expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax })
-            && (member is IFieldSymbol || this._fields.ContainsKey(member))
-            && !effects.AnyField && !effects.Fields.Contains(member),
-          _ => false
-        };
+        var symbol = model.GetSymbolInfo(expression).Symbol;
+        return symbol is INamespaceOrTypeSymbol || (this.IsOwnField(expression, symbol) && !effects.AnyField && !effects.Fields.Contains(symbol!));
       default:
         return false;
     }
 
-    bool IsInteger(ExpressionSyntax value) => model.GetTypeInfo(value).Type?.SpecialType is >= SpecialType.System_Char and <= SpecialType.System_UInt64;
+    static bool IsWrapping(SyntaxKind kind) => kind is SyntaxKind.AddExpression or SyntaxKind.SubtractExpression or SyntaxKind.MultiplyExpression
+      or SyntaxKind.LeftShiftExpression or SyntaxKind.RightShiftExpression or SyntaxKind.BitwiseAndExpression or SyntaxKind.BitwiseOrExpression;
+
+    bool IsInteger(ExpressionSyntax value) => model.GetTypeInfo(value).Type!.SpecialType is >= SpecialType.System_Char and <= SpecialType.System_UInt64;
+  }
+
+  /// <summary>Whether an expression names a static field, or a field or a property without accessors of its own of <c>this</c>.</summary>
+  private bool IsOwnField(ExpressionSyntax expression, ISymbol? symbol) {
+    if (symbol is not IFieldSymbol && !(symbol is IPropertySymbol && this._fields.ContainsKey(symbol)))
+      return false;
+
+    return symbol.IsStatic || expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };
   }
 
   /// <summary>Whether C# takes the address of a target before it evaluates the value: the element of a span, and a field of a struct that is an element or lies in an object.</summary>
@@ -200,7 +205,7 @@ internal sealed partial class Lowering {
     _ => false
   };
 
-  private bool IsStructValue(ExpressionSyntax expression) => model.GetTypeInfo(expression).Type is { IsValueType: true };
+  private bool IsStructValue(ExpressionSyntax expression) => model.GetTypeInfo(expression).Type!.IsValueType;
 
   /// <summary>The variable or parameter an expression names, or <see langword="null"/>.</summary>
   private IrLocal? VariableOf(ExpressionSyntax expression)

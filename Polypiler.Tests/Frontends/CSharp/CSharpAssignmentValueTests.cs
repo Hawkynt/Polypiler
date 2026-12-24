@@ -21,7 +21,7 @@ public sealed class CSharpAssignmentValueTests {
       public int V; public int W; public byte Small; public int[] Row; public int At; public P Pair; public Action Act;
       public int Auto { get; set; }
       public int Loud { get => 1000; set { V = value * 2; if (Act != null) Act(); } }
-      public int Fill(int k) { Row = new int[4]; At = 1; this.Row[this.At] = this.Row[At + 1] = k; Row[At] = At = 2; V = W = Auto = k; return Row[0] + 3 * Row[1] + 5 * Row[2] + 7 * Row[3] + At + V + W + Auto; }
+      public int Fill(int k) { Row = new int[4]; At = 1; this.Row[this.At] = this.Row[At + 1] = k; Row[At] = At = 2; V = W = Auto = k; this.V = this.W = Snippet.Next(); this.Row[this.Auto & 3] = this.W = Snippet.Next(); this.Row[this.Auto & 3] = this.W = Auto - k; return Row[0] + 3 * Row[1] + 5 * Row[2] + 7 * Row[3] + At + V + W + Auto; }
     }
     """;
 
@@ -30,7 +30,7 @@ public sealed class CSharpAssignmentValueTests {
     public static int Next() => ++_at;
     private static int Sum(int[] a) { var s = 0; for (var i = 0; i < a.Length; ++i) s = s * 31 + a[i]; return s; }
     private static void Both(ref int r, ref int s) { r = s = Next(); }
-    private static int Through(ref int r, int[] a) { a[_at] = r = 2; return Sum(a); }
+    private static int Through(ref int r, int[] a) { a[_at] = r = 2; int b; a[r + 1] = b = r = 1; return Sum(a) + b; }
     """;
 
   private static string Snippet(string members) => $"#nullable disable\n#pragma warning disable CS0219, CS0414, CS0649\nusing System;\nusing System.Collections.Generic;\n{Types} public static class Snippet {{ {Members} {members} }}";
@@ -118,6 +118,19 @@ public sealed class CSharpAssignmentValueTests {
   [TestCase("return Through(ref _at, new int[4]);")]
   [TestCase("var n = new Node { Row = new int[4] }; n.Row[n.At] = n.At = 2; return Sum(n.Row);")]
   [TestCase("var a = new int[4]; int b; a[(byte)(_at + 1)] = b = _at = 2; return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; var n = new Node { At = 1 }; int b; a[n.At] = b = n.At = 2; return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; var n = new Node(); int b; a[n.Loud - 999] = b = Next(); return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; int b; a[a.Length - 1] = b = ++_at; return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; int b; a[-_at] = b = _at = 2; return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; int b; a[(k * 3 - 20) | (k >> 3) | 2] = b = Next(); return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; int b; double d = 1.5; a[(int)d] = b = Next(); return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; int b; a[(int)(long)(k & 1)] = b = Next(); return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; int b; a[(int)(k + 0.5) - 6] = b = Next(); return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; int b; a[checked((int)(long)(k & 1))] = b = Next(); return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; int b; a[k / 7] = b = Next(); return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; int b; a[(k ^ 7) + 1] = b = Next(); return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; int b; unsafe { fixed (int* p = a) { p[1] = b = Next(); *p = p[2] = Next(); } } return Sum(a) + b;")]
+  [TestCase("var a = new int[4]; int i = 1; unsafe { int* p = &i; a[i] = *p = 3; } return Sum(a) + i;")]
   public void OuterTarget_IsEvaluatedFirst(string body) => AgreesWithDotNet(body, 7);
 
   /// <summary>Test design 5: the trap, and what was stored before it, are those of .NET.</summary>
@@ -171,6 +184,7 @@ public sealed class CSharpAssignmentValueTests {
   [TestCase("var a = new int[1]; k = a[0] <<= 2;", "LeftShiftAssignmentExpression")]
   [TestCase("int? j = null; k = j ??= 2;", "CoalesceAssignmentExpression")]
   [TestCase("k = _ = Next();", "SimpleAssignmentExpression")]
+  [TestCase("int i, j; (i, j) = (j, i) = (1, 2);", "TupleExpression")]
   public void OtherForms_AreRefusedByName(string body, string? named) {
     var result = CSharpFrontend.Import("Snippet.cs", Snippet($"public static void F(int k) {{ {body} }}"));
     Assert.That(result.Module, Is.Null);
