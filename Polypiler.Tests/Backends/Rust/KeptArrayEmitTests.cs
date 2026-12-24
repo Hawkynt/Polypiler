@@ -176,6 +176,162 @@ public sealed class KeptArrayEmitTests {
     Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
   }
 
+  /// <summary>
+  /// A base class's setter keeps the array it is given, and the one class whose objects the module makes and the call can have
+  /// replaces it with a copy (hash/chc.js over block/rijndael.js, #2856): a write after the call through the base type reaches no
+  /// kept array, and an object of another class that keeps it, which the call cannot have, does not count. Where the module also
+  /// makes objects of the base class, its setter may run and the write is refused.
+  /// </summary>
+  [TestCase(false, TestName = "ABaseSetterNoMadeClassRuns_IsNotRefused")]
+  [TestCase(true, TestName = "ABaseSetterAMadeClassRuns_IsRefused")]
+  public void ASetterTheMadeClassesReplace(bool makesBase) {
+    var source = """
+      class Top {
+        constructor() { /** @type {uint8[]} */ this._key = null; }
+        /** @param {uint8[]} k */
+        set key(k) { this._key = k; }
+        /** @returns {number} */
+        first() { return this._key[0]; }
+      }
+      class Base extends Top {
+        /** @param {uint8[]} k */
+        set key(k) { this._key = k; }
+      }
+      class R extends Base {
+        /** @param {uint8[]} k */
+        set key(k) { /** @type {uint8[]} */ const c = new Uint8Array(k.length); for (let i = 0; i < k.length; i++) c[i] = k[i]; this._key = c; }
+      }
+      class Other extends Top { }
+      /** @param {boolean} plain @returns {Base} */
+      function make(plain) { MAKE }
+      /** @param {int32} k @returns {number} */
+      export function run(k) {
+        const o = new Other();
+        o.key = new Uint8Array([1]);
+        const c = make(k > 5);
+        const data = new Uint8Array([k & 255, 2]);
+        c.key = data;
+        const r = c.first() + o.first();
+        data.fill(0);
+        return r + data[0];
+      }
+      """.Replace("MAKE", makesBase ? "if (plain) return new Base(); return new R();" : "return new R();", System.StringComparison.Ordinal);
+    var problems = RustCrates.Check(JavaScriptFrontend.Import("made.mjs", source).Module!).Select(problem => problem.Message);
+    Assert.That(problems, makesBase ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
+  }
+
+  /// <summary>
+  /// The objects a call can have are those its receiver may hold: a variable a factory gives, whose every result makes R
+  /// (this.blockCipher.CreateInstance(false) of hash/chc.js, #2856), never runs the setter of another class made elsewhere; a
+  /// factory that may make that class too runs it.
+  /// </summary>
+  [TestCase("return new R();", false, TestName = "AReceiverAFactoryGivesOnlyACopyingClass_IsNotRefused")]
+  [TestCase("if (k > 5) return null; return new R();", false, TestName = "AReceiverAFactoryGivesACopyingClassOrNull_IsNotRefused")]
+  [TestCase("if (k > 5) return new Other(); return new R();", true, TestName = "AReceiverAFactoryMayGiveAKeepingClass_IsRefused")]
+  public void TheClassesAReceiverHolds(string factory, bool refused) {
+    var source = """
+      class Top {
+        constructor() { /** @type {uint8[]} */ this._key = null; }
+        /** @param {uint8[]} k */
+        set key(k) { this._key = k; }
+        /** @returns {number} */
+        first() { return this._key === null ? 0 : this._key[0]; }
+      }
+      class R extends Top {
+        /** @param {uint8[]} k */
+        set key(k) { /** @type {uint8[]} */ const c = new Uint8Array(k.length); for (let i = 0; i < k.length; i++) c[i] = k[i]; this._key = c; }
+      }
+      class Other extends Top { }
+      /** @param {int32} k @returns {Top} */
+      function factory(k) { FACTORY }
+      /** @param {int32} k @returns {number} */
+      export function run(k) {
+        const o = new Other();
+        const c = factory(k);
+        const data = new Uint8Array([k & 255, 2]);
+        c.key = data;
+        const r = c.first() + o.first();
+        data.fill(0);
+        return r + data[0];
+      }
+      """.Replace("FACTORY", factory, System.StringComparison.Ordinal);
+    var problems = RustCrates.Check(JavaScriptFrontend.Import("held.mjs", source).Module!).Select(problem => problem.Message);
+    Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
+  }
+
+  /// <summary>
+  /// A factory method: the call can only reach the factories of classes derived from its receiver's class, so a factory of an
+  /// unrelated class that makes a keeping object does not count (an IBlockCipher's CreateInstance, never a hash's, #2856).
+  /// </summary>
+  [TestCase("CipherMaker", false, TestName = "AFactoryMethodOfTheReceiversClass_IsNotRefused")]
+  [TestCase("HashMaker", true, TestName = "AFactoryMethodThatMayBeTheOther_IsRefused")]
+  public void AFactoryMethodTheReceiverSelects(string alternative, bool refused) {
+    var source = """
+      class Top {
+        constructor() { /** @type {uint8[]} */ this._key = null; }
+        /** @param {uint8[]} k */
+        set key(k) { this._key = k; }
+        /** @returns {number} */
+        first() { return this._key === null ? 0 : this._key[0]; }
+      }
+      class R extends Top {
+        /** @param {uint8[]} k */
+        set key(k) { /** @type {uint8[]} */ const c = new Uint8Array(k.length); for (let i = 0; i < k.length; i++) c[i] = k[i]; this._key = c; }
+      }
+      class Other extends Top { }
+      class Maker { /** @returns {Top} */ make() { return null; } }
+      class CipherMaker extends Maker { /** @returns {Top} */ make() { return new R(); } }
+      class HashMaker extends Maker { /** @returns {Top} */ make() { return new Other(); } }
+      /** @param {int32} k @returns {Maker} */
+      function pick(k) {
+        if (k > 5)
+          return new CipherMaker();
+        return new ALTERNATIVE();
+      }
+      /** @param {int32} k @returns {number} */
+      export function run(k) {
+        const h = new HashMaker();
+        const c = pick(k).make();
+        const data = new Uint8Array([k & 255, 2]);
+        c.key = data;
+        const r = c.first() + h.make().first();
+        data.fill(0);
+        return r + data[0];
+      }
+      """.Replace("ALTERNATIVE", alternative, System.StringComparison.Ordinal);
+    var problems = RustCrates.Check(JavaScriptFrontend.Import("maker.mjs", source).Module!).Select(problem => problem.Message);
+    Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
+  }
+
+  /// <summary>
+  /// A field nobody reads shows neither side's writes: the base class's setter keeps the array, but where no function that may run
+  /// loads the field the caller may clear it after (hash/chc.js, whose hash instance takes a key it never reads, #2856).
+  /// </summary>
+  [TestCase("", false, TestName = "AKeptFieldNobodyReads_IsNotRefused")]
+  [TestCase("const r = o.first();", true, TestName = "AKeptFieldAMethodThatRunsReads_IsRefused")]
+  public void AKeptFieldTheReadersSay(string read, bool refused) {
+    var source = """
+      class Top {
+        constructor() { /** @type {uint8[]} */ this._key = null; }
+        /** @param {uint8[]} k */
+        set key(k) { this._key = k; }
+        /** @returns {number} */
+        first() { return this._key === null ? 0 : this._key[0]; }
+      }
+      /** @param {int32} k @returns {number} */
+      export function run(k) {
+        const o = new Top();
+        const data = new Uint8Array([k & 255, 2]);
+        o.key = data;
+        READ
+        data.fill(0);
+        return data[0];
+      }
+      """.Replace("READ", read, System.StringComparison.Ordinal);
+    var problems = RustCrates.Check(JavaScriptFrontend.Import("unread.mjs", source).Module!).Select(problem => problem.Message);
+    Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
+  }
+
   private static string Body(string tail) => """
 
     /** @param {int32} k @returns {int32} */
