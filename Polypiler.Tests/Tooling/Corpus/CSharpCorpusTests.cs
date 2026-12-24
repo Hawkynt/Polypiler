@@ -63,8 +63,8 @@ public sealed class CSharpCorpusTests {
       return this.Program;
     }
 
-    /// <summary>The sum of the bytes, which is right for <c>Sum</c>, and a number for every other method.</summary>
-    public static string Answer(string line) => line.Split(' ')[1] is var data && data.Length % 2 == 0 ? $"{Convert.FromHexString(data).Sum(value => value)}" : "0";
+    /// <summary>The sum of the bytes, which is right for <c>Sum</c>, a stream of a codec, and a number for every other method.</summary>
+    public static string Answer(string line) => line.StartsWith("Encode", StringComparison.Ordinal) ? "0307" : line.Split(' ')[1] is var data && data.Length % 2 == 0 ? $"{Convert.FromHexString(data).Sum(value => value)}" : "0";
 
   }
 
@@ -151,7 +151,7 @@ public sealed class CSharpCorpusTests {
   [TestCase("Uncallable", "Nothing", "Uncallable.Nothing is not declared")]
   [TestCase("Uncallable", "Twice", "Uncallable.Twice is overloaded")]
   [TestCase("Uncallable", "Hidden", "Uncallable.Hidden is not public and static")]
-  [TestCase("Uncallable", "Text", "Uncallable.Text returns string, not an integer")]
+  [TestCase("Uncallable", "Text", "Uncallable.Text returns string, neither an integer nor byte[]")]
   [TestCase("Uncallable", "Count", "Uncallable.Count takes byte[], neither ReadOnlySpan<byte> nor an integer")]
   [TestCase("Uncallable", "Swap", "Uncallable.Swap takes ref int, neither ReadOnlySpan<byte> nor an integer")]
   public void Cut_OfWhatADriverCannotCall_IsRefused(string type, string method, string reason)
@@ -164,7 +164,7 @@ public sealed class CSharpCorpusTests {
   // --- the inputs ------------------------------------------------------------------------------------
 
   private static IReadOnlyList<CSharpCorpusCase> Cases(params string[] parameters)
-    => CSharpCorpusCases.Of(Entry("A", new CSharpCorpusMethod("M", [])), [new("M", parameters)]);
+    => CSharpCorpusCases.Of(Entry("A", new CSharpCorpusMethod("M", [])), [new("M", parameters, "int")]);
 
   /// <summary>Test design 3: the lengths where loops change course, and the same bytes on every run.</summary>
   [Test]
@@ -201,7 +201,7 @@ public sealed class CSharpCorpusTests {
   [Test]
   public void PublishedValues_ComeFirst_InTheFormOfTheCaseFile() {
     CSharpCorpusVector[] vectors = [new(["0AFF", "0x10"], "1", "s"), new(["", "-1"], "0x2", "s")];
-    var cases = CSharpCorpusCases.Of(Entry("A", new CSharpCorpusMethod("M", vectors)), [new("M", [CSharpCorpusSource.Span, "int"])]);
+    var cases = CSharpCorpusCases.Of(Entry("A", new CSharpCorpusMethod("M", vectors)), [new("M", [CSharpCorpusSource.Span, "int"], "int")]);
     Assert.That(cases.Take(3).Select(checking => (checking.Vector, checking.Vector is null ? "" : checking.Line)), Is.EqualTo(new[] { (vectors[0], "M 0aff 16"), (vectors[1], "M - -1"), (null, "") }));
   }
 
@@ -217,7 +217,7 @@ public sealed class CSharpCorpusTests {
   [TestCase(CSharpCorpusSource.Span, "1", "123", "gives '123' for ReadOnlySpan<byte>")]
   [TestCase(CSharpCorpusSource.Span, "1", "zz", "gives 'zz' for ReadOnlySpan<byte>")]
   public void PublishedValue_ThatDoesNotFit_IsRefused(string type, string expected, string arguments, string reason)
-    => Refused(() => CSharpCorpusCases.Of(Entry("A", new CSharpCorpusMethod("M", [new(arguments.Split(','), expected, "s")])), [new("M", [type])]), reason);
+    => Refused(() => CSharpCorpusCases.Of(Entry("A", new CSharpCorpusMethod("M", [new(arguments.Split(','), expected, "s")])), [new("M", [type], "int")]), reason);
 
   [TestCase("4294967295", "4294967295")]
   [TestCase("-128", "-128")]
@@ -259,7 +259,7 @@ public sealed class CSharpCorpusTests {
   public void EqualResults_PassOnEveryTarget(KatTarget target) {
     var runner = new FakeRunner();
     var row = this.Harness(runner).Check(this.Entry("mini.mixer"), [target]);
-    Assert.That((row.Vectors, row.Cases), Is.EqualTo((1, 1 + 30 + 256 + 64)));
+    Assert.That((row.Vectors, row.Cases), Is.EqualTo((1, 1 + 36 + 256 + 64)));
     Assert.That((row.Targets[0].Target, row.Targets[0].Stage, row.Targets[0].Passed, row.Targets[0].AllPassed), Is.EqualTo((target.Name, KatStage.Ran, row.Cases, true)));
     // The original is run first, on the file as it was imported.
     Assert.That(File.ReadAllText(Path.Combine(this._root, "work", "mini.mixer", "original", "Driver.csproj")), Does.Contain(Path.Combine("mini", "csharp@0123456789abcdef0123456789abcdef01234567", "src", "Mini.cs")));
@@ -301,7 +301,7 @@ public sealed class CSharpCorpusTests {
     Assert.That(result.Failures[0], Is.EqualTo("Sum(010203): expected 6, got 5"));
     Assert.That(result.Failures[1], Is.EqualTo("Sum(-): expected 0, got ! panicked"));
     Assert.That(result.Failures[2], Does.StartWith("Blend(").And.EndsWith(": did not run"));
-    Assert.That(result.Passed, Is.EqualTo(351 - 3));
+    Assert.That(result.Passed, Is.EqualTo(357 - 3));
   }
 
   [TestCase(false, "x.cs(3,1): error PLY1002: 'a thing' is not supported yet", "PLY1002: 'a thing' is not supported yet")]
@@ -323,7 +323,7 @@ public sealed class CSharpCorpusTests {
 
   [Test]
   public void OriginalThatDoesNotBuild_StopsTheEntry()
-    => Refused(() => this.Check(new FakeRunner { Results = (_, _) => null, Program = new(1, "Mini.cs(1,1): error CS0246: no type", "", false) }, KatTarget.CSharp), "entry 'mini.mixer': the original gives 0 of 351 results: CS0246: no type");
+    => Refused(() => this.Check(new FakeRunner { Results = (_, _) => null, Program = new(1, "Mini.cs(1,1): error CS0246: no type", "", false) }, KatTarget.CSharp), "entry 'mini.mixer': the original gives 0 of 357 results: CS0246: no type");
 
   [Test]
   public void OriginalThatThrows_StopsTheEntry()
@@ -391,7 +391,7 @@ public sealed class CSharpCorpusTests {
     var report = Path.Combine(this._root, "report.md");
     var work = Path.Combine(this._root, "elsewhere");
     var run = this.Run(new FakeRunner(), "mini.mixer", "mini.mixer", "--targets", "csharp,perl", "--require", "csharp", "--jobs", "2", "--polypiler", "tool", "--work", work, "--report", report);
-    Assert.That(run, Is.EqualTo((0, "mini.mixer: 351 cases, 1 published; csharp 351 / 351 pass; perl 351 / 351 pass\n", "")));
+    Assert.That(run, Is.EqualTo((0, "mini.mixer: 357 cases, 1 published; csharp 357 / 357 pass; perl 357 / 357 pass\n", "")));
     Assert.That(Directory.Exists(Path.Combine(work, "mini.mixer")), Is.True);
     Assert.That(File.ReadAllText(report), Does.StartWith("# C# corpus\n\nClasses of `mini/csharp` at `0123456789abcdef0123456789abcdef01234567`").And.Contain("| `mini.mixer` |"));
   }

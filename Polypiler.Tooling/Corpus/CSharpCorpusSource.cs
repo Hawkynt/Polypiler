@@ -15,7 +15,8 @@ public sealed record CSharpCorpusInteger(int Bits, bool Signed);
 /// <summary>A method as a driver calls it.</summary>
 /// <param name="Name">Its name.</param>
 /// <param name="Parameters">The C# types of its parameters: <see cref="CSharpCorpusSource.Span"/> or a key of <see cref="CSharpCorpusSource.Integers"/>.</param>
-public sealed record CSharpCorpusSignature(string Name, IReadOnlyList<string> Parameters);
+/// <param name="Returns">The C# type of its result: <see cref="CSharpCorpusSource.Bytes"/> or a key of <see cref="CSharpCorpusSource.Integers"/>.</param>
+public sealed record CSharpCorpusSignature(string Name, IReadOnlyList<string> Parameters, string Returns);
 
 /// <summary>
 /// One class cut out of an upstream file (#2886), as the C# frontend takes it: a file of its own with the
@@ -30,6 +31,9 @@ public sealed record CSharpCorpusSource(string Namespace, string Type, IReadOnly
 
   /// <summary>The one parameter type that is no integer.</summary>
   public const string Span = "ReadOnlySpan<byte>";
+
+  /// <summary>The one result type that is no integer.</summary>
+  public const string Bytes = "byte[]";
 
   /// <summary>The integer types, by their C# keywords.</summary>
   public static IReadOnlyDictionary<string, CSharpCorpusInteger> Integers { get; } = new Dictionary<string, CSharpCorpusInteger>(StringComparer.Ordinal) {
@@ -50,8 +54,8 @@ public sealed record CSharpCorpusSource(string Namespace, string Type, IReadOnly
   public static CSharpCorpusSource Cut(CSharpCorpusEntry entry, string text, string licence) {
     ArgumentNullException.ThrowIfNull(entry);
     var root = CSharpSyntaxTree.ParseText(text).GetCompilationUnitRoot();
-    var scope = root.Members.OfType<BaseNamespaceDeclarationSyntax>().FirstOrDefault();
-    var type = root.Members.Concat(scope?.Members ?? []).OfType<ClassDeclarationSyntax>().FirstOrDefault(declared => declared.Identifier.Text == entry.Type)
+    var scope = Scope(root);
+    var type = Class(root, entry.Type)
       ?? throw CSharpCorpusList.Problem($"entry '{entry.Id}': the file declares no class '{entry.Type}'");
 
     var methods = entry.Methods.Select(method => Signature(entry, type, method.Name)).ToList();
@@ -60,6 +64,16 @@ public sealed record CSharpCorpusSource(string Namespace, string Type, IReadOnly
     var cut = $"// SPDX-License-Identifier: {licence}\n{string.Join('\n', usings)}\n\n{(name.Length == 0 ? "" : $"namespace {name};\n\n")}{type.ToFullString().TrimStart('\r', '\n').TrimEnd()}\n";
     return new(name, entry.Type, methods, cut);
   }
+
+  /// <summary>Whether a file declares a class at its top level or in its namespace.</summary>
+  /// <param name="text">The text of the file.</param>
+  /// <param name="type">The class.</param>
+  public static bool Declares(string text, string type) => Class(CSharpSyntaxTree.ParseText(text).GetCompilationUnitRoot(), type) is not null;
+
+  private static BaseNamespaceDeclarationSyntax? Scope(CompilationUnitSyntax root) => root.Members.OfType<BaseNamespaceDeclarationSyntax>().FirstOrDefault();
+
+  private static ClassDeclarationSyntax? Class(CompilationUnitSyntax root, string type)
+    => root.Members.Concat(Scope(root)?.Members ?? []).OfType<ClassDeclarationSyntax>().FirstOrDefault(declared => declared.Identifier.Text == type);
 
   private static CSharpCorpusSignature Signature(CSharpCorpusEntry entry, ClassDeclarationSyntax type, string name) {
     CorpusException Problem(string reason) => CSharpCorpusList.Problem($"entry '{entry.Id}': {entry.Type}.{name} {reason}");
@@ -71,13 +85,14 @@ public sealed record CSharpCorpusSource(string Namespace, string Type, IReadOnly
     var found = declared[0];
     if (!found.Modifiers.Any(SyntaxKind.PublicKeyword) || !found.Modifiers.Any(SyntaxKind.StaticKeyword))
       throw Problem("is not public and static");
-    if (!Integers.ContainsKey(found.ReturnType.ToString()))
-      throw Problem($"returns {found.ReturnType}, not an integer");
+    var returns = found.ReturnType.ToString();
+    if (returns != Bytes && !Integers.ContainsKey(returns))
+      throw Problem($"returns {returns}, neither an integer nor {Bytes}");
 
     var parameters = found.ParameterList.Parameters.Select(parameter => string.Join(' ', [.. parameter.Modifiers.Select(modifier => modifier.Text), parameter.Type!.ToString()])).ToList();
     if (parameters.FirstOrDefault(parameter => parameter != Span && !Integers.ContainsKey(parameter)) is { } other)
       throw Problem($"takes {other}, neither {Span} nor an integer");
-    return new(name, parameters);
+    return new(name, parameters, returns);
   }
 
 }

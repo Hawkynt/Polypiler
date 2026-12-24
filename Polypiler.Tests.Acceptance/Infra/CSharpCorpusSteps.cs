@@ -15,11 +15,11 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Infra;
 
 /// <summary>
-/// The steps of <c>tests/features/infra/infra-corpus-csharp.feature</c> (#2886): the harness on the mini
-/// corpus with the real polypiler and the real <c>dotnet</c>, which compiles and runs the original and
-/// the translation.
+/// The steps of <c>tests/features/infra/infra-corpus-csharp.feature</c> (#2886) and
+/// <c>infra-corpus-csharp-codecs.feature</c> (#2944): the harness on the mini corpus with the real
+/// polypiler and the real <c>dotnet</c>, which compiles and runs the original and the translation.
 /// </summary>
-[Binding, Scope(Feature = "C# corpus entries are held against the original run by dotnet")]
+[Binding, Scope(Feature = "C# corpus entries are held against the original run by dotnet"), Scope(Feature = "C# codecs of the corpus are held against the original run by dotnet")]
 public sealed class CSharpCorpusSteps(ScenarioWorkspace workspace) {
 
   private CorpusManifest _manifest = null!;
@@ -89,13 +89,30 @@ public sealed class CSharpCorpusSteps(ScenarioWorkspace workspace) {
     Assert.That(result.Passed, Is.EqualTo(this._row!.Cases));
   }
 
+  /// <summary>The line a program - <c>original</c> or a target - wrote for a line of its case file.</summary>
+  private string Written(string program, string call) {
+    var folder = workspace.Resolve($"work/{this._row!.Entry.Id}/{program}");
+    var line = Array.IndexOf(File.ReadAllLines(Path.Combine(folder, CSharpCorpusDriver.Cases)), call);
+    return File.ReadAllLines(Path.Combine(folder, CSharpCorpusDriver.Results))[line];
+  }
+
   /// <summary>The translation's own result of a case.</summary>
   [Then("^the case with the argument " + StepText.Quoted + " gave " + StepText.Quoted + "$")]
-  public void Gave(string argument, string result) {
-    var folder = workspace.Resolve($"work/{this._row!.Entry.Id}/csharp");
-    var line = Array.IndexOf(File.ReadAllLines(Path.Combine(folder, CSharpCorpusDriver.Cases)), $"Sum {argument}");
-    Assert.That(File.ReadAllLines(Path.Combine(folder, CSharpCorpusDriver.Results))[line], Is.EqualTo(result));
-  }
+  public void Gave(string argument, string result) => this.CallGave($"Sum {argument}", result);
+
+  /// <summary>The translation's own result of a line of the case file.</summary>
+  [Then("^the call " + StepText.Quoted + " gave " + StepText.Quoted + "$")]
+  public void CallGave(string call, string result) => Assert.That(this.Written("csharp", call), Is.EqualTo(result));
+
+  /// <summary>The original rejects the input and so does the translation.</summary>
+  [Then("^the original and " + StepText.Quoted + " both throw on " + StepText.Quoted + "$")]
+  public void BothThrow(string target, string call)
+    => Assert.That(new[] { this.Written("original", call), this.Written(target, call) }, Has.All.StartsWith("! "));
+
+  /// <summary>A result in place of a rejection is a failure.</summary>
+  [Then("^" + StepText.Quoted + " fails the call " + StepText.Quoted + ", which the original rejects$")]
+  public void FailsTheCall(string target, string call)
+    => Assert.That(this.Result(target).Failures, Has.Some.StartsWith($"{call}: expected ! InvalidOperationException: "));
 
   /// <summary>The first failure says what was called, what the original gave and what the translation gave.</summary>
   [Then("^" + StepText.Quoted + " fails cases, and the first failure names the method, the expected and the given value$")]
