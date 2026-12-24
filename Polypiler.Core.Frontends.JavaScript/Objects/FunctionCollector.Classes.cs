@@ -328,7 +328,7 @@ internal sealed partial class FunctionCollector {
 
           break;
         case ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Computed: false, Object: Identifier { Name: var name }, Property: Identifier { Name: var member } } target, Right: var value } }
-          when this.ClassNamed(name) is { Declaration: FunctionDeclaration } owner:
+          when this.ClassNamed(name) is { Declaration: FunctionDeclaration or ClassDeclaration } owner && Settable(owner, member):
           this.ClassStatements.Add(statement);
           if (member == "prototype" && value is CallExpression {
             Callee: MemberExpression { Object: Identifier { Name: "Object" }, Property: Identifier { Name: "create" } },
@@ -471,6 +471,16 @@ internal sealed partial class FunctionCollector {
   /// <summary>The accessors of a key a class declares itself: 1 for a getter, 2 for a setter, 3 for both.</summary>
   private static int Kinds(ClassModel owner, string key)
     => (owner.OwnMember(MemberKind.Getter, key) is null ? 0 : 1) | (owner.OwnMember(MemberKind.Setter, key) is null ? 0 : 2);
+
+  /// <summary>
+  /// Whether the top level may give a class a static member by assigning <c>Class.member</c>: a
+  /// constructor function takes any, an ECMAScript 2015 class only one its body does not declare
+  /// already and none of the own properties every class has - <c>name</c>, <c>length</c> and
+  /// <c>prototype</c> are not writable there, which strict code reports as a TypeError (#2807).
+  /// </summary>
+  private static bool Settable(ClassModel owner, string member)
+    => owner.Declaration is FunctionDeclaration
+      || member is not ("name" or "length" or "prototype") && !owner.Statics.ContainsKey(member) && !owner.Members.Any(declared => declared.IsStatic && declared.Key == member);
 
   private ClassModel? ClassNamed(string name) => this._classes.FirstOrDefault(owner => owner.Name == name);
 

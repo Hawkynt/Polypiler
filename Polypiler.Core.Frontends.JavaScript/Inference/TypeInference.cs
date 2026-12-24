@@ -349,6 +349,14 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           parameter.Type = parameter.Entry = stated.IsSigned ? JsType.I32 : JsType.U32;
       }
 
+      // One the function compares with null or undefined is one a caller may pass as either (#2818). A string, an array or an
+      // object holds that as its null already; any other type takes the null of its type, unless the function assigns the
+      // parameter - value = value !== undefined ? value : 0 replaces the absent value, which the variable then never holds -
+      // or a call of the file reaches it, whose arguments say what it takes (special/rc2wrap.js's getRC2Cipher).
+      if (!passed && parameter.ComparedWithAbsent && !parameter.Type.IsAbsent && parameter.Type.Ir is { IsNullable: false }
+          && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step))
+        parameter.Type = parameter.Entry = JsType.Join(parameter.Type, JsType.Null);
+
       return;
     }
 
@@ -499,8 +507,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
           | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } listed && !flow.Missing && this.Listed(listed, this.Of(flow.Node)))
+          | (called is { Declared.Kind: JsKind.Object } general && !flow.Missing && this.Generalized(general, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(flow.Callee!), called) && this.Alias(model, flow.Node, called.Type))
-          | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent))
+          | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
     }
@@ -621,6 +630,39 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, absence);
     this._known.Clear();
     return true;
+  }
+
+  /// <summary>
+  /// A parameter JSDoc states a class of, which a call of the file passes an object of a class above (#2824): JavaScript has no
+  /// casts and uses the object as it is, so the parameter holds the class above. A member only the class below has is read through
+  /// a cast at that member (#2619, #2437), which traps where JavaScript throws, and nowhere earlier.
+  /// </summary>
+  private bool Generalized(Variable parameter, JsType argument) {
+    if (argument is not { Kind: JsKind.Object, Class: { } general } || parameter.Entry is not { Kind: JsKind.Object, Class: { } special }
+        || special == general || !special.Lineage.Contains(general))
+      return false;
+
+    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, argument);
+    parameter.Reason = $"@param {{{JsType.Spell(parameter.Declared!.Ir!)}}} as a hint, widened to the class the calls of the file pass";
+    this._known.Clear();
+    return true;
+  }
+
+  /// <summary>
+  /// A stated parameter a call of the file leaves out: undefined reaches it (#2407). A function called from outside keeps the contract
+  /// it states, so only a function of the file's top level without a default there takes it, and it does so in the copies the lowering
+  /// makes for the calls that leave it out (#2828); anything else stays refused.
+  /// </summary>
+  private bool LeftOut(FunctionModel callee, Variable parameter) {
+    if (callee.IsPublic) {
+      if (callee.Candidate is not { Class: null, IsNested: false } || parameter.Default is not null || parameter.Computed is not null)
+        return false;
+
+      parameter.IsLeftOutByFile = true;
+    }
+
+    parameter.IsLeftOut = true;
+    return this.Absent(parameter);
   }
 
   private bool Absent(Variable parameter) {

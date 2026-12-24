@@ -63,6 +63,41 @@ internal sealed partial class Lowering {
     }
   }
 
+  /// <summary>
+  /// <c>a.length = n</c> of a list (#2738, #2806), as ECMA-262 §10.4.2.4 sets it. A length that is no integer from 0 to 2^32 - 1
+  /// throws the RangeError <c>Invalid array length</c>, which a catch catches. A shorter one removes the elements from <c>n</c> on,
+  /// and an equal one changes nothing. A longer one leaves holes in JavaScript, which no list of the IR holds: it adds the value a
+  /// new array of the IR holds there - zero, false, the empty string or the null reference (caveat js-oob-read) - and, for elements
+  /// that have none, throws the RangeError a store past the end of a list throws (#2732).
+  /// </summary>
+  private void SetLength(AssignmentExpression assignment, IrType list, Node holder, Node value, List<IrStmt> into) {
+    if (types.Of(value) is { Kind: not JsKind.Number } given)
+      throw this.Unsupported(value, $"a length that is no number, which is {given.Describe()}");
+
+    var element = list.Element!;
+    IrExpr? hole = element switch {
+      { IsFloat: true } => new IrConst(element, IrOperators.Bits(element, 0.0)),
+      { IsInteger: true } => new IrConst(element, 0),
+      { IsBigInt: true } => new IrBigConst(0),
+      _ when element == IrType.Bool => new IrConst(IrType.Bool, 0),
+      { IsString: true } => new IrStrConst(""),
+      { IsNullable: true } => new IrNull(element),
+      _ => null
+    };
+    var items = this.Once(this.Expression(holder), into);
+    var wanted = this.Once(this.Float(this.Evaluate(value), value), into);
+    IrStmt Thrown(string message) => new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException), IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 1), [new IrStrConst(message)]));
+    // ToUint32(n) is n exactly for a valid length: a fraction, a NaN, a negative length and 2^32 or more are none.
+    var valid = new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.F64, new IrConvert(IrType.U32, wanted, IrConversion.Saturate)), wanted);
+    into.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, valid), new IrBlock([Thrown("Invalid array length")]), null));
+    var target = this.Once(new IrConvert(IrType.I32, wanted, IrConversion.Saturate), into);
+    IrExpr Count() => ListOp(IrCollectionOp.ListCount, list, items);
+    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Greater, Count(), target), new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListRemoveAt, list, items, new IrBinary(IrBinaryOp.Subtract, Count(), I32(1))))])));
+    into.Add(hole is null
+      ? new IrIf(new IrBinary(IrBinaryOp.Less, Count(), target), new IrBlock([Thrown("store past the end leaves a hole")]), null)
+      : new IrWhile(new IrBinary(IrBinaryOp.Less, Count(), target), new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, items, hole))])));
+  }
+
   /// <summary>An index of a list as an <c>int32</c>; one outside the list traps.</summary>
   private IrExpr ListIndex(Node node) => Convert(this.Index(node), IrType.I32);
 
@@ -114,35 +149,6 @@ internal sealed partial class Lowering {
 
     var position = this.Evaluate(call.Arguments[index]);
     return position.Type.IsWord && position.Type.Within(IrType.I32) ? Convert(position.Expr, IrType.I32) : new IrConvert(IrType.I32, this.Float(position, call.Arguments[index]), IrConversion.Saturate);
-  }
-
-  /// <summary>
-  /// <c>a.length = n</c> of a list (ECMA-262 §10.4.2.4, ArraySetLength): the list, then the length, a valid array length or a
-  /// trap where JavaScript throws its RangeError; elements past it go from the end, and a longer length adds, where JavaScript
-  /// has holes, the value a new array of the IR holds: zero, false, the empty string or the null reference (caveat js-oob-read).
-  /// </summary>
-  private void Resize(AssignmentExpression assignment, Expression receiver, IrType list, List<IrStmt> into) {
-    var element = list.Element!;
-    IrExpr? hole = element switch {
-      { IsFloat: true } => new IrConst(element, IrOperators.Bits(element, 0.0)),
-      { IsInteger: true } => new IrConst(element, 0),
-      { IsBigInt: true } => new IrBigConst(0),
-      _ when element == IrType.Bool => new IrConst(IrType.Bool, 0),
-      { IsString: true } => new IrStrConst(""),
-      { IsNullable: true } => new IrNull(element),
-      _ => null
-    };
-    if (hole is null)
-      throw this.Unsupported(assignment, $"{types.Text(assignment)} of a list of {JsType.Spell(element)}");
-
-    var target = this.Once(this.Expression(receiver), into);
-    var wanted = this.ArrayLength(assignment.Right);
-    var length = this.Once(wanted.Type == IrType.I32 ? wanted : new IrConvert(IrType.I32, wanted, IrConversion.Trap), into);
-    IrExpr Count() => ListOp(IrCollectionOp.ListCount, list, target);
-    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Greater, Count(), length), new IrBlock([
-      new IrExprStmt(ListOp(IrCollectionOp.ListRemoveAt, list, target, new IrBinary(IrBinaryOp.Subtract, Count(), I32(1))))
-    ])));
-    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, Count(), length), new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, hole))])));
   }
 
   /// <summary>
@@ -212,6 +218,83 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
+  /// A literal of a list of objects, arrays or collections that spreads a list or an array (#2808): a new list, onto which each
+  /// element is appended in order and each spread source element by element, as ECMA-262 §13.2.4.1 evaluates the literal. The
+  /// elements are the very objects and arrays the sources hold, as a spread copies only the outer level.
+  /// </summary>
+  private IrExpr SpreadList(ArrayExpression literal, IrType list) {
+    var into = new List<IrStmt>();
+    var made = this.Gathered(literal.Elements, list, into);
+    return new IrBlockValue(new IrBlock(into), made);
+  }
+
+  /// <summary>
+  /// A new list of the given type, which holds the values of the items in order - those of a spread list or array element by
+  /// element - evaluated left to right into the given statements (#2808). A spread of rows of another kind or of other numbers than
+  /// the list holds is refused: a copy of each row would hide the writes that reach it through the list, which only a parameter
+  /// that reads them may take (#2759).
+  /// </summary>
+  private IrExpr Gathered(IEnumerable<Node?> items, IrType list, List<IrStmt> into) {
+    var element = list.Element!;
+    var made = new IrLocal($"$t{this._locals.Count}", list);
+    this._locals.Add(made);
+    into.Add(new IrDeclare(made, ListOp(IrCollectionOp.ListNew, list)));
+    foreach (var item in items) {
+      if (item is not SpreadElement { Argument: var spread }) {
+        into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, new IrLocalRef(made), this.Value(item!, element))));
+        continue;
+      }
+
+      var source = this.Once(this.Expression(spread), into);
+      if (!source.Type.IsList && !source.Type.IsArray || types.Of(spread).Element is not { } held)
+        throw this.Unsupported(spread, $"a spread of {types.Of(spread).Describe()} into a list");
+
+      if (source.Type.Element != element && source.Type.Element is { Kind: IrTypeKind.Array or IrTypeKind.List } && element.Kind is IrTypeKind.Array or IrTypeKind.List)
+        throw this.Unsupported(spread, $"a spread of {types.Of(spread).Describe()} in a literal of a list of {JsType.Spell(element)}, whose rows would be copies");
+
+      var at = new IrLocal($"$t{this._locals.Count}", IrType.I32);
+      this._locals.Add(at);
+      IrExpr index = new IrLocalRef(at);
+      var count = source.Type.IsList ? ListOp(IrCollectionOp.ListCount, source.Type, source) : (IrExpr)new IrArrayLength(source);
+      var read = source.Type.IsList ? ListOp(IrCollectionOp.ListGet, source.Type, source, index) : (IrExpr)new IrArrayLoad(source, index);
+      into.Add(new IrDeclare(at, I32(0)));
+      into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, index, count), new IrBlock([
+        new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, new IrLocalRef(made), this.To(new Typed(read, held), element, spread))),
+        new IrAssign(at, new IrBinary(IrBinaryOp.Add, index, I32(1)))
+      ])));
+    }
+
+    return new IrLocalRef(made);
+  }
+
+  /// <summary>
+  /// <c>splice(start, count, ...items)</c> of a list as a statement (§23.1.3.31, #2808): the arguments first, the items gathered
+  /// into a list of their own - a spread of the list itself sees its elements from before the change - then the start clamped
+  /// against the length before the change, the elements from it removed as <c>splice(start, count)</c> removes them, and the
+  /// items put in at the start, in order.
+  /// </summary>
+  private void SpliceItems(CallExpression call, IrType list, MemberExpression member, List<IrStmt> into) {
+    var target = this.Once(this.Expression(member.Object), into);
+    var start = this.Once(this.SlicePosition(call, 0, 0), into);
+    var wanted = this.Once(this.SlicePosition(call, 1, int.MaxValue), into);
+    var items = this.Gathered(call.Arguments.Skip(2), list, into);
+    var length = ListOp(IrCollectionOp.ListCount, list, target);
+    var clamped = new IrConditional(new IrBinary(IrBinaryOp.Less, start, I32(0)),
+      new IrConvert(IrType.I32, Str(IrIntrinsicOp.Max, IrType.I64, new IrBinary(IrBinaryOp.Add, new IrConvert(IrType.I64, length, IrConversion.Wrap), new IrConvert(IrType.I64, start, IrConversion.Wrap)), new IrConst(IrType.I64, 0)), IrConversion.Wrap),
+      Min(start, length));
+    var at = this.Once(clamped, into);
+    into.Add(new IrExprStmt(new IrCall(this.SpliceName(list), list, [target, start, wanted])));
+    var position = new IrLocal($"$t{this._locals.Count}", IrType.I32);
+    this._locals.Add(position);
+    IrExpr index = new IrLocalRef(position);
+    into.Add(new IrDeclare(position, I32(0)));
+    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, index, ListOp(IrCollectionOp.ListCount, list, items)), new IrBlock([
+      new IrExprStmt(ListOp(IrCollectionOp.ListInsert, list, target, new IrBinary(IrBinaryOp.Add, at, index), ListOp(IrCollectionOp.ListGet, list, items, index))),
+      new IrAssign(position, new IrBinary(IrBinaryOp.Add, index, I32(1)))
+    ])));
+  }
+
+  /// <summary>
   /// Pushes the values of arguments with spread elements onto a list: the receiver first, then every
   /// argument into one array, left to right, whose elements are then appended in order. A spread of the
   /// list itself sees its elements from before the push, as the arguments are complete before it starts.
@@ -260,7 +343,7 @@ internal sealed partial class Lowering {
           return true;
         }
 
-        this.Resize(assignment, length.Object, list, into);
+        this.SetLength(assignment, list, length.Object, assignment.Right, into);
         return true;
       case AssignmentExpression { Left: MemberExpression { Computed: true } element } assignment when this.ListOf(element.Object) is { } list:
         this.ListStore(assignment, element, list, into);
@@ -290,14 +373,10 @@ internal sealed partial class Lowering {
       return;
     }
 
-    // splice(s, d, ...b, x): the receiver, the start, the count and every value the rest give, spread ones element by element, in
-    // order; then the elements splice(s, d) removes go and the values come in at the start (ECMA-262 §23.1.3.31).
-    if (method == "splice" && arguments.Count > 2 && arguments.Skip(2).Any(argument => argument is SpreadElement) && arguments.Take(2).All(argument => argument is not SpreadElement)) {
-      var receiver = this.Once(this.Expression(member.Object), into);
-      var start = this.Once(this.SlicePosition(call, 0, 0), into);
-      var removed = this.Once(this.SlicePosition(call, 1, int.MaxValue), into);
-      var values = this.Once(this.Spread([.. arguments.Skip(2)], list.Element!, false), into);
-      into.Add(new IrExprStmt(new IrCall(this.SplicedIn(list), IrType.Void, [receiver, start, removed, values])));
+    // splice(start, count, ...items): the items put in where the removed elements were (#2808).
+    if (method == "splice" && arguments.Count >= 3 && arguments.Take(2).All(argument => argument is not SpreadElement)
+        && (arguments.Count > 3 || arguments[2] is SpreadElement || arguments[1] is not NumericLiteral { Value: 0 })) {
+      this.SpliceItems(call, list, member, into);
       return;
     }
 

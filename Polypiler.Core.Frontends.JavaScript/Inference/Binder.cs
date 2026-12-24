@@ -593,6 +593,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           var loose = compared.Operator is Operator.Equality or Operator.Inequality;
           testedVariable.ComparedWithNull |= loose || absent is NullLiteral;
           testedVariable.ComparedWithUndefined |= loose || absent is not NullLiteral;
+          testedVariable.ComparedWithAbsent = true;
         }
         break;
       case BinaryExpression binary:

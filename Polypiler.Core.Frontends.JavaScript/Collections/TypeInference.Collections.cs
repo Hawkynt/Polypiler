@@ -26,7 +26,11 @@ internal sealed partial class TypeInference {
         return this.Reach(flow.Target, JsType.SetOf(JsType.Join(set.Element!, this.Of(arguments[0]))), flow.Node);
     }
 
-    if (flow.Target!.Type is not { Kind: JsKind.Array, IsPlain: true } held || flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: "set" or "add" } } })
+    if (flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: "set" or "add" } } })
+      return false;
+
+    // A typed array has no push, pop, shift, unshift or splice: a T[] JSDoc states that grows is an Array (#2805).
+    if (flow.Target!.Type is not ({ Kind: JsKind.Array, IsPlain: true } or { Kind: JsKind.Array, IsStated: true, IsView: false }) || flow.Target.Type is not { } held)
       return false;
 
     IEnumerable<Node> added = flow.Node switch {
@@ -265,6 +269,10 @@ internal sealed partial class TypeInference {
         return this.Widen(model, iterated, iterating.IsGrowable ? JsType.ListOf(list) : JsType.ArrayOf(list, true));
       case CallExpression call when this.Names.Callee(call.Callee) is { } callee:
         return this.Widened(this.ModelOf(callee), list);
+      // The array a call of a function value returns - return finalize(…) of a method that hands its last step to a callback, as
+      // BlockAbsorber.Finish does - widens what each function the value may be returns (#2809).
+      case CallExpression { Callee: Identifier } through when this.Of(through.Callee) is { Kind: JsKind.Function, Callable: { } shape }:
+        return shape.Members.Aggregate(false, (changed, member) => changed | this.Widened(this.ModelOf(member), list));
       case CallExpression { Callee: MemberExpression { Computed: false } invoked } when this.Of(invoked.Object).Class is { } type && Binder.KeyOf(invoked) is { } name
           && this.MethodOf(type, name) is { } method:
         return this.Widened(this.ModelOf(method), list);

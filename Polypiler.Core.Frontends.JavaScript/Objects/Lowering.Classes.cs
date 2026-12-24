@@ -194,6 +194,25 @@ internal sealed partial class Lowering {
       .. callee is null ? [] : this.Missing(call, types.ModelOf(callee), System.Math.Min(arguments.Count, parameters.Count))];
   }
 
+  /// <summary>
+  /// The truth of <c>obj.method</c> of an object of a class (#2823): a method is a function, which counts as true, and a key no
+  /// class from the object's down has counts as false; an absent object throws JavaScript's TypeError, as reading any property of
+  /// it does. <see langword="null"/> where the node is no such read or only the class of the object could tell.
+  /// </summary>
+  private IrExpr? MethodTruth(Node node) {
+    if (node is not MemberExpression { Computed: false, Object: Identifier or ThisExpression } member || Binder.KeyOf(member) is not { } key
+        || types.Of(member.Object) is not { Kind: JsKind.Object, Class: { } owner } held || types.HasMethod(owner, key) is not { } has)
+      return null;
+
+    var truth = new IrConst(IrType.Bool, has ? 1 : 0);
+    if (!held.IsAbsent)
+      return truth;
+
+    var thrown = new IrNew(IrType.Object(IrExceptionClass.NullReferenceException), IrExceptionClass.Constructor(IrExceptionClass.NullReferenceException, 1),
+      [new IrStrConst($"Cannot read properties of null (reading '{key}')")]);
+    return new IrConditional(new IrIsNull(this.Expression(member.Object)), new IrThrowExpression(IrType.Bool, thrown), truth);
+  }
+
   /// <summary>A property read of an object: a field, or the call of a getter.</summary>
   private IrExpr Property(MemberExpression member, ClassModel owner, IrExpr? held = null) {
     var key = Binder.KeyOf(member) ?? throw this.Unsupported(member, "a computed member name");

@@ -146,6 +146,9 @@ internal sealed partial class Lowering {
     if (!this._model.FunctionValues.TryGetValue(identifier, out var function))
       return null;
 
+    if (IsShaped(types.ModelOf(function)))
+      throw this.Unsupported(identifier, $"the function {function.Name} as a value, which calls of the file leave arguments out of");
+
     // typeof f asks for no signature: a value that nothing calls through has none yet.
     var signature = function.Shape.Signature;
     return signature?.Signature is not { } called || called.Parameters.Count == function.Function.Params.Count ? new IrFunctionRef(signature!, function.Name)
