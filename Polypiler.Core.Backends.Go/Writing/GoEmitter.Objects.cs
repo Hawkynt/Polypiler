@@ -26,7 +26,7 @@ public static partial class GoEmitter {
         return this.Inexpressible($"New of {created.Type}");
 
       var arguments = this.Operands([.. this.As(created.Arguments, constructor, 1)]);
-      var made = new GoUnary("&", new GoComposite(Name(this._types[type]), [])) { Type = created.Type };
+      var made = new GoUnary("&", new GoComposite(Name(this._types[type]), this.Zeros(type, this.StoredFirst(constructor)))) { Type = created.Type };
       if (constructor.Body.Statements.Count == 0)
         return made;
 

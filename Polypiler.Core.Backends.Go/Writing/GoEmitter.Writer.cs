@@ -107,6 +107,7 @@ public static partial class GoEmitter {
 
       this._function = "";
       declarations.AddRange(this._patternDeclarations);
+      declarations.AddRange(this._bigDeclarations);
       var texts = new List<HelperText>();
       foreach (var name in this._helpers.Order(StringComparer.Ordinal)) {
         helpers.Add(GoHelpers.Declaration(name));
@@ -137,7 +138,7 @@ public static partial class GoEmitter {
       return [.. _packages.Where(pair => used.Contains(pair.Name)).Select(pair => pair.Path).Order(StringComparer.Ordinal)];
     }
 
-    private static readonly (string Name, string Path)[] _packages = [("binary", "encoding/binary"), ("bits", "math/bits"), ("fmt", "fmt"), ("math", "math"), ("regexp", "regexp"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings")];
+    private static readonly (string Name, string Path)[] _packages = [("big", "math/big"), ("binary", "encoding/binary"), ("bits", "math/bits"), ("fmt", "fmt"), ("math", "math"), ("regexp", "regexp"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings")];
 
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {
@@ -261,6 +262,8 @@ public static partial class GoEmitter {
           return new GoIdent(GoHelpers.GoName(type));
         case { IsString: true }:
           return new GoIdent("string");
+        case { IsBigInt: true }:
+          return new GoStar(BigType);
         case { Element: { } element } when IsSlice(type):
           return new GoArrayType(null, this.TypeOf(element));
         case { IsList: true, Element: { } element }:
@@ -309,7 +312,7 @@ public static partial class GoEmitter {
       this.BeginFunction(null);
       var name = this._globals[global];
       if (global.Initializer is not { } initializer)
-        return new GoVarDecl(new GoValueSpec([name], this.TypeOf(this.PlaceType(global)), []));
+        return global.Type.IsBigInt ? new GoVarDecl(new GoValueSpec([name], null, [this.Zero(global.Type)])) : new GoVarDecl(new GoValueSpec([name], this.TypeOf(this.PlaceType(global)), []));
 
       var value = this.Expression(this.As(initializer, this.PlaceType(global)));
       if (this._prelude.Count > 0)

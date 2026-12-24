@@ -74,6 +74,7 @@ public static partial class GoEmitter {
       return expression switch {
         IrConst constant => this.Literal(constant.Type, constant.Value),
         IrStrConst text => this.Text(text.Value),
+        IrBigConst integer => this.Big(integer.Value),
         IrConstRef reference => Name(this._constants[reference.Constant.Name]),
         IrLocalRef local => Name(this.LocalName(local.Local)),
         IrGlobalRef global => Name(this._globals[global.Global]),
@@ -83,6 +84,7 @@ public static partial class GoEmitter {
         IrConditional choice => this.Conditional(choice),
         IrArrayLoad load => this.Load(load),
         IrArrayLength length => this.Conversion(IrType.I32, Call(Name("len"), this.Measured(length.Array, this.Expression(length.Array)))),
+        IrNewArray { Type.Element.IsBigInt: true } creation => this.CallHelper(GoHelpers.NewBigs, creation.Type, new GoCall(Name("int"), [this.Expression(creation.Length)])),
         IrNewArray creation => new GoCall(Name("make"), [this.TypeOf(creation.Type), this.Expression(creation.Length)]) { Type = creation.Type },
         IrCall call => this.CallOf(call),
         IrStep step => this.Step(step),
@@ -107,11 +109,13 @@ public static partial class GoEmitter {
 
     /// <summary>Whether an expression is made of constants and the operators Go folds at compile time.</summary>
     private static bool IsConstant(IrExpr expression) => expression switch {
-      IrConst or IrStrConst => true,
+      IrConst or IrStrConst or IrBigConst => true,
       IrConstRef reference => !reference.Constant.Type.IsArray,
       IrUnary unary => IsConstant(unary.Operand),
+      // The value of a long shift is not worth its digits, nor the time to find them.
+      IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight, Left.Type.IsBigInt: true } shift => IsConstant(shift.Left) && shift.Right is IrConst { Value: > -MostFoldedBits and < MostFoldedBits },
       IrBinary binary => IsConstant(binary.Left) && IsConstant(binary.Right),
-      IrConvert conversion => (conversion.Type.IsNumeric || conversion.Type.Representation == IrType.Bool) && IsConstant(conversion.Operand),
+      IrConvert conversion => (conversion.Type.IsNumeric || conversion.Type.IsBigInt || conversion.Type.Representation == IrType.Bool) && IsConstant(conversion.Operand),
       _ => false
     };
 
@@ -129,6 +133,7 @@ public static partial class GoEmitter {
       return value switch {
         bool truth => new IrConst(IrType.Bool, truth ? 1 : 0),
         string text => new IrStrConst(text),
+        BigInteger integer when integer.GetBitLength() <= MostFoldedBits => new IrBigConst(integer),
         float single => new IrConst(type, IrOperators.Bits(type, single)),
         double number => new IrConst(type, IrOperators.Bits(type, number)),
         sbyte or byte or short or ushort or int or uint or long or char => new IrConst(type, IrOperators.Wrap(type, System.Convert.ToInt64(value, CultureInfo.InvariantCulture))),
@@ -226,7 +231,7 @@ public static partial class GoEmitter {
     private bool Calls(IrExpr expression) => IrTree.Nodes(expression).Any(node => node switch {
       IrCall or IrMethodCall or IrStep or IrInvoke or IrBind => true,
       IrNew created => this._makers.ContainsKey(created.Constructor.Function),
-      IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger,
+      IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt,
       IrUnary { Op: IrUnaryOp.NegateChecked } => true,
       IrConvert { Contract: not IrConversion.Wrap } => true,
       IrIntrinsic operation => ChangesView(operation) || MayLeaveView(operation) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
@@ -239,6 +244,9 @@ public static partial class GoEmitter {
     private static bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection || (node is IrIntrinsic operation && ReadsView(operation)));
 
     private GoExpr Unary(IrUnary unary) {
+      if (unary.Type.IsBigInt)
+        return NewBig(unary.Op == IrUnaryOp.BitNot ? "Not" : "Neg", this.Expression(unary.Operand));
+
       switch (unary.Op) {
         case IrUnaryOp.NegateChecked when unary.Type.IsInteger:
           return this.CallHelper(GoHelpers.Negated(unary.Type), unary.Type, this.Expression(unary.Operand));
@@ -307,7 +315,10 @@ public static partial class GoEmitter {
       if (type.IsObject && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)
         return this.Identity(binary.Left, binary.Right, OperatorOf(binary.Op)!);
 
-      if (type.IsBigInt || !(type.IsNumeric || type.Representation == IrType.Bool || (type.IsString && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)))
+      if (type.IsBigInt)
+        return this.BigBinary(binary);
+
+      if (!(type.IsNumeric || type.Representation == IrType.Bool || (type.IsString && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)))
         return this.Inexpressible($"{binary.Op} of {type}");
 
       switch (binary.Op) {
@@ -582,7 +593,10 @@ public static partial class GoEmitter {
     /// </summary>
     private GoExpr Convert(IrConvert conversion) {
       var (from, to) = (conversion.Operand.Type, conversion.Type);
-      if (!(from.IsNumeric && to.IsNumeric) || from.IsBigInt || to.IsBigInt)
+      if ((from.IsBigInt && to.IsNumeric) || (to.IsBigInt && from.IsNumeric))
+        return this.BigConversion(conversion);
+
+      if (!(from.IsNumeric && to.IsNumeric))
         return from == to ? this.Expression(conversion.Operand) : this.Inexpressible($"Convert from {from} to {to}");
 
       // Go's arithmetic on a narrow type wraps as the IR's on the wider one wrapped back: uint8(uint32(a) + uint32(b)) is a + b.

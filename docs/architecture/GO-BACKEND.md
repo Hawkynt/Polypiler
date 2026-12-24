@@ -61,6 +61,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | string that may be `null` (#2965) | `*string`, every other one stays `string`; [below](#strings-and-arrays-that-may-be-null) |
 | list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
 | view, memory ([views](../reference/views.md), #2950) | the slice `[]T` of the same elements; the operations below |
+| integer of any size, `bigint` (#3010) | `*big.Int`, never `nil` and never changed once made; [below](#integers-of-any-size) |
 | struct | struct type with exported fields; `==` where Go compares as the IR does, a generated `plyEqual<T>` where a float field must let a NaN equal a NaN |
 | constant | a typed literal; a constant expression folded with the IR's semantics first, since Go folds exactly and refuses an overflow; NaN, infinities and -0 through `math` |
 | `Add` `Sub` `Mul`, bitwise | Go's operator; on a narrow type widened and narrowed back, the operator of the narrow type |
@@ -156,6 +157,25 @@ the field of any object, may be written, which for fields and globals is every c
 
 An array of strings holds the empty string where nothing was stored, so a test of an element for `null`
 is `PLY2151`.
+
+## Integers of any size
+
+A `bigint` is a `*big.Int` of `math/big` (#3010). The type is changed in place by its own methods; the IR has
+values, so every operation makes a new integer and none is written to again: two variables may share one, and a
+caller of the package must not change one it gave or got.
+
+| IR | Go |
+| --- | --- |
+| a constant | a variable of the package, made once: `var plyBig255 = big.NewInt(255)`, `var plyBigMask128 = plyBigOf("0xffff…")` beyond 64 bits. A constant expression is folded up to 1025 bits |
+| `+ - * / %`, `& \| ^`, negation, complement | `new(big.Int).Add(a, b)`, `Sub`, `Mul`, `Quo`, `Rem`, `And`, `Or`, `Xor`, `Neg`, `Not`; `a & ~b` is `AndNot`. `Quo` and `Rem` truncate as the IR does, the bitwise ones take two's complement; a zero divisor panics with `division by zero` |
+| `Shl`, `Shr` | `new(big.Int).Lsh(a, 8)`, `Rsh` by a constant, else `plyBigLsh(a, n)`, `plyBigRsh(a, n)`: the count is not masked, a negative one shifts the other way |
+| comparisons | `a.Cmp(b) < 0`; beside zero `a.Sign() < 0` |
+| from an integer | `big.NewInt(int64(x))`, `new(big.Int).SetUint64(x)` |
+| to an integer, wrapping; checked | `uint8(plyBigLow(a))`, the low 64 bits read from the words without a new integer; `plyBigToInt32(a)`, `integer overflow` outside the type. `Int64` and `Uint64` of a value outside their range are undefined |
+| to `f64`; from floating point | `plyBigToFloat64(a)`, the nearest number, ties to even, an infinity beyond; `plyBigFromFloat64(x)`, truncated, `integer overflow` for a NaN or an infinity |
+| a local, global, field or element of a new array nothing was stored into | the constant 0, where Go would leave `nil`: `v := plyBig0`, `&T{Sum: plyBig0}`, `plyNewBigs(int(n))`. A field the constructor stores into before it does anything else gets none |
+
+A search in a list of them is `PLY2151`. The text comes from the frontend's own function, digit by digit.
 
 ## Lists
 

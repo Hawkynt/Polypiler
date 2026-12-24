@@ -239,7 +239,7 @@ public static partial class GoEmitter {
 
       var type = Name(this._types[member.Class]);
       var signature = WithReceiver(body).Signature with { Results = [new GoField([], new GoStar(type))] };
-      GoExpr created = new GoUnary("&", new GoComposite(type, []));
+      GoExpr created = new GoUnary("&", new GoComposite(type, this.Zeros(member.Class, this.StoredFirst(function))));
       var receiver = Name(this.LocalName(function.Parameters[0]));
       List<GoStmt> setup = [.. member.Class.Lineage.Reverse().Where(this._selves.ContainsKey).Select(ancestor => new GoAssign([new GoSelector(receiver, this._selves[ancestor])], "=", [receiver]))];
       if (separate)
