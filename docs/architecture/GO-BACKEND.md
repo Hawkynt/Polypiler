@@ -75,7 +75,11 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | trap, throw | a panic with the text of the trap |
 | optional of a slice or a function value (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
 | optional of a string, a number or a truth value | `*string`, `*int32`, …; some `&[]string{x}[0]`, unwrap `*x` |
-| class of fields alone: a [shape](../reference/records.md) (#1588) or a class like it, without base, interface, method, property or static field (#1601) | a struct with exported fields, held through a pointer `*T`, so that two variables share one object; `new` is `&T{}`, then the constructor's function on it, `boxCtor(t)`, unless its body is empty; `null` is `nil`, identity `==` |
+| class with methods or a base class ([classes](../reference/classes.md), #2898) | a struct held through a pointer, the struct of the base class embedded first; methods with a receiver, `func (c *Counter) Next() int32`, the getter of `p` `P()` and its setter `SetP(v)`; a static method and a static field a function and a variable of the package; `NewCounter(start)` makes the object and holds the body of the constructor, which has a function of its own, `counterCtor(c, start)`, where another constructor calls it or it returns early |
+| method some class overrides (#2898) | the exported method of the class that declares it calls the override, `return a.self.fee(amount)`: `self` holds the object itself as an interface of these methods, `accountMethods`, and `New…` sets it; each body is an unexported method, `fee` |
+| virtual call (#2898) | the body itself where every object the receiver may be selects one of its class or a base class, otherwise the method above; `base.M()` is `s.Account.m()` |
+| value of a class where its base class is expected (#2898) | `&s.Account` of a value known to be an object, otherwise `plySavingsAsAccount(s)`, which keeps `nil` |
+| class of fields alone: a [shape](../reference/records.md) (#1588) or a class like it, without base, interface, method, property or static field, that nothing derives from (#1601) | a struct with exported fields, held through a pointer `*T`, so that two variables share one object; `new` is `&T{}`, then the constructor's function on it, `boxCtor(t)`, unless its body is empty; `null` is `nil`, identity `==` |
 | [closed union](../reference/unions.md) of numbers and truth values (#1601) | a struct `{Tag uint8; Value0 …; Value1 …}`; made `T{Tag: 1, Value1: v}`, tag `int32(u.Tag)`, a tested payload `u.Value1`, an untested one `u.As1()`, which panics with `invalid cast`; `==` is Go's |
 | any other closed union (#1601) | an interface with the unexported method `int32OrStringTag() int32`, which marks the members' types and gives the tag, and per member a struct `{Value T}` with that method; made `Int32OrStringString{Value: v}`, a payload `u.(Int32OrStringString).Value`, whose type assertion panics with Go's `interface conversion` error for another member; `==` is Go's, or `plyEqual<U>` where a member is an optional held through a pointer |
 
@@ -84,14 +88,24 @@ element, a field or a global around them, nor of statements an operand needs, so
 that could see a later one's effect is taken into a temporary first. Nothing is declared that nothing
 reads; a function whose end Go cannot see ends in `panic("unreachable")`.
 
+The fields, methods and embedded structs of one hierarchy are one name space, in which the methods take
+their names first and a clash gets a number: a name of a derived class would hide the base's. What is
+public and starts with no underscore is exported. The root of a hierarchy has `Object() any`, the object
+as the pointer to its own class, since a pointer to an embedded struct has lost it.
+
+A direct call on a reference that may be `nil` is checked by `plyNotNil<T>(x)` where the body would not
+read a field of its object first, or where arguments with effects would run before it does: Go calls a
+method on `nil`, the IR traps before the arguments. An object without fields gets the field `_ byte` where
+the module compares objects, since Go may give two values without a size one address.
+
 A local of a union written as an interface is declared with its type, `var u Int32OrString = …`, and
 a union made in place is converted to the interface before a type assertion. Every profile writes the
 same forms: Go 1 has interfaces, methods, type assertions and pointers.
 
-Refused: classes with a base, an interface, a method, a property or a static field, interfaces,
-closures, function values, exceptions with handlers, collections, lazy sequences, async, and `==` of a
-union with a struct member or an optional slice or function value (`PLY2150`, `PLY2151`, `PLY2160`,
-`PLY2170`).
+Refused: interfaces and classes that implement one, exception classes, type tests and casts to a derived
+class, the value equality of a record class, closures, function values, exceptions with handlers,
+collections, lazy sequences, async, and `==` of a union with a struct member or an optional slice or
+function value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Checks
 

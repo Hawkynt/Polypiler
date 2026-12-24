@@ -70,6 +70,12 @@ public sealed class GoSyntaxTests {
     Assert.That(GoPrinter.Print(new GoStructType([])), Is.EqualTo("struct{}"));
   }
 
+  [TestCase("struct {\n\tBase\n\tself any\n\tX    int32\n}")]
+  [TestCase("struct {\n\t*Base\n\tx, y int32\n}")]
+  [TestCase("struct {\n\tpkg.Base\n}")]
+  public void EmbeddedStructs_AreReadBack(string text)
+    => Assert.That(GoPrinter.Print(GoSyntaxReader.ReadExpression(text + "{}")), Is.EqualTo(text + "{}"));
+
   [Test]
   public void Statements_PrintAlone() {
     Assert.That(GoPrinter.Print(new GoLabeled("outer", new GoBranch("break", "outer")) { Leading = new GoTrivia(1, ["why", ""]) }), Is.EqualTo("// why\n//\nouter:\nbreak outer\n"));

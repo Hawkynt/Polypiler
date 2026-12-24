@@ -1,0 +1,141 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.Go;
+using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+
+namespace Polypiler.Tests.Backends.Go;
+
+/// <summary>
+/// Classes in Go (#2898): a struct held through a pointer that embeds the struct of its base class,
+/// methods with receivers, a dispatching method only where some class overrides one, the functions that
+/// make objects, the conversion to the base class at every place and the check for <c>nil</c>. What the
+/// package computes is compared with .NET by <c>be-go-classes.feature</c>.
+/// </summary>
+[TestFixture]
+public sealed class ClassTests {
+
+  private static readonly Lazy<string> _hierarchy = new(() => GoIr.Emit(PrototypeFixture.Import("Hierarchy.cs", GoClassCases.Source)));
+
+  private static string Emit(string source) => GoIr.Emit(PrototypeFixture.Import("S.cs", source));
+
+  // The forms of the specification, each as gofmt writes it.
+  [TestCase("type Savings struct {\n\tAccount\n\tMonths int32\n}", TestName = "Go class: the base class is embedded")]
+  [TestCase("type Account struct {\n\tself    accountMethods\n\tbalance int32\n\tRate    int32\n}", TestName = "Go class: a private field is not exported, the root holds the object")]
+  [TestCase("type accountMethods interface {\n\tfee(int32) int32\n\tkind() int32\n}", TestName = "Go class: the overridden methods are an interface")]
+  [TestCase("func (a *Account) Fee(amount int32) int32 {\n\treturn a.self.fee(amount)\n}", TestName = "Go class: an overridden method selects the override")]
+  [TestCase("func (a *Account) Object() any {\n\treturn a.self\n}", TestName = "Go class: the root gives the object")]
+  [TestCase("return s.Account.kind()*10 + 2", TestName = "Go class: a base call names the embedded struct")]
+  [TestCase("func (a *Account) SetBalance(value int32) {\n\ta.balance = value\n}", TestName = "Go class: a setter")]
+  [TestCase("func (a *Account) Balance() int32 {\n\treturn a.balance\n}", TestName = "Go class: a getter")]
+  [TestCase("func NewGiro() *Giro {\n\tg := &Giro{}\n\tg.self = g\n\taccountCtor(&g.Account, 100)\n\treturn g\n}", TestName = "Go class: a constructor in the function that makes the object")]
+  [TestCase("func NewBonus(balance int32, partner *Account) *Bonus {\n\tb := &Bonus{}\n\tb.self = b\n\tbonusCtor(b, balance, partner)\n\treturn b\n}", TestName = "Go class: a constructor that returns early keeps a function of its own")]
+  [TestCase("func NewEmpty() *Empty {\n\treturn &Empty{}\n}", TestName = "Go class: a constructor that does nothing")]
+  [TestCase("type Empty struct {\n\t_ byte\n}", TestName = "Go class: objects without fields have an address of their own")]
+  [TestCase("bonus.Partner = &s.Account", TestName = "Go class: a field takes the base class of a known object")]
+  [TestCase("a := plyGiroAsAccount(none)", TestName = "Go class: a reference that may be nil is converted by a function")]
+  [TestCase("func plyGiroAsAccount(o *Giro) *Account {\n\tif o == nil {\n\t\treturn nil\n\t}\n\treturn &o.Account\n}", TestName = "Go class: the conversion keeps nil")]
+  [TestCase("plyNotNilAccount(pick(9)).Touch(logAdd(3))", TestName = "Go class: a receiver is checked before arguments with effects")]
+  [TestCase("t := pick(9)\n\tt2 := logAdd(4)\n\tplyNotNilAccount(t).SetIgnored(t2)", TestName = "Go class: a setter's value is evaluated between the receiver and its check")]
+  [TestCase("func (s *Savings) Get2(x, y int32) int32", TestName = "Go class: an overload gets a number")]
+  [TestCase("func (b *Bonus) Account2() int32", TestName = "Go class: a method does not hide an embedded struct")]
+  [TestCase("\tNewGiro()\n\tNewBonus(1, nil)\n", TestName = "Go class: an object made for its effect")]
+  public void TheHierarchy_Contains(string form) => Assert.That(_hierarchy.Value, Does.Contain(form));
+
+  [Test]
+  public void AMethodNothingOverrides_IsCalledDirectly() {
+    var text = Emit("public class A { public int X; public virtual int Get() => this.X; } public static class S { public static int F() { var a = new A(); return a.Get(); } }");
+    Assert.That(text, Does.Contain("return a.Get()").And.Contain("func (a *A) Get() int32 {\n\treturn a.X\n}").And.Not.Contain("self"));
+  }
+
+  [Test]
+  public void AVirtualCall_NamesTheBodyWhereEveryObjectSelectsIt() {
+    var text = Emit("public abstract class A { public abstract int M(); } public class B : A { public override int M() => 2; } public class C : B { public int N() => 3; } "
+      + "public static class S { static int OfB(B b) => b.M(); static int OfA(A a) => a.M(); public static int F() => OfB(new C()) + OfA(new B()); }");
+    Assert.That(text, Does.Contain("return plyNotNilB(b).m()"), "B and C share one body, of B");
+    Assert.That(text, Does.Contain("return a.M()"), "the body is one of a derived class");
+    Assert.That(text, Does.Not.Contain("func NewA("), "an abstract class has no objects");
+  }
+
+  [Test]
+  public void WhatIsNotPublic_IsNotExported() {
+    var text = Emit("internal class A { private readonly int _x; internal A(int x) { this._x = x; } internal virtual int M() => this._x; } internal class B : A { internal B() : base(4) { } internal override int M() => 1; } "
+      + "public static class S { public static int F() { A a = new B(); return a.M(); } }");
+    Assert.That(text, Does.Contain("func newB() *B").And.Contain("func (a *A) m() int32 {\n\treturn a.self.mBody()\n}").And.Contain("func (b *B) mBody() int32").And.Contain("\tx    int32"));
+    Assert.That(text, Does.Not.Contain("newA("), "a constructor nothing but a derived class uses makes no object");
+  }
+
+  [Test]
+  public void TheReceiver_LeavesTheNamesOfTheLocals() {
+    var text = Emit("public class Point { public int X; public int Add(int p) => this.X + p; } public static class S { public static int F() { var q = new Point(); return q.Add(1); } }");
+    Assert.That(text, Does.Contain("func (point *Point) Add(p int32) int32 {\n\treturn point.X + p\n}"));
+  }
+
+  [Test]
+  public void AStaticMethod_IsAFunctionOfThePackage()
+    => Assert.That(Emit("public class A { public static int Twice(int x) => 2 * x; } public static class S { public static int F() => A.Twice(4); }"), Does.Match(@"return [aA]Twice\(4\)").And.Match(@"func [aA]Twice\(x int32\) int32"));
+
+  /// <summary>Where a body may run without its object, or reach something observable first, the call checks the reference; where it reads a field first, Go does.</summary>
+  [TestCase("this.X", false)]
+  [TestCase("this.X + 1", false)]
+  [TestCase("this.X > 0 && q ? 1 : 2", false)]
+  [TestCase("q && this.X > 0 ? 1 : 2", true)]
+  [TestCase("7", true)]
+  [TestCase("a[0] + this.X", true)]
+  [TestCase("S.G() + this.X", true)]
+  public void AReferenceThatMayBeNil_IsCheckedWhereTheBodyDoesNotReadIt(string body, bool isChecked) {
+    var text = Emit($"public class A {{ public int X; public int M(bool q, int[] a) => {body}; }} public static class S {{ public static int G() => 1; static A Pick(bool b) {{ if (b) return new A(); return null; }} public static int F(bool b, int[] a) => Pick(b).M(b, a); }}");
+    Assert.That(text.Contains("plyNotNilA(pick(b)).M(", StringComparison.Ordinal), Is.EqualTo(isChecked), text);
+  }
+
+  [TestCase("this.X = v;", false)]
+  [TestCase("var y = this.X; this.X = v + y;", false)]
+  [TestCase("if (this.X > 0) this.X = v;", false)]
+  [TestCase("", true)]
+  [TestCase("while (v > 0) --v;", true)]
+  public void AMethodWithoutAResult_IsCheckedTheSameWay(string body, bool isChecked) {
+    var text = Emit($"public class A {{ public int X; public void M(int v) {{ {body} }} }} public static class S {{ static A Pick(bool b) {{ if (b) return new A(); return null; }} public static void F(bool b) => Pick(b).M(3); }}");
+    Assert.That(text.Contains("plyNotNilA(pick(b)).M(", StringComparison.Ordinal), Is.EqualTo(isChecked), text);
+  }
+
+  /// <summary>The base class of a value in the arms of a conditional, of null, of an upcast written out and of an optional, which no frontend writes this way yet.</summary>
+  [Test]
+  public void EveryPlace_TakesAValueOfADerivedClass() {
+    var module = PrototypeFixture.Import("S.cs", "public class A { public int X; } public class B : A { } public static class S { static B Pick() => new B(); public static int F() { A a = Pick(); return a.X; } }");
+    var (a, b) = (IrType.Object(module.Types.OfType<IrClassType>().Single(type => type.Name == "A")), IrType.Object(module.Types.OfType<IrClassType>().Single(type => type.Name == "B")));
+    var pick = module.Functions.Single(function => function.Name == "Pick");
+    var flag = new IrLocal("flag", IrType.Bool);
+    var held = new IrLocal("held", a);
+    IrExpr Call() => new IrCall(pick.Name, b, []);
+    IrFunction Returning(string name, IrExpr value) => new(name, true, IrType.Bool, [flag], [held], new IrBlock([new IrDeclare(held, value), new IrReturn(new IrIsNull(new IrLocalRef(held)))]));
+    var text = GoIr.Emit(module with {
+      Functions = [.. module.Functions, Returning("Choice", new IrConditional(new IrLocalRef(flag), Call(), new IrNull(b)) { Type = b }), Returning("Written", new IrCast(a, Call())),
+        Returning("AsWritten", new IrAsCast(a, Call())), Returning("Same", new IrCast(a, new IrCast(a, Call()))), Returning("Nil", new IrNull(b))]
+    });
+    Assert.Multiple(() => {
+      Assert.That(text, Does.Contain("var held *A\n\tif flag {\n\t\theld = plyBAsA(pick())\n\t} else {\n\t\theld = nil\n\t}"));
+      Assert.That(text, Does.Contain("func Written(flag bool) bool {\n\theld := plyBAsA(pick())"));
+      Assert.That(text, Does.Contain("func AsWritten(flag bool) bool {\n\theld := plyBAsA(pick())"));
+      Assert.That(text, Does.Contain("func Same(flag bool) bool {\n\theld := plyBAsA(pick())"));
+      Assert.That(text, Does.Contain("func Nil(flag bool) bool {\n\tvar held *A\n"));
+    });
+  }
+
+  [TestCase("public interface I { int M(); } public class A : I { public int M() => 1; } public static class S { public static int F() { I i = new A(); return i.M(); } }", GoEmitter.TypeUnsupported)]
+  [TestCase("public class A { public int X; } public class B : A { } public static class S { public static bool F() { A a = new B(); return a is B; } }", GoEmitter.Inexpressible)]
+  [TestCase("public class A { public int X; } public class B : A { } public static class S { public static int F() { A a = new B(); return ((B)a).X; } }", GoEmitter.Inexpressible)]
+  [TestCase("public class E : System.Exception { } public static class S { public static void F() { throw new E(); } }", GoEmitter.TypeUnsupported)]
+  public void WhatHasNoFormYet_IsRefused(string source, string code)
+    => Assert.That(GoIr.Problems(PrototypeFixture.Import("S.cs", source)), Has.Some.Contains(code));
+
+  [Test]
+  public void ATestWrittenTwice_IsWrittenOnce() {
+    var text = Emit("public class A { public int X; } public static class S { static bool G() => true; public static bool F(A a, A b) => ReferenceEquals(a, b) && a == b; "
+      + "public static bool Apart(A a, bool q) => a != null && q && a != null; public static bool Either(A a, bool q) => q || a == null || q; public static bool Mixed(A a, bool q) => (q || a == null) && q; public static bool Called() => G() && G(); }");
+    Assert.That(text, Does.Contain("return a == b\n").And.Contain("return a != nil && q\n").And.Contain("return q || a == nil\n").And.Contain("return (q || a == nil) && q\n"));
+    Assert.That(text, Does.Contain("return g() && g()\n"), "a call may give another value the second time");
+  }
+
+}

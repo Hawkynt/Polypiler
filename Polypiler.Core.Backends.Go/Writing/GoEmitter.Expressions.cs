@@ -208,7 +208,7 @@ public static partial class GoEmitter {
         var later = Enumerable.Range(index + 1, operands.Count - index - 1);
         var hoist = !IsUntyped(value) && operands[index] is not IrConst and not IrConstRef
           && (later.Any(next => written[next].Prelude.Count > 0)
-            || (later.Any(next => Calls(operands[next])) && ReadsState(operands[index])));
+            || (later.Any(next => this.Calls(operands[next])) && ReadsState(operands[index])));
         results[index] = hoist ? this.Hoist(value, operands[index].Type) : value;
       }
 
@@ -216,8 +216,9 @@ public static partial class GoEmitter {
     }
 
     /// <summary>Whether an expression calls a function of the module or a helper that may trap: what could change state or trap before an earlier read.</summary>
-    private static bool Calls(IrExpr expression) => IrTree.Nodes(expression).Any(node => node switch {
-      IrCall or IrStep or IrInvoke or IrBind => true,
+    private bool Calls(IrExpr expression) => IrTree.Nodes(expression).Any(node => node switch {
+      IrCall or IrMethodCall or IrStep or IrInvoke or IrBind => true,
+      IrNew created => this._makers.ContainsKey(created.Constructor.Function),
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger,
       IrUnary { Op: IrUnaryOp.NegateChecked } => true,
       IrConvert { Contract: not IrConversion.Wrap } => true,
@@ -290,10 +291,8 @@ public static partial class GoEmitter {
       if (type.IsUnion && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)
         return this.UnionEquality(binary);
 
-      if (type.IsObject && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual) {
-        var operands = this.Operands(binary.Left, binary.Right);
-        return new GoBinary(operands[0], OperatorOf(binary.Op)!, operands[1]) { Type = IrType.Bool };
-      }
+      if (type.IsObject && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)
+        return this.Identity(binary.Left, binary.Right, OperatorOf(binary.Op)!);
 
       if (type.IsBigInt || !(type.IsNumeric || type.Representation == IrType.Bool || (type.IsString && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)))
         return this.Inexpressible($"{binary.Op} of {type}");
@@ -400,7 +399,11 @@ public static partial class GoEmitter {
       var (right, prelude) = this.Capture(binary.Right);
       var op = binary.Op == IrBinaryOp.LogicalAnd ? "&&" : "||";
       if (prelude.Count == 0)
-        return new GoBinary(left, op, right) { Type = IrType.Bool };
+        return !this.Calls(binary) && Repeats(left) ? left : new GoBinary(left, op, right) { Type = IrType.Bool };
+
+      // A test the chain has already is written once: ReferenceEquals(a, b) && a == b, which go vet reports.
+      bool Repeats(GoExpr chain) => GoSyntaxRewriter.Shape(chain) == GoSyntaxRewriter.Shape(right)
+        || (chain is GoBinary inner && inner.Op == op && (Repeats(inner.Left) || Repeats(inner.Right)));
 
       var result = this.Hoist(left, IrType.Bool);
       var condition = binary.Op == IrBinaryOp.LogicalAnd ? (GoExpr)result : new GoUnary("!", result);
@@ -411,8 +414,8 @@ public static partial class GoEmitter {
     /// <summary>The conditional: a variable assigned in the arm that runs, since Go has no conditional expression.</summary>
     private GoExpr Conditional(IrConditional choice) {
       var condition = this.Expression(choice.Condition);
-      var (whenTrue, truePrelude) = this.Capture(choice.WhenTrue);
-      var (whenFalse, falsePrelude) = this.Capture(choice.WhenFalse);
+      var (whenTrue, truePrelude) = this.Capture(As(choice.WhenTrue, choice.Type));
+      var (whenFalse, falsePrelude) = this.Capture(As(choice.WhenFalse, choice.Type));
       var name = Name(this.Temporary());
       if (choice.WhenFalse is IrConst or IrConstRef or IrStrConst && falsePrelude.Count == 0) {
         this._prelude.Add(new GoVarStmt(new GoValueSpec([name.Name], this.TypeOf(choice.Type), [whenFalse])));
@@ -450,7 +453,7 @@ public static partial class GoEmitter {
       if (!this._functions.TryGetValue(call.Function, out var name))
         return this.Inexpressible($"call of '{call.Function}'");
 
-      var arguments = this.Operands(call.Arguments);
+      var arguments = this.Operands(this._byName.TryGetValue(call.Function, out var called) ? [.. As(call.Arguments, called.Parameters)] : call.Arguments);
       return new GoCall(Name(name), arguments) { Type = call.Type };
     }
 
@@ -502,7 +505,7 @@ public static partial class GoEmitter {
       if (creation.Type.Declaration is not IrStructType structure)
         return this.Inexpressible($"StructNew of {creation.Type}");
 
-      var arguments = this.Operands(creation.Arguments);
+      var arguments = this.Operands([.. creation.Arguments.Zip(structure.Fields, (argument, field) => As(argument, field.Type))]);
       var elements = structure.Fields.Select((field, index) => (GoExpr)new GoKeyValue(Name(this.FieldName(field)), arguments[index])).ToList();
       return new GoComposite(this.TypeOf(creation.Type), elements) { Type = creation.Type };
     }
@@ -622,7 +625,10 @@ public static partial class GoEmitter {
       this._scopes.Add([.. lambda.Parameters]);
       var saved = this._prelude;
       this._prelude = [];
+      var result = this._result;
+      this._result = signature.Result;
       var body = this.Statements(lambda.Body.Statements);
+      this._result = result;
       this._prelude = saved;
       this._scopes.RemoveAt(this._scopes.Count - 1);
       if (signature.Result.Representation == IrType.Void && body.Count > 0 && body[^1] is GoReturn { Results.Count: 0 })
@@ -636,13 +642,13 @@ public static partial class GoEmitter {
 
     /// <summary>The call of a function value: the callee first, then the arguments; Go panics on a nil one after both, as the IR traps.</summary>
     private GoExpr Invoke(IrInvoke invoke) {
-      var operands = this.Operands([invoke.Callee, .. invoke.Arguments]);
+      var operands = this.Operands([invoke.Callee, .. invoke.Arguments.Zip(invoke.Callee.Type.Signature!.Parameters, As)]);
       return new GoCall(operands[0], operands[1..]) { Type = invoke.Type };
     }
 
     /// <summary>An assignment that is a value: the assignment before the use, the variable its value.</summary>
     private GoExpr Bind(IrBind bind) {
-      var value = this.Expression(bind.Value);
+      var value = this.Expression(As(bind.Value, bind.Local.Type));
       if (!this._read.Contains(bind.Local))
         return value;
 

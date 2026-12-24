@@ -1,0 +1,162 @@
+using System.Collections.Generic;
+using Polypiler.Prototype.Testing;
+
+namespace Polypiler.Backends.Testing;
+
+/// <summary>
+/// The classes the Go backend is tested with (#2898) and calls of them: three levels of inheritance,
+/// an abstract, an overridden and a never overridden method, siblings, accessors, overloads, names that
+/// clash in Go, every place a value of a class goes to one of its base class, and calls on <c>null</c>.
+/// </summary>
+internal static class GoClassCases {
+
+  /// <summary>The source: C# the C# compiler builds as well, whose results are the expected ones.</summary>
+  public const string Source = """
+    public class Log {
+      public static int Trace;
+      public static int Add(int digit) { Trace = Trace * 10 + digit; return digit; }
+    }
+
+    public abstract class Account {
+      private int _balance;
+      public int Rate = 2;
+      public static int Made;
+      protected Account(int balance) { this._balance = balance; ++Made; }
+      public int Balance { get { return this._balance; } set { this._balance = value; } }
+      public abstract int Fee(int amount);
+      public virtual int Kind() => 1;
+      public virtual int Label(int account) => account + this.Kind();
+      public int Draw(int amount) { this._balance -= amount + this.Fee(amount); return this._balance; }
+      public Account Same() => this;
+      public int Constant() => 7;
+      public void Touch(int digit) { Log.Add(digit); }
+      public int Ignored { get { return 0; } set { Log.Add(value); } }
+    }
+
+    public class Savings : Account {
+      public int Months;
+      public Savings(int balance, int months) : base(balance) { this.Months = months; }
+      public Savings(int balance) : this(balance, 12) { this.Rate = 3; }
+      public override int Fee(int amount) => amount / 10 + this.Rate;
+      public override int Kind() => base.Kind() * 10 + 2;
+      public int Get(int x) => x + this.Months;
+      public int Get(int x, int y) => x * y + this.Months;
+    }
+
+    public sealed class Bonus : Savings {
+      public Account Partner;
+      public Bonus(int balance, Account partner) : base(balance) { if (partner == null) return; this.Partner = partner; }
+      public override int Kind() => base.Kind() * 10 + 3;
+      public int account() => 5;
+    }
+
+    public class Giro : Account {
+      public Giro() : base(100) { }
+      public override int Fee(int amount) => 0;
+    }
+
+    public class Empty { public int One() => 1; }
+
+    public static class Hierarchy {
+      static Account Pick(int which) {
+        if (which == 0) return new Savings(1000);
+        if (which == 1) return new Bonus(500, new Giro());
+        if (which == 2) return new Giro();
+        return null;
+      }
+      static Giro NoGiro() => null;
+      static int KindOf(Account a) => a.Kind();
+
+      public static int Draw(int which, int amount) => Pick(which).Draw(amount);
+      public static int Kind(int which) => Pick(which).Kind();
+      public static int Label(int which) => Pick(which).Label(1000);
+      public static int Constant(int which) => Pick(which).Constant();
+      public static int Chained() { var s = new Savings(1, 2); var t = new Savings(3); return s.Months * 1000 + s.Rate * 100 + t.Months * 10 + t.Rate; }
+      public static int Overloads() { var s = new Savings(1, 2); return s.Get(3) * 100 + s.Get(3, 4); }
+      public static int Accessors(int value) { var g = new Giro(); g.Balance = value; g.Balance += 5; return g.Balance; }
+      public static int Statics() { var before = Account.Made; new Giro(); new Bonus(1, null); return Account.Made - before; }
+
+      public static int Upcasts(bool first) {
+        var s = new Savings(10);
+        var g = new Giro();
+        Account a = s;
+        var sum = KindOf(s);
+        a = g;
+        sum = sum * 10 + a.Kind();
+        Account b = g;
+        if (first)
+          b = s;
+        sum = sum * 1000 + KindOf(b);
+        var bonus = new Bonus(1, g);
+        bonus.Partner = s;
+        sum = sum * 1000 + bonus.Partner.Kind();
+        return sum;
+      }
+
+      public static bool Identity(int which) { var s = new Savings(1); Account a = s; Account other = new Savings(1); return which == 0 ? a == s : which == 1 ? s == other : which == 2 ? a.Same() == s : s != a; }
+      public static bool NullUpcast() { Giro none = NoGiro(); Account a = none; return a == null && a == none; }
+      public static int Names() { var b = new Bonus(1, null); b.Balance = 4; return b.account() * 100 + b.Label(3) + b.Balance; }
+      public static bool EmptyObjects(bool same) { var e = new Empty(); var f = same ? e : new Empty(); return e == f; }
+      public static int EmptyCall() => new Empty().One();
+
+      public static int NullFee(int amount) { Account a = Pick(9); return a.Fee(amount); }
+      public static int NullEmpty() { Empty e = null; return e.One(); }
+      static void TouchNull() { Pick(9).Touch(Log.Add(3)); }
+      static void SetNull() { Pick(9).Ignored = Log.Add(4); }
+      public static int BeforeTrap() => Log.Trace;
+      public static void TraceTouch() => TouchNull();
+      public static void TraceSet() => SetNull();
+    }
+    """;
+
+  /// <summary>
+  /// A hierarchy whose middle class declares overridden methods of its own, with members whose names
+  /// differ in C# and meet in Go, and a base reference that walks objects of every class.
+  /// </summary>
+  public const string Levels = """
+    public class Node { private int _v; public int Self = 1; public Node Next; public Node(int v) { this._v = v; } public int V() => this._v; public int Object() => 3; public virtual int Tag() => 0;
+      public int Sum() { var n = this; var s = 0; while (n != null) { s = s * 10 + n.Tag() + n._v; n = n.Next; } return s; } }
+    public abstract class Mid : Node { private int v; public int X; protected Mid(int v) : base(v) { this.v = v + 1; } public abstract int Area(int t); public virtual int W() => this.v; public int Twice() => 2 * this.Area(this.X); }
+    public class Leaf : Mid { private int __v; public Leaf(int v) : base(v) { this.__v = v + 2; this.X = 5; } public override int Area(int t) => t + this.__v; public override int Tag() => 1; }
+    public class Other : Mid { public Other() : base(3) { } public override int Area(int t) => -t; public override int W() => base.W() + 100; }
+    public static class Adv {
+      static Node Chain() { var a = new Leaf(1); a.Next = new Other(); a.Next.Next = new Node(2); return a; }
+      static int Areas(Mid m) => m.Area(1) * 1000 + m.Twice() * 10 + m.W();
+      public static int F1() => Chain().Sum();
+      public static int F2() => Areas(new Leaf(1));
+      public static int F3() => Areas(new Other());
+      public static int F4() { System.Func<int, Node> f = k => new Leaf(k); return f(4).V() + f(5).Self; }
+      public static int F5() { var l = new Leaf(1); Node n = l; for (var i = 0; i < 3; ++i) { n = new Leaf(i); } return n.V() * 10 + (n == l ? 1 : 0) + n.Object(); }
+      public static int F6(int a, int self) { var o = new Other(); o.X = a; return o.Twice() + self; }
+    }
+    """;
+
+  /// <summary>The calls of <see cref="Levels"/>.</summary>
+  public static IReadOnlyList<PrototypeCall> LevelCalls { get; } = [
+    new("F1", []), new("F2", []), new("F3", []), new("F4", []), new("F5", []), new("F6", [7, 9]), new("F6", [int.MinValue, 0])
+  ];
+
+  /// <summary>The calls whose outcomes are .NET's.</summary>
+  public static IReadOnlyList<PrototypeCall> Calls { get; } = [
+    new("Draw", [0, 100]), new("Draw", [1, 50]), new("Draw", [2, 30]), new("Draw", [3, 1]),
+    new("Kind", [0]), new("Kind", [1]), new("Kind", [2]), new("Kind", [3]),
+    new("Label", [0]), new("Label", [1]), new("Label", [2]),
+    new("Constant", [0]), new("Constant", [3]),
+    new("Chained", []), new("Overloads", []), new("Accessors", [int.MaxValue]), new("Statics", []),
+    new("Upcasts", [true]), new("Upcasts", [false]),
+    new("Identity", [0]), new("Identity", [1]), new("Identity", [2]), new("Identity", [3]),
+    new("NullUpcast", []), new("Names", []), new("EmptyObjects", [true]), new("EmptyObjects", [false]), new("EmptyCall", []),
+    new("NullFee", [1]), new("NullEmpty", [])
+  ];
+
+  /// <summary>
+  /// What ran before a call on <c>null</c> failed, read from a static field, in one process and in this
+  /// order. .NET evaluates the arguments first; the IR checks the receiver before them, and the value of a
+  /// setter before the receiver (<c>docs/reference/classes.md</c>), as JavaScript does: the values are node's.
+  /// </summary>
+  public static IReadOnlyList<(PrototypeCall Call, string Outcome)> Order { get; } = [
+    (new("BeforeTrap", []), "0"), (new("TraceTouch", []), "trap: null reference"), (new("BeforeTrap", []), "0"),
+    (new("TraceSet", []), "trap: null reference"), (new("BeforeTrap", []), "4")
+  ];
+
+}
