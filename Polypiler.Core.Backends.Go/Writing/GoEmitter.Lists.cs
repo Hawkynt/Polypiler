@@ -63,7 +63,9 @@ public static partial class GoEmitter {
           return new GoUnary("&", this.Hoist(made ? array : this.Clone(array, operation.Type.Element!), operation.Arguments[0].Type));
         }
         case IrCollectionOp.ListCopyToArray:
-          return this.Clone(Items(this.Expression(operation.Arguments[0])), operation.Type.Element!);
+          return this._comparedArrays.Contains(operation.Type)
+            ? Append(this.EmptyArray(operation.Type), Items(this.Expression(operation.Arguments[0])), true)
+            : this.Clone(Items(this.Expression(operation.Arguments[0])), operation.Type.Element!);
         case IrCollectionOp.ListCount:
           return this.Conversion(IrType.I32, Call(Name("len"), Items(this.Expression(operation.Arguments[0]))));
         case IrCollectionOp.ListGet: {

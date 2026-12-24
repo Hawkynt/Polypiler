@@ -74,6 +74,7 @@ public static partial class GoEmitter {
       this._nulls = GoNullness.Of(module);
 
       this.FindClasses(module);
+      this.FindComparedArrays(module);
       this.NameTypes(module);
       this.NameFunctions(module);
       this.NameMakers(module);
@@ -301,6 +302,8 @@ public static partial class GoEmitter {
       GoDecl declaration;
       if (constant.Type.IsString) {
         declaration = new GoConstDecl(new GoValueSpec([name], null, [this.Text(constant.Strings.Count > 0 ? constant.Strings[0] : "")]));
+      } else if (constant.Type.IsArray && constant.Values.Count + constant.Strings.Count == 0) {
+        declaration = new GoVarDecl(new GoValueSpec([name], null, [this.EmptyArray(constant.Type)]));
       } else if (constant.Type.Element is { IsString: true }) {
         declaration = new GoVarDecl(new GoValueSpec([name], null, [new GoComposite(this.TypeOf(constant.Type), [.. constant.Strings.Select(this.Text)]) { PerLine = 4 }]));
       } else if (constant.Type.Element is not { } element) {

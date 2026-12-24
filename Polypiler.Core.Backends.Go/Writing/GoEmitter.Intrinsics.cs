@@ -128,6 +128,8 @@ public static partial class GoEmitter {
           var reversed = Call(Member("bits", (intrinsic.Op == IrIntrinsicOp.ByteSwap ? "ReverseBytes" : "Reverse") + Width(type)), this.AsUnsigned(type, value));
           return type.IsSigned ? this.Result(result, reversed) : reversed with { Type = result };
         }
+        case IrIntrinsicOp.ArrayOf when result.IsArray && intrinsic.Arguments.Count == 0:
+          return this.EmptyArray(result);
         case IrIntrinsicOp.ArrayOf when result.IsArray: {
           var operands = this.Operands([.. intrinsic.Arguments.Select(argument => this.As(argument, result.Element!))]);
           return new GoComposite(this.TypeOf(result), operands) { Type = result, PerLine = operands.Length > 8 ? 8 : 0 };

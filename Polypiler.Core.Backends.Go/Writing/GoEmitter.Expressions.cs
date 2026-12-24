@@ -88,7 +88,7 @@ public static partial class GoEmitter {
         IrArrayLoad load => this.Load(load),
         IrArrayLength length => this.Conversion(IrType.I32, Call(Name("len"), this.Measured(length.Array, this.Expression(length.Array)))),
         IrNewArray { Type.Element.IsBigInt: true } creation => this.CallHelper(GoHelpers.NewBigs, creation.Type, new GoCall(Name("int"), [this.Expression(creation.Length)])),
-        IrNewArray creation => new GoCall(Name("make"), [this.TypeOf(creation.Type), this.Expression(creation.Length)]) { Type = creation.Type },
+        IrNewArray creation => this.ArrayMade(creation),
         IrCall call => this.CallOf(call),
         IrStep step => this.Step(step),
         IrStructNew creation => this.StructNew(creation),

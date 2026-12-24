@@ -59,6 +59,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | --- | --- |
 | `i8` … `u64`, `f32`, `f64`, `bool`, `str` | `int8` … `uint64`, `float32`, `float64`, `bool`, `string` |
 | array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))`; `null` is `nil` ([below](#strings-and-arrays-that-may-be-null)) |
+| identity of two arrays (#3001) | `plySameInt32s(a, b)`: the addresses of their first elements, `&a[:1][0] == &b[:1][0]`; [below](#identity-of-two-arrays) |
 | string that may be `null` (#2965) | `*string`, every other one stays `string`; [below](#strings-and-arrays-that-may-be-null) |
 | list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
 | view, memory ([views](../reference/views.md), #2950) | the slice `[]T` of the same elements; the operations below |
@@ -150,7 +151,7 @@ Text the process is given, an argument or a variable of the environment, may hol
 UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of `math/rand`: before Go 1.20 its
 source starts every run of a program with the same seed.
 
-Refused: the files, directories and standard input of the host; the identity of two arrays (#3001), since Go compares a slice with `nil` alone; interfaces, classes that implement one, type tests and casts between a class and an interface,
+Refused: the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; interfaces, classes that implement one, type tests and casts between a class and an interface,
 exception classes of the module, a clause or a type test for one class of exception, a string that may be `null` as an element, a member of a union or for a function value, the value equality of a record class, closures, function values, maps and
 sets, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
@@ -163,6 +164,16 @@ set, or a run of one, with every surrogate in it, `[^0-9]`: then a character abo
 its halves are. Such a pattern is written with the sets of `RegexOperations`, so that no class, flag or
 anchor of Go decides anything. `PLY2151` refuses any other, `^.{2}$` for one, and a pattern that repeats a
 part more than 1000 times, nested repetitions multiplied: `regexp` would panic while the package is loaded.
+
+## Identity of two arrays
+
+Go compares a slice with `nil` alone, so two arrays are one where their first elements have one address
+(#3001). Go gives all arrays without elements one address. In a package that compares arrays of a type every
+array of that type it makes therefore has room for one element: `make([]int32, n, max(n, 1))`,
+`make([]int32, 0, 1)` for an empty literal or table, `append(make([]int32, 0, 1), v...)` for a copy. A package
+that compares none is written without that. An array without room comes from a caller: it is none of the
+package's own, and of two of them, neither `nil`, Go cannot tell whether they are one. That panics with
+`identity of two empty arrays`.
 
 ## Strings and arrays that may be null
 

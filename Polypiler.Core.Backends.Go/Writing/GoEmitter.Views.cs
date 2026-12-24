@@ -69,7 +69,7 @@ public static partial class GoEmitter {
             : this.CallHelper(GoHelpers.SlicesEqual(element), result, operands);
         case IrIntrinsicOp.ViewToArray:
           // Never nil, which is the array that is absent: slices.Clone keeps the nil of an empty memory.
-          return Append(new GoComposite(this.TypeOf(result), []), operands[0], true) with { Type = result };
+          return Append(this.EmptyArray(result), operands[0], true) with { Type = result };
         default:
           // Go reads memory as another type through unsafe alone; a copy is the same for a view nothing writes through.
           var to = result.Element!;
