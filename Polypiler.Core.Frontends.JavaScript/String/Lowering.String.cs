@@ -136,8 +136,8 @@ internal sealed partial class Lowering {
   /// <summary>
   /// <c>typeof x</c> of a value whose kind the types know (#1372): the constant of that kind, and of a
   /// value an absent value may reach a test of absence - <c>typeof null</c> is <c>object</c>,
-  /// <c>typeof undefined</c> is <c>undefined</c>. The operand is read for nothing but its kind, so it
-  /// may have no effect; a place both absent values reach cannot be told apart.
+  /// <c>typeof undefined</c> is <c>undefined</c>. An operand with an effect is evaluated once for it (#3033);
+  /// a place both absent values reach cannot be told apart.
   /// </summary>
   private IrExpr TypeOf(UnaryExpression unary) {
     var type = types.Of(unary.Argument);
@@ -162,26 +162,28 @@ internal sealed partial class Lowering {
     if (kind is null)
       throw this.Unsupported(unary, $"typeof of {types.Text(unary.Argument)}, whose kind is not known");
 
+    // An operand with an effect is evaluated once, for the effect, and typeof tells the kind of what it gives (ECMA-262 §13.5.3).
     var value = this.Expression(unary.Argument);
-    if (IrTree.Nodes(value).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrBind or IrCollection))
-      throw this.Unsupported(unary, "typeof of an operand with an effect");
+    var effect = IrTree.Nodes(value).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrBind or IrCollection);
 
     // Of an object, an array or null alike typeof is object; where an absent value of another spelling reaches the value, a test tells.
     if (type.Kind == JsKind.Null || !type.IsAbsent)
-      return new IrStrConst(kind);
+      return effect ? new IrBlockValue(new IrBlock([new IrExprStmt(value)]), new IrStrConst(kind)) : new IrStrConst(kind);
+
+    var (first, again) = effect ? this.Bound(value) : (value, value);
 
     // Of an optional of both missing values typeof tells which one it holds (#2029).
     if (HoldsBoth(value.Type))
-      return new IrConditional(IsNull(value), new IrStrConst("object"), new IrConditional(new IrIsNone(value), new IrStrConst("undefined"), new IrStrConst(kind)));
+      return new IrConditional(IsNull(first), new IrStrConst("object"), new IrConditional(new IrIsNone(again), new IrStrConst("undefined"), new IrStrConst(kind)));
 
     if (type.MayBeNull && type.MayBeUndefined)
       throw this.Refuse(unary, JavaScriptFrontend.MixedKindsDescriptor, $"typeof of '{types.Text(unary.Argument)}', which holds both null and undefined");
 
     var absent = type.MayBeNull ? "object" : "undefined";
     if (absent == kind)
-      return new IrStrConst(kind);
+      return effect ? new IrBlockValue(new IrBlock([new IrExprStmt(value)]), new IrStrConst(kind)) : new IrStrConst(kind);
 
-    return new IrConditional(value.Type.IsOptional ? new IrIsNone(value) : new IrIsNull(value), new IrStrConst(absent), new IrStrConst(kind));
+    return new IrConditional(value.Type.IsOptional ? new IrIsNone(first) : new IrIsNull(first), new IrStrConst(absent), new IrStrConst(kind));
   }
 
   /// <summary>A comparison of two strings: equality by code unit, order by the sign of the ordinal comparison (ECMA-262 §7.2.13).</summary>
