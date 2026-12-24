@@ -104,4 +104,38 @@ public sealed class LintShapeEmitTests {
     Assert.That(text, Does.Contain("fn field_key(&self)"), text);
   }
 
+
+  private static string Translated(string source) => RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("self.mjs", source).Module!));
+
+  /// <summary>A parameter given itself, the default of a value that is never undefined (OpCodes.CreateArray), is no assignment: no rebinding, no store (#2897).</summary>
+  [Test]
+  public void ParameterGivenItself_IsNoAssignment() {
+    var text = Translated("/** @param {uint32} n @param {uint8} value @returns {uint8[]} */\nexport function fill(n, value) {\n  value = value !== undefined ? value : 0;\n  const a = new Array(n);\n  for (let i = 0; i < n; ++i) a[i] = value;\n  return a;\n}");
+    Assert.That(text, Does.Not.Contain("let mut value"), text);
+    Assert.That(text, Does.Not.Contain("value = "), text);
+  }
+
+  /// <summary>A local given itself in a branch the condition always takes goes, through two such conditions and in a nested block too.</summary>
+  [TestCase("x = true ? x : 0;")]
+  [TestCase("x = true ? (false ? 0 : x) : 0;")]
+  [TestCase("x = !false ? x : 0;")]
+  [TestCase("x = !!true ? x : 0;")]
+  [TestCase("if (n > 1) { x = true ? x : 0; }")]
+  [TestCase("for (let i = 0; i < n; ++i) { x = true ? x : 0; }")]
+  public void LocalGivenItself_IsNoAssignment(string statement) {
+    var text = Translated("/** @param {int32} n @returns {int32} */\nexport function f(n) {\n  let x = n + 1;\n  " + statement + "\n  return x;\n}");
+    Assert.That(text, Does.Not.Contain("x = if"), text);
+    Assert.That(text, Does.Not.Contain("let mut x"), text);
+  }
+
+  /// <summary>The nearest shapes stay: the other branch, another variable, a value made of the variable, a condition that is no constant.</summary>
+  [TestCase("x = false ? x : 0;")]
+  [TestCase("x = !true ? x : 0;")]
+  [TestCase("x = n;")]
+  [TestCase("x = x + 1;")]
+  [TestCase("x = n > 2 ? x : 0;")]
+  public void LocalGivenAnythingElse_IsKept(string statement) {
+    var text = Translated("/** @param {int32} n @returns {int32} */\nexport function f(n) {\n  let x = n + 1;\n  " + statement + "\n  return x;\n}");
+    Assert.That(text, Does.Contain("let mut x"), text);
+  }
 }

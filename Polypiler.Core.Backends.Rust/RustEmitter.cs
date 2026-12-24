@@ -308,6 +308,8 @@ public static partial class RustEmitter {
     ArgumentNullException.ThrowIfNull(module);
     // A loop over a local list of fields whose rows it writes, one copy of its body per field (#2891).
     module = Polypiler.Core.Backends.Rust.Emit.FieldListLoops.Run(module);
+    // A variable given its own value, through a constant condition too, is no store (#2897).
+    module = Polypiler.Core.Backends.Rust.Emit.SelfAssignments.Run(module);
     // O0030 before the floats are legalized: integral float arithmetic as i64 and i32.
     module = IntegralFloatNarrowing.Run(module, IrType.I64, passes);
     var table = capabilities ?? RustCapabilities.Default;

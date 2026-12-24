@@ -378,12 +378,18 @@ public static partial class RustEmitter {
       return new RsFunction(name, "", parameters, returns, body);
     }
 
-    /// <summary>The object a method of a trait hands the function it calls: <c>self</c>; of a method that takes the <c>Rc</c>, <c>&amp;self</c> to a function that takes it too, <c>&amp;*self</c> to any other.</summary>
+    /// <summary>
+    /// The object a method of a trait hands the function it calls: <c>self</c>; of a method that takes the <c>Rc</c>,
+    /// <c>&amp;self</c> to a function that takes it too or that takes the struct of a class without a trait, which Rust
+    /// derefs to (clippy's <c>explicit_auto_deref</c>, #2897), <c>&amp;*self</c> to one generic over a trait.
+    /// </summary>
     private RsExpression SelfFor(IrMethod slot, string? function) {
       if (!this.IsRcSlot(slot))
         return new RsPath("self");
 
-      return function is not null && this._rcFree.Contains(function) ? new RsReference(false, new RsPath("self")) : new RsReference(false, new RsUnary("*", new RsPath("self")));
+      return function is not null && (this._rcFree.Contains(function) || this._free.TryGetValue(function, out var owner) && !this._traits.Contains(owner))
+        ? new RsReference(false, new RsPath("self"))
+        : new RsReference(false, new RsUnary("*", new RsPath("self")));
     }
 
     /// <summary>The parameters and the result of a method of a trait, the object as <c>&amp;self</c>.</summary>
