@@ -35,7 +35,7 @@ internal sealed class JvmMethodLifter {
   private readonly JvmLiftContext _ctx;
   private readonly string _irName;
   private readonly bool _isPublic;
-  private readonly bool _skipArrayGlobalPutStatic;
+  private readonly IReadOnlyDictionary<(string Owner, string Name, string Descriptor), IrExpr>? _arrayInitializers;
 
   private readonly Dictionary<(int Slot, IrType Type), IrLocal> _localSlots = [];
   private readonly Dictionary<(int Depth, IrType Type), IrLocal> _stackSlots = [];
@@ -51,14 +51,14 @@ internal sealed class JvmMethodLifter {
     string irName,
     bool isPublic,
     JvmLiftContext ctx,
-    bool skipArrayGlobalPutStatic = false) {
+    IReadOnlyDictionary<(string Owner, string Name, string Descriptor), IrExpr>? arrayInitializers = null) {
     this._cls = cls;
     this._method = method;
     this._descriptor = descriptor;
     this._irName = irName;
     this._isPublic = isPublic;
     this._ctx = ctx;
-    this._skipArrayGlobalPutStatic = skipArrayGlobalPutStatic;
+    this._arrayInitializers = arrayInitializers;
   }
 
   public IrFunction? Lift() {
@@ -989,11 +989,19 @@ internal sealed class JvmMethodLifter {
           }
 
           if (fieldRef.Global.Type.IsArray) {
-            if (this._skipArrayGlobalPutStatic)
-              break;
+            if (this._arrayInitializers?.TryGetValue(member, out var initializer) == true) {
+              // The initializer of the global makes the array: a second call here would be for nothing (#2982).
+              if (initializer is IrCall && value is IrLocalRef made) {
+                block.Statements.RemoveAll(statement => statement is IrAssign assign && assign.Local == made.Local);
+                this._prologueLocals.Remove(made.Local);
+              }
 
-            this._ctx.Diagnostics.Add(JvmFrontend.UnsupportedOpcode.At(
-              $"reassigning static array field '{member.Owner}.{member.Name}' outside static initialization is not supported", this._cls.SourceName));
+              break;
+            }
+
+            this._ctx.Diagnostics.Add(JvmFrontend.UnsupportedOpcode.At(this._arrayInitializers is null
+              ? $"reassigning static array field '{member.Owner}.{member.Name}' outside static initialization is not supported"
+              : $"the value of the static array '{member.Owner}.{member.Name}' cannot be read from the static initializer of the class", this._cls.SourceName));
             return null;
           }
 

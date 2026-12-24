@@ -20,17 +20,11 @@ internal static class JvmModuleLifter {
 
     var fieldMap = new Dictionary<(string Owner, string Name, string Descriptor), JvmFieldRef>();
     var globals = new List<IrGlobal>();
-    var arrayInitializers = new Dictionary<(string Owner, string Name, string Descriptor), IrExpr>();
-
-    foreach (var cls in classes) {
-      var clinit = cls.Methods.FirstOrDefault(m => m.Name == "<clinit>" && m.Descriptor == "()V");
-      if (clinit?.Code is { Code.Length: > 0 })
-        ExtractStaticArrayInitializers(cls, clinit.Code, arrayInitializers, diagnostics);
-    }
-
+    var staticArrays = JvmStaticArrays.Read(classes, diagnostics);
     if (diagnostics.Count > 0)
       return new(null, diagnostics);
 
+    var staticFields = new List<(JvmClassFile Cls, JvmFieldInfo Field, JvmType Type, string Name)>();
     foreach (var cls in classes) {
       var simpleClass = SimpleName(cls.ThisClass);
       foreach (var field in cls.Fields) {
@@ -44,11 +38,7 @@ internal static class JvmModuleLifter {
           return new(null, diagnostics);
         }
 
-        var globalName = UniqueName(classes.Count == 1 ? field.Name : $"{simpleClass}_{field.Name}", usedNames);
-        var init = BuildFieldInitializer(cls, field, jvmType, arrayInitializers);
-        var global = new IrGlobal(globalName, jvmType.IrType, init);
-        globals.Add(global);
-        fieldMap[(cls.ThisClass, field.Name, field.Descriptor)] = new(global, jvmType);
+        staticFields.Add((cls, field, jvmType, UniqueName(classes.Count == 1 ? field.Name : $"{simpleClass}_{field.Name}", usedNames)));
       }
     }
 
@@ -92,6 +82,13 @@ internal static class JvmModuleLifter {
       var methodRef = new JvmMethodRef(irName, descriptor, cls, method);
       methodMap[(cls.ThisClass, method.Name, method.Descriptor)] = methodRef;
       orderedMethods.Add(methodRef);
+    }
+
+    var arrayInitializers = staticArrays.Initializers(methodMap);
+    foreach (var (cls, field, jvmType, globalName) in staticFields) {
+      var global = new IrGlobal(globalName, jvmType.IrType, BuildFieldInitializer(cls, field, jvmType, arrayInitializers));
+      globals.Add(global);
+      fieldMap[(cls.ThisClass, field.Name, field.Descriptor)] = new(global, jvmType);
     }
 
     var exported = new HashSet<JvmMethodRef>();
@@ -152,7 +149,7 @@ internal static class JvmModuleLifter {
 
       var clinitName = UniqueName($"__clinit_{SimpleName(cls.ThisClass)}", usedNames);
       var clinitDesc = new JvmMethodDescriptor([], new(IrType.Void, 0));
-      var lifter = new JvmMethodLifter(cls, clinit, clinitDesc, clinitName, isPublic: false, ctx, skipArrayGlobalPutStatic: true);
+      var lifter = new JvmMethodLifter(cls, clinit, clinitDesc, clinitName, isPublic: false, ctx, arrayInitializers);
       var irClinit = lifter.Lift();
       if (irClinit is null)
         return new(null, diagnostics);
@@ -188,134 +185,17 @@ internal static class JvmModuleLifter {
       Globals = globals,
       Initializer = initializerName
     };
-    return new(module, []);
-  }
+    foreach (var problem in JvmStaticArrays.Effects(module, staticFields.Select(field => ($"{field.Cls.ThisClass}.{field.Field.Name}", field.Cls.SourceName))))
+      diagnostics.Add(problem);
 
-  private static void ExtractStaticArrayInitializers(
-    JvmClassFile cls,
-    JvmCodeAttribute codeAttr,
-    Dictionary<(string Owner, string Name, string Descriptor), IrExpr> arrayInitializers,
-    List<Diagnostic> diagnostics) {
-    var insts = JvmBytecodeDecoder.Decode(codeAttr.Code, cls.SourceName, diagnostics);
-    if (insts is null)
-      return;
-
-    for (var i = 1; i < insts.Count; ++i) {
-      if (insts[i].Opcode is not (JvmOpcodes.Newarray or JvmOpcodes.Anewarray))
-        continue;
-
-      if (!TryReadIntConst(insts[i - 1], cls.ConstantPool, out var length) || length < 0)
-        continue;
-
-      IrType? arrayType = insts[i].Opcode == JvmOpcodes.Newarray
-        ? JvmMethodLifter.MapNewArrayType(insts[i].Operand1)
-        : cls.ConstantPool.TryGetClassName(insts[i].Operand1) == "java/lang/String"
-          ? IrType.Array(IrType.String)
-          : null;
-      if (arrayType is null)
-        continue;
-
-      var elemType = arrayType.Element!;
-      var elements = new IrExpr[length];
-      var filled = new bool[length];
-      var j = i + 1;
-      while (j + 3 < insts.Count && insts[j].Opcode == JvmOpcodes.Dup
-          && TryReadIntConst(insts[j + 1], cls.ConstantPool, out var elemIdx)
-          && elemIdx >= 0 && elemIdx < length
-          && TryReadTypedConst(insts[j + 2], elemType, cls.ConstantPool, out var elemExpr)
-          && insts[j + 3].Opcode is >= JvmOpcodes.Iastore and <= JvmOpcodes.Sastore) {
-        elements[elemIdx] = elemExpr!;
-        filled[elemIdx] = true;
-        j += 4;
-      }
-
-      while (TryReadDecodedElements(cls, insts, j, elemType) is { } decoded && decoded.Start + decoded.Elements.Length <= length) {
-        decoded.Elements.CopyTo(elements, decoded.Start);
-        filled.AsSpan(decoded.Start, decoded.Elements.Length).Fill(true);
-        j += 3;
-      }
-
-      if (j < insts.Count && insts[j].Opcode == JvmOpcodes.Putstatic
-          && cls.ConstantPool.TryGetMemberRef(insts[j].Operand1) is { } member) {
-        if (length > 0 && filled.All(x => x))
-          arrayInitializers[member] = new IrIntrinsic(IrIntrinsicOp.ArrayOf, arrayType, elements);
-        else if (elemType.IsNumeric)
-          arrayInitializers[member] = new IrNewArray(arrayType, new IrConst(IrType.I32, length));
-        else
-          arrayInitializers[member] = new IrIntrinsic(IrIntrinsicOp.ArrayOf, arrayType,
-            Enumerable.Range(0, length).Select(k => filled[k] ? elements[k] : (IrExpr)new IrStrConst("")).ToArray());
-      }
-    }
-  }
-
-  /// <summary>
-  /// Elements of a table that Polypiler's JVM backend decodes from a string constant (#2969): the position of the
-  /// first, the text and the call of the decoder. A character holds 8 or 16 bits, two hold 32 and four 64, the high one first.
-  /// </summary>
-  private static (int Start, IrExpr[] Elements)? TryReadDecodedElements(JvmClassFile cls, IReadOnlyList<JvmInstruction> insts, int at, IrType element) {
-    var pool = cls.ConstantPool;
-    if (at + 2 >= insts.Count
-        || !TryReadIntConst(insts[at], pool, out var start) || start < 0
-        || insts[at + 1].Opcode is not (JvmOpcodes.Ldc or JvmOpcodes.LdcW) || EntryOf(pool, insts[at + 1].Operand1, JvmConstantTag.String) is not { } constant
-        || insts[at + 2].Opcode != JvmOpcodes.Invokestatic
-        || pool.TryGetMemberRef(insts[at + 2].Operand1) is not { } decoder
-        || decoder.Owner != cls.ThisClass || !decoder.Name.StartsWith("$table_", StringComparison.Ordinal))
-      return null;
-
-    var units = element.Kind switch { IrTypeKind.I64 => 4, IrTypeKind.I32 => 2, _ => 1 };
-    var text = pool.TryGetUtf8(constant.Index1)!;
-    return text.Length % units == 0
-      ? (start, [.. text.Chunk(units).Select(characters => new IrConst(element, IrOperators.Wrap(element, characters.Aggregate(0L, (bits, unit) => (bits << 16) | unit))))])
-      : null;
-  }
-
-  private static JvmCpEntry? EntryOf(JvmConstantPool pool, int index, JvmConstantTag tag) {
-    var entry = pool.GetEntry(index);
-    return entry?.Tag == tag ? entry : null;
-  }
-
-  private static bool TryReadIntConst(JvmInstruction inst, JvmConstantPool pool, out int value) {
-    if (inst.Opcode is >= JvmOpcodes.IconstM1 and <= JvmOpcodes.Iconst5) {
-      value = inst.Opcode - JvmOpcodes.Iconst0;
-      return true;
-    }
-
-    if (inst.Opcode is JvmOpcodes.Bipush or JvmOpcodes.Sipush) {
-      value = inst.Operand1;
-      return true;
-    }
-
-    if (inst.Opcode is JvmOpcodes.Ldc or JvmOpcodes.LdcW && EntryOf(pool, inst.Operand1, JvmConstantTag.Integer) is { } entry) {
-      value = (int)entry.IntValue;
-      return true;
-    }
-
-    value = 0;
-    return false;
-  }
-
-  private static bool TryReadTypedConst(JvmInstruction inst, IrType elemType, JvmConstantPool pool, out IrExpr? expr) {
-    expr = elemType.Kind switch {
-      IrTypeKind.String => EntryOf(pool, inst.Operand1, JvmConstantTag.String) is { } s ? new IrStrConst(pool.TryGetUtf8(s.Index1)!) : null,
-      IrTypeKind.I64 => inst.Opcode is JvmOpcodes.Lconst0 or JvmOpcodes.Lconst1
-        ? new IrConst(IrType.I64, inst.Opcode - JvmOpcodes.Lconst0)
-        : EntryOf(pool, inst.Operand1, JvmConstantTag.Long) is { } l ? new IrConst(IrType.I64, l.IntValue) : null,
-      IrTypeKind.F32 => inst.Opcode is >= JvmOpcodes.Fconst0 and <= JvmOpcodes.Fconst2
-        ? new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, inst.Opcode - JvmOpcodes.Fconst0))
-        : EntryOf(pool, inst.Operand1, JvmConstantTag.Float) is { } f ? new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, f.FloatValue)) : null,
-      IrTypeKind.F64 => inst.Opcode is JvmOpcodes.Dconst0 or JvmOpcodes.Dconst1
-        ? new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, inst.Opcode - JvmOpcodes.Dconst0))
-        : EntryOf(pool, inst.Operand1, JvmConstantTag.Double) is { } d ? new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, d.FloatValue)) : null,
-      _ => TryReadIntConst(inst, pool, out var iv) ? new IrConst(elemType, IrOperators.Wrap(elemType, iv)) : null
-    };
-    return expr is not null;
+    return diagnostics.Count > 0 ? new(null, diagnostics) : new(module, []);
   }
 
   private static IrExpr? BuildFieldInitializer(
     JvmClassFile cls,
     JvmFieldInfo field,
     JvmType jvmType,
-    Dictionary<(string Owner, string Name, string Descriptor), IrExpr> arrayInitializers) {
+    IReadOnlyDictionary<(string Owner, string Name, string Descriptor), IrExpr> arrayInitializers) {
     if (arrayInitializers.TryGetValue((cls.ThisClass, field.Name, field.Descriptor), out var arrInit))
       return arrInit;
 
