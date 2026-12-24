@@ -100,3 +100,25 @@ texts gofmt leaves unchanged, and every prototype source parsed back. The Go lay
 (`tooling/ci/layers/go.yaml`, job `layer-go`) builds, vets and runs every prototype fixture and every
 integer operation on every width against the C# compiler's build, the interpreter and the bit-by-bit
 reference (`Polypiler.Tests.Acceptance/Go`).
+
+## Cipher known-answer tests
+
+`polypiler-tooling cipher kat --targets go` ([#2885](https://github.com/Hawkynt/Polypiler/issues/2885))
+translates a Cipher algorithm file with `--to go` into `src/`, writes the test file `kat_test.go`
+(`Templates/kat_test.go.txt`) and the vectors `kats.json` into that package and runs `go test` on the
+pinned go. Go reflects over values but cannot list the variables of a package, so `KatGo` reads their
+names from the parsed files and writes them into the test file. What the tests reach a translation
+through:
+
+| What the vector does | What the test uses |
+| --- | --- |
+| names its algorithm | an element of a slice a package variable holds, whose field `Name` or method `Name()` is the name |
+| makes the instance | `CreateInstance`, with or without the parameter `isInverse` |
+| sets a property | the method `Set<Name>` of one parameter, else the exported field |
+| calls a method | the exported method of the name, compared without case and underscores: `setKey` is `SetKey` |
+| gives a value | the declared type: sized integers with a range check, floats, `bool`, `string`, slices, arrays, pointers, `*big.Int`, `nil` for null and undefined |
+| expects bytes | a slice or an array whose elements are whole numbers from 0 to 255 |
+
+A panic fails the vector with its text, an `error` that is a method's last result as a throw does. Each
+outcome is a line of `results.jsonl`, written when the vector is done: the vectors before a hang or a
+fatal error keep theirs, the others are named as not run.

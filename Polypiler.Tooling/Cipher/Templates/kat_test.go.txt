@@ -1,0 +1,474 @@
+// The known-answer tests of one Cipher algorithm file, run on its translation to Go: written by
+// polypiler-tooling cipher kat into the translated package. Every vector of kats.json is one test.
+// The algorithm comes from the registry of the translation, a package variable that holds a slice of
+// them, the instance from its CreateInstance; the vector's steps set its properties and call its
+// methods by name, as node did, and what Feed and Result give must be exactly the recorded bytes.
+// Each outcome is one JSON line of results.jsonl, written as soon as the vector is done.
+package katpackage
+
+import (
+	katbytes "bytes"
+	kathex "encoding/hex"
+	katjson "encoding/json"
+	katfmt "fmt"
+	katmath "math"
+	katbig "math/big"
+	katos "os"
+	katreflect "reflect"
+	katdebug "runtime/debug"
+	katstrconv "strconv"
+	katstrings "strings"
+	kattesting "testing"
+)
+
+// katFailure is why a vector fails that is no panic of the translation.
+type katFailure string
+
+type katValue struct {
+	T         string             `json:"t"`
+	V         katjson.RawMessage `json:"v"`
+	Algorithm string             `json:"algorithm"`
+	Inverse   bool               `json:"inverse"`
+	Steps     []katStep          `json:"steps"`
+}
+
+type katStep struct {
+	Call  *string    `json:"call"`
+	Args  []katValue `json:"args"`
+	Set   string     `json:"set"`
+	Value katValue   `json:"value"`
+}
+
+type katVector struct {
+	ID        string    `json:"id"`
+	Algorithm string    `json:"algorithm"`
+	Inverse   bool      `json:"inverse"`
+	Steps     []katStep `json:"steps"`
+	Input     katValue  `json:"input"`
+	Answer    string    `json:"answer"`
+}
+
+func katFail(format string, arguments ...any) {
+	panic(katFailure(katfmt.Sprintf(format, arguments...)))
+}
+
+func katDecode(data []byte, into any) {
+	if err := katjson.Unmarshal(data, into); err != nil {
+		katFail("a recorded value cannot be read: %v", err)
+	}
+}
+
+func TestKat(t *kattesting.T) {
+	// A recursion without an end is found before it takes the memory of the machine.
+	katdebug.SetMaxStack(256 << 20)
+	data, err := katos.ReadFile("kats.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors []katVector
+	if err := katjson.Unmarshal(data, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	results, err := katos.Create("results.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer results.Close()
+	for index, vector := range vectors {
+		message := katCheck(vector)
+		line, err := katjson.Marshal(map[string]any{"index": index, "passed": message == "", "message": message})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := results.Write(append(line, '\n')); err != nil {
+			t.Fatal(err)
+		}
+		if message != "" {
+			t.Errorf("%s: %s", vector.ID, message)
+		}
+	}
+}
+
+// katCheck runs one vector and gives why it fails, or nothing.
+func katCheck(vector katVector) (message string) {
+	defer func() {
+		switch problem := recover().(type) {
+		case nil:
+		case katFailure:
+			message = string(problem)
+		default:
+			text, _, _ := katstrings.Cut(katfmt.Sprint(problem), "\n")
+			message = "the translation panicked: " + text
+		}
+	}()
+	instance := katInstance(vector.Algorithm, vector.Inverse, vector.Steps)
+	katCall(instance, "Feed", []katValue{vector.Input})
+	expected, err := kathex.DecodeString(vector.Answer)
+	if err != nil {
+		katFail("a recorded answer cannot be read: %v", err)
+	}
+	katCompare(katBytes(katCall(instance, "Result", nil)), expected)
+	return ""
+}
+
+func katCompare(result, expected []byte) {
+	if katbytes.Equal(result, expected) {
+		return
+	}
+	length := min(len(result), len(expected))
+	for i := range length {
+		if result[i] != expected[i] {
+			katFail("first differing byte at %d: expected 0x%02x, got 0x%02x (%d bytes expected, %d given)", i, expected[i], result[i], len(expected), len(result))
+		}
+	}
+	katFail("first differing byte at %d: expected %d bytes, got %d", length, len(expected), len(result))
+}
+
+// katInstance makes an instance as node made it: by the CreateInstance of the algorithm the
+// translation registers under the name, then set and called as the recorded steps say.
+func katInstance(name string, inverse bool, steps []katStep) katreflect.Value {
+	algorithm := katRegistered(name)
+	given := []katValue{{T: "bool", V: katjson.RawMessage(katstrconv.FormatBool(inverse))}}
+	if method, ok := katMethod(algorithm, "CreateInstance"); ok && method.Type().NumIn() == 0 {
+		given = nil
+	}
+	instance := katCall(algorithm, "CreateInstance", given)
+	if !instance.IsValid() || katIsNil(instance) {
+		katFail("CreateInstance gave no instance")
+	}
+	for _, step := range steps {
+		if step.Call != nil {
+			katCall(instance, *step.Call, step.Args)
+		} else {
+			katSet(instance, step.Set, step.Value)
+		}
+	}
+	return instance
+}
+
+// katRegistered is the registered algorithm of a name: an element of a slice a package variable holds.
+func katRegistered(name string) katreflect.Value {
+	for _, global := range katGlobals {
+		list := katConcrete(katreflect.ValueOf(global))
+		if list.Kind() != katreflect.Slice && list.Kind() != katreflect.Array {
+			continue
+		}
+		for i := range list.Len() {
+			item := list.Index(i)
+			if item.Kind() == katreflect.Interface {
+				item = item.Elem()
+			}
+			if item.IsValid() && !katIsNil(item) && katName(item) == name {
+				return item
+			}
+		}
+	}
+	katFail("the translation registers no algorithm named '%s'", name)
+	panic("unreachable")
+}
+
+func katName(item katreflect.Value) string {
+	name, ok := katField(item, "name")
+	if !ok {
+		method, found := katMethod(item, "name")
+		if !found || method.Type().NumIn() != 0 || method.Type().NumOut() != 1 {
+			return ""
+		}
+		name = method.Call(nil)[0]
+	}
+	name = katConcrete(name)
+	if name.Kind() != katreflect.String {
+		return ""
+	}
+	return name.String()
+}
+
+// katConcrete follows interfaces and pointers to what they hold; the zero Value where one is nil.
+func katConcrete(value katreflect.Value) katreflect.Value {
+	for value.Kind() == katreflect.Interface || value.Kind() == katreflect.Pointer {
+		value = value.Elem()
+	}
+	return value
+}
+
+func katNilable(kind katreflect.Kind) bool {
+	switch kind {
+	case katreflect.Pointer, katreflect.Interface, katreflect.Slice, katreflect.Map, katreflect.Func:
+		return true
+	}
+	return false
+}
+
+func katIsNil(value katreflect.Value) bool {
+	return katNilable(value.Kind()) && value.IsNil()
+}
+
+// katKey is a name without case and underscores, by which a JavaScript name and its Go name meet.
+func katKey(name string) string {
+	return katstrings.ToLower(katstrings.ReplaceAll(name, "_", ""))
+}
+
+func katMethod(target katreflect.Value, name string) (katreflect.Value, bool) {
+	for i := range target.NumMethod() {
+		if katKey(target.Type().Method(i).Name) == katKey(name) {
+			return target.Method(i), true
+		}
+	}
+	return katreflect.Value{}, false
+}
+
+func katField(target katreflect.Value, name string) (katreflect.Value, bool) {
+	held := katConcrete(target)
+	if held.Kind() != katreflect.Struct {
+		return katreflect.Value{}, false
+	}
+	for _, field := range katreflect.VisibleFields(held.Type()) {
+		if field.IsExported() && !field.Anonymous && katKey(field.Name) == katKey(name) {
+			value, err := held.FieldByIndexErr(field.Index)
+			return value, err == nil
+		}
+	}
+	return katreflect.Value{}, false
+}
+
+func katTypeName(target katreflect.Value) string {
+	if target.Kind() == katreflect.Interface {
+		target = target.Elem()
+	}
+	return katstrings.TrimLeft(target.Type().String()[katstrings.LastIndex(target.Type().String(), ".")+1:], "*")
+}
+
+func katSet(target katreflect.Value, name string, value katValue) {
+	if method, ok := katMethod(target, "Set"+name); ok && method.Type().NumIn() == 1 {
+		katCall(target, "Set"+name, []katValue{value})
+		return
+	}
+	field, ok := katField(target, name)
+	if !ok || !field.CanSet() {
+		katFail("the translation of %s has no property '%s' to set", katTypeName(target), name)
+	}
+	field.Set(katGiven(value, field.Type()))
+}
+
+// katCall calls a method and gives its first result, the zero Value where it has none. A parameter
+// beyond the arguments is undefined, which only a type with a nil can take.
+func katCall(target katreflect.Value, name string, arguments []katValue) katreflect.Value {
+	method, ok := katMethod(target, name)
+	if !ok || method.Type().NumIn() < len(arguments) {
+		katFail("the translation of %s has no method '%s' of %d arguments", katTypeName(target), name, len(arguments))
+	}
+	given := make([]katreflect.Value, method.Type().NumIn())
+	for i := range given {
+		argument := katValue{T: "undefined"}
+		if i < len(arguments) {
+			argument = arguments[i]
+		}
+		given[i] = katGiven(argument, method.Type().In(i))
+	}
+	var results []katreflect.Value
+	if method.Type().IsVariadic() {
+		results = method.CallSlice(given)
+	} else {
+		results = method.Call(given)
+	}
+	if count := len(results); count > 0 && results[count-1].Type() == katreflect.TypeFor[error]() {
+		if err, failed := results[count-1].Interface().(error); failed {
+			katFail("%s threw %v", name, err)
+		}
+		results = results[:count-1]
+	}
+	if len(results) == 0 {
+		return katreflect.Value{}
+	}
+	if results[0].Kind() == katreflect.Interface && !results[0].IsNil() {
+		return results[0].Elem()
+	}
+	return results[0]
+}
+
+// katGiven is a recorded value as the type a field or a parameter of the translation has.
+func katGiven(value katValue, target katreflect.Type) katreflect.Value {
+	refuse := func() {
+		katFail("a recorded value of the kind '%s' cannot be given as %s", value.T, target)
+	}
+	result := katreflect.New(target).Elem()
+	switch value.T {
+	case "null", "undefined":
+		if !katNilable(target.Kind()) {
+			refuse()
+		}
+		return result
+	case "instance":
+		instance := katInstance(value.Algorithm, value.Inverse, value.Steps)
+		if !instance.Type().AssignableTo(target) {
+			katFail("the instance of %s, a %s, cannot be given as %s", value.Algorithm, katTypeName(instance), target)
+		}
+		result.Set(instance)
+		return result
+	}
+	if value.T == "bigint" && (target == katreflect.TypeFor[*katbig.Int]() || target.Kind() == katreflect.Interface) {
+		big := katreflect.ValueOf(katBig(value))
+		if !big.Type().AssignableTo(target) {
+			refuse()
+		}
+		result.Set(big)
+		return result
+	}
+	if target.Kind() == katreflect.Pointer {
+		result.Set(katreflect.New(target.Elem()))
+		result.Elem().Set(katGiven(value, target.Elem()))
+		return result
+	}
+	if target.Kind() == katreflect.Interface {
+		natural, ok := map[string]katreflect.Type{
+			"bool": katreflect.TypeFor[bool](), "string": katreflect.TypeFor[string](), "number": katreflect.TypeFor[float64](),
+			"bytes": katreflect.TypeFor[[]byte](), "typed": katreflect.TypeFor[[]float64](), "array": katreflect.TypeFor[[]any](),
+		}[value.T]
+		if !ok || !natural.AssignableTo(target) {
+			refuse()
+		}
+		result.Set(katGiven(value, natural))
+		return result
+	}
+	switch {
+	case value.T == "bool" && target.Kind() == katreflect.Bool:
+		var flag bool
+		katDecode(value.V, &flag)
+		result.SetBool(flag)
+	case value.T == "string" && target.Kind() == katreflect.String:
+		var text string
+		katDecode(value.V, &text)
+		result.SetString(text)
+	case value.T == "number":
+		katNumber(result, katFloat(value.V))
+	case value.T == "bigint":
+		katInteger(result, katBig(value))
+	case (value.T == "bytes" || value.T == "typed" || value.T == "array") && (target.Kind() == katreflect.Slice || target.Kind() == katreflect.Array):
+		katSequence(result, value)
+	default:
+		refuse()
+	}
+	return result
+}
+
+func katBig(value katValue) *katbig.Int {
+	var text string
+	katDecode(value.V, &text)
+	big, ok := new(katbig.Int).SetString(text, 10)
+	if !ok {
+		katFail("the recorded bigint '%s' cannot be read", text)
+	}
+	return big
+}
+
+// katFloat is a recorded number: JSON's own, or the text of one JSON has none for (NaN, Infinity, -0).
+func katFloat(raw katjson.RawMessage) float64 {
+	number, err := katstrconv.ParseFloat(katstrings.Trim(string(raw), "\""), 64)
+	if err != nil {
+		katFail("the recorded number %s cannot be read", raw)
+	}
+	return number
+}
+
+func katNumber(into katreflect.Value, number float64) {
+	if into.CanFloat() {
+		into.SetFloat(number)
+		return
+	}
+	if katmath.IsInf(number, 0) || number != katmath.Trunc(number) {
+		katFail("the number %v is given where the translation takes %s", number, into.Type())
+	}
+	big, _ := new(katbig.Float).SetFloat64(number).Int(nil)
+	katInteger(into, big)
+}
+
+// katInteger sets a number to an integer in the range of its type; outside it the vector fails.
+func katInteger(into katreflect.Value, number *katbig.Int) {
+	fits := false
+	switch {
+	case into.CanInt():
+		if fits = number.IsInt64() && !into.OverflowInt(number.Int64()); fits {
+			into.SetInt(number.Int64())
+		}
+	case into.CanUint():
+		if fits = number.IsUint64() && !into.OverflowUint(number.Uint64()); fits {
+			into.SetUint(number.Uint64())
+		}
+	case into.CanFloat():
+		float, _ := new(katbig.Float).SetInt(number).Float64()
+		into.SetFloat(float)
+		fits = true
+	}
+	if !fits {
+		katFail("the number %v is given where the translation takes %s", number, into.Type())
+	}
+}
+
+func katSequence(into katreflect.Value, value katValue) {
+	var length int
+	var set func(int, katreflect.Value)
+	switch value.T {
+	case "bytes":
+		var text string
+		katDecode(value.V, &text)
+		data, err := kathex.DecodeString(text)
+		if err != nil {
+			katFail("a recorded value cannot be read: %v", err)
+		}
+		if into.Kind() == katreflect.Slice && into.Type().Elem().Kind() == katreflect.Uint8 {
+			into.SetBytes(data)
+			return
+		}
+		length, set = len(data), func(i int, element katreflect.Value) { katNumber(element, float64(data[i])) }
+	case "typed":
+		var items []katjson.RawMessage
+		katDecode(value.V, &items)
+		length, set = len(items), func(i int, element katreflect.Value) { katNumber(element, katFloat(items[i])) }
+	default:
+		var items []katValue
+		katDecode(value.V, &items)
+		length, set = len(items), func(i int, element katreflect.Value) { element.Set(katGiven(items[i], element.Type())) }
+	}
+	if into.Kind() == katreflect.Slice {
+		into.Set(katreflect.MakeSlice(into.Type(), length, length))
+	} else if into.Len() != length {
+		katFail("a sequence of %d elements is given where the translation takes %s", length, into.Type())
+	}
+	for i := range length {
+		set(i, into.Index(i))
+	}
+}
+
+// katBytes is a result as bytes: every element an integer from 0 to 255.
+func katBytes(result katreflect.Value) []byte {
+	if !result.IsValid() || katIsNil(result) && result.Kind() != katreflect.Slice {
+		katFail("Result gave nothing, not a sequence of bytes")
+	}
+	list := katConcrete(result)
+	if list.Kind() != katreflect.Slice && list.Kind() != katreflect.Array {
+		katFail("Result gave %s, not a sequence of bytes", result.Type())
+	}
+	data := make([]byte, list.Len())
+	for i := range data {
+		item := katConcrete(list.Index(i))
+		number := -1.0
+		switch {
+		case !item.IsValid():
+			katFail("Result gave nothing at %d, which is no byte", i)
+		case item.CanInt():
+			number = float64(item.Int())
+		case item.CanUint():
+			number = float64(item.Uint())
+		case item.CanFloat():
+			number = item.Float()
+		default:
+			katFail("Result gave %s at %d, which is no byte", item.Type(), i)
+		}
+		if !(number >= 0 && number <= 255) || number != katmath.Trunc(number) {
+			katFail("Result gave %v at %d, which is no byte", number, i)
+		}
+		data[i] = byte(number)
+	}
+	return data
+}
+
