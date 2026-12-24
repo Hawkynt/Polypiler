@@ -44,6 +44,7 @@ flowchart LR
 | [Functions/](../../Polypiler.Core.Frontends.CSharp/Functions/), [Generics/](../../Polypiler.Core.Frontends.CSharp/Generics/) | Function values, captures and generic specialization |
 | [Globals/](../../Polypiler.Core.Frontends.CSharp/Globals/), [Interop/](../../Polypiler.Core.Frontends.CSharp/Interop/) | Module initialization and foreign function declarations |
 | [Sequences/](../../Polypiler.Core.Frontends.CSharp/Sequences/), [String/](../../Polypiler.Core.Frontends.CSharp/String/) | Iterators, LINQ, strings and number/text conversion |
+| [Globals/Lowering.Properties.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.Properties.cs) | Static properties that are constants, tables among them |
 | [Lowering.Chains.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.Chains.cs) | Assignments whose value is used |
 | [Views/](../../Polypiler.Core.Frontends.CSharp/Views/), [Pointers/](../../Polypiler.Core.Frontends.CSharp/Pointers/) | Bounded views and unsafe source operations |
 
@@ -81,6 +82,7 @@ become IR operations instead of imported functions.
 | `float`, `double` | `f32` and `f64`, with explicit conversions and binary32 rounding; [floating-point operations](../reference/floating-point-operations.md) |
 | Numeric arrays and supported array operations | Typed arrays with explicit indexing, copy and fill behavior |
 | `T[][]` of any depth over numbers or strings | Arrays whose elements are references to rows. An array is made with its rows; `new T[n][]`, whose rows .NET fills with `null`, and `Array.Fill`, `Array.Clear` and `Array.Copy` on whole rows are refused |
+| `static` properties of a static class that are constants: `=> 5`, `{ get; } = 5`, `ReadOnlySpan<T> => [1, 2]`, `=> "…"u8` | A constant of the module. A table that is only indexed, measured or enumerated is a constant table and read without a view; one that is sliced, copied, passed or kept is an array of the module, made once and never written. A property that computes its value, has a setter or gives an array is refused |
 | `struct`, `readonly struct`, record structs | IR value records and value copies; [records](../reference/records.md) |
 | Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch; [classes](../reference/classes.md) |
 | Nullable values and null-aware operators | Explicit optional operations; [optional values](../reference/optional-values.md) |

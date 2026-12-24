@@ -106,9 +106,9 @@ internal sealed partial class Lowering {
     return new IrBinary(IrBinaryOp.Subtract, new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [view]), this.Index(fromEnd.Operand));
   }
 
-  /// <summary>Whether evaluating an expression twice is the same as evaluating it once: a variable, a constant, or a view of one.</summary>
+  /// <summary>Whether evaluating an expression twice is the same as evaluating it once: a variable, a constant, an array of the module, which nothing assigns, or a view of one.</summary>
   private static bool IsSimple(IrExpr expression)
-    => expression is IrLocalRef or IrConst || (expression is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] } && IsSimple(whole));
+    => expression is IrLocalRef or IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true } || (expression is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] } && IsSimple(whole));
 
   /// <summary><c>v[^n]</c>: the element counted from the end of a view or an array that is a variable.</summary>
   private IrExpr FromEnd(ElementAccessExpressionSyntax access, PrefixUnaryExpressionSyntax fromEnd) {

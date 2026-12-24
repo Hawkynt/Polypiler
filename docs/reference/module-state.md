@@ -67,7 +67,7 @@ and the code they rewrite computes with and without them alike.
 | a local or parameter of the name of a field | hides the field, as in C# | supported; the backend renames what would clash |
 | `public` mutable static field (a `public static readonly` array whose elements are written as well) | — | `PLY1002`: JavaScript code that imports a module cannot assign its exports, and the field made private would no longer be what the class shows |
 | initializer that reads a later field or its own, or calls a method that reads or writes a static field | — | `PLY1002` |
-| static constructor, static property, an attribute on a field (`[ThreadStatic]`), `volatile`, `Interlocked`, `lock` | — | `PLY1002` |
+| static constructor, static property that is not a constant, an attribute on a field (`[ThreadStatic]`), `volatile`, `Interlocked`, `lock` | — | `PLY1002` |
 | array field that is assigned, or has no initializer; a string field without an initializer (null); a static field of a struct type | — | `PLY1002` |
 
 ## JavaScript frontend
@@ -139,5 +139,5 @@ first three numbers 723471715, 2497366906, 2064144800 and 8748534153485358512, 3
 
 ## Not yet
 
-Instance state, static properties and static constructors (classes and instances), public mutable
+Instance state, static properties that are not constants and static constructors (classes and instances), public mutable
 state and live-binding exports, threads and atomics, and module graphs of several files.

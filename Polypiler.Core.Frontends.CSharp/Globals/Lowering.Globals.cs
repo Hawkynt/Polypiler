@@ -26,8 +26,8 @@ internal sealed partial class Lowering {
   /// <summary>The fields that become globals, in source order, with the file and the model they are read with.</summary>
   private readonly List<(string Path, BoundModel Model, VariableDeclaratorSyntax Variable, IFieldSymbol Symbol, IrType Type)> _state = [];
 
-  /// <summary>The globals in source order, each with the declaration its initializer stands in.</summary>
-  private readonly List<(IrGlobal Global, string Path, VariableDeclaratorSyntax Variable)> _initialized = [];
+  /// <summary>The globals in source order, each with its initializer in the source.</summary>
+  private readonly List<(IrGlobal Global, string Path, ExpressionSyntax? Value)> _initialized = [];
 
   /// <summary>The <c>static readonly</c> arrays whose elements a method of the class writes.</summary>
   private readonly HashSet<ISymbol> _writtenArrays = new(SymbolEqualityComparer.Default);
@@ -135,7 +135,7 @@ internal sealed partial class Lowering {
         // A static field of a class is named after its class, so that two classes may each have one of a name.
         var global = new IrGlobal(this._staticOwners.TryGetValue(symbol, out var owner) ? $"{owner.Name}.{symbol.Name}" : this.BaseName(symbol), type, initializer);
         this._globals[symbol] = global;
-        this._initialized.Add((global, file, variable));
+        this._initialized.Add((global, file, variable.Initializer?.Value));
       } catch (UnsupportedException unsupported) {
         this.Report(unsupported);
       }
@@ -148,12 +148,12 @@ internal sealed partial class Lowering {
   /// </summary>
   private void CheckInitializers(string name, IReadOnlyList<IrFunction> functions) {
     var impure = IrVerifier.Impure(new IrModule(name, functions));
-    foreach (var (global, file, variable) in this._initialized) {
+    foreach (var (global, file, value) in this._initialized) {
       if (global.Initializer is null || IrTree.Nodes(global.Initializer).OfType<IrCall>().FirstOrDefault(call => impure.Contains(call.Function)) is not { } call)
         continue;
 
       path = file;
-      this.Report(new UnsupportedException(variable.Initializer!.Value, $"an initializer that calls {call.Function}, which reads or writes a static field"));
+      this.Report(new UnsupportedException(value!, $"an initializer that calls {call.Function}, which reads or writes a static field"));
     }
   }
 
@@ -163,7 +163,7 @@ internal sealed partial class Lowering {
   /// declared after the initializer being lowered, or that initializer's own field.
   /// </summary>
   private IrGlobal? GlobalOf(ExpressionSyntax expression) {
-    if (model.GetSymbolInfo(expression).Symbol is not IFieldSymbol field || !this._stateFields.Contains(field))
+    if (model.GetSymbolInfo(expression).Symbol is not { } field || !this._stateFields.Contains(field))
       return null;
 
     return this._globals.TryGetValue(field, out var global)

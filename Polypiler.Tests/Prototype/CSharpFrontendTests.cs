@@ -127,7 +127,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("public static int F(int? a = 1) => 1;", "a default parameter value of the type int?", 28, TestName = "default parameter value of a nullable")]
   [TestCase("public static int F(this int a) => a;", "this", 21, TestName = "extension method")]
   [TestCase("public static int Field;", "a public mutable static field Field", 19, TestName = "field")]
-  [TestCase("public static int Property => 1;", "a static property", 1, TestName = "property")]
+  [TestCase("public static int Property => new int[1].Length;", "a static property that is not a constant", 1, TestName = "property")]
   [TestCase("static volatile int X = 1;", "volatile", 1, TestName = "modifier of a field")]
   [TestCase("static readonly decimal S = 1m;", "decimal", 17, TestName = "field of a type outside the subset")]
   [TestCase("const decimal S = 1m;", "decimal", 7, TestName = "constant of a type outside the subset")]

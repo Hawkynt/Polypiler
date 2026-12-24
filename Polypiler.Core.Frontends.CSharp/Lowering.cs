@@ -84,12 +84,16 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     this.DeclareOverloads(classes);
     this.FindWrittenArrays(parts);
+    this.FindWholeTables(parts);
     foreach (var (file, semantics, type) in classes) {
       path = file;
       model = semantics;
-      foreach (var field in type.Members.OfType<FieldDeclarationSyntax>()) {
+      foreach (var member in type.Members) {
         try {
-          this.Field(field);
+          if (member is FieldDeclarationSyntax field)
+            this.Field(field);
+          else if (member is PropertyDeclarationSyntax property)
+            this.ConstantProperty(property);
         } catch (UnsupportedException unsupported) {
           this.Report(unsupported);
         }
@@ -101,7 +105,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     foreach (var (file, semantics, type) in classes) {
       path = file;
       model = semantics;
-      foreach (var member in type.Members.Where(member => member is not FieldDeclarationSyntax && !IsStruct(member) && !IsClass(member) && !IsStaticClass(member) && !IsEnumDeclaration(member))) {
+      foreach (var member in type.Members.Where(member => member is not (FieldDeclarationSyntax or PropertyDeclarationSyntax) && !IsStruct(member) && !IsClass(member) && !IsStaticClass(member) && !IsEnumDeclaration(member))) {
         try {
           if (member is DelegateDeclarationSyntax delegateType) {
             this.DelegateDeclaration(delegateType);
@@ -111,7 +115,6 @@ internal sealed partial class Lowering(string path, BoundModel model) {
           if (member is not MethodDeclarationSyntax method)
             throw new UnsupportedException(member, member switch {
               ConstructorDeclarationSyntax => "a static constructor",
-              PropertyDeclarationSyntax => "a static property",
               _ => "a class member other than a static method or a constant"
             });
 
@@ -990,7 +993,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Span" } member when this.ViewType(model.GetTypeInfo(member.Expression).Type, member) is { IsMemory: true } memory:
         return new IrIntrinsic(IrIntrinsicOp.ViewOf, memory.Kind == IrTypeKind.Memory ? IrType.Span(memory.Element!) : IrType.ReadOnlySpan(memory.Element!), [this.Value(member.Expression)]);
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" or "IsEmpty" } member when this.ViewType(model.GetTypeInfo(member.Expression).Type, member) is not null:
-        var length = new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [this.Read(member.Expression)]);
+        var measured = this.Read(member.Expression);
+        IrExpr length = measured.Type.IsArray ? new IrArrayLength(measured) : new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [measured]);
         return member.Name.Identifier.Text == "Length" ? length : new IrBinary(IrBinaryOp.Equal, length, new IrConst(IrType.I32, 0));
       case BaseObjectCreationExpressionSyntax creation when type.IsStruct:
         return this.Creation(creation, type);
@@ -1001,7 +1005,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" } member when model.GetTypeInfo(member.Expression).Type is IArrayTypeSymbol:
         return new IrArrayLength(this.Read(member.Expression));
       case IdentifierNameSyntax or MemberAccessExpressionSyntax
-        when model.GetSymbolInfo(expression).Symbol is IFieldSymbol field && this._constants.TryGetValue(field, out var global):
+        when model.GetSymbolInfo(expression).Symbol is { } field && this._constants.TryGetValue(field, out var global):
         this._read.Add(global.Name);
         return new IrConstRef(global);
       case ArrayCreationExpressionSyntax { Initializer: null } creation when type.Element!.IsString:
