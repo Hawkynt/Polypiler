@@ -106,4 +106,12 @@ public sealed class CSharpReferenceStepTests {
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("a step of a parameter passed by reference whose value is used"), string.Join("; ", result.Diagnostics));
   }
 
+  /// <summary>A member read through <c>this</c> in a generic class, which has no place in the parameters of the closed method (#3055).</summary>
+  [Test]
+  public void ThisOfAGenericClass_IsNoParameterOfTheMethod() {
+    const string source = "public sealed class Ring<T> { T[] _items; public Ring(int n) { this._items = new T[n]; } public int Count { get { return this._items.Length; } } public int Twice() { var c = this.Count; return c * 2; } } public static class Snippet { public static int F(int n) { var a = new Ring<long>(n); var b = new Ring<byte>(3); return a.Twice() + b.Twice(); } }";
+    var call = new PrototypeCall("F", [2]);
+    Assert.That(PrototypeFixture.InterpretedOutcome(PrototypeFixture.Import("Snippet.cs", source), call), Is.EqualTo(GeneratedCSharp.Compile(source, false).Outcome(call)));
+  }
+
 }

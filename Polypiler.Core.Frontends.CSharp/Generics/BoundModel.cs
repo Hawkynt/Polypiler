@@ -115,7 +115,7 @@ internal sealed class BoundModel {
   /// <summary>
   /// A symbol of a member of an open type - a method, a constructor, a field, a property or a
   /// parameter - as the member of the closed type, and a generic method with its type arguments
-  /// closed; a local and a closed symbol stay as they are.
+  /// closed; a local, <c>this</c> and a closed symbol stay as they are.
   /// </summary>
   /// <param name="symbol">The symbol.</param>
   /// <returns>The closed symbol.</returns>
@@ -126,7 +126,7 @@ internal sealed class BoundModel {
     switch (symbol) {
       case ITypeSymbol type:
         return this.Close(type);
-      case IParameterSymbol { ContainingSymbol: IMethodSymbol method } parameter:
+      case IParameterSymbol { IsThis: false, ContainingSymbol: IMethodSymbol method } parameter:
         return this.Close(method) is IMethodSymbol closed && !SymbolEqualityComparer.Default.Equals(closed, method) ? closed.Parameters[parameter.Ordinal] : parameter;
       case IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction }:
         return symbol;
