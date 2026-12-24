@@ -114,7 +114,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("public static int F(int a) => a switch { _ => 1 };", "SwitchExpression", 31, TestName = "switch expression")]
   [TestCase("public static int F(int a) { goto end; end: return a; }", "GotoStatement", 30, TestName = "goto")]
   [TestCase("public static int F(int[,] a) => 1;", "int[*,*]", 21, TestName = "multi-dimensional array")]
-  [TestCase("public static int F(int[][] a) => 1;", "int[][]", 21, TestName = "jagged array")]
+  [TestCase("public static int F(bool[][] a) => 1;", "bool[]", 21, TestName = "jagged array of truth values")]
   [TestCase("public static int F(System.Span<char> a) => 1;", "System.Span<char>", 21, TestName = "span")]
   [TestCase("public static int F() => G<int>(); static int G<T>() => typeof(T) == null ? 1 : 0;", "typeof(T)", 57, TestName = "typeof of a type parameter")]
   [TestCase("public static int F() { System.Func<int, int> f = x => x; f += x => x; return 1; }", "a multicast delegate", 59, TestName = "lambda")]

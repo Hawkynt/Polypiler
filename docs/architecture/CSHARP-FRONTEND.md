@@ -71,6 +71,7 @@ become IR operations instead of imported functions.
 | `sbyte` through `ulong`, `char`, `bool` | Fixed-width IR integers, `u16'Char` for `char` (a `u16` kept apart from `ushort`, [ADR 0011](../adr/0011-logical-type-tags.md)), and `bool`; [integer operations](../reference/integer-operations.md) |
 | `float`, `double` | `f32` and `f64`, with explicit conversions and binary32 rounding; [floating-point operations](../reference/floating-point-operations.md) |
 | Numeric arrays and supported array operations | Typed arrays with explicit indexing, copy and fill behavior |
+| `T[][]` of any depth over numbers or strings | Arrays whose elements are references to rows. An array is made with its rows; `new T[n][]`, whose rows .NET fills with `null`, and `Array.Fill`, `Array.Clear` and `Array.Copy` on whole rows are refused |
 | `struct`, `readonly struct`, record structs | IR value records and value copies; [records](../reference/records.md) |
 | Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch; [classes](../reference/classes.md) |
 | Nullable values and null-aware operators | Explicit optional operations; [optional values](../reference/optional-values.md) |

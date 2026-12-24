@@ -1,0 +1,32 @@
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Frontends.CSharp;
+
+/// <summary>
+/// Arrays of arrays, <c>T[][]</c> of any depth (#2939): the rows are references, so a row stored twice is
+/// one row. An array is made with its rows; <c>new T[n][]</c>, whose rows .NET fills with <c>null</c>, and
+/// the operations of <c>System.Array</c> on whole rows are refused by name.
+/// </summary>
+internal sealed partial class Lowering {
+
+  /// <summary>Whether elements of a type are rows of the subset: arrays of numbers or strings, or of such rows.</summary>
+  private static bool IsRow(IrType element) => element.IsArray && (element.Element!.IsNumeric || element.Element.IsString || IsRow(element.Element));
+
+  /// <summary>Refuses <c>new T[n][]</c>, whose rows no one has given yet.</summary>
+  private static void RequireRows(ArrayCreationExpressionSyntax creation, IrType type) {
+    if (type.Element!.IsArray)
+      throw new UnsupportedException(creation, $"{creation.WithoutTrivia()}, an array of arrays without its rows, which .NET fills with null");
+  }
+
+  /// <summary>Refuses an operation of <c>System.Array</c>, such as <c>Array.Fill</c>, that writes or copies whole rows.</summary>
+  private void RefuseWholeRows(IMethodSymbol method, List<ExpressionSyntax> operands) {
+    if (method.ContainingType.SpecialType == SpecialType.System_Array
+        && operands.FirstOrDefault(operand => model.GetTypeInfo(operand).Type is IArrayTypeSymbol { ElementType: IArrayTypeSymbol }) is { } rows)
+      throw new UnsupportedException(rows, $"Array.{method.Name} on an array of arrays");
+  }
+
+}
