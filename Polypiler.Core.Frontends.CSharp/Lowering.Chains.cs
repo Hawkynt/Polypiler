@@ -22,10 +22,10 @@ internal sealed partial class Lowering {
   /// <summary>The variables that change between the evaluation of a target and the store to it, of which <see cref="Once"/> makes a copy.</summary>
   private HashSet<IrLocal> _moving = [];
 
-  /// <summary>The assignment a value is, in parentheses or not, or <see langword="null"/>.</summary>
+  /// <summary>The assignment a value is, in parentheses or not, or <see langword="null"/>; <c>x ??= v</c> assigns only sometimes and is a value of its own.</summary>
   private static AssignmentExpressionSyntax? InnerAssignment(ExpressionSyntax value) => value switch {
     ParenthesizedExpressionSyntax parenthesized => InnerAssignment(parenthesized.Expression),
-    AssignmentExpressionSyntax assignment => assignment,
+    AssignmentExpressionSyntax assignment when !assignment.IsKind(SyntaxKind.CoalesceAssignmentExpression) => assignment,
     _ => null
   };
 
@@ -71,7 +71,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Lowers <c>b += v</c> of a variable and gives the variable.</summary>
   private IrLocalRef Combined(AssignmentExpressionSyntax assignment, List<IrStmt> into) {
-    if (assignment.IsKind(SyntaxKind.CoalesceAssignmentExpression) || this.VariableOf(assignment.Left) is not { IsReference: false } variable)
+    if (this.VariableOf(assignment.Left) is not { IsReference: false } variable)
       throw AsValue(assignment);
 
     this.Assignment(assignment, into);

@@ -26,14 +26,14 @@ public sealed class CSharpAssignmentValueTests {
     """;
 
   private const string Members = """
-    private static int _at; private static int _other; private static readonly int[] State = new int[4];
+    private static int _at; private static int _other; private static int? _none; private static readonly int[] State = new int[4];
     public static int Next() => ++_at;
     private static int Sum(int[] a) { var s = 0; for (var i = 0; i < a.Length; ++i) s = s * 31 + a[i]; return s; }
     private static void Both(ref int r, ref int s) { r = s = Next(); }
     private static int Through(ref int r, int[] a) { a[_at] = r = 2; int b; a[r + 1] = b = r = 1; return Sum(a) + b; }
     """;
 
-  private static string Snippet(string members) => $"#nullable disable\n#pragma warning disable CS0219, CS0414, CS0649\nusing System;\nusing System.Collections.Generic;\n{Types} public static class Snippet {{ {Members} {members} }}";
+  private static string Snippet(string members) => $"#nullable disable\n#pragma warning disable CS0169, CS0219, CS0414, CS0649\nusing System;\nusing System.Collections.Generic;\n{Types} public static class Snippet {{ {Members} {members} }}";
 
   /// <summary>The body of a method <c>F(int k)</c>, held against the C# compiler's build for each argument.</summary>
   private static IrBlock AgreesWithDotNet(string body, params int[] arguments) {
@@ -174,6 +174,9 @@ public sealed class CSharpAssignmentValueTests {
   [TestCase("byte c; return 1 + (c = unchecked((byte)k)) + c;")]
   [TestCase("var a = new int[4]; int c; a[c = 2] = k; return Sum(a) + c;")]
   [TestCase("var a = new int[4]; int b, c; b = a[c = 2] = k; return Sum(a) + b + c;")]
+  [TestCase("int? j = null; k = j ??= 2; return k * 3 + j.Value;")]
+  [TestCase("int? j = k > 0 ? 5 : null; int a, b; a = b = j ??= k; return a * 9 + b * 3 + j.Value;")]
+  [TestCase("int? j = null; return j ??= k;")]
   public void Variable_AssignedInsideAnExpression(string body) => AgreesWithDotNet(body, 0, 7, -1);
 
   /// <summary>Test design 8: the forms that stay refused.</summary>
@@ -182,7 +185,7 @@ public sealed class CSharpAssignmentValueTests {
   [TestCase("k = 1 + (k += 2);", "AddAssignmentExpression")]
   [TestCase("k = _at += 2;", "AddAssignmentExpression")]
   [TestCase("var a = new int[1]; k = a[0] <<= 2;", "LeftShiftAssignmentExpression")]
-  [TestCase("int? j = null; k = j ??= 2;", "CoalesceAssignmentExpression")]
+  [TestCase("k = _none ??= 2;", "??= of anything but a variable as a value")]
   [TestCase("k = _ = Next();", "SimpleAssignmentExpression")]
   [TestCase("int i, j; (i, j) = (j, i) = (1, 2);", "TupleExpression")]
   public void OtherForms_AreRefusedByName(string body, string? named) {
