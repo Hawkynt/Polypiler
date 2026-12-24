@@ -59,6 +59,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | `i8` … `u64`, `f32`, `f64`, `bool`, `str` | `int8` … `uint64`, `float32`, `float64`, `bool`, `string` |
 | array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))` |
 | list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
+| view, memory ([views](../reference/views.md), #2950) | the slice `[]T` of the same elements; the operations below |
 | struct | struct type with exported fields; `==` where Go compares as the IR does, a generated `plyEqual<T>` where a float field must let a NaN equal a NaN |
 | constant | a typed literal; a constant expression folded with the IR's semantics first, since Go folds exactly and refuses an overflow; NaN, infinities and -0 through `math` |
 | `Add` `Sub` `Mul`, bitwise | Go's operator; on a narrow type widened and narrowed back, the operator of the narrow type |
@@ -135,6 +136,26 @@ a function value may change every list, a virtual call what any override of the 
 checked loop traps when its body changes the list, by a count of the changes a slice does not have: such
 a loop is `PLY2160` where the body may change a list of the type. A search by equality among arrays,
 structs, optionals or records is `PLY2151`.
+
+## Views
+
+A [view](../reference/views.md) or memory of an array is a slice `[]T` of the same memory (#2950), a memory
+nothing was stored into the `nil` slice:
+
+| IR | Go |
+| --- | --- |
+| the whole of an array; a part | `a`; `plySliceFromUint8(v, start)`, `plySliceUint8(v, start, n)`, which panic with `argument out of range`: Go's `v[a:b]` reaches up to the capacity, not the length |
+| length, element load, store and step | `int32(len(v))`, `v[i]`, `v[i] = x`, `v[i]++` |
+| `StackAlloc` | `make([]T, n)`; Go keeps it on the stack where it can |
+| `ViewCopy`, `ViewTryCopy` | `plyCopyUint8(source, target)`, `plyTryCopyUint8(source, target)`: Go's `copy`, which moves like memmove, once the target is known to be long enough |
+| `ViewFill` | `plyFillUint8(v, x)`; of zero `clear(v)` from 1.21 |
+| `ViewEqual` | `slices.Equal(a, b)` of integers from 1.21; otherwise, of bytes and of floating-point numbers, where a NaN equals a NaN, `plySlicesEqualFloat64(a, b)` |
+| `ViewToArray` | `append([]T{}, v...)`, which is never `nil` |
+| `Reinterpret` of a read-only view | `plyViewUint8AsUint32(v)`, a copy, the lowest byte first on every host |
+| endian loads and stores on a view | `plyLoadLittleUint32(v, i)`, `plyStoreBigUint16(v, i, x)`: `encoding/binary` once the bytes are known to lie in the view |
+
+A volatile view is `PLY2150`, as Go has no volatile access, and a `Reinterpret` of a writable view, which
+would need `unsafe`, `PLY2151`.
 
 ## Checks
 
