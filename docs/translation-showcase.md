@@ -109519,6 +109519,327 @@ IF EXIST _PLY.BAT DEL _PLY.BAT
 
 ```text
 // classfile version 65.0
+public final class CollectionsShowcase$IntList {
+  [I items;
+  I size;
+  I modCount;
+  public <init>()V;
+    Code: stack=2, locals=1
+      0: aload_0
+      1: invokespecial // Method java/lang/Object.<init>:()V
+      4: aload_0
+      5: bipush 8
+      7: newarray int
+      9: putfield // Field CollectionsShowcase$IntList.items:[I
+      12: return
+  private <init>([I)V;
+    Code: stack=2, locals=2
+      0: aload_0
+      1: invokespecial // Method java/lang/Object.<init>:()V
+      4: aload_0
+      5: aload_1
+      6: putfield // Field CollectionsShowcase$IntList.items:[I
+      9: aload_0
+      10: aload_1
+      11: arraylength
+      12: putfield // Field CollectionsShowcase$IntList.size:I
+      15: return
+  public static of([I)LCollectionsShowcase$IntList;;
+    Code: stack=3, locals=1
+      0: new // class CollectionsShowcase$IntList
+      3: dup
+      4: aload_0
+      5: invokespecial // Method CollectionsShowcase$IntList.<init>:([I)V
+      8: areturn
+  public static copyOf([I)LCollectionsShowcase$IntList;;
+    Code: stack=2, locals=1
+      0: aload_0
+      1: aload_0
+      2: arraylength
+      3: invokestatic // Method java/util/Arrays.copyOf:([II)[I
+      6: invokestatic // Method CollectionsShowcase$IntList.of:([I)LCollectionsShowcase$IntList;
+      9: areturn
+  public size()I;
+    Code: stack=1, locals=1
+      0: aload_0
+      1: getfield // Field CollectionsShowcase$IntList.size:I
+      4: ireturn
+  public get(I)I;
+    Code: stack=2, locals=2
+      0: iload_1
+      1: aload_0
+      2: getfield // Field CollectionsShowcase$IntList.size:I
+      5: invokestatic // Method CollectionsShowcase$IntList.check:(II)V
+      8: aload_0
+      9: getfield // Field CollectionsShowcase$IntList.items:[I
+      12: iload_1
+      13: iaload
+      14: ireturn
+  public set(II)V;
+    Code: stack=3, locals=3
+      0: iload_1
+      1: aload_0
+      2: getfield // Field CollectionsShowcase$IntList.size:I
+      5: invokestatic // Method CollectionsShowcase$IntList.check:(II)V
+      8: aload_0
+      9: getfield // Field CollectionsShowcase$IntList.items:[I
+      12: iload_1
+      13: iload_2
+      14: iastore
+      15: return
+  public toArray()[I;
+    Code: stack=2, locals=1
+      0: aload_0
+      1: getfield // Field CollectionsShowcase$IntList.items:[I
+      4: aload_0
+      5: getfield // Field CollectionsShowcase$IntList.size:I
+      8: invokestatic // Method java/util/Arrays.copyOf:([II)[I
+      11: areturn
+  public add(I)V;
+    Code: stack=3, locals=2
+      0: aload_0
+      1: getfield // Field CollectionsShowcase$IntList.size:I
+      4: aload_0
+      5: getfield // Field CollectionsShowcase$IntList.items:[I
+      8: arraylength
+      9: if_icmplt 16
+      12: aload_0
+      13: invokevirtual // Method CollectionsShowcase$IntList.grow:()V
+      16: aload_0
+      17: getfield // Field CollectionsShowcase$IntList.items:[I
+      20: aload_0
+      21: getfield // Field CollectionsShowcase$IntList.size:I
+      24: iload_1
+      25: iastore
+      26: aload_0
+      27: aload_0
+      28: getfield // Field CollectionsShowcase$IntList.size:I
+      31: iconst_1
+      32: iadd
+      33: putfield // Field CollectionsShowcase$IntList.size:I
+      36: aload_0
+      37: aload_0
+      38: getfield // Field CollectionsShowcase$IntList.modCount:I
+      41: iconst_1
+      42: iadd
+      43: putfield // Field CollectionsShowcase$IntList.modCount:I
+      46: return
+  public insert(II)V;
+    Code: stack=6, locals=3
+      0: iload_1
+      1: aload_0
+      2: getfield // Field CollectionsShowcase$IntList.size:I
+      5: iconst_1
+      6: iadd
+      7: invokestatic // Method CollectionsShowcase$IntList.check:(II)V
+      10: aload_0
+      11: getfield // Field CollectionsShowcase$IntList.size:I
+      14: aload_0
+      15: getfield // Field CollectionsShowcase$IntList.items:[I
+      18: arraylength
+      19: if_icmplt 26
+      22: aload_0
+      23: invokevirtual // Method CollectionsShowcase$IntList.grow:()V
+      26: aload_0
+      27: getfield // Field CollectionsShowcase$IntList.items:[I
+      30: iload_1
+      31: aload_0
+      32: getfield // Field CollectionsShowcase$IntList.items:[I
+      35: iload_1
+      36: iconst_1
+      37: iadd
+      38: aload_0
+      39: getfield // Field CollectionsShowcase$IntList.size:I
+      42: iload_1
+      43: isub
+      44: invokestatic // Method java/lang/System.arraycopy:(Ljava/lang/Object;ILjava/lang/Object;II)V
+      47: aload_0
+      48: getfield // Field CollectionsShowcase$IntList.items:[I
+      51: iload_1
+      52: iload_2
+      53: iastore
+      54: aload_0
+      55: aload_0
+      56: getfield // Field CollectionsShowcase$IntList.size:I
+      59: iconst_1
+      60: iadd
+      61: putfield // Field CollectionsShowcase$IntList.size:I
+      64: aload_0
+      65: aload_0
+      66: getfield // Field CollectionsShowcase$IntList.modCount:I
+      69: iconst_1
+      70: iadd
+      71: putfield // Field CollectionsShowcase$IntList.modCount:I
+      74: return
+  public removeAt(I)V;
+    Code: stack=6, locals=2
+      0: iload_1
+      1: aload_0
+      2: getfield // Field CollectionsShowcase$IntList.size:I
+      5: invokestatic // Method CollectionsShowcase$IntList.check:(II)V
+      8: aload_0
+      9: getfield // Field CollectionsShowcase$IntList.items:[I
+      12: iload_1
+      13: iconst_1
+      14: iadd
+      15: aload_0
+      16: getfield // Field CollectionsShowcase$IntList.items:[I
+      19: iload_1
+      20: aload_0
+      21: getfield // Field CollectionsShowcase$IntList.size:I
+      24: iload_1
+      25: isub
+      26: iconst_1
+      27: isub
+      28: invokestatic // Method java/lang/System.arraycopy:(Ljava/lang/Object;ILjava/lang/Object;II)V
+      31: aload_0
+      32: aload_0
+      33: getfield // Field CollectionsShowcase$IntList.size:I
+      36: iconst_1
+      37: isub
+      38: putfield // Field CollectionsShowcase$IntList.size:I
+      41: aload_0
+      42: aload_0
+      43: getfield // Field CollectionsShowcase$IntList.modCount:I
+      46: iconst_1
+      47: iadd
+      48: putfield // Field CollectionsShowcase$IntList.modCount:I
+      51: return
+  public removeLast()I;
+    Code: stack=3, locals=1
+      0: aload_0
+      1: getfield // Field CollectionsShowcase$IntList.size:I
+      4: iconst_1
+      5: isub
+      6: aload_0
+      7: getfield // Field CollectionsShowcase$IntList.size:I
+      10: invokestatic // Method CollectionsShowcase$IntList.check:(II)V
+      13: aload_0
+      14: aload_0
+      15: getfield // Field CollectionsShowcase$IntList.size:I
+      18: iconst_1
+      19: isub
+      20: putfield // Field CollectionsShowcase$IntList.size:I
+      23: aload_0
+      24: aload_0
+      25: getfield // Field CollectionsShowcase$IntList.modCount:I
+      28: iconst_1
+      29: iadd
+      30: putfield // Field CollectionsShowcase$IntList.modCount:I
+      33: aload_0
+      34: getfield // Field CollectionsShowcase$IntList.items:[I
+      37: aload_0
+      38: getfield // Field CollectionsShowcase$IntList.size:I
+      41: iaload
+      42: ireturn
+  public clear()V;
+    Code: stack=3, locals=1
+      0: aload_0
+      1: iconst_0
+      2: putfield // Field CollectionsShowcase$IntList.size:I
+      5: aload_0
+      6: aload_0
+      7: getfield // Field CollectionsShowcase$IntList.modCount:I
+      10: iconst_1
+      11: iadd
+      12: putfield // Field CollectionsShowcase$IntList.modCount:I
+      15: return
+  private final grow()V;
+    Code: stack=5, locals=1
+      0: aload_0
+      1: aload_0
+      2: getfield // Field CollectionsShowcase$IntList.items:[I
+      5: aload_0
+      6: getfield // Field CollectionsShowcase$IntList.size:I
+      9: bipush 8
+      11: iadd
+      12: aload_0
+      13: getfield // Field CollectionsShowcase$IntList.size:I
+      16: iconst_1
+      17: ishl
+      18: invokestatic // Method java/lang/Math.max:(II)I
+      21: invokestatic // Method java/util/Arrays.copyOf:([II)[I
+      24: putfield // Field CollectionsShowcase$IntList.items:[I
+      27: return
+  public indexOf(I)I;
+    Code: stack=2, locals=3
+      0: iconst_0
+      1: istore_2
+      2: iconst_0
+      3: istore_2
+      4: iload_2
+      5: aload_0
+      6: getfield // Field CollectionsShowcase$IntList.size:I
+      9: if_icmpge 31
+      12: aload_0
+      13: getfield // Field CollectionsShowcase$IntList.items:[I
+      16: iload_2
+      17: iaload
+      18: iload_1
+      19: if_icmpeq 29
+      22: iload_2
+      23: iconst_1
+      24: iadd
+      25: istore_2
+      26: goto 4
+      29: iload_2
+      30: ireturn
+      31: iconst_m1
+      32: ireturn
+  public contains(I)Z;
+    Code: stack=2, locals=2
+      0: aload_0
+      1: iload_1
+      2: invokevirtual // Method CollectionsShowcase$IntList.indexOf:(I)I
+      5: iflt 10
+      8: iconst_1
+      9: ireturn
+      10: iconst_0
+      11: ireturn
+  private static check(II)V;
+    Code: stack=2, locals=2
+      0: iload_0
+      1: iflt 10
+      4: iload_0
+      5: iload_1
+      6: if_icmpge 10
+      9: return
+      10: iload_0
+      11: iload_1
+      12: invokestatic // Method CollectionsShowcase$IntList.outOfBounds:(II)Ljava/lang/IndexOutOfBoundsException;
+      15: athrow
+  private static outOfBounds(II)Ljava/lang/IndexOutOfBoundsException;;
+    Code: stack=4, locals=2
+      0: new // class java/lang/IndexOutOfBoundsException
+      3: dup
+      4: new // class java/lang/StringBuilder
+      7: dup
+      8: invokespecial // Method java/lang/StringBuilder.<init>:()V
+      11: ldc "Index "
+      13: invokevirtual // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      16: iload_0
+      17: invokevirtual // Method java/lang/StringBuilder.append:(I)Ljava/lang/StringBuilder;
+      20: ldc " out of bounds for length "
+      22: invokevirtual // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      25: iload_1
+      26: invokevirtual // Method java/lang/StringBuilder.append:(I)Ljava/lang/StringBuilder;
+      29: invokevirtual // Method java/lang/StringBuilder.toString:()Ljava/lang/String;
+      32: invokespecial // Method java/lang/IndexOutOfBoundsException.<init>:(Ljava/lang/String;)V
+      35: areturn
+  public checkUnchanged(I)V;
+    Code: stack=2, locals=2
+      0: aload_0
+      1: getfield // Field CollectionsShowcase$IntList.modCount:I
+      4: iload_1
+      5: if_icmpeq 16
+      8: new // class java/util/ConcurrentModificationException
+      11: dup
+      12: invokespecial // Method java/util/ConcurrentModificationException.<init>:()V
+      15: athrow
+      16: return
+}
+
+// classfile version 65.0
 public class CollectionsShowcase {
   public <init>()V;
     Code: stack=1, locals=1
@@ -109561,9 +109882,9 @@ public class CollectionsShowcase {
       43: astore 16
       45: aconst_null
       46: astore 17
-      48: new // class java/util/ArrayList
+      48: new // class CollectionsShowcase$IntList
       51: dup
-      52: invokespecial // Method java/util/ArrayList.<init>:()V
+      52: invokespecial // Method CollectionsShowcase$IntList.<init>:()V
       55: astore_1
       56: new // class java/util/LinkedHashSet
       59: dup
@@ -109582,7 +109903,7 @@ public class CollectionsShowcase {
       82: iconst_0
       83: goto 87
       86: iconst_1
-      87: ifeq 264
+      87: ifeq 260
       90: aload_0
       91: iload 4
       93: iaload
@@ -109591,122 +109912,120 @@ public class CollectionsShowcase {
       97: iload 5
       99: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
       102: invokevirtual // Method java/util/LinkedHashSet.add:(Ljava/lang/Object;)Z
-      105: ifeq 118
+      105: ifeq 114
       108: aload_1
       109: iload 5
-      111: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      114: invokevirtual // Method java/util/ArrayList.add:(Ljava/lang/Object;)Z
-      117: pop
-      118: iload 5
+      111: invokevirtual // Method CollectionsShowcase$IntList.add:(I)V
+      114: iload 5
+      116: iconst_0
+      117: if_icmpge 124
       120: iconst_0
-      121: if_icmpge 128
-      124: iconst_0
-      125: goto 129
-      128: iconst_1
-      129: ifeq 137
-      132: ldc "pos"
-      134: goto 139
-      137: ldc "neg"
-      139: astore 6
-      141: aload_3
-      142: aload 6
-      144: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
-      147: ifeq 209
-      150: aload_3
-      151: astore 11
-      153: aload 6
-      155: astore 12
-      157: aload 11
-      159: aload 12
-      161: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
-      164: ifne 177
-      167: new // class java/util/NoSuchElementException
-      170: dup
-      171: ldc "The given key was not present in the dictionary."
-      173: invokespecial // Method java/util/NoSuchElementException.<init>:(Ljava/lang/String;)V
-      176: athrow
-      177: aload 11
-      179: aload 12
-      181: invokevirtual // Method java/util/LinkedHashMap.get:(Ljava/lang/Object;)Ljava/lang/Object;
-      184: checkcast // class java/lang/Integer
-      187: invokevirtual // Method java/lang/Integer.intValue:()I
-      190: istore 7
-      192: aload_3
-      193: aload 6
-      195: iload 7
-      197: iconst_1
-      198: iadd
-      199: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      202: invokevirtual // Method java/util/LinkedHashMap.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-      205: pop
-      206: goto 255
-      209: iconst_0
-      210: istore 7
-      212: aload_3
-      213: astore 13
-      215: aload 6
-      217: astore 14
-      219: iconst_1
-      220: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      223: astore 15
-      225: aload 13
-      227: aload 14
-      229: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
-      232: ifeq 245
-      235: new // class java/lang/IllegalArgumentException
-      238: dup
-      239: ldc "An item with the same key has already been added."
-      241: invokespecial // Method java/lang/IllegalArgumentException.<init>:(Ljava/lang/String;)V
-      244: athrow
-      245: aload 13
-      247: aload 14
-      249: aload 15
-      251: invokevirtual // Method java/util/LinkedHashMap.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-      254: pop
-      255: iload 4
-      257: iconst_1
-      258: iadd
-      259: istore 4
-      261: goto 75
-      264: iconst_0
-      265: istore 8
-      267: ldc "pos"
-      269: astore 9
-      271: aload_3
-      272: aload 9
-      274: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
-      277: ifeq 329
-      280: aload_3
-      281: astore 16
-      283: aload 9
-      285: astore 17
-      287: aload 16
-      289: aload 17
-      291: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
-      294: ifne 307
-      297: new // class java/util/NoSuchElementException
-      300: dup
-      301: ldc "The given key was not present in the dictionary."
-      303: invokespecial // Method java/util/NoSuchElementException.<init>:(Ljava/lang/String;)V
-      306: athrow
-      307: aload 16
-      309: aload 17
-      311: invokevirtual // Method java/util/LinkedHashMap.get:(Ljava/lang/Object;)Ljava/lang/Object;
-      314: checkcast // class java/lang/Integer
-      317: invokevirtual // Method java/lang/Integer.intValue:()I
-      320: istore 10
-      322: iload 10
-      324: istore 8
-      326: goto 332
-      329: iconst_0
-      330: istore 10
-      332: aload_1
-      333: invokevirtual // Method java/util/ArrayList.size:()I
-      336: bipush 10
-      338: imul
-      339: iload 8
-      341: iadd
-      342: ireturn
+      121: goto 125
+      124: iconst_1
+      125: ifeq 133
+      128: ldc "pos"
+      130: goto 135
+      133: ldc "neg"
+      135: astore 6
+      137: aload_3
+      138: aload 6
+      140: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
+      143: ifeq 205
+      146: aload_3
+      147: astore 11
+      149: aload 6
+      151: astore 12
+      153: aload 11
+      155: aload 12
+      157: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
+      160: ifne 173
+      163: new // class java/util/NoSuchElementException
+      166: dup
+      167: ldc "The given key was not present in the dictionary."
+      169: invokespecial // Method java/util/NoSuchElementException.<init>:(Ljava/lang/String;)V
+      172: athrow
+      173: aload 11
+      175: aload 12
+      177: invokevirtual // Method java/util/LinkedHashMap.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      180: checkcast // class java/lang/Integer
+      183: invokevirtual // Method java/lang/Integer.intValue:()I
+      186: istore 7
+      188: aload_3
+      189: aload 6
+      191: iload 7
+      193: iconst_1
+      194: iadd
+      195: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      198: invokevirtual // Method java/util/LinkedHashMap.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+      201: pop
+      202: goto 251
+      205: iconst_0
+      206: istore 7
+      208: aload_3
+      209: astore 13
+      211: aload 6
+      213: astore 14
+      215: iconst_1
+      216: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      219: astore 15
+      221: aload 13
+      223: aload 14
+      225: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
+      228: ifeq 241
+      231: new // class java/lang/IllegalArgumentException
+      234: dup
+      235: ldc "An item with the same key has already been added."
+      237: invokespecial // Method java/lang/IllegalArgumentException.<init>:(Ljava/lang/String;)V
+      240: athrow
+      241: aload 13
+      243: aload 14
+      245: aload 15
+      247: invokevirtual // Method java/util/LinkedHashMap.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+      250: pop
+      251: iload 4
+      253: iconst_1
+      254: iadd
+      255: istore 4
+      257: goto 75
+      260: iconst_0
+      261: istore 8
+      263: ldc "pos"
+      265: astore 9
+      267: aload_3
+      268: aload 9
+      270: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
+      273: ifeq 325
+      276: aload_3
+      277: astore 16
+      279: aload 9
+      281: astore 17
+      283: aload 16
+      285: aload 17
+      287: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
+      290: ifne 303
+      293: new // class java/util/NoSuchElementException
+      296: dup
+      297: ldc "The given key was not present in the dictionary."
+      299: invokespecial // Method java/util/NoSuchElementException.<init>:(Ljava/lang/String;)V
+      302: athrow
+      303: aload 16
+      305: aload 17
+      307: invokevirtual // Method java/util/LinkedHashMap.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      310: checkcast // class java/lang/Integer
+      313: invokevirtual // Method java/lang/Integer.intValue:()I
+      316: istore 10
+      318: iload 10
+      320: istore 8
+      322: goto 328
+      325: iconst_0
+      326: istore 10
+      328: aload_1
+      329: invokevirtual // Method CollectionsShowcase$IntList.size:()I
+      332: bipush 10
+      334: imul
+      335: iload 8
+      337: iadd
+      338: ireturn
 }
 ```
 
