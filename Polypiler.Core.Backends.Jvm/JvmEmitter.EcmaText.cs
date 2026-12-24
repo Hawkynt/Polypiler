@@ -19,12 +19,14 @@ public static partial class JvmEmitter {
 
   private const string FormatEcmaDescriptor = "(D)Ljava/lang/String;";
 
+  private const string FixedEcmaDescriptor = "(DI)Ljava/lang/String;";
+
   private const string ParseIntEcmaDescriptor = "(Ljava/lang/String;I)D";
 
   private const string RegexTestDescriptor = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z";
 
   /// <summary>The most bytes a <c>CONSTANT_Utf8_info</c> holds (JVMS §4.4.7).</summary>
-  private const int MaximumConstantBytes = ushort.MaxValue;
+  private const int MaximumConstantBytes = ConstantPool.MaximumTextBytes;
 
   /// <summary>
   /// The program of a regular expression as two string constants, which need no table made when the class loads:
@@ -255,6 +257,62 @@ public static partial class JvmEmitter {
       code.EmitReturn(JvmOpcode.Areturn);
 
       this._moduleHelpers.Add(new JvmMethodDef(ClassFileWriter.AccStatic, name, FormatEcmaDescriptor, code.Build()));
+      return name;
+    }
+
+    /// <summary>
+    /// <c>toFixed</c> of ECMA-262 (§21.1.3.3): the exact value of the double with a tie to the larger magnitude, the
+    /// sign of a negative number also where it rounds to zero, and the text of the number itself from 1e21 on.
+    /// </summary>
+    private string EnsureFixedEcmaHelper() {
+      const string name = "$fixedEcma";
+      if (!this._helperNames.TryAdd(name, name))
+        return name;
+
+      const string Decimal = "java/math/BigDecimal";
+      const string Rounding = "java/math/RoundingMode";
+      const ushort Digits = 2;
+      var formatEcma = this.EnsureFormatEcmaHelper();
+      var code = new JvmCodeBuilder(this._pool, [VType.Double, VType.Int]);
+      var body = new HelperBody(code);
+      var (text, number, mode) = (body.Object(StringClass), body.Object(Decimal), body.Object(Rounding));
+      var (magnitude, written) = (body.Local(VType.Double), body.Local(text));
+      var (finite, positive) = (body.Label(), body.Label());
+
+      code.EmitLoad(0, VType.Double);
+      body.Static("java/lang/Math", "abs", "(D)D", 1, VType.Double);
+      code.EmitStore(magnitude, VType.Double);
+      code.EmitLoad(magnitude, VType.Double);
+      code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(1e21));
+      code.EmitOp(JvmOpcode.Dcmpg, 2, VType.Int);
+      code.EmitBranch(JvmOpcode.Iflt, finite);
+      code.EmitLoad(0, VType.Double);
+      body.Static(this._internalClassName, formatEcma, FormatEcmaDescriptor, 1, text);
+      code.EmitReturn(JvmOpcode.Areturn);
+
+      body.Mark(finite);
+      code.EmitNew(Decimal);
+      code.EmitDup();
+      code.EmitLoad(magnitude, VType.Double);
+      code.EmitInvoke(JvmOpcode.Invokespecial, Decimal, "<init>", "(D)V", 1);
+      body.Ints(Digits);
+      code.EmitStaticField(JvmOpcode.Getstatic, Rounding, "HALF_UP", $"L{Rounding};", mode);
+      body.Virtual(Decimal, "setScale", $"(IL{Rounding};)L{Decimal};", 2, number);
+      body.Virtual(Decimal, "toPlainString", "()Ljava/lang/String;", 0, text);
+      code.EmitStore(written, text);
+      code.EmitLoad(0, VType.Double);
+      code.EmitConstDoubleBits(0);
+      code.EmitOp(JvmOpcode.Dcmpg, 2, VType.Int);
+      code.EmitBranch(JvmOpcode.Ifge, positive);
+      code.EmitConstString("-");
+      code.EmitLoad(written, text);
+      body.Virtual(StringClass, "concat", "(Ljava/lang/String;)Ljava/lang/String;", 1, text);
+      code.EmitReturn(JvmOpcode.Areturn);
+      body.Mark(positive);
+      code.EmitLoad(written, text);
+      code.EmitReturn(JvmOpcode.Areturn);
+
+      this._moduleHelpers.Add(new JvmMethodDef(ClassFileWriter.AccStatic, name, FixedEcmaDescriptor, code.Build()));
       return name;
     }
 

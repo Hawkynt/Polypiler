@@ -73,7 +73,39 @@ public sealed class TextEmissionTests {
   }
 
   [Test]
-  public void Substring_IsStillRefused()
-    => Assert.That(Problems(Returning(IrType.String, [_s], new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [R(_s), I(1)]))), Has.One.Contains("PLY2151").And.One.Contains("StrSubstring of str"));
+  public void Substring_IsCutAtTheBytesItsCodeUnitsEndAt() {
+    var from = Emit(Returning(IrType.String, [_s, _i], new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [R(_s), R(_i)])));
+    Assert.That(from, Does.Contain("return plySubstringFrom(s, i)").And.Contain("func plyUTF16Offset(s string, n int32) int {").And.Not.Contain("func plySubstring("));
+    var part = Emit(Returning(IrType.String, [_s, _i], new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [R(_s), R(_i), I(2)])));
+    Assert.That(part, Does.Contain("return plySubstring(s, i, 2)").And.Contain("func plyUTF16Offset(").And.Contain("panic(\"half of a surrogate pair\")"));
+  }
+
+  [Test]
+  public void Repeat_TestsOnlyACountThatMayBeNegative() {
+    IrIntrinsic Repeated(IrExpr text, IrExpr count) => new(IrIntrinsicOp.StrRepeat, IrType.String, [text, count]);
+    Assert.That(Emit(Returning(IrType.String, [_s], Repeated(R(_s), I(0)))), Does.Contain("return strings.Repeat(s, 0)").And.Contain("import \"strings\"").And.Not.Contain("plyRepeat"));
+    Assert.That(Body(IrType.String, [_s], Repeated(R(_s), I(-1))), Does.Contain("return plyRepeat(s, -1)"));
+    Assert.That(Emit(Returning(IrType.String, [_s, _i], Repeated(R(_s), R(_i)))), Does.Contain("return plyRepeat(s, i)").And.Contain("panic(\"integer overflow\")"));
+    Assert.That(Body(IrType.String, [_i], Repeated(C(IrType.U16, '*'), R(_i))), Does.Contain("return plyRepeat(\"*\", i)"));
+  }
+
+  [Test]
+  public void CodeUnitAsAString_IsTestedForHalfAPairUnlessItCannotBeOne() {
+    var unit = L("u", IrType.U16);
+    var narrow = L("b", IrType.U8);
+    IrIntrinsic Text(IrExpr value) => new(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [value]);
+    Assert.That(Emit(Returning(IrType.String, [unit], Text(R(unit)))), Does.Contain("return plyUnitText(u)").And.Contain("return string(rune(u))"));
+    Assert.That(Body(IrType.String, [narrow], Text(new IrConvert(IrType.U16, R(narrow)))), Does.Contain("return string(rune(b))"));
+    Assert.That(Body(IrType.String, [_i], Text(new IrConvert(IrType.U16, R(_i)))), Does.Contain("return plyUnitText(uint16(i))"));
+    Assert.That(Body(IrType.String, [], Text(C(IrType.U16, 0xE9))), Does.Contain("return \"\u00E9\""));
+    Assert.That(Problems(Returning(IrType.String, [], Text(C(IrType.U16, 0xD800)))), Has.One.Contains("PLY2151").And.One.Contains("lone surrogate"));
+  }
+
+  [Test]
+  public void Order_IsThatOfCodeUnits_NotGosOwn() {
+    var other = L("t", IrType.String);
+    var text = Emit(Returning(IrType.Bool, [_s, other], Bin(IrBinaryOp.Less, new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [R(_s), R(other)]), I(0))));
+    Assert.That(text, Does.Contain("return plyCompareText(s, t) < 0").And.Contain("func plyCompareText(a, b string) int32 {"));
+  }
 
 }

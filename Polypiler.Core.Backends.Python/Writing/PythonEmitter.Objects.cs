@@ -25,6 +25,9 @@ public static partial class PythonEmitter {
     /// <summary>The name each field, property and method of a class is written with, by identity.</summary>
     private readonly Dictionary<object, string> _memberNames = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The specialisations of one method of the source by the one written last, and the name of the method that stands for them (#2744).</summary>
+    private readonly Dictionary<IrMethod, (string Name, List<IrMethod> Specialisations)> _dispatchers = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The attribute every static field of a class is, by the name of its global.</summary>
     private readonly Dictionary<string, string> _staticNames = new(StringComparer.Ordinal);
 
@@ -136,6 +139,15 @@ public static partial class PythonEmitter {
             names.Add(this._memberNames[member]);
           } else
             this._memberNames[method] = Named(method.Name, method.Visibility);
+        }
+
+        // The specialisations of one method of the source (#2744): the name is a method that tests the
+        // parameter they differ in and calls the one of its kind, each of them a private name of its own.
+        foreach (var group in type.Methods.Where(method => method is { Kind: IrMethodKind.Method, IsSpecialisation: true }).GroupBy(method => method.Name).Where(group => group.Count() > 1)) {
+          var specialisations = group.ToList();
+          this._dispatchers[specialisations[^1]] = (this._memberNames[specialisations[0]], specialisations);
+          foreach (var specialisation in specialisations)
+            this._memberNames[specialisation] = Named($"_{specialisation.Name}_{specialisations.IndexOf(specialisation) + 1}", IrVisibility.Private);
         }
 
         foreach (var global in type.StaticFields)
@@ -437,6 +449,8 @@ public static partial class PythonEmitter {
       foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method && method.Dispatch != IrDispatch.Abstract)) {
         var written = this.Member(this._byName[method.Function], type, method.IsStatic) with { Name = this.MemberName(method) };
         body.Add(method.IsStatic ? written with { Decorators = [new PyName("staticmethod")] } : written);
+        if (this._dispatchers.TryGetValue(method, out var dispatched))
+          body.Add(this.Dispatcher(type, dispatched.Name, dispatched.Specialisations, written));
       }
 
       foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method && method.Dispatch == IrDispatch.Abstract)) {
@@ -520,6 +534,46 @@ public static partial class PythonEmitter {
       => "__init" + (type.Constructors.Select(constructor => constructor.Function).ToList().IndexOf(function) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>A function of a member as a method: <c>self</c> for its receiver, then its parameters.</summary>
+    /// <summary>
+    /// The method that stands for the specialisations of one method of the source (#2744): it tests the parameter they differ in with
+    /// <c>isinstance</c> and calls the specialisation of its kind, the last one where no test holds; the parameters are those of
+    /// <paramref name="last"/>, the one written last. Specialisations that differ in more than one parameter, or in one no
+    /// <c>isinstance</c> tells apart, are refused.
+    /// </summary>
+    private PyFunctionDef Dispatcher(IrClassType owner, string name, List<IrMethod> specialisations, PyFunctionDef last) {
+      var functions = specialisations.Select(specialisation => this._byName[specialisation.Function]).ToList();
+      var skipped = specialisations[0].IsStatic ? 0 : 1;
+      var differing = Enumerable.Range(skipped, functions[0].Parameters.Count - skipped)
+        .Where(index => functions.Select(function => function.Parameters[index].Type).Distinct().Count() > 1).ToList();
+      var classes = differing.Count == 1 ? functions.Select(function => this.RuntimeClass(function.Parameters[differing[0]].Type)).ToList() : [];
+      if (differing.Count != 1 || classes.SkipLast(1).Any(runtime => runtime is null)) {
+        this.Refuse(PythonEmitter.TypeUnsupportedDescriptor, $"the specialisations of the method '{specialisations[0].Name}' of '{owner.Name}' cannot be told apart by isinstance");
+        return last;
+      }
+
+      var parameters = last.Parameters.Select((parameter, index) => index == differing[0] ? parameter with { Annotation = null } : parameter).ToList();
+      var arguments = parameters.Skip(skipped).Select(parameter => (PyExpression)new PyName(parameter.Name)).ToList();
+      PyExpression receiver = skipped == 0 ? this.TypeReference(owner) : new PyName(parameters[0].Name);
+      PyStatement Call(IrMethod specialisation) => new PyReturn(new PyCall(new PyAttribute(receiver, this.MemberName(specialisation)), arguments));
+      var tested = new PyName(parameters[differing[0]].Name);
+      var body = new List<PyStatement>();
+      for (var index = 0; index < specialisations.Count - 1; ++index)
+        body.Add(new PyIf(new PyCall(new PyName("isinstance"), [tested, classes[index]!]), [Call(specialisations[index])], []));
+
+      body.Add(Call(specialisations[^1]));
+      var written = new PyFunctionDef(name, parameters, last.Returns, body);
+      return skipped == 0 ? written with { Decorators = [new PyName("staticmethod")] } : written;
+    }
+
+    /// <summary>The class <c>isinstance</c> tells the values of a type by, or <see langword="null"/> where it tells them by none.</summary>
+    private PyExpression? RuntimeClass(IrType type)
+      => type.Kind == IrTypeKind.Bool ? new PyName("bool")
+      : type.IsInteger || type.IsBigInt ? new PyName("int")
+      : type.IsString ? new PyName("str")
+      : type.IsArray || type.IsList ? new PyName("list")
+      : type is { IsObject: true, Declaration: { } declaration } ? this.TypeReference(declaration)
+      : null;
+
     private PyFunctionDef Member(IrFunction function, IrClassType owner, bool isStatic) {
       this._class = owner;
       this._receiver = isStatic ? null : function.Parameters[0];

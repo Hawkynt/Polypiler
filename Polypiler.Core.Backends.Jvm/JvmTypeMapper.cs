@@ -162,7 +162,8 @@ internal sealed class JvmModuleNames {
     this._packagePrefix = string.IsNullOrWhiteSpace(packageName) ? "" : packageName.Trim().Replace('.', '/') + "/";
     this.ModuleInternalName = this._packagePrefix + this._moduleSimpleName;
 
-    var used = new HashSet<string>(StringComparer.Ordinal) { this.ModuleInternalName };
+    var used = this._used;
+    used.Add(this.ModuleInternalName);
     foreach (var decl in module.Types) {
       if (decl is IrEnumType)
         continue;
@@ -194,6 +195,36 @@ internal sealed class JvmModuleNames {
   }
 
   private readonly Dictionary<IrUnionType, string> _unions = [];
+
+  /// <summary>The names of the module's class, of its declared types and unions, and of the lists of numbers.</summary>
+  private readonly HashSet<string> _used = new(StringComparer.Ordinal);
+
+  /// <summary>The lists of numbers named so far, by the descriptor of their elements.</summary>
+  private readonly SortedDictionary<string, (IrType Element, string Name)> _numberLists = new(StringComparer.Ordinal);
+
+  /// <summary>An element type and the internal name of its list class, for every list of numbers named so far (#3054).</summary>
+  public IEnumerable<(IrType Element, string Name)> NumberLists => this._numberLists.Values;
+
+  /// <summary>
+  /// The internal name of the class of a list whose elements are primitives of the JVM: the module's class, <c>$</c> and the
+  /// JVM's name of the element, <c>IntList</c>; <see langword="null"/> for any other type, a list of references among them.
+  /// </summary>
+  public string? NumberListName(IrType type) {
+    if (!type.IsList || !JvmTypeMapper.IsJvmPrimitive(type.Element!))
+      return null;
+
+    var descriptor = this.Descriptor(type.Element!);
+    if (this._numberLists.TryGetValue(descriptor, out var known))
+      return known.Name;
+
+    var simple = this.ModuleInternalName + "$" + JvmTypeMapper.PrimitiveArrayType(type.Element!) + "List";
+    var name = simple;
+    for (var number = 2; !this._used.Add(name); ++number)
+      name = simple + number.ToString(CultureInfo.InvariantCulture);
+
+    this._numberLists[descriptor] = (type.Element!, name);
+    return name;
+  }
 
   /// <summary>Every union type the module uses, with the internal name of its interface or abstract class, in the order of first use.</summary>
   public IEnumerable<KeyValuePair<IrUnionType, string>> Unions => this._unions;
@@ -303,7 +334,7 @@ internal sealed class JvmModuleNames {
     if (type.IsFunction)
       return this.FunctionInterfaceName(type.Signature!);
     if (type.IsList)
-      return "java/util/ArrayList";
+      return this.NumberListName(type) ?? "java/util/ArrayList";
     if (type.Kind == IrTypeKind.Map)
       return "java/util/LinkedHashMap";
     if (type.Kind == IrTypeKind.Set)

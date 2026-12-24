@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.Frontends.Jvm.Bytecode;
 using Polypiler.Core.IR;
 
@@ -11,7 +12,10 @@ internal sealed class JvmIntrinsics {
   private readonly Dictionary<string, Func<IReadOnlyList<IrExpr>, IrExpr>> _staticTable;
   private readonly Dictionary<string, Func<IrExpr, IReadOnlyList<IrExpr>, IrExpr>> _virtualTable;
 
-  public JvmIntrinsics() {
+  private readonly JvmByteOrderHandles _handles;
+
+  public JvmIntrinsics(JvmByteOrderHandles handles) {
+    this._handles = handles;
     this._staticTable = new(StringComparer.Ordinal) {
       ["java/lang/Math.abs(I)I"] = a => this.CallAbsInt(IrType.I32, a[0]),
       ["java/lang/Math.abs(J)J"] = a => this.CallAbsInt(IrType.I64, a[0]),
@@ -98,6 +102,9 @@ internal sealed class JvmIntrinsics {
       result = handler(receiver, args);
       return true;
     }
+
+    if (owner == JvmByteOrderHandle.VarHandleClass)
+      return this.TryLowerByteOrder(name, descriptor, receiver, args, out result);
 
     if (name == "getMessage" && descriptor == "()Ljava/lang/String;"
         && receiver.Type.ClassType is { } cls && IrExceptionClass.IsException(cls)) {
@@ -390,6 +397,81 @@ internal sealed class JvmIntrinsics {
     }
 
     return new IrCall(name, type, [value, distance]);
+  }
+
+  /// <summary>
+  /// <c>get</c> and <c>set</c> of a byte-order handle (#3062) with the very type of the handle: the call of a helper that
+  /// reads or writes the single bytes. Java's byte is signed, and the endian accesses of the IR take unsigned ones.
+  /// </summary>
+  private bool TryLowerByteOrder(string name, string descriptor, IrExpr receiver, IReadOnlyList<IrExpr> args, out IrExpr? result) {
+    result = null;
+    if (this._handles.Of(receiver.Type) is not { } handle)
+      return false;
+
+    if (name == "get" && descriptor == $"([BI){handle.Descriptor}")
+      result = this.CallLoadBytes(handle, args[0], args[1]);
+    else if (name == "set" && descriptor == $"([BI{handle.Descriptor})V")
+      result = this.CallStoreBytes(handle, args[0], args[1], args[2]);
+
+    return result is not null;
+  }
+
+  private static string ByteOrderHelper(string kind, JvmByteOrderHandle handle)
+    => $"__jvm_{kind}_{(handle.IsLittle ? "le" : "be")}_{JvmDescriptor.TypeTag(handle.Type)}";
+
+  /// <summary>How far the byte at an offset is shifted in the value.</summary>
+  private static IrConst ShiftOf(JvmByteOrderHandle handle, int offset)
+    => new(IrType.I32, 8 * (handle.IsLittle ? offset : handle.Type.Size - 1 - offset));
+
+  private static IrExpr IndexAt(IrLocal index, int offset)
+    => offset == 0 ? new IrLocalRef(index) : new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, offset));
+
+  private IrExpr CallLoadBytes(JvmByteOrderHandle handle, IrExpr array, IrExpr index) {
+    var name = ByteOrderHelper("load", handle);
+    var type = handle.Type;
+    var computed = JvmDescriptor.ComputationalType(type);
+    if (!this._helpers.ContainsKey(name)) {
+      var a = new IrLocal("a", IrType.Array(IrType.I8));
+      var i = new IrLocal("i", IrType.I32);
+      var word = type.Size == 8 ? IrType.I64 : IrType.I32;
+      var bits = Enumerable.Range(0, type.Size)
+        .Select(offset => (IrExpr)new IrBinary(IrBinaryOp.ShiftLeft,
+          new IrBinary(IrBinaryOp.And, new IrConvert(word, new IrArrayLoad(new IrLocalRef(a), IndexAt(i, offset))), new IrConst(word, 0xFF)),
+          ShiftOf(handle, offset)))
+        .Aggregate((left, right) => new IrBinary(IrBinaryOp.Or, left, right));
+      var value = type.Kind switch {
+        IrTypeKind.I16 => new IrConvert(IrType.I32, new IrConvert(IrType.I16, bits, IrConversion.Wrap)),
+        IrTypeKind.F32 or IrTypeKind.F64 => new IrIntrinsic(IrIntrinsicOp.BitsFloat, type, [bits]),
+        _ => bits
+      };
+      this._helpers[name] = new IrFunction(name, false, computed, [a, i], [], new IrBlock([new IrReturn(value)]));
+    }
+
+    return new IrCall(name, computed, [array, index]);
+  }
+
+  private IrExpr CallStoreBytes(JvmByteOrderHandle handle, IrExpr array, IrExpr index, IrExpr value) {
+    var name = ByteOrderHelper("store", handle);
+    var type = handle.Type;
+    var word = type.Size == 8 ? IrType.I64 : IrType.I32;
+    if (!this._helpers.ContainsKey(name)) {
+      var a = new IrLocal("a", IrType.Array(IrType.I8));
+      var i = new IrLocal("i", IrType.I32);
+      var v = new IrLocal("v", word);
+      // The handle writes nothing when one byte of the value lies outside the array.
+      var outside = new IrBinary(IrBinaryOp.LogicalOr,
+        new IrBinary(IrBinaryOp.Less, new IrLocalRef(i), new IrConst(IrType.I32, 0)),
+        new IrBinary(IrBinaryOp.Greater, new IrLocalRef(i), new IrBinary(IrBinaryOp.Subtract, new IrArrayLength(new IrLocalRef(a)), new IrConst(IrType.I32, type.Size))));
+      var refused = IrExceptionClass.IndexOutOfRangeException;
+      var writes = Enumerable.Range(0, type.Size).Select(offset => (IrStmt)new IrStore(new IrLocalRef(a), IndexAt(i, offset),
+        new IrConvert(IrType.I8, new IrBinary(IrBinaryOp.ShiftRightLogical, new IrLocalRef(v), ShiftOf(handle, offset)), IrConversion.Wrap)));
+      this._helpers[name] = new IrFunction(name, false, IrType.Void, [a, i, v], [], new IrBlock([
+        new IrIf(outside, new IrBlock([new IrThrow(new IrNew(IrType.Object(refused), IrExceptionClass.Constructor(refused, 0), []))]), null),
+        .. writes
+      ]));
+    }
+
+    return new IrCall(name, IrType.Void, [array, index, type.IsFloat ? new IrIntrinsic(IrIntrinsicOp.FloatBits, word, [value]) : value]);
   }
 
   private IrExpr CallLeadingZeros(IrType type, IrExpr arg) {

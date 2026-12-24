@@ -108,6 +108,8 @@ internal sealed partial class KotlinLowerer {
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
+      case KMember member when this.JavaNioStatic(member, call) is { } nio:
+        return nio;
       case KMember member when this.JavaStatic(member, call) is { } java:
         return java;
       case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "io" } } member when this.QualifiedJavaIo(member, call) is { } io:

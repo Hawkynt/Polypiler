@@ -18,7 +18,7 @@ public static partial class JvmEmitter {
       if (this._extraClasses.ContainsKey(internalName + ".class"))
         return internalName;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
         ClassFileWriter.AccPublic | ClassFileWriter.AccInterface | ClassFileWriter.AccAbstract);
       var desc = this._names.MethodDescriptor(signature.Parameters, signature.Result);
@@ -32,7 +32,7 @@ public static partial class JvmEmitter {
       if (this._extraClasses.ContainsKey(internalName + ".class"))
         return internalName;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
       var fdesc = this._names.Descriptor(valueType);
@@ -62,7 +62,7 @@ public static partial class JvmEmitter {
     private string EmitLambdaClass(IrLambda lambda) {
       var ifaceName = this.EnsureFunctionInterface(lambda.Type.Signature!);
       var className = this.NextSyntheticName("Lam");
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
         "java/lang/Object", [ifaceName]);
@@ -109,7 +109,7 @@ public static partial class JvmEmitter {
       var sig = funcRef.Type.Signature!;
       var ifaceName = this.EnsureFunctionInterface(sig);
       var className = this.NextSyntheticName("Ref");
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
         "java/lang/Object", [ifaceName]);
@@ -150,7 +150,7 @@ public static partial class JvmEmitter {
       var className = this.NextSyntheticName("Bound");
       var ownerDecl = this._methodOwners[bound.Method];
       var ownerInternal = this._names.DeclarationInternalName(ownerDecl);
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
         "java/lang/Object", [ifaceName]);
@@ -220,7 +220,7 @@ public static partial class JvmEmitter {
       if (this._extraClasses.ContainsKey(internalName + ".class"))
         return internalName;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
         ClassFileWriter.AccPublic | ClassFileWriter.AccInterface | ClassFileWriter.AccAbstract);
       writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic | ClassFileWriter.AccAbstract, "enumerate", "()Ljava/util/ArrayList;", null));
@@ -231,7 +231,7 @@ public static partial class JvmEmitter {
     private string EmitIteratorClass(IrFunction function) {
       var seqIface = this.EnsureSequenceInterface();
       var className = this.NextSyntheticName("Iter_" + JvmTypeMapper.SanitizeIdentifier(function.Name) + "_");
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
         "java/lang/Object", [seqIface]);
@@ -326,7 +326,7 @@ public static partial class JvmEmitter {
       if (this._extraClasses.ContainsKey(className + ".class"))
         return className;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
         "java/lang/Object", [seqIface]);
@@ -406,7 +406,7 @@ public static partial class JvmEmitter {
       if (this._extraClasses.ContainsKey(className + ".class"))
         return className;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
 
@@ -441,7 +441,7 @@ public static partial class JvmEmitter {
       if (elemType.Representation == IrType.Void || this._extraClasses.ContainsKey(className + ".class"))
         return className;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
 
@@ -557,6 +557,11 @@ public static partial class JvmEmitter {
       private void EmitCollection(IrCollection col) {
         var args = col.Arguments;
         var colType = IrCollections.Constructs(col.Op) ? col.Type : args[0].Type;
+        if (this.Names.NumberListName(colType) is { } numberList) {
+          this.EmitNumberList(col, colType, numberList);
+          return;
+        }
+
         var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
         switch (col.Op) {
           case IrCollectionOp.ListNew:
@@ -937,6 +942,11 @@ public static partial class JvmEmitter {
 
       private void EmitForEachCollection(IrForEachCollection loop) {
         var colType = loop.Collection.Type;
+        if (this.Names.NumberListName(colType) is { } numberList) {
+          this.EmitForEachNumber(loop, numberList);
+          return;
+        }
+
         var iterType = VType.Object(this.Pool.AddClass("java/util/Iterator"));
         var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
         var iterSlot = this.Code.AllocateLocal(iterType);

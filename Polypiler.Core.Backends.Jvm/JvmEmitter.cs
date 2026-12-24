@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using Polypiler.Core.Backends.Jvm.ClassFile;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Core.Optimize;
@@ -127,7 +128,17 @@ public static partial class JvmEmitter {
       return [.. streams.Select(name => UnsupportedConstruct.At($"a stream in '{name}' is not supported by the JVM backend"))];
 
     var emitter = new ModuleEmitter(module, profile ?? JvmProfile.Default, JvmEmitOptions.Default);
-    return emitter.CheckOnly();
+    var unsupported = emitter.CheckOnly();
+    if (unsupported.Count > 0)
+      return unsupported;
+
+    // Only the written classes tell whether they keep the limits of the class file (#2969, #3029).
+    try {
+      emitter.EmitFiles();
+      return [];
+    } catch (JvmClassFileLimitException limit) {
+      return [UnsupportedConstruct.At(limit.Message)];
+    }
   }
 
   /// <summary>Emits a verified IR module as JVM bytecode (<c>.jar</c> or <c>.class</c>).</summary>
@@ -158,7 +169,11 @@ public static partial class JvmEmitter {
     if (checkProblems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {checkProblems[0].Message}.", nameof(module));
 
-    return new(emitter.EmitFiles(), []);
+    try {
+      return new(emitter.EmitFiles(), []);
+    } catch (JvmClassFileLimitException limit) {
+      throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {limit.Message}.", nameof(module), limit);
+    }
   }
 
 }

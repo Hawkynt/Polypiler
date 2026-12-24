@@ -13,7 +13,7 @@ public static partial class JvmEmitter {
 
     private void EmitStructClass(IrStructType st) {
       var internalName = this._names.DeclarationInternalName(st);
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
 
@@ -182,7 +182,7 @@ public static partial class JvmEmitter {
 
     private void EmitInterfaceClass(IrInterfaceType iface) {
       var internalName = this._names.DeclarationInternalName(iface);
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var baseIfaces = iface.BaseInterfaces.Select(this._names.DeclarationInternalName).ToList();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
         ClassFileWriter.AccPublic | ClassFileWriter.AccInterface | ClassFileWriter.AccAbstract,
@@ -208,7 +208,7 @@ public static partial class JvmEmitter {
       else if (cls.IsSealed || cls.IsShape)
         flags |= ClassFileWriter.AccFinal;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName, flags, superInternal, ifaces);
 
       foreach (var field in cls.Fields)
@@ -579,19 +579,6 @@ public static partial class JvmEmitter {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         }
-      }
-
-      private void EmitReferenceEquals(IrExpr left, IrExpr right) {
-        var trueLabel = this.Code.DefineLabel();
-        var endLabel = this.Code.DefineLabel();
-        this.EmitExpr(left);
-        this.EmitExpr(right);
-        this.Code.EmitBranch(JvmOpcode.IfAcmpeq, trueLabel);
-        this.Code.EmitConstInt(0);
-        this.Code.EmitGoto(endLabel);
-        this.Code.MarkLabel(trueLabel);
-        this.Code.EmitConstInt(1);
-        this.Code.MarkLabel(endLabel);
       }
 
       private void EmitAsCast(IrAsCast asCast) {

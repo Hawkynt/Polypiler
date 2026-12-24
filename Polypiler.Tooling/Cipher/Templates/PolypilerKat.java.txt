@@ -324,11 +324,12 @@ public class PolypilerKat {
         List<Object> numbers = new ArrayList<>();
         for (byte item : data)
           numbers.add((double)(item & 0xFF));
-        return numbers(numbers, any ? choose(place + ":bytes", BYTE_ARRAYS) : target, BYTES, place, refused);
+        return numbers(numbers, any ? choose(place + ":bytes", withLists(BYTE_ARRAYS)) : target, BYTES, place, refused);
       case "typed":
-        return numbers((List<?>)value.get("v"), any ? choose(place + ":typed", NUMBER_ARRAYS) : target, NUMBERS, place, refused);
+        return numbers((List<?>)value.get("v"), any ? choose(place + ":typed", withLists(NUMBER_ARRAYS)) : target, NUMBERS, place, refused);
       case "array":
-        return array((List<?>)value.get("v"), any ? ArrayList.class : target, place, refused);
+        List<?> held = (List<?>)value.get("v");
+        return array(held, !any ? target : numeric(held) ? choose(place + ":array", withLists(List.of(ArrayList.class))) : ArrayList.class, place, refused);
       default:
         throw refused;
     }
@@ -346,6 +347,9 @@ public class PolypilerKat {
     Constructor<?> view = view(target);
     if (view != null)
       return view.newInstance(numbers(items, view.getParameterTypes()[0], candidates, place, refused), 0, items.size());
+    Method factory = factory(target);
+    if (factory != null)
+      return factory.invoke(null, numbers(items, factory.getParameterTypes()[0], candidates, place, refused));
     if (target != ArrayList.class)
       throw refused;
     ArrayList<Object> list = new ArrayList<>();
@@ -367,9 +371,34 @@ public class PolypilerKat {
     return null;
   }
 
+  /** The factory of a list of numbers the backend wrote, which takes the primitive array; null where a type is none. */
+  static Method factory(Class<?> type) {
+    for (Method method : type.getMethods())
+      if (method.getName().equals("of") && Modifier.isStatic(method.getModifiers()) && method.getReturnType() == type
+        && method.getParameterCount() == 1 && method.getParameterTypes()[0].isArray()) {
+        method.setAccessible(true);
+        return method;
+      }
+
+    return null;
+  }
+
+  /** The classes to choose from, and after them the lists of numbers of the translation. */
+  static List<Class<?>> withLists(List<Class<?>> candidates) {
+    List<Class<?>> all = new ArrayList<>(candidates);
+    for (Class<?> type : classes)
+      if (factory(type) != null)
+        all.add(type);
+    return all;
+  }
+
+  static boolean numeric(List<?> items) {
+    return items.stream().allMatch(item -> "number".equals(map(item).get("t")));
+  }
+
   /** A recorded array: as numbers where it has nothing else, element by element otherwise. */
   static Object array(List<?> items, Class<?> target, String place, Failure refused) throws ReflectiveOperationException {
-    if (items.stream().allMatch(item -> "number".equals(map(item).get("t"))))
+    if (numeric(items))
       return numbers(items.stream().map(item -> map(item).get("v")).toList(), target, NUMBERS, place, refused);
 
     if (target.isArray()) {
@@ -435,6 +464,9 @@ public class PolypilerKat {
       byte[] whole = bytes(field(result, "array").get(result));
       return Arrays.copyOfRange(whole, offset, offset + field(result, "length").getInt(result));
     }
+
+    if (factory(result.getClass()) != null)
+      return bytes(method(result, "toArray", 0, true).invoke(result));
 
     Object items = result instanceof List<?> list ? list.toArray() : result;
     if (!items.getClass().isArray())

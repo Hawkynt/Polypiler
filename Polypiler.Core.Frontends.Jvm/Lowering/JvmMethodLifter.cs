@@ -14,11 +14,13 @@ internal sealed record JvmFieldRef(IrGlobal Global, JvmType JvmType);
 internal sealed class JvmLiftContext(
   IReadOnlyDictionary<(string Owner, string Name, string Descriptor), JvmMethodRef> methods,
   IReadOnlyDictionary<(string Owner, string Name, string Descriptor), JvmFieldRef> fields,
+  JvmByteOrderHandles handles,
   JvmIntrinsics intrinsics,
   List<Diagnostic> diagnostics) {
 
   public IReadOnlyDictionary<(string Owner, string Name, string Descriptor), JvmMethodRef> Methods { get; } = methods;
   public IReadOnlyDictionary<(string Owner, string Name, string Descriptor), JvmFieldRef> Fields { get; } = fields;
+  public JvmByteOrderHandles Handles { get; } = handles;
   public JvmIntrinsics Intrinsics { get; } = intrinsics;
   public List<Diagnostic> Diagnostics { get; } = diagnostics;
   public HashSet<JvmMethodRef> ReferencedMethods { get; } = [];
@@ -35,7 +37,7 @@ internal sealed class JvmMethodLifter {
   private readonly JvmLiftContext _ctx;
   private readonly string _irName;
   private readonly bool _isPublic;
-  private readonly bool _skipArrayGlobalPutStatic;
+  private readonly IReadOnlyDictionary<(string Owner, string Name, string Descriptor), IrExpr>? _arrayInitializers;
 
   private readonly Dictionary<(int Slot, IrType Type), IrLocal> _localSlots = [];
   private readonly Dictionary<(int Depth, IrType Type), IrLocal> _stackSlots = [];
@@ -51,14 +53,14 @@ internal sealed class JvmMethodLifter {
     string irName,
     bool isPublic,
     JvmLiftContext ctx,
-    bool skipArrayGlobalPutStatic = false) {
+    IReadOnlyDictionary<(string Owner, string Name, string Descriptor), IrExpr>? arrayInitializers = null) {
     this._cls = cls;
     this._method = method;
     this._descriptor = descriptor;
     this._irName = irName;
     this._isPublic = isPublic;
     this._ctx = ctx;
-    this._skipArrayGlobalPutStatic = skipArrayGlobalPutStatic;
+    this._arrayInitializers = arrayInitializers;
   }
 
   public IrFunction? Lift() {
@@ -72,6 +74,9 @@ internal sealed class JvmMethodLifter {
     var instructions = JvmBytecodeDecoder.Decode(codeAttr.Code, this._cls.SourceName, this._ctx.Diagnostics);
     if (instructions is null)
       return null;
+
+    if (this._method.Name == "<clinit>")
+      instructions = this._ctx.Handles.Without(this._cls, instructions);
 
     var leaders = CollectLeaders(instructions, codeAttr.ExceptionTable);
     var blockInstructions = SplitBlocks(instructions, leaders);
@@ -212,11 +217,17 @@ internal sealed class JvmMethodLifter {
       }
 
       var changed = false;
-      for (var i = 0; i < Math.Min(existing.Stack.Count, stack.Count); ++i)
+      for (var i = 0; i < Math.Min(existing.Stack.Count, stack.Count); ++i) {
+        if (existing.Stack[i] != stack[i] && (this._ctx.Handles.Of(existing.Stack[i]) ?? this._ctx.Handles.Of(stack[i])) is not null) {
+          this._ctx.Diagnostics.Add(this.OtherUseOfHandle(targetPc));
+          return;
+        }
+
         if (existing.Stack[i] == _nullSentinel && stack[i] != _nullSentinel && stack[i].IsNullable) {
           existing.Stack[i] = stack[i];
           changed = true;
         }
+      }
 
       foreach (var (slot, type) in locals)
         if (!existing.Locals.TryGetValue(slot, out var cur) || (cur == _nullSentinel && type != _nullSentinel && type.IsNullable)) {
@@ -244,7 +255,7 @@ internal sealed class JvmMethodLifter {
 
       var terminated = false;
       foreach (var inst in insts) {
-        if (!this.StepType(inst, stack, locals))
+        if (!this.StepType(inst, stack, locals) || this._ctx.Diagnostics.Count > 0)
           return states;
 
         switch (inst.Opcode) {
@@ -282,8 +293,18 @@ internal sealed class JvmMethodLifter {
     return states;
   }
 
+  private Diagnostic OtherUseOfHandle(int offset) => JvmFrontend.UnsupportedOpcode.At(
+    $"a use of a VarHandle other than get or set at offset {offset} in '{this._cls.ThisClass}.{this._method.Name}' is not supported", this._cls.SourceName);
+
   private bool StepType(JvmInstruction inst, List<IrType> stack, Dictionary<int, IrType> locals) {
-    IrType Pop() => PopLast(stack);
+    IrType Pop() {
+      var type = PopLast(stack);
+      if (inst.Opcode != JvmOpcodes.Invokevirtual && this._ctx.Handles.Of(type) is not null)
+        this._ctx.Diagnostics.Add(this.OtherUseOfHandle(inst.Offset));
+
+      return type;
+    }
+
     void Push(IrType t) => stack.Add(t);
 
     switch (inst.Opcode) {
@@ -493,6 +514,11 @@ internal sealed class JvmMethodLifter {
           return false;
         }
 
+        if (this._ctx.Handles.Find(member.Value) is { } handle) {
+          Push(handle.Marker);
+          break;
+        }
+
         var fieldType = JvmDescriptor.TryParseField(member.Value.Descriptor);
         if (fieldType is null) {
           this._ctx.Diagnostics.Add(JvmFrontend.UnsupportedDescriptor.At($"unsupported field descriptor '{member.Value.Descriptor}'", this._cls.SourceName));
@@ -588,7 +614,7 @@ internal sealed class JvmMethodLifter {
     var stack = new List<IrExpr>(entryStackTypes.Count);
     var locals = new Dictionary<int, IrType>(entryLocalTypes);
     for (var d = 0; d < entryStackTypes.Count; ++d)
-      stack.Add(new IrLocalRef(this.GetStackSlot(d, entryStackTypes[d])));
+      stack.Add(this._ctx.Handles.Of(entryStackTypes[d]) is null ? new IrLocalRef(this.GetStackSlot(d, entryStackTypes[d])) : new IrNull(entryStackTypes[d]));
 
     IrExpr Pop() => PopLast(stack);
     void Push(IrExpr expr) => stack.Add(expr);
@@ -606,6 +632,9 @@ internal sealed class JvmMethodLifter {
       var targetTypes = allEntryStates[targetPc].Stack;
       for (var d = 0; d < stack.Count; ++d) {
         var targetType = targetTypes[d];
+        if (this._ctx.Handles.Of(targetType) is not null)
+          continue;
+
         var slotLocal = this.GetStackSlot(d, targetType);
         var val = CoerceNull(stack[d], targetType);
         if (val is not IrLocalRef { Local: var existing } || existing != slotLocal)
@@ -965,6 +994,11 @@ internal sealed class JvmMethodLifter {
           return block;
         case JvmOpcodes.Getstatic: {
           var member = this._cls.ConstantPool.TryGetMemberRef(inst.Operand1)!.Value;
+          if (this._ctx.Handles.Find(member) is { } handle) {
+            Push(new IrNull(handle.Marker));
+            break;
+          }
+
           if (!this._ctx.Fields.TryGetValue(member, out var fieldRef)) {
             this._ctx.Diagnostics.Add(JvmFrontend.UnsupportedOpcode.At(
               $"unresolved static field '{member.Owner}.{member.Name}:{member.Descriptor}'", this._cls.SourceName));
@@ -989,11 +1023,19 @@ internal sealed class JvmMethodLifter {
           }
 
           if (fieldRef.Global.Type.IsArray) {
-            if (this._skipArrayGlobalPutStatic)
-              break;
+            if (this._arrayInitializers?.TryGetValue(member, out var initializer) == true) {
+              // The initializer of the global makes the array: a second call here would be for nothing (#2982).
+              if (initializer is IrCall && value is IrLocalRef made) {
+                block.Statements.RemoveAll(statement => statement is IrAssign assign && assign.Local == made.Local);
+                this._prologueLocals.Remove(made.Local);
+              }
 
-            this._ctx.Diagnostics.Add(JvmFrontend.UnsupportedOpcode.At(
-              $"reassigning static array field '{member.Owner}.{member.Name}' outside static initialization is not supported", this._cls.SourceName));
+              break;
+            }
+
+            this._ctx.Diagnostics.Add(JvmFrontend.UnsupportedOpcode.At(this._arrayInitializers is null
+              ? $"reassigning static array field '{member.Owner}.{member.Name}' outside static initialization is not supported"
+              : $"the value of the static array '{member.Owner}.{member.Name}' cannot be read from the static initializer of the class", this._cls.SourceName));
             return null;
           }
 
@@ -1071,6 +1113,11 @@ internal sealed class JvmMethodLifter {
             this._ctx.Diagnostics.Add(JvmFrontend.UnsupportedOpcode.At(
               $"unsupported invokevirtual '{owner}.{name}{desc}'", this._cls.SourceName));
             return null;
+          }
+
+          if (lowered.Type == IrType.Void) {
+            block.Statements.Add(new IrExprStmt(lowered));
+            break;
           }
 
           var tmp = this.NewTemp(lowered.Type);

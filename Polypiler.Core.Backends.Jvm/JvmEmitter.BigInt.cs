@@ -206,11 +206,6 @@ public static partial class JvmEmitter {
           return;
         }
 
-        if (binary.Op >= IrBinaryOp.Equal) {
-          this.EmitBigComparison(binary);
-          return;
-        }
-
         this.EmitExpr(binary.Right);
         this.EmitBigCall(binary.Op switch {
           IrBinaryOp.Add => "add",
@@ -225,31 +220,21 @@ public static partial class JvmEmitter {
       }
 
       /// <summary>Compares the integer on the stack with the right operand: <c>equals</c>, <c>compareTo</c>, or the sign alone against zero.</summary>
-      private void EmitBigComparison(IrBinary binary) {
-        if (binary.Right is IrBigConst { Value.IsZero: true }) {
+      private void EmitBigComparisonJump(IrBinary comparison, IrBinaryOp jump, JvmLabel target) {
+        if (comparison.Right is IrBigConst { Value.IsZero: true }) {
           this.Code.EmitInvoke(JvmOpcode.Invokevirtual, BigIntegerClass, "signum", "()I", 0, VType.Int);
-        } else if (binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual) {
-          this.EmitExpr(binary.Right);
-          this.Code.EmitInvoke(JvmOpcode.Invokevirtual, BigIntegerClass, "equals", "(Ljava/lang/Object;)Z", 1, VType.Int);
-          if (binary.Op == IrBinaryOp.NotEqual) {
-            this.Code.EmitConstInt(1);
-            this.Code.EmitOp(JvmOpcode.Ixor, 2, VType.Int);
+        } else {
+          this.EmitExpr(comparison.Right);
+          if (jump is IrBinaryOp.Equal or IrBinaryOp.NotEqual) {
+            this.Code.EmitInvoke(JvmOpcode.Invokevirtual, BigIntegerClass, "equals", "(Ljava/lang/Object;)Z", 1, VType.Int);
+            this.Code.EmitBranch(jump == IrBinaryOp.Equal ? JvmOpcode.Ifne : JvmOpcode.Ifeq, target);
+            return;
           }
 
-          return;
-        } else {
-          this.EmitExpr(binary.Right);
           this.Code.EmitInvoke(JvmOpcode.Invokevirtual, BigIntegerClass, "compareTo", $"({BigIntegerDescriptor})I", 1, VType.Int);
         }
 
-        var holds = this.Code.DefineLabel();
-        var end = this.Code.DefineLabel();
-        this.Code.EmitBranch(ZeroBranchOpcode(binary.Op), holds);
-        this.Code.EmitConstInt(0);
-        this.Code.EmitGoto(end);
-        this.Code.MarkLabel(holds);
-        this.Code.EmitConstInt(1);
-        this.Code.MarkLabel(end);
+        this.Code.EmitBranch(ZeroBranchOpcode(jump), target);
       }
 
       private void EmitBigHelper(string name, string descriptor, VType result)

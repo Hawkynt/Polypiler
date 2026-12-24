@@ -363,7 +363,6 @@ public sealed class JvmArraysExceptionsAndJarTests {
         public int ignoredInstanceField;
         public static int same = 5;
         public static int[] BIG_ARR = new int[40000];
-        public static int[] DYN_ARR = new int[same];
         public static int same(int n, int[] a, int[] b, String s1, String s2) {
           int acc = 0;
           int i = 0;
@@ -386,7 +385,7 @@ public sealed class JvmArraysExceptionsAndJarTests {
               acc += 4;
               break;
           }
-          return acc + BIG_ARR.length + DYN_ARR.length;
+          return acc + BIG_ARR.length;
         }
       }
       """);

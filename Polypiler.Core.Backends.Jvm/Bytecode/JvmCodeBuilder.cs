@@ -19,7 +19,8 @@ internal sealed class JvmLabel {
 /// <summary>
 /// Two-pass symbolic JVM bytecode builder that tracks exact operand-stack types, computes exact
 /// <c>max_stack</c> and <c>max_locals</c>, prunes unreachable code after unconditional transfers,
-/// patches branch and switch offsets (with 4-byte alignment), and emits verifier-clean JVMS §4.7.4
+/// patches branch and switch offsets (with 4-byte alignment), writes a jump that 16 bits do not reach
+/// in its long form (JVMS §6.5 <c>goto_w</c>, #2988), and emits verifier-clean JVMS §4.7.4
 /// <c>StackMapTable</c> (<c>full_frame</c>) entries for every branch target and exception handler.
 /// </summary>
 internal sealed class JvmCodeBuilder {
@@ -31,6 +32,7 @@ internal sealed class JvmCodeBuilder {
   private readonly List<JvmLabel> _labels = [];
   private readonly List<(JvmLabel Start, JvmLabel End, JvmLabel Handler, ushort CatchType)> _exceptions = [];
   private readonly List<VType> _stack = [];
+  private readonly Dictionary<int, (bool IsThisUninitialized, VType[] Stack)> _conditions = [];
   private ushort _nextLocalSlot;
   private int _maxStack;
   private bool _reachable = true;
@@ -165,13 +167,19 @@ internal sealed class JvmCodeBuilder {
     this.Push(VType.Double);
   }
 
-  /// <summary>Emits <c>ldc</c>/<c>ldc_w</c> for a string literal.</summary>
+  /// <summary>Emits <c>ldc</c>/<c>ldc_w</c> for a string literal, or the read of its field where a constant does not hold it (#3029).</summary>
   public void EmitConstString(string value) {
     if (!this._reachable)
       return;
 
+    var type = VType.Object(this._pool.AddClass("java/lang/String"));
+    if (this._pool.LongTexts is { } texts && JvmLongTexts.IsLong(value)) {
+      this.EmitStaticField(JvmOpcode.Getstatic, texts.Owner, texts.FieldOf(value), JvmLongTexts.Descriptor, type);
+      return;
+    }
+
     this.EmitLdcIndex(this._pool.AddString(value));
-    this.Push(VType.Object(this._pool.AddClass("java/lang/String")));
+    this.Push(type);
   }
 
   /// <summary>Emits <c>ldc</c>/<c>ldc_w</c> of a class literal, such as <c>int[].class</c> for the descriptor <c>[I</c>.</summary>
@@ -299,6 +307,7 @@ internal sealed class JvmCodeBuilder {
     var popCount = opcode is >= JvmOpcode.IfIcmpeq and <= JvmOpcode.IfAcmpne ? 2 : 1;
     this.Pop(popCount);
     this.RecordBranchTarget(target);
+    this._conditions.Add(this._instructions.Count, (this._thisUninitialized, [.. this._stack]));
     this.Append(Instruction.Branch(opcode, target));
   }
 
@@ -488,16 +497,8 @@ internal sealed class JvmCodeBuilder {
     all.AddRange(prologue);
     all.AddRange(this._instructions);
 
-    var offsets = new int[all.Count + 1];
-    var pc = 0;
-    for (var i = 0; i < all.Count; ++i) {
-      offsets[i] = pc;
-      pc += all[i].SizeAt(pc);
-    }
-
-    offsets[all.Count] = pc;
-
-    var bytecode = new byte[pc];
+    var offsets = LayOut(all, shift);
+    var bytecode = new byte[offsets[^1]];
     for (var i = 0; i < all.Count; ++i)
       all[i].Write(bytecode, offsets[i], label => offsets[label.InstructionIndex + shift]);
 
@@ -517,15 +518,42 @@ internal sealed class JvmCodeBuilder {
         continue;
 
       var targetPc = offsets[label.InstructionIndex + shift];
-      if (targetPc > 0 && targetPc < bytecode.Length) {
-        var locals = label.IsThisUninitialized ? [VType.UninitializedThis, .. fullLocals.Skip(1)] : fullLocals;
-        framesByOffset[targetPc] = (locals, label.ExpectedStack);
-      }
+      if (targetPc > 0 && targetPc < bytecode.Length)
+        framesByOffset[targetPc] = (LocalsOf(label.IsThisUninitialized), label.ExpectedStack);
     }
+
+    // The opposite condition of a long form jumps to the next instruction. A label there has merged this stack already.
+    foreach (var (index, (isThisUninitialized, stack)) in this._conditions)
+      if (all[index + shift].IsLongCondition)
+        framesByOffset.TryAdd(offsets[index + shift + 1], (LocalsOf(isThisUninitialized), stack));
 
     var frames = framesByOffset.Select(kvp => new JvmStackMapFrame(kvp.Key, kvp.Value.Locals, kvp.Value.Stack)).ToList();
     var maxStack = (ushort)Math.Max(this._maxStack, prologueStack);
     return new JvmMethodCode(maxStack, this._nextLocalSlot, bytecode, exceptions, frames);
+
+    VType[] LocalsOf(bool isThisUninitialized) => isThisUninitialized ? [VType.UninitializedThis, .. fullLocals.Skip(1)] : fullLocals;
+  }
+
+  /// <summary>
+  /// The offset of every instruction and of the end. A jump that 16 bits do not reach gets its long form, which moves
+  /// what follows it, until every jump reaches its target; a long form stays, so the passes end.
+  /// </summary>
+  private static int[] LayOut(List<Instruction> all, int shift) {
+    var offsets = new int[all.Count + 1];
+    bool changed;
+    do {
+      for (var i = 0; i < all.Count; ++i)
+        offsets[i + 1] = offsets[i] + all[i].SizeAt(offsets[i]);
+
+      changed = false;
+      for (var i = 0; i < all.Count; ++i)
+        if (all[i].ShortTarget is { } target && offsets[target.InstructionIndex + shift] - offsets[i] is < short.MinValue or > short.MaxValue) {
+          all[i] = all[i].ToLong();
+          changed = true;
+        }
+    } while (changed);
+
+    return offsets;
   }
 
   private List<Instruction> BuildPrologue(out int prologueStack) {
@@ -635,6 +663,15 @@ internal sealed class JvmCodeBuilder {
     public static Instruction LookupSwitch(JvmLabel def, (int, JvmLabel)[] pairs) => new(JvmOpcode.Lookupswitch, 6, target: def, lookupPairs: pairs);
     public static Instruction InvokeInterface(ushort cpIndex, byte count) => new(JvmOpcode.Invokeinterface, 7, operand: cpIndex, low: count);
 
+    /// <summary>The target of a jump in its short form, whose offset has 16 bits; <see langword="null"/> for any other instruction.</summary>
+    public JvmLabel? ShortTarget => this._kind == 4 ? this._target : null;
+
+    /// <summary>Whether this is a conditional jump in its long form.</summary>
+    public bool IsLongCondition => this._kind == 9;
+
+    /// <summary>The jump with an offset of 32 bits: <c>goto_w</c>, or the opposite condition over one.</summary>
+    public Instruction ToLong() => new(this._opcode, (byte)(this._opcode == JvmOpcode.Goto ? 8 : 9), target: this._target);
+
     public int SizeAt(int pc) => this._kind switch {
       0 => 1,
       1 => 2,
@@ -643,6 +680,7 @@ internal sealed class JvmCodeBuilder {
       4 => 3,
       5 => 1 + Padding(pc) + 12 + (this._tableTargets!.Length * 4),
       6 => 1 + Padding(pc) + 8 + (this._lookupPairs!.Length * 8),
+      9 => 8,
       _ => 5
     };
 
@@ -696,6 +734,14 @@ internal sealed class JvmCodeBuilder {
 
           break;
         }
+        case 8:
+          WriteGotoW(code, pc, resolve(this._target!));
+          break;
+        case 9:
+          code[pc] = (byte)Opposite(this._opcode);
+          BinaryPrimitives.WriteInt16BigEndian(code.AsSpan(pc + 1, 2), 8);
+          WriteGotoW(code, pc + 3, resolve(this._target!));
+          break;
         default:
           code[pc] = (byte)JvmOpcode.Invokeinterface;
           BinaryPrimitives.WriteUInt16BigEndian(code.AsSpan(pc + 1, 2), this._operand);
@@ -704,6 +750,15 @@ internal sealed class JvmCodeBuilder {
           break;
       }
     }
+
+    private static void WriteGotoW(byte[] code, int pc, int target) {
+      code[pc] = (byte)JvmOpcode.GotoW;
+      BinaryPrimitives.WriteInt32BigEndian(code.AsSpan(pc + 1, 4), target - pc);
+    }
+
+    /// <summary>The conditions come in pairs of opposites (JVMS §6.5): from the odd <c>ifeq</c> on, and from the even <c>ifnull</c> on.</summary>
+    private static JvmOpcode Opposite(JvmOpcode condition)
+      => condition >= JvmOpcode.Ifnull ? (JvmOpcode)((int)condition ^ 1) : (JvmOpcode)((((int)condition - 1) ^ 1) + 1);
 
     private static int Padding(int pc) => (4 - ((pc + 1) % 4)) % 4;
 

@@ -15,6 +15,7 @@ public static partial class PerlEmitter {
     private readonly Dictionary<IrClassType, string> _classPackages = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrInterfaceType, string> _interfacePackages = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrMethod, string> _methodNames = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IrMethod, (string Name, List<IrMethod> Specialisations)> _dispatchers = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrConstructor, string> _ctorNames = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, IrClassType> _classFunctionOwners = new(StringComparer.Ordinal);
     private readonly HashSet<string> _interfaceFunctionNames = new(StringComparer.Ordinal);
@@ -89,6 +90,18 @@ public static partial class PerlEmitter {
           var assigned = PerlNaming.Free(baseName, taken.Contains);
           taken.Add(assigned);
           this._methodNames[method] = assigned;
+        }
+
+        // The specialisations of one method of the source (#2744): the name is a sub that tests the
+        // argument they differ in and goes to the one of its kind, each of them a private name of its own.
+        foreach (var group in cls.Methods.Where(method => method is { Kind: IrMethodKind.Method, IsSpecialisation: true }).GroupBy(method => method.Name).Where(group => group.Count() > 1)) {
+          var specialisations = group.ToList();
+          this._dispatchers[specialisations[^1]] = (this._methodNames[specialisations[0]], specialisations);
+          foreach (var specialisation in specialisations) {
+            var assigned = PerlNaming.Free($"_{MethodBaseName(specialisation).TrimStart('_')}_{specialisations.IndexOf(specialisation) + 1}", taken.Contains);
+            taken.Add(assigned);
+            this._methodNames[specialisation] = assigned;
+          }
         }
       }
     }
@@ -420,10 +433,40 @@ public static partial class PerlEmitter {
     }
 
     private void EmitClassMethod(IrClassType cls, IrMethod method, IrFunction function, StringBuilder text) {
-      _ = cls;
       var subName = this.MethodPerlName(method);
       this.EmitClassSubBody(subName, function, text, !method.IsStatic);
+      if (this._dispatchers.TryGetValue(method, out var dispatched))
+        this.EmitDispatcher(cls, dispatched.Name, dispatched.Specialisations, text);
     }
+
+    /// <summary>
+    /// The sub that stands for the specialisations of one method of the source (#2744): it tests the argument they differ in - a
+    /// plain scalar, or a reference to an array - and goes to the specialisation of its kind with the arguments it was given, the
+    /// last one where no test holds. Specialisations that differ in more than one parameter, or in one these tests do not tell
+    /// apart, are refused.
+    /// </summary>
+    private void EmitDispatcher(IrClassType cls, string name, List<IrMethod> specialisations, StringBuilder text) {
+      var functions = specialisations.Select(specialisation => this._module.Functions.First(function => function.Name == specialisation.Function)).ToList();
+      var skipped = specialisations[0].IsStatic ? 0 : 1;
+      var differing = Enumerable.Range(skipped, functions[0].Parameters.Count - skipped)
+        .Where(index => functions.Select(function => function.Parameters[index].Type).Distinct().Count() > 1).ToList();
+      var kinds = differing.Count == 1 ? functions.Select(function => Kind(function.Parameters[differing[0]].Type)).ToList() : [];
+      if (differing.Count != 1 || kinds.Contains(null) || kinds.Distinct().Count() != kinds.Count) {
+        this.Problems.Add(Diagnostic.Create(OperationUnsupported, null, $"the specialisations of the method '{specialisations[0].Name}' of '{cls.Name}', which no test of ref tells apart") with { Cause = this._module.Name });
+        return;
+      }
+
+      text.Append("    sub ").Append(name).Append(" {\n");
+      for (var index = 0; index < specialisations.Count - 1; ++index)
+        text.Append("        goto &").Append(this.MethodPerlName(specialisations[index])).Append(" if ").Append(kinds[index] == "ARRAY" ? $"ref($_[{differing[0]}]) eq 'ARRAY'" : $"!ref($_[{differing[0]}])").Append(";\n");
+      text.Append("        goto &").Append(this.MethodPerlName(specialisations[^1])).Append(";\n    }\n\n");
+    }
+
+    /// <summary>What <c>ref</c> tells of the values of a type: a plain scalar, an array reference, or <see langword="null"/> for any other.</summary>
+    private static string? Kind(IrType type)
+      => type.IsString || type.IsInteger || type.IsFloat || type.Kind == IrTypeKind.Bool ? "SCALAR"
+      : type.IsArray || type.IsList ? "ARRAY"
+      : null;
 
     /// <summary>
     /// The receiver of an instance method or a constructor's initializer, which the calls the module

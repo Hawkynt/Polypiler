@@ -76,6 +76,32 @@ internal static class JsDoc {
     return (false, null);
   }
 
+  /// <summary>The spelling of the type the comment states for a parameter, or <see langword="null"/> where it states none.</summary>
+  public static string? ParameterSpelling(string? comment, string name)
+    => _parameter.Matches(comment ?? "").FirstOrDefault(tag => tag.Groups["name"].Value == name)?.Groups["type"].Value.Trim();
+
+  /// <summary>
+  /// The alternatives of a union spelling, <c>string|uint8[]</c>, split at every <c>|</c> outside brackets and parentheses; a single
+  /// alternative for a spelling that is no union.
+  /// </summary>
+  public static List<string> Alternatives(string spelling) {
+    var alternatives = new List<string>();
+    var (depth, start) = (0, 0);
+    for (var index = 0; index < spelling.Length; ++index) {
+      if (spelling[index] is '(' or '<' or '[' or '{')
+        ++depth;
+      else if (spelling[index] is ')' or '>' or ']' or '}')
+        --depth;
+      else if (spelling[index] == '|' && depth == 0) {
+        alternatives.Add(spelling[start..index].Trim());
+        start = index + 1;
+      }
+    }
+
+    alternatives.Add(spelling[start..].Trim());
+    return alternatives;
+  }
+
   /// <summary>The type the comment states for the result as the values it admits, or <see langword="null"/> when it states none or no type (#1413).</summary>
   public static JsType? StatedResult(string? comment, System.Func<string, ClassModel?> classes)
     => _result.Match(comment ?? "") is { Success: true } tag ? Declared(tag.Groups["type"].Value, classes) : null;

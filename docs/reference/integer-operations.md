@@ -264,6 +264,20 @@ the library, copied into the module (see [the Rust backend](../architecture/RUST
 | `Abs`, `AbsWrap` of a signed type | `checked_abs().expect("IntegerOverflow")`, `wrapping_abs` | all |
 | every other operation | the helper of `IntegerLibrary` | all |
 
+### JVM
+
+`LoadLittle`, `LoadBig`, `StoreLittle` and `StoreBig` are one access to the whole word (#3062):
+
+| Profile | Form |
+| --- | --- |
+| `jvm/17`, `jvm/21` | `get([BI)T` and `set([BIT)V` of a `static final VarHandle` per width and byte order, made in the class initializer with `MethodHandles.byteArrayViewVarHandle(short[].class` / `int[].class` / `long[].class, ByteOrder.LITTLE_ENDIAN` / `BIG_ENDIAN)`; `f32` and `f64` through the integer of their width, so that a NaN keeps its bits |
+| `jvm/8` | the single bytes behind a check of the range, as Java 8 has no `VarHandle` |
+
+A word that does not lie inside its array throws an `IndexOutOfBoundsException` before anything is written.
+The JVM frontend reads `get` and `set` of such a handle back, for `char`, `float` and `double` too, when the
+field is `static final` and set before the first jump of the class initializer; it refuses every other use of a
+`VarHandle` (`PLY3104`, `PLY3105`).
+
 ## How it is tested
 
 - A bit-by-bit reference in the test project - a ripple-carry adder, a shift-and-add multiplier, a

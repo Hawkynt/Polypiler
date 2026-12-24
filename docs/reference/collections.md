@@ -148,6 +148,30 @@ A list is a pointer to a slice, `*[]T`, which `append`, the index, `range` and t
 work on ([Go backend](../architecture/GO-BACKEND.md#lists), #2890). A checked loop whose body may
 change a list of the type is `PLY2160`; maps and sets are `PLY2150`.
 
+## JVM backend
+
+A list whose elements are numbers, booleans or enums is an object of a class of the translation that
+holds a growing primitive array, so no element is boxed
+([#3054](https://github.com/Hawkynt/Polypiler/issues/3054)). There is one class for each element type
+of the JVM, beside the class of the module: `<Module>$BooleanList`, `$ByteList` (`i8`, `u8`),
+`$ShortList`, `$CharList` (`u16`), `$IntList` (`i32`, `u32`), `$LongList`, `$FloatList` and
+`$DoubleList`. A list of references, an optional number among them, is a `java.util.ArrayList`, a map
+a `LinkedHashMap`, a set a `LinkedHashSet`.
+
+| IR | list of numbers | list of references |
+| --- | --- | --- |
+| `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` | `new ArrayList()`, `add` |
+| `ListGet`, `ListSet`, `ListAdd`, `ListInsert`, `ListRemoveAt`, `ListClear`, `ListCount` | `get`, `set`, `add`, `insert`, `removeAt`, `clear`, `size` | the methods of `ArrayList` |
+| `ListCopyToArray` | `toArray()` | a loop |
+| `ListIndexOfStrict` | `indexOf`, by `==` | `indexOf`, by `equals` |
+| `ListIndexOfEquals`, `ListContains`, `ListIncludesSameValueZero` | `indexOfSame` of a `float` or `double`, which finds a NaN; `contains` | `indexOf`, `contains` |
+| a live loop | by index up to the size at each step | the iterator, which throws after a change |
+| a checked loop | `checkUnchanged` before every step; `set` counts as a change where the module has such a loop | the iterator, which does not see `set` |
+
+An index outside the list throws `IndexOutOfBoundsException`, a changed list in a checked loop
+`ConcurrentModificationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
+reads it with `toArray()`.
+
 ## Windows Batch backend
 
 For a closed Int32 kernel with a finite pool of string keys, the `cmd` target has a compact
