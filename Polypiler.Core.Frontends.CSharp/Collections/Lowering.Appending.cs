@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -46,24 +47,27 @@ internal sealed partial class Lowering {
 
   /// <summary>Appends the elements an array, a view or a list has now to a list.</summary>
   private void AppendRun(IrType type, IrExpr list, IrExpr source, ExpressionSyntax place, List<IrStmt> into) {
-    // The loop needs a variable, which C# before version 13 does not allow to be a span there.
-    if (source.Type.IsView && source is not IrLocalRef && IsSuspended(place))
-      source = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(type.Element!), [source]);
-
-    source = this.Once(source, into);
+    source = this.Once(Unsuspended(source, place), into);
     // The count of a list is taken once: the list may be the one that grows.
-    var count = source.Type.IsList ? this.Once(CollectionOp(IrCollectionOp.ListCount, source.Type, source), into)
-      : source.Type.IsView ? new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [source])
-      : new IrArrayLength(source);
+    var count = source.Type.IsList ? this.Once(LengthOf(source), into) : LengthOf(source);
+    this.CountedRun(source, count, (_, element) => new IrExprStmt(CollectionOp(IrCollectionOp.ListAdd, type, list, element)), into);
+  }
+
+  /// <summary>A counted loop over an array, a view or a list with a statement for each index and element.</summary>
+  private void CountedRun(IrExpr source, IrExpr count, Func<IrExpr, IrExpr, IrStmt> each, List<IrStmt> into) {
     var index = this.Local($"$t{this._localBase + this._locals.Count}", IrType.I32);
     var position = new IrLocalRef(index);
     var element = source.Type.IsList ? CollectionOp(IrCollectionOp.ListGet, source.Type, source, position) : (IrExpr)new IrArrayLoad(source, position);
     into.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
     into.Add(new IrFor(
       new IrBinary(IrBinaryOp.Less, position, count),
-      new IrBlock([new IrExprStmt(CollectionOp(IrCollectionOp.ListAdd, type, list, element))]),
+      new IrBlock([each(position, element)]),
       new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, position, new IrConst(IrType.I32, 1)))])));
   }
+
+  /// <summary>A source that is to be held in a variable, which C# before version 13 does not allow to be a span in an <c>async</c> method or an iterator: a copy there.</summary>
+  private static IrExpr Unsuspended(IrExpr source, ExpressionSyntax place)
+    => source.Type.IsView && source is not IrLocalRef && IsSuspended(place) ? new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(source.Type.Element!), [source]) : source;
 
   private UnsupportedException NotAppended(MemberAccessExpressionSyntax member, ExpressionSyntax source)
     => new(source, $"{Member(model.GetTypeInfo(member.Expression).Type!, "AddRange")} of {model.GetTypeInfo(source).Type!.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}");

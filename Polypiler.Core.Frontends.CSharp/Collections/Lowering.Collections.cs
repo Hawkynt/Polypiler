@@ -181,6 +181,9 @@ internal sealed partial class Lowering {
         elements = initializer.Expressions;
         break;
       case CollectionExpressionSyntax expression when this.Map(model.GetTypeInfo(expression).ConvertedType, expression) is { IsList: true } list:
+        if (this._stepped.TryGetValue(expression, out var joined))
+          return (joined, []);
+
         if (SpreadOf(expression) is { } spread)
           return this.SpreadInitialized(expression, spread, list, into, declared);
 

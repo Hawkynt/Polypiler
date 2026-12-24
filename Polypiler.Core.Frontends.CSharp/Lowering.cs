@@ -285,10 +285,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     } else if (expressionBody is not null) {
       if ((returnType.IsAsync ? returnType.Element : returnType) == IrType.Void)
         this.Effect(expressionBody, statements);
-      else {
-        this.StepsInFront(expressionBody, statements);
-        statements.Add(new IrReturn(this.Initialized(expressionBody, statements).Value));
-      }
+      else
+        this.Return(expressionBody, statements);
     }
 
     // In the generated module a constant is a name of the module, which a variable of the same name
@@ -401,7 +399,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   }
 
   private void Statement(StatementSyntax statement, List<IrStmt> into) {
-    if (statement switch { IfStatementSyntax { Condition: var condition } => condition, SwitchStatementSyntax { Expression: var selected } => selected, ReturnStatementSyntax { Expression: var returned } => returned, _ => null } is { } first)
+    if (statement switch { IfStatementSyntax { Condition: var condition } => condition, SwitchStatementSyntax { Expression: var selected } => selected, _ => null } is { } first)
       this.StepsInFront(first, into);
 
     switch (statement) {
@@ -454,7 +452,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case ReturnStatementSyntax result:
         this.NoSequenceReturn(result);
-        into.Add(new IrReturn(result.Expression is null ? null : this.Initialized(result.Expression, into).Value));
+        if (result.Expression is { } returned)
+          this.Return(returned, into);
+        else
+          into.Add(new IrReturn(null));
+
         break;
       default:
         if (!this.ExceptionStatement(statement, into) && !this.ResourceStatement(statement, into) && !this.SequenceStatement(statement, into) && !this.PointerStatement(statement, into))

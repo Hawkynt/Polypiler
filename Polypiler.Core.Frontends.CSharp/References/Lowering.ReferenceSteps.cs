@@ -14,20 +14,22 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>The value of each step taken in front of the statement it stands in.</summary>
+  /// <summary>The value of each step taken, and of each joined collection made, in front of the statement it stands in.</summary>
   private readonly Dictionary<ExpressionSyntax, IrLocalRef> _stepped = [];
 
   /// <summary>
-  /// Takes the steps of parameters passed by reference in an expression, and the checks of the capacities
-  /// of collections, in front of the statement that begins with it. The first step that cannot be moved ends this, and is refused where its value is read.
+  /// Takes the steps of parameters passed by reference in an expression, the checks of the capacities of
+  /// collections and the collections joined of spreads and elements in front of the statement that begins with it. The first step that cannot be moved ends this, and is refused where its value is read.
   /// </summary>
   private void StepsInFront(ExpressionSyntax root, List<IrStmt> into) {
-    var candidates = root.DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax).OfType<ExpressionSyntax>()
-      .Where(node => node is BaseObjectCreationExpressionSyntax || StepOf(node) is not null)
+    var candidates = root.DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax && !(node is CollectionExpressionSyntax joined && IsJoined(joined))).OfType<ExpressionSyntax>()
+      .Where(node => node is BaseObjectCreationExpressionSyntax || StepOf(node) is not null || IsJoined(node))
       .OrderBy(node => node.Span.End); // a step in a capacity comes before its check
     foreach (var step in candidates) {
       if (step is BaseObjectCreationExpressionSyntax creation)
         this.CapacityInFront(creation, root, into);
+      else if (step is CollectionExpressionSyntax collection)
+        this.JoinInFront(collection, root, into);
 
       if (StepOf(step) is not { } operand || this.VariableOf(operand) is not { IsReference: true, Type: { IsInteger: true } or { IsFloat: true } } reference)
         continue;
@@ -66,13 +68,15 @@ internal sealed partial class Lowering {
 
     bool Before(SyntaxNode parent, SyntaxNode child) => parent switch {
       ParenthesizedExpressionSyntax or CastExpressionSyntax or CheckedExpressionSyntax or PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax
-        or ArgumentSyntax or MemberAccessExpressionSyntax or IsPatternExpressionSyntax => true,
+        or ArgumentSyntax or ExpressionElementSyntax or MemberAccessExpressionSyntax or IsPatternExpressionSyntax => true,
       BinaryExpressionSyntax binary => child == binary.Left
         || (binary.Kind() is not (SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression or SyntaxKind.CoalesceExpression) && Still(binary.Left)),
       ConditionalExpressionSyntax choice => child == choice.Condition,
       SwitchExpressionSyntax choice => child == choice.GoverningExpression,
       AssignmentExpressionSyntax assignment => child == assignment.Left || this.IsTargetStill(assignment, effects),
       BaseArgumentListSyntax list => list.Arguments.TakeWhile(argument => argument != child).All(argument => Still(argument.Expression)),
+      // The elements of an argument may be lowered one by one, each with what goes in front of it.
+      CollectionExpressionSyntax { Parent: not (ArgumentSyntax or ParenthesizedExpressionSyntax) } list => list.Elements.TakeWhile(element => element != child).All(element => element is ExpressionElementSyntax plain && Still(plain.Expression)),
       ElementAccessExpressionSyntax element => child == element.Expression || Still(element.Expression),
       InvocationExpressionSyntax call => child == call.Expression || this.IsReceiverStill(call.Expression, effects),
       BaseObjectCreationExpressionSyntax creation => child == creation.ArgumentList,

@@ -144,7 +144,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("public static void F(int[] a) { System.Array.Fill(a, 1, 0, 1); }", "Array.Fill", 33, TestName = "Array.Fill of a range")]
   [TestCase("public static void F(int[] a) { System.Array.Clear(a, 0, 1); }", "Array.Clear", 33, TestName = "Array.Clear of a range")]
   [TestCase("public static void F(int[] a) { System.Array.Reverse(a); }", "Array.Reverse", 33, TestName = "another method of Array")]
-  [TestCase("public static int[] F(int a) => [a, .. new[] { 1 }];", "a spread beside other elements of a collection expression", 37, TestName = "spread in a collection expression")]
+  [TestCase("public static int[] F(int a) { var b = a > 0 ? new int[a] : [a, .. new[] { 1 }]; return b; }", "a spread beside other elements of a collection expression that cannot be made in front of its statement", 65, TestName = "spread in a collection expression")]
   [TestCase("public static extern int F();", "an extern method without [DllImport]", 1, TestName = "extern")]
   [TestCase("public static int F() { using var m = new System.IO.StringReader(\"\"); return 1; }", "a resource of the type StringReader, which implements System.IDisposable through no class of the file", 31, TestName = "resource of a library class")]
   [TestCase("public static int F(int[] a) => 1 + (a[0] = 2);", "SimpleAssignmentExpression", 38, TestName = "assignment of an element as a value")]

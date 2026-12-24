@@ -125,7 +125,7 @@ public sealed class CSharpSpreadTests {
   }
 
   /// <summary>Test design 8: what stays refused.</summary>
-  [TestCase("return [.. a, 1];", "a spread beside other elements"), TestCase("return [1, .. a];", "a spread beside other elements"), TestCase("return [.. a, .. l];", "a spread beside other elements"), TestCase("List<int> m = [.. a, 1];", "a spread beside other elements")]
+  [TestCase("return [n > 0 ? 1 : SumOf([.. a, 1])];", "a spread beside other elements")]
   [TestCase("var b = new byte[2]; return [.. b];", "a spread of byte[] in int[]"), TestCase("var b = new List<byte>(); return [.. b];", "a spread of List<byte> in int[]"), TestCase("var b = new byte[2]; List<int> m = [.. b];", "a spread of byte[] in List<int>")]
   [TestCase("char[] c = [.. \"abc\"]; return [c[0]];", "a spread of string in char[]"), TestCase("var h = new HashSet<int>(); return [.. h];", "a spread of HashSet<int> in int[]"), TestCase("string[] t = [\"a\"]; string[] u = [.. t];", "a spread of string[] in string[]"), TestCase("HashSet<int> h = [.. a];", ""), TestCase("IEnumerable<int> e = [.. a];", "a spread of int[] in IEnumerable<int>")]
   [TestCase("return [SumList([.. l])];", "a spread of List<int> in List<int> inside an expression"), TestCase("return [SumList([.. a.AsSpan()])];", "a spread of Span<int> in List<int> inside an expression"), TestCase("return [SumList([.. Table])];", "a spread of int[] in List<int> inside an expression"), TestCase("l.AddRange([.. a]);", "a spread in a collection expression")]

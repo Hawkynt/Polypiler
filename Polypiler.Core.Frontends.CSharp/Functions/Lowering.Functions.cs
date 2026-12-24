@@ -143,7 +143,7 @@ internal sealed partial class Lowering {
       else if (result == IrType.Void)
         this.Effect(expression!, statements);
       else
-        statements.Add(new IrReturn(this.Initialized(expression!, statements).Value));
+        this.Return(expression!, statements);
 
       this.DeclareBound(statements, node, outerBound);
       var lambda = IrLambda.Of(parameters, result, [.. this._locals], new IrBlock(statements));

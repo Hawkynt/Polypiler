@@ -9,7 +9,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
 /// <c>[.. source]</c>, a collection expression that is one spread (#3064): the copy of an array, a span,
-/// a list or a sequence as a new array or a new list. A spread beside other elements is refused by name.
+/// a list or a sequence as a new array or a new list. A spread beside other elements is that of <see cref="Join"/>.
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -18,12 +18,13 @@ internal sealed partial class Lowering {
     var spread = collection.Elements.OfType<SpreadElementSyntax>().FirstOrDefault();
     return spread is null ? null
       : collection.Elements.Count == 1 ? Bare(spread.Expression)
-      : throw new UnsupportedException(spread, "a spread beside other elements of a collection expression");
+      : throw new UnsupportedException(spread, "a spread beside other elements of a collection expression that cannot be made in front of its statement");
   }
 
   /// <summary>The copy a spread is as a value of the type its collection has, or <see langword="null"/> for a collection that spreads nothing.</summary>
   private IrExpr? Spread(CollectionExpressionSyntax collection, IrType type)
-    => SpreadOf(collection) is { } spread ? this.SpreadCopy(collection, spread, this.SpreadSource(collection, spread, type), type) : null;
+    => this._stepped.TryGetValue(collection, out var joined) ? type.IsView ? ToView(joined, type) : joined
+      : SpreadOf(collection) is { } spread ? this.SpreadCopy(collection, spread, this.SpreadSource(collection, spread, type), type) : null;
 
   private IrExpr SpreadCopy(CollectionExpressionSyntax collection, ExpressionSyntax spread, IrExpr source, IrType type) {
     if (type.IsList)
@@ -62,9 +63,12 @@ internal sealed partial class Lowering {
     return (new IrLocalRef(target), []);
   }
 
-  /// <summary>The source of a spread, without a copy made only to be spread, once its elements are known to be those of the collection.</summary>
-  private IrExpr SpreadSource(CollectionExpressionSyntax collection, ExpressionSyntax spread, IrType type) {
-    var source = Uncopied(this.Read(spread));
+  /// <summary>The source of a spread, without a copy made only to be spread unless what it copies may still change, once its elements are known to be those of the collection.</summary>
+  private IrExpr SpreadSource(CollectionExpressionSyntax collection, ExpressionSyntax spread, IrType type, bool isMoving = false) {
+    var source = this.Read(spread);
+    if (!isMoving)
+      source = Uncopied(source);
+
     return (type.IsArray || type.IsView || type.IsList) && (source.Type.IsArray || source.Type.IsView || source.Type.IsList || source.Type.IsLazySequence) && source.Type.Element == type.Element
       ? source
       : throw this.NotSpread(collection, spread, "");
