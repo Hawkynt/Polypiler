@@ -1,0 +1,91 @@
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Frontends.CSharp;
+
+/// <summary>
+/// Steps of parameters passed by reference whose value is used (#3041), as in <c>data[pos++]</c>. The step is
+/// a store through the reference, which no expression of the IR is, so it runs in front of the statement:
+/// only where C# takes it always and once, and where nothing C# evaluates before it could trap or change.
+/// </summary>
+internal sealed partial class Lowering {
+
+  /// <summary>The value of each step taken in front of the statement it stands in.</summary>
+  private readonly Dictionary<ExpressionSyntax, IrLocalRef> _stepped = [];
+
+  /// <summary>
+  /// Takes the steps of parameters passed by reference in an expression in front of the statement that
+  /// begins with it. The first that cannot be moved ends this, and is refused where its value is read.
+  /// </summary>
+  private void StepsInFront(ExpressionSyntax root, List<IrStmt> into) {
+    foreach (var step in root.DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax).OfType<ExpressionSyntax>()) {
+      if (StepOf(step) is not { } operand || this.VariableOf(operand) is not { IsReference: true, Type: { IsInteger: true } or { IsFloat: true } } reference)
+        continue;
+
+      if (!this.RunsFirst(step, root))
+        return;
+
+      var increment = step.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PostIncrementExpression;
+      if (step is PrefixUnaryExpressionSyntax)
+        this.Step(operand, increment, into);
+
+      var value = (IrLocalRef)this.Once(new IrRefLoad(reference), into);
+      if (step is PostfixUnaryExpressionSyntax)
+        this.Step(operand, increment, into);
+
+      this._stepped[step] = value;
+    }
+  }
+
+  /// <summary>What a <c>++</c> or <c>--</c> steps, or <see langword="null"/> for any other expression.</summary>
+  private static ExpressionSyntax? StepOf(ExpressionSyntax expression) => expression switch {
+    PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PreIncrementExpression or (int)SyntaxKind.PreDecrementExpression } prefix => prefix.Operand,
+    PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PostIncrementExpression or (int)SyntaxKind.PostDecrementExpression } postfix => postfix.Operand,
+    _ => null
+  };
+
+  /// <summary>Whether an expression evaluates a step in it always, once, and after nothing the step could change or that could trap.</summary>
+  private bool RunsFirst(ExpressionSyntax step, ExpressionSyntax root) {
+    var effects = this.EffectsOf(step);
+    for (SyntaxNode child = step; child != root; child = child.Parent!)
+      if (!Before(child.Parent!, child))
+        return false;
+
+    return true;
+
+    bool Still(ExpressionSyntax expression) => this.IsStill(expression, effects);
+
+    bool Before(SyntaxNode parent, SyntaxNode child) => parent switch {
+      ParenthesizedExpressionSyntax or CastExpressionSyntax or CheckedExpressionSyntax or PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax
+        or ArgumentSyntax or MemberAccessExpressionSyntax or IsPatternExpressionSyntax => true,
+      BinaryExpressionSyntax binary => child == binary.Left
+        || (binary.Kind() is not (SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression or SyntaxKind.CoalesceExpression) && Still(binary.Left)),
+      ConditionalExpressionSyntax choice => child == choice.Condition,
+      SwitchExpressionSyntax choice => child == choice.GoverningExpression,
+      AssignmentExpressionSyntax assignment => child == assignment.Left || this.IsTargetStill(assignment, effects),
+      BaseArgumentListSyntax list => list.Arguments.TakeWhile(argument => argument != child).All(argument => Still(argument.Expression)),
+      ElementAccessExpressionSyntax element => child == element.Expression || Still(element.Expression),
+      InvocationExpressionSyntax call => child == call.Expression || this.IsReceiverStill(call.Expression, effects),
+      BaseObjectCreationExpressionSyntax creation => child == creation.ArgumentList,
+      _ => false
+    };
+  }
+
+  /// <summary>Whether what an assignment evaluates of its target before its right side can as well be evaluated after a step.</summary>
+  private bool IsTargetStill(AssignmentExpressionSyntax assignment, Effects effects) => assignment.Kind() switch {
+    SyntaxKind.SimpleAssignmentExpression => !this.IsAddressed(assignment.Left) && Parts(assignment.Left).All(part => this.IsStill(part, effects)),
+    SyntaxKind.CoalesceAssignmentExpression => false,
+    _ => this.IsStill(assignment.Left, effects)
+  };
+
+  /// <summary>Whether the object or the delegate a call is made on can as well be evaluated after a step; a static method has none.</summary>
+  private bool IsReceiverStill(ExpressionSyntax called, Effects effects)
+    => model.GetSymbolInfo(called).Symbol is IMethodSymbol method
+      ? method is { IsStatic: true } or { MethodKind: MethodKind.LocalFunction } || called is not MemberAccessExpressionSyntax access || this.IsStill(access.Expression, effects)
+      : this.IsStill(called, effects);
+
+}

@@ -159,6 +159,7 @@ internal sealed partial class Lowering {
 
     switch (expression) {
       case ThisExpressionSyntax:
+      case var _ when this._stepped.ContainsKey(expression): // taken in front already
         return true;
       case ParenthesizedExpressionSyntax parenthesized:
         return this.IsStill(parenthesized.Expression, effects);

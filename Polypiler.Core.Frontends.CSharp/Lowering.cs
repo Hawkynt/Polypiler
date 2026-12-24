@@ -285,8 +285,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     } else if (expressionBody is not null) {
       if ((returnType.IsAsync ? returnType.Element : returnType) == IrType.Void)
         this.Effect(expressionBody, statements);
-      else
+      else {
+        this.StepsInFront(expressionBody, statements);
         statements.Add(new IrReturn(this.Initialized(expressionBody, statements).Value));
+      }
     }
 
     // In the generated module a constant is a name of the module, which a variable of the same name
@@ -399,6 +401,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   }
 
   private void Statement(StatementSyntax statement, List<IrStmt> into) {
+    if (statement switch { IfStatementSyntax { Condition: var condition } => condition, SwitchStatementSyntax { Expression: var selected } => selected, ReturnStatementSyntax { Expression: var returned } => returned, _ => null } is { } first)
+      this.StepsInFront(first, into);
+
     switch (statement) {
       case BlockSyntax block:
         into.Add(this.Block(block));
@@ -604,8 +609,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       List<IrStmt> after = [];
       if (variable.Initializer?.Value is InitializerExpressionSyntax list)
         initializer = this.ArrayOf(local.Type, list);
-      else if (variable.Initializer is { } given)
+      else if (variable.Initializer is { } given) {
+        this.StepsInFront(given.Value, into);
         (initializer, after) = this.Initialized(given.Value, into, local);
+      }
 
       this._variables[symbol] = local;
       if (scope is null) {
@@ -628,6 +635,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step or a call.</summary>
   private void Effect(ExpressionSyntax expression, List<IrStmt> into) {
+    // A step that is the whole statement has no value to keep.
+    if (StepOf(expression) is not IdentifierNameSyntax)
+      this.StepsInFront(expression, into);
+
     switch (expression) {
       case AssignmentExpressionSyntax when this.Paired(expression, into):
         break;
@@ -1035,6 +1046,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
   /// <summary>A <c>++</c> or <c>--</c> whose value is used: the step of a variable or of an array element.</summary>
   private IrExpr StepValue(ExpressionSyntax step, ExpressionSyntax operand, bool increment, bool postfix) {
+    if (this._stepped.TryGetValue(step, out var taken))
+      return taken;
+
     IrExpr target = operand switch {
       IdentifierNameSyntax or MemberAccessExpressionSyntax when this.GlobalOf(operand) is { } global => new IrGlobalRef(global),
       IdentifierNameSyntax when this.Value(operand) is IrLocalRef variable => variable,
