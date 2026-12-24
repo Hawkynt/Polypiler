@@ -49,6 +49,9 @@ public sealed class KotlinBuildersTests {
   [TestCase("zero capacity", "fun f(): String = \"\" + buildSet(0) { add(1) }", "[1]")]
   [TestCase("empty", "fun f(): String = \"\" + buildList<String> { } + buildMap<Int, String> { }", "[]{}")]
   [TestCase("putAll of a builder", "fun f(): String { val a = buildMap { put(1, \"one\") }; return \"\" + buildMap { putAll(a); put(2, \"two\") } }", "{1=one, 2=two}")]
+  [TestCase("a local function of the member's name", "fun f(): String = \"\" + buildList { fun add(a: Int, b: Int) { add(a * b) }; add(2, 3); add(4, 5) }", "[6, 20]")]
+  [TestCase("a local function reading size and a value around", "fun f(): String { val k = \"x\"; return \"\" + buildList { fun add(a: String, n: Int) { if (n > 0) add(k + a + size) }; for (i in 0..2) add(\"\" + i, i) } }", "[x10, x21]")]
+  [TestCase("a local function in a property", "val TABLE = buildList {\n    fun add(name: String, scale: Int) { add(name + \"@\" + scale) }\n    for (s in listOf(2, 3)) add(\"up\", s)\n}\nfun f(): String = \"\" + TABLE", "[up@2, up@3]")]
   public void ABuilder_DoesWhatKotlinDoes(string name, string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected), name);
 
