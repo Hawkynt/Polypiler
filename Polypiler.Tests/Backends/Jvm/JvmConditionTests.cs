@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using NUnit.Framework;
 using Polypiler.Core.Backends.Jvm;
+using Polypiler.Core.Frontends.Jvm;
 using Polypiler.Core.IR;
 using static Polypiler.Tests.Backends.Jvm.JvmTestRunner;
 
@@ -189,6 +190,38 @@ public sealed class JvmConditionTests {
     var expected = new[] { false, true }.SelectMany(isNone => names.Select(name => IrInterpreter.Call(module, name, [isNone])))
       .Concat(Enumerable.Range(0, 5).Select(value => IrInterpreter.Call(module, "Filtered", [value])));
     Assert.That(printed, Is.EqualTo(string.Join('\n', expected)));
+  }
+
+  /// <summary>
+  /// The jumps are those of javac, so the frontend reads the emitted class back to the same values: the conditions in
+  /// every place, and a loop that tests at its end and begins with a branch (#2992).
+  /// </summary>
+  [Test]
+  public void Condition_ReadBackFromTheClass_TakesTheSameSide() {
+    var (a, b) = (L("a", IrType.I32), L("b", IrType.I32));
+    IrExpr Less(IrExpr left, IrExpr right) => Bin(IrBinaryOp.Less, left, right);
+    IrExpr Logic(IrBinaryOp op) => Bin(op, Less(R(a), R(b)), Not(Less(R(a), I(1))));
+    var module = new IrModule("Conditions", [
+      .. _comparisons.Select(op => Everywhere($"{op}", [a, b], Bin(op, R(a), R(b)))),
+      Everywhere("And", [a, b], Logic(IrBinaryOp.LogicalAnd)),
+      Everywhere("Or", [a, b], Logic(IrBinaryOp.LogicalOr)),
+      Function("BranchFirst", IrType.I32, [a, b],
+        new IrDeclare(_turn, I(3)),
+        new IrDoWhile(Block(
+            new IrIf(Less(R(b), R(a)), Block(Add(a, I(-3))), null),
+            Add(_turn, I(-1))),
+          Bin(IrBinaryOp.LogicalOr, Less(I(0), R(_turn)), Less(I(5), R(a)))),
+        new IrReturn(R(a)))
+    ]);
+    var file = JvmEmitter.Emit(module, JvmProfile.Default, new() { PackageFormat = JvmPackageFormat.Class }).Single();
+    var read = JvmFrontend.Import(file.Path, file.GetBytes(), new());
+    Assert.That(read.Diagnostics, Is.Empty);
+    Assert.Multiple(() => {
+      foreach (var function in module.Functions)
+        foreach (var left in new[] { -1, 0, 1, 2, 9 })
+          foreach (var right in new[] { -1, 0, 1, 2 })
+            Assert.That(IrInterpreter.Call(read.Module!, function.Name, [left, right]), Is.EqualTo(IrInterpreter.Call(module, function.Name, [left, right])), $"{function.Name}({left}, {right})");
+    });
   }
 
   /// <summary>The code of a method, found by its length and its bytes.</summary>
