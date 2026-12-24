@@ -89,7 +89,7 @@ internal sealed partial class Lowering {
       return new IrLocalRef(this.LocalFunction(method));
 
     if (method.IsStatic && SymbolEqualityComparer.Default.Equals(method.ContainingType, this._class))
-      return new IrFunctionRef(type, method.IsGenericMethod ? this.Instance(method, expression) : method.Name);
+      return new IrFunctionRef(type, method.IsGenericMethod ? this.Instance(method, expression) : this.NameOf(method));
 
     if (!this._methods.TryGetValue(method, out var called))
       throw new UnsupportedException(expression, $"the method group {method.ContainingType.Name}.{method.Name}");

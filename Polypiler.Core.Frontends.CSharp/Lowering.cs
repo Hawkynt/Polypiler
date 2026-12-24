@@ -82,6 +82,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
+    this.DeclareOverloads(classes);
     this.FindWrittenArrays(parts);
     foreach (var (file, semantics, type) in classes) {
       path = file;
@@ -97,7 +98,6 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     this.Globals();
     this.DeclareForeign(classes);
-    var seen = new HashSet<string>();
     foreach (var (file, semantics, type) in classes) {
       path = file;
       model = semantics;
@@ -114,9 +114,6 @@ internal sealed partial class Lowering(string path, BoundModel model) {
               PropertyDeclarationSyntax => "a static property",
               _ => "a class member other than a static method or a constant"
             });
-
-          if (!seen.Add(method.Identifier.Text))
-            throw new UnsupportedException(method, "method overloading");
 
           if (this.Intrinsics.ContainsKey(method.Identifier.Text) || IsForeignDeclaration(method))
             continue;
@@ -266,10 +263,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     this.RefuseSkipLocalsInit(method);
     var symbol = model.GetDeclaredSymbol(method)!;
-    var name = symbol.IsGenericMethod ? IrGenerics.Mangle(symbol.Name, symbol.TypeArguments.Select(argument => this.Map(argument, method))) : symbol.Name;
+    var name = symbol.IsGenericMethod ? IrGenerics.Mangle(symbol.Name, symbol.TypeArguments.Select(argument => this.Map(argument, method))) : this.NameOf(symbol);
     var function = this.Function(name, symbol.DeclaredAccessibility == Accessibility.Public, symbol, method, method.ParameterList.Parameters, null, null, method.Body, method.ExpressionBody?.Expression);
     RefuseDangling(function, method);
-    return function;
+    return function with { OverloadOf = this._overloads.GetValueOrDefault(symbol).OverloadOf };
   }
 
   /// <summary>
@@ -1187,7 +1184,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return this.Exact(standsFor, type, operands) ?? throw new UnsupportedException(invocation, $"{standsFor} on these operands");
 
     if (own)
-      return new IrCall(method.IsGenericMethod ? this.Instance(method, invocation) : method.Name, type, this.Arguments(method, arguments, invocation));
+      return new IrCall(method.IsGenericMethod ? this.Instance(method, invocation) : this.NameOf(method), type, this.Arguments(method, arguments, invocation));
 
     return this.Library(method, operands, type)
       ?? throw new UnsupportedException(invocation, $"{method.ContainingType.Name}.{method.Name}");
