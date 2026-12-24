@@ -11,6 +11,13 @@
     {
       "repository": "Hawkynt/CompressionWorkbench",
       "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Hawkynt.Algorithms.Checksums/Algorithms/Checksums.cs",
+      "sha256": "2130cae67ebd6a365128fcfe8cbece78e713ba9c08aed04b10cea989bf44f4fc",
+      "bytes": 20340
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
       "path": "LICENSE",
       "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
       "bytes": 7651

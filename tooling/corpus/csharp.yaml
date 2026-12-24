@@ -1,0 +1,84 @@
+# The classes of pinned C# repositories that are translated and held against the original run by dotnet
+# (#2886, Polypiler.Tooling/Corpus/CSharpCorpusHarness.cs). An entry names a fixture of corpus.yaml, a
+# top-level class of the fixture's file and its methods: public, static, not overloaded, taking
+# ReadOnlySpan<byte> and integers and returning an integer. `vectors` are published values, which the
+# original has to reproduce before a translation is compared with it; every method gets generated inputs
+# besides. Every value is a quoted string: hexadecimal bytes for a span, a decimal or 0x number otherwise.
+schema: 1
+entries:
+  - id: checksum.adler
+    fixture: cwb.checksum.algorithms
+    type: Adler
+    methods:
+      - name: Compute16
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x4BE3', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+      - name: Compute32
+        vectors:
+          - { arguments: ['57696B697065646961'], expected: '0x11E60398', source: 'Wikipedia, Adler-32, the example "Wikipedia"' }
+          - { arguments: ['313233343536373839'], expected: '0x091E01DE', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+          - { arguments: [''], expected: '1', source: 'RFC 1950, section 8.2: the initial value' }
+      - name: Compute64
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x0000091E000001DE', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+  - id: checksum.fletcher
+    fixture: cwb.checksum.algorithms
+    type: Fletcher
+    methods:
+      - name: Compute8
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x0C', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+      - name: Compute16
+        vectors:
+          - { arguments: ['6162636465'], expected: '0xC8F0', source: 'Wikipedia, Fletcher''s checksum, test vectors: "abcde"' }
+          - { arguments: ['616263646566'], expected: '0x2057', source: 'Wikipedia, Fletcher''s checksum, test vectors: "abcdef"' }
+          - { arguments: ['6162636465666768'], expected: '0x0627', source: 'Wikipedia, Fletcher''s checksum, test vectors: "abcdefgh"' }
+      - name: Compute32
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x091501DD', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+      - name: Compute64
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x00000915000001DD', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+  - id: checksum.bsd
+    fixture: cwb.checksum.algorithms
+    type: BsdChecksum
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '53615', source: 'GNU coreutils, printf 123456789 | sum -r' }
+  - id: checksum.sysv
+    fixture: cwb.checksum.algorithms
+    type: SysVChecksum
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '477', source: 'GNU coreutils, printf 123456789 | sum -s' }
+  - id: checksum.sum
+    fixture: cwb.checksum.algorithms
+    type: SumChecksum
+    methods:
+      - name: Compute8
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xDD', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }
+      - { name: Compute16, vectors: [] }
+      - { name: Compute32, vectors: [] }
+  - id: checksum.lrc
+    fixture: cwb.checksum.algorithms
+    type: Lrc
+    methods:
+      - { name: Compute, vectors: [] }
+  - id: checksum.xor
+    fixture: cwb.checksum.algorithms
+    type: XorChecksum
+    methods:
+      - { name: Compute, vectors: [] }
+  - id: checksum.parity
+    fixture: cwb.checksum.algorithms
+    type: Parity
+    methods:
+      - { name: BitParity, vectors: [] }
+      - { name: EvenParityBit, vectors: [] }
+      - { name: OddParityBit, vectors: [] }
+      - name: BlockParity
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0x31', source: 'CompressionWorkbench, Compression.Tests/Checksums/GeneralizedChecksumTests.cs' }

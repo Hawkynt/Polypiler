@@ -259,3 +259,16 @@ fixtures:
     determinism: deterministic
     tolerance: exact
     profiles: []
+  # #2886: the static checksum classes of CompressionWorkbench, translated from C# and held against the
+  # original run by dotnet (tooling/corpus/csharp.yaml, Polypiler.Tooling/Corpus/CSharpCorpusHarness.cs).
+  - id: cwb.checksum.algorithms
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.Algorithms.Checksums/Algorithms/Checksums.cs
+    export: Adler, Fletcher, BsdChecksum, SysVChecksum, SumChecksum, Lrc, XorChecksum, Parity
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
