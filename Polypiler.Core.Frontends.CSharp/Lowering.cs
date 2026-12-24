@@ -291,6 +291,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var returnType = symbol.MethodKind == MethodKind.Constructor ? IrType.Void : this.Map(symbol.ReturnType, node is MethodDeclarationSyntax method ? method.ReturnType : node);
     var parameters = receiver is null ? new List<IrLocal>() : [receiver];
     var syntax = declared.ToList();
+    var defaults = new List<IrExpr>();
     for (var index = 0; index < symbol.Parameters.Length; ++index) {
       var parameterSymbol = symbol.Parameters[index];
       if (index < syntax.Count) {
@@ -298,8 +299,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         if (parameter.Modifiers.Count > 0 && !this.TakesByReference(symbol, receiver, parameter, parameterSymbol))
           throw new UnsupportedException(parameter, parameter.Modifiers[0].Text);
 
-        if (parameter.Default is not null)
-          throw new UnsupportedException(parameter.Default, "a default parameter value");
+        if (parameterSymbol.IsOptional)
+          defaults.Add(this.DefaultOf(parameterSymbol, (SyntaxNode?)parameter.Default ?? parameter));
       }
 
       var variable = new IrLocal(parameterSymbol.Name, this.Map(parameterSymbol.Type, index < syntax.Count ? syntax[index] : node)) { Mode = ModeOf(parameterSymbol.RefKind) };
@@ -325,7 +326,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     this._receiver = null;
     this.DeclareBound(statements);
-    return new IrFunction(name, isPublic, returnType, parameters, this._locals.ToList(), new IrBlock(statements));
+    // No call reaches the defaults of an explicit implementation, which is called through its interface.
+    return new IrFunction(name, isPublic, returnType, parameters, this._locals.ToList(), new IrBlock(statements)) {
+      Defaults = symbol.ExplicitInterfaceImplementations.IsEmpty ? defaults : []
+    };
   }
 
   private IrType Map(ITypeSymbol? type, SyntaxNode node) {
@@ -1167,7 +1171,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.ViewCall(invocation, method, type) is { } view)
       return view;
 
-    if (method.MethodKind != MethodKind.Ordinary || arguments.Any(argument => argument.NameColon is not null))
+    var own = SymbolEqualityComparer.Default.Equals(method.ContainingType, this._class) && !this.Intrinsics.ContainsKey(method.Name);
+    if (method.MethodKind != MethodKind.Ordinary || !own && arguments.Any(argument => argument.NameColon is not null))
       throw new UnsupportedException(invocation, invocation.Kind().ToString());
 
     var operands = arguments.Select(argument => argument.Expression).ToList();
@@ -1181,8 +1186,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (SymbolEqualityComparer.Default.Equals(method.ContainingType, this._class) && this.Intrinsics.TryGetValue(method.Name, out var standsFor))
       return this.Exact(standsFor, type, operands) ?? throw new UnsupportedException(invocation, $"{standsFor} on these operands");
 
-    if (SymbolEqualityComparer.Default.Equals(method.ContainingType, this._class))
-      return new IrCall(method.IsGenericMethod ? this.Instance(method, invocation) : method.Name, type, [.. arguments.Select((argument, index) => this.Argument(argument, method.Parameters[index]))]);
+    if (own)
+      return new IrCall(method.IsGenericMethod ? this.Instance(method, invocation) : method.Name, type, this.Arguments(method, arguments, invocation));
 
     return this.Library(method, operands, type)
       ?? throw new UnsupportedException(invocation, $"{method.ContainingType.Name}.{method.Name}");

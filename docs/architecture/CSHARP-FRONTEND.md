@@ -116,13 +116,23 @@ qualification.
 | `PLY1002` | Valid C# outside the supported subset; exit 3 |
 | `PLY1003` | An overflowing constant expression (`CS0220` or `CS0221`); exit 4 |
 
-The host class is not a general overload set: same-named host methods are refused. Parameter
-modifiers such as `ref`, `out`, `in` and `params`, and default parameter values, are also refused
-by this import path. A static constructor, unsupported static property, unknown BCL call or
+A call of the IR passes one argument per parameter, in parameter order. A named argument goes to the
+place of its parameter, and an argument the call leaves out is the constant of the declaration the
+compiler bound: for a virtual method, the one the static type of the receiver declares. This holds for
+methods, constructors with `this(…)` and `base(…)`, delegates and local functions. `IrFunction.Defaults`
+keeps the constants, so that C# output has the optional parameters again. A default is a number, a
+truth value, a `char`, an enum member or a string, or `null` for a nullable value, an object, an array
+or a delegate; any other, one beside an attribute such as `[CallerLineNumber]`, and named arguments
+that would change the order of effects are refused.
+
+The host class is not a general overload set: same-named host methods are refused. `ref`, `out` and
+`in` parameters are imported on host methods only
+([storage references](../reference/storage-references.md)), `params` nowhere, and a default value not
+on a lambda, a struct constructor or a positional record. A static constructor, unsupported static property, unknown BCL call or
 unsupported type is not silently omitted. Family-specific diagnostics are listed in the
 [error catalogue](../errors/README.md).
 
-For example, a host method taking `ref int x` is valid C# but receives `PLY1002`; a source that fails
+For example, a host method taking `params int[] x` is valid C# but receives `PLY1002`; a source that fails
 Roslyn binding receives `PLY1000` instead. Neither result produces a usable imported module.
 
 ## Verification

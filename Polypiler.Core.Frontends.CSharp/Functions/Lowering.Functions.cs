@@ -123,8 +123,12 @@ internal sealed partial class Lowering {
         if (parameter.RefKind != RefKind.None || parameter.IsParams)
           throw new UnsupportedException(node, parameter.IsParams ? "a params parameter of a lambda" : $"a {parameter.RefKind.ToString().ToLowerInvariant()} parameter of a lambda");
 
-        if (parameter.HasExplicitDefaultValue)
-          throw new UnsupportedException(node, "a default parameter value");
+        // The calls of a local function pass its default; a lambda's belongs to a delegate type the compiler makes.
+        if (parameter.IsOptional && symbol.MethodKind != MethodKind.LocalFunction)
+          throw new UnsupportedException(node, "a default parameter value of a lambda");
+
+        if (parameter.IsOptional)
+          this.DefaultOf(parameter, node);
 
         // An anonymous method without a parameter list has parameters without names.
         var variable = new IrLocal(parameter.Name.Length > 0 ? parameter.Name : $"$a{index}", this.Map(parameter.Type, node));
@@ -207,9 +211,6 @@ internal sealed partial class Lowering {
       return null;
 
     var arguments = invocation.ArgumentList.Arguments;
-    if (arguments.Any(argument => argument.NameColon is not null || argument.RefKindKeyword.RawKind != 0))
-      throw new UnsupportedException(invocation, "a named or ref argument");
-
     IrExpr callee;
     if (method.MethodKind == MethodKind.LocalFunction)
       callee = new IrLocalRef(this.LocalFunction(method));
@@ -218,7 +219,7 @@ internal sealed partial class Lowering {
         ? member.Expression : invocation.Expression);
 
     var signature = callee.Type.Signature!;
-    return new IrInvoke(signature.Result, callee, [.. arguments.Select(argument => this.Value(argument.Expression))]);
+    return new IrInvoke(signature.Result, callee, this.ByValue(method, arguments, invocation));
   }
 
   /// <summary>
