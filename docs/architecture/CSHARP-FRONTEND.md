@@ -105,6 +105,8 @@ IR. The [exception reference](../reference/exceptions.md) gives their cross-lang
 throws it, become classes the module declares, which the caveat `cs-exception-class` records.
 The `ThrowIf…` guards of `ArgumentOutOfRangeException` on integers and
 `ArgumentNullException.ThrowIfNull` are lowered to the check and the throw.
+An assignment to a discard, `_ = f()`, evaluates its value where that has an effect or may trap, and is
+nothing where it does not, as in `_ = unused;`.
 Unsafe source is parsed with `allowUnsafe`, but only the bounded pointer forms described in the
 pointer reference lower successfully.
 

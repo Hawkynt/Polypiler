@@ -656,6 +656,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     switch (expression) {
       case AssignmentExpressionSyntax when this.Paired(expression, into):
         break;
+      case AssignmentExpressionSyntax discard when this.Discard(discard, into):
+        break;
       case AssignmentExpressionSyntax assignment:
         this.Assignment(assignment, into);
         break;
