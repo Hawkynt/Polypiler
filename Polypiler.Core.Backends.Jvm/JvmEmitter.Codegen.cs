@@ -17,7 +17,8 @@ public static partial class JvmEmitter {
     private readonly JvmEmitOptions _options;
     private readonly JvmModuleNames _names;
     private readonly string _internalClassName;
-    private readonly ConstantPool _pool = new();
+    private readonly ConstantPool _pool;
+    private readonly JvmLongTexts _longTexts;
     private readonly Dictionary<string, IrFunction> _functions;
     private readonly Dictionary<string, IrForeignFunction> _foreignFunctions;
     private readonly Dictionary<IrMethod, IrTypeDeclaration> _methodOwners = new(ReferenceEqualityComparer.Instance);
@@ -45,6 +46,8 @@ public static partial class JvmEmitter {
       this._options = options;
       this._names = new JvmModuleNames(module, options.PackageName);
       this._internalClassName = this._names.ModuleInternalName;
+      this._longTexts = new(() => this.NextSyntheticName("Texts"));
+      this._pool = this.NewPool();
       this._functions = module.Functions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this._foreignFunctions = module.ForeignFunctions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this._bigConstants = BigConstants(module);
@@ -123,6 +126,7 @@ public static partial class JvmEmitter {
       var hasMain = this.EmitMainBridgeIfNeeded(writer);
       for (var i = 0; i < this._moduleHelpers.Count; ++i)
         writer.AddMethod(this._moduleHelpers[i]);
+      this.EmitLongTextsIfNeeded();
       var classBytes = writer.ToBytes();
       var classEntryPath = this._internalClassName + ".class";
 

@@ -167,13 +167,19 @@ internal sealed class JvmCodeBuilder {
     this.Push(VType.Double);
   }
 
-  /// <summary>Emits <c>ldc</c>/<c>ldc_w</c> for a string literal.</summary>
+  /// <summary>Emits <c>ldc</c>/<c>ldc_w</c> for a string literal, or the read of its field where a constant does not hold it (#3029).</summary>
   public void EmitConstString(string value) {
     if (!this._reachable)
       return;
 
+    var type = VType.Object(this._pool.AddClass("java/lang/String"));
+    if (this._pool.LongTexts is { } texts && JvmLongTexts.IsLong(value)) {
+      this.EmitStaticField(JvmOpcode.Getstatic, texts.Owner, texts.FieldOf(value), JvmLongTexts.Descriptor, type);
+      return;
+    }
+
     this.EmitLdcIndex(this._pool.AddString(value));
-    this.Push(VType.Object(this._pool.AddClass("java/lang/String")));
+    this.Push(type);
   }
 
   /// <summary>Emits <c>ldc</c>/<c>ldc_w</c> of a class literal, such as <c>int[].class</c> for the descriptor <c>[I</c>.</summary>

@@ -26,7 +26,7 @@ public static partial class JvmEmitter {
   private const string RegexTestDescriptor = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z";
 
   /// <summary>The most bytes a <c>CONSTANT_Utf8_info</c> holds (JVMS §4.4.7).</summary>
-  private const int MaximumConstantBytes = ushort.MaxValue;
+  private const int MaximumConstantBytes = ConstantPool.MaximumTextBytes;
 
   /// <summary>
   /// The program of a regular expression as two string constants, which need no table made when the class loads:

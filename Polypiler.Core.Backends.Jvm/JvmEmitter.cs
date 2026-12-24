@@ -116,12 +116,12 @@ public static partial class JvmEmitter {
     if (unsupported.Count > 0)
       return unsupported;
 
-    // Only the written code tells how long a method is (#2969).
+    // Only the written classes tell whether they keep the limits of the class file (#2969, #3029).
     try {
       emitter.EmitFiles();
       return [];
-    } catch (JvmMethodTooLongException tooLong) {
-      return [UnsupportedConstruct.At(tooLong.Message)];
+    } catch (JvmClassFileLimitException limit) {
+      return [UnsupportedConstruct.At(limit.Message)];
     }
   }
 
@@ -155,8 +155,8 @@ public static partial class JvmEmitter {
 
     try {
       return new(emitter.EmitFiles(), []);
-    } catch (JvmMethodTooLongException tooLong) {
-      throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {tooLong.Message}.", nameof(module), tooLong);
+    } catch (JvmClassFileLimitException limit) {
+      throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {limit.Message}.", nameof(module), limit);
     }
   }
 

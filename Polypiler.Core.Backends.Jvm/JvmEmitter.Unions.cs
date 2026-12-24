@@ -35,7 +35,7 @@ public static partial class JvmEmitter {
     /// </summary>
     private void EmitUnionClasses() {
       foreach (var (union, internalName) in this._names.Unions) {
-        var pool = new ConstantPool();
+        var pool = this.NewPool();
         var members = Enumerable.Range(0, union.Members.Count).Select(member => this._names.UnionMemberInternalName(union, member)).ToList();
         var sealedRecords = this._profile.MajorVersion >= SealedRecordsVersion;
         ClassFileWriter writer;
@@ -65,7 +65,7 @@ public static partial class JvmEmitter {
     /// <c>value</c>, which also has <c>equals</c>, <c>hashCode</c> and <c>toString</c>.
     /// </summary>
     private void EmitUnionMember(string unionName, string internalName, IrType type, int tag, bool record) {
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var superName = record ? "java/lang/Record" : unionName;
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName, ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
         superName, record ? [unionName] : null);

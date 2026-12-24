@@ -26,8 +26,8 @@ internal sealed record JvmMethodCode(
 /// <summary>A method declared in a JVMS classfile (<paramref name="Code"/> is <see langword="null"/> for abstract or native methods).</summary>
 internal sealed record JvmMethodDef(ushort AccessFlags, string Name, string Descriptor, JvmMethodCode? Code);
 
-/// <summary>A method has more bytes of code than a class file holds (JVMS §4.7.3); <see cref="Exception.Message"/> names it and its length.</summary>
-internal sealed class JvmMethodTooLongException(string message) : Exception(message);
+/// <summary>A class goes over a limit of the class file: the code of a method (JVMS §4.7.3), a name (§4.4.7) or its constants (§4.1); <see cref="Exception.Message"/> says which.</summary>
+internal sealed class JvmClassFileLimitException(string message) : Exception(message);
 
 /// <summary>
 /// Writes a verifier-clean JVMS Chapter 4 <c>.class</c> file with constant pool, class metadata,
@@ -88,10 +88,10 @@ internal sealed class ClassFileWriter {
   public void AddField(JvmFieldDef field) => this._fields.Add(field);
 
   /// <summary>Adds a method definition.</summary>
-  /// <exception cref="JvmMethodTooLongException">The code of the method is longer than the JVM takes.</exception>
+  /// <exception cref="JvmClassFileLimitException">The code of the method is longer than the JVM takes.</exception>
   public void AddMethod(JvmMethodDef method) {
     if (method.Code is { Bytecode.Length: > MaximumCodeBytes and var length })
-      throw new JvmMethodTooLongException($"the code of '{this._internalClassName.Replace('/', '.')}.{method.Name}' has {length} bytes, a method of the JVM holds {MaximumCodeBytes}");
+      throw new JvmClassFileLimitException($"the code of '{this._internalClassName.Replace('/', '.')}.{method.Name}' has {length} bytes, a method of the JVM holds {MaximumCodeBytes}");
 
     this._methods.Add(method);
   }
