@@ -114,6 +114,8 @@ public sealed class JvmByteOrderFrontendTests {
   }
 
   [TestCase("static final VarHandle H = MethodHandles.arrayElementVarHandle(int[].class); public static int f(int[] a) { return (int) H.get(a, 0); }", "PLY3105", TestName = "Refused_AnElementHandle")]
+  [TestCase("static final VarHandle H = MethodHandles.byteArrayViewVarHandle(byte[].class, ByteOrder.LITTLE_ENDIAN); public static int f(byte[] a) { return (byte) H.get(a, 0); }", "PLY3105", TestName = "Refused_AHandleOfBytes")]
+  [TestCase("static final VarHandle H = other(int[].class, ByteOrder.LITTLE_ENDIAN); static VarHandle other(Class<?> type, ByteOrder order) { return null; } public static int f(byte[] a) { return (int) H.get(a, 0); }", "PLY3105", TestName = "Refused_AnotherFactory")]
   [TestCase("static VarHandle H = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.LITTLE_ENDIAN); public static int f(byte[] a) { return (int) H.get(a, 0); }", "PLY3105", TestName = "Refused_AHandleThatCanChange")]
   [TestCase("static final VarHandle H = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.nativeOrder()); public static int f(byte[] a) { return (int) H.get(a, 0); }", "PLY3105", TestName = "Refused_TheOrderOfTheHost")]
   [TestCase("static int n = 3; static final VarHandle H; static { if (n > 2) H = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.LITTLE_ENDIAN); else H = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.BIG_ENDIAN); } public static int f(byte[] a) { return (int) H.get(a, 0); }", "PLY3105", TestName = "Refused_AHandleSetInABranch")]

@@ -35,7 +35,23 @@ internal sealed class JvmByteOrderHandle(char descriptor, bool isLittle) {
 /// </summary>
 internal sealed class JvmByteOrderHandles {
 
-  private const string FactoryDescriptor = "(Ljava/lang/Class;Ljava/nio/ByteOrder;)L" + JvmByteOrderHandle.VarHandleClass + ";";
+  private const string OrderClass = "java/nio/ByteOrder";
+  private const string OrderDescriptor = "L" + OrderClass + ";";
+
+  private static readonly (string Owner, string Name, string Descriptor) _factory = (
+    "java/lang/invoke/MethodHandles", "byteArrayViewVarHandle", $"(Ljava/lang/Class;{OrderDescriptor})L{JvmByteOrderHandle.VarHandleClass};");
+
+  /// <summary>The classes the factory takes.</summary>
+  private static readonly HashSet<string> _arrays = ["[S", "[C", "[I", "[J", "[F", "[D"];
+
+  /// <summary>The constants of the byte orders, with whether the lowest byte comes first.</summary>
+  private static readonly Dictionary<(string Owner, string Name, string Descriptor), bool> _orders = new() {
+    [(OrderClass, "LITTLE_ENDIAN", OrderDescriptor)] = true,
+    [(OrderClass, "BIG_ENDIAN", OrderDescriptor)] = false
+  };
+
+  /// <summary>What follows the class: the order, the factory and the field.</summary>
+  private static readonly byte[] _calls = [JvmOpcodes.Getstatic, JvmOpcodes.Invokestatic, JvmOpcodes.Putstatic];
 
   private readonly Dictionary<(string Owner, string Name, string Descriptor), JvmByteOrderHandle> _handles = [];
 
@@ -69,19 +85,18 @@ internal sealed class JvmByteOrderHandles {
 
   /// <summary>The four instructions <c>ldc T[].class</c>, <c>getstatic</c> of the order, <c>invokestatic</c> of the factory and <c>putstatic</c> of the field.</summary>
   private static ((string Owner, string Name, string Descriptor) Field, JvmByteOrderHandle Handle)? TryRead(JvmClassFile cls, IReadOnlyList<JvmInstruction> instructions, int at) {
-    var pool = cls.ConstantPool;
     if (instructions[at].Opcode is not (JvmOpcodes.Ldc or JvmOpcodes.LdcW)
-        || instructions[at + 1].Opcode != JvmOpcodes.Getstatic
-        || instructions[at + 2].Opcode != JvmOpcodes.Invokestatic
-        || instructions[at + 3].Opcode != JvmOpcodes.Putstatic
-        || pool.TryGetMemberRef(instructions[at + 2].Operand1) != ("java/lang/invoke/MethodHandles", "byteArrayViewVarHandle", FactoryDescriptor)
-        || pool.TryGetMemberRef(instructions[at + 1].Operand1) is not { Owner: "java/nio/ByteOrder", Name: "LITTLE_ENDIAN" or "BIG_ENDIAN" } order
-        || pool.TryGetClassName(instructions[at].Operand1) is not ['[', 'S' or 'C' or 'I' or 'J' or 'F' or 'D'] array
-        || pool.TryGetMemberRef(instructions[at + 3].Operand1) is not { } field
-        || !cls.Fields.Any(declared => field == (cls.ThisClass, declared.Name, declared.Descriptor) && (declared.AccessFlags & JvmAccessFlags.Final) != 0))
+        || !_calls.SequenceEqual([instructions[at + 1].Opcode, instructions[at + 2].Opcode, instructions[at + 3].Opcode]))
       return null;
 
-    return (field, new(array[1], order.Name == "LITTLE_ENDIAN"));
+    var pool = cls.ConstantPool;
+    var array = pool.TryGetClassName(instructions[at].Operand1) ?? "";
+    var field = pool.TryGetMemberRef(instructions[at + 3].Operand1).GetValueOrDefault();
+    var isFixed = cls.Fields.Any(declared => (declared.AccessFlags & JvmAccessFlags.Final) != 0 && field == (cls.ThisClass, declared.Name, declared.Descriptor));
+    return isFixed && _arrays.Contains(array) && pool.TryGetMemberRef(instructions[at + 2].Operand1) == _factory
+        && _orders.TryGetValue(pool.TryGetMemberRef(instructions[at + 1].Operand1).GetValueOrDefault(), out var isLittle)
+      ? (field, new(array[1], isLittle))
+      : null;
   }
 
 }
