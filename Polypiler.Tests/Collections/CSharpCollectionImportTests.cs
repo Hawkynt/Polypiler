@@ -56,7 +56,7 @@ public sealed class CSharpCollectionImportTests {
   /// <summary>Test design 11: every refused type and member, by name.</summary>
   [TestCase("public static int F() { var d = new System.Collections.Generic.SortedDictionary<int, int>(); d[1] = 1; return d.Count; }", "SortedDictionary<int, int>")]
   [TestCase("public static int F() { var q = new System.Collections.Generic.Queue<int>(); return q.Count; }", "Queue<int>")]
-  [TestCase("public static int F() { var l = new System.Collections.Generic.List<int>(4); return l.Count; }", "new List<int>(int)")]
+  [TestCase("public static int F() { var l = new System.Collections.Generic.List<int>(new System.Collections.Generic.HashSet<int>()); return l.Count; }", "new List<int>(System.Collections.Generic.HashSet<int>)")]
   [TestCase("public static int F() { var d = new " + Dictionary + "<string, int>(System.StringComparer.Ordinal); return d.Count; }", "new Dictionary<string, int>(System.StringComparer)")]
   [TestCase("public static int F() { var l = new System.Collections.Generic.List<int>(); l.Sort(); return l.Count; }", "List<int>.Sort")]
   [TestCase("public static int F() { var l = new System.Collections.Generic.List<int>(); return l.Capacity; }", "List<int>.Capacity")]
