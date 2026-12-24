@@ -345,6 +345,8 @@ public static partial class JvmEmitter {
             CheckExpr(arg, problems);
           if (!IsSupportedIntrinsic(intrinsic))
             problems.Add(UnsupportedIntrinsic.At($"intrinsic '{intrinsic.Op}' is not supported by the JVM backend"));
+          else if (intrinsic.Op == IrIntrinsicOp.RegexTest && RegexTables(intrinsic) is null)
+            problems.Add(UnsupportedIntrinsic.At("a regular expression with too many states is not supported by the JVM backend"));
           break;
         default:
           problems.Add(UnsupportedConstruct.At($"expression '{expr.GetType().Name}' is not supported by the JVM backend"));
