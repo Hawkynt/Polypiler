@@ -289,7 +289,7 @@ internal sealed partial class Lowering {
   /// builder lowers - in the locals of the lambda, as a lambda of the source is lowered.
   /// </summary>
   private IrLambda QueryLambda(IRangeVariableSymbol variable, IrType element, IrType result, Func<List<IrStmt>, IrExpr> build) {
-    var (locals, outerBase) = (this._locals.ToList(), this._localBase);
+    var (locals, outerBase, outerBound) = (this._locals.ToList(), this._localBase, this._bound.Count);
     this._localBase += this._locals.Count;
     this._locals.Clear();
     try {
@@ -298,6 +298,7 @@ internal sealed partial class Lowering {
       var statements = new List<IrStmt>();
       var value = build(statements);
       statements.Add(new IrReturn(value));
+      this.DeclareBound(statements, variable.DeclaringSyntaxReferences[0].GetSyntax(), outerBound);
       var lambda = IrLambda.Of([parameter], result, [.. this._locals], new IrBlock(statements));
       this._nested.Add(parameter);
       this._nested.AddRange(this._locals);

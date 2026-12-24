@@ -75,6 +75,7 @@ become IR operations instead of imported functions.
 | Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch; [classes](../reference/classes.md) |
 | Nullable values and null-aware operators | Explicit optional operations; [optional values](../reference/optional-values.md) |
 | Enums | Named integer types and their operations; [enums](../reference/enums.md) |
+| `is`, `switch` expressions and pattern labels on scalars | Comparisons in the order of the source; [patterns](#patterns) |
 | Delegates, lambdas and local functions | Function references and closures; [functions and closures](../reference/functions-and-closures.md) |
 | Generic methods and supported generic types | Closed instantiations, not open generic IR; [generics](../reference/generics.md) |
 | `List`, `Dictionary`, `HashSet` operations | Typed collections with their equality and enumeration contracts; [collections](../reference/collections.md) |
@@ -88,6 +89,26 @@ become IR operations instead of imported functions.
 The body is structured IR: blocks, conditions, loops, switches, returns, exceptions and resource
 scopes. It is not a typed SSA graph with phis. Each family above has restrictions; its reference
 page describes the accepted forms and counterexamples.
+
+## Patterns
+
+`is`, `switch` expressions and the labels of `switch` statements take constant, relational, `not`, `and`,
+`or` and parenthesized patterns on integers, `char`, enums of the file, `float`, `double`, `bool` and
+`string` (constants only), with `when` clauses on arms and labels.
+
+```csharp
+static int Window(int level) => level switch { 1 => 32, 2 or 3 => 64, >= 4 and < 9 => 128, _ => throw new ArgumentException("level") };
+```
+
+- The operand is evaluated once and first. It is copied to a temporary only where it is more than a variable and
+  more than one test reads it, or where a `when` clause may write the variable.
+- A `switch` expression becomes a chain of conditional expressions whose last arm has no test. The compiler decides whether the
+  arms cover every value (`CS8509`, `CS8524`, `CS8846`, also where the source suppresses them); an expression that leaves
+  some out, for which .NET throws `SwitchExpressionException`, is refused.
+- `not > c` stays the negation of the comparison, which a NaN tells from `<= c`.
+- Refused by name (`PLY1002`): type, declaration, `var`, property, positional and list patterns inside these forms, a NaN,
+  `null` beside other patterns, patterns on a nullable value, an operand with work of its own that no pattern reads, and an
+  argument of `base(…)` or `this(…)` that would need a temporary.
 
 ## Semantic rules
 

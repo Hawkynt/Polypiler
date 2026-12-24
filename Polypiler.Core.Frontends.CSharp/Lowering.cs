@@ -323,8 +323,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (hiding is not null)
       throw new UnsupportedException(node, $"a variable with the name of the field '{hiding.Name}' it is used next to");
 
+    this.DeclareBound(statements, node);
     this._receiver = null;
-    this.DeclareBound(statements);
     return new IrFunction(name, isPublic, returnType, parameters, this._locals.ToList(), new IrBlock(statements));
   }
 
@@ -553,8 +553,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   private void Switch(SwitchStatementSyntax choice, List<IrStmt> into) {
     var value = this.Value(choice.Expression);
     var before = new List<IrStmt>();
-    var text = value.Type.IsString;
-    if (text)
+    var isPattern = choice.Sections.Any(section => section.Labels.Any(label => label is CasePatternSwitchLabelSyntax));
+    var byPosition = isPattern || value.Type.IsString;
+    if (isPattern)
+      value = this.PatternSelector(choice, value, before);
+    else if (byPosition)
       value = this.StringSelector(choice, value, before);
     else if (!value.Type.IsInteger)
       throw new UnsupportedException(choice.Expression, $"a switch on the type {value.Type}");
@@ -569,17 +572,15 @@ internal sealed partial class Lowering(string path, BoundModel model) {
           case DefaultSwitchLabelSyntax:
             isDefault = true;
             break;
-          // A section of a switch on a string is chosen by its position, which the selector computed.
-          case CaseSwitchLabelSyntax when text:
+          // A section of a switch on a string or with a pattern is chosen by its position, which the selector computed.
+          case CaseSwitchLabelSyntax or CasePatternSwitchLabelSyntax when byPosition:
             if (labels.Count == 0)
               labels.Add(sections.Count);
 
             break;
-          case CaseSwitchLabelSyntax constant:
-            labels.Add(((IrConst)this.Value(constant.Value)).Value);
-            break;
           default:
-            throw new UnsupportedException(label, label.Kind().ToString());
+            labels.Add(((IrConst)this.Value(((CaseSwitchLabelSyntax)label).Value)).Value);
+            break;
         }
 
       var body = new List<IrStmt>();
@@ -971,12 +972,18 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.StepValue(unary, unary.Operand, unary.IsKind(SyntaxKind.PostIncrementExpression), true);
       case PrefixUnaryExpressionSyntax unary:
         return this.Unary(unary);
+      case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.IsExpression } test when model.GetConstantValue(test.Right).HasValue:
+        return this.IsConstant(test);
       case BinaryExpressionSyntax binary:
         return this.Binary(binary);
       case ConditionalExpressionSyntax choice:
         var (condition, whenTrue, whenFalse) = (this.Value(choice.Condition), this.Value(choice.WhenTrue), this.Value(choice.WhenFalse));
         return whenTrue.Type == whenFalse.Type ? new IrConditional(condition, whenTrue, whenFalse)
           : throw new UnsupportedException(choice, "a conditional expression whose branches are objects of two classes");
+      case IsPatternExpressionSyntax test:
+        return this.IsPattern(test);
+      case SwitchExpressionSyntax choice:
+        return this.SwitchExpression(choice);
       case CastExpressionSyntax cast when this.EnumCast(cast, type) is { } listed:
         return listed;
       case CastExpressionSyntax cast:
