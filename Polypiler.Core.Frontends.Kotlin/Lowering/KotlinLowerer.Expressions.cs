@@ -738,8 +738,8 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Two branch values of one type: a literal of one takes the other's type.</summary>
   private (IrExpr First, IrExpr Second) Branches(KExpression first, KExpression second, IrType? expected, KNode at,
     IReadOnlyList<(string Name, IrType Type)>? firstProven = null, IReadOnlyList<(string Name, IrType Type)>? secondProven = null) {
-    IrExpr First(IrType? type) => this.Narrowed(firstProven ?? [], () => this.Expression(first, type));
-    IrExpr Second(IrType? type) => this.Narrowed(secondProven ?? [], () => this.Expression(second, type));
+    IrExpr First(IrType? type) => this.Branch(() => this.Narrowed(firstProven ?? [], () => this.Expression(first, type)));
+    IrExpr Second(IrType? type) => this.Branch(() => this.Narrowed(secondProven ?? [], () => this.Expression(second, type)));
     if (first is KNull && expected is null) {
       var value = Second(null);
       var type = Nullable(value.Type, at);
@@ -779,6 +779,27 @@ internal sealed partial class KotlinLowerer {
     return conditional;
   }
 
+  /// <summary>
+  /// A value that runs only where its branch is taken - a branch of an <c>if</c> or a <c>when</c>, or a
+  /// condition of a <c>when</c> after the first: the statements it needs are kept with it in an
+  /// <see cref="IrBlockValue"/> instead of running before the whole expression.
+  /// </summary>
+  private IrExpr Branch(Func<IrExpr> lower) {
+    var outer = new List<IrStmt>(this._pending);
+    this._pending.Clear();
+    try {
+      var value = lower();
+      if (this._pending.Count == 0)
+        return value;
+
+      var block = new IrBlockValue(new IrBlock([.. this._pending]), value);
+      return this.IsChar(value) ? this.Char(block) : block;
+    } finally {
+      this._pending.Clear();
+      this._pending.AddRange(outer);
+    }
+  }
+
   /// <summary><c>when</c> as a value of one expression per branch: a chain of conditional values.</summary>
   private IrExpr WhenValue(KWhen choice, IrType? expected) {
     if (choice.Entries.Any(entry => IsStatements(entry.Body)))
@@ -797,12 +818,15 @@ internal sealed partial class KotlinLowerer {
         choice = this.Exhaustive(choice, subject);
         var otherwise = choice.Entries.FirstOrDefault(entry => entry.Conditions.Count == 0)
           ?? throw Refuse(KotlinFrontend.Control, choice, "a when whose value is used needs an else branch in the imported subset");
-        var fallback = this.Narrowed(this.Proven(otherwise, subject is not null), () => this.Expression(Last(otherwise.Body)!, expected));
+        var fallback = this.Branch(() => this.Narrowed(this.Proven(otherwise, subject is not null), () => this.Expression(Last(otherwise.Body)!, expected)));
         var type = fallback.Type;
         var result = fallback;
-        foreach (var entry in choice.Entries.Where(entry => entry.Conditions.Count > 0).Reverse()) {
-          var value = this.Narrowed(this.Proven(entry, subject is not null), () => this.Coerce(this.Expression(Last(entry.Body)!, type), type, entry));
-          var condition = entry.Conditions.Select(test => this.Test(test, subject)).Aggregate((x, y) => new IrBinary(IrBinaryOp.LogicalOr, x, y));
+        var tested = choice.Entries.Where(entry => entry.Conditions.Count > 0).ToList();
+        foreach (var entry in Enumerable.Reverse(tested)) {
+          var value = this.Branch(() => this.Narrowed(this.Proven(entry, subject is not null), () => this.Coerce(this.Expression(Last(entry.Body)!, type), type, entry)));
+          // The first test runs whenever the when does; any other only where those before it fail.
+          var condition = entry.Conditions.Select((test, index) => entry == tested[0] && index == 0 ? this.Test(test, subject) : this.Branch(() => this.Test(test, subject)))
+            .Aggregate((x, y) => new IrBinary(IrBinaryOp.LogicalOr, x, y));
           result = new IrConditional(condition, value, result);
         }
 

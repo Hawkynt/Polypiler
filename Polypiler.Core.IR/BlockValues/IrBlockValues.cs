@@ -289,7 +289,7 @@ public static class IrBlockValues {
     private IrInvoke Called(IrBlockValue block) {
       // The bodies of the block values it evaluates first are its own statements now: their locals are the lambda's too.
       var body = this.Block(block.Body);
-      var declared = Declared(body).ToList();
+      var declared = Declared(body).Distinct().ToList();
       this.Moved.UnionWith(declared);
       // A value of no type stands only where a statement evaluates it first, and runs in front of it.
       var value = this.Expression(block.Value);
@@ -297,10 +297,21 @@ public static class IrBlockValues {
       return new IrInvoke(value.Type, lambda, []);
     }
 
-    /// <summary>The locals a block declares, in its nested blocks too, but not in the lambdas in it.</summary>
+    /// <summary>
+    /// The locals a block declares, in its nested blocks too, but not in the lambdas in it: those of
+    /// its declarations and those its statements bind, the variables of a loop, a resource and a catch.
+    /// </summary>
     private static IEnumerable<IrLocal> Declared(IrStmt statement) {
-      if (statement is IrDeclare declare)
-        yield return declare.Local;
+      IEnumerable<IrLocal?> own = statement switch {
+        IrDeclare declare => [declare.Local],
+        IrForEachCollection loop => [loop.Element, loop.Value],
+        IrForEachSequence loop => [loop.Element],
+        IrUsing { IsDeclaration: true } scope => [scope.Resource],
+        IrTry attempt => attempt.Catches.Select(clause => clause.Local),
+        _ => []
+      };
+      foreach (var local in own.OfType<IrLocal>())
+        yield return local;
 
       foreach (var block in IrTree.Blocks(statement))
         foreach (var inner in block.Statements.SelectMany(Declared))
