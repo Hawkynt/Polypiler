@@ -81,6 +81,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | method some class overrides (#2898) | the exported method of the class that declares it calls the override, `return a.self.fee(amount)`: `self` holds the object itself as an interface of these methods, `accountMethods`, and `New…` sets it; each body is an unexported method, `fee` |
 | virtual call (#2898) | the body itself where every object the receiver may be selects one of its class or a base class, otherwise the method above; `base.M()` is `s.Account.m()` |
 | value of a class where its base class is expected (#2898) | `&s.Account` of a value known to be an object, otherwise `plySavingsAsAccount(s)`, which keeps `nil` |
+| type test, `as` and cast to a derived class (#2914) | `plyShapeAsSquare(s)`, a type switch on `s.Object()` with one case per class with objects that is the target or derives from it, `nil` for any other object and for `nil`; a test is `plyShapeAsSquare(s) != nil`, a cast `plyShapeToSquare(s)`, which panics with `invalid cast` where the object is of another class. A test of the same or a base class is `s != nil` |
 | class of fields alone: a [shape](../reference/records.md) (#1588) or a class like it, without base, interface, method, property or static field, that nothing derives from (#1601) | a struct with exported fields, held through a pointer `*T`, so that two variables share one object; `new` is `&T{}`, then the constructor's function on it, `boxCtor(t)`, unless its body is empty; `null` is `nil`, identity `==` |
 | [closed union](../reference/unions.md) of numbers and truth values (#1601) | a struct `{Tag uint8; Value0 …; Value1 …}`; made `T{Tag: 1, Value1: v}`, tag `int32(u.Tag)`, a tested payload `u.Value1`, an untested one `u.As1()`, which panics with `invalid cast`; `==` is Go's |
 | any other closed union (#1601) | an interface with the unexported method `int32OrStringTag() int32`, which marks the members' types and gives the tag, and per member a struct `{Value T}` with that method; made `Int32OrStringString{Value: v}`, a payload `u.(Int32OrStringString).Value`, whose type assertion panics with Go's `interface conversion` error for another member; `==` is Go's, or `plyEqual<U>` where a member is an optional held through a pointer |
@@ -104,8 +105,8 @@ A local of a union written as an interface is declared with its type, `var u Int
 a union made in place is converted to the interface before a type assertion. Every profile writes the
 same forms: Go 1 has interfaces, methods, type assertions and pointers.
 
-Refused: interfaces and classes that implement one, exception classes, type tests and casts to a derived
-class, the value equality of a record class, closures, function values, exceptions with handlers, maps and
+Refused: interfaces, classes that implement one, type tests and casts between a class and an interface,
+exception classes, strings and arrays that may be `null`, the value equality of a record class, closures, function values, exceptions with handlers, maps and
 sets, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
@@ -129,10 +130,11 @@ typed ones of the slice, none boxed; the operations are Go's own on the slice, w
 An index outside the list panics with Go's own message, as that of an array does
 ([exceptions](../reference/exceptions.md#go)). Go leaves open whether `*l` is read before or after a
 call of the same statement, so a value whose evaluation may change the length of a list of the type
-is taken into a temporary first. What a call may change is read off the functions it reaches; a call
-of a function value may change every list. .NET's checked loop traps when its body changes the list,
-by a count of the changes a slice does not have: such a loop is `PLY2160` where the body may change a
-list of the type. A search by equality among arrays, structs, optionals or records is `PLY2151`.
+is taken into a temporary first. What a call may change is read off the functions it reaches; a call of
+a function value may change every list, a virtual call what any override of the method changes. .NET's
+checked loop traps when its body changes the list, by a count of the changes a slice does not have: such
+a loop is `PLY2160` where the body may change a list of the type. A search by equality among arrays,
+structs, optionals or records is `PLY2151`.
 
 ## Checks
 

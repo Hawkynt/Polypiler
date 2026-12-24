@@ -50,8 +50,8 @@ public static partial class GoEmitter {
     /// <summary>The constructors another constructor begins with.</summary>
     private readonly HashSet<string> _chained = new(StringComparer.Ordinal);
 
-    /// <summary>The generated functions of the package by what they are for: the conversions to a base class and the checks for <c>nil</c>.</summary>
-    private readonly Dictionary<string, string> _references = new(StringComparer.Ordinal);
+    /// <summary>The generated functions of the package by what they are for and between which classes: the conversions to a base or a derived class and the checks for <c>nil</c>.</summary>
+    private readonly Dictionary<(string Wanted, IrClassType From, IrClassType To), string> _references = [];
 
     /// <summary>The object of the member being written, which is never <c>nil</c>; <see langword="null"/> in any other function.</summary>
     private IrLocal? _receiver;
@@ -279,9 +279,7 @@ public static partial class GoEmitter {
       IrNew creation when this._makers.TryGetValue(creation.Constructor.Function, out var maker)
         => new GoCall(Name(maker), this.Operands([.. As(creation.Arguments, this._byName[creation.Constructor.Function].Parameters.Skip(1))])) { Type = creation.Type },
       IrMethodCall call => this.MethodCall(call),
-      IrCast { Type.ClassType: { } type } cast when cast.Value.Type.ClassType?.DerivesFrom(type) == true => this.Upcast(cast.Value, type),
-      IrAsCast { Type.ClassType: { } type } cast when cast.Value.Type.ClassType?.DerivesFrom(type) == true => this.Upcast(cast.Value, type),
-      _ => null
+      _ => this.Casts(expression)
     };
 
     /// <summary>The locals of the function being written that hold an object wherever they are read.</summary>
@@ -330,9 +328,9 @@ public static partial class GoEmitter {
 
     /// <summary>A call of a generated function on a reference, which is made the first time it is needed.</summary>
     private GoCall ReferenceHelper(string wanted, IrClassType from, IrClassType to, Func<GoExpr, IReadOnlyList<GoStmt>> body, GoExpr argument) {
-      if (!this._references.TryGetValue(wanted, out var name)) {
+      if (!this._references.TryGetValue((wanted, from, to), out var name)) {
         name = this.TakeHelper(wanted);
-        this._references[wanted] = name;
+        this._references[(wanted, from, to)] = name;
         this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["o"], new GoStar(Name(this._types[from])))], [new GoField([], new GoStar(Name(this._types[to])))]), new GoBlock(body(Name("o")))) { IsHelper = true });
       }
 

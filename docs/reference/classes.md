@@ -288,7 +288,8 @@ are never written.
 
 **Go.** A class is a struct held through a pointer that embeds the struct of its base class, a method some
 class overrides is reached through an interface the object holds of itself, and `New…` makes an object
-(#2898). Interfaces, type tests and casts to a derived class are refused still. See
+(#2898). A type test and a cast to a derived class are a type switch on the object (#2914). Interfaces are
+refused still. See
 [Go backend](../architecture/GO-BACKEND.md#lowering).
 
 ## Known differences

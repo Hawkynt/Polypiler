@@ -13,14 +13,17 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-classes.feature</c> (#2898): C# classes translated as
+/// The steps of <c>tests/features/lang/go/be-go-classes.feature</c> (#2898) and <c>be-go-casts.feature</c> (#2914): C# classes translated as
 /// <c>translate</c> does it, vetted, built and run by the pinned go, and compared with the C# compiler's
 /// build of the same source.
 /// </summary>
-[Binding, Scope(Feature = "Go backend: classes")]
+[Binding, Scope(Feature = "Go backend: classes"), Scope(Feature = "Go backend: type tests and casts")]
 public sealed class GoClassSteps {
 
   private IrModule? _module;
+  private string _source = GoClassCases.Source;
+  private IReadOnlyList<PrototypeCall> _calls = GoClassCases.Calls;
+  private IrTrap _failure = IrTrap.NullReference;
   private GoTranslation? _translation;
   private IReadOnlyList<string> _problems = [];
 
@@ -28,6 +31,12 @@ public sealed class GoClassSteps {
 
   [Given("^the C# classes of the hierarchy$")]
   public void TheClasses() => this._module = PrototypeFixture.Import("Hierarchy.cs", GoClassCases.Source);
+
+  [Given("^the C# classes with type tests and casts$")]
+  public void TheCasts() {
+    (this._source, this._calls, this._failure) = (GoClassCases.Casts, GoClassCases.CastCalls, IrTrap.InvalidCast);
+    this._module = PrototypeFixture.Import("Casts.cs", this._source);
+  }
 
   [Given("^the C# source \"(.*)\"$")]
   public void TheSource(string source) => this._module = PrototypeFixture.Import("S.cs", source);
@@ -50,10 +59,10 @@ public sealed class GoClassSteps {
   [Then("^every call gives what .NET gives$")]
   public void GivesDotNets() {
     new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
-    var compiled = GeneratedCSharp.CompileSource(GoClassCases.Source);
-    var expected = GoClassCases.Calls.Select(call => PrototypeFixture.InvokedOutcome(compiled.Method(call.Method), call)).ToList();
-    Assert.That(expected, Has.Some.EqualTo(PrototypeFixture.Trap(IrTrap.NullReference)), "the cases reach a null reference");
-    Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, GoClassCases.Calls), Is.EqualTo(expected), this.Text);
+    var compiled = GeneratedCSharp.CompileSource(this._source);
+    var expected = this._calls.Select(call => PrototypeFixture.InvokedOutcome(compiled.Method(call.Method), call)).ToList();
+    Assert.That(expected, Has.Some.EqualTo(PrototypeFixture.Trap(this._failure)), $"the cases reach {this._failure}");
+    Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, this._calls), Is.EqualTo(expected), this.Text);
   }
 
   [Then("^what ran before a call on null failed is what the IR states$")]

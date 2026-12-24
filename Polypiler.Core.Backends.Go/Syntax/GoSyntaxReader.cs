@@ -677,6 +677,7 @@ public static class GoSyntaxReader {
       this._level = -1;
       GoStmt? init = null;
       GoExpr? tag = null;
+      string? bound = null;
       if (!this.Peek.Is("{")) {
         var first = this.Simple();
         if (this.Peek.Kind == Kind.Semicolon && this.Peek.Text == ";") {
@@ -684,6 +685,8 @@ public static class GoSyntaxReader {
           init = first;
           if (!this.Peek.Is("{"))
             tag = this.Expression();
+        } else if (first is GoAssign { Op: ":=", Left: [GoIdent name], Right: [GoTypeAssert { AssertedType: GoIdent { Name: "type" } } guard] }) {
+          (bound, tag) = (name.Name, guard);
         } else {
           tag = first is GoExprStmt expression ? expression.Expression : throw this.Error("a tag");
         }
@@ -719,7 +722,7 @@ public static class GoSyntaxReader {
         clauses.Add(new GoCaseClause(values, body));
       }
 
-      return new GoSwitch(init, tag, clauses);
+      return new GoSwitch(init, tag, clauses) { Bound = bound };
     }
 
     #endregion
@@ -777,7 +780,8 @@ public static class GoSyntaxReader {
       while (true) {
         if (this.Accept(".")) {
           if (this.Accept("(")) {
-            var asserted = this.Type();
+            // x.(type), the guard of a type switch.
+            var asserted = this.Accept("type") ? new GoIdent("type") : this.Type();
             this.Expect(")");
             expression = new GoTypeAssert(expression, asserted);
             continue;

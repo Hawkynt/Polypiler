@@ -94,7 +94,11 @@ public static partial class GoEmitter {
         IrBind bind => this.Bind(bind),
         IrNull { Type.IsFunction: true } => Name("nil"),
         IrThrowExpression thrown => new GoCall(new GoFuncLit(new GoFuncType([], [new GoField([], this.TypeOf(thrown.Type))]), new GoBlock([this.Panic(thrown.Exception)])), []),
-        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(KindOf(expression))
+        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(expression switch {
+          IrNull missing => $"Null of {missing.Type}",
+          IrIsNull test => $"IsNull of {test.Value.Type}",
+          _ => KindOf(expression)
+        })
       };
     }
 
@@ -222,6 +226,7 @@ public static partial class GoEmitter {
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger,
       IrUnary { Op: IrUnaryOp.NegateChecked } => true,
       IrConvert { Contract: not IrConversion.Wrap } => true,
+      IrCast { Type.ClassType: { } type } cast => cast.Value.Type.ClassType?.DerivesFrom(type) != true,
       _ => false
     });
 
