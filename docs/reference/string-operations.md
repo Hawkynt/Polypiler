@@ -239,7 +239,10 @@ distinct pattern and flags into static Thompson NFA bytecode and UTF-16 range ta
 repetitions that exceed the instruction cap by name (`PLY1550`). The JVM backend walks the same
 program over the UTF-16 code units in the helper `$regexTest`, its instructions and ranges string constants
 of the class: `java.util.regex` matches code points, so `^[^]$` would match a surrogate pair there. A pattern
-of more than 4096 states, or whose ranges fill more than one constant, is refused (`PLY3152`).
+of more than 4096 states, or whose ranges fill more than one constant, is refused (`PLY3152`). The Go
+backend writes `var plyPattern = regexp.MustCompile(…)` per pattern and flags and tests with `MatchString`,
+and refuses a pattern that `regexp`, which matches code points, would decide otherwise (`PLY2151`,
+[Go backend](../architecture/GO-BACKEND.md#regular-expressions)).
 
 ### A pattern made when the program runs
 

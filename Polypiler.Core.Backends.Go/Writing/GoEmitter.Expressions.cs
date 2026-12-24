@@ -585,6 +585,10 @@ public static partial class GoEmitter {
       if (!(from.IsNumeric && to.IsNumeric) || from.IsBigInt || to.IsBigInt)
         return from == to ? this.Expression(conversion.Operand) : this.Inexpressible($"Convert from {from} to {to}");
 
+      // Go's arithmetic on a narrow type wraps as the IR's on the wider one wrapped back: uint8(uint32(a) + uint32(b)) is a + b.
+      if (conversion.Contract == IrConversion.Wrap && from.IsInteger && to.IsInteger && to.Bits < 32 && GoHelpers.GoName(from) != GoHelpers.GoName(to) && Narrowed(conversion.Operand, to) is { } narrow)
+        return this.Expression(narrow);
+
       var value = this.Expression(conversion.Operand);
       if (from.IsFloat && to.IsInteger) {
         var wide = from == IrType.F32 ? this.Conversion(IrType.F64, value) : value;
@@ -596,10 +600,6 @@ public static partial class GoEmitter {
 
       if (GoHelpers.GoName(from) == GoHelpers.GoName(to))
         return value;
-
-      // Go's arithmetic on a narrow type wraps as the IR's on the wider one wrapped back: uint8(uint32(a) + uint32(b)) is a + b.
-      if (conversion.Contract == IrConversion.Wrap && to.IsInteger && to.Bits < 32 && Narrowed(conversion.Operand, to) is { } narrow)
-        return this.Expression(narrow);
 
       return this.Conversion(to, value);
     }
