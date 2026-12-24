@@ -19,8 +19,26 @@ public static partial class RustEmitter {
     /// </summary>
     private void RefuseDivergingKeptArray(IrFieldStore store) {
       if (store.Field.Type.IsArray && store.Value is IrLocalRef { Local: var parameter } && this._function.Parameters.Contains(parameter)
-          && this.MayDiverge(this._function.Name, this._function.Parameters.ToList().IndexOf(parameter), store.Field, []))
+          && this.FieldRead(store.Field) && this.MayDiverge(this._function.Name, this._function.Parameters.ToList().IndexOf(parameter), store.Field, []))
         this.Refuse("an array a field keeps that its caller writes after");
+    }
+
+    /// <summary>
+    /// Whether a function that may run reads a field: one that is no method, or a method a call names or a call that selects its
+    /// method by its object may run. A field nobody reads shows neither side's writes, whatever the caller does with the array it
+    /// gave (hash/chc.js, whose block cipher instance takes the key on a slot only the hash's own, never-read property fills, #2856).
+    /// </summary>
+    private bool FieldRead(IrField field) {
+      var methods = this._classes.SelectMany(type => type.Methods).Select(method => method.Function).ToHashSet(StringComparer.Ordinal);
+      bool Loads(IrFunction function) => IrClosures.Within(function.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
+        .Any(node => node is IrFieldLoad load && load.Field == field);
+      bool Runs(IrFunction function) => !methods.Contains(function.Name)
+        || this._module.Functions.Any(caller => IrClosures.Within(caller.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).Any(node => node switch {
+          IrCall call => call.Function == function.Name,
+          IrMethodCall method => this.MayRun(method, function.Name, caller),
+          _ => false
+        }));
+      return this._module.Functions.Any(function => Loads(function) && Runs(function));
     }
 
     /// <summary>Whether a caller of a function passes, at a position, an array it still names after the call while it or the field is written.</summary>
@@ -33,7 +51,7 @@ public static partial class RustEmitter {
           foreach (var node in IrTree.Expressions(statement).SelectMany(IrTree.Nodes)) {
             var argument = node switch {
               IrCall call when call.Function == function && position < call.Arguments.Count => call.Arguments[position],
-              IrMethodCall method when position > 0 && position - 1 < method.Arguments.Count && Implementations(method, this._classes).Contains(function, StringComparer.Ordinal)
+              IrMethodCall method when position > 0 && position - 1 < method.Arguments.Count && this.MayRun(method, function, caller)
                 => method.Arguments[position - 1],
               _ => null
             };
@@ -123,14 +141,91 @@ public static partial class RustEmitter {
             return true;
         return false;
       }
+    }
 
-      static string? Resolved(IrClassType type, IrMethod root) {
-        for (var at = type; at is not null; at = at.Base)
-          if (at.Methods.FirstOrDefault(method => ReferenceEquals(method.Root, root)) is { } found)
-            return found.Function;
-        return null;
+    /// <summary>The function a class runs for a method slot, its own or the nearest base's; <see langword="null"/> where none has it.</summary>
+    private static string? Resolved(IrClassType type, IrMethod root) {
+      for (var at = type; at is not null; at = at.Base)
+        if (at.Methods.FirstOrDefault(method => ReferenceEquals(method.Root, root)) is { } found)
+          return found.Function;
+      return null;
+    }
+
+    /// <summary>
+    /// Whether a call that selects its method by its object may run a function: some class the module makes objects of runs it for
+    /// the call's slot. A base class's setter every class that is made replaces never runs (hash/chc.js, whose IBlockCipherInstance
+    /// keeps the key it is given and whose only instances are block/rijndael.js's, which copy it, #2856); a class that is no
+    /// receiver's class or derived from it is no object the call can have.
+    /// </summary>
+    private bool MayRun(IrMethodCall call, string function, IrFunction caller)
+      => ((call.Target is { } target ? this.Holds(target, caller, []) : null) ?? (this._made ??= this.Made()))
+        .Any(type => (call.Target?.Type.ClassType is not { } receiver || type.DerivesFrom(receiver)) && Resolved(type, call.Method.Root) == function);
+
+    /// <summary>
+    /// The classes of the objects an expression may give, where the module says: a construction, a call of a function of the
+    /// module whose every result says, and a variable whose every value says (cipherInstance = this.blockCipher.CreateInstance(false)
+    /// of hash/chc.js, whose implementations make block/rijndael.js's instances only, #2856); <see langword="null"/> for any other.
+    /// </summary>
+    private List<IrClassType>? Holds(IrExpr value, IrFunction scope, HashSet<string> asked) {
+      switch (value) {
+        case IrNew { Type.ClassType: { } made }:
+          return [made];
+        case IrNull:
+          return [];
+        case IrLocalRef { Local: var local } when !scope.Parameters.Contains(local): {
+          var values = IrClosures.Within(scope.Body).SelectMany(statement => statement switch {
+            IrDeclare { Local: var declared, Initializer: { } initial } when ReferenceEquals(declared, local) => [initial],
+            IrDeclare { Local: var declared, Initializer: null } when ReferenceEquals(declared, local) => [null!],
+            IrAssign { Local: var assigned, Value: var given } when ReferenceEquals(assigned, local) => [given],
+            _ => Array.Empty<IrExpr>()
+          }).ToList();
+          return values.Count > 0 && values.All(given => given is not null) ? Union(values.Select(given => this.Holds(given, scope, asked))) : null;
+        }
+        case IrCall call when this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is { } callee:
+          return this.ResultClasses(callee, asked);
+        case IrMethodCall method:
+          // What the classes the call can have run: the made ones of its receiver's class (an IBlockCipher's CreateInstance, never a hash's).
+          return Union((this._made ??= this.Made()).Where(type => method.Target?.Type.ClassType is not { } receiver || type.DerivesFrom(receiver))
+            .Select(type => Resolved(type, method.Method.Root)).OfType<string>().Distinct(StringComparer.Ordinal)
+            .Select(name => this._module.Functions.FirstOrDefault(function => function.Name == name))
+            .Select(callee => callee is null ? null : this.ResultClasses(callee, asked)));
+        default:
+          return null;
       }
     }
+
+    /// <summary>The classes of the objects a function may give back; a function already being asked about gives none more.</summary>
+    private List<IrClassType>? ResultClasses(IrFunction function, HashSet<string> asked) {
+      if (!asked.Add(function.Name))
+        return [];
+
+      var returned = IrClosures.Within(function.Body).OfType<IrReturn>().ToList();
+      return returned.All(result => result.Value is not null) ? Union(returned.Select(result => this.Holds(result.Value!, function, asked))) : null;
+    }
+
+    private static List<IrClassType>? Union(IEnumerable<List<IrClassType>?> parts) {
+      var all = new List<IrClassType>();
+      foreach (var part in parts) {
+        if (part is null)
+          return null;
+        all.AddRange(part.Where(type => !all.Any(known => ReferenceEquals(known, type))));
+      }
+      return all;
+    }
+
+    /// <summary>
+    /// The classes the module makes objects of: a construction outside the functions object lowering adds per constructor, and the
+    /// class of each of those functions something calls. Lowering adds one for every class, made or not.
+    /// </summary>
+    private List<IrClassType> Made() {
+      static IEnumerable<IrExpr> Nodes(IrFunction function) => IrClosures.Within(function.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes);
+      bool Maker(IrFunction function) => function.Name.StartsWith(ObjectLowering.NewPrefix, StringComparison.Ordinal);
+      var called = this._module.Functions.Where(function => !Maker(function)).SelectMany(Nodes).OfType<IrCall>().Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
+      return [.. this._module.Functions.Where(function => !Maker(function) || called.Contains(function.Name)).SelectMany(Nodes)
+        .OfType<IrNew>().Select(creation => creation.Type.ClassType).OfType<IrClassType>().Distinct<IrClassType>(ReferenceEqualityComparer.Instance)];
+    }
+
+    private List<IrClassType>? _made;
 
     /// <summary>Whether a statement writes the elements of an array a test names: a store, a step, a fill or a copy into it, a writable view, a call that writes its parameter.</summary>
     private bool WritesArray(IrStmt statement, Func<IrExpr, bool> names)
