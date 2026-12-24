@@ -144,7 +144,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     var module = new IrModule(name, functions, this._constants.Values.ToList()) {
       Types = [.. this._types], Globals = [.. this._initialized.Select(entry => entry.Global)],
-      Caveats = this._cultureImplied ? [CSharpFrontend.InvariantCulture] : [],
+      Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[]],
       ForeignFunctions = this.ForeignFunctions
     };
     if (this._diagnostics.Count == 0)
