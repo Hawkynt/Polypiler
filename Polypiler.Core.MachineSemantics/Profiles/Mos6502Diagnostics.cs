@@ -1,7 +1,7 @@
 namespace Polypiler.Core.MachineSemantics.Profiles;
 
 /// <summary>
-/// The diagnostics of 6502 machine profiles and image loading (#1024) of the instruction decoder (#1018) and of the instruction semantics (#1027), as <c>spec/diagnostics.yaml</c>
+/// The diagnostics of 6502 machine profiles and image loading (#1024) of the instruction decoders (#1018, #1029) and of the instruction semantics (#1027), as <c>spec/diagnostics.yaml</c>
 /// registers them in the block <c>PLY3400</c>–<c>PLY3499</c> of the 65xx family.
 /// </summary>
 public static class Mos6502Diagnostics {
@@ -39,6 +39,10 @@ public static class Mos6502Diagnostics {
   public static readonly DiagnosticDescriptor NoByte = new("PLY3412", DiagnosticSeverity.Error, ExitCode.InvalidSource, "${0:X4}: no byte to decode", "mos6502.decode.no-byte");
 
   /// <summary><c>PLY3415</c>: an instruction the semantics in use do not expand. Arguments: the address, the mnemonic.</summary>
+  /// <summary><c>PLY3460</c> (warning): an opcode a 65C02 data sheet reserves, decoded as a <c>NOP</c> of its defined length (#1029). Arguments: the address, the opcode, the length, the CPU.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor ReservedOpcode = new("PLY3460", DiagnosticSeverity.Warning, null, "${0:X4}: opcode ${1:X2} is a reserved {2}-byte NOP on {3}", "wdc65c02.decode.reserved");
+
   [Diagnostic]
   public static readonly DiagnosticDescriptor NoSemantics = new("PLY3415", DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "${0:X4}: {1} has no semantics in this profile", "mos6502.semantics.unsupported");
 

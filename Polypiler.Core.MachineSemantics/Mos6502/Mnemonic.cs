@@ -1,6 +1,10 @@
 namespace Polypiler.Core.MachineSemantics.Mos6502;
 
-/// <summary>The 56 documented mnemonics of the NMOS 6502, as the MCS6500 programming manual names them.</summary>
+/// <summary>
+/// The 56 documented mnemonics of the NMOS 6502, as the MCS6500 programming manual names them, followed by those
+/// the 65C02 variants add (#1029). The four bit instructions are one member each; their bit number is
+/// <see cref="Mos6502Instruction.BitIndex"/>.
+/// </summary>
 public enum Mnemonic {
 
   /// <summary><c>ADC</c>: add with carry.</summary>
@@ -169,6 +173,48 @@ public enum Mnemonic {
   TXS,
 
   /// <summary><c>TYA</c>: transfer Y to the accumulator.</summary>
-  TYA
+  TYA,
+
+  /// <summary><c>BRA</c>: branch always (65C02).</summary>
+  BRA,
+
+  /// <summary><c>PHX</c>: push X (65C02).</summary>
+  PHX,
+
+  /// <summary><c>PHY</c>: push Y (65C02).</summary>
+  PHY,
+
+  /// <summary><c>PLX</c>: pull X (65C02).</summary>
+  PLX,
+
+  /// <summary><c>PLY</c>: pull Y (65C02).</summary>
+  PLY,
+
+  /// <summary><c>STZ</c>: store zero (65C02).</summary>
+  STZ,
+
+  /// <summary><c>TRB</c>: test and reset bits (65C02).</summary>
+  TRB,
+
+  /// <summary><c>TSB</c>: test and set bits (65C02).</summary>
+  TSB,
+
+  /// <summary><c>RMB0</c>–<c>RMB7</c>: reset a bit of a page-zero byte (Rockwell and WDC 65C02).</summary>
+  RMB,
+
+  /// <summary><c>SMB0</c>–<c>SMB7</c>: set a bit of a page-zero byte (Rockwell and WDC 65C02).</summary>
+  SMB,
+
+  /// <summary><c>BBR0</c>–<c>BBR7</c>: branch if a bit of a page-zero byte is reset (Rockwell and WDC 65C02).</summary>
+  BBR,
+
+  /// <summary><c>BBS0</c>–<c>BBS7</c>: branch if a bit of a page-zero byte is set (Rockwell and WDC 65C02).</summary>
+  BBS,
+
+  /// <summary><c>STP</c>: stop the clock until reset (WDC 65C02).</summary>
+  STP,
+
+  /// <summary><c>WAI</c>: wait for an interrupt (WDC 65C02).</summary>
+  WAI
 
 }

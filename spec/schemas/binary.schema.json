@@ -78,7 +78,8 @@
           "length": { "type": "integer", "minimum": 1, "description": "The instruction's size in bytes: the opcode bytes plus the mode's operandBytes." },
           "cycles": { "type": "integer", "minimum": 1 },
           "flags": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "The flags of 'flags' the instruction affects." },
-          "documented": { "type": "boolean", "description": "false marks an opcode the manufacturer does not document; a lifter refuses it unless its issue says otherwise." }
+          "documented": { "type": "boolean", "description": "false marks an opcode the manufacturer does not document; a lifter refuses it unless its issue says otherwise." },
+          "reserved": { "type": "boolean", "description": "true marks an opcode the data sheet reserves and the part executes as a NOP of the row's length; a decoder decodes it as such and warns." }
         }
       }
     },
