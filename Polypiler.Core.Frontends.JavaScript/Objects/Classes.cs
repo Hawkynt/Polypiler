@@ -51,6 +51,7 @@ internal static class Classes {
           // A static getter is a static method of no parameters, which Class.key calls (#2494).
           Kind = member.IsStatic ? IrMethodKind.Method : member.Member switch { MemberKind.Getter => IrMethodKind.Getter, MemberKind.Setter => IrMethodKind.Setter, _ => IrMethodKind.Method },
           Visibility = member.Key.StartsWith('#') ? IrVisibility.Private : IrVisibility.Public,
+          IsSpecialisation = member.Alternatives is not null,
           Dispatch = member.IsStatic ? IrDispatch.Static : member.Overrides is not null || member.OverridesField is not null ? IrDispatch.Override : member.IsOverridden ? IrDispatch.Virtual : IrDispatch.Instance,
           Overrides = member.Overrides is { } replaced ? ClassModel.MethodOf(replaced) : member.OverridesField is { } field ? Accessor(field, member.Member) : null
         };

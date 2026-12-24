@@ -358,6 +358,9 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>How values reach the variables, the result and the parameters of called functions.</summary>
   public List<Flow> Flows { get; } = [];
 
+  /// <summary>The branch each <c>if</c> of a specialisation takes that a test of its own parameter decides (#2744): the other never runs.</summary>
+  public Dictionary<IfStatement, bool> Taken { get; } = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>The variables that stand alone as the test of an <c>if</c>, a <c>while</c>, a <c>do</c> or a <c>for</c>: only whether they are zero is read there.</summary>
   public HashSet<Identifier> Tests { get; } = [];
 

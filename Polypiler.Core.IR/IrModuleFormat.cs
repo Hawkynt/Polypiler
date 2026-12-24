@@ -516,6 +516,7 @@ public static partial class IrModuleFormat {
         this.Count((int)method.Kind);
         this.Count((int)method.Dispatch);
         writer.Write(method.IsSealedOverride);
+        writer.Write(method.IsSpecialisation);
         this.OptionalMethod(method.Overrides);
         this.Methods(method.Implements);
       }
@@ -1509,6 +1510,7 @@ public static partial class IrModuleFormat {
         Kind = this.Enum<IrMethodKind>(),
         Dispatch = this.Enum<IrDispatch>(),
         IsSealedOverride = reader.ReadBoolean(),
+        IsSpecialisation = reader.ReadBoolean(),
         Overrides = this.OptionalMethod(),
         Implements = this.Methods()
       };
