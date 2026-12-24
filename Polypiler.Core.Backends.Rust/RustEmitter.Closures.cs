@@ -189,6 +189,8 @@ public static partial class RustEmitter {
         else if (capture.Type.IsArray)
           value = this.WritesArray(capture) ? this.Refuse("a closure that captures an array that is written")
             : !this.StaysInCall(lambda) ? this.Refuse("a closure that captures an array and may outlive the call it is made for")
+            // An array that may be null stays an Option, which the closure's body reads as one (#2870).
+            : this.IsNullableArray(capture) ? new RsMethodCall(new RsPath(name) { Type = capture.Type }, "clone", []) { Type = capture.Type }
             : this.Vector(place, false);
         else if (capture.Type.IsString)
           value = this.StringValue(place);
@@ -238,6 +240,12 @@ public static partial class RustEmitter {
     /// write the array the source's closure shares.
     /// </summary>
     private bool StaysInCall(IrLambda lambda) {
+      // A closure called where it is made, the value of a branch that needs statements (block/magma.js's
+      // `this.isInverse ? f(new Uint8Array(this._key)) : g(...)`, #2870), runs once and is gone.
+      if (IrClosures.Within(this._function.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
+          .Any(node => node is IrInvoke { Callee: var callee } && ReferenceEquals(callee, lambda)))
+        return true;
+
       var call = IrTree.Nodes(this._function.Body).OfType<IrCall>().FirstOrDefault(candidate => candidate.Arguments.Any(argument => ReferenceEquals(argument, lambda)));
       if (call is null || this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is not { } callee)
         return false;

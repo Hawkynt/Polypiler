@@ -1,0 +1,29 @@
+# The entries of the tests of the C# corpus harness (#2886).
+schema: 1
+entries:
+  - id: mini.mixer
+    fixture: mini.csharp
+    type: Mixer
+    methods:
+      - name: Sum
+        vectors:
+          - { arguments: ['010203'], expected: '6', source: arithmetic }
+      - { name: Invert, vectors: [] }
+      - { name: Blend, vectors: [] }
+  - id: mini.refused
+    fixture: mini.csharp
+    type: Refused
+    methods:
+      - { name: Next, vectors: [] }
+  - id: mini.wrong-vector
+    fixture: mini.csharp
+    type: Mixer
+    methods:
+      - name: Sum
+        vectors:
+          - { arguments: ['010203'], expected: '7', source: a mistake }
+  - id: mini.throws
+    fixture: mini.csharp
+    type: Fails
+    methods:
+      - { name: Divide, vectors: [] }

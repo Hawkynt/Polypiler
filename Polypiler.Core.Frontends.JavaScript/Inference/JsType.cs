@@ -202,7 +202,18 @@ internal sealed record JsType {
   public bool IsAbsent => this.MayBeNull || this.MayBeUndefined;
 
   /// <summary>The type without its absent values: what ToNumber or a test leaves of a value that is present.</summary>
-  public JsType Present => this with { MayBeNull = false, MayBeUndefined = false };
+  public JsType Present => this with { MayBeNull = false, MayBeUndefined = false, IsHole = false };
+
+  /// <summary>
+  /// Whether an element of a list may be a hole that a store past its length left (#2732), which reads <c>undefined</c>: a list of
+  /// such numbers is one of optional doubles, where a list of doubles <c>undefined</c> reaches otherwise stays one of doubles.
+  /// </summary>
+  public bool IsHole { get; private init; }
+
+  /// <summary>The type of an element of a list of numbers a store past its length may leave holes in (#2732).</summary>
+  /// <param name="element">The type of the elements stored.</param>
+  /// <returns>The type, which <c>undefined</c> reaches as well.</returns>
+  public static JsType Holed(JsType element) => Join(element, UndefinedValue) with { IsHole = true };
 
   /// <summary>
   /// The type of an optional key of a typedef (#1409): its stated type, or <c>undefined</c> where a value
@@ -424,10 +435,11 @@ internal sealed record JsType {
       JsKind.String => IrType.String,
       JsKind.Array when this.IsView => this.IsMemory ? IrType.Memory(this.ViewedElement) : IrType.Span(this.ViewedElement),
       // A list only absent values reach holds the widest optional number, which any number stored later fits; a list of optional
-      // integers is one of the IR (#2676), one of doubles that may be absent stays a list of doubles, as it was before.
+      // integers is one of the IR (#2676), and so is one of numbers with holes (#2732); one of doubles that may be absent otherwise
+      // stays a list of doubles, as it was before.
       JsKind.Array when this.IsGrowable && this.Element!.Kind == JsKind.Null
         => IrType.List(IrType.Optional(IrType.F64, this.Element.MayBeNull && this.Element.MayBeUndefined ? IrMissing.Null | IrMissing.Undefined : IrMissing.Null)),
-      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed == IrType.Bool || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction || listed.IsOptional && listed.Underlying!.IsInteger) ? listed : IrType.F64),
+      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed == IrType.Bool || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction || listed.IsOptional && (listed.Underlying!.IsInteger || this.Element.IsHole)) ? listed : IrType.F64),
       JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element == IrType.Bool || element.IsBigInt || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
       JsKind.Function => this.Callable!.Signature,
       JsKind.Record => IrType.Struct(this.Shape!.Registry.Declare(this.Shape)),
@@ -518,7 +530,9 @@ internal sealed record JsType {
       if (isNull && present is { Kind: JsKind.Record, Shape: { } shape } && shape.Registry.Classes.Alone(shape) is { } made)
         present = Object(made);
 
-      return Absent(present, isNull, first.MayBeUndefined || second.MayBeUndefined);
+      var absent = Absent(present, isNull, first.MayBeUndefined || second.MayBeUndefined);
+      // A hole stays one whatever else an element is (#2732).
+      return (first.IsHole || second.IsHole) && absent is { Kind: JsKind.Number, MayBeUndefined: true } ? absent with { IsHole = true } : absent;
     }
 
     if (first.Kind != second.Kind)

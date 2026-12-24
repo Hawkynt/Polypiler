@@ -68,8 +68,15 @@ public sealed class JavaScriptComputedArrayGlobalTests {
   [Test]
   public void ASliceOfATypedArray_IsACopy() => Assert.That(Run("h", []), Is.EqualTo(297.0));
 
+  /// <summary>Equivalence class: a length a call of a function of the file that reads nothing of the module gives folds to its value (#2754).</summary>
+  [Test]
+  public void ALengthAPureCallGives_Folds() {
+    var imported = JavaScriptFrontend.Import("tables.mjs", "const E = [10, 11, 12, 13, 14, 15];\n/** @returns {number} */ function k() { return 2; }\nconst R = E.slice(0, k());\n/** @returns {number} */\nexport function f() { return R.length; }\n", null);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, "f", [])), Is.EqualTo(2.0));
+  }
+
   /// <summary>Error paths: a length that may depend on what ran before, or that JavaScript throws a RangeError for, stays refused by name.</summary>
-  [TestCase("/** @returns {number} */ function k() { return 2; }\nconst R = E.slice(0, k());")]
   [TestCase("let M = 2;\nconst R = E.slice(0, M);")]
   [TestCase("const A = new Uint8Array(E.slice(1));\nconst R = new Uint8Array(A.length);")]
   [TestCase("const R = new Uint8Array(E.length - 7);")]

@@ -164,6 +164,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
   public List<Candidate> Collect(Program program) {
     this.Escapes(program, null, null);
+    this._classNames.UnionWith(ClassNames(program));
     this.ReadInFunctions(program, null, false);
     this.ReadByState(program);
     // A file that exports nothing is a script, whose declarations are all visible to whoever loads it.
@@ -300,7 +301,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
   /// <summary>
   /// Takes the variables a declaration at the top level of the file declares: those of a <c>let</c> or
-  /// a <c>var</c>, and those of a <c>const</c> that holds an array. An exported one is taken as well,
+  /// a <c>var</c>, and those of a <c>const</c> that holds an array, a computed value or an object a function reads. An exported one is taken as well,
   /// so that a function that uses it is refused for it rather than for an unknown name.
   /// </summary>
   private void Global(Statement statement) {
@@ -314,7 +315,9 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         continue;
 
       var constant = declaration.Kind == VariableDeclarationKind.Const;
-      if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator))
+      // A const a function reads that new makes - a parameter set of a class of the file - is state the module makes when it loads (#2752).
+      if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator)
+          && !(declarator.Init is NewExpression { Callee: Identifier { Name: var made } } && this._classNames.Contains(made) && this._readInFunctions.Contains(name)))
         continue;
 
       // An object a var or let of the top level makes with new, which no function names, is a local of the module's initializer,
@@ -332,6 +335,12 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       });
     }
   }
+
+  /// <summary>The names of the classes the file declares, wherever it declares them (#2752).</summary>
+  private readonly HashSet<string> _classNames = [];
+
+  private static IEnumerable<string> ClassNames(Node node)
+    => (node is ClassDeclaration { Id: { Name: var name } } ? [name] : System.Array.Empty<string>()).Concat(node.ChildNodes.SelectMany(ClassNames));
 
   /// <summary>The names a function of the file reads, which a top-level <c>const</c> of them has to be state of the module for.</summary>
   private readonly HashSet<string> _readInFunctions = [];
@@ -455,9 +464,11 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     if (items.Contains(null))
       return null;
 
-    var element = typed ?? items.Select(item => item!.Value.Type).Aggregate(JsType.Join).Ir;
+    // The elements of a table of listed numbers keep the range of the numbers, which nothing writes (#2732).
+    var joined = items.Select(item => item!.Value.Type).Aggregate(JsType.Join);
+    var element = typed ?? joined.Ir;
     var values = items.Select(item => element is null ? null : Encode(item!.Value, element)).ToList();
-    return values.Contains(null) ? null : new ModuleConstant(name, JsType.ArrayOf(JsType.Of(element!), false), new IrModuleConst(name, IrType.Array(element!), values.Select(item => item!.Value).ToList()));
+    return values.Contains(null) ? null : new ModuleConstant(name, JsType.ArrayOf(typed is null ? joined : JsType.Of(element!), false), new IrModuleConst(name, IrType.Array(element!), values.Select(item => item!.Value).ToList()));
   }
 
   /// <summary>A numeric or <c>BigInt</c> literal, negated or not: its type and its value.</summary>
