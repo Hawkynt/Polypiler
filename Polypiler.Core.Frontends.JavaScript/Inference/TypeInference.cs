@@ -372,13 +372,19 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           parameter.Type = parameter.Entry = stated.IsSigned ? JsType.I32 : JsType.U32;
       }
 
-      // One the function compares with null or undefined is one a caller may pass as either (#2818). A string, an array or an
-      // object holds that as its null already; any other type takes the null of its type, unless the function assigns the
-      // parameter - value = value !== undefined ? value : 0 replaces the absent value, which the variable then never holds -
-      // or a call of the file reaches it, whose arguments say what it takes (special/rc2wrap.js's getRC2Cipher).
-      if (!passed && parameter.ComparedWithAbsent && !parameter.Type.IsAbsent && parameter.Type.Ir is { IsNullable: false }
-          && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step))
-        parameter.Type = parameter.Entry = JsType.Join(parameter.Type, JsType.Null);
+      // One the function compares with null or undefined is one a caller may pass them as (#2818), each it tests for, as for one
+      // JSDoc does not state (#1322): === null admits null, === undefined undefined and == both, which strict tests then tell
+      // apart (#2864). A number or a truth value admits none where the function assigns the parameter - value = value !== undefined
+      // ? value : 0 replaces the absent value, which the variable then never holds - or where a call of the file reaches it, whose
+      // arguments say what it takes (special/rc2wrap.js's getRC2Cipher).
+      // A string, an array or an object holds both as its one null, which the tests then test for (#2818).
+      if (parameter.ComparedWithAbsent && !parameter.Type.IsAbsent && parameter.Type.Ir is { IsNullable: false }
+          && !passed && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step)) {
+        if (parameter.ComparedWithNull)
+          parameter.Type = parameter.Entry = JsType.Join(parameter.Type, JsType.Null);
+        if (parameter.ComparedWithUndefined)
+          parameter.Type = parameter.Entry = JsType.Join(parameter.Type, JsType.UndefinedValue);
+      }
 
       return;
     }
@@ -676,10 +682,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// A parameter JSDoc states a string or an object of, of a function the file alone calls, takes the absent values an argument may
   /// be besides the stated type, as it takes the undefined of a missing argument (#2407, #2505): a test of the parameter for null or
   /// undefined then sees them, where the IR's null of the type holds them. An array takes null where JSDoc's array types admit it
-  /// (<see cref="Shape"/>); a number keeps the stated type, which the call converts the argument to.
+  /// (<see cref="Shape"/>); a number keeps the stated type, which the call converts the argument to, unless the function tests it for
+  /// an absent value.
   /// </summary>
   private bool Absent(Variable parameter, JsType argument) {
-    if (!argument.IsAbsent || parameter.Declared!.Kind is not (JsKind.String or JsKind.Object)
+    // A number or a truth value the function tests for null or undefined takes them as well, which its tests tell apart (#2864).
+    if (!argument.IsAbsent || parameter.Declared!.Kind is not (JsKind.String or JsKind.Object) && !(parameter.ComparedWithAbsent && parameter.Declared.Kind is JsKind.Number or JsKind.Boolean)
         || (!argument.MayBeNull || parameter.Entry.MayBeNull) && (!argument.MayBeUndefined || parameter.Entry.MayBeUndefined))
       return false;
 
