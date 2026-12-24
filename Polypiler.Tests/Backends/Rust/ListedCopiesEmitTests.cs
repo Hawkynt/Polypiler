@@ -40,7 +40,7 @@ public sealed class ListedCopiesEmitTests {
 
   private static string Box(string body) => Boxes.Replace("BODY", body);
 
-  [TestCase("const boxes = [this.a, this.b]; for (let n = 0; n < boxes.length; n++) { const box = boxes[n]; box[1] = k; }", TestName = "AListOfFieldArrays_WrittenThroughAVariableOfItsRow_IsRefused")]
+  [TestCase("const boxes = [this.a, this.b]; this.b = [0, 0, 0, 0]; for (let n = 0; n < boxes.length; n++) { const box = boxes[n]; box[1] = k; }", TestName = "AListOfFieldArrays_WrittenThroughAVariableOfItsRowAfterAFieldIsStored_IsRefused")]
   [TestCase("const boxes = [this.a, this.b]; boxes[k & 1][2] = 7;", TestName = "AListOfFieldArrays_WhoseRowIsWritten_IsRefused")]
   [TestCase("const boxes = [this.a, this.b]; boxes[0][3]++;", TestName = "AListOfFieldArrays_WhoseRowIsStepped_IsRefused")]
   [TestCase("const boxes = [this.a, this.b]; this.touch(boxes);", TestName = "AListOfFieldArrays_HandedToAMethodThatWritesARow_IsRefused")]

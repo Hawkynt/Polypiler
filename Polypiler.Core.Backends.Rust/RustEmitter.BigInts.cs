@@ -19,14 +19,25 @@ public static partial class RustEmitter {
 
     /// <summary>The type of the arbitrary-precision integer, which brings the struct and its order into the crate.</summary>
     private string BigType() {
+      this.Carry();
+      return BigIntType;
+    }
+
+    /// <summary>
+    /// Brings the struct and its order into the crate, with the helper the order calls: every path to the
+    /// type goes through here, so a crate that only converts through the type builds too (#2882).
+    /// </summary>
+    private void Carry() {
+      if (this._bigInts)
+        return;
+
       this._bigInts = true;
       this.BigHelper(BigInts.Compare);
-      return BigIntType;
     }
 
     /// <summary>A helper of the arbitrary-precision integer the crate carries, with the helpers it calls; its name.</summary>
     private string BigHelper(string name) {
-      this._bigInts = true;
+      this.Carry();
       foreach (var helper in BigInts.With(name))
         this.Spell(helper.Name, () => helper);
 
