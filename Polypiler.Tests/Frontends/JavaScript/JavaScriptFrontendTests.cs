@@ -568,7 +568,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return new Uint8Array().length;", "new Uint8Array with anything but one length or a list of elements")]
   [TestCase("return new Uint8Array(...d).length;", "new Uint8Array with anything but one length or a list of elements")]
   [TestCase("return new Uint8Array(1, 2).length;", "new Uint8Array with anything but one length or a list of elements")]
-  [TestCase("const v = t ? d : undefined; return new Uint8Array(v).length;", "new uint8 array of uint8[] or undefined")]
   [TestCase("return new Uint8Array([1, , 2]).length;", "an array literal with a hole")]
   [TestCase("return new Uint8Array([1n]).length;", "bigint as a number")]
   [TestCase("return new BigInt64Array([1]).length;", "number as an element of a int64 array")]

@@ -284,7 +284,10 @@ returns, as `IBlockCipherInstance.Result` of the Cipher framework calls `this.is
 this.DecryptBlock(block) : this.EncryptBlock(block)` in a class that overrides `Result` itself, the
 call has no value (#1389). The declaration that takes it lowers as the call, followed by a throw
 that the call never returns to, and the statements behind it, the update of a `for` loop among them,
-are never written.
+are never written. A parameter of an override that JSDoc states nothing for takes the type JSDoc
+states for it on the method it overrides, or on another override of the slot, as its result does: the
+`CreateInstance(isInverse)` of an algorithm, which the file calls only through the framework's base
+class, is the `bool` the base states rather than a double no call decides (#2757).
 
 **Go.** A class is a struct held through a pointer that embeds the struct of its base class, a method some
 class overrides is reached through an interface the object holds of itself, and `New…` makes an object

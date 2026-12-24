@@ -259,7 +259,7 @@ public sealed class ScalarEmissionTests {
   public void TypesAndOperationsWithoutAGoForm_AreRefused() {
     var big = L("a", IrType.BigInt);
     Assert.That(Problems(Returning(IrType.BigInt, [big], R(big))), Has.Some.Contains("PLY2150"));
-    Assert.That(Problems(Returning(IrType.I32, [_a], new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [new IrStrConst("x")]))), Has.Some.Contains("PLY2151"));
+    Assert.That(Problems(Returning(IrType.I32, [_a], new IrIntrinsic(IrIntrinsicOp.StrIndexOf, IrType.I32, [new IrStrConst("x"), new IrStrConst("y")]))), Has.Some.Contains("PLY2151"));
     var other = L("b", IrType.BigInt);
     Assert.That(Problems(Returning(IrType.Bool, [big, other], Bin(IrBinaryOp.Less, R(big), R(other)))), Has.Some.Contains("PLY2151"));
     Assert.That(() => GoEmitter.Emit(Returning(IrType.BigInt, [big], R(big))), Throws.ArgumentException.With.Message.Contains("PLY2150").Or.Message.Contains("no Go representation"));

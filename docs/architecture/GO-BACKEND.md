@@ -59,6 +59,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | `i8` … `u64`, `f32`, `f64`, `bool`, `str` | `int8` … `uint64`, `float32`, `float64`, `bool`, `string` |
 | array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))` |
 | list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
+| view, memory ([views](../reference/views.md), #2950) | the slice `[]T` of the same elements; the operations below |
 | struct | struct type with exported fields; `==` where Go compares as the IR does, a generated `plyEqual<T>` where a float field must let a NaN equal a NaN |
 | constant | a typed literal; a constant expression folded with the IR's semantics first, since Go folds exactly and refuses an overflow; NaN, infinities and -0 through `math` |
 | `Add` `Sub` `Mul`, bitwise | Go's operator; on a narrow type widened and narrowed back, the operator of the narrow type |
@@ -70,6 +71,10 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | rotates, counts, reversals | `math/bits` on every width |
 | sqrt, abs, roundings, min, max, bit casts | `math`; `f32` through `float64` and back, exact for each |
 | other float operations | the portable implementation, as in every backend |
+| length of a string (#2933) | `plyUTF16Len(s)`, the UTF-16 code units, since `len` counts bytes; a comparison that only tells the empty string is `s == ""`, `s != ""` |
+| code unit of a string (#2933) | `plyCodeUnitAt(s, i)`, which counts from the start of the string and gives a half of the surrogate pair above U+FFFF; `index out of range` outside |
+| text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
+| `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion and `math.Mod` elsewhere; `uint32(plyToInt32(x))` |
 | other integer operations | the helper of the library (`Library/GoLibrary.cs`) |
 | conditional, step as a value | statements before the use, the arms in an `if` |
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
@@ -105,6 +110,9 @@ A local of a union written as an interface is declared with its type, `var u Int
 a union made in place is converted to the interface before a type assertion. Every profile writes the
 same forms: Go 1 has interfaces, methods, type assertions and pointers.
 
+A Go `string` holds UTF-8, which has no form for half a surrogate pair: the operations that make a string
+of code units - a substring, a string of a code unit, a split - are refused until they have one.
+
 Refused: interfaces, classes that implement one, type tests and casts between a class and an interface,
 exception classes, strings and arrays that may be `null`, the value equality of a record class, closures, function values, exceptions with handlers, maps and
 sets, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
@@ -135,6 +143,26 @@ a function value may change every list, a virtual call what any override of the 
 checked loop traps when its body changes the list, by a count of the changes a slice does not have: such
 a loop is `PLY2160` where the body may change a list of the type. A search by equality among arrays,
 structs, optionals or records is `PLY2151`.
+
+## Views
+
+A [view](../reference/views.md) or memory of an array is a slice `[]T` of the same memory (#2950), a memory
+nothing was stored into the `nil` slice:
+
+| IR | Go |
+| --- | --- |
+| the whole of an array; a part | `a`; `plySliceFromUint8(v, start)`, `plySliceUint8(v, start, n)`, which panic with `argument out of range`: Go's `v[a:b]` reaches up to the capacity, not the length |
+| length, element load, store and step | `int32(len(v))`, `v[i]`, `v[i] = x`, `v[i]++` |
+| `StackAlloc` | `make([]T, n)`; Go keeps it on the stack where it can |
+| `ViewCopy`, `ViewTryCopy` | `plyCopyUint8(source, target)`, `plyTryCopyUint8(source, target)`: Go's `copy`, which moves like memmove, once the target is known to be long enough |
+| `ViewFill` | `plyFillUint8(v, x)`; of zero `clear(v)` from 1.21 |
+| `ViewEqual` | `slices.Equal(a, b)` of integers from 1.21; otherwise, of bytes and of floating-point numbers, where a NaN equals a NaN, `plySlicesEqualFloat64(a, b)` |
+| `ViewToArray` | `append([]T{}, v...)`, which is never `nil` |
+| `Reinterpret` of a read-only view | `plyViewUint8AsUint32(v)`, a copy, the lowest byte first on every host |
+| endian loads and stores on a view | `plyLoadLittleUint32(v, i)`, `plyStoreBigUint16(v, i, x)`: `encoding/binary` once the bytes are known to lie in the view |
+
+A volatile view is `PLY2150`, as Go has no volatile access, and a `Reinterpret` of a writable view, which
+would need `unsafe`, `PLY2151`.
 
 ## Checks
 
