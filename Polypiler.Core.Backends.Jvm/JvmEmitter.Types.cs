@@ -220,6 +220,7 @@ public static partial class JvmEmitter {
         var ctorCode = new JvmCodeBuilder(pool, [thisType], isConstructor: true);
         ctorCode.EmitLoad(0, thisType);
         ctorCode.EmitInvoke(JvmOpcode.Invokespecial, superInternal, "<init>", "()V", 0);
+        this.EmitBigFieldDefaults(ctorCode, cls, internalName, thisType);
         ctorCode.EmitReturn(JvmOpcode.Return);
         writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic, "<init>", "()V", ctorCode.Build()));
       } else {
@@ -368,6 +369,7 @@ public static partial class JvmEmitter {
     }
 
     private void EmitClassDefaultFieldInits(MethodContext ctx, IrClassType cls, string internalName, VType thisType) {
+      this.EmitBigFieldDefaults(ctx.Code, cls, internalName, thisType);
       foreach (var field in cls.Fields) {
         if (field.Type.StructType is { HasDefault: true } nested) {
           var nestedInternal = this._names.DeclarationInternalName(nested);
