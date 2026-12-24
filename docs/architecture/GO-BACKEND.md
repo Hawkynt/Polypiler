@@ -58,6 +58,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | --- | --- |
 | `i8` … `u64`, `f32`, `f64`, `bool`, `str` | `int8` … `uint64`, `float32`, `float64`, `bool`, `string` |
 | array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))` |
+| list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
 | struct | struct type with exported fields; `==` where Go compares as the IR does, a generated `plyEqual<T>` where a float field must let a NaN equal a NaN |
 | constant | a typed literal; a constant expression folded with the IR's semantics first, since Go folds exactly and refuses an overflow; NaN, infinities and -0 through `math` |
 | `Add` `Sub` `Mul`, bitwise | Go's operator; on a narrow type widened and narrowed back, the operator of the narrow type |
@@ -89,9 +90,34 @@ a union made in place is converted to the interface before a type assertion. Eve
 same forms: Go 1 has interfaces, methods, type assertions and pointers.
 
 Refused: classes with a base, an interface, a method, a property or a static field, interfaces,
-closures, function values, exceptions with handlers, collections, lazy sequences, async, and `==` of a
+closures, function values, exceptions with handlers, maps and sets, lazy sequences, async, and `==` of a
 union with a struct member or an optional slice or function value (`PLY2150`, `PLY2151`, `PLY2160`,
 `PLY2170`).
+
+## Lists
+
+A [list](../reference/collections.md) is a pointer to a slice, `*[]T` (#2890). Its elements are the
+typed ones of the slice, none boxed; the operations are Go's own on the slice, without a helper:
+
+| IR | Go |
+| --- | --- |
+| a new list; of elements | `&[]T{}`; `&[]T{a, b}` |
+| of an array; an array of a list | `t := slices.Clone(a)` and `&t`; `slices.Clone(*l)`; before 1.21 `append([]T{}, a...)`, which is never `nil`. An array made in place is not copied |
+| count, get, set | `int32(len(*l))`, `(*l)[i]`, `(*l)[i] = v`, `(*l)[i] ^= v`, `(*l)[i]++` |
+| add, clear | `*l = append(*l, v)`, `*l = (*l)[:0]` |
+| insert | `*l = slices.Insert(*l, int(i), v)`, before 1.21 `*l = append((*l)[:i], append([]T{v}, (*l)[i:]...)...)` |
+| remove at | `*l = append((*l)[:i], (*l)[i+1:]...)`; the first element `*l = (*l)[1:]`, which moves nothing |
+| remove the last | `if n := len(*l); n > 0 { … *l = (*l)[:n-1] }`, none or `nil` of an empty list |
+| searches | `slices.Contains(*l, v)`, `int32(slices.Index(*l, v))`; before 1.21, and where a NaN is to be found, a loop |
+| loop | `for _, x := range *l` where the body changes no list of the type; otherwise, for JavaScript's live iteration, `for t := 0; t < len(*l); t++` |
+
+An index outside the list panics with Go's own message, as that of an array does
+([exceptions](../reference/exceptions.md#go)). Go leaves open whether `*l` is read before or after a
+call of the same statement, so a value whose evaluation may change the length of a list of the type
+is taken into a temporary first. What a call may change is read off the functions it reaches; a call
+of a function value may change every list. .NET's checked loop traps when its body changes the list,
+by a count of the changes a slice does not have: such a loop is `PLY2160` where the body may change a
+list of the type. A search by equality among arrays, structs, optionals or records is `PLY2151`.
 
 ## Checks
 

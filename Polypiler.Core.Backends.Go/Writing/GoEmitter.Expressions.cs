@@ -94,7 +94,7 @@ public static partial class GoEmitter {
         IrBind bind => this.Bind(bind),
         IrNull { Type.IsFunction: true } => Name("nil"),
         IrThrowExpression thrown => new GoCall(new GoFuncLit(new GoFuncType([], [new GoField([], this.TypeOf(thrown.Type))]), new GoBlock([this.Panic(thrown.Exception)])), []),
-        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Objects(expression) ?? this.Inexpressible(KindOf(expression))
+        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(KindOf(expression))
       };
     }
 
@@ -224,8 +224,8 @@ public static partial class GoEmitter {
       _ => false
     });
 
-    /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global.</summary>
-    private static bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength);
+    /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list.</summary>
+    private static bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection);
 
     private GoExpr Unary(IrUnary unary) {
       switch (unary.Op) {
