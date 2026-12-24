@@ -229,8 +229,22 @@ internal sealed partial class Lowering {
       return this.Site(new IrMethodCall(types.ModelOf(getter).ReturnType, ClassModel.MethodOf(getter), (held ?? this.Expression(member.Object)), []) { Kind = Dispatch(ClassModel.MethodOf(getter)) }, member);
 
     // A property a class below declares is read of the object as one of that class (#2437).
-    if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declaring(owner, key) is { } below)
-      return this.Property(member, below, new IrCast(IrType.Object(below.Ir), this.Expression(member.Object)));
+    if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declaring(owner, key) is { } below) {
+      if (!types.MadeAbove(owner, below))
+        return this.Property(member, below, new IrCast(IrType.Object(below.Ir), this.Expression(member.Object)));
+
+      // Where the file makes objects of a class above, one of them reads the property as undefined, as JavaScript does, and the read
+      // tests the class rather than trap (#2931).
+      var reached = types.Of(member);
+      var type = reached.Ir is { IsOptional: true } or { IsNullable: true } ? reached.Ir
+        : throw this.Unsupported(member, $"the property {key} only a class below {owner.Name} has, of an object that may be one of {owner.Name}");
+      var into = new List<IrStmt>();
+      var target = this.Once(this.Expression(member.Object), into);
+      var present = this.To(new Typed(this.Property(member, below, new IrCast(IrType.Object(below.Ir), target)), reached.Present), type, member);
+      IrExpr absent = type.IsOptional ? None(type, true) : new IrNull(type);
+      var chosen = new IrConditional(new IrTypeTest(target, IrType.Object(below.Ir)), present, absent);
+      return into.Count == 0 ? chosen : new IrBlockValue(new IrBlock(into), chosen);
+    }
 
     throw this.Unsupported(member, owner.Member(MemberKind.Method, key) is not null
       ? "a method taken from its object"

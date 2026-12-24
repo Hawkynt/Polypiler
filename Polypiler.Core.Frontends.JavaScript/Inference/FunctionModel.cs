@@ -380,6 +380,9 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>The functions of the file the body calls, each once.</summary>
   public List<Candidate> Callees { get; } = [];
 
+  /// <summary>The classes of the file the body makes objects of with <c>new</c> (#2931).</summary>
+  public HashSet<ClassModel> Made { get; } = [];
+
   /// <summary>The functions nested in the body - arrows, function expressions, function declarations - by their node.</summary>
   public Dictionary<Node, Candidate> Nested { get; } = [];
 
