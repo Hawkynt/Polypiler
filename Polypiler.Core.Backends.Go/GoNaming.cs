@@ -170,10 +170,15 @@ public static class GoNaming {
 
   private static readonly char[] Digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
+  /// <summary>
+  /// The names of systems and processors Go knows, past, present and future (<c>KnownOS</c> and <c>KnownArch</c> of
+  /// <c>internal/syslist</c>, go 1.27.4): also those it has no port for keep a file out of the build (#3061).
+  /// </summary>
   private static readonly string[] _buildSuffixes = [
-    "aix", "android", "darwin", "dragonfly", "freebsd", "illumos", "ios", "js", "linux", "netbsd", "openbsd", "plan9", "solaris",
-    "wasip1", "windows", "386", "amd64", "arm", "arm64", "loong64", "mips", "mipsle", "mips64", "mips64le", "ppc64", "ppc64le",
-    "riscv64", "s390x", "wasm"
+    "aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios", "js", "linux", "nacl", "netbsd", "openbsd", "plan9",
+    "solaris", "wasip1", "windows", "zos",
+    "386", "amd64", "amd64p32", "arm", "armbe", "arm64", "arm64be", "loong64", "mips", "mipsle", "mips64", "mips64le", "mips64p32",
+    "mips64p32le", "ppc", "ppc64", "ppc64le", "riscv", "riscv64", "s390", "s390x", "sparc", "sparc64", "wasm"
   ];
 
   /// <summary>

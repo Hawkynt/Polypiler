@@ -78,8 +78,21 @@ public sealed class GoProfileTests {
   [TestCase("Linux", "linux.go")]
   [TestCase("MathLinux", "math_linux_go.go")]
   [TestCase("ParserTest", "parser_test_go.go")]
+  [TestCase("BcjSparc", "bcj_sparc_go.go")]
+  [TestCase("BcjRiscv", "bcj_riscv_go.go")]
+  [TestCase("Sparc", "sparc.go")]
+  [TestCase("SparcFilter", "sparc_filter.go")]
+  [TestCase("BcjSparcs", "bcj_sparcs.go")]
   [TestCase("$", "module.go")]
   public void File_IsSnakeCase_AndNeverABuildConstraint(string name, string expected) => Assert.That(GoNaming.File(name), Is.EqualTo(expected));
+
+  // KnownOS and KnownArch of internal/syslist, go 1.27.4.
+  [Test]
+  public void File_EndsInNoSystemGoKnows([Values(
+    "aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios", "js", "linux", "nacl", "netbsd", "openbsd", "plan9", "solaris", "wasip1", "windows", "zos",
+    "386", "amd64", "amd64p32", "arm", "armbe", "arm64", "arm64be", "loong64", "mips", "mipsle", "mips64", "mips64le", "mips64p32", "mips64p32le", "ppc", "ppc64", "ppc64le",
+    "riscv", "riscv64", "s390", "s390x", "sparc", "sparc64", "wasm")] string system)
+    => Assert.That(GoNaming.File("Bcj_" + system), Does.Not.EndWith($"_{system}.go"));
 
   [TestCase("example.test/x", true), TestCase("x", true), TestCase("Example Test/x", false), TestCase("", false), TestCase(null, false), TestCase("a/../b", false), TestCase("/a", false), TestCase("a/", false)]
   public void ModulePath_IsCheckedAsTheGoCommandChecksIt(string? path, bool valid) => Assert.That(GoNaming.IsModulePath(path), Is.EqualTo(valid));
