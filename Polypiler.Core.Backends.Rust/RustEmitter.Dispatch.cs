@@ -211,8 +211,16 @@ public static partial class RustEmitter {
       return new RsCall(new RsPath($"{this._types[owner]}::{this.Accessor(field)}"), [this.ObjectRef(target, true)]);
     }
 
-    /// <summary>The name of the accessor of a field in its class's trait.</summary>
-    private string Accessor(IrField field) => "field_" + this.FieldName(field);
+    /// <summary>
+    /// The name of the accessor of a field in its class's trait: <c>field_key</c> also for a field <c>_key</c>, whose
+    /// <c>field__key</c> is no snake case (#2897), unless another field of the class would then have the same accessor.
+    /// </summary>
+    private string Accessor(IrField field) {
+      var name = this.FieldName(field);
+      var trimmed = name.TrimStart('_');
+      var fields = this._classes.FirstOrDefault(type => type.Fields.Contains(field))?.Fields ?? [field];
+      return "field_" + (trimmed.Length > 0 && trimmed != name && fields.All(other => ReferenceEquals(other, field) || this.FieldName(other).TrimStart('_') != trimmed) ? trimmed : name);
+    }
 
     /// <summary><c>value is T</c>: true of a value of a type that is a T where it is not null; otherwise the <c>is_t</c> method.</summary>
     private RsExpression TypeTest(IrExpr value, IrType target) {

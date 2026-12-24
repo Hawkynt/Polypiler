@@ -167,8 +167,10 @@ public static partial class RustEmitter {
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
 
     var result = RustTargetPasses.Pipeline.Run(crate!, profile, passes);
-    // A binding is unread only once the passes are done with the tree, whichever of them ran (#2880).
-    result = result with { Tree = result.Tree with { Root = RustUnusedBindings.Run(result.Tree.Root), Module = RustUnusedBindings.Run(result.Tree.Module) } };
+    // The shapes clippy warns about are written its way (#2897), and a binding is unread (#2880), only once the passes are
+    // done with the tree, whichever of them ran.
+    static RsFile Finished(RsFile file) => RustUnusedBindings.Run(RustLintShapes.Run(file));
+    result = result with { Tree = result.Tree with { Root = Finished(result.Tree.Root), Module = Finished(result.Tree.Module) } };
     // The modules are made after the passes, which see one module; Check refused what cannot be placed.
     var placed = Modules.Split(Lints.Allowed(result.Tree), writer!.Placement, writer.InRoot);
     return (result with { Tree = placed }, writer.Helpers);
