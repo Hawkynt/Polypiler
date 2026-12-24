@@ -356,6 +356,12 @@ public sealed class BatchBackendTests {
 
   internal static int NativeStatus(string directory, string file) => NativeRun(directory, file).ExitCode;
 
+  /// <summary>
+  /// How long a native <c>cmd.exe</c> run may take: the soft-float kernels of #1762 run IEEE-754 arithmetic in
+  /// pure cmd, which a loaded Windows runner needs more than 45 s for (#2973).
+  /// </summary>
+  private const int NativeRunMilliseconds = 180_000;
+
   internal static (int ExitCode, byte[] StandardOutput, string StandardError) NativeRun(string directory, string file) {
     var command = Path.Combine(Environment.SystemDirectory, "cmd.exe");
     TestContext.Out.WriteLine($"{Environment.OSVersion}; cmd.exe {FileVersionInfo.GetVersionInfo(command).FileVersion}");
@@ -372,7 +378,7 @@ public sealed class BatchBackendTests {
     using var stdoutBuffer = new MemoryStream();
     var stdoutTask = shell.StandardOutput.BaseStream.CopyToAsync(stdoutBuffer);
     var stderrTask = shell.StandardError.ReadToEndAsync();
-    if (!shell.WaitForExit(45000)) {
+    if (!shell.WaitForExit(NativeRunMilliseconds)) {
       shell.Kill(entireProcessTree: true);
       shell.WaitForExit();
       stdoutTask.GetAwaiter().GetResult();

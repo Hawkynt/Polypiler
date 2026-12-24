@@ -67,7 +67,10 @@ public static partial class GoEmitter {
       return written.Type is null ? written with { Type = expression.Type } : written;
     }
 
-    private GoExpr Written(IrExpr expression) {
+    private GoExpr Written(IrExpr expression) => this.Nulls(expression) ?? this.Read(expression);
+
+    /// <summary>Writes an expression as Go reads it: a string held through a pointer as the pointer.</summary>
+    private GoExpr Read(IrExpr expression) {
       return expression switch {
         IrConst constant => this.Literal(constant.Type, constant.Value),
         IrStrConst text => this.Text(text.Value),
@@ -79,7 +82,7 @@ public static partial class GoEmitter {
         IrConvert conversion => this.Convert(conversion),
         IrConditional choice => this.Conditional(choice),
         IrArrayLoad load => this.Load(load),
-        IrArrayLength length => this.Conversion(IrType.I32, Call(Name("len"), this.Expression(length.Array))),
+        IrArrayLength length => this.Conversion(IrType.I32, Call(Name("len"), this.Measured(length.Array, this.Expression(length.Array)))),
         IrNewArray creation => new GoCall(Name("make"), [this.TypeOf(creation.Type), this.Expression(creation.Length)]) { Type = creation.Type },
         IrCall call => this.CallOf(call),
         IrStep step => this.Step(step),
@@ -90,10 +93,10 @@ public static partial class GoEmitter {
         IrIntrinsic intrinsic => this.Intrinsic(intrinsic),
         IrLambda lambda => this.Lambda(lambda),
         IrInvoke invoke => this.Invoke(invoke),
-        IrFunctionRef reference when this._functions.TryGetValue(reference.Function, out var function) => Name(function),
+        IrFunctionRef reference when this._functions.ContainsKey(reference.Function) => this.FunctionValue(reference.Function),
         IrBind bind => this.Bind(bind),
         IrNull { Type.IsFunction: true } => Name("nil"),
-        IrThrowExpression thrown => new GoCall(new GoFuncLit(new GoFuncType([], [new GoField([], this.TypeOf(thrown.Type))]), new GoBlock([this.Panic(thrown.Exception)])), []),
+        IrThrowExpression thrown => this.Thrown(thrown),
         _ => this.Optional(expression) ?? this.Union(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(expression switch {
           IrNull missing => $"Null of {missing.Type}",
           IrIsNull test => $"IsNull of {test.Value.Type}",
@@ -226,12 +229,14 @@ public static partial class GoEmitter {
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger,
       IrUnary { Op: IrUnaryOp.NegateChecked } => true,
       IrConvert { Contract: not IrConversion.Wrap } => true,
+      IrIntrinsic operation => ChangesView(operation) || MayLeaveView(operation) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
+      IrArrayLength length => this.MayBeNull(length.Array),
       IrCast { Type.ClassType: { } type } cast => cast.Value.Type.ClassType?.DerivesFrom(type) != true,
       _ => false
     });
 
-    /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list.</summary>
-    private static bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection);
+    /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list, a view.</summary>
+    private static bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection || (node is IrIntrinsic operation && ReadsView(operation)));
 
     private GoExpr Unary(IrUnary unary) {
       switch (unary.Op) {
@@ -292,6 +297,9 @@ public static partial class GoEmitter {
       var type = binary.Left.Type;
       if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr)
         return this.ShortCircuit(binary);
+
+      if (this.EmptyTest(binary) is { } empty)
+        return empty;
 
       if (type.IsUnion && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)
         return this.UnionEquality(binary);
@@ -419,8 +427,8 @@ public static partial class GoEmitter {
     /// <summary>The conditional: a variable assigned in the arm that runs, since Go has no conditional expression.</summary>
     private GoExpr Conditional(IrConditional choice) {
       var condition = this.Expression(choice.Condition);
-      var (whenTrue, truePrelude) = this.Capture(As(choice.WhenTrue, choice.Type));
-      var (whenFalse, falsePrelude) = this.Capture(As(choice.WhenFalse, choice.Type));
+      var (whenTrue, truePrelude) = this.Capture(this.As(choice.WhenTrue, choice.Type));
+      var (whenFalse, falsePrelude) = this.Capture(this.As(choice.WhenFalse, choice.Type));
       var name = Name(this.Temporary());
       if (choice.WhenFalse is IrConst or IrConstRef or IrStrConst && falsePrelude.Count == 0) {
         this._prelude.Add(new GoVarStmt(new GoValueSpec([name.Name], this.TypeOf(choice.Type), [whenFalse])));
@@ -436,7 +444,7 @@ public static partial class GoEmitter {
     }
 
     private GoExpr Load(IrArrayLoad load) {
-      if (!load.Array.Type.IsArray)
+      if (!IsSlice(load.Array.Type))
         return this.Inexpressible($"ArrayLoad of {load.Array.Type}");
 
       var operands = this.Operands(load.Array, Unclamped(load.Index));
@@ -458,7 +466,7 @@ public static partial class GoEmitter {
       if (!this._functions.TryGetValue(call.Function, out var name))
         return this.Inexpressible($"call of '{call.Function}'");
 
-      var arguments = this.Operands(this._byName.TryGetValue(call.Function, out var called) ? [.. As(call.Arguments, called.Parameters)] : call.Arguments);
+      var arguments = this.Operands(this._byName.TryGetValue(call.Function, out var called) ? [.. this.As(call.Arguments, called, 0)] : call.Arguments);
       return new GoCall(Name(name), arguments) { Type = call.Type };
     }
 
@@ -472,7 +480,7 @@ public static partial class GoEmitter {
         case IrLocalRef or IrGlobalRef:
           target = this.Expression(step.Target);
           break;
-        case IrArrayLoad { Array.Type.IsArray: true } element: {
+        case IrArrayLoad element when IsSlice(element.Array.Type): {
           var operands = this.Operands(element.Array, element.Index);
           var array = operands[0] is GoIdent ? operands[0] : this.Hoist(operands[0], element.Array.Type);
           var index = operands[1] is GoIdent || IsUntyped(operands[1]) ? operands[1] : this.Hoist(operands[1], element.Index.Type);
@@ -510,7 +518,7 @@ public static partial class GoEmitter {
       if (creation.Type.Declaration is not IrStructType structure)
         return this.Inexpressible($"StructNew of {creation.Type}");
 
-      var arguments = this.Operands([.. creation.Arguments.Zip(structure.Fields, (argument, field) => As(argument, field.Type))]);
+      var arguments = this.Operands([.. creation.Arguments.Zip(structure.Fields, (argument, field) => this.As(argument, field.Type))]);
       var elements = structure.Fields.Select((field, index) => (GoExpr)new GoKeyValue(Name(this.FieldName(field)), arguments[index])).ToList();
       return new GoComposite(this.TypeOf(creation.Type), elements) { Type = creation.Type };
     }
@@ -625,6 +633,9 @@ public static partial class GoEmitter {
     /// </summary>
     private GoExpr Lambda(IrLambda lambda) {
       var signature = lambda.Type.Signature!;
+      if (lambda.Parameters.Any(parameter => this.PlaceType(parameter) != parameter.Type))
+        this.Inexpressible("a parameter of a function value that is a string that may be null");
+
       var parameters = lambda.Parameters.Select(parameter => new GoField([this.LocalName(parameter)], this.TypeOf(parameter.Type))).ToList();
       IReadOnlyList<GoField> results = signature.Result.Representation == IrType.Void ? [] : [new GoField([], this.TypeOf(signature.Result))];
       this._scopes.Add([.. lambda.Parameters]);
@@ -647,34 +658,47 @@ public static partial class GoEmitter {
 
     /// <summary>The call of a function value: the callee first, then the arguments; Go panics on a nil one after both, as the IR traps.</summary>
     private GoExpr Invoke(IrInvoke invoke) {
-      var operands = this.Operands([invoke.Callee, .. invoke.Arguments.Zip(invoke.Callee.Type.Signature!.Parameters, As)]);
+      var operands = this.Operands([invoke.Callee, .. invoke.Arguments.Zip(invoke.Callee.Type.Signature!.Parameters, this.As)]);
       return new GoCall(operands[0], operands[1..]) { Type = invoke.Type };
     }
 
     /// <summary>An assignment that is a value: the assignment before the use, the variable its value.</summary>
     private GoExpr Bind(IrBind bind) {
-      var value = this.Expression(As(bind.Value, bind.Local.Type));
+      var value = this.Expression(this.As(bind.Value, this.PlaceType(bind.Local)));
       if (!this._read.Contains(bind.Local))
         return value;
 
       var target = Name(this.LocalName(bind.Local));
       this._prelude.Add(new GoAssign([target], "=", [value]));
-      return target with { Type = bind.Type };
+      return target with { Type = this.PlaceType(bind.Local) };
     }
 
-    /// <summary>The panic of a thrown exception: the message of a library exception, or of the class, as the text of the trap.</summary>
+    /// <summary>
+    /// The panic of a thrown exception: its message as the text of the trap, computed where it is no
+    /// constant (#2968); of a library exception without one, or with <c>null</c>, the text of its class.
+    /// </summary>
     private GoStmt Panic(IrExpr exception) {
-      var text = exception switch {
-        IrNew { Arguments: [IrStrConst message, ..] } => message.Value,
-        IrNew { Type.Declaration: IrClassType type } when IrExceptionClass.IsLibrary(type) => IrExceptionClass.DefaultMessage(type),
+      IrExpr? message = exception switch {
+        IrNew { Arguments: [IrStrConst constant, ..] } => constant,
+        IrNew { Type.Declaration: IrClassType type, Arguments: [{ Type.IsString: true } given, ..] } when IrExceptionClass.IsLibrary(type)
+          => this.MayBeNull(given) ? new IrCoalesce(this.Nullable(given), new IrStrConst(IrExceptionClass.DefaultMessage(type))) : given,
+        IrNew { Type.Declaration: IrClassType type } when IrExceptionClass.IsLibrary(type) => new IrStrConst(IrExceptionClass.DefaultMessage(type)),
         _ => null
       };
-      if (text is null) {
+      if (message is null)
         this.Inexpressible("throw of " + KindOf(exception));
-        text = "";
-      }
 
-      return new GoExprStmt(Call(Name("panic"), new GoString(text)));
+      return new GoExprStmt(Call(Name("panic"), this.Expression(message ?? new IrStrConst(""))));
+    }
+
+    /// <summary>A throw as a value: the call of a function literal that panics, with the statements the message needs in it.</summary>
+    private GoCall Thrown(IrThrowExpression thrown) {
+      var saved = this._prelude;
+      this._prelude = [];
+      var panic = this.Panic(thrown.Exception);
+      var body = new GoBlock([.. this._prelude, panic]);
+      this._prelude = saved;
+      return new GoCall(new GoFuncLit(new GoFuncType([], [new GoField([], this.TypeOf(thrown.Type))]), body), []);
     }
 
   }

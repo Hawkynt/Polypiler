@@ -90,6 +90,7 @@ internal sealed class JvmCodeBuilder {
   public void MarkHandler(JvmLabel label, ushort catchTypeCpIndex) {
     var exType = VType.Object(catchTypeCpIndex == 0 ? this._pool.AddClass("java/lang/Throwable") : catchTypeCpIndex);
     label.IsBranchTarget = true;
+    label.IsThisUninitialized = this._thisUninitialized;
     label.ExpectedStack = [exType];
     this._reachable = true;
     this._stack.Clear();
@@ -404,6 +405,37 @@ internal sealed class JvmCodeBuilder {
   public void CoerceStackTop(VType targetType) {
     if (this._reachable && this._stack.Count > 0)
       this._stack[^1] = targetType;
+  }
+
+  /// <summary>
+  /// Moves every entry of the operand stack into a local variable of its own, the top first. The object under
+  /// construction has its place in local 0 already and is only popped (JVMS 4.10.1.9 lets nobody copy it into a typed local).
+  /// </summary>
+  /// <returns>The locals in the order <see cref="RestoreStack"/> loads them; empty when nothing was on the stack.</returns>
+  public IReadOnlyList<(ushort Slot, VType Type)> SpillStack() {
+    var spilled = new List<(ushort Slot, VType Type)>(this._stack.Count);
+    while (this._stack.Count > 0) {
+      var type = this._stack[^1];
+      if (type.Tag == VType.UninitializedThisTag) {
+        this.EmitPop();
+        spilled.Add((0, type));
+        continue;
+      }
+
+      var slot = this.AllocateLocal(type);
+      this.EmitStore(slot, type);
+      spilled.Add((slot, type));
+    }
+
+    spilled.Reverse();
+    return spilled;
+  }
+
+  /// <summary>Loads what <see cref="SpillStack"/> moved away, in its order.</summary>
+  /// <param name="spilled">The locals it gave.</param>
+  public void RestoreStack(IReadOnlyList<(ushort Slot, VType Type)> spilled) {
+    foreach (var (slot, type) in spilled)
+      this.EmitLoad(slot, type);
   }
 
   /// <summary>Emits <c>new</c> for an internal class name.</summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Polypiler.Core.Backends.Jvm.Bytecode;
 using Polypiler.Core.Backends.Jvm.ClassFile;
 using Polypiler.Core.IR;
@@ -46,6 +47,7 @@ public static partial class JvmEmitter {
       this._internalClassName = this._names.ModuleInternalName;
       this._functions = module.Functions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this._foreignFunctions = module.ForeignFunctions.ToDictionary(f => f.Name, StringComparer.Ordinal);
+      this._bigConstants = BigConstants(module);
 
       foreach (var decl in module.Types) {
         if (decl is IrInterfaceType iface) {
@@ -154,6 +156,9 @@ public static partial class JvmEmitter {
       foreach (var fieldName in this._varHandleFields.Values)
         writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, VarHandleDescriptor));
 
+      foreach (var name in this._bigConstants.Values)
+        writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, name, BigIntegerDescriptor));
+
       foreach (var global in this._module.Globals)
         writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic | ClassFileWriter.AccStatic, this._globalFieldNames[global], this._names.Descriptor(global.Type)));
     }
@@ -169,9 +174,9 @@ public static partial class JvmEmitter {
 
     private void EmitStaticInitializerIfNeeded(ClassFileWriter writer) {
       var hasArrayConsts = this._constFieldNames.Count > 0;
-      var hasInitializedGlobals = this._module.Globals.Any(g => g.Initializer is not null);
+      var hasInitializedGlobals = this._module.Globals.Any(g => g.Initializer is not null || g.Type.IsBigInt);
       var hasModuleInit = this._module.Initializer is not null;
-      if (!hasArrayConsts && !hasInitializedGlobals && !hasModuleInit && this._varHandleFields.Count == 0)
+      if (!hasArrayConsts && !hasInitializedGlobals && !hasModuleInit && this._varHandleFields.Count == 0 && this._bigConstants.Count == 0)
         return;
 
       var ctx = new MethodContext(this, this._pool, [], IrType.Void);
@@ -181,6 +186,7 @@ public static partial class JvmEmitter {
         ctx.Code.EmitStaticField(JvmOpcode.Putstatic, this._internalClassName, fieldName, VarHandleDescriptor, VType.Object(this._pool.AddClass(VarHandleClass)));
       }
 
+      this.EmitBigConstants(ctx.Code);
       foreach (var constant in this._module.Constants) {
         if (!this._constFieldNames.TryGetValue(constant, out var fieldName))
           continue;
@@ -206,10 +212,13 @@ public static partial class JvmEmitter {
       }
 
       foreach (var global in this._module.Globals) {
-        if (global.Initializer is null)
+        if (global.Initializer is { } first)
+          ctx.EmitExpr(first);
+        else if (global.Type.IsBigInt)
+          this.EmitBigConstant(ctx.Code, BigInteger.Zero);
+        else
           continue;
 
-        ctx.EmitExpr(global.Initializer);
         ctx.Code.EmitStaticField(JvmOpcode.Putstatic, this._internalClassName, this._globalFieldNames[global], this._names.Descriptor(global.Type), this._names.VerificationType(global.Type, this._pool));
       }
 
@@ -413,11 +422,12 @@ public static partial class JvmEmitter {
       }
 
       public void PrepareBodyStorage(IReadOnlyList<IrLocal> parameters, IReadOnlyList<IrLocal> locals, IrBlock body) {
-        var captured = IrClosures.Captured(body);
+        var variables = new MethodVariables(body);
+        var captured = variables.Captured;
         var addressed = FindAddressedLocals(body);
 
         // Bind declared locals first so slots are allocated cleanly.
-        foreach (var local in locals) {
+        foreach (var local in locals.Concat(variables.InPlace)) {
           if (captured.Contains(local)) {
             var cellClass = this._owner.EnsureCellClass(local.Type);
             var cellVType = VType.Object(this.Pool.AddClass(cellClass));
@@ -1072,6 +1082,9 @@ public static partial class JvmEmitter {
           case IrConst constant:
             EmitScalarConst(this.Code, constant.Type, constant.Value);
             break;
+          case IrBigConst big:
+            this._owner.EmitBigConstant(this.Code, big.Value);
+            break;
           case IrStrConst str:
             this.Code.EmitConstString(str.Value);
             break;
@@ -1289,6 +1302,9 @@ public static partial class JvmEmitter {
             this.EmitExpr(thrown.Exception);
             this.Code.EmitAthrow();
             break;
+          case IrHost operation:
+            this.EmitHost(operation);
+            break;
           case IrIntrinsic intrinsic:
             this.EmitIntrinsic(intrinsic);
             break;
@@ -1307,7 +1323,11 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(lenSlot, VType.Int);
         var elem = create.Type.Element!;
         this._owner.EmitArrayAlloc(this.Code, elem, this.Names.Descriptor(create.Type));
-        if (elem.StructType is { HasDefault: true } st) {
+        if (elem.IsBigInt) {
+          this.Code.EmitDup();
+          this._owner.EmitBigConstant(this.Code, BigInteger.Zero);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/util/Arrays", "fill", "([Ljava/lang/Object;Ljava/lang/Object;)V", 2);
+        } else if (elem.StructType is { HasDefault: true } st) {
           var arrVType = this.VTypeOf(create.Type);
           var arrSlot = this.Code.AllocateLocal(arrVType);
           var iSlot = this.Code.AllocateLocal(VType.Int);
@@ -1477,6 +1497,11 @@ public static partial class JvmEmitter {
       }
 
       private void EmitUnary(IrUnary unary) {
+        if (unary.Operand.Type.IsBigInt) {
+          this.EmitBigUnary(unary);
+          return;
+        }
+
         this.EmitExpr(unary.Operand);
         var kind = unary.Operand.Type.Integral.Kind;
         switch (unary.Op) {
@@ -1520,6 +1545,11 @@ public static partial class JvmEmitter {
         // The verifier lets a union be an operand of == and != only.
         if (binary.Left.Type.IsUnion) {
           this.EmitUnionEquality(binary);
+          return;
+        }
+
+        if (binary.Left.Type.IsBigInt) {
+          this.EmitBigBinary(binary);
           return;
         }
 
@@ -1840,6 +1870,16 @@ public static partial class JvmEmitter {
         var dst = conv.Type.Integral;
         if (src == dst)
           return;
+
+        if (dst.IsBigInt) {
+          this.EmitToBig(src);
+          return;
+        }
+
+        if (src.IsBigInt) {
+          this.EmitFromBig(dst, conv.Contract);
+          return;
+        }
 
         if (src.IsFloat && dst.IsFloat) {
           this.Code.EmitOp(src == IrType.F32 ? JvmOpcode.F2d : JvmOpcode.D2f, 1, this.VTypeOf(dst));

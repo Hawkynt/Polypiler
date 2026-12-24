@@ -531,6 +531,11 @@ public static partial class JvmEmitter {
       }
 
       private void EmitInvoke(IrInvoke invoke) {
+        if (RunsInPlace(invoke)) {
+          this.EmitInPlace((IrLambda)invoke.Callee);
+          return;
+        }
+
         var sig = invoke.Callee.Type.Signature!;
         var ifaceName = this._owner.EnsureFunctionInterface(sig);
         this.EmitExpr(invoke.Callee);
