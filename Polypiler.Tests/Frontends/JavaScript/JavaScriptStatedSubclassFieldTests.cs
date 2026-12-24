@@ -1,0 +1,92 @@
+using System;
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Cli;
+using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Backends.Perl;
+using Polypiler.Core.Backends.Python;
+using Polypiler.Core.Backends.Rust;
+using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+
+namespace Polypiler.Tests.Frontends.JavaScript;
+
+/// <summary>
+/// A field or getter only a class below has, read on an object of the class above that reaches a parameter JSDoc states as the
+/// class below (#2824, #2931): node reads it as undefined and throws nothing, so the read tests the object's class and gives undefined
+/// where it is not one of the class below; it never traps. The expected values are node's (22).
+/// </summary>
+[TestFixture]
+public sealed class JavaScriptStatedSubclassFieldTests {
+
+  private const string Source = """
+    class A { constructor() { this.n = 1; } }
+    class B extends A { constructor() { super(); this.m = 7; } get twice() { return this.m * 2; } }
+    class C extends B { constructor() { super(); this.m = 9; } }
+    /** @param {int32} k @returns {A} */
+    function make(k) { if (k > 1) return new C(); if (k > 0) return new B(); return new A(); }
+    /** @param {B} b @returns {int32} */
+    function seen(b) { return b.m === undefined ? -2 : b.m; }
+    /** @param {B} b @returns {string} */
+    function plus(b) { return String(b.m + 1); }
+    /** @param {B} b @returns {int32} */
+    function doubled(b) { return b.twice === undefined ? -2 : b.twice; }
+    /** @param {int32} k @returns {int32} */
+    export function field(k) { try { return seen(make(k)); } catch (e) { return -1; } }
+    /** @param {int32} k @returns {string} */
+    export function sum(k) { try { return plus(make(k)); } catch (e) { return "trap"; } }
+    /** @param {int32} k @returns {int32} */
+    export function getter(k) { try { return doubled(make(k)); } catch (e) { return -1; } }
+    """;
+
+  private static readonly Lazy<ImportResult> _imported = new(() => JavaScriptFrontend.Import("m.mjs", Source));
+
+  private static IrModule Module {
+    get {
+      Assert.That(_imported.Value.Module, Is.Not.Null, string.Join("; ", _imported.Value.Diagnostics));
+      Assert.That(IrVerifier.Verify(_imported.Value.Module!), Is.Empty);
+      return _imported.Value.Module!;
+    }
+  }
+
+  private static readonly Lazy<GeneratedCSharp> _compiled = new(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(Module, CSharpProfile.Default)[0].Content, false));
+
+  /// <summary>
+  /// Boundary and equivalence classes: the object of the class above, whose field is undefined, and objects of the stated class and
+  /// of a class below it, whose field is their own.
+  /// </summary>
+  [TestCase(0, "-2")]
+  [TestCase(1, "7")]
+  [TestCase(2, "9")]
+  public void AFieldOnlyTheClassBelowHas_ReadsUndefined(int k, string expected) {
+    Assert.That(PrototypeFixture.InterpretedOutcome(Module, new PrototypeCall("field", [k])), Is.EqualTo(expected), "interpreted");
+    Assert.That(PrototypeFixture.InvokedOutcome(_compiled.Value.Method("field"), new PrototypeCall("field", [k])), Is.EqualTo(expected), "C#");
+  }
+
+  /// <summary>Equivalence class: the undefined read used in arithmetic is NaN, as node's undefined + 1 is.</summary>
+  [TestCase(0, "NaN")]
+  [TestCase(1, "8")]
+  [TestCase(2, "10")]
+  public void AnUndefinedFieldInArithmetic_IsNaN(int k, string expected) {
+    Assert.That(PrototypeFixture.InterpretedOutcome(Module, new PrototypeCall("sum", [k])), Is.EqualTo(expected), "interpreted");
+    Assert.That(PrototypeFixture.InvokedOutcome(_compiled.Value.Method("sum"), new PrototypeCall("sum", [k])), Is.EqualTo(expected), "C#");
+  }
+
+  /// <summary>Equivalence class: a getter only the class below has reads undefined of an object of the class above, as a field does.</summary>
+  [TestCase(0, "-2")]
+  [TestCase(1, "14")]
+  [TestCase(2, "18")]
+  public void AGetterOnlyTheClassBelowHas_ReadsUndefined(int k, string expected) {
+    Assert.That(PrototypeFixture.InterpretedOutcome(Module, new PrototypeCall("getter", [k])), Is.EqualTo(expected), "interpreted");
+    Assert.That(PrototypeFixture.InvokedOutcome(_compiled.Value.Method("getter"), new PrototypeCall("getter", [k])), Is.EqualTo(expected), "C#");
+  }
+
+  /// <summary>Python, Perl and Rust write the module.</summary>
+  [Test]
+  public void EveryTarget_WritesTheModule() {
+    Assert.That(PythonEmitter.Check(IrBlockValues.Lower(Module, PythonEmitter.BlockValueForms), PythonProfile.Default), Is.Empty);
+    Assert.That(PerlEmitter.Check(IrBlockValues.Lower(Module, IrBlockValueForms.Lambda)), Is.Empty);
+    Assert.That(RustEmitter.Check(RustEmitter.Legalize(Module, () => PrecomputedImplementations.Module, RustProfile.Default), RustProfile.Default), Is.Empty);
+  }
+}
