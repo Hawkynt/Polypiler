@@ -190,4 +190,20 @@ public sealed class JvmEcmaTextTests {
     Assert.That(output, Is.EqualTo("parse\ntest"));
   }
 
+  /// <summary>Two functions that write a double share one helper, beside one that writes an integer without it.</summary>
+  [Test]
+  public void FormatEcma_InTwoFunctions_SharesOneHelper() {
+    var integer = L("n", IrType.I32);
+    IrStmt Return(IrExpr value) => new IrReturn(new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [value]));
+    var module = new IrModule("Ecma", [
+      Function("Format", IrType.String, [_number], Return(R(_number))),
+      Function("Half", IrType.String, [_number], Return(Bin(IrBinaryOp.Divide, R(_number), new IrConst(IrType.F64, BitConverter.DoubleToInt64Bits(2))))),
+      Function("Whole", IrType.String, [integer], Return(R(integer)))
+    ]);
+    Assert.That(Lines(JvmProfile.Default, module, [
+      "Ecma.Format(1e21)", "Ecma.Half(3)", "Ecma.Whole(-7)",
+      "java.util.Arrays.stream(Ecma.class.getDeclaredMethods()).filter(m -> m.getName().equals(\"$formatEcma\")).count()"
+    ]), Is.EqualTo("1e+21\n1.5\n-7\n1"));
+  }
+
 }
