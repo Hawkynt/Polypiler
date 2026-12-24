@@ -132,6 +132,17 @@ code it was derived from, with its licence, in its header.
 | `ParseDotNet` | helpers `$parseNet` (the grammar, digits through `Number`, a float decided by the exact digits where it falls on a midpoint), `$parseNetInt`, `$parseNet64` | same | `$parseNet64` through `BigInt` |
 | `FormatVisualBasic` | helper `$fmtVb` over the exact digits of `$exact` | same | same |
 
+## JVM backend
+
+`FormatRadix` is a member of `Integer`, or of `Long` for 64 bits (#2927):
+
+| IR | JVM |
+| --- | --- |
+| `FormatRadix`, two's complement | `toHexString`, `toOctalString`, `toBinaryString`, an `i8` or `i16` masked to its width first |
+| `FormatRadix`, sign and magnitude | `toString(x, radix)`, `toUnsignedString(x, radix)` of an unsigned type |
+| its padding, from 2 digits on | helper `$padDigits`: zeros behind the sign |
+| its upper case, above radix 10 | `toUpperCase(Locale.ROOT)`: a Turkish default locale would write `İ` for `i` |
+
 ## Checks
 
 - `tests/vectors/numtext/shortest.txt`: 20 000 doubles and 10 000 floats of xorshift64 from the seed
