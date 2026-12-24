@@ -99,6 +99,10 @@ public sealed class JvmInPlaceTests {
       Of("Throws", new IrReturn(Add(Times(R(_x), 10), Here(IrType.I32, [], new IrBlock([Fails("always")]), new IrReturn(R(_x)))))),
       Of("LoopThrows", new IrReturn(Add(Times(R(_x), 10), Here(IrType.I32, [], new IrTry(Block(Fails("always")), [], Block(new IrAssign(_x, I(1)))), new IrReturn(R(_x)))))),
       Of("NoResult", new IrExprStmt(Here(IrType.Void, [], new IrAssign(_x, Add(R(_x), I(1))))), new IrExprStmt(Here(IrType.Void, [], new IrAssign(_x, Times(R(_x), 2)), new IrReturn(null))), new IrReturn(R(_x))),
+      Of("Quiet", new IrReturn(Add(Times(R(_x), 10), Here(IrType.I32, [],
+        new IrExprStmt(Here(IrType.Void, [], new IrWhile(Bin(IrBinaryOp.Greater, R(_x), I(1)), Block(new IrAssign(_x, Add(R(_x), I(-1))))))),
+        new IrExprStmt(Here(IrType.Void, [])),
+        new IrReturn(R(_x)))))),
       Of("Do", new IrDeclare(_s, I(0)), new IrDoWhile(Block(new IrAssign(_s, Add(R(_s), I(1)))), Bin(IrBinaryOp.Greater, Here(IrType.I32, [], new IrAssign(_x, Add(R(_x), I(-1))), new IrReturn(R(_x))), I(0))), new IrReturn(R(_s)))
     ]);
 
@@ -107,7 +111,7 @@ public sealed class JvmInPlaceTests {
       ("Text(1)", "ab"), ("Text(0)", "aa"), ("Stored(4)", "10"),
       ("Try(4)", "413"), ("Try(6)", "623"), ("Finally(4)", "405"), ("Finally(6)", "over"),
       ("Nested(3)", "3036"), ("And(4)", "5"), ("And(1)", "-1"), ("Or(4)", "4"), ("Or(1)", "2"), ("Or(-1)", "0"),
-      ("Choice(3)", "306"), ("Choice(1)", "107"), ("Empty(3)", "33"), ("Throws(3)", "always"), ("LoopThrows(3)", "always"), ("NoResult(3)", "8"), ("Do(3)", "3")
+      ("Choice(3)", "306"), ("Choice(1)", "107"), ("Empty(3)", "33"), ("Throws(3)", "always"), ("LoopThrows(3)", "always"), ("NoResult(3)", "8"), ("Quiet(3)", "31"), ("Do(3)", "3")
     ];
     Assert.That(Printed(module, profile, cases.Select(item => item.Call)), Is.EqualTo(cases.Select(item => item.Expected)));
     Assert.That(Closures(module), Is.Empty, "no closure and no cell for what runs in place");
