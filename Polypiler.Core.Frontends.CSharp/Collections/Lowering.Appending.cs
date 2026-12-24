@@ -45,9 +45,9 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>Appends the elements an array, a view or a list has now to a list.</summary>
-  private void AppendRun(IrType type, IrExpr list, IrExpr source, InvocationExpressionSyntax invocation, List<IrStmt> into) {
+  private void AppendRun(IrType type, IrExpr list, IrExpr source, ExpressionSyntax place, List<IrStmt> into) {
     // The loop needs a variable, which C# before version 13 does not allow to be a span there.
-    if (source.Type.IsView && source is not IrLocalRef && IsSuspended(invocation))
+    if (source.Type.IsView && source is not IrLocalRef && IsSuspended(place))
       source = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(type.Element!), [source]);
 
     source = this.Once(source, into);

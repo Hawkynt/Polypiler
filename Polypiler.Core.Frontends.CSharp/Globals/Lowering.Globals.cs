@@ -129,6 +129,7 @@ internal sealed partial class Lowering {
       try {
         IrExpr? initializer = variable.Initializer?.Value switch {
           null => null,
+          { } value when value.DescendantNodesAndSelf().OfType<SpreadElementSyntax>().FirstOrDefault() is { } spread => throw new UnsupportedException(spread, "a spread in the initializer of a static field"),
           InitializerExpressionSyntax list => this.ArrayOf(type, list),
           { } value => this.Value(value)
         };

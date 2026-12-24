@@ -68,7 +68,7 @@ public sealed class CSharpCollectionImportTests {
   [TestCase("public static int F() { var d = new " + Dictionary + "<P, int>(); return d.Count; } public struct P { public int X; }", "Dictionary<Snippet.P, int>")]
   [TestCase("public static int F() { var l = new System.Collections.Generic.List<B>(); return l.ToArray().Length; } public sealed class B { }", "B[]")]
   [TestCase("public static int F() { return Make(new System.Collections.Generic.List<int> { 1 }); } static int Make(System.Collections.Generic.List<int> l) => l.Count;", "a collection initializer other than the value of a variable or a return")]
-  [TestCase("public static int F() { System.Collections.Generic.List<int> l = [.. new int[1]]; return l.Count; }", "a spread in a collection expression")]
+  [TestCase("public static int F() { System.Collections.Generic.List<int> l = [.. new int[1], 2]; return l.Count; }", "a spread beside other elements of a collection expression")]
   [TestCase("public static int F() { var d = new " + Dictionary + "<int, B> { [1] = { V = 2 } }; return d.Count; } public sealed class B { public int V; }", "ObjectInitializerExpression")]
   [TestCase("public static int F() { var l = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, int>>(); foreach (var (k, v) in l) { } return 0; }", "KeyValuePair<int, int>")]
   [TestCase("public static int F() { var l = new System.Collections.Generic.List<int> { 1 }; return l[0]++; }", "a step of a list element whose value is used")]

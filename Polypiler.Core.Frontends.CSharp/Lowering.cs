@@ -884,8 +884,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (info.ConvertedType?.SpecialType == SpecialType.System_String && model.GetConstantValue(expression) is { HasValue: true, Value: null })
       throw new UnsupportedException(expression, "null of the type string");
 
-    if (expression is CollectionExpressionSyntax)
-      return this.ArrayOf(this.Map(info.ConvertedType, expression), expression);
+    if (expression is CollectionExpressionSyntax collection) {
+      var type = this.Map(info.ConvertedType, expression);
+      return this.Spread(collection, type) ?? this.ArrayOf(type, expression);
+    }
 
     // A target-typed expression, such as c ? 4 : null for an int?, has no type of its own: it has the one it is converted to.
     var natural = this.Natural(expression, this.Map(info.Type ?? info.ConvertedType, expression));

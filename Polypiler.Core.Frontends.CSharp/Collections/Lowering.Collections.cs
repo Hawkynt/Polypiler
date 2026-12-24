@@ -181,11 +181,12 @@ internal sealed partial class Lowering {
         elements = initializer.Expressions;
         break;
       case CollectionExpressionSyntax expression when this.Map(model.GetTypeInfo(expression).ConvertedType, expression) is { IsList: true } list:
+        if (SpreadOf(expression) is { } spread)
+          return this.SpreadInitialized(expression, spread, list, into, declared);
+
         type = list;
         start = CollectionOp(IrCollectionOp.ListNew, list);
-        elements = expression.Elements.Select(element => element is ExpressionElementSyntax plain
-          ? plain.Expression
-          : throw new UnsupportedException(element, "a spread in a collection expression"));
+        elements = expression.Elements.Cast<ExpressionElementSyntax>().Select(element => element.Expression);
         break;
       default:
         return null;
