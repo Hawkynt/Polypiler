@@ -148,7 +148,7 @@ claim that every JavaScript input has the same behavior after translation.
 | `PLY1103` | No longer raised: a `BigInt` nothing bounds is the IR's arbitrary-precision `bigint` (#2383) |
 | `PLY1104` | A requested export does not name a function; exit 3 |
 | `PLY1105` | Value kinds no variant holds both of reach one typed value (a number and an array, say); exit 3 |
-| `PLY1106` | A read may precede definite assignment; exit 3 |
+| `PLY1106` | A read may precede definite assignment; exit 3. Behind `for (;;)` and `while (true)`, what every `break` of the loop has assigned is assigned (#2915) |
 | `PLY1107` | An observed thrown value is not a supported error value; exit 3 |
 
 For example, selecting `--export missing` from the example above receives `PLY1104`. The importer
