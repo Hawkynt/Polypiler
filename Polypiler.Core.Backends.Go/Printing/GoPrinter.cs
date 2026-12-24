@@ -356,7 +356,7 @@ public static class GoPrinter {
           this.Block(range.Body);
           break;
         case GoSwitch choice:
-          this.Write("switch");
+          this.Write(choice.Bound is null ? "switch" : $"switch {choice.Bound} :=");
           this.ControlClause(false, choice.Init, choice.Tag, null);
           this.Write("{");
           this.NewLine();

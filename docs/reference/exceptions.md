@@ -221,9 +221,10 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 | `DivideByZeroException` (`DivideByZero`) | Go's own `integer divide by zero` of `/` and `%` |
 | `OverflowException` (`IntegerOverflow`) | `"integer overflow"`: the checked arithmetic, negation and conversions and the signed division of `MinInt` by -1 (`polyrt.go`), and Go's own `makeslice: len out of range` of a negative length |
 | `IndexOutOfRangeException` (`IndexOutOfRange`) | Go's own `index out of range [i] with length n` |
+| `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) of a list's index | Go's own `index out of range` or `slice bounds out of range`, which does not tell a list from an array |
 | `ArithmeticException` (`InvalidOperation`) | `"invalid operation"`: the sign of a NaN (`plySign`) |
 | `NullReferenceException` (`NullReference`) | Go's own `invalid memory address or nil pointer dereference` |
-| `InvalidCastException` (`InvalidCast`) | Go's own `interface conversion` error of a type assertion, `"invalid cast"` of the checked accessor of a union of scalars ([unions](unions.md)) |
+| `InvalidCastException` (`InvalidCast`) | Go's own `interface conversion` error of a type assertion, `"invalid cast"` of the checked accessor of a union of scalars ([unions](unions.md)) and of a cast to a derived class ([classes](classes.md)) |
 | a thrown library exception | its message, `panic("…")` |
 
 Handlers (`IrTry`) are not written yet (`PLY2160`); error results are #693.
@@ -258,8 +259,13 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
 - **C#:** `try`, `catch`, `catch (T)`, `catch (T e)`, `when` filters, `finally`, `throw e`, `throw;`,
   throw expressions (`x ?? throw …`, `c ? v : throw …`), classes deriving from `Exception` or a class
   of the table with the constructors `()`, `(string)`, `(string, Exception)`, `Message` and
-  `InnerException`. Any other library exception class, `ArgumentOutOfRangeException(string paramName)`
-  and any other member of an exception are refused by name (`PLY1002`).
+  `InnerException`. The guards of `ArgumentOutOfRangeException` (#2923) - `ThrowIfNegative`, `ThrowIfZero`,
+  `ThrowIfNegativeOrZero`, `ThrowIfEqual`, `ThrowIfNotEqual`, `ThrowIfGreaterThan`, `ThrowIfLessThan` and
+  their `OrEqual` forms - on integers and `char` are the check they make and the throw; the parameter name
+  and .NET's message are not kept, as for a trap. On floating-point numbers they are refused: .NET's
+  `CompareTo` orders NaN and `IsNegative` holds for -0.0. Any other library exception class,
+  `ArgumentOutOfRangeException(string paramName)` and any other member of an exception are refused by
+  name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
   `super(m)` and `super(m, { cause })` (their `this.name = '…'` is dropped: every backend names the
   class it writes), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`

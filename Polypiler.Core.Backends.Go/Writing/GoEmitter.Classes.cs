@@ -1,0 +1,419 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.Backends.Go.Syntax;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Go;
+
+public static partial class GoEmitter {
+
+  /// <summary>The method on the root of a hierarchy that gives the object as a pointer to its own class.</summary>
+  private const string DynamicObject = "Object";
+
+  // Classes with more than fields (#2898). A class is a struct held through a pointer that embeds the
+  // struct of its base class, so that Go finds the fields and methods of the base class through it. A
+  // pointer to the embedded struct has lost the class of its object; the root of a hierarchy, and every
+  // class that declares a method some class overrides, therefore holds the object itself in an interface
+  // of these methods, `self`, which the function that makes the object sets.
+  private sealed partial class Writer {
+
+    /// <summary>What a function of the module is to its class: the body of a method, or of a constructor for <see langword="null"/>.</summary>
+    private sealed record ClassMember(IrClassType Class, IrMethod? Method);
+
+    private readonly Dictionary<string, ClassMember> _members = new(StringComparer.Ordinal);
+
+    /// <summary>The classes written here, those of fields alone that nothing derives from left out.</summary>
+    private readonly List<IrClassType> _classes = [];
+
+    /// <summary>The classes some class derives from.</summary>
+    private readonly HashSet<IrTypeDeclaration> _bases = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The Go name of the body of every instance method.</summary>
+    private readonly Dictionary<IrMethod, string> _bodies = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The Go name of the method that selects the override, by the method that first declares it; none for a method nothing overrides.</summary>
+    private readonly Dictionary<IrMethod, string> _dispatchers = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The field of a class that holds the object as an interface.</summary>
+    private readonly Dictionary<IrClassType, string> _selves = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The interface of the methods of a class that are overridden.</summary>
+    private readonly Dictionary<IrClassType, string> _selfTypes = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The method that gives the object of a hierarchy, by its root.</summary>
+    private readonly Dictionary<IrClassType, string> _dynamicObjects = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The function that makes an object, by the function of the constructor.</summary>
+    private readonly Dictionary<string, string> _makers = new(StringComparer.Ordinal);
+
+    /// <summary>The constructors another constructor begins with.</summary>
+    private readonly HashSet<string> _chained = new(StringComparer.Ordinal);
+
+    /// <summary>The generated functions of the package by what they are for and between which classes: the conversions to a base or a derived class and the checks for <c>nil</c>.</summary>
+    private readonly Dictionary<(string Wanted, IrClassType From, IrClassType To), string> _references = [];
+
+    /// <summary>The object of the member being written, which is never <c>nil</c>; <see langword="null"/> in any other function.</summary>
+    private IrLocal? _receiver;
+
+    /// <summary>Whether the module compares objects by identity, which Go leaves open for pointers to values without a size.</summary>
+    private bool _comparesObjects;
+
+    /// <summary>Whether Go writes a class: one of the module, with no interface, that derives from nothing but such classes.</summary>
+    private static bool IsClass(IrTypeDeclaration declaration)
+      => declaration is IrClassType { IsLibrary: false, Builtin: null, Interfaces.Count: 0 } type && (type.Base is null || IsClass(type.Base));
+
+    /// <summary>Whether a class is one of fields alone that nothing derives from, whose fields are all exported.</summary>
+    private bool IsBare(IrTypeDeclaration declaration) => IsPlainClass(declaration) && !this._bases.Contains(declaration);
+
+    private static bool IsExported(string name, IrVisibility visibility) => visibility == IrVisibility.Public && !name.StartsWith('_');
+
+    /// <summary>Finds the classes to write and their members.</summary>
+    private void FindClasses(IrModule module) {
+      var classes = module.Types.OfType<IrClassType>().Where(IsClass).ToList();
+      foreach (var type in classes)
+        if (type.Base is { } @base)
+          this._bases.Add(@base);
+
+      this._classes.AddRange(classes.Where(type => !this.IsBare(type)));
+      foreach (var type in this._classes) {
+        foreach (var constructor in type.Constructors)
+          this._members[constructor.Function] = new(type, null);
+
+        foreach (var method in type.Methods)
+          this._members[method.Function] = new(type, method);
+      }
+
+      foreach (var call in module.Functions.Where(function => this._members.ContainsKey(function.Name)).SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrCall>())
+        if (this._members.TryGetValue(call.Function, out var member) && member.Method is null)
+          this._chained.Add(call.Function);
+
+      this._comparesObjects = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node
+        is IrReferenceEquals or IrBinary { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual, Left: { Type.IsObject: true } or { Type.IsUnion: true } });
+    }
+
+    /// <summary>
+    /// The names of the members. The fields, methods and embedded structs of one hierarchy share one name
+    /// space, since a name of a derived class would hide the base's; the methods come first, as they are
+    /// what a caller names. An override has the name of the method it overrides.
+    /// </summary>
+    private void NameMembers() {
+      foreach (var hierarchy in this._classes.GroupBy(type => type.Lineage.Last(), ReferenceEqualityComparer.Instance).Select(group => group.OrderBy(type => type.Lineage.Count()).ToList())) {
+        var taken = hierarchy.Where(this._bases.Contains).Select(type => this._types[type]).ToHashSet(StringComparer.Ordinal);
+        string TakeMember(string wanted) {
+          var name = GoNaming.Free(wanted, taken.Contains);
+          taken.Add(name);
+          return name;
+        }
+
+        var methods = hierarchy.SelectMany(type => type.Methods).Where(method => !method.IsStatic).ToList();
+        var overridden = methods.Where(method => method.Overrides is not null).Select(method => method.Root).ToHashSet(ReferenceEqualityComparer.Instance);
+        foreach (var method in methods.Where(method => method.Overrides is null)) {
+          var exported = IsExported(method.Name, method.Visibility);
+          var wanted = method.Kind == IrMethodKind.Setter ? (exported ? "Set" : "set") + GoNaming.Mixed(method.Name, true) : GoNaming.Mixed(method.Name, exported);
+          var name = TakeMember(wanted);
+          if (!overridden.Contains(method) && method.Dispatch != IrDispatch.Abstract) {
+            this._bodies[method] = name;
+            continue;
+          }
+
+          this._dispatchers[method] = name;
+          this._bodies[method] = TakeMember(exported ? GoNaming.Mixed(wanted, false) : name + "Body");
+        }
+
+        foreach (var method in methods.Where(method => method.Overrides is not null))
+          this._bodies[method] = this._bodies[method.Root];
+
+        if (this._bases.Contains(hierarchy[0]))
+          this._dynamicObjects[hierarchy[0]] = TakeMember(DynamicObject);
+
+        foreach (var type in hierarchy) {
+          if (type.Methods.Any(this._dispatchers.ContainsKey))
+            this._selfTypes[type] = this.Take(GoNaming.Mixed(type.Name, false) + "Methods");
+
+          if (this._selfTypes.ContainsKey(type) || this._dynamicObjects.ContainsKey(type))
+            this._selves[type] = TakeMember("self");
+        }
+
+        foreach (var field in hierarchy.SelectMany(type => type.Fields))
+          this._fields[field] = TakeMember(GoNaming.Mixed(field.Name, IsExported(field.Name, field.Visibility)));
+      }
+    }
+
+    /// <summary>The names of the functions that make objects, after the functions of the module have theirs: <c>NewCounter</c> of a public class and constructor, <c>newCounter</c> of any other one used.</summary>
+    private void NameMakers(IrModule module) {
+      var used = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(module.Globals.Where(global => global.Initializer is not null).SelectMany(global => IrTree.Nodes(global.Initializer!)))
+        .OfType<IrNew>().Select(creation => creation.Constructor.Function).ToHashSet(StringComparer.Ordinal);
+      foreach (var type in this._classes.Where(type => !type.IsAbstract))
+        foreach (var constructor in type.Constructors) {
+          var exported = type.Visibility == IrVisibility.Public && constructor.Visibility == IrVisibility.Public;
+          if (exported || used.Contains(constructor.Function))
+            this._makers[constructor.Function] = this.Take((exported ? "New" : "new") + this._types[type]);
+        }
+    }
+
+    /// <summary>The declarations of a class: its struct, the interface of its overridden methods, the methods that select an override and the one that gives the object.</summary>
+    private IEnumerable<GoDecl> ClassDeclarations(IrClassType type) {
+      var name = this._types[type];
+      var fields = new List<GoField>();
+      if (type.Base is { } @base)
+        fields.Add(new GoField([], Name(this._types[@base])));
+
+      if (this._selves.TryGetValue(type, out var self))
+        fields.Add(new GoField([self], Name(this._selfTypes.GetValueOrDefault(type, "any"))));
+
+      fields.AddRange(type.Fields.Select(field => new GoField([this._fields[field]], this.TypeOf(field.Type))));
+      yield return new GoTypeDecl(name, new GoStructType(this.Sized(fields, type)));
+
+      var receiver = GoNaming.Usable(char.ToLowerInvariant(name[0]).ToString());
+      GoField Receiver(string spelling) => new([spelling], new GoStar(Name(name)));
+      var dispatched = type.Methods.Where(this._dispatchers.ContainsKey).ToList();
+      if (dispatched.Count > 0) {
+        var methods = new List<GoField>();
+        var dispatchers = new List<GoDecl>();
+        foreach (var method in dispatched) {
+          var function = this._byName[method.Function];
+          this.BeginFunction(function);
+          var spelling = this.Receiver(function);
+          var parameters = this.Parameters(function.Parameters.Skip(1));
+          var results = this.Results(function.ReturnType);
+          methods.Add(new GoField([this._bodies[method]], new GoFuncType([.. function.Parameters.Skip(1).Select(parameter => new GoField([], this.TypeOf(parameter.Type)))], results)));
+          var call = Call(new GoSelector(new GoSelector(Name(spelling), self!), this._bodies[method]), [.. function.Parameters.Skip(1).Select(parameter => (GoExpr)Name(this.LocalName(parameter)))]);
+          dispatchers.Add(new GoFuncDecl(this._dispatchers[method], new GoFuncType(parameters, results), new GoBlock([results.Count == 0 ? new GoExprStmt(call) : new GoReturn([call])])) { Receiver = Receiver(spelling) });
+        }
+
+        yield return new GoTypeDecl(this._selfTypes[type], new GoInterfaceType(methods)) {
+          Leading = new(1, [$"{this._selfTypes[type]} are the methods of {name} that a class embedding it may have its own of."])
+        };
+        foreach (var dispatcher in dispatchers)
+          yield return dispatcher;
+      }
+
+      if (this._dynamicObjects.TryGetValue(type, out var dynamic))
+        yield return new GoFuncDecl(dynamic, new GoFuncType([], [new GoField([], Name("any"))]), new GoBlock([new GoReturn([new GoSelector(Name(receiver), self!)])])) {
+          Receiver = Receiver(receiver),
+          Leading = new(1, [$"{dynamic} is the object as the pointer to its own type, for a type switch."])
+        };
+    }
+
+    /// <summary>The fields of a struct, with one that has no name where objects without any would share an address and the module compares objects.</summary>
+    private IReadOnlyList<GoField> Sized(IReadOnlyList<GoField> fields, IrTypeDeclaration declaration) => fields.Count == 0 && declaration is IrClassType && this._comparesObjects ? [new GoField(["_"], Name("byte"))] : fields;
+
+    /// <summary>Names the receiver of a member: the first letter of its type, as Go names receivers, or the name of the type where a local has the letter.</summary>
+    private string Receiver(IrFunction function) {
+      var type = this._types[function.Parameters[0].Type.Declaration!];
+      var locals = function.Parameters.Skip(1).Concat(function.Locals).Select(local => GoNaming.Local(local.Name)).ToHashSet(StringComparer.Ordinal);
+      bool Occupied(string candidate) => locals.Contains(candidate) || this.Taken(candidate);
+      var letter = char.ToLowerInvariant(type[0]).ToString();
+      var name = Occupied(letter) ? GoNaming.Free(GoNaming.Mixed(type, false), Occupied) : letter;
+      this._localNames.Add(name);
+      this._locals[function.Parameters[0]] = name;
+      this._receiver = function.Parameters[0];
+      this.FindObjects(function);
+      return name;
+    }
+
+    /// <summary>
+    /// The Go of a member of a class: a method with its receiver; nothing for an abstract one; for a
+    /// constructor the function that makes the object with the body in it, or beside a function of the
+    /// body where another constructor calls that, or a <c>return</c> would leave it early.
+    /// </summary>
+    private IEnumerable<GoDecl> MemberDeclarations(IrFunction function, ClassMember member) {
+      if (member.Method is { } method) {
+        if (method.Dispatch == IrDispatch.Abstract)
+          yield break;
+
+        var written = this.Function(function);
+        yield return method.IsStatic ? written : WithReceiver(written) with { Name = this._bodies[method] };
+        yield break;
+      }
+
+      var body = this.Function(function);
+      var made = this._makers.TryGetValue(function.Name, out var maker);
+      var separate = this._chained.Contains(function.Name) || IrTreeStatements(function.Body).Any(statement => statement is IrReturn && statement != function.Body.Statements[^1]);
+      if (separate)
+        yield return body;
+
+      if (!made)
+        yield break;
+
+      var type = Name(this._types[member.Class]);
+      var signature = WithReceiver(body).Signature with { Results = [new GoField([], new GoStar(type))] };
+      GoExpr created = new GoUnary("&", new GoComposite(type, []));
+      var receiver = Name(this.LocalName(function.Parameters[0]));
+      List<GoStmt> setup = [.. member.Class.Lineage.Reverse().Where(this._selves.ContainsKey).Select(ancestor => new GoAssign([new GoSelector(receiver, this._selves[ancestor])], "=", [receiver]))];
+      if (separate)
+        setup.Add(new GoExprStmt(Call(Name(body.Name), [receiver, .. function.Parameters.Skip(1).Select(parameter => Name(this.LocalName(parameter)))])));
+      else
+        setup.AddRange(body.Body.Statements);
+
+      List<GoStmt> statements = setup.Count == 0 ? [new GoReturn([created])] : [new GoAssign([receiver], ":=", [created]), .. setup];
+      if (!Terminates(statements))
+        statements.Add(new GoReturn([receiver]));
+
+      yield return new GoFuncDecl(maker!, signature, new GoBlock(statements));
+    }
+
+    /// <summary>A function whose first parameter becomes its receiver.</summary>
+    private static GoFuncDecl WithReceiver(GoFuncDecl function) {
+      var first = function.Signature.Parameters[0];
+      IReadOnlyList<GoField> rest = [.. first.Names.Count > 1 ? [first with { Names = [.. first.Names.Skip(1)] }] : Array.Empty<GoField>(), .. function.Signature.Parameters.Skip(1)];
+      return function with { Signature = function.Signature with { Parameters = rest }, Receiver = new GoField([first.Names[0]], first.FieldType) };
+    }
+
+    /// <summary>A value as a place of a type takes it: converted to the base class where it is of a derived one, which the IR leaves implicit and Go does not.</summary>
+    private static IrExpr As(IrExpr value, IrType target) {
+      if (!value.Type.IsObject || !target.IsObject || value.Type.ClassType is not { } from || target.ClassType is not { } to || ReferenceEquals(from, to) || !from.DerivesFrom(to))
+        return value;
+
+      return value is IrConditional choice ? choice with { Type = target, WhenTrue = As(choice.WhenTrue, target), WhenFalse = As(choice.WhenFalse, target) }
+        : value is IrNull ? new IrNull(target)
+        : new IrCast(target, value);
+    }
+
+    /// <summary>The arguments of a call as the parameters take them.</summary>
+    private static IEnumerable<IrExpr> As(IReadOnlyList<IrExpr> arguments, IEnumerable<IrLocal> parameters) => arguments.Zip(parameters, (argument, parameter) => As(argument, parameter.Type));
+
+    /// <summary>The nodes of classes; <see langword="null"/> for any other expression.</summary>
+    private GoExpr? Classes(IrExpr expression) => expression switch {
+      IrNew creation when this._makers.TryGetValue(creation.Constructor.Function, out var maker)
+        => new GoCall(Name(maker), this.Operands([.. As(creation.Arguments, this._byName[creation.Constructor.Function].Parameters.Skip(1))])) { Type = creation.Type },
+      IrMethodCall call => this.MethodCall(call),
+      _ => this.Casts(expression)
+    };
+
+    /// <summary>The locals of the function being written that hold an object wherever they are read.</summary>
+    private readonly HashSet<IrLocal> _objects = [];
+
+    /// <summary>
+    /// Finds the locals that are never <c>nil</c>: every declaration gives one an object, and so does every
+    /// assignment. A local without a declaration, or one an expression assigns, is none.
+    /// </summary>
+    private void FindObjects(IrFunction function) {
+      this._objects.Clear();
+      var values = IrTreeStatements(function.Body).SelectMany<IrStmt, (IrLocal Local, IrExpr? Value)>(statement => statement switch {
+        IrDeclare { Local.Type.IsObject: true } declaration => [(declaration.Local, declaration.Initializer)],
+        IrAssign { Local.Type.IsObject: true } assignment => [(assignment.Local, assignment.Value)],
+        _ => []
+      }).ToLookup(pair => pair.Local, pair => pair.Value);
+      var bound = IrTree.Nodes(function.Body).SelectMany<IrExpr, IrLocal>(node => node is IrBind bind ? [bind.Local] : node is IrLambda lambda ? lambda.Captures : []).ToHashSet();
+      this._objects.UnionWith(IrTreeDeclarations(function.Body).Where(local => values.Contains(local) && !bound.Contains(local)));
+      while (this._objects.RemoveWhere(local => values[local].Any(value => value is null || !this.IsObject(value))) > 0) { }
+    }
+
+    /// <summary>Whether a value of a class is known to be an object: the receiver of a member, a new object or a local that holds nothing else.</summary>
+    private bool IsObject(IrExpr value) => value switch {
+      IrLocalRef reference => reference.Local == this._receiver || this._objects.Contains(reference.Local),
+      IrNew => true,
+      IrCast cast => this.IsObject(cast.Value),
+      _ => false
+    };
+
+    /// <summary>A reference to an object as one to its base class: the address of the embedded struct, through a function that keeps <c>nil</c> where the value may be it.</summary>
+    private GoExpr Upcast(IrExpr value, IrClassType target) {
+      var from = value.Type.ClassType!;
+      var written = this.Expression(value);
+      if (ReferenceEquals(from, target) || value is IrNull || !IsClass(from) || !this._types.ContainsKey(from))
+        return written;
+
+      GoExpr Embedded(GoExpr reference) => new GoUnary("&", new GoSelector(reference, this._types[target])) { Type = IrType.Object(target) };
+      if (this.IsObject(value))
+        return Embedded(written);
+
+      return this.ReferenceHelper($"ply{this._types[from]}As{this._types[target]}", from, target, reference => [
+        new GoIf(null, new GoBinary(reference, "==", Name("nil")), new GoBlock([new GoReturn([Name("nil")])]), null),
+        new GoReturn([Embedded(reference)])
+      ], written);
+    }
+
+    /// <summary>A call of a generated function on a reference, which is made the first time it is needed.</summary>
+    private GoCall ReferenceHelper(string wanted, IrClassType from, IrClassType to, Func<GoExpr, IReadOnlyList<GoStmt>> body, GoExpr argument) {
+      if (!this._references.TryGetValue((wanted, from, to), out var name)) {
+        name = this.TakeHelper(wanted);
+        this._references[(wanted, from, to)] = name;
+        this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["o"], new GoStar(Name(this._types[from])))], [new GoField([], new GoStar(Name(this._types[to])))]), new GoBlock(body(Name("o")))) { IsHelper = true });
+      }
+
+      return new GoCall(Name(name), [argument]) { Type = IrType.Object(to) };
+    }
+
+    /// <summary>
+    /// A call of a method. A virtual one names the body itself where every object the receiver may be
+    /// selects the same body of its type or a base class, and otherwise the method that selects it. A
+    /// receiver that may be <c>nil</c> is checked first where the body would not read it, or where
+    /// arguments with effects would run before it does.
+    /// </summary>
+    private GoExpr MethodCall(IrMethodCall call) {
+      if (!this._members.TryGetValue(call.Method.Function, out var member))
+        return this.Inexpressible($"call of the method '{call.Method.Name}'");
+
+      var function = this._byName[call.Method.Function];
+      if (call.Target is not { } target)
+        return new GoCall(Name(this._functions[function.Name]), this.Operands([.. As(call.Arguments, function.Parameters)])) { Type = call.Type };
+
+      IReadOnlyList<IrExpr> arguments = [.. As(call.Arguments, function.Parameters.Skip(1))];
+      if (call.Kind == IrMethodCallKind.Base) {
+        var embedded = new GoSelector(this.Expression(target), this._types[member.Class]);
+        return new GoCall(new GoSelector(embedded, this._bodies[call.Method]), this.Operands([.. arguments])) { Type = call.Type };
+      }
+
+      var body = call.Kind == IrMethodCallKind.Virtual ? this.OnlyBody(call.Method, target.Type.ClassType!) : call.Method;
+      var name = body is null ? this._dispatchers[call.Method.Root] : this._bodies[body];
+      var effects = arguments.Any(this.Calls);
+      var operands = this.Operands([target, .. arguments]);
+      if (!this.IsObject(target)) {
+        var reads = body is null || ReadsReceiverFirst(this._byName[body.Function]);
+        // The value of a setter is evaluated before the receiver is checked, as that of a field's store is.
+        var setter = call.Method.Kind == IrMethodKind.Setter;
+        if (setter && effects && !reads) {
+          if (operands[0] is not GoIdent)
+            operands[0] = this.Hoist(operands[0], target.Type);
+
+          operands[1] = this.Hoist(operands[1], arguments[0].Type);
+        }
+
+        if (!reads || (effects && !setter)) {
+          var type = target.Type.ClassType!;
+          operands[0] = this.ReferenceHelper("plyNotNil" + this._types[type], type, type, reference => [new GoAssign([Name("_")], "=", [new GoStar(reference)]), new GoReturn([reference])], operands[0]);
+        }
+      }
+
+      return new GoCall(new GoSelector(operands[0], name), operands[1..]) { Type = call.Type };
+    }
+
+    /// <summary>The one method every object of a class or a class derived from it selects for a virtual method, where the class has it or inherits it; <see langword="null"/> where there are several.</summary>
+    private IrMethod? OnlyBody(IrMethod method, IrClassType type) {
+      if (!this._dispatchers.ContainsKey(method.Root))
+        return method.Root;
+
+      var selected = this._classes.Where(candidate => !candidate.IsAbstract && candidate.DerivesFrom(type)).Select(candidate => candidate.Select(method)).Distinct(ReferenceEqualityComparer.Instance).Cast<IrMethod>().ToList();
+      return selected is [var only] && only.Dispatch != IrDispatch.Abstract && type.Lineage.Any(ancestor => ancestor.Methods.Any(candidate => ReferenceEquals(candidate, only))) ? only : null;
+    }
+
+    /// <summary>Whether a method reads or writes a field of its object before it does anything else that can be observed, so that Go panics on a <c>nil</c> one where the IR traps.</summary>
+    private bool ReadsReceiverFirst(IrFunction function) {
+      var self = function.Parameters[0];
+      bool IsSelf(IrExpr expression) => expression is IrLocalRef reference && reference.Local == self;
+      bool Reads(IrExpr expression) => expression switch {
+        IrFieldLoad load => IsSelf(load.Target) || Reads(load.Target),
+        IrConditional choice => Reads(choice.Condition),
+        IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } binary => Reads(binary.Left),
+        IrCoalesce coalesce => Reads(coalesce.Value),
+        IrLambda => false,
+        _ => IrTree.Operands(expression).Any(Reads)
+      };
+
+      // An element of another array could be out of range before the field is read.
+      bool Harmless(IrExpr expression) => !this.Calls(expression) && !IrTree.Nodes(expression).Any(node => node is IrArrayLoad { Array: not IrFieldLoad } or IrNewArray or IrIntrinsic);
+      return function.Body.Statements is [var first, ..] && first switch {
+        IrFieldStore store => Harmless(store.Value) && (IsSelf(store.Target) || Reads(store.Target) || Reads(store.Value)),
+        IrReturn { Value: { } value } => Harmless(value) && Reads(value),
+        IrDeclare { Initializer: { } value } => Harmless(value) && Reads(value),
+        IrIf branch => Harmless(branch.Condition) && Reads(branch.Condition),
+        _ => false
+      };
+    }
+
+  }
+
+}

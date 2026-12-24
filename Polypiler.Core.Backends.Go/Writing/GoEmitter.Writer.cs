@@ -70,8 +70,10 @@ public static partial class GoEmitter {
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 
+      this.FindClasses(module);
       this.NameTypes(module);
       this.NameFunctions(module);
+      this.NameMakers(module);
       this.NameUnions(module);
       foreach (var constant in module.Constants)
         this._constants[constant.Name] = this.Take(GoNaming.Mixed(constant.Name, false));
@@ -89,6 +91,11 @@ public static partial class GoEmitter {
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
       var helpers = new List<GoDecl>();
       foreach (var function in module.Functions) {
+        if (this._members.TryGetValue(function.Name, out var member)) {
+          declarations.AddRange(this.MemberDeclarations(function, member));
+          continue;
+        }
+
         var written = this.Function(function);
         if (copied.Contains(function.Name))
           helpers.Add(written with { IsHelper = true });
@@ -132,6 +139,8 @@ public static partial class GoEmitter {
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {
       this.Reserve();
+      this.FindClasses(module);
+      this.NameTypes(module);
       this.NameFunctions(module);
       return this._functions;
     }
@@ -170,7 +179,7 @@ public static partial class GoEmitter {
     /// next free name, the initializer of the module, which nothing calls, Go's own.
     /// </summary>
     private void NameFunctions(IrModule module) {
-      foreach (var group in module.Functions.Where(function => function.IsPublic).GroupBy(function => GoNaming.Function(function.Name, true), StringComparer.Ordinal)) {
+      foreach (var group in module.Functions.Where(function => function.IsPublic && !(this._members.TryGetValue(function.Name, out var member) && member.Method is { IsStatic: false })).GroupBy(function => GoNaming.Function(function.Name, true), StringComparer.Ordinal)) {
         var first = group.First();
         if (group.Skip(1).FirstOrDefault() is { } second)
           this.Refuse(NameCollisionDescriptor, $"functions '{first.Name}' and '{second.Name}' collide as '{group.Key}'");
@@ -182,7 +191,7 @@ public static partial class GoEmitter {
         this._packageNames.Add(name);
       }
 
-      foreach (var function in module.Functions.Where(function => !function.IsPublic))
+      foreach (var function in module.Functions.Where(function => !function.IsPublic && !(this._members.TryGetValue(function.Name, out var member) && member.Method is { IsStatic: false })))
         this._functions[function.Name] = function.Name == module.Initializer ? Initializer : this.Take(GoNaming.Function(function.Name, false));
     }
 
@@ -192,7 +201,7 @@ public static partial class GoEmitter {
         this._types[declaration] = this.Take(GoNaming.Mixed(declaration.Name, true));
         var fields = declaration switch {
           IrStructType { IsDefined: true } structure => structure.Fields,
-          IrClassType type when IsPlainClass(type) => type.Fields,
+          IrClassType type when this.IsBare(type) => type.Fields,
           _ => null
         };
         if (fields is null)
@@ -205,33 +214,36 @@ public static partial class GoEmitter {
           this._fields[field] = name;
         }
       }
+
+      this.NameMembers();
     }
 
-    /// <summary>Refuses what the package has outside the subset: foreign functions, classes with more than fields, interfaces, generic and enum declarations of their own.</summary>
+    /// <summary>Refuses what the package has outside the subset: foreign functions, classes that implement an interface or derive from one of the library, interfaces, generic and enum declarations of their own.</summary>
     private void Unsupported(IrModule module) {
       if (module.ForeignFunctions.Count > 0)
         this.Refuse(FunctionUnsupportedDescriptor, $"function feature 'foreign function {module.ForeignFunctions[0].Name}' cannot be emitted as Go");
 
-      foreach (var declaration in module.Types.Where(declaration => declaration is not IrStructType and not IrEnumType && !IsPlainClass(declaration)))
+      foreach (var declaration in module.Types.Where(declaration => declaration is not IrStructType and not IrEnumType && !IsClass(declaration)))
         this.Refuse(TypeUnsupportedDescriptor, $"type '{declaration.Name}' ({KindOf(declaration)}) has no Go representation in profile '{profile.Name}'");
     }
 
     /// <summary>
-    /// The type declarations: a struct for every struct type and every class of fields alone, whose
-    /// objects are pointers to it; nothing for an enum, whose values are those of its underlying type.
+    /// The type declarations: a struct for every struct type and every class, whose
+    /// objects are pointers to it, with the methods that select an override; nothing for an enum, whose values are those of its underlying type.
     /// </summary>
     private IEnumerable<GoDecl> TypeDeclarations(IrModule module) {
       foreach (var declaration in module.Types) {
         var fields = declaration switch {
           IrStructType { IsDefined: true } structure => structure.Fields,
-          IrClassType type when IsPlainClass(type) => type.Fields,
+          IrClassType type when this.IsBare(type) => type.Fields,
           _ => null
         };
-        if (fields is null)
-          continue;
-
         this._function = declaration.Name;
-        yield return new GoTypeDecl(this._types[declaration], new GoStructType([.. fields.Select(field => new GoField([this._fields[field]], this.TypeOf(field.Type)))]));
+        if (fields is not null)
+          yield return new GoTypeDecl(this._types[declaration], new GoStructType(this.Sized([.. fields.Select(field => new GoField([this._fields[field]], this.TypeOf(field.Type)))], declaration)));
+        else if (declaration is IrClassType type && this._classes.Contains(type))
+          foreach (var written in this.ClassDeclarations(type))
+            yield return written;
       }
 
       this._function = "";
@@ -248,6 +260,8 @@ public static partial class GoEmitter {
           return new GoIdent("string");
         case { IsArray: true, Element: { } element }:
           return new GoArrayType(null, this.TypeOf(element));
+        case { IsList: true, Element: { } element }:
+          return this.ListTypeOf(element);
         case { IsFunction: true, Signature: { } signature }:
           return new GoFuncType([.. signature.Parameters.Select(parameter => new GoField([], this.TypeOf(parameter)))],
             signature.Result == IrType.Void ? [] : [new GoField([], this.TypeOf(signature.Result))]);
@@ -255,7 +269,7 @@ public static partial class GoEmitter {
           return this.OptionalTypeOf(held);
         case { IsStruct: true, Declaration: { } declaration } when this._types.TryGetValue(declaration, out var name):
           return new GoIdent(name);
-        case { IsObject: true, Declaration: { } declaration } when IsPlainClass(declaration) && this._types.TryGetValue(declaration, out var name):
+        case { IsObject: true, Declaration: { } declaration } when IsClass(declaration) && this._types.TryGetValue(declaration, out var name):
           return new GoStar(new GoIdent(name));
         case { UnionType: { } union }:
           return this.UnionTypeOf(union);
@@ -294,7 +308,7 @@ public static partial class GoEmitter {
       if (global.Initializer is not { } initializer)
         return new GoVarDecl(new GoValueSpec([name], this.TypeOf(global.Type), []));
 
-      var value = this.Expression(initializer);
+      var value = this.Expression(As(initializer, global.Type));
       if (this._prelude.Count > 0)
         this.Refuse(InexpressibleDescriptor, $"the initializer of the global '{global.Name}' needs statements, which a Go variable declaration cannot hold");
 

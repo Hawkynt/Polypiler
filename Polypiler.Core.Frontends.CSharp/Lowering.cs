@@ -669,6 +669,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
         break;
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into):
+        break;
       case AwaitExpressionSyntax:
       case InvocationExpressionSyntax:
       case BaseObjectCreationExpressionSyntax when this.ClassOf(model.GetTypeInfo(expression).Type) is not null:

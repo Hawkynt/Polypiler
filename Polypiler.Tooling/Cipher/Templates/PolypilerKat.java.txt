@@ -1,0 +1,537 @@
+// The known-answer tests of one Cipher algorithm file, run on its translation to JVM bytecode: written
+// by polypiler-tooling cipher kat and started as 'java PolypilerKat.java <jar> <vectors> <results>'.
+// Every vector of kats.json is one test. The algorithm comes from the registry of the translation, a
+// static field that holds a list of them, the instance from its CreateInstance; the vector's steps set
+// its properties and call its methods by name, as node did, and what Feed and Result give must be
+// exactly the recorded bytes. Each outcome is one JSON line of results.jsonl, written as soon as the
+// vector is done.
+import java.io.IOException;
+import java.io.Writer;
+import java.lang.reflect.Array;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.jar.JarFile;
+
+public class PolypilerKat {
+  /** Why a vector fails that is nothing the translation threw. */
+  static class Failure extends RuntimeException {
+    Failure(String message) {
+      super(message);
+    }
+  }
+
+  /** A box or an array that was tried and is not the one the translation takes. */
+  static class Misfit extends Failure {
+    Misfit(String message) {
+      super(message);
+    }
+  }
+
+  // The class file does not say what a list or an Object holds. These are the classes the backend may
+  // have used, the likeliest first.
+  static final List<Class<?>> NUMBERS = List.of(Integer.class, Double.class, Long.class, Byte.class, Character.class, Short.class, Float.class);
+  static final List<Class<?>> BYTES = List.of(Byte.class, Integer.class, Double.class, Long.class, Character.class, Short.class, Float.class);
+  static final List<Class<?>> BYTE_ARRAYS = List.of(byte[].class, int[].class, ArrayList.class, long[].class, double[].class);
+  static final List<Class<?>> NUMBER_ARRAYS = List.of(int[].class, ArrayList.class, byte[].class, long[].class, double[].class);
+
+  /** How many choices of those classes one vector is tried with. */
+  static final int ATTEMPTS = 256;
+
+  static final List<Class<?>> classes = new ArrayList<>();
+
+  /** What the last vector that passed used, by the place a value goes to: the next one starts there. */
+  static final Map<String, Integer> known = new HashMap<>();
+
+  /** The choices of the attempt that runs, by place, and the path through them: how far past the known one, and of how many. */
+  static final Map<String, Class<?>> chosen = new HashMap<>();
+  static final Map<String, Integer> positions = new HashMap<>();
+  static final List<int[]> path = new ArrayList<>();
+  static int depth;
+
+  public static void main(String[] arguments) throws IOException {
+    try {
+      load(arguments[0]);
+    } catch (Throwable problem) {
+      Throwable cause = problem instanceof ExceptionInInitializerError && problem.getCause() != null ? problem.getCause() : problem;
+      System.err.println("kat: " + firstLine(cause));
+      System.exit(1);
+    }
+
+    List<?> vectors = (List<?>)new Json(Files.readString(Path.of(arguments[1]))).read();
+    try (Writer results = Files.newBufferedWriter(Path.of(arguments[2]))) {
+      for (int index = 0; index < vectors.size(); ++index) {
+        String message = check(map(vectors.get(index)));
+        results.write("{\"index\":" + index + ",\"passed\":" + message.isEmpty() + ",\"message\":" + quoted(message) + "}\n");
+        results.flush();
+      }
+    }
+
+    // A thread the translation left running does not keep the tests from ending.
+    System.exit(0);
+  }
+
+  /** Loads, verifies and initializes every class of the jar, so that one the JVM refuses is no failure of a vector. */
+  static void load(String jar) throws Exception {
+    URLClassLoader loader = new URLClassLoader(new URL[] {Path.of(jar).toUri().toURL()});
+    try (JarFile file = new JarFile(jar)) {
+      for (String name : file.stream().map(entry -> entry.getName()).filter(name -> name.endsWith(".class")).sorted().toList())
+        classes.add(Class.forName(name.substring(0, name.length() - ".class".length()).replace('/', '.'), true, loader));
+    }
+  }
+
+  static String firstLine(Throwable problem) {
+    return problem.toString().split("\\R", 2)[0].trim();
+  }
+
+  // --- a vector ----------------------------------------------------------------------------------
+
+  /** Runs one vector, again with the next choice while a cast of the translation fails on one, and gives why it fails, or nothing. */
+  static String check(Map<String, Object> vector) {
+    path.clear();
+    String first = null;
+    for (int attempt = 0; attempt < ATTEMPTS; ++attempt) {
+      depth = 0;
+      chosen.clear();
+      positions.clear();
+      String message;
+      boolean retry;
+      try {
+        run(vector);
+        known.putAll(positions);
+        return "";
+      } catch (Misfit problem) {
+        message = problem.getMessage();
+        retry = true;
+      } catch (Failure problem) {
+        message = problem.getMessage();
+        retry = false;
+      } catch (InvocationTargetException problem) {
+        message = "the translation threw " + firstLine(problem.getCause());
+        retry = problem.getCause() instanceof ClassCastException;
+      } catch (ReflectiveOperationException | RuntimeException problem) {
+        message = firstLine(problem);
+        retry = false;
+      }
+
+      if (!retry)
+        return message;
+      first = first == null ? message : first;
+      if (!next())
+        break;
+    }
+
+    return first;
+  }
+
+  /** Goes on to the next combination of choices: the last place that has one left takes it, the places after it start again. */
+  static boolean next() {
+    while (path.size() > depth)
+      path.remove(path.size() - 1);
+    while (!path.isEmpty() && path.get(path.size() - 1)[0] + 1 == path.get(path.size() - 1)[1])
+      path.remove(path.size() - 1);
+    if (path.isEmpty())
+      return false;
+
+    ++path.get(path.size() - 1)[0];
+    return true;
+  }
+
+  /** The class to give at a place that does not tell: the same all through an attempt. */
+  static Class<?> choose(String place, List<Class<?>> candidates) {
+    Class<?> already = chosen.get(place);
+    if (already != null)
+      return already;
+
+    if (depth == path.size())
+      path.add(new int[] {0, candidates.size()});
+    int position = (known.getOrDefault(place, 0) + path.get(depth++)[0]) % candidates.size();
+    positions.put(place, position);
+    chosen.put(place, candidates.get(position));
+    return candidates.get(position);
+  }
+
+  static void run(Map<String, Object> vector) throws ReflectiveOperationException {
+    Object instance = instance(vector);
+    call(instance, "Feed", List.of(vector.get("input")));
+    byte[] expected = HexFormat.of().parseHex((String)vector.get("answer"));
+    byte[] result = bytes(call(instance, "Result", List.of()));
+    int at = Arrays.mismatch(result, expected);
+    if (at < 0)
+      return;
+    if (at < Math.min(result.length, expected.length))
+      throw new Failure(String.format("first differing byte at %d: expected 0x%02x, got 0x%02x (%d bytes expected, %d given)", at, expected[at], result[at], expected.length, result.length));
+    throw new Failure(String.format("first differing byte at %d: expected %d bytes, got %d", at, expected.length, result.length));
+  }
+
+  /** Makes an instance as node made it: by the CreateInstance of the algorithm of the name, then set and called as the recorded steps say. */
+  static Object instance(Map<String, Object> recorded) throws ReflectiveOperationException {
+    Object algorithm = registered((String)recorded.get("algorithm"));
+    boolean plain = method(algorithm, "CreateInstance", 1, false) == null;
+    Object instance = call(algorithm, "CreateInstance", plain ? List.of() : List.of(Map.of("t", "bool", "v", recorded.get("inverse"))));
+    if (instance == null)
+      throw new Failure("CreateInstance gave no instance");
+    for (Object item : (List<?>)recorded.get("steps")) {
+      Map<String, Object> step = map(item);
+      if (step.get("call") instanceof String name)
+        call(instance, name, (List<?>)step.get("args"));
+      else
+        set(instance, (String)step.get("set"), step.get("value"));
+    }
+
+    return instance;
+  }
+
+  /** The registered algorithm of a name: an element of a list or an array a static field holds. */
+  static Object registered(String name) throws ReflectiveOperationException {
+    for (Class<?> type : classes)
+      for (Field field : type.getDeclaredFields()) {
+        if (!Modifier.isStatic(field.getModifiers()))
+          continue;
+        field.setAccessible(true);
+        Object held = field.get(null);
+        List<?> items = held instanceof Object[] array ? Arrays.asList(array) : held instanceof List<?> list ? list : List.of();
+        for (Object item : items)
+          if (item != null && name.equals(name(item)))
+            return item;
+      }
+
+    throw new Failure("the translation registers no algorithm named '" + name + "'");
+  }
+
+  static Object name(Object item) throws ReflectiveOperationException {
+    Field field = field(item, "name");
+    if (field != null)
+      return field.get(item);
+
+    Method method = method(item, "name", 0, true);
+    return method == null ? null : method.invoke(item);
+  }
+
+  // --- members -----------------------------------------------------------------------------------
+
+  static String typeName(Object target) {
+    return target.getClass().getSimpleName();
+  }
+
+  static Field field(Object target, String name) {
+    try {
+      Field field = target.getClass().getField(name);
+      field.setAccessible(true);
+      return field;
+    } catch (NoSuchFieldException problem) {
+      return null;
+    }
+  }
+
+  /**
+   * The public method of a name with the fewest parameters that take the arguments, or with exactly as many. Of two
+   * that differ in the result only, the one of the most derived class: the JVM keeps both, JavaScript has the last.
+   */
+  static Method method(Object target, String name, int arguments, boolean exactly) {
+    Method found = null;
+    for (Method method : target.getClass().getMethods()) {
+      int count = method.getParameterCount();
+      if (!method.getName().equals(name) || method.isBridge() || count < arguments || exactly && count != arguments)
+        continue;
+      if (found == null || count < found.getParameterCount()
+        || count == found.getParameterCount() && found.getDeclaringClass() != method.getDeclaringClass() && found.getDeclaringClass().isAssignableFrom(method.getDeclaringClass()))
+        found = method;
+    }
+
+    if (found != null)
+      found.setAccessible(true);
+    return found;
+  }
+
+  static void set(Object target, String name, Object value) throws ReflectiveOperationException {
+    if (method(target, name, 1, true) != null) {
+      call(target, name, List.of(value));
+      return;
+    }
+
+    Field field = field(target, name);
+    if (field == null || Modifier.isFinal(field.getModifiers()))
+      throw new Failure("the translation of " + typeName(target) + " has no property '" + name + "' to set");
+    field.set(target, given(map(value), field.getType(), typeName(target) + "." + name));
+  }
+
+  /** Calls a method. A parameter beyond the arguments is undefined, which only a reference can be. */
+  static Object call(Object target, String name, List<?> arguments) throws ReflectiveOperationException {
+    Method method = method(target, name, arguments.size(), false);
+    if (method == null)
+      throw new Failure("the translation of " + typeName(target) + " has no method '" + name + "' of " + arguments.size() + " arguments");
+    Class<?>[] types = method.getParameterTypes();
+    Object[] given = new Object[types.length];
+    for (int i = 0; i < types.length; ++i)
+      given[i] = given(i < arguments.size() ? map(arguments.get(i)) : Map.of("t", "undefined"), types[i], typeName(target) + "." + name + "#" + i);
+    return method.invoke(target, given);
+  }
+
+  // --- values ------------------------------------------------------------------------------------
+
+  @SuppressWarnings("unchecked")
+  static Map<String, Object> map(Object value) {
+    return (Map<String, Object>)value;
+  }
+
+  /** A recorded value as the type a field or a parameter of the translation has. */
+  static Object given(Map<String, Object> value, Class<?> target, String place) throws ReflectiveOperationException {
+    String kind = (String)value.get("t");
+    Failure refused = new Failure("a recorded value of the kind '" + kind + "' cannot be given as " + target.getTypeName());
+    boolean any = target == Object.class;
+    switch (kind) {
+      case "null", "undefined":
+        if (target.isPrimitive())
+          throw refused;
+        return null;
+      case "instance":
+        Object instance = instance(value);
+        if (!target.isInstance(instance))
+          throw new Failure("the instance of " + value.get("algorithm") + ", a " + typeName(instance) + ", cannot be given as " + target.getTypeName());
+        return instance;
+      case "bool":
+        if (!any && target != boolean.class && target != Boolean.class)
+          throw refused;
+        return value.get("v");
+      case "string":
+        if (!any && target != String.class)
+          throw refused;
+        return value.get("v");
+      case "bigint":
+        BigInteger big = new BigInteger((String)value.get("v"));
+        if (any || target == BigInteger.class)
+          return big;
+        return number(big, target, refused);
+      case "number":
+        return number(value.get("v"), any ? choose(place + ":number", NUMBERS) : target, any ? null : refused);
+      case "bytes":
+        byte[] data = HexFormat.of().parseHex((String)value.get("v"));
+        List<Object> numbers = new ArrayList<>();
+        for (byte item : data)
+          numbers.add((double)(item & 0xFF));
+        return numbers(numbers, any ? choose(place + ":bytes", BYTE_ARRAYS) : target, BYTES, place, refused);
+      case "typed":
+        return numbers((List<?>)value.get("v"), any ? choose(place + ":typed", NUMBER_ARRAYS) : target, NUMBERS, place, refused);
+      case "array":
+        return array((List<?>)value.get("v"), any ? ArrayList.class : target, place, refused);
+      default:
+        throw refused;
+    }
+  }
+
+  /** Numbers as an array, a view of one, or a list, whose box is the first of the candidates the translation takes. */
+  static Object numbers(List<?> items, Class<?> target, List<Class<?>> candidates, String place, Failure refused) throws ReflectiveOperationException {
+    if (target.isArray() && target != Object[].class) {
+      Object array = Array.newInstance(target.getComponentType(), items.size());
+      for (int i = 0; i < items.size(); ++i)
+        Array.set(array, i, number(items.get(i), target.getComponentType(), refused));
+      return array;
+    }
+
+    Constructor<?> view = view(target);
+    if (view != null)
+      return view.newInstance(numbers(items, view.getParameterTypes()[0], candidates, place, refused), 0, items.size());
+    if (target != ArrayList.class)
+      throw refused;
+    ArrayList<Object> list = new ArrayList<>();
+    for (Object item : items)
+      list.add(number(item, choose(place + "[]", candidates), refused));
+    return list;
+  }
+
+  /** The constructor of a view of an array, which takes the array, the first index and the length; null where a type is none. */
+  static Constructor<?> view(Class<?> type) {
+    for (Constructor<?> constructor : type.getConstructors()) {
+      Class<?>[] types = constructor.getParameterTypes();
+      if (types.length == 3 && types[0].isArray() && types[1] == int.class && types[2] == int.class) {
+        constructor.setAccessible(true);
+        return constructor;
+      }
+    }
+
+    return null;
+  }
+
+  /** A recorded array: as numbers where it has nothing else, element by element otherwise. */
+  static Object array(List<?> items, Class<?> target, String place, Failure refused) throws ReflectiveOperationException {
+    if (items.stream().allMatch(item -> "number".equals(map(item).get("t"))))
+      return numbers(items.stream().map(item -> map(item).get("v")).toList(), target, NUMBERS, place, refused);
+
+    if (target.isArray()) {
+      Object array = Array.newInstance(target.getComponentType(), items.size());
+      for (int i = 0; i < items.size(); ++i)
+        Array.set(array, i, given(map(items.get(i)), target.getComponentType(), place + "[]"));
+      return array;
+    }
+
+    if (target != ArrayList.class)
+      throw refused;
+    ArrayList<Object> list = new ArrayList<>();
+    for (Object item : items)
+      list.add(given(map(item), Object.class, place + "[]"));
+    return list;
+  }
+
+  /**
+   * A recorded number as a primitive or its box; one outside the type fails the vector. The class file does not tell
+   * signed from unsigned: a byte, an int and a long take the numbers of both, as the same bits.
+   */
+  static Object number(Object recorded, Class<?> target, Failure refused) {
+    boolean real = target == double.class || target == Double.class || target == float.class || target == Float.class;
+    if (!real && !(target.isPrimitive() && target != boolean.class) && !NUMBERS.contains(target))
+      throw refused;
+
+    double value = recorded instanceof BigInteger big ? big.doubleValue() : recorded instanceof String text ? Double.parseDouble(text) : (Double)recorded;
+    if (target == double.class || target == Double.class)
+      return value;
+    if (real)
+      return (float)value;
+
+    Misfit misfit = new Misfit("the number " + (recorded instanceof BigInteger || value != Math.rint(value) || Double.isInfinite(value) ? recorded : new BigDecimal(value).toBigInteger())
+      + " is given where the translation takes " + target.getTypeName());
+    if (Double.isNaN(value) || Double.isInfinite(value) || value != Math.rint(value))
+      throw misfit;
+    BigInteger whole = recorded instanceof BigInteger big ? big : new BigDecimal(value).toBigInteger();
+    if (target == byte.class || target == Byte.class)
+      return fitting(whole, -128, 255, misfit).byteValue();
+    if (target == short.class || target == Short.class)
+      return fitting(whole, Short.MIN_VALUE, Short.MAX_VALUE, misfit).shortValue();
+    if (target == char.class || target == Character.class)
+      return (char)fitting(whole, 0, Character.MAX_VALUE, misfit).intValue();
+    if (target == int.class || target == Integer.class)
+      return fitting(whole, Integer.MIN_VALUE, 0xFFFFFFFFL, misfit).intValue();
+    if (whole.signum() < 0 ? whole.bitLength() > 63 : whole.bitLength() > 64)
+      throw misfit;
+    return whole.longValue();
+  }
+
+  static BigInteger fitting(BigInteger number, long least, long most, Misfit misfit) {
+    if (number.compareTo(BigInteger.valueOf(least)) < 0 || number.compareTo(BigInteger.valueOf(most)) > 0)
+      throw misfit;
+    return number;
+  }
+
+  /** A result as bytes: every element an integer from 0 to 255, or a byte. */
+  static byte[] bytes(Object result) throws ReflectiveOperationException {
+    if (result == null)
+      throw new Failure("Result gave nothing, not a sequence of bytes");
+    if (view(result.getClass()) != null) {
+      int offset = field(result, "offset").getInt(result);
+      byte[] whole = bytes(field(result, "array").get(result));
+      return Arrays.copyOfRange(whole, offset, offset + field(result, "length").getInt(result));
+    }
+
+    Object items = result instanceof List<?> list ? list.toArray() : result;
+    if (!items.getClass().isArray())
+      throw new Failure("Result gave " + typeName(result) + ", not a sequence of bytes");
+    byte[] data = new byte[Array.getLength(items)];
+    for (int i = 0; i < data.length; ++i) {
+      Object item = Array.get(items, i);
+      if (item instanceof Byte value) {
+        data[i] = value;
+        continue;
+      }
+
+      double number = item instanceof Number value ? value.doubleValue() : item instanceof Character value ? value : -1;
+      if (!(number >= 0 && number <= 255) || number != Math.rint(number))
+        throw new Failure("Result gave " + (item == null ? "nothing" : item) + " at " + i + ", which is no byte");
+      data[i] = (byte)(int)number;
+    }
+
+    return data;
+  }
+
+  // --- JSON --------------------------------------------------------------------------------------
+
+  static String quoted(String text) {
+    StringBuilder result = new StringBuilder("\"");
+    for (char unit : text.toCharArray())
+      result.append(unit < ' ' || unit > '~' || unit == '"' || unit == '\\' ? String.format("\\u%04x", (int)unit) : unit);
+    return result.append('"').toString();
+  }
+
+  /** Reads the JSON the harness writes: a number is a Double, an object a Map, an array a List. */
+  static class Json {
+    final String text;
+    int at;
+
+    Json(String text) {
+      this.text = text;
+    }
+
+    char peek() {
+      while (Character.isWhitespace(this.text.charAt(this.at)) || this.text.charAt(this.at) == ',' || this.text.charAt(this.at) == ':')
+        ++this.at;
+      return this.text.charAt(this.at);
+    }
+
+    Object read() {
+      switch (this.peek()) {
+        case '{':
+          ++this.at;
+          Map<String, Object> object = new HashMap<>();
+          while (this.peek() != '}')
+            object.put(this.string(), this.read());
+          ++this.at;
+          return object;
+        case '[':
+          ++this.at;
+          List<Object> list = new ArrayList<>();
+          while (this.peek() != ']')
+            list.add(this.read());
+          ++this.at;
+          return list;
+        case '"':
+          return this.string();
+        default:
+          int start = this.at;
+          while (this.at < this.text.length() && (Character.isLetterOrDigit(this.text.charAt(this.at)) || "+-.".indexOf(this.text.charAt(this.at)) >= 0))
+            ++this.at;
+          String word = this.text.substring(start, this.at);
+          return switch (word) {
+            case "true" -> true;
+            case "false" -> false;
+            case "null" -> null;
+            default -> Double.valueOf(word);
+          };
+      }
+    }
+
+    String string() {
+      StringBuilder result = new StringBuilder();
+      for (++this.at; this.text.charAt(this.at) != '"'; ++this.at) {
+        char unit = this.text.charAt(this.at);
+        if (unit == '\\') {
+          unit = this.text.charAt(++this.at);
+          int escape = "bfnrt".indexOf(unit);
+          if (escape >= 0) {
+            unit = "\b\f\n\r\t".charAt(escape);
+          } else if (unit == 'u') {
+            unit = (char)Integer.parseInt(this.text.substring(this.at + 1, this.at + 5), 16);
+            this.at += 4;
+          }
+        }
+
+        result.append(unit);
+      }
+
+      ++this.at;
+      return result.toString();
+    }
+  }
+}

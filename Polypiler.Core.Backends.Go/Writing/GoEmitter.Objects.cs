@@ -21,11 +21,11 @@ public static partial class GoEmitter {
     /// constructor's function on it with the arguments; just <c>&amp;T{}</c> where the constructor does nothing.
     /// </summary>
     private GoExpr New(IrNew created) {
-      if (created.Type.Declaration is not IrClassType type || !this._types.ContainsKey(type) || !IsPlainClass(type)
+      if (created.Type.Declaration is not IrClassType type || !this._types.ContainsKey(type) || !this.IsBare(type)
         || !this._byName.TryGetValue(created.Constructor.Function, out var constructor))
         return this.Inexpressible($"New of {created.Type}");
 
-      var arguments = this.Operands(created.Arguments);
+      var arguments = this.Operands([.. As(created.Arguments, constructor.Parameters.Skip(1))]);
       var made = new GoUnary("&", new GoComposite(Name(this._types[type]), [])) { Type = created.Type };
       if (constructor.Body.Statements.Count == 0)
         return made;
@@ -37,12 +37,18 @@ public static partial class GoEmitter {
 
     /// <summary>The operations of objects of a plain class; <see langword="null"/> for any other expression.</summary>
     private GoExpr? Objects(IrExpr expression) => expression switch {
-      IrNew created when created.Type.IsObject && !(created.Type.Declaration is IrClassType library && IrExceptionClass.IsLibrary(library)) => this.New(created),
+      IrNew created when created.Type.IsObject && !this._makers.ContainsKey(created.Constructor.Function) && !(created.Type.Declaration is IrClassType library && IrExceptionClass.IsLibrary(library)) => this.New(created),
       IrNull { Type.IsObject: true } => Name("nil") with { Type = expression.Type },
       IrIsNull { Value.Type.IsObject: true } test => new GoBinary(this.Expression(test.Value), "==", Name("nil")) { Type = IrType.Bool },
-      IrReferenceEquals identity => this.Operands(identity.Left, identity.Right) is var operands ? new GoBinary(operands[0], "==", operands[1]) { Type = IrType.Bool } : null,
-      _ => null
+      IrReferenceEquals identity => this.Identity(identity.Left, identity.Right, "=="),
+      _ => this.Classes(expression)
     };
+
+    /// <summary><c>==</c> or <c>!=</c> of two references, the one of a derived class as one of the other's class, since Go compares pointers of one type.</summary>
+    private GoExpr Identity(IrExpr left, IrExpr right, string op) {
+      var operands = this.Operands(As(left, right.Type), As(right, left.Type));
+      return new GoBinary(operands[0], op, operands[1]) { Type = IrType.Bool };
+    }
 
   }
 

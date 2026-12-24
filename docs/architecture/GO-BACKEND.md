@@ -58,6 +58,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | --- | --- |
 | `i8` … `u64`, `f32`, `f64`, `bool`, `str` | `int8` … `uint64`, `float32`, `float64`, `bool`, `string` |
 | array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))` |
+| list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
 | struct | struct type with exported fields; `==` where Go compares as the IR does, a generated `plyEqual<T>` where a float field must let a NaN equal a NaN |
 | constant | a typed literal; a constant expression folded with the IR's semantics first, since Go folds exactly and refuses an overflow; NaN, infinities and -0 through `math` |
 | `Add` `Sub` `Mul`, bitwise | Go's operator; on a narrow type widened and narrowed back, the operator of the narrow type |
@@ -80,7 +81,12 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
 | optional of a slice or a function value (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
 | optional of a string, a number or a truth value | `*string`, `*int32`, …; some `&[]string{x}[0]`, unwrap `*x` |
-| class of fields alone: a [shape](../reference/records.md) (#1588) or a class like it, without base, interface, method, property or static field (#1601) | a struct with exported fields, held through a pointer `*T`, so that two variables share one object; `new` is `&T{}`, then the constructor's function on it, `boxCtor(t)`, unless its body is empty; `null` is `nil`, identity `==` |
+| class with methods or a base class ([classes](../reference/classes.md), #2898) | a struct held through a pointer, the struct of the base class embedded first; methods with a receiver, `func (c *Counter) Next() int32`, the getter of `p` `P()` and its setter `SetP(v)`; a static method and a static field a function and a variable of the package; `NewCounter(start)` makes the object and holds the body of the constructor, which has a function of its own, `counterCtor(c, start)`, where another constructor calls it or it returns early |
+| method some class overrides (#2898) | the exported method of the class that declares it calls the override, `return a.self.fee(amount)`: `self` holds the object itself as an interface of these methods, `accountMethods`, and `New…` sets it; each body is an unexported method, `fee` |
+| virtual call (#2898) | the body itself where every object the receiver may be selects one of its class or a base class, otherwise the method above; `base.M()` is `s.Account.m()` |
+| value of a class where its base class is expected (#2898) | `&s.Account` of a value known to be an object, otherwise `plySavingsAsAccount(s)`, which keeps `nil` |
+| type test, `as` and cast to a derived class (#2914) | `plyShapeAsSquare(s)`, a type switch on `s.Object()` with one case per class with objects that is the target or derives from it, `nil` for any other object and for `nil`; a test is `plyShapeAsSquare(s) != nil`, a cast `plyShapeToSquare(s)`, which panics with `invalid cast` where the object is of another class. A test of the same or a base class is `s != nil` |
+| class of fields alone: a [shape](../reference/records.md) (#1588) or a class like it, without base, interface, method, property or static field, that nothing derives from (#1601) | a struct with exported fields, held through a pointer `*T`, so that two variables share one object; `new` is `&T{}`, then the constructor's function on it, `boxCtor(t)`, unless its body is empty; `null` is `nil`, identity `==` |
 | [closed union](../reference/unions.md) of numbers and truth values (#1601) | a struct `{Tag uint8; Value0 …; Value1 …}`; made `T{Tag: 1, Value1: v}`, tag `int32(u.Tag)`, a tested payload `u.Value1`, an untested one `u.As1()`, which panics with `invalid cast`; `==` is Go's |
 | any other closed union (#1601) | an interface with the unexported method `int32OrStringTag() int32`, which marks the members' types and gives the tag, and per member a struct `{Value T}` with that method; made `Int32OrStringString{Value: v}`, a payload `u.(Int32OrStringString).Value`, whose type assertion panics with Go's `interface conversion` error for another member; `==` is Go's, or `plyEqual<U>` where a member is an optional held through a pointer |
 
@@ -89,6 +95,16 @@ element, a field or a global around them, nor of statements an operand needs, so
 that could see a later one's effect is taken into a temporary first. Nothing is declared that nothing
 reads; a function whose end Go cannot see ends in `panic("unreachable")`.
 
+The fields, methods and embedded structs of one hierarchy are one name space, in which the methods take
+their names first and a clash gets a number: a name of a derived class would hide the base's. What is
+public and starts with no underscore is exported. The root of a hierarchy has `Object() any`, the object
+as the pointer to its own class, since a pointer to an embedded struct has lost it.
+
+A direct call on a reference that may be `nil` is checked by `plyNotNil<T>(x)` where the body would not
+read a field of its object first, or where arguments with effects would run before it does: Go calls a
+method on `nil`, the IR traps before the arguments. An object without fields gets the field `_ byte` where
+the module compares objects, since Go may give two values without a size one address.
+
 A local of a union written as an interface is declared with its type, `var u Int32OrString = …`, and
 a union made in place is converted to the interface before a type assertion. Every profile writes the
 same forms: Go 1 has interfaces, methods, type assertions and pointers.
@@ -96,10 +112,36 @@ same forms: Go 1 has interfaces, methods, type assertions and pointers.
 A Go `string` holds UTF-8, which has no form for half a surrogate pair: the operations that make a string
 of code units - a substring, a string of a code unit, a split - are refused until they have one.
 
-Refused: classes with a base, an interface, a method, a property or a static field, interfaces,
-closures, function values, exceptions with handlers, collections, lazy sequences, async, and `==` of a
-union with a struct member or an optional slice or function value (`PLY2150`, `PLY2151`, `PLY2160`,
-`PLY2170`).
+Refused: interfaces, classes that implement one, type tests and casts between a class and an interface,
+exception classes, strings and arrays that may be `null`, the value equality of a record class, closures, function values, exceptions with handlers, maps and
+sets, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
+value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
+
+## Lists
+
+A [list](../reference/collections.md) is a pointer to a slice, `*[]T` (#2890). Its elements are the
+typed ones of the slice, none boxed; the operations are Go's own on the slice, without a helper:
+
+| IR | Go |
+| --- | --- |
+| a new list; of elements | `&[]T{}`; `&[]T{a, b}` |
+| of an array; an array of a list | `t := slices.Clone(a)` and `&t`; `slices.Clone(*l)`; before 1.21 `append([]T{}, a...)`, which is never `nil`. An array made in place is not copied |
+| count, get, set | `int32(len(*l))`, `(*l)[i]`, `(*l)[i] = v`, `(*l)[i] ^= v`, `(*l)[i]++` |
+| add, clear | `*l = append(*l, v)`, `*l = (*l)[:0]` |
+| insert | `*l = slices.Insert(*l, int(i), v)`, before 1.21 `*l = append((*l)[:i], append([]T{v}, (*l)[i:]...)...)` |
+| remove at | `*l = append((*l)[:i], (*l)[i+1:]...)`; the first element `*l = (*l)[1:]`, which moves nothing |
+| remove the last | `if n := len(*l); n > 0 { … *l = (*l)[:n-1] }`, none or `nil` of an empty list |
+| searches | `slices.Contains(*l, v)`, `int32(slices.Index(*l, v))`; before 1.21, and where a NaN is to be found, a loop |
+| loop | `for _, x := range *l` where the body changes no list of the type; otherwise, for JavaScript's live iteration, `for t := 0; t < len(*l); t++` |
+
+An index outside the list panics with Go's own message, as that of an array does
+([exceptions](../reference/exceptions.md#go)). Go leaves open whether `*l` is read before or after a
+call of the same statement, so a value whose evaluation may change the length of a list of the type
+is taken into a temporary first. What a call may change is read off the functions it reaches; a call of
+a function value may change every list, a virtual call what any override of the method changes. .NET's
+checked loop traps when its body changes the list, by a count of the changes a slice does not have: such
+a loop is `PLY2160` where the body may change a list of the type. A search by equality among arrays,
+structs, optionals or records is `PLY2151`.
 
 ## Checks
 
