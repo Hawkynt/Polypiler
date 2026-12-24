@@ -36,7 +36,7 @@ public sealed class JavaScriptSparseStoreTests {
     /** @param {number} k @param {number} i */
     export function doubled(k, i) { const x = new Inst(new Alg(k)); return x.at(i) * 2; }
     /** @param {number} n */
-    export function sparse(n) { const a = []; a[n] = 1; return a.length; }
+    export function grown(n) { const a = []; a[n] = 1; return a.length; }
     """;
 
   private static IrModule Imported() {
@@ -78,8 +78,8 @@ public sealed class JavaScriptSparseStoreTests {
   [TestCase(0.0, 1.0)]
   [TestCase(5.0, 6.0)]
   public void TheLengthAfterASparseStore_IsOnePastIt(double n, double expected) {
-    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(Imported(), "sparse", [n])), Is.EqualTo(expected));
-    Assert.That(System.Convert.ToDouble(_compiled.Value.Method("sparse").Invoke(null, [n])), Is.EqualTo(expected));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(Imported(), "grown", [n])), Is.EqualTo(expected));
+    Assert.That(System.Convert.ToDouble(_compiled.Value.Method("grown").Invoke(null, [n])), Is.EqualTo(expected));
   }
 
   /// <summary>Python, Perl and Rust write the module.</summary>
