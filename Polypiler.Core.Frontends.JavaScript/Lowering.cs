@@ -292,7 +292,7 @@ internal sealed partial class Lowering(TypeInference types) {
           var before = this._assigned;
           var condition = this.Condition(loop.Test);
           var repeated = new IrWhile(condition, this.Body(loop.Body));
-          this._assigned = before;
+          this._assigned = loop.Test is BooleanLiteral { Value: true } ? this.AssignedAtBreaks(before) : before;
           return repeated;
         }, into);
         break;
@@ -539,7 +539,7 @@ internal sealed partial class Lowering(TypeInference types) {
     if (loop.Update is not null)
       this.Effect(loop.Update, step);
 
-    this._assigned = before;
+    this._assigned = loop.Test is null ? this.AssignedAtBreaks(before) : before;
     var renewed = PerIteration(perPass, condition, body, step);
     statements.Add(renewed.Count > 0 ? new IrFor(condition, body, new IrBlock(step)) { PerIteration = renewed }
       : Contains(loop.Body, node => node is ContinueStatement) ? new IrFor(condition, body, new IrBlock(step))
