@@ -69,6 +69,10 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | rotates, counts, reversals | `math/bits` on every width |
 | sqrt, abs, roundings, min, max, bit casts | `math`; `f32` through `float64` and back, exact for each |
 | other float operations | the portable implementation, as in every backend |
+| length of a string (#2933) | `plyUTF16Len(s)`, the UTF-16 code units, since `len` counts bytes; a comparison that only tells the empty string is `s == ""`, `s != ""` |
+| code unit of a string (#2933) | `plyCodeUnitAt(s, i)`, which counts from the start of the string and gives a half of the surrogate pair above U+FFFF; `index out of range` outside |
+| text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
+| `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion and `math.Mod` elsewhere; `uint32(plyToInt32(x))` |
 | other integer operations | the helper of the library (`Library/GoLibrary.cs`) |
 | conditional, step as a value | statements before the use, the arms in an `if` |
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
@@ -88,6 +92,9 @@ reads; a function whose end Go cannot see ends in `panic("unreachable")`.
 A local of a union written as an interface is declared with its type, `var u Int32OrString = …`, and
 a union made in place is converted to the interface before a type assertion. Every profile writes the
 same forms: Go 1 has interfaces, methods, type assertions and pointers.
+
+A Go `string` holds UTF-8, which has no form for half a surrogate pair: the operations that make a string
+of code units - a substring, a string of a code unit, a split - are refused until they have one.
 
 Refused: classes with a base, an interface, a method, a property or a static field, interfaces,
 closures, function values, exceptions with handlers, collections, lazy sequences, async, and `==` of a

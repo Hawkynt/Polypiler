@@ -287,6 +287,9 @@ public static partial class GoEmitter {
       if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr)
         return this.ShortCircuit(binary);
 
+      if (this.EmptyTest(binary) is { } empty)
+        return empty;
+
       if (type.IsUnion && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)
         return this.UnionEquality(binary);
 

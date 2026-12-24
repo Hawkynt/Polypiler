@@ -22,7 +22,7 @@ namespace Polypiler.Core.Backends.Go;
 /// itself, for which the IR has no weaker operation to write it with. A trap is a panic with the text
 /// of the IR's trap (<c>docs/reference/exceptions.md</c>).
 /// </summary>
-internal static class GoHelpers {
+internal static partial class GoHelpers {
 
   /// <summary>The text of the panic of the overflow trap.</summary>
   public const string Overflow = "integer overflow";
@@ -102,6 +102,9 @@ internal static class GoHelpers {
   /// <exception cref="ArgumentException">No helper has the name.</exception>
   public static string Text(string name) {
     ArgumentNullException.ThrowIfNull(name);
+    if (_text.TryGetValue(name, out var written))
+      return written;
+
     if (name == Sign)
       return """
         func plySign(x float64) int32 {

@@ -127,7 +127,7 @@ public static partial class GoEmitter {
       return [.. _packages.Where(pair => used.Contains(pair.Name)).Select(pair => pair.Path).Order(StringComparer.Ordinal)];
     }
 
-    private static readonly (string Name, string Path)[] _packages = [("bits", "math/bits"), ("fmt", "fmt"), ("math", "math"), ("slices", "slices"), ("strconv", "strconv")];
+    private static readonly (string Name, string Path)[] _packages = [("bits", "math/bits"), ("fmt", "fmt"), ("math", "math"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings")];
 
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {
