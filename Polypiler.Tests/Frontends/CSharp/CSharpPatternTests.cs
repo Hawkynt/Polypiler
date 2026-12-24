@@ -200,4 +200,15 @@ public sealed class CSharpPatternTests {
     Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message)), Has.Some.Matches<(string Code, string Message)>(entry => entry.Code == "PLY1002" && entry.Message.Contains(named)), string.Join("; ", result.Diagnostics));
   }
 
+  /// <summary>Patterns beside several static classes and overloads (#2971, #2902): the constants of another class, an overload as the operand, and a guarded value in an arm.</summary>
+  [Test]
+  public void Patterns_NameTheConstantsOfAnotherStaticClassAndTestItsOverloads()
+    => AgreesWithDotNet("""
+      static int Length(byte[] data) => (data ?? throw new ArgumentNullException(nameof(data))).Length;
+      public static int F(int n) {
+        Func<int, int> g = m => T.Twice(m) is > T.Low and not T.High ? T.Twice(m, 2) switch { T.High => 1, < T.High => 2, _ => 3 } : 0;
+        return g(n) * 10 + n switch { T.Low => Length(new byte[4]), 4 => Length(null), _ => 5 };
+      }
+      """, "internal static class T { internal const int Low = 2; internal const int High = 8; internal static int Twice(int a) => a * 2; internal static int Twice(int a, int b) => a * 2 * b; }", _around);
+
 }

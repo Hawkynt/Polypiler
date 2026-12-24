@@ -169,10 +169,10 @@ internal sealed partial class Lowering {
         && written.TypeArguments.Any(argument => argument is not ITypeParameterSymbol && Mentions(argument, definition.TypeParameters)))
       throw new UnsupportedException(site, $"the instantiations of '{Display(definition)}' do not end");
 
-    var name = IrGenerics.Mangle(method.Name, method.TypeArguments.Select(argument => this.Map(argument, site)));
+    var name = IrGenerics.Mangle(this.BaseName(method), method.TypeArguments.Select(argument => this.Map(argument, site)));
     if (this._standIns is not null) {
       if (method.TypeArguments.Any(argument => Mentions(argument, this._standIns.Keys)))
-        this._templateCalls[name] = new IrGenericCall(method.Name, [.. method.TypeArguments.Select(argument => this.Map(argument, site))]);
+        this._templateCalls[name] = new IrGenericCall(this.BaseName(method), [.. method.TypeArguments.Select(argument => this.Map(argument, site))]);
 
       return name;
     }
@@ -229,7 +229,7 @@ internal sealed partial class Lowering {
         model = semantics.With(method.OriginalDefinition.TypeParameters.Zip(method.TypeArguments));
         this._definition = method.OriginalDefinition;
         try {
-          var origin = this.Origin(method.Name, method.OriginalDefinition.TypeParameters, method.TypeArguments, syntax);
+          var origin = this.Origin(this.BaseName(method), method.OriginalDefinition.TypeParameters, method.TypeArguments, syntax);
           lowered[name] = this.Method(syntax) with { Origin = origin };
         } catch (UnsupportedException unsupported) {
           this.Report(unsupported);
@@ -242,9 +242,9 @@ internal sealed partial class Lowering {
     }
 
     foreach (var (definition, (file, _, syntax)) in this._genericMethods)
-      if (definition.DeclaredAccessibility == Accessibility.Public && !this._instances.Values.Any(instance => SymbolEqualityComparer.Default.Equals(instance.OriginalDefinition, definition))) {
+      if (this.IsPublic(definition) && !this._instances.Values.Any(instance => SymbolEqualityComparer.Default.Equals(instance.OriginalDefinition, definition))) {
         var position = syntax.Identifier.GetLocation().GetLineSpan().StartLinePosition;
-        this._diagnostics.Add(CSharpFrontend.UnsupportedDescriptor.At($"'{definition.Name}' has no instantiation; name one with --instantiate", file, position.Line + 1, position.Character + 1));
+        this._diagnostics.Add(CSharpFrontend.UnsupportedDescriptor.At($"'{this.BaseName(definition)}' has no instantiation; name one with --instantiate", file, position.Line + 1, position.Character + 1));
       }
 
     var templates = new Dictionary<IMethodSymbol, IrGenericTemplate?>(SymbolEqualityComparer.Default);
@@ -314,7 +314,7 @@ internal sealed partial class Lowering {
 
   /// <summary>The closed method of an instantiation <c>--instantiate</c> names; an unknown method or type is an error of the command line.</summary>
   private void Request(CSharpInstantiation requested) {
-    var (definition, (_, semantics, syntax)) = this._genericMethods.FirstOrDefault(entry => entry.Key.Name == requested.Method);
+    var (definition, (_, semantics, syntax)) = this._genericMethods.FirstOrDefault(entry => this.BaseName(entry.Key) == requested.Method);
     if (definition is null)
       throw new ArgumentException($"--instantiate names '{requested.Method}', which is no generic method of the class");
 

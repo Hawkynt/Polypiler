@@ -168,6 +168,24 @@ A helper checks what the IR traps on and JavaScript would clamp or answer with `
 String literals are written in ASCII with `\uXXXX` escapes in both backends, so an unpaired surrogate
 survives the file.
 
+## JVM backend
+
+A `str` is a `java.lang.String`, a `u16[]` a `char[]` and a `str[]` a `String[]`. The bytecode is the same in
+`jvm/8`, `jvm/17` and `jvm/21` but for `StrRepeat`, whose member `String` has from Java 11 on. A helper is a static
+method of the module's class, written only where it is called.
+
+| IR | JVM |
+| --- | --- |
+| `StrConcat`, `StrEquals`, `StrCompareOrdinal` | `concat`, `Objects.equals`, the sign of `compareTo` |
+| `StrRepeat` | `repeat` for a constant count from 0 on; else helper `$strRepeat`, which checks the count first and on `jvm/8` fills a `StringBuilder` of the final length |
+| `StrFromCodeUnit`, `StrFromCodeUnits`, `StrToCodeUnits` | `String.valueOf` of the `char`, of the array or of its range, `toCharArray` |
+| `StrPadStart`, `StrPadEnd` | helper `$strPad`, a `StringBuilder` of the final length |
+| `StrCodePointAt`, `StrNextCodePoint` | `codePointAt`, `Character.charCount` of it |
+| `StrTrim`, `StrTrimStart`, `StrTrimEnd` | helper `$strTrim` with the table of the set; `trim` and `strip` of Java have others |
+| `StrSplit` | helper `$strSplit`; `split` of Java takes a regular expression |
+
+A negative count is an `ArithmeticException`, an index or a range outside an `IndexOutOfBoundsException`.
+
 ## Interpretations
 
 - A trap is the exception each backend already throws (`IndexOutOfRangeException`,

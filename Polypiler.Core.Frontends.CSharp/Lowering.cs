@@ -35,14 +35,13 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   public ImportResult Run(CompilationUnitSyntax root) => this.Run([(path, model, root)]);
 
   /// <summary>
-  /// Lowers the parts of one static class that several files declare, each <c>partial</c>: the
+  /// Lowers the static classes the files declare, whole or in <c>partial</c> parts, to one module: the
   /// constants of every part first, so that a method may read a constant of another file, then the
   /// methods in file order. Each part is read with the semantic model of its own tree, and a
   /// diagnostic names the file it stands in.
   /// </summary>
   public ImportResult Run(IReadOnlyList<(string Path, BoundModel Model, CompilationUnitSyntax Root)> parts) {
     var functions = new List<IrFunction>();
-    var name = "";
     var classes = new List<(string Path, BoundModel Model, ClassDeclarationSyntax Type)>();
     var structs = new List<(string Path, BoundModel Model, TypeDeclarationSyntax Type)>();
     var objects = new List<(string Path, BoundModel Model, TypeDeclarationSyntax Type)>();
@@ -53,22 +52,23 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       try {
         var found = new List<TypeDeclarationSyntax>();
         var named = new List<EnumDeclarationSyntax>();
-        var type = this.TheClass(part.Root, found, named);
+        var declared = this.StaticClasses(part.Root, found, named);
         structs.AddRange(found.Where(IsStruct).Select(declaration => (part.Path, part.Model, declaration)));
         objects.AddRange(found.Where(IsClass).Select(declaration => (part.Path, part.Model, declaration)));
         enums.AddRange(named.Select(declaration => (part.Path, part.Model, declaration)));
-        var symbol = model.GetDeclaredSymbol(type);
-        if (this._class is not null && !SymbolEqualityComparer.Default.Equals(this._class, symbol))
-          throw new UnsupportedException(type, "files that declare different classes");
-
-        this._class = symbol;
-        name = type.Identifier.Text;
-        classes.Add((part.Path, part.Model, type));
+        classes.AddRange(declared.Select(type => (part.Path, part.Model, type)));
       } catch (UnsupportedException unsupported) {
         this.Report(unsupported);
       }
     }
 
+    if (classes.Count == 0 && this._diagnostics.Count == 0) {
+      (path, model) = (parts[0].Path, parts[0].Model);
+      this.Report(objects.Count > 0 ? new(objects[0].Type, "a class that is not static") : new UnsupportedException(parts[0].Root, "a file that is not exactly one static class"));
+    }
+
+    classes = this.HostLast(classes);
+    var name = this._class?.Name ?? "";
     this.DeclareEnums(enums);
     this.DeclareStructs(structs);
     this.DeclareClasses(objects);
@@ -82,6 +82,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
+    this.DeclareOverloads(classes);
     this.FindWrittenArrays(parts);
     foreach (var (file, semantics, type) in classes) {
       path = file;
@@ -97,11 +98,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     this.Globals();
     this.DeclareForeign(classes);
-    var seen = new HashSet<string>();
     foreach (var (file, semantics, type) in classes) {
       path = file;
       model = semantics;
-      foreach (var member in type.Members.Where(member => member is not FieldDeclarationSyntax && !IsStruct(member) && !IsClass(member) && !IsEnumDeclaration(member))) {
+      foreach (var member in type.Members.Where(member => member is not FieldDeclarationSyntax && !IsStruct(member) && !IsClass(member) && !IsStaticClass(member) && !IsEnumDeclaration(member))) {
         try {
           if (member is DelegateDeclarationSyntax delegateType) {
             this.DelegateDeclaration(delegateType);
@@ -114,9 +114,6 @@ internal sealed partial class Lowering(string path, BoundModel model) {
               PropertyDeclarationSyntax => "a static property",
               _ => "a class member other than a static method or a constant"
             });
-
-          if (!seen.Add(method.Identifier.Text))
-            throw new UnsupportedException(method, "method overloading");
 
           if (this.Intrinsics.ContainsKey(method.Identifier.Text) || IsForeignDeclaration(method))
             continue;
@@ -144,7 +141,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     var module = new IrModule(name, functions, this._constants.Values.ToList()) {
       Types = [.. this._types], Globals = [.. this._initialized.Select(entry => entry.Global)],
-      Caveats = this._cultureImplied ? [CSharpFrontend.InvariantCulture] : [],
+      Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[]],
       ForeignFunctions = this.ForeignFunctions
     };
     if (this._diagnostics.Count == 0)
@@ -189,7 +186,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         if (texts.FirstOrDefault(text => text is not IrStrConst) is { } computed)
           throw new UnsupportedException(initializer, "a field initializer that is not a constant");
 
-        this._constants[symbol] = IrModuleConst.OfStrings(symbol.Name, type, [.. texts.Select(text => ((IrStrConst)text).Value)]);
+        this._constants[symbol] = IrModuleConst.OfStrings(this.BaseName(symbol), type, [.. texts.Select(text => ((IrStrConst)text).Value)]);
         continue;
       }
 
@@ -200,7 +197,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       if (mutable is not null)
         throw new UnsupportedException(initializer, "a field initializer that is not a constant");
 
-      this._constants[symbol] = new IrModuleConst(symbol.Name, type, values.Select(value => ((IrConst)value).Value).ToList());
+      this._constants[symbol] = new IrModuleConst(this.BaseName(symbol), type, values.Select(value => ((IrConst)value).Value).ToList());
     }
   }
 
@@ -229,35 +226,6 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       position.Character + 1));
   }
 
-  /// <summary>
-  /// The one static class of a file, with the structs the file declares beside it and inside it
-  /// added to <paramref name="structs"/> and the enums to <paramref name="enums"/>.
-  /// </summary>
-  private ClassDeclarationSyntax TheClass(CompilationUnitSyntax root, List<TypeDeclarationSyntax> structs, List<EnumDeclarationSyntax> enums) {
-    var members = root.Members;
-    if (members.Count == 1 && members[0] is BaseNamespaceDeclarationSyntax scope)
-      members = scope.Members;
-
-    var types = members.Where(member => !IsStruct(member) && !IsClass(member) && !IsEnumDeclaration(member) && member is not DelegateDeclarationSyntax).ToList();
-    if (types.Count == 0 && members.FirstOrDefault(IsClass) is { } instance)
-      throw new UnsupportedException(instance, "a class that is not static");
-
-    if (types.Count != 1 || types[0] is not ClassDeclarationSyntax type)
-      throw new UnsupportedException(types.Count > 1 ? types[1] : root, "a file that is not exactly one static class");
-
-    structs.AddRange(members.Concat(type.Members).Where(member => IsStruct(member) || IsClass(member)).Cast<TypeDeclarationSyntax>());
-    this._delegates.AddRange(members.OfType<DelegateDeclarationSyntax>().Select(declared => (path, model, declared)));
-    enums.AddRange(members.Concat(type.Members).OfType<EnumDeclarationSyntax>());
-
-    if (!type.Modifiers.Any(SyntaxKind.StaticKeyword))
-      throw new UnsupportedException(type, "a class that is not static");
-
-    if (type.TypeParameterList is not null)
-      throw new UnsupportedException(type.TypeParameterList, "a generic class");
-
-    return type;
-  }
-
   private IrFunction Method(MethodDeclarationSyntax method) {
     NoAwaitUsing(method);
     foreach (var modifier in method.Modifiers)
@@ -266,10 +234,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     this.RefuseSkipLocalsInit(method);
     var symbol = model.GetDeclaredSymbol(method)!;
-    var name = symbol.IsGenericMethod ? IrGenerics.Mangle(symbol.Name, symbol.TypeArguments.Select(argument => this.Map(argument, method))) : symbol.Name;
-    var function = this.Function(name, symbol.DeclaredAccessibility == Accessibility.Public, symbol, method, method.ParameterList.Parameters, null, null, method.Body, method.ExpressionBody?.Expression);
+    var name = symbol.IsGenericMethod ? IrGenerics.Mangle(this.BaseName(symbol), symbol.TypeArguments.Select(argument => this.Map(argument, method))) : this.NameOf(symbol);
+    var function = this.Function(name, this.IsPublic(symbol), symbol, method, method.ParameterList.Parameters, null, null, method.Body, method.ExpressionBody?.Expression);
     RefuseDangling(function, method);
-    return function;
+    return function with { OverloadOf = this._overloads.GetValueOrDefault(symbol).OverloadOf };
   }
 
   /// <summary>
@@ -291,6 +259,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var returnType = symbol.MethodKind == MethodKind.Constructor ? IrType.Void : this.Map(symbol.ReturnType, node is MethodDeclarationSyntax method ? method.ReturnType : node);
     var parameters = receiver is null ? new List<IrLocal>() : [receiver];
     var syntax = declared.ToList();
+    var defaults = new List<IrExpr>();
     for (var index = 0; index < symbol.Parameters.Length; ++index) {
       var parameterSymbol = symbol.Parameters[index];
       if (index < syntax.Count) {
@@ -298,8 +267,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         if (parameter.Modifiers.Count > 0 && !this.TakesByReference(symbol, receiver, parameter, parameterSymbol))
           throw new UnsupportedException(parameter, parameter.Modifiers[0].Text);
 
-        if (parameter.Default is not null)
-          throw new UnsupportedException(parameter.Default, "a default parameter value");
+        if (parameterSymbol.IsOptional)
+          defaults.Add(this.DefaultOf(parameterSymbol, (SyntaxNode?)parameter.Default ?? parameter));
       }
 
       var variable = new IrLocal(parameterSymbol.Name, this.Map(parameterSymbol.Type, index < syntax.Count ? syntax[index] : node)) { Mode = ModeOf(parameterSymbol.RefKind) };
@@ -325,7 +294,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     this.DeclareBound(statements, node);
     this._receiver = null;
-    return new IrFunction(name, isPublic, returnType, parameters, this._locals.ToList(), new IrBlock(statements));
+    // No call reaches the defaults of an explicit implementation, which is called through its interface.
+    return new IrFunction(name, isPublic, returnType, parameters, this._locals.ToList(), new IrBlock(statements)) {
+      Defaults = symbol.ExplicitInterfaceImplementations.IsEmpty ? defaults : []
+    };
   }
 
   private IrType Map(ITypeSymbol? type, SyntaxNode node) {
@@ -395,7 +367,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (type is IArrayTypeSymbol { Rank: 1 } array) {
       var element = this.Map(array.ElementType, node);
-      if (element.IsNumeric || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element))
+      if (element.IsNumeric || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element))
         return IrType.Array(element);
     }
 
@@ -656,6 +628,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     switch (expression) {
       case AssignmentExpressionSyntax when this.Paired(expression, into):
         break;
+      case AssignmentExpressionSyntax discard when this.Discard(discard, into):
+        break;
       case AssignmentExpressionSyntax assignment:
         this.Assignment(assignment, into);
         break;
@@ -670,7 +644,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into):
         break;
       case AwaitExpressionSyntax:
       case InvocationExpressionSyntax:
@@ -1030,6 +1004,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case ArrayCreationExpressionSyntax { Initializer: null } creation when type.Element!.IsString:
         throw new UnsupportedException(creation, "new string[n], an array of strings without its elements, which .NET fills with null");
       case ArrayCreationExpressionSyntax { Initializer: null } creation:
+        RequireRows(creation, type);
         if (type.Element!.IsStruct)
           this.Default(type.Element, creation);
 
@@ -1176,7 +1151,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.ViewCall(invocation, method, type) is { } view)
       return view;
 
-    if (method.MethodKind != MethodKind.Ordinary || arguments.Any(argument => argument.NameColon is not null))
+    var own = this.IsOwn(method) && !this.Intrinsics.ContainsKey(method.Name);
+    if (method.MethodKind != MethodKind.Ordinary || !own && arguments.Any(argument => argument.NameColon is not null))
       throw new UnsupportedException(invocation, invocation.Kind().ToString());
 
     var operands = arguments.Select(argument => argument.Expression).ToList();
@@ -1187,11 +1163,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.StringCall(invocation, method, operands) is { } text)
       return text;
 
-    if (SymbolEqualityComparer.Default.Equals(method.ContainingType, this._class) && this.Intrinsics.TryGetValue(method.Name, out var standsFor))
+    if (this.IsOwn(method) && this.Intrinsics.TryGetValue(method.Name, out var standsFor))
       return this.Exact(standsFor, type, operands) ?? throw new UnsupportedException(invocation, $"{standsFor} on these operands");
 
-    if (SymbolEqualityComparer.Default.Equals(method.ContainingType, this._class))
-      return new IrCall(method.IsGenericMethod ? this.Instance(method, invocation) : method.Name, type, [.. arguments.Select((argument, index) => this.Argument(argument, method.Parameters[index]))]);
+    if (own)
+      return new IrCall(method.IsGenericMethod ? this.Instance(method, invocation) : this.NameOf(method), type, this.Arguments(method, arguments, invocation));
 
     return this.Library(method, operands, type)
       ?? throw new UnsupportedException(invocation, $"{method.ContainingType.Name}.{method.Name}");
@@ -1206,6 +1182,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.Integer(method, operands, type) is { } integer)
       return integer;
 
+    this.RefuseWholeRows(method, operands);
     var parameters = method.Parameters.Select(parameter => parameter.Type.SpecialType).ToList();
     if (CSharpFloatApi.Find(method.ContainingType.ToDisplayString(), method.Name, operands.Count) is { } member)
       return this.Floating(member, method, operands, type);
