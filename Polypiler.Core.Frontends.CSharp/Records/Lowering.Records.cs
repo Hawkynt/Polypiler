@@ -225,7 +225,7 @@ internal sealed partial class Lowering {
 
     var values = arguments.Select(argument => this.Value(argument.Expression)).ToList();
     // The struct or its constructor was refused: that is reported, and the module is never used.
-    if (!this._constructors.TryGetValue(constructor, out var sources))
+    if (!this._constructors.TryGetValue(constructor, out var sources) || sources.Count != type.StructType!.Fields.Count)
       return new IrStructNew(type, []);
 
     var fields = type.StructType!.Fields;

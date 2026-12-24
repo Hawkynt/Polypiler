@@ -140,6 +140,7 @@ public sealed class CSharpRecordImportTests {
   [TestCase("public struct R { public int A; public R(int a) { this = default; A = a; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
   [TestCase("public struct R { public R(int a) { A = a; } public int A { get; } }", "the property A of a struct")]
   [TestCase("public struct R { public R(int a) { this.A = a; } public int A { get; } }", "the property A of a struct")]
+  [TestCase("public readonly record struct R(int A) { public static readonly R Zero = new(0); }", "a static field of a struct")]
   [TestCase("public struct R { public int A; public R(int a) { a = 1; A = a; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
   public void CreationOfARefusedStruct_ReportsTheStructAlone(string declaration, string what) {
     foreach (var body in new[] { "{ var r = new R(x); return 0; }", "{ R r = new(x); return 0; }", "{ G(new R(x)); return 0; }" }) {
