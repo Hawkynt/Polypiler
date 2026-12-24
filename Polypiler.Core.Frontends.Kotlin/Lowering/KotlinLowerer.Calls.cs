@@ -745,7 +745,9 @@ internal sealed partial class KotlinLowerer {
         return new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.Greater, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]), Integer(0)),
           new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.I32, new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [text, at])), new IrConvert(IrType.I32, unit)));
       }
-      case "equals" or "startsWith" or "endsWith" when arguments.Count == 2:
+      case "contains" when arguments.Count == 1 && this.ProbedType(arguments[0]) == IrType.U16:
+        return this.StringContains(receiver, this.CharArgument(arguments[0], name), call);
+      case "equals" or "startsWith" or "endsWith" or "contains" when arguments.Count == 2:
         return this.Compared(name, receiver, arguments, call);
       case "startsWith" or "endsWith" or "contains" when arguments.Count == 1:
         return new IrIntrinsic(name switch { "startsWith" => IrIntrinsicOp.StrStartsWith, "endsWith" => IrIntrinsicOp.StrEndsWith, _ => IrIntrinsicOp.StrContains }, IrType.Bool, [receiver, Text(0)]);

@@ -155,7 +155,44 @@ internal sealed partial class KotlinLowerer {
     });
 
   /// <summary>
-  /// <c>equals</c>, <c>startsWith</c> or <c>endsWith</c> with <c>ignoreCase</c>, named or in its
+  /// The function of <c>contains(other, ignoreCase = true)</c>: whether a range of the text from some
+  /// start matches the other text ignoring case, as <c>regionMatches</c> compares (#2922); the empty
+  /// text is in every text.
+  /// </summary>
+  private string ContainsIgnoringCase() {
+    var region = this.RegionIgnoringCase();
+    return this.Helper("string contains ignoreCase", IrType.Bool, [new IrLocal("text", IrType.String), new IrLocal("other", IrType.String)], parameters => {
+      var (text, other) = (Local(parameters[0]), Local(parameters[1]));
+      var start = new IrLocal("start", IrType.I32);
+      return [
+        new IrDeclare(start, Integer(0)),
+        new IrWhile(Binary(IrBinaryOp.LessOrEqual, Local(start), Binary(IrBinaryOp.Subtract, TextLength(text), TextLength(other))), new IrBlock([
+          new IrIf(new IrCall(region, IrType.Bool, [text, Local(start), other, Integer(0), TextLength(other)]), Returning(new IrConst(IrType.Bool, 1)), null),
+          Increment(start)
+        ])),
+        new IrReturn(new IrConst(IrType.Bool, 0))
+      ];
+    });
+  }
+
+  /// <summary>
+  /// <c>value in text</c> (#2922): an ordinal search of the text for a <c>String</c> or a <c>Char</c>, as
+  /// Kotlin's <c>CharSequence.contains</c> searches; the empty string is in every text.
+  /// </summary>
+  private IrExpr StringContains(IrExpr text, IrExpr value, KNode at) {
+    var element = this.Value(value);
+    if (element.Type.IsString)
+      return new IrIntrinsic(IrIntrinsicOp.StrContains, IrType.Bool, [text, element]);
+
+    // A String contains a Char only: a u16 here is one, as no UShort is in a String.
+    if (element.Type == IrType.U16)
+      return Binary(IrBinaryOp.GreaterOrEqual, new IrIntrinsic(IrIntrinsicOp.StrIndexOf, IrType.I32, [text, element]), Integer(0));
+
+    throw Refuse(KotlinFrontend.Memory, at, $"an in test of a {Spelled(element.Type)} in a String is outside the imported subset");
+  }
+
+  /// <summary>
+  /// <c>equals</c>, <c>startsWith</c>, <c>endsWith</c> or <c>contains</c> with <c>ignoreCase</c>, named or in its
   /// place: where it is <see langword="false"/> as a constant the plain comparison, else the
   /// comparison ignoring case where it holds and the plain one where it does not.
   /// </summary>
@@ -166,8 +203,15 @@ internal sealed partial class KotlinLowerer {
     var flag = arguments[1] is KNamedArgument { Value: var value } ? value : arguments[1];
     var ignore = this.Coerce(this.Expression(flag, IrType.Bool), IrType.Bool, flag);
     var text = this.Once(receiver, "text");
-    var other = this.Once(this.TextArgument(arguments[0], name), "other");
-    IrExpr plain = new IrIntrinsic(name switch { "startsWith" => IrIntrinsicOp.StrStartsWith, "endsWith" => IrIntrinsicOp.StrEndsWith, _ => IrIntrinsicOp.StrEquals }, IrType.Bool, [text, other]);
+    var other = this.Once(name == "contains" && this.ProbedType(arguments[0]) == IrType.U16
+      ? new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [this.CharArgument(arguments[0], name)])
+      : this.TextArgument(arguments[0], name), "other");
+    IrExpr plain = new IrIntrinsic(name switch {
+      "startsWith" => IrIntrinsicOp.StrStartsWith,
+      "endsWith" => IrIntrinsicOp.StrEndsWith,
+      "contains" => IrIntrinsicOp.StrContains,
+      _ => IrIntrinsicOp.StrEquals
+    }, IrType.Bool, [text, other]);
     if (ignore is IrConst { Value: 0 })
       return plain;
 
@@ -175,6 +219,7 @@ internal sealed partial class KotlinLowerer {
     IrExpr ignoring = name switch {
       "startsWith" => new IrCall(region, IrType.Bool, [text, Integer(0), other, Integer(0), TextLength(other)]),
       "endsWith" => new IrCall(region, IrType.Bool, [text, Binary(IrBinaryOp.Subtract, TextLength(text), TextLength(other)), other, Integer(0), TextLength(other)]),
+      "contains" => new IrCall(this.ContainsIgnoringCase(), IrType.Bool, [text, other]),
       _ => Binary(IrBinaryOp.LogicalAnd, Binary(IrBinaryOp.Equal, TextLength(text), TextLength(other)), new IrCall(region, IrType.Bool, [text, Integer(0), other, Integer(0), TextLength(text)]))
     };
     return ignore is IrConst ? ignoring : new IrConditional(ignore, ignoring, plain);

@@ -144,6 +144,34 @@ internal sealed partial class KotlinLowerer {
     });
   }
 
+  /// <summary>
+  /// <c>x in p</c> of a progression value (#2922): whether <c>x</c> is one of the elements the progression
+  /// steps on - between <c>first</c> and <c>last</c> in the direction of the step, at a whole number of
+  /// steps from <c>first</c>, measured in <c>Long</c> so that no difference overflows. An empty
+  /// progression contains nothing.
+  /// </summary>
+  private IrExpr ProgressionContains(IrExpr progression, IrExpr value, KNode at) {
+    var element = this.Value(value);
+    if (element.Type != IrType.I32 || this.IsChar(element))
+      throw Refuse(KotlinFrontend.Type, at, $"an in test of a {Spelled(element.Type)} in an IntProgression is outside the imported subset");
+
+    var container = this.Progression(at);
+    var type = this.ProgressionType(at);
+    var helper = this.Helper("progression contains", IrType.Bool, [new IrLocal("progression", type), new IrLocal("value", IrType.I32)], parameters => {
+      IrExpr Field(int index) => new IrFieldLoad(new IrLocalRef(parameters[0]), container.Fields[index]);
+      IrExpr Wide(IrExpr number) => new IrConvert(IrType.I64, number);
+      IrExpr x = new IrLocalRef(parameters[1]);
+      IrExpr Steps(IrExpr from, IrExpr to, IrExpr by) => new IrBinary(IrBinaryOp.Equal,
+        new IrBinary(IrBinaryOp.Remainder, new IrBinary(IrBinaryOp.Subtract, Wide(to), Wide(from)), by), new IrConst(IrType.I64, 0));
+      IrExpr upward = new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.LogicalAnd,
+        new IrBinary(IrBinaryOp.LessOrEqual, Field(0), x), new IrBinary(IrBinaryOp.LessOrEqual, x, Field(1))), Steps(Field(0), x, Wide(Field(2))));
+      IrExpr downward = new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.LogicalAnd,
+        new IrBinary(IrBinaryOp.LessOrEqual, Field(1), x), new IrBinary(IrBinaryOp.LessOrEqual, x, Field(0))), Steps(x, Field(0), new IrUnary(IrUnaryOp.Negate, Wide(Field(2)))));
+      return [new IrReturn(new IrConditional(new IrBinary(IrBinaryOp.Greater, Field(2), new IrConst(IrType.I32, 0)), upward, downward))];
+    });
+    return new IrCall(helper, IrType.Bool, [progression, element]);
+  }
+
   /// <summary><c>p.isEmpty()</c>: no element, as the direction of the step says.</summary>
   private IrExpr ProgressionEmpty(IrExpr progression) {
     var container = this._progression!;

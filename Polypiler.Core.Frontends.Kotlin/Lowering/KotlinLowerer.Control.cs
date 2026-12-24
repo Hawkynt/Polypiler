@@ -499,13 +499,27 @@ internal sealed partial class KotlinLowerer {
     return this.Operator(subject, "==", this.Expression(condition, subject.Type), condition);
   }
 
-  /// <summary><c>value in range</c>: <c>first &lt;= value &amp;&amp; value &lt;= last</c> of a range, the end exclusive for <c>until</c> and <c>..&lt;</c>.</summary>
+  /// <summary>
+  /// <c>value in range</c>: <c>first &lt;= value &amp;&amp; value &lt;= last</c> of a range, the end exclusive for
+  /// <c>until</c> and <c>..&lt;</c>; of a progression with a step, or one held in a variable or a property,
+  /// the elements it steps on (#2922); of a string, an ordinal search for the string or the character.
+  /// </summary>
   private IrExpr Contains(KExpression range, IrExpr value, KNode at) {
     if (this.RangeOf(range) is not { Step: null } bounds) {
-      if (this.RangeOf(range) is null && this.Value(this.Expression(range, null)) is { Type.IsCollection: true } collection)
-        return this.CollectionContains(collection, value, at);
+      if (this.RangeOf(range) is not null)
+        return this.ProgressionContains(this.ProgressionValue((KBinary)range), value, at);
 
-      throw Refuse(KotlinFrontend.Control, at, "an in test of anything but a range or a collection is outside the imported subset");
+      var container = this.Value(this.Expression(range, null));
+      if (container.Type.IsCollection)
+        return this.CollectionContains(container, value, at);
+
+      if (container.Type.IsString)
+        return this.StringContains(container, value, at);
+
+      if (this.IsProgression(container.Type))
+        return this.ProgressionContains(container, value, at);
+
+      throw Refuse(KotlinFrontend.Control, at, "an in test of anything but a range, a progression, a string or a collection is outside the imported subset");
     }
 
     var (low, high) = bounds.Down ? (bounds.End, bounds.First) : (bounds.First, bounds.End);
