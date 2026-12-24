@@ -494,18 +494,22 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary><c>hashCode()</c> of a file on Unix: the path's <c>String.hashCode</c> xor 1234321.</summary>
-  private string FileHash() => this.Helper("java file hash", IrType.I32, [new IrLocal("path", IrType.String)], parameters => {
-    var path = Local(parameters[0]);
+  private string FileHash() => this.Helper("java file hash", IrType.I32, [new IrLocal("path", IrType.String)], parameters =>
+    [new IrReturn(Binary(IrBinaryOp.Xor, new IrCall(this.StringHash(), IrType.I32, [Local(parameters[0])]), Integer(1234321)))]);
+
+  /// <summary><c>String.hashCode()</c> as the JDK specifies it: <c>s[0]*31^(n-1) + … + s[n-1]</c> over the UTF-16 code units, wrapping at 32 bits; 0 for the empty string.</summary>
+  private string StringHash() => this.Helper("java string hash", IrType.I32, [new IrLocal("text", IrType.String)], parameters => {
+    var text = Local(parameters[0]);
     var hash = new IrLocal("hash", IrType.I32);
     var index = new IrLocal("index", IrType.I32);
     return [
       new IrDeclare(hash, Integer(0)),
       new IrDeclare(index, Integer(0)),
-      new IrWhile(Binary(IrBinaryOp.Less, Local(index), TextLength(path)), new IrBlock([
-        new IrAssign(hash, Binary(IrBinaryOp.Add, Binary(IrBinaryOp.Multiply, Local(hash), Integer(31)), CodeAt(path, Local(index)))),
+      new IrWhile(Binary(IrBinaryOp.Less, Local(index), TextLength(text)), new IrBlock([
+        new IrAssign(hash, Binary(IrBinaryOp.Add, Binary(IrBinaryOp.Multiply, Local(hash), Integer(31)), CodeAt(text, Local(index)))),
         Increment(index)
       ])),
-      new IrReturn(Binary(IrBinaryOp.Xor, Local(hash), Integer(1234321)))
+      new IrReturn(Local(hash))
     ];
   });
 

@@ -452,6 +452,9 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (left.Type.IsObject && right.Type.IsObject && op is "==" or "!=" or "===" or "!==") {
+      if (op is "==" or "!=" && this.OwnEquals(left, right, at) is { } own)
+        return op == "==" ? own : new IrUnary(IrUnaryOp.LogicalNot, own);
+
       // A value of a supertype and one of a class below it, neither a data class, are equal where they are the same object: P.Restart == p.
       if (left.Type != right.Type && this.DataClassOf(left.Type) is null && this.DataClassOf(right.Type) is null && this.Wider(left.Type, right.Type) is { } wider) {
         IrExpr identical = new IrReferenceEquals(this.Coerce(left, wider, at), this.Coerce(right, wider, at));
@@ -636,6 +639,9 @@ internal sealed partial class KotlinLowerer {
 
     if (value.Type.IsCollection)
       return this.CollectionText(value, at);
+
+    if (value.Type.IsObject && this.OwnText(value, at) is { } own)
+      return own;
 
     if (this.DataClassOf(value.Type) is { } data)
       return this.DataText(data, value, at);

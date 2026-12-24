@@ -81,7 +81,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Whether two values of a type are equal as a key of a set or a map of the IR when they are equal as Kotlin's equals and hashCode say.</summary>
   private bool IsPlainKey(IrType type)
-    => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsByteOrder(type);
+    => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsByteOrder(type);
 
   /// <summary>A type as Kotlin writes it, for a diagnostic.</summary>
   private static string Spelled(IrType type) => type.Kind switch {
@@ -278,6 +278,7 @@ internal sealed partial class KotlinLowerer {
     { IsString: true } => new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [a, b]),
     { IsEnum: true } => new IrBinary(IrBinaryOp.Equal, Ordinal(a), Ordinal(b)),
     { IsObject: true } when this.IsProgression(type) => new IrCall(this.ProgressionEquals(this._progression!.Class!), IrType.Bool, [a, b]),
+    { IsObject: true } when this.AnyMember(type, "equals") is { } equals => this.CalledEquals(equals, a, b, equals.Declaration),
     { IsObject: true } => this.DataClassOf(type) is { } nested ? new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]) : new IrReferenceEquals(a, b),
     { IsArray: true } => new IrReferenceEquals(a, b),
     { IsCollection: true } => new IrCall(this.CollectionEquals(type), IrType.Bool, [a, b]),

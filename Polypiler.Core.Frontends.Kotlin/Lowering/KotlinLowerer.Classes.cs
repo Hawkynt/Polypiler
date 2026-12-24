@@ -713,7 +713,7 @@ internal sealed partial class KotlinLowerer {
 
     this._container = container;
     try {
-      var parameters = function.Parameters.Select(this.ParameterType).ToList();
+      List<IrType> parameters = IsAnyEquals(function, container, instance) ? [EqualsParameter(container)] : [.. function.Parameters.Select(this.ParameterType)];
       var result = this.ResultOf(function);
       if (function.Receiver is not null) {
         if (instance)
@@ -748,10 +748,17 @@ internal sealed partial class KotlinLowerer {
           this.DefaultBody(container, method, function, parameters, result);
       }
 
-      overloads.Add(new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, isPublic, function) {
+      var signature = new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, isPublic, function) {
         Owner = container, Kind = method is not null ? Callable.Method : instance && container.Enum is not null ? Callable.EnumMethod : Callable.Function, Method = method,
         Infer = result is null ? this.Inferred : null
-      });
+      };
+      overloads.Add(signature);
+      if (method is not null && container.Interface is null && function.Modifiers.Contains("override") && IsAnyMember(function, container, parameters) && method.Overrides is null && method.Implements.Count == 0) {
+        this.CheckAnyResult(function, result);
+        this._anyMembers.Add(signature);
+      } else if (method?.Overrides is { } overridden && this._anyMembers.Any(member => ReferenceEquals(member.Method, overridden))) {
+        this._anyMembers.Add(signature);
+      }
     } finally {
       this._container = this._file;
     }
@@ -784,7 +791,7 @@ internal sealed partial class KotlinLowerer {
 
     var isOverride = function.Modifiers.Contains("override");
     var (overridden, implemented) = isOverride ? this.Overridden(container, function.Name, parameters) : (null, []);
-    if (isOverride && overridden is null && implemented.Count == 0)
+    if (isOverride && overridden is null && implemented.Count == 0 && !IsAnyMember(function, container, parameters))
       throw Refuse(KotlinFrontend.Type, function, $"the function '{function.Name}' overrides nothing of a supertype of '{container.Name}'");
 
     var open = container.IsOpen && (isAbstract || function.Modifiers.Contains("open") || isOverride && !function.Modifiers.Contains("final"));

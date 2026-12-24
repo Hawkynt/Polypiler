@@ -101,6 +101,9 @@ public static partial class IrVerifier {
 
       if (type.Text is { } text)
         Require(Takes(text, 1) && functions[text].ReturnType.Representation == IrType.String, $"the text '{text}' is no function of the module that writes an object of the class");
+
+      if (type.Hash is { } hash)
+        Require(Takes(hash, 1) && functions[hash].ReturnType.Representation == IrType.I32, $"the hash '{hash}' is no function of the module that gives the hash code of an object of the class");
     }
 
     Surface(module, functions, members, diagnostics);
