@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.Frontends.Kotlin.Syntax;
 using Polypiler.Core.IR;
 
@@ -34,6 +37,9 @@ internal sealed partial class KotlinLowerer {
       IrExpr Int(int index) => this.Coerce(this.Expression(arguments[index], IrType.I32), IrType.I32, arguments[index]);
       return new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [source, Int(1), target, Int(3), Int(4)]);
     }
+
+    if (owner == "System" && this.SystemMember(member, arguments) is { } system)
+      return system;
 
     if (owner == "Character" && member.Name == "toChars" && arguments.Count == 1)
       return new IrCall(this.CodeUnitsOfCodePoint(), IrType.Array(IrType.U16), [this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])]);
@@ -75,6 +81,91 @@ internal sealed partial class KotlinLowerer {
       default:
         throw Refuse(KotlinFrontend.Function, call, $"the function '{owner}.{member.Name}' of java.lang is outside the imported subset");
     }
+  }
+
+  /// <summary>
+  /// The members of <c>java.lang.System</c> (#2920) with an equivalent on every host: <c>nanoTime</c> the
+  /// monotonic clock, <c>currentTimeMillis</c> the wall clock in whole milliseconds, <c>lineSeparator</c>,
+  /// <c>getenv(name)</c> a <c>String?</c>, and <c>getProperty</c> of <c>line.separator</c> and
+  /// <c>user.dir</c>, the working directory a program cannot change. Any other property is refused: the
+  /// JVM's own values (<c>java.home</c>, <c>user.home</c>) and those a program sets have no equivalent.
+  /// <see langword="null"/> where the member is none of these.
+  /// </summary>
+  private IrExpr? SystemMember(KMember member, IReadOnlyList<KExpression> arguments) {
+    switch (member.Name, arguments.Count) {
+      case ("nanoTime", 0):
+        return IrHost.Of(IrHostOp.MonotonicClock);
+      case ("currentTimeMillis", 0):
+        return new IrBinary(IrBinaryOp.Divide, IrHost.Of(IrHostOp.WallClock), new IrConst(IrType.I64, 1_000_000));
+      case ("lineSeparator", 0):
+        return LineSeparator();
+      case ("getenv", 1): {
+        var value = this.Once(IrHost.Of(IrHostOp.Environment, this.TextArgument(arguments[0], "getenv")), "variable");
+        var type = IrType.Optional(IrType.String);
+        return new IrConditional(new IrIsNull(value), new IrNone(type), new IrSome(value));
+      }
+      case ("getProperty", 1) when arguments[0] is KString { Value: "line.separator" }:
+        return LineSeparator();
+      case ("getProperty", 1) when arguments[0] is KString { Value: "user.dir" }:
+        return IrHost.Of(IrHostOp.WorkingDirectory);
+      case ("getProperty", _):
+        throw Refuse(KotlinFrontend.Function, member, "System.getProperty of anything but \"line.separator\" or \"user.dir\", or of \"os.name\" but as the receiver of startsWith, is outside the imported subset: the JVM's own properties have no equivalent");
+      default:
+        return null;
+    }
+  }
+
+  /// <summary>The JVM's <c>line.separator</c>: <c>\r\n</c> on Windows, <c>\n</c> elsewhere.</summary>
+  private static IrExpr LineSeparator()
+    => new IrConditional(new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [IrHost.Of(IrHostOp.Platform), new IrStrConst("windows")]), new IrStrConst("\r\n"), new IrStrConst("\n"));
+
+  /// <summary>
+  /// <c>System.getProperty("os.name").startsWith(prefix)</c> of a constant prefix (#2920): whether the JVM's
+  /// name of the platform starts with it - <c>Linux</c>, <c>Mac OS X</c>, <c>Windows</c> followed by its
+  /// version. A prefix that reaches into the version of Windows is refused, as the host names no version;
+  /// on another platform the JVM's name is not known and only the empty prefix holds.
+  /// </summary>
+  private IrExpr OperatingSystemStarts(KExpression prefixArgument) {
+    if (prefixArgument is not KString { Value: var prefix })
+      throw Refuse(KotlinFrontend.Function, prefixArgument, "startsWith of System.getProperty(\"os.name\") takes a constant here");
+
+    const string Windows = "Windows";
+    if (prefix.StartsWith(Windows, StringComparison.Ordinal) && prefix.Length > Windows.Length)
+      throw Refuse(KotlinFrontend.Function, prefixArgument, "startsWith of System.getProperty(\"os.name\") with the version of Windows, which the host does not name, is outside the imported subset");
+
+    IrExpr Truth(bool value) => new IrConst(IrType.Bool, value ? 1 : 0);
+    IrExpr On(string platform) => new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [IrHost.Of(IrHostOp.Platform), new IrStrConst(platform)]);
+    return new IrConditional(On("linux"), Truth("Linux".StartsWith(prefix, StringComparison.Ordinal)),
+      new IrConditional(On("darwin"), Truth("Mac OS X".StartsWith(prefix, StringComparison.Ordinal)),
+        new IrConditional(On("windows"), Truth(Windows.StartsWith(prefix, StringComparison.Ordinal)), Truth(prefix.Length == 0))));
+  }
+
+
+  /// <summary>
+  /// <c>exitProcess(status)</c> as a statement (#2920): the host ends the process with the status, and no
+  /// <c>finally</c> runs, as <c>System.exit</c> runs none. As a value, which Kotlin types <c>Nothing</c>, it is refused.
+  /// </summary>
+  private IrExpr ExitProcess(KCall call, IrType? expected) {
+    if (expected is not null && expected != IrType.Void)
+      throw Refuse(KotlinFrontend.Function, call, "exitProcess as a value is outside the imported subset");
+
+    return IrHost.Of(IrHostOp.Exit, this.Coerce(this.Expression(call.Arguments[0], IrType.I32), IrType.I32, call.Arguments[0]));
+  }
+
+  /// <summary>
+  /// <c>synchronized(lock) { … }</c> (#2920): the lock evaluated once, then the block inlined, its value the
+  /// call's. The IR runs one thread - threads of the JDK (<c>Executors</c>, <c>Thread</c>) are refused - so
+  /// no other code can hold the monitor and taking it changes nothing.
+  /// </summary>
+  private IrExpr Synchronized(KExpression monitor, KLambda block) {
+    _ = this.Once(this.Value(this.Expression(monitor, null)), "monitor");
+    var statements = new List<IrStmt>();
+    var saved = this._pending.ToList();
+    this._pending.Clear();
+    var type = this.InferResult(block, [], "synchronized");
+    var produced = this.Inline(block, "synchronized", [], type, statements);
+    this.Restore(saved, statements);
+    return produced is null ? Unit : new IrLocalRef(produced);
   }
 
 }

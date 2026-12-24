@@ -108,6 +108,9 @@ internal sealed partial class KotlinLowerer {
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
+      case KMember { Name: "startsWith", Receiver: KCall { Callee: KMember { Receiver: KName { Name: "System" }, Name: "getProperty" }, Arguments: [KString { Value: "os.name" }] } }
+        when call.Arguments.Count == 1 && call.Trailing is null && this.Scope.Find("System") is null && this.TypeNamed("System") is null:
+        return this.OperatingSystemStarts(call.Arguments[0]);
       case KMember member when this.JavaNioStatic(member, call) is { } nio:
         return nio;
       case KMember member when this.JavaStatic(member, call) is { } java:
@@ -203,6 +206,10 @@ internal sealed partial class KotlinLowerer {
         return this.Char(new IrConvert(IrType.U16, this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])));
       case "require" or "check" when arguments.Count == 1:
         throw Refuse(KotlinFrontend.Function, call, $"{name} is a statement, not a value");
+      case "exitProcess" when arguments.Count == 1 && call.Trailing is null && arguments[0] is not (KNamedArgument or KSpread):
+        return this.ExitProcess(call, expected);
+      case "synchronized" when arguments.Count == 1 && call.Trailing is { } block && arguments[0] is not (KNamedArgument or KSpread):
+        return this.Synchronized(arguments[0], block);
       case "error" when arguments.Count == 1:
         return new IrThrowExpression(expected ?? IrType.Void, this.NewException(IrExceptionClass.InvalidOperationException, this.Text(this.Expression(arguments[0], null), arguments[0])));
     }
