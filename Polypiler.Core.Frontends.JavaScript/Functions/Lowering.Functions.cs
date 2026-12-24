@@ -75,9 +75,15 @@ internal sealed partial class Lowering {
         statements.AddRange(this.Block(((FunctionBody)candidate.Function.Body).Body).Statements);
       }
 
-      var body = new IrBlock([.. this.TakeBound(), .. statements]);
-      if (this._returnType != IrType.Void && !AlwaysReturns(body))
-        throw this.Unsupported(candidate.Anchor, "a function that can end without returning its value");
+      var bound = this.TakeBound();
+      var body = new IrBlock([.. bound, .. statements]);
+      if (this._returnType != IrType.Void && !AlwaysReturns(body)) {
+        // One that can end without its value returns undefined there, as a function of the file does (#2999).
+        if (!this._returnType.IsOptional && !this._returnType.IsNullable)
+          throw this.Unsupported(candidate.Anchor, "a function that can end without returning its value");
+
+        body = new IrBlock([.. bound, .. statements, new IrReturn(this._returnType.IsOptional ? None(this._returnType, true) : new IrNull(this._returnType))]);
+      }
 
       // A call through the value may pass more arguments than the function has parameters: it ignores them (#1408).
       var parameters = model.Parameters.Select(parameter => parameter.Parameter!).ToList();

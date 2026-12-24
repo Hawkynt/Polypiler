@@ -57,7 +57,11 @@ internal sealed partial class TypeInference {
       if (models.Count < 2)
         continue;
 
-      var result = models.Select(model => model.Result).Aggregate(JsType.Join);
+      // A member that returns nothing, where another returns a value, returns undefined: the place a call through the shape
+      // reaches holds that value or undefined, as a function that can end without its value does (#2999).
+      var results = models.Select(model => model.Result).ToList();
+      var valued = results.Exists(result => result.Kind is not (JsKind.Undefined or JsKind.Unknown));
+      var result = results.Select(result => valued && result.Kind == JsKind.Undefined ? JsType.UndefinedValue : result).Aggregate(JsType.Join);
       foreach (var model in models.Where(model => model.Result != result)) {
         model.ResultEvidence ??= models.Select(other => other.ResultEvidence).FirstOrDefault(evidence => evidence is not null);
         model.Result = result;
