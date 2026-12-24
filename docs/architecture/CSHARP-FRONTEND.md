@@ -100,6 +100,7 @@ consumer's overflow settings.
 
 The importer keeps evaluation order and models traps, `try`/`catch`/`finally` and disposal in the
 IR. The [exception reference](../reference/exceptions.md) gives their cross-language mapping.
+The `ThrowIf…` guards of `ArgumentOutOfRangeException` on integers are lowered to the check and the throw.
 Unsafe source is parsed with `allowUnsafe`, but only the bounded pointer forms described in the
 pointer reference lower successfully.
 
