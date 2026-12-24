@@ -314,6 +314,7 @@ public static partial class JvmEmitter {
 
       if (initCallIdx < 0) {
         this.EmitSkippingInvoke(ctx.Code, cls, thisType);
+        ctx.EmitReceiverCell(fn.Parameters[0]);
         this.EmitClassDefaultFieldInits(ctx, cls, internalName, thisType);
         ctx.EmitStmt(fn.Body);
       } else {
@@ -321,6 +322,7 @@ public static partial class JvmEmitter {
           ctx.EmitStmt(stmts[i]);
 
         this.EmitConstructorChainingInvoke(ctx, cls, internalName, superInternal, thisType, initCall!, isThisChain);
+        ctx.EmitReceiverCell(fn.Parameters[0]);
         if (!isThisChain)
           this.EmitClassDefaultFieldInits(ctx, cls, internalName, thisType);
         for (var i = initCallIdx + 1; i < stmts.Count; ++i)

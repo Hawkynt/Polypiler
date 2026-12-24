@@ -351,6 +351,7 @@ public static partial class JvmEmitter {
       private ushort? _yieldListSlot;
       private readonly Dictionary<IrLocal, ushort> _slots = new(ReferenceEqualityComparer.Instance);
       private readonly Dictionary<IrLocal, VType> _localVTypes = new(ReferenceEqualityComparer.Instance);
+      private readonly bool _isConstructor;
       private readonly Dictionary<IrLocal, (ushort CellSlot, string CellClass)> _capturedCells = new(ReferenceEqualityComparer.Instance);
       private readonly Dictionary<IrLocal, (string FieldName, string CellClass)> _closureCaptures = new(ReferenceEqualityComparer.Instance);
       private readonly Dictionary<IrLocal, (ushort ArraySlot, VType ArrayVType)> _addressedLocals = new(ReferenceEqualityComparer.Instance);
@@ -404,6 +405,7 @@ public static partial class JvmEmitter {
           foreach (var (cap, fieldName, cellClass) in closureCaptures)
             this._closureCaptures[cap] = (fieldName, cellClass);
 
+        this._isConstructor = isConstructor;
         this.Code = new JvmCodeBuilder(pool, paramVTypes, isConstructor);
       }
 
@@ -448,14 +450,9 @@ public static partial class JvmEmitter {
 
           if (captured.Contains(param)) {
             var cellClass = this._owner.EnsureCellClass(param.Type);
-            var cellVType = VType.Object(this.Pool.AddClass(cellClass));
-            var cellSlot = this.Code.AllocateLocal(cellVType);
-            this.Code.EmitNew(cellClass);
-            this.Code.EmitDup();
-            this.Code.EmitLoad(paramSlot, this._localVTypes[param]);
-            this.Code.EmitInvoke(JvmOpcode.Invokespecial, cellClass, "<init>", $"({this.Names.Descriptor(param.Type)})V", 1);
-            this.Code.EmitStore(cellSlot, cellVType);
-            this._capturedCells[param] = (cellSlot, cellClass);
+            this._capturedCells[param] = (this.Code.AllocateLocal(VType.Object(this.Pool.AddClass(cellClass))), cellClass);
+            if (paramSlot != 0 || !this._isConstructor)
+              this.EmitFillCell(param);
           } else if (addressed.Contains(param)) {
             var arrType = IrType.Array(param.Type);
             var arrVType = this.VTypeOf(arrType);
@@ -470,6 +467,24 @@ public static partial class JvmEmitter {
             this._addressedLocals[param] = (arrSlot, arrVType);
           }
         }
+      }
+
+      private void EmitFillCell(IrLocal param) {
+        var (cellSlot, cellClass) = this._capturedCells[param];
+        this.Code.EmitNew(cellClass);
+        this.Code.EmitDup();
+        this.Code.EmitLoad(this._slots[param], this._localVTypes[param]);
+        this.Code.EmitInvoke(JvmOpcode.Invokespecial, cellClass, "<init>", $"({this.Names.Descriptor(param.Type)})V", 1);
+        this.Code.EmitStore(cellSlot, VType.Object(this.Pool.AddClass(cellClass)));
+      }
+
+      /// <summary>
+      /// Fills the cell of a constructor's captured receiver. The verifier lets nobody store the object before
+      /// the base constructor returned (JVMS 4.10.1.9), so this follows the chaining call.
+      /// </summary>
+      public void EmitReceiverCell(IrLocal receiver) {
+        if (this._capturedCells.ContainsKey(receiver))
+          this.EmitFillCell(receiver);
       }
 
       private static HashSet<IrLocal> FindAddressedLocals(IrBlock body) {
