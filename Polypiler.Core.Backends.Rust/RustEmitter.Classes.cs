@@ -93,7 +93,8 @@ public static partial class RustEmitter {
         var methods = type.Methods.Concat(type.Properties.SelectMany(property => new[] { property.Getter, property.Setter }).OfType<IrMethod>())
           .DistinctBy(method => method.Function).ToList();
         var taken = new HashSet<string>(members.Select(member => member.Name), StringComparer.Ordinal);
-        var names = RustNames.Unique([.. methods.Select(method => method.Name)], name => RustNames.Snake(name, this.Edition), taken);
+        // A specialisation of one method of the source is named after its alternative, feed_str beside feed (#2744).
+        var names = RustNames.Unique([.. methods.Select(this.Specialised)], name => RustNames.Snake(name, this.Edition), taken);
         foreach (var (method, name) in methods.Zip(names))
           members.Add((method.Function, name, method.IsStatic ? MemberKind.Static : MemberKind.Instance, null));
 

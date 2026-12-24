@@ -25,6 +25,9 @@ public static partial class JavaScriptEmitter {
     private bool _detached;
 
     /// <summary>Whether a function of the module is the body of a member of a class.</summary>
+    /// <summary>The specialisations of one method of the source by the one written last, and the name of the method that stands for them (#2744).</summary>
+    private readonly Dictionary<IrMethod, (string Name, List<IrMethod> Specialisations)> _dispatchers = new(ReferenceEqualityComparer.Instance);
+
     private bool IsMember(IrFunction function) => this._owners.ContainsKey(function.Name) || this._signatures.Contains(function.Name);
 
     /// <summary>
@@ -66,6 +69,15 @@ public static partial class JavaScriptEmitter {
         foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method))
           this._memberNames[method] = Named(method.Name, method.Visibility);
 
+        // The specialisations of one method of the source (#2744): the name is a method that tests the
+        // parameter they differ in and calls the one of its kind, each of them a name of its own with a $ and its number.
+        foreach (var group in type.Methods.Where(method => method is { Kind: IrMethodKind.Method, IsSpecialisation: true }).GroupBy(method => method.Name).Where(group => group.Count() > 1)) {
+          var specialisations = group.ToList();
+          this._dispatchers[specialisations[^1]] = (this._memberNames[specialisations[0]], specialisations);
+          foreach (var specialisation in specialisations)
+            this._memberNames[specialisation] = Named($"{specialisation.Name}${specialisations.IndexOf(specialisation) + 1}", specialisation.Visibility);
+        }
+
         foreach (var global in type.StaticFields) {
           var local = global.Name[(type.Name.Length + 1)..];
           this._globals[global] = $"{this.Name(type.Name)}.{Named(local, IrVisibility.Public)}";
@@ -80,6 +92,42 @@ public static partial class JavaScriptEmitter {
           this._memberNames[method] = method.Name;
       }
     }
+
+    /// <summary>
+    /// The body of the method that stands for the specialisations of one method of the source (#2744): it tests the parameter they
+    /// differ in with <c>typeof</c> and calls the specialisation of its kind with the parameters of <paramref name="parameters"/>, the
+    /// last one where no test holds. Specialisations that differ in more than one parameter, or in one <c>typeof</c> does not tell
+    /// apart, are refused, with <see langword="null"/>.
+    /// </summary>
+    private JsBlock? Dispatcher(IrClassType owner, List<IrMethod> specialisations, IReadOnlyDictionary<string, IrFunction> functions, IReadOnlyList<string> parameters) {
+      var typed = specialisations.Select(specialisation => functions[specialisation.Function]).ToList();
+      var skipped = specialisations[0].IsStatic ? 0 : 1;
+      var differing = Enumerable.Range(skipped, typed[0].Parameters.Count - skipped)
+        .Where(index => typed.Select(function => function.Parameters[index].Type).Distinct().Count() > 1).ToList();
+      var kinds = differing.Count == 1 ? typed.Select(function => TypeOf(function.Parameters[differing[0]].Type)).ToList() : [];
+      if (differing.Count != 1 || kinds.Contains(null) || kinds.Distinct().Count() != kinds.Count) {
+        this._problems.Add(InexpressibleDescriptor.At($"'specialisations of the method {specialisations[0].Name} of {owner.Name} that typeof does not tell apart' cannot be expressed in JavaScript profile '{this._profile.LevelName}'"));
+        return null;
+      }
+
+      var arguments = parameters.Select(parameter => (JsExpression)Id(parameter)).ToList();
+      JsStatement Call(IrMethod specialisation) => new JsReturn(new JsCall(new JsMember(new JsThis(), this._memberNames[specialisation]), arguments));
+      var tested = Id(parameters[differing[0] - skipped]);
+      var body = new List<JsStatement>();
+      for (var index = 0; index < specialisations.Count - 1; ++index)
+        body.Add(new JsIf(new JsBinary(new JsUnary("typeof", tested), "===", new JsString(kinds[index]!)), Call(specialisations[index]), null));
+
+      body.Add(Call(specialisations[^1]));
+      return new JsBlock(body);
+    }
+
+    /// <summary>What <c>typeof</c> gives of every value of a type, or <see langword="null"/> where values of the type differ in it.</summary>
+    private static string? TypeOf(IrType type)
+      => type.IsString ? "string"
+      : type.Kind == IrTypeKind.Bool ? "boolean"
+      : type.IsFloat || type.Kind is IrTypeKind.I8 or IrTypeKind.U8 or IrTypeKind.I16 or IrTypeKind.U16 or IrTypeKind.I32 or IrTypeKind.U32 ? "number"
+      : type.IsArray || type.IsList || type.IsObject || type.IsView ? "object"
+      : null;
 
     /// <summary>The name of a field, an accessor's property or a method as the class writes it.</summary>
     private string MemberName(IrField field) => this._memberNames[field];
@@ -178,6 +226,13 @@ public static partial class JavaScriptEmitter {
           members.Add(new JsClassMember(JsClassMemberKind.Method, member, method.IsStatic, written, block, null));
         else
           after.Add(new JsExpressionStatement(new JsAssignment(new JsMember(method.IsStatic ? Id(name) : Prototype(), member), "=", new JsFunctionExpression(null, written, block))));
+
+        if (this._dispatchers.TryGetValue(method, out var dispatched) && this.Dispatcher(type, dispatched.Specialisations, functions, written) is { } dispatcher) {
+          if (classes)
+            members.Add(new JsClassMember(JsClassMemberKind.Method, dispatched.Name, method.IsStatic, written, dispatcher, null));
+          else
+            after.Add(new JsExpressionStatement(new JsAssignment(new JsMember(method.IsStatic ? Id(name) : Prototype(), dispatched.Name), "=", new JsFunctionExpression(null, written, dispatcher))));
+        }
       }
 
       foreach (var property in type.Properties.Where(property => property.BackingField is null)) {
