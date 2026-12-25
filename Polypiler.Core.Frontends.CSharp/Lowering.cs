@@ -794,7 +794,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     return model.Compilation.Options.CheckOverflow;
   }
 
-  /// <summary>An array index or length: C# also takes 64-bit ones, the subset only those of 32 bits.</summary>
+  /// <summary>An index or a length of 32 bits: the 64-bit ones C# takes for an array are <see cref="ArrayIndex"/> and <see cref="ArrayLength"/>.</summary>
   private IrExpr Index(ExpressionSyntax expression) {
     var index = this.Value(expression);
     return index.Type.IsWord ? index : throw new UnsupportedException(expression, $"an array index or length of the type {index.Type}");
@@ -827,7 +827,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return (() => through, value => new IrRefStore(through.Reference, value));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
         var array = this.Written(element.Expression);
-        var index = this.Index(element.ArgumentList.Arguments[0].Expression);
+        var index = this.ArrayIndex(element.ArgumentList.Arguments[0].Expression);
         if (alsoRead) {
           array = this.Once(array, into);
           index = this.Once(index, into);
@@ -1006,7 +1006,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:
         return Str(IrIntrinsicOp.StrCodeUnitAt, CharType, this.Value(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
-        return new IrArrayLoad(this.Read(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression));
+        return new IrArrayLoad(this.Read(element.Expression), this.ArrayIndex(element.ArgumentList.Arguments[0].Expression));
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" } member when model.GetTypeInfo(member.Expression).Type?.SpecialType == SpecialType.System_String:
         return Str(IrIntrinsicOp.StrLength, IrType.I32, this.Value(member.Expression));
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Empty" } member when model.GetSymbolInfo(member).Symbol is IFieldSymbol { ContainingType.SpecialType: SpecialType.System_String }:
@@ -1046,7 +1046,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         if (type.Element!.IsStruct)
           this.Default(type.Element, creation);
 
-        return new IrNewArray(type, this.Index(creation.Type.RankSpecifiers[0].Sizes[0]));
+        return new IrNewArray(type, this.ArrayLength(creation.Type.RankSpecifiers[0].Sizes[0]));
       case ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax:
         return this.ArrayOf(type, expression);
       case InvocationExpressionSyntax invocation:
@@ -1076,7 +1076,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when this.CollectionOf(element.Expression) is not null
         => throw new UnsupportedException(operand, "a step of a list element whose value is used"),
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element
-        => new IrArrayLoad(this.Written(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression)),
+        => new IrArrayLoad(this.Written(element.Expression), this.ArrayIndex(element.ArgumentList.Arguments[0].Expression)),
       IdentifierNameSyntax or MemberAccessExpressionSyntax when !this.IsComputed(operand) => throw new UnsupportedException(operand, "a step of a field whose value is used"),
       _ => throw new UnsupportedException(operand, operand.Kind().ToString())
     };

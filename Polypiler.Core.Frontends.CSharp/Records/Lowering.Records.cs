@@ -338,7 +338,7 @@ internal sealed partial class Lowering {
         return this.Value(expression);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
         var array = this.Written(element.Expression);
-        var index = this.Index(element.ArgumentList.Arguments[0].Expression);
+        var index = this.ArrayIndex(element.ArgumentList.Arguments[0].Expression);
         return alsoRead ? new IrArrayLoad(this.Once(array, into), this.Once(index, into)) : new IrArrayLoad(array, index);
       case MemberAccessExpressionSyntax member when this.FieldOf(member) is { } field:
         return new IrFieldLoad(this.Place(member.Expression, into, alsoRead), field);
