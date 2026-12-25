@@ -185,7 +185,6 @@ public sealed class CSharpDispatchImportTests {
   [TestCase("public interface I { int P { get; } } public sealed class D : I { int I.P => 1; }", "an explicit implementation of a property")]
   [TestCase("public interface I { int P { get; } } public sealed class D : I { public int P { get; } }", "an auto-property that implements a property of an interface")]
   [TestCase("public record A(int X); public sealed record B(int X) : A(X);", "a record in a hierarchy")]
-  [TestCase("public class A { public A(int x) { } } public sealed class B : A { public B() : base(x: 1) { } }", "a named argument")]
   [TestCase("public class A { } public sealed class B : A { public int V = Next(); private static int Next() => 1; }", "an initializer of a field of a derived class that is not a constant")]
   [TestCase("public class A { } public static class C { public static int F(object o) => o is A ? 1 : 0; }", "object")]
   [TestCase("public class A { } public sealed class B : A { } public sealed class D : A { } public static class C { public static int F(bool b) { A a = b ? (A)new B() : new D(); return 0; } }",

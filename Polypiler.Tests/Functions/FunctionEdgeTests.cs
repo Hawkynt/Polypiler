@@ -44,9 +44,9 @@ internal sealed class FunctionEdgeTests {
   [TestCase("public static int F(D d) => 1;", "a delegate that returns by reference", "public delegate ref int D();")]
   [TestCase("public static int F() { return 1; int G(ref int v) => v; }", "a ref parameter of a lambda")]
   [TestCase("public static int F() { return G(1); int G(params int[] v) => v.Length; }", "a params parameter of a lambda")]
-  [TestCase("public static int F() { Func<int, int> f = (int x = 1) => x; return f(2); }", "a default parameter value")]
+  [TestCase("public static int F() { Func<int, int> f = (int x = 1) => x; return f(2); }", "a default parameter value of a lambda")]
   [TestCase("public static int F() { return G(); [System.Obsolete] int G() => 1; }", "an attribute on a local function")]
-  [TestCase("public static int F() { Func<int, int> f = v => v; return f(arg: 1); }", "a named or ref argument")]
+  [TestCase("public static int F() { int x = 1; return G(ref x); int G(ref int v) => v; }", "a ref argument")]
   public void CSharp_RefusesByName(string methods, string named, string before = "") {
     var result = CSharpFrontend.Import("Snippet.cs", "#nullable disable\nusing System;\n" + before + PrototypeFixture.Wrap(methods));
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains($"'{named}' is not supported yet"), string.Join("\n", result.Diagnostics));

@@ -212,14 +212,14 @@ internal sealed partial class Lowering {
     IMethodSymbol target;
     List<IrExpr> arguments = [];
     if (initializer is not null) {
-      if (initializer.ArgumentList.Arguments.Any(argument => argument.NameColon is not null))
-        throw new UnsupportedException(initializer, "a named argument");
-
       target = (IMethodSymbol)model.GetSymbolInfo(initializer).Symbol!;
-      arguments = [.. initializer.ArgumentList.Arguments.Select(argument => this.Value(argument.Expression))];
+      arguments = this.ByValue(target, initializer.ArgumentList.Arguments, initializer);
     } else {
-      target = type.BaseType!.InstanceConstructors.FirstOrDefault(constructor => constructor.Parameters.IsEmpty)
+      // The compiler takes the one without parameters before one whose parameters all have a default.
+      target = type.BaseType!.InstanceConstructors.Where(constructor => constructor.Parameters.All(parameter => parameter.IsOptional) && model.Compilation.IsSymbolAccessibleWithin(constructor, type))
+        .MinBy(constructor => constructor.Parameters.Length)
         ?? throw new UnsupportedException(node, "a constructor without base(...) in a class whose base class has no constructor without parameters");
+      arguments = this.ByValue(target, [], node);
     }
 
     var function = LibraryClass(target.ContainingType) is { } library ? this.LibraryConstructor(library, target, initializer ?? node).Function : this._creators[target].Function;
