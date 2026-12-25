@@ -17727,7 +17727,8 @@ Option Compare Binary
 Public Module OperatorsShowcase
 
     Public Function Mix(ByVal value As UInteger, ByVal shift As Integer) As UInteger
-        Return (value << shift Or value >> (-shift And 31) Xor 2654435769UI) * 2246822507UI
+        Dim rotated As UInteger = System.Numerics.BitOperations.RotateLeft(value, shift)
+        Return (rotated Xor 2654435769UI) * 2246822507UI
     End Function
 
     Public Function SafeAdd(ByVal a As Integer, ByVal b As Integer) As Integer
