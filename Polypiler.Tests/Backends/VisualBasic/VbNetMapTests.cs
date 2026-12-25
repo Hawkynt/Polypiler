@@ -254,11 +254,8 @@ public sealed class VbNetMapTests {
   public void EveryProfile_CompilesAll(string name) {
     var (module, _) = Shared();
     var framework = VisualBasicProfile.Parse(name).Framework!;
-    module = module with { Functions = [.. module.Functions.Where(function => function.Name switch {
-      "SingleKeys" => framework.Rank >= VisualBasicFramework.NetStandard21.Rank,
-      "LongKeys" => framework.Rank >= VisualBasicFramework.Net35.Rank,
-      _ => true
-    })] };
+    bool Has(string function) => framework.Rank >= (function == "SingleKeys" ? VisualBasicFramework.NetStandard21 : function == "LongKeys" ? VisualBasicFramework.Net35 : VisualBasicFramework.Net20).Rank;
+    module = module with { Functions = [.. module.Functions.Where(function => Has(function.Name))] };
     foreach (var removed in new[] { true, false }) {
       var profile = VisualBasicProfile.Parse(name) with { RemoveIntegerChecks = removed };
       var translation = VbNetFixtures.Translate(module, profile);
