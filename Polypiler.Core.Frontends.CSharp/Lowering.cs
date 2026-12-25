@@ -1091,7 +1091,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case ArrayCreationExpressionSyntax { Initializer: null } creation when type.Element!.IsString:
         throw new UnsupportedException(creation, "new string[n], an array of strings without its elements, which .NET fills with null");
       case ArrayCreationExpressionSyntax { Initializer: null } creation:
-        RequireRows(creation, type);
+        this.RequireRows(creation, type);
         if (type.Element!.IsStruct)
           this.Default(type.Element, creation);
 
