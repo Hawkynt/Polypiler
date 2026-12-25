@@ -119,7 +119,7 @@ public sealed class CSharpRowsTests {
   [TestCase("public static int F() { int[][] a = [[1]]; Array.Clear(a); return 1; }", "Array.Clear on an array of arrays")]
   [TestCase("public static int F() { int[][] a = [[1]]; Array.Copy(a, 0, a, 0, 1); return 1; }", "Array.Copy on an array of arrays")]
   [TestCase("public static readonly int[][] T = [[1]]; public static int F() => 1;", "a public mutable static field T")]
-  [TestCase("private static readonly int[] R = [1]; private static readonly int[][] T = [R]; public static int F() => 1;", "the static readonly array 'R' used as a value")]
+  [TestCase("public static readonly int[] R = [1]; private static readonly int[][] T = [R]; public static int F() => 1;", "the static readonly array 'R' used as a value")]
   [TestCase("public struct P { public int X; } public static int F(P[][] a) => 1;", "Snippet.P[][]")]
   [TestCase("public static int F(Func<int>[][] a) => 1;", "System.Func<int>[][]")]
   [TestCase("public static int F(int[][,] a) => 1;", "int[*,*]")]

@@ -33,11 +33,25 @@ internal sealed partial class Lowering {
   /// <summary>Whether a type is <c>Nullable&lt;T&gt;</c>.</summary>
   private static bool IsNullableValue(ITypeSymbol? type) => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
 
-  /// <summary>The declarations of the temporaries, which go in front of the body - behind the call of a chained constructor, which has to stay first.</summary>
-  private void DeclareBound(List<IrStmt> statements) {
-    var at = statements is [IrExprStmt { Expression: IrCall }, ..] ? 1 : 0;
-    statements.InsertRange(at, this._bound.Select(local => (IrStmt)new IrDeclare(local, null)));
-    this._bound.Clear();
+  /// <summary>
+  /// The declarations of the temporaries, which go in front of the body - behind the call of a chained
+  /// constructor, which has to stay first, so that an argument of it cannot assign one. A function
+  /// inside a function declares those it added itself.
+  /// </summary>
+  private void DeclareBound(List<IrStmt> statements, SyntaxNode node, int from = 0) {
+    var at = statements is [IrExprStmt { Expression: IrCall { Arguments: [IrLocalRef { Local: var first }, ..] } }, ..] && first == this._receiver ? 1 : 0;
+    if (at == 1 && IrTree.Nodes(((IrExprStmt)statements[0]).Expression).OfType<IrBind>().Any(bind => this._bound.Contains(bind.Local)))
+      throw new UnsupportedException(node, "an argument of a chained constructor that reads a value twice");
+
+    statements.InsertRange(at, this._bound.Skip(from).Select(local => (IrStmt)new IrDeclare(local, null)));
+    this._bound.RemoveRange(from, this._bound.Count - from);
+  }
+
+  /// <summary>A temporary an expression assigns, declared in front of the body of the function.</summary>
+  private IrLocal BoundLocal(IrType type) {
+    var temporary = this.Local($"$t{this._localBase + this._locals.Count}", type);
+    this._bound.Add(temporary);
+    return temporary;
   }
 
   /// <summary>
@@ -49,8 +63,7 @@ internal sealed partial class Lowering {
     if (value is IrLocalRef or IrConst or IrNone or IrNull or IrConstRef or IrSome { Value: IrConst or IrLocalRef })
       return (value, value);
 
-    var temporary = this.Local($"$t{this._locals.Count}", value.Type);
-    this._bound.Add(temporary);
+    var temporary = this.BoundLocal(value.Type);
     return (new IrBind(temporary, value), new IrLocalRef(temporary));
   }
 
@@ -71,6 +84,9 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr Converted(IrExpr value, IrType type, bool trap = false) {
     var from = value.Type;
+    if (from.IsStruct && type.IsStruct && from != type)
+      return this.ConvertedTuple(value, type, trap);
+
     if (from == type || !(from.IsOptional || type.IsOptional))
       return Convert(value, type, trap);
 
@@ -163,7 +179,7 @@ internal sealed partial class Lowering {
     var (first, again) = this.Bound(receiver);
     IrExpr member = access.WhenNotNull switch {
       MemberBindingExpressionSyntax { Name.Identifier.Text: "Length" } when receiver.Type.IsArray => new IrArrayLength(again),
-      ElementBindingExpressionSyntax { ArgumentList.Arguments: [var index] } when receiver.Type.IsArray => new IrArrayLoad(again, this.Index(index.Expression)),
+      ElementBindingExpressionSyntax { ArgumentList.Arguments: [var index] } when receiver.Type.IsArray => new IrArrayLoad(again, this.ArrayIndex(index.Expression)),
       MemberBindingExpressionSyntax binding when receiver.Type.IsObject && model.GetSymbolInfo(binding).Symbol is { } symbol && this._fields.TryGetValue(symbol, out var field)
         => new IrFieldLoad(again, field),
       _ => throw new UnsupportedException(access.WhenNotNull, "a null-conditional access of anything but a length, an element or a field")

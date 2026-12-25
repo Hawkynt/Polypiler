@@ -104,8 +104,8 @@ internal sealed partial class Lowering {
         if (creation.Initializer is not null)
           throw new UnsupportedException(creation, "an object initializer of an exception");
 
-        var arguments = creation.ArgumentList?.Arguments.Select(argument => this.Value(argument.Expression)).ToList() ?? [];
-        return new IrNew(IrType.Object(library), this.LibraryConstructor(library, constructor, creation), arguments);
+        var (creator, arguments) = this.LibraryCreation(library, constructor, creation.ArgumentList?.Arguments ?? [], creation);
+        return new IrNew(IrType.Object(library), creator, arguments);
       default:
         return null;
     }
@@ -113,14 +113,13 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// The constructor of a library class a constructor of .NET is: none, the message, or the message
-  /// and the inner exception. The parameter name that <c>ArgumentOutOfRangeException(string)</c> takes
-  /// is no message, and is refused.
+  /// and the inner exception. One that names a parameter is <see cref="NamedParameter"/>'s.
   /// </summary>
   private IrConstructor LibraryConstructor(IrClassType library, IMethodSymbol constructor, SyntaxNode node) {
     var parameters = constructor.Parameters.Select(parameter => parameter.Type).ToList();
     var arity = parameters switch {
       [] => 0,
-      [{ SpecialType: SpecialType.System_String }] when library != IrExceptionClass.ArgumentOutOfRangeException => 1,
+      [{ SpecialType: SpecialType.System_String }] => 1,
       [{ SpecialType: SpecialType.System_String }, var inner] when LibraryClass(inner) == IrExceptionClass.Exception => 2,
       _ => -1
     };

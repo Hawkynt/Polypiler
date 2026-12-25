@@ -95,7 +95,7 @@ holds an object.
 | `sealed class`, a class nothing in the file derives from, `record` / `record class` | `IrClassType` (sealed) | supported |
 | instance, static and `readonly` fields, field initializers; `const` | fields, owned globals; a constant is folded into every use | supported |
 | constructors, overloads, `this(…)` | `IrConstructor`s; the chained call first | supported |
-| instance and static methods, overloads | `IrMethod`s (overloads share the name) | supported |
+| instance and static methods, overloads | `IrMethod`s (overloads share the name); the function of each further one is `Class.Get2`, with the first number that names no other member of the class (#3070) | supported |
 | auto-properties (`get`/`set`/`init`, initializers), computed properties (blocks, `=>`) | `IrProperty` with a backing field, or accessor methods | supported |
 | `this`, `null`, `==`/`!=`/`is null`/`is not null`/`ReferenceEquals` on references | `IrLocalRef` of the receiver, `IrNull`, `IrReferenceEquals` | supported |
 | `==`, `!=`, `Equals(T)` of a record | `IrStructEquals` | supported |

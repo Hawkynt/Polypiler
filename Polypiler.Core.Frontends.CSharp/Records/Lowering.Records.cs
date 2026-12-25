@@ -82,6 +82,9 @@ internal sealed partial class Lowering {
     if (type.TypeParameterList is not null)
       throw new UnsupportedException(type.TypeParameterList, "a generic struct");
 
+    if (type is StructDeclarationSyntax { ParameterList: { } primaryParameters })
+      throw new UnsupportedException(primaryParameters, "a primary constructor of a struct");
+
     if (type.BaseList is not null)
       throw new UnsupportedException(type.BaseList, "a struct that implements an interface");
 
@@ -182,7 +185,9 @@ internal sealed partial class Lowering {
         || assignment.Left is not (IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax }))
       throw new UnsupportedException(statement, logic);
 
-    var field = this._fields[model.GetSymbolInfo(assignment.Left).Symbol!];
+    if (this.FieldOf(assignment.Left) is not { } field)
+      throw new UnsupportedException(statement, model.GetSymbolInfo(assignment.Left).Symbol is IPropertySymbol property ? $"the property {property.Name} of a struct" : logic);
+
     var value = assignment.Right is ParenthesizedExpressionSyntax parenthesized ? parenthesized.Expression : assignment.Right;
     if (model.GetSymbolInfo(value).Symbol is IParameterSymbol parameter && SymbolEqualityComparer.Default.Equals(parameter.ContainingSymbol, constructor)) {
       var from = this.Map(parameter.Type, value);
@@ -199,7 +204,11 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>The struct a field of the subset belongs to, as a member access names it, or <see langword="null"/>.</summary>
-  private IrField? FieldOf(ExpressionSyntax access) => model.GetSymbolInfo(access).Symbol is { } symbol ? this._fields.GetValueOrDefault(symbol) : null;
+  private IrField? FieldOf(ExpressionSyntax access) => model.GetSymbolInfo(access).Symbol switch {
+    { } element when IsTupleElement(element) => this.TupleField((IFieldSymbol)element, access),
+    { } symbol => this._fields.GetValueOrDefault(symbol),
+    _ => null
+  };
 
   /// <summary>
   /// <c>new T(…)</c>, <c>new T()</c>, <c>new()</c> and <c>new T { F = v }</c> of a struct. The
@@ -222,7 +231,10 @@ internal sealed partial class Lowering {
       throw new UnsupportedException(creation, "a named argument");
 
     var values = arguments.Select(argument => this.Value(argument.Expression)).ToList();
-    var sources = this._constructors[constructor];
+    // The struct or its constructor was refused: that is reported, and the module is never used.
+    if (!this._constructors.TryGetValue(constructor, out var sources) || sources.Count != type.StructType!.Fields.Count)
+      return new IrStructNew(type, []);
+
     var fields = type.StructType!.Fields;
     var taken = sources.Where(source => source.Parameter >= 0).Select(source => source.Parameter).ToList();
     // The arguments are evaluated left to right, the fields of the IR in declaration order: where the
@@ -273,6 +285,12 @@ internal sealed partial class Lowering {
   /// otherwise into a temporary declared in front of the statement.
   /// </summary>
   private (IrExpr Value, List<IrStmt> After) Initialized(ExpressionSyntax value, List<IrStmt> into, IrLocal? declared = null) {
+    if (this.ChainValue(value, into) is { } assigned)
+      return (assigned, []);
+
+    if (this.TupleInFront(value, into) is { } tuple)
+      return (tuple, []);
+
     if (this.CollectionInitialized(value, into, declared) is { } collection)
       return collection;
 
@@ -329,9 +347,8 @@ internal sealed partial class Lowering {
       case IdentifierNameSyntax when this.Value(expression) is IrLocalRef or IrRefLoad:
         return this.Value(expression);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
-        var array = this.Written(element.Expression);
-        var index = this.Index(element.ArgumentList.Arguments[0].Expression);
-        return alsoRead ? new IrArrayLoad(this.Once(array, into), this.Once(index, into)) : new IrArrayLoad(array, index);
+        var (array, index) = this.Written(this.Written(element.Expression), element, into, alsoRead);
+        return new IrArrayLoad(array, index);
       case MemberAccessExpressionSyntax member when this.FieldOf(member) is { } field:
         return new IrFieldLoad(this.Place(member.Expression, into, alsoRead), field);
       default:
@@ -346,10 +363,10 @@ internal sealed partial class Lowering {
   /// </summary>
   private string? MemberOfStruct(ExpressionSyntax expression)
     => expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call
-      && model.GetTypeInfo(access.Expression).Type is INamedTypeSymbol receiver && this._structs.ContainsKey(receiver)
+      && model.GetTypeInfo(access.Expression).Type is INamedTypeSymbol receiver && (receiver.IsTupleType || this._structs.ContainsKey(receiver))
       && model.GetSymbolInfo(call).Symbol is IMethodSymbol method
-      && !(method is { Name: "Equals", Parameters: [{ Type: var other }] } && SymbolEqualityComparer.Default.Equals(other, receiver))
-        ? $"{method.ContainingType.Name}.{method.Name}"
+      && !(!receiver.IsTupleType && method is { Name: "Equals", Parameters: [{ Type: var other }] } && SymbolEqualityComparer.Default.Equals(other, receiver))
+        ? $"{(receiver.IsTupleType ? receiver.ToDisplayString() : method.ContainingType.Name)}.{method.Name}"
         : null;
 
   /// <summary>

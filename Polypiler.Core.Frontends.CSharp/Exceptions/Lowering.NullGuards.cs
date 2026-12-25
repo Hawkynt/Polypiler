@@ -24,7 +24,11 @@ internal sealed partial class Lowering {
     => type is { Name: "ArgumentNullException", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } };
 
   /// <summary>A new exception for an argument that is <c>null</c>, with the message of .NET.</summary>
-  private IrNew NullArgument(INamedTypeSymbol type, string? parameter) {
+  private IrNew NullArgument(INamedTypeSymbol type, string? parameter)
+    => this.NullArgumentSaying(type, new IrStrConst(string.IsNullOrEmpty(parameter) ? "Value cannot be null." : $"Value cannot be null. (Parameter '{parameter}')"));
+
+  /// <summary>A new object of the declared class with a message.</summary>
+  private IrNew NullArgumentSaying(INamedTypeSymbol type, IrExpr text) {
     if (this._nullArgument is not { } known) {
       var declared = this.Declare(type, IrExceptionClass.ArgumentException);
       var message = new IrLocal("message", IrType.String);
@@ -33,8 +37,7 @@ internal sealed partial class Lowering {
       this._nullArgument = known = (declared, creator);
     }
 
-    var text = string.IsNullOrEmpty(parameter) ? "Value cannot be null." : $"Value cannot be null. (Parameter '{parameter}')";
-    return new IrNew(IrType.Object(known.Type), known.Creator, [new IrStrConst(text)]);
+    return new IrNew(IrType.Object(known.Type), known.Creator, [text]);
   }
 
   /// <summary>What a throw throws: a new <c>ArgumentNullException</c>, or the value of any other expression.</summary>
@@ -47,7 +50,7 @@ internal sealed partial class Lowering {
 
     return constructor.Parameters switch {
       [] => this.NullArgument(constructor.ContainingType, null),
-      [_] => this.NullArgument(constructor.ContainingType, this.ParameterName(creation.ArgumentList!.Arguments[0])),
+      [{ Name: "paramName" }, ..] => this.NullArgumentSaying(constructor.ContainingType, this.NamedParameter(constructor, creation.ArgumentList!.Arguments)[0]),
       _ => throw new UnsupportedException(creation, $"the constructor {constructor.ContainingType.Name}({string.Join(", ", constructor.Parameters.Select(parameter => parameter.Name))})")
     };
   }

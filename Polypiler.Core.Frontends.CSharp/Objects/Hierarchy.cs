@@ -94,6 +94,7 @@ internal sealed partial class Lowering {
     var methods = new List<IrMethod>();
     var properties = new List<IrProperty>();
     var receiver = IrType.Object(declared);
+    var names = new MemberNames(declared.Name, model.GetDeclaredSymbol(type)!);
     var signature = (IMethodSymbol method, SyntaxNode node, string name, string function, IEnumerable<ParameterSyntax> parameters, IrMethodKind kind) => {
       var made = new IrMethod(name, function, false) { Dispatch = IrDispatch.Abstract, Kind = kind };
       methods.Add(made);
@@ -117,8 +118,7 @@ internal sealed partial class Lowering {
           throw new UnsupportedException(generic, "a generic method");
         case MethodDeclarationSyntax method:
           var methodSymbol = model.GetDeclaredSymbol(method)!;
-          signature(methodSymbol, method, methodSymbol.Name, $"{declared.Name}.{methodSymbol.Name}{(methods.Count(made => made.Name == methodSymbol.Name) is var count and > 0 ? count + 1 : "")}",
-            method.ParameterList.Parameters, IrMethodKind.Method);
+          signature(methodSymbol, method, methodSymbol.Name, names.Next(methodSymbol.Name), method.ParameterList.Parameters, IrMethodKind.Method);
           break;
         case PropertyDeclarationSyntax property when property.AccessorList?.Accessors.Any(accessor => accessor.Body is not null || accessor.ExpressionBody is not null) != false:
           throw new UnsupportedException(property, "a default interface method");
@@ -137,9 +137,6 @@ internal sealed partial class Lowering {
 
     declared.DefineMembers(methods, properties, bases);
   }
-
-  /// <summary>The name of a method in the IR: an explicit implementation is named as the method of the interface it implements.</summary>
-  private string MethodName(IMethodSymbol symbol) => symbol.ExplicitInterfaceImplementations is [var implemented, ..] ? implemented.Name : symbol.Name;
 
   /// <summary>
   /// A method with the dispatch its modifiers give it - abstract, virtual, an override of the method
@@ -205,25 +202,23 @@ internal sealed partial class Lowering {
   /// one <c>base(…)</c> names, or the base class's constructor without parameters; nothing for a
   /// class without a base class.
   /// </summary>
-  private List<IrStmt> BaseCall(INamedTypeSymbol type, ConstructorInitializerSyntax? initializer, SyntaxNode node) {
+  private List<IrStmt> BaseCall(INamedTypeSymbol type, SyntaxNode? initializer, ArgumentListSyntax? list, SyntaxNode node) {
     if (this.ClassOf(type)?.Base is null)
       return [];
 
-    IMethodSymbol target;
-    List<IrExpr> arguments = [];
-    if (initializer is not null) {
-      target = (IMethodSymbol)model.GetSymbolInfo(initializer).Symbol!;
-      arguments = this.ByValue(target, initializer.ArgumentList.Arguments, initializer);
-    } else {
-      // The compiler takes the one without parameters before one whose parameters all have a default.
-      target = type.BaseType!.InstanceConstructors.Where(constructor => constructor.Parameters.All(parameter => parameter.IsOptional) && model.Compilation.IsSymbolAccessibleWithin(constructor, type))
+    // Without base(…) the compiler takes the one without parameters before one whose parameters all have a default.
+    var target = initializer is not null
+      ? (IMethodSymbol)model.GetSymbolInfo(initializer).Symbol!
+      : type.BaseType!.InstanceConstructors.Where(constructor => constructor.Parameters.All(parameter => parameter.IsOptional) && model.Compilation.IsSymbolAccessibleWithin(constructor, type))
         .MinBy(constructor => constructor.Parameters.Length)
         ?? throw new UnsupportedException(node, "a constructor without base(...) in a class whose base class has no constructor without parameters");
-      arguments = this.ByValue(target, [], node);
-    }
-
-    var function = LibraryClass(target.ContainingType) is { } library ? this.LibraryConstructor(library, target, initializer ?? node).Function : this._creators[target].Function;
-    return [new IrExprStmt(new IrCall(function, IrType.Void, [new IrLocalRef(this._receiver!), .. arguments]))];
+    IReadOnlyList<ArgumentSyntax> given = list is null ? [] : list.Arguments;
+    var (creator, arguments) = LibraryClass(target.ContainingType) is { } library
+      ? this.LibraryCreation(library, target, given, initializer ?? node)
+      : this._creators.TryGetValue(target, out var made)
+        ? (made, this.ByValue(target, given, initializer ?? node))
+        : throw new UnsupportedException(node, $"deriving from {target.ContainingType.Name}, which is refused");
+    return [new IrExprStmt(new IrCall(creator.Function, IrType.Void, [new IrLocalRef(this._receiver!), .. arguments]))];
   }
 
   /// <summary>A reference as its own type, for a type test or a cast.</summary>

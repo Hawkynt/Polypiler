@@ -17,7 +17,7 @@ internal sealed partial class Lowering {
   /// <summary>Every static class of the files, the host among them.</summary>
   private readonly HashSet<INamedTypeSymbol> _staticClasses = new(SymbolEqualityComparer.Default);
 
-  /// <summary>The names in the IR of the fields and methods of the static classes beside the host; the overloads of a method share one.</summary>
+  /// <summary>The names in the IR of the fields, properties and methods of the static classes beside the host; the overloads of a method share one.</summary>
   private readonly Dictionary<ISymbol, string> _qualified = new(SymbolEqualityComparer.Default);
 
   /// <summary>The names made for members of the module, none of which is given twice.</summary>
@@ -79,7 +79,7 @@ internal sealed partial class Lowering {
     this._staticClasses.UnionWith(symbols);
     this._class = symbols.FirstOrDefault(IsVisible) ?? symbols.FirstOrDefault();
     foreach (var symbol in this._staticClasses.Where(symbol => !this.IsHost(symbol)))
-      foreach (var group in symbol.GetMembers().Where(member => member is IFieldSymbol or IMethodSymbol { MethodKind: MethodKind.Ordinary }).GroupBy(member => member.Name)) {
+      foreach (var group in symbol.GetMembers().Where(member => member is IFieldSymbol or IPropertySymbol or IMethodSymbol { MethodKind: MethodKind.Ordinary }).GroupBy(member => member.Name)) {
         var name = this.Unused($"{symbol.Name}_{group.Key}");
         foreach (var member in group)
           this._qualified[member] = name;
