@@ -832,6 +832,14 @@ internal sealed partial class Lowering(TypeInference types) {
           throw this.Unsupported(assignment, $"an assignment to the constant {name}");
 
         var place = Read(variable);
+        // The counter of a for loop steps by its literal inside its 32 bits, which the test proves, as one stepped by ++ does (#3196).
+        if (compound is { } counted && place.Type == IrType.I32 && types.Counts(this._model, assignment)) {
+          var by = new IrConst(IrType.I32, (long)((NumericLiteral)assignment.Right).Value);
+          this._assigned = [.. this._assigned, variable];
+          into.Add(Write(variable, new IrBinary(counted == Operator.Addition ? IrBinaryOp.Add : IrBinaryOp.Subtract, place, by)));
+          break;
+        }
+
         // undefined from a call of a function that returns nothing, into a variant: the call, then the value (#1593).
         if (compound is null && place.Type == IrType.Variant && assignment.Right is CallExpression && types.Of(assignment.Right).Kind == JsKind.Undefined) {
           this._assigned = [.. this._assigned, variable];

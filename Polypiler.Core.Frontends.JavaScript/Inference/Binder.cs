@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acornima;
@@ -1010,18 +1011,30 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
   /// <summary>
   /// The counter of a <c>for (let i = s; i &lt; b; i++)</c> - also <c>&lt;=</c>, <c>++i</c>, and <c>&gt;</c> or
-  /// <c>&gt;=</c> with <c>i--</c> or <c>--i</c> - whose variable nothing in the function writes but its
-  /// declaration and the update, nested functions included (#2398); <see langword="null"/> for any other loop.
+  /// <c>&gt;=</c> with <c>i--</c> or <c>--i</c>, and <c>i += c</c> or <c>i -= c</c> by a positive integer literal (#3196) - whose
+  /// variable nothing in the function writes but its declaration and the update, nested functions included (#2398);
+  /// <see langword="null"/> for any other loop.
   /// </summary>
-  private (UpdateExpression Update, LoopCounter Counter)? Counter(ForStatement loop) {
+  private (Expression Update, LoopCounter Counter)? Counter(ForStatement loop) {
     if (loop is not {
       Init: VariableDeclaration { Declarations: [{ Id: Identifier declared, Init: { } start } declaration] } init,
       Test: BinaryExpression { Operator: Operator.LessThan or Operator.LessThanOrEqual or Operator.GreaterThan or Operator.GreaterThanOrEqual, Left: Identifier tested, Right: var bound } test,
-      Update: UpdateExpression { Argument: Identifier stepped } update
+      Update: { } update
     })
       return null;
 
-    var up = update.Operator == Operator.Increment;
+    Identifier stepped;
+    bool up;
+    var by = 1L;
+    if (update is UpdateExpression { Argument: Identifier incremented } stepping) {
+      (stepped, up) = (incremented, stepping.Operator == Operator.Increment);
+    } else if (update is AssignmentExpression { Operator: Operator.AdditionAssignment or Operator.SubtractionAssignment, Left: Identifier added, Right: NumericLiteral { Value: var amount } } compound
+        && amount >= 1 && amount <= int.MaxValue && amount == Math.Floor(amount)) {
+      (stepped, up, by) = (added, compound.Operator == Operator.AdditionAssignment, (long)amount);
+    } else {
+      return null;
+    }
+
     if (up != test.Operator is Operator.LessThan or Operator.LessThanOrEqual)
       return null;
 
@@ -1042,7 +1055,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     }) || node.ChildNodes.Any(Written);
     // A counter the loop declares with let is the loop's own: only the loop can write it, so a loop after it may reuse the name (#2431).
     var scope = init.Kind == VariableDeclarationKind.Var ? (Node)model.Candidate.Function.Body : loop;
-    return Written(scope) ? null : (update, new LoopCounter(start, bound, up, test.Operator is Operator.LessThanOrEqual or Operator.GreaterThanOrEqual));
+    return Written(scope) ? null : (update, new LoopCounter(start, bound, up, test.Operator is Operator.LessThanOrEqual or Operator.GreaterThanOrEqual, counter, by));
   }
 
   /// <summary>

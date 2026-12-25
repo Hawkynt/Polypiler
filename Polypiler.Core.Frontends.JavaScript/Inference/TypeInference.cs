@@ -464,6 +464,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return this.ElementGrow(model, flow);
       case FlowKind.Entry:
         return this.Entry(flow);
+      // The counter of a for loop stepped by += or -= of a literal stays a 32-bit integer as one stepped by ++ does (#3196).
+      case FlowKind.Compound when this.Counts(model, (AssignmentExpression)flow.Node):
+        return this.Reach(flow.Target!, JsType.I32, flow.Node);
       case FlowKind.Compound:
         return this.Reach(flow.Target!, this.Combined((AssignmentExpression)flow.Node), flow.Node);
       // ++ of a local JSDoc states an integer is the exact integer one past it, which the local takes checked, as it takes x += 1 (#2394).
@@ -888,15 +891,17 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
   /// <summary>
   /// Whether a step is the update of a loop counter that stays a 32-bit integer (#2398): its start and its
-  /// bound are integers of 32 bits, and a step from a value the test admitted cannot leave them - an
-  /// inclusive bound is no extreme of the range.
+  /// bound are integers of 32 bits, and a step from a value the test admitted cannot leave them - the last
+  /// value the test admits, the bound or one short of it, plus the step is still one (#3196 for <c>+=</c> and <c>-=</c>).
   /// </summary>
-  public bool Counts(FunctionModel model, UpdateExpression step) {
+  public bool Counts(FunctionModel model, Expression step) {
     if (!model.Counters.TryGetValue(step, out var counter) || this.Of(counter.Start) is not { IsInteger: true } start || !start.Within(IrType.I32)
         || this.Of(counter.Bound) is not { IsExactInteger: true } bound || !bound.Within(IrType.I32))
       return false;
 
-    return !counter.Inclusive || (counter.Up ? bound.High < int.MaxValue : bound.Low > int.MinValue);
+    return counter.Up
+      ? (counter.Inclusive ? bound.High : bound.High - 1) + counter.By <= int.MaxValue
+      : (counter.Inclusive ? bound.Low : bound.Low + 1) - counter.By >= int.MinValue;
   }
 
   /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound.</summary>

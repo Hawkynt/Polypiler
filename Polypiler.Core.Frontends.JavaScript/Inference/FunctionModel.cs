@@ -366,9 +366,10 @@ internal sealed class FunctionModel(Candidate candidate) {
 
   /// <summary>
   /// The counters of the <c>for</c> loops of the body, by their update (#2398): <c>for (let i = s; i &lt; b; i++)</c>
-  /// and the forms that count down, whose variable nothing but the update writes.
+  /// and the forms that count down, whose variable nothing but the update writes, and <c>i += c</c> or <c>i -= c</c> by a
+  /// positive integer literal (#3196).
   /// </summary>
-  public Dictionary<UpdateExpression, LoopCounter> Counters { get; } = [];
+  public Dictionary<Expression, LoopCounter> Counters { get; } = [];
 
   /// <summary>
   /// The element reads of the array destructuring declarations of the body (#2524), by the name each declares:
@@ -434,10 +435,12 @@ internal sealed class FunctionModel(Candidate candidate) {
 
 /// <summary>
 /// The counter of a <c>for</c> loop (#2398): the variable its declaration starts at <paramref name="Start"/>,
-/// its test bounds by <paramref name="Bound"/> before every pass and its update alone steps by one.
+/// its test bounds by <paramref name="Bound"/> before every pass and its update alone steps by <paramref name="By"/>.
 /// </summary>
 /// <param name="Start">The value the declaration gives the counter.</param>
 /// <param name="Bound">The other operand of the test.</param>
 /// <param name="Up">Whether the update increments; the test is then <c>&lt;</c> or <c>&lt;=</c>, otherwise <c>&gt;</c> or <c>&gt;=</c>.</param>
 /// <param name="Inclusive">Whether the test admits the bound itself: <c>&lt;=</c> or <c>&gt;=</c>.</param>
-internal sealed record LoopCounter(Expression Start, Expression Bound, bool Up, bool Inclusive);
+/// <param name="Variable">The counter.</param>
+/// <param name="By">The amount of a step: 1 for <c>++</c> and <c>--</c>, the literal of <c>+=</c> or <c>-=</c> (#3196).</param>
+internal sealed record LoopCounter(Expression Start, Expression Bound, bool Up, bool Inclusive, Variable Variable, long By);
