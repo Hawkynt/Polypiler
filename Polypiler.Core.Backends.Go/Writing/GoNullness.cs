@@ -99,7 +99,8 @@ internal sealed class GoNullness {
     return declared;
   }
 
-  private static bool IsMadeList(IrExpr? value) => value is IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListOf or IrCollectionOp.ListFromArray };
+  /// <summary>Whether an expression makes a list.</summary>
+  internal static bool IsMadeList(IrExpr? value) => value is IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListOf or IrCollectionOp.ListFromArray };
 
   /// <summary>Whether the value of an expression is read from a place that may hold <c>null</c>, or is <c>null</c>.</summary>
   /// <param name="function">The function the expression stands in.</param>

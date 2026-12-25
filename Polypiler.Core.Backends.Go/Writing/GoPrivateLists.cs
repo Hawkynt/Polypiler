@@ -1,0 +1,73 @@
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Go;
+
+/// <summary>
+/// The appends to lists nothing but one variable can reach yet (#3107): the list was made by the
+/// declaration of the variable, and until the append the variable stood for nothing but operations on the
+/// list. No call can read such a list, and after a panic nobody does, so when it gets its elements cannot be seen.
+/// </summary>
+internal static class GoPrivateLists {
+
+  /// <summary>The appends of a function to private lists, by reference.</summary>
+  /// <param name="function">The function.</param>
+  public static HashSet<IrStmt> Appends(IrFunction function) {
+    var found = new HashSet<IrStmt>(ReferenceEqualityComparer.Instance);
+    Visit(function.Body, found);
+    return found;
+  }
+
+  private static void Visit(IrBlock block, HashSet<IrStmt> found) {
+    for (var index = 0; index < block.Statements.Count; ++index) {
+      var statement = block.Statements[index];
+      if (statement is IrDeclare { Local: var list, Initializer: { } made } && GoNullness.IsMadeList(made))
+        foreach (var next in block.Statements.Skip(index + 1).TakeWhile(next => !Exposes(next, list)))
+          Collect(next, list, found);
+
+      foreach (var inner in Blocks(statement))
+        Visit(inner, found);
+    }
+  }
+
+  /// <summary>Adds the appends to a list within a statement; those a <c>try</c> stands around are left out, since its handlers may read the list after a panic.</summary>
+  private static void Collect(IrStmt statement, IrLocal list, HashSet<IrStmt> found) {
+    if (Appended(statement) is { List: IrLocalRef { Local: var appended } } && appended == list)
+      found.Add(statement);
+
+    if (statement is not IrTry)
+      foreach (var inner in Blocks(statement).SelectMany(block => block.Statements))
+        Collect(inner, list, found);
+  }
+
+  /// <summary>The list and the value of an append; <see langword="null"/> for any other statement.</summary>
+  public static (IrExpr List, IrExpr Value)? Appended(IrStmt statement)
+    => statement is IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.ListAdd, Arguments: [var list, var value] } } ? (list, value) : null;
+
+  /// <summary>Whether a statement uses a variable for anything but operations on the list it holds, or gives it another value.</summary>
+  private static bool Exposes(IrStmt statement, IrLocal list) {
+    var uses = 0;
+    foreach (var node in IrTree.Nodes(statement))
+      switch (node) {
+        case IrLocalRef { Local: var used } when used == list:
+          ++uses;
+          break;
+        case IrCollection { Arguments: [IrLocalRef { Local: var held }, ..] } when held == list:
+          --uses;
+          break;
+        case IrLambda lambda when lambda.Captures.Contains(list):
+        case IrBind { Local: var bound } when bound == list:
+          return true;
+      }
+
+    return uses != 0 || GoProvenNull.Statements(new([statement])).Any(inner => inner switch {
+      IrAssign assignment => assignment.Local == list,
+      IrDeclare declaration => declaration.Local == list,
+      _ => false
+    });
+  }
+
+  private static IEnumerable<IrBlock> Blocks(IrStmt statement) => statement is IrBlock block ? [block] : IrTree.Blocks(statement);
+
+}

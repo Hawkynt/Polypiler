@@ -59,7 +59,7 @@ public static partial class GoEmitter {
 
     /// <summary>The list a body appends one value to, and the value; a temporary the append alone reads stands for what it was made from.</summary>
     private static (IrExpr List, IrExpr Value)? Appended(IReadOnlyList<IrStmt> body) {
-      if (body is not [.., IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.ListAdd, Arguments: [var list, var value] } }])
+      if (body.Count == 0 || GoPrivateLists.Appended(body[^1]) is not var (list, value))
         return null;
 
       for (var index = body.Count - 2; index >= 0; --index) {
@@ -104,6 +104,46 @@ public static partial class GoEmitter {
     private bool IsMade(IrExpr list) => list switch {
       IrLocalRef { Local: var local } => this._made.Contains(local),
       IrFieldLoad { Target: IrLocalRef { Local: var holder }, Field: var field } => holder == this._receiver && this._nulls.HoldsMadeLists(field),
+      _ => false
+    };
+
+    /// <summary>
+    /// How many statements from an index on are appends to one variable that can be one append (#3107): the
+    /// values behind the first are evaluated before it is in the list, and where one panics none is. Nobody
+    /// sees that of a private list, nor of values that neither call, read an element nor panic.
+    /// </summary>
+    private int Joined(IReadOnlyList<IrStmt> statements, int index) {
+      if (GoPrivateLists.Appended(statements[index]) is not ({ } first, _) || first is not IrLocalRef { Local: var list })
+        return 1;
+
+      var end = index + 1;
+      while (end < statements.Count && GoPrivateLists.Appended(statements[end]) is var (next, value) && next == first
+        && (IsPlain(value) || (this._private.Contains(statements[end]) && !IrTree.Nodes(value).Any(node => node is IrLocalRef { Local: var read } && read == list))))
+        ++end;
+
+      return end - index;
+    }
+
+    /// <summary>Appends of several values to one list: <c>*l = append(*l, a, b)</c>.</summary>
+    private void AppendJoined(IReadOnlyList<IrStmt> appends, List<GoStmt> output) {
+      var saved = this._prelude;
+      this._prelude = [];
+      var values = appends.Select(append => GoPrivateLists.Appended(append)!.Value).ToList();
+      var list = values[0].List;
+      // The first value may call what changes a list others hold as well.
+      var operands = this._private.Contains(appends[0])
+        ? this.Operands([list, .. values.Select(pair => this.As(pair.Value, list.Type.Element!))])
+        : this.ListOperands([list, .. values.Select(pair => pair.Value)]);
+      output.AddRange(this._prelude);
+      output.Add(Become(operands[0], new GoCall(Name("append"), [Items(operands[0]), .. operands[1..]])));
+      this._prelude = saved;
+    }
+
+    /// <summary>Whether evaluating an expression neither calls, reads what a list holds, nor panics: constants, variables, and arithmetic that wraps on them.</summary>
+    private static bool IsPlain(IrExpr value) => value switch {
+      IrConst or IrStrConst or IrNull or IrLocalRef => true,
+      IrConvert { Contract: not IrConversion.Trap, Type.IsNumeric: true, Operand: { Type.IsNumeric: true } operand } => IsPlain(operand),
+      IrBinary { Left.Type.IsNumeric: true } binary => !(IrOperators.Traps(binary.Op) || (binary.Op is IrBinaryOp.Divide or IrBinaryOp.Remainder && binary.Type.IsInteger)) && IsPlain(binary.Left) && IsPlain(binary.Right),
       _ => false
     };
 

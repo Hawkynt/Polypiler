@@ -21,6 +21,9 @@ public static partial class GoEmitter {
     /// <summary>The variables that only ever hold lists made for them.</summary>
     private readonly HashSet<IrLocal> _made = [];
 
+    /// <summary>The appends of the function being written to lists nothing but their variable can reach yet.</summary>
+    private readonly HashSet<IrStmt> _private = new(ReferenceEqualityComparer.Instance);
+
     private IrType _result = IrType.Void;
 
     /// <summary>Starts a function, or the initializers of the package for <see langword="null"/>: no locals yet.</summary>
@@ -31,6 +34,7 @@ public static partial class GoEmitter {
       this._read.Clear();
       this._shared.Clear();
       this._made.Clear();
+      this._private.Clear();
       this._scopes.Clear();
       this._prelude = [];
       this._result = function is null ? IrType.Void : this.ResultType(function);
@@ -70,6 +74,7 @@ public static partial class GoEmitter {
           this._referenced.Add(this._globals[assignment.Global]);
 
       this._made.UnionWith(GoNullness.MadeLists(function));
+      this._private.UnionWith(GoPrivateLists.Appends(function));
 
       foreach (var node in IrTree.Nodes(function.Body))
         if (node is IrLocalRef reference)
@@ -209,6 +214,12 @@ public static partial class GoEmitter {
       for (var index = 0; index < statements.Count; ++index) {
         if (index + 1 < statements.Count && this.Counted(statements, index, output)) {
           ++index;
+          continue;
+        }
+
+        if (this.Joined(statements, index) is var count and > 1) {
+          this.AppendJoined([.. statements.Skip(index).Take(count)], output);
+          index += count - 1;
           continue;
         }
 

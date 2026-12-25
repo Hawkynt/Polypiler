@@ -286,6 +286,13 @@ the append stands in `if len(a) > 0 { … }` where the list may be `nil`; it doe
 the list itself, or where the field of the method's object holds nothing but lists made for it. A list
 appended to itself under two names has no end in the source; Go doubles it once.
 
+Appends directly behind each other on one variable are one (#3107): `*l = append(*l, b[0], b[1], b[2], b[3])`.
+The values behind the first are then evaluated before it is in the list, and where one of them panics none
+is. Nobody can tell where the list is private (`GoPrivateLists`): made by the declaration of the variable,
+which from there up to the append stands for nothing but operations on the list, with no `try` in between.
+To any other list the appends are joined where the values behind the first are constants, variables and
+arithmetic that wraps on them. A value that reads the list itself waits for the append before it.
+
 An index outside the list panics with Go's own message, as that of an array does
 ([exceptions](../reference/exceptions.md#go)). Go leaves open whether `*l` is read before or after a
 call of the same statement, so a value whose evaluation may change the length of a list of the type

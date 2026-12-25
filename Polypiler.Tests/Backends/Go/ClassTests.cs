@@ -200,7 +200,7 @@ public sealed class ClassTests {
   [TestCase("l.Add(x);", "append(*l, plyBAsA(x))")]
   [TestCase("l.Insert(0, x);", "slices.Insert(*l, 0, plyBAsA(x))")]
   [TestCase("l[0] = x;", "(*l)[0] = plyBAsA(x)")]
-  [TestCase("l = new System.Collections.Generic.List<A> { x, new B() };", "append(*t2, plyBAsA(x))\n\t*t2 = append(*t2, &NewB().A)")]
+  [TestCase("l = new System.Collections.Generic.List<A> { x, new B() };", "append(*t2, plyBAsA(x), &NewB().A)")]
   [TestCase("seen = l.Contains(x);", "slices.Contains(*l, plyBAsA(x))")]
   [TestCase("at = l.IndexOf(x);", "slices.Index(*l, plyBAsA(x))")]
   public void AList_TakesAnElementOfADerivedClass(string statement, string form) {
