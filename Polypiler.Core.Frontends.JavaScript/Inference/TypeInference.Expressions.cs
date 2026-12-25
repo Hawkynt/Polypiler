@@ -235,6 +235,9 @@ internal sealed partial class TypeInference {
       // A computed read of a table of strings is the string at the key, undefined where the table has none (#2825).
       case MemberExpression { Computed: true } looked when this.IsTable(looked.Object) && this.Of(looked.Object) is { Kind: JsKind.Map, Element: { } entry }:
         return JsType.Join(entry, JsType.UndefinedValue);
+      // o[key] of a string key that is no constant over an object of a class: any of its fields, or undefined (#2955).
+      case MemberExpression { Computed: true } named when this.KeyedField(named) is { } field:
+        return field;
       case MemberExpression member:
         var array = this.Of(member.Object);
         if (array.Kind != JsKind.Array)

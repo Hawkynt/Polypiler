@@ -70,6 +70,12 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
   /// <summary>The key of a member as the source spells it, with <c>#</c> when it is private.</summary>
   public string Key { get; init; } = "";
 
+  /// <summary>
+  /// The constant key a copy binds a parameter to (#2955): its name and the string every call of the copy passes there, which a
+  /// computed member <c>o[name]</c> of the copy reads as <c>o.key</c>; <see langword="null"/> for a function that is no such copy.
+  /// </summary>
+  public (string Parameter, string Key)? BoundKey { get; init; }
+
   /// <summary>The function a nested function stands in - an arrow, a function expression or a function declaration inside a function - or <see langword="null"/>.</summary>
   public FunctionModel? Parent { get; init; }
 
