@@ -94606,27 +94606,8 @@ public class CallbacksShowcase {
 
 ```cpp
 #include "callbacks_showcase.hpp"
-#include <cstddef>
-#include <stdexcept>
 
 namespace callbacks_showcase {
-
-namespace {
-
-template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
-  return arr[static_cast<std::size_t>(index)];
-}
-template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
-  return arr[static_cast<std::size_t>(index)];
-}
-
-} // namespace
 
 static std::int32_t square(std::int32_t);
 
@@ -94637,8 +94618,7 @@ static std::int32_t square(std::int32_t x) {
 std::int32_t run(const std::vector<std::int32_t>& values, std::int32_t seed) {
   std::int32_t apply_twice_bound = square(square(seed));
   std::int32_t sum = 0;
-  for (std::int32_t i = 0; i < static_cast<std::int32_t>((values).size()); ++i) {
-    std::int32_t x = ply_at(values, i);
+  for (std::int32_t x : values) {
     sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(x) + 1u));
   }
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(apply_twice_bound) + static_cast<std::uint32_t>(sum));
@@ -110605,27 +110585,13 @@ struct PlySet {
   }
 };
 
-template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
-  return arr[static_cast<std::size_t>(index)];
-}
-template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
-  return arr[static_cast<std::size_t>(index)];
-}
-
 } // namespace
 
 std::int32_t run(const std::vector<std::int32_t>& values) {
   std::vector<std::int32_t> list = std::vector<std::int32_t>{};
   PlySet<std::int32_t, true> seen = PlySet<std::int32_t, true>{};
   PlyMap<std::string, std::int32_t, true> counts = PlyMap<std::string, std::int32_t, true>{};
-  for (std::int32_t t3 = 0; t3 < static_cast<std::int32_t>((values).size()); ++t3) {
-    std::int32_t v = ply_at(values, t3);
+  for (std::int32_t v : values) {
     if ((seen).add(v)) {
       (list).push_back(v);
     }
