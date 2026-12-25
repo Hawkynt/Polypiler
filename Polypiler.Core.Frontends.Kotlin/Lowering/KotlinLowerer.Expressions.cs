@@ -302,6 +302,9 @@ internal sealed partial class KotlinLowerer {
     if (this.JavaNioConstant(member) is { } nio)
       return nio;
 
+    if (this.CharsetConstant(member) is { } charset)
+      return charset;
+
     var raw = this.Expression(member.Receiver, null);
     if (raw.Type.IsOptional && this.ExtensionRead(raw, member) is { } nullableRead)
       return nullableRead;
@@ -619,6 +622,7 @@ internal sealed partial class KotlinLowerer {
         : op is "==" or "!=" && this.IsJavaFile(left.Type) ? new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [this.PathOf(left), this.PathOf(right)])
         : op is "==" or "!=" && this.IsByteOrder(left.Type) ? Binary(IrBinaryOp.Equal, this.OrderLittle(left), this.OrderLittle(right))
         : op is "==" or "!=" && this.ResultValue(left.Type) is not null ? throw Refuse(KotlinFrontend.Function, at, "== of two Results is outside the imported subset")
+        : op is "==" or "!=" && this.IsCharset(left.Type) ? Binary(IrBinaryOp.Equal, this.CharsetCode(left), this.CharsetCode(right))
         : op is "==" or "!=" && this.IsByteBuffer(left.Type) ? throw Refuse(KotlinFrontend.Function, at, "== of two ByteBuffers compares what remains of them, which the imported subset does not")
         : op is "==" or "!=" && this.DataClassOf(left.Type) is { } container ? new IrCall(this.DataEquals(container), IrType.Bool, [left, right])
         : new IrReferenceEquals(left, right);
@@ -805,6 +809,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsByteOrder(value.Type))
       return this.OrderText(value);
+
+    if (this.IsCharset(value.Type))
+      return this.CharsetName(value);
 
     if (this.IsByteBuffer(value.Type))
       return new IrCall(this.BufferText(at), IrType.String, [value]);
