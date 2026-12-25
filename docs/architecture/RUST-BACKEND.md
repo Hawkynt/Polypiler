@@ -31,7 +31,15 @@ last operand on their line, `i < KEY_SIZES` and its chain below (`rewrite_pairs_
 argument of a callee of four columns or more overflows only with all its links on one line, the last one's arguments broken
 from there (`force_one_line_chain`), where a narrower callee, `Ok(`, takes any one argument broken inside
 (`combine_arg_with_callee`); the links after a root of several lines that is a call, an array, a struct or a block stand at
-the root's indentation (`is_block_expr`), after a path or an expression in parentheses one step in.
+the root's indentation (`is_block_expr`), after a path or an expression in parentheses one step in, after an indexing as its
+index says, not what it indexes.
+An array of one element keeps it on the line wherever the line holds it, only several elements are held to the array width;
+the one element of `vec![...]` too wide for the line stands on a line of its own unless it is a call that overflows; the value
+and the count of a `vec![value; count]` broken over lines keep the width left where the repeat opened, and the repeat goes on
+the next line where its count does not fit there or where that saves more than one line; a cast of an operand of several
+lines measures its last line from the cast's column and goes on a line of its own where ` as T` does not fit.; every operand of
+an operator and the root of a chain keep what follows the whole in their width, the `;` of a `let` or the `,` of an argument
+(`flatten`, `format_root`).
 `RustSyntaxReader` reads every generated file back into the tree for the parse-back sweep;
 `RustSyntaxRewriter` walks and rewrites it; `RustLiveness` finds the values a function stores and
 never reads.
