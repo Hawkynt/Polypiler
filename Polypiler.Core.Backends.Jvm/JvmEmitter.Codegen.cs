@@ -1828,15 +1828,20 @@ public static partial class JvmEmitter {
       }
 
       private void EmitConvert(IrConvert conv) {
-        this.EmitExpr(conv.Operand);
         var src = conv.Operand.Type.Integral;
         var dst = conv.Type.Integral;
-        if (src == dst)
-          return;
-
         // An unsigned number without the sign bit is the signed one, and one the target holds is not cut (#3133).
         var bound = src.IsInteger ? this._bounds.Of(conv.Operand) : null;
         var fits = dst.IsInteger && bound <= (ulong)IrOperators.Maximum(dst);
+        if (src.IsLong && dst.IsInteger && !dst.IsLong && (fits || conv.Contract == IrConversion.Wrap) && this.TryEmitLowWord(conv.Operand)) {
+          this.EmitIntWrapConvert(IrType.I32, fits ? IrType.I32 : dst);
+          return;
+        }
+
+        this.EmitExpr(conv.Operand);
+        if (src == dst)
+          return;
+
         if (src.IsWideInteger && this._bounds.IsNeverNegative(conv.Operand))
           src = src.IsLong ? IrType.I64 : IrType.I32;
 

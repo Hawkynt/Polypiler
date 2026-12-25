@@ -285,6 +285,16 @@ every value written to it in the method:
 A `u8` local in a slot holds 0 to 255 and is loaded without a mask. A parameter, an element, a field, a
 result, a loop counter and a local other code writes too have the bound of their type.
 
+## Low words of 64-bit arithmetic in the JVM backend
+
+An index of JavaScript is computed as an `i64` and cut to 32 bits for the access. The low word of a sum, a
+difference, a product, a bit operation, a negation and a left shift by less than 32 depends on the low
+words of the operands only, so `JvmEmitter.LowWords.cs` computes `(int) (i * 4L + 1L)` as `i * 4 + 1`
+([#3259](https://github.com/Hawkynt/Polypiler/issues/3259)). That needs a conversion that wraps, or an
+operand the bounds above prove to fit. A quotient, a remainder, a right shift and whatever may trap stay on
+`long` and are cut by `l2i`, as is an operation of two such values: one `ladd` and one `l2i` are fewer than
+two `l2i` and an `iadd`.
+
 ## Checked conversions of floats in the JVM backend
 
 `d2i` and `d2l` saturate and give 0 for a NaN, and the JDK has no checked form for a `double`. A conversion
