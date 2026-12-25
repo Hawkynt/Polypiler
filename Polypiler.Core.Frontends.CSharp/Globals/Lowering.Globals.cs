@@ -95,9 +95,9 @@ internal sealed partial class Lowering {
   /// <summary>Whether the initializer of an array is anything but a list of constants.</summary>
   private static bool IsComputed(BoundModel semantics, ExpressionSyntax initializer) {
     IEnumerable<ExpressionSyntax>? elements = initializer switch {
-      InitializerExpressionSyntax list => list.Expressions,
-      ArrayCreationExpressionSyntax { Initializer: { } list } => list.Expressions,
-      ImplicitArrayCreationExpressionSyntax creation => creation.Initializer.Expressions,
+      InitializerExpressionSyntax list => Cells(list),
+      ArrayCreationExpressionSyntax { Initializer: { } list } => Cells(list),
+      ImplicitArrayCreationExpressionSyntax creation => Cells(creation.Initializer),
       CollectionExpressionSyntax collection when collection.Elements.All(element => element is ExpressionElementSyntax)
         => collection.Elements.Cast<ExpressionElementSyntax>().Select(element => element.Expression),
       _ => null

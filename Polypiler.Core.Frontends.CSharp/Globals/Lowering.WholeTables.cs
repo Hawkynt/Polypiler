@@ -53,7 +53,7 @@ internal sealed partial class Lowering {
     var isFirst = position is null or 0;
     return (method.ContainingType.ToDisplayString(), method.Name) switch {
       ("System.Array", "Copy") => isFirst,
-      ("System.Array", "CopyTo") => position is null,
+      ("System.Array", "CopyTo" or "GetLength") => position is null,
       ("System.MemoryExtensions", "CopyTo") => isFirst,
       ("System.MemoryExtensions", "AsSpan" or "AsMemory") => IsReadOnlyView(semantics.GetTypeInfo(call).ConvertedType),
       (LinqClass, "ToArray") => HasViews(method.TypeArguments[0]),

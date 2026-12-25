@@ -172,7 +172,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     foreach (var variable in field.Declaration.Variables) {
       var symbol = (IFieldSymbol)model.GetDeclaredSymbol(variable)!;
-      var type = this.Map(symbol.Type, field.Declaration.Type);
+      var type = IsGrid(symbol.Type) ? this.GridType(field, variable, symbol) : this.Map(symbol.Type, field.Declaration.Type);
       if (!constant && this.IsState(field, variable, symbol)) {
         this.State(field, variable, symbol, type);
         continue;
@@ -211,9 +211,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// </summary>
   private IrIntrinsic ArrayOf(IrType type, ExpressionSyntax initializer) {
     IEnumerable<ExpressionSyntax> elements = initializer switch {
-      InitializerExpressionSyntax list => list.Expressions,
-      ArrayCreationExpressionSyntax { Initializer: { } list } => list.Expressions,
-      ImplicitArrayCreationExpressionSyntax creation => creation.Initializer.Expressions,
+      InitializerExpressionSyntax list => Cells(list),
+      ArrayCreationExpressionSyntax { Initializer: { } list } => Cells(list),
+      ImplicitArrayCreationExpressionSyntax creation => Cells(creation.Initializer),
       CollectionExpressionSyntax collection => collection.Elements.Select(element
         => element is ExpressionElementSyntax single ? single.Expression : throw new UnsupportedException(element, element.Kind().ToString())),
       _ => throw new UnsupportedException(initializer, "an array initializer that is not a list of elements")
@@ -434,6 +434,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case ForStatementSyntax loop:
         into.Add(this.For(loop));
+        break;
+      case ForEachStatementSyntax loop when IsGrid(model.GetTypeInfo(loop.Expression).Type):
+        into.Add(this.ForEach(loop));
         break;
       case ForEachStatementSyntax loop:
         into.Add(this.CollectionForEach(loop) ?? this.SequenceForEach(loop) ?? this.ForEach(loop));
@@ -911,7 +914,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// compiler converts it to for a parameter of the type <c>Array</c>; a table of the module may stand here.
   /// </summary>
   private IrExpr Read(ExpressionSyntax expression)
-    => this.Natural(expression, this.Map(model.GetTypeInfo(expression).Type, expression));
+    => IsGrid(model.GetTypeInfo(expression).Type) ? this.Grid(expression).Table : this.Natural(expression, this.Map(model.GetTypeInfo(expression).Type, expression));
 
   /// <summary>An array whose elements are written, which a table of the module never is.</summary>
   private IrExpr Written(ExpressionSyntax expression) {
@@ -993,6 +996,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.Converted(this.Value(cast.Expression), type, this.IsChecked(cast));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax or PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.IndexExpression } }] } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:
         throw new UnsupportedException(element, "a range or an index from the end of a string");
+      case ElementAccessExpressionSyntax element when IsGrid(model.GetTypeInfo(element.Expression).Type):
+        return this.GridElement(element);
+      case InvocationExpressionSyntax call when this.MeasuredGrid(call) is { } table:
+        return this.GridLength(call, table);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax range }] } element:
         return this.Range(element, range, type);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.IndexExpression } fromEnd }] } element:
