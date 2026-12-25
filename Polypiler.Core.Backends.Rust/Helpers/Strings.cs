@@ -397,6 +397,31 @@ internal static partial class Strings {
           })
       }
       """, []),
+    ["ply_unwound"] = ("""
+      fn ply_unwound(payload: Box<dyn std::any::Any + Send>) -> Rc<PlyError> {
+          let text: String = match payload.downcast_ref::<&str>() {
+              Some(text) => text.to_string(),
+              None => payload.downcast_ref::<String>().cloned().unwrap_or_default(),
+          };
+          let name: &str = if text.starts_with("attempt to ") && text.ends_with(" with overflow") {
+              "IntegerOverflow"
+          } else if text == "attempt to divide by zero" || text == "attempt to calculate the remainder with a divisor of zero" {
+              "DivideByZero"
+          } else if text.starts_with("index out of bounds") || text.starts_with("range start index") || text.starts_with("range end index") || text.starts_with("slice index starts at") {
+              "IndexOutOfRange"
+          } else if text.starts_with("called `Option::unwrap()` on a `None` value") {
+              "NullReference"
+          } else {
+              text.split(": ").next().unwrap_or_default()
+          };
+          for &(trap, class, message) in PLY_TRAPS.iter() {
+              if trap == name {
+                  return ply_error(class, ply_utf16(message), None);
+              }
+          }
+          ply_error(0, ply_utf16(&text), None)
+      }
+      """, ["ply_error", "ply_utf16"]),
     ["ply_is"] = ("""
       fn ply_is(class: usize, target: usize) -> bool {
           let mut at = class;

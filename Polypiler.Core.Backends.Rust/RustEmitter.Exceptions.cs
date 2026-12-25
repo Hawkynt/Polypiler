@@ -20,6 +20,9 @@ public static partial class RustEmitter {
     /// <summary>The functions that let an exception of the module out: they return <c>Result&lt;T, Rc&lt;PlyError&gt;&gt;</c>.</summary>
     private readonly HashSet<string> _throwing = new(StringComparer.Ordinal);
 
+    /// <summary>The Rust result type of the function being written, <c>Result&lt;Vec&lt;u8&gt;, Rc&lt;PlyError&gt;&gt;</c>; <see langword="null"/> for one that gives nothing.</summary>
+    private string? _returns;
+
     /// <summary>The bodies of <c>try</c> statements around the statement being written, innermost last.</summary>
     private readonly List<TryFrame> _tries = [];
 
@@ -405,6 +408,16 @@ public static partial class RustEmitter {
     };
 
     /// <summary>
+    /// The table <c>ply_unwound</c> reads a panic's trap from: the name of each trap, the number of its class and the message the IR
+    /// gives it (<see cref="IrTrapException.Describe"/>), <c>("IndexOutOfRange", 4, "index out of range")</c>.
+    /// </summary>
+    private RsConst TrapTable() {
+      var traps = Enum.GetValues<IrTrap>();
+      return new RsConst("PLY_TRAPS", "", $"[(&str, usize, &str); {traps.Length.ToString(CultureInfo.InvariantCulture)}]", new RsArray([.. traps.Select(trap => (RsExpression)new RsTuple([
+        new RsString(trap.ToString()), new RsLiteral(this.ErrorClass(IrExceptionClass.Of(trap)).ToString(CultureInfo.InvariantCulture)), new RsString(IrTrapException.Describe(trap))]))])) { IsStatic = true };
+    }
+
+    /// <summary>
     /// A <c>try</c> with catch clauses, its body a labelled block that gives the exception, its clauses
     /// an <c>if</c> chain over the class - <c>ply_is(error.class, 1)</c> - and the filter, the exception
     /// going on where none takes it. A clause of a class a trap belongs to stands only around a body that
@@ -421,6 +434,10 @@ public static partial class RustEmitter {
       var trapped = Enum.GetValues<IrTrap>().Select(IrExceptionClass.Of).Distinct().ToList();
       // A clause that takes every exception, around code that may trap or panic: the body unwound to it (#2563).
       if (!this.Results && attempt.Catches is [{ Filter: null, Class: var every }] && every == IrExceptionClass.Exception && !this.TrapFree(attempt.Body) && this.Unwound(attempt, into))
+        return;
+
+      // One that reads the exception, or around a body whose exceptions are values: those and the panics both reach it (#3222).
+      if (!this.Results && attempt.Catches is [{ Filter: null, Class: var all }] && all == IrExceptionClass.Exception && !this.TrapFree(attempt.Body) && this.UnwoundValues(attempt, into))
         return;
 
       var selecting = attempt.Catches.Any(clause => clause.Filter is not null) && IrClosures.Within(attempt.Body).Any(statement => statement is IrTry { Finally: not null });
@@ -550,6 +567,84 @@ public static partial class RustEmitter {
           new RsMatchArm(["Err(_)"], new RsBlockExpression(handler))]
         : [new RsMatchArm([$"Ok({value})"], new RsBlockExpression(new RsBlock([new RsExpressionStatement(new RsReturn(new RsPath(value)))], null))),
           new RsMatchArm(["Err(_)"], new RsBlockExpression(handler))])));
+      return true;
+    }
+
+    /// <summary>
+    /// A <c>try</c> whose one clause takes every exception and may read it, around a body that may trap and may throw, under the
+    /// trap policy <c>panic</c> (#3222, compression/zstd.js's <c>catch (e) { throw new Error('...' + e.message); }</c>): the body is
+    /// the labelled block it is in any <c>try</c>, an exception thrown there or by a callee leaving it as a value, and it runs in
+    /// <c>std::panic::catch_unwind</c>, where a trap is a panic: <c>ply_unwound</c> makes the exception of the trap's class from its
+    /// payload, with the message the IR gives the trap. A <c>return</c> in the body leaves the closure as <c>Ok(Some(value))</c>,
+    /// returned after it. Only where the module has exception objects, no <c>try</c> stands around, nothing breaks or continues out of
+    /// the body, no closure made there returns, and no variable declared outside with no value is given one there.
+    /// </summary>
+    private bool UnwoundValues(IrTry attempt, List<RsStatement> into) {
+      if (!this.PlyErrors || this._tries.Count > 0 || Escapes(attempt.Body.Statements, false))
+        return false;
+
+      var nodes = IrTree.Nodes(attempt.Body).ToList();
+      var statements = IrClosures.Within(attempt.Body).ToList();
+      if (nodes.Any(node => node is IrLambda or IrInvoke) || statements.Any(statement => statement is IrRethrow or IrYield or IrYieldBreak or IrYieldFrom or IrUsing))
+        return false;
+
+      // A variable declared with no value outside the body cannot be given one in a closure (E0381).
+      var inside = statements.OfType<IrDeclare>().Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance);
+      var unset = IrClosures.Within(this._function.Body).OfType<IrDeclare>().Where(declare => declare.Initializer is null && !inside.Contains(declare.Local))
+        .Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance);
+      if (nodes.Any(node => node is IrBind bind && unset.Contains(bind.Local)) || statements.Any(statement => statement is IrAssign assign && unset.Contains(assign.Local)))
+        return false;
+
+      var completes = CanComplete(attempt.Body);
+      var frame = new TryFrame(this.NewLabel("t"), completes, this._breakables.Count);
+      this._tries.Add(frame);
+      var body = Spliced(this.Block(attempt.Body.Statements));
+      this._tries.RemoveAt(this._tries.Count - 1);
+      if (completes && !(body.Statements.Count > 0 && Diverges(body.Statements[^1])))
+        body = body with { Tail = new RsCall(new RsPath("Ok"), [new RsTuple([])]) };
+      if (body is { Tail: null, Statements: [.., RsExpressionStatement { Expression: RsBreak { Value: { } last } exit }] } && exit.Label == frame.Label)
+        body = new RsBlock([.. body.Statements.Take(body.Statements.Count - 1)], last);
+      RsExpression outcome = RustSyntaxRewriter.DescendantsAndSelf(body).Any(node => node is RsBreak other && other.Label == frame.Label) ? new RsLabeledBlock(frame.Label, body)
+        : new RsBlockExpression(body);
+      if (RustSyntaxRewriter.DescendantsAndSelf(outcome).OfType<RsClosure>().Any(closure => RustSyntaxRewriter.DescendantsAndSelf(closure).Any(node => node is RsReturn)))
+        return false;
+
+      var returns = RustSyntaxRewriter.DescendantsAndSelf(outcome).Any(node => node is RsReturn);
+      var given = this._returns ?? "()";
+      // The value a return gives, in the closure's own result: Some of it where the body may also end.
+      RsExpression Returned(RsExpression? value) {
+        var result = value ?? new RsTuple([]);
+        return new RsCall(new RsPath("Ok"), [completes ? new RsCall(new RsPath("Some"), [result]) : result]);
+      }
+
+      if (returns)
+        outcome = (RsExpression)RustSyntaxRewriter.Rewrite(outcome, node => node is RsReturn returned ? new RsReturn(Returned(returned.Value)) : node);
+      RsExpression closure = !completes ? new RsCall(new RsPath("Err"), [outcome])
+        : returns ? new RsMethodCall(outcome, "map", [new RsClosure(false, [new RsParameter("()", "")], new RsPath("None"))])
+        : outcome;
+      var flowType = Fallible(returns ? completes ? $"Option<{given}>" : given : null);
+
+      this._uses.Add("std::rc::Rc");
+      var run = new RsCall(new RsPath("std::panic::catch_unwind"), [new RsCall(new RsPath("std::panic::AssertUnwindSafe"), [new RsClosure(false, [], closure is RsBlockExpression ? closure : new RsBlockExpression(new RsBlock([], closure)))])]);
+      var unwound = new RsMethodCall(run, "unwrap_or_else", [new RsClosure(false, [new RsParameter("payload", "")], new RsCall(new RsPath("Err"), [new RsCall(new RsPath(this.StringHelper("ply_unwound")), [new RsPath("payload")])]))]);
+      var flow = this.Temporary("flow");
+      into.Add(new RsLet(flow, false, flowType, unwound));
+
+      var error = this.Temporary("error");
+      var dispatch = Spliced(this.Dispatch(attempt.Catches, error, null));
+      var bound = RustSyntaxRewriter.DescendantsAndSelf(dispatch).Any(node => node is RsPath path && path.Name == error) ? error : "_" + error;
+      if (!returns) {
+        into.Add(new RsExpressionStatement(new RsIf(new RsLetCondition($"Err({bound})", new RsPath(flow)), dispatch, null)));
+        return true;
+      }
+
+      var value = this.Temporary("returned");
+      RsExpression back = this._returns is null ? new RsReturn(null) : new RsReturn(new RsPath(value));
+      var pattern = this._returns is null ? "()" : value;
+      List<RsMatchArm> arms = completes
+        ? [new RsMatchArm([$"Ok(Some({pattern}))"], back), new RsMatchArm(["Ok(None)"], new RsBlockExpression(new RsBlock([], null))), new RsMatchArm([$"Err({bound})"], new RsBlockExpression(dispatch))]
+        : [new RsMatchArm([$"Ok({pattern})"], back), new RsMatchArm([$"Err({bound})"], new RsBlockExpression(dispatch))];
+      into.Add(new RsExpressionStatement(new RsMatch(new RsPath(flow), arms)));
       return true;
     }
 
