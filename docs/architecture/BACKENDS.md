@@ -300,7 +300,8 @@ translates a Cipher algorithm file with `--to cpp` into `src/`, writes the drive
 other header: the registry is a variable of an unnamed namespace, and a header the translation forgets
 is an error. C++ has no reflection, so `KatCpp` reads the classes, the variables and the spelling of
 the members the vectors name from the translated files and lists them at the end of the driver;
-templates do the rest. What the driver reaches a translation through:
+templates do the rest. A spelling with a capital is a class or a type parameter and gives way to one in
+lower case: the property `KeySize` is the field `key_size`, not the constructor of a class `KeySize`. What the driver reaches a translation through:
 
 | What the vector does | What the driver uses |
 | --- | --- |

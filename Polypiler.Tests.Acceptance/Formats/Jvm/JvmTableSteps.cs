@@ -34,6 +34,42 @@ public sealed class JvmTableSteps {
     this._module = new("Tables", [new IrFunction("Element", true, element, [at], [], new IrBlock([new IrReturn(new IrArrayLoad(new IrConstRef(table), new IrLocalRef(at)))]))], [table]);
   }
 
+  /// <summary>Row i of a list variable holds i and -i.</summary>
+  private static IrGlobal Pairs(string name, int count) {
+    var row = IrType.Array(IrType.I32);
+    return new(name, IrType.List(row), new IrCollection(IrCollectionOp.ListOf, IrType.List(row),
+      [.. Enumerable.Range(0, count).Select(index => new IrIntrinsic(IrIntrinsicOp.ArrayOf, row, [new IrConst(IrType.I32, index), new IrConst(IrType.I32, -index)]))]));
+  }
+
+  /// <summary>The element of the array; behind its end the numbers of the first list, then those of the second.</summary>
+  [Given(@"^a module with an array variable of (\d+) i32 constants and two list variables of (\d+) pairs each$")]
+  public void Variables(int count, int pairs) {
+    var values = Enumerable.Range(0, count).Select(index => IrOperators.Wrap(IrType.I32, index * 2654435761L)).ToArray();
+    var array = new IrGlobal("Values", IrType.Array(IrType.I32), new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.I32), [.. values.Select(value => new IrConst(IrType.I32, value))]));
+    IrGlobal[] lists = [Pairs("First", pairs), Pairs("Second", pairs)];
+    var at = new IrLocal("at", IrType.I32);
+    IrExpr Number(int value) => new IrConst(IrType.I32, value);
+    IrExpr Of(IrBinaryOp op, IrExpr left, int right) => new IrBinary(op, left, Number(right));
+    IrStmt Read(IrGlobal list, int start) {
+      var place = Of(IrBinaryOp.Subtract, new IrLocalRef(at), start);
+      var row = new IrCollection(IrCollectionOp.ListGet, IrType.Array(IrType.I32), [new IrGlobalRef(list), Of(IrBinaryOp.Divide, place, 2)]);
+      return new IrReturn(new IrArrayLoad(row, Of(IrBinaryOp.Remainder, place, 2)));
+    }
+
+    IrStmt Below(int limit, IrStmt then) => new IrIf(Of(IrBinaryOp.Less, new IrLocalRef(at), limit), new IrBlock([then]), null);
+    this._count = count + (4 * pairs);
+    var rows = Enumerable.Range(0, pairs).SelectMany(index => new long[] { index, -index }).ToArray();
+    this._written = string.Join('\n', values.Concat(rows).Concat(rows));
+    this._module = new("Tables", [new IrFunction("Element", true, IrType.I32, [at], [], new IrBlock([
+      Below(count, new IrReturn(new IrArrayLoad(new IrGlobalRef(array), new IrLocalRef(at)))),
+      Below(count + (2 * pairs), Read(lists[0], count)),
+      Read(lists[1], count + (2 * pairs))
+    ]))]) { Globals = [array, .. lists] };
+  }
+
+  [Given(@"^a module with a list variable of (\d+) pairs$")]
+  public void LongList(int pairs) => this._module = new("Tables", []) { Globals = [Pairs("Long", pairs)] };
+
   [Given(@"^a module with a function of (\d+) bytes of code$")]
   public void LongFunction(int bytes) {
     // x = x + 1 is four bytes: iload_0, iconst_1, iadd, istore_0.
