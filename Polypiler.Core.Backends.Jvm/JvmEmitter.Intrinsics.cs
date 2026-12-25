@@ -33,8 +33,11 @@ public static partial class JvmEmitter {
         or IrIntrinsicOp.StrStartsWith or IrIntrinsicOp.StrEndsWith or IrIntrinsicOp.StrContains
         or IrIntrinsicOp.StrIndexOf or IrIntrinsicOp.StrLastIndexOf or IrIntrinsicOp.StrJoin
         or IrIntrinsicOp.StrReplaceAll or IrIntrinsicOp.StrReplaceFirst
+        or IrIntrinsicOp.StrRepeat or IrIntrinsicOp.StrFromCodeUnits or IrIntrinsicOp.StrToCodeUnits
+        or IrIntrinsicOp.StrPadStart or IrIntrinsicOp.StrPadEnd or IrIntrinsicOp.StrCodePointAt or IrIntrinsicOp.StrNextCodePoint
+        or IrIntrinsicOp.FormatRadix
         or IrIntrinsicOp.StrTrim or IrIntrinsicOp.StrTrimStart or IrIntrinsicOp.StrTrimEnd or IrIntrinsicOp.StrSplit
-        or IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma or IrIntrinsicOp.FormatBoolDotNet or IrIntrinsicOp.FormatBoolEcma
+        or IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma or IrIntrinsicOp.FixedEcma or IrIntrinsicOp.FormatBoolDotNet or IrIntrinsicOp.FormatBoolEcma
         or IrIntrinsicOp.ParseIntEcma or IrIntrinsicOp.RegexTest
         or IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.ViewLength or IrIntrinsicOp.StackAlloc
         or IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy or IrIntrinsicOp.ViewFill
@@ -56,7 +59,7 @@ public static partial class JvmEmitter {
     private sealed partial class MethodContext {
 
       private void EmitIntrinsic(IrIntrinsic intrinsic) {
-        if (this.TryEmitExtendedIntrinsic(intrinsic))
+        if (this.TryEmitExtendedIntrinsic(intrinsic) || this.TryEmitTextBuilding(intrinsic))
           return;
 
         var args = intrinsic.Arguments;
@@ -277,6 +280,11 @@ public static partial class JvmEmitter {
           case IrIntrinsicOp.FormatEcma when args[0].Type.IsFloat:
             this.EmitExpr(args[0]);
             this.EmitHelperCall(this._owner.EnsureFormatEcmaHelper(), FormatEcmaDescriptor, 1, VType.Object(this.Pool.AddClass(StringClass)));
+            break;
+          case IrIntrinsicOp.FixedEcma:
+            this.EmitExpr(args[0]);
+            this.EmitExpr(args[1]);
+            this.EmitHelperCall(this._owner.EnsureFixedEcmaHelper(), FixedEcmaDescriptor, 2, VType.Object(this.Pool.AddClass(StringClass)));
             break;
           case IrIntrinsicOp.ParseIntEcma:
             this.EmitParseIntEcma(intrinsic);

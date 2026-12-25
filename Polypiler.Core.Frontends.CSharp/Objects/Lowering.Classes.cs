@@ -295,7 +295,7 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// The type of a field of a class: a truth value, a number, a struct, an array of numbers, a reference to an
+  /// The type of a field of a class: a truth value, a number, a struct, an array of numbers or of rows, a reference to an
   /// object, or outside a record a <c>Memory&lt;T&gt;</c> or <c>ReadOnlyMemory&lt;T&gt;</c> of a number type.
   /// </summary>
   private IrType ClassFieldType(ITypeSymbol type, SyntaxNode node) {
@@ -303,7 +303,7 @@ internal sealed partial class Lowering {
     if (mapped.IsMemory && node.FirstAncestorOrSelf<TypeDeclarationSyntax>() is RecordDeclarationSyntax)
       throw new UnsupportedException(node, $"a field of the type {type.ToDisplayString()} in a record, which compares it");
 
-    return mapped.IsString || mapped.Element is { IsNumeric: false } element && !this.IsStandIn(element) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
+    return mapped.IsString || mapped.Element is { IsNumeric: false } element && !this.IsStandIn(element) && !IsRow(element) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
   }
 
   /// <summary>
@@ -409,16 +409,13 @@ internal sealed partial class Lowering {
     if (initializer.IsKind(SyntaxKind.BaseConstructorInitializer))
       return null;
 
-    if (initializer.ArgumentList.Arguments.Any(argument => argument.NameColon is not null))
-      throw new UnsupportedException(initializer, "a named argument");
-
     var target = (IMethodSymbol)model.GetSymbolInfo(initializer).Symbol!;
-    var arguments = initializer.ArgumentList.Arguments.Select(argument => this.Value(argument.Expression)).ToList();
+    var arguments = this.ByValue(target, initializer.ArgumentList.Arguments, initializer);
     return [new IrExprStmt(new IrCall(this._creators[target].Function, IrType.Void, [new IrLocalRef(this._receiver!), .. arguments]))];
   }
 
   /// <summary>The class a type symbol names, or <see langword="null"/>.</summary>
-  private IrClassType? ClassOf(ITypeSymbol? type) => type is INamedTypeSymbol named ? this._classes.GetValueOrDefault(named) ?? this.Instantiated(named) ?? LibraryClass(named) : null;
+  private IrClassType? ClassOf(ITypeSymbol? type) => type is INamedTypeSymbol named ? this._classes.GetValueOrDefault(named) ?? this.Instantiated(named) ?? LibraryClass(named) ?? this.DeclaredException(named) : null;
 
   /// <summary>The reference type of a class or an interface of the file a type symbol names, or <see langword="null"/>.</summary>
   private IrType? ReferenceOf(ITypeSymbol? type)
@@ -465,11 +462,8 @@ internal sealed partial class Lowering {
         if (!this._methods.TryGetValue(method, out var called))
           return this.ClassOf(method.ContainingType) is null ? null : throw new UnsupportedException(invocation, $"{method.ContainingType.Name}.{method.Name}");
 
-        if (invocation.ArgumentList.Arguments.Any(argument => argument.NameColon is not null || argument.RefKindKeyword.RawKind != 0))
-          throw new UnsupportedException(invocation, "a named or ref argument");
-
         var target = called.IsStatic ? null : this.Owner(invocation.Expression, invocation);
-        return this.Site(new IrMethodCall(type, called, target, [.. invocation.ArgumentList.Arguments.Select(argument => this.Value(argument.Expression))]) {
+        return this.Site(new IrMethodCall(type, called, target, this.ByValue(method, invocation.ArgumentList.Arguments, invocation)) {
           Kind = this.CallKind(invocation.Expression, called)
         }, invocation);
       case BaseObjectCreationExpressionSyntax creation when type.IsObject:
@@ -477,13 +471,9 @@ internal sealed partial class Lowering {
           throw new UnsupportedException(creation, "an object initializer inside an expression");
 
         var constructor = (IMethodSymbol)model.GetSymbolInfo(creation).Symbol!;
-        var arguments = creation.ArgumentList?.Arguments ?? [];
-        if (arguments.Any(argument => argument.NameColon is not null))
-          throw new UnsupportedException(creation, "a named argument");
-
         // A class that is refused - an instantiation of a generic class among them - has no constructors.
         return this._creators.TryGetValue(constructor, out var creator)
-          ? new IrNew(type, creator, [.. arguments.Select(argument => this.Value(argument.Expression))])
+          ? new IrNew(type, creator, this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation))
           : throw new UnsupportedException(creation, $"a new object of {type}, which is refused");
       case IsPatternExpressionSyntax { Pattern: ConstantPatternSyntax constant } pattern when IsNull(constant.Expression):
         return this.Identity(pattern.Expression, constant.Expression, pattern);
@@ -572,7 +562,7 @@ internal sealed partial class Lowering {
   /// </summary>
   private (IrExpr Value, List<IrStmt> After) ObjectInitialized(BaseObjectCreationExpressionSyntax creation, InitializerExpressionSyntax initializer, IrType type, List<IrStmt> into, IrLocal? declared) {
     var constructor = (IMethodSymbol)model.GetSymbolInfo(creation).Symbol!;
-    var start = new IrNew(type, this._creators[constructor], [.. (creation.ArgumentList?.Arguments ?? []).Select(argument => this.Value(argument.Expression))]);
+    var start = new IrNew(type, this._creators[constructor], this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation));
     var target = declared ?? this.Local($"$t{this._localBase + this._locals.Count}", type);
     var stores = new List<IrStmt>();
     foreach (var expression in initializer.Expressions) {

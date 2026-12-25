@@ -218,14 +218,16 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 
 | IR class (trap) | Go panics with |
 | --- | --- |
-| `DivideByZeroException` (`DivideByZero`) | Go's own `integer divide by zero` of `/` and `%` |
+| `DivideByZeroException` (`DivideByZero`) | Go's own `integer divide by zero` of `/` and `%`; `division by zero` of `math/big` for an integer of any size |
 | `OverflowException` (`IntegerOverflow`) | `"integer overflow"`: the checked arithmetic, negation and conversions and the signed division of `MinInt` by -1 (`polyrt.go`), and Go's own `makeslice: len out of range` of a negative length |
 | `IndexOutOfRangeException` (`IndexOutOfRange`) | Go's own `index out of range [i] with length n` |
 | `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) of a list's index | Go's own `index out of range` or `slice bounds out of range`, which does not tell a list from an array |
+| `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) of a [view](views.md) | `"argument out of range"`: a part, a copy or an endian access outside it (`polyrt.go`) |
 | `ArithmeticException` (`InvalidOperation`) | `"invalid operation"`: the sign of a NaN (`plySign`) |
-| `NullReferenceException` (`NullReference`) | Go's own `invalid memory address or nil pointer dereference` |
+| `NullReferenceException` (`NullReference`) | Go's own `invalid memory address or nil pointer dereference`; `"null reference"` of the length or a view of a `null` array, `index out of range` of an element of one |
 | `InvalidCastException` (`InvalidCast`) | Go's own `interface conversion` error of a type assertion, `"invalid cast"` of the checked accessor of a union of scalars ([unions](unions.md)) and of a cast to a derived class ([classes](classes.md)) |
 | a thrown library exception | its message, `panic("…")` |
+| none | `"half of a surrogate pair"`: a string that Go, whose strings hold UTF-8, cannot hold (#2994) |
 
 Handlers (`IrTry`) are not written yet (`PLY2160`); error results are #693.
 
@@ -263,7 +265,19 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   `ThrowIfNegativeOrZero`, `ThrowIfEqual`, `ThrowIfNotEqual`, `ThrowIfGreaterThan`, `ThrowIfLessThan` and
   their `OrEqual` forms - on integers and `char` are the check they make and the throw; the parameter name
   and .NET's message are not kept, as for a trap. On floating-point numbers they are refused: .NET's
-  `CompareTo` orders NaN and `IsNegative` holds for -0.0. Any other library exception class,
+  `CompareTo` orders NaN and `IsNegative` holds for -0.0.
+  `ArgumentNullException.ThrowIfNull` and `throw new ArgumentNullException()` or `(paramName)` (#2957), as a
+  statement or behind `??`, throw a class the module declares, derived from `ArgumentException`, with .NET's
+  message: `Value cannot be null. (Parameter 'data')`. A guard of a value that is never `null` - a number, a
+  struct, a `static readonly` table - leaves only what evaluating the value does. The class has no other use:
+  methods of .NET throw it where the IR traps with `NullReference`, so a `catch`, a type test, a variable or a
+  derived class of it, which would miss those, is refused by name.
+  `System.IO.InvalidDataException`, which no operation of the IR throws, is a class the
+  module declares (#2913): sealed, derived from `Exception`, with those of its three constructors the
+  source calls and .NET's text for one made without a message. The module then carries the caveat
+  **`cs-exception-class`**: a caller outside it that catches the class of .NET does not catch the
+  module's, one that catches `System.Exception` does. Any other library exception class - `IOException`
+  and those derived from it among them, since a host operation throws `IoError` -,
   `ArgumentOutOfRangeException(string paramName)` and any other member of an exception are refused by
   name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
@@ -507,6 +521,11 @@ deepest first, so the first clause whose JVM class matches runs:
 | `NullPointerException` | `NullReferenceException` |
 | `ClassCastException` | `InvalidCastException` |
 | `NoSuchElementException` | `KeyNotFoundException` |
+
+`java.nio.ByteBuffer` (#2726) throws `ArgumentException` with the JDK's message for a capacity, a
+position or a limit outside, `IndexOutOfRangeException` for an index or a range outside, and the IR's
+`Exception` without a message where a relative get or put runs past the limit, as the JDK's
+`BufferUnderflowException` and `BufferOverflowException` of no message do.
 
 The .NET type each Kotlin exception arrives as in C#, from `throw` and from the operations that fail,
 is the table "Exceptions as .NET types" of [the Kotlin frontend](../architecture/KOTLIN-FRONTEND.md)

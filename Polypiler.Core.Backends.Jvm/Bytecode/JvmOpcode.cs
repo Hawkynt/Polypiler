@@ -159,7 +159,8 @@ internal enum JvmOpcode : byte {
   Instanceof = 0xC1,
   Wide = 0xC4,
   Ifnull = 0xC6,
-  Ifnonnull = 0xC7
+  Ifnonnull = 0xC7,
+  GotoW = 0xC8
 }
 
 /// <summary>JVMS <c>newarray</c> primitive element type codes (JVMS §6.5).</summary>

@@ -135,18 +135,22 @@ code it was derived from, with its licence, in its header.
 ## JVM backend
 
 Only the class library of Java 8 is used, the same bytecode in `jvm/8`, `jvm/17` and `jvm/21`. A helper is
-a static method of the module's class, written only where it is called.
+a static method of the module's class, written only where it is called. `FormatRadix` is a member of `Integer`, or of `Long` for 64 bits (#2927).
 
 | IR | JVM |
 | --- | --- |
 | `FormatEcma` of an integer | `toString`, `toUnsignedString` of `Integer` or `Long` |
 | `FormatEcma` of `f64` | helper `$formatEcma`: `Long.toString` of an integer up to 2^53, else the shortest `BigDecimal` that reads back; `Double.toString` is the shortest only from Java 19 on and writes `4.9E-324` for `5e-324` there too |
+| `FixedEcma` | helper `$fixedEcma`: `new BigDecimal(abs(x)).setScale(digits, HALF_UP).toPlainString()` behind the sign of a negative number; `$formatEcma` of NaN, an infinity and from 1e21 on (#2967) |
+| `FormatRadix`, two's complement | `toHexString`, `toOctalString`, `toBinaryString`, an `i8` or `i16` masked to its width first |
+| `FormatRadix`, sign and magnitude | `toString(x, radix)`, `toUnsignedString(x, radix)` of an unsigned type |
+| its padding, from 2 digits on | helper `$padDigits`: zeros behind the sign |
+| its upper case, above radix 10 | `toUpperCase(Locale.ROOT)`: a Turkish default locale would write `İ` for `i` |
 | `ParseIntEcma` | helper `$parseIntEcma`: `Long.parseLong` up to ten digits, `BigInteger` above in the radices 2, 4, 8, 10, 16 and 32, V8's approximation in the others |
 | `FormatDotNet` of `f64`, `f32` | `Double.toString`, `Float.toString`, which lay out large and small values as Java does, not as .NET |
 | `FormatBoolEcma`, `FormatBoolDotNet` | the two texts by a branch |
 
-Refused (`PLY3152`): `FormatRadix`, `FixedEcma`, `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseDotNet` and
-`FormatVisualBasic`.
+Refused (`PLY3152`): `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseDotNet` and `FormatVisualBasic`.
 
 ## Checks
 

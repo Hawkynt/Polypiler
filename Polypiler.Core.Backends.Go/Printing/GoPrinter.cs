@@ -96,6 +96,8 @@ public static class GoPrinter {
         '\r' => "\\r",
         '\t' => "\\t",
         '\v' => "\\v",
+        // Go refuses a byte order mark anywhere but at the start of a file.
+        '\uFEFF' => "\\ufeff",
         < ' ' or '\x7F' => "\\x" + ((int)character).ToString("x2", CultureInfo.InvariantCulture),
         _ => character.ToString()
       });

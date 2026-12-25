@@ -20,7 +20,7 @@ public sealed record ImportResult(IrModule? Module, IReadOnlyList<Diagnostic> Di
 public sealed record CSharpSource(string Path, string Text);
 
 /// <summary>
-/// Imports the prototype subset of C#: one static class of static methods over the integer types of
+/// Imports the prototype subset of C#: static classes of static methods over the integer types of
 /// 8 to 64 bits, <c>char</c>, <c>float</c>, <c>double</c>, <c>bool</c> and one-dimensional arrays of
 /// the numeric types, with <c>const</c> and <c>static readonly</c> fields as its constants.
 /// </summary>
@@ -57,6 +57,13 @@ public static class CSharpFrontend {
   /// <summary>What <see cref="InvariantCulture"/> says.</summary>
   public const string InvariantCultureDescription =
     "a number converted to text or back without a format provider uses the culture of the thread in .NET; the imported code uses the invariant culture";
+
+  /// <summary>
+  /// The caveat of a module that declares an exception class of .NET as a class of its own, such as
+  /// <c>System.IO.InvalidDataException</c>: a caller outside the module that catches the class of .NET
+  /// does not catch the module's; one that catches <c>System.Exception</c> does.
+  /// </summary>
+  public const string ExceptionClass = "cs-exception-class";
 
   private static readonly Lazy<MetadataReference> _coreLibrary = new(() => Loaded(typeof(object).Assembly));
   private static readonly Lazy<MetadataReference> _runtime = new(() => Loaded(System.Reflection.Assembly.Load("System.Runtime")));
@@ -98,8 +105,9 @@ public static class CSharpFrontend {
     => Import([new CSharpSource(path, source)], checkedByDefault);
 
   /// <summary>
-  /// Imports one static class whose parts several files declare, each part <c>partial</c>: the files
-  /// are compiled together, and a method may call a method or read a constant of another file.
+  /// Imports the static classes several files declare, whole or in <c>partial</c> parts, as one module: the
+  /// files are compiled together, and a method may call a method or read a constant of another file. The
+  /// first public class gives the module its name; members of the others are named <c>Class_Member</c>.
   /// </summary>
   /// <param name="files">The files, at least one; the functions of the module follow their order.</param>
   /// <param name="checkedByDefault">Whether arithmetic outside any <c>checked</c> or <c>unchecked</c> traps on overflow.</param>
@@ -107,7 +115,7 @@ public static class CSharpFrontend {
   public static ImportResult Import(IReadOnlyList<CSharpSource> files, bool checkedByDefault = false) => Import(files, checkedByDefault, []);
 
   /// <summary>
-  /// Imports one static class as <see cref="Import(IReadOnlyList{CSharpSource}, bool)"/> does, with
+  /// Imports static classes as <see cref="Import(IReadOnlyList{CSharpSource}, bool)"/> does, with
   /// instantiations of its public generic methods that the class itself does not use: a generic
   /// method is otherwise instantiated only for the type arguments the module uses, and a public one
   /// that nothing instantiates is refused.
@@ -125,7 +133,7 @@ public static class CSharpFrontend {
   /// imports them, the methods <paramref name="intrinsics"/> names being operations of the IR - a call of
   /// one is the operation, and the method is no function of the module.
   /// </summary>
-  /// <param name="files">The files of the library, each declaring part of one static class.</param>
+  /// <param name="files">The files of the library, each declaring part of a static class.</param>
   /// <param name="intrinsics">The methods that stand for an operation of the IR, by their names.</param>
   /// <returns>The module, or the diagnostics of what keeps it from being imported.</returns>
   public static ImportResult ImportLibrary(IReadOnlyList<CSharpSource> files, IReadOnlyDictionary<string, IrIntrinsicOp> intrinsics)

@@ -98,8 +98,11 @@ public static partial class IrInterpreter {
         case IrHostOp.Sleep:
           host.Sleep((long)operands[0]);
           return NullReference.Value;
-        default:
+        case IrHostOp.Platform:
           return host.Platform;
+        default:
+          // An operation without an arm is a defect of this switch, never the platform (#2978).
+          throw new System.ArgumentException($"The host operation '{IrHostOperations.Name(operation.Op)}' has no meaning in the interpreter.", nameof(operation));
       }
     }
 

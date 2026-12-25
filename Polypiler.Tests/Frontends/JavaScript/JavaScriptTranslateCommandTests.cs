@@ -134,7 +134,7 @@ public sealed class JavaScriptTranslateCommandTests {
   [TestCase("/** @param {symbol} a */ function f(a) { return a; }", new string[0], 3, "PLY1101: parameter 'a' of 'f' has no supported JSDoc type")]
   [TestCase("function f(a) { return a[0]; }", new string[0], 3, "PLY1101: parameter 'a' of 'f' is used as an array and needs a JSDoc type")]
   [TestCase("function f() { return this; }", new string[0], 3, "PLY1102: 'this' is not supported yet")]
-  [TestCase("function f() { return 2n * 3; }", new string[0], 3, "PLY1102: '* on bigint and number' is not supported yet")]
+  [TestCase("let t = 3; function f() { return 2n * t; }", new string[0], 3, "PLY1102: '* on bigint and number' is not supported yet")]
   [TestCase("function f(n) { let x = 0; if (n > 1) x = new Uint8Array(n); return x; }", new string[0], 3, "PLY1105: 'x' holds both number and uint8[]")]
   [TestCase("function f(n) { let x; if (n > 1) x = 1; return x; }", new string[0], 3, "PLY1106: 'x' may be read before it is assigned")]
   [TestCase("function f() { }", new[] { "--export", "g" }, 3, "PLY1104: the file has no function 'g' to export")]

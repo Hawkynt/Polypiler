@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Go;
+
+/// <summary>
+/// Which strings and arrays of a module may be <c>null</c> (#2965). A Go <c>string</c> has no <c>nil</c>, so
+/// a place of one that may be is a <c>*string</c>; a slice has, but its length is 0 then, where the IR
+/// traps. A place may hold <c>null</c> where it is given <c>null</c> or a value that may be, where the module
+/// tests it, or where a constructor leaves the field of an object unset; the facts are the smallest set
+/// closed under what the module gives where. The methods of a virtual slot share their parameters and their result.
+/// Like the Rust backend's analysis, an exported parameter nothing tests is taken to be given a value.
+/// </summary>
+internal sealed class GoNullness {
+
+  /// <summary>A place of the module: a variable of a function, a parameter of a slot by its number, a result, a field or a global.</summary>
+  private readonly record struct Fact(string? Function, IrLocal? Local, int Parameter, object? Member);
+
+  private readonly HashSet<Fact> _facts = [];
+  private readonly GoProvenNull _proven = new();
+  private readonly Dictionary<string, IrFunction> _byName = new(StringComparer.Ordinal);
+
+  /// <summary>The function that stands for the slot of a method, by the function of the method.</summary>
+  private readonly Dictionary<string, string> _slots = new(StringComparer.Ordinal);
+
+  /// <summary>The numbers of the parameters of every function.</summary>
+  private readonly Dictionary<(string Function, IrLocal Local), int> _parameters = [];
+
+  private static bool IsTracked(IrType type) => type.IsString || type.IsArray;
+
+  private Fact Of(string function, IrLocal local) => this._parameters.TryGetValue((function, local), out var number)
+    ? new(this.Slot(function), null, number, null)
+    : new(function, local, -1, null);
+
+  private Fact ResultOf(string function) => new(this.Slot(function), null, -1, null);
+
+  /// <summary>A field as itself, a global by its name: a field of a class is one object wherever the module names it.</summary>
+  private static Fact Of(object member) => new(null, null, -1, member is IrField field ? new Reference(field) : ((IrGlobal)member).Name);
+
+  private sealed class Reference(object value) {
+
+    private readonly object _value = value;
+
+    public override bool Equals(object? obj) => obj is Reference other && ReferenceEquals(this._value, other._value);
+
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this._value);
+
+  }
+
+  private string Slot(string function) => this._slots.GetValueOrDefault(function, function);
+
+  /// <summary>Whether a variable or parameter of a function may hold <c>null</c>.</summary>
+  public bool MayBeNull(string function, IrLocal local) => this._facts.Contains(this.Of(function, local));
+
+  /// <summary>Whether a field of a class may hold <c>null</c>.</summary>
+  public bool MayBeNull(IrField field) => this._facts.Contains(Of(field));
+
+  /// <summary>Whether a global may hold <c>null</c>.</summary>
+  public bool MayBeNull(IrGlobal global) => this._facts.Contains(Of(global));
+
+  /// <summary>Whether a function may give <c>null</c>.</summary>
+  public bool GivesNull(string function) => this._facts.Contains(this.ResultOf(function));
+
+  /// <summary>Whether the value of an expression is read from a place that may hold <c>null</c>, or is <c>null</c>.</summary>
+  /// <param name="function">The function the expression stands in.</param>
+  /// <param name="value">The expression.</param>
+  public bool IsNullable(string function, IrExpr value) => IsTracked(value.Type) && value switch {
+    IrNull => true,
+    IrConditional choice => this.IsNullable(function, choice.WhenTrue) || this.IsNullable(function, choice.WhenFalse),
+    _ => this.PlaceOf(function, value) is { } fact && this._facts.Contains(fact)
+  };
+
+  /// <summary>Whether the value of an expression may be <c>null</c> where it is evaluated: of a place that may hold it, unless a test or a read before it has shown otherwise.</summary>
+  public bool MayBeNull(string function, IrExpr value) => IsTracked(value.Type) && value switch {
+    IrConditional choice => this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse),
+    IrBind bind => this.MayBeNull(function, bind.Value),
+    _ => this.IsNullable(function, value) && !this._proven.Contains(value)
+  };
+
+  private Fact? PlaceOf(string function, IrExpr value) => value switch {
+    IrLocalRef reference => this.Of(function, reference.Local),
+    IrBind bind => this.Of(function, bind.Local),
+    IrFieldLoad load when IsPlace(load.Field, load.Target.Type) => Of(load.Field),
+    IrGlobalRef global => Of(global.Global),
+    IrCall call => this.ResultOf(call.Function),
+    IrMethodCall call => this.ResultOf(call.Method.Function),
+    _ => null
+  };
+
+  /// <summary>Whether a field is a place of its own: of an object, or an array; a string in a struct is part of a value Go compares with <c>==</c>.</summary>
+  private static bool IsPlace(IrField field, IrType target) => field.Type.IsArray || target.IsObject;
+
+  /// <summary>The facts of a module.</summary>
+  /// <param name="module">The module to write.</param>
+  public static GoNullness Of(IrModule module) {
+    var facts = new GoNullness();
+    facts.Find(module);
+    return facts;
+  }
+
+  private void Find(IrModule module) {
+    foreach (var function in module.Functions) {
+      this._byName[function.Name] = function;
+      for (var index = 0; index < function.Parameters.Count; ++index)
+        this._parameters.TryAdd((function.Name, function.Parameters[index]), index);
+    }
+
+    foreach (var method in module.Types.OfType<IrClassType>().SelectMany(type => type.Methods))
+      this._slots[method.Function] = method.Root.Function;
+
+    // Every value that enters a place, with the function it stands in.
+    var given = new List<(string Function, IrExpr Value, Fact Place)>();
+    foreach (var function in module.Functions) {
+      this._proven.Add(function);
+      this.Collect(function, function.Body, false, given);
+    }
+
+    foreach (var global in module.Globals)
+      if (global.Initializer is { } initializer && IsTracked(global.Type))
+        given.Add(("", initializer, Of(global)));
+
+    foreach (var type in module.Types.OfType<IrClassType>())
+      foreach (var field in type.Fields.Where(field => IsTracked(field.Type)))
+        if (type.Constructors.Any(constructor => this._byName.TryGetValue(constructor.Function, out var body) && !this.Sets(type, body, field)))
+          this._facts.Add(Of(field));
+
+    for (var changed = true; changed;) {
+      changed = false;
+      foreach (var (function, value, place) in given)
+        if (!this._facts.Contains(place) && this.MayBeNull(function, value))
+          changed |= this._facts.Add(place);
+    }
+  }
+
+  /// <summary>Whether a constructor stores a field of its object in every run: itself, or through the constructor of the class it begins with.</summary>
+  private bool Sets(IrClassType type, IrFunction constructor, IrField field) => constructor.Body.Statements.Any(statement => statement switch {
+    IrFieldStore { Target: IrLocalRef { Local: var target } } store => ReferenceEquals(store.Field, field) && target == constructor.Parameters[0],
+    IrExprStmt { Expression: IrCall { Arguments: [IrLocalRef { Local: var self }, ..] } call } => self == constructor.Parameters[0] && call.Function != constructor.Name
+      && type.Constructors.Any(other => other.Function == call.Function) && this._byName.TryGetValue(call.Function, out var chained) && this.Sets(type, chained, field),
+    _ => false
+  });
+
+  /// <summary>Collects what the statements of a body give to which place, and the places they test.</summary>
+  private void Collect(IrFunction function, IrBlock body, bool isLambda, List<(string, IrExpr, Fact)> given) {
+    void Give(IrExpr? value, Fact place) {
+      if (value is not null && IsTracked(value.Type))
+        given.Add((function.Name, value, place));
+    }
+
+    void Arguments(string called, IReadOnlyList<IrExpr> arguments, int first) {
+      if (!this._byName.TryGetValue(called, out var target))
+        return;
+
+      for (var index = 0; index < arguments.Count && index + first < target.Parameters.Count; ++index)
+        Give(arguments[index], this.Of(called, target.Parameters[index + first]));
+    }
+
+    var statements = GoProvenNull.Statements(body).ToList();
+    // The element of a list of strings is never null, so a test of it says nothing about the variable.
+    var elements = statements.OfType<IrForEachCollection>().Select(loop => loop.Element).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
+    foreach (var statement in statements) {
+      switch (statement) {
+        case IrDeclare declaration:
+          Give(declaration.Initializer, this.Of(function.Name, declaration.Local));
+          break;
+        case IrAssign assignment:
+          Give(assignment.Value, this.Of(function.Name, assignment.Local));
+          break;
+        case IrGlobalAssign assignment:
+          Give(assignment.Value, Of(assignment.Global));
+          break;
+        case IrFieldStore store when IsPlace(store.Field, store.Target.Type):
+          Give(store.Value, Of(store.Field));
+          break;
+        case IrReturn result when !isLambda:
+          Give(result.Value, this.ResultOf(function.Name));
+          break;
+      }
+
+      foreach (var node in IrTree.Expressions(statement).SelectMany(Shallow))
+        switch (node) {
+          case IrIsNull { Value: var tested } when IsTracked(tested.Type):
+            this.Test(function.Name, tested, elements);
+            break;
+          case IrReferenceEquals { Left: var left, Right: var right } when IsTracked(left.Type) && (left is IrNull || right is IrNull):
+            this.Test(function.Name, left is IrNull ? right : left, elements);
+            break;
+          case IrBind bind:
+            Give(bind.Value, this.Of(function.Name, bind.Local));
+            break;
+          case IrCall call:
+            Arguments(call.Function, call.Arguments, 0);
+            break;
+          case IrNew creation:
+            Arguments(creation.Constructor.Function, creation.Arguments, 1);
+            break;
+          case IrMethodCall call:
+            Arguments(call.Method.Function, call.Arguments, call.Target is null ? 0 : 1);
+            break;
+          case IrLambda lambda:
+            this.Collect(function, lambda.Body, true, given);
+            break;
+        }
+    }
+  }
+
+  private void Test(string function, IrExpr tested, HashSet<IrLocal> elements) {
+    if (!(tested is IrLocalRef { Local: var local } && elements.Contains(local)) && this.PlaceOf(function, tested) is { } place)
+      this._facts.Add(place);
+
+    if (tested is IrBind bind)
+      this.Test(function, bind.Value, elements);
+  }
+
+  /// <summary>The nodes of an expression without those of the bodies of its lambdas.</summary>
+  private static IEnumerable<IrExpr> Shallow(IrExpr expression) => IrTree.Operands(expression).SelectMany(Shallow).Prepend(expression);
+
+}

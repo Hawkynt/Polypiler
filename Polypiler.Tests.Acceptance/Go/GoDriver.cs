@@ -30,6 +30,9 @@ internal static class GoDriver {
     	if v == nil {
     		return "void"
     	}
+    	if big, ok := v.(*big.Int); ok {
+    		return big.String()
+    	}
     	value := reflect.ValueOf(v)
     	switch value.Kind() {
     	case reflect.Bool:
@@ -74,7 +77,7 @@ internal static class GoDriver {
     		text = strings.TrimPrefix(err.Error(), "runtime error: ")
     	}
     	switch {
-    	case text == "integer divide by zero":
+    	case text == "integer divide by zero", text == "division by zero":
     		return "trap: divide by zero"
     	case strings.HasPrefix(text, "index out of range"), strings.HasPrefix(text, "slice bounds out of range"):
     		return "trap: index out of range"
@@ -82,7 +85,7 @@ internal static class GoDriver {
     		return "trap: integer overflow"
     	case strings.HasPrefix(text, "invalid memory address"):
     		return "trap: null reference"
-    	case text == "integer overflow", text == "divide by zero", text == "invalid operation", text == "index out of range", text == "argument out of range", text == "missing value", text == "invalid cast":
+    	case text == "integer overflow", text == "divide by zero", text == "invalid operation", text == "index out of range", text == "argument out of range", text == "missing value", text == "invalid cast", text == "null reference":
     		return "trap: " + text
     	}
     	return "exception: " + text
@@ -163,7 +166,7 @@ internal static class GoDriver {
   /// reflection gives it, and calls it.
   /// </summary>
   private static string Driver(IReadOnlyDictionary<string, string> names, IReadOnlyList<PrototypeCall> calls) {
-    var text = new StringBuilder("package main\n\nimport (\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"math\"\n\t\"os\"\n\t\"reflect\"\n\t\"strconv\"\n\t\"strings\"\n\n\tgen \"polytest/gen\"\n)\n\n");
+    var text = new StringBuilder("package main\n\nimport (\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"math\"\n\t\"math/big\"\n\t\"os\"\n\t\"reflect\"\n\t\"strconv\"\n\t\"strings\"\n\n\tgen \"polytest/gen\"\n)\n\n");
     text.Append("func call(name string, args []json.RawMessage) string {\n\tswitch name {\n");
     foreach (var method in calls.Select(call => call.Method).Distinct(StringComparer.Ordinal))
       text.Append($"\tcase {GoPrinter.Quote(method)}:\n\t\treturn invoke(reflect.ValueOf(gen.{names[method]}), args)\n");
@@ -211,6 +214,9 @@ internal static class GoDriver {
       		var text string
       		json.Unmarshal(raw, &text)
       		switch target.Kind() {
+      		case reflect.Pointer:
+      			n, _ := new(big.Int).SetString(text, 10)
+      			target.Set(reflect.ValueOf(n))
       		case reflect.Float32, reflect.Float64:
       			bits, _ := strconv.ParseUint(text, 16, 64)
       			target.SetFloat(math.Float64frombits(bits))
@@ -258,7 +264,7 @@ internal static class GoDriver {
     _ => Convert.ToString(argument, CultureInfo.InvariantCulture)!
   };
 
-  /// <summary>Whether a call can cross the boundary of the driver: every argument a number, truth value, string or array of them.</summary>
+  /// <summary>Whether a call can cross the boundary of the driver: every argument a number, an integer of any size, truth value, string or array of them.</summary>
   public static bool Crosses(IrModule module, PrototypeCall call, IReadOnlyDictionary<string, string> names) {
     var function = module.Functions.FirstOrDefault(candidate => candidate.Name == call.Method);
     return function is { IsPublic: true } && names.ContainsKey(call.Method) && char.IsUpper(names[call.Method][0])
@@ -266,6 +272,6 @@ internal static class GoDriver {
       && call.Arguments.All(argument => argument is not string text || !text.Any(char.IsSurrogate));
   }
 
-  private static bool Simple(IrType type) => type.IsNumeric || type == IrType.Bool || type.IsString || (type.IsArray && Simple(type.Element!));
+  private static bool Simple(IrType type) => type.IsNumeric || type.IsBigInt || type == IrType.Bool || type.IsString || (type.IsArray && Simple(type.Element!));
 
 }

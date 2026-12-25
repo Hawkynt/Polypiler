@@ -24,7 +24,7 @@ public static partial class GoEmitter {
       this._read.Clear();
       this._scopes.Clear();
       this._prelude = [];
-      this._result = function?.ReturnType ?? IrType.Void;
+      this._result = function is null ? IrType.Void : this.ResultType(function);
       this._receiver = null;
       this._referenced.Clear();
       this._referenced.UnionWith(this._types.Values);
@@ -108,13 +108,13 @@ public static partial class GoEmitter {
       foreach (var local in function.Locals)
         this.LocalName(local);
 
-      var results = this.Results(function.ReturnType);
+      var results = this.Results(this.ResultType(function));
       this._scopes.Add([.. function.Parameters]);
       var body = new List<GoStmt>();
       // A local the body reads without declaring it is declared at the top, with its zero value.
       var declared = IrTreeDeclarations(function.Body);
       foreach (var local in function.Locals.Where(local => !declared.Contains(local) && this._read.Contains(local) && !function.Parameters.Contains(local))) {
-        body.Add(new GoVarStmt(new GoValueSpec([this.LocalName(local)], this.TypeOf(local.Type), [])));
+        body.Add(this.Unset(local));
         this._scopes[^1].Add(local);
       }
 
@@ -135,7 +135,7 @@ public static partial class GoEmitter {
       var parameters = new List<GoField>();
       foreach (var parameter in locals) {
         var name = this.LocalName(parameter);
-        var type = this.TypeOf(parameter.Type);
+        var type = this.TypeOf(this.PlaceType(parameter));
         if (parameters.Count > 0 && GoSyntaxRewriter.Shape(parameters[^1].FieldType) == GoSyntaxRewriter.Shape(type))
           parameters[^1] = parameters[^1] with { Names = [.. parameters[^1].Names, name] };
         else
@@ -226,11 +226,11 @@ public static partial class GoEmitter {
         case IrAssign assignment:
           return this.Assign(assignment.Local, assignment.Value);
         case IrGlobalAssign assignment:
-          return [new GoAssign([Name(this._globals[assignment.Global])], "=", [this.Expression(As(assignment.Value, assignment.Global.Type))])];
+          return [new GoAssign([Name(this._globals[assignment.Global])], "=", [this.Expression(this.As(assignment.Value, this.PlaceType(assignment.Global)))])];
         case IrStore store:
           return this.Store(store);
         case IrFieldStore store: {
-          var value = As(store.Value, store.Field.Type);
+          var value = this.As(store.Value, this.PlaceType(store.Field));
           // An object that is computed is computed before the value; a variable is read where it stands.
           var operands = store.Target is { Type.IsObject: true } and not IrLocalRef ? this.Operands(store.Target, value) : [this.Expression(store.Target), this.Expression(value)];
           return [new GoAssign([new GoSelector(operands[0], this.FieldName(store.Field))], "=", [operands[1]])];
@@ -238,7 +238,7 @@ public static partial class GoEmitter {
         case IrExprStmt expression:
           return this.Effect(expression.Expression);
         case IrWriteLine line:
-          return [new GoExprStmt(Call(Member("fmt", "Println"), this.Expression(line.Value)))];
+          return [new GoExprStmt(Call(Member("fmt", "Println"), this.Expression(this.MayBeNull(line.Value) ? new IrCoalesce(this.Nullable(line.Value), new IrStrConst("")) : line.Value)))];
         case IrIf conditional:
           return this.If(conditional);
         case IrWhile loop:
@@ -261,7 +261,7 @@ public static partial class GoEmitter {
         case IrReturn { Value: null }:
           return [new GoReturn([])];
         case IrReturn result:
-          return As(result.Value, this._result) is IrConditional chosen ? this.ReturnChoice(chosen) : [new GoReturn([this.Expression(As(result.Value, this._result))])];
+          return this.As(result.Value, this._result) is IrConditional chosen ? this.ReturnChoice(chosen) : [new GoReturn([this.Expression(this.As(result.Value, this._result))])];
         case IrThrow thrown:
           return [this.Panic(thrown.Exception)];
         default:
@@ -278,25 +278,33 @@ public static partial class GoEmitter {
 
       // A local declared again in a scope that already has it is assigned: Go allows one declaration of a name per scope.
       if (this.IsDeclared(local) && this._scopes[^1].Contains(local))
-        return declaration.Initializer is { } again ? this.Assign(local, again) : [new GoAssign([Name(this.LocalName(local))], "=", [this.Zero(local.Type)])];
+        return declaration.Initializer is { } again ? this.Assign(local, again) : [new GoAssign([Name(this.LocalName(local))], "=", [this.Zero(this.PlaceType(local))])];
 
       this._scopes[^1].Add(local);
       var name = this.LocalName(local);
       if (declaration.Initializer is not { } given)
-        return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(local.Type), []))];
+        return [this.Unset(local)];
 
-      var initializer = As(given, local.Type);
+      var initializer = this.As(given, this.PlaceType(local));
 
       if (initializer is IrConditional choice) {
         var choiceStatements = this.AssignChoice(Name(name), choice);
-        return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(local.Type), [])), .. choiceStatements];
+        return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(this.PlaceType(local)), [])), .. choiceStatements];
       }
 
       var value = this.Expression(initializer);
       if (IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst || NeedsDeclaredType(local.Type))
-        return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(local.Type), IsZero(initializer) || initializer is IrNull or IrNone ? [] : [value]))];
+        return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(this.PlaceType(local)), IsZero(initializer) || initializer is IrNull or IrNone ? [] : [value]))];
 
       return [new GoAssign([Name(name)], ":=", [value])];
+    }
+
+    /// <summary>The declaration of a local without a value: <c>var x T</c>, or its zero where Go would leave <c>nil</c>.</summary>
+    private GoStmt Unset(IrLocal local) {
+      var type = this.PlaceType(local);
+      return type.IsBigInt
+        ? new GoAssign([Name(this.LocalName(local))], ":=", [this.Zero(type)])
+        : new GoVarStmt(new GoValueSpec([this.LocalName(local)], this.TypeOf(type), []));
     }
 
     private static bool IsZero(IrExpr expression) => expression is IrConst { Value: 0 } constant && !(constant.Type.IsFloat && constant.Value != 0);
@@ -305,6 +313,7 @@ public static partial class GoEmitter {
     private GoExpr Zero(IrType type) => type switch {
       { Kind: IrTypeKind.Bool } => Name("false"),
       { IsNumeric: true } => new GoInt(0),
+      { IsBigInt: true } => this.Big(0),
       { IsString: true } => new GoString(""),
       { IsStruct: true } => new GoComposite(this.TypeOf(type), []),
       { UnionType: { } union } when IsTaggedStruct(union) => new GoComposite(this.TypeOf(type), []),
@@ -317,7 +326,7 @@ public static partial class GoEmitter {
       if (!this._read.Contains(local) || value is IrLocalRef { Local: var same } && same == local)
         return this.Effect(value);
 
-      value = As(value, local.Type);
+      value = this.As(value, this.PlaceType(local));
       var target = Name(this.LocalName(local));
       if (value is IrConditional choice)
         return this.AssignChoice(target, choice);
@@ -362,8 +371,8 @@ public static partial class GoEmitter {
     /// <summary>The conditional assigned to a place: the place assigned in the arm that runs.</summary>
     private IEnumerable<GoStmt> AssignChoice(GoExpr target, IrConditional choice) {
       var condition = this.Expression(choice.Condition);
-      var (whenTrue, truePrelude) = this.Capture(As(choice.WhenTrue, choice.Type));
-      var (whenFalse, falsePrelude) = this.Capture(As(choice.WhenFalse, choice.Type));
+      var (whenTrue, truePrelude) = this.Capture(this.As(choice.WhenTrue, choice.Type));
+      var (whenFalse, falsePrelude) = this.Capture(this.As(choice.WhenFalse, choice.Type));
       // An arm that keeps the variable as it is has nothing to assign: go vet reports the self-assignment.
       static bool Keeps(GoExpr target, GoExpr value, List<GoStmt> prelude) => prelude.Count == 0 && value is GoIdent name && target is GoIdent same && name.Name == same.Name;
       if (Keeps(target, whenFalse, falsePrelude))
@@ -380,14 +389,14 @@ public static partial class GoEmitter {
     /// <summary><c>return c ? a : b</c> as <c>if c { return a }</c> and <c>return b</c>.</summary>
     private IEnumerable<GoStmt> ReturnChoice(IrConditional choice) {
       var condition = this.Expression(choice.Condition);
-      var (whenTrue, truePrelude) = this.Capture(As(choice.WhenTrue, choice.Type));
-      var (whenFalse, falsePrelude) = this.Capture(As(choice.WhenFalse, choice.Type));
+      var (whenTrue, truePrelude) = this.Capture(this.As(choice.WhenTrue, choice.Type));
+      var (whenFalse, falsePrelude) = this.Capture(this.As(choice.WhenFalse, choice.Type));
       return [new GoIf(null, condition, new GoBlock([.. truePrelude, new GoReturn([whenTrue])]), null), .. falsePrelude, new GoReturn([whenFalse])];
     }
 
     /// <summary>A store into an array element: <c>a[i] = v</c>, <c>a[i]++</c> or <c>a[i] += y</c> where the value is an operator on the same element.</summary>
     private IEnumerable<GoStmt> Store(IrStore store) {
-      if (!store.Array.Type.IsArray) {
+      if (!IsSlice(store.Array.Type)) {
         this.Inexpressible($"Store into {store.Array.Type}");
         return [];
       }
@@ -402,7 +411,7 @@ public static partial class GoEmitter {
         return [new GoAssign([place], op + "=", [this.Expression(binary.Right)])];
       }
 
-      var operands = this.Operands(store.Array, Unclamped(store.Index), As(store.Value, store.Array.Type.Element!));
+      var operands = this.Operands(store.Array, Unclamped(store.Index), this.As(store.Value, store.Array.Type.Element!));
       return [new GoAssign([new GoIndex(operands[0], operands[1])], "=", [operands[2]])];
     }
 
@@ -413,11 +422,12 @@ public static partial class GoEmitter {
     /// </summary>
     private IEnumerable<GoStmt> Effect(IrExpr expression) {
       switch (expression) {
-        case IrStep step when step.Target is IrLocalRef or IrGlobalRef or IrArrayLoad { Array.Type.IsArray: true }: {
+        case IrStep step when step.Target is IrLocalRef or IrGlobalRef || step.Target is IrArrayLoad { Array.Type: var stepped } && IsSlice(stepped): {
           var target = step.Target is IrArrayLoad element ? this.Load(element) : this.Expression(step.Target);
           return [this.Stepped(step, target)];
         }
-        case IrCall or IrMethodCall or IrThrowExpression:
+        case IrCall or IrMethodCall or IrInvoke or IrThrowExpression:
+        case IrIntrinsic change when ChangesView(change):
           return [new GoExprStmt(this.Expression(expression))];
         case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef:
           return [];
@@ -574,6 +584,11 @@ public static partial class GoEmitter {
         default:
           return false;
       }
+
+      // The last statement of a while may read a variable of the body, which the clause of the loop does not see.
+      var declared = IrTreeDeclarations(new IrBlock(body));
+      if (IrTree.Nodes(step).Any(node => node is IrLocalRef reference && declared.Contains(reference.Local)))
+        return false;
 
       // A closure of the body that captures the counter sees one variable for every pass in the IR unless
       // the loop lists it as a variable of its own per pass: Go's for clause gives every pass its own from 1.22.

@@ -220,6 +220,7 @@ public static partial class JvmEmitter {
         var ctorCode = new JvmCodeBuilder(pool, [thisType], isConstructor: true);
         ctorCode.EmitLoad(0, thisType);
         ctorCode.EmitInvoke(JvmOpcode.Invokespecial, superInternal, "<init>", "()V", 0);
+        this.EmitBigFieldDefaults(ctorCode, cls, internalName, thisType);
         ctorCode.EmitReturn(JvmOpcode.Return);
         writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic, "<init>", "()V", ctorCode.Build()));
       } else {
@@ -402,6 +403,7 @@ public static partial class JvmEmitter {
     }
 
     private void EmitClassDefaultFieldInits(MethodContext ctx, IrClassType cls, string internalName, VType thisType) {
+      this.EmitBigFieldDefaults(ctx.Code, cls, internalName, thisType);
       foreach (var field in cls.Fields) {
         if (field.Type.StructType is { HasDefault: true } nested) {
           var nestedInternal = this._names.DeclarationInternalName(nested);
@@ -577,19 +579,6 @@ public static partial class JvmEmitter {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         }
-      }
-
-      private void EmitReferenceEquals(IrExpr left, IrExpr right) {
-        var trueLabel = this.Code.DefineLabel();
-        var endLabel = this.Code.DefineLabel();
-        this.EmitExpr(left);
-        this.EmitExpr(right);
-        this.Code.EmitBranch(JvmOpcode.IfAcmpeq, trueLabel);
-        this.Code.EmitConstInt(0);
-        this.Code.EmitGoto(endLabel);
-        this.Code.MarkLabel(trueLabel);
-        this.Code.EmitConstInt(1);
-        this.Code.MarkLabel(endLabel);
       }
 
       private void EmitAsCast(IrAsCast asCast) {

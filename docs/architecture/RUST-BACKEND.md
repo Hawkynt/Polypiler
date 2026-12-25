@@ -676,7 +676,13 @@ of objects whose score passes clippy's 250 - types the source named in one word,
 `clippy::manual_swap` (two variables, or elements of two arrays, swapped through a third, as `std::mem::swap` lowers),
 `clippy::reversed_empty_ranges` (a loop over a range of constants the source wrote empty, `5..=3u8`),
 `clippy::should_implement_trait` (a public method named as a standard trait's, `next`, `add`: the name is the source's).
-No group is ever allowed. Every other lint is avoided by the shape the backend writes: a loop whose
+No group is ever allowed. Every other lint is avoided by the shape the backend writes: a binding the
+finished function never reads (`unused_variables`, #2880) is decided on the tree after the target passes
+(`RustUnusedBindings`), so that what the emitter left out, the message of a panic, counts as unread - a
+parameter takes a leading `_`, which keeps its position, its type and every caller, and a local named
+only in its `let` and in plain stores goes, a stored value that may do something kept as `let _ = v;`
+(a literal, a variable, a field read or a clone of one goes with it), while anything else that names
+it, a string or a pattern too, keeps it; a loop whose
 first pass always leaves it is a block (labelled where a `break` leaves it early, `never_loop`), an empty
 option handed on is `?` (`question_mark`), a struct literal in a condition is parenthesized.
 
@@ -690,6 +696,8 @@ option handed on is `?` (`question_mark`), a struct literal in a condition is pa
   fixtures do not reach, rule by rule.
 - `ZipAndViewEmitTests`, `PointerEmitTests`, `OverlayEmitTests`: parallel loops, moves, view copies, `split_at_mut`,
   pointers and overlay views, their forms, refusals and the unsafe audit over every prototype fixture.
+- `UnusedBindingEmitTests`, `RustUnusedBindingTests`: parameters and locals nothing reads, the stores kept for what
+  they do, and a crate clean under clippy with `-D warnings` and rustfmt.
 - `MemoryEmitTests`, `TypeEmitTests`, `ObjectEmitTests`, `ClosureEmitTests`, `OptionalEmitTests`, `StateEmitTests`, `CollectionEmitTests`, `FieldAliasEmitTests`, `ExceptionEmitTests`, `IteratorEmitTests`: arrays, ownership and aliasing, structs, classes, traits, module state, function values, optional values and arrays that may be null, lazy sequences, their forms and refusals.
 - `SharedStateEmitTests` (#1422): shared collections, module state of each thread and its readers, the initializer run
   once, strings, array fields and optional fields that may be null, methods that pass their object on, upcasts,

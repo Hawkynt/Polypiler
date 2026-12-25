@@ -257,12 +257,10 @@ public sealed class ScalarEmissionTests {
 
   [Test]
   public void TypesAndOperationsWithoutAGoForm_AreRefused() {
-    var big = L("a", IrType.BigInt);
-    Assert.That(Problems(Returning(IrType.BigInt, [big], R(big))), Has.Some.Contains("PLY2150"));
-    Assert.That(Problems(Returning(IrType.I32, [_a], new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [new IrStrConst("x")]))), Has.Some.Contains("PLY2151"));
-    var other = L("b", IrType.BigInt);
-    Assert.That(Problems(Returning(IrType.Bool, [big, other], Bin(IrBinaryOp.Less, R(big), R(other)))), Has.Some.Contains("PLY2151"));
-    Assert.That(() => GoEmitter.Emit(Returning(IrType.BigInt, [big], R(big))), Throws.ArgumentException.With.Message.Contains("PLY2150").Or.Message.Contains("no Go representation"));
+    var variant = L("a", IrType.Variant);
+    Assert.That(Problems(Returning(IrType.Variant, [variant], R(variant))), Has.Some.Contains("PLY2150"));
+    Assert.That(Problems(Returning(IrType.I32, [_a], new IrIntrinsic(IrIntrinsicOp.StrIndexOf, IrType.I32, [new IrStrConst("x"), new IrStrConst("y")]))), Has.Some.Contains("PLY2151"));
+    Assert.That(() => GoEmitter.Emit(Returning(IrType.Variant, [variant], R(variant))), Throws.ArgumentException.With.Message.Contains("PLY2150").Or.Message.Contains("no Go representation"));
   }
 
   [Test]
@@ -280,6 +278,23 @@ public sealed class ScalarEmissionTests {
     var sine = Legalized(Returning(IrType.F64, [_da], new IrIntrinsic(IrIntrinsicOp.Sin, IrType.F64, [R(_da)])));
     Assert.That(sine.Select(file => file.Path), Does.Contain(GoEmitter.RuntimeFile));
     Assert.That(sine.Single(file => file.Path == GoEmitter.RuntimeFile).Helpers, Is.Not.Empty);
+  }
+
+  [Test]
+  public void NarrowedComputation_WritesItsOperandsOnce() {
+    var (bytes, flag) = (L("a", IrType.Array(IrType.U8)), L("c", IrType.Bool));
+    IrExpr Wide(IrExpr value) => new IrConvert(IrType.I32, value);
+    var value = Bin(IrBinaryOp.Xor, Wide(new IrArrayLoad(R(bytes), I(0))), Wide(new IrConditional(R(flag), new IrArrayLoad(R(bytes), I(1)), C(IrType.U8, 0))));
+    var body = Body(IrType.U8, [bytes, flag], new IrConvert(IrType.U8, value));
+    Assert.That(body.Split("a[0]").Length - 1, Is.EqualTo(1), "a value computed twice leaves a variable nothing reads, which Go refuses");
+    Assert.That(body, Does.Contain("t2 := a[0]").Or.Contain("t := a[0]"));
+  }
+
+  [Test]
+  public void IdentityOfArrays_IsRefused_ButTheTestForNullIsNot() {
+    var (left, right) = (L("a", IrType.Array(IrType.I32)), L("b", IrType.Array(IrType.I32)));
+    Assert.That(Problems(Returning(IrType.Bool, [left, right], new IrReferenceEquals(R(left), R(right)))), Has.One.Contains("PLY2151").And.One.Contains("identity of two arrays"));
+    Assert.That(Body(IrType.Bool, [left], new IrReferenceEquals(R(left), new IrNull(left.Type))), Does.Contain("return a == nil"));
   }
 
 }

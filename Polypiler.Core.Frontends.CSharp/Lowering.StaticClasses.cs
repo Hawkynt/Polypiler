@@ -1,0 +1,93 @@
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Polypiler.Core.Frontends.CSharp;
+
+/// <summary>
+/// Several static classes in one module (#2971). One of them is the host, whose name the module and whose
+/// members keep theirs: the first public one of the files, or the first where none is public. The fields
+/// and methods of any other are lowered as the host's are, under the name of their class and their own,
+/// <c>Tables_Crc</c>, and code outside the module sees such a member only where its class is public too.
+/// </summary>
+internal sealed partial class Lowering {
+
+  /// <summary>Every static class of the files, the host among them.</summary>
+  private readonly HashSet<INamedTypeSymbol> _staticClasses = new(SymbolEqualityComparer.Default);
+
+  /// <summary>The names in the IR of the fields and methods of the static classes beside the host; the overloads of a method share one.</summary>
+  private readonly Dictionary<ISymbol, string> _qualified = new(SymbolEqualityComparer.Default);
+
+  /// <summary>The names made for members of the module, none of which is given twice.</summary>
+  private readonly HashSet<string> _taken = [];
+
+  /// <summary>Whether a member declares a static class.</summary>
+  private static bool IsStaticClass(MemberDeclarationSyntax member) => member is ClassDeclarationSyntax type && type.Modifiers.Any(SyntaxKind.StaticKeyword);
+
+  /// <summary>Whether a method is one of a static class of the files.</summary>
+  private bool IsOwn(IMethodSymbol method) => this._staticClasses.Contains(method.ContainingType);
+
+  /// <summary>The name a member of a static class has in the IR, overloads and type arguments aside.</summary>
+  private string BaseName(ISymbol member) => this._qualified.GetValueOrDefault(member.OriginalDefinition) ?? member.Name;
+
+  /// <summary>Whether code outside the module sees a method of a static class: a public one of the host, or of a class that is public itself.</summary>
+  private bool IsPublic(IMethodSymbol method)
+    => method.DeclaredAccessibility == Accessibility.Public && (!this._qualified.ContainsKey(method.OriginalDefinition) || IsVisible(method.ContainingType));
+
+  /// <summary>
+  /// The static classes a file declares, at its top and nested in one another, with the other types beside
+  /// and inside them added to the lists that hold them. A file may declare types alone.
+  /// </summary>
+  private List<ClassDeclarationSyntax> StaticClasses(CompilationUnitSyntax root, List<TypeDeclarationSyntax> types, List<EnumDeclarationSyntax> enums) {
+    var members = root.Members;
+    if (members.Count == 1 && members[0] is BaseNamespaceDeclarationSyntax scope)
+      members = scope.Members;
+
+    if (members.FirstOrDefault(member => member is not (BaseTypeDeclarationSyntax or DelegateDeclarationSyntax)) is { } other)
+      throw new UnsupportedException(other, "a file that is not one namespace of types");
+
+    this._delegates.AddRange(members.OfType<DelegateDeclarationSyntax>().Select(declared => (path, model, declared)));
+    var classes = new List<ClassDeclarationSyntax>();
+    this.Collect(members, classes, types, enums);
+    return classes;
+  }
+
+  private void Collect(IEnumerable<MemberDeclarationSyntax> members, List<ClassDeclarationSyntax> classes, List<TypeDeclarationSyntax> types, List<EnumDeclarationSyntax> enums) {
+    foreach (var member in members)
+      if (member is EnumDeclarationSyntax named) {
+        enums.Add(named);
+      } else if (IsStruct(member) || IsClass(member)) {
+        types.Add((TypeDeclarationSyntax)member);
+      } else if (IsStaticClass(member)) {
+        var type = (ClassDeclarationSyntax)member;
+        if (type.TypeParameterList is not null)
+          throw new UnsupportedException(type.TypeParameterList, "a generic class");
+
+        classes.Add(type);
+        this.Collect(type.Members, classes, types, enums);
+      }
+  }
+
+  /// <summary>
+  /// Chooses the host among the static classes and names the members of the others, before anything that
+  /// uses one is lowered. The host's parts come last, so that its initializers may read what the others hold.
+  /// </summary>
+  private List<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> HostLast(IReadOnlyList<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> classes) {
+    var symbols = classes.Select(part => part.Model.GetDeclaredSymbol(part.Type)!).ToList();
+    this._staticClasses.UnionWith(symbols);
+    this._class = symbols.FirstOrDefault(IsVisible) ?? symbols.FirstOrDefault();
+    foreach (var symbol in this._staticClasses.Where(symbol => !this.IsHost(symbol)))
+      foreach (var group in symbol.GetMembers().Where(member => member is IFieldSymbol or IMethodSymbol { MethodKind: MethodKind.Ordinary }).GroupBy(member => member.Name)) {
+        var name = this.Unused($"{symbol.Name}_{group.Key}");
+        foreach (var member in group)
+          this._qualified[member] = name;
+      }
+
+    return [.. classes.Zip(symbols).OrderBy(part => this.IsHost(part.Second)).Select(part => part.First)];
+  }
+
+  private bool IsHost(INamedTypeSymbol type) => SymbolEqualityComparer.Default.Equals(type, this._class);
+
+}

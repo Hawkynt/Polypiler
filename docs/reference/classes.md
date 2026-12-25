@@ -132,6 +132,9 @@ holds an object.
 | `Array.isArray(o.f)` of a field JSDoc states as `T[]` of a class a required file declares, which only `null` reaches (#2379) | `o.f !== null`: no array reaches the field, and nothing outside the translation makes the class's objects | supported |
 | `m(a, b)` of a derived class over `m(a)` of its base: a method declared again with another number of parameters (#2371) | a method of its own that hides the base's, no override; a call of `m` through the base class stays where no object of the hiding class can reach it - the module neither makes (`new W(…)`) nor exports the hiding class or one below it, or the call is `this.m(…)` in a method every hiding class replaces without `super.m` | supported |
 | a call through the base class that objects of the hiding class may run | - | `PLY1102`: "a call of m through B, whose objects may be W, which takes 2 parameters for its 1", at the call |
+| a method whose parameter JSDoc states as a union of supported types, `@param {string\|uint8[]} data`, that a `typeof`, `Array.isArray` or `ArrayBuffer.isView` test of the body separates (#2744) | one method of the name per alternative, each with the `typeof` tests of the parameter decided and the branches they rule out neither typed nor lowered; the one of the alternative its base class's method takes overrides that method and comes first; a call of the file calls the one of the kind it passes. C# writes overloads (a `null` argument cast to the parameter's type), JavaScript, Python and Perl one method of the name that tests the value with `typeof`, `isinstance` or `ref` and calls the one of its kind, Rust one function per alternative, the one the trait or base class declares under the name and every other after what it takes (`feed` and `feed_str`, or `feed_bytes` beside a string `feed`; a type of no word of its own, or two alternatives of one word, spelled out: `size_i32`) | supported |
+| a union no test separates, one of a parameter of a function of the module, of a method a derived class overrides, of an override whose base method takes none of the alternatives, or of two alternatives of one type | - | `PLY1101`: "parameter 'd' of 'C.Size' has no supported JSDoc type": no alternative is picked |
+| specialisations a target's test cannot tell apart: a number and a string in Perl, a double before another alternative in Python, a 64-bit integer in JavaScript | - | the target refuses them by name |
 | `get k()` of one type and `set k(v)` of another, as a setter that copies an Array into the typed array its getter returns (#2376) | getter and setter methods; in C# a getter-only property and a method `set_k(v)`, which an assignment of the property calls | supported |
 | `const C = Object.freeze({ K: { name: '…', level: 1 }, … })` of members of one shape of strings, numbers and truth values (#1371) | a class `C` of read-only fields, `C.K` a new object of its values | supported |
 | `Object.keys(o)` of an object of a class or a record, `Object.keys(o).forEach(key => …)`, `for (const key of Object.keys(o))` with `o[key]` and `r[key] = v` (#1373) | the Array of its keys; the body once per key, `o[key]` the field | supported |
@@ -284,7 +287,10 @@ returns, as `IBlockCipherInstance.Result` of the Cipher framework calls `this.is
 this.DecryptBlock(block) : this.EncryptBlock(block)` in a class that overrides `Result` itself, the
 call has no value (#1389). The declaration that takes it lowers as the call, followed by a throw
 that the call never returns to, and the statements behind it, the update of a `for` loop among them,
-are never written.
+are never written. A parameter of an override that JSDoc states nothing for takes the type JSDoc
+states for it on the method it overrides, or on another override of the slot, as its result does: the
+`CreateInstance(isInverse)` of an algorithm, which the file calls only through the framework's base
+class, is the `bool` the base states rather than a double no call decides (#2757).
 
 **Go.** A class is a struct held through a pointer that embeds the struct of its base class, a method some
 class overrides is reached through an interface the object holds of itself, and `New…` makes an object

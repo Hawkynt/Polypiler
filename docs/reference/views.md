@@ -135,7 +135,14 @@ host's byte order and needs an aligned offset; `b.buffer` used other than in the
 A view escapes when it is stored into a field of a class: the field is a memory, and so is the variable the
 stored view is read from, and every view that reaches the same place. A view that stays in its function is
 a span. A view kept in a field has to be made of a typed array or of a memory where it is stored - a
-conditional between two views is refused with `PLY1102`. A view that escapes into a variable of the module
+conditional between two views is refused with `PLY1102`.
+A typed array and a view of the same elements that reach one place - a parameter, a variable, the arms of
+a conditional - make it a view, and the typed array goes in as the view of all of it (#2757): a write
+through the parameter is seen by the array, as it is in node, and no copy is made. A parameter JSDoc
+states as `uint8[]` and its kin is a view where a view of the stated elements reaches it. Two views that
+reach one place join what they view, whichever comes first. An array that may be `null` or `undefined`
+where a view is expected is refused with `PLY1102`, and so is a view that genuinely shares a buffer with
+another, as two views over one `ArrayBuffer` do. A view that escapes into a variable of the module
 or a closure is not imported yet. `for…of` over a plain `Array` is refused.
 
 ## C# backend

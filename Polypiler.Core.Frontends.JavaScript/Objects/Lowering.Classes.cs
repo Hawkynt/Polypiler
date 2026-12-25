@@ -95,14 +95,16 @@ internal sealed partial class Lowering {
         return new IrMethodCall(types.ModelOf(read).ReturnType, holder.Methods[read], null, []);
       case MemberExpression member when types.Of(member.Object).Class is { } owner:
         return this.Property(member, owner);
-      case CallExpression { Callee: MemberExpression callee } call when types.Names.Callee(callee) is { Class: { } owner, IsStatic: true } method:
+      case CallExpression { Callee: MemberExpression callee } call when types.Names.Callee(callee) is { Class: { } owner, IsStatic: true } named:
+        // The specialisation of the kind the call passes (#2744).
+        var method = types.Specialised(named, call);
         return new IrMethodCall(types.ModelOf(method).ReturnType, owner.Methods[method], null, this.Arguments(call, call.Arguments, method));
       case CallExpression { Callee: MemberExpression { Computed: false } callee } call when types.Of(callee.Object).Class is { } owner:
         // A field holds a function value, which the call calls; it hides a method of the same key (#1408).
         if (Binder.KeyOf(callee) is { } held && owner.Field(held) is not null)
           return this.Invocation(call);
 
-        if (Binder.KeyOf(callee) is not { } key || types.MethodOf(owner, key) is not { } invoked)
+        if (Binder.KeyOf(callee) is not { } key || types.MethodOf(owner, key, call) is not { } invoked)
           throw this.Unsupported(callee, $"the method {types.Text(callee.Property)} of {owner.Name}, which it does not have");
 
         // A method a class below declares is called of the object as one of that class (#2619).
