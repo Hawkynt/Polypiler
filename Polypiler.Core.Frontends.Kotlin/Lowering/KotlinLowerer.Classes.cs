@@ -1188,6 +1188,39 @@ internal sealed partial class KotlinLowerer {
     => container.Statics.OfType<KProperty>().FirstOrDefault(property => property.Receiver is null && property.Name == name);
 
   /// <summary>
+  /// A call of a method of the class whose fields are being typed, which <see cref="MethodsEarly"/> cannot
+  /// declare before the class's own fields (#3368): the result of the method of its name and its number of
+  /// arguments, in the class or a supertype, stands in for the value in the probe. The result is the declared
+  /// one, or one read from a plain body (<see cref="ResultOf"/>). <see langword="null"/> where no method of the
+  /// name takes the arguments.
+  /// </summary>
+  private IrExpr? LaterMethodCall(Container container, string name, KCall call) {
+    if (!this._typingFields)
+      return null;
+
+    var given = call.Arguments.Count + (call.Trailing is null ? 0 : 1);
+    var candidates = container.Supers.Where(super => super.Class is not null)
+      .SelectMany(super => super.Class!.Members.OfType<KFunction>().Where(function => function.Name == name && function.Receiver is null
+        && function.Parameters.Count >= given && function.Parameters.Skip(given).All(parameter => parameter.Default is not null)).Select(function => (super, function)))
+      .ToList();
+    if (candidates.Count == 0)
+      return null;
+
+    var outer = this._container;
+    try {
+      var results = candidates.Select(candidate => {
+        this._container = candidate.super;
+        return candidate.function.TypeParameters.Count == 0 ? this.ResultOf(candidate.function) : null;
+      }).ToList();
+      return results.Contains(null) || results.Distinct().Count() != 1
+        ? throw Refuse(KotlinFrontend.Function, call, $"the result of the function '{name}' is needed before it is declared: declare its type")
+        : new IrThrowExpression(results[0]!, new IrConst(IrType.I32, 0));
+    } finally {
+      this._container = outer;
+    }
+  }
+
+  /// <summary>
   /// The type of a static the initializer of a field reads before the statics are lowered - a constant
   /// of the companion declared after the field, or of an object a nested class stands in (#2595): its
   /// declared type, else the type of its initializer, which stands in for the value in the probe.
@@ -1360,7 +1393,7 @@ internal sealed partial class KotlinLowerer {
     try {
       this.Aside(() => {
         this.DeclareFields(container);
-        if (container.Failed || container.Type is not { IsDefined: true })
+        if (container.Failed || container.Interface is null && container.Type is not { IsDefined: true })
           return;
 
         foreach (var function in type.Members.OfType<KFunction>().Where(function => function.Name == name && !function.Modifiers.Contains("override") && this._declaredEarly.Add(function)))
@@ -1451,7 +1484,7 @@ internal sealed partial class KotlinLowerer {
 
     return this.MethodsOf(container, member.Name) is { } methods
       ? this.UserCall(member.Name, methods, call, receiver)
-      : this.ExtensionCall(receiver, member, call) ?? throw Refuse(KotlinFrontend.Function, call, $"the class '{container.Name}' has no function '{member.Name}'");
+      : this.ExtensionCall(receiver, member, call) ?? this.LaterMethodCall(container, member.Name, call) ?? throw Refuse(KotlinFrontend.Function, call, $"the class '{container.Name}' has no function '{member.Name}'");
   }
 
   /// <summary>The entry of an enum of a name, as a constant of the enum, or <see langword="null"/>.</summary>
