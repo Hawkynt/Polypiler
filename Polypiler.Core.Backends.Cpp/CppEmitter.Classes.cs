@@ -116,6 +116,7 @@ public static partial class CppEmitter {
       var interfaces = module.Types.OfType<IrInterfaceType>().ToList();
       var classes = OrderClassesByHierarchy(module.Types.OfType<IrClassType>().Where(IsUserClass).ToList());
       var userExceptions = module.Types.OfType<IrClassType>().Where(c => !c.IsLibrary && IrExceptionClass.IsException(c)).ToList();
+      this.FindSkippedClasses(classes);
 
       foreach (var iface in interfaces)
         text.Append("class ").Append(this._typeNames[iface]).Append(";\n");
@@ -199,6 +200,7 @@ public static partial class CppEmitter {
         if (cls.IsRecord)
           text.Append("  bool operator==(const ").Append(name).Append("& other) const;\n");
 
+        this.EmitSkippedConstructor(cls, text);
         text.Append("};\n\n");
       }
     }
@@ -273,7 +275,7 @@ public static partial class CppEmitter {
       }
 
       var startIndex = 0;
-      var initList = "";
+      var initList = this.SkippingInitializer(cls);
       if (fn.Body.Statements.Count > 0 &&
           fn.Body.Statements[0] is IrExprStmt { Expression: IrCall ctorCall } &&
           ctorCall.Arguments.Count >= 1 &&
