@@ -132,6 +132,11 @@ the host reach each language's own exceptions?
        nearest millisecond on Java 8, which would wake too early.
      - Each other operation is refused with `PLY3150`: "host operation '<name>' is not supported by the JVM
        backend".
+   - **Go** has the process, the clock, the zone's type record and random numbers on every profile (#3059),
+     and not the files:
+     - `os.Stdout`, `os.Stderr`, `os.Exit`, `os.Args`, `os.LookupEnv`, `os.Executable`, `runtime.GOOS`,
+       `time.Now`, `time.Since`, `time.Sleep`, `Zone` and `IsDST` of a `time.Time`, `crypto/rand`, and
+       `math/rand/v2` from Go 1.22 on; before, a random number is 53 bits of `crypto/rand`.
    - **Every other backend** has neither until an issue fills its row. A profile without the
      capability refuses each host operation with the backend's own diagnostic for an operation it
      cannot express (its `InexpressibleDescriptor`): "host

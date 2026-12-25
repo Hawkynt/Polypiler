@@ -139,6 +139,13 @@ public sealed class GoSyntaxTests {
     Assert.That(declarations.Select(declaration => declaration.GetType().Name), Is.EqualTo(new[] { "GoFuncDecl", "GoVarDecl", "GoConstDecl", "GoTypeDecl" }));
   }
 
+  /// <summary>The texts of the helpers have the line endings of the checkout, <c>\r\n</c> on Windows; what is printed has Go's.</summary>
+  [Test]
+  public void AComment_EndsBeforeTheCarriageReturn() {
+    var declaration = GoSyntaxReader.ReadDeclarations("// What it is.\r\ntype T struct {\r\n\tx int32\r\n}\r\n").Single();
+    Assert.That(GoPrinter.Print(declaration), Is.EqualTo("// What it is.\ntype T struct {\n\tx int32\n}\n"));
+  }
+
   private sealed record Foreign : GoExpr;
 
   private sealed record ForeignStatement : GoStmt;
@@ -158,12 +165,14 @@ public static class GoCanonicalTexts {
     "a == b || c && d", "(a || b) && c", "x.y.z", "math.Sqrt(x)", "*p", "&x", "- -x", "f(xs...)", "[4]int{}", "map[string]int{}",
     "0x811C9DC5", "1.5", "1e-07", "\"text\"", "f()(1)", "a[i][j]", "(*p)[i]", "struct{}{}", "[]func(int32) int32{}",
     "func(a int32) (int32, bool) {\n\treturn a, true\n}", "func() {\n}()", "a.b(c).d",
-    "u.(T).Value", "u.(*T)", "f(u).(p.T)", "interface{}(x)"
+    "u.(T).Value", "u.(*T)", "f(u).(p.T)", "interface{}(x)",
+    "&M[string, *T]{}", "f[int32, []byte](x)", "f[int32](x)", "map[string]*E[string, float64]{}"
   ];
 
   /// <summary>Files, each as gofmt prints it.</summary>
   public static IEnumerable<string> Files() => [
     "package p\n",
+    "package p\n\ntype A [4]int\n\ntype B [n]int\n\ntype E[K comparable, V any] struct {\n\tkey  K\n\tnext *E[K, V]\n}\n\nfunc (e *E[K, V]) after() *E[K, V] {\n\treturn e.next\n}\n\nfunc G[T any](x T) T {\n\treturn x\n}\n",
     "package p\n\ntype U interface {\n\ttag() int32\n\tsame(v U) bool\n}\n\ntype UA struct {\n\tValue *int32\n}\n\nfunc (UA) tag() int32 {\n\treturn 0\n}\n\nfunc F(u U) int32 {\n\treturn *u.(UA).Value\n}\n",
     "package p\n\nfunc F(v any) *A {\n\tswitch d := v.(type) {\n\tcase *A:\n\t\treturn d\n\tcase *B, *C:\n\t\treturn nil\n\tdefault:\n\t\treturn nil\n\t}\n}\n",
     "package p\n\nfunc F(v any) int {\n\tswitch v.(type) {\n\tcase nil:\n\t\treturn 0\n\t}\n\treturn 1\n}\n",

@@ -109,7 +109,7 @@ public static class GoSyntaxReader {
         if (character == '/' && index + 1 < source.Length && source[index + 1] == '/') {
           var end = source.IndexOf('\n', index);
           end = end < 0 ? source.Length : end;
-          var text = source[(index + 2)..end];
+          var text = source[(index + 2)..end].TrimEnd('\r');
           comments.Add(text.StartsWith(' ') ? text[1..] : text);
           newlines = 0;
           index = end;
@@ -340,8 +340,9 @@ public static class GoSyntaxReader {
       }
 
       var name = this.Identifier();
+      var parameters = this.Accept("[") ? this.Fields("]") : [];
       var signature = this.Signature();
-      return new GoFuncDecl(name, signature, this.Block()) { Receiver = receiver };
+      return new GoFuncDecl(name, signature, this.Block()) { Receiver = receiver, TypeParameters = parameters };
     }
 
     private GoDecl Value(bool constant) {
@@ -363,7 +364,10 @@ public static class GoSyntaxReader {
     private GoTypeDecl TypeDeclaration() {
       this.Expect("type");
       var name = this.Identifier();
-      return new GoTypeDecl(name, this.Type());
+      // type T [n]E is an array, type T [K any] … a generic type.
+      var isGeneric = this.Peek.Is("[") && this.PeekAt(1).Kind == Kind.Ident && !this.PeekAt(2).Is("]");
+      var parameters = isGeneric && this.Accept("[") ? this.Fields("]") : [];
+      return new GoTypeDecl(name, this.Type()) { TypeParameters = parameters };
     }
 
     private GoFuncType Signature() {
@@ -512,7 +516,15 @@ public static class GoSyntaxReader {
       if (this.Accept("."))
         name = new GoSelector(name, this.Identifier());
 
-      return name;
+      if (!this.Accept("["))
+        return name;
+
+      var arguments = new List<GoExpr> { this.Type() };
+      while (this.Accept(","))
+        arguments.Add(this.Type());
+
+      this.Expect("]");
+      return new GoInstance(name, arguments);
     }
 
     #endregion
@@ -823,14 +835,19 @@ public static class GoSyntaxReader {
             continue;
           }
 
+          // One type argument reads as an index, which prints the same.
+          var arguments = new List<GoExpr> { low! };
+          while (this.Accept(","))
+            arguments.Add(this.Type());
+
           this.Expect("]");
           this._level = outer;
-          expression = new GoIndex(expression, low!);
+          expression = arguments.Count > 1 ? new GoInstance(expression, arguments) : new GoIndex(expression, low!);
           continue;
         }
 
         // In the clause of if, for and switch a brace after a type name opens the block, not a composite literal.
-        if (this.Peek.Is("{") && IsLiteralType(expression) && (this._level >= 0 || expression is GoArrayType or GoMapType or GoStructType)) {
+        if (this.Peek.Is("{") && IsLiteralType(expression) && (this._level >= 0 || expression is GoArrayType or GoMapType or GoStructType or GoInstance)) {
           expression = this.Composite(expression);
           continue;
         }
@@ -839,7 +856,7 @@ public static class GoSyntaxReader {
       }
     }
 
-    private static bool IsLiteralType(GoExpr expression) => expression is GoIdent or GoSelector { Target: GoIdent } or GoArrayType or GoMapType or GoStructType;
+    private static bool IsLiteralType(GoExpr expression) => expression is GoIdent or GoSelector { Target: GoIdent } or GoArrayType or GoMapType or GoStructType or GoInstance;
 
     private GoComposite Composite(GoExpr? type) {
       var open = this.Expect("{");

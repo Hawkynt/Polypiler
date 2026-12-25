@@ -14,7 +14,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-null.feature</c> (#2965): arrays that may be null in C#
+/// The steps of <c>tests/features/lang/go/be-go-null.feature</c> (#2965, #3123): arrays that may be null in C#
 /// and strings that may be in JavaScript, vetted, built and run by the pinned go, and compared with the C#
 /// compiler's build, with what node gives and with the interpreter.
 /// </summary>
@@ -25,6 +25,9 @@ public sealed class GoNullSteps {
   private GoTranslation? _translation;
   private IReadOnlyList<string> _problems = [];
   private List<(PrototypeCall Call, string Value)> _cases = [];
+
+  /// <summary>Whether the interpreter runs the module: it has no array of strings with <c>null</c> in it yet (#3125).</summary>
+  private bool _isInterpreted = true;
 
   private string Text => string.Join("\n", this._translation!.Files!.Select(file => file.Content));
 
@@ -43,18 +46,27 @@ public sealed class GoNullSteps {
     this._cases = [.. GoNullCases.ScriptCalls];
   }
 
+  [Given("^the JavaScript table of strings with free places$")]
+  public void TheTable() {
+    var imported = JavaScriptFrontend.Import("elements.js", GoNullCases.Elements);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics));
+    this._module = imported.Module;
+    this._cases = [.. GoNullCases.ElementCalls];
+    this._isInterpreted = false;
+  }
+
   [Given("^the C# source \"(.*)\"$")]
   public void TheSource(string source) => this._module = PrototypeFixture.Import("S.cs", source);
 
   [Given("^the JavaScript source \"(.*)\"$")]
   public void TheScript(string source) => this._module = JavaScriptFrontend.Import("m.js", source).Module;
 
-  [Given("^a function that puts a string it has tested for null into an array$")]
-  public void AStringInAnArray() {
+  [Given("^a function that puts a string it has tested for null into a list$")]
+  public void AStringInAList() {
     var text = new IrLocal("s", IrType.String);
-    var array = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.String), [new IrLocalRef(text)]);
-    this._module = new("M", [new("f", true, array.Type, [text], [], new IrBlock([
-      new IrIf(new IrIsNull(new IrLocalRef(text)), new IrBlock([new IrReturn(array)]), null), new IrReturn(new IrNull(array.Type))
+    var list = new IrCollection(IrCollectionOp.ListOf, IrType.List(IrType.String), [new IrLocalRef(text)]);
+    this._module = new("M", [new("f", true, list.Type, [text], [], new IrBlock([
+      new IrIf(new IrIsNull(new IrLocalRef(text)), new IrBlock([new IrReturn(list)]), null), new IrReturn(new IrNull(list.Type))
     ]))]);
   }
 
@@ -70,12 +82,16 @@ public sealed class GoNullSteps {
   [Then("^the package contains \"(.*)\"$")]
   public void Contains(string text) => Assert.That(this.Text, Does.Contain(text));
 
+  [Then("^the package does not contain \"(.*)\"$")]
+  public void ContainsNot(string text) => Assert.That(this.Text, Does.Not.Contain(text));
+
   [Then("^every call gives what (?:.NET|node) gives$")]
   public void Gives() {
     var calls = this._cases.Select(entry => entry.Call).ToList();
     string[] values = [.. this._cases.Select(entry => $"{entry.Call}: {entry.Value}")];
     Assert.That(values, Has.Some.Contains(PrototypeFixture.Trap(IrTrap.NullReference)), "the cases reach the trap");
-    Assert.That(calls.Select(call => $"{call}: {PrototypeFixture.InterpretedOutcome(this._module!, call)}"), Is.EqualTo(values), "the interpreter");
+    if (this._isInterpreted)
+      Assert.That(calls.Select(call => $"{call}: {PrototypeFixture.InterpretedOutcome(this._module!, call)}"), Is.EqualTo(values), "the interpreter");
     new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
     Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, calls).Zip(calls, (outcome, call) => $"{call}: {outcome}"), Is.EqualTo(values), this.Text);
   }

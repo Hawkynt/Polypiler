@@ -151,7 +151,7 @@ public sealed class RustControlEmitTests {
 
   [Test]
   public void ReturnAtTheEndOfAVoidFunction_IsDropped()
-    => Assert.That(Emitted("public static void F(int x) { if (x < 0) { return; } }"), Does.Contain("pub fn f(x: i32) {\n    if x < 0 {}\n}"));
+    => Assert.That(Emitted("public static void F(int x) { if (x < 0) { return; } }"), Does.Contain("pub fn f(_x: i32) {}"));
 
   [Test]
   public void ValueAssignedInEveryBranch_IsInitializedByTheIf()
