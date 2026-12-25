@@ -163,6 +163,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("public static bool F(int a) => a is > 1 and var b;", "VarPattern", 45, TestName = "is pattern")]
   [TestCase("public static void F(int[] a) { (a) = a; }", "ParenthesizedExpression", 33, TestName = "parenthesized target")]
   [TestCase("public static void F(int[] a) { a.Length.ToString(\"N2\"); }", "Int32.ToString(String) with the format \"N2\"", 33, TestName = "member call")]
+  [TestCase("static int[] A = [1]; static readonly int[] T = [.. A]; public static int F(int i) => ++A[0] + T[i];", "an initializer of T that needs a function of its own and reads or writes a static field", 49, TestName = "table from a spread of state")]
   public void UnsupportedConstruct_IsRefusedWithItsPosition(string method, string what, int column) {
     var diagnostic = Refusal(PrototypeFixture.Wrap(method));
     Assert.That(diagnostic, Is.EqualTo(CSharpFrontend.UnsupportedDescriptor.At(
