@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
@@ -200,12 +201,12 @@ public sealed class JvmTableTests {
       Is.EqualTo(new[] { "the value of the static array 'Other.TABLE' cannot be read from the static initializer of the class" }));
   }
 
-  /// <summary>A function of <paramref name="bytes"/> bytes of code: <c>x = x + 1</c> has four, <c>x = x + 6</c> five, the return two.</summary>
+  /// <summary>A function of <paramref name="bytes"/> bytes of code: <c>x = x * 3</c> has four, <c>x = x * 6</c> five, the return two.</summary>
   private static IrModule LongFunction(int bytes) {
     var x = L("x", IrType.I32);
     var longer = (bytes - 2) % 4;
-    IrStmt Step(int by) => new IrAssign(x, Bin(IrBinaryOp.Add, R(x), I(by)));
-    return new("Tables", [Function("Long", IrType.I32, [x], [.. Enumerable.Repeat(Step(6), longer), .. Enumerable.Repeat(Step(1), ((bytes - 2) / 4) - longer), new IrReturn(R(x))])]);
+    IrStmt Step(int by) => new IrAssign(x, Bin(IrBinaryOp.Multiply, R(x), I(by)));
+    return new("Tables", [Function("Long", IrType.I32, [x], [.. Enumerable.Repeat(Step(6), longer), .. Enumerable.Repeat(Step(3), ((bytes - 2) / 4) - longer), new IrReturn(R(x))])]);
   }
 
   /// <summary>Test design 8: the longest method the JVM takes runs, a byte more is refused by the check and by the emission.</summary>
@@ -213,7 +214,8 @@ public sealed class JvmTableTests {
   public void Method_AtTheLimitOfTheJvm_RunsAndOneByteMoreIsRefused() {
     var longest = LongFunction(65535);
     Assert.That(JvmEmitter.Check(longest), Is.Empty);
-    Assert.That(RunHarness(JvmEmitter.Emit(longest), "public class Harness { public static void main(String[] args) { System.out.println(Tables.Long(0)); } }"), Is.EqualTo("16388"));
+    Assert.That(RunHarness(JvmEmitter.Emit(longest), "public class Harness { public static void main(String[] args) { System.out.println(Tables.Long(1)); } }"),
+      Is.EqualTo(Enumerable.Repeat(3, 16382).Aggregate(6, (product, factor) => unchecked(product * factor)).ToString(CultureInfo.InvariantCulture)));
 
     const string refusal = "the code of 'Tables.Long' has 65536 bytes, a method of the JVM holds 65535";
     var tooLong = LongFunction(65536);

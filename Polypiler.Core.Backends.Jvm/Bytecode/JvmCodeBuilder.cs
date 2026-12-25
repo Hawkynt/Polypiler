@@ -235,6 +235,12 @@ internal sealed partial class JvmCodeBuilder {
     this.Append(MakeLocalInstruction(baseOp, compactBase, slot));
   }
 
+  /// <summary>Emits <c>iinc</c>, which adds a constant to an <c>int</c> in a slot, in its <c>wide</c> form where a byte cannot hold the slot or the constant (#3308).</summary>
+  public void EmitIncrement(ushort slot, short amount) {
+    if (this._reachable)
+      this.Append(Instruction.Increment(slot, amount));
+  }
+
   /// <summary>Emits a simple 1-byte opcode with explicit stack pop/push effects.</summary>
   public void EmitOp(JvmOpcode opcode, int popCount, VType? pushType = null) {
     if (!this._reachable)
@@ -687,6 +693,8 @@ internal sealed partial class JvmCodeBuilder {
     public static Instruction LookupSwitch(JvmLabel def, (int, JvmLabel)[] pairs) => new(JvmOpcode.Lookupswitch, 6, target: def, lookupPairs: pairs);
     public static Instruction InvokeInterface(ushort cpIndex, byte count) => new(JvmOpcode.Invokeinterface, 7, operand: cpIndex, low: count);
 
+    public static Instruction Increment(ushort slot, short amount) => new(JvmOpcode.Iinc, (byte)(slot <= byte.MaxValue && amount is >= sbyte.MinValue and <= sbyte.MaxValue ? 10 : 11), slot, low: amount);
+
     /// <summary>The target of a jump in its short form, whose offset has 16 bits; <see langword="null"/> for any other instruction.</summary>
     public JvmLabel? ShortTarget => this._kind == 4 ? this._target : null;
 
@@ -705,8 +713,9 @@ internal sealed partial class JvmCodeBuilder {
     public bool EndsFlow => this._opcode is JvmOpcode.Goto or JvmOpcode.Tableswitch or JvmOpcode.Lookupswitch or JvmOpcode.Athrow
       or (>= JvmOpcode.Ireturn and <= JvmOpcode.Return);
 
-    /// <summary>The local a load or a store works on; <see langword="null"/> for any other instruction.</summary>
+    /// <summary>The local a load or a store works on; <see langword="null"/> for any other instruction. An increment reads first: behind it nothing is known that was not before.</summary>
     public (int Slot, bool IsWrite)? LocalAccess => this._opcode switch {
+      JvmOpcode.Iinc => (this._operand, false),
       >= JvmOpcode.Iload and <= JvmOpcode.Aload => (this._operand, false),
       >= JvmOpcode.Iload0 and < JvmOpcode.Iaload => ((this._opcode - JvmOpcode.Iload0) & 3, false),
       >= JvmOpcode.Istore and <= JvmOpcode.Astore => (this._operand, true),
@@ -726,6 +735,8 @@ internal sealed partial class JvmCodeBuilder {
       5 => 1 + Padding(pc) + 12 + (this._tableTargets!.Length * 4),
       6 => 1 + Padding(pc) + 8 + (this._lookupPairs!.Length * 8),
       9 => 8,
+      10 => 3,
+      11 => 6,
       _ => 5
     };
 
@@ -750,6 +761,17 @@ internal sealed partial class JvmCodeBuilder {
         case 4:
           code[pc] = (byte)this._opcode;
           BinaryPrimitives.WriteInt16BigEndian(code.AsSpan(pc + 1, 2), (short)(resolve(this._target!) - pc));
+          break;
+        case 10:
+          code[pc] = (byte)this._opcode;
+          code[pc + 1] = (byte)this._operand;
+          code[pc + 2] = (byte)(sbyte)this._low;
+          break;
+        case 11:
+          code[pc] = (byte)JvmOpcode.Wide;
+          code[pc + 1] = (byte)this._opcode;
+          BinaryPrimitives.WriteUInt16BigEndian(code.AsSpan(pc + 2, 2), this._operand);
+          BinaryPrimitives.WriteInt16BigEndian(code.AsSpan(pc + 4, 2), (short)this._low);
           break;
         case 5: {
           code[pc] = (byte)JvmOpcode.Tableswitch;

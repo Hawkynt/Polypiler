@@ -299,6 +299,24 @@ operand the bounds above prove to fit. A quotient, a remainder, a right shift an
 `long` and are cut by `l2i`, as is an operation of two such values: one `ladd` and one `l2i` are fewer than
 two `l2i` and an `iadd`.
 
+## Steps of a variable in the JVM backend
+
+`i++` of an `i32` or `u32` in a slot of the method is one `iinc`, and so is `x = x + c`, `c + x` or `x - c`
+where 16 bits hold the constant ([#3308](https://github.com/Hawkynt/Polypiler/issues/3308),
+`JvmEmitter.Steps.cs`). The value of the step is loaded before it or behind it, and not at all where
+nobody reads it:
+
+| Source | Instructions |
+| --- | --- |
+| `i++;` | `iinc i, 1` |
+| `data[i++]` | `aload data`, `iload i`, `iinc i, 1`, `baload` |
+| `x -= 1000` | `iinc_w x, -1000` |
+| `n++` of an `i64` | `lload n`, `lconst_1`, `ladd`, `lstore n` |
+
+A step that traps is computed and checked first and stored behind the check, so a handler finds the variable
+as it was. A variable a closure shares or a reference leads to, a global and an element are no slot: they
+are read, stepped and written.
+
 ## Views in the JVM backend
 
 A view is an object of the class `<Module>$Span_<E>`, an array, the first element and a length, one class for

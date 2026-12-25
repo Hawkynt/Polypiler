@@ -99,6 +99,7 @@ internal enum JvmOpcode : byte {
   Lor = 0x81,
   Ixor = 0x82,
   Lxor = 0x83,
+  Iinc = 0x84,
   I2l = 0x85,
   I2f = 0x86,
   I2d = 0x87,

@@ -36,9 +36,9 @@ public sealed class JvmTableSteps {
 
   [Given(@"^a module with a function of (\d+) bytes of code$")]
   public void LongFunction(int bytes) {
-    // x = x + 1 is four bytes: iload_0, iconst_1, iadd, istore_0.
+    // x = x * 3 is four bytes: iload_0, iconst_3, imul, istore_0.
     var x = new IrLocal("x", IrType.I32);
-    IrStmt step = new IrAssign(x, new IrBinary(IrBinaryOp.Add, new IrLocalRef(x), new IrConst(IrType.I32, 1)));
+    IrStmt step = new IrAssign(x, new IrBinary(IrBinaryOp.Multiply, new IrLocalRef(x), new IrConst(IrType.I32, 3)));
     this._module = new("Tables", [new IrFunction("Long", true, IrType.I32, [x], [], new IrBlock([.. Enumerable.Repeat(step, bytes / 4), new IrReturn(new IrLocalRef(x))]))]);
   }
 

@@ -88,6 +88,6 @@ public sealed class JvmLocalsSteps {
   public void AsInterpreted() => Assert.That(this._printed, Is.EqualTo(this._arguments.Select(argument => $"{IrInterpreter.Call(this._module!, "Run", [argument])}")));
 
   [Then("^the function writes ([0-9]+) times to a local$")]
-  public void Writes(int count) => Assert.That(Regex.Count(this._listing, ": istore"), Is.EqualTo(count), this._listing);
+  public void Writes(int count) => Assert.That(Regex.Count(this._listing, ": (istore|iinc)"), Is.EqualTo(count), this._listing);
 
 }

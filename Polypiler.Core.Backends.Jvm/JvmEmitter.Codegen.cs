@@ -617,6 +617,9 @@ public static partial class JvmEmitter {
           case IrDeclare decl:
             this.EmitDeclare(decl);
             break;
+          case IrAssign assign when this.StepOf(assign) is { } amount:
+            this.Code.EmitIncrement(this._slots[assign.Local], amount);
+            break;
           case IrAssign assign:
             this.EmitStoreLocalValue(assign.Local, () => this.EmitExpr(assign.Value));
             break;
@@ -638,6 +641,9 @@ public static partial class JvmEmitter {
             break;
           case IrFieldStore fieldStore:
             this.EmitFieldStore(fieldStore);
+            break;
+          case IrExprStmt { Expression: IrStep step }:
+            this.EmitStep(step, false);
             break;
           case IrExprStmt exprStmt:
             this.EmitExpr(exprStmt.Expression);
@@ -1199,7 +1205,7 @@ public static partial class JvmEmitter {
             this.EmitForeignCall(foreignCall);
             break;
           case IrStep step:
-            this.EmitStep(step);
+            this.EmitStep(step, true);
             break;
           case IrBind bind:
             this.EmitBind(bind);
@@ -2055,88 +2061,6 @@ public static partial class JvmEmitter {
             this.Code.EmitOp(JvmOpcode.I2c, 1, VType.Int);
             break;
         }
-      }
-
-      private void EmitStep(IrStep step) {
-        var type = step.Type.Integral;
-        var vtype = this.VTypeOf(type);
-        var oldSlot = this.Code.AllocateLocal(vtype);
-        var newSlot = this.Code.AllocateLocal(vtype);
-
-        if (step.Target is IrLocalRef localRef) {
-          this.EmitLoadLocal(localRef.Local, copyStruct: false);
-          this.Code.EmitStore(oldSlot, vtype);
-          this.EmitSteppedValue(oldSlot, newSlot, type, step.Increment, step.Trap);
-          this.EmitStoreLocalValue(localRef.Local, () => this.Code.EmitLoad(newSlot, vtype));
-        } else if (step.Target is IrGlobalRef globalRef) {
-          this.EmitExpr(globalRef);
-          this.Code.EmitStore(oldSlot, vtype);
-          this.EmitSteppedValue(oldSlot, newSlot, type, step.Increment, step.Trap);
-          this.Code.EmitLoad(newSlot, vtype);
-          this.Code.EmitStaticField(JvmOpcode.Putstatic, this._owner._internalClassName,
-            this._owner._globalFieldNames[globalRef.Global], this.Names.Descriptor(globalRef.Global.Type), vtype);
-        } else {
-          var load = (IrArrayLoad)step.Target;
-          var arrVType = this.VTypeOf(load.Array.Type);
-          var arrSlot = this.Code.AllocateLocal(arrVType);
-          var idxSlot = this.Code.AllocateLocal(VType.Int);
-          this.EmitExpr(load.Array);
-          this.Code.EmitStore(arrSlot, arrVType);
-          this.EmitExpr(load.Index);
-          this.Code.EmitStore(idxSlot, VType.Int);
-          this.Code.EmitLoad(arrSlot, arrVType);
-          this.Code.EmitLoad(idxSlot, VType.Int);
-          this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(type), 2, vtype);
-          if (type.Representation == IrType.U8) {
-            this.Code.EmitConstInt(0xFF);
-            this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
-          }
-
-          this.Code.EmitStore(oldSlot, vtype);
-          this.EmitSteppedValue(oldSlot, newSlot, type, step.Increment, step.Trap);
-          this.Code.EmitLoad(arrSlot, arrVType);
-          this.Code.EmitLoad(idxSlot, VType.Int);
-          this.Code.EmitLoad(newSlot, vtype);
-          this.Code.EmitOp(JvmTypeMapper.ArrayStoreOpcode(type), 3);
-        }
-
-        this.Code.EmitLoad(step.Postfix ? oldSlot : newSlot, vtype);
-      }
-
-      private void EmitSteppedValue(ushort oldSlot, ushort newSlot, IrType type, bool increment, bool trap) {
-        var vtype = this.VTypeOf(type);
-        this.Code.EmitLoad(oldSlot, vtype);
-        if (type.Representation == IrType.F32) {
-          this.Code.EmitConstFloatBits(BitConverter.SingleToInt32Bits(1.0f));
-          this.Code.EmitOp(increment ? JvmOpcode.Fadd : JvmOpcode.Fsub, 2, VType.Float);
-        } else if (type.Representation == IrType.F64) {
-          this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(1.0));
-          this.Code.EmitOp(increment ? JvmOpcode.Dadd : JvmOpcode.Dsub, 2, VType.Double);
-        } else if (trap) {
-          var op = increment ? IrBinaryOp.AddChecked : IrBinaryOp.SubtractChecked;
-          this.Code.EmitPop();
-          var one = new IrConst(type.IsWideInteger ? type : IrType.I32, 1);
-          if (type.IsWideInteger) {
-            var fakeLeft = new IrLocal("$step", type);
-            this._slots[fakeLeft] = oldSlot;
-            this._localVTypes[fakeLeft] = vtype;
-            this.EmitCheckedArithmetic(op, type, new IrLocalRef(fakeLeft), one);
-          } else {
-            this.Code.EmitLoad(oldSlot, VType.Int);
-            this.Code.EmitConstInt(increment ? 1 : -1);
-            this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-            this.EmitIntRangeCheck(IrType.I32, type);
-          }
-        } else if (type.IsLong) {
-          this.Code.EmitConstLong(1L);
-          this.Code.EmitOp(increment ? JvmOpcode.Ladd : JvmOpcode.Lsub, 2, VType.Long);
-        } else {
-          this.Code.EmitConstInt(1);
-          this.Code.EmitOp(increment ? JvmOpcode.Iadd : JvmOpcode.Isub, 2, VType.Int);
-          this.EmitIntWrapConvert(IrType.I32, type);
-        }
-
-        this.Code.EmitStore(newSlot, vtype);
       }
 
       private void EmitThrowOverflow(string message) => this.EmitThrow(IrExceptionClass.OverflowException, message);
