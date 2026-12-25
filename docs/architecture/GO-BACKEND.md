@@ -169,7 +169,7 @@ UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of 
 source starts every run of a program with the same seed.
 
 Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; interfaces, classes that implement one, type tests and casts between a class and an interface,
-a clause or a type test for one class of exception of the library, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the value equality of a record class, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
+a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the value equality of a record class, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Regular expressions
@@ -266,7 +266,7 @@ func (i *Instance) Valid(k float64) bool {
 
 | IR | Go |
 | --- | --- |
-| exception of the library as a value | `error`; made `errors.New("…")`, its message `e.Error()`, `null` `nil`. Its class and its inner exception are not kept, and what reads them is refused |
+| exception of the library as a value | `error`; made `errors.New("…")`, its message `e.Error()`, `null` `nil`. Its class is kept only where the module asks for one (#3212); its inner exception is not kept, and what reads it is refused |
 | `throw e;`, `throw;` | `panic(e)` with the error itself, `panic(plyNotNilError(e))` where it may be `nil`: `null reference` |
 | filters and several clauses | `if e.Error() == "one" { … }`, in order; `panic(e)` where none takes it. A filter that has to run before the `finally` blocks inside its `try` is `PLY2160` |
 | a clause without a statement | `_ = plyTry(…)` |
@@ -302,8 +302,39 @@ struct would hide the method in theirs. Refused (`PLY2151`): the message of an o
 one where its class derives from `Exception` and another class from it, since only the object knows its class; the
 inner exception, as of any other. A filter of such a clause that needs statements and the variable is `PLY2160`.
 
-A clause for another class of the library than `Exception` is `PLY2160`, a type test for one `PLY2151`: Go has one text
-for an index outside an array and one outside a list, and `null` arrays give it as well. A stack that overflows ends
+A module that asks for a class of the library other than `Exception` (#3212), in a clause, a type test, `as` or a cast,
+throws those exceptions as values of an error type of their class, and tells the traps by the text of Go's panic:
+
+```go
+type plyFormatException string
+
+func (e plyFormatException) Error() string {
+	return string(e)
+}
+
+func plyIsArgumentException(err error) bool {
+	switch err.(type) {
+	case plyArgumentException, *LimitError:
+		return true
+	}
+	return plyIsTrap(err, []string{"duplicate key", "argument out of range"})
+}
+```
+
+| IR | Go, in such a module |
+| --- | --- |
+| `throw` of an exception of the library | `panic(plyFormatException("bad"))`; as a value `error(plyFormatException("bad"))` |
+| the body of a `try` | run by `plyCatch`, which gives the text of a panic as a `plyTrap`, so no message of a thrown exception passes for a trap |
+| a clause for a class of the library | `if plyIsFormatException(err) { … }`, a filter behind `&&`: the class, those derived from it, the module's among them, and its traps |
+| type test, `as`, cast | `plyIsFormatException(e)`, `plyAsFormatException(e)`, `plyToFormatException(e)`, which panics with `invalid cast` |
+
+`index out of range` and `slice bounds out of range` are Go's texts for an index outside an array or a string
+(`IndexOutOfRangeException`), outside a list (`ArgumentOutOfRangeException`) and of a `null` array (`NullReferenceException`).
+Which of them it can be follows from what the body of the `try` and the functions it runs index; of the whole module where
+a function value is called, an exception held in a variable is thrown, or for a type test. Where that leaves classes the clause
+takes and classes it does not, the clause is `PLY2160` and the type test `PLY2151`. So is one for an `IoError`, whose panic is an error of package `os`.
+
+A stack that overflows ends
 a Go program; no `recover` stops that.
 
 ## Lists

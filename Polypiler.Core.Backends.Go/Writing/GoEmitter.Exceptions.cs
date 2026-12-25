@@ -256,7 +256,7 @@ public static partial class GoEmitter {
       var enclosed = this.Enclose(WaysOut(attempt.Body), Ends(attempt.Body), output);
       var body = this.Literal(enclosed, () => this.Statements(attempt.Body.Statements));
       foreach (var clause in attempt.Catches) {
-        if (!ReferenceEquals(clause.Class, IrExceptionClass.Exception) && !this.IsWritten(clause.Class))
+        if (!ReferenceEquals(clause.Class, IrExceptionClass.Exception) && !this.IsWritten(clause.Class) && !IsAskedFor(clause.Class))
           this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'catch of {clause.Class.Name}' cannot be emitted as Go");
 
         if (!IrExceptionFilter.MayRunLate(attempt, clause))
@@ -268,8 +268,9 @@ public static partial class GoEmitter {
         return [];
 
       var caught = attempt.Catches is [{ Local: { } only, Body: var single, Class.IsLibrary: true }] && !Reassigns(single, only) ? this.LocalName(only) : this.FreeLocal("err");
-      var handler = this.Clauses(attempt.Catches, 0, caught);
-      var call = Call(this.Helper(GoHelpers.Try), body);
+      var indexes = attempt.Catches.Any(clause => IsAskedFor(clause.Class)) ? this.IndexesOf(attempt.Body) : [];
+      var handler = this.Clauses(attempt.Catches, 0, caught, indexes);
+      var call = Call(this.TryHelper(), body);
       var behind = this.Behind(enclosed);
       // Without a flag the body never comes to its end, so what follows it does so wherever no clause ran.
       var always = enclosed.Flag is null && behind.Count > 0;
@@ -290,13 +291,13 @@ public static partial class GoEmitter {
       => IrTreeStatements(body).Any(statement => statement is IrAssign assignment && assignment.Local == local) || IrTree.Nodes(body).Any(node => node is IrBind bind && bind.Local == local);
 
     /// <summary>The clauses from one on, for the exception a variable holds: the first whose filter holds runs, and where none is left the exception goes on.</summary>
-    private List<GoStmt> Clauses(IReadOnlyList<IrCatch> clauses, int index, string caught) {
+    private List<GoStmt> Clauses(IReadOnlyList<IrCatch> clauses, int index, string caught, HashSet<IrClassType> indexes) {
       if (index == clauses.Count)
         return [new GoExprStmt(Call(Name("panic"), Name(caught)))];
 
       var clause = clauses[index];
       if (this.IsWritten(clause.Class))
-        return this.ClauseOfClass(clauses, index, caught);
+        return this.ClauseOfClass(clauses, index, caught, indexes);
 
       var output = new List<GoStmt>();
       this._scopes.Add([]);
@@ -311,14 +312,21 @@ public static partial class GoEmitter {
 
       var outer = this._caught;
       this._caught = caught;
-      if (clause.Filter is not { } filter) {
+      GoExpr? isOfClass = null;
+      if (IsAskedFor(clause.Class) && (isOfClass = this.IsOfClass(clause.Class, Name(caught), indexes)) is null)
+        this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'catch of {clause.Class.Name} {UntoldIndex}' cannot be emitted as Go");
+
+      if (clause.Filter is null && isOfClass is null) {
         output.AddRange(this.Statements(clause.Body.Statements));
       } else {
-        var (condition, prelude) = this.Capture(filter);
+        var (filter, prelude) = clause.Filter is { } given ? this.Capture(given) : (null, []);
+        var condition = isOfClass is null ? filter! : filter is null ? isOfClass : new GoBinary(isOfClass, "&&", filter) { Type = IrType.Bool };
         var body = this.Statements(clause.Body.Statements);
-        var rest = this.Clauses(clauses, index + 1, caught);
+        var rest = this.Clauses(clauses, index + 1, caught, indexes);
         output.AddRange(prelude);
-        if (Terminates(body) && !Declares(rest))
+        if (body.Count == 0 && filter is null)
+          output.Add(new GoIf(null, new GoUnary("!", condition), new GoBlock(rest), null));
+        else if (Terminates(body) && !Declares(rest))
           output.AddRange([new GoIf(null, condition, new GoBlock(body), null), .. rest]);
         else
           output.Add(new GoIf(null, condition, new GoBlock(body), rest is [GoIf { Init: null } next] ? next : new GoBlockStmt(new GoBlock(rest))));
@@ -334,7 +342,7 @@ public static partial class GoEmitter {
     /// <c>if e := plyErrorAsT(err); e != nil { … }</c>. No trap and no exception of the library is of such a class,
     /// so the test misses none.
     /// </summary>
-    private List<GoStmt> ClauseOfClass(IReadOnlyList<IrCatch> clauses, int index, string caught) {
+    private List<GoStmt> ClauseOfClass(IReadOnlyList<IrCatch> clauses, int index, string caught, HashSet<IrClassType> indexes) {
       var clause = clauses[index];
       this._scopes.Add([]);
       var bound = Name("_");
@@ -373,7 +381,7 @@ public static partial class GoEmitter {
       var body = this.Statements(clause.Body.Statements);
       this._caught = outer;
       this._scopes.RemoveAt(this._scopes.Count - 1);
-      var rest = this.Clauses(clauses, index + 1, caught);
+      var rest = this.Clauses(clauses, index + 1, caught, indexes);
       if (body.Count == 0 && condition is GoIdent tested)
         return [new GoIf(init, new GoUnary("!", tested), new GoBlock(rest), null)];
 
@@ -398,7 +406,7 @@ public static partial class GoEmitter {
 
       GoExpr thrown;
       if (exception is IrNew created && IsError(created.Type))
-        thrown = this.Expression(this.MessageOf(created.Type.ClassType!, created.Arguments));
+        thrown = this.ErrorOfClass(created.Type.ClassType!, this.Expression(this.MessageOf(created.Type.ClassType!, created.Arguments)));
       else if (this.IsOwnError(exception.Type))
         thrown = this.IsObject(exception) ? this.AsError(exception) : Call(this.Helper(GoHelpers.NotNilError), this.AsError(exception));
       else if (IsError(exception.Type))
@@ -419,7 +427,10 @@ public static partial class GoEmitter {
           if (HasComputedInner(created.Arguments))
             return this.Inexpressible(ComputedInner);
 
-          return new GoCall(Member("errors", "New"), [this.Expression(this.MessageOf(created.Type.ClassType!, created.Arguments))]) { Type = created.Type };
+          var message = this.Expression(this.MessageOf(created.Type.ClassType!, created.Arguments));
+          return new GoCall(this._asksForClasses ? Name("error") : Member("errors", "New"), [this.ErrorOfClass(created.Type.ClassType!, message)]) { Type = created.Type };
+        case IrTypeTest or IrAsCast or IrCast when AskedFor(expression) is { } asked:
+          return this.AskForClass(expression, asked);
         case IrFieldLoad load when IsOfLibraryException(load):
           return ReferenceEquals(load.Field, IrExceptionClass.Message)
             ? new GoCall(new GoSelector(this.Expression(load.Target), ErrorMethod), []) { Type = IrType.String }

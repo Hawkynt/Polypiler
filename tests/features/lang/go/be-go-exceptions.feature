@@ -23,6 +23,26 @@ Feature: Go backend: handlers of exceptions
       | go1.18  |
       | go1.27  |
 
+  Scenario Outline: Clauses for classes of the library give what .NET gives
+    Given the C# handlers of classes of the library
+    When they are translated to Go for "<profile>"
+    Then every call gives what .NET gives
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario Outline: An index outside a list is of its own class
+    Given the C# handlers of an index outside a list
+    When they are translated to Go for "<profile>"
+    Then every call gives what .NET gives
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
   Scenario: A finally block at the end of a function is deferred by it
     Given the C# source "public static class S { static int _n; public static int F(int k) { try { return 10 / k; } finally { _n = 0; } } }"
     When it is translated to Go for "go1.27"
@@ -35,6 +55,6 @@ Feature: Go backend: handlers of exceptions
     Then it is refused with "<code>"
 
     Examples:
-      | source                                                                                                                                                               | code    |
-      | public static class S { public static int F(int k) { try { return 10 / k; } catch (System.ArithmeticException) { return 0; } } }                                      | PLY2160 |
-      | public static class S { public static bool F(int k) { try { return 10 / k > 0; } catch (System.Exception e) { return e is System.ArithmeticException; } } }           | PLY2151 |
+      | source                                                                                                                                                                                                      | code    |
+      | public static class S { public static int F(System.Collections.Generic.List<int> l, int[] a, int k) { try { return l[k] + a[k]; } catch (System.IndexOutOfRangeException) { return 0; } } }                 | PLY2160 |
+      | public static class S { public static bool F(System.Collections.Generic.List<int> l, int[] a, int k) { try { return l[k] > a[k]; } catch (System.Exception e) { return e is System.ArgumentException; } } } | PLY2151 |

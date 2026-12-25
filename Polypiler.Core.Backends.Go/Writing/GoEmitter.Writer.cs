@@ -80,6 +80,7 @@ public static partial class GoEmitter {
       this._nulls = GoNullness.Of(module);
       this.FindComparedArrays(module);
       this.FindMaps(module);
+      this.FindLibraryClasses(module);
       this.NameTypes(module);
       this.NameFunctions(module);
       this.NameMakers(module);

@@ -17,7 +17,7 @@ namespace Polypiler.Tests.Acceptance.Go;
 /// The steps of <c>tests/features/lang/go/be-go-exceptions.feature</c> (#3032): every way out of a <c>try</c> in C#
 /// and the forms of the Cipher files in JavaScript, vetted, built and run by the pinned go, and compared with the
 /// C# compiler's build, with what node gives and with the interpreter; and of <c>be-go-exception-classes.feature</c>
-/// (#2960), the same for exception classes the module declares.
+/// (#2960), the same for exception classes the module declares, and for clauses of classes of the library (#3212).
 /// </summary>
 [Binding, Scope(Feature = "Go backend: handlers of exceptions"), Scope(Feature = "Go backend: exception classes of the module")]
 public sealed class GoExceptionSteps {
@@ -34,6 +34,12 @@ public sealed class GoExceptionSteps {
 
   [Given("^the C# exception classes thrown, caught, tested and cast$")]
   public void TheClasses() => this.Compile(GoExceptionClassCases.Source, GoExceptionClassCases.Calls);
+
+  [Given("^the C# handlers of classes of the library$")]
+  public void TheLibrary() => this.Compile(GoLibraryExceptionCases.Source, GoLibraryExceptionCases.Calls);
+
+  [Given("^the C# handlers of an index outside a list$")]
+  public void TheLists() => this.Compile(GoLibraryExceptionCases.Lists, GoLibraryExceptionCases.ListCalls);
 
   private void Compile(string source, IReadOnlyList<PrototypeCall> calls) {
     this._module = PrototypeFixture.Import("Handlers.cs", source);
