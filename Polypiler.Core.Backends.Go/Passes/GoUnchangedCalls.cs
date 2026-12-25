@@ -20,28 +20,32 @@ internal sealed class GoUnchangedCalls {
 
   private GoUnchangedCalls(Dictionary<string, IrFunction> functions) => this._functions = functions;
 
-  /// <summary>The functions of a module that make one <c>f64</c> of another.</summary>
+  /// <summary>The functions of a module that make an <c>f64</c> of one number.</summary>
   /// <param name="module">The module.</param>
   public static GoUnchangedCalls Of(IrModule module)
-    => new(module.Functions.Where(function => function is { Parameters: [{ Type.Kind: IrTypeKind.F64, IsReference: false }], ReturnType.Kind: IrTypeKind.F64 }).ToDictionary(function => function.Name, StringComparer.Ordinal));
+    => new(module.Functions.Where(function => function is { Parameters: [{ IsReference: false }], ReturnType.Kind: IrTypeKind.F64 }).ToDictionary(function => function.Name, StringComparer.Ordinal));
 
-  /// <summary>The argument of a call that returns it unchanged; <see langword="null"/> for any other expression.</summary>
+  /// <summary>The argument of a call that returns it unchanged, as the <c>f64</c> it returns; <see langword="null"/> for any other expression.</summary>
   /// <param name="expression">An expression whose operands are rewritten already.</param>
   public IrExpr? Rewrite(IrExpr expression)
     => expression is IrCall { Arguments: [var argument] } call && this._functions.TryGetValue(call.Function, out var function) && Argument(argument) is { } range
       && Returned(function.Body, new() { [function.Parameters[0]] = range }) is { IsArgument: true }
-      ? argument
+      ? argument.Type.Kind == IrTypeKind.F64 ? argument : new IrConvert(IrType.F64, argument) { Origins = call.Origins }
       : null;
 
   private static Whole? Argument(IrExpr argument) => argument switch {
-    IrConst => Constant(argument) is { } constant ? constant with { IsArgument = true } : null,
-    IrConvert { Type.Kind: IrTypeKind.F64, Operand: { Type: { IsInteger: true, Bits: <= 32 } } integer } => Integers(integer),
+    IrConst { Type.Kind: IrTypeKind.F64 } => Constant(argument) is { } constant ? constant with { IsArgument = true } : null,
+    IrConvert { Type.Kind: IrTypeKind.F64, Operand: var integer } => integer.Type.IsInteger ? Argument(integer) : null,
+    // A parameter every caller hands an integer is one.
+    { Type: { IsInteger: true, Bits: <= 32 } } => Integers(argument),
     _ => null
   };
 
   /// <summary>What an integer can hold, by its type, the one it was widened from, or the bits it is cut to.</summary>
   private static Whole Integers(IrExpr integer) {
     var type = integer.Type;
+    if (integer is IrConst { Value: >= 0 } constant)
+      return new(constant.Value, constant.Value, true);
     if (integer is IrBinary { Op: IrBinaryOp.And, Right: IrConst { Value: >= 0 } mask })
       return new(0, mask.Value, true);
     if (integer is IrConvert { Operand: { Type: { IsInteger: true } from } operand } && from.Bits < type.Bits && (type.IsSigned || !from.IsSigned))
@@ -94,6 +98,7 @@ internal sealed class GoUnchangedCalls {
 
   private static Whole? Value(IrExpr expression, Dictionary<IrLocal, Whole> known) => expression switch {
     IrConst => Constant(expression),
+    IrConvert { Type.Kind: IrTypeKind.F64, Operand: IrLocalRef { Type.IsInteger: true } integer } => Value(integer, known),
     IrLocalRef read => known.TryGetValue(read.Local, out var value) ? value : null,
     IrIntrinsic { Op: IrIntrinsicOp.Truncate or IrIntrinsicOp.Floor or IrIntrinsicOp.Ceiling or IrIntrinsicOp.RoundEven or IrIntrinsicOp.RoundAway or IrIntrinsicOp.RoundHalfUp, Arguments: [var operand] } => Value(operand, known),
     IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Arguments: [var left, var right] } intrinsic when Value(left, known) is { } first && Value(right, known) is { } second

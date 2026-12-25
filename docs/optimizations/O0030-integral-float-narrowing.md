@@ -243,7 +243,7 @@ v0 = v0 + xor32(…)
 ```
 
 A function that cuts a number to a byte, `const r = Math.trunc(v) % 256; return r < 0 ? r + 256 : r`, does nothing to a number
-that is a byte. `GoUnchangedCalls` reads the body of a function of one `f64` with the whole numbers the type of the argument
+that is a byte. `GoUnchangedCalls` reads the body of a function that makes an `f64` of one number with the whole numbers the type of the argument
 holds ([#3260](https://github.com/Hawkynt/Polypiler/issues/3260)); where every path they can take returns the argument
 itself, the call is the argument. It follows variables, branches the interval decides, roundings, `%` by a constant, `min`
 and `max`. A loop, a condition the interval leaves open, a number of 32 bits given to the function above and an `f64` of

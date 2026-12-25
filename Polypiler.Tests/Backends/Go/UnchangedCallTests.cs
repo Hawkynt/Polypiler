@@ -112,6 +112,7 @@ public sealed class UnchangedCallTests {
     Assert.That(Stays(Module(Byte(), Float(Bin(IrBinaryOp.And, R(_n), I(256))))), Is.True, "the ninth bit");
     Assert.That(Stays(Module(Byte(), Float(Bin(IrBinaryOp.And, R(_n), I(-2))))), Is.True, "all bits but one");
     Assert.That(Stays(Module(Byte(), R(_x))), Is.True, "a float");
+    Assert.That(Stays(Module(Byte(), Float(new IrConvert(IrType.F32, R(_n))))), Is.True, "a float widened");
   });
 
   [Test]
@@ -189,7 +190,7 @@ public sealed class UnchangedCallTests {
     Assert.That(Stays(Module(Cut(new IrIf(Bin(IrBinaryOp.Less, add, F64(0)), Block(), null), new IrReturn(R(_v))), As(IrType.U8))), Is.True, "tests what is not followed");
     Assert.That(Stays(Module(Cut(new IrIf(Bin(IrBinaryOp.Less, F64(0), add), Block(), null), new IrReturn(R(_v))), As(IrType.U8))), Is.True, "tests against what is not followed");
     Assert.That(Stays(Module(Function("cut", IrType.F64, [_v, _r], new IrReturn(R(_v))), As(IrType.U8), F64(1))), Is.True, "takes two");
-    Assert.That(Stays(Module(Function("cut", IrType.I32, [_n], new IrReturn(R(_n))), R(_n))), Is.True, "takes an integer");
+    Assert.That(Stays(Module(Function("cut", IrType.I32, [_n], new IrReturn(R(_n))), R(_n))), Is.True, "gives an integer");
     Assert.That(Stays(Module(Function("cut", IrType.F32, [_v], new IrReturn(new IrConvert(IrType.F32, R(_v)))), As(IrType.U8))), Is.True, "gives another type");
   });
 
@@ -198,6 +199,25 @@ public sealed class UnchangedCallTests {
     var module = Module(Cut(new IrDeclare(_r, R(_v)), Block(new IrDeclare(_r, F64(5)), new IrAssign(_r, F64(6))), new IrReturn(R(_r))), As(IrType.U8));
     Assert.That(Calls(Legal(module)), Is.True);
   }
+
+  /// <summary>The function as a frontend gives it where every caller has an integer: the parameter is one, and the body makes a float of it.</summary>
+  [Test]
+  public void AParameterThatIsAnInteger_IsReadAsTheNumber() => Assert.Multiple(() => {
+    IrModule Given(IrType type, IrExpr argument) {
+      var value = L("v", type);
+      return Module(Function("cut", IrType.F64, [value], new IrDeclare(_r, Modulo(Truncated(Float(R(value))), 256)), new IrReturn(new IrConditional(Negative(R(_r)), Bin(IrBinaryOp.Add, R(_r), F64(256)), R(_r)))) with { IsPublic = false }, argument);
+    }
+
+    var narrow = Given(IrType.U8, new IrConvert(IrType.U8, R(_n)));
+    Assert.That(Stays(narrow), Is.False, "a byte");
+    Assert.That(string.Join("\n", Legalized(narrow).Select(file => file.Content)), Does.Contain("return float64(uint8(n))\n"));
+    Assert.That(Stays(Given(IrType.I32, R(_n))), Is.True, "i32");
+    Assert.That(Stays(Given(IrType.I32, new IrConvert(IrType.I32, new IrConvert(IrType.U8, R(_n))))), Is.False, "a byte widened");
+    Assert.That(Stays(Given(IrType.I32, I(255))), Is.False, "a constant");
+    Assert.That(Stays(Given(IrType.I32, I(256))), Is.True, "a constant it cuts");
+    Assert.That(Stays(Given(IrType.I32, I(-1))), Is.True, "a constant below");
+    Assert.That(Stays(Given(IrType.I64, new IrConvert(IrType.I64, R(_n)))), Is.True, "i64");
+  });
 
   /// <summary>What no frontend writes: a number that is nowhere given, and a path without a return.</summary>
   [Test]
