@@ -66,6 +66,16 @@ public sealed class CppUnionAndShapeTests {
     CompileAndRunAllStandards(module, driver, output => Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo(expected)));
   }
 
+  /// <summary>Test design (#3015): a BigInt member, and lists and arrays of the union cleared with the Number 0, against the interpreter, in every standard.</summary>
+  [Test, Category("Slow")]
+  public void TheBigNumberCases_ComputeWhatTheInterpreterComputes() {
+    var module = BigNumberUnionCases.Module();
+    var calls = BigNumberUnionCases.Calls();
+    var expected = string.Concat(calls.Select(call => UnionCases.Expected(module, call.Function, call.Arguments) + "\n"));
+    var driver = Driver("big_unions.hpp", "big_unions", calls.Select(call => $"{Snake(call.Function)}({string.Join(", ", call.Arguments)})"));
+    CompileAndRunAllStandards(module, driver, output => Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo(expected)));
+  }
+
   /// <summary>Test design 5: a record written through an alias is read through the original, as the IR shares it.</summary>
   [Test, Category("Slow")]
   public void TheShapes_ComputeWhatTheInterpreterComputes() {
