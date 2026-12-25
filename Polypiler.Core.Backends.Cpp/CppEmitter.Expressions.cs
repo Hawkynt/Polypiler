@@ -320,20 +320,16 @@ public static partial class CppEmitter {
       if (this.BitFunction(intrinsic.Op) is { } function)
         return this.EmitBitCall(function, intrinsic, intrinsic.Arguments.Count > 1 ? $", {this.EmitExpr(intrinsic.Arguments[1])}" : "");
 
-      var args = intrinsic.Arguments.Select(this.EmitHeld).ToArray();
+      var args = (intrinsic.Op is IrIntrinsicOp.ViewFill or IrIntrinsicOp.ViewToArray ? intrinsic.Arguments.Select(Whole) : intrinsic.Arguments).Select(this.EmitHeld).ToArray();
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayCopy:
           var copy = this._tables.Holds(this.FunctionName, intrinsic.Arguments[0]) ? CppHelpers.TableCopy : CppHelpers.ArrayCopy;
           this.UseHelper(copy);
           return $"{copy}({args[0]}, {args[1]}, {args[2]}, {args[3]}, {args[4]})";
         case IrIntrinsicOp.ArrayFill:
-          this._sourceIncludes.Add("<algorithm>");
-          return $"std::fill(({args[0]}).begin(), ({args[0]}).end(), {args[1]})";
-        case IrIntrinsicOp.ArrayClear: {
-          this._sourceIncludes.Add("<algorithm>");
-          var def = this.DefaultValue(intrinsic.Arguments[0].Type.Element!, null);
-          return $"std::fill(({args[0]}).begin(), ({args[0]}).end(), {def})";
-        }
+          return this.EmitFill(intrinsic.Arguments[0], args[0], args[1]);
+        case IrIntrinsicOp.ArrayClear:
+          return this.EmitFill(intrinsic.Arguments[0], args[0], this.DefaultValue(intrinsic.Arguments[0].Type.Element!, null));
         case IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig: {
           this.UseHelper(CppHelpers.LoadEndian);
           var little = intrinsic.Op == IrIntrinsicOp.LoadLittle ? "true" : "false";
@@ -569,11 +565,12 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.StrFromCodeUnit:
           this._sourceIncludes.Add("<string>");
           return $"std::string(1, static_cast<char>({args[0]}))";
+        case IrIntrinsicOp.StrFromCodeUnits when args.Length == 1:
+          this.UseHelper(CppHelpers.StrOfCodeUnits);
+          return $"{CppHelpers.StrOfCodeUnits}({args[0]})";
         case IrIntrinsicOp.StrFromCodeUnits:
           this.UseHelper(CppHelpers.StrFromCodeUnits);
-          return args.Length == 1
-            ? $"{CppHelpers.StrFromCodeUnits}({args[0]}, 0, static_cast<std::int32_t>(({args[0]}).size()))"
-            : $"{CppHelpers.StrFromCodeUnits}({args[0]}, {args[1]}, {args[2]})";
+          return $"{CppHelpers.StrFromCodeUnits}({args[0]}, {args[1]}, {args[2]})";
         case IrIntrinsicOp.StrToCodeUnits:
           this.UseHelper(CppHelpers.StrToCodeUnits);
           return $"{CppHelpers.StrToCodeUnits}({args[0]})";
@@ -648,8 +645,11 @@ public static partial class CppEmitter {
       var memberNames = this._enumMembers[enumType];
 
       switch (intrinsic.Op) {
-        case IrIntrinsicOp.EnumHasFlag:
-          return $"((static_cast<{underlyingCpp}>({args[0]}) & static_cast<{underlyingCpp}>({args[1]})) == static_cast<{underlyingCpp}>({args[1]}))";
+        case IrIntrinsicOp.EnumHasFlag: {
+          var (value, flag) = ($"static_cast<{underlyingCpp}>({args[0]})", $"static_cast<{underlyingCpp}>({args[1]})");
+          // No bit of the flag is missing in the value: that names the flag once.
+          return IsNamed(intrinsic.Arguments[1]) ? $"(({value} & {flag}) == {flag})" : $"((~{value} & {flag}) == 0)";
+        }
         case IrIntrinsicOp.EnumIsDefined: {
           var checks = enumType.Members.Select(m => $"ply_e == {enumName}::{memberNames[m]}");
           return $"[&]() {{ auto ply_e = {args[0]}; return {string.Join(" || ", checks)}; }}()";
@@ -761,6 +761,44 @@ public static partial class CppEmitter {
       }
     }
 
+    /// <summary>
+    /// Whether an expression may be written twice (#3382): it names a value that is there already, so that it has no
+    /// effect, computes nothing and is the same value both times.
+    /// </summary>
+    private static bool IsNamed(IrExpr expression) => expression switch {
+      IrConst or IrLocalRef or IrGlobalRef or IrConstRef => true,
+      IrFieldLoad load => IsNamed(load.Target),
+      _ => false
+    };
+
+    /// <summary>What a copy or a fill goes over: the container where the range is the view of all of it, else the range itself.</summary>
+    private static IrExpr Whole(IrExpr range)
+      => range is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [{ Type.Kind: IrTypeKind.Array or IrTypeKind.List } container] } ? container : range;
+
+    /// <summary>Fills a container or a view; the algorithm of the library takes its two ends, which only a name has twice.</summary>
+    private string EmitFill(IrExpr range, string code, string value) {
+      if (!IsNamed(range)) {
+        this.UseHelper(CppHelpers.Fill);
+        return $"{CppHelpers.Fill}({code}, {value})";
+      }
+
+      this._sourceIncludes.Add("<algorithm>");
+      return $"std::fill(({code}).begin(), ({code}).end(), {value})";
+    }
+
+    /// <summary>The elements of a range as a new array; of a container a call has just made C++ takes that one.</summary>
+    private string EmitCopy(IrIntrinsic copy, IrExpr range, string code) {
+      var element = this.ElementTypeOf(copy);
+      this._sourceIncludes.Add("<vector>");
+      if (IsNamed(range))
+        return $"std::vector<{element}>(({code}).begin(), ({code}).end())";
+      if (CppForm.IsContainer(range.Type))
+        return $"std::vector<{element}>({code})";
+
+      this.UseHelper(CppHelpers.ToVector);
+      return $"{CppHelpers.ToVector}<{element}>({code})";
+    }
+
     private string EmitViewIntrinsic(IrIntrinsic intrinsic, string[] args) {
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ViewOf: {
@@ -781,16 +819,12 @@ public static partial class CppEmitter {
           this.UseHelper(CppHelpers.ViewTryCopy);
           return $"{CppHelpers.ViewTryCopy}({args[0]}, {args[1]})";
         case IrIntrinsicOp.ViewFill:
-          this._sourceIncludes.Add("<algorithm>");
-          return $"std::fill(({args[0]}).begin(), ({args[0]}).end(), {args[1]})";
+          return this.EmitFill(Whole(intrinsic.Arguments[0]), args[0], args[1]);
         case IrIntrinsicOp.ViewEqual:
           this.UseHelper(CppHelpers.ViewEqual);
           return $"{CppHelpers.ViewEqual}({args[0]}, {args[1]})";
-        case IrIntrinsicOp.ViewToArray: {
-          var elemCpp = this.ElementTypeOf(intrinsic);
-          this._sourceIncludes.Add("<vector>");
-          return $"std::vector<{elemCpp}>(({args[0]}).begin(), ({args[0]}).end())";
-        }
+        case IrIntrinsicOp.ViewToArray:
+          return this.EmitCopy(intrinsic, Whole(intrinsic.Arguments[0]), args[0]);
         default: {
           // Reinterpret
           this.UseHelper(CppHelpers.ViewReinterpret);
