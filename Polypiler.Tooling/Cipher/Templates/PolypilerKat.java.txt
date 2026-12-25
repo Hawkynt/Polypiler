@@ -21,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
@@ -238,24 +239,68 @@ public class PolypilerKat {
     }
   }
 
-  /**
-   * The public method of a name with the fewest parameters that take the arguments, or with exactly as many. Of two
-   * that differ in the result only, the one of the most derived class: the JVM keeps both, JavaScript has the last.
-   */
+  /** The method of a name for as many arguments, whatever they are. */
   static Method method(Object target, String name, int arguments, boolean exactly) {
+    return method(target, name, Collections.nCopies(arguments, null), exactly);
+  }
+
+  /**
+   * The public method of a name with the fewest parameters that take the arguments, or with exactly as many. The
+   * translation has a method per type of a parameter that takes several: of those the one whose types fit the recorded
+   * values best. Of two that fit alike the one of the most derived class: the JVM keeps both where they differ in the
+   * result only, JavaScript has the last.
+   */
+  static Method method(Object target, String name, List<?> arguments, boolean exactly) {
     Method found = null;
     for (Method method : target.getClass().getMethods()) {
       int count = method.getParameterCount();
-      if (!method.getName().equals(name) || method.isBridge() || count < arguments || exactly && count != arguments)
+      if (!method.getName().equals(name) || method.isBridge() || count < arguments.size() || exactly && count != arguments.size())
         continue;
-      if (found == null || count < found.getParameterCount()
-        || count == found.getParameterCount() && found.getDeclaringClass() != method.getDeclaringClass() && found.getDeclaringClass().isAssignableFrom(method.getDeclaringClass()))
+      if (found == null || better(method, found, arguments))
         found = method;
     }
 
     if (found != null)
       found.setAccessible(true);
     return found;
+  }
+
+  static boolean better(Method method, Method found, List<?> arguments) {
+    if (method.getParameterCount() != found.getParameterCount())
+      return method.getParameterCount() < found.getParameterCount();
+    int difference = fit(method, arguments) - fit(found, arguments);
+    if (difference != 0)
+      return difference > 0;
+    return found.getDeclaringClass() != method.getDeclaringClass() && found.getDeclaringClass().isAssignableFrom(method.getDeclaringClass());
+  }
+
+  /** How well a method takes the arguments: -1 where it cannot take one, else how many have a type of their own and not Object. */
+  static int fit(Method method, List<?> arguments) {
+    int own = 0;
+    for (int i = 0; i < arguments.size(); ++i) {
+      Class<?> type = method.getParameterTypes()[i];
+      if (arguments.get(i) == null || type == Object.class)
+        continue;
+      if (!takes(type, (String)map(arguments.get(i)).get("t")))
+        return -1;
+      ++own;
+    }
+
+    return own;
+  }
+
+  /** Whether a type that is not Object takes a recorded kind of value. A sequence of the translation, a view, is a class of its own. */
+  static boolean takes(Class<?> type, String kind) {
+    boolean number = type.isPrimitive() && type != boolean.class || NUMBERS.contains(type);
+    return switch (kind) {
+      case "null", "undefined" -> !type.isPrimitive();
+      case "bool" -> type == boolean.class || type == Boolean.class;
+      case "string" -> type == String.class;
+      case "number" -> number;
+      case "bigint" -> number || type == BigInteger.class;
+      case "bytes", "typed", "array" -> type.isArray() || type == ArrayList.class || classes.contains(type);
+      default -> classes.contains(type);
+    };
   }
 
   static void set(Object target, String name, Object value) throws ReflectiveOperationException {
@@ -272,7 +317,7 @@ public class PolypilerKat {
 
   /** Calls a method. A parameter beyond the arguments is undefined, which only a reference can be. */
   static Object call(Object target, String name, List<?> arguments) throws ReflectiveOperationException {
-    Method method = method(target, name, arguments.size(), false);
+    Method method = method(target, name, arguments, false);
     if (method == null)
       throw new Failure("the translation of " + typeName(target) + " has no method '" + name + "' of " + arguments.size() + " arguments");
     Class<?>[] types = method.getParameterTypes();
@@ -354,8 +399,14 @@ public class PolypilerKat {
     return list;
   }
 
-  /** The constructor of a view of an array, which takes the array, the first index and the length; null where a type is none. */
+  /**
+   * The constructor of a view of an array, which takes the array, the first index and the length; null where a type is
+   * none. A view is a class of the translation: String has such a constructor too.
+   */
   static Constructor<?> view(Class<?> type) {
+    if (!classes.contains(type))
+      return null;
+
     for (Constructor<?> constructor : type.getConstructors()) {
       Class<?>[] types = constructor.getParameterTypes();
       if (types.length == 3 && types[0].isArray() && types[1] == int.class && types[2] == int.class) {
