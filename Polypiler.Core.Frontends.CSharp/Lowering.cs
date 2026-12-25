@@ -396,7 +396,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (type is IArrayTypeSymbol { Rank: 1 } array) {
       var element = this.Map(array.ElementType, node);
-      if (element.IsNumeric || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element))
+      if (element.IsNumeric || element == IrType.Bool || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element))
         return IrType.Array(element);
     }
 
@@ -708,7 +708,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.TruthFill(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
         break;
       // The body of what returns nothing, "=> throw e".
       case ThrowExpressionSyntax thrown:
@@ -1297,6 +1297,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return integer;
 
     this.RefuseWholeRows(method, operands);
+    RefuseTruthBlock(model, method, operands);
     if (CSharpFloatApi.Find(method.ContainingType.ToDisplayString(), method.Name, operands.Count) is { } member)
       return this.Floating(member, method, operands, type);
 

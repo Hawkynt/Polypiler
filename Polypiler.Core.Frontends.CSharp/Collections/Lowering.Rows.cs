@@ -14,8 +14,8 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>Whether elements of a type are rows of the subset: arrays of numbers or strings, or of such rows.</summary>
-  private static bool IsRow(IrType element) => element.IsArray && (element.Element!.IsNumeric || element.Element.IsString || IsRow(element.Element));
+  /// <summary>Whether elements of a type are rows of the subset: arrays of numbers, truth values or strings, or of such rows.</summary>
+  private static bool IsRow(IrType element) => element.IsArray && (element.Element!.IsNumeric || element.Element == IrType.Bool || element.Element.IsString || IsRow(element.Element));
 
   /// <summary>Refuses <c>new T[n][]</c>, one of whose rows may be read before it is given.</summary>
   private void RequireRows(ArrayCreationExpressionSyntax creation, IrType type) {
