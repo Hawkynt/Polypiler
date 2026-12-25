@@ -21,6 +21,7 @@ public static partial class VBScriptEmitter {
 
     /// <summary>An expression as its own form: a shared array as its <c>ply_Arr</c>.</summary>
     private string EmitExprCore(IrExpr expression, StringBuilder pre, int indent) {
+      expression = this.Ordered(expression, pre, indent);
       return expression switch {
         IrConst c => FormatScalarLiteral(c.Type, c.Value),
         IrStrConst s => VBScriptNaming.StringLiteral(s.Value),
@@ -105,9 +106,10 @@ public static partial class VBScriptEmitter {
       var left = this.EmitExpr(binary.Left, pre, indent);
       var rightPre = new StringBuilder();
       var right = this.EmitExpr(binary.Right, rightPre, indent);
-      if (rightPre.Length > 0) {
+      if (rightPre.Length > 0 || this.MayBeHeld(binary.Left) && this.Disturbs(binary.Right, binary.Left)) {
         var lhs = this.NewTemp("ply_l");
         pre.Append(this.Store(binary.Left.Type, lhs, left, Indent(indent)));
+        this.LeaveOnRaise(pre, Indent(indent));
         pre.Append(rightPre);
         left = lhs;
       }
@@ -395,6 +397,7 @@ public static partial class VBScriptEmitter {
 
     private string EmitPlace(IrExpr target, StringBuilder pre, int indent) {
       if (target is IrArrayLoad load) {
+        load = this.Order([load.Array, load.Index], _ => true, -1, pre, indent) is { } ordered ? (IrArrayLoad)IrTree.With(load, ordered) : load;
         var arr = this.EmitExpr(load.Array, pre, indent);
         var idx = this.EmitExpr(load.Index, pre, indent);
         pre.Append(Indent(indent)).Append("Call ").Append(this.Use(VBScriptHelpers.CheckIdx)).Append('(').Append(arr).Append(", ").Append(idx).Append(")\n");

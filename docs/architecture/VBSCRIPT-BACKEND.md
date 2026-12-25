@@ -173,6 +173,47 @@ Sub SetFirst(ByRef a)
 End Sub
 ```
 
+## Evaluation order
+
+The IR runs the operands of a node once each, from left to right
+([#3396](https://github.com/Hawkynt/Polypiler/issues/3396)). A VBScript text does not always:
+
+- **An index is written twice**, into `ply_chk_idx(a, i)` and into `a(i)`, and so are the operands of a
+  few text operations (`Substring` without a length).
+- **Part of an expression becomes statements** before the one it stands in: a step, a conditional, a
+  check for `Nothing`. A text to its left runs after them.
+- **VBScript reads a variable late.** In `F(g, Bump())` and in `g = Bump()` it reads the global `g`
+  after `Bump` has changed it; Microsoft's and Wine's cscript agree.
+
+Before it writes a node, the backend therefore evaluates an operand into a variable of its own where
+one of these would show (`Writing/VBScriptEmitter.EvaluationOrder.cs`): a call written twice, a call
+with statements to its right, and a read that an operand to its right changes.
+
+```vb
+ply_e1 = Next_v()
+Call ply_chk_idx(a, ply_e1)
+a(ply_e1) = 1
+```
+
+The value of a store is evaluated before its index is checked, as in .NET. A function that only
+computes, one that stores into nothing but its own locals and calls only such functions, disturbs
+nothing. An operand nothing disturbs is written where it stands. An array is held only where a call
+gives it, as a copy of a variable's array would take the stores into it.
+
+## Names that differ by case alone
+
+VBScript ignores case, so `limit` and `LIMIT` are one name
+([#3387](https://github.com/Hawkynt/Polypiler/issues/3387), `Writing/VBScriptEmitter.Names.cs`):
+
+- **Members.** A member is found by name when the script runs, so it has the same name in every class
+  that has it. A field avoids the fields of its base classes. A method avoids the fields and methods
+  of its base classes, the fields of the classes derived from its own, and the methods of the
+  interfaces those implement; a method of an interface avoids the fields of every class that
+  implements it. A field `result` beside a method `Result` leaves the field its name, and the method
+  is `Result_2`. A method that implements members of several names answers to each.
+- **Locals.** A local avoids the functions, constants and globals its function uses: in
+  `const limit = LIMIT` the local is `limit_2`. It keeps its name beside any other.
+
 ## An array an operation changes
 
 VBScript passes a variable `ByRef`, and anything else - `o.items`, the cell of a captured variable, the
