@@ -259,7 +259,7 @@ public static partial class GoEmitter {
       IrCollection operation => IrCollections.Kind(operation.Op) != IrTypeKind.List && IrCollections.Mutates(operation.Op),
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt,
       IrUnary { Op: IrUnaryOp.NegateChecked } => true,
-      IrConvert { Contract: not IrConversion.Wrap } => true,
+      IrConvert { Contract: not IrConversion.Wrap } => !this._exact.ContainsKey(node),
       IrIntrinsic operation => ChangesElements(operation) || MayLeaveView(operation) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
       IrArrayLength length => this.MayBeNull(length.Array),
       IrCast { Type.ClassType: { } type } cast => cast.Value.Type.ClassType?.DerivesFrom(type) != true,
@@ -618,7 +618,8 @@ public static partial class GoEmitter {
     /// <summary>
     /// A conversion: between integers Go's own conversion, which wraps; a checked one through a helper;
     /// to floating point Go's own, which rounds to nearest even; from floating point to an integer a
-    /// helper that saturates or traps, since Go leaves a number outside the range to the implementation.
+    /// helper that saturates or traps, since Go leaves a number outside the range to the implementation; Go's own
+    /// where a test proves the number to be in it (<see cref="GoExactIndexes"/>).
     /// </summary>
     private GoExpr Convert(IrConvert conversion) {
       var (from, to) = (conversion.Operand.Type, conversion.Type);
@@ -627,6 +628,9 @@ public static partial class GoEmitter {
 
       if (!(from.IsNumeric && to.IsNumeric))
         return from == to ? this.Expression(conversion.Operand) : this.Inexpressible($"Convert from {from} to {to}");
+
+      if (this._exact.TryGetValue(conversion, out var exact))
+        return exact.Type.IsInteger ? this.Convert(new(to, exact, IrConversion.Wrap)) : this.Conversion(to, this.Expression(exact));
 
       var narrows = conversion.Contract == IrConversion.Wrap && from.IsInteger && to.IsInteger && to.Bits <= from.Bits && GoHelpers.GoName(from) != GoHelpers.GoName(to);
       if (narrows) {

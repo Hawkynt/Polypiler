@@ -78,6 +78,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | checked arithmetic, negation, conversion | `plyAddCheckedInt32` …, `math/bits` on 64 bits |
 | float `+`/`-` of a product | `float64(a*b) + c`: the conversion forbids fusion |
 | float to integer | `plyFloatToInt32Sat`, `plyFloatToInt32Checked`: Go leaves an out-of-range conversion to the implementation |
+| float to `int32` behind the test of an index (#3152) | `int32(x)`: `if uint32(len(a)) > uint32(int32(x)) && float64(int32(x)) == x { t = a[int32(x)] }`. Whichever integer Go gives for a number outside the type, it is not that number, so the test fails as it should, and where it holds the conversion was exact. `GoExactIndexes` finds the conversions: the two in the test, and those of the same number in the branch of `if` and `? :` and to the right of `&&`, up to a write of a variable in it. A sum of integers is that integer, `a[count-1]`, not a float made of it. The number is made of variables, constants and arithmetic, or computed in the test itself; one of a field, or of a variable a closure captures, keeps the helper |
 | rotates, counts, reversals | `math/bits` on every width |
 | sqrt, abs, roundings, min, max, bit casts | `math`; `f32` through `float64` and back, exact for each |
 | other float operations | the portable implementation, as in every backend |

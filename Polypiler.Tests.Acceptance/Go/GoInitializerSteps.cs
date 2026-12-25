@@ -19,7 +19,7 @@ namespace Polypiler.Tests.Acceptance.Go;
 /// (#3113, #3114) and <c>be-go-float-counters.feature</c> (#3121, #3135) in <c>tests/features/lang/go</c>: the module translated as <c>translate</c> does it, vetted, built and run by the pinned go, its values the published or
 /// written-out ones and the interpreter's.
 /// </summary>
-[Binding, Scope(Feature = "Go backend: the module initializer"), Scope(Feature = "Go backend: names of functions"), Scope(Feature = "Go backend: writes inside a list"), Scope(Feature = "Go backend: loops that append an array"), Scope(Feature = "Go backend: bit operations on the type they end in"), Scope(Feature = "Go backend: appends that follow each other"), Scope(Feature = "Go backend: conditions the types decide"), Scope(Feature = "Go backend: whole-number arithmetic"), Scope(Feature = "Go backend: counters of loops")]
+[Binding, Scope(Feature = "Go backend: the module initializer"), Scope(Feature = "Go backend: names of functions"), Scope(Feature = "Go backend: writes inside a list"), Scope(Feature = "Go backend: loops that append an array"), Scope(Feature = "Go backend: bit operations on the type they end in"), Scope(Feature = "Go backend: appends that follow each other"), Scope(Feature = "Go backend: conditions the types decide"), Scope(Feature = "Go backend: whole-number arithmetic"), Scope(Feature = "Go backend: counters of loops"), Scope(Feature = "Go backend: indexes a test proves whole")]
 public sealed class GoInitializerSteps {
 
   /// <summary>The CRC-32 table of RFC 1952 section 8, computed by a function that takes and gives nothing.</summary>

@@ -45,5 +45,5 @@ Feature: Go backend: counters of loops
   Scenario: The test of an index with a fraction stays a float's
     Given the JavaScript source "export function g(n) { const a = [3, 1, 4, 1]; let t = n | 0; for (let x = 0; x < 5; x += 0.5) t = (t * 3 + (a[x] | 0)) | 0; return t; }"
     When it is translated to Go
-    Then the package contains "plyFloatToInt32Sat(x"
+    Then the package contains "float64(int32(x)) == x"
     And "g" of 0 is 62235 and of 1 is 121284

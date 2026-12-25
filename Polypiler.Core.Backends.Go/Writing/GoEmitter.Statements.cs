@@ -24,6 +24,9 @@ public static partial class GoEmitter {
     /// <summary>The appends of the function being written to lists nothing but their variable can reach yet.</summary>
     private readonly HashSet<IrStmt> _private = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The conversions of a float in the function being written that a test proves to be exact, and the number each converts.</summary>
+    private readonly Dictionary<IrExpr, IrExpr> _exact = new(ReferenceEqualityComparer.Instance);
+
     private IrType _result = IrType.Void;
 
     /// <summary>Starts a function, or the initializers of the package for <see langword="null"/>: no locals yet.</summary>
@@ -35,6 +38,7 @@ public static partial class GoEmitter {
       this._shared.Clear();
       this._made.Clear();
       this._private.Clear();
+      this._exact.Clear();
       this._scopes.Clear();
       this._prelude = [];
       this._result = function is null ? IrType.Void : this.ResultType(function);
@@ -75,6 +79,8 @@ public static partial class GoEmitter {
 
       this._made.UnionWith(GoNullness.MadeLists(function));
       this._private.UnionWith(GoPrivateLists.Appends(function));
+      foreach (var (conversion, number) in GoExactIndexes.Conversions(function))
+        this._exact[conversion] = number;
 
       foreach (var node in IrTree.Nodes(function.Body))
         if (node is IrLocalRef reference)
