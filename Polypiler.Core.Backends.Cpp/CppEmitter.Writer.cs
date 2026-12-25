@@ -35,9 +35,20 @@ public static partial class CppEmitter {
     private string? _seqVecName;
     private int _tempCounter;
 
+    /// <summary>How deep the block being written is indented, for the lambdas called in place in it.</summary>
+    private int _depth;
+
+    /// <summary>What keeps the operands of the module in the order of the IR.</summary>
+    private CppOperandOrder _order = null!;
+
+    /// <summary>The constructors of the classes made in two steps.</summary>
+    private IReadOnlySet<string> _steps = null!;
+
     public List<Diagnostic> Problems { get; } = [];
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
+      this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
+      module = CppOperandOrder.Keep(module, this._steps, out this._order);
       this._module = module;
       this._functionMap.Clear();
       foreach (var fn in module.Functions)
@@ -403,7 +414,7 @@ public static partial class CppEmitter {
     private string EmitFunctionDefinition(IrFunction fn, string cppName) {
       this._currentFunction = fn;
       this._locals.Clear();
-      this._capturedLocals = [.. IrClosures.Captured(fn.Body)];
+      this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;

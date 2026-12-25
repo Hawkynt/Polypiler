@@ -84,7 +84,7 @@ public static partial class CppEmitter {
         }
       }
 
-      this.FindTwoSteps(module, classes);
+      this.NameTwoSteps(this._steps, classes);
     }
 
     private static bool IsUserClass(IrClassType cls)
@@ -262,7 +262,7 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._currentThis = fn.Parameters[0];
       this._locals.Clear();
-      this._capturedLocals = [.. IrClosures.Captured(fn.Body)];
+      this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -284,21 +284,20 @@ public static partial class CppEmitter {
       var startIndex = 0;
       var isTwoSteps = this._twoSteps.TryGetValue(cls, out var steps);
       var initList = isTwoSteps ? "" : this.SkippingInitializer(cls);
-      var chained = "";
-      if (fn.Body.Statements.Count > 0 &&
+      // One made in two steps calls the other constructor as it calls any function.
+      if (!isTwoSteps && fn.Body.Statements.Count > 0 &&
           fn.Body.Statements[0] is IrExprStmt { Expression: IrCall ctorCall } &&
           ctorCall.Arguments.Count >= 1 &&
           ctorCall.Arguments[0] is IrLocalRef firstRef &&
           ReferenceEquals(firstRef.Local, this._currentThis)) {
-        var ctorArgs = ctorCall.Arguments.Skip(1);
-        if (isTwoSteps && this._classFunctionOwners.TryGetValue(ctorCall.Function, out var owner)) {
-          chained = this.EmitWithArguments(ctorCall.Function, 1, [.. ctorArgs], IrType.Void, arguments => $"this->{this._typeNames[owner]}::{steps.Construct}({arguments})");
-          startIndex = 1;
-        } else if (cls.Base is { } baseCls && baseCls.Constructors.Any(c => c.Function == ctorCall.Function)) {
-          initList = $" : {this._typeNames[baseCls]}({string.Join(", ", ctorArgs.Select(this.EmitExpr))})";
+        // C++ evaluates what stands in braces left to right, arguments in parentheses in any order.
+        var ctorArgs = string.Join(", ", ctorCall.Arguments.Skip(1).Select(this.EmitExpr));
+        ctorArgs = this._order.Chained.Contains(ctorCall) ? $"{{{ctorArgs}}}" : $"({ctorArgs})";
+        if (cls.Base is { } baseCls && baseCls.Constructors.Any(c => c.Function == ctorCall.Function)) {
+          initList = $" : {this._typeNames[baseCls]}{ctorArgs}";
           startIndex = 1;
         } else if (cls.Constructors.Any(c => c.Function == ctorCall.Function)) {
-          initList = $" : {clsName}({string.Join(", ", ctorArgs.Select(this.EmitExpr))})";
+          initList = $" : {clsName}{ctorArgs}";
           startIndex = 1;
         }
       }
@@ -327,8 +326,6 @@ public static partial class CppEmitter {
         this._locals[p] = cell;
         text.Append("  auto ").Append(cell).Append(" = std::make_shared<").Append(this.TypeOf(p)).Append(">(").Append(orig).Append(");\n");
       }
-      if (chained.Length > 0)
-        text.Append("  ").Append(chained).Append(";\n");
       this.EmitBlockStatements(fn.Body, text, 1, startIndex);
       text.Append("}\n\n");
 
@@ -342,7 +339,7 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._currentThis = method.IsStatic ? null : fn.Parameters[0];
       this._locals.Clear();
-      this._capturedLocals = [.. IrClosures.Captured(fn.Body)];
+      this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;

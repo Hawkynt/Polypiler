@@ -78,6 +78,12 @@ internal sealed class CppForms {
   /// <summary>Whether the body of a closure is walked, which may run after the function around it returned.</summary>
   private bool _isInClosure;
 
+  /// <summary>The variables of the function that the lambda called in place being walked names: they live on after its <c>return</c>.</summary>
+  private HashSet<IrLocal> _outer = [];
+
+  /// <summary>The lambda the call being walked makes and calls in place.</summary>
+  private IrLambda? _called;
+
   /// <summary>Where a <c>return</c> gives its value to: the result of the function or of the lambda being walked.</summary>
   private CppForm? _result;
 
@@ -221,7 +227,7 @@ internal sealed class CppForms {
 
   private void Walk(IrFunction function) {
     this._function = function.Name;
-    this._captured = [.. IrClosures.Captured(function.Body)];
+    this._captured = CppInPlace.Captured(function.Body);
     this._parameters = [.. function.Parameters];
     var result = this.ResultOf(function);
     this._result = function.IsAsync || IrSequences.IsIterator(function) ? result?.Element : result;
@@ -261,7 +267,7 @@ internal sealed class CppForms {
         this.Walk(store);
         break;
       case IrReturn { Value: { } value }:
-        this.Give(value, this._result, isLast: value is IrLocalRef { Local: var returned } && !this._captured.Contains(returned) && !this._parameters.Contains(returned));
+        this.Give(value, this._result, isLast: value is IrLocalRef { Local: var returned } && !this._captured.Contains(returned) && !this._parameters.Contains(returned) && !this._outer.Contains(returned));
         break;
       case IrYield produced:
         this.Give(produced.Value, this._result);
@@ -440,6 +446,11 @@ internal sealed class CppForms {
         this.Replace(bind.Local);
         this.Local(bind.Local)?.MarkContainers(CppUse.Copied);
         return this.Local(bind.Local);
+      // Operands held in front of the value that takes them (CppOperandOrder).
+      case IrBlockValue block:
+        foreach (var declare in block.Body.Statements.OfType<IrDeclare>())
+          this.Give(declare.Initializer!, this.Local(declare.Local));
+        return this.Visit(block.Value);
       case IrArrayLoad load:
         this.Visit(load.Index);
         return this.Visit(load.Array)?.Element;
@@ -548,13 +559,14 @@ internal sealed class CppForms {
 
         return CppForm.Of(call.Type);
       case IrInvoke invoke: {
+        this._called = CppInPlace.Of(invoke);
         var callee = this.Visit(invoke.Callee);
         for (var index = 0; index < invoke.Arguments.Count; ++index)
           this.Give(invoke.Arguments[index], callee?.Part(index + 1));
         return callee?.Element;
       }
       case IrLambda lambda:
-        return this.Enter(lambda);
+        return this.Enter(lambda, ReferenceEquals(lambda, this._called));
       case IrFunctionRef reference:
         return this.Refer(reference.Type, reference.Function, 0);
       case IrBoundMethod bound:
@@ -658,17 +670,19 @@ internal sealed class CppForms {
     return form;
   }
 
-  private CppForm? Enter(IrLambda lambda) {
+  private CppForm? Enter(IrLambda lambda, bool isInPlace) {
     var form = CppForm.Of(lambda.Type);
     for (var index = 0; index < lambda.Parameters.Count; ++index)
       Unite(form?.Part(index + 1), this.Local(lambda.Parameters[index]));
 
-    var (result, parameters, isInClosure) = (this._result, this._parameters, this._isInClosure);
+    var (result, parameters, outer, isInClosure) = (this._result, this._parameters, this._outer, this._isInClosure);
     this._result = form?.Element;
-    this._isInClosure = true;
-    this._parameters = [.. lambda.Parameters];
+    if (isInPlace)
+      this._outer = [.. lambda.Captures];
+    else
+      (this._parameters, this._isInClosure) = ([.. lambda.Parameters], true);
     this.Walk(lambda.Body);
-    (this._result, this._parameters, this._isInClosure) = (result, parameters, isInClosure);
+    (this._result, this._parameters, this._outer, this._isInClosure) = (result, parameters, outer, isInClosure);
     return form;
   }
 

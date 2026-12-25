@@ -17,13 +17,13 @@ public static partial class CppEmitter {
     /// </summary>
     private readonly Dictionary<IrClassType, (string Make, string Construct)> _twoSteps = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Finds the hierarchies made in two steps among the classes of the module, which stand base classes first, and names their members.</summary>
-    private void FindTwoSteps(IrModule module, List<IrClassType> classes) {
+    /// <summary>Names the members of the hierarchies made in two steps among the classes of the module, which stand base classes first.</summary>
+    /// <param name="steps">The constructors <see cref="CppTwoSteps"/> found.</param>
+    /// <param name="classes">The classes.</param>
+    private void NameTwoSteps(IReadOnlySet<string> steps, List<IrClassType> classes) {
       this._twoSteps.Clear();
-      var early = IrConstruction.VirtualCalls(module, strict: true).Select(found => found.Constructor).ToHashSet(StringComparer.Ordinal);
       foreach (var hierarchy in classes.GroupBy(type => type.Lineage.Last(), ReferenceEqualityComparer.Instance)) {
-        var constructors = hierarchy.SelectMany(type => type.Constructors.Select(constructor => (Type: type, constructor.Function)));
-        if (!constructors.Any(made => early.Contains(made.Function) || this.HandsItselfOn(made.Type, made.Function)))
+        if (!hierarchy.Any(type => type.Constructors.Any(constructor => steps.Contains(constructor.Function))))
           continue;
 
         // One pair of names for the hierarchy: a derived class's hide those of its base class, and no other member has them.
@@ -35,49 +35,6 @@ public static partial class CppEmitter {
           this._memberNames[type].UnionWith([make, construct]);
         }
       }
-    }
-
-    /// <summary>Whether a constructor of a class uses its object as a value, itself or through a method of the class it calls on it.</summary>
-    private bool HandsItselfOn(IrClassType type, string constructor) {
-      var seen = new HashSet<string>(StringComparer.Ordinal) { constructor };
-      var pending = new Stack<string>(seen);
-      while (pending.TryPop(out var name)) {
-        var function = this._functionMap[name];
-        if (InBody(function.Body))
-          return true;
-
-        bool IsSelf(IrExpr? value) => value is IrLocalRef read && ReferenceEquals(read.Local, function.Parameters[0]);
-
-        bool InBody(IrStmt statement) => statement switch {
-          IrBlock block => block.Statements.Any(InBody),
-          IrFieldStore store when IsSelf(store.Target) => InValue(store.Value),
-          _ => IrTree.Expressions(statement).Any(InValue) || IrTree.Blocks(statement).Any(InBody)
-        };
-
-        bool InValue(IrExpr value) {
-          switch (value) {
-            case IrLocalRef:
-              return IsSelf(value);
-            case IrFieldLoad load when IsSelf(load.Target):
-              return false;
-            case IrMethodCall call when IsSelf(call.Target):
-              var callee = (call.Kind == IrMethodCallKind.Base ? call.Method : type.Implementation(call.Method) ?? type.Select(call.Method)).Function;
-              if (seen.Add(callee))
-                pending.Push(callee);
-              return call.Arguments.Any(InValue);
-            case IrCall { Arguments: [var made, ..] } call when IsSelf(made) && this._classFunctionOwners.ContainsKey(call.Function):
-              return call.Arguments.Skip(1).Any(InValue);
-            case IrLambda lambda:
-              return InBody(lambda.Body);
-            case IrBlockValue block:
-              return InBody(block.Body) || InValue(block.Value);
-            default:
-              return IrTree.Operands(value).Any(InValue);
-          }
-        }
-      }
-
-      return false;
     }
 
     /// <summary>The functions of the constructors of a class.</summary>
