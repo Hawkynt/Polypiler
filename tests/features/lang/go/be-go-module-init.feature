@@ -22,3 +22,13 @@ Feature: Go backend: the module initializer
     Then the package contains "func init2(a int32) int32 {"
     And the package does not contain "func init("
     And "F" of 3 is 3 and of 10 is 1
+
+  Scenario: A table filled where it is declared is a variable of the package
+    Given the JavaScript source "const T = new Array(4); T.fill(5); const U = T[1] + 1; /** @returns {number} */ export function get() { return T[3] * 10 + U; }"
+    When it is translated to Go
+    Then "get" of nothing is 56
+
+  Scenario: An initializer Go has no form for is still refused
+    Given a global that holds half of a surrogate pair
+    When it is checked for Go
+    Then it is refused with "PLY2151"

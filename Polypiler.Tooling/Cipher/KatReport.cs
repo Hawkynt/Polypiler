@@ -83,7 +83,7 @@ public static partial class KatReport {
     KatStage.Refused => $"refused: {result.Reason}",
     KatStage.Translated => $"translated; {result.Reason}",
     KatStage.BuildFailed => $"does not build: {result.Reason}",
-    _ => $"{result.Passed} / {result.Passed + result.Failures.Count} pass{(result.Failures.Count == 0 ? "" : $"; {result.Failures[0]}")}"
+    _ => $"{result.Passed} / {result.Passed + result.Failures.Count} pass{(result.Failures.Count == 0 ? "" : $"; {result.Failures[0]}")}{(result.Lint is null ? "" : $"; {result.Lint}")}"
   };
 
   private static string Cell(string text) => text.Replace("|", "\\|", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
