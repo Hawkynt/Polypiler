@@ -32,7 +32,9 @@ internal sealed class CppTables {
     }
 
     this._ofModule.UnionWith(module.Constants.Where(constant => constant.Type.IsArray && IsNumber(constant.Type.Element!) && uses.OnlyRead(constant)));
-    this._ofModule.UnionWith(module.Globals.Where(global => Elements(global.Initializer) is not null && uses.OnlyRead(global)));
+    // A static field is declared in the header, whose types stay as they are.
+    var fields = module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields).ToHashSet<object>(ReferenceEqualityComparer.Instance);
+    this._ofModule.UnionWith(module.Globals.Where(global => !fields.Contains(global) && Elements(global.Initializer) is not null && uses.OnlyRead(global)));
   }
 
   /// <summary>Whether a constant of the module is a table.</summary>

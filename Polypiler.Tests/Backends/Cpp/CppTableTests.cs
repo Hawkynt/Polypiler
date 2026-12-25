@@ -46,6 +46,7 @@ public sealed class CppTableTests {
       public static int Variable(int i) { int[] t = { 1, 2, int.MinValue }; return t[i] ^ t.Length; }
       public static int Loop(int i) { int[] t = { 1, 2, 3 }; foreach (var x in t) i += x; return i; }
       public static int Copied(int i) { int[] t = { 1, 2, 3 }; var d = new int[4]; Array.Copy(t, i, d, 1, 2); return d[0] + 10 * d[1] + 100 * d[2] + 1000 * d[3]; }
+      public static int CopiedConstant(int i) { var d = new int[2]; Array.Copy(One, i, d, 1, 1); return d[0] + 10 * d[1]; }
       public static int CopiedTo(int i) { int[] t = { 1, 2, 3 }; var d = new int[4]; Array.Copy(t, 0, d, i, 3); return d[0] + 10 * d[1] + 100 * d[2] + 1000 * d[3]; }
       public static int CopiedLength(int i) { int[] t = { 1, 2, 3 }; var d = new int[4]; Array.Copy(t, 0, d, 0, i); return d[0] + 10 * d[1] + 100 * d[2] + 1000 * d[3]; }
       public static int View(int i) { int[] t = { 1, 2, 3 }; ReadOnlySpan<int> v = t; return v[i] + v.Length; }
@@ -113,7 +114,8 @@ public sealed class CppTableTests {
   /// <summary>Test design 1 and 3: a global of the module, which no source above makes, by its uses.</summary>
   [TestCase("read", true)]
   [TestCase("length", true)]
-    [TestCase("stored", false)]
+  [TestCase("copied", true)]
+  [TestCase("stored", false)]
   [TestCase("stepped", false)]
   [TestCase("given", false)]
   [TestCase("unused", false)]
@@ -129,6 +131,11 @@ public sealed class CppTableTests {
     IrStmt[] body = use switch {
       "read" or "computed" => [new IrReturn(element)],
       "length" => [new IrReturn(new IrConvert(IrType.U32, new IrArrayLength(new IrGlobalRef(table))))],
+      "copied" => [
+        new IrDeclare(other, new IrNewArray(array, I(3))),
+        new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [new IrGlobalRef(table), I(0), R(other), I(1), I(2)])),
+        new IrReturn(new IrArrayLoad(R(other), I(2)))
+      ],
       "stored" => [new IrStore(new IrGlobalRef(table), I(1), U(9)), new IrReturn(element)],
       "stepped" => [new IrReturn(new IrStep(element, true, false, false))],
       "given" => [new IrDeclare(other, new IrGlobalRef(table)), new IrReturn(new IrArrayLoad(R(other), I(1)))],
@@ -153,6 +160,25 @@ public sealed class CppTableTests {
 
     Assert.That(Source(module, profile), Does.Contain("constexpr std::array<bool, 3> ply_c_flags = {true, false, true};\n"));
     Assert.That(CompileAndRun(module, profile, "#include \"flags.hpp\"\n#include <iostream>\nint main() { std::cout << flags::f(0) << flags::f(1) << flags::f(2); }\n"), Is.EqualTo("101"));
+  }
+
+  /// <summary>A static field is declared in the header and stays what it is, for a copy from it too.</summary>
+  [Test]
+  public void AStaticFieldOfAClass_StaysAnArray([Values] CppStandard standard) {
+    var profile = AllProfiles.Single(candidate => candidate.Standard == standard);
+    var array = IrType.Array(IrType.I32);
+    var table = new IrGlobal("Table", array, new IrIntrinsic(IrIntrinsicOp.ArrayOf, array, [I(4), I(5)]));
+    var box = new IrClassType("Box");
+    box.Define([]);
+    box.DefineMembers([], [], [], [table]);
+    var other = L("other", array);
+    var module = new IrModule("Statics", [Function("f", IrType.I32, [],
+      new IrDeclare(other, new IrNewArray(array, I(2))),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [new IrGlobalRef(table), I(0), R(other), I(0), I(2)])),
+      new IrReturn(new IrArrayLoad(R(other), I(1))))]) { Globals = [table], Types = [box] };
+
+    Assert.That(Source(module, profile), Does.Not.Contain("constexpr std::array").And.Contain("ply_array_copy(Box::"));
+    Assert.That(CompileAndRun(module, profile, "#include \"statics.hpp\"\n#include <iostream>\nint main() { std::cout << statics::f(); }\n"), Is.EqualTo("5"));
   }
 
   /// <summary>The arrays of numbers the C++ makes of a list of constants when it runs.</summary>
