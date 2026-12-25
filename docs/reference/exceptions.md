@@ -444,29 +444,44 @@ form, a trap inside a closure, a step of locked module state and a type named `E
 ## JVM bytecode
 
 **Backend.** A library exception is the class of the JDK of the nearest meaning, and a trap is what the
-JVM or the JDK throws for it. Several classes of the IR share one of the JDK, so a handler may take more
-than in .NET, except for the one below.
+JVM or the JDK throws for it. Several classes of the IR share one of the JDK; a module whose handlers
+tell them apart has classes of its own for them, so that a handler takes what it takes in .NET.
 
-| IR class (trap) | JVM class |
-| --- | --- |
-| `ArithmeticException`, `DivideByZeroException`, `OverflowException` | `ArithmeticException` |
-| `IndexOutOfRangeException` | `IndexOutOfBoundsException`, of which those of an array and a string derive |
-| `NullReferenceException` | `NullPointerException` |
-| `InvalidCastException` | `ClassCastException` |
-| `InvalidOperationException` | `IllegalStateException`; a changed collection throws `ConcurrentModificationException` |
-| `ArgumentException` | `IllegalArgumentException` |
-| `ArgumentOutOfRangeException` | `<Module>$ArgumentOutOfRangeException` in a module that selects it; else `IllegalArgumentException`, and `IndexOutOfBoundsException` for an index outside a list |
-| `KeyNotFoundException` | `NoSuchElementException` |
-| `FormatException` | `NumberFormatException` |
-| `AssertionException` | `RuntimeException` |
-| `Exception` and the others | `Exception` |
+| IR class (trap) | JVM class | in a module that names |
+| --- | --- | --- |
+| `ArithmeticException` | `ArithmeticException` | |
+| `DivideByZeroException` | `ArithmeticException` | |
+| | `<Module>$DivideByZeroException`, an `ArithmeticException` | `DivideByZeroException` |
+| `OverflowException` | `ArithmeticException` | |
+| | `<Module>$OverflowException`, an `ArithmeticException` | `OverflowException` |
+| `IndexOutOfRangeException` | `IndexOutOfBoundsException`, of which those of an array and a string derive | |
+| `NullReferenceException` | `NullPointerException` | |
+| `InvalidCastException` | `ClassCastException` | |
+| `InvalidOperationException` | `IllegalStateException`; a changed collection throws `ConcurrentModificationException` | |
+| | `IllegalStateException` for a changed collection too | `InvalidOperationException` |
+| `ArgumentException` | `IllegalArgumentException` | |
+| `ArgumentOutOfRangeException` | `IllegalArgumentException`, and `IndexOutOfBoundsException` for an index outside a list | |
+| | `<Module>$ArgumentOutOfRangeException`, an `IllegalArgumentException` | the class, `ArgumentException` or `IndexOutOfRangeException` |
+| `KeyNotFoundException` | `NoSuchElementException` | |
+| `FormatException` | `NumberFormatException`, an `IllegalArgumentException` | |
+| | `<Module>$FormatException`, a `RuntimeException` | `ArgumentException` |
+| `AssertionException` | `RuntimeException` | |
+| | `<Module>$AssertionException`, a `RuntimeException` | `AssertionException` |
+| `NotSupportedException` | `UnsupportedOperationException` | |
+| `IoError` | `java.io.IOException` | |
+| `Exception` | `Exception` | |
 
-A module **selects** `ArgumentOutOfRangeException` where a catch clause, a type test or a cast names it,
-`ArgumentException` or `IndexOutOfRangeException` ([#3086](https://github.com/Hawkynt/Polypiler/issues/3086)).
-Then the class is one of the module that extends `IllegalArgumentException`, and an index outside a list or a
-view throws it, with the message of the JDK. An access of an `ArrayList` goes through a static method that
-translates the exception; the index is checked once, as before. In every other module nothing can see the
-difference, and the classes of the JDK stay.
+A module **names** a class where a catch clause, a type test or a cast has it
+([#3086](https://github.com/Hawkynt/Polypiler/issues/3086),
+[#3094](https://github.com/Hawkynt/Polypiler/issues/3094)). In every other module nothing can see the
+difference, and the classes of the JDK stay. Where the class is the module's own:
+
+- An access of an `ArrayList`, `Math.addExact` and its siblings and `BigInteger.intValueExact` and its
+  siblings go through a static method that translates the exception and keeps the message of the JDK; the
+  check itself is made once, as before.
+- The divisor of an integer division or remainder is checked before it (`$divisor`), unless it is a
+  constant other than zero: the `ArithmeticException` of `idiv` does not say what failed, since HotSpot
+  leaves the message out of a preallocated one.
 
 ## Kotlin
 

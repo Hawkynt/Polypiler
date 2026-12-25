@@ -18,6 +18,9 @@ internal static class JvmTypeMapper {
   /// <summary>The class of the arbitrary-precision integer.</summary>
   public const string BigIntegerClass = "java/math/BigInteger";
 
+  /// <summary>The class of the exceptions a method need not declare.</summary>
+  public const string RuntimeExceptionClass = "java/lang/RuntimeException";
+
   /// <summary>Whether an <see cref="IrType"/> is supported by the JVM backend: every type but the dynamic one.</summary>
   public static bool IsSupportedType(IrType type) => type.Kind switch {
     IrTypeKind.Variant => false,
@@ -111,13 +114,16 @@ internal static class JvmTypeMapper {
     "ArgumentException" or "ArgumentOutOfRangeException" => "java/lang/IllegalArgumentException",
     "KeyNotFoundException" => "java/util/NoSuchElementException",
     "FormatException" => "java/lang/NumberFormatException",
-    "AssertionException" => "java/lang/RuntimeException",
+    "AssertionException" => RuntimeExceptionClass,
+    "NotSupportedException" => "java/lang/UnsupportedOperationException",
+    "IoError" => "java/io/IOException",
     _ => "java/lang/Exception"
   };
 
   /// <summary>Whether the JDK exception class has a direct <c>(String, Throwable)</c> constructor in Java 8+.</summary>
   public static bool HasMessageAndCauseCtor(string internalName)
-    => internalName is "java/lang/Exception" or "java/lang/RuntimeException" or "java/lang/IllegalArgumentException" or "java/lang/IllegalStateException";
+    => internalName is "java/lang/Exception" or RuntimeExceptionClass or "java/lang/IllegalArgumentException" or "java/lang/IllegalStateException"
+      or "java/lang/UnsupportedOperationException" or "java/io/IOException";
 
   /// <summary>Sanitizes an IR module name into a valid JVM simple class identifier.</summary>
   public static string ClassName(string moduleName) {
@@ -162,7 +168,11 @@ internal sealed class JvmModuleNames {
     this._packagePrefix = string.IsNullOrWhiteSpace(packageName) ? "" : packageName.Trim().Replace('.', '/') + "/";
     this.ModuleInternalName = this._packagePrefix + this._moduleSimpleName;
     this._changedTypes = JvmLinkedTables.Of(module);
-    this._selectsArgumentOutOfRange = JvmExceptionSelection.SelectsArgumentOutOfRange(module);
+    var named = JvmExceptionSelection.Named(module);
+    this._ownBases = JvmExceptionSelection.OwnClasses(named);
+    this.ChangedCollectionName = named.Contains(IrExceptionClass.InvalidOperationException)
+      ? JvmTypeMapper.ExceptionInternalName(IrExceptionClass.InvalidOperationException)
+      : "java/util/ConcurrentModificationException";
 
     var used = this._used;
     used.Add(this.ModuleInternalName);
@@ -261,24 +271,35 @@ internal sealed class JvmModuleNames {
   private string ReferenceListName(IrType type)
     => this._changedTypes.Contains(type) ? this.CountedList ??= this.Unused("CountedList") : "java/util/ArrayList";
 
-  /// <summary>Whether the module tells an <c>ArgumentOutOfRangeException</c> from the exceptions around it (#3086).</summary>
-  private readonly bool _selectsArgumentOutOfRange;
+  /// <summary>The library exceptions the module has a class of its own for, with the class of the JDK it extends (#3086, #3094).</summary>
+  private readonly IReadOnlyDictionary<IrClassType, string> _ownBases;
 
-  /// <summary>The internal name of the module's own <c>ArgumentOutOfRangeException</c>, once a class file has named it (#3086).</summary>
-  public string? ArgumentOutOfRange { get; private set; }
+  private readonly SortedDictionary<string, (string Name, string Base)> _ownExceptions = new(StringComparer.Ordinal);
+
+  /// <summary>The internal names of the module's own exceptions that a class file has named so far, and of their bases.</summary>
+  public IEnumerable<(string Name, string Base)> OwnExceptions => this._ownExceptions.Values;
+
+  /// <summary>Whether the module has a class of its own for a library exception, which the JDK does not throw.</summary>
+  /// <param name="library">The library class.</param>
+  /// <returns><see langword="true"/> where a handler, a type test or a cast tells it from the exceptions around it.</returns>
+  public bool HasOwn(IrClassType library) => this._ownBases.ContainsKey(library);
 
   /// <summary>
   /// The internal name of the exception of an index outside a list: the module's own <c>ArgumentOutOfRangeException</c> where it
-  /// tells one from the exceptions around it, else <c>IndexOutOfBoundsException</c>, which the lists of the JDK throw.
+  /// has one, else <c>IndexOutOfBoundsException</c>, which the lists of the JDK throw.
   /// </summary>
   public string ListFailureName
-    => this._selectsArgumentOutOfRange ? this.DeclarationInternalName(IrExceptionClass.ArgumentOutOfRangeException) : JvmTypeMapper.ExceptionInternalName(IrExceptionClass.IndexOutOfRangeException);
+    => this.DeclarationInternalName(this.HasOwn(IrExceptionClass.ArgumentOutOfRangeException) ? IrExceptionClass.ArgumentOutOfRangeException : IrExceptionClass.IndexOutOfRangeException);
 
-  /// <summary>Whether the lists of the JDK throw another class for an index outside than the module's handlers select.</summary>
-  public bool TranslatesListFailures => this._selectsArgumentOutOfRange;
+  /// <summary>
+  /// The internal name of the exception of a collection changed in a checked loop: that of <c>InvalidOperationException</c> where
+  /// the module names the class, else the one the JDK has for it.
+  /// </summary>
+  public string ChangedCollectionName { get; }
 
-  /// <summary>Whether an exception class has a <c>(String, Throwable)</c> constructor: some of the JDK's, and the module's own.</summary>
-  public bool HasMessageAndCauseCtor(string internalName) => internalName == this.ArgumentOutOfRange || JvmTypeMapper.HasMessageAndCauseCtor(internalName);
+  /// <summary>Whether an exception class has a <c>(String, Throwable)</c> constructor: some of the JDK's, and the module's own that extend one of them.</summary>
+  public bool HasMessageAndCauseCtor(string internalName)
+    => JvmTypeMapper.HasMessageAndCauseCtor(internalName) || this._ownExceptions.Values.Any(own => own.Name == internalName && JvmTypeMapper.HasMessageAndCauseCtor(own.Base));
 
   /// <summary>A name of a class of the module no other class has: the module's class, <c>$</c>, the name, and a number where it is taken.</summary>
   private string Unused(string name) {
@@ -330,12 +351,14 @@ internal sealed class JvmModuleNames {
 
   /// <summary>Returns the internal JVM name for a declared struct, class, interface, or library exception class.</summary>
   public string DeclarationInternalName(IrTypeDeclaration decl) {
-    if (decl == IrExceptionClass.ArgumentOutOfRangeException && this._selectsArgumentOutOfRange)
-      return this.ArgumentOutOfRange ??= this.Unused("ArgumentOutOfRangeException");
-    if (decl is IrClassType cls && IrExceptionClass.IsLibrary(cls))
+    if (decl is not IrClassType cls || !IrExceptionClass.IsLibrary(cls))
+      return this._declNames[decl];
+    if (!this.HasOwn(cls))
       return JvmTypeMapper.ExceptionInternalName(cls);
+    if (!this._ownExceptions.TryGetValue(cls.Name, out var own))
+      this._ownExceptions[cls.Name] = own = (this.Unused(cls.Name), this._ownBases[cls]);
 
-    return this._declNames[decl];
+    return own.Name;
   }
 
   /// <summary>Returns the JVM superclass internal name for a user <see cref="IrClassType"/>.</summary>
@@ -343,7 +366,7 @@ internal sealed class JvmModuleNames {
     if (cls.Base is null)
       return "java/lang/Object";
     if (cls.Base == IrExceptionClass.Exception)
-      return "java/lang/RuntimeException";
+      return JvmTypeMapper.RuntimeExceptionClass;
 
     return this.DeclarationInternalName(cls.Base);
   }

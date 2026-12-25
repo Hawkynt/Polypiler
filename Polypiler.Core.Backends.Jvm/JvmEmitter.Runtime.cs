@@ -647,7 +647,7 @@ public static partial class JvmEmitter {
           case IrCollectionOp.ListGet:
             this.EmitExpr(args[0]);
             this.EmitExpr(args[1]);
-            this.EmitListAccess("get", "(I)Ljava/lang/Object;", takesItem: false, givesItem: true);
+            this.EmitListAccess("get", "(I)Ljava/lang/Object;");
             this.EmitUnboxFromObject(colType.Element!);
             if (colType.Element!.IsStruct)
               this._owner.EmitStructCopyCall(this.Code, colType.Element!.StructType!);
@@ -657,7 +657,7 @@ public static partial class JvmEmitter {
             this.EmitExpr(args[1]);
             this.EmitExpr(args[2]);
             this.EmitBox(colType.Element!, normalizeNegativeZero: true);
-            this.EmitListAccess("set", "(ILjava/lang/Object;)Ljava/lang/Object;", takesItem: true, givesItem: true);
+            this.EmitListAccess("set", "(ILjava/lang/Object;)Ljava/lang/Object;");
             this.Code.EmitPop();
             break;
           case IrCollectionOp.ListAdd:
@@ -672,12 +672,12 @@ public static partial class JvmEmitter {
             this.EmitExpr(args[1]);
             this.EmitExpr(args[2]);
             this.EmitBox(colType.Element!, normalizeNegativeZero: true);
-            this.EmitListAccess("add", "(ILjava/lang/Object;)V", takesItem: true, givesItem: false);
+            this.EmitListAccess("add", "(ILjava/lang/Object;)V");
             break;
           case IrCollectionOp.ListRemoveAt:
             this.EmitExpr(args[0]);
             this.EmitExpr(args[1]);
-            this.EmitListAccess("remove", "(I)Ljava/lang/Object;", takesItem: false, givesItem: true);
+            this.EmitListAccess("remove", "(I)Ljava/lang/Object;");
             this.Code.EmitPop();
             break;
           case IrCollectionOp.ListRemoveLast: {

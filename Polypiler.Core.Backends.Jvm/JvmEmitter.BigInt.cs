@@ -129,7 +129,7 @@ public static partial class JvmEmitter {
       code.EmitInvoke(JvmOpcode.Invokevirtual, BigIntegerClass, "longValue", "()J", 0, VType.Long);
       code.EmitReturn(JvmOpcode.Lreturn);
       code.MarkLabel(trap);
-      ThrowArithmetic(code, "Integer conversion from 'bigint' to 'u64' overflowed.");
+      this.Throw(code, IrExceptionClass.OverflowException, "Integer conversion from 'bigint' to 'u64' overflowed.");
       this._moduleHelpers.Add(new JvmMethodDef(ClassFileWriter.AccStatic, name, $"({BigIntegerDescriptor})J", code.Build()));
       return name;
     }
@@ -172,17 +172,9 @@ public static partial class JvmEmitter {
       code.EmitInvoke(JvmOpcode.Invokevirtual, bigDecimal, "toBigInteger", "()" + BigIntegerDescriptor, 0, type);
       code.EmitReturn(JvmOpcode.Areturn);
       code.MarkLabel(trap);
-      ThrowArithmetic(code, "Conversion of a NaN or an infinity to 'bigint' overflowed.");
+      this.Throw(code, IrExceptionClass.OverflowException, "Conversion of a NaN or an infinity to 'bigint' overflowed.");
       this._moduleHelpers.Add(new JvmMethodDef(ClassFileWriter.AccStatic, name, "(D)" + BigIntegerDescriptor, code.Build()));
       return name;
-    }
-
-    private static void ThrowArithmetic(JvmCodeBuilder code, string message) {
-      code.EmitNew("java/lang/ArithmeticException");
-      code.EmitDup();
-      code.EmitConstString(message);
-      code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/ArithmeticException", "<init>", "(Ljava/lang/String;)V", 1);
-      code.EmitAthrow();
     }
 
     private sealed partial class MethodContext {
@@ -206,7 +198,11 @@ public static partial class JvmEmitter {
           return;
         }
 
-        this.EmitExpr(binary.Right);
+        if (binary.Op is IrBinaryOp.Divide or IrBinaryOp.Remainder)
+          this.EmitDivisor(binary.Right);
+        else
+          this.EmitExpr(binary.Right);
+
         this.EmitBigCall(binary.Op switch {
           IrBinaryOp.Add => "add",
           IrBinaryOp.Subtract => "subtract",
@@ -257,6 +253,7 @@ public static partial class JvmEmitter {
 
       /// <summary>Turns the arbitrary-precision integer on the stack into a number: its low bits, or the overflow trap outside the type.</summary>
       private void EmitFromBig(IrType to, IrConversion contract) {
+        void Exact(string method, string result) => this.EmitExact(new(JvmOpcode.Invokevirtual, BigIntegerClass, method, "()" + result));
         void Get(string method, string result, VType type) => this.Code.EmitInvoke(JvmOpcode.Invokevirtual, BigIntegerClass, method, "()" + result, 0, type);
         if (to.IsFloat) {
           Get("doubleValue", "D", VType.Double);
@@ -270,22 +267,22 @@ public static partial class JvmEmitter {
         } else {
           switch (to.Kind) {
             case IrTypeKind.I8:
-              Get("byteValueExact", "B", VType.Int);
+              Exact("byteValueExact", "B");
               break;
             case IrTypeKind.I16:
-              Get("shortValueExact", "S", VType.Int);
+              Exact("shortValueExact", "S");
               break;
             case IrTypeKind.I32:
-              Get("intValueExact", "I", VType.Int);
+              Exact("intValueExact", "I");
               break;
             case IrTypeKind.I64:
-              Get("longValueExact", "J", VType.Long);
+              Exact("longValueExact", "J");
               break;
             case IrTypeKind.U64:
               this.EmitBigHelper(this._owner.EnsureBigToU64Helper(), $"({BigIntegerDescriptor})J", VType.Long);
               break;
             default:
-              Get("longValueExact", "J", VType.Long);
+              Exact("longValueExact", "J");
               this.EmitIntRangeCheck(IrType.I64, to);
               this.EmitIntWrapConvert(IrType.I64, to);
               break;

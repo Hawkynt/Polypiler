@@ -639,7 +639,7 @@ public static partial class JvmEmitter {
         var okLabel = this.Code.DefineLabel();
         this.Code.EmitLoad(lenSlot, VType.Int);
         this.Code.EmitBranch(JvmOpcode.Ifge, okLabel);
-        this.EmitThrowArithmetic("Stackalloc length must not be negative.");
+        this.EmitThrowOverflow("Stackalloc length must not be negative.");
         this.Code.MarkLabel(okLabel);
         this.Code.EmitLoad(lenSlot, VType.Int);
         this._owner.EmitArrayAlloc(this.Code, elem, arrDesc);
@@ -1141,7 +1141,7 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(lArr, arrVType);
         this.Code.EmitLoad(rArr, arrVType);
         this.Code.EmitBranch(JvmOpcode.IfAcmpeq, sameLabel);
-        this.EmitThrowIllegalState("Cannot subtract pointers into different regions.");
+        this.EmitThrowInvalidOperation("Cannot subtract pointers into different regions.");
         this.Code.MarkLabel(sameLabel);
         this.Code.EmitLoad(lOff, VType.Int);
         this.Code.EmitOp(JvmOpcode.I2l, 1, VType.Long);
@@ -1172,7 +1172,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(lArr, arrVType);
           this.Code.EmitLoad(rArr, arrVType);
           this.Code.EmitBranch(JvmOpcode.IfAcmpeq, sameArrLabel);
-          this.EmitThrowIllegalState("Cannot order pointers into different regions.");
+          this.EmitThrowInvalidOperation("Cannot order pointers into different regions.");
           this.Code.MarkLabel(sameArrLabel);
           this.Code.EmitLoad(lOff, VType.Int);
           this.Code.EmitLoad(rOff, VType.Int);
@@ -1236,7 +1236,7 @@ public static partial class JvmEmitter {
           this.Code.EmitConstLong(long.MinValue);
           this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
           this.Code.EmitBranch(JvmOpcode.Ifne, okLabel);
-          this.EmitThrowArithmetic("Abs overflow on signed 64-bit minimum value.");
+          this.EmitThrowOverflow("Abs overflow on signed 64-bit minimum value.");
           this.Code.MarkLabel(okLabel);
           this.Code.EmitLoad(vSlot, VType.Long);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "abs", "(J)J", 1, VType.Long);
@@ -1247,7 +1247,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(vSlot, VType.Int);
           this.Code.EmitConstInt((int)IrOperators.Minimum(type));
           this.Code.EmitBranch(JvmOpcode.IfIcmpne, okLabel);
-          this.EmitThrowArithmetic($"Abs overflow on '{type}' minimum value.");
+          this.EmitThrowOverflow($"Abs overflow on '{type}' minimum value.");
           this.Code.MarkLabel(okLabel);
           this.Code.EmitLoad(vSlot, VType.Int);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "abs", "(I)I", 1, VType.Int);
@@ -1305,7 +1305,7 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(xSlot, VType.Double);
         this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "isNaN", "(D)Z", 1, VType.Int);
         this.Code.EmitBranch(JvmOpcode.Ifeq, okLabel);
-        this.EmitThrowArithmetic("Sign of NaN is undefined.");
+        this.EmitThrowInvalidOperation("Sign of NaN is undefined.");
         this.Code.MarkLabel(okLabel);
 
         this.Code.EmitLoad(xSlot, VType.Double);

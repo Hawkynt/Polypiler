@@ -20,7 +20,7 @@ public static partial class JvmEmitter {
       foreach (var (order, (table, entry)) in this._names.LinkedTables) {
         var slots = order == MapOrder.SlotReuse;
         this.RegisterExtraClass(entry, slots ? LinkedTableClass.WriteSlot(this._profile, entry) : LinkedTableClass.WriteEntry(this._profile, entry));
-        this.RegisterExtraClass(table, new LinkedTableClass(this._profile, table, entry, slots).Write());
+        this.RegisterExtraClass(table, new LinkedTableClass(this._names, this._profile, table, entry, slots).Write());
       }
     }
 
@@ -41,18 +41,21 @@ public static partial class JvmEmitter {
     private readonly string _entry;
     private readonly string _entryDescriptor;
     private readonly bool _slots;
+    private readonly string _changed;
     private readonly VType _this;
     private readonly VType _entryType;
     private readonly VType _object;
     private readonly VType _index;
 
+    /// <param name="names">The names of the module, for the exceptions it throws.</param>
     /// <param name="profile">The profile, which gives the version of the class file.</param>
     /// <param name="name">The internal name of the class.</param>
     /// <param name="entry">The internal name of the class of its entries.</param>
     /// <param name="slots">Whether a key takes the slot of a removed one, as in .NET; else every new key comes last.</param>
-    public LinkedTableClass(JvmProfile profile, string name, string entry, bool slots) {
+    public LinkedTableClass(JvmModuleNames names, JvmProfile profile, string name, string entry, bool slots) {
       this._name = name;
       this._entry = entry;
+      this._changed = names.ChangedCollectionName;
       this._slots = slots;
       this._entryDescriptor = $"L{entry};";
       this._writer = new(this._pool, profile.MajorVersion, name, ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
@@ -405,7 +408,7 @@ public static partial class JvmEmitter {
       this.Insertions(code);
       code.EmitLoad(1, VType.Int);
       code.EmitBranch(JvmOpcode.IfIcmpeq, same);
-      Throw(code, "java/util/ConcurrentModificationException");
+      Throw(code, this._changed);
       code.MarkLabel(same);
       code.EmitReturn(JvmOpcode.Return);
       this._writer.AddMethod(new(0, "checkUnchanged", "(I)V", code.Build()));

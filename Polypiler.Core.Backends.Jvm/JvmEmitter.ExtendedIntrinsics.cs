@@ -798,18 +798,10 @@ public static partial class JvmEmitter {
       code.EmitReturn(isLong ? JvmOpcode.Lreturn : JvmOpcode.Ireturn);
 
       code.MarkLabel(throwOverflowLabel);
-      code.EmitNew("java/lang/ArithmeticException");
-      code.EmitDup();
-      code.EmitConstString($"Enum value overflow for '{enumType.Name}'.");
-      code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/ArithmeticException", "<init>", "(Ljava/lang/String;)V", 1);
-      code.EmitAthrow();
+      this.Throw(code, IrExceptionClass.OverflowException, $"Enum value overflow for '{enumType.Name}'.");
 
       code.MarkLabel(throwInvalidLabel);
-      code.EmitNew("java/lang/IllegalArgumentException");
-      code.EmitDup();
-      code.EmitConstString($"Requested value was not found in enum '{enumType.Name}'.");
-      code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/IllegalArgumentException", "<init>", "(Ljava/lang/String;)V", 1);
-      code.EmitAthrow();
+      this.Throw(code, IrExceptionClass.ArgumentException, $"Requested value was not found in enum '{enumType.Name}'.");
 
       var desc = $"(Ljava/lang/String;Z){this._names.Descriptor(underlying)}";
       this._moduleHelpers.Add(new JvmMethodDef(ClassFileWriter.AccStatic, name, desc, code.Build()));
@@ -1079,7 +1071,7 @@ public static partial class JvmEmitter {
             this.Code.EmitLoad(needleSlot, strType);
             this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/lang/String", "length", "()I", 0, VType.Int);
             this.Code.EmitBranch(JvmOpcode.Ifne, okLabel);
-            this.EmitThrowIllegalState("Replace needle cannot be empty.");
+            this.EmitThrowInvalidOperation("Replace needle cannot be empty.");
             this.Code.MarkLabel(okLabel);
 
             this.Code.EmitLoad(textSlot, strType);
@@ -1228,7 +1220,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(highSlot, vtype);
           this.Code.EmitOp(cmpl, 2, VType.Int);
           this.Code.EmitBranch(JvmOpcode.Ifle, okLabel);
-          this.EmitThrowIllegalState("Clamp min bound exceeds max bound.");
+          this.EmitThrowInvalidOperation("Clamp min bound exceeds max bound.");
           this.Code.MarkLabel(okLabel);
 
           // if (val < low) return low
@@ -1250,7 +1242,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(highSlot, vtype);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, cls, "compareUnsigned", desc, 2, VType.Int);
           this.Code.EmitBranch(JvmOpcode.Ifle, okLabel);
-          this.EmitThrowIllegalState("Clamp min bound exceeds max bound.");
+          this.EmitThrowInvalidOperation("Clamp min bound exceeds max bound.");
           this.Code.MarkLabel(okLabel);
 
           this.Code.EmitLoad(valSlot, vtype);
@@ -1267,7 +1259,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(highSlot, VType.Long);
           this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
           this.Code.EmitBranch(JvmOpcode.Ifle, okLabel);
-          this.EmitThrowIllegalState("Clamp min bound exceeds max bound.");
+          this.EmitThrowInvalidOperation("Clamp min bound exceeds max bound.");
           this.Code.MarkLabel(okLabel);
 
           this.Code.EmitLoad(valSlot, VType.Long);
@@ -1283,7 +1275,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(lowSlot, VType.Int);
           this.Code.EmitLoad(highSlot, VType.Int);
           this.Code.EmitBranch(JvmOpcode.IfIcmple, okLabel);
-          this.EmitThrowIllegalState("Clamp min bound exceeds max bound.");
+          this.EmitThrowInvalidOperation("Clamp min bound exceeds max bound.");
           this.Code.MarkLabel(okLabel);
 
           this.Code.EmitLoad(valSlot, VType.Int);

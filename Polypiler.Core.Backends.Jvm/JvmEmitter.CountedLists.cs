@@ -62,7 +62,7 @@ public static partial class JvmEmitter {
       });
 
       Method("checkUnchanged", "(I)V", [VType.Int], code => {
-        const string modified = "java/util/ConcurrentModificationException";
+        var modified = this._names.ChangedCollectionName;
         var same = code.DefineLabel();
         Changes(code);
         code.EmitLoad(1, VType.Int);

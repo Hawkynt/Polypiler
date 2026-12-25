@@ -35,6 +35,9 @@ public static partial class JvmEmitter {
     /// <summary>The class of the exception an index outside the list throws.</summary>
     private readonly string _outOfBounds;
 
+    /// <summary>The class of the exception a changed list throws in a checked loop.</summary>
+    private readonly string _changed;
+
     private readonly ConstantPool _pool = new();
     private readonly ClassFileWriter _writer;
     private readonly IrType _type;
@@ -52,6 +55,7 @@ public static partial class JvmEmitter {
       this._type = element;
       this._name = name;
       this._outOfBounds = names.ListFailureName;
+      this._changed = names.ChangedCollectionName;
       this._writer = new(this._pool, profile.MajorVersion, name, ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
       this._element = names.Descriptor(element);
       this._array = "[" + this._element;
@@ -437,14 +441,13 @@ public static partial class JvmEmitter {
       });
 
       this.Instance("checkUnchanged", "(I)V", [VType.Int], code => {
-        const string modified = "java/util/ConcurrentModificationException";
         var same = code.DefineLabel();
         this.Number(code, "modCount");
         code.EmitLoad(1, VType.Int);
         code.EmitBranch(JvmOpcode.IfIcmpeq, same);
-        code.EmitNew(modified);
+        code.EmitNew(this._changed);
         code.EmitDup();
-        code.EmitInvoke(JvmOpcode.Invokespecial, modified, "<init>", "()V", 0);
+        code.EmitInvoke(JvmOpcode.Invokespecial, this._changed, "<init>", "()V", 0);
         code.EmitAthrow();
         code.MarkLabel(same);
         code.EmitReturn(JvmOpcode.Return);

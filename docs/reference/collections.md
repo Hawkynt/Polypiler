@@ -173,7 +173,8 @@ map or a set whose loops may change it, or whose slots are used again, is a tabl
 An index outside the list throws `IndexOutOfBoundsException`, or the module's own
 `ArgumentOutOfRangeException` where a handler asks for the class
 ([exceptions](exceptions.md#jvm-bytecode)); a changed list in a checked loop
-`ConcurrentModificationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
+`ConcurrentModificationException`, or `IllegalStateException` where a handler asks for
+`InvalidOperationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
 reads it with `toArray()`.
 
 The iterator of an `ArrayList` sees neither a `set` nor a removal in the last pass but one. So a list
