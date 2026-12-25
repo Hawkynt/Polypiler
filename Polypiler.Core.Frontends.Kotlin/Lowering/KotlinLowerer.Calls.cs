@@ -503,6 +503,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A call of a member: a conversion, a bit function, a function of a string or an array.</summary>
   private IrExpr Method(KMember member, KCall call, IrType? expected) {
     this.NoteReadView(member);
+    if (this.IsStringFormat(member))
+      return this.StringFormat(call);
+
     if (this.GeneratedSequence(member, call) is { } sequence)
       return sequence;
 
@@ -793,6 +796,8 @@ internal sealed partial class KotlinLowerer {
       }
       case "toByteArray" when arguments.Count <= 1:
         return this.Encoded(receiver, arguments.Count == 0 ? Charset.Utf8 : this.CharsetOf(arguments[0]));
+      case "format" when call.Trailing is null:
+        return this.Formatted(receiver, arguments, false, call);
       case "encodeToByteArray" when arguments.Count == 0:
         return this.Encoded(receiver, Charset.Utf8);
       default:
