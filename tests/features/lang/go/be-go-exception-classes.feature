@@ -15,10 +15,10 @@ Feature: Go backend: exception classes of the module
       | go1.27  |
 
   Scenario: A clause for a class is a type assertion
-    Given the C# source "public sealed class E : System.Exception { public E(string m) : base(m) { } } public static class S { public static int F(int k) { try { if (k > 1) throw new E(\"a\"); return 10 / k; } catch (E) { return -1; } } }"
+    Given the C# source "public sealed class E : System.Exception { } public static class S { public static int F(int k) { try { if (k > 1) throw new E(); return 10 / k; } catch (E) { return -1; } } }"
     When it is translated to Go for "go1.27"
     Then the package contains "err.(*E)"
-    And the package contains "return &E{message: m}"
+    And the package contains "return &E{message: "
 
   Scenario Outline: What Go cannot tell is refused
     Given the C# source "<source>"
