@@ -65,13 +65,13 @@ public static partial class VBScriptEmitter {
     private void ReserveUsedNames(IrBlock body) {
       foreach (var node in IrTree.Nodes(body))
         if (node switch {
-              IrCall call => this._functionNames.GetValueOrDefault(call.Function),
-              IrMethodCall call => this._functionNames.GetValueOrDefault(call.Method.Function),
-              IrNew created => this._ctorFactories.GetValueOrDefault(created.Constructor),
-              IrConstRef constant => this._constNames[constant.Constant],
-              IrGlobalRef global => this._globalNames[global.Global],
-              _ => null
-            } is { } name)
+          IrCall call => this._functionNames.GetValueOrDefault(call.Function),
+          IrMethodCall call => this._functionNames.GetValueOrDefault(call.Method.Function),
+          IrNew created => this._ctorFactories.GetValueOrDefault(created.Constructor),
+          IrConstRef constant => this._constNames[constant.Constant],
+          IrGlobalRef global => this._globalNames[global.Global],
+          _ => null
+        } is { } name)
           this._localTaken.Add(name);
       foreach (var assign in Blocks(body).SelectMany(block => block.Statements).OfType<IrGlobalAssign>())
         this._localTaken.Add(this._globalNames[assign.Global]);
