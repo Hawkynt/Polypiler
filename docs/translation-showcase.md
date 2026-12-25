@@ -61445,6 +61445,10 @@ auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::s
   return arr[static_cast<std::size_t>(index)];
 }
 
+} // namespace
+
+namespace {
+
 const std::int32_t ply_c_salt = 7;
 const std::vector<std::int32_t> ply_c_weights = {3, 5, 11, 17};
 std::int32_t ply_g_counter = 1;

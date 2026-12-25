@@ -133,17 +133,18 @@ public static partial class CppEmitter {
       text.Append("namespace ").Append(ns).Append(" {\n\n");
 
       var usedHelpers = CppHelpers.Order.Where(name => this._usedHelpers.Contains(name) && !this._headerHelpers.Contains(name)).ToList();
-      if (usedHelpers.Count > 0 || constsAndGlobals.Length > 0) {
+      if (usedHelpers.Count > 0) {
         text.Append("namespace {\n\n");
         foreach (var helperName in usedHelpers)
           text.Append(CppHelpers.Get(helperName).Code).Append("\n\n");
-        if (constsAndGlobals.Length > 0)
-          text.Append(constsAndGlobals).Append('\n');
         text.Append("} // namespace\n\n");
       }
 
+      // In front of the globals, whose initializers may call the functions (#3048).
       if (privateDecls.Length > 0)
         text.Append(privateDecls).Append('\n');
+      if (constsAndGlobals.Length > 0)
+        text.Append("namespace {\n\n").Append(constsAndGlobals).Append("\n} // namespace\n\n");
       if (classImpls.Length > 0)
         text.Append(classImpls);
       if (privateBodies.Length > 0)
