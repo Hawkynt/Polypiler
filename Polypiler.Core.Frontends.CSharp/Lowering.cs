@@ -128,6 +128,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
           }
 
           functions.Add(this.Method(method));
+          functions.AddRange(this.LiftedFunctions());
         } catch (UnsupportedException unsupported) {
           this.Report(unsupported);
         }
@@ -136,6 +137,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     functions.AddRange(this.StructAdditionBodies());
     functions.AddRange(this.ClassBodies());
+    functions.AddRange(this.LiftedFunctions());
     functions.AddRange(this.DisposableSignature());
     functions = this.Instantiations(functions);
     if (this._diagnostics.Count == 0)
@@ -146,7 +148,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var module = new IrModule(name, functions, this._constants.Values.ToList()) {
       Types = [.. this._types], Globals = [.. this._initialized.Select(entry => entry.Global)],
       Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[]],
-      ForeignFunctions = this.ForeignFunctions
+      ForeignFunctions = this.ForeignFunctions, ScopeFunctions = this.ScopeFunctions(functions)
     };
     if (this._diagnostics.Count == 0)
       this.Constructed(module);
@@ -257,6 +259,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     this._read.Clear();
     this._nested.Clear();
     this._localBase = 0;
+    this._function = name;
     this._receiver = receiver;
     this._bound.Clear();
     this.RefuseUnordered(node, symbol);

@@ -61,8 +61,8 @@ Both are checked against the interpreter on the same modules, results and traps 
 
 ## Frontends and backends
 
-- **C#** (#1997 step 2). A `ref`, `out`, `in` or `ref readonly` parameter of a method of the static class
-  is a parameter of that mode; its argument is the reference to the place the caller names - a
+- **C#** (#1997 step 2). A `ref`, `out`, `in` or `ref readonly` parameter of a method of the static class,
+  or of a local function that uses nothing of the function around it (#3101), is a parameter of that mode; its argument is the reference to the place the caller names - a
   variable, an element of an array, a field of an object, a static field, or a parameter passed by
   reference, which is passed on as itself. `out var x` and `out T x` declare their variable at the
   start of the function, `out _` passes a variable of its own, and a value that is no place may only

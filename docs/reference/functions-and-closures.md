@@ -66,6 +66,7 @@ A signature takes no view and returns none: a closure may outlive the stack fram
 | --- | --- | --- |
 | lambda `x => …`, `(a, b) => { … }`, anonymous method `delegate (int x) { … }`, `static` lambda | `IrLambda` (a static one has no captures, which the compiler checked) | supported |
 | local function, also recursive and `static`, called before it stands | a local declared where its block starts, assigned its `IrLambda` once every variable of the block it captures is declared - before any call C# admits | supported |
+| local function that takes or returns a `Span<T>` or `ReadOnlySpan<T>` or has a `ref`, `out` or `in` parameter, and a local function such a one calls | a private function of the module, `<function>_<local>`, and `IrCall`s of it; C# output writes it as a local function again where only its function calls it. It may use no variable and no `this` of the function around it, and nothing generic around it | supported (#3101) |
 | method group of a static method of the class / of a method of a class of the file | `IrFunctionRef` / `IrBoundMethod` | supported |
 | `System.Func<…>`, `System.Action<…>` of every arity, a non-generic delegate type of the file | the function type of the signature | supported |
 | `f(x)`, `f.Invoke(x)`, a call of a local function | `IrInvoke` | supported |
@@ -73,6 +74,7 @@ A signature takes no view and returns none: a closure may outlive the stack fram
 | a generic method that takes a `Func<T, …>` | one instantiation per type argument, the function type closed ([generics](generics.md)) | supported |
 | `f += g`, `f -= g`, `f + g` | - | `PLY1002`: "a multicast delegate" |
 | `f == g` of two delegates | - | `PLY1002`: "delegate equality other than with null" |
+| a delegate type that takes or returns a span, where it is used | - | `PLY1002`: "a delegate that takes or returns a span" |
 | `ref`/`out`/`in` and `params` parameters of delegates and lambdas, `async` lambdas and local functions, generic local functions and generic delegate types, method groups of library methods | - | `PLY1002` naming it |
 
 An expression tree (`Expression<Func<…>>`) does not compile against the core library the frontend

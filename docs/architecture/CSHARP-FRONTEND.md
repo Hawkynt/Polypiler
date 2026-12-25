@@ -184,7 +184,8 @@ told apart, since the constant 5 is written alike for both, and `G(int a)` is no
 `G(int a, int b = 5)`, since a call may leave `b` out. Overloads of which one is generic, native or an
 intrinsic are refused.
 
-`ref`, `out` and `in` parameters are imported on methods of the static classes only
+`ref`, `out` and `in` parameters are imported on methods of the static classes and on
+local functions that use nothing of the function around them only
 ([storage references](../reference/storage-references.md)), `params` nowhere, and a default value not
 on a lambda, a struct constructor or a positional record. A static constructor, unsupported static
 property, unknown BCL call or unsupported type is not silently omitted. Family-specific diagnostics are
