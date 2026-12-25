@@ -125,10 +125,9 @@ public sealed class PowerBasicGapTests {
   public void Common_DeclaresItsVariables(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
 
-  [TestCase("COMMON a%\nCHAIN \"B.EXE\"\n", "PLY1201", "CHAIN")]
-  [TestCase("COMMON\n", "PLY1200", "")]
-  public void Common_WithoutItsVariables_OrWithChain_IsRefused(string program, string code, string message)
-    => Refused(program, code, message);
+  [Test]
+  public void Common_WithoutItsVariables_IsRefused()
+    => Refused("COMMON\n", "PLY1200", "");
 
   [TestCase("SUB S\nx = INP(0)\nEND SUB\n", "INP")]
   public void Refusals_NameTheConstruct(string program, string construct)

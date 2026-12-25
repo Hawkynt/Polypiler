@@ -43,11 +43,26 @@ is parsed to a marker the lowering refuses with PLY1201, so a program reports ev
 ## Types and values
 
 Every numeric type is an IR type of its width: `BYTE` u8, `WORD` u16, `DWORD` u32, `INTEGER` i16,
-`LONG` i32, `QUAD` i64, `SINGLE` f32, `DOUBLE` and `EXT` f64 (`FIX` and `BCD` as `DOUBLE`). Integer
-`+`, `-` and `*` compute on 32 bits when both operands are of 16 bits or fewer, else on 64, and wrap
-when stored; a real stored into an integer rounds half to even, saturates at 64 bits and then wraps.
-`/` and `^` compute in double precision and keep whether the result is a `SINGLE` or a `DOUBLE`
-value, which `PRINT` shows with 7 or 15 digits. `\` and `MOD` round their operands first. Relations
+`LONG` i32, `QUAD` i64, `SINGLE` f32, `DOUBLE` and `EXT` f64. A `FIX` (`@`) is an i64 scaled by ten
+to the power of `pbvFixDigits`. A store rounds the value's product with that power, a tie to the even
+one, so `2.555` is 2.56 and `.125` is .12. A `BCD` (`@@`) is an `EXT` of ten bytes. Both compute as
+`EXT`, as PB-Compiler's build holds them. `GET` and `PUT` of either are refused, because PowerBASIC
+writes packed decimal digits there.
+
+The internal variables `pbvScrnCols`, `pbvFixDigits` and the rest of PB-Compiler's catalog are
+globals. They start with its values, which describe an 80 by 25 colour text screen.
+
+Integer `+`, `-` and `*` compute on 32 bits when both operands are of 16 bits or fewer, else on 64,
+and wrap when stored. The value is the real PowerBASIC types it: a `SINGLE` when both operands are of
+two bytes (an integer literal that an `INTEGER` holds counts as one), a `DOUBLE` otherwise. `PRINT`
+shows `30000 * 30000` as `9E+8`, while the full value still reaches a store. A `QUAD` prints through
+the 15 digits of a `DOUBLE`. With a real operand, a sum is at least a `DOUBLE`. A quotient takes the
+type of its real operand, or is a `SINGLE` of two narrow integers. `^`, `SQR`, `SIN` and the other
+functions of the x87 give an `EXT`. A float literal without a suffix is a `SINGLE` when it has seven
+significant digits or fewer and a normal `SINGLE` holds its magnitude. A `SINGLE` the x87 holds wider
+prints its value rounded to 7 digits; `DOUBLE`, `EXT` and `BCD` print 15. A real stored into an
+integer rounds half to even, saturates at 64 bits and then wraps. `CASE IS` is not PowerBASIC: `IS`
+is an ordinary variable there. `\` and `MOD` round their operands first. Relations
 are -1 and 0; `AND` and `OR` of relations whose right side calls nothing are the logical operators of
 the IR, otherwise the bitwise ones. `STRING * n` pads and cuts to its length. `ASCIIZ * n` holds the
 characters before the first NUL of what is stored into it, at most n - 1 of them; `LEN` is that
@@ -69,8 +84,17 @@ procedure are globals of their own. A parameter is passed by reference where the
 - assigns it, passes it on to a procedure, reads into it, counts a `FOR` with it - and by value
 otherwise; an argument in parentheses, or one that is no variable, element or field, is passed as a
 copy. `SUB S (x)` without `CALL` passes `x` by value, as PowerBASIC does. `COMMON [SHARED]` declares
-its variables as `DIM [SHARED]` does: it keeps them for the program `CHAIN` runs, and `CHAIN` is refused
-with PLY1201.
+its variables as `DIM [SHARED]` does, in globals.
+
+`CHAIN target$` ends the program and runs the one the target names. A translated program can run itself:
+the target names it when the two names agree without their directories and extensions, so `CHAIN "T.EXE"`
+of a program that runs as `T.dll` or `T.EXE` is a `CHAIN` to itself. The files are closed, and `Main`
+runs the program again. The `COMMON` variables keep what the pass before left in them. Every other global
+starts again: numbers are zero, the `DATA` are read from the first item, and the arrays of numbers are
+cleared. The print column is kept, as the screen is. A target that names another program is error 53.
+`CHAIN` in a `SUB` or a `FUNCTION` is refused with PLY1201. PB-Compiler hands the `COMMON` block over in
+a file and starts the other program
+(Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, docs/IR.md); the passes behave the same.
 
 ## Control flow
 
@@ -157,6 +181,19 @@ with a handler armed, until the one that noted a label: there `ERR` is cleared a
 at the label, the procedures called since abandoned. A later `EXIT FAR AT` notes another label. An
 `EXIT FAR` with no label noted ends the program as an unhandled error does, `Error-32768`; PB-Compiler's
 build crashes there.
+
+`$ERROR NUMERIC`, `OVERFLOW`, `BOUNDS` and `STACK` (#2465) switch on PowerBASIC's run-time checks.
+PowerBASIC wants these metastatements before any statement, so the last one of each check holds for the
+whole program; `$ERROR` without a check, or without `ON` or `OFF`, is refused.
+- `OVERFLOW`: a signed `INTEGER` or `LONG` sum or difference, and a product of two `INTEGER`s, that
+  leaves its type is error 6. A product of a `LONG` is a `DOUBLE` the x87 holds in full: `PRINT`
+  shows all of it, and only a store into a narrower integer is error 6. A `DWORD` wraps.
+- `NUMERIC`: a `FOR` counter that passes the end of its type is error 6.
+- `BOUNDS`: an index out of its array is error 9, as it always is here.
+- `STACK`: every procedure takes its frame from a modelled DOS stack on entry and gives it back however
+  it ends. Error 201 is raised when the stack is used up. The frame is six bytes for the return address
+  and the frame pointer, plus the procedure's parameters and locals; the stack has `$STACK n` bytes,
+  else 32768. Runaway recursion is then error 201 at a depth like PowerBASIC's, not a crash of the host.
 
 ## PRINT USING
 
@@ -348,7 +385,7 @@ procedure, or of a label of another procedure, is refused with PLY1201.
 
 ## Not imported yet
 
-Devices, event traps, the graphics screen (`SCREEN`), `CHAIN`, inline assembler, `CALL ABSOLUTE`, a
+Devices, event traps, the graphics screen (`SCREEN`), `CHAIN` to another program or in a procedure, inline assembler, `CALL ABSOLUTE`, a
 `CALL INTERRUPT` of the machine, `$LINK` of object files, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct.
 

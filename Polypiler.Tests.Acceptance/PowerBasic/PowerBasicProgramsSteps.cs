@@ -21,7 +21,7 @@ namespace Polypiler.Tests.Acceptance.PowerBasic;
 /// executable, its C# compiled and started - with a file as its standard input - and a line of
 /// PowerBASIC imported and run on the IR interpreter or refused.
 /// </summary>
-[Binding, Scope(Feature = "PowerBASIC 3.5 programs translate to C#"), Scope(Feature = "PowerBASIC keyboard input"), Scope(Feature = "PowerBASIC run-time functions"), Scope(Feature = "PowerBASIC string and environment functions"), Scope(Feature = "PowerBASIC statements and operators of the differential battery"), Scope(Feature = "PowerBASIC low-level constructs")]
+[Binding, Scope(Feature = "PowerBASIC 3.5 programs translate to C#"), Scope(Feature = "PowerBASIC keyboard input"), Scope(Feature = "PowerBASIC run-time functions"), Scope(Feature = "PowerBASIC string and environment functions"), Scope(Feature = "PowerBASIC statements and operators of the differential battery"), Scope(Feature = "PowerBASIC low-level constructs"), Scope(Feature = "PowerBASIC numerics as the x87 computes them"), Scope(Feature = "PowerBASIC $ERROR checks")]
 public sealed class PowerBasicProgramsSteps(ScenarioWorkspace workspace) {
 
   private string _program = "";
