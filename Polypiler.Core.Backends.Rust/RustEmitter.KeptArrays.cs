@@ -72,7 +72,8 @@ public static partial class RustEmitter {
         case IrLocalRef { Local: var local }:
           if (caller.Parameters.Contains(local) && this.MayDiverge(caller.Name, caller.Parameters.ToList().IndexOf(local), field, seen))
             return true;
-          if (Moves.IsLast(caller.Body, call, local))
+          // At its last use, also where the call reads it before in an argument that runs first (#3170).
+          if (Moves.IsLast(caller.Body, call, local) || Moves.IsLastAfterEarlierArguments(caller.Body, call, local, argument))
             return false;
 
           bool Names(IrExpr array) => array is IrLocalRef { Local: var other } && ReferenceEquals(other, local);
