@@ -141,6 +141,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     functions.AddRange(this._initials.Values.Select(initial => initial.Function));
     functions.AddRange(this.LiftedFunctions());
     functions.AddRange(this.DisposableSignature());
+    functions.AddRange(this._decoders.Values);
     functions = this.Instantiations(functions);
     if (this._diagnostics.Count == 0)
       this.CheckInitializers(name, functions);
@@ -217,7 +218,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// <c>[ … ]</c>, with every element converted to the element type.
   /// </summary>
   private IrIntrinsic ArrayOf(IrType type, ExpressionSyntax initializer) {
-    if (Utf8Copy(initializer) is { } bytes)
+    if ((Utf8Copy(initializer) ?? Decoded(model, initializer)) is { } bytes)
       return BytesOf(type, bytes);
 
     IEnumerable<ExpressionSyntax> elements = initializer switch {
@@ -1268,6 +1269,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.IsOwn(method) && this.Intrinsics.TryGetValue(method.Name, out var standsFor))
       return this.Exact(standsFor, type, operands) ?? throw new UnsupportedException(invocation, $"{standsFor} on these operands");
+
+    if (this.Decoding(invocation, method, type) is { } decoded)
+      return decoded;
 
     if (own)
       return new IrCall(method.IsGenericMethod ? this.Instance(method, invocation) : this.NameOf(method), type, this.Arguments(method, arguments, invocation));
