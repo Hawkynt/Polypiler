@@ -39,6 +39,8 @@ internal sealed class Nullness {
     IrConditional choice => this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse),
     IrCast cast => this.MayBeNull(function, cast.Value),
     IrCollection { Op: IrCollectionOp.ListGet } read => this._elements.Contains(read.Arguments[0].Type),
+    // A map's value found, which TryGetValue gives where it finds the key: null only where the map holds null (#3188).
+    IrCollection { Op: IrCollectionOp.MapGet } read => this._elements.Contains(read.Arguments[0].Type),
     _ => true
   };
 
