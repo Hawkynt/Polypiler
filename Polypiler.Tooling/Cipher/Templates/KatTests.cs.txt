@@ -107,7 +107,20 @@ public sealed class KatTests {
       return;
     }
 
+    // A language that compares names without case numbers the second of two that differ by case alone.
+    if (Numbered(type, name) is { } numbered) {
+      Set(target, numbered, value);
+      return;
+    }
+
     Assert.Fail($"the translation of {type.Name} has no property '{name}' to set");
+  }
+
+  /// <summary>The one property or field whose name is a name and a number, where a member of the type has the name in another case.</summary>
+  private static string? Numbered(Type type, string name) {
+    var members = type.GetMembers(Members).Where(member => member is PropertyInfo or FieldInfo).Select(member => member.Name).Distinct().ToList();
+    var numbered = members.Where(member => member.Length > name.Length && member.StartsWith(name, StringComparison.Ordinal) && member[name.Length..].All(char.IsAsciiDigit)).ToList();
+    return numbered.Count == 1 && members.Any(member => member.Equals(name, StringComparison.OrdinalIgnoreCase)) ? numbered[0] : null;
   }
 
   private static object? Call(object target, string name, IReadOnlyList<JsonElement> arguments) {

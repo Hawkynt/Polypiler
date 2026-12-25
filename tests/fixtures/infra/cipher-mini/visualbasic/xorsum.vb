@@ -1,6 +1,7 @@
 ' A stand-in for the translation of algorithms/checksum/xorsum.js to Visual Basic .NET, written by hand
 ' in the form the backend gives classes, for the tests of cipher kat (#3238). Take, limit and width are
-' not of the algorithm: they take the kinds of value the vectors of the corpus record.
+' not of the algorithm: they take the kinds of value the vectors of the corpus record. level2 is the
+' property level, which the backend writes with a number after it, as a base class has Level.
 
 Option Explicit On
 Option Strict On
@@ -40,11 +41,18 @@ Public Module xorsum
         End Function
     End Class
 
+    Public Class Hash
+        Public Level As Integer
+    End Class
+
     Public NotInheritable Class XorSumInstance
+        Inherits Hash
+
         Public input As System.Collections.Generic.List(Of Byte) = New System.Collections.Generic.List(Of Byte)()
         Public seed As Integer
         Public key As Integer
         Public Property limit As Byte
+        Public Property level2 As Integer
         Private _width As Integer
 
         Public Sub New(ByVal algorithm As XorSum2)
@@ -78,7 +86,7 @@ Public Module xorsum
         End Sub
 
         Public Function Result() As Integer()
-            Dim sum As Integer = Me.seed Xor Me.key Xor CInt(Me.limit) Xor Me.width
+            Dim sum As Integer = Me.seed Xor Me.key Xor CInt(Me.limit) Xor Me.width Xor Me.level2
             For Each item As Byte In Me.input
                 sum = (sum Xor CInt(item)) And 255
             Next

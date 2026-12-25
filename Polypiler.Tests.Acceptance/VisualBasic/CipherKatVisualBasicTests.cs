@@ -70,9 +70,9 @@ public sealed class CipherKatVisualBasicTests {
     var file = KatFile.PathOf(this._work, "checksum/xorsum.js");
     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
     File.WriteAllText(file, $$$"""{"schema":1,"file":"algorithms/checksum/xorsum.js","algorithms":[{"name":"XorSum-0","vectors":[{{{string.Join(",",
-      Vector(Take, "15"), Vector(Set("limit", "255"), "ff"), Vector(Set("width", "18"), "12"), Vector(Set("limit", "256"), "00"), Vector(Set("seed", "1.5"), "00"))}}}]}]}""");
+      Vector(Take, "15"), Vector(Set("limit", "255"), "ff"), Vector(Set("width", "18"), "12"), Vector(Set("limit", "256"), "00"), Vector(Set("seed", "1.5"), "00"), Vector(Set("level", "3"), "03"))}}}]}]}""");
     var result = this.Check(this._work);
-    Assert.That((result.Stage, result.Reason, result.Passed), Is.EqualTo((KatStage.Ran, (string?)null, 3)), string.Join("; ", result.Failures));
+    Assert.That((result.Stage, result.Reason, result.Passed), Is.EqualTo((KatStage.Ran, (string?)null, 4)), string.Join("; ", result.Failures));
     Assert.That(result.Failures, Has.Count.EqualTo(2));
     Assert.That(result.Failures[0], Does.StartWith("XorSum-0 #4: ").And.Contains("OverflowException"));
     Assert.That(result.Failures[1], Is.EqualTo("XorSum-0 #5: the number 1.5 is given where the translation takes an integer Int32"));
