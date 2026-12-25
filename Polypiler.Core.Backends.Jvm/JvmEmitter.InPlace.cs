@@ -44,7 +44,7 @@ public static partial class JvmEmitter {
   private static bool NeedsEmptyStack(IrStmt statement)
     => statement is IrTry or IrUsing or IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence || Nested(statement).Any(NeedsEmptyStack);
 
-  private static IEnumerable<IrStmt> Nested(IrStmt statement)
+  internal static IEnumerable<IrStmt> Nested(IrStmt statement)
     => statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(nested => nested.Statements);
 
   /// <summary>What the lambdas written in place bring into the method that holds them.</summary>

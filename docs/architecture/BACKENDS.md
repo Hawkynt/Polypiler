@@ -265,6 +265,25 @@ one branch and read under the same condition later ([#3119](https://github.com/H
 `JvmCodeBuilder.Assignment.cs` finds both from the emitted instructions, handlers included; a stack map
 frame has `top` for a local that is not written on every path to it.
 
+## Bounds of values in the JVM backend
+
+The JVM has signed integers only, so an unsigned comparison or division is a call, a byte is masked and
+a signed quotient is checked for the minimum by -1. The backend writes these only where the operands
+need them ([#3133](https://github.com/Hawkynt/Polypiler/issues/3133)). `JvmValueBounds.cs` gives the
+largest value of an integer expression that is never negative, from its operands and, for a local, from
+every value written to it in the method:
+
+| Construct | Where the bounds allow it | Else |
+| --- | --- | --- |
+| `<`, `<=`, `>`, `>=` of unsigned integers | `if_icmp<cond>`, `lcmp` | `compareUnsigned` |
+| `/`, `%` of unsigned integers | `idiv`, `irem`, `ldiv`, `lrem` | `divideUnsigned`, `remainderUnsigned` |
+| `/`, `%` of signed integers | `idiv`, `irem`, `ldiv`, `lrem` | the check for overflow first |
+| unsigned to a wider integer or a float | `i2l`, `i2d`, `l2d` | the mask, the two halves |
+| to a narrower integer | nothing, `l2i` | the mask, `i2b`, `i2s`, `i2c`, the check of a trap |
+
+A `u8` local in a slot holds 0 to 255 and is loaded without a mask. A parameter, an element, a field, a
+result, a loop counter and a local other code writes too have the bound of their type.
+
 ## Cipher known-answer tests of the JVM backend
 
 `polypiler-tooling cipher kat --targets jvm` ([#2911](https://github.com/Hawkynt/Polypiler/issues/2911))

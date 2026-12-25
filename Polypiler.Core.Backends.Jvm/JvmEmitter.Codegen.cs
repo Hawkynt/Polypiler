@@ -376,6 +376,7 @@ public static partial class JvmEmitter {
       private readonly string? _receiverInternalName;
       private ushort? _yieldListSlot;
       private readonly Dictionary<IrLocal, ushort> _slots = new(ReferenceEqualityComparer.Instance);
+      private JvmValueBounds _bounds = new();
       private readonly Dictionary<IrLocal, VType> _localVTypes = new(ReferenceEqualityComparer.Instance);
       private readonly bool _isConstructor;
       private readonly Dictionary<IrLocal, (ushort CellSlot, string CellClass)> _capturedCells = new(ReferenceEqualityComparer.Instance);
@@ -456,6 +457,9 @@ public static partial class JvmEmitter {
             this.BindLocal(local);
           }
         }
+
+        // A captured or addressed local has no slot: other code writes it too.
+        this._bounds = new(body, this._slots.ContainsKey);
 
         // Normalize u8 parameters, copy mutable struct parameters, and box captured/addressed parameters.
         foreach (var param in parameters) {
@@ -548,6 +552,10 @@ public static partial class JvmEmitter {
           this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(local.Type), 2, this.VTypeOf(local.Type));
         } else {
           this.Code.EmitLoad(this._slots[local], this._localVTypes[local]);
+          if (copyStruct && local.Type.IsStruct)
+            this._owner.EmitStructCopyCall(this.Code, local.Type.StructType!);
+          // A byte in a slot is the int that was stored, 0 to 255 (#3133); a field and an array give it back signed.
+          return;
         }
 
         if (local.Type.Integral.Representation == IrType.U8) {
@@ -1743,6 +1751,11 @@ public static partial class JvmEmitter {
           return;
         }
 
+        if (this.NeedsNoDivisionCheck(type, left, right)) {
+          this.Code.EmitOp(type.IsLong ? (isDiv ? JvmOpcode.Ldiv : JvmOpcode.Lrem) : (isDiv ? JvmOpcode.Idiv : JvmOpcode.Irem), 2, this.VTypeOf(type));
+          return;
+        }
+
         if (!type.IsSigned) {
           var method = isDiv ? "divideUnsigned" : "remainderUnsigned";
           if (type.IsLong)
@@ -1791,6 +1804,17 @@ public static partial class JvmEmitter {
         }
       }
 
+      /// <summary>
+      /// Whether <c>idiv</c>, <c>irem</c> and their forms for <c>long</c> give the quotient (#3133): of an unsigned type
+      /// where no operand uses the sign bit, of a signed one where the operands cannot be the minimum and -1.
+      /// </summary>
+      private bool NeedsNoDivisionCheck(IrType type, IrExpr left, IrExpr right) {
+        var (dividend, divisor) = (this._bounds.IsNeverNegative(left), this._bounds.IsNeverNegative(right));
+        return type.IsSigned
+          ? dividend || divisor || right is IrConst { Value: not -1 } || (left is IrConst { Value: var number } && number != (long)IrOperators.Minimum(type))
+          : dividend && divisor;
+      }
+
       private void EmitShortCircuit(IrBinary binary) {
         var shortLabel = this.Code.DefineLabel();
         var endLabel = this.Code.DefineLabel();
@@ -1809,6 +1833,12 @@ public static partial class JvmEmitter {
         var dst = conv.Type.Integral;
         if (src == dst)
           return;
+
+        // An unsigned number without the sign bit is the signed one, and one the target holds is not cut (#3133).
+        var bound = src.IsInteger ? this._bounds.Of(conv.Operand) : null;
+        var fits = dst.IsInteger && bound <= (ulong)IrOperators.Maximum(dst);
+        if (src.IsWideInteger && this._bounds.IsNeverNegative(conv.Operand))
+          src = src.IsLong ? IrType.I64 : IrType.I32;
 
         if (dst.IsBigInt) {
           this.EmitToBig(src);
@@ -1835,16 +1865,16 @@ public static partial class JvmEmitter {
           return;
         }
 
-        if (conv.Contract == IrConversion.Trap && src == IrType.I64 && dst == IrType.I32) {
+        if (conv.Contract == IrConversion.Trap && !fits && src == IrType.I64 && dst == IrType.I32) {
           // The check and the conversion of the index O0030 leaves (#3018): ArithmeticException outside of int.
           this.EmitExactMath("toIntExact", "(J)I");
           return;
         }
 
-        if (conv.Contract == IrConversion.Trap && !IrOperators.Contains(dst, src))
+        if (conv.Contract == IrConversion.Trap && !fits && !IrOperators.Contains(dst, src))
           this.EmitIntRangeCheck(src, dst);
 
-        this.EmitIntWrapConvert(src, dst);
+        this.EmitIntWrapConvert(src, fits && !dst.IsLong ? IrType.I32 : dst);
       }
 
       private void EmitIntToFloat(IrType src, IrType dst) {
