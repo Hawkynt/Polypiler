@@ -63,6 +63,9 @@ public static partial class RustEmitter {
         return this.CollectionParameterType(function, index);
       if (!parameter.Type.IsArray)
         return this.Type(parameter.Type);
+      // A parameter moved in and given back (#3165): the vector itself.
+      if (this._arrayFacts.MovedParameters.Contains(index))
+        return this.IsNullableArray(parameter) ? this.NullableArrayType(parameter.Type, false) : $"Vec<{this.ElementType(parameter.Type)}>";
       if (this.IsNullableArray(parameter))
         return this._arrayFacts.MutableParameters.Contains(index) ? $"Option<&mut [{this.ElementType(parameter.Type)}]>"
           : $"Option<&{(this._arrayFacts.ResultParameters.Contains(index) ? this.Lifetime(function, this._arrayFacts) : "")}[{this.ElementType(parameter.Type)}]>";
@@ -144,7 +147,7 @@ public static partial class RustEmitter {
 
     /// <summary>Whether an array variable is a reference already: a parameter, or a local that borrows.</summary>
     private bool IsReference(IrLocal local)
-      => !this._owned.Contains(local) && this._arrayParameters.TryGetValue(local, out var position) ? !(this._reassigned.Contains(local) && this._arrayFacts.CopiedParameters.Contains(position))
+      => !this._owned.Contains(local) && this._arrayParameters.TryGetValue(local, out var position) ? !(this._reassigned.Contains(local) && this._arrayFacts.CopiedParameters.Contains(position)) && !this._arrayFacts.MovedParameters.Contains(position)
         : this._arrayFacts.Locals.GetValueOrDefault(local) == ArrayHolder.Borrowed;
 
     /// <summary>The value a local of an array type is given: the vector itself, or a borrow.</summary>
@@ -783,6 +786,12 @@ public static partial class RustEmitter {
 
         if (argument.Type.IsString) {
           arguments.Add(this.TakesNullString(call.Function, index) ? this.NullableStringValue(argument) : this.StringArgument(argument));
+          continue;
+        }
+
+        // A variable moved in, which the call gives back to it (#3165).
+        if (callee.MovedParameters.Contains(index) && argument is IrLocalRef { Local: var moved }) {
+          arguments.Add(new RsPath(this._locals[moved]) { Type = argument.Type });
           continue;
         }
 
