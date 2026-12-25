@@ -205,6 +205,10 @@ public static partial class RustEmitter {
             : this.Vector(place, false);
         else if (capture.Type.IsString)
           value = this.StringValue(place);
+        // A list the closure only reads and that ends with the call it is made for is copied in, as an array is (#3164,
+        // compression/lzwl.js, whose typed-array sort orders indices by a list of the elements).
+        else if (capture.Type.IsList && this.StaysInCall(lambda) && !WritesList(lambda, capture))
+          value = new RsMethodCall(new RsPath(name) { Type = capture.Type }, "clone", []) { Type = capture.Type };
         else if (!IsValue(capture.Type))
           value = this.Refuse($"a closure that captures a variable of the type {capture.Type}");
 
@@ -257,6 +261,11 @@ public static partial class RustEmitter {
           .Any(node => node is IrInvoke { Callee: var callee } && ReferenceEquals(callee, lambda)))
         return true;
 
+      // The comparator of a stable sort, which the sort calls and drops (#3164).
+      if (IrClosures.Within(this._function.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
+          .Any(node => node is IrIntrinsic { Op: IrIntrinsicOp.StableSort } sort && sort.Arguments.Any(argument => ReferenceEquals(argument, lambda))))
+        return true;
+
       var call = IrTree.Nodes(this._function.Body).OfType<IrCall>().FirstOrDefault(candidate => candidate.Arguments.Any(argument => ReferenceEquals(argument, lambda)));
       if (call is null || this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is not { } callee)
         return false;
@@ -266,6 +275,13 @@ public static partial class RustEmitter {
       var called = IrTree.Nodes(callee.Body).Count(node => node is IrInvoke { Callee: IrLocalRef reference } && reference.Local == parameter);
       return uses == called && !IrClosures.Captured(callee.Body).Contains(parameter);
     }
+
+    /// <summary>Whether a lambda changes a list variable it captures: sets, adds, inserts, removes or clears, or assigns the variable.</summary>
+    private static bool WritesList(IrLambda lambda, IrLocal local)
+      => IrClosures.Within(lambda.Body).Any(statement => statement is IrAssign assign && assign.Local == local
+        || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrCollection {
+          Op: IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear,
+          Arguments: [IrLocalRef { Local: var target }, ..] } && target == local));
 
     /// <summary>Whether the function being written, or a closure of it, writes an array variable or passes it on to be written.</summary>
     private bool WritesArray(IrLocal local) {
