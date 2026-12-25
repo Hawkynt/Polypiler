@@ -119,7 +119,7 @@ public sealed class FloatCounterTests {
     var module = Module(array, new IrDeclare(_i, F64(0)), For(condition, Step(_i, 2), Sum(R(_i))));
     Assert.That(Counter(module), Is.EqualTo(IrType.I64));
     var read = IrTree.Nodes(Lowered(module).Body).OfType<IrArrayLoad>().Single().Index;
-    Assert.That(read, Is.EqualTo(new IrConvert(IrType.I32, R(L("i", IrType.I64)))), "a wrap, not a check");
+    Assert.That(Direct(read), Is.EqualTo(R(L("i", IrType.I64))), "the index itself, not a check");
   }
 
   [Test]
@@ -500,5 +500,259 @@ public sealed class FloatCounterTests {
     Assert.That(Translated(TargetPassOptions.None), Does.Contain("float64(0.0)"));
     Assert.That(Translated(new TargetPassOptions { Disabled = new HashSet<string> { "O0030" } }), Does.Contain("float64(0.0)"));
   });
+
+  // ---- The test of an index (#3142) -----------------------------------------------------------
+
+  private static IrConvert Sat(IrExpr value) => new(IrType.I32, value, IrConversion.Saturate);
+
+  /// <summary>An index of 64 bits as the emitter writes it itself: <c>a[i + 2]</c>.</summary>
+  private static IrExpr Direct(IrExpr index) {
+    var clamp = (IrIntrinsic)((IrConvert)index).Operand;
+    Assert.That((clamp.Op, clamp.Arguments[1], clamp.Arguments[2]), Is.EqualTo((IrIntrinsicOp.Clamp, (IrExpr)C(IrType.I64, -1), (IrExpr)C(IrType.I64, int.MaxValue))));
+    return clamp.Arguments[0];
+  }
+
+  /// <summary>The test the JavaScript frontend writes in front of a read: <c>length &gt; u32(sat(i)) &amp;&amp; f64(sat(i)) == i</c>.</summary>
+  private static IrBinary Test(IrExpr length, IrExpr index)
+    => Bin(IrBinaryOp.LogicalAnd, Bin(IrBinaryOp.Greater, new IrConvert(IrType.U32, length), new IrConvert(IrType.U32, Sat(index))), Bin(IrBinaryOp.Equal, Float(Sat(index)), index));
+
+  /// <summary><c>a[index] | 0</c> of an array of five.</summary>
+  private static IrConditional Read(IrExpr index) => new(Test(new IrArrayLength(R(_a)), index), new IrArrayLoad(R(_a), Sat(index)), I(77));
+
+  private static IrAssign Mix(IrExpr value) => new(_s, Add(Bin(IrBinaryOp.Multiply, R(_s), I(3)), value));
+
+  private static IrStmt[] Array => [new IrDeclare(_a, new IrNewArray(_a.Type, I(5))), .. Enumerable.Range(0, 5).Select(at => new IrStore(R(_a), I(at), I(at * 7 + 1)))];
+
+  /// <summary>The read as it is afterwards in a loop from a number up to the argument, by two unless said otherwise.</summary>
+  private static IrConditional Tested(IrExpr index, double first = 0, double by = 2, params int[] arguments) {
+    var module = Module([.. Array, new IrDeclare(_i, F64(first)), For(Less(R(_i), Float(R(_n))), Step(_i, by), Mix(Read(index)))]);
+    Assert.That(Counter(module, arguments.Length > 0 ? arguments : [0, 1, 5, 6, 7, 11]), Is.EqualTo(IrType.I64));
+    return IrTree.Nodes(Lowered(module).Body).OfType<IrConditional>().Single();
+  }
+
+  [Test]
+  public void TheTestOfAnIndex_ComparesIntegers() {
+    IrExpr i = R(L("i", IrType.I64)), length = new IrConvert(IrType.I64, new IrArrayLength(R(_a)));
+    IrConst Whole(long value) => C(IrType.I64, value);
+    void Is_(IrConditional read, IrExpr index, bool mayBeNegative, string what) {
+      var below = Less(index, length);
+      Assert.That(read.Condition, Is.EqualTo(mayBeNegative ? Bin(IrBinaryOp.LogicalAnd, below, Bin(IrBinaryOp.GreaterOrEqual, index, Whole(0))) : below), what);
+      Assert.That(Direct(((IrArrayLoad)read.WhenTrue).Index), Is.EqualTo(index), what);
+    }
+
+    Assert.Multiple(() => {
+      // Below an i32 the counter itself fits one: it is one of 64 bits for the last step alone.
+      Assert.That(Direct(((IrArrayLoad)Tested(R(_i)).WhenTrue).Index), Is.EqualTo(i));
+      Is_(Tested(Add(R(_i), F64(2))), Add(i, Whole(2)), false, "i + 2");
+      Is_(Tested(Add(F64(2), R(_i))), Add(Whole(2), i), false, "2 + i");
+      Is_(Tested(Bin(IrBinaryOp.Subtract, R(_i), F64(-3))), Bin(IrBinaryOp.Subtract, i, Whole(-3)), false, "i - -3");
+      Is_(Tested(Add(R(_i), F64(2)), -4), Add(i, Whole(2)), true, "from below 0");
+    });
+  }
+
+  /// <summary>Only an index that may be below 0 is compared with it.</summary>
+  [Test]
+  public void AnIndexBelow0_IsTestedForIt() => Assert.Multiple(() => {
+    foreach (var (first, negative) in new[] { (0.0, true), (1.0, false) }) {
+      var condition = (IrBinary)Tested(Bin(IrBinaryOp.Subtract, R(_i), F64(1)), first).Condition;
+      Assert.That(condition.Op, Is.EqualTo(negative ? IrBinaryOp.LogicalAnd : IrBinaryOp.Less), $"i - 1 from {first}");
+      Assert.That(IrTree.Nodes(condition).Any(node => node.Type.IsFloat), Is.False);
+    }
+  });
+
+  /// <summary>The counter passes 2^31, so an index wrapped to 32 bits would be back in the array.</summary>
+  [Test]
+  public void AnIndexPast32Bits_DoesNotWrap() {
+    var module = Module([.. Array, new IrDeclare(_i, F64(0)), For(Less(R(_i), Bin(IrBinaryOp.Multiply, Float(R(_n)), F64(8))), Step(_i, 2147483648), Mix(Read(Add(R(_i), F64(1)))))]);
+    Assert.That(Counter(module, 0, 1, 1 << 30, int.MaxValue), Is.EqualTo(IrType.I64));
+    Assert.That(IrTree.Nodes(Lowered(module).Body).OfType<IrIntrinsic>().Count(node => node.Op == IrIntrinsicOp.Clamp), Is.EqualTo(1));
+  }
+
+  /// <summary>A length that does something does it where the index is below 0 as well.</summary>
+  [Test]
+  public void ALengthWithAnEffect_IsEvaluatedFirst() {
+    var made = new IrBlockValue(Block(new IrAssign(_s, Add(R(_s), I(1000)))), R(_a));
+    IrExpr Condition(double first) {
+      var read = Read(Add(R(_i), F64(2))) with { Condition = Test(new IrArrayLength(made), Add(R(_i), F64(2))) };
+      var module = Module([.. Array, new IrDeclare(_i, F64(first)), For(Less(R(_i), Float(R(_n))), Step(_i, 2), Mix(read))]);
+      Assert.That(Counter(module, 0, 1, 5, 9), Is.EqualTo(IrType.I64));
+      return IrTree.Nodes(Lowered(module).Body).OfType<IrConditional>().Single().Condition;
+    }
+
+    Assert.Multiple(() => {
+      Assert.That(Condition(0), Is.InstanceOf<IrBinary>().With.Property("Op").EqualTo(IrBinaryOp.Less));
+      Assert.That(((IrBinary)Condition(-6)).Left, Is.InstanceOf<IrBinary>().With.Property("Op").EqualTo(IrBinaryOp.Less));
+    });
+  }
+
+  /// <summary>The index of a list and of a view, tested the same way.</summary>
+  [Test]
+  public void TheLengthOfAListOrAView_IsALength() {
+    var list = L("l", IrType.List(IrType.I32));
+    var index = Add(R(_i), F64(2));
+    var count = new IrCollection(IrCollectionOp.ListCount, IrType.I32, [R(list)]);
+    var read = new IrConditional(Test(count, index), new IrCollection(IrCollectionOp.ListGet, IrType.I32, [R(list), Sat(index)]), I(0));
+    var lowered = Lowered(new IrModule("M", [Function("f", IrType.I32, [list, _n], new IrDeclare(_s, I(0)), new IrDeclare(_i, F64(0)), For(Less(R(_i), Float(R(_n))), Step(_i, 2), Mix(read)), new IrReturn(R(_s)))]));
+    var condition = (IrBinary)IrTree.Nodes(lowered.Body).OfType<IrConditional>().Single().Condition;
+    Assert.That((condition.Op, condition.Left), Is.EqualTo((IrBinaryOp.Less, (IrExpr)Add(R(L("i", IrType.I64)), C(IrType.I64, 2)))));
+    Assert.That(((IrConvert)condition.Right).Operand, Is.InstanceOf<IrCollection>());
+
+    IrModule Of(IrType type, Func<IrExpr, IrExpr> length) {
+      var view = L("v", type);
+      return new IrModule("M", [Function("f", IrType.I32, [view, _n], new IrDeclare(_s, I(0)), new IrDeclare(_i, F64(0)), For(Less(R(_i), Float(R(_n))), Step(_i, 2), Mix(new IrConditional(Test(length(R(view)), index), I(1), I(0)))), new IrReturn(R(_s)))]);
+    }
+
+    var viewed = Lowered(Of(IrType.Span(IrType.U8), view => new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [view])));
+    Assert.That(((IrBinary)IrTree.Nodes(viewed.Body).OfType<IrConditional>().Single().Condition).Op, Is.EqualTo(IrBinaryOp.Less));
+  }
+
+  /// <summary>An operator on the element it is written to is an assignment of its own at an index of 64 bits as well.</summary>
+  [Test]
+  public void AnOperatorOnAnElement_IsWrittenOnce() {
+    IrStmt Set(IrBinaryOp op, IrExpr value) => new IrStore(R(_a), Index(R(_i)), Bin(op, new IrArrayLoad(R(_a), Index(R(_i))), value));
+    var text = Emit(GoFloatCounters.Run(Module([.. Array, new IrDeclare(_i, F64(0)), For(Less(R(_i), Float(new IrArrayLength(R(_a)))), Step(_i, 2), Set(IrBinaryOp.Xor, R(_n)), Set(IrBinaryOp.Add, I(1)))])));
+    Assert.That(text, Does.Contain("a[i] ^= n").And.Contain("a[i]++"));
+  }
+
+  private static IEnumerable<TestCaseData> OtherTests() {
+    TestCaseData Case(string name, IrExpr condition) => new TestCaseData(condition).SetName($"AnotherTest_StaysAsItIs({name})");
+    IrExpr next = Add(R(_i), F64(2)), length = new IrArrayLength(R(_a));
+    var test = Test(length, next);
+    yield return Case("a half", Test(length, Add(R(_i), F64(0.5))));
+    yield return Case("a parameter", Test(length, Add(R(_i), R(_x))));
+    yield return Case("another index compared", Bin(IrBinaryOp.LogicalAnd, test.Left, Bin(IrBinaryOp.Equal, Float(Sat(Add(R(_i), F64(3)))), next)));
+    yield return Case("another index converted", Bin(IrBinaryOp.LogicalAnd, test.Left, Bin(IrBinaryOp.Equal, Float(Sat(next)), Add(R(_i), F64(3)))));
+    yield return Case("a number that is no length", Test(R(_n), next));
+    yield return Case("or", Bin(IrBinaryOp.LogicalOr, test.Left, test.Right));
+  }
+
+  [TestCaseSource(nameof(OtherTests))]
+  public void AnotherTest_StaysAsItIs(IrExpr condition) {
+    var module = Module([.. Array, new IrDeclare(_i, F64(0)), For(Less(R(_i), Float(R(_n))), Step(_i, 2), Mix(new IrConditional(condition, I(1), I(2))))]);
+    Assert.That(Counter(module, 0, 1, 5, 9), Is.EqualTo(IrType.I64));
+    Assert.That(IrTree.Nodes(IrTree.Nodes(Lowered(module).Body).OfType<IrConditional>().Single().Condition).OfType<IrConvert>().Any(node => node.Contract == IrConversion.Saturate), Is.True);
+  }
+
+  /// <summary>What a condition says of a variable holds in the branch it chooses, up to the write of the variable.</summary>
+  [Test]
+  public void ABranch_KnowsItsCondition() {
+    var below = Less(R(_i), F64(4));
+    IrExpr Of(params IrStmt[] body) {
+      var module = Module([.. Array, new IrDeclare(_i, F64(0)), For(Less(R(_i), Float(R(_n))), Step(_i, 2), body)]);
+      Assert.That(Counter(module, 0, 1, 5, 9), Is.EqualTo(IrType.I64));
+      return IrTree.Nodes(Lowered(module).Body).OfType<IrBinary>().Last(node => node.Op == IrBinaryOp.LessOrEqual || node.Op == IrBinaryOp.Multiply) is { Op: IrBinaryOp.LessOrEqual } kept ? kept : C(IrType.Bool, 1);
+    }
+
+    // i <= 3 is decided where i < 4 holds.
+    IrStmt asked = new IrIf(Bin(IrBinaryOp.LessOrEqual, R(_i), F64(3)), Block(new IrAssign(_s, Add(R(_s), I(1)))), null);
+    IrConst one = C(IrType.Bool, 1);
+    Assert.Multiple(() => {
+      Assert.That(Of(Mix(I(1)), new IrIf(below, Block(asked), null)), Is.EqualTo(one), "then");
+      Assert.That(Of(Mix(I(1)), new IrIf(Bin(IrBinaryOp.LogicalAnd, Less(R(_s), I(1 << 20)), below), Block(asked), null)), Is.EqualTo(one), "a part of the condition");
+      Assert.That(Of(Mix(I(1)), new IrIf(below, Block(new IrIf(Less(R(_s), I(9)), Block(asked), null)), null)), Is.EqualTo(one), "an if in it");
+      Assert.That(Of(Mix(I(1)), new IrIf(below, Block(new IrWhile(Less(R(_s), I(9)), Block(asked, new IrAssign(_s, Add(R(_s), I(5)))))), null)), Is.EqualTo(one), "a loop in it");
+      Assert.That(Of(Mix(I(1)), new IrIf(below, Block(), Block(asked))), Is.Not.EqualTo(one), "else");
+      Assert.That(Of(Mix(I(1)), new IrIf(below, Block(new IrExprStmt(I(0))), null), asked), Is.Not.EqualTo(one), "behind it");
+      Assert.That(Of(Mix(I(1)), new IrIf(Bin(IrBinaryOp.LogicalOr, below, Less(R(_s), I(9))), Block(asked), null)), Is.Not.EqualTo(one), "one of two");
+    });
+  }
+
+  /// <summary>A bound ends where its variable is written: <c>j</c> is 1 to 9 at the read, tested to be below 4 first.</summary>
+  private static IEnumerable<TestCaseData> Writes() {
+    TestCaseData Case(string name, IrType type, params IrStmt[] branch) => new TestCaseData(type, branch).SetName($"AWrite_EndsTheBound({name})");
+    var set = new IrAssign(_j, F64(9));
+    // Decided where j < 4 still held: 9 is above 3.
+    IrExpr asked = new IrConditional(Bin(IrBinaryOp.LessOrEqual, R(_j), F64(3)), Read(R(_j)), I(5));
+    var read = Mix(asked);
+    var first = Less(R(_s), I(1 << 28));
+    IrExpr Value(IrExpr result) => new IrBlockValue(Block(set), result);
+    yield return Case("none", IrType.I32, read);
+    yield return Case("in front", IrType.I32, set, read);
+    yield return Case("in a branch", IrType.I32, new IrIf(first, Block(set), null), read);
+    yield return Case("two blocks further in", IrType.I32, Block(new IrIf(first, Block(Block(set)), null)), read);
+    yield return Case("in a loop in front", IrType.I32, new IrWhile(Less(R(_j), F64(4)), Block(set)), read);
+    yield return Case("later in a loop", IrType.I32, new IrDeclare(L("k", IrType.I32), I(0)), new IrWhile(Less(R(L("k", IrType.I32)), I(3)), Block(read, set, new IrAssign(L("k", IrType.I32), Add(R(L("k", IrType.I32)), I(1))))));
+    yield return Case("in a try", IrType.I32, new IrTry(Block(set, new IrIf(Bin(IrBinaryOp.GreaterOrEqual, R(_n), I(0)), Block(new IrThrow(new IrNew(IrType.Object(IrExceptionClass.Exception), IrExceptionClass.Constructor(IrExceptionClass.Exception, 1), [new IrStrConst("no")]))), null)), [new IrCatch(IrExceptionClass.Exception, null, null, Block(read))], null));
+    yield return Case("in the condition", IrType.I32, new IrIf(Value(first), Block(read), null));
+    yield return Case("in an operand", IrType.I32, Mix(Add(Value(I(1)), asked)));
+    yield return Case("in the choice", IrType.I32, Mix(new IrConditional(Value(first), asked, I(3))));
+    yield return Case("by a step", IrType.I32, Mix(Add(Add(Index(new IrStep(R(_j), true, false, false)), Index(new IrStep(R(_j), true, false, false))), asked)));
+  }
+
+  [TestCaseSource(nameof(Writes))]
+  public void AWrite_EndsTheBound(IrType type, IrStmt[] branch) {
+    IrExpr below = Less(R(_j), F64(4));
+    var module = Module([.. Array, new IrDeclare(_i, F64(0)), For(Less(R(_i), F64(1)), Step(_i, 1), new IrDeclare(_j, F64(1)), new IrIf(below, Block(Step(_j, 1)), null), new IrIf(below, Block(branch), null))]);
+    Assert.That(Counter(module, 0, 3), Is.EqualTo(IrType.I32));
+    Assert.That(Lowered(module).Locals.Single(local => local.Name == "j").Type, Is.EqualTo(type));
+  }
+
+  /// <summary>Tests, reads and writes under conditions drawn at random give what they gave.</summary>
+  [Test]
+  public void RandomBranches_GiveWhatTheyGave() {
+    var random = new Random(3142);
+    IrBinaryOp[] orders = [IrBinaryOp.Less, IrBinaryOp.LessOrEqual, IrBinaryOp.Greater, IrBinaryOp.GreaterOrEqual];
+    IrLocal[] counters = [_i, _j];
+    IrExpr Position() => random.Next(5) switch {
+      0 => R(counters[random.Next(2)]),
+      1 => Add(R(counters[random.Next(2)]), F64(random.Next(-3, 4))),
+      2 => Bin(IrBinaryOp.Subtract, R(counters[random.Next(2)]), F64(random.Next(-3, 4))),
+      3 => Add(F64(random.Next(-3, 4)), R(counters[random.Next(2)])),
+      _ => Add(R(_i), Bin(IrBinaryOp.Multiply, R(_j), F64(random.Next(3))))
+    };
+    IrExpr Asked() => random.Next(5) switch {
+      0 => Test(new IrArrayLength(R(_a)), Position()),
+      1 => Bin(IrBinaryOp.LogicalAnd, Asked(), Asked()),
+      2 => new IrBlockValue(Block(Write()), Less(Position(), F64(random.Next(6)))),
+      _ => Bin(orders[random.Next(4)], Position(), F64(random.Next(-2, 7)))
+    };
+    IrAssign Write() => new(counters[random.Next(2)], F64(random.Next(-2, 9)));
+    // A bound, a write of its variable somewhere inside, and a comparison the bound would decide.
+    IrIf Bounded(IrLocal counter) {
+      IrExpr Compared() => Bin(orders[random.Next(4)], R(counter), F64(random.Next(-2, 9)));
+      var write = new IrAssign(counter, F64(random.Next(-2, 9)));
+      IrStmt inside = random.Next(6) switch {
+        0 => write,
+        1 => Block(Block(write)),
+        2 => new IrIf(Asked(), Block(write), null),
+        3 => new IrIf(Asked(), Block(), Block(write)),
+        4 => new IrTry(Block(write), [new IrCatch(IrExceptionClass.Exception, null, null, Block())], null),
+        _ => Mix(new IrBlockValue(Block(write), I(1)))
+      };
+      return new IrIf(Compared(), Block(inside, Mix(new IrConditional(Compared(), I(1), I(2)))), null);
+    }
+
+    IrStmt Statement(int depth) => random.Next(depth > 0 ? 8 : 4) switch {
+      0 => Mix(Read(Position())),
+      1 => Mix(Add(Read(Position()), Read(Position()))),
+      2 => random.Next(3) > 0 ? Write() : Mix(Index(Position())),
+      3 => Mix(new IrConditional(Asked(), I(1), I(2))),
+      4 => new IrIf(Asked(), Some(depth - 1), random.Next(2) == 0 ? Some(depth - 1) : null),
+      7 => Bounded(counters[random.Next(2)]),
+      5 => Mix(new IrConditional(Asked(), Read(Position()), new IrBlockValue(Block(Write()), Read(Position())))),
+      _ => new IrTry(Some(depth - 1), [new IrCatch(IrExceptionClass.Exception, null, null, Some(depth - 1))], null)
+    };
+    IrBlock Some(int depth) => new([.. Enumerable.Range(0, random.Next(2, 6)).Select(_ => Statement(depth))]);
+
+    var (integers, clamps) = (0, 0);
+    for (var number = 0; number < 200; ++number) {
+      // The passes are counted apart, so that every module ends whatever the counters are set to.
+      var passes = L("p", IrType.I32);
+      var pass = new IrAssign(passes, Add(R(passes), I(1)));
+      var stop = new IrIf(Bin(IrBinaryOp.Greater, R(passes), I(60)), Block(new IrReturn(R(_s))), null);
+      var inner = new IrBlock([pass, stop, .. Some(2).Statements, new IrIf(Less(R(_j), F64(20)), Block(Step(_j, random.Next(1, 3))), null)]);
+      var module = Module([.. Array, new IrDeclare(passes, I(0)), new IrDeclare(_i, F64(random.Next(-3, 3))), new IrDeclare(_j, F64(random.Next(3))),
+        new IrFor(Less(R(_i), Float(R(_n))), new IrBlock([.. Some(1).Statements, new IrFor(Less(R(_j), F64(random.Next(9))), inner, Block()), pass, stop, new IrIf(Less(R(_i), F64(20)), Block(Step(_i, random.Next(1, 4))), null)]), Block())]);
+      var lowered = GoFloatCounters.Run(module);
+      Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+      foreach (var argument in new[] { -1, 0, 1, 4, 7 })
+        Assert.That(Ran(lowered, argument), Is.EqualTo(Ran(module, argument)), $"module {number}, f({argument})");
+
+      integers += lowered.Functions[0].Locals.Count(local => local.Name is "i" or "j" && local.Type.IsInteger);
+      clamps += IrTree.Nodes(lowered.Functions[0].Body).Count(node => node is IrIntrinsic { Op: IrIntrinsicOp.Clamp });
+    }
+
+    Assert.That(integers, Is.GreaterThan(300), "of 400 counters");
+  }
 
 }

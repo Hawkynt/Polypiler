@@ -472,7 +472,7 @@ public static partial class GoEmitter {
       }
 
       if (store.Value is IrBinary { Left: IrArrayLoad element } binary && element.Array is IrLocalRef or IrConstRef or IrGlobalRef
-        && element.Index is IrLocalRef or IrConst && element.Array == store.Array && element.Index == store.Index && Compound(binary) is { } op && this.WritesNothing(binary.Right)
+        && Unclamped(element.Index) is IrLocalRef or IrConst && element.Array == store.Array && Unclamped(element.Index) == Unclamped(store.Index) && Compound(binary) is { } op && this.WritesNothing(binary.Right)
         && binary.Op is not IrBinaryOp.ShiftLeft and not IrBinaryOp.ShiftRight and not IrBinaryOp.ShiftRightLogical) {
         var place = (GoIndex)this.Load(element);
         if (op is "+" or "-" && binary.Right is IrConst { Value: 1 } && !binary.Type.IsFloat)

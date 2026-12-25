@@ -2,6 +2,7 @@
 Feature: Go backend: counters of loops
   The part of O0030 that reads the conditions of loops (#3121): a JavaScript number a loop counts with is an
   integer in Go where the condition bounds it, whatever the step; so is a position the passes of a loop step (#3135).
+  The test of an index in front of a read compares those integers (#3142).
 
   Scenario: A counter that steps by two through a string is an integer
     Given the JavaScript source "export function f(n) { const s = '0a1b2c'; let t = n | 0; for (let i = 0; i < s.length; i += 2) t = (t * 31 + parseInt(s.substr(i, 2), 16)) | 0; return t; }"
@@ -33,3 +34,16 @@ Feature: Go backend: counters of loops
     When it is translated to Go
     Then the package contains "pos float64"
     And "q" of 4 is 25 and of 1 is 3
+
+  Scenario: The test of an index in front of a read compares integers
+    Given the JavaScript source "export function f(n) { const a = [3, 1, 4, 1, 5, 9, 2]; let t = n | 0; for (let i = 0; i < a.length; i += 2) t = (t * 7 + (a[i] | 0) + (a[i + 1] | 0) + (a[i - 1] | 0)) | 0; return t; }"
+    When it is translated to Go
+    Then the package does not contain "plyFloatToInt32Sat("
+    And the package contains "a[i+1]"
+    And "f" of 0 is 1782 and of 1 is 4183
+
+  Scenario: The test of an index with a fraction stays a float's
+    Given the JavaScript source "export function g(n) { const a = [3, 1, 4, 1]; let t = n | 0; for (let x = 0; x < 5; x += 0.5) t = (t * 3 + (a[x] | 0)) | 0; return t; }"
+    When it is translated to Go
+    Then the package contains "plyFloatToInt32Sat(x"
+    And "g" of 0 is 62235 and of 1 is 121284

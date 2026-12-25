@@ -204,6 +204,24 @@ the declaration of its variable; the sum must stay inside `±2^53`. A `while` wi
 that may wrap around or that a closure sees, and a step in the condition of a loop bound nothing. A position no
 conversion to an integer reads stays a float.
 
+JavaScript reads `undefined` outside an array, so the frontend writes a test in front of a read that may be:
+`length > u32(sat(i)) && f64(sat(i)) == i`. Of whole numbers that is `i < length && i >= 0`
+([#3142](https://github.com/Hawkynt/Polypiler/issues/3142)), without `i >= 0` where the interval starts at 0. The
+condition of an `if` or `? :` bounds the variables it compares in the branch it chooses, as a loop's does in its body:
+a test of `i + 2` bounds `i` to `[-2, length - 2)`. The bound ends at a write of the variable, and is not used in a
+loop, a `try` or a `switch` that writes it. An index of 64 bits proven to fit an `i32` is Go's index as it is.
+
+```go
+// kmac.js, before
+if t3 > uint32(plyFloatToInt32Sat(float64(int32(i))+2.0)) && int64(plyFloatToInt32Sat(float64(int32(i))+2.0)) == i+2 {
+	t4 = data[plyFloatToInt32Sat(float64(int32(i))+2.0)]
+}
+// after
+if i+2 < int64(int32(len(data))) {
+	t4 = data[i+2]
+}
+```
+
 ```go
 // Hex8ToBytes of the Cipher files, before
 for i := float64(0.0); i < float64(plyUTF16Len(hexString)); i += 2.0 {
