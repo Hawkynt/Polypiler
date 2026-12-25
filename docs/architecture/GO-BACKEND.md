@@ -132,7 +132,8 @@ element, a field or a global around them, nor of statements an operand needs, so
 that could see a later one's effect is taken into a temporary first; a variable that no later operand
 writes, itself or through a closure, stands where it is read. `x op= y` is written where `y` does not
 write `x`, `a[i] op= y` where `y` writes nothing (#3044). A constant, `nil` among them, waits in no
-temporary. Nothing is declared that nothing reads: a choice evaluated for its effect is an `if` with what
+temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
+is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`.
 
 The fields, methods and embedded structs of a class and of those it derives from are one name space, in

@@ -65,7 +65,7 @@ public static partial class GoEmitter {
 
     /// <summary>The package of a module as one file: its declarations in source order, the helpers after them, which the emitter puts into a file of their own.</summary>
     public GoFile Module(IrModule module) {
-      module = GoStringArrays.Restore(GoBlockValues.Restore(module));
+      module = GoUnreadLocals.Separate(GoStringArrays.Restore(GoBlockValues.Restore(module)));
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 

@@ -13,7 +13,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>be-go-module-init.feature</c> (#2888, #3095), <c>be-go-names.feature</c> (#3096, #3199),
+/// The steps of <c>be-go-module-init.feature</c> (#2888, #3095), <c>be-go-names.feature</c> (#3096, #3199, #3200),
 /// <c>be-go-integral-floats.feature</c> (#3097), <c>be-go-list-stores.feature</c> (#3102) <c>be-go-append-loops.feature</c> (#3103),
 /// <c>be-go-wrapping.feature</c> (#3106), <c>be-go-joined-appends.feature</c> (#3107), <c>be-go-decided-conditions.feature</c>
 /// (#3113, #3114) and <c>be-go-float-counters.feature</c> (#3121, #3135) in <c>tests/features/lang/go</c>: the module translated as <c>translate</c> does it, vetted, built and run by the pinned go, its values the published or

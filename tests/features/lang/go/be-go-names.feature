@@ -3,7 +3,8 @@ Feature: Go backend: names
   Go exports a function by the case of its first letter, so two functions of the source can have one
   Go name (#3096). The one the source calls so keeps it; where none is called so, nothing tells a
   caller which one it is, and the module is refused. go vet holds a method named as one of Go's own
-  interfaces to the signature of that interface, so such a method takes another name (#3199).
+  interfaces to the signature of that interface, so such a method takes another name (#3199), and Go
+  refuses a variable nothing reads, also beside a read one of its name (#3200).
 
   Scenario: Two functions that differ in the case of a letter are two Go functions
     Given the C# source "public static class S { public static int fFunc(int a) => a + 1; public static int FFunc(int a) => fFunc(a) * 10; }"
@@ -30,3 +31,8 @@ Feature: Go backend: names
     When it is translated to Go
     Then the package contains "func (r *R) Seek(at int32) int32 {"
     And "F" of 1 is 5 and of 2 is 6
+
+  Scenario: A loop variable nothing reads builds beside one of its name
+    Given the C# source "public static class S { static int Two(int[] c) { c[0] += 2; return c[0]; } public static int F(int k) { var d = new byte[k]; for (var i = 0; i < k; ++i) d[i] = (byte)(i + 1); var s = 0; var c = new int[1]; foreach (var x in d) s += x; foreach (var x in d) s += Two(c); return s; } }"
+    When it is translated to Go
+    Then "F" of 0 is 0 and of 3 is 18
