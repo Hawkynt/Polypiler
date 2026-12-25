@@ -298,13 +298,16 @@ public static partial class RustEmitter {
   /// <param name="implementations">Gives the libraries as one module; asked only when needed.</param>
   /// <param name="profile">The profile.</param>
   /// <param name="capabilities">The table; the default one when <see langword="null"/>.</param>
+  /// <param name="passes">Whether O0030 (<see cref="IntegralFloatNarrowing"/>) runs; it does by default.</param>
   /// <returns>The module to emit.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, RustProfile profile, RustCapabilities? capabilities = null) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, RustProfile profile, RustCapabilities? capabilities = null, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     // A loop over a local list of fields whose rows it writes, one copy of its body per field (#2891).
     module = Polypiler.Core.Backends.Rust.Emit.FieldListLoops.Run(module);
+    // O0030 before the floats are legalized: integral float arithmetic as i64 and i32.
+    module = IntegralFloatNarrowing.Run(module, IrType.I64, passes);
     var table = capabilities ?? RustCapabilities.Default;
     // An optional of an array, a string, an object or a function value is the Option the reference
     // that may be null already is (#1756); a list's stays an optional of the shared list.
@@ -312,7 +315,9 @@ public static partial class RustEmitter {
     module = IrOptionalReferences.ToNullable(IrMissingSets.ToStructs(module), held => !held.IsList);
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, table));
     LibraryRewrite helpers = (expression, calls) => expression is IrIntrinsic intrinsic && !Writes(intrinsic, profile, table) ? Library(intrinsic, calls) : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    var lowered = LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    // O0030 again over the helpers of the library the legalization adds (MaximumDouble), so a second legalization finds nothing to do.
+    return IntegralFloatNarrowing.Run(lowered, IrType.I64, passes);
   }
 
   /// <summary>The helper of the library for an intrinsic the profile does not write, or <see langword="null"/> where there is none.</summary>
