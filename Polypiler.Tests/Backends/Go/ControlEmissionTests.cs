@@ -274,8 +274,32 @@ public sealed class ControlEmissionTests {
     Assert.That(names["get_id"], Is.EqualTo("GetID"));
     Assert.That(names["plyHidden"], Is.EqualTo("xPlyHidden"));
     Assert.That(Emit(module), Does.Contain("func GetID(len_, func_ int32) int32 {"));
-    var collision = new IrModule("M", [Function("get_id", IrType.I32, [], new IrReturn(I(1))), Function("GetID", IrType.I32, [], new IrReturn(I(2)))]);
+    var collision = new IrModule("M", [Function("get_id", IrType.I32, [], new IrReturn(I(1))), Function("getId", IrType.I32, [], new IrReturn(I(2)))]);
     Assert.That(Problems(collision), Has.Some.Contains("PLY2172").And.Some.Contains("'GetID'"));
+  }
+
+  /// <summary>Of exported functions with one Go name the one the source calls so keeps it, the others are numbered as they are declared (#3096).</summary>
+  [TestCase("fFunc FFunc", "FFunc2 FFunc")]
+  [TestCase("FFunc fFunc", "FFunc FFunc2")]
+  [TestCase("fFunc FFunc FFunc2", "FFunc3 FFunc FFunc2")]
+  [TestCase("get_id getId GetID", "GetID2 GetID3 GetID")]
+  [TestCase("fFunc FFunc aFunc AFunc", "FFunc2 FFunc AFunc2 AFunc")]
+  [TestCase("fFunc other", "FFunc Other")]
+  public void OfFunctionsWithOneGoName_TheOneCalledSoKeepsIt(string functions, string names) {
+    var module = new IrModule("M", [.. functions.Split(' ').Select((name, index) => Function(name, IrType.I32, [], new IrReturn(I(index))))]);
+    Assert.That(Problems(module), Is.Empty);
+    var given = GoEmitter.FunctionNames(module);
+    Assert.That(functions.Split(' ').Select(name => given[name]), Is.EqualTo(names.Split(' ')));
+    var text = Emit(module);
+    foreach (var (name, index) in names.Split(' ').Select((name, index) => (name, index)))
+      Assert.That(text, Does.Contain($"func {name}() int32 {{\n\treturn {index}\n}}"));
+  }
+
+  /// <summary>An unexported function is written with a lower-case letter and meets no exported one (#3096).</summary>
+  [Test]
+  public void AnUnexportedFunction_MeetsNoExportedOne() {
+    var names = GoEmitter.FunctionNames(new IrModule("M", [Function("fFunc", IrType.I32, [], new IrReturn(I(1))) with { IsPublic = false }, Function("FFunc", IrType.I32, [], new IrReturn(I(2)))]));
+    Assert.That((names["fFunc"], names["FFunc"]), Is.EqualTo(("fFunc", "FFunc")));
   }
 
   [Test]

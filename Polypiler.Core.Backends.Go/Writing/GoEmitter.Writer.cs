@@ -187,22 +187,28 @@ public static partial class GoEmitter {
     private static string Unhelper(string name) => name.StartsWith("ply", StringComparison.Ordinal) ? "x" + char.ToUpperInvariant(name[0]) + name[1..] : name;
 
     /// <summary>
-    /// The Go name of every function. Exported functions keep their MixedCaps name, which two of them
-    /// may not share (<see cref="NameCollision"/>): Go has no overloading; an unexported one takes the
+    /// The Go name of every function. Exported functions keep their MixedCaps name. Of several with one
+    /// name the function the source calls so keeps it, and the others take the next free ones once all
+    /// exported names are given (#3096); where none is called so, nothing tells a caller which one has
+    /// the name (<see cref="NameCollision"/>): Go has no overloading. An unexported one takes the
     /// next free name, the initializer of the module, which nothing calls, Go's own.
     /// </summary>
     private void NameFunctions(IrModule module) {
+      var numbered = new List<(IrFunction Function, string Wanted)>();
       foreach (var group in module.Functions.Where(function => function.IsPublic && !(this._members.TryGetValue(function.Name, out var member) && member.Method is { IsStatic: false })).GroupBy(function => GoNaming.Function(function.Name, true), StringComparer.Ordinal)) {
-        var first = group.First();
-        if (group.Skip(1).FirstOrDefault() is { } second)
-          this.Refuse(NameCollisionDescriptor, $"functions '{first.Name}' and '{second.Name}' collide as '{group.Key}'");
+        var functions = group.ToList();
+        var first = functions.Find(function => function.Name == group.Key) ?? functions[0];
+        if (functions.Count > 1 && first.Name != group.Key)
+          this.Refuse(NameCollisionDescriptor, $"functions '{first.Name}' and '{functions[1].Name}' collide as '{group.Key}'");
 
+        numbered.AddRange(functions.Where(function => function != first).Select(function => (function, group.Key)));
         var name = this._packageNames.Contains(group.Key) ? this.Take(group.Key) : Unhelper(group.Key);
-        foreach (var function in group)
-          this._functions[function.Name] = name;
-
+        this._functions[first.Name] = name;
         this._packageNames.Add(name);
       }
+
+      foreach (var (function, wanted) in numbered)
+        this._functions[function.Name] = this.Take(wanted);
 
       foreach (var function in module.Functions.Where(function => !function.IsPublic && !(this._members.TryGetValue(function.Name, out var member) && member.Method is { IsStatic: false })))
         this._functions[function.Name] = function.Name == module.Initializer ? Initializer : this.Take(GoNaming.Function(function.Name, false));
