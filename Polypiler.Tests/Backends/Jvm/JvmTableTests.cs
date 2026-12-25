@@ -1,10 +1,12 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
 using Polypiler.Core.Backends.Jvm;
+using Polypiler.Core.Frontends.Jvm;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Frontends.Jvm;
 using static Polypiler.Tests.Backends.Jvm.JvmTestRunner;
@@ -184,10 +186,10 @@ public sealed class JvmTableTests {
         Assert.That(Convert.ToInt64(IrInterpreter.Call(lifted, $"T{index}", [position])), Is.EqualTo(Java(tables[index].Type.Element!, tables[index].Values[position])), $"T{index}[{position}]");
   }
 
-  /// <summary>Test design 12: a method of the decoder's name in a class of somebody else is no decoder where the text does not fit the table; the rest of the class is read as before.</summary>
-  [TestCase("new int[1]", "abcd", TestName = "Table_OfAnotherDecoder_LongerThanTheArray_IsNotRead")]
-  [TestCase("new int[2]", "abc", TestName = "Table_OfAnotherDecoder_EndingInsideAnElement_IsNotRead")]
-  public void Table_OfAnotherDecoder_IsNotRead(string array, string text) {
+  /// <summary>Test design 12: a method of the decoder's name in a class of somebody else is no decoder where the text does not fit the table; the class is refused, not read without the table (#2982).</summary>
+  [TestCase("new int[1]", "abcd", TestName = "Table_OfAnotherDecoder_LongerThanTheArray_IsRefused")]
+  [TestCase("new int[2]", "abc", TestName = "Table_OfAnotherDecoder_EndingInsideAnElement_IsRefused")]
+  public void Table_OfAnotherDecoder_IsRefused(string array, string text) {
     var bytes = JvmTestHarness.CompileClass("Other", $$"""
       public class Other {
         static final int[] TABLE = $table_I({{array}}, 0, "{{text}}");
@@ -195,15 +197,16 @@ public sealed class JvmTableTests {
         public static int seven() { return 7; }
       }
       """);
-    Assert.That(IrInterpreter.Call(JvmTestHarness.ImportAndVerify("Other.class", bytes), "seven", []), Is.EqualTo(7));
+    Assert.That(JvmFrontend.Import("Other.class", bytes).Diagnostics.Select(diagnostic => diagnostic.Message),
+      Is.EqualTo(new[] { "the value of the static array 'Other.TABLE' cannot be read from the static initializer of the class" }));
   }
 
-  /// <summary>A function of <paramref name="bytes"/> bytes of code: <c>x = x + 1</c> has four, <c>x = x + 6</c> five, the return two.</summary>
+  /// <summary>A function of <paramref name="bytes"/> bytes of code: <c>x = x * 3</c> has four, <c>x = x * 6</c> five, the return two.</summary>
   private static IrModule LongFunction(int bytes) {
     var x = L("x", IrType.I32);
     var longer = (bytes - 2) % 4;
-    IrStmt Step(int by) => new IrAssign(x, Bin(IrBinaryOp.Add, R(x), I(by)));
-    return new("Tables", [Function("Long", IrType.I32, [x], [.. Enumerable.Repeat(Step(6), longer), .. Enumerable.Repeat(Step(1), ((bytes - 2) / 4) - longer), new IrReturn(R(x))])]);
+    IrStmt Step(int by) => new IrAssign(x, Bin(IrBinaryOp.Multiply, R(x), I(by)));
+    return new("Tables", [Function("Long", IrType.I32, [x], [.. Enumerable.Repeat(Step(6), longer), .. Enumerable.Repeat(Step(3), ((bytes - 2) / 4) - longer), new IrReturn(R(x))])]);
   }
 
   /// <summary>Test design 8: the longest method the JVM takes runs, a byte more is refused by the check and by the emission.</summary>
@@ -211,7 +214,8 @@ public sealed class JvmTableTests {
   public void Method_AtTheLimitOfTheJvm_RunsAndOneByteMoreIsRefused() {
     var longest = LongFunction(65535);
     Assert.That(JvmEmitter.Check(longest), Is.Empty);
-    Assert.That(RunHarness(JvmEmitter.Emit(longest), "public class Harness { public static void main(String[] args) { System.out.println(Tables.Long(0)); } }"), Is.EqualTo("16388"));
+    Assert.That(RunHarness(JvmEmitter.Emit(longest), "public class Harness { public static void main(String[] args) { System.out.println(Tables.Long(1)); } }"),
+      Is.EqualTo(Enumerable.Repeat(3, 16382).Aggregate(6, (product, factor) => unchecked(product * factor)).ToString(CultureInfo.InvariantCulture)));
 
     const string refusal = "the code of 'Tables.Long' has 65536 bytes, a method of the JVM holds 65535";
     var tooLong = LongFunction(65536);

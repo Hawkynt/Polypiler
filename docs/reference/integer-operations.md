@@ -108,6 +108,7 @@ member of these types the table does not list (`BitOperations.Crc32C`), is refus
 | `BitConverter.ToInt16` … `ToUInt64` | `LoadLittle` | little-endian, as on every supported host |
 | `BinaryPrimitives.Read`/`Write` `Single`/`Double` `LittleEndian`/`BigEndian` | `LoadLittle`, `LoadBig`, `StoreLittle`, `StoreBig` of `f32`, `f64` | as the integer ones |
 | `BitConverter.ToSingle(byte[], int)`, `ToDouble(byte[], int)` | `LoadLittle` of `f32`, `f64` | the overloads on a span are refused |
+| `BitConverter.GetBytes(v)`, `TryWriteBytes(span, v)` of `bool`, `char`, the integers of 16 to 64 bits, `float` and `double` | `StoreLittle` | little-endian; in a private function of the module that makes the array, or gives `false` where the span is too short; a statement on a span that is long enough by its form is the store alone (#3156) |
 | `Bmi2.ParallelBitExtract`/`ParallelBitDeposit`, the same of `Bmi2.X64` | `ParallelBitExtract`, `ParallelBitDeposit` | computed on every processor, where .NET throws `PlatformNotSupportedException` without BMI2 |
 
 `T` is each of `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`; `T.Abs` exists for the
@@ -264,6 +265,20 @@ the library, copied into the module (see [the Rust backend](../architecture/RUST
 | `Abs`, `AbsWrap` of a signed type | `checked_abs().expect("IntegerOverflow")`, `wrapping_abs` | all |
 | every other operation | the helper of `IntegerLibrary` | all |
 
+### JVM
+
+`LoadLittle`, `LoadBig`, `StoreLittle` and `StoreBig` are one access to the whole word (#3062):
+
+| Profile | Form |
+| --- | --- |
+| `jvm/17`, `jvm/21` | `get([BI)T` and `set([BIT)V` of a `static final VarHandle` per width and byte order, made in the class initializer with `MethodHandles.byteArrayViewVarHandle(short[].class` / `int[].class` / `long[].class, ByteOrder.LITTLE_ENDIAN` / `BIG_ENDIAN)`; `f32` and `f64` through the integer of their width, so that a NaN keeps its bits |
+| `jvm/8` | a static method of the module, `$get_le_I([BI)I` and its like: the single bytes behind a check of the range, as Java 8 has no `VarHandle` |
+
+A word that does not lie inside its array throws an `IndexOutOfBoundsException` before anything is written.
+The JVM frontend reads `get` and `set` of such a handle back, for `char`, `float` and `double` too, when the
+field is `static final` and set before the first jump of the class initializer; it refuses every other use of a
+`VarHandle` (`PLY3104`, `PLY3105`).
+
 ## How it is tested
 
 - A bit-by-bit reference in the test project - a ripple-carry adder, a shift-and-add multiplier, a
@@ -308,6 +323,7 @@ to `f32`, which would round twice.
 | --- | --- |
 | C# `net4.6` and later | `System.Numerics.BigInteger`; to `double` the helper `BigToDouble`, because .NET's cast cuts the bits it does not keep |
 | C# `net2.0`, `net3.5` | none: `PLY1053` |
+| Visual Basic .NET, .NET Framework 4 and later | `System.Numerics.BigInteger` (#3280), a constant past 64 bits a `Private ReadOnly` field of the module; to `Double` the helper `PlyBigToDouble`; `PLY2656` on .NET Framework 2.0 and 3.5 |
 | C++, every profile | the value type `PlyBigInt` (#3239), a sign and 32-bit digits with the operators of C++'s own integers, converted from num-bigint (MIT); a constant is one of the source file, `/` and `%` throw `std::domain_error` for a zero divisor, `fit<T>()` and `of_double` `std::overflow_error` |
 | JavaScript ES2020 and later | `BigInt`; division through `$udiv64`/`$urem64`, a trapping conversion through `$bigfit` |
 | JavaScript below ES2020 | none: `PLY1152` |

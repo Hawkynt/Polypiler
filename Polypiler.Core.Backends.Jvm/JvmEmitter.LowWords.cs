@@ -1,0 +1,73 @@
+using System;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Jvm;
+
+/// <content>
+/// The low 32 bits of 64-bit arithmetic, computed on <c>int</c> (#3259). A sum, a difference, a product, a bit
+/// operation and a shift to the left carry nothing from a higher bit into a lower one, so the index
+/// <c>(int) (i * 4L + 1L)</c> is <c>i * 4 + 1</c>, whatever wraps around. A quotient, a remainder and a shift to the
+/// right do, as does whatever traps: they stay on <c>long</c>.
+/// </content>
+public static partial class JvmEmitter {
+
+  private sealed partial class ModuleEmitter {
+
+    private sealed partial class MethodContext {
+
+      /// <summary>An <c>i32</c> with the low 32 bits of a 64-bit integer, and how many <c>l2i</c> it takes.</summary>
+      private readonly record struct LowWord(IrExpr Value, int Cuts);
+
+      /// <summary>Emits a conversion of a 64-bit integer to a narrower one on <c>int</c>, where that takes no more conversions.</summary>
+      /// <param name="operand">The 64-bit integer; it is not emitted yet.</param>
+      /// <returns><see langword="true"/> when the low 32 bits are on the stack.</returns>
+      private bool TryEmitLowWord(IrExpr operand) {
+        var low = this.LowWordOf(operand);
+        if (low.Value is IrConvert cut && ReferenceEquals(cut.Operand, operand))
+          return false;
+
+        this.EmitExpr(low.Value);
+        return true;
+      }
+
+      private static LowWord Cut(IrExpr value) => new(new IrConvert(IrType.I32, value, IrConversion.Wrap), 1);
+
+      private static LowWord Over(LowWord operand, Func<IrExpr, IrExpr> operation) => operand with { Value = operation(operand.Value) };
+
+      private LowWord LowWordOf(IrExpr value) => value switch {
+        IrConst constant => new(new IrConst(IrType.I32, unchecked((int)constant.Value)), 0),
+        IrConvert { Operand.Type.Integral.IsInteger: true } convert when this.KeepsLowBits(convert) => convert.Operand.Type.Integral.IsLong
+          ? this.LowWordOf(convert.Operand)
+          : new(new IrConvert(IrType.I32, convert.Operand, IrConversion.Wrap), 0),
+        IrUnary { Op: IrUnaryOp.Negate or IrUnaryOp.BitNot } unary => Over(this.LowWordOf(unary.Operand), low => new IrUnary(unary.Op, low)),
+        // A count of 32 and more leaves nothing of the low word, and int would take its lowest five bits (JVMS §6.5 ishl).
+        IrBinary { Op: IrBinaryOp.ShiftLeft, Right: IrConst { Value: var count } } shift when (count & 63) < 32
+          => Over(this.LowWordOf(shift.Left), low => new IrBinary(IrBinaryOp.ShiftLeft, low, shift.Right)),
+        IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary
+          => this.LowWordOf(binary),
+        _ => Cut(value)
+      };
+
+      private LowWord LowWordOf(IrBinary binary) {
+        var (left, right) = (this.LowWordOf(binary.Left), this.LowWordOf(binary.Right));
+        // Two longs are one operation and one conversion on long, two conversions and one operation on int.
+        if (left.Cuts + right.Cuts > 1)
+          return Cut(binary);
+
+        // The mask of an unsigned word keeps every bit that is left.
+        return binary.Op == IrBinaryOp.And && right.Value is IrConst { Value: -1 }
+          ? left
+          : new(new IrBinary(binary.Op, left.Value, right.Value), left.Cuts + right.Cuts);
+      }
+
+      /// <summary>Whether a conversion to a 64-bit integer gives its operand and never traps.</summary>
+      private bool KeepsLowBits(IrConvert convert)
+        => convert.Contract == IrConversion.Wrap
+          || IrOperators.Contains(convert.Type.Integral, convert.Operand.Type.Integral)
+          || this._bounds.Of(convert.Operand) <= (ulong)IrOperators.Maximum(convert.Type.Integral);
+
+    }
+
+  }
+
+}

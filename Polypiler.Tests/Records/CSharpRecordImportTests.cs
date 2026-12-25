@@ -102,23 +102,22 @@ public sealed class CSharpRecordImportTests {
   }
 
   /// <summary>Test design 10: what the construct table refuses, by name and with nothing written.</summary>
-  [TestCase("public struct S { public int X; public int Get() => X; }", "the method Get of a struct")]
-  [TestCase("public struct S { public int X { get; set; } }", "the property X of a struct")]
+  [TestCase("public struct S { public int X; public int Get() => ++X; }", "the method Get of a struct, which writes the struct")]
+  [TestCase("public struct S { public int X { get => 1; set { } } }", "the property X of a struct")]
   [TestCase("public struct S { public int X = 1; public S() { } }", "a field initializer of a struct")]
   [TestCase("public struct S { public int X; public S(int x) { X = x * 2; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
   [TestCase("public struct S { public int X; public S(int x) { X = x; X = x; } }", "a constructor that assigns the field X twice")]
   [TestCase("public struct S { public int X; public int Y; public S(int x) { X = x; Y = 0; } public S(long x) { X = 0; } }", "a constructor that does not assign every field")]
-  [TestCase("public struct S { public int X; public S(int x) : this() { X = x; } }", "a constructor that calls another")]
+  [TestCase("public struct S { public int X; public S(int x) : this() { X = x; } }", "a constructor that calls another and does more")]
   [TestCase("public struct S { public int X; static S() { } }", "a static constructor")]
-  [TestCase("public struct S { public int X; public S(ref int x) { X = x; } }", "a constructor parameter with a modifier or a default value")]
+  [TestCase("public struct S { public int X; public S(ref int x) { X = x; } }", "a constructor parameter with a modifier")]
   [TestCase("public struct S { public int X; public S(int x) { int y = x; X = y; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
   [TestCase("public struct S { public static int operator +(S value) => 0; }", "an operator of a struct")]
   [TestCase("public struct S { public static int operator +(S a, S b) => 0; public static int operator checked +(S a, S b) => 1; }", "an operator of a struct")]
   [TestCase("public struct S { public static implicit operator int(S value) => 0; }", "an operator of a struct")]
   [TestCase("public struct S { public static extern S operator +(S left, S right); }", "an operator of a struct without a body")]
   [TestCase("public struct S { public static S operator +(S left, S right) { decimal ignored = 0m; return left; } }", "decimal")]
-  [TestCase("public struct S { public static int X; }", "a static field of a struct")]
-  [TestCase("public struct S { public const int X = 1; }", "a const field of a struct")]
+  [TestCase("public struct S { public static int X; }", "a public mutable static field X")]
   [TestCase("public struct S { public struct T { } }", "a type nested in a struct")]
   [TestCase("public struct S { public int X; public event System.Action E; }", "a EventFieldDeclaration of a struct")]
   [TestCase("public ref struct S { public int X; }", "ref struct")]
@@ -127,8 +126,8 @@ public sealed class CSharpRecordImportTests {
   [TestCase("public struct S : System.IComparable { public int X; public int CompareTo(object o) => 0; }", "a struct that implements an interface")]
   [TestCase("[System.Serializable] public struct S { public int X; }",
     "the attribute System.Serializable")]
-  [TestCase("public record struct S(int X = 1);", "a positional parameter with a modifier, an attribute or a default value")]
-  [TestCase("public record struct S(int X) { public int Twice() => X * 2; }", "the method Twice of a struct")]
+  [TestCase("public record struct S(in int X);", "a positional parameter with a modifier or an attribute")]
+  [TestCase("public record struct S(int X) { public override int GetHashCode() => X * 2; }", "the method GetHashCode of a struct")]
   [TestCase("public struct S { public object O; }", "object")]
   [TestCase("public struct S { public S[] Many; }", "an array of S as a field")]
   public void Declaration_IsRefusedByName(string declaration, string what)
@@ -138,9 +137,7 @@ public sealed class CSharpRecordImportTests {
   [TestCase("public ref struct R { public int A; public R(int a) { A = a; } }", "ref struct")]
   [TestCase("public struct R { public int A; public R(int a) { A = a + 1; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
   [TestCase("public struct R { public int A; public R(int a) { this = default; A = a; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
-  [TestCase("public struct R { public R(int a) { A = a; } public int A { get; } }", "the property A of a struct")]
-  [TestCase("public struct R { public R(int a) { this.A = a; } public int A { get; } }", "the property A of a struct")]
-  [TestCase("public readonly record struct R(int A) { public static readonly R Zero = new(0); }", "a static field of a struct")]
+  [TestCase("public readonly record struct R(int A) { public static readonly R Zero = new(0); }", "a static field of the type R")]
   [TestCase("public struct R { public int A; public R(int a) { a = 1; A = a; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
   public void CreationOfARefusedStruct_ReportsTheStructAlone(string declaration, string what) {
     foreach (var body in new[] { "{ var r = new R(x); return 0; }", "{ R r = new(x); return 0; }", "{ G(new R(x)); return 0; }" }) {

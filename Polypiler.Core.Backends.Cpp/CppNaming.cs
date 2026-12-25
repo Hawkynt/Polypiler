@@ -20,7 +20,7 @@ internal static class CppNaming {
     "sizeof", "static", "static_assert", "static_cast", "struct", "switch", "template", "this",
     "thread_local", "throw", "true", "try", "typedef", "typeid", "typename", "union", "unsigned",
     "using", "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq",
-    "override", "final", "NULL", "EOF", "std", "main"
+    "override", "final", "NULL", "EOF", "errno", "std", "main"
   };
 
   /// <summary>Converts an identifier to <c>snake_case</c>.</summary>
@@ -84,15 +84,21 @@ internal static class CppNaming {
     return stem.Length > 0 ? stem : "module";
   }
 
-  /// <summary>Derives a valid C++17 nested namespace from an override or an IR module name.</summary>
+  /// <summary>
+  /// Derives a valid C++17 nested namespace from an override or an IR module name. One derived from the module name
+  /// does not begin with a name the C or POSIX library has in the global namespace (<see cref="CppLibraryNames"/>).
+  /// </summary>
   public static string Namespace(string moduleName, string? overrideNamespace) {
-    var raw = !string.IsNullOrWhiteSpace(overrideNamespace) ? overrideNamespace : moduleName;
+    var isGiven = !string.IsNullOrWhiteSpace(overrideNamespace);
+    var raw = isGiven ? overrideNamespace! : moduleName;
     var segments = raw.Replace("::", ".", StringComparison.Ordinal)
       .Split('.', StringSplitOptions.RemoveEmptyEntries)
       .Select(s => Snake(s))
       .Where(s => s.Length > 0)
       .Select(s => Identifier(s, "ns"))
       .ToArray();
+    if (!isGiven && segments.Length > 0 && CppLibraryNames.Contains(segments[0]))
+      segments[0] += "_";
     return segments.Length > 0 ? string.Join("::", segments) : "module_";
   }
 

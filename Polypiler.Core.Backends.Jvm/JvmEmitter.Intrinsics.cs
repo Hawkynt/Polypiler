@@ -455,188 +455,6 @@ public static partial class JvmEmitter {
 
       // --------------------------------------------------------- Spans & Views
 
-      private void EmitViewSlice(IrIntrinsic intrinsic) {
-        var elem = intrinsic.Type.Element!;
-        var spanClass = this._owner.EnsureSpanClass(elem);
-        var arrType = IrType.Array(elem);
-        var arrDesc = this.Names.Descriptor(arrType);
-        var arrVType = this.VTypeOf(arrType);
-        var baseArrSlot = this.Code.AllocateLocal(arrVType);
-        var baseOffSlot = this.Code.AllocateLocal(VType.Int);
-        var baseLenSlot = this.Code.AllocateLocal(VType.Int);
-
-        var src = intrinsic.Arguments[0];
-        if (src.Type.IsArray) {
-          this.EmitExpr(src);
-          this.Code.EmitStore(baseArrSlot, arrVType);
-          this.Code.EmitConstInt(0);
-          this.Code.EmitStore(baseOffSlot, VType.Int);
-          this.Code.EmitLoad(baseArrSlot, arrVType);
-          this.Code.EmitOp(JvmOpcode.Arraylength, 1, VType.Int);
-          this.Code.EmitStore(baseLenSlot, VType.Int);
-        } else {
-          var srcSpanVType = VType.Object(this.Pool.AddClass(spanClass));
-          var srcSpanSlot = this.Code.AllocateLocal(srcSpanVType);
-          this.EmitExpr(src);
-          this.Code.EmitStore(srcSpanSlot, srcSpanVType);
-          this.Code.EmitLoad(srcSpanSlot, srcSpanVType);
-          this.Code.EmitField(JvmOpcode.Getfield, spanClass, "array", arrDesc, arrVType);
-          this.Code.EmitStore(baseArrSlot, arrVType);
-          this.Code.EmitLoad(srcSpanSlot, srcSpanVType);
-          this.Code.EmitField(JvmOpcode.Getfield, spanClass, "offset", "I", VType.Int);
-          this.Code.EmitStore(baseOffSlot, VType.Int);
-          this.Code.EmitLoad(srcSpanSlot, srcSpanVType);
-          this.Code.EmitField(JvmOpcode.Getfield, spanClass, "length", "I", VType.Int);
-          this.Code.EmitStore(baseLenSlot, VType.Int);
-        }
-
-        if (intrinsic.Arguments.Count == 1) {
-          this.Code.EmitNew(spanClass);
-          this.Code.EmitDup();
-          this.Code.EmitLoad(baseArrSlot, arrVType);
-          this.Code.EmitLoad(baseOffSlot, VType.Int);
-          this.Code.EmitLoad(baseLenSlot, VType.Int);
-          this.Code.EmitInvoke(JvmOpcode.Invokespecial, spanClass, "<init>", $"({arrDesc}II)V", 3);
-          return;
-        }
-
-        var startSlot = this.Code.AllocateLocal(VType.Int);
-        var lenSlot = this.Code.AllocateLocal(VType.Int);
-        this.EmitExpr(intrinsic.Arguments[1]);
-        this.Code.EmitStore(startSlot, VType.Int);
-        if (intrinsic.Arguments.Count == 3) {
-          this.EmitExpr(intrinsic.Arguments[2]);
-          this.Code.EmitStore(lenSlot, VType.Int);
-        } else {
-          this.Code.EmitLoad(baseLenSlot, VType.Int);
-          this.Code.EmitLoad(startSlot, VType.Int);
-          this.Code.EmitOp(JvmOpcode.Isub, 2, VType.Int);
-          this.Code.EmitStore(lenSlot, VType.Int);
-        }
-
-        // Bounds check: start < 0 || len < 0 || (long)start + len > baseLen
-        var trapLabel = this.Code.DefineLabel();
-        var okLabel = this.Code.DefineLabel();
-        this.Code.EmitLoad(startSlot, VType.Int);
-        this.Code.EmitBranch(JvmOpcode.Iflt, trapLabel);
-        this.Code.EmitLoad(lenSlot, VType.Int);
-        this.Code.EmitBranch(JvmOpcode.Iflt, trapLabel);
-        this.Code.EmitLoad(startSlot, VType.Int);
-        this.Code.EmitOp(JvmOpcode.I2l, 1, VType.Long);
-        this.Code.EmitLoad(lenSlot, VType.Int);
-        this.Code.EmitOp(JvmOpcode.I2l, 1, VType.Long);
-        this.Code.EmitOp(JvmOpcode.Ladd, 2, VType.Long);
-        this.Code.EmitLoad(baseLenSlot, VType.Int);
-        this.Code.EmitOp(JvmOpcode.I2l, 1, VType.Long);
-        this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
-        this.Code.EmitBranch(JvmOpcode.Ifgt, trapLabel);
-        this.Code.EmitGoto(okLabel);
-        this.Code.MarkLabel(trapLabel);
-        this.EmitThrowIllegalArgument("Slice range is out of bounds.");
-        this.Code.MarkLabel(okLabel);
-
-        this.Code.EmitNew(spanClass);
-        this.Code.EmitDup();
-        this.Code.EmitLoad(baseArrSlot, arrVType);
-        this.Code.EmitLoad(baseOffSlot, VType.Int);
-        this.Code.EmitLoad(startSlot, VType.Int);
-        this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        this.Code.EmitLoad(lenSlot, VType.Int);
-        this.Code.EmitInvoke(JvmOpcode.Invokespecial, spanClass, "<init>", $"({arrDesc}II)V", 3);
-      }
-
-      private void EmitViewLoad(IrExpr viewExpr, IrExpr indexExpr) {
-        var elem = viewExpr.Type.Element!;
-        var spanClass = this._owner.EnsureSpanClass(elem);
-        var spanVType = VType.Object(this.Pool.AddClass(spanClass));
-        var arrDesc = this.Names.Descriptor(IrType.Array(elem));
-        var arrVType = this.VTypeOf(IrType.Array(elem));
-        var spanSlot = this.Code.AllocateLocal(spanVType);
-        var idxSlot = this.Code.AllocateLocal(VType.Int);
-
-        this.EmitExpr(viewExpr);
-        this.Code.EmitStore(spanSlot, spanVType);
-        this.EmitExpr(indexExpr);
-        this.Code.EmitStore(idxSlot, VType.Int);
-        this.EmitSpanIndexCheck(spanSlot, spanVType, spanClass, idxSlot);
-
-        var isVolatile = viewExpr.Type.IsVolatile;
-        if (isVolatile)
-          this.EmitVarHandle(arrDesc);
-        this.Code.EmitLoad(spanSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "array", arrDesc, arrVType);
-        this.Code.EmitLoad(spanSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "offset", "I", VType.Int);
-        this.Code.EmitLoad(idxSlot, VType.Int);
-        this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        if (isVolatile)
-          this.Code.EmitInvoke(JvmOpcode.Invokevirtual, VarHandleClass, "getVolatile", $"({arrDesc}I){this.Names.Descriptor(elem)}", 2, this.VTypeOf(elem));
-        else
-          this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(elem), 2, this.VTypeOf(elem));
-        if (elem.Integral.Representation == IrType.U8) {
-          this.Code.EmitConstInt(0xFF);
-          this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
-        }
-      }
-
-      private void EmitViewStore(IrExpr viewExpr, IrExpr indexExpr, IrExpr valueExpr) {
-        var elem = viewExpr.Type.Element!;
-        var spanClass = this._owner.EnsureSpanClass(elem);
-        var spanVType = VType.Object(this.Pool.AddClass(spanClass));
-        var arrDesc = this.Names.Descriptor(IrType.Array(elem));
-        var arrVType = this.VTypeOf(IrType.Array(elem));
-        var elemVType = this.VTypeOf(elem);
-        var spanSlot = this.Code.AllocateLocal(spanVType);
-        var idxSlot = this.Code.AllocateLocal(VType.Int);
-        var valSlot = this.Code.AllocateLocal(elemVType);
-
-        this.EmitExpr(viewExpr);
-        this.Code.EmitStore(spanSlot, spanVType);
-        this.EmitExpr(indexExpr);
-        this.Code.EmitStore(idxSlot, VType.Int);
-        this.EmitExpr(valueExpr);
-        this.Code.EmitStore(valSlot, elemVType);
-        this.EmitSpanIndexCheck(spanSlot, spanVType, spanClass, idxSlot);
-
-        var isVolatile = viewExpr.Type.IsVolatile;
-        if (isVolatile)
-          this.EmitVarHandle(arrDesc);
-        this.Code.EmitLoad(spanSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "array", arrDesc, arrVType);
-        this.Code.EmitLoad(spanSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "offset", "I", VType.Int);
-        this.Code.EmitLoad(idxSlot, VType.Int);
-        this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        this.Code.EmitLoad(valSlot, elemVType);
-        if (isVolatile)
-          this.Code.EmitInvoke(JvmOpcode.Invokevirtual, VarHandleClass, "setVolatile", $"({arrDesc}I{this.Names.Descriptor(elem)})V", 3);
-        else
-          this.Code.EmitOp(JvmTypeMapper.ArrayStoreOpcode(elem), 3);
-      }
-
-      /// <summary>
-      /// Pushes the <c>VarHandle</c> of an array type (#2049), the static final field the class initializer made
-      /// with <c>MethodHandles.arrayElementVarHandle</c>: its <c>getVolatile</c> and <c>setVolatile</c> are the
-      /// volatile access to an array element (JLS §17.4, the access modes of <c>VarHandle</c>).
-      /// </summary>
-      private void EmitVarHandle(string arrayDescriptor)
-        => this.Code.EmitStaticField(JvmOpcode.Getstatic, this._owner._internalClassName, this._owner._varHandleFields[arrayDescriptor], VarHandleDescriptor, VType.Object(this.Pool.AddClass(VarHandleClass)));
-
-      private void EmitSpanIndexCheck(ushort spanSlot, VType spanVType, string spanClass, ushort idxSlot) {
-        var trapLabel = this.Code.DefineLabel();
-        var okLabel = this.Code.DefineLabel();
-        this.Code.EmitLoad(idxSlot, VType.Int);
-        this.Code.EmitBranch(JvmOpcode.Iflt, trapLabel);
-        this.Code.EmitLoad(idxSlot, VType.Int);
-        this.Code.EmitLoad(spanSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "length", "I", VType.Int);
-        this.Code.EmitBranch(JvmOpcode.IfIcmpge, trapLabel);
-        this.Code.EmitGoto(okLabel);
-        this.Code.MarkLabel(trapLabel);
-        this.EmitThrowIndexOutOfBounds("Span index out of range.");
-        this.Code.MarkLabel(okLabel);
-      }
-
       private void EmitStackAlloc(IrIntrinsic intrinsic) {
         var elem = intrinsic.Type.Element!;
         var lenSlot = this.Code.AllocateLocal(VType.Int);
@@ -650,7 +468,7 @@ public static partial class JvmEmitter {
         var okLabel = this.Code.DefineLabel();
         this.Code.EmitLoad(lenSlot, VType.Int);
         this.Code.EmitBranch(JvmOpcode.Ifge, okLabel);
-        this.EmitThrowArithmetic("Stackalloc length must not be negative.");
+        this.EmitThrowOverflow("Stackalloc length must not be negative.");
         this.Code.MarkLabel(okLabel);
         this.Code.EmitLoad(lenSlot, VType.Int);
         this._owner.EmitArrayAlloc(this.Code, elem, arrDesc);
@@ -674,188 +492,6 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(lenSlot, VType.Int);
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, spanClass, "<init>", $"({arrDesc}II)V", 3);
         }
-      }
-
-      private void EmitViewCopy(IrExpr srcExpr, IrExpr dstExpr, bool tryCopy) {
-        var elem = srcExpr.Type.Element!;
-        var spanClass = this._owner.EnsureSpanClass(elem);
-        var spanVType = VType.Object(this.Pool.AddClass(spanClass));
-        var arrDesc = this.Names.Descriptor(IrType.Array(elem));
-        var arrVType = this.VTypeOf(IrType.Array(elem));
-        var srcSlot = this.Code.AllocateLocal(spanVType);
-        var dstSlot = this.Code.AllocateLocal(spanVType);
-
-        this.EmitExpr(srcExpr);
-        this.Code.EmitStore(srcSlot, spanVType);
-        this.EmitExpr(dstExpr);
-        this.Code.EmitStore(dstSlot, spanVType);
-
-        var okLabel = this.Code.DefineLabel();
-        var endLabel = this.Code.DefineLabel();
-        this.Code.EmitLoad(srcSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "length", "I", VType.Int);
-        this.Code.EmitLoad(dstSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "length", "I", VType.Int);
-        this.Code.EmitBranch(JvmOpcode.IfIcmple, okLabel);
-        if (tryCopy) {
-          this.Code.EmitConstInt(0);
-          this.Code.EmitGoto(endLabel);
-        } else {
-          this.EmitThrowIllegalArgument("Destination span is shorter than source span.");
-        }
-
-        this.Code.MarkLabel(okLabel);
-        this.Code.EmitLoad(srcSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "array", arrDesc, arrVType);
-        this.Code.EmitLoad(srcSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "offset", "I", VType.Int);
-        this.Code.EmitLoad(dstSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "array", arrDesc, arrVType);
-        this.Code.EmitLoad(dstSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "offset", "I", VType.Int);
-        this.Code.EmitLoad(srcSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "length", "I", VType.Int);
-        this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/System", "arraycopy", "(Ljava/lang/Object;ILjava/lang/Object;II)V", 5);
-        if (tryCopy) {
-          this.Code.EmitConstInt(1);
-          this.Code.MarkLabel(endLabel);
-        }
-      }
-
-      private void EmitViewFill(IrExpr viewExpr, IrExpr valExpr) {
-        var elem = viewExpr.Type.Element!;
-        var spanClass = this._owner.EnsureSpanClass(elem);
-        var spanVType = VType.Object(this.Pool.AddClass(spanClass));
-        var arrDesc = this.Names.Descriptor(IrType.Array(elem));
-        var arrVType = this.VTypeOf(IrType.Array(elem));
-        var elemVType = this.VTypeOf(elem);
-        var spanSlot = this.Code.AllocateLocal(spanVType);
-        var valSlot = this.Code.AllocateLocal(elemVType);
-        var iSlot = this.Code.AllocateLocal(VType.Int);
-
-        this.EmitExpr(viewExpr);
-        this.Code.EmitStore(spanSlot, spanVType);
-        this.EmitExpr(valExpr);
-        this.Code.EmitStore(valSlot, elemVType);
-        this.Code.EmitConstInt(0);
-        this.Code.EmitStore(iSlot, VType.Int);
-
-        var start = this.Code.DefineLabel();
-        var end = this.Code.DefineLabel();
-        this.Code.MarkLabel(start);
-        this.Code.EmitLoad(iSlot, VType.Int);
-        this.Code.EmitLoad(spanSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "length", "I", VType.Int);
-        this.Code.EmitBranch(JvmOpcode.IfIcmpge, end);
-        this.Code.EmitLoad(spanSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "array", arrDesc, arrVType);
-        this.Code.EmitLoad(spanSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "offset", "I", VType.Int);
-        this.Code.EmitLoad(iSlot, VType.Int);
-        this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        this.Code.EmitLoad(valSlot, elemVType);
-        this.Code.EmitOp(JvmTypeMapper.ArrayStoreOpcode(elem), 3);
-        this.Code.EmitLoad(iSlot, VType.Int);
-        this.Code.EmitConstInt(1);
-        this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        this.Code.EmitStore(iSlot, VType.Int);
-        this.Code.EmitGoto(start);
-        this.Code.MarkLabel(end);
-      }
-
-      private void EmitViewEqual(IrExpr leftExpr, IrExpr rightExpr) {
-        var elem = leftExpr.Type.Element!;
-        var spanClass = this._owner.EnsureSpanClass(elem);
-        var spanVType = VType.Object(this.Pool.AddClass(spanClass));
-        var arrDesc = this.Names.Descriptor(IrType.Array(elem));
-        var arrVType = this.VTypeOf(IrType.Array(elem));
-        var lSlot = this.Code.AllocateLocal(spanVType);
-        var rSlot = this.Code.AllocateLocal(spanVType);
-        var iSlot = this.Code.AllocateLocal(VType.Int);
-        var lenSlot = this.Code.AllocateLocal(VType.Int);
-
-        this.EmitExpr(leftExpr);
-        this.Code.EmitStore(lSlot, spanVType);
-        this.EmitExpr(rightExpr);
-        this.Code.EmitStore(rSlot, spanVType);
-
-        var falseLabel = this.Code.DefineLabel();
-        var endLabel = this.Code.DefineLabel();
-        this.Code.EmitLoad(lSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "length", "I", VType.Int);
-        this.Code.EmitDup();
-        this.Code.EmitStore(lenSlot, VType.Int);
-        this.Code.EmitLoad(rSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "length", "I", VType.Int);
-        this.Code.EmitBranch(JvmOpcode.IfIcmpne, falseLabel);
-
-        this.Code.EmitConstInt(0);
-        this.Code.EmitStore(iSlot, VType.Int);
-        var loopStart = this.Code.DefineLabel();
-        var loopDone = this.Code.DefineLabel();
-        this.Code.MarkLabel(loopStart);
-        this.Code.EmitLoad(iSlot, VType.Int);
-        this.Code.EmitLoad(lenSlot, VType.Int);
-        this.Code.EmitBranch(JvmOpcode.IfIcmpge, loopDone);
-
-        this.Code.EmitLoad(lSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "array", arrDesc, arrVType);
-        this.Code.EmitLoad(lSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "offset", "I", VType.Int);
-        this.Code.EmitLoad(iSlot, VType.Int);
-        this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(elem), 2, this.VTypeOf(elem));
-
-        this.Code.EmitLoad(rSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "array", arrDesc, arrVType);
-        this.Code.EmitLoad(rSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "offset", "I", VType.Int);
-        this.Code.EmitLoad(iSlot, VType.Int);
-        this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(elem), 2, this.VTypeOf(elem));
-
-        this._owner.EmitFieldEqualityBranchOnMismatch(this.Code, this.Pool, elem, falseLabel);
-        this.Code.EmitLoad(iSlot, VType.Int);
-        this.Code.EmitConstInt(1);
-        this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        this.Code.EmitStore(iSlot, VType.Int);
-        this.Code.EmitGoto(loopStart);
-
-        this.Code.MarkLabel(loopDone);
-        this.Code.EmitConstInt(1);
-        this.Code.EmitGoto(endLabel);
-        this.Code.MarkLabel(falseLabel);
-        this.Code.EmitConstInt(0);
-        this.Code.MarkLabel(endLabel);
-      }
-
-      private void EmitViewToArray(IrExpr viewExpr) {
-        var elem = viewExpr.Type.Element!;
-        var spanClass = this._owner.EnsureSpanClass(elem);
-        var spanVType = VType.Object(this.Pool.AddClass(spanClass));
-        var arrType = IrType.Array(elem);
-        var arrDesc = this.Names.Descriptor(arrType);
-        var arrVType = this.VTypeOf(arrType);
-        var spanSlot = this.Code.AllocateLocal(spanVType);
-        var outSlot = this.Code.AllocateLocal(arrVType);
-
-        this.EmitExpr(viewExpr);
-        this.Code.EmitStore(spanSlot, spanVType);
-        this.Code.EmitLoad(spanSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "length", "I", VType.Int);
-        this._owner.EmitArrayAlloc(this.Code, elem, arrDesc);
-        this.Code.EmitStore(outSlot, arrVType);
-
-        this.Code.EmitLoad(spanSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "array", arrDesc, arrVType);
-        this.Code.EmitLoad(spanSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "offset", "I", VType.Int);
-        this.Code.EmitLoad(outSlot, arrVType);
-        this.Code.EmitConstInt(0);
-        this.Code.EmitLoad(spanSlot, spanVType);
-        this.Code.EmitField(JvmOpcode.Getfield, spanClass, "length", "I", VType.Int);
-        this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/System", "arraycopy", "(Ljava/lang/Object;ILjava/lang/Object;II)V", 5);
-        this.Code.EmitLoad(outSlot, arrVType);
       }
 
       // --------------------------------------------------------- Bounded pointers
@@ -1152,7 +788,7 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(lArr, arrVType);
         this.Code.EmitLoad(rArr, arrVType);
         this.Code.EmitBranch(JvmOpcode.IfAcmpeq, sameLabel);
-        this.EmitThrowIllegalState("Cannot subtract pointers into different regions.");
+        this.EmitThrowInvalidOperation("Cannot subtract pointers into different regions.");
         this.Code.MarkLabel(sameLabel);
         this.Code.EmitLoad(lOff, VType.Int);
         this.Code.EmitOp(JvmOpcode.I2l, 1, VType.Long);
@@ -1183,7 +819,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(lArr, arrVType);
           this.Code.EmitLoad(rArr, arrVType);
           this.Code.EmitBranch(JvmOpcode.IfAcmpeq, sameArrLabel);
-          this.EmitThrowIllegalState("Cannot order pointers into different regions.");
+          this.EmitThrowInvalidOperation("Cannot order pointers into different regions.");
           this.Code.MarkLabel(sameArrLabel);
           this.Code.EmitLoad(lOff, VType.Int);
           this.Code.EmitLoad(rOff, VType.Int);
@@ -1247,7 +883,7 @@ public static partial class JvmEmitter {
           this.Code.EmitConstLong(long.MinValue);
           this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
           this.Code.EmitBranch(JvmOpcode.Ifne, okLabel);
-          this.EmitThrowArithmetic("Abs overflow on signed 64-bit minimum value.");
+          this.EmitThrowOverflow("Abs overflow on signed 64-bit minimum value.");
           this.Code.MarkLabel(okLabel);
           this.Code.EmitLoad(vSlot, VType.Long);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "abs", "(J)J", 1, VType.Long);
@@ -1258,7 +894,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(vSlot, VType.Int);
           this.Code.EmitConstInt((int)IrOperators.Minimum(type));
           this.Code.EmitBranch(JvmOpcode.IfIcmpne, okLabel);
-          this.EmitThrowArithmetic($"Abs overflow on '{type}' minimum value.");
+          this.EmitThrowOverflow($"Abs overflow on '{type}' minimum value.");
           this.Code.MarkLabel(okLabel);
           this.Code.EmitLoad(vSlot, VType.Int);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "abs", "(I)I", 1, VType.Int);
@@ -1316,7 +952,7 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(xSlot, VType.Double);
         this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "isNaN", "(D)Z", 1, VType.Int);
         this.Code.EmitBranch(JvmOpcode.Ifeq, okLabel);
-        this.EmitThrowArithmetic("Sign of NaN is undefined.");
+        this.EmitThrowInvalidOperation("Sign of NaN is undefined.");
         this.Code.MarkLabel(okLabel);
 
         this.Code.EmitLoad(xSlot, VType.Double);
@@ -1632,169 +1268,6 @@ public static partial class JvmEmitter {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Short", "reverseBytes", "(S)S", 1, VType.Int);
           if (!type.IsSigned)
             this.Code.EmitOp(JvmOpcode.I2c, 1, VType.Int);
-        }
-      }
-
-      private (ushort ArrSlot, ushort BaseOffSlot, ushort LenSlot) PrepareByteSource(IrExpr srcExpr) {
-        var arrType = VType.Object(this.Pool.AddClass("[B"));
-        var arrSlot = this.Code.AllocateLocal(arrType);
-        var baseOffSlot = this.Code.AllocateLocal(VType.Int);
-        var lenSlot = this.Code.AllocateLocal(VType.Int);
-        if (srcExpr.Type.IsView) {
-          var spanClass = this._owner.EnsureSpanClass(IrType.U8);
-          var spanVType = VType.Object(this.Pool.AddClass(spanClass));
-          var spanSlot = this.Code.AllocateLocal(spanVType);
-          this.EmitExpr(srcExpr);
-          this.Code.EmitStore(spanSlot, spanVType);
-          this.Code.EmitLoad(spanSlot, spanVType);
-          this.Code.EmitField(JvmOpcode.Getfield, spanClass, "array", "[B", arrType);
-          this.Code.EmitStore(arrSlot, arrType);
-          this.Code.EmitLoad(spanSlot, spanVType);
-          this.Code.EmitField(JvmOpcode.Getfield, spanClass, "offset", "I", VType.Int);
-          this.Code.EmitStore(baseOffSlot, VType.Int);
-          this.Code.EmitLoad(spanSlot, spanVType);
-          this.Code.EmitField(JvmOpcode.Getfield, spanClass, "length", "I", VType.Int);
-          this.Code.EmitStore(lenSlot, VType.Int);
-        } else {
-          this.EmitExpr(srcExpr);
-          this.Code.EmitStore(arrSlot, arrType);
-          this.Code.EmitConstInt(0);
-          this.Code.EmitStore(baseOffSlot, VType.Int);
-          this.Code.EmitLoad(arrSlot, arrType);
-          this.Code.EmitOp(JvmOpcode.Arraylength, 1, VType.Int);
-          this.Code.EmitStore(lenSlot, VType.Int);
-        }
-
-        return (arrSlot, baseOffSlot, lenSlot);
-      }
-
-      private void EmitEndianBoundsCheck(ushort lenSlot, ushort idxSlot, int byteCount, bool isView) {
-        var trapLabel = this.Code.DefineLabel();
-        var okLabel = this.Code.DefineLabel();
-        this.Code.EmitLoad(idxSlot, VType.Int);
-        this.Code.EmitBranch(JvmOpcode.Iflt, trapLabel);
-        this.Code.EmitLoad(idxSlot, VType.Int);
-        this.Code.EmitLoad(lenSlot, VType.Int);
-        this.Code.EmitConstInt(byteCount);
-        this.Code.EmitOp(JvmOpcode.Isub, 2, VType.Int);
-        this.Code.EmitBranch(JvmOpcode.IfIcmpgt, trapLabel);
-        this.Code.EmitGoto(okLabel);
-        this.Code.MarkLabel(trapLabel);
-        if (isView)
-          this.EmitThrowIllegalArgument("Byte view access out of range.");
-        else
-          this.EmitThrowIndexOutOfBounds("Byte buffer access out of range.");
-        this.Code.MarkLabel(okLabel);
-      }
-
-      private void EmitEndianLoad(IrExpr srcExpr, IrExpr idxExpr, IrType resultType, bool littleEndian) {
-        var arrType = VType.Object(this.Pool.AddClass("[B"));
-        var (arrSlot, baseOffSlot, lenSlot) = this.PrepareByteSource(srcExpr);
-        var idxSlot = this.Code.AllocateLocal(VType.Int);
-        var byteCount = resultType.Size;
-
-        this.EmitExpr(idxExpr);
-        this.Code.EmitStore(idxSlot, VType.Int);
-        this.EmitEndianBoundsCheck(lenSlot, idxSlot, byteCount, srcExpr.Type.IsView);
-
-        // Compute effective index = baseOff + idx
-        this.Code.EmitLoad(baseOffSlot, VType.Int);
-        this.Code.EmitLoad(idxSlot, VType.Int);
-        this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        this.Code.EmitStore(idxSlot, VType.Int);
-
-        var wide = byteCount == 8;
-        for (var i = 0; i < byteCount; ++i) {
-          var shift = (littleEndian ? i : byteCount - 1 - i) * 8;
-          this.Code.EmitLoad(arrSlot, arrType);
-          this.Code.EmitLoad(idxSlot, VType.Int);
-          if (i > 0) {
-            this.Code.EmitConstInt(i);
-            this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-          }
-
-          this.Code.EmitOp(JvmOpcode.Baload, 2, VType.Int);
-          this.Code.EmitConstInt(0xFF);
-          this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
-          if (wide) {
-            this.Code.EmitOp(JvmOpcode.I2l, 1, VType.Long);
-            if (shift > 0) {
-              this.Code.EmitConstInt(shift);
-              this.Code.EmitOp(JvmOpcode.Lshl, 2, VType.Long);
-            }
-
-            if (i > 0)
-              this.Code.EmitOp(JvmOpcode.Lor, 2, VType.Long);
-          } else {
-            if (shift > 0) {
-              this.Code.EmitConstInt(shift);
-              this.Code.EmitOp(JvmOpcode.Ishl, 2, VType.Int);
-            }
-
-            if (i > 0)
-              this.Code.EmitOp(JvmOpcode.Ior, 2, VType.Int);
-          }
-        }
-
-        if (resultType.Representation == IrType.I16)
-          this.Code.EmitOp(JvmOpcode.I2s, 1, VType.Int);
-        else if (resultType.Representation == IrType.F32)
-          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "intBitsToFloat", "(I)F", 1, VType.Float);
-        else if (resultType.Representation == IrType.F64)
-          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "longBitsToDouble", "(J)D", 1, VType.Double);
-      }
-
-      private void EmitEndianStore(IrExpr srcExpr, IrExpr idxExpr, IrExpr valExpr, bool littleEndian) {
-        var arrType = VType.Object(this.Pool.AddClass("[B"));
-        var (arrSlot, baseOffSlot, lenSlot) = this.PrepareByteSource(srcExpr);
-        var idxSlot = this.Code.AllocateLocal(VType.Int);
-        var valType = valExpr.Type.Integral;
-        var byteCount = valType.Size;
-        var wide = byteCount == 8;
-        var valSlot = this.Code.AllocateLocal(wide ? VType.Long : VType.Int);
-
-        this.EmitExpr(idxExpr);
-        this.Code.EmitStore(idxSlot, VType.Int);
-        this.EmitExpr(valExpr);
-        if (valType.Representation == IrType.F32)
-          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "floatToRawIntBits", "(F)I", 1, VType.Int);
-        else if (valType.Representation == IrType.F64)
-          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "doubleToRawLongBits", "(D)J", 1, VType.Long);
-        this.Code.EmitStore(valSlot, wide ? VType.Long : VType.Int);
-
-        this.EmitEndianBoundsCheck(lenSlot, idxSlot, byteCount, srcExpr.Type.IsView);
-
-        this.Code.EmitLoad(baseOffSlot, VType.Int);
-        this.Code.EmitLoad(idxSlot, VType.Int);
-        this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        this.Code.EmitStore(idxSlot, VType.Int);
-
-        for (var i = 0; i < byteCount; ++i) {
-          var shift = (littleEndian ? i : byteCount - 1 - i) * 8;
-          this.Code.EmitLoad(arrSlot, arrType);
-          this.Code.EmitLoad(idxSlot, VType.Int);
-          if (i > 0) {
-            this.Code.EmitConstInt(i);
-            this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-          }
-
-          if (wide) {
-            this.Code.EmitLoad(valSlot, VType.Long);
-            if (shift > 0) {
-              this.Code.EmitConstInt(shift);
-              this.Code.EmitOp(JvmOpcode.Lushr, 2, VType.Long);
-            }
-
-            this.Code.EmitOp(JvmOpcode.L2i, 1, VType.Int);
-          } else {
-            this.Code.EmitLoad(valSlot, VType.Int);
-            if (shift > 0) {
-              this.Code.EmitConstInt(shift);
-              this.Code.EmitOp(JvmOpcode.Iushr, 2, VType.Int);
-            }
-          }
-
-          this.Code.EmitOp(JvmOpcode.Bastore, 3);
         }
       }
 

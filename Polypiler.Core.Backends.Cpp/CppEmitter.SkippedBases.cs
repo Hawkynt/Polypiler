@@ -22,7 +22,7 @@ public static partial class CppEmitter {
     /// <summary>Finds the skipped classes among the classes of the module, which stand base classes first.</summary>
     private void FindSkippedClasses(List<IrClassType> classes) {
       var skipped = new HashSet<IrClassType>(ReferenceEqualityComparer.Instance);
-      foreach (var skipping in classes.Where(SkipsBase))
+      foreach (var skipping in classes.Where(type => SkipsBase(type) && !this._twoSteps.ContainsKey(type)))
         for (var above = skipping.Base; above is not null; above = above.Base)
           skipped.Add(above);
 

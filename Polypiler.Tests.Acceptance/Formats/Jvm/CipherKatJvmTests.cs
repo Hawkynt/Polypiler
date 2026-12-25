@@ -105,7 +105,7 @@ public sealed class CipherKatJvmTests {
       "XorSum-0 #49: Result gave NaN at 0, which is no byte",
       "XorSum-99 #1: CreateInstance gave no instance"
     }), result.Reason);
-    Assert.That((result.Stage, result.Passed), Is.EqualTo((KatStage.Ran, 19)));
+    Assert.That((result.Stage, result.Passed), Is.EqualTo((KatStage.Ran, 24)));
   }
 
   /// <summary>What a class throws while it is initialized, and not the error the JVM wraps it in.</summary>
