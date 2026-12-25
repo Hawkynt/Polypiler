@@ -74,6 +74,7 @@ public sealed class CSharpLiftedFunctionTests {
   [TestCase("public static int F(int n) { var p = n; Up(ref p); return p + Plus(1); static int Plus(int x) => x + 3; static void Up(ref int x) => x = Plus(x); }", 0)]
   [TestCase("public static int F(int n) { var p = n; Up(ref p); Op f = Plus; return p + f(1); static int Plus(int x) => More(x) + 3; static int More(int x) => x * 2; static void Up(ref int x) => x = Plus(x); }", 1)]
   [TestCase("public static int F(int n) { var p = n; Up(ref p); return p + Alone(2); static int Alone(int x) => x + 3; static void Up(ref int x) => ++x; }", 1)]
+  [TestCase("public static int F(int n) { return Even(n); static int Even(int x) => x <= 0 ? 1 : Odd(x - 1); static int Odd(int x) => x <= 0 ? 0 : Even(x - 1); }", 3)]
   public void CalledFunction_IsLiftedToo(string members, int invokes) {
     var module = AgreesWithDotNet(members, 0, 4);
     Assert.That(module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrInvoke>().Count(), Is.EqualTo(invokes));
