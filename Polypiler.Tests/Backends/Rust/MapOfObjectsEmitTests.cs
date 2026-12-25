@@ -2,6 +2,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Backends.Rust;
 
@@ -53,6 +54,40 @@ public sealed class MapOfObjectsEmitTests {
     var module = JavaScriptFrontend.Import("cache.mjs", Source("CACHE.set(\"none\", null);")).Module!;
     Assert.That(RustCrates.Check(module), Is.Empty);
     Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Contain(".flatten()"));
+  }
+
+  private static string Tried(string extra) => $$"""
+    #nullable disable
+    using System.Collections.Generic;
+    namespace Demo;
+    public sealed class Item {
+      public int Value;
+      public Item(int value) { this.Value = value; }
+    }
+    public static class Snippet {
+      public static int F(int key) {
+        var map = new Dictionary<long, Item>();
+        map.Add(1, new Item(4));
+        {{extra}}
+        if (!map.TryGetValue(key, out var item))
+          return -1;
+        return item == null ? -2 : item.Value;
+      }
+    }
+    """;
+
+  [Test]
+  public void AnObjectTryGetValueFindsInAMapThatHoldsNoNull_IsTheSomeOfItsRc() {
+    var module = PrototypeFixture.Import("Snippet.cs", Tried(""));
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Contain("item = Some(ply_map_get(&map, &t1).expect(\"KeyNotFound\"));"));
+  }
+
+  [Test]
+  public void AnObjectTryGetValueFindsInAMapThatHoldsNull_IsTheOptionTheMapHolds() {
+    var module = PrototypeFixture.Import("Snippet.cs", Tried("map.Add(2, null);"));
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Contain("item = ply_map_get(&map, &t1).expect(\"KeyNotFound\");"));
   }
 
   [Test]
