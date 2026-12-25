@@ -275,8 +275,6 @@ internal sealed partial class VbNetWriter {
   private VnExpression Convert(IrType from, IrType to, VnExpression value, IrConversion contract) {
     if (from.Kind == to.Kind)
       return value;
-    if (new[] { from, to }.Any(type => type.Kind != IrTypeKind.Bool && Scalar(type) is null))
-      return this.Inexpressible($"a conversion of {from} to {to}");
 
     VnInvoke Call(string function, VnExpression operand) => new(new VnName(function), [operand]);
     if (to.IsFloat)
