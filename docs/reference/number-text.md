@@ -62,11 +62,13 @@ Python writes `FormatVisualBasic` with `_ply_format_vb` over `float.as_integer_r
   `ToString("x<n>")`/`"X<n>"` of an integer, and `Convert.ToString(v, 2 | 8 | 10 | 16)`, are `FormatRadix`.
 - `T.Parse(s)` and `T.Parse(s, CultureInfo.InvariantCulture)` of every integer type, `float` and
   `double` are `ParseDotNet`.
+- `Convert.ToInt32(s, 2 | 8 | 16)` and its like, of every integer type of 8 to 64 bits, are a private
+  function of the module (#3173).
 
 Refused (`PLY1002`), by name: a provider other than the invariant culture, naming it; a format other
 than those (`N2`, `E3`, `G17`, `C`, custom) or one that is no constant; `NumberStyles`; `TryParse`,
-whose result is an out parameter (#216); `Convert.ToString` with another radix; an interpolation with
-an alignment.
+whose result is an out parameter (#216); `Convert.ToString` with another radix, `Convert.ToInt32(s,
+b)` with another base; an interpolation with an alignment.
 
 ## JavaScript frontend
 

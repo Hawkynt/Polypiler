@@ -20,6 +20,7 @@ internal sealed partial class Lowering {
       return false;
 
     this.RefuseWholeRows(method, [copied]);
+    RefuseTruthBlock(model, method, [copied]);
     // C# evaluates the source first, so a variable the arguments assign is copied as well.
     var outer = this._moving;
     this._moving = [.. this.EffectsOf(to.Expression).Variables, .. this.EffectsOf(at.Expression).Variables];

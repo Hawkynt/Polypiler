@@ -46,6 +46,7 @@ flowchart LR
 | [Sequences/](../../Polypiler.Core.Frontends.CSharp/Sequences/), [String/](../../Polypiler.Core.Frontends.CSharp/String/) | Iterators, LINQ, strings and number/text conversion |
 | [Globals/Lowering.Properties.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.Properties.cs) | Static properties that are constants, tables among them |
 | [Lowering.Chains.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.Chains.cs) | Assignments whose value is used |
+| [Jumps/](../../Polypiler.Core.Frontends.CSharp/Jumps/) | `goto`, and the `break` and `continue` that leave more than one construct of the IR |
 | [Views/](../../Polypiler.Core.Frontends.CSharp/Views/), [Pointers/](../../Polypiler.Core.Frontends.CSharp/Pointers/) | Bounded views and unsafe source operations |
 
 ## Parsing, binding and the import boundary
@@ -84,17 +85,22 @@ become IR operations instead of imported functions.
 | `a[i]` and `new T[n]` with a `long` or `ulong` | The index or length as an `int`. Where the form of the expression shows that it fits, it is converted; any other index is held at 2147483647, which no array reaches, so that it traps with `IndexOutOfRangeException` as in .NET (a `ulong` from 2^63 with `OverflowException`), and any other length is a checked conversion. In a table of several dimensions and behind `&` they are refused |
 | `x[^n]` of an array, a view, a list or a string | The element at the length less `n` (`Sequences/Lowering.FromEnd.cs`, #3143), read or written. `x` is a variable, or a field or an element reached from one; where the element is written, anything else is evaluated in front of the statement. A read from what a call returns, `F()[^1]`, and an `n` that may change `x` are refused by name |
 | `Array.Copy(s, t, n)`, `Array.Clear(a, i, n)`, `Array.Fill(a, v, i, n)`, `Buffer.BlockCopy` | `ArrayCopy` from index 0, and `ViewFill` of the view of the part (`Collections/Lowering.ArrayParts.cs`, #3144). `Buffer.BlockCopy` counts bytes: it is an `ArrayCopy` between two `byte[]` or two `sbyte[]` and refused for any other pair. 64-bit lengths, copies that convert and whole rows are refused |
-| `T[][]` of any depth over numbers or strings | Arrays whose elements are references to rows. An array is made with its rows, or `new T[n][]` is given all of them before one can be read: by a `for` over all rows or stores at the constant indices 0, 1, 2 … behind it, for a field in every constructor (`Collections/RowFill.cs`, #3122). Any other `new T[n][]`, whose missing rows .NET fills with `null`, and `Array.Fill`, `Array.Clear` and `Array.Copy` on whole rows are refused |
+| `bool[]` | An array of truth values wherever an array of numbers may stand (#3194). `Array.Fill(a, v)` and `Array.Clear(a)` are a loop of stores (`Collections/Lowering.TruthArrays.cs`), as the IR fills and copies numbers only; `Array.Copy`, `CopyTo`, `Buffer.BlockCopy`, a fill or a clear of a part, and `Span<bool>` are refused |
+| `a & b`, `a \| b`, `a ^ b` of truth values, `ok &= x == y` | Both operands are evaluated (`Lowering.TruthOperators.cs`, #3195). `^` is `!=`. `&` and `\|` are `&&` and `\|\|` where the right operand neither traps nor does anything, or with the operands exchanged where that holds of the left one and the right one cannot change it; otherwise the operation on 1 and 0. Operands of the type `bool?` are refused |
+| `T[][]` of any depth over numbers, truth values or strings | Arrays whose elements are references to rows. An array is made with its rows, or `new T[n][]` is given all of them before one can be read: by a `for` over all rows or stores at the constant indices 0, 1, 2 … behind it, for a field in every constructor (`Collections/RowFill.cs`, #3122). Any other `new T[n][]`, whose missing rows .NET fills with `null`, and `Array.Fill`, `Array.Clear` and `Array.Copy` on whole rows are refused |
 | `"RIFF"u8` as a value, `"…"u8.ToArray()` | One constant table of the module per text (`Utf8_RIFF`, #3128), viewed where it is used; the copy is a new array, and as the value of a `static readonly` field a table by the rules for a list of constants |
 | `Convert.FromHexString(s)`, `Convert.FromBase64String(s)` | Of a constant text the bytes, as a list of constants: a `static readonly` field of one is a constant table (`String/Lowering.TextDecoders.cs`, #3134). A `static` method of the source that only hands its parameter on, `Hex("0A1B")`, is read as the call it stands for. Of any other text a call of a private function of the module that decodes it and throws `FormatException` with the message of .NET. The overloads that take a span are refused |
+| `Convert.ToInt32(s, 2)`, `Convert.ToInt64(s, 8)`, `Convert.ToUInt64(s, 16)` and the other integers of 8 to 64 bits, of a constant base 2, 8 or 16 | A call of a private function of the module, one per type and base, that reads the digits as the bits of the value and throws what .NET throws, with its message (`String/Lowering.RadixParsers.cs`, #3173). Base 10, a base that is no constant and the overloads without one are refused |
+| `BitConverter.GetBytes(v)`, `BitConverter.TryWriteBytes(s, v)` | A call of a private function of the module, one per type of the value, that makes the array, or that tests the length of the span, gives `false` where it is too short, and stores (`Integer/Lowering.ByteWriters.cs`, #3156). As a statement on a span that is long enough by its form - `a.AsSpan(i, 4)`, `s[4..8]`, `s.Slice(i, 4)`, a local array of a constant length or the rest of one - it is the endian store of `BinaryPrimitives.Write…` alone. `Half`, `Int128` and `UInt128` are refused |
 | `static` properties of a static class that are constants: `=> 5`, `{ get; } = 5`, `ReadOnlySpan<T> => [1, 2]`, `=> "…"u8` | A constant of the module. A table that is only indexed, measured or enumerated is a constant table and read without a view; one that is sliced, copied, passed or kept is an array of the module, made once and never written. A property that computes its value, has a setter or gives an array is refused |
-| `struct`, `readonly struct`, record structs | IR value records and value copies; [records](../reference/records.md) |
+| `struct`, `readonly struct`, record structs | IR value records and value copies, their methods and computed properties functions of the module, `Rect_Right` (`Records/Lowering.StructMembers.cs`, #3217), their automatic properties fields (`Records/Lowering.StructProperties.cs`, #3218); [records](../reference/records.md#c-frontend) |
 | Value tuples of numbers, truth values, enums, structs, tuples and arrays of numbers | One struct of the module per list of element types; a deconstruction is a store per element; [tuples](../reference/records.md#value-tuples-of-c) |
 | `static readonly` tables of tuples of constants that are only read | A constant table per element that is read, [module state](../reference/module-state.md) |
 | Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch; [classes](../reference/classes.md) |
 | Nullable values and null-aware operators | Explicit optional operations; [optional values](../reference/optional-values.md) |
 | Enums | Named integer types and their operations; [enums](../reference/enums.md) |
 | `is`, `switch` expressions and pattern labels on scalars | Comparisons in the order of the source; [patterns](#patterns) |
+| `goto` forward, `goto case`, `goto default` | `break`, `continue`, flags and tests of the value; [jumps](#jumps) |
 | Delegates, lambdas and local functions | Function references and closures; [functions and closures](../reference/functions-and-closures.md) |
 | Generic methods and supported generic types | Closed instantiations, not open generic IR; [generics](../reference/generics.md) |
 | `List`, `Dictionary`, `HashSet` operations | Typed collections with their equality and enumeration contracts; [collections](../reference/collections.md) |
@@ -128,6 +134,31 @@ static int Window(int level) => level switch { 1 => 32, 2 or 3 => 64, >= 4 and <
 - Refused by name (`PLY1002`): type, declaration, `var`, property, positional and list patterns inside these forms, a NaN,
   `null` beside other patterns, patterns on a nullable value, an operand with work of its own that no pattern reads, and an
   argument of `base(…)` or `this(…)` that would need a temporary.
+
+## Jumps
+
+The IR has no `goto`. A jump forward and a jump to another section of a `switch` become structured statements (#3234).
+
+```csharp
+switch (tail.Length) {
+  case 3: k = (uint)tail[2] << 16; goto case 2;   // if (v == 3)
+  case 2: k ^= (uint)tail[1] << 8; goto case 1;   // if (v >= 2)
+  case 1: k ^= tail[0]; break;                    // always
+}
+```
+
+- Sections that go to each other are one section of the IR, each part behind a test of the value, which is read once. It is
+  copied to a temporary only where a section may write the variable it is in.
+- A label right behind a loop or a `switch` is reached by leaving it, a label at the end of the body of a loop (`next: ;`) by
+  `continue`. A jump out of several loops sets a flag, tested behind each loop it leaves.
+- For any other label the statements a jump may skip stand in a loop of one pass, `do { … } while (false)`, which the jump
+  leaves; a `break` or `continue` of the source inside it keeps its statement by a flag.
+- A variable that skipped statements declare and that statements behind the label name is declared in front of them. One
+  declared without a value beside a `goto` starts with the default of its type, since a flag hides from the compiler of the
+  target that it is assigned; of a span, a collection or a delegate it is refused.
+- Refused by name (`PLY1002`): a `goto` backwards or to a label in another section of a `switch`, a `goto case` that is not the end of its section, sections that go to each
+  other in a circle, a variable a skipped expression declares (`out var x`, a pattern) that is named behind the label, and a
+  label in a block with a local function that is a closure.
 
 ## Semantic rules
 
@@ -180,7 +211,9 @@ methods, constructors with `this(…)` and `base(…)`, delegates and local func
 keeps the constants, so that C# output has the optional parameters again. A default is a number, a
 truth value, a `char`, an enum member or a string, or `null` for a nullable value, an object, an array
 or a delegate; any other, one beside an attribute such as `[CallerLineNumber]`, and named arguments
-that would change the order of effects are refused.
+that would change the order of effects are refused. A span or a memory whose default is `default` is an
+empty view where a call leaves it out (#3174). That is no constant `IrFunction.Defaults` could hold, so C#
+output has no default for that parameter and those before it: a caller in another file gives them.
 
 Methods of a static class may share a name. A call or a method group reaches the overload the
 compiler bound, and every overload is a function of its own: the first public one, or the first
@@ -206,7 +239,7 @@ its value cannot trap, because C# runs it before the constructor of the base cla
 `ref`, `out` and `in` parameters are imported on methods of the static classes and on
 local functions that use nothing of the function around them only
 ([storage references](../reference/storage-references.md)), `params` nowhere, and a default value not
-on a lambda, a struct constructor or a positional record. A static constructor, unsupported static
+on a lambda or a positional record class. A static constructor, unsupported static
 property, unknown BCL call or unsupported type is not silently omitted. Family-specific diagnostics are
 listed in the [error catalogue](../errors/README.md).
 
