@@ -118,7 +118,7 @@ internal sealed partial class Lowering {
     if (part is ArrayExpression || types.Of(part) is not { Kind: JsKind.Array, IsGrowable: false, IsView: false } narrower || !Holds(type, narrower) || narrower.Element!.Ir == type.Element)
       return this.Value(part, type);
 
-    return this.Copy(this.Expression(part), type, value => Convert(value, type.Element));
+    return this.Copy(this.Expression(part), type, value => Convert(value, type.Element!));
   }
 
   /// <summary>The functions that append the elements of a part to a list, by the list's type and the part's.</summary>
