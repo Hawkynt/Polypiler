@@ -212,8 +212,7 @@ it, with CPython's message:
 
 ### Go
 
-Go has no exception classes: a failure is a run-time panic, recovered by nothing in the generated
-code, or an `error` value. The **backend** writes every trap as a panic and leaves the ones Go raises
+Go has no exception classes: a failure is a run-time panic or an `error` value. The **backend** writes every trap as a panic and leaves the ones Go raises
 itself to Go; a panic is compared by its message, without the `runtime error: ` of Go's own:
 
 | IR class (trap) | Go panics with |
@@ -226,10 +225,16 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 | `ArithmeticException` (`InvalidOperation`) | `"invalid operation"`: the sign of a NaN (`plySign`) |
 | `NullReferenceException` (`NullReference`) | Go's own `invalid memory address or nil pointer dereference`; `"null reference"` of the length or a view of a `null` array, `index out of range` of an element of one |
 | `InvalidCastException` (`InvalidCast`) | Go's own `interface conversion` error of a type assertion, `"invalid cast"` of the checked accessor of a union of scalars ([unions](unions.md)) and of a cast to a derived class ([classes](classes.md)) |
-| a thrown library exception | its message, `panic("…")` |
+| a thrown library exception | its message, `panic("…")`; in a module that asks for a class of the library an error type of its class, `panic(plyFormatException("…"))` (#3212) |
+| a thrown exception of a class the module declares | the object, `panic(NewCoded("…"))`, whose method `Error` gives the message (#2960) |
 | none | `"half of a surrogate pair"`: a string that Go, whose strings hold UTF-8, cannot hold (#2994) |
+| none | `"identity of two empty arrays"`: two arrays without elements that a caller or a function of Go's library gives, which Go cannot tell apart (#3001) |
 
-Handlers (`IrTry`) are not written yet (`PLY2160`); error results are #693.
+A `try` (#3032) runs its body in a function literal and recovers the panic as an `error`, `finally` is a `defer`
+([Go backend](../architecture/GO-BACKEND.md#exceptions)). A clause takes any exception, or those of a class
+the module declares (#2960), which is an error type of its own, `err.(*Coded)`. One for
+another class of the library (#3212) takes its error type and the traps whose texts above are of the class; where a body may index
+arrays and lists, whose panics have one text, a clause that takes only one of them is `PLY2160`. Error results are #693.
 
 The **frontend** imports `panic(s)` of a string as the throw of an `Exception` with the message `s`,
 Go's `integer divide by zero` as `DivideByZero`, an index outside a slice as `IndexOutOfRange`, the
@@ -265,7 +270,19 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   `ThrowIfNegativeOrZero`, `ThrowIfEqual`, `ThrowIfNotEqual`, `ThrowIfGreaterThan`, `ThrowIfLessThan` and
   their `OrEqual` forms - on integers and `char` are the check they make and the throw; the parameter name
   and .NET's message are not kept, as for a trap. On floating-point numbers they are refused: .NET's
-  `CompareTo` orders NaN and `IsNegative` holds for -0.0. Any other library exception class,
+  `CompareTo` orders NaN and `IsNegative` holds for -0.0.
+  `ArgumentNullException.ThrowIfNull` and `throw new ArgumentNullException()` or `(paramName)` (#2957), as a
+  statement or behind `??`, throw a class the module declares, derived from `ArgumentException`, with .NET's
+  message: `Value cannot be null. (Parameter 'data')`. A guard of a value that is never `null` - a number, a
+  struct, a `static readonly` table - leaves only what evaluating the value does. The class has no other use:
+  methods of .NET throw it where the IR traps with `NullReference`, so a `catch`, a type test, a variable or a
+  derived class of it, which would miss those, is refused by name.
+  `System.IO.InvalidDataException`, which no operation of the IR throws, is a class the
+  module declares (#2913): sealed, derived from `Exception`, with those of its three constructors the
+  source calls and .NET's text for one made without a message. The module then carries the caveat
+  **`cs-exception-class`**: a caller outside it that catches the class of .NET does not catch the
+  module's, one that catches `System.Exception` does. Any other library exception class - `IOException`
+  and those derived from it among them, since a host operation throws `IoError` -,
   `ArgumentOutOfRangeException(string paramName)` and any other member of an exception are refused by
   name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with

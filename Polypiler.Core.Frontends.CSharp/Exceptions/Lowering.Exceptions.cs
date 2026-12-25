@@ -46,7 +46,7 @@ internal sealed partial class Lowering {
         into.Add(new IrRethrow());
         return true;
       case ThrowStatementSyntax thrown:
-        into.Add(new IrThrow(this.Value(thrown.Expression)));
+        into.Add(new IrThrow(this.Thrown(thrown.Expression)));
         return true;
       case TryStatementSyntax attempt:
         into.Add(this.Try(attempt));
@@ -83,7 +83,7 @@ internal sealed partial class Lowering {
   private IrExpr? ExceptionNatural(ExpressionSyntax expression, IrType type) {
     switch (expression) {
       case ThrowExpressionSyntax thrown:
-        return new IrThrowExpression(type, this.Value(thrown.Expression));
+        return new IrThrowExpression(type, this.Thrown(thrown.Expression));
       case MemberAccessExpressionSyntax access when model.GetSymbolInfo(access).Symbol is IPropertySymbol { IsStatic: false } property && LibraryClass(property.ContainingType) is not null:
         var field = property.Name switch {
           "Message" => IrExceptionClass.Message,

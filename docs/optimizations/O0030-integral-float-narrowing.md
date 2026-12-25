@@ -213,6 +213,61 @@ exit:
   %r  = BitCast.i32 %a                         // value below 2^31: same number
 ```
 
+### In Go
+
+`GoEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the
+helpers of the library ([#3097](https://github.com/Hawkynt/Polypiler/issues/3097)). The backend writes a
+sum, difference or product of 64 bits that is wrapped to 32 on 32 bits, as Go's arithmetic wraps.
+
+```go
+// sha256.js, the message schedule, before
+w[t] = add32(t9, add32(w[plyFloatToInt32Checked(float64(t)-7.0)], s1))
+// after
+w[t] = add32(t6, add32(w[t-7], s1))
+```
+
+`GoFloatCounters` runs in front of it ([#3121](https://github.com/Hawkynt/Polypiler/issues/3121)) and makes the
+`f64` counters of loops integers, which the webs above give up because their steps grow without end. In the loop,
+up to its step, the condition narrows the interval of the counter; so does the left side of `&&` for the right
+one. The step must be the only write of the counter in the loop: in the step of a `for`, or a statement of the
+body of a `while`, behind which the condition holds no longer. A counter that may be `-0`, that a closure captures, or whose bound has no interval stays a float. A
+comparison the intervals decide is its answer.
+
+A position moved by steps in a loop that bounds another variable is an integer too
+([#3135](https://github.com/Hawkynt/Polypiler/issues/3135)): `keyIndex++` in `for (let round = 0; round < 24; round++)`.
+A loop whose counter goes towards its bound by a constant in every pass, and is written nowhere else in it, runs a
+known number of times at most. Every step counts as often as the product of the passes of the loops between it and
+the declaration of its variable; the sum must stay inside `±2^53`. A `while` with `continue`, a `do`, a counter
+that may wrap around or that a closure sees, and a step in the condition of a loop bound nothing. A position no
+conversion to an integer reads stays a float.
+
+JavaScript reads `undefined` outside an array, so the frontend writes a test in front of a read that may be:
+`length > u32(sat(i)) && f64(sat(i)) == i`. Of whole numbers that is `i < length && i >= 0`
+([#3142](https://github.com/Hawkynt/Polypiler/issues/3142)), without `i >= 0` where the interval starts at 0. The
+condition of an `if` or `? :` bounds the variables it compares in the branch it chooses, as a loop's does in its body:
+a test of `i + 2` bounds `i` to `[-2, length - 2)`. The bound ends at a write of the variable, and is not used in a
+loop, a `try` or a `switch` that writes it. An index of 64 bits proven to fit an `i32` is Go's index as it is.
+
+```go
+// kmac.js, before
+if t3 > uint32(plyFloatToInt32Sat(float64(int32(i))+2.0)) && int64(plyFloatToInt32Sat(float64(int32(i))+2.0)) == i+2 {
+	t4 = data[plyFloatToInt32Sat(float64(int32(i))+2.0)]
+}
+// after
+if i+2 < int64(int32(len(data))) {
+	t4 = data[i+2]
+}
+```
+
+```go
+// Hex8ToBytes of the Cipher files, before
+for i := float64(0.0); i < float64(plyUTF16Len(hexString)); i += 2.0 {
+// after: i in [0, 2^31]
+for i := int64(0); i < int64(plyUTF16Len(hexString)); i += 2 {
+```
+
+A million blocks of `hash/sha256.js` take 0.60 s of CPU time after and 1.12 s before (go1.27.4, the best of 7 runs).
+
 ## When it applies
 
 A web is narrowed as a whole or not at all. Conditions, with `p` = 53 for `f64`, 24 for `f32`:

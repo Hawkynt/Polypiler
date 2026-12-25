@@ -86,7 +86,7 @@ public static partial class VisualBasicEmitter {
 
   /// <summary>Every fixed helper of the backend a module can carry, by its name, with its licence and origin.</summary>
   public static IReadOnlyDictionary<string, (string Licence, string Origin)> HelperOrigins { get; }
-    = VisualBasicHelpers.Order.Concat(VbNetHelpers.Order).Distinct(StringComparer.Ordinal)
+    = VisualBasicHelpers.Order.Concat(VbNetHelpers.Order).Append(VbNetHelpers.Uninitialized).Distinct(StringComparer.Ordinal)
       .ToDictionary(name => name, _ => (EmittedHelper.OwnLicence, EmittedHelper.OriginOf(VisualBasicHelpers.Folder)), StringComparer.Ordinal);
 
   /// <summary>The name of the file a module is written to: <c>&lt;module&gt;.bas</c>.</summary>
@@ -180,7 +180,8 @@ public static partial class VisualBasicEmitter {
     var table = capabilities ?? VbNetCapabilities.Standard;
     var (tree, helpers) = BuiltNet(module, profile, mode, table);
     var text = VnPrinter.Print(tree, table.Has(VbNetCapabilities.ImplicitLineContinuation, profile));
-    var texts = tree.Members.OfType<VnMethod>().GroupBy(method => method.Name, StringComparer.Ordinal)
+    static string? HelperName(VnDeclaration member) => member switch { VnMethod method => method.Name, VnClass { Name: VbNetHelpers.Uninitialized } type => type.Name, _ => null };
+    var texts = tree.Members.Where(member => HelperName(member) is not null).GroupBy(member => HelperName(member)!, StringComparer.Ordinal)
       .ToDictionary(group => group.Key, group => VnPrinter.Print(group.First(), table.Has(VbNetCapabilities.ImplicitLineContinuation, profile)), StringComparer.Ordinal);
     var measured = EmittedHelper.Measure([.. helpers.Select(helper => helper with { Text = texts.GetValueOrDefault(helper.Name, "") })], text);
     var file = NetFileName(module);

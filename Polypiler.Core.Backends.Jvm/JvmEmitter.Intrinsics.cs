@@ -17,7 +17,7 @@ public static partial class JvmEmitter {
         or IrIntrinsicOp.Sinh or IrIntrinsicOp.Cosh or IrIntrinsicOp.Tanh
         or IrIntrinsicOp.Exp or IrIntrinsicOp.Log or IrIntrinsicOp.Log10
         or IrIntrinsicOp.Pow or IrIntrinsicOp.Cbrt or IrIntrinsicOp.FusedMultiplyAdd
-        or IrIntrinsicOp.FloatBits or IrIntrinsicOp.BitsFloat
+        or IrIntrinsicOp.FloatBits or IrIntrinsicOp.BitsFloat or IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32
         or IrIntrinsicOp.IsNaN or IrIntrinsicOp.IsInfinity or IrIntrinsicOp.IsFinite
         or IrIntrinsicOp.IsNormal or IrIntrinsicOp.IsSubnormal or IrIntrinsicOp.IsNegative
         or IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight
@@ -115,6 +115,11 @@ public static partial class JvmEmitter {
               this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Float", "intBitsToFloat", "(I)F", 1, VType.Float);
             else
               this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "longBitsToDouble", "(J)D", 1, VType.Double);
+            break;
+          case IrIntrinsicOp.ToInt32:
+          case IrIntrinsicOp.ToUint32:
+            this.EmitExpr(args[0]);
+            this.EmitHelperCall(this._owner.EnsureToInt32Helper(), ToInt32Descriptor, 1, VType.Int);
             break;
           case IrIntrinsicOp.IsNaN:
             this.EmitFloatPredicate(args[0], "isNaN");

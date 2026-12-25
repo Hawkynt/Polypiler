@@ -8,6 +8,12 @@ Feature: cipher kat checks translations to Go
     When cipher kat checks it against the vectors of "goldens"
     Then 3 vectors pass and none fails
 
+  Scenario: A translation whose classes embed their base class is reached
+    Given the stand-in Go translation of "checksum/xorsum.js"
+    And its instances are given as the base class they embed
+    When cipher kat checks it against the vectors of "goldens"
+    Then 3 vectors pass and none fails
+
   Scenario: What is wrong fails with its reason
     Given the stand-in Go translation of "checksum/xorsum.js"
     When cipher kat checks it against the vectors of "altered"

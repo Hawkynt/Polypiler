@@ -75,6 +75,14 @@ public static class VnPrinter {
     _ => 12
   };
 
+  /// <summary>Whether a statement may begin with an expression: with a name, but not with <c>New</c>, <c>If(…)</c> or a parenthesis.</summary>
+  internal static bool CanBegin(VnExpression expression) => expression switch {
+    VnMember member => CanBegin(member.Target),
+    VnInvoke invoke => CanBegin(invoke.Target),
+    VnName name => name.Name != "If",
+    _ => false
+  };
+
   private static int Binding(string op) => op switch {
     "^" => 11,
     "*" or "/" => 9,
@@ -111,26 +119,74 @@ public static class VnPrinter {
           break;
         case VnStructure structure:
           this.Line(depth, (structure.IsClass ? "Public NotInheritable Class " : "Public Structure ") + structure.Name);
-          var first = true;
-          foreach (var member in structure.Members) {
-            if (member is VnMethod && !first)
-              this.Blank();
-            this.Declaration(depth + 1, member);
-            first = false;
-          }
+          this.Members(depth + 1, structure.Members, true);
 
           this.Line(depth, structure.IsClass ? "End Class" : "End Structure");
+          break;
+        case VnClass type:
+          this.Line(depth, $"{type.Modifiers} Class {type.Name}");
+          if (type.Base is not null)
+            this.Line(depth + 1, "Inherits " + type.Base);
+          if (type.Interfaces.Count > 0)
+            this.Line(depth + 1, "Implements " + string.Join(", ", type.Interfaces));
+          if (type.Members.Count > 0 && (type.Base is not null || type.Interfaces.Count > 0))
+            this.Blank();
+          this.Members(depth + 1, type.Members, true);
+          this.Line(depth, "End Class");
+          break;
+        case VnInterface type:
+          this.Line(depth, $"{type.Modifiers} Interface {type.Name}");
+          if (type.Bases.Count > 0)
+            this.Line(depth + 1, "Inherits " + string.Join(", ", type.Bases));
+          this.Members(depth + 1, type.Members, false);
+          this.Line(depth, "End Interface");
+          break;
+        case VnProperty property:
+          var access = property.IsReadOnly ? "ReadOnly " : property.IsWriteOnly ? "WriteOnly " : "";
+          this.Line(depth, $"{Prefix(property.Modifiers)}{access}Property {property.Name} As {property.Type}{Implementing(property.Implements)}");
+          if (property.Getter is null && property.Setter is null)
+            break;
+
+          if (property.Getter is not null) {
+            this.Line(depth + 1, "Get");
+            this.Statements(depth + 2, property.Getter);
+            this.Line(depth + 1, "End Get");
+          }
+
+          if (property.Setter is { } setter) {
+            this.Line(depth + 1, $"Set(ByVal {setter.Value.Name} As {setter.Value.Type})");
+            this.Statements(depth + 2, setter.Body);
+            this.Line(depth + 1, "End Set");
+          }
+
+          this.Line(depth, "End Property");
           break;
         case VnMethod method:
           var kind = method.Returns is null ? "Sub" : "Function";
           var generic = method.TypeParameter is null ? "" : $"(Of {method.TypeParameter})";
           var parameters = string.Join(", ", method.Parameters.Select(parameter => $"{(parameter.ByRef ? "ByRef" : "ByVal")} {parameter.Name} As {parameter.Type}"));
-          this.Line(depth, $"{(method.Modifiers.Length == 0 ? "" : method.Modifiers + " ")}{kind} {method.Name}{generic}({parameters})" + (method.Returns is null ? "" : " As " + method.Returns));
+          this.Line(depth, $"{Prefix(method.Modifiers)}{kind} {method.Name}{generic}({parameters})" + (method.Returns is null ? "" : " As " + method.Returns) + Implementing(method.Implements));
+          if (method.IsDeclaration)
+            break;
+
           this.Statements(depth + 1, method.Body);
           this.Line(depth, "End " + kind);
           break;
         default:
           throw new ArgumentException($"The declaration {declaration.GetType().Name} cannot be printed.", nameof(declaration));
+      }
+    }
+
+    private static string Prefix(string modifiers) => modifiers.Length == 0 ? "" : modifiers + " ";
+
+    private static string Implementing(IReadOnlyList<string> members) => members.Count == 0 ? "" : " Implements " + string.Join(", ", members);
+
+    /// <summary>The members of a type, a blank line before each that has a body where they are set apart.</summary>
+    private void Members(int depth, IReadOnlyList<VnDeclaration> members, bool apart) {
+      for (var index = 0; index < members.Count; ++index) {
+        if (apart && index > 0 && members[index] is not VnField)
+          this.Blank();
+        this.Declaration(depth, members[index]);
       }
     }
 
@@ -148,7 +204,7 @@ public static class VnPrinter {
           this.Line(depth, $"{this.Expression(assign.Target, 12)} {assign.Operator} {this.Expression(assign.Value, Top)}");
           break;
         case VnCallStatement call:
-          this.Line(depth, this.Expression(call.Call, 12));
+          this.Line(depth, (CanBegin(call.Call) ? "" : "Call ") + this.Expression(call.Call, 12));
           break;
         case VnIf branch:
           this.If(depth, branch, "If");

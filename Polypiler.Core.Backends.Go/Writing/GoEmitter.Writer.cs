@@ -65,14 +65,22 @@ public static partial class GoEmitter {
 
     /// <summary>The package of a module as one file: its declarations in source order, the helpers after them, which the emitter puts into a file of their own.</summary>
     public GoFile Module(IrModule module) {
-      this._module = module;
-      this.Reserve();
+      module = GoUnreadLocals.Separate(GoStringArrays.Restore(GoBlockValues.Restore(module)));
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 
-      this._nulls = GoNullness.Of(module);
-
       this.FindClasses(module);
+      var stores = new GoListStores(this._byName, this.Reached);
+      module = module with { Functions = [.. module.Functions.Select(stores.Settle)] };
+      foreach (var function in module.Functions)
+        this._byName[function.Name] = function;
+
+      this._module = module;
+      this.Reserve();
+      this._nulls = GoNullness.Of(module);
+      this.FindComparedArrays(module);
+      this.FindMaps(module);
+      this.FindLibraryClasses(module);
       this.NameTypes(module);
       this.NameFunctions(module);
       this.NameMakers(module);
@@ -88,7 +96,7 @@ public static partial class GoEmitter {
       declarations.AddRange(this.TypeDeclarations(module));
       declarations.AddRange(this.UnionDeclarations());
       declarations.AddRange(module.Constants.Select(this.Constant));
-      this._function = "the package";
+      this._function = GoNullness.Package;
       declarations.AddRange(module.Globals.Select(this.Global));
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
       var helpers = new List<GoDecl>();
@@ -107,10 +115,11 @@ public static partial class GoEmitter {
 
       this._function = "";
       declarations.AddRange(this._patternDeclarations);
+      declarations.AddRange(this.StartDeclaration());
       declarations.AddRange(this._bigDeclarations);
       var texts = new List<HelperText>();
       foreach (var name in this._helpers.Order(StringComparer.Ordinal)) {
-        helpers.Add(GoHelpers.Declaration(name));
+        helpers.AddRange(GoHelpers.Declarations(name));
         texts.Add(new(name, name, EmittedHelper.OwnLicence, EmittedHelper.OriginOf(GoHelpers.Folder), ""));
       }
 
@@ -132,16 +141,25 @@ public static partial class GoEmitter {
       return new GoFile(header, package, [], [.. declarations, .. helpers]);
     }
 
-    /// <summary>The packages of the standard library a file names, through the selectors it uses.</summary>
+    /// <summary>
+    /// The packages of the standard library a file names, through the selectors it uses. Two are called <c>rand</c>:
+    /// a helper reads bytes from <c>crypto/rand</c>, the package itself draws numbers from <c>math/rand/v2</c>, and no file does both.
+    /// </summary>
     public static IReadOnlyList<string> Imports(GoFile file) {
-      var used = GoSyntaxRewriter.DescendantsAndSelf(file).OfType<GoSelector>().Select(selector => selector.Target).OfType<GoIdent>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
-      return [.. _packages.Where(pair => used.Contains(pair.Name)).Select(pair => pair.Path).Order(StringComparer.Ordinal)];
+      var used = GoSyntaxRewriter.DescendantsAndSelf(file).OfType<GoSelector>().Where(selector => selector.Target is GoIdent).Select(selector => (Package: ((GoIdent)selector.Target).Name, selector.Name)).ToHashSet();
+      var names = used.Select(member => member.Package).ToHashSet(StringComparer.Ordinal);
+      return [.. _packages.Where(pair => names.Contains(pair.Name)).Select(pair => pair.Path)
+        .Concat(names.Contains("rand") ? [used.Contains(("rand", "Read")) ? "crypto/rand" : "math/rand/v2"] : []).Order(StringComparer.Ordinal)];
     }
 
-    private static readonly (string Name, string Path)[] _packages = [("big", "math/big"), ("binary", "encoding/binary"), ("bits", "math/bits"), ("fmt", "fmt"), ("math", "math"), ("regexp", "regexp"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings")];
+    private static readonly (string Name, string Path)[] _packages = [("big", "math/big"), ("binary", "encoding/binary"), ("bits", "math/bits"), ("errors", "errors"), ("fmt", "fmt"), ("math", "math"), ("os", "os"), ("regexp", "regexp"), ("runtime", "runtime"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings"), ("time", "time"), ("unicode", "unicode"), ("utf16", "unicode/utf16"), ("utf8", "unicode/utf8")];
 
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {
+      module = GoStringArrays.Restore(module);
+      foreach (var function in module.Functions)
+        this._byName[function.Name] = function;
+
       this.Reserve();
       this.FindClasses(module);
       this.NameTypes(module);
@@ -178,22 +196,28 @@ public static partial class GoEmitter {
     private static string Unhelper(string name) => name.StartsWith("ply", StringComparison.Ordinal) ? "x" + char.ToUpperInvariant(name[0]) + name[1..] : name;
 
     /// <summary>
-    /// The Go name of every function. Exported functions keep their MixedCaps name, which two of them
-    /// may not share (<see cref="NameCollision"/>): Go has no overloading; an unexported one takes the
+    /// The Go name of every function. Exported functions keep their MixedCaps name. Of several with one
+    /// name the function the source calls so keeps it, and the others take the next free ones once all
+    /// exported names are given (#3096); where none is called so, nothing tells a caller which one has
+    /// the name (<see cref="NameCollision"/>): Go has no overloading. An unexported one takes the
     /// next free name, the initializer of the module, which nothing calls, Go's own.
     /// </summary>
     private void NameFunctions(IrModule module) {
+      var numbered = new List<(IrFunction Function, string Wanted)>();
       foreach (var group in module.Functions.Where(function => function.IsPublic && !(this._members.TryGetValue(function.Name, out var member) && member.Method is { IsStatic: false })).GroupBy(function => GoNaming.Function(function.Name, true), StringComparer.Ordinal)) {
-        var first = group.First();
-        if (group.Skip(1).FirstOrDefault() is { } second)
-          this.Refuse(NameCollisionDescriptor, $"functions '{first.Name}' and '{second.Name}' collide as '{group.Key}'");
+        var functions = group.ToList();
+        var first = functions.Find(function => function.Name == group.Key) ?? functions[0];
+        if (functions.Count > 1 && first.Name != group.Key)
+          this.Refuse(NameCollisionDescriptor, $"functions '{first.Name}' and '{functions[1].Name}' collide as '{group.Key}'");
 
+        numbered.AddRange(functions.Where(function => function != first).Select(function => (function, group.Key)));
         var name = this._packageNames.Contains(group.Key) ? this.Take(group.Key) : Unhelper(group.Key);
-        foreach (var function in group)
-          this._functions[function.Name] = name;
-
+        this._functions[first.Name] = name;
         this._packageNames.Add(name);
       }
+
+      foreach (var (function, wanted) in numbered)
+        this._functions[function.Name] = this.Take(wanted);
 
       foreach (var function in module.Functions.Where(function => !function.IsPublic && !(this._members.TryGetValue(function.Name, out var member) && member.Method is { IsStatic: false })))
         this._functions[function.Name] = function.Name == module.Initializer ? Initializer : this.Take(GoNaming.Function(function.Name, false));
@@ -202,7 +226,12 @@ public static partial class GoEmitter {
     /// <summary>The names of the struct types and their fields: exported, as a caller builds and reads the values.</summary>
     private void NameTypes(IrModule module) {
       foreach (var declaration in module.Types) {
-        this._types[declaration] = this.Take(GoNaming.Mixed(declaration.Name, true));
+        var wanted = GoNaming.Mixed(declaration.Name, true);
+        // A struct that embeds one called Error has a field of the name, which would hide the method.
+        if (wanted == ErrorMethod && this._bases.Contains(declaration) && declaration is IrClassType known && IrExceptionClass.IsException(known))
+          wanted = GoNaming.Free(wanted, name => name == ErrorMethod || this._packageNames.Contains(name));
+
+        this._types[declaration] = this.Take(wanted);
         var fields = declaration switch {
           IrStructType { IsDefined: true } structure => structure.Fields,
           IrClassType type when this.IsBare(type) => type.Fields,
@@ -268,6 +297,8 @@ public static partial class GoEmitter {
           return new GoArrayType(null, this.TypeOf(element));
         case { IsList: true, Element: { } element }:
           return this.ListTypeOf(element);
+        case var _ when IsMap(type):
+          return this.MapTypeOf(type);
         case { IsFunction: true, Signature: { } signature }:
           return new GoFuncType([.. signature.Parameters.Select(parameter => new GoField([], this.TypeOf(parameter)))],
             signature.Result == IrType.Void ? [] : [new GoField([], this.TypeOf(signature.Result))]);
@@ -275,6 +306,8 @@ public static partial class GoEmitter {
           return this.OptionalTypeOf(held);
         case { IsStruct: true, Declaration: { } declaration } when this._types.TryGetValue(declaration, out var name):
           return new GoIdent(name);
+        case { IsObject: true } when IsError(type):
+          return new GoIdent("error");
         case { IsObject: true, Declaration: { } declaration } when IsClass(declaration) && this._types.TryGetValue(declaration, out var name):
           return new GoStar(new GoIdent(name));
         case { UnionType: { } union }:
@@ -292,6 +325,8 @@ public static partial class GoEmitter {
       GoDecl declaration;
       if (constant.Type.IsString) {
         declaration = new GoConstDecl(new GoValueSpec([name], null, [this.Text(constant.Strings.Count > 0 ? constant.Strings[0] : "")]));
+      } else if (constant.Type.IsArray && constant.Values.Count + constant.Strings.Count == 0) {
+        declaration = new GoVarDecl(new GoValueSpec([name], null, [this.EmptyArray(constant.Type)]));
       } else if (constant.Type.Element is { IsString: true }) {
         declaration = new GoVarDecl(new GoValueSpec([name], null, [new GoComposite(this.TypeOf(constant.Type), [.. constant.Strings.Select(this.Text)]) { PerLine = 4 }]));
       } else if (constant.Type.Element is not { } element) {
@@ -307,6 +342,8 @@ public static partial class GoEmitter {
     /// <summary>
     /// A global of the package: a <c>var</c> with its initializer, which Go runs before any function
     /// of the package; the initializer is static (<see cref="IrGlobal"/>), so the order Go chooses cannot be observed.
+    /// A value that needs statements is the result of a function literal called there (#3095): Go counts
+    /// what the literal names for the order, so a global that reads this one finds the finished value.
     /// </summary>
     private GoDecl Global(IrGlobal global) {
       this.BeginFunction(null);
@@ -316,7 +353,7 @@ public static partial class GoEmitter {
 
       var value = this.Expression(this.As(initializer, this.PlaceType(global)));
       if (this._prelude.Count > 0)
-        this.Refuse(InexpressibleDescriptor, $"the initializer of the global '{global.Name}' needs statements, which a Go variable declaration cannot hold");
+        value = Call(new GoFuncLit(new GoFuncType([], [new GoField([], this.TypeOf(this.PlaceType(global)))]), new GoBlock([.. this._prelude, new GoReturn([value])])));
 
       return new GoVarDecl(new GoValueSpec([name], this.TypeOf(this.PlaceType(global)), [value]));
     }
