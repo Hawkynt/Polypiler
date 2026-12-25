@@ -77,7 +77,7 @@ public static class RustLintShapes {
 
   /// <summary>The literal the minimum or the maximum of two non-negative integer literals is, written with the receiver's suffix.</summary>
   private static RsLiteral? Folded(string name, RsLiteral left, RsLiteral right) {
-    if (Integer(left.Text) is not ({ } a, var suffix) || Integer(right.Text) is not ({ } b, var other) || suffix.Length > 0 && other.Length > 0 && other != suffix)
+    if (Integer(left.Text) is not ( { } a, var suffix) || Integer(right.Text) is not ( { } b, var other) || suffix.Length > 0 && other.Length > 0 && other != suffix)
       return null;
     var chosen = name == "max" ? BigInteger.Max(a, b) : BigInteger.Min(a, b);
     return new RsLiteral(chosen.ToString(CultureInfo.InvariantCulture) + (suffix.Length > 0 ? suffix : other));
