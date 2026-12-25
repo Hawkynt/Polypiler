@@ -31,15 +31,18 @@ internal sealed partial class VbNetWriter {
         return this.Convert(convert.Operand.Type, convert.Type, this.Expression(convert.Operand), convert.Contract);
       case IrConditional conditional:
         return new VnTernary(this.Expression(conditional.Condition), this.Expression(conditional.WhenTrue), this.Expression(conditional.WhenFalse));
+      case IrArrayLoad { Array.Type.IsView: true } load:
+        return new VnInvoke(this.Helper(VbNetHelpers.ViewGet), [this.Expression(load.Array), this.Index(load.Index)]);
       case IrArrayLoad load:
         return new VnInvoke(this.Expression(load.Array), [this.Index(load.Index)]);
       case IrArrayLength length:
         return new VnMember(this.Expression(length.Array), "Length");
       case IrNewArray created:
-        var upper = created.Length is IrConst { Value: var count } ? Literal(IrType.I32, count - 1) : new VnBinary(this.Expression(created.Length), "-", new VnLiteral("1"));
+        // A length outside Integer is -1 as an index, and an array of -1 elements an OverflowException.
+        var upper = created.Length is IrConst { Value: var count } ? Literal(IrType.I32, count - 1) : new VnBinary(this.Index(created.Length), "-", new VnLiteral("1"));
         return new VnNewArray(this.TypeName(created.Type.Element!), upper, []);
       case IrCall call:
-        return new VnInvoke(this.Outer(this.FunctionName(call.Function)), [.. call.Arguments.Select(this.Expression)]);
+        return new VnInvoke(this.Outer(this.FunctionName(call.Function)), [.. call.Arguments.Select(this.Stored)]);
       case IrMethodCall call:
         return this.MethodCall(call);
       case IrTypeTest test:
@@ -52,9 +55,9 @@ internal sealed partial class VbNetWriter {
         var stepKey = step.Type.IsFloat ? VbNetHelpers.Step(this.TypeName(step.Type))
           : step.Trap ? VbNetHelpers.StepChecked(this.TypeName(step.Type)) : this.Checks ? VbNetHelpers.StepWrapped(this.TypeName(step.Type)) : VbNetHelpers.Step(this.TypeName(step.Type));
         return new VnInvoke(this.Helper(stepKey),
-          [this.Expression(step.Target), new VnLiteral(step.Increment ? "True" : "False"), new VnLiteral(step.Postfix ? "True" : "False")]);
+          [this.StepPlace(step.Target), new VnLiteral(step.Increment ? "True" : "False"), new VnLiteral(step.Postfix ? "True" : "False")]);
       case IrStructNew created when created.Type.Declaration is IrStructType type && this._typeNames.ContainsKey(type):
-        return new VnNew(this._typeNames[type], [.. created.Arguments.Select(this.Expression)]);
+        return new VnNew(this._typeNames[type], [.. created.Arguments.Select(this.Stored)]);
       case IrStructDefault created when created.Type.Declaration is IrStructType type && this._typeNames.ContainsKey(type):
         return new VnNew(this._typeNames[type], []);
       case IrFieldLoad load:
@@ -79,18 +82,10 @@ internal sealed partial class VbNetWriter {
         return new VnBinary(this.Expression(test.Value), "Is", new VnLiteral("Nothing"));
       case IrReferenceEquals equals:
         return new VnBinary(this.Expression(equals.Left), "Is", this.Expression(equals.Right));
-      // An optional reference (#1756) is the reference itself, as in C#: Nothing for none, the
-      // reference for some and for its value, If(x, fallback) for ??, which evaluates x once.
-      case IrNone { Type.Underlying.IsOptionalReference: true }:
-        return new VnLiteral("Nothing");
-      case IrSome { Type.Underlying.IsOptionalReference: true } some:
-        return this.Expression(some.Value);
-      case IrIsNone { Value.Type.Underlying.IsOptionalReference: true } test:
-        return new VnBinary(this.Expression(test.Value), "Is", new VnLiteral("Nothing"));
-      case IrUnwrap { Value.Type.Underlying.IsOptionalReference: true } unwrap:
-        return this.Expression(unwrap.Value);
-      case IrCoalesce { Value.Type.Underlying.IsOptionalReference: true } coalesce:
-        return new VnInvoke(new VnName("If"), [this.Expression(coalesce.Value), this.Expression(coalesce.Fallback)]);
+      case IrNone or IrSome or IrIsNone or IrUnwrap or IrCoalesce:
+        return this.Optional(expression);
+      case IrCollection operation:
+        return this.Collection(operation);
       default:
         return this.Inexpressible(expression.GetType().Name[2..]);
     }
@@ -256,6 +251,14 @@ internal sealed partial class VbNetWriter {
     16 => IrType.I16,
     32 => IrType.I32,
     _ => IrType.I64
+  };
+
+  /// <summary>The unsigned integer type of a width in bits.</summary>
+  private static IrType Unsigned(int bits) => bits switch {
+    8 => IrType.U8,
+    16 => IrType.U16,
+    32 => IrType.U32,
+    _ => IrType.U64
   };
 
   /// <summary>
