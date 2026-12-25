@@ -386,6 +386,13 @@ public static class IrGenerics {
     return module with { Functions = functions, Globals = [.. module.Globals.Select(global => globals[global])] };
   }
 
+  /// <summary>A function whose calls, and references, of some functions name others instead: its own name stays (#3410).</summary>
+  /// <param name="function">The function.</param>
+  /// <param name="names">The names called instead, by the names called.</param>
+  /// <returns>The function with those calls redirected.</returns>
+  public static IrFunction Redirect(IrFunction function, IReadOnlyDictionary<string, string> names)
+    => new Rewriter(type => type, name => names.GetValueOrDefault(name, name), _ => null).Function(function);
+
   /// <summary>
   /// Whether two functions are the same tree: the same statements and nodes with the same types,
   /// constants, names and operands, and locals of the same names and types. Declarations - classes,
