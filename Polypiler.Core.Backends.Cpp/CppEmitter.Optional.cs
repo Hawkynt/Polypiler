@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Cpp;
@@ -8,66 +7,185 @@ public static partial class CppEmitter {
 
   private sealed partial class Writer {
 
-    /// <summary>
-    /// The variables of a function some of a container is made of, which are not given a new value
-    /// through a closure's cell: such a variable gives the storage it has to the optional, and
-    /// assigning it a new value gives it new storage, which the optional does not see (#1756).
-    /// </summary>
-    private HashSet<IrLocal> _reboundLocals = [];
+    /// <summary>The form of every container and string of the module (#3206).</summary>
+    private CppForms _forms = null!;
+
+    /// <summary>The function whose expressions are being written; empty for the initializer of a global.</summary>
+    private string FunctionName => this._currentFunction?.Name ?? "";
+
+    private CppForm? FormOf(IrExpr expression) => this._forms.Of(this.FunctionName, expression);
+
+    /// <summary>The C++ type of a variable of the current function.</summary>
+    private string TypeOf(IrLocal local) => this.CppType(local.Type, inHeader: false, this._forms.Of(this.FunctionName, local));
+
+    /// <summary>The C++ type of the value of an expression.</summary>
+    private string TypeOf(IrExpr expression) => this.CppType(expression.Type, inHeader: false, this.FormOf(expression));
+
+    /// <summary>The C++ type of the container an expression is, without the pointer that may hold it.</summary>
+    private string HeldTypeOf(IrExpr expression) => this.HeldType(expression.Type, inHeader: false, this.FormOf(expression));
+
+    /// <summary>The C++ type of the elements of the container an expression is.</summary>
+    private string ElementTypeOf(IrExpr expression) => this.CppType(expression.Type.Element!, inHeader: false, this.FormOf(expression)?.Element);
 
     /// <summary>
-    /// Whether an optional holds a list, an array or a map: a value in C++, which the optional shares
-    /// as a <c>std::shared_ptr</c> so that some never copies it (#1756). A string and a function value
-    /// cannot be changed and an object is a <c>std::shared_ptr</c> already: their optional stays a
-    /// <c>std::optional</c>.
+    /// Whether an optional holds a list, an array, a map or a set: a value in C++, which the optional holds
+    /// as the <c>std::shared_ptr</c> its container has, so that some never copies it (#1756). A string and a
+    /// function value cannot be changed and an object is a <c>std::shared_ptr</c> already: their optional
+    /// stays a <c>std::optional</c>.
     /// </summary>
-    private static bool IsShared(IrType type) => type.Underlying is { } held && (held.IsList || held.IsArray || held.Kind == IrTypeKind.Map);
+    private static bool HoldsContainer(IrType type) => type.Underlying is { } held && CppForm.IsContainer(held);
 
-    /// <summary>
-    /// The variables of a function that live in a <c>std::shared_ptr</c> cell: those a closure captures
-    /// and those some of a container is made of. A parameter is not one of the latter: C++ passes it by
-    /// value or by reference, and its optional is a new shared value.
-    /// </summary>
-    private void EnterCells(IrFunction fn) {
-      var captured = IrClosures.Captured(fn.Body);
-      var held = IrTree.Nodes(fn.Body).OfType<IrSome>()
-        .Where(some => IsShared(some.Type))
-        .Select(some => some.Value).OfType<IrLocalRef>()
-        .Select(reference => reference.Local)
-        .Where(local => !fn.Parameters.Contains(local))
-        .ToHashSet();
-      this._capturedLocals = [.. captured, .. held];
-      this._reboundLocals = [.. held.Where(local => !captured.Contains(local))];
-    }
+    /// <summary>Whether an expression makes a new container, which C++ gives by value.</summary>
+    private static bool IsNew(IrExpr expression) => CppForm.IsContainer(expression.Type) && expression switch {
+      IrNewArray or IrIntrinsic => true,
+      IrCollection { Op: var op } => op is not (IrCollectionOp.ListGet or IrCollectionOp.MapGet),
+      _ => false
+    };
 
-    private void LeaveCells() {
-      this._capturedLocals = [];
-      this._reboundLocals = [];
-    }
+    /// <summary>Whether an expression is a place of C++ a reference may name, not a value that ends with the expression.</summary>
+    private bool IsPlace(IrExpr expression) => expression switch {
+      IrLocalRef or IrGlobalRef => true,
+      IrFieldLoad load => load.Target.Type.IsObject || this.IsPlace(load.Target),
+      IrArrayLoad load => this.IsPlace(load.Array),
+      IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } load => this.IsPlace(load.Arguments[0]),
+      _ => false
+    };
 
-    /// <summary>The assignment of a value to a variable; a variable an optional shares gets new storage.</summary>
-    private string Assignment(IrLocal local, string value) {
-      if (!this._reboundLocals.Contains(local))
-        return $"{this.LocalAccess(local)} = {value}";
+    /// <summary>A new container in the form of the place it goes to.</summary>
+    private string Shared(IrExpr made, string code) {
+      if (this.FormOf(made) is not { IsShared: true })
+        return code;
 
       this._sourceIncludes.Add("<memory>");
-      return $"{this._locals[local]} = std::make_shared<{this.CppType(local.Type, inHeader: false)}>({value})";
+      var held = this.HeldTypeOf(made);
+      return $"std::make_shared<{held}>({(code == held + "{}" ? "" : code)})";
     }
 
-    private string EmitSome(IrSome some) {
-      if (!IsShared(some.Type))
-        return $"{this.CppType(some.Type, inHeader: false)}({this.EmitExpr(some.Value)})";
+    /// <summary>
+    /// The container or the string itself, whatever holds it: what an operation on it takes. One that may be
+    /// <c>null</c> throws the null reference the IR traps with. Any other expression is written as it is.
+    /// </summary>
+    private string EmitHeld(IrExpr expression) {
+      var form = this.FormOf(expression);
+      var isShared = CppForm.IsContainer(expression.Type) && form is { IsShared: true };
+      if (isShared && IsNew(expression))
+        return this.EmitValue(expression);
+      if (!isShared && !(CppForm.IsText(expression.Type) && form is { IsOptionalText: true }))
+        return this.EmitExpr(expression);
+      if (!form!.MayBeNull)
+        return $"(*{this.EmitExpr(expression)})";
 
-      if (some.Value is IrLocalRef { Local: var local } && this._capturedLocals.Contains(local))
-        return this._locals[local];
-
-      this._sourceIncludes.Add("<memory>");
-      return $"std::make_shared<{this.CppType(some.Value.Type, inHeader: false)}>({this.EmitExpr(some.Value)})";
+      this.UseHelper(CppHelpers.Deref);
+      return $"{CppHelpers.Deref}({this.EmitTyped(expression, expression.Type, form)})";
     }
 
-    private string EmitIsNone(IrIsNone isNone) => IsShared(isNone.Value.Type)
+    /// <summary>A string where the IR reads <c>null</c> as the empty one: written, or joined to others. Any other expression is written as it is.</summary>
+    private string EmitText(IrExpr value) => this.FormOf(value) is { IsOptionalText: true } form
+      ? $"({this.EmitTyped(value, value.Type, form)}).value_or(\"\")"
+      : this.EmitExpr(value);
+
+    /// <summary>A value with exactly the C++ type of the place it goes to, where a template takes both.</summary>
+    private string EmitTyped(IrExpr value, IrType type, CppForm? form) {
+      if (value is IrNull && (CppForm.IsContainer(type) || CppForm.IsText(type)))
+        return $"{this.CppType(type, inHeader: false, form)}()";
+
+      var code = this.EmitExpr(value);
+      return CppForm.IsText(type) && form is { IsOptionalText: true } && this.FormOf(value) is not { IsOptionalText: true }
+        ? $"{this.CppType(type, inHeader: false, form)}({code})"
+        : code;
+    }
+
+    /// <summary>The element a container is given, with exactly the C++ type of its elements.</summary>
+    private string EmitElement(IrExpr value, IrExpr container) => this.EmitTyped(value, value.Type, this.FormOf(container)?.Element);
+
+    private string EmitConditional(IrConditional choice) {
+      var form = this.FormOf(choice);
+      string Branch(IrExpr branch, bool whenTrue) {
+        if (!this._forms.IsShownPresent(this.FunctionName, choice, whenTrue))
+          return CppForm.IsText(branch.Type) ? this.EmitTyped(branch, branch.Type, form) : this.EmitExpr(branch);
+
+        // The condition has just shown the string to be there.
+        var present = $"(*{this.EmitExpr(branch)})";
+        return form!.IsOptionalText ? $"{this.TypeOf(choice)}({present})" : present;
+      }
+
+      return $"({this.EmitExpr(choice.Condition)} ? {Branch(choice.WhenTrue, true)} : {Branch(choice.WhenFalse, false)})";
+    }
+
+    /// <summary>Whether a reference is <c>null</c>: a constant for a container and a string whose place never is.</summary>
+    private string EmitIsNull(IrExpr value) {
+      if (value is IrNull)
+        return "true";
+
+      var form = this.FormOf(value);
+      var code = this.EmitExpr(value);
+      if (CppForm.IsText(value.Type) ? form!.IsOptionalText : !CppForm.IsContainer(value.Type) || form!.IsShared)
+        return CppForm.IsText(value.Type) ? $"(!({code}).has_value())" : $"(({code}) == nullptr)";
+
+      // The value is still evaluated, and a parameter still used.
+      return $"(static_cast<void>({code}), false)";
+    }
+
+    /// <summary>Whether two references are one, or two strings are equal; a string or a container is compared with <c>null</c> by a test.</summary>
+    private string EmitSame(IrExpr left, IrExpr right) => left is IrNull ? this.EmitIsNull(right)
+      : right is IrNull ? this.EmitIsNull(left)
+      : $"({this.EmitExpr(left)} == {this.EmitExpr(right)})";
+
+    /// <summary>
+    /// A call with its arguments: a value that ends with the expression and that the function writes into is
+    /// kept in a variable for the time of the call.
+    /// </summary>
+    /// <param name="function">The function of the IR that is called.</param>
+    /// <param name="first">The number of its parameters that stand in front of the arguments.</param>
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="result">The type of the call.</param>
+    /// <param name="call">Writes the call around the arguments.</param>
+    private string EmitWithArguments(string function, int first, IReadOnlyList<IrExpr> arguments, IrType result, System.Func<string, string> call) {
+      var modes = this._functionMap.TryGetValue(function, out var target) ? this._forms.Modes(target) : [];
+      var kept = new System.Text.StringBuilder();
+      var passed = new string[arguments.Count];
+      for (var index = 0; index < passed.Length; ++index) {
+        passed[index] = this.EmitExpr(arguments[index]);
+        if (index + first >= modes.Length || modes[index + first] != ParamMode.MutRef || this.IsPlace(arguments[index]))
+          continue;
+
+        var variable = this.Temp("ply_arg");
+        kept.Append("auto ").Append(variable).Append(" = ").Append(passed[index]).Append("; ");
+        passed[index] = variable;
+      }
+
+      var text = call(string.Join(", ", passed));
+      return kept.Length == 0 ? text : $"[&]() {{ {kept}{(result.Representation == IrType.Void ? "" : "return ")}{text}; }}()";
+    }
+
+    private string EmitSome(IrSome some) => HoldsContainer(some.Type)
+      ? this.EmitExpr(some.Value)
+      : $"{this.TypeOf(some)}({this.EmitExpr(some.Value)})";
+
+    private string EmitIsNone(IrIsNone isNone) => HoldsContainer(isNone.Value.Type)
       ? $"({this.EmitExpr(isNone.Value)} == nullptr)"
       : $"(!({this.EmitExpr(isNone.Value)}).has_value())";
+
+    private string EmitUnwrap(IrUnwrap unwrap) {
+      var value = this.EmitExpr(unwrap.Value);
+      if (unwrap.IsTested)
+        return HoldsContainer(unwrap.Value.Type) ? value : $"(*({value}))";
+
+      this.UseHelper(CppHelpers.Unwrap);
+      return $"{CppHelpers.Unwrap}({value})";
+    }
+
+    private string EmitCoalesce(IrCoalesce coalesce) {
+      var value = this.EmitExpr(coalesce.Value);
+      if (HoldsContainer(coalesce.Value.Type))
+        return $"[&]() {{ auto ply_opt = {value}; return ply_opt != nullptr ? ply_opt : ({this.EmitExpr(coalesce.Fallback)}); }}()";
+
+      var form = this.FormOf(coalesce);
+      var held = coalesce.Fallback.Type.IsOptional ? "ply_opt" : "*ply_opt";
+      if (form is { IsOptionalText: true })
+        held = $"{this.TypeOf(coalesce)}({held})";
+      return $"[&]() {{ auto ply_opt = {value}; return ply_opt.has_value() ? {held} : ({this.EmitTyped(coalesce.Fallback, coalesce.Type, form)}); }}()";
+    }
 
   }
 
