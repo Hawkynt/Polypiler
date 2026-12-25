@@ -3,7 +3,7 @@ Licence: MIT
 
 num-bigint is offered under MIT OR Apache-2.0; it is used here under MIT.
 
-The helper of Polypiler.Core.Backends.Cpp/CppHelpers.BigInts.cs - the type PlyBigInt with its operators -
+The helper of Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.BigInts.cs - the type PlyBigInt with its operators -
 carries the algorithms of num-bigint 0.5.1 (commit 33c59ba44b7bdb09975b38a321b1b88c6a444005)
 across into the ISO C++17 that the generated files are written in:
 

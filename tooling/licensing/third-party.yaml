@@ -51,7 +51,7 @@ notices:
   - path: Polypiler.Core.Backends.Rust/Helpers/THIRD-PARTY-NOTICE.num-bigint.txt
     components:
       - { name: 'num-bigint 0.5.1 (rust-num/num-bigint 33c59ba44b7bdb09975b38a321b1b88c6a444005)', licence: MIT }
-  - path: Polypiler.Core.Backends.Cpp/THIRD-PARTY-NOTICE.num-bigint.txt
+  - path: Polypiler.Core.Backends.Cpp/Helpers/THIRD-PARTY-NOTICE.num-bigint.txt
     components:
       - { name: 'num-bigint 0.5.1 (rust-num/num-bigint 33c59ba44b7bdb09975b38a321b1b88c6a444005)', licence: MIT }
   - path: Polypiler.Core.Backends.Go/Printing/THIRD-PARTY-NOTICE.go.txt
