@@ -62,12 +62,19 @@ and the code they rewrite computes with and without them alike.
 | Construct | Becomes | Status |
 | --- | --- | --- |
 | `private`/`internal` `static` field of a supported type, with or without an initializer | a global | supported |
-| `static readonly` field whose initializer is no constant, or an array one whose elements a method writes (assignment, compound assignment, `++`/`--`, `Array.Fill`/`Clear`, the target of `Array.Copy`) | a global | supported; a `static readonly` table only read stays a constant table |
+| `static readonly` field whose initializer is no constant, or an array one whose elements a method writes (assignment, compound assignment, `++`/`--`, `Array.Fill`/`Clear`, the target of `Array.Copy`, `CopyTo` or `Buffer.BlockCopy`) | a global | supported; a `static readonly` table only read stays a constant table |
+| `static readonly` table of constants whose array is handed on (#3080): passed as `T[]`, returned, assigned, an arm of `?:`, a row, a source of LINQ other than `ToArray`, a `Span<T>` | a global, one array made once: every name of it is a name of that array | supported; a row may name a table of another class wherever that is declared |
+| `static readonly` table of constants that is copied (`ToArray()` of numbers, `CopyTo`) or read through a `ReadOnlySpan<T>` or `ReadOnlyMemory<T>` (#3080) | a constant table, copied or read through a read-only view of it ([views](views.md)) | supported |
+| `static readonly` table of constants of several dimensions, `T[,]` (#3083), that is only read: `T[i, j]`, `Length`, `GetLength` of a constant dimension, `foreach` | a constant table of one dimension, the last index running fastest; an index whose form does not show that it lies in its dimension is checked against it | supported; elements are numbers, `char` or `string` |
+| `static readonly` table of tuples of constants, `(int Offset, int Bits)[]` (#3115), that is only read: `T[i].Offset`, `T[i]`, `T.Length`, a deconstruction, `foreach` | a constant table per element that is read, `T_Offset` and `T_Bits`; an entry read as a value is made of its elements, and one nothing reads is left out | supported; elements are numbers, `char` or `string`; written, handed on, viewed or read with `^i` or a range it is `PLY1002`, and so is one the initializer of another field reads |
+| the same `public` in a `public` class, written, handed on, computed or not `readonly` | — | `PLY1002` |
+| a `public static readonly` table of a `public` class whose array is handed on | — | `PLY1002`: code outside the module could write it |
 | reads, assignments, `++`, `--`, compound assignments, also as `Class.field` | `IrGlobalRef`, `IrGlobalAssign`, `IrStep` | supported |
 | a local or parameter of the name of a field | hides the field, as in C# | supported; the backend renames what would clash |
 | `public` mutable static field (a `public static readonly` array whose elements are written as well) | — | `PLY1002`: JavaScript code that imports a module cannot assign its exports, and the field made private would no longer be what the class shows |
+| initializer that the one of a global cannot hold: a list or an array passed as a span, `Build(4, [1, 2])`, a spread, `[.. T, 3]`, an endian read (#3110) | a private function of the module, `T_initial`, whose call is the initializer; a private or protected member of a class it names is `internal` | supported where it reads and writes no static field that is state, itself or through a call; otherwise `PLY1002` |
 | initializer that reads a later field or its own, or calls a method that reads or writes a static field | — | `PLY1002` |
-| static constructor, static property, an attribute on a field (`[ThreadStatic]`), `volatile`, `Interlocked`, `lock` | — | `PLY1002` |
+| static constructor, static property that is not a constant, an attribute on a field (`[ThreadStatic]`), `volatile`, `Interlocked`, `lock` | — | `PLY1002` |
 | array field that is assigned, or has no initializer; a string field without an initializer (null); a static field of a struct type | — | `PLY1002` |
 
 ## JavaScript frontend
@@ -139,5 +146,5 @@ first three numbers 723471715, 2497366906, 2064144800 and 8748534153485358512, 3
 
 ## Not yet
 
-Instance state, static properties and static constructors (classes and instances), public mutable
+Instance state, static properties that are not constants and static constructors (classes and instances), public mutable
 state and live-binding exports, threads and atomics, and module graphs of several files.

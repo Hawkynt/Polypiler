@@ -50,7 +50,7 @@ public static class CSharpViewApi {
     new(Marshal, "Cast", [1], "Reinterpret", "between number types; little-endian, the length truncated to whole elements"),
     new(Marshal, "AsBytes", [1], "Reinterpret", "to bytes"),
     new(Marshal, "Read", [1], "LoadLittle", "of a number type of more than one byte; a value outside the span traps with ArgumentOutOfRange"),
-    new(Marshal, "Write", [2], "StoreLittle", "of a number type of more than one byte, the value free of traps and effects")
+    new(Marshal, "Write", [2], "StoreLittle", "of a number type of more than one byte")
   ];
 
   /// <summary>The syntax of views the frontend imports, each with the construct of the IR it becomes.</summary>
@@ -58,6 +58,9 @@ public static class CSharpViewApi {
     ("Span<T>, ReadOnlySpan<T> of sbyte, byte, short, ushort, int, uint, long, ulong, float, double", "IrType.Span, IrType.ReadOnlySpan"),
     ("implicit conversion of an array to a span, of a span to a read-only span", "ViewOf"),
     ("new Span<T>(array), new Span<T>(array, start, length)", "ViewOf"),
+    ("default, default(T), null, new() and T.Empty as a span or a memory", "ViewOf of an array of no elements"),
+    ("\"RIFF\"u8, also joined with +", "ViewOf of a constant table, one per text"),
+    ("\"RIFF\"u8.ToArray()", "ArrayOf of the bytes"),
     ("view[index]", "IrArrayLoad, IrStore"),
     ("view[^n]", "IrArrayLoad at ViewLength - n"),
     ("view.Length", "ViewLength"),
@@ -81,6 +84,7 @@ public static class CSharpViewApi {
     ("Span<T> of a type that is not a number", "System.Span<"),
     ("Span<char>", "System.Span<char>"),
     ("a ref local", "MemoryMarshal.GetReference"),
+    ("== and != of two spans", "a comparison of two spans"),
     ("stackalloc with an initializer", "stackalloc with an initializer"),
     ("a member of the span types the table does not list, such as MemoryExtensions.Reverse", "MemoryExtensions.Reverse"),
     ("a member of the memory types the table does not list, such as Memory<T>.CopyTo", "Memory.CopyTo"),

@@ -26,11 +26,11 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// Whether the modifiers of a parameter only say how it is passed - <c>ref</c>, <c>out</c>, <c>in</c>,
-  /// <c>ref readonly</c> - on a method of a static class, which takes such parameters. A struct
+  /// <c>ref readonly</c> - on a method of a static class or a local function, which take such parameters. A struct
   /// passed by reference is still refused: a write of its field through the reference has no form yet.
   /// </summary>
   private bool TakesByReference(IMethodSymbol method, IrLocal? receiver, ParameterSyntax parameter, IParameterSymbol symbol)
-    => receiver is null && method.MethodKind == MethodKind.Ordinary && this.IsOwn(method)
+    => receiver is null && (method.MethodKind == MethodKind.Ordinary && this.IsOwn(method) || this._lifted.ContainsKey(method))
       && symbol.Type is not { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None }
       && parameter.Modifiers.All(modifier => modifier.Kind() is SyntaxKind.RefKeyword or SyntaxKind.OutKeyword or SyntaxKind.InKeyword or SyntaxKind.ReadOnlyKeyword);
 
