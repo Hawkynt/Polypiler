@@ -657,6 +657,8 @@ internal sealed partial class KotlinLowerer {
         return Extreme(IrIntrinsicOp.Max, receiver, Argument(type));
       case "coerceAtMost" when arguments.Count == 1:
         return Extreme(IrIntrinsicOp.Min, receiver, Argument(type));
+      case "toString" when arguments.Count == 1 && type.IsSigned:
+        return new IrCall(this.RadixText(), IrType.String, [Widen(receiver, IrType.I64), Argument(IrType.I32)]);
       default:
         throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
     }
