@@ -57,10 +57,11 @@ public sealed class CSharpCorpusTests {
         File.WriteAllText(Path.Combine(output, "mixer.go"), "package mixer\n\nfunc Sum(data []uint8) uint32 {\n");
         File.WriteAllText(Path.Combine(output, "mixer.hpp"), "namespace mixer {\n\nstd::uint32_t sum(std::span<const std::uint8_t> data);\n\n}\n");
         File.WriteAllText(Path.Combine(output, "mixer.cpp"), "#include \"mixer.hpp\"\n");
+        File.WriteAllText(Path.Combine(output, "Mixer.jar"), "");
         return this.Translation;
       }
 
-      var folder = argv[0] == "go" ? argv[3] : argv[0] == "sh" ? argv[4] : Path.GetDirectoryName(argv.First(argument => argument.EndsWith("Driver.csproj") || argument.EndsWith("Cargo.toml") || argument.EndsWith("driver.py") || argument.EndsWith("driver.pl")))!;
+      var folder = argv[0] == "go" ? argv[3] : argv[0] == "sh" ? argv[4] : argv[1].EndsWith(".java") ? Path.GetDirectoryName(Path.GetDirectoryName(argv[1]))! : Path.GetDirectoryName(argv.First(argument => argument.EndsWith("Driver.csproj") || argument.EndsWith("Cargo.toml") || argument.EndsWith("driver.py") || argument.EndsWith("driver.pl")))!;
       var lines = this.Results(Path.GetFileName(folder), File.ReadAllLines(Path.Combine(folder, CSharpCorpusDriver.Cases)));
       if (lines is not null)
         File.WriteAllLines(Path.Combine(folder, CSharpCorpusDriver.Results), lines);
@@ -254,12 +255,13 @@ public sealed class CSharpCorpusTests {
   [TestCase("python", "Traceback (most recent call last):\nNameError: x", "NameError: x")]
   [TestCase("go", "# translation\nsrc/mixer.go:3:9: undefined: x", "undefined: x")]
   [TestCase("cpp", "src/mixer.cpp:3:9: error: 'x' was not declared in this scope", "'x' was not declared in this scope")]
+  [TestCase("jvm", "WARNING: a notice of the launcher\nkat: java.lang.VerifyError: Bad type on operand stack", "java.lang.VerifyError: Bad type on operand stack")]
   [TestCase("perl", "Can't locate Mixer.pm in @INC", "Can't locate Mixer.pm in @INC")]
   public void FirstError_IsThatOfTheToolchain(string language, string text, string error) => Assert.That(CSharpCorpusDriver.FirstError(language, text), Does.StartWith(error));
 
   // --- the comparison -----------------------------------------------------------------------------------
 
-  private static IEnumerable<KatTarget> Targets => [KatTarget.CSharp, KatTarget.Rust, KatTarget.Python, KatTarget.Perl, KatTarget.Go, KatTarget.Cpp];
+  private static IEnumerable<KatTarget> Targets => [KatTarget.CSharp, KatTarget.Rust, KatTarget.Python, KatTarget.Perl, KatTarget.Go, KatTarget.Cpp, KatTarget.Jvm];
 
   [TestCaseSource(nameof(Targets))]
   public void EqualResults_PassOnEveryTarget(KatTarget target) {
@@ -443,7 +445,7 @@ public sealed class CSharpCorpusTests {
   /// <summary>#3324, #3333: without <c>--targets</c> every target that has a driver is checked.</summary>
   [Test]
   public void CommandWithoutTargets_ChecksAllSix()
-    => Assert.That(this.Run(new FakeRunner(), "mini.mixer").Output, Is.EqualTo("mini.mixer: 357 cases, 1 published; csharp 357 / 357 pass; rust 357 / 357 pass; python 357 / 357 pass; perl 357 / 357 pass; go 357 / 357 pass; cpp 357 / 357 pass\n"));
+    => Assert.That(this.Run(new FakeRunner(), "mini.mixer").Output, Is.EqualTo("mini.mixer: 357 cases, 1 published; csharp 357 / 357 pass; rust 357 / 357 pass; python 357 / 357 pass; perl 357 / 357 pass; go 357 / 357 pass; cpp 357 / 357 pass; jvm 357 / 357 pass\n"));
 
   [Test]
   public void RequiredTargetThatFails_FailsTheCommand_AndAnotherDoesNot() {

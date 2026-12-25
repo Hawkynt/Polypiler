@@ -12,7 +12,7 @@ using Polypiler.Tooling.Toolchains;
 namespace Polypiler.Tooling.Corpus;
 
 /// <summary>
-/// <c>corpus csharp (&lt;id&gt;... | --all | --repository &lt;owner/repo&gt;) [--targets csharp,rust,python,perl,go,cpp]
+/// <c>corpus csharp (&lt;id&gt;... | --all | --repository &lt;owner/repo&gt;) [--targets csharp,rust,python,perl,go,cpp,jvm]
 /// [--require &lt;target&gt;,...] [--jobs &lt;n&gt;] [--polypiler &lt;path&gt;] [--report &lt;file.md&gt;] [--work &lt;dir&gt;]</c> holds the
 /// translations of the entries of <see cref="CSharpCorpusList.RepositoryPath"/> against the original run by
 /// <c>dotnet</c> (#2886); <c>--repository</c> takes the entries of one pinned repository (#2980). It prints
@@ -29,7 +29,7 @@ public sealed class CSharpCorpusCommand(IProcessRunner runner, string root) {
   /// <summary>The folder the programs and translations go to below the repository root.</summary>
   public const string Work = "artifacts/corpus-csharp";
 
-  private const string AllTargets = "csharp,rust,python,perl,go,cpp";
+  private const string AllTargets = "csharp,rust,python,perl,go,cpp,jvm";
 
   private static readonly string[] _options = ["--repository", "--targets", "--require", "--jobs", "--polypiler", "--report", "--work"];
 

@@ -59,6 +59,8 @@ public static partial class CSharpCorpusDriver {
         return WriteGo(folder, source);
       case "cpp":
         return WriteCpp(folder, source);
+      case "jvm":
+        return WriteJvm(folder, source);
       default:
         throw new ArgumentException($"no driver for '{language}'", nameof(language));
     }
@@ -288,6 +290,7 @@ public static partial class CSharpCorpusDriver {
     "perl" => KatPerl.FirstError(text),
     "go" => KatGo.FirstError(text),
     "cpp" => KatCpp.FirstError(text),
+    "jvm" => KatJvm.FirstError(text),
     _ => KatHarness.FirstProblem(text, ": error ")
   };
 
