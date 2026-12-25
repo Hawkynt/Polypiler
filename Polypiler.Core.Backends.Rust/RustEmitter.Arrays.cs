@@ -681,7 +681,10 @@ public static partial class RustEmitter {
       foreach (var position in copies) {
         var name = this.Temporary("row");
         statements.Add(new RsLet(name, false, null, this.Vector(call.Arguments[position], false)));
-        bound[position] = new RsReference(false, new RsPath(name) { Type = call.Arguments[position].Type }) { Type = call.Arguments[position].Type };
+        RsExpression lent = new RsReference(false, new RsPath(name) { Type = call.Arguments[position].Type }) { Type = call.Arguments[position].Type };
+        // A parameter that may be null takes it as Some (the nullable key of aead/tiaoxin.js's copyWord).
+        bound[position] = this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is { } target
+          && this._arrayNulls.MayBeNull(call.Function, target.Parameters[position]) ? new RsCall(new RsPath("Some"), [lent]) { Type = lent.Type } : lent;
       }
 
       var made = make(bound);
