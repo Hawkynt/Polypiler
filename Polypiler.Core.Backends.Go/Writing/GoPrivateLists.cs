@@ -53,7 +53,8 @@ internal static class GoPrivateLists {
         case IrLocalRef { Local: var used } when used == list:
           ++uses;
           break;
-        case IrCollection { Arguments: [IrLocalRef { Local: var held }, ..] } when held == list:
+        // The first element of a list made of its elements is no list the operation works on.
+        case IrCollection { Op: not IrCollectionOp.ListOf, Arguments: [IrLocalRef { Local: var held }, ..] } when held == list:
           --uses;
           break;
         case IrLambda lambda when lambda.Captures.Contains(list):

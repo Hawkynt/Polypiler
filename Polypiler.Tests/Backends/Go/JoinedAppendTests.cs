@@ -24,6 +24,8 @@ public sealed class JoinedAppendTests {
 
   private static readonly IrLocal Other = L("other", Buffer);
 
+  private static readonly IrLocal Lists = L("lists", IrType.List(Buffer));
+
   private static readonly IrGlobal Log = new("Log", Buffer, new IrCollection(IrCollectionOp.ListNew, Buffer, []));
 
   private static readonly IrDeclare New = new(Own, new IrCollection(IrCollectionOp.ListNew, Buffer, []));
@@ -106,6 +108,7 @@ public sealed class JoinedAppendTests {
     Assert.That(Appends(Text(New, Pass(Own), Add(Own, At(0)), Add(Own, At(1)))), Is.EqualTo(2), "passed on before");
     Assert.That(Appends(Text(New, While(Add(Own, At(0)), Add(Own, At(1)), Pass(Own)))), Is.EqualTo(2), "passed on by the pass before");
     Assert.That(Appends(Text(New, new IrDeclare(Other, R(Own)), Add(Own, At(0)), Add(Own, At(1)))), Is.EqualTo(2), "has another name");
+    Assert.That(Appends(Text(New, new IrDeclare(Lists, new IrCollection(IrCollectionOp.ListOf, Lists.Type, [R(Own)])), Add(Own, At(0)), Add(Own, At(1)))), Is.EqualTo(2), "is an element of a list");
     Assert.That(Appends(Text(New, new IrAssign(Own, R(P)), Add(Own, At(0)), Add(Own, At(1)))), Is.EqualTo(2), "is another list");
     Assert.That(Appends(Text(new IrDeclare(Own, R(P)), Add(Own, At(0)), Add(Own, At(1)))), Is.EqualTo(2), "was never made here");
   });
