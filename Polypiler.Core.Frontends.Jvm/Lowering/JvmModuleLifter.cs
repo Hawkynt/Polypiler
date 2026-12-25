@@ -229,6 +229,12 @@ internal static class JvmModuleLifter {
         j += 4;
       }
 
+      while (TryReadDecodedElements(cls, insts, j, elemType) is { } decoded && decoded.Start + decoded.Elements.Length <= length) {
+        decoded.Elements.CopyTo(elements, decoded.Start);
+        filled.AsSpan(decoded.Start, decoded.Elements.Length).Fill(true);
+        j += 3;
+      }
+
       if (j < insts.Count && insts[j].Opcode == JvmOpcodes.Putstatic
           && cls.ConstantPool.TryGetMemberRef(insts[j].Operand1) is { } member) {
         if (length > 0 && filled.All(x => x))
@@ -240,6 +246,27 @@ internal static class JvmModuleLifter {
             Enumerable.Range(0, length).Select(k => filled[k] ? elements[k] : (IrExpr)new IrStrConst("")).ToArray());
       }
     }
+  }
+
+  /// <summary>
+  /// Elements of a table that Polypiler's JVM backend decodes from a string constant (#2969): the position of the
+  /// first, the text and the call of the decoder. A character holds 8 or 16 bits, two hold 32 and four 64, the high one first.
+  /// </summary>
+  private static (int Start, IrExpr[] Elements)? TryReadDecodedElements(JvmClassFile cls, IReadOnlyList<JvmInstruction> insts, int at, IrType element) {
+    var pool = cls.ConstantPool;
+    if (at + 2 >= insts.Count
+        || !TryReadIntConst(insts[at], pool, out var start) || start < 0
+        || insts[at + 1].Opcode is not (JvmOpcodes.Ldc or JvmOpcodes.LdcW) || EntryOf(pool, insts[at + 1].Operand1, JvmConstantTag.String) is not { } constant
+        || insts[at + 2].Opcode != JvmOpcodes.Invokestatic
+        || pool.TryGetMemberRef(insts[at + 2].Operand1) is not { } decoder
+        || decoder.Owner != cls.ThisClass || !decoder.Name.StartsWith("$table_", StringComparison.Ordinal))
+      return null;
+
+    var units = element.Kind switch { IrTypeKind.I64 => 4, IrTypeKind.I32 => 2, _ => 1 };
+    var text = pool.TryGetUtf8(constant.Index1)!;
+    return text.Length % units == 0
+      ? (start, [.. text.Chunk(units).Select(characters => new IrConst(element, IrOperators.Wrap(element, characters.Aggregate(0L, (bits, unit) => (bits << 16) | unit))))])
+      : null;
   }
 
   private static JvmCpEntry? EntryOf(JvmConstantPool pool, int index, JvmConstantTag tag) {
