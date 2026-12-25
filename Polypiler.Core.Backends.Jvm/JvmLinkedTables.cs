@@ -96,7 +96,7 @@ internal static class JvmLinkedTables {
   }
 
   /// <summary>Every statement of a block, those of its blocks and of the lambdas it makes included.</summary>
-  private static IEnumerable<IrStmt> Statements(IrBlock block)
+  internal static IEnumerable<IrStmt> Statements(IrBlock block)
     => block.Statements.SelectMany(statement => IrTree.Blocks(statement)
         .Concat(IrTree.Expressions(statement).SelectMany(IrTree.Nodes).OfType<IrLambda>().Select(lambda => lambda.Body))
         .SelectMany(Statements).Prepend(statement));

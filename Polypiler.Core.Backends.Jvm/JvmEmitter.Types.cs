@@ -376,7 +376,7 @@ public static partial class JvmEmitter {
         } else if (argCount == 1) {
           ctx.EmitExpr(initCall.Arguments[1]);
           ctx.Code.EmitInvoke(JvmOpcode.Invokespecial, targetClass, "<init>", "(Ljava/lang/String;)V", 1);
-        } else if (JvmTypeMapper.HasMessageAndCauseCtor(targetClass)) {
+        } else if (this._names.HasMessageAndCauseCtor(targetClass)) {
           ctx.EmitExpr(initCall.Arguments[1]);
           ctx.EmitExpr(initCall.Arguments[2]);
           ctx.Code.EmitInvoke(JvmOpcode.Invokespecial, targetClass, "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V", 2);

@@ -162,6 +162,7 @@ internal sealed class JvmModuleNames {
     this._packagePrefix = string.IsNullOrWhiteSpace(packageName) ? "" : packageName.Trim().Replace('.', '/') + "/";
     this.ModuleInternalName = this._packagePrefix + this._moduleSimpleName;
     this._changedTypes = JvmLinkedTables.Of(module);
+    this._selectsArgumentOutOfRange = JvmExceptionSelection.SelectsArgumentOutOfRange(module);
 
     var used = this._used;
     used.Add(this.ModuleInternalName);
@@ -260,6 +261,25 @@ internal sealed class JvmModuleNames {
   private string ReferenceListName(IrType type)
     => this._changedTypes.Contains(type) ? this.CountedList ??= this.Unused("CountedList") : "java/util/ArrayList";
 
+  /// <summary>Whether the module tells an <c>ArgumentOutOfRangeException</c> from the exceptions around it (#3086).</summary>
+  private readonly bool _selectsArgumentOutOfRange;
+
+  /// <summary>The internal name of the module's own <c>ArgumentOutOfRangeException</c>, once a class file has named it (#3086).</summary>
+  public string? ArgumentOutOfRange { get; private set; }
+
+  /// <summary>
+  /// The internal name of the exception of an index outside a list: the module's own <c>ArgumentOutOfRangeException</c> where it
+  /// tells one from the exceptions around it, else <c>IndexOutOfBoundsException</c>, which the lists of the JDK throw.
+  /// </summary>
+  public string ListFailureName
+    => this._selectsArgumentOutOfRange ? this.DeclarationInternalName(IrExceptionClass.ArgumentOutOfRangeException) : JvmTypeMapper.ExceptionInternalName(IrExceptionClass.IndexOutOfRangeException);
+
+  /// <summary>Whether the lists of the JDK throw another class for an index outside than the module's handlers select.</summary>
+  public bool TranslatesListFailures => this._selectsArgumentOutOfRange;
+
+  /// <summary>Whether an exception class has a <c>(String, Throwable)</c> constructor: some of the JDK's, and the module's own.</summary>
+  public bool HasMessageAndCauseCtor(string internalName) => internalName == this.ArgumentOutOfRange || JvmTypeMapper.HasMessageAndCauseCtor(internalName);
+
   /// <summary>A name of a class of the module no other class has: the module's class, <c>$</c>, the name, and a number where it is taken.</summary>
   private string Unused(string name) {
     var simple = this.ModuleInternalName + "$" + name;
@@ -310,6 +330,8 @@ internal sealed class JvmModuleNames {
 
   /// <summary>Returns the internal JVM name for a declared struct, class, interface, or library exception class.</summary>
   public string DeclarationInternalName(IrTypeDeclaration decl) {
+    if (decl == IrExceptionClass.ArgumentOutOfRangeException && this._selectsArgumentOutOfRange)
+      return this.ArgumentOutOfRange ??= this.Unused("ArgumentOutOfRangeException");
     if (decl is IrClassType cls && IrExceptionClass.IsLibrary(cls))
       return JvmTypeMapper.ExceptionInternalName(cls);
 

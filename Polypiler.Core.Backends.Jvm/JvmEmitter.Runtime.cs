@@ -647,7 +647,7 @@ public static partial class JvmEmitter {
           case IrCollectionOp.ListGet:
             this.EmitExpr(args[0]);
             this.EmitExpr(args[1]);
-            this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "get", "(I)Ljava/lang/Object;", 1, objType);
+            this.EmitListAccess("get", "(I)Ljava/lang/Object;", takesItem: false, givesItem: true);
             this.EmitUnboxFromObject(colType.Element!);
             if (colType.Element!.IsStruct)
               this._owner.EmitStructCopyCall(this.Code, colType.Element!.StructType!);
@@ -657,7 +657,7 @@ public static partial class JvmEmitter {
             this.EmitExpr(args[1]);
             this.EmitExpr(args[2]);
             this.EmitBox(colType.Element!, normalizeNegativeZero: true);
-            this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "set", "(ILjava/lang/Object;)Ljava/lang/Object;", 2, objType);
+            this.EmitListAccess("set", "(ILjava/lang/Object;)Ljava/lang/Object;", takesItem: true, givesItem: true);
             this.Code.EmitPop();
             break;
           case IrCollectionOp.ListAdd:
@@ -672,12 +672,12 @@ public static partial class JvmEmitter {
             this.EmitExpr(args[1]);
             this.EmitExpr(args[2]);
             this.EmitBox(colType.Element!, normalizeNegativeZero: true);
-            this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "add", "(ILjava/lang/Object;)V", 2);
+            this.EmitListAccess("add", "(ILjava/lang/Object;)V", takesItem: true, givesItem: false);
             break;
           case IrCollectionOp.ListRemoveAt:
             this.EmitExpr(args[0]);
             this.EmitExpr(args[1]);
-            this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "remove", "(I)Ljava/lang/Object;", 1, objType);
+            this.EmitListAccess("remove", "(I)Ljava/lang/Object;", takesItem: false, givesItem: true);
             this.Code.EmitPop();
             break;
           case IrCollectionOp.ListRemoveLast: {
@@ -841,7 +841,7 @@ public static partial class JvmEmitter {
             this.Code.EmitLoad(keySlot, objType);
             this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/LinkedHashMap", "containsKey", "(Ljava/lang/Object;)Z", 1, VType.Int);
             this.Code.EmitBranch(JvmOpcode.Ifeq, okLabel);
-            this.EmitThrowIllegalArgument("An item with the same key has already been added.");
+            this.EmitThrowDuplicateKey();
             this.Code.MarkLabel(okLabel);
             this.Code.EmitLoad(mapSlot, mapType);
             this.Code.EmitLoad(keySlot, objType);

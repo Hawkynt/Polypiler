@@ -441,6 +441,33 @@ enum's or a number's parse, a cast, a view) gives the trap as its value there an
 form, a trap inside a closure, a step of locked module state and a type named `Error` are refused with
 `PLY1552`.
 
+## JVM bytecode
+
+**Backend.** A library exception is the class of the JDK of the nearest meaning, and a trap is what the
+JVM or the JDK throws for it. Several classes of the IR share one of the JDK, so a handler may take more
+than in .NET, except for the one below.
+
+| IR class (trap) | JVM class |
+| --- | --- |
+| `ArithmeticException`, `DivideByZeroException`, `OverflowException` | `ArithmeticException` |
+| `IndexOutOfRangeException` | `IndexOutOfBoundsException`, of which those of an array and a string derive |
+| `NullReferenceException` | `NullPointerException` |
+| `InvalidCastException` | `ClassCastException` |
+| `InvalidOperationException` | `IllegalStateException`; a changed collection throws `ConcurrentModificationException` |
+| `ArgumentException` | `IllegalArgumentException` |
+| `ArgumentOutOfRangeException` | `<Module>$ArgumentOutOfRangeException` in a module that selects it; else `IllegalArgumentException`, and `IndexOutOfBoundsException` for an index outside a list |
+| `KeyNotFoundException` | `NoSuchElementException` |
+| `FormatException` | `NumberFormatException` |
+| `AssertionException` | `RuntimeException` |
+| `Exception` and the others | `Exception` |
+
+A module **selects** `ArgumentOutOfRangeException` where a catch clause, a type test or a cast names it,
+`ArgumentException` or `IndexOutOfRangeException` ([#3086](https://github.com/Hawkynt/Polypiler/issues/3086)).
+Then the class is one of the module that extends `IllegalArgumentException`, and an index outside a list or a
+view throws it, with the message of the JDK. An access of an `ArrayList` goes through a static method that
+translates the exception; the index is checked once, as before. In every other module nothing can see the
+difference, and the classes of the JDK stay.
+
 ## Kotlin
 
 **Backend** ([the Kotlin backend](../architecture/KOTLIN-BACKEND.md)). A trap is the throw of the JVM

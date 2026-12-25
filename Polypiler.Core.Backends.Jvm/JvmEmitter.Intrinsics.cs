@@ -521,7 +521,7 @@ public static partial class JvmEmitter {
         this.Code.EmitBranch(JvmOpcode.Ifgt, trapLabel);
         this.Code.EmitGoto(okLabel);
         this.Code.MarkLabel(trapLabel);
-        this.EmitThrowIllegalArgument("Slice range is out of bounds.");
+        this.EmitThrowArgumentOutOfRange("Slice range is out of bounds.");
         this.Code.MarkLabel(okLabel);
 
         this.Code.EmitNew(spanClass);
@@ -690,7 +690,7 @@ public static partial class JvmEmitter {
           this.Code.EmitConstInt(0);
           this.Code.EmitGoto(endLabel);
         } else {
-          this.EmitThrowIllegalArgument("Destination span is shorter than source span.");
+          this.EmitThrowArgumentOutOfRange("Destination span is shorter than source span.");
         }
 
         this.Code.MarkLabel(okLabel);
@@ -1670,7 +1670,7 @@ public static partial class JvmEmitter {
         this.Code.EmitGoto(okLabel);
         this.Code.MarkLabel(trapLabel);
         if (isView)
-          this.EmitThrowIllegalArgument("Byte view access out of range.");
+          this.EmitThrowArgumentOutOfRange("Byte view access out of range.");
         else
           this.EmitThrowIndexOutOfBounds("Byte buffer access out of range.");
         this.Code.MarkLabel(okLabel);

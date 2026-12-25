@@ -474,7 +474,7 @@ public static partial class JvmEmitter {
             if (operation.Op == IrCollectionOp.MapAdd) {
               var added = this.Code.DefineLabel();
               this.Code.EmitBranch(JvmOpcode.Ifne, added);
-              this.EmitThrowIllegalArgument("An item with the same key has already been added.");
+              this.EmitThrowDuplicateKey();
               this.Code.MarkLabel(added);
             }
 

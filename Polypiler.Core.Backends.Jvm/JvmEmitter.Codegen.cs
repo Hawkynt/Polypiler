@@ -131,6 +131,7 @@ public static partial class JvmEmitter {
       this.EmitNumberListClasses();
       this.EmitLinkedTableClasses();
       this.EmitCountedListClass();
+      this.EmitArgumentOutOfRangeClass();
       this.EmitLongTextsIfNeeded();
       var classBytes = writer.ToBytes();
       var classEntryPath = this._internalClassName + ".class";
@@ -1458,7 +1459,7 @@ public static partial class JvmEmitter {
 
       private void EmitNewException(IrNew created) {
         var cls = created.Type.ClassType!;
-        var internalName = JvmTypeMapper.ExceptionInternalName(cls);
+        var internalName = this.Names.DeclarationInternalName(cls);
         var arguments = this.EvaluateBeforeConstruction(created.Arguments);
         this.Code.EmitNew(internalName);
         this.Code.EmitDup();
@@ -1468,7 +1469,7 @@ public static partial class JvmEmitter {
         } else if (created.Arguments.Count == 1) {
           arguments[0]();
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;)V", 1);
-        } else if (JvmTypeMapper.HasMessageAndCauseCtor(internalName)) {
+        } else if (this.Names.HasMessageAndCauseCtor(internalName)) {
           arguments[0]();
           arguments[1]();
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V", 2);
@@ -2194,11 +2195,16 @@ public static partial class JvmEmitter {
         this.Code.EmitAthrow();
       }
 
-      private void EmitThrowIllegalArgument(string message) {
-        this.Code.EmitNew("java/lang/IllegalArgumentException");
+      private void EmitThrowDuplicateKey() => this.EmitThrowArgument(IrExceptionClass.ArgumentException, "An item with the same key has already been added.");
+
+      private void EmitThrowArgumentOutOfRange(string message) => this.EmitThrowArgument(IrExceptionClass.ArgumentOutOfRangeException, message);
+
+      private void EmitThrowArgument(IrClassType type, string message) {
+        var name = this.Names.DeclarationInternalName(type);
+        this.Code.EmitNew(name);
         this.Code.EmitDup();
         this.Code.EmitConstString(message);
-        this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/IllegalArgumentException", "<init>", "(Ljava/lang/String;)V", 1);
+        this.Code.EmitInvoke(JvmOpcode.Invokespecial, name, "<init>", "(Ljava/lang/String;)V", 1);
         this.Code.EmitAthrow();
       }
 

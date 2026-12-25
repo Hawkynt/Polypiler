@@ -170,7 +170,9 @@ map or a set whose loops may change it, or whose slots are used again, is a tabl
 | a live loop | by index up to the size at each step | the same |
 | a checked loop | `checkUnchanged` before every step; `set` counts as a change where the module has such a loop | the same where its body may change such a list (below); else the iterator |
 
-An index outside the list throws `IndexOutOfBoundsException`, a changed list in a checked loop
+An index outside the list throws `IndexOutOfBoundsException`, or the module's own
+`ArgumentOutOfRangeException` where a handler asks for the class
+([exceptions](exceptions.md#jvm-bytecode)); a changed list in a checked loop
 `ConcurrentModificationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
 reads it with `toArray()`.
 

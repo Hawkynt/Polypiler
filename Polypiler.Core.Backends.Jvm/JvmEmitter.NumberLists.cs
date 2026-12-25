@@ -32,7 +32,8 @@ public static partial class JvmEmitter {
     /// <summary>How many elements the array of a new list has room for.</summary>
     private const int FirstCapacity = 8;
 
-    private const string OutOfBoundsClass = "java/lang/IndexOutOfBoundsException";
+    /// <summary>The class of the exception an index outside the list throws.</summary>
+    private readonly string _outOfBounds;
 
     private readonly ConstantPool _pool = new();
     private readonly ClassFileWriter _writer;
@@ -50,6 +51,7 @@ public static partial class JvmEmitter {
     public NumberListClass(JvmModuleNames names, JvmProfile profile, IrType element, string name) {
       this._type = element;
       this._name = name;
+      this._outOfBounds = names.ListFailureName;
       this._writer = new(this._pool, profile.MajorVersion, name, ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
       this._element = names.Descriptor(element);
       this._array = "[" + this._element;
@@ -402,12 +404,12 @@ public static partial class JvmEmitter {
         code.MarkLabel(outside);
         code.EmitLoad(0, VType.Int);
         code.EmitLoad(1, VType.Int);
-        code.EmitInvoke(JvmOpcode.Invokestatic, this._name, "outOfBounds", $"(II)L{OutOfBoundsClass};", 2, VType.Object(this._pool.AddClass(OutOfBoundsClass)));
+        code.EmitInvoke(JvmOpcode.Invokestatic, this._name, "outOfBounds", $"(II)L{this._outOfBounds};", 2, VType.Object(this._pool.AddClass(this._outOfBounds)));
         code.EmitAthrow();
       });
 
       // Apart from the check, which stays small enough to be inlined everywhere.
-      this.Static("outOfBounds", $"(II)L{OutOfBoundsClass};", ClassFileWriter.AccPrivate, [VType.Int, VType.Int], code => {
+      this.Static("outOfBounds", $"(II)L{this._outOfBounds};", ClassFileWriter.AccPrivate, [VType.Int, VType.Int], code => {
         const string builder = "java/lang/StringBuilder";
         var builderType = VType.Object(this._pool.AddClass(builder));
         void Text(string text) {
@@ -420,7 +422,7 @@ public static partial class JvmEmitter {
           code.EmitInvoke(JvmOpcode.Invokevirtual, builder, "append", $"(I)L{builder};", 1, builderType);
         }
 
-        code.EmitNew(OutOfBoundsClass);
+        code.EmitNew(this._outOfBounds);
         code.EmitDup();
         code.EmitNew(builder);
         code.EmitDup();
@@ -430,7 +432,7 @@ public static partial class JvmEmitter {
         Text(" out of bounds for length ");
         Value(1);
         code.EmitInvoke(JvmOpcode.Invokevirtual, builder, "toString", "()Ljava/lang/String;", 0, VType.Object(this._pool.AddClass("java/lang/String")));
-        code.EmitInvoke(JvmOpcode.Invokespecial, OutOfBoundsClass, "<init>", "(Ljava/lang/String;)V", 1);
+        code.EmitInvoke(JvmOpcode.Invokespecial, this._outOfBounds, "<init>", "(Ljava/lang/String;)V", 1);
         code.EmitReturn(JvmOpcode.Areturn);
       });
 
