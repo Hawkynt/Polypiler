@@ -190,6 +190,10 @@ public static partial class GoEmitter {
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
     module = SequenceFusion.Run(module);
+    // Once more: the passes over the legalized module put constants where a function is only ever called with one.
+    if (Runs(DecidedConditions, passes))
+      module = GoDecidedConditions.Run(module);
+
     var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options));
     var tree = problems.Count > 0 ? null : writer.Module(module);
@@ -280,6 +284,11 @@ public static partial class GoEmitter {
   /// </summary>
   public static PassEntry IntegralFloats { get; } = new("O0030", "integral float narrowing", PassStage.Target, PassKind.Optional);
 
+  /// <summary>The part of O0005 Go's legalization runs over every function (#3113): conditions that are constants (<see cref="GoDecidedConditions"/>).</summary>
+  public static PassEntry DecidedConditions { get; } = new("O0005", "dead-code removal", PassStage.Target, PassKind.Optional);
+
+  private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
+
   /// <summary>
   /// The module with every floating-point operation the backend does not write replaced by its
   /// portable implementation and every integer operation Go has no form of replaced by the call of its
@@ -290,7 +299,7 @@ public static partial class GoEmitter {
   /// <param name="profile">The profile.</param>
   /// <param name="mode">The floating-point mode; Go writes the same in both.</param>
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
-  /// <param name="passes">Whether <see cref="IntegralFloats"/> runs; it does by default.</param>
+  /// <param name="passes">Whether <see cref="DecidedConditions"/> and <see cref="IntegralFloats"/> run; they do by default.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, GoProfile profile, FloatMode mode, GoCapabilities? capabilities = null, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -299,7 +308,10 @@ public static partial class GoEmitter {
     // O0030 before the floats are legalized, and again over the helpers of the library the legalization
     // adds, so that a second legalization finds nothing to do.
     passes ??= TargetPassOptions.Default;
-    var narrows = passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(IntegralFloats.Id);
+    if (Runs(DecidedConditions, passes))
+      module = GoDecidedConditions.Run(module);
+
+    var narrows = Runs(IntegralFloats, passes);
     if (narrows)
       module = IrIntegralFloats.Lower(module, IrType.I64);
 
