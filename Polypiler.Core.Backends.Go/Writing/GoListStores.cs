@@ -1,0 +1,458 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Go;
+
+/// <summary>
+/// Writes to lists at an index that is known to be inside. A write of JavaScript appends at the length, so
+/// it comes as a test of the index with an append on one side; behind a read or a write of the element, or
+/// a comparison of the index with the length, the append is dead and the write is a plain store. What is
+/// known goes where a variable, field or global it names is written, or a list of the type may get shorter,
+/// here or in a function that is called. A loop starts without what it changes itself, so one walk is
+/// enough. A variable a lambda reads is never known.
+/// </summary>
+/// <param name="functions">The functions of the module by name.</param>
+/// <param name="reached">The functions of the module an expression itself may run.</param>
+internal sealed class GoListStores(IReadOnlyDictionary<string, IrFunction> functions, Func<IrExpr, IEnumerable<string>> reached) {
+
+  /// <summary>The largest index, in nodes, that is remembered.</summary>
+  private const int LargestIndex = 12;
+
+  /// <summary>Where a list is held: a variable, a field of the object a variable holds, or a global. A field counts by its name, so that a hidden one is written with the one that hides it.</summary>
+  private sealed record Place(IrType List, IrLocal? Local, string? Field, string? Global);
+
+  /// <summary>What code may change of what is known.</summary>
+  private sealed class Changes {
+
+    /// <summary>Whether nothing is known of the code.</summary>
+    public bool Everything { get; set; }
+
+    /// <summary>The variables of the function that runs the code.</summary>
+    public HashSet<IrLocal> Locals { get; } = [];
+
+    public HashSet<string> Fields { get; } = new(StringComparer.Ordinal);
+
+    public HashSet<string> Globals { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The types of the lists that may get shorter; two places may hold one list.</summary>
+    public HashSet<IrType> Shortened { get; } = [];
+
+    public bool IsNone => !this.Everything && this.Locals.Count + this.Fields.Count + this.Globals.Count + this.Shortened.Count == 0;
+
+    public bool Writes(Place place) => (place.Local is { } local && this.Locals.Contains(local))
+      || (place.Field is { } field && (this.Everything || this.Fields.Contains(field))) || (place.Global is { } global && (this.Everything || this.Globals.Contains(global)));
+
+    public bool Writes(IrExpr index) => this.Locals.Count > 0 && IrTree.Nodes(index).Any(node => node is IrLocalRef { Local: var local } && this.Locals.Contains(local));
+
+  }
+
+  /// <summary>What is known at a point of a function; what a path that ends knew counts nowhere.</summary>
+  private sealed class State {
+
+    /// <summary>The lists and the indexes below their length.</summary>
+    public HashSet<(Place List, IrExpr Index)> Inside { get; init; } = [];
+
+    /// <summary>The places the lists in variables were taken from.</summary>
+    public Dictionary<IrLocal, Place> Lists { get; init; } = [];
+
+    /// <summary>The expressions the indexes in variables were made from.</summary>
+    public Dictionary<IrLocal, IrExpr> Indexes { get; init; } = [];
+
+    public bool IsDead { get; init; }
+
+    public State Copy(bool isDead = false) => new() { Inside = [.. this.Inside], Lists = new(this.Lists), Indexes = new(this.Indexes), IsDead = this.IsDead || isDead };
+
+    /// <summary>What two paths that meet both know.</summary>
+    public State Meet(State other) => this.IsDead ? other : other.IsDead ? this
+      : new() { Inside = [.. this.Inside.Intersect(other.Inside)], Lists = new(this.Lists.Intersect(other.Lists)), Indexes = new(this.Indexes.Intersect(other.Indexes)) };
+
+    public void Forget(Changes changes) {
+      this.Inside.RemoveWhere(known => changes.Everything || changes.Shortened.Contains(known.List.List) || changes.Writes(known.List) || changes.Writes(known.Index));
+      foreach (var local in this.Lists.Where(pair => changes.Locals.Contains(pair.Key) || changes.Writes(pair.Value)).Select(pair => pair.Key).ToList())
+        this.Lists.Remove(local);
+
+      foreach (var local in this.Indexes.Where(pair => changes.Locals.Contains(pair.Key) || changes.Writes(pair.Value)).Select(pair => pair.Key).ToList())
+        this.Indexes.Remove(local);
+    }
+
+    /// <summary>Whether an index is below the length of a list; one constant is where a larger one is.</summary>
+    public bool IsInside(Place list, IrExpr index) => this.Inside.Contains((list, index))
+      || (index is IrConst { Value: var value } && this.Inside.Any(known => known.List == list && known.Index is IrConst { Value: var larger } && larger >= value));
+
+  }
+
+  private readonly Dictionary<string, Changes> _changes = new(StringComparer.Ordinal);
+  private readonly HashSet<IrLocal> _folded = [];
+  private HashSet<IrLocal> _captured = [];
+  private HashSet<IrLocal> _assigned = [];
+  private Dictionary<IrLocal, int> _reads = [];
+
+  /// <summary>The function with the writes that are known to be inside as plain stores; the function itself where it writes to no list.</summary>
+  /// <param name="function">The function.</param>
+  public IrFunction Settle(IrFunction function) {
+    var nodes = IrTree.Nodes(function.Body).ToList();
+    if (!nodes.Any(node => node is IrCollection { Op: IrCollectionOp.ListSet }))
+      return function;
+
+    this._captured = [.. nodes.OfType<IrLambda>().SelectMany(lambda => lambda.Captures)];
+    this._assigned = [.. GoProvenNull.Statements(function.Body).OfType<IrAssign>().Select(assignment => assignment.Local)];
+    this._reads = Reads(nodes);
+    this._folded.Clear();
+    var body = this.Block(function.Body, new(), out _);
+    return function with { Locals = [.. function.Locals.Where(local => !this._folded.Contains(local))], Body = body };
+  }
+
+  private static Dictionary<IrLocal, int> Reads(IEnumerable<IrExpr> nodes) => nodes.OfType<IrLocalRef>().CountBy(read => read.Local).ToDictionary();
+
+  private Changes ChangesOf(IrExpr expression) => this.ChangesOf([new IrExprStmt(expression)]);
+
+  private Changes ChangesOf(IReadOnlyList<IrStmt> statements) {
+    var changes = new Changes();
+    this.AddBody(new(statements), changes, function => this.AddCall(function, changes));
+    return changes;
+  }
+
+  /// <summary>Adds what a function changes that is not its own: itself and every function it reaches.</summary>
+  private void AddCall(string name, Changes changes) {
+    if (!this._changes.TryGetValue(name, out var known)) {
+      known = this._changes[name] = new();
+      var seen = new HashSet<string>(StringComparer.Ordinal) { name };
+      var open = new Queue<string>(seen);
+      while (open.TryDequeue(out var next))
+        this.AddBody(functions[next].Body, known, callee => {
+          if (seen.Add(callee))
+            open.Enqueue(callee);
+        });
+
+      known.Locals.Clear();
+    }
+
+    changes.Everything |= known.Everything;
+    changes.Fields.UnionWith(known.Fields);
+    changes.Globals.UnionWith(known.Globals);
+    changes.Shortened.UnionWith(known.Shortened);
+  }
+
+  /// <summary>Adds what the statements of a block change, those of the blocks in it as well. The statements of a lambda run where it is called, which may change everything.</summary>
+  private void AddBody(IrBlock body, Changes changes, Action<string> call) {
+    foreach (var statement in GoProvenNull.Statements(body)) {
+      switch (statement) {
+        case IrDeclare declaration:
+          changes.Locals.Add(declaration.Local);
+          break;
+        case IrAssign assignment:
+          changes.Locals.Add(assignment.Local);
+          break;
+        case IrGlobalAssign assignment:
+          changes.Globals.Add(assignment.Global.Name);
+          break;
+        case IrFieldStore store:
+          changes.Fields.Add(store.Field.Name);
+          break;
+        case IrForEachCollection loop:
+          changes.Locals.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
+          break;
+        case IrForEachSequence or IrUsing or IrYield or IrYieldFrom or IrRefStore or IrWriteLine or IrAlternativeStmt:
+          changes.Everything = true;
+          break;
+      }
+
+      foreach (var node in IrTree.Expressions(statement).SelectMany(IrTree.Nodes))
+        this.AddNode(node, changes, call);
+    }
+  }
+
+  /// <summary>Adds what a node changes, its operands aside: everything, but for the kinds that are known to change less.</summary>
+  private void AddNode(IrExpr node, Changes changes, Action<string> call) {
+    switch (node) {
+      case IrBind bind:
+        changes.Locals.Add(bind.Local);
+        break;
+      case IrStep step:
+        // A step changes a number, and of the numbers only variables are part of what is known.
+        if (step.Target is IrLocalRef stepped)
+          changes.Locals.Add(stepped.Local);
+
+        break;
+      case IrCollection operation:
+        if (operation.Op is IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear)
+          changes.Shortened.Add(operation.Arguments[0].Type);
+
+        break;
+      case IrNew created when IrExceptionClass.IsLibrary(created.Constructor):
+        break;
+      case IrCall or IrNew or IrMethodCall: {
+        var called = reached(node).ToList();
+        changes.Everything |= called.Count == 0;
+        called.ForEach(call);
+        break;
+      }
+      case IrConst or IrBigConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrFunctionRef or IrLambda or IrNone or IrNull or IrStructDefault
+        or IrUnary or IrBinary or IrConvert or IrConditional or IrArrayLoad or IrArrayLength or IrNewArray or IrIntrinsic or IrStructNew or IrFieldLoad or IrStructEquals
+        or IrReferenceEquals or IrTypeTest or IrCast or IrAsCast or IrSome or IrIsNone or IrUnwrap or IrCoalesce or IrIsNull or IrThrowExpression or IrBlockValue
+        or IrBoundMethod or IrVariantOf or IrVariantTagOf or IrVariantValue or IrUnionOf or IrUnionTagOf or IrUnionValue:
+        break;
+      default:
+        changes.Everything = true;
+        break;
+    }
+  }
+
+  /// <summary>The place an expression reads a list from; <see langword="null"/> for any other expression.</summary>
+  private Place? PlaceOf(IrExpr list, State state) => !list.Type.IsList ? null : list switch {
+    IrLocalRef { Local: var local } when !this._captured.Contains(local) => state.Lists.GetValueOrDefault(local) ?? new(list.Type, local, null, null),
+    IrFieldLoad { Target: IrLocalRef { Local: var holder }, Field.Name: var field } when !this._captured.Contains(holder) => new(list.Type, holder, field, null),
+    IrGlobalRef { Global.Name: var global } => new(list.Type, null, null, global),
+    _ => null
+  };
+
+  /// <summary>An index in terms of what its variables were made from; <see langword="null"/> where it is made of more than variables and constants.</summary>
+  private IrExpr? IndexOf(IrExpr index, State state) {
+    IrExpr? Made(IrExpr part) => part switch {
+      IrConst => part,
+      IrLocalRef { Local: var local } => this._captured.Contains(local) ? null : state.Indexes.GetValueOrDefault(local, part),
+      IrUnary or IrBinary or IrConvert when IrTree.Operands(part).Select(Made).ToList() is var operands && !operands.Contains(null) => IrTree.With(part, operands!),
+      _ => null
+    };
+
+    return Made(index) is { } made && IrTree.Nodes(made).Count() <= LargestIndex ? made : null;
+  }
+
+  /// <summary>The comparison of an index with the length of a list a condition is, the index on the left.</summary>
+  private (IrBinaryOp Op, Place List, IrExpr Index)? Compared(IrExpr condition, State state) {
+    if (condition is not IrBinary { Op: >= IrBinaryOp.Equal } comparison)
+      return null;
+
+    var (op, index, length) = (comparison.Op, comparison.Left, comparison.Right);
+    if (index is IrCollection)
+      (op, index, length) = (op switch {
+        IrBinaryOp.Less => IrBinaryOp.Greater,
+        IrBinaryOp.LessOrEqual => IrBinaryOp.GreaterOrEqual,
+        IrBinaryOp.Greater => IrBinaryOp.Less,
+        IrBinaryOp.GreaterOrEqual => IrBinaryOp.LessOrEqual,
+        _ => op
+      }, length, index);
+
+    return length is IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var list] } && this.PlaceOf(list, state) is { } place && this.IndexOf(index, state) is { } made ? (op, place, made) : null;
+  }
+
+  /// <summary>Whether a condition is false because the index it compares is inside the list.</summary>
+  private bool Fails(IrExpr condition, State state) => this.Compared(condition, state) is (IrBinaryOp.Equal or IrBinaryOp.Greater or IrBinaryOp.GreaterOrEqual, var list, var index) && state.IsInside(list, index);
+
+  /// <summary>Adds what the outcome of a condition that was just evaluated tells.</summary>
+  private void Learn(IrExpr condition, bool holds, State state) {
+    switch (condition) {
+      case IrUnary { Op: IrUnaryOp.LogicalNot } negation:
+        this.Learn(negation.Operand, !holds, state);
+        break;
+      case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } both:
+        if (both.Op == IrBinaryOp.LogicalAnd != holds)
+          break;
+
+        this.Learn(both.Right, holds, state);
+        if (this.ChangesOf(both.Right).IsNone)
+          this.Learn(both.Left, holds, state);
+
+        break;
+      default:
+        if (this.Compared(condition, state) is var (op, list, index) && op == (holds ? IrBinaryOp.Less : IrBinaryOp.GreaterOrEqual))
+          state.Inside.Add((list, index));
+
+        break;
+    }
+  }
+
+  /// <summary>Walks an expression in the order it is evaluated and gives it back, with the writes in the bodies it holds settled.</summary>
+  private IrExpr Expression(IrExpr expression, ref State state) {
+    switch (expression) {
+      case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } either: {
+        var left = this.Expression(either.Left, ref state);
+        var further = state.Copy();
+        this.Learn(left, either.Op == IrBinaryOp.LogicalAnd, further);
+        var right = this.Expression(either.Right, ref further);
+        state = state.Meet(further);
+        return Rebuilt(expression, [left, right]);
+      }
+      case IrConditional choice: {
+        var condition = this.Expression(choice.Condition, ref state);
+        var (chosen, other) = (state.Copy(), state.Copy());
+        this.Learn(condition, true, chosen);
+        this.Learn(condition, false, other);
+        var (first, second) = (this.Expression(choice.WhenTrue, ref chosen), this.Expression(choice.WhenFalse, ref other));
+        state = chosen.Meet(other);
+        return Rebuilt(expression, [condition, first, second]);
+      }
+      case IrCoalesce coalesce: {
+        var value = this.Expression(coalesce.Value, ref state);
+        var absent = state.Copy();
+        var fallback = this.Expression(coalesce.Fallback, ref absent);
+        state = state.Meet(absent);
+        return Rebuilt(expression, [value, fallback]);
+      }
+      case IrBind bind: {
+        var value = this.Expression(bind.Value, ref state);
+        this.Written(bind.Local, value, state);
+        return Rebuilt(expression, [value]);
+      }
+      case IrBlockValue block: {
+        var body = this.Block(block.Body, state, out state);
+        return block with { Body = body, Value = this.Expression(block.Value, ref state) };
+      }
+      case IrLambda lambda:
+        return lambda with { Body = this.Block(lambda.Body, new(), out _) };
+    }
+
+    var operands = new List<IrExpr>();
+    foreach (var operand in IrTree.Operands(expression))
+      operands.Add(this.Expression(operand, ref state));
+
+    var changes = new Changes();
+    this.AddNode(expression, changes, function => this.AddCall(function, changes));
+    state.Forget(changes);
+    if (expression is IrCollection { Op: IrCollectionOp.ListGet } || (expression is IrCollection { Op: IrCollectionOp.ListSet } && this.ChangesOf(operands[2]).IsNone))
+      this.Know(operands[0], operands[1], state);
+
+    return Rebuilt(expression, operands);
+  }
+
+  private void Know(IrExpr list, IrExpr index, State state) {
+    if (this.PlaceOf(list, state) is { } place && this.IndexOf(index, state) is { } made)
+      state.Inside.Add((place, made));
+  }
+
+  private static IrExpr Rebuilt(IrExpr expression, List<IrExpr> operands)
+    => operands.SequenceEqual(IrTree.Operands(expression), ReferenceEqualityComparer.Instance) ? expression : IrTree.With(expression, operands);
+
+  /// <summary>A variable has another value: what was known with it goes, and it stands for the place or the index it was made from.</summary>
+  private void Written(IrLocal local, IrExpr? value, State state) {
+    var changes = new Changes { Locals = { local } };
+    state.Forget(changes);
+    if (value is null || this._captured.Contains(local))
+      return;
+
+    if (this.PlaceOf(value, state) is { } place && !changes.Writes(place))
+      state.Lists[local] = place;
+    else if (local.Type == IrType.I32 && this.IndexOf(value, state) is { } index && !changes.Writes(index))
+      state.Indexes[local] = index;
+  }
+
+  private IrBlock Block(IrBlock block, State state, out State after) {
+    var statements = new List<IrStmt>();
+    foreach (var statement in block.Statements)
+      this.Statement(statement, ref state, statements);
+
+    after = state;
+    return block with { Statements = statements };
+  }
+
+  /// <summary>Walks a statement and adds what is left of it to those before it.</summary>
+  private void Statement(IrStmt statement, ref State state, List<IrStmt> into) {
+    switch (statement) {
+      case IrBlock block:
+        into.Add(this.Block(block, state, out state));
+        return;
+      case IrIf { Condition: var test, Else: var otherwise } when this.Fails(test, state): {
+        if (otherwise is null)
+          return;
+
+        var count = into.Count;
+        if (otherwise.Statements.Any(inner => inner is IrDeclare))
+          into.Add(this.Block(otherwise, state, out state));
+        else
+          foreach (var inner in otherwise.Statements)
+            this.Statement(inner, ref state, into);
+
+        if (into.Count == count + 1)
+          this.Fold(statement, into);
+
+        return;
+      }
+      case IrIf conditional: {
+        var condition = this.Expression(conditional.Condition, ref state);
+        var (chosen, other) = (state.Copy(), state.Copy());
+        this.Learn(condition, true, chosen);
+        this.Learn(condition, false, other);
+        // An append at the length puts an element there.
+        var appended = this.Compared(condition, state) is (IrBinaryOp.Equal, var list, var index) && conditional.Then.Statements is [IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.ListAdd, Arguments: [var target, IrLocalRef or IrConst] } }]
+          && this.PlaceOf(target, state) == list ? (list, index) : ((Place, IrExpr)?)null;
+        var then = this.Block(conditional.Then, chosen, out chosen);
+        if (appended is { } known)
+          chosen.Inside.Add(known);
+
+        var rest = conditional.Else is { } fails ? this.Block(fails, other, out other) : null;
+        state = chosen.Meet(other);
+        into.Add(conditional with { Condition = condition, Then = then, Else = rest });
+        return;
+      }
+      case IrWhile { Condition: var test } when this.Fails(test, state):
+        return;
+      case IrWhile or IrFor or IrDoWhile:
+        into.Add(this.Loop(statement, state));
+        return;
+    }
+
+    // The filters of a try run after its body.
+    var blocks = IrTree.Blocks(statement);
+    if (statement is IrTry)
+      state.Forget(this.ChangesOf(blocks));
+
+    var expressions = new List<IrExpr>();
+    foreach (var expression in IrTree.Expressions(statement))
+      expressions.Add(this.Expression(expression, ref state));
+
+    if (statement is IrDeclare or IrAssign)
+      this.Written(statement is IrDeclare declaration ? declaration.Local : ((IrAssign)statement).Local, expressions.FirstOrDefault(), state);
+    else
+      state.Forget(this.ChangesOf([statement]));
+
+    // A switch and what else holds blocks: each starts from what no block changes, which is what holds behind them.
+    var entry = state;
+    into.Add(IrTree.With(statement, expressions, [.. blocks.Select(block => this.Block(block, entry.Copy(), out _))]));
+    if (statement is IrReturn or IrThrow or IrRethrow or IrBreak or IrContinue)
+      state = state.Copy(true);
+  }
+
+  /// <summary>A loop: every pass starts without what one of them changes, and so does what follows.</summary>
+  private IrStmt Loop(IrStmt loop, State state) {
+    state.Forget(this.ChangesOf([loop]));
+    var blocks = IrTree.Blocks(loop);
+    var pass = state.Copy();
+    if (loop is IrDoWhile) {
+      var repeated = this.Block(blocks[0], pass, out _);
+      return IrTree.With(loop, [this.Expression(IrTree.Expressions(loop)[0], ref state)], [repeated]);
+    }
+
+    var condition = this.Expression(IrTree.Expressions(loop)[0], ref pass);
+    this.Learn(condition, true, pass);
+    // The step of a for holds no test, so nothing has to be known there.
+    return IrTree.With(loop, [condition], [this.Block(blocks[0], pass, out _), .. blocks.Skip(1)]);
+  }
+
+  /// <summary>
+  /// Writes the temporaries of a store that lost its test in their places: the frontend made them because
+  /// the test and both writes name them. They stand in the order the operands are evaluated in, so the last
+  /// one goes first, and one that stays keeps those before it. A value that changes anything stays: it is
+  /// evaluated before the list and the index are read, and in its place it would be behind them.
+  /// </summary>
+  private void Fold(IrStmt source, List<IrStmt> into) {
+    if (into[^1] is not IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.ListSet } })
+      return;
+
+    var reads = Reads(IrTree.Nodes(source));
+    for (var argument = 2; argument >= 0 && into.Count > 1; --argument) {
+      var store = (IrCollection)((IrExprStmt)into[^1]).Expression;
+      if (store.Arguments[argument] is not IrLocalRef { Local: var local } || into[^2] is not IrDeclare { Initializer: { } value } declaration || declaration.Local != local)
+        continue;
+
+      if (this._captured.Contains(local) || this._assigned.Contains(local) || this._reads[local] != reads[local] || Reads(IrTree.Nodes(store))[local] != 1 || !this.ChangesOf(value).IsNone)
+        return;
+
+      into[^1] = new IrExprStmt(store with { Arguments = [.. store.Arguments.Select((operand, index) => index == argument ? value : operand)] }) { Origins = into[^1].Origins };
+      into.RemoveAt(into.Count - 2);
+      this._folded.Add(local);
+    }
+  }
+
+}

@@ -66,14 +66,18 @@ public static partial class GoEmitter {
     /// <summary>The package of a module as one file: its declarations in source order, the helpers after them, which the emitter puts into a file of their own.</summary>
     public GoFile Module(IrModule module) {
       module = GoBlockValues.Restore(module);
-      this._module = module;
-      this.Reserve();
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 
-      this._nulls = GoNullness.Of(module);
-
       this.FindClasses(module);
+      var stores = new GoListStores(this._byName, this.Reached);
+      module = module with { Functions = [.. module.Functions.Select(stores.Settle)] };
+      foreach (var function in module.Functions)
+        this._byName[function.Name] = function;
+
+      this._module = module;
+      this.Reserve();
+      this._nulls = GoNullness.Of(module);
       this.FindComparedArrays(module);
       this.FindMaps(module);
       this.NameTypes(module);

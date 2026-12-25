@@ -272,6 +272,13 @@ typed ones of the slice, none boxed; the operations are Go's own on the slice, w
 | searches | `slices.Contains(*l, v)`, `int32(slices.Index(*l, v))`; before 1.21, and where a NaN is to be found, a loop |
 | loop | `for _, x := range *l` where the body changes no list of the type; otherwise, for JavaScript's live iteration, `for t := 0; t < len(*l); t++` |
 
+A write of JavaScript at the length of a list appends, so the frontend gives a test of the index with an
+append on one side. Where the index is known to be inside, `GoListStores` leaves the store alone, and what
+only the test and the two writes shared is written in its place (#3102): `(*x)[a] = add32((*x)[a], (*x)[b])`.
+It is known behind a read or write of the element, behind the append itself, and where a condition
+compared the index with the length; it is forgotten when a variable, field or global it names is written
+or a list of the type may get shorter, also in a function that is called.
+
 An index outside the list panics with Go's own message, as that of an array does
 ([exceptions](../reference/exceptions.md#go)). Go leaves open whether `*l` is read before or after a
 call of the same statement, so a value whose evaluation may change the length of a list of the type
