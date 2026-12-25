@@ -82,4 +82,31 @@ public sealed class GlobalArrayWholeEmitTests {
     Assert.That(problems.Any(problem => problem.Contains(Whole, System.StringComparison.Ordinal)), Is.EqualTo(lambda));
   }
 
+  /// <summary>
+  /// Module-level scratch arrays named by variables of a function, <c>const b = kB, c = kC;</c> (asymmetric/cross.js's KeccakF, #3182):
+  /// each variable is the global wherever it stands, written and read under the global's lock.
+  /// </summary>
+  private static string Scratch(string body) => """
+    const kB = new Int32Array(4);
+    const kC = new Int32Array(2);
+    /** @param {int32[]} s */
+    function mix(s) {
+      BODY
+    }
+    /** @param {int32} n @returns {int32} */
+    export function f(n) { const s = new Int32Array(4); s[0] = n; mix(s); mix(s); return s[0] + s[3]; }
+    """.Replace("BODY", body, System.StringComparison.Ordinal);
+
+  [TestCase("const b = kB, c = kC;\n  for (let r = 0; r < 2; ++r) { c[0] = s[0] ^ s[1]; for (let i = 0; i < 4; ++i) b[i] = s[i] + c[0]; for (let i = 0; i < 4; ++i) s[i] = b[(i + 1) % 4]; }", TestName = "ScratchArraysNamedByVariables_AreTheGlobals")]
+  [TestCase("const b = kB;\n  for (let i = 0; i < 4; ++i) b[i] = s[i];", TestName = "AScratchArrayOnlyWritten_IsTheGlobal")]
+  [TestCase("const b = kB, c = kB;\n  b[0] = s[0]; s[1] = c[0];", TestName = "TwoVariablesOfOneScratchArray_AreBothTheGlobal")]
+  public void ScratchArrays(string body) {
+    var text = Emitted(Scratch(body));
+    Assert.That(text, Does.Not.Contain("let b").And.Not.Contain("let mut b"));
+  }
+
+  [TestCase("let b = kB;\n  b = s;\n  b[0] = 1;", TestName = "AVariableOfAScratchArrayGivenAnother_StaysAVariable")]
+  public void ScratchArrayVariableReassigned(string body)
+    => Assert.That(Problems(Scratch(body)).Length > 0 || Emitted(Scratch(body)).Contains("let mut b", System.StringComparison.Ordinal), Is.True);
+
 }

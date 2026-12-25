@@ -49,6 +49,8 @@ public static partial class RustEmitter {
       module = this.GeneralizedClasses(this.Generalized(module));
       // Closures only their own function calls become functions of the module before the other passes see them (#2550).
       module = Polypiler.Core.Backends.Rust.Emit.LambdaLifting.Run(module);
+      // A variable that only names a module-level array is the global wherever it stands (asymmetric/cross.js's KeccakF, #3182).
+      module = Polypiler.Core.Backends.Rust.Emit.GlobalAliases.Run(module);
       // A variable declared with a row a method picks of a field's list names the row the list holds (#2563).
       module = Polypiler.Core.Backends.Rust.Emit.RowAccessorInlining.Run(module);
       // A step of a field as a value touches that field only, not the object whole (#2563).

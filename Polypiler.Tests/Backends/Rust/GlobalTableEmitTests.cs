@@ -61,13 +61,21 @@ public sealed class GlobalTableEmitTests {
     Assert.That(text, Does.Contain("let p: Vec<i32> = ply_with(&TABLE, |table| table.to_vec());"));
   }
 
+  /// <summary>A table a variable names and writes: the variable is the table, written under its lock (#3182).</summary>
   [Test]
-  public void ATableAVariableWrites_IsRefused()
-    => Assert.That(Problems("""
+  public void ATableAVariableWrites_IsTheTable() {
+    var text = Emitted("""
       const TABLE = [3.5, 1, 2, 0];
       /** @param {number} x @returns {number} */
       export function f(x) { const P = TABLE; P[0] = x; return P[0] + TABLE[0]; }
-      """), Has.Some.Contain("given a field's array or another one, and written"));
+      """);
+    Assert.That(text, Does.Not.Contain("let p"));
+    Assert.That(Problems("""
+      const TABLE = [3.5, 1, 2, 0];
+      /** @param {number} x @returns {number} */
+      export function f(x) { const P = TABLE; P[0] = x; return P[0] + TABLE[0]; }
+      """), Is.Empty);
+  }
 
   /// <summary>Two variables of one name and type in two blocks (#2471): two arrays, each the one owner of its own.</summary>
   [Test]
