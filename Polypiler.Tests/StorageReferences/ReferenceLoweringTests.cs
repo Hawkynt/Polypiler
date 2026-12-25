@@ -47,7 +47,7 @@ public sealed class ReferenceLoweringTests {
 
   private static IrExpr NewPoint(long value) => new IrStructNew(Point, [I32(value)]);
 
-  private static IEnumerable<TestCaseData> Modules() {
+  internal static IEnumerable<TestCaseData> Modules() {
     TestCaseData Case(string name, IrModule module) => new TestCaseData(module).SetName(name);
 
     yield return Case("ALocal", Module(Entry("F", [_a], new IrDeclare(_a, I32(1)), Call("Inc", Ref(_a)), Call("Twice", Ref(_a)), new IrReturn(new IrLocalRef(_a)))));

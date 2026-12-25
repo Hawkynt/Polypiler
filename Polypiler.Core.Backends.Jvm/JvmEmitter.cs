@@ -69,6 +69,7 @@ public static partial class JvmEmitter {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
+    module = JvmReferences.Lower(module);
     // O0030 before the floats are legalized, in int and long; and again over the helpers of the library the
     // legalization adds, so that a second legalization finds nothing to do.
     passes ??= TargetPassOptions.Default;
@@ -108,7 +109,7 @@ public static partial class JvmEmitter {
     if (volatiles.Count > 0 && (profile ?? JvmProfile.Default).MajorVersion < VarHandleMajorVersion)
       return [.. volatiles.Select(use => UnsupportedType.At($"type '{use.Type}' in function '{use.Function}' is not supported by the JVM backend"))];
 
-    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
+    // Legalization writes the references to storage as arrays and boxes (#3104, ADR 0013); a module without it keeps them.
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return [.. references.Select(function => UnsupportedConstruct.At($"a reference to storage in function '{function}' is not supported by the JVM backend"))];

@@ -284,6 +284,9 @@ public static partial class JvmEmitter {
       IReadOnlyList<(IrLocal Captured, string FieldName, string CellClass)>? closureCaptures = null) {
       var ctx = new MethodContext(this, pool, parameters, returnType, receiver, isConstructor, closureCaptures);
       ctx.PrepareBodyStorage(parameters, locals, body);
+      // The verifier and reflection load the classes of the signature, those of values the body never touches too (#3104).
+      foreach (var view in parameters.Select(parameter => parameter.Type).Append(returnType).Where(type => type.IsView || type.IsMemory))
+        this.EnsureSpanClass(view.Element!);
 
       if (returnType.IsAsync) {
         ctx.EmitAsyncBody(body);

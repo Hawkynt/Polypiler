@@ -86,6 +86,14 @@ Both are checked against the interpreter on the same modules, results and traps 
   which every call inside the module calls directly (`ReferenceLegalization.Exported`); one that takes
   a parameter by `ref` or `out` is refused by name, since a caller outside the module has no reference
   to pass.
+- **JVM bytecode** (#3104) writes a reference to a number or truth value as two parameters, an array and
+  an index: `Mix(ref ulong a, ref ulong b)` is `Mix(long[] a, int aAt, long[] b, int bAt)`. An element
+  is passed as its array and its index, which is checked at the call; a variable whose reference is
+  passed lives in an array of one element from its declaration on, and a value passed `in` goes into one of
+  its own. Nothing is boxed, no closure is made, and two references to one place see each other's
+  writes. A parameter of another type, and one that some call passes a field, a static field or an element
+  of a list, is the accessor box. An exported function has the same form: a caller in Java passes an
+  array and an index.
 - **Every other backend** refuses each function that takes or passes a reference, by name, rather
   than write a reference parameter as a value: Visual Basic `ByRef` comes with
   [#2053](https://github.com/Hawkynt/Polypiler/issues/2053), the MSIL byrefs with
