@@ -41,6 +41,9 @@ public static partial class CppEmitter {
     /// <summary>What keeps the operands of the module in the order of the IR.</summary>
     private CppOperandOrder _order = null!;
 
+    /// <summary>The arrays that are constants of the C++ program.</summary>
+    private CppTables _tables = null!;
+
     /// <summary>The constructors of the classes made in two steps.</summary>
     private IReadOnlySet<string> _steps = null!;
 
@@ -61,6 +64,7 @@ public static partial class CppEmitter {
       var ns = this._namespace = CppNaming.Namespace(module.Name, this._options.Namespace);
 
       this._forms = CppForms.Of(module);
+      this._tables = new(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
       this.AssignConstantsAndGlobals(module);
@@ -362,6 +366,11 @@ public static partial class CppEmitter {
     private void EmitModuleConstants(IrModule module, StringBuilder text) {
       foreach (var constant in module.Constants) {
         var name = this._constNames[constant];
+        if (this._tables.Holds(constant)) {
+          text.Append(this.EmitTable(name, constant.Type.Element!, constant.Values));
+          continue;
+        }
+
         var form = this._forms.Of(constant);
         var type = this.CppType(constant.Type, inHeader: false, form);
         if (constant.Type.IsArray) {
@@ -385,11 +394,23 @@ public static partial class CppEmitter {
         if (this._staticClassGlobals.Contains(global))
           continue;
         var name = this._globalNames[global];
+        if (this._tables.Holds(global)) {
+          text.Append(this.EmitTable(name, global.Type.Element!, CppTables.Elements(global.Initializer)!));
+          continue;
+        }
+
         var form = this._forms.Of(global);
         var type = this.CppType(global.Type, inHeader: false, form);
         var init = global.Initializer is { } expr ? this.EmitExpr(expr) : this.DefaultValue(global.Type, form);
         text.Append(type).Append(' ').Append(name).Append(" = ").Append(init).Append(";\n");
       }
+    }
+
+    /// <summary>The declaration of a table that is only read (#3351).</summary>
+    private string EmitTable(string name, IrType element, IReadOnlyList<long> values) {
+      this._sourceIncludes.Add("<array>");
+      var elements = string.Join(", ", values.Select(value => this.FormatScalarConstant(element, value)));
+      return $"constexpr std::array<{this.CppType(element, inHeader: false)}, {values.Count}> {name} = {{{elements}}};\n";
     }
 
     private string FormatFunctionSignature(IrFunction fn, string cppName, bool inHeader, bool withParamNames, int skipParams = 0) {
