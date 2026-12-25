@@ -90,6 +90,67 @@ public sealed class LintShapeEmitTests {
     Assert.That(text, Does.Contain("parse(&hex[ply_range(0, 2, 4)], &hex[0].to_vec())"), text);
   }
 
+  /// <summary>A copy of a view borrowed for a call is the view, which is a slice already (pbkdf1, #2897).</summary>
+  [TestCase("ply_view", "parse(ply_view(&input, 0, 4), &ply_other(&input).to_vec())")]
+  [TestCase("ply_view_from", "parse(ply_view_from(&input, 0, 4), &ply_other(&input).to_vec())")]
+  public void CopyOfAViewBorrowedForACall_IsTheView(string helper, string expected) {
+    RsExpression View(string name) => new RsCall(new RsPath(name), [new RsReference(false, new RsPath("input")), new RsLiteral("0"), new RsLiteral("4")]);
+    var other = new RsCall(new RsPath("ply_other"), [new RsReference(false, new RsPath("input"))]);
+    var call = new RsCall(new RsPath("parse"), [new RsReference(false, new RsMethodCall(View(helper), "to_vec", [])), new RsReference(false, new RsMethodCall(other, "to_vec", []))]);
+    Assert.That(Shaped(Tail(call)), Does.Contain(expected));
+  }
+
+  /// <summary>
+  /// The minimum of the largest value of a type and anything is that thing, the maximum of the smallest one too, which the
+  /// default end of a slice gives (<c>unnecessary_min_or_max</c>, pbkdf1, #2897); a bound of no such value is kept.
+  /// </summary>
+  [TestCase("2147483647i32", "min", "n")]
+  [TestCase("255u8", "min", "n")]
+  [TestCase("0u32", "max", "n")]
+  [TestCase("2147483646i32", "min", "2147483646i32.min(n)")]
+  [TestCase("0i32", "max", "0i32.max(n)")]
+  [TestCase("0i32", "min", "0i32.min(n)")]
+  [TestCase("2147483647", "min", "2147483647.min(n)")]
+  public void BoundOfTheTypeAgainstAnything_IsThatThing(string bound, string name, string expected)
+    => Assert.That(Shaped(Tail(new RsMethodCall(new RsLiteral(bound), name, [new RsPath("n")]))), Does.Contain("    " + expected + "\n"));
+
+  /// <summary>
+  /// A slice handed on dereferenced, <c>*ply_non_null(&amp;key)</c> of an <c>Option&lt;&amp;[u8]&gt;</c>, is handed on as the
+  /// reference to it, which Rust dereferences (<c>explicit_auto_deref</c>, siphash, #2897); any other dereference is kept.
+  /// </summary>
+  [Test]
+  public void DereferencedSliceHandedToAView_IsTheReference() {
+    RsExpression Key() => new RsUnary("*", new RsCall(new RsPath("ply_non_null"), [new RsReference(false, new RsPath("key"))]));
+    var text = Shaped(new RsBlock([
+      new RsExpressionStatement(new RsCall(new RsPath("ply_view"), [Key(), new RsLiteral("0"), new RsLiteral("4")])),
+      new RsExpressionStatement(new RsCall(new RsPath("ply_view_from"), [Key(), new RsLiteral("0")])),
+      new RsExpressionStatement(new RsCall(new RsPath("other"), [Key()])),
+      new RsExpressionStatement(new RsCall(new RsPath("ply_view"), [new RsUnary("*", new RsPath("key")), new RsLiteral("0"), new RsLiteral("4")]))], null));
+    Assert.That(text, Does.Contain("    ply_view(ply_non_null(&key), 0, 4);\n    ply_view_from(ply_non_null(&key), 0);\n    other(*ply_non_null(&key));\n    ply_view(*key, 0, 4);\n"), text);
+  }
+
+  /// <summary>
+  /// A test for None that returns None is the <c>?</c> of what it tests (<c>question_mark</c>, luby-transform-enhanced,
+  /// #2897): of a call's value itself, of a place by reference; a test that does anything else is kept.
+  /// </summary>
+  [Test]
+  public void ReturnOfNoneWhereSomethingIsNone_IsTheTry() {
+    RsStatement Test(RsExpression tested, RsBlock then, RsExpression? otherwise = null)
+      => new RsExpressionStatement(new RsIf(new RsMethodCall(tested, "is_none", []), then, otherwise));
+    var none = new RsBlock([new RsExpressionStatement(new RsReturn(new RsPath("None")))], null);
+    var tail = new RsBlock([], new RsReturn(new RsPath("None")));
+    var call = new RsMethodCall(new RsMethodCall(new RsField(new RsPath("this"), "graph"), "borrow", []), "clone", []);
+    var text = Shaped(new RsBlock([
+      Test(call, none),
+      Test(new RsPath("key"), tail),
+      Test(new RsPath("a"), new RsBlock([new RsExpressionStatement(new RsReturn(new RsPath("Some(1)")))], null)),
+      Test(new RsPath("b"), none, new RsBlockExpression(Tail(new RsLiteral("1")))),
+      Test(new RsPath("c"), new RsBlock([new RsExpressionStatement(new RsCall(new RsPath("g"), [])), new RsExpressionStatement(new RsReturn(new RsPath("None")))], null))], null));
+    Assert.That(text, Does.Contain("    this.graph.borrow().clone()?;\n    key.as_ref()?;\n    if a.is_none() {\n"), text);
+    Assert.That(text, Does.Contain("if b.is_none() {"), text);
+    Assert.That(text, Does.Contain("if c.is_none() {"), text);
+  }
+
   [Test]
   public void AccessorOfAFieldWithAnUnderscore_IsSnakeCase() {
     var text = RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("key.mjs", "class B { constructor() { this._key = 1; } }\nclass C extends B { constructor() { super(); this.n = 2; } }\n/** @param {B} o @returns {number} */\nfunction g(o) { return o._key; }\n/** @returns {number} */\nexport function f() { return g(new C()) + g(new B()); }").Module!));
