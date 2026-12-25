@@ -18,3 +18,13 @@ Feature: Constant tables on the JVM
     Given a module with a function of 70000 bytes of code
     When it is translated to JVM bytecode
     Then it is refused with PLY3150 and "a method of the JVM holds 65535"
+
+  Scenario: Large initial values of variables load
+    Given a module with an array variable of 20000 i32 constants and two list variables of 2500 pairs each
+    When it is translated to JVM bytecode and run by java
+    Then java read every element as written
+
+  Scenario: One initial value over the limit of the JVM is refused
+    Given a module with a list variable of 9000 pairs
+    When it is translated to JVM bytecode
+    Then it is refused with PLY3150 and "a method of the JVM holds 65535"

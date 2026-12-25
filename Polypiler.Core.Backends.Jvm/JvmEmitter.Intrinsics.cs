@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Polypiler.Core.Backends.Jvm.Bytecode;
 using Polypiler.Core.IR;
 
@@ -191,6 +192,11 @@ public static partial class JvmEmitter {
             var elem = intrinsic.Type.Element!;
             this.Code.EmitConstInt(args.Count);
             this._owner.EmitArrayAlloc(this.Code, elem, this.Names.Descriptor(intrinsic.Type));
+            if (this.MakesFirstValues && IsDecoded(elem, args.Count) && args.All(argument => argument is IrConst)) {
+              this._owner.EmitDecodedElements(this.Code, intrinsic.Type, [.. args.Select(argument => ((IrConst)argument).Value)]);
+              break;
+            }
+
             for (var i = 0; i < args.Count; ++i) {
               this.Code.EmitDup();
               this.Code.EmitConstInt(i);
