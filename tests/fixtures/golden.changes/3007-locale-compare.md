@@ -1,0 +1,1 @@
+- tests/fixtures/javascript/collation/golden/pairs.golden: added for #3007, what node's localeCompare without locales or options gives on 2000 pairs of ASCII strings drawn from the xorshift32 seed 0x3007, the oracle of the collation of PlyJsCollationKey (source: node v22.23.3 running tests/fixtures/javascript/collation/record.mjs 2000, ICU 78.3, CLDR 48, default locale de-DE)
