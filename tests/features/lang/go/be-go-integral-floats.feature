@@ -1,0 +1,23 @@
+@EndToEnd @Layer.go
+Feature: Go backend: whole-number arithmetic
+  O0030 in Go (#3097): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on
+  integers; what shows the sign of a zero stays a float64.
+
+  Scenario: An index of whole numbers is computed with integers
+    Given the JavaScript source "const B = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3]; export function f(n) { let s = 0; for (let i = 0; i < 4; i++) s = (s * (n & 15) + B[i * 4 + 1]) | 0; return s; }"
+    When it is translated to Go
+    Then the package contains "[i*4+1]"
+    And the package does not contain "plyFloatToInt32"
+    And "f" of 0 is 7 and of 10 is 1937
+
+  Scenario: A value whose negative zero is seen stays a float
+    Given the JavaScript source "export function g(x) { const p = -(x | 0) % 17; return 1 / p < 0 ? 1 : 0; }"
+    When it is translated to Go
+    Then the package contains "math.Mod"
+    And "g" of 17 is 1 and of 0 is 1
+
+  Scenario: An index past the largest integer panics
+    Given the JavaScript source "const B = [3, 1, 4]; export function h(n) { return B[(n | 0) + 1]; }"
+    When it is translated to Go
+    Then "h" of 0 is 1 and of 1 is 4
+    And "h" of 2147483647 panics with "integer overflow"

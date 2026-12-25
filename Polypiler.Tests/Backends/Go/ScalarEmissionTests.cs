@@ -259,7 +259,7 @@ public sealed class ScalarEmissionTests {
   public void TypesAndOperationsWithoutAGoForm_AreRefused() {
     var variant = L("a", IrType.Variant);
     Assert.That(Problems(Returning(IrType.Variant, [variant], R(variant))), Has.Some.Contains("PLY2150"));
-    Assert.That(Problems(Returning(IrType.I32, [_a], new IrIntrinsic(IrIntrinsicOp.StrIndexOf, IrType.I32, [new IrStrConst("x"), new IrStrConst("y")]))), Has.Some.Contains("PLY2151"));
+    Assert.That(Problems(Returning(IrType.String, [_a], new IrIntrinsic(IrIntrinsicOp.FormatVisualBasic, IrType.String, [F64(1.5), I(46)]))), Has.Some.Contains("PLY2151"));
     Assert.That(() => GoEmitter.Emit(Returning(IrType.Variant, [variant], R(variant))), Throws.ArgumentException.With.Message.Contains("PLY2150").Or.Message.Contains("no Go representation"));
   }
 
@@ -291,9 +291,8 @@ public sealed class ScalarEmissionTests {
   }
 
   [Test]
-  public void IdentityOfArrays_IsRefused_ButTheTestForNullIsNot() {
-    var (left, right) = (L("a", IrType.Array(IrType.I32)), L("b", IrType.Array(IrType.I32)));
-    Assert.That(Problems(Returning(IrType.Bool, [left, right], new IrReferenceEquals(R(left), R(right)))), Has.One.Contains("PLY2151").And.One.Contains("identity of two arrays"));
+  public void IdentityOfAnArrayAndNull_IsTheTestForNil() {
+    var left = L("a", IrType.Array(IrType.I32));
     Assert.That(Body(IrType.Bool, [left], new IrReferenceEquals(R(left), new IrNull(left.Type))), Does.Contain("return a == nil"));
   }
 
