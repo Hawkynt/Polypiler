@@ -218,7 +218,7 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 
 | IR class (trap) | Go panics with |
 | --- | --- |
-| `DivideByZeroException` (`DivideByZero`) | Go's own `integer divide by zero` of `/` and `%` |
+| `DivideByZeroException` (`DivideByZero`) | Go's own `integer divide by zero` of `/` and `%`; `division by zero` of `math/big` for an integer of any size |
 | `OverflowException` (`IntegerOverflow`) | `"integer overflow"`: the checked arithmetic, negation and conversions and the signed division of `MinInt` by -1 (`polyrt.go`), and Go's own `makeslice: len out of range` of a negative length |
 | `IndexOutOfRangeException` (`IndexOutOfRange`) | Go's own `index out of range [i] with length n` |
 | `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) of a list's index | Go's own `index out of range` or `slice bounds out of range`, which does not tell a list from an array |
