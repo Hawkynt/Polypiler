@@ -72,6 +72,10 @@ public sealed class GoProfileTests {
   [TestCase("2fast", "p2fast")]
   [TestCase("", "p")]
   [TestCase("map", "map_")]
+  // Go would look for encoding/binary and crypto/rand in a module of that path.
+  [TestCase("Encoding", "encoding_")]
+  [TestCase("Crypto", "crypto_")]
+  [TestCase("example.test/encoding", "encoding")]
   public void Package_IsTheLastElementOfThePath(string path, string expected) => Assert.That(GoNaming.Package(path), Is.EqualTo(expected));
 
   [TestCase("Statements", "statements.go")]
