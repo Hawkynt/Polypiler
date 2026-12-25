@@ -514,6 +514,11 @@ deepest first, so the first clause whose JVM class matches runs:
 | `ClassCastException` | `InvalidCastException` |
 | `NoSuchElementException` | `KeyNotFoundException` |
 
+`java.nio.ByteBuffer` (#2726) throws `ArgumentException` with the JDK's message for a capacity, a
+position or a limit outside, `IndexOutOfRangeException` for an index or a range outside, and the IR's
+`Exception` without a message where a relative get or put runs past the limit, as the JDK's
+`BufferUnderflowException` and `BufferOverflowException` of no message do.
+
 The .NET type each Kotlin exception arrives as in C#, from `throw` and from the operations that fail,
 is the table "Exceptions as .NET types" of [the Kotlin frontend](../architecture/KOTLIN-FRONTEND.md)
 (#2600). A class no clause selects is rethrown; a `catch` of a class of the module, of a nullable or a generic
