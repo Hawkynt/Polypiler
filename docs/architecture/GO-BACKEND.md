@@ -105,6 +105,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
 | trap, throw | a panic with the text of the trap; of an exception its message, computed where it is no constant (#2968), or the text of its class where it has none or `null` |
 | exception of the library held as a value, `try` (#3032) | an `error`; a function literal `plyTry` runs and a `defer`; [below](#exceptions) |
+| parameter passed by reference (#3186, [ADR 0013](../adr/0013-storage-references.md)) | a pointer, `pos *int32`, called with the address of the place, `&pos`, `&a[i]`, `&o.F`; read and written `*pos`, `*pos += n`, `*pos++`, the field of a struct `p.X`; passed on as itself. A value passed `in` has a variable of the call's own, `var t int32 = 5`. A string that may be `null` is a `**string`. A variable read beside a call that writes it is taken into a temporary first. A reference local is its place |
 | exception class of the module (#2960) | a struct with the message in a field and the method `Error() string`, held and thrown as a pointer; [below](#exceptions) |
 | write to a stream, exit, sleep of the [host](../adr/0010-ir-host-layer.md) (#3059) | `os.Stdout.WriteString(s)`, `os.Stderr.WriteString(s)`, under `if s != nil` where the string may be `null`; `os.Exit(int(n))`, after which no `defer` runs; `time.Sleep(time.Duration(n))` |
 | arguments, environment, platform, program of the host (#3059) | `plyArguments()`, `plyEnvironment(name)`, a `*string` that is `nil` for a variable that is not set, `plyPlatform()`, `plyProgram()` |
@@ -163,7 +164,7 @@ Text the process is given, an argument or a variable of the environment, may hol
 UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of `math/rand`: before Go 1.20 its
 source starts every run of a program with the same seed.
 
-Refused: a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; interfaces, classes that implement one, type tests and casts between a class and an interface,
+Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; interfaces, classes that implement one, type tests and casts between a class and an interface,
 a clause or a type test for one class of exception of the library, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the value equality of a record class, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 

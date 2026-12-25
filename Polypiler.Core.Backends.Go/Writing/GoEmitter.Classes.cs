@@ -327,7 +327,7 @@ public static partial class GoEmitter {
 
     /// <summary>The arguments of a call as the parameters of the function take them, the first ones left out.</summary>
     private IEnumerable<IrExpr> As(IReadOnlyList<IrExpr> arguments, IrFunction called, int first)
-      => arguments.Zip(called.Parameters.Skip(first), (argument, parameter) => this.As(argument, this.PlaceType(called.Name, parameter)));
+      => arguments.Zip(called.Parameters.Skip(first), (argument, parameter) => parameter.IsReference ? this.Reference(argument, called, parameter) : this.As(argument, this.PlaceType(called.Name, parameter)));
 
     /// <summary>The nodes of classes; <see langword="null"/> for any other expression.</summary>
     private GoExpr? Classes(IrExpr expression) => expression switch {
