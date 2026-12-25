@@ -94673,13 +94673,9 @@ static std::int32_t square(std::int32_t x) {
 std::int32_t run(const std::vector<std::int32_t>& values, std::int32_t seed) {
   std::int32_t apply_twice_bound = square(square(seed));
   std::int32_t sum = 0;
-  {
-    std::int32_t i = 0;
-    while ((i < static_cast<std::int32_t>((values).size()))) {
-      std::int32_t x = ply_at(values, i);
-      sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(x) + 1u));
-      i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 1u);
-    }
+  for (std::int32_t i = 0; i < static_cast<std::int32_t>((values).size()); ++i) {
+    std::int32_t x = ply_at(values, i);
+    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(x) + 1u));
   }
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(apply_twice_bound) + static_cast<std::uint32_t>(sum));
 }
@@ -110390,23 +110386,19 @@ std::int32_t run(const std::vector<std::int32_t>& values) {
   std::vector<std::int32_t> list = std::vector<std::int32_t>{};
   PlySet<std::int32_t, true> seen = PlySet<std::int32_t, true>{};
   PlyMap<std::string, std::int32_t, true> counts = PlyMap<std::string, std::int32_t, true>{};
-  {
-    std::int32_t t3 = 0;
-    while ((t3 < static_cast<std::int32_t>((values).size()))) {
-      std::int32_t v = ply_at(values, t3);
-      if ((seen).add(v)) {
-        (list).push_back(v);
-      }
-      std::string bucket = ((v >= 0) ? std::string("pos") : std::string("neg"));
-      std::int32_t current = static_cast<std::int32_t>(0);
-      if ((counts).contains_key(bucket)) {
-        current = (counts).get(bucket);
-        (counts).put(bucket, static_cast<std::int32_t>(static_cast<std::uint32_t>(current) + 1u));
-      } else {
-        current = 0;
-        (counts).add(bucket, 1);
-      }
-      t3 = static_cast<std::int32_t>(static_cast<std::uint32_t>(t3) + 1u);
+  for (std::int32_t t3 = 0; t3 < static_cast<std::int32_t>((values).size()); ++t3) {
+    std::int32_t v = ply_at(values, t3);
+    if ((seen).add(v)) {
+      (list).push_back(v);
+    }
+    std::string bucket = ((v >= 0) ? std::string("pos") : std::string("neg"));
+    std::int32_t current = static_cast<std::int32_t>(0);
+    if ((counts).contains_key(bucket)) {
+      current = (counts).get(bucket);
+      (counts).put(bucket, static_cast<std::int32_t>(static_cast<std::uint32_t>(current) + 1u));
+    } else {
+      current = 0;
+      (counts).add(bucket, 1);
     }
   }
   std::int32_t pos = 0;
@@ -117169,15 +117161,11 @@ static std::function<std::vector<std::int32_t>()> evens_up_to(std::int32_t limit
   return [ply_cap2 = limit]() -> std::vector<std::int32_t> {
     auto limit = ply_cap2;
     std::vector<std::int32_t> ply_seq1{};
-    {
-      std::int32_t i = 0;
-      while ((i <= limit)) {
-        if ((i > 100)) {
-          return ply_seq1;
-        }
-        ply_seq1.push_back(i);
-        i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 2u);
+    for (std::int32_t i = 0; i <= limit; i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 2u)) {
+      if ((i > 100)) {
+        return ply_seq1;
       }
+      ply_seq1.push_back(i);
     }
     return ply_seq1;
   };
@@ -152655,13 +152643,9 @@ namespace stdio_showcase {
 
 std::int32_t run() {
   std::int32_t sum = 0;
-  {
-    std::int32_t i = 1;
-    while ((i <= 3)) {
-      sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(i)));
-      std::cout << (std::string("step ") + std::to_string(i) + std::string(": sum=") + std::to_string(sum)) << '\n';
-      i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 1u);
-    }
+  for (std::int32_t i = 1; i <= 3; ++i) {
+    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(i)));
+    std::cout << (std::string("step ") + std::to_string(i) + std::string(": sum=") + std::to_string(sum)) << '\n';
   }
   return sum;
 }
@@ -174548,12 +174532,8 @@ std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offse
   std::int32_t total = 0;
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
-    {
-      std::int32_t i = 0;
-      while ((i < static_cast<std::int32_t>((view).size()))) {
-        total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
-        i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 1u);
-      }
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>((view).size()); ++i) {
+      total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
     }
   }
   return total;
@@ -174668,12 +174648,8 @@ std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offse
   std::int32_t total = 0;
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
-    {
-      std::int32_t i = 0;
-      while ((i < static_cast<std::int32_t>((view).size()))) {
-        total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
-        i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 1u);
-      }
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>((view).size()); ++i) {
+      total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
     }
   }
   return total;
