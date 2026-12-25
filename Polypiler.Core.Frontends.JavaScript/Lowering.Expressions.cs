@@ -1216,12 +1216,22 @@ internal sealed partial class Lowering {
       return new IrIntrinsic(IrIntrinsicOp.ViewToArray, type, [view]);
 
     // So is each view of an array literal passed for arrays of those elements that the function only reads, and their arrays (#2839).
-    if (type is { IsArray: true } or { IsList: true } && type.Element is { IsArray: true, Element: { } parts } inner && argument is ArrayExpression ofViews
-        && ofViews.Elements.All(item => item is not null and not SpreadElement) && ofViews.Elements.Any(item => types.Of(item!).IsView)
-        && types.OnlyReadsElements(parameter)) {
-      var made = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(inner), ofViews.Elements.Select(item => types.Of(item!).IsView
-        && Spanned(this.Expression(item!)) is { Type.IsView: true, Type.Element: var part } partView && part == parts
-        ? new IrIntrinsic(IrIntrinsicOp.ViewToArray, inner, [partView]) : this.Value(item!, inner)).ToList());
+    // Rows that are lists, where a plain Array reaches them as well, take each typed array and view as the list of its elements (#3131).
+    if (type is { IsArray: true } or { IsList: true } && type.Element is { IsArray: true } or { IsList: true } && type.Element.Element is { } parts && argument is ArrayExpression ofViews
+        && ofViews.Elements.All(item => item is not null and not SpreadElement) && types.OnlyReadsElements(parameter)
+        && ofViews.Elements.Any(item => types.Of(item!) is { IsView: true } || type.Element.IsList && types.Of(item!) is { Kind: JsKind.Array, IsPlain: false })) {
+      var inner = type.Element;
+      IrExpr Row(Node item) {
+        if (types.Of(item) is { IsView: true } && Spanned(this.Expression(item)) is { Type.IsView: true, Type.Element: var part } partView && part == parts) {
+          var copied = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(parts), [partView]);
+          return inner.IsList ? ListOp(IrCollectionOp.ListFromArray, inner, copied) : copied;
+        }
+
+        return inner.IsList && types.Of(item) is { Kind: JsKind.Array, IsPlain: false, IsView: false } && this.Expression(item) is { Type: { IsArray: true, Element: var element } } typed && element == parts
+          ? ListOp(IrCollectionOp.ListFromArray, inner, typed) : this.Value(item, inner);
+      }
+
+      var made = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(inner), ofViews.Elements.Select(item => Row(item!)).ToList());
       return type.IsList ? ListOp(IrCollectionOp.ListFromArray, type, made) : made;
     }
 
