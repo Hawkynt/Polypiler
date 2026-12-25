@@ -174240,6 +174240,30 @@ public final class LowLevelShowcase$Span_I {
       15: iload_3
       16: putfield // Field LowLevelShowcase$Span_I.length:I
       19: return
+  public static of([III)LLowLevelShowcase$Span_I;;
+    Code: stack=5, locals=3
+      0: iload_1
+      1: aload_0
+      2: arraylength
+      3: iload_2
+      4: isub
+      5: if_icmpgt 14
+      8: iload_1
+      9: iload_2
+      10: ior
+      11: ifge 24
+      14: new // class java/lang/IllegalArgumentException
+      17: dup
+      18: ldc "Slice range is out of bounds."
+      20: invokespecial // Method java/lang/IllegalArgumentException.<init>:(Ljava/lang/String;)V
+      23: athrow
+      24: new // class LowLevelShowcase$Span_I
+      27: dup
+      28: aload_0
+      29: iload_1
+      30: iload_2
+      31: invokespecial // Method LowLevelShowcase$Span_I.<init>:([III)V
+      34: areturn
 }
 
 // classfile version 65.0
@@ -174292,164 +174316,114 @@ public class LowLevelShowcase {
       58: iload 4
       60: ireturn
   public static SumSlice([III)I;
-    Code: stack=7, locals=23
+    Code: stack=7, locals=14
       0: aload_0
-      1: astore 11
-      3: iconst_0
-      4: istore 12
-      6: aload 11
-      8: arraylength
-      9: istore 13
-      11: iload_1
-      12: istore 14
-      14: iload_2
-      15: istore 15
-      17: iload 14
-      19: iflt 44
-      22: iload 15
-      24: iflt 44
-      27: iload 14
-      29: i2l
-      30: iload 15
-      32: i2l
-      33: ladd
-      34: iload 13
-      36: i2l
-      37: lcmp
-      38: ifgt 44
-      41: goto 54
-      44: new // class java/lang/IllegalArgumentException
-      47: dup
-      48: ldc "Slice range is out of bounds."
-      50: invokespecial // Method java/lang/IllegalArgumentException.<init>:(Ljava/lang/String;)V
-      53: athrow
-      54: new // class LowLevelShowcase$Span_I
-      57: dup
-      58: aload 11
-      60: iload 12
-      62: iload 14
-      64: iadd
-      65: iload 15
-      67: invokespecial // Method LowLevelShowcase$Span_I.<init>:([III)V
-      70: astore 10
-      72: aload 10
-      74: getfield // Field LowLevelShowcase$Span_I.array:[I
-      77: astore 7
-      79: aload 10
-      81: getfield // Field LowLevelShowcase$Span_I.offset:I
-      84: istore 8
-      86: aload 10
-      88: getfield // Field LowLevelShowcase$Span_I.length:I
-      91: istore 9
-      93: new // class LowLevelShowcase$Span_I
-      96: dup
-      97: aload 7
-      99: iload 8
-      101: iload 9
-      103: invokespecial // Method LowLevelShowcase$Span_I.<init>:([III)V
-      106: astore_3
-      107: iconst_0
-      108: istore 4
-      110: aload_3
-      111: astore 19
-      113: aload 19
-      115: getfield // Field LowLevelShowcase$Span_I.array:[I
-      118: astore 16
-      120: aload 19
-      122: getfield // Field LowLevelShowcase$Span_I.offset:I
-      125: istore 17
-      127: aload 19
-      129: getfield // Field LowLevelShowcase$Span_I.length:I
-      132: istore 18
-      134: iload 18
-      136: ifeq 160
-      139: new // class LowLevelShowcase$Ptr_I
-      142: dup
-      143: aload 16
-      145: iload 17
-      147: iload 17
-      149: iload 17
-      151: iload 18
-      153: iadd
-      154: invokespecial // Method LowLevelShowcase$Ptr_I.<init>:([IIII)V
-      157: goto 161
-      160: aconst_null
-      161: astore 5
-      163: iconst_0
-      164: istore 6
-      166: iload 6
-      168: aload_3
-      169: getfield // Field LowLevelShowcase$Span_I.length:I
-      172: if_icmpge 322
-      175: iload 4
-      177: aload 5
-      179: astore 21
-      181: iload 6
-      183: istore 22
-      185: aload 21
-      187: ifnull 223
-      190: new // class LowLevelShowcase$Ptr_I
-      193: dup
-      194: aload 21
-      196: getfield // Field LowLevelShowcase$Ptr_I.array:[I
-      199: aload 21
-      201: getfield // Field LowLevelShowcase$Ptr_I.offset:I
-      204: iload 22
-      206: iadd
-      207: aload 21
-      209: getfield // Field LowLevelShowcase$Ptr_I.minOffset:I
-      212: aload 21
-      214: getfield // Field LowLevelShowcase$Ptr_I.maxOffset:I
-      217: invokespecial // Method LowLevelShowcase$Ptr_I.<init>:([IIII)V
-      220: goto 235
-      223: new // class LowLevelShowcase$Ptr_I
-      226: dup
-      227: aconst_null
-      228: iload 22
-      230: iconst_0
-      231: iconst_0
-      232: invokespecial // Method LowLevelShowcase$Ptr_I.<init>:([IIII)V
-      235: astore 20
-      237: aload 20
-      239: ifnull 279
-      242: aload 20
-      244: getfield // Field LowLevelShowcase$Ptr_I.array:[I
-      247: ifnull 279
-      250: aload 20
-      252: getfield // Field LowLevelShowcase$Ptr_I.offset:I
-      255: aload 20
-      257: getfield // Field LowLevelShowcase$Ptr_I.minOffset:I
-      260: if_icmplt 289
-      263: aload 20
-      265: getfield // Field LowLevelShowcase$Ptr_I.offset:I
-      268: aload 20
-      270: getfield // Field LowLevelShowcase$Ptr_I.maxOffset:I
-      273: if_icmpge 289
-      276: goto 299
-      279: new // class java/lang/NullPointerException
-      282: dup
-      283: ldc "Null pointer dereference."
-      285: invokespecial // Method java/lang/NullPointerException.<init>:(Ljava/lang/String;)V
-      288: athrow
-      289: new // class java/lang/ArrayIndexOutOfBoundsException
-      292: dup
-      293: ldc "Pointer dereference out of bounds."
-      295: invokespecial // Method java/lang/ArrayIndexOutOfBoundsException.<init>:(Ljava/lang/String;)V
-      298: athrow
-      299: aload 20
-      301: getfield // Field LowLevelShowcase$Ptr_I.array:[I
-      304: aload 20
-      306: getfield // Field LowLevelShowcase$Ptr_I.offset:I
-      309: iaload
-      310: iadd
-      311: istore 4
-      313: iload 6
-      315: iconst_1
-      316: iadd
-      317: istore 6
-      319: goto 166
-      322: iload 4
-      324: ireturn
+      1: iload_1
+      2: iload_2
+      3: invokestatic // Method LowLevelShowcase$Span_I.of:([III)LLowLevelShowcase$Span_I;
+      6: astore_3
+      7: iconst_0
+      8: istore 4
+      10: aload_3
+      11: astore 10
+      13: aload 10
+      15: getfield // Field LowLevelShowcase$Span_I.array:[I
+      18: astore 7
+      20: aload 10
+      22: getfield // Field LowLevelShowcase$Span_I.offset:I
+      25: istore 8
+      27: aload 10
+      29: getfield // Field LowLevelShowcase$Span_I.length:I
+      32: istore 9
+      34: iload 9
+      36: ifeq 60
+      39: new // class LowLevelShowcase$Ptr_I
+      42: dup
+      43: aload 7
+      45: iload 8
+      47: iload 8
+      49: iload 8
+      51: iload 9
+      53: iadd
+      54: invokespecial // Method LowLevelShowcase$Ptr_I.<init>:([IIII)V
+      57: goto 61
+      60: aconst_null
+      61: astore 5
+      63: iconst_0
+      64: istore 6
+      66: iload 6
+      68: aload_3
+      69: getfield // Field LowLevelShowcase$Span_I.length:I
+      72: if_icmpge 222
+      75: iload 4
+      77: aload 5
+      79: astore 12
+      81: iload 6
+      83: istore 13
+      85: aload 12
+      87: ifnull 123
+      90: new // class LowLevelShowcase$Ptr_I
+      93: dup
+      94: aload 12
+      96: getfield // Field LowLevelShowcase$Ptr_I.array:[I
+      99: aload 12
+      101: getfield // Field LowLevelShowcase$Ptr_I.offset:I
+      104: iload 13
+      106: iadd
+      107: aload 12
+      109: getfield // Field LowLevelShowcase$Ptr_I.minOffset:I
+      112: aload 12
+      114: getfield // Field LowLevelShowcase$Ptr_I.maxOffset:I
+      117: invokespecial // Method LowLevelShowcase$Ptr_I.<init>:([IIII)V
+      120: goto 135
+      123: new // class LowLevelShowcase$Ptr_I
+      126: dup
+      127: aconst_null
+      128: iload 13
+      130: iconst_0
+      131: iconst_0
+      132: invokespecial // Method LowLevelShowcase$Ptr_I.<init>:([IIII)V
+      135: astore 11
+      137: aload 11
+      139: ifnull 179
+      142: aload 11
+      144: getfield // Field LowLevelShowcase$Ptr_I.array:[I
+      147: ifnull 179
+      150: aload 11
+      152: getfield // Field LowLevelShowcase$Ptr_I.offset:I
+      155: aload 11
+      157: getfield // Field LowLevelShowcase$Ptr_I.minOffset:I
+      160: if_icmplt 189
+      163: aload 11
+      165: getfield // Field LowLevelShowcase$Ptr_I.offset:I
+      168: aload 11
+      170: getfield // Field LowLevelShowcase$Ptr_I.maxOffset:I
+      173: if_icmpge 189
+      176: goto 199
+      179: new // class java/lang/NullPointerException
+      182: dup
+      183: ldc "Null pointer dereference."
+      185: invokespecial // Method java/lang/NullPointerException.<init>:(Ljava/lang/String;)V
+      188: athrow
+      189: new // class java/lang/ArrayIndexOutOfBoundsException
+      192: dup
+      193: ldc "Pointer dereference out of bounds."
+      195: invokespecial // Method java/lang/ArrayIndexOutOfBoundsException.<init>:(Ljava/lang/String;)V
+      198: athrow
+      199: aload 11
+      201: getfield // Field LowLevelShowcase$Ptr_I.array:[I
+      204: aload 11
+      206: getfield // Field LowLevelShowcase$Ptr_I.offset:I
+      209: iaload
+      210: iadd
+      211: istore 4
+      213: iload 6
+      215: iconst_1
+      216: iadd
+      217: istore 6
+      219: goto 66
+      222: iload 4
+      224: ireturn
 }
 ```
 
