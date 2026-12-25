@@ -129,7 +129,6 @@ public sealed class CSharpFrontendTests {
   [TestCase("static readonly decimal S = 1m;", "decimal", 17, TestName = "field of a type outside the subset")]
   [TestCase("const decimal S = 1m;", "decimal", 7, TestName = "constant of a type outside the subset")]
   [TestCase("static readonly bool[] B = { true };", "bool[]", 17, TestName = "table of truth values")]
-  [TestCase("static readonly int[] U = { 1 }; static readonly int[] T = [.. U];", "a spread in the initializer of a static field", 61, TestName = "table from a spread")]
   [TestCase("public static readonly uint[] T = { 1, 2 }; public static uint[] F() => T;", "the static readonly array 'T' used as a value", 73, TestName = "public table returned")]
   [TestCase("public static readonly uint[] T = { 1, 2 }; public static void G(uint[] a) { } public static void F() { G(T); }", "the static readonly array 'T' used as a value", 107, TestName = "public table passed on")]
   [TestCase("public static readonly uint[] T = { 1, 2 }; public static uint F() { var t = Snippet.T; return t[0]; }", "the static readonly array 'T' used as a value", 78, TestName = "public table assigned")]

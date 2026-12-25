@@ -49,9 +49,9 @@ internal sealed partial class Lowering {
       model = semantics;
       var symbol = semantics.GetDeclaredSymbol(type)!;
       IrTypeDeclaration made = type is InterfaceDeclarationSyntax
-        ? this._interfaces[symbol] = new IrInterfaceType(symbol.Name) { Visibility = VisibilityOf(symbol) }
+        ? this._interfaces[symbol] = new IrInterfaceType(symbol.Name) { Visibility = this.VisibilityOf(symbol) }
         : this._classes[symbol] = new IrClassType(symbol.Name) {
-          IsRecord = type is RecordDeclarationSyntax, Visibility = VisibilityOf(symbol), IsAbstract = symbol.IsAbstract, IsSealed = symbol.IsSealed
+          IsRecord = type is RecordDeclarationSyntax, Visibility = this.VisibilityOf(symbol), IsAbstract = symbol.IsAbstract, IsSealed = symbol.IsSealed
         };
       this._types.Add(made);
       if (!names.Add(symbol.Name))
@@ -86,7 +86,7 @@ internal sealed partial class Lowering {
     }
   }
 
-  private static IrVisibility VisibilityOf(ISymbol symbol) => symbol.DeclaredAccessibility switch {
+  private IrVisibility VisibilityOf(ISymbol symbol) => this._namedByInitializers.Contains(symbol) ? IrVisibility.Internal : symbol.DeclaredAccessibility switch {
     Accessibility.Public => IrVisibility.Public,
     Accessibility.Private => IrVisibility.Private,
     Accessibility.Protected or Accessibility.ProtectedOrInternal or Accessibility.ProtectedAndInternal => IrVisibility.Protected,
@@ -131,6 +131,7 @@ internal sealed partial class Lowering {
     var constructors = new List<IrConstructor>();
     var statics = new List<IFieldSymbol>();
     var names = new MemberNames(declared.Name, symbol);
+    this.FindNamedByInitializers(type);
     if (type is RecordDeclarationSyntax { ParameterList: { } positional } record) {
       foreach (var parameter in positional.Parameters) {
         if (parameter.Modifiers.Count > 0 || parameter.Default is not null || parameter.AttributeLists.Count > 0)
@@ -189,7 +190,7 @@ internal sealed partial class Lowering {
           continue;
         }
 
-        var field = new IrField(fieldSymbol.Name, fieldType, fieldSymbol.IsReadOnly) { Visibility = VisibilityOf(fieldSymbol) };
+        var field = new IrField(fieldSymbol.Name, fieldType, fieldSymbol.IsReadOnly) { Visibility = this.VisibilityOf(fieldSymbol) };
         this._fields[fieldSymbol] = field;
         fields.Add(field);
         if (variable.Initializer is { } initializer)
@@ -212,7 +213,7 @@ internal sealed partial class Lowering {
 
       var methodSymbol = model.GetDeclaredSymbol(member)!;
       var method = this.Dispatched(methodSymbol, member, new IrMethod(MemberNames.Of(methodSymbol), names.Next(MemberNames.Of(methodSymbol)), methodSymbol.IsStatic) {
-        Visibility = methodSymbol.ExplicitInterfaceImplementations.Length > 0 ? IrVisibility.Public : VisibilityOf(methodSymbol)
+        Visibility = methodSymbol.ExplicitInterfaceImplementations.Length > 0 ? IrVisibility.Public : this.VisibilityOf(methodSymbol)
       });
       methods.Add(method);
       this._methods[methodSymbol] = method;
@@ -223,7 +224,7 @@ internal sealed partial class Lowering {
     var explicitConstructors = type.Members.OfType<ConstructorDeclarationSyntax>().ToList();
     foreach (var constructor in explicitConstructors) {
       var constructorSymbol = model.GetDeclaredSymbol(constructor)!;
-      var creator = new IrConstructor(names.Next("ctor")) { Visibility = VisibilityOf(constructorSymbol) };
+      var creator = new IrConstructor(names.Next("ctor")) { Visibility = this.VisibilityOf(constructorSymbol) };
       constructors.Add(creator);
       this._creators[constructorSymbol] = creator;
     }
@@ -238,7 +239,7 @@ internal sealed partial class Lowering {
 
     if (constructors.Count == 0) {
       var implicitConstructor = symbol.InstanceConstructors.Single();
-      var creator = new IrConstructor(names.Next("ctor")) { Visibility = VisibilityOf(implicitConstructor) };
+      var creator = new IrConstructor(names.Next("ctor")) { Visibility = this.VisibilityOf(implicitConstructor) };
       constructors.Add(creator);
       this._creators[implicitConstructor] = creator;
       this.Body(declared, () => this.Function(creator.Function, false, implicitConstructor, type, [], Receiver(declared),
@@ -328,7 +329,7 @@ internal sealed partial class Lowering {
     this.NotHiding(symbol, member);
 
     var type = this.ClassFieldType(symbol.Type, member.Type);
-    var visibility = VisibilityOf(symbol);
+    var visibility = this.VisibilityOf(symbol);
     var accessors = member.AccessorList?.Accessors ?? [];
     if (accessors.FirstOrDefault(accessor => accessor.Body is null && accessor.ExpressionBody is null) is not null) {
       if (accessors.FirstOrDefault(accessor => accessor.Body is not null || accessor.ExpressionBody is not null) is { } mixed)

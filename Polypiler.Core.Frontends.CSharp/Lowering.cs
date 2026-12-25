@@ -138,6 +138,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     functions.AddRange(this.StructAdditionBodies());
     functions.AddRange(this.ClassBodies());
+    functions.AddRange(this._initials.Values.Select(initial => initial.Function));
     functions.AddRange(this.LiftedFunctions());
     functions.AddRange(this.DisposableSignature());
     functions = this.Instantiations(functions);
@@ -250,14 +251,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     return function with { OverloadOf = this._overloads.GetValueOrDefault(symbol).OverloadOf };
   }
 
-  /// <summary>
-  /// A function: of the static class, or the body of a member of another class, which takes the
-  /// receiver first and may begin with statements of its own - the chained constructor or the field
-  /// initializers of a constructor.
-  /// </summary>
-  private IrFunction Function(
-    string name, bool isPublic, IMethodSymbol symbol, SyntaxNode node, IEnumerable<ParameterSyntax> declared,
-    IrLocal? receiver, Func<List<IrStmt>>? prologue, BlockSyntax? block, ExpressionSyntax? expressionBody) {
+  /// <summary>Forgets the function lowered last, before one of a name and with a receiver, if any, is lowered.</summary>
+  private void Begin(string name, IrLocal? receiver) {
     this._variables.Clear();
     this._locals.Clear();
     this._read.Clear();
@@ -266,6 +261,27 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     this._function = name;
     this._receiver = receiver;
     this._bound.Clear();
+  }
+
+  /// <summary>
+  /// Refuses a variable with the name of a constant the function reads: in the generated module a constant is
+  /// a name of the module, which the variable would hide from the function.
+  /// </summary>
+  private void RefuseHiding(SyntaxNode node, IEnumerable<IrLocal> parameters) {
+    var hiding = parameters.Concat(this._locals).Concat(this._nested).FirstOrDefault(variable => this._read.Contains(variable.Name));
+    if (hiding is not null)
+      throw new UnsupportedException(node, $"a variable with the name of the field '{hiding.Name}' it is used next to");
+  }
+
+  /// <summary>
+  /// A function: of the static class, or the body of a member of another class, which takes the
+  /// receiver first and may begin with statements of its own - the chained constructor or the field
+  /// initializers of a constructor.
+  /// </summary>
+  private IrFunction Function(
+    string name, bool isPublic, IMethodSymbol symbol, SyntaxNode node, IEnumerable<ParameterSyntax> declared,
+    IrLocal? receiver, Func<List<IrStmt>>? prologue, BlockSyntax? block, ExpressionSyntax? expressionBody) {
+    this.Begin(name, receiver);
     this.RefuseUnordered(node, symbol);
     var returnType = symbol.MethodKind == MethodKind.Constructor ? IrType.Void : this.Map(symbol.ReturnType, node is MethodDeclarationSyntax method ? method.ReturnType : node);
     var parameters = receiver is null ? new List<IrLocal>() : [receiver];
@@ -297,12 +313,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         this.Return(expressionBody, statements);
     }
 
-    // In the generated module a constant is a name of the module, which a variable of the same name
-    // would hide from the function that reads it.
-    var hiding = parameters.Concat(this._locals).Concat(this._nested).FirstOrDefault(variable => this._read.Contains(variable.Name));
-    if (hiding is not null)
-      throw new UnsupportedException(node, $"a variable with the name of the field '{hiding.Name}' it is used next to");
-
+    this.RefuseHiding(node, parameters);
     this.DeclareBound(statements, node);
     this._receiver = null;
     // No call reaches the defaults of an explicit implementation, which is called through its interface.

@@ -72,6 +72,7 @@ and the code they rewrite computes with and without them alike.
 | reads, assignments, `++`, `--`, compound assignments, also as `Class.field` | `IrGlobalRef`, `IrGlobalAssign`, `IrStep` | supported |
 | a local or parameter of the name of a field | hides the field, as in C# | supported; the backend renames what would clash |
 | `public` mutable static field (a `public static readonly` array whose elements are written as well) | — | `PLY1002`: JavaScript code that imports a module cannot assign its exports, and the field made private would no longer be what the class shows |
+| initializer that the one of a global cannot hold: a list or an array passed as a span, `Build(4, [1, 2])`, a spread, `[.. T, 3]`, an endian read (#3110) | a private function of the module, `T_initial`, whose call is the initializer; a private or protected member of a class it names is `internal` | supported where it reads and writes no static field that is state, itself or through a call; otherwise `PLY1002` |
 | initializer that reads a later field or its own, or calls a method that reads or writes a static field | — | `PLY1002` |
 | static constructor, static property that is not a constant, an attribute on a field (`[ThreadStatic]`), `volatile`, `Interlocked`, `lock` | — | `PLY1002` |
 | array field that is assigned, or has no initializer; a string field without an initializer (null); a static field of a struct type | — | `PLY1002` |

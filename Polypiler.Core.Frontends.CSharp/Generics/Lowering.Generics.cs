@@ -283,7 +283,7 @@ internal sealed partial class Lowering {
 
     var parameters = definition.TypeParameters.Select(parameter => this._standIns[parameter]).ToList();
     var declared = new IrClassType(IrGenerics.Mangle(definition.Name, parameters)) {
-      Visibility = VisibilityOf(definition), IsSealed = true, Origin = this.Origin(definition.Name, definition.TypeParameters, definition.TypeParameters, syntax)
+      Visibility = this.VisibilityOf(definition), IsSealed = true, Origin = this.Origin(definition.Name, definition.TypeParameters, definition.TypeParameters, syntax)
     };
     declared.Inherit(null, []);
     var first = this._bodies.Count;
@@ -381,7 +381,7 @@ internal sealed partial class Lowering {
 
     var origin = this.Origin(definition.Name, definition.TypeParameters, type.TypeArguments, syntax) with { ClassTemplate = template };
     var declared = new IrClassType(IrGenerics.Mangle(definition.Name, origin.TypeArguments)) {
-      Visibility = VisibilityOf(definition), IsSealed = true, Origin = origin
+      Visibility = this.VisibilityOf(definition), IsSealed = true, Origin = origin
     };
     this._classes[type] = declared;
     this._types.Add(declared);

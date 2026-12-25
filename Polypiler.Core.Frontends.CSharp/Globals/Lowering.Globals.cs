@@ -147,14 +147,9 @@ internal sealed partial class Lowering {
     model = semantics;
     this._initializing = symbol;
     try {
-      IrExpr? initializer = variable.Initializer?.Value switch {
-        null => null,
-        { } value when value.DescendantNodesAndSelf().OfType<SpreadElementSyntax>().FirstOrDefault() is { } spread => throw new UnsupportedException(spread, "a spread in the initializer of a static field"),
-        InitializerExpressionSyntax list => this.ArrayOf(type, list),
-        { } value => this.Value(value)
-      };
       // A static field of a class is named after its class, so that two classes may each have one of a name.
-      var global = new IrGlobal(this._staticOwners.TryGetValue(symbol, out var owner) ? $"{owner.Name}.{symbol.Name}" : this.BaseName(symbol), type, initializer);
+      var name = this._staticOwners.TryGetValue(symbol, out var owner) ? $"{owner.Name}.{symbol.Name}" : this.BaseName(symbol);
+      var global = new IrGlobal(name, type, variable.Initializer is { } initializer ? this.Initial(initializer.Value, type, name) : null);
       this._globals[symbol] = global;
       this._initialized.Add((global, file, variable.Initializer?.Value));
     } catch (UnsupportedException unsupported) {
@@ -173,7 +168,9 @@ internal sealed partial class Lowering {
         continue;
 
       path = file;
-      this.Report(new UnsupportedException(value!, $"an initializer that calls {call.Function}, which reads or writes a static field"));
+      this.Report(new UnsupportedException(value!, this._initials.TryGetValue(call.Function, out var initial)
+        ? $"an initializer of {initial.Field} that needs a function of its own and reads or writes a static field"
+        : $"an initializer that calls {call.Function}, which reads or writes a static field"));
     }
   }
 
