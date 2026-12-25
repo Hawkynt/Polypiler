@@ -307,6 +307,10 @@ public static partial class VbNetHelpers {
         return [WordDeclaration(name, type == WithChecks)];
       case FormatEcma:
         return [FormatEcmaDeclaration()];
+      case Slice or SliceFrom or ViewIndex or ViewGet or ViewSet or ViewCopy or ViewTryCopy or ViewFill or ViewEqual or ViewToArray or ViewCast or LoadView or StoreView:
+        return [ViewDeclaration(name)];
+      case var write when WordWriters.Contains(write):
+        return [WriterDeclaration(write)];
       case Radix:
         return [RadixDeclaration()];
       case RadixSigned:
@@ -401,7 +405,8 @@ public static partial class VbNetHelpers {
   /// <summary>Every fixed helper name, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     .. Integers.Select(Check), .. Integers.Select(Fix), .. Integers.Select(Saturate), Bits, AddBits, MulBits, .. Integers.Select(Wrap),
-    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, "PlyToInt32", "PlyToUInt32", FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual", "PlyEquals"
+    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, "PlyToInt32", "PlyToUInt32", FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
+    Slice, SliceFrom, ViewIndex, ViewGet, ViewSet, ViewCopy, ViewTryCopy, ViewFill, ViewEqual, ViewToArray, ViewCast, LoadView, StoreView, .. WordWriters, "PlyEquals"
   ];
 
 }

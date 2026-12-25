@@ -31,6 +31,8 @@ internal sealed partial class VbNetWriter {
         return this.Convert(convert.Operand.Type, convert.Type, this.Expression(convert.Operand), convert.Contract);
       case IrConditional conditional:
         return new VnTernary(this.Expression(conditional.Condition), this.Expression(conditional.WhenTrue), this.Expression(conditional.WhenFalse));
+      case IrArrayLoad { Array.Type.IsView: true } load:
+        return new VnInvoke(this.Helper(VbNetHelpers.ViewGet), [this.Expression(load.Array), this.Index(load.Index)]);
       case IrArrayLoad load:
         return new VnInvoke(this.Expression(load.Array), [this.Index(load.Index)]);
       case IrArrayLength length:
@@ -53,7 +55,7 @@ internal sealed partial class VbNetWriter {
         var stepKey = step.Type.IsFloat ? VbNetHelpers.Step(this.TypeName(step.Type))
           : step.Trap ? VbNetHelpers.StepChecked(this.TypeName(step.Type)) : this.Checks ? VbNetHelpers.StepWrapped(this.TypeName(step.Type)) : VbNetHelpers.Step(this.TypeName(step.Type));
         return new VnInvoke(this.Helper(stepKey),
-          [this.Expression(step.Target), new VnLiteral(step.Increment ? "True" : "False"), new VnLiteral(step.Postfix ? "True" : "False")]);
+          [this.StepPlace(step.Target), new VnLiteral(step.Increment ? "True" : "False"), new VnLiteral(step.Postfix ? "True" : "False")]);
       case IrStructNew created when created.Type.Declaration is IrStructType type && this._typeNames.ContainsKey(type):
         return new VnNew(this._typeNames[type], [.. created.Arguments.Select(this.Stored)]);
       case IrStructDefault created when created.Type.Declaration is IrStructType type && this._typeNames.ContainsKey(type):

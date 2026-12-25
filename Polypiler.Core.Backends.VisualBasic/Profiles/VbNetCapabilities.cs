@@ -74,6 +74,14 @@ public sealed class VbNetCapabilities {
   public const string WhiteSpaceTrim = "WhiteSpaceTrim";
 
   /// <summary>
+  /// The members of <c>ArraySegment(Of T)</c> (<c>Slice</c>, <c>CopyTo</c>, <c>ToArray</c>),
+  /// <c>MemoryExtensions</c> and <c>BinaryPrimitives</c> (#3267): .NET Standard 2.1. A span stands in an
+  /// expression only, as Visual Basic refuses a variable of the type. Below, the helpers <c>PlySlice</c>,
+  /// <c>PlyView…</c>, <c>PlyLoadView</c> and <c>PlyStoreView</c>.
+  /// </summary>
+  public const string SpanExpressions = "SpanExpressions";
+
+  /// <summary>
   /// A closed tagged union as an <c>Object</c> whose member <c>TypeOf … Is</c> tells and
   /// <c>DirectCast</c> reads under <c>Option Strict On</c> (#1604): every language version and
   /// framework. A table without it refuses a union by name.
@@ -97,6 +105,7 @@ public sealed class VbNetCapabilities {
     new(ShortestFloatText, null, VisualBasicFramework.NetCoreApp31),
     new(ExactFloatParse, null, VisualBasicFramework.NetCoreApp31),
     new(WhiteSpaceTrim, null, VisualBasicFramework.Net46),
+    new(SpanExpressions, null, VisualBasicFramework.NetStandard21, "PlySlice, PlyView…, PlyLoadView, PlyStoreView"),
     new(UnionObject, null, null),
     new(AutoProperty, new Version(10, 0), null, "Get and Set over a private field"),
     new(ReadOnlyAutoProperty, new Version(14, 0), null, "Get over a private ReadOnly field")

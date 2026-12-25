@@ -136,6 +136,7 @@ chooses by language version and framework:
 | the shortest text of a `Double` (`ToString` in the invariant culture) | .NET Core 3.0 | refused, `PLY2657` |
 | the nearest `Double` of a text of any length (`Double.Parse`, for `parseInt`) | .NET Core 3.0 | refused, `PLY2657` |
 | `Trim`, `TrimStart`, `TrimEnd` of `Char.IsWhiteSpace` | .NET Framework 4 | refused, `PLY2657` |
+| `Slice`, `CopyTo`, `ToArray` of a segment, `MemoryExtensions`, `BinaryPrimitives` (views, #3267) | .NET Standard 2.1 | `PlySlice`, `PlyView…`, `PlyLoadView`, `PlyStoreView` |
 | a closed tagged union as an `Object` (`TypeOf … Is`, `DirectCast`) | every version | refused, `PLY2656` |
 
 | IR | Visual Basic .NET |
@@ -164,6 +165,11 @@ chooses by language version and framework:
 | `list<T>` (#3220) | `System.Collections.Generic.List(Of T)`: `New`, `Count`, `l(i)`, `Add`, `Insert`, `RemoveAt`, `Clear`, `ToArray`; a literal is the list of an array. The last element taken is `PlyPopValue` (a `T?`) or `PlyPop` (a reference, `Nothing` for none). A search is `Contains` or `IndexOf`; one of a floating-point number by `===` `PlyIndexOfStrict`, one of a structure, or of a record by its fields, `PlyIndexOfEqual` with `PlyEquals`, where the list would use the reflection of `ValueType.Equals` |
 | a loop over a list | `For Each x As T In l`, which throws an `InvalidOperationException` after a change of the list as the IR's checked loop traps; a live loop whose body may change a list or runs other code is an index that reads `l.Count` before each pass; `Exit For`, `Continue For` |
 | an optional number, truth value or struct (#3221) | `T?`; none is `Nothing` and a value itself where the type is stated (a declaration, an assignment, an argument, a result), else `New T?()` and `New T?(v)`, as `Nothing` in `If(c, Nothing, x)` is 0; `x Is Nothing`, `x.Value`, `If(x, y)`; two fields `System.Nullable.Equals` |
+| a view and a memory of numbers (#3267) | `System.ArraySegment(Of T)`, which shares the array: Visual Basic refuses a variable of a `Span(Of T)` (BC30668) but lets one stand inside an expression. A field, a property or a variable nothing was stored into is the segment of an empty array. `ViewOf` is `New System.ArraySegment(Of T)(a)`, a part of a view `.Slice(s, n)`, the length `v.Count`, a `stackalloc` the segment of a new array |
+| an element of a view | `PlyViewGet(v, i)`, `PlyViewSet(v, i, x)`, and for a step `v.Array(PlyViewIndex(v, i))`: an `IndexOutOfRangeException` outside the view, where the segment's own indexer throws an `ArgumentOutOfRangeException` |
+| a view copied, filled, compared, copied out | `v.CopyTo(w)`, `System.MemoryExtensions.AsSpan(v).TryCopyTo(…)`, `….Fill(x)`, `System.MemoryExtensions.SequenceEqual(Of T)(…)`, `v.ToArray()` |
+| a view as elements of another type | `PlyViewCast(Of TFrom, TTo)`, a copy taken when it is made, as in C# without spans; into a writable view refused |
+| an endian load or store on a view | `BinaryPrimitives.ReadUInt32LittleEndian(System.MemoryExtensions.AsSpan(v, i))` and its kin, a floating-point number by its bits; a store of a value that may trap or has an effect is `PlyWriteUInt32LittleEndian(v, i, x)`, which evaluates it before the place is checked |
 | `&&`, `||`, conditional | `AndAlso`, `OrElse`, `If(c, a, b)` |
 | other loops, `continue` of a `for` with a step, switch, `break` | `Do … Loop`, a `GoTo` to a label before the step, `Select Case` with `Case Else` last, `Exit Do` / `Exit Select` |
 | try, catch with filter, finally, throw, rethrow | `Try`, `Catch e As T When c`, `Finally`, `Throw`, `Throw` |
@@ -180,7 +186,7 @@ A member whose name differs from another's by case alone, or is a member every o
 gets a name of its own; a module function a class member hides is called through the module
 (`M.F(x)`).
 
-Refused: maps and sets, the dynamic type, foreign functions, structs without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
+Refused: maps and sets, the dynamic type, volatile views, foreign functions, structs without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
 that may be `Nothing`) (`PLY2656`), `=` of a union with a struct member, as in the C# backend, and
 the string operations of ECMA-262 (split, pad) and a conversion of a number to `BigInt` (`PLY2657`).
 
@@ -196,6 +202,8 @@ the string operations of ECMA-262 (split, pad) and a conversion of a number to `
   and `VbNetListTests` for lists, their loops and optional values, with integer checks on as well.
   `VbNetNumberTests` holds the words, texts and `parseInt` of ECMA-262 to the interpreter, and the texts of doubles
   to those node wrote for the reference vectors, in every language version and framework.
+  `VbNetViewTests` holds the span and memory fixtures to what the C# compiler's build of them computes, in the forms with
+  and without spans and with integer checks on and off.
 - `VbNetOracleTests` (layer `visualbasic`): `VbNetRunner` builds the modules with a generated driver by
   `dotnet build` of the pinned SDK, offline, and runs it: the prototype fixtures in every language
   version, the Visual Basic .NET fixtures as written and after the round trip, and the generated project.

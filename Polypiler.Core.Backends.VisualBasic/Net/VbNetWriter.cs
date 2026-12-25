@@ -214,6 +214,8 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
         return this.InterfaceName(disposable);
       case { IsArray: true, Element: { } element }:
         return this.TypeName(element) + "()";
+      case { IsVolatile: false, Element: { } viewed } when type.IsView || type.IsMemory:
+        return VbNetHelpers.SegmentOf(this.TypeName(viewed));
       case { IsList: true, Element: { } item }:
         return VbNetHelpers.ListOf(this.TypeName(item));
       case { IsString: true }:
@@ -263,6 +265,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
   private VnExpression Default(IrType type) => type switch {
     { Kind: IrTypeKind.Bool } => new VnLiteral("False"),
     { IsStruct: true } => new VnNew(this.TypeName(type), []),
+    _ when type.IsView || type.IsMemory => this.EmptyView(type),
     _ when Scalar(type) is not null => Literal(type, 0),
     _ => new VnLiteral("Nothing")
   };

@@ -124,6 +124,9 @@ internal sealed partial class VbNetWriter {
       case IrGlobalAssign assign:
         statements.Add(new VnAssign(this.Global(assign.Global), "=", this.Stored(assign.Value)));
         break;
+      case IrStore { Array.Type.IsView: true } store:
+        statements.Add(new VnCallStatement(new VnInvoke(this.Helper(VbNetHelpers.ViewSet), [this.Expression(store.Array), this.Index(store.Index), this.Expression(store.Value)])));
+        break;
       case IrStore store:
         statements.Add(new VnAssign(new VnInvoke(this.Place(this.Expression(store.Array), store.Array.Type, statements), [this.Index(store.Index)]), "=", this.Stored(store.Value)));
         break;
