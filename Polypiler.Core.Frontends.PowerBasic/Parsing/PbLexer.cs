@@ -447,7 +447,8 @@ internal sealed class PbLexer {
 
     var digits = line[start..at];
     var suffix = Suffix(line, ref at);
-    var significant = digits.TakeWhile(c => c is not ('E' or 'e')).Count(char.IsAsciiDigit);
+    // The significant digits start at the first one that is not zero, as PB-Compiler's parser counts them.
+    var significant = digits.TakeWhile(c => c is not ('E' or 'e')).Where(char.IsAsciiDigit).SkipWhile(c => c == '0').Count();
     if (isFloat || suffix is "#" or "##" or "!" or "@" or "@@" || !long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var integer))
       return make(PbTokenKind.Float, digits, start) with { Float = double.Parse(digits, NumberStyles.Float, CultureInfo.InvariantCulture), Suffix = suffix, Digits = significant };
 

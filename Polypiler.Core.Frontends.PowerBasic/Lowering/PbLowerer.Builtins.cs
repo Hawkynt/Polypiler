@@ -25,7 +25,7 @@ internal sealed partial class PbLowerer {
   private static readonly HashSet<string> _builtinNames = new(StringComparer.OrdinalIgnoreCase) {
     "LEN", "ASC", "CHR$", "SPACE$", "STRING$", "REPEAT$", "LEFT$", "RIGHT$", "MID$", "INSTR", "UCASE$", "LCASE$", "LTRIM$", "RTRIM$",
     "VAL", "STR$", "HEX$", "OCT$", "BIN$", "ABS", "SGN", "INT", "FIX", "CEIL", "FRAC", "CINT", "CLNG", "CQUD", "CBYT", "CWRD", "CDWD",
-    "CSNG", "CDBL", "CEXT", "SQR", "SIN", "COS", "TAN", "ATN", "EXP", "LOG", "LBOUND", "UBOUND", "MAX", "MIN", "MAX$", "MIN$", "BIT", "SIZEOF"
+    "CSNG", "CDBL", "CEXT", "CFIX", "CBCD", "SQR", "SIN", "COS", "TAN", "ATN", "EXP", "LOG", "LBOUND", "UBOUND", "MAX", "MIN", "MAX$", "MIN$", "BIT", "SIZEOF"
   };
 
   /// <summary>The bytes a number of a type takes in memory, which <c>LEN</c> of it gives.</summary>
@@ -33,7 +33,7 @@ internal sealed partial class PbLowerer {
     PbKind.Byte => 1,
     PbKind.Integer or PbKind.Word => 2,
     PbKind.Long or PbKind.Dword or PbKind.Single => 4,
-    PbKind.Ext => 10,
+    PbKind.Ext or PbKind.Bcd => 10,
     _ => 8
   };
 
@@ -71,6 +71,8 @@ internal sealed partial class PbLowerer {
         Arity(1);
         if (this.PlaceOf(arguments[0]) is { Fields: not null } record)
           return new(Int32(Leaves(record).Sum(leaf => SizeOfStored(leaf.Type))), PbType.Long);
+        if (this.IsFix(arguments[0]))
+          return new(Int32(SizeOf(PbType.Fix)), PbType.Long);
         var measured = Argument(0);
         if (measured.Type.Kind == PbKind.Fixed)
           return new(Int32(measured.Type.Length), PbType.Long);
@@ -221,7 +223,7 @@ internal sealed partial class PbLowerer {
         return new(new IrBinary(IrBinaryOp.Subtract, real.Expr, Intrinsic(IrIntrinsicOp.Truncate, IrType.F64, real.Expr)), real.Type);
       }
 
-      case "CINT" or "CLNG" or "CQUD" or "CBYT" or "CWRD" or "CDWD" or "CSNG" or "CDBL" or "CEXT": {
+      case "CINT" or "CLNG" or "CQUD" or "CBYT" or "CWRD" or "CDWD" or "CSNG" or "CDBL" or "CEXT" or "CFIX" or "CBCD": {
         Arity(1);
         var target = full switch {
           "CINT" => PbType.Integer,
@@ -232,9 +234,11 @@ internal sealed partial class PbLowerer {
           "CDWD" => PbType.Dword,
           "CSNG" => PbType.Single,
           "CDBL" => PbType.Double,
+          "CFIX" => PbType.Fix,
+          "CBCD" => PbType.Bcd,
           _ => PbType.Ext
         };
-        return new(this.Converted(Number(0), target, at), target);
+        return Decoded(new(this.Converted(Number(0), target, at), target), this);
       }
 
       case "SQR" or "SIN" or "COS" or "TAN" or "ATN" or "EXP" or "LOG": {
@@ -249,7 +253,9 @@ internal sealed partial class PbLowerer {
           "EXP" => IrIntrinsicOp.Exp,
           _ => IrIntrinsicOp.Log
         };
-        return new(Intrinsic(op, IrType.F64, real.Expr), real.Type);
+        // The x87's functions give an EXT whatever their argument, as PowerBASIC types them (PB-Compiler's
+        // Semantics/Intrinsics.cs, IntrinsicReturn.Ext).
+        return new(Intrinsic(op, IrType.F64, real.Expr), PbType.Ext);
       }
 
       case "LBOUND" or "UBOUND": {
@@ -292,6 +298,12 @@ internal sealed partial class PbLowerer {
 
   /// <summary><c>STR$</c>: the sign slot and the digits of an integer, the significant digits of a real.</summary>
   private PbValue NumberText(PbValue value) {
+    // A QUAD and the full value of an integer sum print through the formatter of the reals, as the x87
+    // holds them (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, docs/QUIRKS.md).
+    if (value.Type.Shown == PbKind.Single || value.Type.Kind == PbKind.Single && value.Expr.Type == IrType.F64)
+      return this.CallHelper("PlyStrWide", value);
+    if (value.Type.IsInteger && (value.Type.Kind == PbKind.Quad || value.Type.Shown is not null))
+      return this.CallHelper("PlyStrDouble", value);
     if (value.Type.IsInteger) {
       if (value.Expr is IrConst constant && value.Type.Kind != PbKind.Dword)
         return new(new IrStrConst((constant.Value < 0 ? "" : " ") + constant.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)), PbType.String);
