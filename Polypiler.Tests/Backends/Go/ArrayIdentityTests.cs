@@ -50,7 +50,7 @@ public sealed class ArrayIdentityTests {
       	}
       	return a == nil && b == nil
       }
-      """));
+      """.ReplaceLineEndings("\n")));
   }
 
   [Test]
