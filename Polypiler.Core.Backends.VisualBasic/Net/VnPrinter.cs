@@ -71,6 +71,7 @@ public static class VnPrinter {
     VnUnary { Operator: "-" } => 10,
     VnUnary => 2,
     VnTypeOf => 3,
+    VnLambda or VnAddressOf => Top,
     VnLiteral literal when literal.Text.StartsWith('-') => 10,
     _ => 12
   };
@@ -102,6 +103,9 @@ public static class VnPrinter {
 
     private readonly StringBuilder _text = new();
 
+    /// <summary>The level of the statement or declaration being printed, which the lines of a lambda in it are indented from.</summary>
+    private int _depth;
+
     public string Text => this._text.ToString();
 
     public void Line(int depth, string text) {
@@ -113,6 +117,7 @@ public static class VnPrinter {
     public void Blank() => this._text.Append('\n');
 
     public void Declaration(int depth, VnDeclaration declaration) {
+      this._depth = depth;
       switch (declaration) {
         case VnField field:
           this.Line(depth, $"{field.Modifiers} {field.Name} As {field.Type}" + (field.Value is null ? "" : " = " + this.Expression(field.Value, Top)));
@@ -196,6 +201,7 @@ public static class VnPrinter {
     }
 
     private void Statement(int depth, VnStatement statement) {
+      this._depth = depth;
       switch (statement) {
         case VnDim dim:
           this.Line(depth, $"Dim {dim.Name} As {dim.Type} = {this.Expression(dim.Value, Top)}");
@@ -251,6 +257,7 @@ public static class VnPrinter {
           this.Line(depth, "Try");
           this.Statements(depth + 1, attempt.Body);
           foreach (var clause in attempt.Catches) {
+            this._depth = depth;
             this.Line(depth, $"Catch {clause.Name} As {clause.Type}" + (clause.When is null ? "" : " When " + this.Expression(clause.When, Top)));
             this.Statements(depth + 1, clause.Body);
           }
@@ -275,6 +282,7 @@ public static class VnPrinter {
 
     /// <summary>An <c>If</c> or <c>ElseIf</c> with what follows it; an <c>Else</c> of one <c>If</c> alone goes on as <c>ElseIf</c>.</summary>
     private void If(int depth, VnIf branch, string keyword) {
+      this._depth = depth;
       this.Line(depth, $"{keyword} {this.Expression(branch.Condition, Top)} Then");
       this.Statements(depth + 1, branch.Then);
       if (branch.Else is [VnIf nested])
@@ -314,6 +322,10 @@ public static class VnPrinter {
           return $"TypeOf {this.Expression(test.Operand, 12)} Is {test.Type}";
         case VnTernary choice:
           return $"If({this.Expression(choice.Condition, Top)}, {this.Expression(choice.WhenTrue, Top)}, {this.Expression(choice.WhenFalse, Top)})";
+        case VnLambda lambda:
+          return this.Lambda(lambda);
+        case VnAddressOf procedure:
+          return "AddressOf " + this.Expression(procedure.Procedure, 12);
         case VnNew created:
           return $"New {created.Type}(" + string.Join(", ", created.Arguments.Select(argument => this.Expression(argument, Top))) + ")";
         case VnNewArray array:
@@ -327,6 +339,21 @@ public static class VnPrinter {
         default:
           throw new ArgumentException($"The expression {expression.GetType().Name} cannot be printed.", nameof(expression));
       }
+    }
+
+    /// <summary>A lambda; one of statements goes on over lines of its own, a level deeper than the statement it stands in.</summary>
+    private string Lambda(VnLambda lambda) {
+      var kind = lambda.Returns is null ? "Sub" : "Function";
+      var head = $"{kind}({string.Join(", ", lambda.Parameters.Select(parameter => $"{parameter.Name} As {parameter.Type}"))})";
+      if (lambda.Value is { } value)
+        return head + " " + this.Expression(value, Top);
+
+      var inside = new Printer(implicitContinuation);
+      inside.Line(0, head + (lambda.Returns is null ? "" : " As " + lambda.Returns));
+      inside.Statements(this._depth + 1, lambda.Body);
+      for (var level = 0; level < this._depth; ++level)
+        inside._text.Append(Indent);
+      return inside.Text + "End " + kind;
     }
 
     /// <summary>The elements of an array literal, over several lines when there are many of them.</summary>

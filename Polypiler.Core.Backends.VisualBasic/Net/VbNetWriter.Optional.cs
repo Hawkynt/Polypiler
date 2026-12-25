@@ -32,7 +32,8 @@ internal sealed partial class VbNetWriter {
   /// <summary>A value where its type is stated - a declaration, an assignment, a result, an element: none is <c>Nothing</c> there and a value held is itself.</summary>
   private VnExpression Stored(IrExpr expression) => expression switch {
     IrNone => new VnLiteral("Nothing"),
-    IrSome some => this.Expression(some.Value),
+    IrSome some => this.Stored(some.Value),
+    IrLambda or IrFunctionRef or IrBoundMethod => this.Untyped(expression),
     _ => this.Expression(expression)
   };
 

@@ -85,14 +85,20 @@ internal sealed partial class VbNetWriter {
       var name = "";
       var body = this.Block(inside => {
         name = this.Declare(element);
+        if (this._captured.Contains(element) && !this.Has(VbNetCapabilities.ForEachVariable)) {
+          var item = this.Fresh("item");
+          inside.Add(new VnDim(name, this.TypeName(element.Type), new VnName(item)));
+          name = item;
+        }
+
         this.Framed(new Frame("For", false), loop.Body, inside);
       });
       statements.Add(new VnForEach(name, this.TypeName(element.Type), list, body));
       return;
     }
 
-    // The list is evaluated once: a variable stands for itself only while the body does not assign it.
-    if (loop.Collection is not IrLocalRef { Local: var local } || IrBodies.Writes(loop.Body).ContainsKey(local)) {
+    // The list is evaluated once: a variable stands for itself only while neither the body nor a closure assigns it.
+    if (loop.Collection is not IrLocalRef { Local: var local } || this._captured.Contains(local) || IrBodies.Writes(loop.Body).ContainsKey(local)) {
       var held = this.Fresh("list");
       statements.Add(new VnDim(held, this.TypeName(loop.Collection.Type), list));
       list = new VnName(held);

@@ -22,7 +22,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Statics & Module State](#statics--module-state) | Core Language | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | `PLY2150` | `PLY1682` | ✅ |
 | [Generics](#generics) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2657` | `PLY2151` | `PLY1682` | `PLY1251` |
-| [Lambdas & Closures](#lambdas--closures) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | ✅ | `PLY1650` | `PLY1251` |
+| [Lambdas & Closures](#lambdas--closures) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 9/14 | ✅ | `PLY1650` | `PLY1251` |
 | [Callbacks & Delegates](#callbacks--delegates) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | `PLY2151` | `PLY1650` | `PLY1250` |
 | [Collections](#collections) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | ✅ | `PLY1651` | `PLY1251` |
@@ -332,7 +332,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Statics & Module State](#statics--module-state) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Generics](#generics) | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` |
-| [Lambdas & Closures](#lambdas--closures) | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` |
+| [Lambdas & Closures](#lambdas--closures) | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` |
 | [Collections](#collections) | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` |
@@ -35286,7 +35286,8 @@ std::int32_t Accumulator::add_2(std::int32_t a, std::int32_t b) {
 std::int32_t run(std::int32_t seed, std::int32_t x, std::int32_t y) {
   std::shared_ptr<Accumulator> a = std::make_shared<Accumulator>();
   std::shared_ptr<Accumulator> b = std::make_shared<Accumulator>(seed);
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_nonnull(a)->add(x)) + static_cast<std::uint32_t>(ply_nonnull(b)->add_2(x, y)));
+  std::int32_t held_1 = ply_nonnull(a)->add(x);
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(held_1) + static_cast<std::uint32_t>(ply_nonnull(b)->add_2(x, y)));
 }
 
 } // namespace overloading_showcase
@@ -53919,8 +53920,10 @@ bool PointRecord::operator==(const PointRecord& other) const {
 std::int32_t measure(std::int32_t scale, std::int32_t steps) {
   std::shared_ptr<Meter> meter = std::make_shared<Meter>(scale);
   ply_nonnull(meter)->increment(steps);
-  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(ply_nonnull(meter)->count, ply_nonnull(meter)->get_total());
-  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(ply_nonnull(meter)->count, ply_nonnull(meter)->get_total());
+  std::int32_t held_1 = ply_nonnull(meter)->count;
+  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, ply_nonnull(meter)->get_total());
+  std::int32_t held_2 = ply_nonnull(meter)->count;
+  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, ply_nonnull(meter)->get_total());
   return ([&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? ply_nonnull(meter)->get_total() : -1);
 }
 
@@ -85937,6 +85940,71 @@ End Function
 </details>
 
 <details>
+<summary><strong>Visual Basic (VB6/VBA, VB.NET)</strong> — 9/14 dialects (1 output)</summary>
+
+<details>
+<summary>Dialects: <code>vbnet/vb10</code>, <code>vbnet/vb11</code>, <code>vbnet/vb12</code>, <code>vbnet/vb14</code>, <code>vbnet/vb15</code>, <code>vbnet/vb15.3</code>, <code>vbnet/vb15.5</code>, <code>vbnet/vb16</code>, <code>vbnet/vb16.9</code> (<code>ClosuresShowcase.vb</code>, <code>ClosuresShowcase.vbproj</code>)</summary>
+
+**`ClosuresShowcase.vb`**
+
+```text
+' ClosuresShowcase: generated by polypiler. Change the source, not this file.
+' Visual Basic profile: vbnet/vb10 (Visual Basic 10 on .NET 10), compiled with RemoveIntegerChecks.
+
+Option Explicit On
+Option Strict On
+Option Infer On
+Option Compare Binary
+
+Public Module ClosuresShowcase
+
+    Public Function Run(ByVal start As Integer, ByVal [step] As Integer) As Integer
+        Dim DoubleAcc As System.Func(Of Integer) = Nothing
+        Dim acc As Integer = start
+        DoubleAcc = Function() As Integer
+            acc = acc * 2
+            Return acc
+        End Function
+        Dim bump As System.Func(Of Integer, Integer) = Function(delta As Integer) As Integer
+            acc = acc + delta
+            Return acc
+        End Function
+        Dim first As Integer = bump([step])
+        Dim second As Integer = DoubleAcc()
+        Return first + second
+    End Function
+
+End Module
+```
+
+**`ClosuresShowcase.vbproj`**
+
+```text
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>10</LangVersion>
+    <RootNamespace></RootNamespace>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <OptionCompare>Binary</OptionCompare>
+    <RemoveIntegerChecks>true</RemoveIntegerChecks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+</Project>
+```
+
+</details>
+
+> **Refused dialects:** `visualbasic/vb6` (`PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Run')); `visualbasic/vba6` (`PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Run')); `visualbasic/vba7` (`PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Run')); `visualbasic/vba7-64` (`PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Run')); `vbnet/vb9` (`PLY2657`: 'Lambda of statements' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'Run'))
+
+</details>
+
+<details>
 <summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
 
 <details>
@@ -86141,7 +86209,7 @@ go 1.27
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Run'); `visualbasic/vba6`: `PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Run'); `visualbasic/vba7`: `PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Run'); `visualbasic/vba7-64`: `PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Run'); `vbnet/vb9`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb9' (function 'Run'); `vbnet/vb10`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb10' (function 'Run'); `vbnet/vb11`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb11' (function 'Run'); `vbnet/vb12`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb12' (function 'Run'); `vbnet/vb14`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb14' (function 'Run'); `vbnet/vb15`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb15' (function 'Run'); `vbnet/vb15.3`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'Run'); `vbnet/vb15.5`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'Run'); `vbnet/vb16`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb16' (function 'Run'); `vbnet/vb16.9`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'Run')); `kotlin` (`kotlin2.0`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'Lambda' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'Lambda' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
+> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'Lambda' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'Lambda' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
 
 ## Callbacks & Delegates
 
@@ -144499,7 +144567,8 @@ static PlyTask<std::int32_t> compute_async(std::int32_t x) {
 
 PlyTask<std::int32_t> combine_async(std::int32_t a, std::int32_t b) {
   try {
-    std::vector<std::int32_t> parts = (ply_when_all_list<std::int32_t>({compute_async(a), compute_async(b)})).await();
+    PlyTask<std::int32_t> held_1 = compute_async(a);
+    std::vector<std::int32_t> parts = (ply_when_all_list<std::int32_t>({held_1, compute_async(b)})).await();
     return PlyTask<std::int32_t>::from_result(static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_at(parts, 0)) + static_cast<std::uint32_t>(ply_at(parts, 1))));
   } catch (...) {
     return PlyTask<std::int32_t>::from_exception(std::current_exception());
