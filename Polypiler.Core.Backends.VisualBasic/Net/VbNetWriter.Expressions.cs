@@ -20,9 +20,9 @@ internal sealed partial class VbNetWriter {
       case IrLocalRef reference:
         return new VnName(this.LocalName(reference.Local));
       case IrGlobalRef global:
-        return new VnName(this._globals[global.Global.Name]);
+        return this.Global(global.Global);
       case IrConstRef constant:
-        return new VnName(this._constants[constant.Constant.Name]);
+        return this.Outer(this._constants[constant.Constant.Name]);
       case IrUnary unary:
         return this.Unary(unary);
       case IrBinary binary:
@@ -39,9 +39,15 @@ internal sealed partial class VbNetWriter {
         var upper = created.Length is IrConst { Value: var count } ? Literal(IrType.I32, count - 1) : new VnBinary(this.Expression(created.Length), "-", new VnLiteral("1"));
         return new VnNewArray(this.TypeName(created.Type.Element!), upper, []);
       case IrCall call:
-        return new VnInvoke(new VnName(this.FunctionName(call.Function)), [.. call.Arguments.Select(this.Expression)]);
-      case IrTypeTest { Target.Declaration: IrClassType type } test:
-        return new VnTypeOf(this.Expression(test.Value), this.ClassName(type));
+        return new VnInvoke(this.Outer(this.FunctionName(call.Function)), [.. call.Arguments.Select(this.Expression)]);
+      case IrMethodCall call:
+        return this.MethodCall(call);
+      case IrTypeTest test:
+        return new VnTypeOf(this.Expression(test.Value), this.TypeName(test.Target));
+      case IrCast cast:
+        return Typed(this.Expression(cast.Value), this.TypeName(cast.Type));
+      case IrAsCast cast:
+        return new VnInvoke(new VnName("TryCast"), [this.Expression(cast.Value), new VnName(this.TypeName(cast.Type))]);
       case IrStep step:
         var stepKey = step.Type.IsFloat ? VbNetHelpers.Step(this.TypeName(step.Type))
           : step.Trap ? VbNetHelpers.StepChecked(this.TypeName(step.Type)) : this.Checks ? VbNetHelpers.StepWrapped(this.TypeName(step.Type)) : VbNetHelpers.Step(this.TypeName(step.Type));
@@ -52,8 +58,8 @@ internal sealed partial class VbNetWriter {
       case IrStructDefault created when created.Type.Declaration is IrStructType type && this._typeNames.ContainsKey(type):
         return new VnNew(this._typeNames[type], []);
       case IrFieldLoad load:
-        return new VnMember(this.Expression(load.Target), this.FieldName(load.Field));
-      case IrStructEquals equals when equals.Left.Type.Declaration is IrStructType type && this._typeNames.ContainsKey(type):
+        return new VnMember(this.Expression(load.Target), this.MemberOf(load.Target, load.Field));
+      case IrStructEquals { Left.Type.Declaration: { } type } equals when this._typeNames.ContainsKey(type):
         return new VnInvoke(this.Helper(VbNetHelpers.EqualsOf(this._typeNames[type])), [this.Expression(equals.Left), this.Expression(equals.Right)]);
       case IrIntrinsic intrinsic:
         return this.Intrinsic(intrinsic);
@@ -63,8 +69,8 @@ internal sealed partial class VbNetWriter {
         return new VnInvoke(this.Helper(VbNetHelpers.Bind), [new VnName(this.LocalName(bind.Local)), this.Expression(bind.Value)]);
       case IrThrowExpression thrown:
         return new VnInvoke(new VnName($"{this.HelperName(VbNetHelpers.Throw)}(Of {this.TypeName(thrown.Type)})"), [this.Expression(thrown.Exception)]);
-      case IrNew created when created.Type.Declaration is IrClassType shape && this._typeNames.TryGetValue(shape, out var record):
-        return new VnNew(record, []);
+      case IrNew { Type.ClassType: { } made } created when this._typeNames.TryGetValue(made, out var record):
+        return new VnNew(record, [.. created.Arguments.Select(argument => this.Argument(argument, this.HasOverloads(made)))]);
       case IrNew created when created.Type.Declaration is IrClassType { IsLibrary: true } type:
         return new VnNew(this.ClassName(type), [.. created.Arguments.Select(this.Expression)]);
       case IrNull:
@@ -262,6 +268,8 @@ internal sealed partial class VbNetWriter {
   private VnExpression Convert(IrType from, IrType to, VnExpression value, IrConversion contract) {
     if (from.Kind == to.Kind)
       return value;
+    if (new[] { from, to }.Any(type => type.Kind != IrTypeKind.Bool && Scalar(type) is null))
+      return this.Inexpressible($"a conversion of {from} to {to}");
 
     VnInvoke Call(string function, VnExpression operand) => new(new VnName(function), [operand]);
     if (to.IsFloat)
