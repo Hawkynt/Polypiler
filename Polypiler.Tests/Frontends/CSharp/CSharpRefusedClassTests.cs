@@ -38,6 +38,25 @@ public sealed class CSharpRefusedClassTests {
     Assert.That(PrototypeFixture.InterpretedOutcome(PrototypeFixture.Import("Snippet.cs", source), call), Is.EqualTo(GeneratedCSharp.Compile(source, false).Outcome(call)));
   }
 
+  /// <summary>A class derived from a refused class, directly or not, with an implicit and a written base call, is refused with it (#3214).</summary>
+  [TestCase("public class C : B { } ", "deriving from B, which is refused", TestName = "an implicit base call")]
+  [TestCase("public class C : B { public C() : base() { } } ", "deriving from B, which is refused", TestName = "a written base call")]
+  [TestCase("public class D : B { } public class C : D { } ", "deriving from B, which is refused", TestName = "a refused class two levels above")]
+  public void ClassDerivedFromARefusedClass_ReportsTheRefusal(string derived, string message) {
+    var result = CSharpFrontend.Import("Snippet.cs", Source("public class A { public int M(int[] a) => 1; public int M(string s) => 2; } public class B : A { public int M(int x) => x; } " + derived, "return new C().M(n);"));
+    Assert.That(result.Module, Is.Null);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Is.All.EqualTo("PLY1002"));
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("new member hiding").And.Some.Contains(message), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>The same hierarchy without the overloads that hide each other imports and computes what the C# compiler's build does (#3214).</summary>
+  [Test]
+  public void ClassDerivedFromASupportedClass_AgreesWithDotNet() {
+    var source = Source("public class A { public int N(int[] a) => 1; } public class B : A { public int M(int x) => x; } public class C : B { } ", "return new C().M(n);");
+    var call = new PrototypeCall("F", [5]);
+    Assert.That(PrototypeFixture.InterpretedOutcome(PrototypeFixture.Import("Snippet.cs", source), call), Is.EqualTo(GeneratedCSharp.Compile(source, false).Outcome(call)));
+  }
+
   /// <summary>The class <c>Snippet</c> stands first: the first public static class is the module.</summary>
   private static string Source(string types, string body) => $"public static class Snippet {{ public static int F(int n) {{ {body} }} }} {types}";
 
