@@ -26,6 +26,9 @@ public sealed class PerlPowerOfTwoTests {
       return sum;
     }
     export function raise(x, y) { return Math.pow(x, y); }
+    /** @param {number[]} values */
+    export function weigh(values) { let sum = 0; for (let k = 0; k < 8; ++k) sum += values[k & 3] * Math.pow(2, k); return sum; }
+    export function weighed() { return weigh([1, 2, 3, 4]); }
     export function check() { return squeeze([1, 2, 3, 4, 5], 5, 3); }
     """;
 
@@ -47,6 +50,15 @@ public sealed class PerlPowerOfTwoTests {
   public void APowerOfTwo_CallsNoPow() {
     Assert.That(PerlEmitter.Check(_legalized.Value), Is.Empty);
     Assert.That(Sub("squeeze"), Does.Contain("_float_exp2(").And.Not.Contain("_float_pow"));
+  }
+
+  /// <summary>An exponent that is an int32, the counter of a loop, is ScaleB(1, k): the sub calls neither Exp2 nor pow (#3245).</summary>
+  [Test]
+  public void APowerOfTwoToAnInteger_CallsNoExp2() {
+    Assert.That(Sub("weigh"), Does.Contain("_float_scale_b(").And.Not.Contain("_float_exp2").And.Not.Contain("_float_pow"));
+    // 1 + 2*2 + 3*4 + 4*8 + 1*16 + 2*32 + 3*64 + 4*128, as node gives it.
+    Assert.That(IrInterpreter.Call(_module.Value, "weighed", []), Is.EqualTo(833.0));
+    Assert.That(IrInterpreter.Call(_legalized.Value, "weighed", []), Is.EqualTo(833.0));
   }
 
   [Test]
