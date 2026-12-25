@@ -68,6 +68,7 @@ internal static partial class CppHelpers {
   public const string ListIndexOf = "ply_list_index_of";
   public const string GenericCompare = "ply_compare";
   public const string FormatFloat = "ply_format_float";
+  public const string ToRadix = "ply_to_radix";
   public const string ToUtf16 = "ply_to_u16";
   public const string PlyTask = "PlyTask";
   public const string PlySpan = "PlySpan";
@@ -110,7 +111,7 @@ internal static partial class CppHelpers {
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
     ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListIndexOf,
-    GenericCompare, FormatFloat, ToUtf16,
+    GenericCompare, FormatFloat, ToRadix, ToUtf16,
     HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
 
@@ -1035,6 +1036,26 @@ internal static partial class CppHelpers {
         return out;
       }
       """, ["<cmath>", "<iomanip>", "<locale>", "<sstream>", "<string>", "<type_traits>"]),
+
+    [ToRadix] = new("""
+      template <int Radix, std::size_t Digits = 1, bool Upper = false, typename T>
+      std::string ply_to_radix(T value) {
+        char text[65];
+        char* const end = std::to_chars(text, text + sizeof(text), value, Radix).ptr;
+        if constexpr (Upper) {
+          for (char* at = text; at != end; ++at)
+            if (*at >= 'a')
+              *at = static_cast<char>(*at - 'a' + 'A');
+        }
+        std::string out(text, end);
+        if constexpr (Digits > 1) {
+          const std::size_t sign = out[0] == '-' ? 1 : 0;
+          if (out.size() - sign < Digits)
+            out.insert(sign, Digits + sign - out.size(), '0');
+        }
+        return out;
+      }
+      """, ["<charconv>", "<cstddef>", "<string>"]),
 
     [ToUtf16] = new("""
       std::u16string ply_to_u16(const std::string& s) {

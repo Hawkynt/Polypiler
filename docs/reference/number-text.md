@@ -152,6 +152,14 @@ a static method of the module's class, written only where it is called. `FormatR
 
 Refused (`PLY3152`): `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseDotNet` and `FormatVisualBasic`.
 
+## C++ backend
+
+| IR | C++17, C++20, C++23 |
+| --- | --- |
+| `FormatRadix` | helper `ply_to_radix<Radix, Digits, Upper>` (#3266): `std::to_chars` into a buffer on the stack, of the unsigned type of the same width for two's complement; the zeros behind the sign and the upper-case letters without a locale |
+
+Refused (`PLY1452`): `FixedEcma`, `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseDotNet` and `FormatVisualBasic`.
+
 ## Checks
 
 - `tests/vectors/numtext/shortest.txt`: 20 000 doubles and 10 000 floats of xorshift64 from the seed

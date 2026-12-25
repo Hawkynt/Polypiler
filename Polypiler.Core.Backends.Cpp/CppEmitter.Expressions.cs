@@ -615,6 +615,18 @@ public static partial class CppEmitter {
           return $"std::to_string({args[0]})";
         }
 
+        case IrIntrinsicOp.FormatRadix: {
+          var (radix, digits, upper, mode) = NumberTextOperations.RadixOf(intrinsic)!.Value;
+          var integer = intrinsic.Arguments[0].Type.Integral;
+          this.UseHelper(CppHelpers.ToRadix);
+          var parameters = radix.ToString(CultureInfo.InvariantCulture);
+          if (digits > 1 || upper)
+            parameters += ", " + Math.Max(digits, 1).ToString(CultureInfo.InvariantCulture) + (upper ? ", true" : "");
+          // Two's complement writes the bits of the type, which are the digits of the unsigned one.
+          var value = mode == RadixMode.TwoComplement && integer.IsSigned ? $"static_cast<{this.UnsignedCppType(integer)}>({args[0]})" : args[0];
+          return $"{CppHelpers.ToRadix}<{parameters}>({value})";
+        }
+
         case IrIntrinsicOp.FormatBoolDotNet:
           this._sourceIncludes.Add("<string>");
           return $"({args[0]} ? std::string(\"True\") : std::string(\"False\"))";
