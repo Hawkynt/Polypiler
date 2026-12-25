@@ -51,6 +51,10 @@ internal sealed partial class Lowering {
     if (receiver.IsView || (!receiver.IsPlain && method is "map" or "flatMap" && receiver.Element!.Ir != IrType.F64))
       throw this.Unsupported(call, $"{method} of {receiver.Describe()}");
 
+    // So does a place an Array and a typed array of one array type both reach (#2344): the Array's map would keep what the typed array wraps.
+    if (receiver.IsMixed && method is "map" or "flatMap" && receiver.Element!.Ir != IrType.F64)
+      throw this.Unsupported(call, $"{method} of a value that is an Array or a typed array");
+
     if (method == "sort" && call.Arguments.Count == 0) {
       if (receiver.IsPlain)
         throw this.Unsupported(call, "sort() without a comparator, which orders the elements by their text");

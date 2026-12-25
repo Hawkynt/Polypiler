@@ -582,9 +582,11 @@ internal sealed partial class Lowering {
     if (call.Arguments.FirstOrDefault(argument => argument is Identifier && this._model.Bindings.GetValueOrDefault(argument) is EnumObject) is Identifier handed)
       return this.Name(handed);
 
-    // Of a value that is an Array or a typed array, a method that tells them apart - slice, map, sort, concat - is refused (#2344).
-    if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: var method } } invoked && types.Of(invoked.Object).IsMixed
-        && method is not ("indexOf" or "lastIndexOf" or "includes" or "join" or "at" or "forEach" or "every" or "some" or "reduce" or "find" or "findIndex" or "fill"))
+    // Of a value that is an Array or a typed array, a method that tells them apart - map, sort, concat - is refused (#2344). slice does not
+    // where they are one array type: it copies either into a new one of its kind, which the inference joins as well.
+    if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: var method } } invoked && types.Of(invoked.Object) is { IsMixed: true } mixed
+        && method is not ("indexOf" or "lastIndexOf" or "includes" or "join" or "at" or "forEach" or "every" or "some" or "reduce" or "find" or "findIndex" or "fill")
+        && !(method == "slice" && mixed is { IsGrowable: false, IsView: false }))
       throw this.Unsupported(call, $"{method} of a value that is an Array or a typed array");
 
     var arguments = call.Arguments;
