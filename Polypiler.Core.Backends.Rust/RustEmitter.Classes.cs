@@ -483,7 +483,7 @@ public static partial class RustEmitter {
         : store.Field.Type.IsArray ? this.Vector(store.Value, false)
         : store.Field.Type.IsCollection ? this.CollectionValue(store.Value)
         : store.Field.Type.IsFunction ? this.FunctionValue(store.Value)
-        : store.Field.Type.IsBigInt ? this.Expression(store.Value)
+        : store.Field.Type.IsBigInt || store.Field.Type is { IsOptional: true, Underlying.IsBigInt: true } ? this.Expression(store.Value)
         : this._stringNulls.MayBeNull(store.Field) ? this.NullableStringValue(store.Value)
         : this.StringValue(store.Value);
       if (IrTree.Nodes(store.Value).Any(node => node is IrFieldLoad or IrCall)) {

@@ -46,6 +46,15 @@ public sealed class JavaScriptOptionalReceiverTests {
     export function unguarded(n) { let x = null; if (n > 0) x = BigInt(n); return x.toString(2); }
     /** @param {number} n */
     export function number(n) { let y = null; if (n > 0) y = n; return y.toString(16); }
+    class S {
+      constructor() { this._r = null; }
+      /** @param {BigInt|null} value */
+      set r(value) { this._r = value; }
+      /** @returns {string} */
+      Text() { return this._r === null ? 'none' : this._r.toString(16); }
+    }
+    /** @param {number} n */
+    export function stored(n) { const s = new S(); s.r = n > 0 ? BigInt(n) * 255n : null; return s.Text(); }
     """;
 
   private static IrModule Imported() {
@@ -96,6 +105,15 @@ public sealed class JavaScriptOptionalReceiverTests {
     } else {
       AssertText(function, n, expected!);
     }
+  }
+
+  /// <summary>Equivalence class: a setter stores a BigInt or null into a field, as dsa.js's setters of p, q and g do; Rust stores the Option itself.</summary>
+  [TestCase(0.0, "none")]
+  [TestCase(1.0, "ff")]
+  [TestCase(4096.0, "ff000")]
+  public void ASetterOfABigIntOrNull_StoresIt(double n, string expected) {
+    AssertText("stored", n, expected);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(_module.Value)), Does.Contain("*self.r.borrow_mut() = value.clone();"));
   }
 
   /// <summary>Error path: a radix that is no literal stays refused by name.</summary>
