@@ -229,6 +229,33 @@ for i := float64(0.0); i < float64(plyUTF16Len(hexString)); i += 2.0 {
 for i := int64(0); i < int64(plyUTF16Len(hexString)); i += 2 {
 ```
 
+A function that only converts the number it is given, `function ToUint32(value) { return value >>> 0; }`, hides the
+conversion from the sum handed to it. `GoConversionCalls` writes the conversion in the place of the call
+([#3242](https://github.com/Hawkynt/Polypiler/issues/3242)) where the argument is an operator on whole numbers, or an integer
+made a float, and no value of it reaches `2^53`. The function has one parameter, an `f64`, and returns it converted to an
+integer, cut by constants at most. A call with a product a double may round, a fraction or a variable alone stays a call.
+
+```go
+// xtea.js, before
+v0 = toUint32(float64(v0) + float64(xor32(…)))
+// after
+v0 = v0 + xor32(…)
+```
+
+A function that cuts a number to a byte, `const r = Math.trunc(v) % 256; return r < 0 ? r + 256 : r`, does nothing to a number
+that is a byte. `GoUnchangedCalls` reads the body of a function that makes an `f64` of one number with the whole numbers the type of the argument
+holds ([#3260](https://github.com/Hawkynt/Polypiler/issues/3260)); where every path they can take returns the argument
+itself, the call is the argument. It follows variables, branches the interval decides, roundings, `%` by a constant, `min`
+and `max`. A loop, a condition the interval leaves open, a number of 32 bits given to the function above and an `f64` of
+unknown value keep the call.
+
+```go
+// BlockAbsorber in sha256.js, before
+t[t2] = plyFloatToUint8Checked(byte_(float64(data[plyFloatToInt32Checked(offset+i)])))
+// after
+t[t2] = data[plyFloatToInt32Checked(offset+i)]
+```
+
 A million blocks of `hash/sha256.js` take 0.60 s of CPU time after and 1.12 s before (go1.27.4, the best of 7 runs).
 
 ## When it applies
