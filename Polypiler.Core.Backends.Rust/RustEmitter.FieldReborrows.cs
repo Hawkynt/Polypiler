@@ -99,6 +99,9 @@ public static partial class RustEmitter {
         return own is not null && IrTree.Expressions(own).SelectMany(IrTree.Nodes).Count(Names) == IrTree.Nodes(function.Body).Count(Names) ? own : null;
       }
 
+      // The loads that declare the variables copied: each is replaced by a copy of the field's array where it stands.
+      var copies = new Dictionary<IrExpr, IrExpr>(ReferenceEqualityComparer.Instance);
+      var declared = statements.OfType<IrDeclare>().Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance);
       foreach (var (local, load, scope, used) in candidates) {
         var nodes = IrTree.Nodes(scope).ToList();
         var touches = nodes.Any(node => node is IrFieldLoad other && other.Field == load.Field || node is IrMethodCall or IrInvoke
@@ -114,8 +117,15 @@ public static partial class RustEmitter {
           || usedNodes.Any(node => node is IrInvoke
             || node is IrCall call && stored.TryGetValue(call.Function, out var fields) && (fields is null || chain.Any(fields.Contains))
             || node is IrMethodCall method && Implementations(method, this._classes).Any(name => !stored.TryGetValue(name, out var fields) || fields is null || chain.Any(fields.Contains)));
-        if (touches && !replaced)
+        // The array of a field of an object a field holds, `this.parts.k1`, has no cell of a variable's object to hold borrowed
+        // for the variable's life: it is read as the field wherever it is named, or where a call may replace the field or an
+        // object on the way, `decipher3.key = k3` of modes/ede.js, copied where neither the variable nor the field's array is
+        // ever written - the two then stay alike, as the one array .NET shares (#3286).
+        if ((touches || load.Target is not IrLocalRef) && !replaced)
           aliases[local] = load;
+        else if (load.Target is not IrLocalRef && load.Type.Element is { IsNumeric: true } element && declared.Contains(local)
+            && !(this._arrays.TryGetValue(function.Name, out var facts) && facts.MutableLocals.Contains(local)) && !this.FieldWritten(load.Field))
+          copies[load] = new IrIntrinsic(IrIntrinsicOp.ViewToArray, load.Type, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(element), [load])]);
       }
 
       var positions = new Dictionary<IrLocal, IrStmt>(ReferenceEqualityComparer.Instance);
@@ -126,6 +136,8 @@ public static partial class RustEmitter {
       }
 
       var given = this.GivenToFields(function, function.Body, stored, captured);
+      if (copies.Count > 0)
+        given = AliasSpecialization.Rewrite(given, expression => copies.GetValueOrDefault(expression, expression));
       if (aliases.Count == 0)
         return ReferenceEquals(given, function.Body) ? function : function with { Body = given };
 
