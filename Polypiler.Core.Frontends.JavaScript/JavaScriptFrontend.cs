@@ -283,13 +283,20 @@ public static partial class JavaScriptFrontend {
     // Each import with copies may group their calls again, a few times at most (#2647).
     // The values of the variables of the module a call computes when it loads, which an import folds, are constants of the next (#2754).
     var folded = new Dictionary<string, object>();
+    // The functions whose JSDoc int32 parameters the calls widen are imported once more with an int32 copy each (#3410).
+    var guarded = new HashSet<IFunction>();
     ImportResult Run(Dictionary<Node, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
-      var run = Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out var computed);
+      var run = Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, guarded, out wanted, out var computed, out var guards);
+      if (guards.Count > 0) {
+        guarded = guards;
+        return Run(given, regroup, out wanted);
+      }
+
       if (computed.Count == 0)
         return run;
 
       folded = computed;
-      return Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out _);
+      return Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, guarded, out wanted, out _, out _);
     }
 
     var result = Run([], true, out var copies);
@@ -309,14 +316,16 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<Node, (IFunction Function, int Copy)> wanted,
-      out Dictionary<string, object> computed) {
+      Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, IReadOnlySet<IFunction> guarded,
+      out Dictionary<Node, (IFunction Function, int Copy)> wanted, out Dictionary<string, object> computed, out HashSet<IFunction> guards) {
     wanted = [];
     computed = [];
+    guards = [];
     var errors = new ErrorLibrary(program);
     var collector = new FunctionCollector(source, comments) { Errors = errors, EntryLine = entryLine };
     var candidates = collector.Collect(program);
     var redirects = Copies(candidates, copies);
+    var guardedCopies = GuardedCopies(candidates, guarded);
     var constants = collector.Constants;
     var classes = collector.Classes;
     var enums = collector.EnumObjects;
@@ -351,9 +360,17 @@ public static partial class JavaScriptFrontend {
       chosen.AddRange(candidates.Where(candidate => (candidate.Class is { Path: null } || candidate == collector.Initializer) && !chosen.Contains(candidate)));
     }
 
+    // An int32 copy is imported with the function it copies (#3410).
+    chosen.AddRange(guardedCopies.Where(entry => chosen.Contains(entry.Value) && !chosen.Contains(entry.Key)).Select(entry => entry.Key));
+
     // With an export list the functions the named ones call are imported too; the types are found for all of them together.
     var models = inference.Solve(chosen, candidate => candidate != collector.Initializer && (exports is null ? candidate.IsPublic : exports.Contains(candidate.Name)));
     classes = [.. classes.Where(type => type.Path is null || models.Exists(model => model.Candidate == type.Constructor))];
+    if (guarded.Count == 0 && Guards(inference, models, copies.Values.Select(entry => entry.Function).ToHashSet()) is { Count: > 0 } found) {
+      guards = found;
+      return Refused([]);
+    }
+
     if (copies.Count == 0 && Wanted(inference, models) is { Count: > 0 } split) {
       wanted = split;
       return Refused([]);
@@ -405,6 +422,19 @@ public static partial class JavaScriptFrontend {
       if (lowering.Function(model, diagnostics) is { } function)
         functions[model.Candidate] = function;
 
+    // An int32 copy that lowers to less is called by a guard, which the calls of the module call; any other is dropped (#3410).
+    var guardFunctions = new Dictionary<Candidate, IrFunction>();
+    var guardNames = new Dictionary<string, string>();
+    foreach (var (copy, original) in guardedCopies)
+      if (functions.TryGetValue(copy, out var copied) && functions.TryGetValue(original, out var function))
+        if (Guarded(function, copied, $"{original.Name}<guarded>") is var (kept, guard)) {
+          functions[copy] = kept;
+          guardFunctions[original] = guard;
+          guardNames[function.Name] = guard.Name;
+        } else {
+          functions.Remove(copy);
+        }
+
     // The copies of functions called from outside for the calls of the file that leave arguments out, each after its function (#2828).
     var shapes = new Dictionary<Candidate, List<IrFunction>>();
     while (lowering.NextShape() is var (shaped, given))
@@ -435,7 +465,8 @@ public static partial class JavaScriptFrontend {
         functions[initializer] = assigning;
     }
 
-    var lowered = candidates.Where(functions.ContainsKey).SelectMany(candidate => shapes.GetValueOrDefault(candidate, []).Prepend(functions[candidate])).ToList();
+    var lowered = candidates.Where(functions.ContainsKey).SelectMany(candidate => shapes.GetValueOrDefault(candidate, []).Prepend(functions[candidate])
+      .Concat(guardFunctions.TryGetValue(candidate, out var guarding) ? [guarding] : [])).ToList();
     if (initializer is null && assigning is not null)
       lowered.Add(assigning);
 
@@ -448,6 +479,7 @@ public static partial class JavaScriptFrontend {
     lowered.AddRange(Classes.Define(classes, inference));
     // The helpers of JavaScript's semantics table the variants are computed with (#1593).
     lowered.AddRange(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Closure(lowering.Helpers));
+    lowered = ThroughGuards(lowered, guardNames);
     ModuleState.CheckInitializers(state, lowered, lowering, diagnostics);
     ModuleState.CheckOrder(state, initializer is null ? null : functions.GetValueOrDefault(initializer), lowered, classes.Select(owner => owner.Ir), lowering.ModuleSites, lowering, diagnostics);
     if (diagnostics.Count > 0)

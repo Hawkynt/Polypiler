@@ -74,6 +74,7 @@ running the user's JavaScript.
 | `boolean`/`bool`, `string` contracts | `bool` and UTF-16 `str` |
 | Calls and assignments | Constraints propagated through parameters, locals and results |
 | Private functions called with different supported kinds | Specialized copies where the inference can separate the calls |
+| Private functions whose JSDoc int32 parameters the calls widen to doubles | One int32 copy where it lowers to less; the calls of the file call a guard that runs the copy for arguments that are int32 and not -0 and the function, unchanged, for any other (#3410) |
 | Bounded `BigInt` expressions | A fixed-width integer where the bounds prove it fits; unbounded values are refused |
 | Numbers, truth values, strings, `null` and `undefined` reaching one place | A `variant` (#1593): its operators are calls of the helpers of JavaScript's semantics table (`Semantics/JsHelpers.cs`), and the module names the table in `DynamicSemantics`, so the shared de-dynamicization narrows what the values prove after all |
 
