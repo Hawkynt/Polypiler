@@ -144,6 +144,7 @@ public static partial class VBScriptEmitter {
       this._tryBodyDepth = 0;
       this._activeCatchErrVar = null;
       this._localTaken.Add("Invoke");
+      this.ReserveUsedNames(lambda.Body);
 
       var cls = new StringBuilder();
       cls.Append("Class ").Append(className).Append('\n');
@@ -344,6 +345,7 @@ public static partial class VBScriptEmitter {
       this._localTaken.Add("Enumerate");
       this._localTaken.Add("ply_yields");
       this._localTaken.Add("m_done");
+      this.ReserveUsedNames(function.Body);
 
       if (!this.CheckType(function.ReturnType, function.Name))
         return "";

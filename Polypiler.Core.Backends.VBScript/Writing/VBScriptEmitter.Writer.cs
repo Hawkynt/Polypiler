@@ -131,41 +131,16 @@ public static partial class VBScriptEmitter {
         this.AssignFieldNames(st, st.Fields);
       }
 
-      foreach (var iface in module.Types.OfType<IrInterfaceType>()) {
-        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var method in iface.Methods)
-          this._methodSlotNames[method] = VBScriptNaming.Free(VBScriptNaming.Identifier(method.Name, "m_"), taken);
-      }
-
       var classes = OrderClasses(module.Types.OfType<IrClassType>().Where(c => !c.IsLibrary).ToList());
       foreach (var cls in classes) {
         var name = VBScriptNaming.Free(VBScriptNaming.Identifier(cls.Name, "c_"), this._moduleTaken);
         this._typeNames[cls] = name;
-        this.AssignFieldNames(cls, cls.AllFields);
-
-        var slotTaken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ply_is", "ply_equals", "ply_kind" };
-        foreach (var f in this._fieldNames[cls].Values)
-          slotTaken.Add(f);
-
-        foreach (var method in cls.Methods) {
-          if (method.IsStatic)
-            continue;
-          if (method.Overrides is { } over && this._methodSlotNames.TryGetValue(over.Root, out var baseSlot)) {
-            this._methodSlotNames[method] = baseSlot;
-            slotTaken.Add(baseSlot);
-            continue;
-          }
-          if (method.Implements.Count > 0 && this._methodSlotNames.TryGetValue(method.Implements[0], out var ifaceSlot)) {
-            this._methodSlotNames[method] = ifaceSlot;
-            slotTaken.Add(ifaceSlot);
-            continue;
-          }
-          this._methodSlotNames[method] = VBScriptNaming.Free(VBScriptNaming.Identifier(method.Name, "m_"), slotTaken);
-        }
 
         for (var i = 0; i < cls.Constructors.Count; ++i)
           this._ctorFactories[cls.Constructors[i]] = VBScriptNaming.Free($"new_{name}_{i.ToString(CultureInfo.InvariantCulture)}", this._moduleTaken);
       }
+
+      this.AssignMemberNames([.. module.Types.OfType<IrInterfaceType>()], classes);
 
       foreach (var constant in module.Constants)
         this._constNames[constant] = VBScriptNaming.Free(VBScriptNaming.Identifier(constant.Name, "k_"), this._moduleTaken);
@@ -177,20 +152,6 @@ public static partial class VBScriptEmitter {
         var raw = VBScriptNaming.Identifier(function.Name, "fn_");
         this._functionNames[function.Name] = VBScriptNaming.Free(raw, this._moduleTaken);
       }
-    }
-
-    private void AssignFieldNames(IrTypeDeclaration decl, IReadOnlyList<IrField> fields) {
-      var map = new Dictionary<IrField, string>(ReferenceEqualityComparer.Instance);
-      var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ply_clone", "ply_equals", "ply_is", "ply_kind" };
-      foreach (var field in fields) {
-        if (field == IrExceptionClass.Message)
-          map[field] = "Message";
-        else if (field == IrExceptionClass.InnerException)
-          map[field] = "InnerException";
-        else
-          map[field] = VBScriptNaming.Free(VBScriptNaming.Identifier(field.Name, "f_"), taken);
-      }
-      this._fieldNames[decl] = map;
     }
 
     private static List<IrClassType> OrderClasses(List<IrClassType> classes) {
@@ -339,30 +300,13 @@ public static partial class VBScriptEmitter {
         text.Append("    ply_is = (").AppendJoin(" Or ", matches.Select(m => $"t = {VBScriptNaming.StringLiteral(m)}")).Append(")\n");
         text.Append("  End Function\n");
 
-        var emittedSlots = new HashSet<IrMethod>(ReferenceEqualityComparer.Instance);
-        foreach (var ancestor in cls.Lineage) {
-          foreach (var method in ancestor.Methods) {
-            if (method.IsStatic || !emittedSlots.Add(method.Root))
-              continue;
-            var selected = cls.Select(method);
-            if (selected.Dispatch == IrDispatch.Abstract)
-              continue;
-            var fn = functionMap[selected.Function];
-            var slotName = this._methodSlotNames[method.Root];
-            var targetFn = this._functionNames[selected.Function];
-            var extraParams = fn.Parameters.Skip(1).Select((p, idx) => $"{(p.Type.IsArray ? "ByRef" : "ByVal")} p_{idx.ToString(CultureInfo.InvariantCulture)}").ToList();
-            var argNames = new[] { "Me" }.Concat(Enumerable.Range(0, extraParams.Count).Select(idx => $"p_{idx.ToString(CultureInfo.InvariantCulture)}"));
-            if (fn.ReturnType == IrType.Void) {
-              text.Append("  Public Sub ").Append(slotName).Append('(').AppendJoin(", ", extraParams).Append(")\n");
-              text.Append("    Call ").Append(targetFn).Append('(').AppendJoin(", ", argNames).Append(")\n");
-              text.Append("  End Sub\n");
-            } else {
-              text.Append("  Public Function ").Append(slotName).Append('(').AppendJoin(", ", extraParams).Append(")\n");
-              text.Append("    ").Append(this.IsShared(fn) ? "Set " : AssignPrefix(fn.ReturnType)).Append(slotName).Append(" = ").Append(targetFn).Append('(').AppendJoin(", ", argNames).Append(")\n");
-              text.Append("  End Function\n");
-            }
-          }
-        }
+        var slots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var method in cls.Lineage.SelectMany(ancestor => ancestor.Methods).Where(method => !method.IsStatic))
+          this.EmitSlot(this._methodSlotNames[method.Root], cls.Select(method), slots, text);
+        // A method that implements members of several names answers to each of them.
+        foreach (var member in cls.AllInterfaces.SelectMany(type => type.Methods))
+          if (cls.Implementation(member) is { } implementation && this._methodSlotNames.TryGetValue(member, out var slot))
+            this.EmitSlot(slot, cls.Select(implementation), slots, text);
 
         if (cls.IsRecord) {
           text.Append("  Public Function ply_equals(ByVal other)\n");
@@ -390,6 +334,24 @@ public static partial class VBScriptEmitter {
       }
 
       return text.ToString();
+    }
+
+    /// <summary>The member of a class that calls the function of a method, unless the class has the member already.</summary>
+    private void EmitSlot(string slot, IrMethod method, HashSet<string> written, StringBuilder text) {
+      if (method.Dispatch == IrDispatch.Abstract || !written.Add(slot))
+        return;
+
+      var function = this._functionMap[method.Function];
+      var target = this._functionNames[method.Function];
+      var parameters = function.Parameters.Skip(1).Select((parameter, index) => $"{(parameter.Type.IsArray ? "ByRef" : "ByVal")} p_{index.ToString(CultureInfo.InvariantCulture)}").ToList();
+      var arguments = string.Join(", ", Enumerable.Range(0, parameters.Count).Select(index => $"p_{index.ToString(CultureInfo.InvariantCulture)}").Prepend("Me"));
+      var kind = function.ReturnType == IrType.Void ? "Sub" : "Function";
+      text.Append("  Public ").Append(kind).Append(' ').Append(slot).Append('(').AppendJoin(", ", parameters).Append(")\n    ");
+      if (function.ReturnType == IrType.Void)
+        text.Append("Call ");
+      else
+        text.Append(this.IsShared(function) ? "Set " : AssignPrefix(function.ReturnType)).Append(slot).Append(" = ");
+      text.Append(target).Append('(').Append(arguments).Append(")\n  End ").Append(kind).Append('\n');
     }
 
     private void EmitFieldEqualsCheck(IrField field, string fname, StringBuilder text) {
@@ -431,6 +393,7 @@ public static partial class VBScriptEmitter {
 
       // Reserve the function name itself so a local never shadows the return assignment target!
       this._localTaken.Add(this._currentFunctionVbsName);
+      this.ReserveUsedNames(function.Body);
 
       if (!this.CheckType(function.ReturnType, function.Name))
         return "";
