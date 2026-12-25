@@ -17,6 +17,8 @@ internal sealed partial class VbNetWriter {
         return Literal(constant.Type, constant.Value);
       case IrStrConst text:
         return this.Text(text.Value);
+      case IrBigConst constant:
+        return this.BigConstant(constant.Value);
       case IrLocalRef reference:
         return new VnName(this.LocalName(reference.Local));
       case IrGlobalRef global:
@@ -27,6 +29,8 @@ internal sealed partial class VbNetWriter {
         return this.Unary(unary);
       case IrBinary binary:
         return this.Binary(binary);
+      case IrConvert convert when convert.Type.IsBigInt || convert.Operand.Type.IsBigInt:
+        return this.BigConvert(convert);
       case IrConvert convert:
         return this.Convert(convert.Operand.Type, convert.Type, this.Expression(convert.Operand), convert.Contract);
       case IrConditional conditional:
@@ -202,7 +206,7 @@ internal sealed partial class VbNetWriter {
       case IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked:
         return new VnInvoke(this.Helper(VbNetHelpers.Checked(binary.Op, name)), [left, right]);
       case IrBinaryOp.Divide:
-        return new VnBinary(left, type.IsFloat ? "/" : "\\", right);
+        return new VnBinary(left, type.IsFloat || type.IsBigInt ? "/" : "\\", right);
       case IrBinaryOp.ShiftRightLogical when type.IsSigned:
         var unsigned = type.IsLong ? "CULng" : "CUInt";
         return new VnInvoke(new VnName(type.IsLong ? "CLng" : "CInt"), [new VnBinary(new VnInvoke(new VnName(unsigned), [left]), ">>", right)]);

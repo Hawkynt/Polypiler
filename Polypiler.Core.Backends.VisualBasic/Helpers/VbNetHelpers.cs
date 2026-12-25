@@ -308,6 +308,8 @@ public static partial class VbNetHelpers {
           new VnReturn(L("-1")))];
       case "PlyToInt32" or "PlyToUInt32":
         return [WordDeclaration(name, type == WithChecks)];
+      case BigToDouble:
+        return [BigToDoubleDeclaration()];
       case FormatEcma:
         return [FormatEcmaDeclaration()];
       case Slice or SliceFrom or ViewIndex or ViewGet or ViewSet or ViewCopy or ViewTryCopy or ViewFill or ViewEqual or ViewToArray or ViewCast or LoadView or StoreView:
@@ -415,7 +417,7 @@ public static partial class VbNetHelpers {
   public static IReadOnlyList<string> Order { get; } = [
     .. Integers.Select(Check), .. Integers.Select(Fix), .. Integers.Select(Saturate), Bits, AddBits, MulBits, .. Integers.Select(Wrap),
     "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, Repeat, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, "PlyToInt32", "PlyToUInt32", FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
-    Slice, SliceFrom, ViewIndex, ViewGet, ViewSet, ViewCopy, ViewTryCopy, ViewFill, ViewEqual, ViewToArray, ViewCast, LoadView, StoreView, .. WordWriters, "PlyEquals"
+    Slice, SliceFrom, ViewIndex, ViewGet, ViewSet, ViewCopy, ViewTryCopy, ViewFill, ViewEqual, ViewToArray, ViewCast, LoadView, StoreView, .. WordWriters, BigToDouble, "PlyEquals"
   ];
 
 }

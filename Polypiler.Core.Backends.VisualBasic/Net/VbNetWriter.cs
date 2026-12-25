@@ -76,6 +76,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
 
     var members = new List<VnDeclaration>(structures);
     members.AddRange(this.RegexFields(module));
+    members.AddRange(this.BigFields(module));
     foreach (var constant in module.Constants)
       members.Add(this.Constant(constant));
     this.BeginFunction("the module", []);
@@ -229,6 +230,8 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
         return exception;
       case { Kind: IrTypeKind.Bool }:
         return "Boolean";
+      case { IsBigInt: true } when this.Has(VbNetCapabilities.BigInteger):
+        return VbNetHelpers.BigInteger;
       case { UnionType: { } union }:
         this.UnionOf(union);
         return "Object";
@@ -267,6 +270,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
     { Kind: IrTypeKind.Bool } => new VnLiteral("False"),
     { IsStruct: true } => new VnNew(this.TypeName(type), []),
     _ when type.IsView || type.IsMemory => this.EmptyView(type),
+    { IsBigInt: true } => this.BigConstant(0),
     _ when Scalar(type) is not null => Literal(type, 0),
     _ => new VnLiteral("Nothing")
   };

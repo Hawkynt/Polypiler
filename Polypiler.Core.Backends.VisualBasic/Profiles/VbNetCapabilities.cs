@@ -82,6 +82,12 @@ public sealed class VbNetCapabilities {
   public const string SpanExpressions = "SpanExpressions";
 
   /// <summary>
+  /// <c>System.Numerics.BigInteger</c>, the arbitrary-precision integer (#3280): .NET Framework 4. Below,
+  /// the type is refused by name.
+  /// </summary>
+  public const string BigInteger = "BigInteger";
+
+  /// <summary>
   /// A closed tagged union as an <c>Object</c> whose member <c>TypeOf … Is</c> tells and
   /// <c>DirectCast</c> reads under <c>Option Strict On</c> (#1604): every language version and
   /// framework. A table without it refuses a union by name.
@@ -106,6 +112,7 @@ public sealed class VbNetCapabilities {
     new(ExactFloatParse, null, VisualBasicFramework.NetCoreApp31),
     new(WhiteSpaceTrim, null, VisualBasicFramework.Net46),
     new(SpanExpressions, null, VisualBasicFramework.NetStandard21, "PlySlice, PlyView…, PlyLoadView, PlyStoreView"),
+    new(BigInteger, null, VisualBasicFramework.Net46),
     new(UnionObject, null, null),
     new(AutoProperty, new Version(10, 0), null, "Get and Set over a private field"),
     new(ReadOnlyAutoProperty, new Version(14, 0), null, "Get over a private ReadOnly field")

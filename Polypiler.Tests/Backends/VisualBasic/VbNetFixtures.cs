@@ -51,7 +51,7 @@ internal static class VbNetFixtures {
 
   private static readonly Lazy<MetadataReference[]> _references = new(() => [
     .. new[] { typeof(object).Assembly, Assembly.Load("System.Runtime"), typeof(Console).Assembly, typeof(Microsoft.VisualBasic.Strings).Assembly,
-      Assembly.Load("System.Collections"), typeof(System.Text.RegularExpressions.Regex).Assembly }.Select(assembly => MetadataReference.CreateFromFile(assembly.Location))
+      Assembly.Load("System.Collections"), typeof(System.Text.RegularExpressions.Regex).Assembly, typeof(System.Numerics.BigInteger).Assembly }.Select(assembly => MetadataReference.CreateFromFile(assembly.Location))
   ]);
 
   /// <summary>The language version of a profile as Roslyn names it.</summary>
