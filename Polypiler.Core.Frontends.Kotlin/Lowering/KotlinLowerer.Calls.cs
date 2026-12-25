@@ -527,8 +527,7 @@ internal sealed partial class KotlinLowerer {
       return new IrBinary(IrBinaryOp.LogicalOr, new IrIsNone(text), this.StringMember(member.Name == "isNullOrEmpty" ? "isEmpty" : "isBlank", unwrapped, [], call)!);
     }
 
-    // toString() of a character, a number, a boolean or a string is its text in a template (a floating-point one is refused
-    // there); of a nullable one, null where it holds none.
+    // toString() of a character, a number, a boolean or a string is its text in a template; of a nullable one, null where it holds none.
     if (member.Name == "toString" && arguments.Count == 0 && call.Trailing is null && (raw.Type.IsOptional ? raw.Type.Underlying! : raw.Type) is { } primitive
         && (primitive.IsNumeric || primitive.IsString || primitive == IrType.Bool))
       return this.Text(raw, member);

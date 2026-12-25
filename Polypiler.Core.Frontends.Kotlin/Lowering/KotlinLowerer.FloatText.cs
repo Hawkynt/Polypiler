@@ -5,7 +5,8 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 
 /// <summary>
 /// The text of a <c>Float</c> or a <c>Double</c> as the JVM writes it (<c>Double.toString</c> of JDK 19
-/// on, #2599), for the text of a data class: <c>NaN</c>, <c>Infinity</c>, <c>-0.0</c>; between 10⁻³
+/// on, #2599), for every text of a value - a template, a concatenation, <c>toString()</c>, <c>println</c>, a collection's
+/// and a data class's text (#3304): <c>NaN</c>, <c>Infinity</c>, <c>-0.0</c>; between 10⁻³
 /// and 10⁷ the digits with a point and at least one digit after it (<c>0.5</c>, <c>100.0</c>); outside
 /// it one digit, a point, the rest or <c>0</c>, and the exponent (<c>1.0E10</c>, <c>1.5E-5</c>). The
 /// digits are the shortest that read back as the number, which .NET's text gives too (the IR's

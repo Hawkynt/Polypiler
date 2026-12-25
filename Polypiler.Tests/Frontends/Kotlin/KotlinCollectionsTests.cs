@@ -150,7 +150,6 @@ public sealed class KotlinCollectionsTests {
   [TestCase("fun f(): Int { for (e in mapOf(1 to 1)) { }; return 0 }", "PLY1610")]
   [TestCase("fun f(): Boolean = listOf(1) == listOf(1L)", "PLY1640")]
   [TestCase("fun f(): Boolean = 1 in 2", "PLY1610")]
-  [TestCase("fun f(): String = listOf(1.5).toString()", "PLY1620")]
   [TestCase("fun f(a: Map<Int, Set<Int>>): Int = (a[1] ?: setOf()).size", "PLY1640")]
   [TestCase("fun f(a: Foo<Int>): Int = 0", "PLY1640")]
   [TestCase("fun f(): Int = emptyList(1).size", "PLY1630")]

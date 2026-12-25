@@ -670,12 +670,6 @@ internal sealed partial class KotlinLowerer {
   private static IrExpr Concat(IrExpr left, IrExpr right) => new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [left, right]);
 
   /// <summary>
-  /// The text of a value as Kotlin's <c>toString</c> gives it, where the IR has the same: a string as
-  /// itself, an integer in decimal, a truth value as <c>true</c> or <c>false</c>, a character as the
-  /// string of its code unit. A floating-point number's text is the JVM's, which no operation of the
-  /// IR writes.
-  /// </summary>
-  /// <summary>
   /// <c>a &amp;&amp; b</c> and <c>a || b</c>: <c>b</c> evaluated only where <c>a</c> does not decide;
   /// statements <c>b</c> needs - the loop of <c>any { … }</c> - run only then, in a branch of their own.
   /// </summary>
@@ -700,6 +694,11 @@ internal sealed partial class KotlinLowerer {
     return new IrLocalRef(result);
   }
 
+  /// <summary>
+  /// The text of a value as Kotlin's <c>toString</c> gives it, where the IR has the same: a string as
+  /// itself, an integer in decimal, a truth value as <c>true</c> or <c>false</c>, a character as the
+  /// string of its code unit, a floating-point number as the JVM writes it (<see cref="FloatText"/>, #3304).
+  /// </summary>
   private IrExpr Text(IrExpr value, KNode at) {
     if (value.Type.IsOptional)
       return this.NullableText(value, at);
@@ -712,6 +711,9 @@ internal sealed partial class KotlinLowerer {
 
     if (value.Type == IrType.Bool)
       return new IrIntrinsic(IrIntrinsicOp.FormatBoolEcma, IrType.String, [value]);
+
+    if (value.Type.IsFloat)
+      return new IrCall(this.FloatText(value.Type), IrType.String, [value]);
 
     if (value.Type.IsEnum)
       return new IrIntrinsic(IrIntrinsicOp.EnumToString, IrType.String, [value]);

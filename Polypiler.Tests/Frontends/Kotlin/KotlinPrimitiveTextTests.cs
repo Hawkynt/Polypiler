@@ -10,9 +10,9 @@ using Polypiler.Prototype.Testing;
 namespace Polypiler.Tests.Frontends.Kotlin;
 
 /// <summary>
-/// <c>toString()</c> of a character, an integer, a boolean and a string in the Kotlin frontend, also of a nullable one
+/// <c>toString()</c> of a character, a number, a boolean and a string in the Kotlin frontend, also of a nullable one
 /// and called safely: what a snippet computes in the interpreter, with what <c>kotlinc</c> 2.4.21 on the JVM printed
-/// for the same snippet; the C#; and what is refused, a floating-point number among it, whose JVM text the subset does not write.
+/// for the same snippet; the C#; and what is refused.
 /// </summary>
 [TestFixture]
 public sealed class KotlinPrimitiveTextTests {
@@ -53,11 +53,11 @@ public sealed class KotlinPrimitiveTextTests {
   public void APrimitiveTextWithArguments_IsRefused(string source)
     => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", source).Diagnostics), Does.Contain("the member 'toString'"));
 
-  // A floating-point number's JVM text (1.0E21, -0.0) is written for a data class's property only (#2599); a template refuses it, and so does this.
-  [TestCase("fun f(): String = 1.5.toString()")]
-  [TestCase("fun f(x: Float?): String = x.toString()")]
-  [TestCase("fun f(x: Double?): String? = x?.toString()")]
-  public void AFloatingPointText_IsRefused(string source)
-    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", source).Diagnostics), Does.Contain("PLY1620").And.Contain("is the JVM's"));
+  // A floating-point number's text is the JVM's (#3304); kotlinc printed these.
+  [TestCase("fun f(): String = 1.5.toString()", "1.5")]
+  [TestCase("fun g(x: Float?): String = x.toString()\nfun f(): String = g(null) + g(1e10f)", "null1.0E10")]
+  [TestCase("fun g(x: Double?): String? = x?.toString()\nfun f(): String = g(-0.0) + (g(null) == null)", "-0.0true")]
+  public void AFloatingPointText_IsTheJvms(string source, string expected)
+    => Assert.That(IrInterpreter.Instantiate(Import(source)).Call("f", []), Is.EqualTo(expected));
 
 }

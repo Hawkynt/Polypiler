@@ -271,7 +271,6 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f(a: IntArray): Int = a.unknown()", "PLY1620")]
   [TestCase("fun f(a: String): Int = a.unknown()", "PLY1620")]
   [TestCase("fun f(a: String): Boolean = a.startsWith(1)", "PLY1620")]
-  [TestCase("fun f(a: Double): String = \"$a\"", "PLY1620")]
   [TestCase("fun f() = print(1)", "PLY1630")]
   [TestCase("fun f() = println(1, 2)", "PLY1630")]
   [TestCase("fun f() = g()", "PLY1630")]
