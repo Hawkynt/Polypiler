@@ -270,7 +270,8 @@ public static partial class VBScriptEmitter {
       if (module.Initializer is { } initFn && this._functionNames.TryGetValue(initFn, out var vbsInit))
         init.Append("  Call ").Append(vbsInit).Append("()\n");
 
-      return (consts.ToString(), dims.ToString(), init.ToString());
+      var regexes = this.EmitRegexes();
+      return (consts.ToString(), regexes.Dims + dims, regexes.Init + init);
     }
 
     private static bool IsPureConstLiteral(string literal)

@@ -172,3 +172,39 @@ Sub SetFirst(ByRef a)
   a(0) = CInt(9)
 End Sub
 ```
+
+## An array an operation changes
+
+VBScript passes a variable `ByRef`, and anything else - `o.items`, the cell of a captured variable, the
+buffer of a viewed one - as a temporary. An operation that changes an array (`Array.Fill`,
+`Array.Clear`, the target of `Array.Copy`, a store of a number's bytes) on such an array therefore
+goes through a variable that is written back afterwards ([#3381](https://github.com/Hawkynt/Polypiler/issues/3381)):
+
+```vb
+ply_a1 = ply_o1.Items
+Call ply_arr_fill(ply_a1, 4)
+ply_o1.Items = ply_a1
+```
+
+The array of a conditional, `Array.Fill(c ? a : b, v)`, is a copy too, so the arrays it chooses
+between are shared.
+
+A view of an array gives the array a buffer of its own (`ply_buf_wrap`), and the variable joins no
+class of shared arrays. A view made only to be filled, `a.AsSpan(1, 2).Fill(v)` or `a.fill(v)` of
+JavaScript, needs neither: `Call ply_arr_fill_part(a, 1, 2, v)` checks the part and fills the array in
+place, and the fill counts as a store, so an array filled and held twice is shared. A count of `Null`
+is the rest of the array. The IR checks the part before it evaluates the value, so where the value is
+more than a constant or a variable, `ply_part_len` checks it first.
+
+## Text
+
+| IR | VBScript |
+| --- | --- |
+| `RegexTest(s, p, f)` ([#3379](https://github.com/Hawkynt/Polypiler/issues/3379)) | `ply_rx1.Test(s)`, one `RegExp` of the script for each pattern and flags, made at the start of `ply_init`. The pattern is .NET's form of it, which writes every set of characters out, with `$` for `\z`; so nothing depends on VBScript's `\s`, `.` or `IgnoreCase`, and without `MultiLine` its `$` is the end of the text alone |
+| `ParseIntEcma(s, r)` ([#3380](https://github.com/Hawkynt/Polypiler/issues/3380)) | `ply_parse_int(s, r, False)`, the radix 0 for none. Digits are summed in a `Double` up to 2^53; past it the radixes 2, 4, 8, 10, 16 and 32 give the nearest `Double` from an exact integer in limbs of 24 bits, and any other sums runs of digits as V8 does (BSD-3-Clause, `NumberTextOperations`) |
+| `ToInt32` or `ToUint32` of it | the same with `True`: a NaN is 0 there |
+
+VBScript has no NaN. Where `parseInt` gives one - no digit, or a radix outside 2 to 36 - the script
+raises `OverflowException`, as a checked conversion of the NaN to an integer does, and never goes on
+with a wrong number: `isNaN(parseInt(s))` stops there. A number past the largest `Double` is
+VBScript's own overflow, error 6.

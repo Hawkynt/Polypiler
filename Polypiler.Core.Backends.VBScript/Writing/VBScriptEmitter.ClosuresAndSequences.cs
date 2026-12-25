@@ -17,7 +17,8 @@ public static partial class VBScriptEmitter {
         if (own.Contains(captured))
           this._boxedLocals.Add(captured);
 
-      foreach (var expr in DirectExpressions(body)) {
+      var filled = DirectExpressions(body).Select(FilledOnTheSpot).OfType<IrExpr>().ToHashSet(ReferenceEqualityComparer.Instance);
+      foreach (var expr in DirectExpressions(body).Where(expr => !filled.Contains(expr))) {
         if (expr is IrIntrinsic { Op: IrIntrinsicOp.AddressOf, Arguments: [IrLocalRef target] } && own.Contains(target.Local))
           this._addrBoxedLocals.Add(target.Local);
         else if (expr is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Pin, Arguments: [IrLocalRef arrTarget, ..] }
