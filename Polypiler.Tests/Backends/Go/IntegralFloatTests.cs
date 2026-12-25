@@ -102,7 +102,7 @@ public sealed class IntegralFloatTests {
   [Test]
   public void WhatNeeds64Bits_KeepsThem() {
     Assert.That(Wrapped(Bin(IrBinaryOp.Add, Wide(_a), C(IrType.I64, int.MaxValue + 1L))), Does.Contain("return int32(int64(a) + 2147483648)"));
-    Assert.That(Wrapped(Bin(IrBinaryOp.Add, Wide(_a), Wide(_u))), Does.Contain("return int32(int64(a) + int64(u))"));
+    Assert.That(Wrapped(Bin(IrBinaryOp.Add, Wide(_a), Wide(_u))), Does.Contain("return a + int32(u)"), "the low 32 bits need no more");
     Assert.That(Wrapped(Bin(IrBinaryOp.Remainder, Bin(IrBinaryOp.Multiply, Wide(_a), Wide(_b)), C(IrType.I64, 17))), Does.Contain("return int32(int64(a) * int64(b) % 17)"));
     Assert.That(Body(IrType.I32, [_a, _b], new IrConvert(IrType.I32, Bin(IrBinaryOp.Add, Wide(_a), Wide(_b)), IrConversion.Trap)), Does.Contain("return plyConvInt64ToInt32(int64(a) + int64(b))"));
   }

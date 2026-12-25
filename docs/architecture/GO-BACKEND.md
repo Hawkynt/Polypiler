@@ -72,6 +72,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | struct | struct type with exported fields; `==` where Go compares as the IR does, a generated `plyEqual<T>` where a float field must let a NaN equal a NaN |
 | constant | a typed literal; a constant expression folded with the IR's semantics first, since Go folds exactly and refuses an overflow; NaN, infinities and -0 through `math` |
 | `Add` `Sub` `Mul`, bitwise | Go's operator; on a narrow type widened and narrowed back, the operator of the narrow type |
+| wrapping conversion of a computation (#3106) | on the type it ends in where that takes fewer conversions, `uint32(int32(a) ^ int32(b))` is `a ^ b` and `uint8(int32(w>>8) & 255)` is `uint8(w >> 8)`: the low bits of sums, differences, products, bitwise operators, `<<` and, at one width, `ShrLogical` depend on the low bits of the operands alone. `Shr`, `Div`, `Rem` and checked operations stay on their type, and so does a computation with a constant the type does not hold |
 | `Shl` `Shr` `ShrLogical` | the count masked to the IR's width, `a << (n & 31)`; a logical shift of a signed value through its unsigned type |
 | signed `Div`/`Rem` | Go's where the divisor is a constant other than 0 and -1, else `plyDivInt32`, which traps on `MinInt / -1` where Go wraps |
 | checked arithmetic, negation, conversion | `plyAddCheckedInt32` …, `math/bits` on 64 bits |

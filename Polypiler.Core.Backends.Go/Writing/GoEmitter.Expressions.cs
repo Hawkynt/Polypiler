@@ -628,9 +628,15 @@ public static partial class GoEmitter {
       if (!(from.IsNumeric && to.IsNumeric))
         return from == to ? this.Expression(conversion.Operand) : this.Inexpressible($"Convert from {from} to {to}");
 
-      // Go's arithmetic on a narrow type wraps as the IR's on the wider one wrapped back: uint8(uint32(a) + uint32(b)) is a + b.
-      if (conversion.Contract == IrConversion.Wrap && from.IsInteger && to.IsInteger && to.Bits < from.Bits && GoHelpers.GoName(from) != GoHelpers.GoName(to) && Narrowed(conversion.Operand, to) is { } narrow)
-        return this.Expression(narrow);
+      var narrows = conversion.Contract == IrConversion.Wrap && from.IsInteger && to.IsInteger && to.Bits <= from.Bits && GoHelpers.GoName(from) != GoHelpers.GoName(to);
+      if (narrows) {
+        var fewest = Fewest(conversion);
+        if (fewest is not IrConvert remaining)
+          return this.Expression(fewest);
+
+        conversion = remaining;
+        from = conversion.Operand.Type;
+      }
 
       var value = this.Expression(conversion.Operand);
       if (from.IsFloat && to.IsInteger) {
@@ -644,30 +650,7 @@ public static partial class GoEmitter {
       if (GoHelpers.GoName(from) == GoHelpers.GoName(to))
         return value;
 
-      return this.Conversion(to, value);
-    }
-
-    /// <summary>
-    /// A computation on a wider type of values widened from a narrow one, as the same computation on the
-    /// narrow type, whose Go arithmetic wraps the same way: the sum, difference, product and the bitwise
-    /// operators, of widened values and of constants of the narrow type; <see langword="null"/> otherwise.
-    /// </summary>
-    private static IrExpr? Narrowed(IrExpr value, IrType type) {
-      switch (value) {
-        case IrConvert { Contract: IrConversion.Wrap } widened when widened.Operand.Type == type && IrOperators.Contains(widened.Type, type):
-          return widened.Operand;
-        case IrConst constant when constant.Type.IsInteger && IrOperators.Number(constant.Type, constant.Value) >= IrOperators.Minimum(type)
-          && IrOperators.Number(constant.Type, constant.Value) <= IrOperators.Maximum(type):
-          return new IrConst(type, constant.Value);
-        case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary: {
-          var (left, right) = (Narrowed(binary.Left, type), Narrowed(binary.Right, type));
-          return left is null || right is null || (left is IrConst && right is IrConst) ? null : new IrBinary(binary.Op, left, right);
-        }
-        case IrUnary { Op: IrUnaryOp.BitNot } complement when Narrowed(complement.Operand, type) is { } operand and not IrConst:
-          return new IrUnary(IrUnaryOp.BitNot, operand);
-        default:
-          return null;
-      }
+      return this.Conversion(to, narrows ? Length(value) : value);
     }
 
     /// <summary>
