@@ -33,6 +33,7 @@ public sealed class CppTableTests {
       private static readonly float[] Singles = { float.NaN, float.MaxValue, -0.0f, 0.1f };
       private static readonly long[] Empty = { };
       private static readonly int[] One = { 42 };
+      private static readonly uint[] Viewed = { 7u, 11u, 13u };
       public static uint Constant(int i) => Consts[i];
       public static int EightBits(int i) => Bytes[i];
       public static int SignedByte(int i) => Signed[i];
@@ -52,7 +53,7 @@ public sealed class CppTableTests {
       public static int View(int i) { int[] t = { 1, 2, 3 }; ReadOnlySpan<int> v = t; return v[i] + v.Length; }
       public static int CopiedView(int i) { int[] t = { 1, 2, 3 }; ReadOnlySpan<int> v = t; var d = v.ToArray(); d[0] = 9; return d[i] + 10 * t[0]; }
       public static int CopiedSlice(int i) { int[] t = { 1, 2, 3 }; ReadOnlySpan<int> v = t; var d = v.Slice(i).ToArray(); return d.Length + 10 * d[0]; }
-      public static int CopiedConstantView(int i) { var d = new ReadOnlySpan<uint>(Consts).ToArray(); d[0] = 1u; return (int)(d[i] - Consts[0]); }
+      public static int CopiedConstantView(int i) { var d = new ReadOnlySpan<uint>(Viewed).ToArray(); d[0] = 1u; return (int)(d[i] + Viewed[0]); }
       public static int InClosure(int i) { Func<int, int> f = x => { int[] t = { 5, 6, 7 }; return t[x]; }; return f(i) + f(0); }
     }
     """;
@@ -88,6 +89,7 @@ public sealed class CppTableTests {
       Assert.That(source, Does.Contain("\nconstexpr std::array<std::uint32_t, 4> ply_c_consts = {7u, 11u, 13u, 4294967295u};\n"));
       Assert.That(source, Does.Contain("constexpr std::array<Kind, 3> ply_c_kinds = {Kind::Low, Kind::High, static_cast<Kind>(5)};\n"));
       Assert.That(source, Does.Contain("constexpr std::array<std::int64_t, 0> ply_c_empty = {};\n"));
+      Assert.That(source, Does.Match(@"constexpr std::array<std::uint32_t, 3> ply_\w_viewed = \{7u, 11u, 13u\};\n"));
       Assert.That(source, Does.Contain("  static constexpr std::array<std::int32_t, 3> t = {1, 2, (-2147483647 - 1)};\n"));
       Assert.That(Lists(source), Is.Empty);
     });
