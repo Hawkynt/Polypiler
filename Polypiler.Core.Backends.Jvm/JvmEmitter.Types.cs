@@ -581,19 +581,6 @@ public static partial class JvmEmitter {
         }
       }
 
-      private void EmitReferenceEquals(IrExpr left, IrExpr right) {
-        var trueLabel = this.Code.DefineLabel();
-        var endLabel = this.Code.DefineLabel();
-        this.EmitExpr(left);
-        this.EmitExpr(right);
-        this.Code.EmitBranch(JvmOpcode.IfAcmpeq, trueLabel);
-        this.Code.EmitConstInt(0);
-        this.Code.EmitGoto(endLabel);
-        this.Code.MarkLabel(trueLabel);
-        this.Code.EmitConstInt(1);
-        this.Code.MarkLabel(endLabel);
-      }
-
       private void EmitAsCast(IrAsCast asCast) {
         var targetInternal = this.Names.ReferenceInternalName(asCast.Type);
         var targetVType = VType.Object(this.Pool.AddClass(targetInternal));
