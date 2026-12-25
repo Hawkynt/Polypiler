@@ -7,15 +7,16 @@ issue: "#567"
 tests:
   - Polypiler.Tests/Recognize/RecognitionFixtureTests.cs
   - tests/fixtures/prototype/recognize/RecognizeEndianStore.cs
+  - tests/fixtures/prototype/recognize/RecognizeEndianStoreSpan.cs
   - tests/fixtures/prototype/recognize/endianstore.js
 introducedIn: P2
 compatibility: none
 reviewedRevision: 0
 normative: >-
   2, 4 or 8 consecutive stores of the bytes of one value MUST become StoreLittle or StoreBig only
-  behind a guard that every element lies inside the array, keeping the byte stores, their trap and
-  their partial writes everywhere else. The prototype rule O0141EndianStore in
-  Polypiler.Core.Recognize matches the structured IR of Polypiler.Core.IR, not the typed SSA IR:
+  behind a guard that every element lies inside the array, or inside the view the stores go through,
+  keeping the byte stores, their trap and their partial writes everywhere else. The prototype rule
+  O0141EndianStore in Polypiler.Core.Recognize matches the structured IR of Polypiler.Core.IR, not the typed SSA IR:
   pattern.before and replacement.after are written in that structured form, and matching typed SSA
   graphs belongs to REC-ENGINE (#276). RecognitionFixtureTests is the evidence the prototype has: it
   checks that the rule fires exactly on the marked functions of its fixtures, that --disable-opt O0141

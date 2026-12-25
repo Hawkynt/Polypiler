@@ -127753,13 +127753,12 @@ pub fn evaluate(value: i32) -> i32 {
             'f2: {
                 if value < 0 {
                     let thrown = ply_error(15, ply_utf16("negative"), None);
-                    let selected = if ply_is(thrown.class, 15)
-                        && thrown.message.clone().len() as i32 > 0
-                    {
-                        0
-                    } else {
-                        1
-                    };
+                    let selected =
+                        if ply_is(thrown.class, 15) && thrown.message.clone().len() as i32 > 0 {
+                            0
+                        } else {
+                            1
+                        };
                     thrown1 = Some((thrown, selected));
                     break 'f2;
                 }

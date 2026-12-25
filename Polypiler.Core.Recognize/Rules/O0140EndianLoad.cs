@@ -93,10 +93,9 @@ public sealed class O0140EndianLoad : ExpressionRule {
     // Every byte inside: base + lowest >= 0 and base + lowest + count <= length, in 64 bits, where neither wraps.
     var start = new IrBinary(IrBinaryOp.Add, new IrConvert(IrType.I64, first.Index.Base), Images.Constant(IrType.I64, lowest));
     var array = first.Load.Array;
-    IrExpr length = array.Type.IsView ? Images.Call(IrIntrinsicOp.ViewLength, IrType.I32, array) : new IrArrayLength(array);
     var inside = new IrBinary(IrBinaryOp.LogicalAnd,
       new IrBinary(IrBinaryOp.GreaterOrEqual, start, Images.Constant(IrType.I64, 0)),
-      new IrBinary(IrBinaryOp.LessOrEqual, new IrBinary(IrBinaryOp.Add, start, Images.Constant(IrType.I64, count)), new IrConvert(IrType.I64, length)));
+      new IrBinary(IrBinaryOp.LessOrEqual, new IrBinary(IrBinaryOp.Add, start, Images.Constant(IrType.I64, count)), new IrConvert(IrType.I64, Images.Length(array))));
     return new IrConditional(inside, loaded, IrShape.Map(expression, Guards.Kept));
   }
 

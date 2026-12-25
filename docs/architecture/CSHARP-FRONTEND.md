@@ -37,7 +37,8 @@ flowchart LR
 | Source | Responsibility |
 | --- | --- |
 | [CSharpFrontend.cs](../../Polypiler.Core.Frontends.CSharp/CSharpFrontend.cs) | `Import`, Roslyn references, compiler diagnostics and the source list |
-| [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The host class, declarations, method bodies, expressions and type mapping |
+| [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The module, declarations, method bodies, expressions and type mapping |
+| [Lowering.StaticClasses.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.StaticClasses.cs) | The static classes of the files, the host among them and the names of the others' members |
 | [Integer/](../../Polypiler.Core.Frontends.CSharp/Integer/) | Symbol-based mapping of integer and bit APIs |
 | [Records/](../../Polypiler.Core.Frontends.CSharp/Records/), [Objects/](../../Polypiler.Core.Frontends.CSharp/Objects/) | Value records, classes and their declarations and bodies |
 | [Functions/](../../Polypiler.Core.Frontends.CSharp/Functions/), [Generics/](../../Polypiler.Core.Frontends.CSharp/Generics/) | Function values, captures and generic specialization |
@@ -47,10 +48,17 @@ flowchart LR
 
 ## Parsing, binding and the import boundary
 
-`CSharpFrontend.Import(path, source)` imports one file. The overload taking an ordered list of
-`CSharpSource` imports parts of the same host class; it refuses files declaring different host
-classes. Supporting types can be beside or inside that class. Namespaces and `using` directives
-are resolved by Roslyn; the module is named after the host class.
+`CSharpFrontend.Import(path, source)` imports one file; the overload taking an ordered list of
+`CSharpSource` compiles several together. They hold one or more static classes, each in one part or
+several, beside or nested in one another, and supporting types beside or inside them; a file may
+declare supporting types alone. Namespaces and `using` directives are resolved by Roslyn.
+
+The host class is the first static class that is public, with every class around it, or the first
+where none is. The module is named after it and its members keep their names. A field or method of
+any other static class is named after its class as well, `Tables_Crc`, with `_2`, `_3` and so on where
+the source has that name, and is public in the module where it and its class are public. The fields
+of the other classes are initialised before the host's, in source order; an initializer that reads a
+field initialised after it is refused, as is a native function outside the host.
 
 Parsing uses `LanguageVersion.Latest` of the Roslyn package shipped with the frontend. The
 documented source dialect is C# 14 on .NET 10; the target's `--profile` does not select the source
@@ -71,6 +79,7 @@ become IR operations instead of imported functions.
 | `sbyte` through `ulong`, `char`, `bool` | Fixed-width IR integers, `u16'Char` for `char` (a `u16` kept apart from `ushort`, [ADR 0011](../adr/0011-logical-type-tags.md)), and `bool`; [integer operations](../reference/integer-operations.md) |
 | `float`, `double` | `f32` and `f64`, with explicit conversions and binary32 rounding; [floating-point operations](../reference/floating-point-operations.md) |
 | Numeric arrays and supported array operations | Typed arrays with explicit indexing, copy and fill behavior |
+| `T[][]` of any depth over numbers or strings | Arrays whose elements are references to rows. An array is made with its rows; `new T[n][]`, whose rows .NET fills with `null`, and `Array.Fill`, `Array.Clear` and `Array.Copy` on whole rows are refused |
 | `struct`, `readonly struct`, record structs | IR value records and value copies; [records](../reference/records.md) |
 | Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch; [classes](../reference/classes.md) |
 | Nullable values and null-aware operators | Explicit optional operations; [optional values](../reference/optional-values.md) |
@@ -100,7 +109,12 @@ consumer's overflow settings.
 
 The importer keeps evaluation order and models traps, `try`/`catch`/`finally` and disposal in the
 IR. The [exception reference](../reference/exceptions.md) gives their cross-language mapping.
-The `ThrowIf…` guards of `ArgumentOutOfRangeException` on integers are lowered to the check and the throw.
+`System.IO.InvalidDataException` and `System.ArgumentNullException`, the latter only where the source
+throws it, become classes the module declares, which the caveat `cs-exception-class` records.
+The `ThrowIf…` guards of `ArgumentOutOfRangeException` on integers and
+`ArgumentNullException.ThrowIfNull` are lowered to the check and the throw.
+An assignment to a discard, `_ = f()`, evaluates its value where that has an effect or may trap, and is
+nothing where it does not, as in `_ = unused;`.
 Unsafe source is parsed with `allowUnsafe`, but only the bounded pointer forms described in the
 pointer reference lower successfully.
 
@@ -117,13 +131,34 @@ qualification.
 | `PLY1002` | Valid C# outside the supported subset; exit 3 |
 | `PLY1003` | An overflowing constant expression (`CS0220` or `CS0221`); exit 4 |
 
-The host class is not a general overload set: same-named host methods are refused. Parameter
-modifiers such as `ref`, `out`, `in` and `params`, and default parameter values, are also refused
-by this import path. A static constructor, unsupported static property, unknown BCL call or
-unsupported type is not silently omitted. Family-specific diagnostics are listed in the
-[error catalogue](../errors/README.md).
+A call of the IR passes one argument per parameter, in parameter order. A named argument goes to the
+place of its parameter, and an argument the call leaves out is the constant of the declaration the
+compiler bound: for a virtual method, the one the static type of the receiver declares. This holds for
+methods, constructors with `this(…)` and `base(…)`, delegates and local functions. `IrFunction.Defaults`
+keeps the constants, so that C# output has the optional parameters again. A default is a number, a
+truth value, a `char`, an enum member or a string, or `null` for a nullable value, an object, an array
+or a delegate; any other, one beside an attribute such as `[CallerLineNumber]`, and named arguments
+that would change the order of effects are refused.
 
-For example, a host method taking `ref int x` is valid C# but receives `PLY1002`; a source that fails
+Methods of a static class may share a name. A call or a method group reaches the overload the
+compiler bound, and every overload is a function of its own: the first public one, or the first
+where none is public, keeps the name, and any other is named after its parameters as well -
+`Decode(int)` beside `Decode(byte)` is `Decode_i32`, one that takes `ref int` `Decode_ref_i32`, one
+without parameters `Decode_void`, with `_2`, `_3` and so on where the source has that name. C#
+output gives a public overload the name of the source again (`IrFunction.OverloadOf`) where C# binds
+each call to it whatever the arguments look like: the overloads take different numbers of arguments,
+or one takes a number where the other takes an array, a span or a string. `byte` and `int` are not
+told apart, since the constant 5 is written alike for both, and `G(int a)` is not told apart from
+`G(int a, int b = 5)`, since a call may leave `b` out. Overloads of which one is generic, native or an
+intrinsic are refused.
+
+`ref`, `out` and `in` parameters are imported on methods of the static classes only
+([storage references](../reference/storage-references.md)), `params` nowhere, and a default value not
+on a lambda, a struct constructor or a positional record. A static constructor, unsupported static
+property, unknown BCL call or unsupported type is not silently omitted. Family-specific diagnostics are
+listed in the [error catalogue](../errors/README.md).
+
+For example, a host method taking `params int[] x` is valid C# but receives `PLY1002`; a source that fails
 Roslyn binding receives `PLY1000` instead. Neither result produces a usable imported module.
 
 ## Verification
