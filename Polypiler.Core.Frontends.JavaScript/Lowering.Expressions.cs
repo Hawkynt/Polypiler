@@ -1461,8 +1461,15 @@ internal sealed partial class Lowering {
     // A new list or Array of objects of a class where one of a class it derives from is expected is one of those objects, typed as
     // that class: KAT.map(entry => ({ text, input, … })) where this.tests states TestCase[]. Nothing else holds it, so nobody sees the copy (#2791).
     if (type.Kind is IrTypeKind.Array or IrTypeKind.List && from.Kind is IrTypeKind.Array or IrTypeKind.List && from.Element is { IsObject: true } derived
-        && type.Element is { IsObject: true } based && derived != based && derived.IsAssignableTo(based) && value.Expr is not IrNull && this.IsFresh(node))
-      return this.Upcast(value.Expr, type);
+        && type.Element is { IsObject: true } based && derived != based && derived.IsAssignableTo(based) && value.Expr is not IrNull) {
+      // So is one a local the function fills and then hands over, using it no more (#3130): the copy is the one list left.
+      if (this.IsFresh(node) || this.IsMoved(node))
+        return this.Upcast(value.Expr, type);
+
+      // Any other place keeps its list: a write through either would not be seen through the other.
+      if ((node switch { Identifier { Name: var local } => local, MemberExpression field => Binder.KeyOf(field), _ => null }) is { } place)
+        throw this.Unsupported(node, $"{place}, a {JsType.Spell(from)} another place may hold, where {JsType.Spell(type)} is expected");
+    }
 
     var exact = value.Type.Kind is JsKind.Number or JsKind.BigInt && type.IsNumeric && (type.IsInteger
       ? value.Type.Float == 0 && !value.Type.IsUnbounded && value.Type.Within(type) && from.IsLong == type.IsLong
@@ -1619,6 +1626,10 @@ internal sealed partial class Lowering {
         writes.Add([.. loops]);
         return use.End <= handed.Start
           && above is not (UnaryExpression { Operator: Operator.Delete } or ForInStatement or ForOfStatement or ArrayPattern or ObjectPattern or Acornima.Ast.Property or AssignmentPattern or RestElement);
+      // Growing or shrinking it before the hand-over, as a list of objects a constructor fills is (#3130).
+      case MemberExpression { Computed: false, Property: Identifier { Name: "push" or "pop" or "shift" or "unshift" } } grown when grown.Object == use && above is CallExpression grow && grow.Callee == parent:
+        writes.Add([.. loops]);
+        return use.End <= handed.Start;
       case MemberExpression { Computed: false, Property: Identifier { Name: "length" } } measured when measured.Object == use:
         return !(above is AssignmentExpression written && written.Left == parent || above is UpdateExpression stepped && stepped.Argument == parent);
       case CallExpression call when call.Arguments.ToList().IndexOf(use) is var index and >= 0:
