@@ -137,6 +137,30 @@ public sealed class CipherKatCppTests {
     Assert.That((result.Stage, result.Passed, result.Failures), Is.EqualTo((KatStage.Ran, 3, new List<string>())), result.Reason);
   }
 
+  private const string RegistryType = "std::vector<std::shared_ptr<Algorithm>>";
+
+  /// <summary>The registry of a translation that shares its lists stands behind a pointer (#3206).</summary>
+  [Test]
+  [RequiresToolchain("gcc")]
+  public void Registry_BehindAPointer_IsReached() {
+    var result = this.Check("goldens", output => {
+      Replacing("xorsum.cpp", $"{RegistryType} ply_g_algorithms{{}};", $"std::shared_ptr<{RegistryType}> ply_g_none{{}};\nstd::shared_ptr<{RegistryType}> ply_g_algorithms = std::make_shared<{RegistryType}>();")(output);
+      Replacing("xorsum.cpp", "ply_g_algorithms.push_back", "ply_g_algorithms->push_back")(output);
+    });
+    Assert.That((result.Stage, result.Passed, result.Failures), Is.EqualTo((KatStage.Ran, 3, new List<string>())), result.Reason);
+  }
+
+  [Test]
+  [RequiresToolchain("gcc")]
+  public void Registry_ThatIsNull_HoldsNoAlgorithm() {
+    var result = this.Check("goldens", output => {
+      Replacing("xorsum.cpp", $"{RegistryType} ply_g_algorithms{{}};", $"std::shared_ptr<{RegistryType}> ply_g_none{{}};")(output);
+      Replacing("xorsum.cpp", "ply_g_algorithms.push_back", "static_cast<void>")(output);
+    });
+    Assert.That((result.Stage, result.Passed), Is.EqualTo((KatStage.Ran, 0)), result.Reason);
+    Assert.That(result.Failures[0], Is.EqualTo("XorSum-0 #1: the translation registers no algorithm named 'XorSum-0'"));
+  }
+
   [Test]
   [RequiresToolchain("gcc")]
   public void TranslationThatThrowsWhileItLoads_IsNotRun() {

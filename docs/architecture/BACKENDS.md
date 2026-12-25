@@ -296,7 +296,7 @@ templates do the rest. What the driver reaches a translation through:
 
 | What the vector does | What the driver uses |
 | --- | --- |
-| names its algorithm | an element of a sequence of `std::shared_ptr` a variable holds, whose field `name`, method `name()` or `get_name()` is the name |
+| names its algorithm | an element of a sequence of `std::shared_ptr` a variable holds, itself or behind a `std::shared_ptr`, whose field `name`, method `name()` or `get_name()` is the name |
 | makes the instance | `create_instance`, with or without the parameter `is_inverse` |
 | sets a property | `set_x` where the class has `get_x` too or no field `x`, else the public field |
 | calls a method | the public method whose name differs in case and underscores alone |

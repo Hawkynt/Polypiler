@@ -551,22 +551,34 @@ std::optional<std::string> name_of(const Object& object) {
   return name;
 }
 
-/// The registered algorithm of a name: an element of a sequence a variable holds.
-Object registered(const std::string& name) {
-  Object found;
-  with_globals([&]<class T>(const T& list) {
-    if constexpr (Shape<T>::sequence) {
-      if constexpr (is<typename T::value_type, std::shared_ptr>) {
-        if constexpr (std::is_class_v<typename T::value_type::element_type>) {
-          for (const auto& item : list) {
-            if (found.pointer || !item)
-              continue;
-            const Object object = object_from(item);
-            if (object.pointer && name_of(object) == name)
-              found = object;
-          }
+/// The algorithm of a name among the elements of a sequence, or none where the variable is no sequence of objects.
+template <class T>
+Object among(const T& list, const std::string& name) {
+  if constexpr (Shape<T>::sequence) {
+    if constexpr (is<typename T::value_type, std::shared_ptr>) {
+      if constexpr (std::is_class_v<typename T::value_type::element_type>) {
+        for (const auto& item : list) {
+          const Object object = item ? object_from(item) : Object{};
+          if (object.pointer && name_of(object) == name)
+            return object;
         }
       }
+    }
+  }
+  return {};
+}
+
+/// The registered algorithm of a name: an element of a sequence a variable holds, or shares by a pointer.
+Object registered(const std::string& name) {
+  Object found;
+  with_globals([&]<class T>(const T& variable) {
+    if (found.pointer)
+      return;
+    if constexpr (is<T, std::shared_ptr>) {
+      if (variable)
+        found = among(*variable, name);
+    } else {
+      found = among(variable, name);
     }
   });
   if (!found.pointer)
