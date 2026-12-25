@@ -31,7 +31,7 @@ public static partial class CppEmitter {
         IrCall call => this.EmitCall(call),
         IrStep step => this.EmitStep(step),
         IrBlockValue { Body: var held } block when held.Statements.All(statement => statement is IrDeclare) => this.EmitHeld(block, held),
-        IrBind bind => $"[&]() {{ {this.LocalAccess(bind.Local)} = {this.EmitExpr(bind.Value)}; return {this.LocalAccess(bind.Local)}; }}()",
+        IrBind bind => this.EmitBind(bind),
         IrArrayLoad load => this.EmitArrayLoad(load),
         IrArrayLength length => this.EmitArrayLength(length),
         IrNewArray newArray => this.EmitNewArray(newArray),
@@ -261,45 +261,6 @@ public static partial class CppEmitter {
       }
 
       return this.WrapEnum(dstRaw, converted);
-    }
-
-    private string EmitStep(IrStep step) {
-      var rawType = step.Type;
-      var type = rawType.Integral;
-      var cppType = this.CppType(type, inHeader: false);
-
-      string NextExpr(string cur) {
-        if (type.IsFloat)
-          return step.Increment ? $"({cur} + {(type.Representation == IrType.F32 ? "1.0f" : "1.0")})" : $"({cur} - {(type.Representation == IrType.F32 ? "1.0f" : "1.0")})";
-        var unwrapped = this.UnwrapEnum(rawType, cur);
-        string computed;
-        if (step.Trap) {
-          var helper = step.Increment ? CppHelpers.CheckedAdd : CppHelpers.CheckedSub;
-          this.UseHelper(helper);
-          computed = $"{helper}<{cppType}>({unwrapped}, static_cast<{cppType}>(1))";
-        } else {
-          var one = FormatIntLiteral(type.Bits == 64 ? IrType.U64 : IrType.U32, 1);
-          var stepped = $"{(type.IsSigned || type.Bits < 32 ? $"static_cast<{(type.Bits == 64 ? "std::uint64_t" : "std::uint32_t")}>({unwrapped})" : unwrapped)} {(step.Increment ? "+" : "-")} {one}";
-          computed = type.IsSigned || type.Bits < 32 ? $"static_cast<{cppType}>({stepped})" : stepped;
-        }
-        return this.WrapEnum(rawType, computed);
-      }
-
-      if (step.Target is IrLocalRef localRef) {
-        var name = this.LocalAccess(localRef.Local);
-        return step.Postfix
-          ? $"[&]() {{ auto ply_old = {name}; {name} = {NextExpr("ply_old")}; return ply_old; }}()"
-          : $"({name} = {NextExpr(name)})";
-      }
-
-      var load = (IrArrayLoad)step.Target;
-      this.UseHelper(CppHelpers.ArrayAt);
-      // The element of an array nothing else holds is stepped before the array ends with the expression.
-      var (keep, arr) = this.Kept(load.Array);
-      var idx = this.EmitExpr(load.Index);
-      return step.Postfix
-        ? $"[&]() {{ {keep}auto& ply_el = {CppHelpers.ArrayAt}({arr}, {idx}); auto ply_old = ply_el; ply_el = {NextExpr("ply_old")}; return ply_old; }}()"
-        : $"[&]() {{ {keep}auto& ply_el = {CppHelpers.ArrayAt}({arr}, {idx}); ply_el = {NextExpr("ply_el")}; return ply_el; }}()";
     }
 
     /// <summary>A container kept in a variable where it would end with the expression that makes it, and the container itself.</summary>
