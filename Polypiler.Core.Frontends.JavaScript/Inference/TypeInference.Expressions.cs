@@ -212,8 +212,10 @@ internal sealed partial class TypeInference {
         return this.ModelOf(getter).Result;
       case MemberExpression held when this._scope!.FunctionValues.TryGetValue(held, out var property):
         return JsType.Function(property.Shape);
+      // A field of this a test proved present reads present behind it (#2995).
       case MemberExpression { Computed: false } member when this.Of(member.Object).Class is { } holder:
-        return this.MemberType(holder, member);
+        var fieldType = this.MemberType(holder, member);
+        return member.Object is ThisExpression && Binder.KeyOf(member) is { } own && holder.Field(own) is not null ? this.PresentRead(this._scope!, member, fieldType) ?? fieldType : fieldType;
       case MemberExpression member when this.Names.Library(member) is { } library:
         // A constant of the library is typed as the literal of its value would be.
         return JavaScriptFloatApi.FindConstant(library) is { } value ? JsType.Literal(value.Value) : JsType.Unknown;
