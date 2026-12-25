@@ -25,3 +25,15 @@ Feature: Go backend: conditions the types decide
     Given the JavaScript source "function h(a) { const c = a.slice(); c[0] = 9; return c[0] * 10 + a[0]; } export function f(n) { return h(new Uint8Array([n & 255, 2])); }"
     When it is translated to Go
     Then "f" of 1 is 91 and of 3 is 93
+
+  Scenario: A global whose first value is decided is still read and written
+    Given a module whose global is 5 by a constant condition and whose "f" adds its argument to it, reads it and takes the argument off again
+    When it is translated to Go
+    Then the package does not contain "if true"
+    And "f" of 1 is 6 and of -5 is 0
+
+  Scenario: A condition that is no constant stays
+    Given the JavaScript source "let size = 5; export function f(n) { size = (n | 0) > 0 ? 6 : 5; return size | 0; }"
+    When it is translated to Go
+    Then the package contains "> 0"
+    And "f" of 1 is 6 and of 0 is 5

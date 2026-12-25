@@ -198,6 +198,73 @@ public sealed class DecidedConditionTests {
     Assert.That(GoDecidedConditions.Run(new IrModule("M", []) { Globals = [global, other] }).Globals.Select(kept => kept.Initializer), Is.EqualTo(new IrExpr?[] { I(1), null }));
   }
 
+  private static IrGlobalRef Read(IrGlobal global) => new(global);
+
+  private static IrBinary Sum(IrExpr left, IrExpr right) => Bin(IrBinaryOp.Add, left, right);
+
+  /// <summary>The module decided; valid before and after (#3294).</summary>
+  private static IrModule Decided(IrModule module) {
+    Assert.That(IrVerifier.Verify(module), Is.Empty, "before");
+    var decided = GoDecidedConditions.Run(module);
+    Assert.That(IrVerifier.Verify(decided), Is.Empty, "after");
+    return decided;
+  }
+
+  /// <summary>A global whose first value changes is a new one: what names the old one would name none of the module (#3294).</summary>
+  [Test]
+  public void WhatNamesAGlobal_NamesTheNewOne() {
+    var size = new IrGlobal("size", IrType.I32, new IrConditional(_yes, I(5), I(6)));
+    var plain = new IrGlobal("plain", IrType.I32, I(1));
+    var lambda = IrLambda.Of([], IrType.I32, [], Block(new IrReturn(Read(size))));
+    var read = Function("read", IrType.I32, [], new IrReturn(Read(size)));
+    var write = Function("write", IrType.I32, [_x], new IrGlobalAssign(size, Sum(Read(size), R(_x))), new IrReturn(Read(size)));
+    var closure = Function("closure", IrType.I32, [], new IrReturn(new IrInvoke(IrType.I32, lambda, [])));
+    var value = Function("value", IrType.I32, [], new IrReturn(new IrBlockValue(Block(new IrGlobalAssign(size, I(7))), Read(size))));
+    var spliced = Function("spliced", IrType.I32, [], new IrIf(_yes, Block(new IrGlobalAssign(size, I(8))), null), new IrReturn(new IrConditional(_no, I(0), Read(size))));
+    var other = Function("other", IrType.I32, [], new IrGlobalAssign(plain, I(2)), new IrReturn(Read(plain)));
+    var step = Function("step", IrType.I32, [], new IrReturn(new IrStep(Read(size), true, false, false)));
+    var decided = Decided(new IrModule("M", [read, write, closure, value, spliced, other, step]) { Globals = [size, plain] });
+    object? Result(string name, params object[] arguments) => IrInterpreter.Call(decided, name, arguments);
+    Assert.Multiple(() => {
+      Assert.That(decided.Globals[0].Initializer, Is.EqualTo(I(5)));
+      Assert.That(decided.Globals[1], Is.SameAs(plain));
+      Assert.That(decided.Functions[5], Is.SameAs(other), "names no global that changed");
+      Assert.That(Result("read"), Is.EqualTo(5));
+      Assert.That(Result("write", -5), Is.Zero);
+      Assert.That(Result("closure"), Is.EqualTo(5));
+      Assert.That(Result("value"), Is.EqualTo(7));
+      Assert.That(Result("spliced"), Is.EqualTo(8));
+      Assert.That(Result("step"), Is.EqualTo(6));
+    });
+  }
+
+  /// <summary>A later first value that reads such a global changes with it, decided itself or not (#3294).</summary>
+  [Test]
+  public void ALaterFirstValue_NamesTheNewOne() {
+    var size = new IrGlobal("size", IrType.I32, new IrConditional(_yes, I(5), I(6)));
+    var twice = new IrGlobal("twice", IrType.I32, Sum(Read(size), Read(size)));
+    var chosen = new IrGlobal("chosen", IrType.I32, new IrConditional(_no, I(0), Sum(Read(twice), I(1))));
+    var decided = Decided(new IrModule("M", [Function("f", IrType.I32, [], new IrReturn(Sum(Read(twice), Read(chosen))))]) { Globals = [size, twice, chosen] });
+    Assert.That(IrInterpreter.Call(decided, "f", []), Is.EqualTo(21));
+  }
+
+  /// <summary>A class names the globals of its static fields itself, so the first values stay beside one (#3294).</summary>
+  [Test]
+  public void BesideAStaticField_TheFirstValuesStay_TheFunctionsAreDecided() {
+    var size = new IrGlobal("size", IrType.I32, new IrConditional(_yes, I(5), I(6)));
+    var limit = new IrGlobal("limit", IrType.I32, Sum(Read(size), I(1)));
+    var type = new IrClassType("Box");
+    type.Define([]);
+    type.DefineMembers([], [], [], [limit]);
+    var decided = Decided(new IrModule("M", [Function("f", IrType.I32, [], new IrReturn(new IrConditional(_yes, Read(limit), I(0))))]) { Globals = [size, limit], Types = [type] });
+    Assert.Multiple(() => {
+      Assert.That(decided.Globals[0], Is.SameAs(size));
+      Assert.That(decided.Globals[1], Is.SameAs(limit));
+      Assert.That(((IrReturn)decided.Functions[0].Body.Statements[0]).Value, Is.EqualTo(Read(limit)));
+      Assert.That(IrInterpreter.Call(decided, "f", []), Is.EqualTo(6));
+    });
+  }
+
   /// <summary>The statements the first value of a global needs (#3095) declare variables as those of a function do.</summary>
   [Test]
   public void TheStatementsOfAGlobal_AreDecidedAsThoseOfAFunction() {
