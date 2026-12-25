@@ -36,6 +36,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// </summary>
   private readonly HashSet<Variable> _defaultedLongs = [];
 
+  /// <summary>The steps of loop counters that waited for their bound and no longer do: the fixpoint settled with the bound still undecided (#3248).</summary>
+  private readonly HashSet<Expression> _released = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>Whether a stated type is a 64-bit integer, which the values decide to be a Number or a <c>BigInt</c> (#1401).</summary>
   private static bool IsStatedLong(JsType stated) => stated is { Kind: JsKind.BigInt, IsStated: true };
 
@@ -284,7 +287,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         changed |= this.Unify();
         changed |= this.RecordFields();
       }
-    } while (this.Promote([.. this.Flowing(models)]));
+    } while (this.Promote([.. this.Flowing(models)]) || this.Release([.. this.Flowing(models)]));
 
     // A parameter with a computed default that every call leaves out enters as the default's type or undefined (#2422).
     foreach (var parameter in models.SelectMany(model => model.Parameters).Where(parameter => parameter.Computed is not null && parameter.Entry is { MayBeUndefined: true, Present.Kind: JsKind.Unknown or JsKind.Null }))
@@ -464,6 +467,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return this.ElementGrow(model, flow);
       case FlowKind.Entry:
         return this.Entry(flow);
+      // The step of a loop counter whose bound nothing has typed yet - a parameter the calls type later - waits for it (#3248).
+      case FlowKind.Step or FlowKind.Compound when this.Waits(model, (Expression)flow.Node):
+        return false;
       // The counter of a for loop stepped by += or -= of a literal stays a 32-bit integer as one stepped by ++ does (#3196).
       case FlowKind.Compound when this.Counts(model, (AssignmentExpression)flow.Node):
         return this.Reach(flow.Target!, JsType.I32, flow.Node);
@@ -952,6 +958,27 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// Gives a place that values reach, but none with a type, the type of a number: it is fed only by
   /// itself, as the result of a recursion without an end is. Says whether there was such a place.
   /// </summary>
+  /// <summary>Whether the step of a loop counter waits: its bound has no type yet, which a later round of the fixpoint may give it (#3248).</summary>
+  private bool Waits(FunctionModel model, Expression step)
+    => !this._released.Contains(step) && model.Counters.TryGetValue(step, out var counter) && this.Of(counter.Bound).Kind == JsKind.Unknown;
+
+  /// <summary>
+  /// Releases the steps that still wait once the fixpoint has settled: a bound nothing types steps its counter in doubles, as
+  /// any step of an undecided counter does. Says whether one was released, so that the fixpoint runs again.
+  /// </summary>
+  private bool Release(List<FunctionModel> models) {
+    var released = false;
+    foreach (var model in models)
+      foreach (var step in model.Counters.Keys.Where(step => this.Waits(model, step))) {
+        this._released.Add(step);
+        released = true;
+      }
+
+    if (released)
+      this._known.Clear();
+    return released;
+  }
+
   private bool Promote(List<FunctionModel> models) {
     // A stated 64-bit integer no Number and no BigInt reached is the BigInt it states, before anything it feeds is promoted.
     var promoted = false;

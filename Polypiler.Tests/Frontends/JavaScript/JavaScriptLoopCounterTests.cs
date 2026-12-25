@@ -12,7 +12,7 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 
 /// <summary>
 /// The counter of a <c>for</c> loop is a 32-bit integer (#2398) when it starts at one, its test bounds it by
-/// one and nothing but the update steps it - by one, or by <c>+=</c> or <c>-=</c> of a positive integer literal (#3196): the
+/// one - also a parameter that the calls type later (#3248) - and nothing but the update steps it - by one, or by <c>+=</c> or <c>-=</c> of a positive integer literal (#3196): the
 /// test holds before every step, so the step cannot leave the range, and a table filled with the counter is one of integers,
 /// not of doubles. The expected values are
 /// node's on the same source.
@@ -45,6 +45,24 @@ public sealed class JavaScriptLoopCounterTests {
     export function halfBy(n) { let c = 0; for (let i = 0; i < 3; i += 0.5) c++; return c + n; }
     export function byN(n) { let c = 0; for (let i = 0; i < 10; i += (n | 0) + 1) c++; return c; }
     export function lanes(n) { const t = new Array(50).fill(0); for (let x = 0; x < 5; ++x) for (let y = 0; y < 25; y += 5) { const i = 2 * (x + y); t[i] = x + y; t[i + 1] = x; } return t[n] + t[n + 1]; }
+    function countTo(m) { let s = 0; for (let i = 0; i < m; i++) s += i; return s; }
+    export function late(n) { return countTo(n & 255); }
+    function spanOf(a, b) { let c = 0; for (let i = 0; i < a - b; i++) c++; return c; }
+    export function span(n) { return spanOf((n & 15) + 3, 3); }
+    function upTo(a) { let c = 0; for (let i = 0; i <= a + 1; i++) c++; return c; }
+    export function inclusive(n) { return upTo(n & 7); }
+    function edgeTo(a) { let c = 0; for (let i = 2147483640; i <= a; i++) c++; return c; }
+    export function edge(n) { return n > 0 ? edgeTo(2147483645) : edgeTo(2147483646); }
+    function pastTo(a) { let c = 0; for (let i = 2147483640; i <= a; i++) { c++; if (c > 20) break; } return c; }
+    export function past(n) { return n > 0 ? pastTo(2147483646) : pastTo(2147483647); }
+    export function open(m) { let c = 0; for (let i = 0; i < m; i++) c++; return c; }
+    function fracTo(a) { let c = 0; for (let i = 0; i < a; i++) c++; return c; }
+    export function frac(n) { return fracTo(n + 0.5); }
+    function wideOf(a, b) { let c = 0; for (let i = 2147483640; i < a - b; i++) c++; return c; }
+    export function wide(n) { return wideOf(n | 0, -10); }
+    function aboveOf(a) { let c = 0; for (let i = 2147483640; i <= a + 1; i++) c++; return c; }
+    export function above(n) { return aboveOf(n | 0); }
+    function never(a) { let c = 0; for (let i = 0; i < a; i++) c++; return c; }
     """;
 
   private static ImportResult _imported = null!;
@@ -147,6 +165,49 @@ public sealed class JavaScriptLoopCounterTests {
     Assert.That(Convert.ToDouble(IrInterpreter.Call(narrowed, "lanes", Typed("lanes", argument))), Is.EqualTo(expected));
     Assert.That(Convert.ToDouble(_compiled.Method("lanes").Invoke(null, Typed("lanes", argument))), Is.EqualTo(expected));
   }
+
+  /// <summary>
+  /// Happy path, boundaries and equivalence classes (#3248): the bound of a counter is a parameter of a function the module
+  /// calls, which the calls type only after the step was first seen - a byte, a difference of two int32s, one past an int32,
+  /// an inclusive bound one below the largest int32. The step waits for the bound, so the counter is an int32.
+  /// </summary>
+  [TestCase("late", "countTo", 0, 0.0)]
+  [TestCase("late", "countTo", 10, 45.0)]
+  [TestCase("late", "countTo", 300, 946.0)]
+  [TestCase("span", "spanOf", 0, 0.0)]
+  [TestCase("span", "spanOf", 5, 5.0)]
+  [TestCase("inclusive", "upTo", 3, 5.0)]
+  [TestCase("edge", "edgeTo", 0, 7.0)]
+  [TestCase("edge", "edgeTo", 1, 6.0)]
+  public void TheCounterOfALoopBoundedByAParameter_IsAnInt32(string function, string bounded, int argument, double expected) {
+    Assert.That(Function(bounded).Locals.Single(local => local.Name == "i").Type, Is.EqualTo(IrType.I32));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, function, Typed(function, argument))), Is.EqualTo(expected));
+    Assert.That(Convert.ToDouble(_compiled.Method(function).Invoke(null, Typed(function, argument))), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// The boundary just outside and the other classes stay doubles (#3248): an inclusive parameter bound that reaches the
+  /// largest int32, a difference or a sum of int32s whose range passes it - the counter runs past 2^31 - 1 as node's does -,
+  /// an exported parameter no JSDoc types and a parameter the calls give a fraction.
+  /// </summary>
+  [TestCase("past", "pastTo", 0, 8.0)]
+  [TestCase("past", "pastTo", 1, 7.0)]
+  [TestCase("wide", "wideOf", 2147483647, 17.0)]
+  [TestCase("wide", "wideOf", 0, 0.0)]
+  [TestCase("above", "aboveOf", 2147483647, 9.0)]
+  [TestCase("above", "aboveOf", 2147483645, 7.0)]
+  [TestCase("open", "open", 3, 3.0)]
+  [TestCase("frac", "fracTo", 2, 3.0)]
+  public void ACounterBoundedByAParameterOutsideInt32_StaysADouble(string function, string bounded, int argument, double expected) {
+    Assert.That(Function(bounded).Locals.Single(local => local.Name == "i").Type, Is.EqualTo(IrType.F64));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, function, Typed(function, argument))), Is.EqualTo(expected));
+    Assert.That(Convert.ToDouble(_compiled.Method(function).Invoke(null, Typed(function, argument))), Is.EqualTo(expected));
+  }
+
+  /// <summary>Boundary: a bound no call ever types stops waiting once the module settles, and its counter is a double.</summary>
+  [Test]
+  public void ACounterBoundedByAParameterNoCallTypes_StaysADouble()
+    => Assert.That(Function("never").Locals.Single(local => local.Name == "i").Type, Is.EqualTo(IrType.F64));
 
   /// <summary>Happy path: a list filled from the counter is one of integers, not of doubles.</summary>
   [TestCase(0, 0.0)]
