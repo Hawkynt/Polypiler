@@ -57,6 +57,7 @@ internal sealed partial class Lowering {
       ("System.MemoryExtensions", "CopyTo") => isFirst,
       ("System.MemoryExtensions", "AsSpan" or "AsMemory") => IsReadOnlyView(semantics.GetTypeInfo(call).ConvertedType),
       (LinqClass, "ToArray") => HasViews(method.TypeArguments[0]),
+      ("System.BitConverter", "TryWriteBytes") => false,
       ("System.BitConverter" or "System.ArgumentNullException" or "System.IO.MemoryStream", _) => true,
       _ => method is { Name: "AddRange", ContainingType.Name: "List" }
     };

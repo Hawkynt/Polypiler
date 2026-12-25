@@ -81,8 +81,16 @@ internal sealed partial class Lowering {
 
   private static readonly Lazy<IReadOnlyList<IrFunction>> _decoderFunctions = new(() => CSharpFrontend.Import("Decoders.cs", DecoderSource).Module!.Functions);
 
-  /// <summary>The decoding functions the module calls, by the names of the methods they stand for.</summary>
-  private readonly Dictionary<string, IrFunction> _decoders = [];
+  /// <summary>The functions added to the module because it calls them, by the names they have where they are written.</summary>
+  private readonly Dictionary<string, IrFunction> _added = [];
+
+  /// <summary>Adds one of the functions to the module as a private one, once, and gives its name there.</summary>
+  private string Added(string name, IReadOnlyList<IrFunction> functions) {
+    if (!this._added.TryGetValue(name, out var function))
+      this._added[name] = function = functions.Single(candidate => candidate.Name == name) with { Name = this.Unused(name), IsPublic = false };
+
+    return function.Name;
+  }
 
   /// <summary>Whether a method decodes a string: of the overloads the one that takes a span is another method.</summary>
   private static bool IsDecoder(IMethodSymbol method)
@@ -92,13 +100,8 @@ internal sealed partial class Lowering {
   private IrExpr? Decoding(InvocationExpressionSyntax invocation, IMethodSymbol method, IrType type) {
     if (Decoded(model, invocation) is { } bytes)
       return BytesOf(type, bytes);
-    if (!IsDecoder(method))
-      return null;
 
-    if (!this._decoders.TryGetValue(method.Name, out var function))
-      this._decoders[method.Name] = function = _decoderFunctions.Value.Single(decoder => decoder.Name == method.Name) with { Name = this.Unused(method.Name), IsPublic = false };
-
-    return new IrCall(function.Name, type, [this.Value(invocation.ArgumentList.Arguments[0].Expression)]);
+    return IsDecoder(method) ? new IrCall(this.Added(method.Name, _decoderFunctions.Value), type, [this.Value(invocation.ArgumentList.Arguments[0].Expression)]) : null;
   }
 
   /// <summary>

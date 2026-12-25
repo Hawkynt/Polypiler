@@ -141,7 +141,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     functions.AddRange(this._initials.Values.Select(initial => initial.Function));
     functions.AddRange(this.LiftedFunctions());
     functions.AddRange(this.DisposableSignature());
-    functions.AddRange(this._decoders.Values);
+    functions.AddRange(this._added.Values);
     functions = this.Instantiations(functions);
     if (this._diagnostics.Count == 0)
       this.CheckInitializers(name, functions);
@@ -1269,6 +1269,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.Decoding(invocation, method, type) is { } decoded)
       return decoded;
+    if (this.ByteWriter(invocation, method, type) is { } written)
+      return written;
 
     if (own)
       return new IrCall(method.IsGenericMethod ? this.Instance(method, invocation) : this.NameOf(method), type, this.Arguments(method, arguments, invocation));
