@@ -45,6 +45,7 @@ internal sealed partial class GoNullness {
     IrNull => null,
     IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } => new(null, null, -1, new Reference(array)),
     IrBlockValue block => this.OriginOf(function, block.Value),
+    IrRef reference => this.OriginOf(function, reference.Place),
     _ => this.PlaceOf(function, array) ?? _elsewhere
   };
 
@@ -110,6 +111,9 @@ internal sealed partial class GoNullness {
         case IrFieldStore store:
           this.Flow(function, store.Value, Of(store.Field));
           break;
+        case IrRefStore store:
+          this.Flow(function, store.Value, this.Of(function, store.Reference));
+          break;
         case IrReturn { Value: { } value } when !isLambda:
           this.Flow(function, value, this.ResultOf(function));
           break;
@@ -143,7 +147,7 @@ internal sealed partial class GoNullness {
   private void JoinNodes(string function, IrExpr expression) {
     foreach (var node in Shallow(expression))
       switch (node) {
-        case IrArrayLoad or IrArrayLength or IrIsNull or IrBlockValue:
+        case IrArrayLoad or IrArrayLength or IrIsNull or IrBlockValue or IrRef:
         case IrReferenceEquals { Left: IrNull } or IrReferenceEquals { Right: IrNull }:
           break;
         case IrBind bind:

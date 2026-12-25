@@ -180,7 +180,56 @@ public sealed record VnMethod(string Modifiers, string Name, IReadOnlyList<VnPar
   /// <summary>The type parameter of a generic helper, such as <c>T</c>, or <see langword="null"/>.</summary>
   public string? TypeParameter { get; init; }
 
+  /// <summary>Whether the method is declared without a body: one of an interface or a <c>MustOverride</c> one.</summary>
+  public bool IsDeclaration { get; init; }
+
+  /// <summary>The members of interfaces the method implements, such as <c>IShape.Area</c>.</summary>
+  public IReadOnlyList<string> Implements { get; init; } = [];
+
 }
+
+/// <summary>The <c>Set</c> of a property.</summary>
+/// <param name="Value">The parameter that has the value.</param>
+/// <param name="Body">The statements.</param>
+public sealed record VnSetter(VnParameter Value, IReadOnlyList<VnStatement> Body) : VnNode;
+
+/// <summary><c>Public Property Name As T</c>: with <c>Get</c> and <c>Set</c>, or alone - an auto-property, one of an interface or a <c>MustOverride</c> one.</summary>
+/// <param name="Modifiers">The modifiers, such as <c>Public Overridable</c>.</param>
+/// <param name="Name">The name.</param>
+/// <param name="Type">The type.</param>
+public sealed record VnProperty(string Modifiers, string Name, string Type) : VnDeclaration {
+
+  /// <summary>Whether the property has no setter.</summary>
+  public bool IsReadOnly { get; init; }
+
+  /// <summary>Whether the property has no getter.</summary>
+  public bool IsWriteOnly { get; init; }
+
+  /// <summary>The statements of <c>Get</c>, or <see langword="null"/>.</summary>
+  public IReadOnlyList<VnStatement>? Getter { get; init; }
+
+  /// <summary>The <c>Set</c>, or <see langword="null"/>.</summary>
+  public VnSetter? Setter { get; init; }
+
+  /// <summary>The members of interfaces the property implements.</summary>
+  public IReadOnlyList<string> Implements { get; init; } = [];
+
+}
+
+/// <summary><c>Public NotInheritable Class Name … End Class</c> with its base class and interfaces.</summary>
+/// <param name="Modifiers">The modifiers, such as <c>Public MustInherit</c>.</param>
+/// <param name="Name">The name.</param>
+/// <param name="Base">The class it inherits, or <see langword="null"/>.</param>
+/// <param name="Interfaces">The interfaces it implements.</param>
+/// <param name="Members">The members.</param>
+public sealed record VnClass(string Modifiers, string Name, string? Base, IReadOnlyList<string> Interfaces, IReadOnlyList<VnDeclaration> Members) : VnDeclaration;
+
+/// <summary><c>Public Interface Name … End Interface</c>.</summary>
+/// <param name="Modifiers">The modifiers.</param>
+/// <param name="Name">The name.</param>
+/// <param name="Bases">The interfaces it extends.</param>
+/// <param name="Members">The members, without bodies.</param>
+public sealed record VnInterface(string Modifiers, string Name, IReadOnlyList<string> Bases, IReadOnlyList<VnDeclaration> Members) : VnDeclaration;
 
 /// <summary><c>Public Structure Name … End Structure</c>, or <c>Public NotInheritable Class Name … End Class</c>.</summary>
 /// <param name="Name">The name.</param>
