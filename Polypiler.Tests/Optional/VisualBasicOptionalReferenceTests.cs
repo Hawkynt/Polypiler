@@ -31,6 +31,7 @@ public sealed class VisualBasicOptionalReferenceTests {
   [TestCase("array")]
   [TestCase("string")]
   [TestCase("object")]
+  [TestCase("list")]
   public void EveryKindVbNetHas_IsItsReferenceOrNothing(string kind) {
     var text = Net(OptionalReferenceModules.SomeOrNone(kind));
     Assert.That(text, Does.Contain("Is Nothing"), text);
@@ -40,13 +41,19 @@ public sealed class VisualBasicOptionalReferenceTests {
 
   /// <summary>A kind Visual Basic has no type for is refused by that type, not by its optional.</summary>
   [TestCase("map", "map<str, i32, insertion>")]
-  [TestCase("list", "list<i32>")]
   [TestCase("function", "fn(i32) -> i32")]
   public void AKindVbLacks_IsRefusedByItsType(string kind, string type) {
     foreach (var problems in new[] { VbNetFixtures.Translate(OptionalReferenceModules.SomeOrNone(kind)).Problems, VisualBasicFixtures.Translate(OptionalReferenceModules.SomeOrNone(kind)).Problems }) {
       Assert.That(problems, Has.Some.Contains($"'{type}'"));
       Assert.That(problems, Has.None.Contains("'Some'").And.None.Contains("'IsNone'").And.None.Contains($"'{type}?'"));
     }
+  }
+
+  /// <summary>Classic Visual Basic has no list, which it refuses by that type; Visual Basic .NET has one (#3220).</summary>
+  [Test]
+  public void ClassicVisualBasic_RefusesAListByItsType() {
+    var problems = VisualBasicFixtures.Translate(OptionalReferenceModules.SomeOrNone("list")).Problems;
+    Assert.That(problems, Has.Some.Contains("'list<i32>'").And.None.Contains("'list<i32>?'"));
   }
 
   /// <summary>Test design 7 in Visual Basic .NET: the array made optional is the array changed afterwards.</summary>
