@@ -1596,6 +1596,222 @@
      }
     },
     {
+     "text": "lists of numbers that tell what they hold",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeNumberLists",
+       "args": [
+        {
+         "t": "bytes",
+         "v": "05"
+        },
+        {
+         "t": "array",
+         "v": [
+          {
+           "t": "number",
+           "v": 1
+          },
+          {
+           "t": "number",
+           "v": 7
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "02"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "lists of numbers in a list",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeNestedNumberLists",
+       "args": [
+        {
+         "t": "array",
+         "v": [
+          {
+           "t": "array",
+           "v": [
+            {
+             "t": "number",
+             "v": 1
+            }
+           ]
+          },
+          {
+           "t": "array",
+           "v": [
+            {
+             "t": "number",
+             "v": 9
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "t": "array",
+         "v": [
+          {
+           "t": "bytes",
+           "v": "06"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "0f"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a typed array for a list of numbers in a list",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeNestedNumberLists",
+       "args": [
+        {
+         "t": "array",
+         "v": [
+          {
+           "t": "typed",
+           "v": [
+            1
+           ]
+          },
+          {
+           "t": "typed",
+           "v": [
+            300
+           ]
+          }
+         ]
+        },
+        {
+         "t": "array",
+         "v": [
+          {
+           "t": "bytes",
+           "v": "06"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "2a"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a result as number list",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "setKey",
+       "args": [
+        {
+         "t": "number",
+         "v": 200
+        }
+       ]
+      },
+      {
+       "call": "answer",
+       "args": [
+        {
+         "t": "string",
+         "v": "number list"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "c8"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a result as number byte list",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "setKey",
+       "args": [
+        {
+         "t": "number",
+         "v": 200
+        }
+       ]
+      },
+      {
+       "call": "answer",
+       "args": [
+        {
+         "t": "string",
+         "v": "number byte list"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "c8"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
      "text": "a vector after all of them",
      "inverse": false,
      "steps": [],

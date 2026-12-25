@@ -23,14 +23,14 @@ public sealed class JvmFarJumpSteps {
 
   [Given(@"^a module with a loop of (\d+) rounds over a body of (\d+) bytes of code$")]
   public void Loop(int rounds, int bytes) {
-    // x = x + 1 is four bytes: iload_0, iconst_1, iadd, istore_0.
+    // x = x * 3 is four bytes: iload_0, iconst_3, imul, istore_0.
     var (x, round) = (new IrLocal("x", IrType.I32), new IrLocal("round", IrType.I32));
-    static IrStmt Step(IrLocal local) => new IrAssign(local, new IrBinary(IrBinaryOp.Add, new IrLocalRef(local), new IrConst(IrType.I32, 1)));
+    static IrStmt To(IrBinaryOp op, IrLocal local, int operand) => new IrAssign(local, new IrBinary(op, new IrLocalRef(local), new IrConst(IrType.I32, operand)));
     this._module = new("Far", [new IrFunction("Loop", true, IrType.I32, [x], [round], new IrBlock([
       new IrDeclare(round, new IrConst(IrType.I32, 0)),
       new IrWhile(
         new IrBinary(IrBinaryOp.Less, new IrLocalRef(round), new IrConst(IrType.I32, rounds)),
-        new IrBlock([Step(round), .. Enumerable.Repeat(Step(x), bytes / 4)])),
+        new IrBlock([To(IrBinaryOp.Add, round, 1), .. Enumerable.Repeat(To(IrBinaryOp.Multiply, x, 3), bytes / 4)])),
       new IrReturn(new IrLocalRef(x))
     ]))]);
   }
