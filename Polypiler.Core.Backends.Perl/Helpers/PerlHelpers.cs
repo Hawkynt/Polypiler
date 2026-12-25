@@ -473,6 +473,12 @@ internal static class PerlHelpers {
     [ParseIntEcma] = """
       sub _ply_parse_int_ecma {
           my ($s, $radix) = @_;
+          # 1 to 13 hex digits and nothing else at radix 16 are below 2^52, which hex() gives exactly (#3197); more than 8 are
+          # "non-portable" to a perl of 32-bit integers, where hex() gives the double, exact below 2^53 as well.
+          if (defined $radix && $radix == 16 && $s =~ /\A[0-9A-Fa-f]{1,13}\z/) {
+              no warnings 'portable';
+              return hex($s);
+          }
           my $ws = "\t\n\x0B\f\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
           my $nan = unpack('d', pack('Q', 9221120237041090560));
           $s =~ s/\A[$ws]+//;
