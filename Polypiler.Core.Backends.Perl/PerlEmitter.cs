@@ -115,12 +115,15 @@ public static partial class PerlEmitter {
   /// <param name="implementations">Supplies the precomputed float and integer library module.</param>
   /// <param name="profile">The target Perl profile.</param>
   /// <param name="mode">The floating-point mode.</param>
+  /// <param name="passes">Whether O0030 (<see cref="IntegralFloatNarrowing"/>) runs; it does by default.</param>
   /// <returns>The legalized module.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, PerlProfile? profile = null, FloatMode mode = FloatMode.Accurate) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, PerlProfile? profile = null, FloatMode mode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
+    // O0030 before the floats are legalized: integral float arithmetic as perl's integers.
+    module = IntegralFloatNarrowing.Run(module, IrType.I64, passes);
     _ = profile;
     _ = mode;
     var floats = FloatLegalization.Rewrite(Writes);
