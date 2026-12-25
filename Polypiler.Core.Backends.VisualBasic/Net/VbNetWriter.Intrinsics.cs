@@ -33,8 +33,11 @@ internal sealed partial class VbNetWriter {
     var op = intrinsic.Op;
     if (IrViews.IsViewOperation(op))
       return this.ViewOperation(intrinsic);
-    if (IrViews.IsEndianOnView(intrinsic))
-      return this.EndianOnView(intrinsic);
+    var isWritten = WritesInteger(intrinsic, this.Has);
+    if (IrViews.IsEndianOnView(intrinsic) || (isWritten && IsByteAccess(op)))
+      return this.EndianAccess(intrinsic);
+    if (isWritten)
+      return this.IntegerMember(intrinsic);
 
     var arguments = intrinsic.Arguments.Select(this.Expression).ToList();
     var first = intrinsic.Arguments.Count > 0 ? intrinsic.Arguments[0].Type : IrType.Void;

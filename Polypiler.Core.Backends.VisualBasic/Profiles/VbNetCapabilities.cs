@@ -75,11 +75,17 @@ public sealed class VbNetCapabilities {
 
   /// <summary>
   /// The members of <c>ArraySegment(Of T)</c> (<c>Slice</c>, <c>CopyTo</c>, <c>ToArray</c>),
-  /// <c>MemoryExtensions</c> and <c>BinaryPrimitives</c> (#3267): .NET Standard 2.1. A span stands in an
+  /// <c>MemoryExtensions</c> and <c>BinaryPrimitives</c> (#3267, #3358): .NET Standard 2.1. A span stands in an
   /// expression only, as Visual Basic refuses a variable of the type. Below, the helpers <c>PlySlice</c>,
   /// <c>PlyView…</c>, <c>PlyLoadView</c> and <c>PlyStoreView</c>.
   /// </summary>
   public const string SpanExpressions = "SpanExpressions";
+
+  /// <summary><c>System.Numerics.BitOperations</c> (#3358): .NET Core 3.0. Below, the helpers of the library.</summary>
+  public const string BitOperations = "BitOperations";
+
+  /// <summary><c>Byte.RotateLeft</c> and its kin of 8 and 16 bits (#3358): .NET 7. Below, the helpers of the library.</summary>
+  public const string NarrowRotation = "NarrowRotation";
 
   /// <summary>
   /// <c>System.Numerics.BigInteger</c>, the arbitrary-precision integer (#3280): .NET Framework 4. Below,
@@ -138,6 +144,8 @@ public sealed class VbNetCapabilities {
     new(ExactFloatParse, null, VisualBasicFramework.NetCoreApp31),
     new(WhiteSpaceTrim, null, VisualBasicFramework.Net46),
     new(SpanExpressions, null, VisualBasicFramework.NetStandard21, "PlySlice, PlyView…, PlyLoadView, PlyStoreView"),
+    new(BitOperations, null, VisualBasicFramework.NetCoreApp31, "the helpers of the library"),
+    new(NarrowRotation, null, VisualBasicFramework.Net80, "the helpers of the library"),
     new(BigInteger, null, VisualBasicFramework.Net46),
     new(UnionObject, null, null),
     new(AutoProperty, new Version(10, 0), null, "Get and Set over a private field"),

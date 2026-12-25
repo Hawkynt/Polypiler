@@ -136,7 +136,9 @@ chooses by language version and framework:
 | the shortest text of a `Double` and its exact digits (`ToString` in the invariant culture) | .NET Core 3.0 | refused, `PLY2657` |
 | the nearest `Double` of a text of any length (`Double.Parse`, for `parseInt`) | .NET Core 3.0 | refused, `PLY2657` |
 | `Trim`, `TrimStart`, `TrimEnd` of `Char.IsWhiteSpace` | .NET Framework 4 | refused, `PLY2657` |
-| `Slice`, `CopyTo`, `ToArray` of a segment, `MemoryExtensions`, `BinaryPrimitives` (views, #3267) | .NET Standard 2.1 | `PlySlice`, `PlyView…`, `PlyLoadView`, `PlyStoreView` |
+| `Slice`, `CopyTo`, `ToArray` of a segment, `MemoryExtensions`, `BinaryPrimitives` (views, #3267; arrays, #3358) | .NET Standard 2.1 | `PlySlice`, `PlyView…`, `PlyLoadView`, `PlyStoreView`; of an array the helpers of the library |
+| `System.Numerics.BitOperations` (#3358) | .NET Core 3.0 | the helpers of the library |
+| `Byte.RotateLeft` and its kin of 8 and 16 bits (#3358) | .NET 7 | the helpers of the library |
 | `System.Numerics.BigInteger` (#3280) | .NET Framework 4 | refused, `PLY2656` |
 | a lambda of statements, `Function() … End Function`, `Sub() … End Sub` (#3293) | Visual Basic 10 | refused, `PLY2657`; a statement inside an expression `PLY0102` |
 | the variable of a `For Each` being one per pass, for a lambda that captures it (#3293) | Visual Basic 11 | a copy in the body |
@@ -151,6 +153,11 @@ chooses by language version and framework:
 | wrapping `+ - *`, negation, shifts, `Divide`, `Remainder` | the operators: `\` and `Mod` throw as the IR traps; a logical shift of a signed value through its unsigned type |
 | checked `+ - *`, negation, conversion | `PlyAddChk`, `PlySubChk`, `PlyMulChk`, `PlyNegChk`, `PlyChk<T>`: the exact result in `Decimal`, an `OverflowException` outside the type |
 | floating point to integer | `PlySat<T>` (truncated, saturated, 0 for a NaN) or `PlyFix<T>` (truncated, an `OverflowException` for a NaN or outside the type) |
+| a rotation (#3358) | `System.Numerics.BitOperations.RotateLeft(x, n)`, a signed number on its bits; of 8 and 16 bits `Byte.RotateLeft(x, n)`, `Short.RotateRight(x, n)` |
+| a count of bits, `Log2`, the parity (#3358) | `System.Numerics.BitOperations.PopCount(x)` and its kin on the bits; a narrower type is counted in 32 bits: its leading zeros less the bits above it, its trailing zeros up to a bit set just above its width; the ones are the zeros of the complement |
+| a byte swap (#3358) | `System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)` |
+| a number read from or written to a `Byte()` (#3358) | `BinaryPrimitives.ReadUInt32LittleEndian(System.MemoryExtensions.AsSpan(a, i))` and its kin, a floating-point number by its bits; a store of a value that may trap or has an effect is `PlyWriteUInt32LittleEndian(a, i, x)`, which evaluates it before the place is checked. A place outside the array throws an `ArgumentOutOfRangeException`; a module that catches, tests or casts to a class telling it from an `IndexOutOfRangeException` keeps the helpers, which throw the latter |
+| any other bit operation | the helper of the library |
 | `ToInt32`, `ToUint32` of ECMA-262 (#3249) | `PlyToInt32(x)`, `PlyToUInt32(x)`: below 2^63 in magnitude the low bits of `CLng(System.Math.Truncate(x))`, above it those of `x Mod 4294967296.0`, 0 for a NaN and the infinities |
 | the text of a number or a truth value of ECMA-262 (#3250) | an integer `x.ToString(CultureInfo.InvariantCulture)`; a `Double` `PlyFormatEcma(x)`, the framework's shortest digits laid out by `Number::toString`; `If(b, "true", "false")` |
 | the digits of an integer in a radix (#3250) | `x.ToString("x8", …)` for hexadecimal bits, `x.ToString("D5", …)` for a padded decimal number, else `PlyRadix(bits, radix, digits, upper)` or, with a minus sign, `PlyRadixSigned` |
@@ -242,7 +249,9 @@ clocks (`PLY2657`).
   an expression to node's values. `VbNetHostTests` holds the trims to the white space the standard lists, over every
   code unit, strings of code units and texts in UTF-8 to those written out, and accessors that use their own property.
   `VbNetEcmaTextTests` holds splits, paddings and replacements to the interpreter over pairs of texts, and `toFixed` to
-  its arbitrary precision at ties, beside them and at random numbers. `VbNetMapTests` holds maps, sets and their loops to
+  its arbitrary precision at ties, beside them and at random numbers. `VbNetIntegerTests` holds byte orders, rotations and bit counts of every width to the bit-by-bit reference of the
+  integer operations, numbers in bytes to .NET's `BinaryPrimitives`, and the handler of an index outside an array to
+  the interpreter, with and without the framework's members and with integer checks on and off. `VbNetMapTests` holds maps, sets and their loops to
   the interpreter for keys and values of every kind, and each loop the framework would walk otherwise to its refusal.
 - `VbNetOracleTests` (layer `visualbasic`): `VbNetRunner` builds the modules with a generated driver by
   `dotnet build` of the pinned SDK, offline, and runs it: the prototype fixtures in every language

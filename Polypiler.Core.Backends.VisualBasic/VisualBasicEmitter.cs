@@ -322,9 +322,20 @@ public static partial class VisualBasicEmitter {
     // Visual Basic .NET writes a statement inside an expression as the call of a lambda of statements (#3293).
     var forms = profile.IsNet && VbNetCapabilities.Standard.Has(VbNetCapabilities.StatementLambda, profile) ? IrBlockValueForms.Lambda : IrBlockValueForms.None;
     var floats = FloatLegalization.Rewrite(Writes);
-    LibraryRewrite integers = (expression, calls) => expression is IrIntrinsic intrinsic && intrinsic.Arguments.Count > 0 && IntegerLibrary.Operand(intrinsic).IsInteger
-      ? IntegerLibrary.Call(intrinsic, calls) : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, forms)), implementations, (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    var tellsBoundsApart = new Lazy<bool>(() => VbNetWriter.TellsBoundsApart(module));
+    bool Has(string capability) => VbNetCapabilities.Standard.Has(capability, profile);
+    IrExpr? Integers(IrExpr expression, LibraryCalls calls) {
+      if (expression is not IrIntrinsic { Arguments.Count: > 0 } intrinsic || (profile.IsNet && VbNetWriter.WritesInteger(intrinsic, Has)
+        && !(VbNetWriter.IsByteAccess(intrinsic.Op) && intrinsic.Arguments[0].Type.IsArray && tellsBoundsApart.Value)))
+        return null;
+      if (IntegerLibrary.Operand(intrinsic).IsInteger)
+        return IntegerLibrary.Call(intrinsic, calls);
+
+      // A floating-point number in the bytes of an array goes by its bits (#3358); one of a view is the writer's.
+      return profile.IsNet && VbNetWriter.IsByteAccess(intrinsic.Op) && intrinsic.Arguments[0].Type.IsArray ? calls.Legalize(VbNetWriter.OfBits(intrinsic)) : null;
+    }
+
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, forms)), implementations, (expression, calls) => floats(expression, calls) ?? Integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>The Visual Basic name of every function of a module, by its name in the IR.</summary>
