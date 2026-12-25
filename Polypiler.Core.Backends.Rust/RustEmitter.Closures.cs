@@ -281,7 +281,8 @@ public static partial class RustEmitter {
       => IrClosures.Within(lambda.Body).Any(statement => statement is IrAssign assign && assign.Local == local
         || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrCollection {
           Op: IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear,
-          Arguments: [IrLocalRef { Local: var target }, ..] } && target == local));
+          Arguments: [IrLocalRef { Local: var target }, ..]
+        } && target == local));
 
     /// <summary>Whether the function being written, or a closure of it, writes an array variable or passes it on to be written.</summary>
     private bool WritesArray(IrLocal local) {
