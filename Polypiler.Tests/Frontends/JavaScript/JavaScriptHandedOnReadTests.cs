@@ -57,4 +57,25 @@ public sealed class JavaScriptHandedOnReadTests {
     => Assert.That(JavaScriptFrontend.Import("hub.mjs", Source.Replace("{ return d.length; }", "{ d[0] = 1; return d.length; }", StringComparison.Ordinal))
       .Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.EqualTo("'uint8[] where float64[] is expected' is not supported yet"));
 
+  private const string Open = """
+    export class Sink { /** @param {uint8[]} d @returns {number} */ take(d) { throw new Error('abstract'); } }
+    export class User {
+      /** @param {Sink} s @param {uint8[]} data @returns {number} */
+      use(s, data) { s.take(data); s.take([0.5]); return data.length; }
+    }
+    """;
+
+  /// <summary>Error path: a public class whose method only throws and that the file never implements is outside code's to implement, so it reads nothing.</summary>
+  [Test]
+  public void OpenMethod_IsRefused()
+    => Assert.That(JavaScriptFrontend.Import("sink.mjs", Open).Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.EqualTo("'uint8[] where float64[] is expected' is not supported yet"));
+
+  /// <summary>Boundary: once the file implements the method, by an override that only reads, the call is closed again.</summary>
+  [Test]
+  public void ImplementedMethod_IsRead() {
+    var implemented = JavaScriptFrontend.Import("sink.mjs", Open + "class Sized extends Sink { /** @param {uint8[]} d @returns {number} */ take(d) { return d.length; } }\n"
+      + "/** @param {uint8[]} data @returns {number} */ export function run(data) { return new User().use(new Sized(), data); }\n");
+    Assert.That(implemented.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", implemented.Diagnostics));
+  }
+
 }

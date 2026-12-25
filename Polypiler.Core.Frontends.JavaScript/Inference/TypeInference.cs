@@ -793,13 +793,21 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     var reads = parameter.IsParameter
       && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter)
-      && this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(owner.Parameters.IndexOf(parameter)) is { } overriding && this.OnlyReads(overriding));
+      && this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(owner.Parameters.IndexOf(parameter)) is { } overriding && this.OnlyReads(overriding))
+      && !this.IsOpen(owner);
     this._reading.Remove(parameter);
     if (!reads || this._reading.Count == 0)
       this._readOnly[parameter] = reads;
 
     return reads;
   }
+
+  /// <summary>
+  /// Whether a method is one outside code is meant to implement (#2849): of a public class, its body only throws, and no override of
+  /// the file implements it. What an implementation from outside does with an array is not known, so it reads none.
+  /// </summary>
+  private bool IsOpen(FunctionModel model)
+    => model.Candidate.Class is { IsPublic: true } && model.Candidate.Function.Body is FunctionBody { Body: [ThrowStatement] } && this.OverridesOf(model).Count == 0;
 
   /// <summary>
   /// The functions of the methods that override the method of a function, directly or further down: a call of the method may reach any
