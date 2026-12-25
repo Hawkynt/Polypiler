@@ -280,7 +280,7 @@ public static partial class CppEmitter {
           ReferenceEquals(firstRef.Local, this._currentThis)) {
         // C++ evaluates what stands in braces left to right, arguments in parentheses in any order.
         var ctorArgs = string.Join(", ", ctorCall.Arguments.Skip(1).Select(this.EmitExpr));
-        ctorArgs = this._orderedCalls.Contains(ctorCall) ? $"{{{ctorArgs}}}" : $"({ctorArgs})";
+        ctorArgs = this._order.Chained.Contains(ctorCall) ? $"{{{ctorArgs}}}" : $"({ctorArgs})";
         if (cls.Base is { } baseCls && baseCls.Constructors.Any(c => c.Function == ctorCall.Function)) {
           initList = $" : {this._typeNames[baseCls]}{ctorArgs}";
           startIndex = 1;

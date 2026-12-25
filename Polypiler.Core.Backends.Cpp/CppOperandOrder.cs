@@ -42,6 +42,15 @@ internal sealed class CppOperandOrder {
   /// <summary>The names of the variables closures share and an assignment changes: another function may read and write them.</summary>
   private HashSet<string> _shared = [];
 
+  /// <summary>The functions of instance methods, whose first parameter is an object.</summary>
+  private readonly HashSet<string> _methods;
+
+  private readonly HashSet<IrLocal> _receivers = [];
+  private readonly HashSet<IrExpr> _chained = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The object the function rewritten is a method of.</summary>
+  private IrLocal? _self;
+
   /// <summary>The variables that hold operands in the function or the lambda being rewritten.</summary>
   private List<IrLocal> _held = [];
 
@@ -52,21 +61,26 @@ internal sealed class CppOperandOrder {
     this._effects = IrEffectQuery.Of(module);
     this._confined = new(module);
     this._constructors = [.. module.Types.OfType<IrClassType>().SelectMany(type => type.Constructors).Select(constructor => constructor.Function)];
+    this._methods = [.. module.Types.OfType<IrClassType>().SelectMany(type => type.Methods).Where(method => !method.IsStatic).Select(method => method.Function)];
   }
+
+  /// <summary>The calls of a base or an own constructor whose arguments C++ has to evaluate in order.</summary>
+  public IReadOnlySet<IrExpr> Chained => this._chained;
+
+  /// <summary>The variables that hold the receiver of a call, which is tested for <c>null</c> before the arguments run.</summary>
+  public IReadOnlySet<IrLocal> Receivers => this._receivers;
 
   /// <summary>A module whose operands are evaluated in the order of the IR whatever order C++ takes.</summary>
   /// <param name="module">The legalized module.</param>
-  /// <param name="ordered">The calls of a base or an own constructor whose arguments C++ has to evaluate in order.</param>
+  /// <param name="order">What the writer has to know of it.</param>
   /// <returns>The module; a function without such operands is the same one.</returns>
-  public static IrModule Keep(IrModule module, out IReadOnlySet<IrExpr> ordered) {
-    var order = new CppOperandOrder(module);
-    var calls = new HashSet<IrExpr>(ReferenceEqualityComparer.Instance);
-    var functions = module.Functions.Select(function => order.Function(function, calls)).ToList();
-    ordered = calls;
+  public static IrModule Keep(IrModule module, out CppOperandOrder order) {
+    var keeper = order = new(module);
+    var functions = module.Functions.Select(keeper.Function).ToList();
     return functions.SequenceEqual(module.Functions, ReferenceEqualityComparer.Instance) ? module : module with { Functions = functions };
   }
 
-  private IrFunction Function(IrFunction function, HashSet<IrExpr> ordered) {
+  private IrFunction Function(IrFunction function) {
     if (!IrTree.Nodes(function.Body).Any(this.HasEffect))
       return function;
 
@@ -74,11 +88,12 @@ internal sealed class CppOperandOrder {
     this._shared = [.. IrClosures.Captured(function.Body).Where(assigned.Contains).Select(local => local.Name)];
     this._held = [];
     this._count = 0;
+    this._self = this._constructors.Contains(function.Name) || this._methods.Contains(function.Name) ? function.Parameters[0] : null;
     // A class initialises its base first of all: nothing can stand in front of that call.
     if (this._constructors.Contains(function.Name) && function.Body.Statements is [IrExprStmt { Expression: IrCall chained } first, ..] && this._constructors.Contains(chained.Function)) {
       var call = chained with { Arguments = [.. chained.Arguments.Select(this.InPlace)] };
       if (this.Conflicts(chained.Arguments).Any(conflict => conflict))
-        ordered.Add(call);
+        this._chained.Add(call);
       var others = this.Block(function.Body with { Statements = [.. function.Body.Statements.Skip(1)] });
       return function with { Locals = [.. function.Locals, .. this._held], Body = others with { Statements = [first with { Expression = call }, .. others.Statements] } };
     }
@@ -138,11 +153,34 @@ internal sealed class CppOperandOrder {
         var isPassed = this.Passed(operands);
         return IrTree.With(expression, [.. operands.Select((operand, index) => isPassed[index] ? this.InPlace(operand) : this.Expression(operand, front))]);
       }
+      case IrMethodCall { Target: { } target } call when target is not IrLocalRef { Local: var local } || local != this._self:
+        return this.Called(call, target, front);
       default: {
         var operands = IrTree.Operands(expression);
         return operands.Count == 0 ? expression : IrTree.With(expression, this.Operands(operands, front));
       }
     }
+  }
+
+  /// <summary>
+  /// A call of a method of an object, which the IR tests for <c>null</c> before it evaluates the arguments, as
+  /// <c>ply_nonnull(target)->method(…)</c> does. An argument evaluated in front must not overtake that test, nor
+  /// one that gives the place of the object another take the object away: the receiver is held then, tested.
+  /// </summary>
+  private IrMethodCall Called(IrMethodCall call, IrExpr target, List<IrStmt> front) {
+    var ahead = new List<IrStmt>();
+    var isReplaced = this.Conflicts([target, .. call.Arguments])[0];
+    var arguments = this.Operands(call.Arguments, ahead);
+    var receiver = this.Expression(target, front);
+    if (ahead.Count > 0 || isReplaced) {
+      var held = new IrLocal($"receiver.{++this._count}", target.Type);
+      this._receivers.Add(held);
+      front.Add(new IrDeclare(held, receiver));
+      receiver = new IrLocalRef(held);
+    }
+
+    front.AddRange(ahead);
+    return call with { Target = receiver, Arguments = arguments };
   }
 
   /// <summary>

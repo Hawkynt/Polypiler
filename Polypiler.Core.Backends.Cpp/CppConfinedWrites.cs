@@ -47,7 +47,7 @@ internal sealed class CppConfinedWrites {
   }
 
   private bool OnlyWritesItsOwn(IrFunction function) {
-    if (function.Parameters.Any(parameter => parameter.IsReference) || IrTree.Nodes(function.Body).Any(node => node is IrLambda))
+    if (IrTree.Nodes(function.Body).Any(node => node is IrLambda))
       return false;
 
     var statements = CppOperandOrder.Statements(function.Body).ToList();

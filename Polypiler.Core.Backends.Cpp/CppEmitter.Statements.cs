@@ -45,7 +45,7 @@ public static partial class CppEmitter {
           }
 
           var type = this.CppType(declare.Local.Type, inHeader: false);
-          var init = declare.Initializer is { } expr ? this.EmitExpr(expr) : this.DefaultValue(declare.Local.Type);
+          var init = declare.Initializer is { } expr ? this.HeldValue(declare.Local, expr) : this.DefaultValue(declare.Local.Type);
           if (this._capturedLocals.Contains(declare.Local)) {
             this._sourceIncludes.Add("<memory>");
             text.Append(pad).Append("auto ").Append(name).Append(" = std::make_shared<").Append(type).Append(">(").Append(init).Append(");\n");

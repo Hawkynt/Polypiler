@@ -29,6 +29,8 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   operand is evaluated conditionally or again. An array or a collection is never copied for it, only the index
   and the object it is read by are held. Two operands that both may trap and have no effect stay as they are,
   so which of the two traps is raised is up to the compiler.
+  The receiver of a method call is tested for `null` before its arguments run, so where one of them is held,
+  the receiver is held in front of it, tested.
 - **Captures.** A closure captures variables, never values: a captured local is one storage location
   that the function declaring it and every closure capturing it share. A write after the closure was
   made is seen by it (`Late(2)` is 10), a write by it is seen by everybody (`Counter()` is 123,

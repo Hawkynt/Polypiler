@@ -25,6 +25,8 @@ public sealed class CppOperandOrderTests {
       public int Next() { At = At + 1; return At; }
       public int Mark(int index) { Cells[index] = 7; return index; }
       public int Weigh(int a, int b) { return a * 10 + b; }
+      public int Plus(int more) { return At * 10 + more; }
+      public int Replace() { Inner = new Counter(); return 3; }
       public Counter Self() { At = At * 2; return this; }
     }
     public struct Spot { public int X; }
@@ -49,8 +51,12 @@ public sealed class CppOperandOrderTests {
       private static int[] Copied(int[] from) { var cells = new int[4]; Array.Copy(from, 0, cells, 0, 4); cells[0]++; return cells; }
       private static List<int> Listed(int value) { var list = new List<int>(); list.Add(value); return list; }
       private static List<int> Kept(int value) { var list = _kept; list.Add(value); return list; }
+      private static List<int> Grown(int value) { _kept.Add(value); return _kept; }
       private static int First(List<int> a, List<int> b) { return a[0] + b[0]; }
       private static int Two(Pair a, Pair b) { return a.Left + b.Left; }
+      private static int Total(List<int> list) { var sum = 0; foreach (var item in list) sum = sum + item; return sum; }
+      private static int Guarded(int[] cells, int at) { try { return cells[at]; } catch (IndexOutOfRangeException e) { return -1; } }
+      private static int Later(int value) { Func<int> late = () => value * 2; return late(); }
       private static readonly List<int> _kept = new List<int>();
       private static int Twice(int a) { return a * 2; }
       private static int Sum(int[] cells, int more) { return cells[0] + cells[1] + cells[2] + cells[3] + more; }
@@ -85,6 +91,10 @@ public sealed class CppOperandOrderTests {
     ("ListsOfTheirOwn", "return First(Listed(1), Listed(2)) + First(Kept(5), Listed(0));"),
     ("CopiesOfTheirOwn", "var cells = new int[] { 1, 2, 3, 4 }; return Weigh(Sum(Copied(cells), 0), Sum(Copied(cells), Put(cells, 9)));"),
     ("ObjectsOfTheirOwn", "return Two(new Pair(1, 2), new Derived(3));"),
+    ("OfLoopAndCatch", "var cells = new int[] { 1, 2 }; return Weigh(Total(Listed(3)), Guarded(cells, 5)) + Weigh(Guarded(cells, 1), Put(cells, 6));"),
+    ("OfClosure", "_at = 1; return Weigh(Later(_at), Next()) + Weigh(Next(), Later(_at));"),
+    ("GlobalList", "_kept.Add(3); return First(_kept, Grown(4));"),
+    ("RowOfList", "_at = 0; var rows = new List<int[]>(); rows.Add(new int[4]); rows.Add(new int[] { 1, 1, 1, 1 }); return Sum(rows[_at], Next());"),
     ("ReadOfItsOwn", "_at = 1; return Sum(Filled(_at), Next());"),
     // Only what the source evaluates is evaluated.
     ("RightOfAnd", "_at = 0; return Above(5) && Weigh(Next(), Next()) > 0 ? _at : _at + 100;"),
@@ -106,6 +116,11 @@ public sealed class CppOperandOrderTests {
     ("RowByIndex", "_at = 0; var rows = new int[][] { new int[4], new int[] { 1, 1, 1, 1 }, new int[] { 9, 9, 9, 9 } }; return Sum(rows[_at + 1], Next());"),
     ("RowOfObject", "var c = new Counter(); c.Inner = new Counter(); c.Inner.Cells[0] = 5; return Sum(c.Self().Inner.Cells, c.Mark(2));"),
     ("InClosure", "_at = 0; Func<int> late = () => Weigh(Next(), Next()); return late();"),
+    // A receiver is tested for null before the arguments run, and stays the object it was.
+    ("NullReceiver", "_at = 0; var c = new Counter(); try { return c.Inner.Weigh(Next(), Next()); } catch (NullReferenceException) { return _at; }"),
+    ("NullReceiverInPlace", "_at = 0; var c = new Counter(); try { return Above(0) && c.Inner.Weigh(Next(), Next()) > 0 ? 7 : 8; } catch (NullReferenceException) { return _at; }"),
+    ("ReplacedReceiver", "var c = new Counter(); c.Inner = new Counter(); c.Inner.At = 5; return c.Inner.Plus(c.Replace());"),
+    ("ReceiverWithEffect", "var c = new Counter(); c.At = 1; return c.Self().Weigh(c.At, c.Next());"),
     // The effect of an operand in front of a trap has happened, that of one behind it has not.
     ("TrapAfterEffect", "_at = 0; var cells = new int[2]; try { return Weigh(Next(), cells[9]); } catch (IndexOutOfRangeException) { return _at; }"),
     ("EffectAfterTrap", "_at = 0; var cells = new int[2]; try { return Weigh(cells[9], Next()); } catch (IndexOutOfRangeException) { return _at; }")
@@ -150,6 +165,7 @@ public sealed class CppOperandOrderTests {
   [TestCase("return First(Listed(1), Listed(2));")]
   [TestCase("var cells = new int[4]; return Sum(Copied(cells), Sum(Copied(cells), 0));")]
   [TestCase("return Two(new Pair(1, 2), new Derived(3));")]
+  [TestCase("var cells = new int[2]; return Weigh(Total(Listed(1)), Guarded(cells, Total(Listed(2))));")]
   [TestCase("var cells = new int[] { Next(), Next() }; return cells[0];")]
   [TestCase("var cells = new int[2]; return cells[0] - cells[1];")]
   public void OperandsThatCommute_StayInPlace(string body)
@@ -185,6 +201,13 @@ public sealed class CppOperandOrderTests {
     => Assert.That(Source(Legalize(Module(("Value", "return new Derived(1).Left + new Derived(new Counter()).Left;")), CppProfile.Default)),
       Does.Contain(" : Pair{ply_nonnull(c)->next(), ply_nonnull(c)->next()} {").And.Contain(" : Pair(only, 2) {"));
 
+  /// <summary>Test design 12: the receiver is held in front of the arguments, tested, and only when one of them is held or replaces it.</summary>
+  [Test]
+  public void AReceiver_IsTestedBeforeItsArguments() {
+    Assert.That(Written("var c = new Counter(); return c.Inner.Weigh(Next(), Next());"), Does.Match(@"receiver_\d+ = ply_nonnull\(ply_nonnull\(c\)->inner\);\n  std::int32_t held_\d+ = next\(\);"));
+    Assert.That(Written("var c = new Counter(); return c.Weigh(1, Next());"), Does.Not.Contain("receiver_"));
+  }
+
   private static IrFunction Weigh() {
     var (a, b) = (L("a", IrType.I32), L("b", IrType.I32));
     return Function("weigh", false, IrType.I32, [a, b], new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, R(a), I(10)), R(b))));
@@ -203,11 +226,11 @@ public sealed class CppOperandOrderTests {
   public void AVariableAssignedInAnOperand_IsReadAfterIt() {
     var (taken, step, before) = (L("taken", IrType.Array(IrType.I32)), L("step", IrType.I32), L("before", IrType.I32));
     var made = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.I32), [I(3), I(4)]);
-    GivesTheInterpretersValue(new IrModule("Order", [Weigh(), Function("Value", IrType.I32, [],
+    GivesTheInterpretersValue(new IrModule("Order", [Weigh(), Function("Taken", IrType.I32, [],
       new IrDeclare(taken, new IrNewArray(IrType.Array(IrType.I32), I(0))),
       new IrDeclare(step, I(1)),
       new IrDeclare(before, Call("weigh", new IrArrayLoad(new IrBind(taken, made), I(0)), new IrArrayLoad(R(taken), I(1)))),
-      new IrReturn(Call("weigh", R(before), Bin(IrBinaryOp.Subtract, R(step), new IrStep(R(step), true, true, false)))))]));
+      new IrReturn(Call("weigh", R(before), Bin(IrBinaryOp.Subtract, R(step), new IrStep(R(step), true, true, false))))),
+      Function("Value", IrType.I32, [], new IrReturn(Call("weigh", Call("Taken"), Call("Taken"))))]));
   }
-
 }

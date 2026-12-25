@@ -160,12 +160,21 @@ public static partial class CppEmitter {
       var text = new System.Text.StringBuilder();
       text.Append("[&]() -> ").Append(this.CppType(block.Type, inHeader: false)).Append(" { ");
       foreach (var declare in held.Statements.Cast<IrDeclare>()) {
-        var value = this.EmitExpr(declare.Initializer!);
+        var value = this.HeldValue(declare.Local, declare.Initializer!);
         this._locals[declare.Local] = this.Temp("ply_held");
         text.Append(this.CppType(declare.Local.Type, inHeader: false)).Append(' ').Append(this._locals[declare.Local]).Append(" = ").Append(value).Append("; ");
       }
 
       return text.Append("return ").Append(this.EmitExpr(block.Value)).Append("; }()").ToString();
+    }
+
+    /// <summary>The first value of a variable; that of the receiver of a call is tested for <c>null</c>.</summary>
+    private string HeldValue(IrLocal local, IrExpr value) {
+      if (!this._order.Receivers.Contains(local))
+        return this.EmitExpr(value);
+
+      this.UseHelper(CppHelpers.NonNull);
+      return $"{CppHelpers.NonNull}({this.EmitExpr(value)})";
     }
 
     /// <summary>The tag of a union: the index of the variant's alternative, as the IR's <c>i32</c>.</summary>
