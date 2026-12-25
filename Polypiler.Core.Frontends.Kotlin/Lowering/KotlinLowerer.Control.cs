@@ -138,7 +138,7 @@ internal sealed partial class KotlinLowerer {
     if (this.ForEach(loop, into))
       return;
 
-    var sequence = this.Expression(loop.Range, null);
+    var sequence = this.Value(this.Expression(loop.Range, null));
     if (this.IsProgression(sequence.Type)) {
       this.ProgressionFor(loop, sequence, into);
       return;

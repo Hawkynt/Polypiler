@@ -54,7 +54,7 @@ public sealed class KotlinCloseablesTests {
   }
 
   [TestCase("fun f(a: Int): Int = a.use { it }", "PLY1630")]
-  [TestCase("class C : AutoCloseable {\n  override fun close() {}\n}\nfun f(c: C?): Int = c?.use { 1 } ?: 0", "PLY1630")]
+  [TestCase("fun f(a: Int?): Int = a?.use { 1 } ?: 0", "PLY1630")]
   [TestCase("class C : AutoCloseable\nfun f(a: Int): Int = a", "PLY1640")]
   [TestCase("class C(val x: Int)\nfun f(a: Int): Int = C(a).use { 1 }", "PLY1630")]
   public void OutsideTheSubset_IsRefused(string source, string code) {

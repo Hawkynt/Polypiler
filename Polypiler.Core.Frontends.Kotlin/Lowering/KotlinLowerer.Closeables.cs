@@ -52,7 +52,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrExpr Used(KMember member, KLambda lambda) {
     if (member.Safe)
-      throw Refuse(KotlinFrontend.Function, member, "?.use is outside the imported subset");
+      return this.Safe(member.Receiver, receiver => new KCall(member with { Receiver = receiver, Safe = false }, [], lambda) { At = member.At }, null);
 
     var value = this.Value(this.Expression(member.Receiver, null));
     if (!value.Type.IsObject)
