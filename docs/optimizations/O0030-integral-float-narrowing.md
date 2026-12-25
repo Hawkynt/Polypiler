@@ -217,7 +217,7 @@ if t3 > uint32(plyFloatToInt32Sat(float64(int32(i))+2.0)) && int64(plyFloatToInt
 	t4 = data[plyFloatToInt32Sat(float64(int32(i))+2.0)]
 }
 // after
-if i+2 < int64(int32(len(data))) {
+if i+2 < int64(len(data)) {
 	t4 = data[i+2]
 }
 ```

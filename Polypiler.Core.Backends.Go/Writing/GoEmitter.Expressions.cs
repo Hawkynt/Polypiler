@@ -34,7 +34,7 @@ public static partial class GoEmitter {
     private static GoCall Call(GoExpr callee, params GoExpr[] arguments) => new(callee, arguments);
 
     /// <summary>A conversion to a Go type.</summary>
-    private GoCall Conversion(IrType type, GoExpr value) => new(this.TypeOf(type), [value]) { Type = type };
+    private GoCall Conversion(IrType type, GoExpr value) => new(this.TypeOf(type), [Length(value)]) { Type = type };
 
     /// <summary>Whether an expression of the tree is an untyped constant of Go: a literal, or a unary minus in front of one.</summary>
     private static bool IsUntyped(GoExpr expression) => expression is GoInt or GoFloat or GoUnary { Operand: GoInt or GoFloat };
@@ -389,6 +389,9 @@ public static partial class GoEmitter {
         right = this.Barrier(binary.Right, right);
       }
 
+      if (binary.Op >= IrBinaryOp.Equal && type.IsInteger)
+        (left, right) = Compared(left, right);
+
       return new GoBinary(left, op, right) { Type = binary.Type };
     }
 
@@ -455,7 +458,9 @@ public static partial class GoEmitter {
       var (right, prelude) = this.Capture(binary.Right);
       var op = binary.Op == IrBinaryOp.LogicalAnd ? "&&" : "||";
       if (prelude.Count == 0)
-        return !this.Calls(binary) && Repeats(left) ? left : new GoBinary(left, op, right) { Type = IrType.Bool };
+        return !this.Calls(binary) && Repeats(left) ? left
+          : BehindNil(left, op, right) is { } tests ? new GoBinary(tests, op, right) { Type = IrType.Bool }
+          : right;
 
       // A test the chain has already is written once: ReferenceEquals(a, b) && a == b, which go vet reports.
       bool Repeats(GoExpr chain) => GoSyntaxRewriter.Shape(chain) == GoSyntaxRewriter.Shape(right)
@@ -658,7 +663,7 @@ public static partial class GoEmitter {
       if (GoHelpers.GoName(from) == GoHelpers.GoName(to))
         return value;
 
-      return this.Conversion(to, narrows ? Length(value) : value);
+      return this.Conversion(to, value);
     }
 
     /// <summary>
