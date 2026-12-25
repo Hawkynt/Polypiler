@@ -7,7 +7,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// Minimal, warning-free, UB-free static C++ helper definitions emitted into the anonymous namespace
 /// of generated <c>.cpp</c> files only when referenced.
 /// </summary>
-internal static class CppHelpers {
+internal static partial class CppHelpers {
 
   public const string CheckedAdd = "ply_checked_add";
   public const string CheckedSub = "ply_checked_sub";
@@ -93,7 +93,7 @@ internal static class CppHelpers {
   public sealed record HelperSpec(string Code, string[] Headers);
 
   public static IReadOnlyList<string> Order { get; } = [
-    PlyTask, PlySpan, PlyMap, PlySet,
+    PlyBigInt, PlyTask, PlySpan, PlyMap, PlySet,
     CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
@@ -110,6 +110,8 @@ internal static class CppHelpers {
   ];
 
   private static readonly Dictionary<string, HelperSpec> _specs = new(StringComparer.Ordinal) {
+    [PlyBigInt] = new(BigIntSource, ["<cmath>", "<cstddef>", "<cstdint>", "<stdexcept>", "<type_traits>", "<utility>", "<vector>"]),
+
     [CheckedAdd] = new("""
       template <typename T>
       T ply_checked_add(T a, T b) {

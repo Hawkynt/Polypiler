@@ -15,6 +15,9 @@ public static partial class CppEmitter {
 
     /// <summary>An expression as C++ gives it: a new container by value.</summary>
     private string EmitValue(IrExpr expression) {
+      if (expression.Type.IsBigInt && FoldedBig(expression) is { } folded)
+        return this.BigConstant(folded);
+
       return expression switch {
         IrConst constant => this.FormatScalarConstant(constant.Type, constant.Value),
         IrStrConst str => this.EmitStringLiteral(str.Value),
@@ -100,6 +103,8 @@ public static partial class CppEmitter {
       switch (unary.Op) {
         case IrUnaryOp.LogicalNot:
           return $"(!({operand}))";
+        case var op when type.IsBigInt:
+          return op == IrUnaryOp.BitNot ? $"(~{operand})" : $"(-{operand})";
         case IrUnaryOp.BitNot:
           result = $"static_cast<{cppType}>(~static_cast<{this.UnsignedCppType(type)}>({this.UnwrapEnum(rawType, operand)}))";
           break;
@@ -177,6 +182,8 @@ public static partial class CppEmitter {
       var type = rawType.Integral;
       if (type.IsFloat)
         return this.EmitFloatBinary(binary.Op, left, right);
+      if (type.IsBigInt)
+        return EmitBigBinary(binary.Op, left, right);
 
       var cppType = this.CppType(type, inHeader: false);
       var utype = this.UnsignedCppType(type);
@@ -264,6 +271,9 @@ public static partial class CppEmitter {
     }
 
     private string EmitConvert(IrConvert convert) {
+      if (convert.Type.IsBigInt || convert.Operand.Type.IsBigInt)
+        return this.EmitBigConvert(convert);
+
       var operand = this.EmitExpr(convert.Operand);
       var dstRaw = convert.Type;
       var srcRaw = convert.Operand.Type;

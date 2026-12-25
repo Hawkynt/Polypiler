@@ -70,9 +70,9 @@ public sealed class CppProfileAndApiTests {
 
   [Test]
   public void CheckAndEmit_UnsupportedType_ReportsPLY1451() {
-    var x = L("x", IrType.BigInt);
-    var fn = Function("big", IrType.BigInt, [x], new IrReturn(R(x)));
-    var mod = new IrModule("Big", [fn]);
+    var x = L("x", IrType.Variant);
+    var fn = Function("any", IrType.Variant, [x], new IrReturn(R(x)));
+    var mod = new IrModule("Any", [fn]);
 
     var problems = CppEmitter.Check(mod, CppProfile.Cpp20);
     Assert.That(problems.Any(p => p.Code == CppEmitter.UnsupportedTypeCode), Is.True);
