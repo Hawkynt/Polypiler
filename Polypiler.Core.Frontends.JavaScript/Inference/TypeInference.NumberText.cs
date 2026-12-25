@@ -30,6 +30,9 @@ internal sealed partial class TypeInference {
       // Number of a BigInt is the nearest double; of one proven a 32-bit integer - masked, BigInt.asUintN(32, x) - that integer, exactly (#2430).
       case CallExpression { Arguments: [var big] } call when this.IsGlobal(call, "Number") && this.Of(big).Kind == JsKind.BigInt:
         return this.BigRange(big) is var (low, high) && low >= int.MinValue && high <= uint.MaxValue ? JsType.Integer(low, high) : JsType.F64;
+      // Number of a BigInt or a Number is a double (#3015).
+      case CallExpression { Arguments: [var either] } call when this.IsGlobal(call, "Number") && this.Of(either).IsBigOrNumber:
+        return JsType.F64;
       case CallExpression call when this.IsGlobal(call, "Number") || this.IsGlobal(call, "parseFloat") || this.IsGlobal(call, "parseInt"):
         return call.Arguments.Count > 0 && this.Of(call.Arguments[0]).Kind == JsKind.String ? JsType.F64 : null;
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "toString" or "toFixed" or "toPrecision" or "toExponential" or "toLocaleString" } } callee }

@@ -964,9 +964,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       variable.Evidence = evidence;
 
     variable.Type = joined;
-    // A parameter that holds a list or an Array of wider numbers than enter it is that one array, so what enters it holds them as well (#2428).
-    if (variable.IsParameter && joined is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } holds } && variable.Entry is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } entered } entry
-        && entry.IsGrowable == joined.IsGrowable && holds != entered && JsType.Join(entered, holds) == holds) {
+    // A parameter that holds a list or an Array of wider numbers than enter it is that one array, so what enters it holds them as well (#2428),
+    // and so is one that holds BigInts and Numbers where one of either enters it, as an Array of BigInts a helper clears with 0 (#3015).
+    if (variable.IsParameter && joined is { Kind: JsKind.Array, IsPlain: true, Element: { } holds } && variable.Entry is { Kind: JsKind.Array, IsPlain: true, Element: { } entered } entry
+        && (holds.Kind == JsKind.Number && entered.Kind == JsKind.Number || holds.IsBigOrNumber && (entered.Kind is JsKind.Number or JsKind.BigInt || entered.IsBigOrNumber)) && entry.IsGrowable == joined.IsGrowable && holds != entered && JsType.Join(entered, holds) == holds) {
       var widened = joined.IsGrowable ? JsType.ListOf(holds) : JsType.ArrayOf(holds, true);
       variable.Entry = entry.MayBeNull ? JsType.Join(widened, JsType.Null) : widened;
       variable.HoldsWider = true;

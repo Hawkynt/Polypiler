@@ -154,6 +154,11 @@ internal sealed partial class TypeInference {
         && narrower.Kind == wider.Kind && given.IsGrowable == place.IsGrowable && narrower != wider && JsType.Join(narrower, wider) == wider)
       return this.Widen(model, source, place.IsGrowable ? JsType.ListOf(wider) : JsType.ArrayOf(wider, true));
 
+    // So does one of BigInts or of Numbers that reaches a place of both, as an Array of BigInts a helper clears with the Number 0 (#3015).
+    if (place is { Kind: JsKind.Array, IsPlain: true, Element: { IsBigOrNumber: true } both } && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.Number or JsKind.BigInt or JsKind.Conflict } kept } passed
+        && passed.IsGrowable == place.IsGrowable && kept != both && JsType.Join(kept, both) == both)
+      return this.Widen(model, source, place.IsGrowable ? JsType.ListOf(both) : JsType.ArrayOf(both, true));
+
     // So do rows of narrower numbers that reach rows of wider ones, which a write into a row widens (#2513).
     if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } widerRow } placeRow }
         && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } narrowerRow } givenRow } givenRows
