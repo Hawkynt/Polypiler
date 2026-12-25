@@ -17,7 +17,8 @@ public static partial class JvmEmitter {
     private readonly JvmEmitOptions _options;
     private readonly JvmModuleNames _names;
     private readonly string _internalClassName;
-    private readonly ConstantPool _pool = new();
+    private readonly ConstantPool _pool;
+    private readonly JvmLongTexts _longTexts;
     private readonly Dictionary<string, IrFunction> _functions;
     private readonly Dictionary<string, IrForeignFunction> _foreignFunctions;
     private readonly Dictionary<IrMethod, IrTypeDeclaration> _methodOwners = new(ReferenceEqualityComparer.Instance);
@@ -45,6 +46,8 @@ public static partial class JvmEmitter {
       this._options = options;
       this._names = new JvmModuleNames(module, options.PackageName);
       this._internalClassName = this._names.ModuleInternalName;
+      this._longTexts = new(() => this.NextSyntheticName("Texts"));
+      this._pool = this.NewPool();
       this._functions = module.Functions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this._foreignFunctions = module.ForeignFunctions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this._bigConstants = BigConstants(module);
@@ -88,6 +91,8 @@ public static partial class JvmEmitter {
         this._varHandleFields[arrayDescriptor] = "$vh_" + arrayDescriptor.TrimStart('[');
       }
 
+      this.NameByteOrderFields();
+
       foreach (var global in this._module.Globals)
         this._globalFieldNames[global] = JvmTypeMapper.SanitizeIdentifier(global.Name);
     }
@@ -123,6 +128,12 @@ public static partial class JvmEmitter {
       var hasMain = this.EmitMainBridgeIfNeeded(writer);
       for (var i = 0; i < this._moduleHelpers.Count; ++i)
         writer.AddMethod(this._moduleHelpers[i]);
+      this.EmitNumberListClasses();
+      this.EmitLinkedTableClasses();
+      this.EmitCountedListClass();
+      this.EmitViewClasses();
+      this.EmitOwnExceptionClasses();
+      this.EmitLongTextsIfNeeded();
       var classBytes = writer.ToBytes();
       var classEntryPath = this._internalClassName + ".class";
 
@@ -153,7 +164,7 @@ public static partial class JvmEmitter {
         if (this._constFieldNames.TryGetValue(constant, out var fieldName))
           writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, this._names.Descriptor(constant.Type)));
 
-      foreach (var fieldName in this._varHandleFields.Values)
+      foreach (var fieldName in this._varHandleFields.Values.Concat(this._byteOrderFields.Values))
         writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, VarHandleDescriptor));
 
       foreach (var name in this._bigConstants.Values)
@@ -176,7 +187,7 @@ public static partial class JvmEmitter {
       var hasArrayConsts = this._constFieldNames.Count > 0;
       var hasInitializedGlobals = this._module.Globals.Any(g => g.Initializer is not null || g.Type.IsBigInt);
       var hasModuleInit = this._module.Initializer is not null;
-      if (!hasArrayConsts && !hasInitializedGlobals && !hasModuleInit && this._varHandleFields.Count == 0 && this._bigConstants.Count == 0)
+      if (!hasArrayConsts && !hasInitializedGlobals && !hasModuleInit && this._varHandleFields.Count == 0 && this._byteOrderFields.Count == 0 && this._bigConstants.Count == 0)
         return;
 
       var ctx = new MethodContext(this, this._pool, [], IrType.Void) { MakesFirstValues = true };
@@ -186,6 +197,7 @@ public static partial class JvmEmitter {
         ctx.Code.EmitStaticField(JvmOpcode.Putstatic, this._internalClassName, fieldName, VarHandleDescriptor, VType.Object(this._pool.AddClass(VarHandleClass)));
       }
 
+      this.EmitByteOrderHandles(ctx.Code);
       this.EmitBigConstants(ctx.Code);
       foreach (var constant in this._module.Constants) {
         if (!this._constFieldNames.TryGetValue(constant, out var fieldName))
@@ -273,6 +285,9 @@ public static partial class JvmEmitter {
       IReadOnlyList<(IrLocal Captured, string FieldName, string CellClass)>? closureCaptures = null) {
       var ctx = new MethodContext(this, pool, parameters, returnType, receiver, isConstructor, closureCaptures);
       ctx.PrepareBodyStorage(parameters, locals, body);
+      // The verifier and reflection load the classes of the signature, those of values the body never touches too (#3104).
+      foreach (var view in parameters.Select(parameter => parameter.Type).Append(returnType).Where(type => type.IsView || type.IsMemory))
+        this.EnsureSpanClass(view.Element!);
 
       if (returnType.IsAsync) {
         ctx.EmitAsyncBody(body);
@@ -362,6 +377,7 @@ public static partial class JvmEmitter {
       private readonly string? _receiverInternalName;
       private ushort? _yieldListSlot;
       private readonly Dictionary<IrLocal, ushort> _slots = new(ReferenceEqualityComparer.Instance);
+      private JvmValueBounds _bounds = new();
       private readonly Dictionary<IrLocal, VType> _localVTypes = new(ReferenceEqualityComparer.Instance);
       private readonly bool _isConstructor;
       private readonly Dictionary<IrLocal, (ushort CellSlot, string CellClass)> _capturedCells = new(ReferenceEqualityComparer.Instance);
@@ -442,6 +458,9 @@ public static partial class JvmEmitter {
             this.BindLocal(local);
           }
         }
+
+        // A captured or addressed local has no slot: other code writes it too.
+        this._bounds = new(body, this._slots.ContainsKey);
 
         // Normalize u8 parameters, copy mutable struct parameters, and box captured/addressed parameters.
         foreach (var param in parameters) {
@@ -534,6 +553,10 @@ public static partial class JvmEmitter {
           this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(local.Type), 2, this.VTypeOf(local.Type));
         } else {
           this.Code.EmitLoad(this._slots[local], this._localVTypes[local]);
+          if (copyStruct && local.Type.IsStruct)
+            this._owner.EmitStructCopyCall(this.Code, local.Type.StructType!);
+          // A byte in a slot is the int that was stored, 0 to 255 (#3133); a field and an array give it back signed.
+          return;
         }
 
         if (local.Type.Integral.Representation == IrType.U8) {
@@ -594,6 +617,9 @@ public static partial class JvmEmitter {
           case IrDeclare decl:
             this.EmitDeclare(decl);
             break;
+          case IrAssign assign when this.StepOf(assign) is { } amount:
+            this.Code.EmitIncrement(this._slots[assign.Local], amount);
+            break;
           case IrAssign assign:
             this.EmitStoreLocalValue(assign.Local, () => this.EmitExpr(assign.Value));
             break;
@@ -615,6 +641,9 @@ public static partial class JvmEmitter {
             break;
           case IrFieldStore fieldStore:
             this.EmitFieldStore(fieldStore);
+            break;
+          case IrExprStmt { Expression: IrStep step }:
+            this.EmitStep(step, false);
             break;
           case IrExprStmt exprStmt:
             this.EmitExpr(exprStmt.Expression);
@@ -1176,7 +1205,7 @@ public static partial class JvmEmitter {
             this.EmitForeignCall(foreignCall);
             break;
           case IrStep step:
-            this.EmitStep(step);
+            this.EmitStep(step, true);
             break;
           case IrBind bind:
             this.EmitBind(bind);
@@ -1199,11 +1228,7 @@ public static partial class JvmEmitter {
               var okLabel = this.Code.DefineLabel();
               this.Code.EmitDup();
               this.Code.EmitBranch(JvmOpcode.Ifnonnull, okLabel);
-              this.Code.EmitNew("java/lang/IllegalStateException");
-              this.Code.EmitDup();
-              this.Code.EmitConstString("Nullable object must have a value.");
-              this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", 1);
-              this.Code.EmitAthrow();
+              this.EmitThrow(IrExceptionClass.InvalidOperationException, "Nullable object must have a value.");
               this.Code.MarkLabel(okLabel);
             }
 
@@ -1319,7 +1344,7 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(lenSlot, VType.Int);
         var okLabel = this.Code.DefineLabel();
         this.Code.EmitBranch(JvmOpcode.Ifge, okLabel);
-        this.EmitThrowArithmetic("Array length must not be negative.");
+        this.EmitThrowOverflow("Array length must not be negative.");
         this.Code.MarkLabel(okLabel);
         this.Code.EmitLoad(lenSlot, VType.Int);
         var elem = create.Type.Element!;
@@ -1448,7 +1473,7 @@ public static partial class JvmEmitter {
 
       private void EmitNewException(IrNew created) {
         var cls = created.Type.ClassType!;
-        var internalName = JvmTypeMapper.ExceptionInternalName(cls);
+        var internalName = this.Names.DeclarationInternalName(cls);
         var arguments = this.EvaluateBeforeConstruction(created.Arguments);
         this.Code.EmitNew(internalName);
         this.Code.EmitDup();
@@ -1458,7 +1483,7 @@ public static partial class JvmEmitter {
         } else if (created.Arguments.Count == 1) {
           arguments[0]();
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;)V", 1);
-        } else if (JvmTypeMapper.HasMessageAndCauseCtor(internalName)) {
+        } else if (this.Names.HasMessageAndCauseCtor(internalName)) {
           arguments[0]();
           arguments[1]();
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V", 2);
@@ -1504,9 +1529,9 @@ public static partial class JvmEmitter {
             break;
           case IrUnaryOp.NegateChecked:
             if (kind == IrTypeKind.I64)
-              this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "negateExact", "(J)J", 1, VType.Long);
+              this.EmitExactMath("negateExact", "(J)J");
             else
-              this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "negateExact", "(I)I", 1, VType.Int);
+              this.EmitExactMath("negateExact", "(I)I");
             break;
           case IrUnaryOp.BitNot:
             if (kind is IrTypeKind.I64 or IrTypeKind.U64) {
@@ -1620,10 +1645,7 @@ public static partial class JvmEmitter {
             IrBinaryOp.SubtractChecked => "subtractExact",
             _ => "multiplyExact"
           };
-          if (type.IsLong)
-            this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", method, "(JJ)J", 2, VType.Long);
-          else
-            this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", method, "(II)I", 2, VType.Int);
+          this.EmitExactMath(method, type.IsLong ? "(JJ)J" : "(II)I");
           return;
         }
 
@@ -1638,7 +1660,7 @@ public static partial class JvmEmitter {
             this.Code.EmitLoad(rSlot, VType.Int);
             this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", "compareUnsigned", "(II)I", 2, VType.Int);
             this.Code.EmitBranch(JvmOpcode.Ifge, okLabel);
-            this.EmitThrowArithmetic("Unsigned 32-bit subtraction underflow.");
+            this.EmitThrowOverflow("Unsigned 32-bit subtraction underflow.");
             this.Code.MarkLabel(okLabel);
             this.Code.EmitLoad(lSlot, VType.Int);
             this.Code.EmitLoad(rSlot, VType.Int);
@@ -1662,7 +1684,7 @@ public static partial class JvmEmitter {
             this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
             var okLabel = this.Code.DefineLabel();
             this.Code.EmitBranch(JvmOpcode.Ifeq, okLabel);
-            this.EmitThrowArithmetic("Unsigned 32-bit overflow.");
+            this.EmitThrowOverflow("Unsigned 32-bit overflow.");
             this.Code.MarkLabel(okLabel);
             this.Code.EmitLoad(resSlot, VType.Long);
             this.Code.EmitOp(JvmOpcode.L2i, 1, VType.Int);
@@ -1686,7 +1708,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(la, VType.Long);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
           this.Code.EmitBranch(JvmOpcode.Ifge, ok64);
-          this.EmitThrowArithmetic("Unsigned 64-bit addition overflow.");
+          this.EmitThrowOverflow("Unsigned 64-bit addition overflow.");
           this.Code.MarkLabel(ok64);
           this.Code.EmitLoad(sum, VType.Long);
         } else if (op == IrBinaryOp.SubtractChecked) {
@@ -1694,7 +1716,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(rb, VType.Long);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
           this.Code.EmitBranch(JvmOpcode.Ifge, ok64);
-          this.EmitThrowArithmetic("Unsigned 64-bit subtraction underflow.");
+          this.EmitThrowOverflow("Unsigned 64-bit subtraction underflow.");
           this.Code.MarkLabel(ok64);
           this.Code.EmitLoad(la, VType.Long);
           this.Code.EmitLoad(rb, VType.Long);
@@ -1710,7 +1732,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(la, VType.Long);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
           this.Code.EmitBranch(JvmOpcode.Ifge, ok64);
-          this.EmitThrowArithmetic("Unsigned 64-bit multiplication overflow.");
+          this.EmitThrowOverflow("Unsigned 64-bit multiplication overflow.");
           this.Code.MarkLabel(ok64);
           this.Code.EmitLoad(la, VType.Long);
           this.Code.EmitLoad(rb, VType.Long);
@@ -1720,7 +1742,11 @@ public static partial class JvmEmitter {
 
       private void EmitDivRem(IrBinaryOp op, IrType type, IrExpr left, IrExpr right) {
         this.EmitExpr(left);
-        this.EmitExpr(right);
+        if (type.IsFloat)
+          this.EmitExpr(right);
+        else
+          this.EmitDivisor(right);
+
         var isDiv = op == IrBinaryOp.Divide;
         if (type.Representation == IrType.F32) {
           this.Code.EmitOp(isDiv ? JvmOpcode.Fdiv : JvmOpcode.Frem, 2, VType.Float);
@@ -1729,6 +1755,11 @@ public static partial class JvmEmitter {
 
         if (type.Representation == IrType.F64) {
           this.Code.EmitOp(isDiv ? JvmOpcode.Ddiv : JvmOpcode.Drem, 2, VType.Double);
+          return;
+        }
+
+        if (this.NeedsNoDivisionCheck(type, left, right)) {
+          this.Code.EmitOp(type.IsLong ? (isDiv ? JvmOpcode.Ldiv : JvmOpcode.Lrem) : (isDiv ? JvmOpcode.Idiv : JvmOpcode.Irem), 2, this.VTypeOf(type));
           return;
         }
 
@@ -1755,7 +1786,7 @@ public static partial class JvmEmitter {
           this.Code.EmitConstLong(-1L);
           this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
           this.Code.EmitBranch(JvmOpcode.Ifne, okLabel);
-          this.EmitThrowArithmetic("Signed 64-bit division overflow.");
+          this.EmitThrowOverflow("Signed 64-bit division overflow.");
           this.Code.MarkLabel(okLabel);
           this.Code.EmitLoad(lSlot, VType.Long);
           this.Code.EmitLoad(rSlot, VType.Long);
@@ -1772,12 +1803,23 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(rSlot, VType.Int);
           this.Code.EmitConstInt(-1);
           this.Code.EmitBranch(JvmOpcode.IfIcmpne, okLabel);
-          this.EmitThrowArithmetic("Signed 32-bit division overflow.");
+          this.EmitThrowOverflow("Signed 32-bit division overflow.");
           this.Code.MarkLabel(okLabel);
           this.Code.EmitLoad(lSlot, VType.Int);
           this.Code.EmitLoad(rSlot, VType.Int);
           this.Code.EmitOp(isDiv ? JvmOpcode.Idiv : JvmOpcode.Irem, 2, VType.Int);
         }
+      }
+
+      /// <summary>
+      /// Whether <c>idiv</c>, <c>irem</c> and their forms for <c>long</c> give the quotient (#3133): of an unsigned type
+      /// where no operand uses the sign bit, of a signed one where the operands cannot be the minimum and -1.
+      /// </summary>
+      private bool NeedsNoDivisionCheck(IrType type, IrExpr left, IrExpr right) {
+        var (dividend, divisor) = (this._bounds.IsNeverNegative(left), this._bounds.IsNeverNegative(right));
+        return type.IsSigned
+          ? dividend || divisor || right is IrConst { Value: not -1 } || (left is IrConst { Value: var number } && number != (long)IrOperators.Minimum(type))
+          : dividend && divisor;
       }
 
       private void EmitShortCircuit(IrBinary binary) {
@@ -1793,11 +1835,22 @@ public static partial class JvmEmitter {
       }
 
       private void EmitConvert(IrConvert conv) {
-        this.EmitExpr(conv.Operand);
         var src = conv.Operand.Type.Integral;
         var dst = conv.Type.Integral;
+        // An unsigned number without the sign bit is the signed one, and one the target holds is not cut (#3133).
+        var bound = src.IsInteger ? this._bounds.Of(conv.Operand) : null;
+        var fits = dst.IsInteger && bound <= (ulong)IrOperators.Maximum(dst);
+        if (src.IsLong && dst.IsInteger && !dst.IsLong && (fits || conv.Contract == IrConversion.Wrap) && this.TryEmitLowWord(conv.Operand)) {
+          this.EmitIntWrapConvert(IrType.I32, fits ? IrType.I32 : dst);
+          return;
+        }
+
+        this.EmitExpr(conv.Operand);
         if (src == dst)
           return;
+
+        if (src.IsWideInteger && this._bounds.IsNeverNegative(conv.Operand))
+          src = src.IsLong ? IrType.I64 : IrType.I32;
 
         if (dst.IsBigInt) {
           this.EmitToBig(src);
@@ -1824,10 +1877,16 @@ public static partial class JvmEmitter {
           return;
         }
 
-        if (conv.Contract == IrConversion.Trap && !IrOperators.Contains(dst, src))
+        if (conv.Contract == IrConversion.Trap && !fits && src == IrType.I64 && dst == IrType.I32) {
+          // The check and the conversion of the index O0030 leaves (#3018): ArithmeticException outside of int.
+          this.EmitExactMath("toIntExact", "(J)I");
+          return;
+        }
+
+        if (conv.Contract == IrConversion.Trap && !fits && !IrOperators.Contains(dst, src))
           this.EmitIntRangeCheck(src, dst);
 
-        this.EmitIntWrapConvert(src, dst);
+        this.EmitIntWrapConvert(src, fits && !dst.IsLong ? IrType.I32 : dst);
       }
 
       private void EmitIntToFloat(IrType src, IrType dst) {
@@ -1879,43 +1938,9 @@ public static partial class JvmEmitter {
           this.Code.EmitOp(JvmOpcode.F2d, 1, VType.Double);
 
         if (contract == IrConversion.Trap) {
-          var dSlot = this.Code.AllocateLocal(VType.Double);
-          this.Code.EmitStore(dSlot, VType.Double);
-          var trapLabel = this.Code.DefineLabel();
-          var okLabel = this.Code.DefineLabel();
-
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "isNaN", "(D)Z", 1, VType.Int);
-          this.Code.EmitBranch(JvmOpcode.Ifne, trapLabel);
-
-          if (dst == IrType.I64) {
-            this.Code.EmitLoad(dSlot, VType.Double);
-            this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(-9223372036854775808.0));
-            this.Code.EmitOp(JvmOpcode.Dcmpg, 2, VType.Int);
-            this.Code.EmitBranch(JvmOpcode.Iflt, trapLabel);
-          } else {
-            var lowExclusive = (double)IrOperators.Minimum(dst) - 1.0;
-            this.Code.EmitLoad(dSlot, VType.Double);
-            this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(lowExclusive));
-            this.Code.EmitOp(JvmOpcode.Dcmpg, 2, VType.Int);
-            this.Code.EmitBranch(JvmOpcode.Ifle, trapLabel);
-          }
-
-          var highExclusive = dst == IrType.U64
-            ? 18446744073709551616.0
-            : dst == IrType.I64
-              ? 9223372036854775808.0
-              : (double)IrOperators.Maximum(dst) + 1.0;
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(highExclusive));
-          this.Code.EmitOp(JvmOpcode.Dcmpl, 2, VType.Int);
-          this.Code.EmitBranch(JvmOpcode.Ifge, trapLabel);
-          this.Code.EmitGoto(okLabel);
-
-          this.Code.MarkLabel(trapLabel);
-          this.EmitThrowArithmetic($"Floating-point value out of range for '{dst}'.");
-          this.Code.MarkLabel(okLabel);
-          this.Code.EmitLoad(dSlot, VType.Double);
+          var name = this._owner.EnsureCheckedFloatHelper(dst);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, this.Names.ModuleInternalName, name, CheckedFloatDescriptor(dst), 1, dst.IsLong ? VType.Long : VType.Int);
+          return;
         }
 
         if (dst == IrType.I32) {
@@ -1923,49 +1948,7 @@ public static partial class JvmEmitter {
         } else if (dst == IrType.I64) {
           this.Code.EmitOp(JvmOpcode.D2l, 1, VType.Long);
         } else if (dst == IrType.U64) {
-          var dSlot = this.Code.AllocateLocal(VType.Double);
-          this.Code.EmitStore(dSlot, VType.Double);
-          var zeroLabel = this.Code.DefineLabel();
-          var maxLabel = this.Code.DefineLabel();
-          var highLabel = this.Code.DefineLabel();
-          var endLabel = this.Code.DefineLabel();
-
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitConstDoubleBits(0L);
-          this.Code.EmitOp(JvmOpcode.Dcmpl, 2, VType.Int);
-          this.Code.EmitBranch(JvmOpcode.Ifle, zeroLabel);
-
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(18446744073709551616.0));
-          this.Code.EmitOp(JvmOpcode.Dcmpl, 2, VType.Int);
-          this.Code.EmitBranch(JvmOpcode.Ifge, maxLabel);
-
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(9223372036854775808.0));
-          this.Code.EmitOp(JvmOpcode.Dcmpl, 2, VType.Int);
-          this.Code.EmitBranch(JvmOpcode.Ifge, highLabel);
-
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitOp(JvmOpcode.D2l, 1, VType.Long);
-          this.Code.EmitGoto(endLabel);
-
-          this.Code.MarkLabel(zeroLabel);
-          this.Code.EmitConstLong(0L);
-          this.Code.EmitGoto(endLabel);
-
-          this.Code.MarkLabel(maxLabel);
-          this.Code.EmitConstLong(-1L);
-          this.Code.EmitGoto(endLabel);
-
-          this.Code.MarkLabel(highLabel);
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(9223372036854775808.0));
-          this.Code.EmitOp(JvmOpcode.Dsub, 2, VType.Double);
-          this.Code.EmitOp(JvmOpcode.D2l, 1, VType.Long);
-          this.Code.EmitConstLong(long.MinValue);
-          this.Code.EmitOp(JvmOpcode.Lor, 2, VType.Long);
-
-          this.Code.MarkLabel(endLabel);
+          EmitTruncationToU64(this.Code);
         } else {
           this.Code.EmitOp(JvmOpcode.D2l, 1, VType.Long);
           var minVal = (long)IrOperators.Minimum(dst);
@@ -2010,7 +1993,7 @@ public static partial class JvmEmitter {
 
           this.Code.EmitGoto(okLabel);
           this.Code.MarkLabel(trapLabel);
-          this.EmitThrowArithmetic($"Integer conversion from '{src}' to '{dst}' overflowed.");
+          this.EmitThrowOverflow($"Integer conversion from '{src}' to '{dst}' overflowed.");
           this.Code.MarkLabel(okLabel);
           this.Code.EmitLoad(vSlot, VType.Long);
         } else {
@@ -2043,7 +2026,7 @@ public static partial class JvmEmitter {
 
           this.Code.EmitGoto(okLabel);
           this.Code.MarkLabel(trapLabel);
-          this.EmitThrowArithmetic($"Integer conversion from '{src}' to '{dst}' overflowed.");
+          this.EmitThrowOverflow($"Integer conversion from '{src}' to '{dst}' overflowed.");
           this.Code.MarkLabel(okLabel);
           this.Code.EmitLoad(vSlot, VType.Int);
         }
@@ -2080,119 +2063,16 @@ public static partial class JvmEmitter {
         }
       }
 
-      private void EmitStep(IrStep step) {
-        var type = step.Type.Integral;
-        var vtype = this.VTypeOf(type);
-        var oldSlot = this.Code.AllocateLocal(vtype);
-        var newSlot = this.Code.AllocateLocal(vtype);
+      private void EmitThrowOverflow(string message) => this.EmitThrow(IrExceptionClass.OverflowException, message);
 
-        if (step.Target is IrLocalRef localRef) {
-          this.EmitLoadLocal(localRef.Local, copyStruct: false);
-          this.Code.EmitStore(oldSlot, vtype);
-          this.EmitSteppedValue(oldSlot, newSlot, type, step.Increment, step.Trap);
-          this.EmitStoreLocalValue(localRef.Local, () => this.Code.EmitLoad(newSlot, vtype));
-        } else if (step.Target is IrGlobalRef globalRef) {
-          this.EmitExpr(globalRef);
-          this.Code.EmitStore(oldSlot, vtype);
-          this.EmitSteppedValue(oldSlot, newSlot, type, step.Increment, step.Trap);
-          this.Code.EmitLoad(newSlot, vtype);
-          this.Code.EmitStaticField(JvmOpcode.Putstatic, this._owner._internalClassName,
-            this._owner._globalFieldNames[globalRef.Global], this.Names.Descriptor(globalRef.Global.Type), vtype);
-        } else {
-          var load = (IrArrayLoad)step.Target;
-          var arrVType = this.VTypeOf(load.Array.Type);
-          var arrSlot = this.Code.AllocateLocal(arrVType);
-          var idxSlot = this.Code.AllocateLocal(VType.Int);
-          this.EmitExpr(load.Array);
-          this.Code.EmitStore(arrSlot, arrVType);
-          this.EmitExpr(load.Index);
-          this.Code.EmitStore(idxSlot, VType.Int);
-          this.Code.EmitLoad(arrSlot, arrVType);
-          this.Code.EmitLoad(idxSlot, VType.Int);
-          this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(type), 2, vtype);
-          if (type.Representation == IrType.U8) {
-            this.Code.EmitConstInt(0xFF);
-            this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
-          }
+      private void EmitThrowIndexOutOfBounds(string message) => ThrowIndexOutOfBounds(this.Code, message);
 
-          this.Code.EmitStore(oldSlot, vtype);
-          this.EmitSteppedValue(oldSlot, newSlot, type, step.Increment, step.Trap);
-          this.Code.EmitLoad(arrSlot, arrVType);
-          this.Code.EmitLoad(idxSlot, VType.Int);
-          this.Code.EmitLoad(newSlot, vtype);
-          this.Code.EmitOp(JvmTypeMapper.ArrayStoreOpcode(type), 3);
-        }
+      private void EmitThrowDuplicateKey() => this.EmitThrow(IrExceptionClass.ArgumentException, "An item with the same key has already been added.");
 
-        this.Code.EmitLoad(step.Postfix ? oldSlot : newSlot, vtype);
-      }
+      private void EmitThrowArgumentOutOfRange(string message) => this.EmitThrow(IrExceptionClass.ArgumentOutOfRangeException, message);
 
-      private void EmitSteppedValue(ushort oldSlot, ushort newSlot, IrType type, bool increment, bool trap) {
-        var vtype = this.VTypeOf(type);
-        this.Code.EmitLoad(oldSlot, vtype);
-        if (type.Representation == IrType.F32) {
-          this.Code.EmitConstFloatBits(BitConverter.SingleToInt32Bits(1.0f));
-          this.Code.EmitOp(increment ? JvmOpcode.Fadd : JvmOpcode.Fsub, 2, VType.Float);
-        } else if (type.Representation == IrType.F64) {
-          this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(1.0));
-          this.Code.EmitOp(increment ? JvmOpcode.Dadd : JvmOpcode.Dsub, 2, VType.Double);
-        } else if (trap) {
-          var op = increment ? IrBinaryOp.AddChecked : IrBinaryOp.SubtractChecked;
-          this.Code.EmitPop();
-          var one = new IrConst(type.IsWideInteger ? type : IrType.I32, 1);
-          if (type.IsWideInteger) {
-            var fakeLeft = new IrLocal("$step", type);
-            this._slots[fakeLeft] = oldSlot;
-            this._localVTypes[fakeLeft] = vtype;
-            this.EmitCheckedArithmetic(op, type, new IrLocalRef(fakeLeft), one);
-          } else {
-            this.Code.EmitLoad(oldSlot, VType.Int);
-            this.Code.EmitConstInt(increment ? 1 : -1);
-            this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-            this.EmitIntRangeCheck(IrType.I32, type);
-          }
-        } else if (type.IsLong) {
-          this.Code.EmitConstLong(1L);
-          this.Code.EmitOp(increment ? JvmOpcode.Ladd : JvmOpcode.Lsub, 2, VType.Long);
-        } else {
-          this.Code.EmitConstInt(1);
-          this.Code.EmitOp(increment ? JvmOpcode.Iadd : JvmOpcode.Isub, 2, VType.Int);
-          this.EmitIntWrapConvert(IrType.I32, type);
-        }
-
-        this.Code.EmitStore(newSlot, vtype);
-      }
-
-      private void EmitThrowArithmetic(string message) {
-        this.Code.EmitNew("java/lang/ArithmeticException");
-        this.Code.EmitDup();
-        this.Code.EmitConstString(message);
-        this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/ArithmeticException", "<init>", "(Ljava/lang/String;)V", 1);
-        this.Code.EmitAthrow();
-      }
-
-      private void EmitThrowIndexOutOfBounds(string message) {
-        this.Code.EmitNew("java/lang/ArrayIndexOutOfBoundsException");
-        this.Code.EmitDup();
-        this.Code.EmitConstString(message);
-        this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/ArrayIndexOutOfBoundsException", "<init>", "(Ljava/lang/String;)V", 1);
-        this.Code.EmitAthrow();
-      }
-
-      private void EmitThrowIllegalArgument(string message) {
-        this.Code.EmitNew("java/lang/IllegalArgumentException");
-        this.Code.EmitDup();
-        this.Code.EmitConstString(message);
-        this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/IllegalArgumentException", "<init>", "(Ljava/lang/String;)V", 1);
-        this.Code.EmitAthrow();
-      }
-
-      private void EmitThrowIllegalState(string message) {
-        this.Code.EmitNew("java/lang/IllegalStateException");
-        this.Code.EmitDup();
-        this.Code.EmitConstString(message);
-        this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", 1);
-        this.Code.EmitAthrow();
-      }
+      /// <summary>The trap <see cref="IrTrap.InvalidOperation"/>: an operation without a result for its operands.</summary>
+      private void EmitThrowInvalidOperation(string message) => this.EmitThrow(IrExceptionClass.ArithmeticException, message);
 
     }
 

@@ -13,7 +13,7 @@ public static partial class JvmEmitter {
 
     private void EmitStructClass(IrStructType st) {
       var internalName = this._names.DeclarationInternalName(st);
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
 
@@ -182,7 +182,7 @@ public static partial class JvmEmitter {
 
     private void EmitInterfaceClass(IrInterfaceType iface) {
       var internalName = this._names.DeclarationInternalName(iface);
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var baseIfaces = iface.BaseInterfaces.Select(this._names.DeclarationInternalName).ToList();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
         ClassFileWriter.AccPublic | ClassFileWriter.AccInterface | ClassFileWriter.AccAbstract,
@@ -208,7 +208,7 @@ public static partial class JvmEmitter {
       else if (cls.IsSealed || cls.IsShape)
         flags |= ClassFileWriter.AccFinal;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName, flags, superInternal, ifaces);
 
       foreach (var field in cls.Fields)
@@ -376,7 +376,7 @@ public static partial class JvmEmitter {
         } else if (argCount == 1) {
           ctx.EmitExpr(initCall.Arguments[1]);
           ctx.Code.EmitInvoke(JvmOpcode.Invokespecial, targetClass, "<init>", "(Ljava/lang/String;)V", 1);
-        } else if (JvmTypeMapper.HasMessageAndCauseCtor(targetClass)) {
+        } else if (this._names.HasMessageAndCauseCtor(targetClass)) {
           ctx.EmitExpr(initCall.Arguments[1]);
           ctx.EmitExpr(initCall.Arguments[2]);
           ctx.Code.EmitInvoke(JvmOpcode.Invokespecial, targetClass, "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V", 2);

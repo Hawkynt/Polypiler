@@ -28,6 +28,13 @@ public sealed class CipherKatCppSteps {
   public void ALineThatNames(string name)
     => this._change = output => File.AppendAllText(Path.Combine(output, "xorsum.cpp"), $"\nstatic int broken() {{\n  return {name};\n}}\n");
 
+  [Given("^a class \"(.*)\" in the translation$")]
+  public void AClass(string name)
+    => this._change = output => {
+      var header = Path.Combine(output, "xorsum.hpp");
+      File.WriteAllText(header, File.ReadAllText(header).Replace("} // namespace xorsum", $"class {name} {{\npublic:\n  {name}() {{}}\n}};\n\n}} // namespace xorsum", StringComparison.Ordinal));
+    };
+
   [When("^cipher kat checks it against the vectors of \"(.*)\"$")]
   public void Check(string goldens) {
     var work = Directory.CreateTempSubdirectory("polypiler-cipher-kat-cpp-").FullName;
@@ -47,6 +54,12 @@ public sealed class CipherKatCppSteps {
   public void TheseFail(int passed, DataTable failures) {
     Assert.That((this._result!.Stage, this._result.Passed), Is.EqualTo((KatStage.Ran, passed)), this._result.Reason);
     Assert.That(this._result.Failures, Is.EqualTo(failures.Rows.Select(row => row["failure"])));
+  }
+
+  [Then("^the vector \"(.*)\" fails with \"(.*)\"$")]
+  public void TheVectorFails(string vector, string reason) {
+    Assert.That(this._result!.Stage, Is.EqualTo(KatStage.Ran), this._result.Reason);
+    Assert.That(this._result.Failures, Does.Contain($"{vector}: {reason}"));
   }
 
   [Then("^the build failed with \"(.*)\"$")]

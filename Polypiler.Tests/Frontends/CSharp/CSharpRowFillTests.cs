@@ -98,6 +98,7 @@ public sealed class CSharpRowFillTests {
   [TestCase("var a = new int[n][]; for (var i = 0; i < n; ++i) { if (i == 2) break; a[i] = [1]; } return 1;")]
   [TestCase("var a = new int[n][]; for (var i = 0; i < n; ++i) { a[i] = [1]; if (i == 2) break; } return 1;")]
   [TestCase("var a = new int[n][]; for (var i = 0; i < n; ++i) { if (i == 2) continue; a[i] = [1]; } return 1;")]
+  [TestCase("var a = new int[n][]; if (n == 2) goto end; for (var i = 0; i < n; ++i) a[i] = [1]; end: return a[0].Length;")]
   [TestCase("var a = new int[n][]; for (var i = 0; i < n; ++i) { if (i == 2) goto end; a[i] = [1]; } end: return 1;")]
   [TestCase("var a = new int[n][]; for (var i = 0; i < n; ++i) if (i != 2) a[i] = [1]; return 1;")]
   [TestCase("var a = new int[n][]; for (var i = 0; i < n; ++i) { var x = a[i]; a[i] = [1]; } return 1;")]

@@ -1,0 +1,500 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Cli;
+using Polypiler.Core.Backends.Jvm;
+using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.IR;
+using Polypiler.Core.Optimize;
+using Polypiler.Core.Optimize.Target;
+using static Polypiler.Tests.Backends.Jvm.JvmTestRunner;
+
+namespace Polypiler.Tests.Backends.Jvm;
+
+/// <summary>
+/// The variables conditions bound are integers on the JVM (#3198). The oracles are the interpreter on the module before
+/// the pass, java, and the values node prints, written out.
+/// </summary>
+[TestFixture]
+public sealed class JvmCountersTests {
+
+  private const string Whole = "i32";
+  private const string Long = "i64";
+  private const string Double = "f64";
+
+  private static readonly IrLocal _n = L("n", IrType.I32);
+  private static readonly IrLocal _d = L("d", IrType.F64);
+  private static readonly IrLocal _p = L("p", IrType.F64);
+  private static readonly IrLocal _q = L("q", IrType.F64);
+  private static readonly IrLocal _t = L("t", IrType.I32);
+
+  private static readonly int[] _arguments = [0, 1, 2, 3, 7, -1, -5, 40];
+
+  private static IrConvert F(IrExpr value) => new(IrType.F64, value);
+
+  private static IrConvert Int(IrExpr value, IrConversion contract = IrConversion.Saturate) => new(IrType.I32, value, contract);
+
+  private static IrBinary Plus(IrExpr left, IrExpr right) => Bin(IrBinaryOp.Add, left, right);
+
+  private static IrBinary Less(IrExpr left, IrExpr right) => Bin(IrBinaryOp.Less, left, right);
+
+  private static IrAssign Set(IrLocal local, IrExpr value) => new(local, value);
+
+  private static IrAssign Step(IrLocal local, double by) => Set(local, Plus(R(local), F64(by)));
+
+  /// <summary>Folds what a conversion of a variable gives into <c>t</c>.</summary>
+  private static IrAssign Take(IrLocal local) => Set(_t, Plus(Bin(IrBinaryOp.Multiply, R(_t), I(31)), Int(R(local))));
+
+  /// <summary><c>int f(int n, double d) { int t = 0; double p = 0; …; return t; }</c>.</summary>
+  private static IrModule Module(params IrStmt[] body)
+    => new("Counters", [Function("f", IrType.I32, [_n, _d], [new IrDeclare(_t, I(0)), new IrDeclare(_p, F64(0)), .. body, new IrReturn(R(_t))])]);
+
+  private static string TypeOf(IrModule module, string local) {
+    var lowered = JvmCounters.Run(module);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+    return lowered.Functions.SelectMany(function => function.Locals).First(declared => declared.Name == local).Type.ToString().ToLowerInvariant();
+  }
+
+  private static string Called(IrModule module, string function, params object[] arguments) {
+    try {
+      return Convert.ToString(IrInterpreter.Call(module, function, arguments, 2_000_000), CultureInfo.InvariantCulture)!;
+    } catch (Exception thrown) when (thrown is not AssertionException) {
+      return thrown.GetType().Name + ": " + thrown.Message;
+    }
+  }
+
+  /// <summary>Holds a module against itself with its counters made integers.</summary>
+  private static void Same(IrModule module) {
+    var lowered = JvmCounters.Run(module);
+    Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+    foreach (var n in _arguments)
+      Assert.That(Called(lowered, "f", n, n / 2.0), Is.EqualTo(Called(module, "f", n, n / 2.0)), $"n = {n}");
+  }
+
+  private static void Holds(string type, IrModule module, string local = "p") {
+    Assert.That(TypeOf(module, local), Is.EqualTo(type));
+    Same(module);
+  }
+
+  private static IrModule Script(string body) {
+    var imported = JavaScriptFrontend.Import("Counted.mjs", $"export function f(n, d) {{ n = n | 0; d = +d; {body} }}");
+    Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics.Select(diagnostic => diagnostic.Message)));
+    return imported.Module! with { Name = "Counted" };
+  }
+
+  /// <summary>Test design 1: what a loop bounds, whichever loop it is and wherever it steps.</summary>
+  [TestCase("let t = 0; for (let p = 0; p < 9; p += 2) t = (t * 7 + (T[p] | 0)) | 0; return t;", Whole)]
+  [TestCase("let t = 0; for (let p = 8; p >= 0; p -= 2) t = (t * 7 + (T[p] | 0)) | 0; return t;", Whole)]
+  [TestCase("let t = 0; for (let p = 1; p < 9; p *= 2) t = (t * 7 + (T[p] | 0)) | 0; return t;", Whole)]
+  [TestCase("let t = 0; let p = 0; while (p < T.length && t < 5000) { t = (t * 7 + (T[p] | 0)) | 0; p += 1; t = t ^ 1; } return t;", Whole)]
+  [TestCase("let t = 0; let p = 0; do { t = (t * 7 + (T[p] | 0)) | 0; p += 3; } while (p < 9); return t;", Whole)]
+  [TestCase("let t = 0; let p = 0; while (p < T.length && t < 5000) t = (t * 7 + (T[p++] | 0)) | 0; return t;", Whole)]
+  [TestCase("let t = 0; for (let k = 0; k < 3; k++) { let p = 0; while (p + 2 <= T.length) { t = (t * 7 + (T[p + 1] | 0)) | 0; p += 2; } } return t;", Whole)]
+  public void ALoop_BoundsItsPosition(string body, string type) => Holds(type, Script("const T = [3, 1, 4, 1, 5, 9, 2, 6, 5]; " + body));
+
+  /// <summary>Test design 2: the last value of a counter decides its type.</summary>
+  [TestCase(1.0, 0, Whole)]
+  [TestCase(2.0, 0, Long)]
+  [TestCase(2.0, 1, Whole)]
+  [TestCase(1048576.0, 0, Long)]
+  [TestCase(1048578.0, 0, Long)]
+  [TestCase(1048579.0, 0, Long)]
+  [TestCase(1099511627776.0, 0, Double)]
+  public void TheLastValue_DecidesTheType(double by, int below, string type)
+    => Assert.That(TypeOf(Module(new IrWhile(Less(Plus(R(_p), F64(below)), F(R(_n))), Block(Take(_p), Step(_p, by)))), "p"), Is.EqualTo(type));
+
+  /// <summary>Test design 3: from 2^53 on a double skips integers.</summary>
+  [Test]
+  public void AValueThatReachesTheLimit_StaysADouble() {
+    const double limit = 9007199254740992.0;
+    Holds(Long, Module(Set(_p, Plus(F(R(_n)), F64(limit - 2147483648.0))), Take(_p)));
+    Holds(Double, Module(Set(_p, Plus(F(R(_n)), F64(limit - 2147483647.0))), Take(_p)));
+    Holds(Double, Module(Set(_p, F64(limit)), Take(_p)));
+    Holds(Double, Module(new IrWhile(Bin(IrBinaryOp.Greater, F(R(_n)), F64(0)), Block(Take(_p), Step(_p, 1), Set(_n, Bin(IrBinaryOp.Subtract, R(_n), I(1)))))));
+  }
+
+  private static IEnumerable<TestCaseData> Tests() {
+    var p = R(_p);
+    var bound = F(I(6));
+    IrExpr Not(IrExpr condition) => new IrUnary(IrUnaryOp.LogicalNot, condition);
+    IrExpr And(IrExpr left, IrExpr right) => Bin(IrBinaryOp.LogicalAnd, left, right);
+    IrExpr Or(IrExpr left, IrExpr right) => Bin(IrBinaryOp.LogicalOr, left, right);
+    var open = Bin(IrBinaryOp.Less, R(_t), I(100_000));
+    yield return new("less", 0.0, 1.0, Less(p, bound), Whole);
+    yield return new("less or equal", 0.0, 1.0, Bin(IrBinaryOp.LessOrEqual, p, bound), Whole);
+    yield return new("greater", 0.0, -1.0, Bin(IrBinaryOp.Greater, p, F64(-6)), Whole);
+    yield return new("greater or equal", 0.0, -1.0, Bin(IrBinaryOp.GreaterOrEqual, p, F64(-6)), Whole);
+    yield return new("bound first, greater", 0.0, 1.0, Bin(IrBinaryOp.Greater, bound, p), Whole);
+    yield return new("bound first, greater or equal", 0.0, 1.0, Bin(IrBinaryOp.GreaterOrEqual, bound, p), Whole);
+    yield return new("bound first, less", 0.0, -1.0, Bin(IrBinaryOp.Less, F64(-6), p), Whole);
+    yield return new("bound first, less or equal", 0.0, -1.0, Bin(IrBinaryOp.LessOrEqual, F64(-6), p), Whole);
+    yield return new("equal", 0.0, 1.0, Bin(IrBinaryOp.Equal, p, F64(0)), Whole);
+    yield return new("not equal", 0.0, 1.0, Bin(IrBinaryOp.NotEqual, p, bound), Double);
+    yield return new("sum", 0.0, 1.0, Less(Plus(p, F64(4)), bound), Whole);
+    yield return new("sum, constant first", 0.0, 1.0, Less(Plus(F64(4), p), bound), Whole);
+    yield return new("difference", 0.0, 1.0, Less(Bin(IrBinaryOp.Subtract, p, F64(4)), bound), Whole);
+    yield return new("subtracted", 0.0, 1.0, Bin(IrBinaryOp.Greater, Bin(IrBinaryOp.Subtract, F64(9), p), F64(2)), Whole);
+    yield return new("and", 0.0, 1.0, And(open, Less(p, bound)), Whole);
+    yield return new("or of two bounds", 0.0, 1.0, Or(Less(p, bound), Less(p, F64(4))), Whole);
+    yield return new("or", 0.0, 1.0, And(Or(Less(p, bound), Less(R(_t), I(50))), open), Double);
+    yield return new("not", 0.0, 1.0, Not(Bin(IrBinaryOp.GreaterOrEqual, p, bound)), Whole);
+    yield return new("not or", 0.0, 1.0, Not(Or(Not(open), Bin(IrBinaryOp.Greater, p, bound))), Whole);
+    yield return new("a saturated int", 0.0, 1.0, Less(Int(p), I(6)), Whole);
+    yield return new("a trapped int", 0.0, 1.0, Less(Int(p, IrConversion.Trap), I(6)), Whole);
+    yield return new("an unsigned int of a saturated one", 0.0, 1.0, Less(new IrConvert(IrType.U32, Int(p)), U32(6)), Whole);
+    yield return new("a byte", 0.0, 1.0, Less(new IrConvert(IrType.I32, new IrConvert(IrType.U8, Int(p))), I(6)), Double);
+    yield return new("a product", 0.0, 1.0, Less(Bin(IrBinaryOp.Multiply, p, F64(2)), bound), Double);
+  }
+
+  /// <summary>Test design 4: the conditions that bound a variable, and those that do not.</summary>
+  [TestCaseSource(nameof(Tests))]
+  public void AComparison_BoundsItsSides(string _, double start, double by, IrExpr condition, string type)
+    => Holds(type, Module(Set(_p, F64(start)), new IrWhile(condition, Block(Take(_p), Step(_p, by)))));
+
+  private static IEnumerable<TestCaseData> Values() {
+    var other = F(R(_n));
+    yield return new("a fraction", F64(0.5), Double);
+    yield return new("a negative zero", F64(-0.0), Double);
+    yield return new("not a number", F64(double.NaN), Double);
+    yield return new("a parameter", R(_d), Double);
+    yield return new("a quotient", Bin(IrBinaryOp.Divide, other, F64(2)), Double);
+    yield return new("a negation of what may be zero", new IrUnary(IrUnaryOp.Negate, other), Double);
+    yield return new("a negation", new IrUnary(IrUnaryOp.Negate, Plus(F(new IrConvert(IrType.U8, R(_n))), F64(1))), Whole);
+    yield return new("a product that may be a negative zero", Bin(IrBinaryOp.Multiply, other, F64(-2)), Double);
+    yield return new("a product", Bin(IrBinaryOp.Multiply, other, F64(2)), Long);
+    yield return new("a remainder of what may be negative", Bin(IrBinaryOp.Remainder, other, F64(3)), Double);
+    yield return new("a remainder", Bin(IrBinaryOp.Remainder, F(new IrConvert(IrType.U8, R(_n))), F64(3)), Whole);
+    yield return new("a remainder by what may be zero", Bin(IrBinaryOp.Remainder, F64(3), other), Double);
+    yield return new("a choice", new IrConditional(Less(R(_n), I(2)), F64(3), other), Whole);
+    yield return new("a choice of a fraction", new IrConditional(Less(R(_n), I(2)), F64(0.5), other), Double);
+    yield return new("an unsigned int", F(new IrConvert(IrType.U32, R(_n))), Long);
+    yield return new("a long", F(new IrConvert(IrType.I64, R(_n))), Whole);
+    yield return new("a long of any value", F(Bin(IrBinaryOp.Multiply, new IrConvert(IrType.I64, R(_n)), I64(1L << 40))), Double);
+    yield return new("a float", F(new IrConvert(IrType.F32, R(_n))), Double);
+  }
+
+  /// <summary>Test design 5: a value that is no bounded whole number keeps its variable a double.</summary>
+  [TestCaseSource(nameof(Values))]
+  public void AValue_DecidesTheType(string _, IrExpr value, string type) => Holds(type, Module(Set(_p, value), Take(_p)));
+
+  /// <summary>Test design 6: what else writes or sees a variable keeps it a double.</summary>
+  [Test]
+  public void AVariableOtherCodeSees_StaysADouble() {
+    var function = IrType.Function(IrType.F64);
+    Holds(Double, Module(new IrExprStmt(new IrInvoke(IrType.F64, new IrLambda(function, [_p], [], [], Block(new IrReturn(R(_p)))), [])), Take(_p)));
+  }
+
+  private static IEnumerable<TestCaseData> Surroundings() {
+    TestCaseData Case(string name, string type, params IrStmt[] body) => new(name, type, Module([.. body, Take(_p)]));
+    var x = L("x", IrType.F64);
+    var numbers = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.F64), [F64(1), F64(2)]);
+    var list = new IrCollection(IrCollectionOp.ListOf, IrType.List(IrType.F64), [F64(1), F64(2)]);
+    yield return Case("a loop over a sequence", Whole, new IrForEachSequence(x, new IrArraySequence(numbers), Block(Set(_p, F64(3)), Take(x))));
+    yield return Case("a step in a loop over a sequence", Double, new IrForEachSequence(x, new IrArraySequence(numbers), Block(Step(_p, 1), Take(x))));
+    yield return Case("a loop over a list", Whole, new IrForEachCollection(list, EnumerationMode.Live, x, null, Block(Set(_p, F64(3)), Take(x))));
+
+    var none = new IrNone(IrType.Optional(IrType.I32));
+    yield return Case("a fallback that binds", Whole, Set(_t, new IrCoalesce(none, Int(new IrBind(_p, F64(3))))), Take(_p));
+    yield return Case("a fallback that binds a fraction", Double, Set(_t, new IrCoalesce(none, Int(new IrBind(_p, F64(0.5))))));
+    yield return Case("a block in a value", Whole, Set(_t, new IrBlockValue(Block(Set(_p, F64(4))), Int(R(_p)))));
+    yield return Case("a block in a value that writes any", Double, Set(_t, new IrBlockValue(Block(Set(_p, R(_d))), Int(R(_p)))));
+
+    var thrown = new IrThrowExpression(IrType.I32, new IrNew(IrType.Object(IrExceptionClass.Exception), IrExceptionClass.Constructor(IrExceptionClass.Exception, 1), [new IrStrConst("x")]));
+    yield return Case("a value or an exception", Whole, Set(_p, F(R(_n))), Set(_t, new IrConditional(Less(R(_p), F64(5)), I(1), thrown)));
+
+    var address = new IrIntrinsic(IrIntrinsicOp.AddressOf, IrType.Pointer(IrType.F64), [R(_p)]);
+    yield return Case("an address", Double, new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.PointerStore, IrType.Void, [address, F64(2.5)])));
+
+    var filter = new IrCatch(IrExceptionClass.Exception, null, Less(R(_p), F64(6)), Block(Set(_t, Plus(R(_t), I(1)))));
+    yield return Case("a filter", Whole, Set(_p, F(R(_n))), new IrTry(Block(Set(_t, thrown)), [filter], null));
+    yield return Case("a loop without a condition", Whole, new IrWhile(new IrConst(IrType.Bool, 1), Block(new IrIf(Less(F64(8), R(_p)), Block(new IrBreak()), null), Step(_p, 3))));
+    yield return Case("a branch never taken", Whole, new IrIf(new IrConst(IrType.Bool, 0), Block(new IrDeclare(x, null), Set(_p, R(_d))), null));
+
+    var flag = L("flag", IrType.Bool);
+    yield return Case("a flag in the condition", Whole,
+      new IrDeclare(flag, Bin(IrBinaryOp.Greater, R(_n), I(2))), new IrWhile(Bin(IrBinaryOp.LogicalAnd, R(flag), Less(R(_p), F64(9))), Block(Step(_p, 2))));
+
+    var whole = Int(R(_p));
+    IrStmt Four() => Set(_p, F(Bin(IrBinaryOp.And, R(_n), I(3))));
+    foreach (var (name, value) in new (string, IrExpr)[] {
+      ("a checked sum", Bin(IrBinaryOp.AddChecked, whole, I(3))), ("a checked difference", Bin(IrBinaryOp.SubtractChecked, whole, I(3))),
+      ("a remainder of ints", Bin(IrBinaryOp.Remainder, whole, I(3))), ("a remainder by an unknown int", Bin(IrBinaryOp.Remainder, whole, Bin(IrBinaryOp.Or, R(_n), I(1)))),
+      ("a mask on the left", Bin(IrBinaryOp.And, I(6), R(_n))), ("a mask of two unknown ints", Bin(IrBinaryOp.And, R(_n), R(_t))),
+      ("a negated int", new IrUnary(IrUnaryOp.Negate, whole)), ("an inverted int", new IrUnary(IrUnaryOp.BitNot, whole))
+    })
+      yield return Case(name, Whole, Four(), Set(_t, value), Set(_p, F(value)));
+
+    IrExpr Wide(IrExpr value) => new IrConvert(IrType.I64, value);
+    var square = Bin(IrBinaryOp.Multiply, Wide(R(_n)), Wide(R(_n)));
+    yield return Case("a product no double holds", Double, Set(_p, F(Bin(IrBinaryOp.Multiply, square, square))));
+    yield return Case("the largest unsigned long", Double, Set(_p, F(new IrConst(IrType.U64, -1))));
+  }
+
+  /// <summary>What stands around the writes and reads of a variable: each kind of statement and value keeps its effects and its values.</summary>
+  [TestCaseSource(nameof(Surroundings))]
+  public void TheSurroundings_KeepTheirValues(string name, string type, IrModule module) => Holds(type, module);
+
+  /// <summary>A variable passed by reference is written by the callee.</summary>
+  [Test]
+  public void AVariablePassedByReference_StaysADouble() {
+    var place = new IrLocal("place", IrType.F64) { Mode = IrLocalMode.Ref };
+    var callee = Function("G", IrType.F64, [place], new IrReturn(new IrRefLoad(place)));
+    var module = Module(Set(_p, F64(3)), new IrExprStmt(new IrCall("G", IrType.F64, [new IrRef(R(_p))])), Take(_p));
+    Holds(Double, module with { Functions = [.. module.Functions, callee] });
+  }
+
+  /// <summary>Test design 6: a value bound inside an expression, as <c>data[p++]</c> arrives, is a write like any other.</summary>
+  [Test]
+  public void ABoundValue_IsAWrite() {
+    Holds(Whole, Module(new IrDeclare(_q, null), Set(_t, Int(Plus(new IrBind(_q, F(R(_n))), R(_q))))), "q");
+    Holds(Double, Module(new IrDeclare(_q, null), Set(_t, Int(Plus(new IrBind(_q, R(_d)), R(_q))))), "q");
+    Holds(Double, Module(new IrDeclare(_q, null), Set(_t, Plus(I(1), new IrConditional(Less(new IrBind(_q, F(R(_n))), F64(3)), I(1), I(2))))), "q");
+    var number = L("m", IrType.I32);
+    Holds(Double, Module(new IrDeclare(number, null), Set(_t, Plus(new IrBind(number, R(_n)), R(number)))));
+  }
+
+  /// <summary>Test design 7: the ways out of a loop and the handlers; a value from in front of an exception may be any of those written.</summary>
+  [TestCase("let t = 0; for (let p = 0; p < 40; p += 2) { if (p === n * 2) break; if (p % 3 === 1) continue; t = (t * 7 + (p | 0)) | 0; } return t;")]
+  [TestCase("let t = 0; for (let p = 0; p < 40; p += 2) { if (p > n) return (p | 0) + t; t = (t + (p | 0)) | 0; } return t;")]
+  [TestCase("let t = 0; for (let p = 0; p < 12; p += 2) { switch (p % 3) { case 0: t += 1; break; case 1: t = (t * 3 + (p | 0)) | 0; break; default: t ^= (p | 0); } } return t | 0;")]
+  [TestCase("let t = 0; for (let p = 0; p < 12; p += 2) { switch (p % 4) { case 0: t += 1; continue; case 2: t = (t * 3 + (p | 0)) | 0; } t = t ^ 5; } return t | 0;")]
+  [TestCase("let t = 0; let p = 0; try { while (p < 20) { if (p > n) throw new Error('x'); p += 3; t = (t + (p | 0)) | 0; } } catch (e) { t = (t * 5 + (p | 0)) | 0; p = 7; } return (t + (p | 0)) | 0;")]
+  [TestCase("let t = 0; for (let p = 0; p < 20; p += 2) { try { if (p > n) break; t = (t + (p | 0)) | 0; } finally { t = (t * 3 + (p | 0)) | 0; } } return t;")]
+  [TestCase("let t = 0; for (let k = 0; k < 4; k++) for (let p = k; p < 9; p += 3) for (let m = p; m > 0; m -= 2) t = (t * 5 + (m | 0) + (p | 0)) | 0; return t;")]
+  public void TheWaysOut_KeepTheirValues(string body) => Holds(Whole, Script(body));
+
+  /// <summary>Test design 7: what a <c>finally</c> writes is unknown behind it.</summary>
+  [Test]
+  public void AFinallyThatSteps_LeavesNoBound()
+    => Holds(Double, Script("let t = 0; for (let p = 0; p < 20; p += 2) { try { if (p > n) continue; t = (t + (p | 0)) | 0; } finally { p += 1; t = (t * 3 + (p | 0)) | 0; } } return t;"));
+
+  /// <summary>Test design 8: the test of an index in front of a read; node prints 1782, 4183 and -619 for 0, 1 and -1.</summary>
+  [Test]
+  public void TheTestOfAnIndex_ComparesIntegers() {
+    var module = Script("const a = [3, 1, 4, 1, 5, 9, 2]; let t = n | 0; for (let p = 0; p < a.length; p += 2) t = (t * 7 + (a[p] | 0) + (a[p + 1] | 0) + (a[p - 1] | 0)) | 0; return t;");
+    Holds(Long, module);
+    Assert.That(new[] { 0, 1, -1 }.Select(n => Called(JvmCounters.Run(module), "f", n, 0.0)), Is.EqualTo(new[] { "1782", "4183", "-619" }));
+    Assert.That(Doubles(JvmCounters.Run(module)), Is.Zero, "a double is left");
+  }
+
+  private static int Doubles(IrModule module) => IrTree.Nodes(IntegralFloatNarrowing.Run(module, IrType.I64, null).Functions.Single(function => function.Name == "f").Body)
+    .Count(node => node is IrBinary { Left.Type.Kind: IrTypeKind.F64 } or IrConvert { Type.Kind: IrTypeKind.F64 });
+
+  /// <summary>Test design 9: a variable read only as a float gains nothing.</summary>
+  [Test]
+  public void AVariableReadAsAFloat_StaysADouble() {
+    IrStmt[] loop = [new IrDeclare(_q, R(_d)), new IrWhile(Less(R(_p), F64(9)), Block(Set(_q, Plus(R(_q), R(_p))), Step(_p, 2)))];
+    var module = Module([.. loop, Set(_t, Int(R(_q)))]);
+    Assert.That((TypeOf(module, "p"), TypeOf(module, "q")), Is.EqualTo((Whole, Double)), "q takes p, and an int is made of q");
+    module = Module([.. loop, new IrIf(Less(R(_q), F64(0.5)), Block(Set(_t, I(1))), null)]);
+    Holds(Double, module);
+    Assert.That(JvmCounters.Run(module), Is.SameAs(module));
+  }
+
+  /// <summary>Test design 10: the variable of the name and the type the integer would have.</summary>
+  [Test]
+  public void ANamesake_KeepsTheDouble() {
+    var namesake = L("p", IrType.I32);
+    var module = Module(Set(_p, F64(3)), new IrDeclare(namesake, I(4)), Take(_p), Set(_t, Plus(R(_t), R(namesake))));
+    Assert.That(JvmCounters.Run(module), Is.SameAs(module));
+  }
+
+  /// <summary>Test design 11: the pass is a part of O0030 and is switched off with it.</summary>
+  [Test]
+  public void TheOptions_SwitchItOff() {
+    string Type(TargetPassOptions? passes) => JvmEmitter.Legalize(Script("let t = 0; let p = 0; while (p < n && t < 99) { t = (t + (p | 0)) | 0; p += 2; } return t;"), () => PrecomputedImplementations.Module, passes: passes)
+      .Functions.Single(function => function.Name == "f").Locals.First(local => local.Name == "p").Type.ToString().ToLowerInvariant();
+    Assert.That(Type(null), Is.EqualTo(Long));
+    Assert.That(Type(TargetPassOptions.Default), Is.EqualTo(Long));
+    Assert.That(Type(TargetPassOptions.None), Is.EqualTo(Double));
+    Assert.That(Type(new TargetPassOptions { Disabled = new HashSet<string> { "O0030" } }), Is.EqualTo(Double));
+    Assert.That(Type(new TargetPassOptions { Disabled = new HashSet<string> { "O0500" } }), Is.EqualTo(Long));
+  }
+
+  /// <summary>Test design 12: a module without such a variable, and one the pass has seen, are left as they are.</summary>
+  [Test]
+  public void ASecondRun_ChangesNothing() {
+    var none = Module(Set(_t, R(_n)));
+    Assert.That(JvmCounters.Run(none), Is.SameAs(none));
+    var once = JvmCounters.Run(Module(new IrWhile(Less(R(_p), F(R(_n))), Block(Take(_p), Step(_p, 2)))));
+    Assert.That(JvmCounters.Run(once), Is.SameAs(once));
+  }
+
+  /// <summary>A write the function never gets to does not widen the variable, whatever it writes.</summary>
+  [TestCase(4503599627370495.0)]
+  [TestCase(7.0)]
+  [TestCase(0.5)]
+  public void AWriteNeverReached_LeavesTheInteger(double value)
+    => Holds(Whole, Module(Set(_p, F64(5)), new IrIf(Bin(IrBinaryOp.Greater, R(_p), F64(6)), Block(Set(_p, F64(value))), null), Take(_p)));
+
+  /// <summary>A function of loops too deep to search knows nothing in them, and is right all the same.</summary>
+  [Test]
+  public void DeepLoops_EndTheSearch() {
+    var counters = Enumerable.Range(0, 10).Select(index => L($"c{index}", IrType.F64)).ToArray();
+    var body = Block(counters.Select(IrStmt (counter) => Take(counter)).ToArray());
+    foreach (var counter in counters)
+      body = Block(new IrDeclare(counter, F64(0)), new IrWhile(Less(R(counter), F64(2)), Block([.. body.Statements, Step(counter, 1)])));
+    var module = Module(body);
+    Assert.That(TypeOf(module, "c9"), Is.EqualTo(Double));
+    Assert.That(Called(JvmCounters.Run(module), "f", 1, 0.5), Is.EqualTo(Called(module, "f", 1, 0.5)));
+  }
+
+  /// <summary>Test design 1 to 8 in java: the verifier takes the classes, and the values are those of the interpreter.</summary>
+  [TestCase("jvm/8")]
+  [TestCase("jvm/17")]
+  [TestCase("jvm/21")]
+  public void Java_GivesTheSameValues(string profile) {
+    var random = new Random(3198);
+    var modules = Enumerable.Range(0, 24).Select(_ => new Drawn(random).Module()).ToList();
+    var functions = modules.Select((module, index) => module.Functions[0] with { Name = $"f{index}" }).ToList();
+    var all = new IrModule("Drawn", functions);
+    var calls = functions.SelectMany(function => _arguments.Select(n => (function.Name, n))).ToList();
+    var printed = RunHarness(JvmEmitter.Emit(JvmEmitter.Legalize(all, () => PrecomputedImplementations.Module), JvmProfile.Parse(profile)), $$"""
+      public class Harness {
+        interface Body { int run(); }
+        static void print(Body body) {
+          try { System.out.println(body.run()); } catch (RuntimeException thrown) { System.out.println("thrown"); }
+        }
+        public static void main(String[] args) {
+          {{string.Concat(calls.Select(call => $"print(() -> Drawn.{call.Name}({call.n}, {call.n} / 2.0));\n"))}}
+        }
+      }
+      """).Split('\n');
+    Assert.That(printed, Is.EqualTo(calls.Select(call => Called(all, call.Name, call.n, call.n / 2.0) is var value && value.Contains(':') ? "thrown" : value)));
+  }
+
+  /// <summary>Test design 13: programs drawn at random give what they gave before the pass.</summary>
+  [TestCase(0, 12)]
+  [TestCase(12, 100, Category = "Slow")]
+  [TestCase(100, 200, Category = "Slow")]
+  public void DrawnPrograms_KeepTheirValues(int first, int end) {
+    var changed = 0;
+    // A round of its own seed: one that fails is found again by its number.
+    for (var round = first; round < end; ++round) {
+      var module = new Drawn(new Random(round)).Module();
+      Assert.That(IrVerifier.Verify(module), Is.Empty);
+      Same(module);
+      if (!ReferenceEquals(JvmCounters.Run(module), module))
+        ++changed;
+    }
+
+    Assert.That(changed, Is.GreaterThan((end - first) / 4), "the programs have too few counters");
+  }
+
+  /// <summary>
+  /// A function of three doubles in random loops, choices and handlers. Every loop also ends after a few passes, and
+  /// the doubles are seen as integers, compared, and by the sign of their reciprocal, which tells -0 from 0.
+  /// </summary>
+  private sealed class Drawn(Random random) {
+
+    private static readonly IrLocal[] _doubles = [_p, _q, L("r", IrType.F64)];
+
+    private readonly List<IrLocal> _fuel = [];
+
+    /// <summary>Whether a <c>finally</c> is drawn, which nothing may leave.</summary>
+    private bool _final;
+
+    public IrModule Module() {
+      var body = this.Block(4, 0, false);
+      return new("Drawn", [Function("f", IrType.I32, [_n, _d], [
+        new IrDeclare(_t, I(0)), .. _doubles.Select(local => new IrDeclare(local, this.Constant())), .. body.Statements,
+        .. _doubles.Select(local => Take(local)), new IrReturn(R(_t))
+      ])]);
+    }
+
+    private IrLocalRef Any() => R(_doubles[random.Next(3)]);
+
+    private IrConst Constant() => F64(random.Next(24) switch { 0 => 0.5, 1 => -0.0, 2 => 2147483647, 3 => 4503599627370495, var other => other - 9 });
+
+    private IrExpr Value(int depth) => random.Next(depth > 2 ? 3 : 14) switch {
+      0 => this.Any(),
+      1 => this.Constant(),
+      2 => F(R(_n)),
+      3 => new IrBind(_doubles[random.Next(3)], this.Value(depth + 1)),
+      4 or 5 or 6 => Plus(this.Any(), this.Constant()),
+      7 => Bin(IrBinaryOp.Subtract, this.Value(depth + 1), this.Value(depth + 1)),
+      8 => Bin(IrBinaryOp.Multiply, this.Value(depth + 1), this.Constant()),
+      9 => Bin(IrBinaryOp.Remainder, this.Value(depth + 1), this.Value(depth + 1)),
+      10 => new IrUnary(IrUnaryOp.Negate, this.Value(depth + 1)),
+      11 => new IrConditional(this.Test(depth + 1), this.Value(depth + 1), this.Value(depth + 1)),
+      12 => new IrStep(this.Any(), random.Next(2) == 0, random.Next(2) == 0, false),
+      _ => F(Int(this.Value(depth + 1)))
+    };
+
+    private IrExpr Number(int depth) => random.Next(5) switch {
+      0 => Int(this.Value(depth + 1), IrConversion.Trap),
+      1 => new IrConvert(IrType.U32, Int(this.Value(depth + 1))),
+      2 => new IrIntrinsic(IrIntrinsicOp.ToInt32, IrType.I32, [this.Value(depth + 1)]),
+      3 => new IrConvert(IrType.U8, this.Value(depth + 1), IrConversion.Saturate),
+      _ => Int(this.Value(depth + 1))
+    };
+
+    private IrExpr Test(int depth) {
+      var op = IrBinaryOp.Equal + random.Next(6);
+      return random.Next(depth > 2 ? 3 : 7) switch {
+        0 or 1 => Bin(op, this.Any(), this.Value(depth + 1)),
+        2 => Bin(op, this.Constant(), this.Any()),
+        3 => Bin(IrBinaryOp.LogicalAnd, this.Test(depth + 1), this.Test(depth + 1)),
+        4 => Bin(IrBinaryOp.LogicalOr, this.Test(depth + 1), this.Test(depth + 1)),
+        5 => new IrUnary(IrUnaryOp.LogicalNot, this.Test(depth + 1)),
+        _ => Bin(op, new IrConvert(IrType.I64, this.Number(depth + 1)), new IrConvert(IrType.I64, R(_t)))
+      };
+    }
+
+    private IrBlock Block(int length, int depth, bool leaves) => JvmTestRunner.Block([.. Enumerable.Range(0, random.Next(1, length + 1)).SelectMany(_ => this.Statement(depth, leaves))]);
+
+    /// <summary>A condition that ends a loop after a few passes.</summary>
+    private (IrStmt Declared, IrExpr Condition) Loop() {
+      var fuel = L($"fuel{this._fuel.Count}", IrType.I32);
+      this._fuel.Add(fuel);
+      return (new IrDeclare(fuel, I(random.Next(1, 7))),
+        Bin(IrBinaryOp.LogicalAnd, Bin(IrBinaryOp.Greater, new IrStep(R(fuel), false, true, false), I(0)), this.Test(1)));
+    }
+
+    private IEnumerable<IrStmt> Statement(int depth, bool leaves) {
+      switch (random.Next(depth > 2 ? 6 : 13)) {
+        case 0 or 1:
+          return [Set(_doubles[random.Next(3)], this.Value(0))];
+        case 2:
+          return [Take(_doubles[random.Next(3)])];
+        case 3:
+          return [Set(_t, Plus(R(_t), new IrConvert(IrType.I32, this.Number(0))))];
+        case 4:
+          return [Set(_t, Bin(IrBinaryOp.Xor, R(_t), Int(Bin(IrBinaryOp.Divide, F64(1), this.Any()))))];
+        case 5:
+          return leaves ? [new IrIf(this.Test(1), JvmTestRunner.Block(random.Next(3) switch { 0 => new IrContinue(), 1 when !this._final => new IrReturn(R(_t)), _ => new IrBreak() }), null)] : [];
+        case 6 or 7:
+          return [new IrIf(this.Test(0), this.Block(3, depth + 1, leaves), random.Next(2) == 0 ? null : this.Block(3, depth + 1, leaves))];
+        case 8: {
+          var (declared, condition) = this.Loop();
+          return [declared, new IrFor(condition, this.Block(3, depth + 1, true), JvmTestRunner.Block(Step(_doubles[random.Next(3)], random.Next(1, 4))))];
+        }
+        case 9: {
+          var (declared, condition) = this.Loop();
+          return [declared, new IrDoWhile(this.Block(3, depth + 1, true), condition)];
+        }
+        case 10: {
+          var sections = Enumerable.Range(0, 3).Select(label => new IrSwitchSection([label], label == 2 && random.Next(2) == 0, this.Block(2, depth + 1, leaves))).ToList();
+          return [new IrSwitch(Bin(IrBinaryOp.And, R(_t), I(3)), sections)];
+        }
+        case 11: {
+          var clause = new IrCatch(IrExceptionClass.Exception, null, null, this.Block(2, depth + 1, leaves));
+          var outer = this._final;
+          this._final = true;
+          var final = random.Next(2) == 0 ? this.Block(2, depth + 1, false) : null;
+          this._final = outer;
+          return [new IrTry(this.Block(3, depth + 1, leaves), final is not null && random.Next(2) == 0 ? [] : [clause], final)];
+        }
+        default: {
+          var (declared, condition) = this.Loop();
+          return [declared, new IrWhile(condition, this.Block(4, depth + 1, true))];
+        }
+      }
+    }
+
+  }
+
+}
