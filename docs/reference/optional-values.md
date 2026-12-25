@@ -201,6 +201,11 @@ and a `std::string` of its own where the function is called with a field, a glob
 captured variable it may replace, or with a part of an object or a list it may let go (#3226): the module
 gives a place on the way to the argument another value, and the effect summary of the function names it.
 
+A method runs on the object its place held at the call. Where the method may give that place another object,
+by the same rule, the call holds the object in a `std::shared_ptr` of its own until the method returns:
+`ply_nonnull(std::shared_ptr<Tree>(this->tree))->drop(…)`. A function value called through a place the module
+gives another value is held alike, as it may do anything (#3297).
+
 **The Perl frontend.** A sub without a result contract whose every return gives one reference
 type, beside a bare `return`, returns that reference. A map has no `null`, so a hash reference and
 `undef` make the result an optional map: `sub f { return if $n < 0; return \%m; }` is `f(n: i32) ->

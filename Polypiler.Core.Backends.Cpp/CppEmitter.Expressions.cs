@@ -1027,10 +1027,10 @@ public static partial class CppEmitter {
         return $"{this.EmitLambda(inPlace, true)}()";
 
       this.UseHelper(CppHelpers.NonNullFn);
-      var callee = this.EmitExpr(invoke.Callee);
       if (invoke.Arguments.Count == 0)
-        return $"{CppHelpers.NonNullFn}({callee})()";
+        return $"{CppHelpers.NonNullFn}({this.EmitCallee(invoke.Callee, null)})()";
 
+      var callee = this.EmitExpr(invoke.Callee);
       var fnVar = this.Temp("ply_fn");
       var binds = new System.Text.StringBuilder();
       binds.Append("auto ").Append(fnVar).Append(" = ").Append(callee).Append("; ");

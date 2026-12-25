@@ -772,8 +772,17 @@ internal sealed class CppForms {
 
   // --- how parameters are passed ---------------------------------------------------------------
 
+  /// <summary>
+  /// Whether a call may let go what it is made on (#3297): the object of a method or the function value, whose
+  /// place, or what holds it, is given another value while the call runs.
+  /// </summary>
+  /// <param name="function">The function that calls.</param>
+  /// <param name="callee">What the call is made on.</param>
+  /// <param name="called">The method called; <c>null</c> for a function value.</param>
+  public bool MayBeLetGo(string function, IrExpr callee, string? called) => this.MayBeReplaced(function, callee, called);
+
   /// <summary>Whether a call may give the place an argument is read from, or what holds that place, another value.</summary>
-  private bool MayBeReplaced(string function, IrExpr argument, string called)
+  private bool MayBeReplaced(string function, IrExpr argument, string? called)
     => this._places.MayBeReplaced(function, argument, called, container => this.Of(function, container) is not { IsWritten: false });
 
   /// <summary>A container a call may let go with the object that holds it is shared with the parameter.</summary>

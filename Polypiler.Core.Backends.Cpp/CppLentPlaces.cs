@@ -6,7 +6,7 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Cpp;
 
 /// <summary>
-/// The places a string or a container is lent from (#3226). C++ passes both by reference, and a reference to
+/// The places a string or a container is lent from (#3226), and an object or a function value called through (#3297). C++ passes both by reference, and a reference to
 /// a field, a global, an element or a variable a closure captures reads the new value once the place is given
 /// one, and reads freed storage once the object or the list that holds the place is let go. A call is safe
 /// where the module gives none of the places on the way another value, or where the function called writes none.
@@ -38,15 +38,15 @@ internal sealed class CppLentPlaces {
   /// <summary>Whether a call may give a place on the way to an argument another value while the parameter reads it.</summary>
   /// <param name="function">The function that calls.</param>
   /// <param name="argument">The argument.</param>
-  /// <param name="called">The function called.</param>
+  /// <param name="called">The function called; <c>null</c> for a function value, which may do anything.</param>
   /// <param name="isWritten">Whether the module changes the elements of a container after it was made.</param>
-  public bool MayBeReplaced(string function, IrExpr argument, string called, Func<IrExpr, bool> isWritten) {
+  public bool MayBeReplaced(string function, IrExpr argument, string? called, Func<IrExpr, bool> isWritten) {
     var way = this.Way(function, argument, isWritten).ToList();
     if (!way.Any(step => step.IsReplaced))
       return false;
 
     // A call of a virtual slot may run a method below it.
-    var effects = this._slots.Contains(called) ? IrEffects.Unknown : this._effects.Function(called);
+    var effects = called is null || this._slots.Contains(called) ? IrEffects.Unknown : this._effects.Function(called);
     return effects.WritesEverything || way.Any(step => effects.Writes.Contains(step.Place));
   }
 

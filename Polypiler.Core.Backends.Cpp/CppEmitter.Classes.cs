@@ -461,7 +461,16 @@ public static partial class CppEmitter {
         return $"this->{methodName}";
 
       this.UseHelper(CppHelpers.NonNull);
-      return $"{CppHelpers.NonNull}({this.EmitExpr(call.Target)})->{methodName}";
+      return $"{CppHelpers.NonNull}({this.EmitCallee(call.Target, call.Method.Function)})->{methodName}";
+    }
+
+    /// <summary>
+    /// What a call is made on: the place itself, or a copy of the pointer or the function value, which lives until
+    /// the call has returned, where the call may give the place another one (#3297).
+    /// </summary>
+    private string EmitCallee(IrExpr callee, string? called) {
+      var code = this.EmitExpr(callee);
+      return this._forms.MayBeLetGo(this.FunctionName, callee, called) ? $"{this.TypeOf(callee)}({code})" : code;
     }
 
     private string EmitTypeTest(IrTypeTest test) {

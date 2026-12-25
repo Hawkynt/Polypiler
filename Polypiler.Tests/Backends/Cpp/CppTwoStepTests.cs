@@ -176,6 +176,24 @@ public sealed class CppTwoStepTests {
     }
     """;
 
+  /// <summary>The arguments of the base constructor run left to right (#3262) in a class made in two steps, too.</summary>
+  private const string Ordered = """
+    let at = 0;
+    /** @returns {int32} */
+    function next() { at = at + 1; return at; }
+    /** @param {Pair} pair @returns {int32} */
+    function look(pair) { return pair.first * 10 + pair.second; }
+    export class Pair {
+      /** @param {int32} first @param {int32} second */
+      constructor(first, second) { /** @type {int32} */ this.first = first; /** @type {int32} */ this.second = second; }
+    }
+    export class Seen extends Pair {
+      constructor() { super(next(), next()); /** @type {int32} */ this.seen = look(this); }
+    }
+    /** @returns {int32} */
+    export function run() { return new Seen().seen; }
+    """;
+
   /// <summary>Test design 9: a constructor that reads and writes fields and calls its own methods, in one class of a derived one.</summary>
   private const string Plain = """
     export class Shape {
@@ -214,6 +232,7 @@ public sealed class CppTwoStepTests {
   [TestCase(Chained, 1210, true)]
   [TestCase(Parameters, 831, true)]
   [TestCase(Called, 48, true)]
+  [TestCase(Ordered, 12, true)]
   [TestCase(Plain, 10, false)]
   public void Construction_RunsAsTheSourceDoes(string source, int expected, bool inTwoSteps) {
     var module = Import(source);
