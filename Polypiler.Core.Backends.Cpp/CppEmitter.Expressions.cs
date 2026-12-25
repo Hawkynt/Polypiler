@@ -615,6 +615,11 @@ public static partial class CppEmitter {
           return $"std::to_string({args[0]})";
         }
 
+        case IrIntrinsicOp.FixedEcma:
+          this.UseHelper(CppHelpers.FormatFloat);
+          this.UseHelper(CppHelpers.ToFixed);
+          return $"{CppHelpers.ToFixed}({args[0]}, {args[1]})";
+
         case IrIntrinsicOp.FormatRadix: {
           var (radix, digits, upper, mode) = NumberTextOperations.RadixOf(intrinsic)!.Value;
           var integer = intrinsic.Arguments[0].Type.Integral;

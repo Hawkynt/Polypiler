@@ -68,6 +68,7 @@ internal static partial class CppHelpers {
   public const string ListIndexOf = "ply_list_index_of";
   public const string GenericCompare = "ply_compare";
   public const string FormatFloat = "ply_format_float";
+  public const string ToFixed = "ply_to_fixed";
   public const string ToRadix = "ply_to_radix";
   public const string ToUtf16 = "ply_to_u16";
   public const string PlyTask = "PlyTask";
@@ -111,7 +112,7 @@ internal static partial class CppHelpers {
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
     ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListIndexOf,
-    GenericCompare, FormatFloat, ToRadix, ToUtf16,
+    GenericCompare, FormatFloat, ToFixed, ToRadix, ToUtf16,
     HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
 
@@ -1024,18 +1025,50 @@ internal static partial class CppHelpers {
           return value < T{0} ? "-Infinity" : "Infinity";
         if (value == T{0})
           return (DotNet && std::signbit(value)) ? "-0" : "0";
-        std::ostringstream oss;
-        oss.imbue(std::locale::classic());
-        oss << std::setprecision(std::is_same_v<T, float> ? 7 : 15) << value;
-        std::string out = oss.str();
-        if constexpr (DotNet) {
-          for (char& ch : out)
-            if (ch == 'e')
-              ch = 'E';
+        // The shortest digits that read back, d.ddde-xx, laid out as the language does.
+        constexpr int first_large = !DotNet ? 21 : std::is_same_v<T, float> ? 9 : 17;
+        constexpr int last_small = DotNet ? -5 : -7;
+        char text[32];
+        const char* const end = std::to_chars(text, text + sizeof(text), value, std::chars_format::scientific).ptr;
+        const char* const first = text[0] == '-' ? text + 1 : text;
+        const char* const mark = std::find(first, end, 'e');
+        std::string digits(1, *first);
+        if (mark - first > 2)
+          digits.append(first + 2, mark);
+        int exponent = 0;
+        std::from_chars(mark + 2, end, exponent);
+        const std::size_t size = static_cast<std::size_t>(exponent);
+        const bool small = mark[1] == '-';
+        std::string out(first == text ? "" : "-");
+        if (small ? -exponent <= last_small : exponent >= first_large) {
+          out += digits[0];
+          if (digits.size() > 1)
+            out.append(1, '.').append(digits, 1);
+          out.append(1, DotNet ? 'E' : 'e').append(1, mark[1]);
+          if (DotNet && exponent < 10)
+            out += '0';
+          return out + std::to_string(exponent);
         }
-        return out;
+        if (small)
+          return out.append("0.").append(size - 1, '0').append(digits);
+        if (digits.size() <= size + 1)
+          return out.append(digits).append(size + 1 - digits.size(), '0');
+        return out.append(digits, 0, size + 1).append(1, '.').append(digits, size + 1);
       }
-      """, ["<cmath>", "<iomanip>", "<locale>", "<sstream>", "<string>", "<type_traits>"]),
+      """, ["<algorithm>", "<charconv>", "<cmath>", "<cstddef>", "<string>", "<type_traits>"]),
+
+    [ToFixed] = new("""
+      std::string ply_to_fixed(double value, int digits) {
+        if (!(std::abs(value) < 1e21))
+          return ply_format_float<double, false>(value);
+        char text[128];
+        char* const end = std::to_chars(text, text + sizeof(text), value == 0 ? 0.0 : value, std::chars_format::fixed, digits).ptr;
+        // Halfway between two texts std::to_chars takes the even digit, ECMA-262 the larger magnitude.
+        if (std::fmod(std::ldexp(std::abs(value), digits + 1), 4.0) == 1.0)
+          ++end[-1];
+        return std::string(text, end);
+      }
+      """, ["<charconv>", "<cmath>", "<string>"]),
 
     [ToRadix] = new("""
       template <int Radix, std::size_t Digits = 1, bool Upper = false, typename T>
