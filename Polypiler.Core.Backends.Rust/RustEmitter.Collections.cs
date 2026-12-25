@@ -597,7 +597,10 @@ public static partial class RustEmitter {
         // and no caller, never sees (modes/xts.js clearing its tweaks, #2863).
         var written = element.Type.IsArray && this._arrayFacts.MutableLocals.Contains(element)
           && IrClosures.Within(loop.Body).Any(statement => this.WritesArray(statement, array => array is IrLocalRef { Local: var named } && named == element));
-        if (written && (this._function.Parameters.Contains(local) || !Moves.IsUnreadAfter(this._function.Body, loop, local))) {
+        // A body that gives the variable another array first never writes the row itself (#2785).
+        var replaced = loop.Body.Statements is [IrAssign { Local: var first, Value: var fresh }, ..] && first == element
+          && !IrTree.Nodes(fresh).Any(node => node is IrLocalRef reference && reference.Local == element);
+        if (written && !replaced && (this._function.Parameters.Contains(local) || !Moves.IsUnreadAfter(this._function.Body, loop, local))) {
           into.Add(new RsExpressionStatement(this.Refuse("a row a loop over its list writes, which the list keeps")));
           return;
         }
