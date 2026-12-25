@@ -16,9 +16,10 @@ namespace Polypiler.Tests.Acceptance.Go;
 /// <summary>
 /// The steps of <c>tests/features/lang/go/be-go-exceptions.feature</c> (#3032): every way out of a <c>try</c> in C#
 /// and the forms of the Cipher files in JavaScript, vetted, built and run by the pinned go, and compared with the
-/// C# compiler's build, with what node gives and with the interpreter.
+/// C# compiler's build, with what node gives and with the interpreter; and of <c>be-go-exception-classes.feature</c>
+/// (#2960), the same for exception classes the module declares.
 /// </summary>
-[Binding, Scope(Feature = "Go backend: handlers of exceptions")]
+[Binding, Scope(Feature = "Go backend: handlers of exceptions"), Scope(Feature = "Go backend: exception classes of the module")]
 public sealed class GoExceptionSteps {
 
   private IrModule? _module;
@@ -29,10 +30,15 @@ public sealed class GoExceptionSteps {
   private string Text => string.Join("\n", this._translation!.Files!.Select(file => file.Content));
 
   [Given("^the C# handlers of every way out of a try$")]
-  public void TheHandlers() {
-    this._module = PrototypeFixture.Import("Handlers.cs", GoExceptionCases.Source);
-    var compiled = GeneratedCSharp.CompileSource(GoExceptionCases.Source);
-    this._cases = [.. GoExceptionCases.Calls.Select(call => (call, PrototypeFixture.InvokedOutcome(compiled.Method(call.Method), call)))];
+  public void TheHandlers() => this.Compile(GoExceptionCases.Source, GoExceptionCases.Calls);
+
+  [Given("^the C# exception classes thrown, caught, tested and cast$")]
+  public void TheClasses() => this.Compile(GoExceptionClassCases.Source, GoExceptionClassCases.Calls);
+
+  private void Compile(string source, IReadOnlyList<PrototypeCall> calls) {
+    this._module = PrototypeFixture.Import("Handlers.cs", source);
+    var compiled = GeneratedCSharp.CompileSource(source);
+    this._cases = [.. calls.Select(call => (call, PrototypeFixture.InvokedOutcome(compiled.Method(call.Method), call)))];
   }
 
   [Given("^the JavaScript handlers$")]
@@ -68,6 +74,12 @@ public sealed class GoExceptionSteps {
     Assert.That(calls.Select(call => $"{call}: {PrototypeFixture.InterpretedOutcome(this._module!, call)}"), Is.EqualTo(values), "the interpreter");
     new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
     Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, calls).Zip(calls, (outcome, call) => $"{call}: {outcome}"), Is.EqualTo(values), this.Text);
+  }
+
+  [Then("^\"(.*)\" of (.*) panics with \"(.*)\"$")]
+  public void Panics(string function, int argument, string message) {
+    new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, [new(function, [argument])]), Is.EqualTo(new[] { "exception: " + message }));
   }
 
   [Then("^it is refused with \"(.*)\"$")]

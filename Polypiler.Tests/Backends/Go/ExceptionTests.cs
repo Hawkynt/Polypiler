@@ -134,8 +134,4 @@ public sealed class ExceptionTests {
     Assert.That(Problems([], new IrThrow(computed)), Has.Some.Contains("an inner exception that is computed"));
   });
 
-  [Test]
-  public void AClassOfTheModule_IsNotThrownYet()
-    => Assert.That(GoIr.Problems(PrototypeFixture.Import("S.cs", "public class X : System.Exception { public X(string m) : base(m) { } } public static class S { public static void F() { throw new X(\"a\"); } }")).ToArray(), Has.Some.Contains("PLY2150"));
-
 }

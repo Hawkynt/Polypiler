@@ -93,7 +93,7 @@ public static partial class GoEmitter {
         IrStep step => this.Step(step),
         IrStructNew creation => this.StructNew(creation),
         IrStructDefault value => new GoComposite(this.TypeOf(value.Type), []) { Type = value.Type },
-        IrFieldLoad load when !IsError(load.Target.Type) => new GoSelector(this.Expression(load.Target), this.FieldName(load.Field)) { Type = load.Type },
+        IrFieldLoad load when !IsOfLibraryException(load) => new GoSelector(this.Expression(load.Target), this.FieldName(load.Field)) { Type = load.Type },
         IrStructEquals equality => this.StructEquals(equality),
         IrIntrinsic intrinsic => this.Intrinsic(intrinsic),
         IrLambda lambda => this.Lambda(lambda),

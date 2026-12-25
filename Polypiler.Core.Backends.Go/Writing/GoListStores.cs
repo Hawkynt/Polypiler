@@ -182,6 +182,7 @@ internal sealed class GoListStores(IReadOnlyDictionary<string, IrFunction> funct
 
         break;
       case IrNew created when IrExceptionClass.IsLibrary(created.Constructor):
+      case IrCall initialized when IrExceptionClass.ConstructorOf(initialized.Function) is not null:
         break;
       case IrCall or IrNew or IrMethodCall: {
         var called = reached(node).ToList();

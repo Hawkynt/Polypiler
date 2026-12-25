@@ -59,9 +59,15 @@ public static partial class GoEmitter {
     /// <summary>Whether the module compares objects by identity, which Go leaves open for pointers to values without a size.</summary>
     private bool _comparesObjects;
 
-    /// <summary>Whether Go writes a class: one of the module, with no interface, that derives from nothing but such classes.</summary>
+    /// <summary>Whether Go writes a class: one of the module, with no interface, that derives from nothing but such classes and exceptions of the library.</summary>
     private static bool IsClass(IrTypeDeclaration declaration)
-      => declaration is IrClassType { IsLibrary: false, Builtin: null, Interfaces.Count: 0 } type && (type.Base is null || IsClass(type.Base));
+      => declaration is IrClassType { IsLibrary: false, Builtin: null, Interfaces.Count: 0 } type && (type.Base is null || IsLibraryException(type.Base) || IsClass(type.Base));
+
+    /// <summary>The topmost class of the module a class derives from, or itself: what an exception of the library is to it, an <c>error</c>, is no struct to embed.</summary>
+    private static IrClassType RootOf(IrClassType type) => type.Lineage.Last(ancestor => !IrExceptionClass.IsLibrary(ancestor));
+
+    /// <summary>The class whose struct a class embeds; <see langword="null"/> for a root.</summary>
+    private static IrClassType? EmbeddedBy(IrClassType type) => type.Base is { } @base && !IrExceptionClass.IsLibrary(@base) ? @base : null;
 
     /// <summary>Whether a class is one of fields alone that nothing derives from, whose fields are all exported.</summary>
     private bool IsBare(IrTypeDeclaration declaration) => IsPlainClass(declaration) && !this._bases.Contains(declaration);
@@ -101,15 +107,19 @@ public static partial class GoEmitter {
     /// overrides.
     /// </summary>
     private void NameMembers() {
-      foreach (var hierarchy in this._classes.GroupBy(type => type.Lineage.Last(), ReferenceEqualityComparer.Instance).Select(group => group.OrderBy(type => type.Lineage.Count()).ToList())) {
+      foreach (var hierarchy in this._classes.GroupBy(RootOf, ReferenceEqualityComparer.Instance).Select(group => group.OrderBy(type => type.Lineage.Count()).ToList())) {
         // The names of a class itself, the struct it embeds among them.
-        var own = hierarchy.ToDictionary(type => type, type => type.Base is { } @base ? new HashSet<string>(StringComparer.Ordinal) { this._types[@base] } : new(StringComparer.Ordinal));
+        var own = hierarchy.ToDictionary(type => type, type => EmbeddedBy(type) is { } @base ? new HashSet<string>(StringComparer.Ordinal) { this._types[@base] } : new(StringComparer.Ordinal));
         var related = hierarchy.ToDictionary(type => type, type => hierarchy.Where(other => type.DerivesFrom(other) || other.DerivesFrom(type)).Select(other => own[other]).ToList());
         string TakeMember(IrClassType type, string wanted) {
           var name = GoNaming.Free(wanted, candidate => related[type].Any(names => names.Contains(candidate)));
           own[type].Add(name);
           return name;
         }
+
+        // The method that makes a class an error is Go's, so nothing of the source has its name.
+        if (IrExceptionClass.IsException(hierarchy[0]))
+          own[hierarchy[0]].Add(ErrorMethod);
 
         var methods = hierarchy.SelectMany(type => type.Methods.Where(method => !method.IsStatic).Select(method => (Class: type, Method: method))).ToList();
         var overridden = methods.Where(member => member.Method.Overrides is not null).Select(member => member.Method.Root).ToHashSet(ReferenceEqualityComparer.Instance);
@@ -153,6 +163,9 @@ public static partial class GoEmitter {
             this._selves[type] = TakeMember(type, "self");
         }
 
+        if (IrExceptionClass.IsException(hierarchy[0]))
+          this._messages[hierarchy[0]] = TakeMember(hierarchy[0], "message");
+
         foreach (var type in hierarchy)
           foreach (var field in type.Fields)
             this._fields[field] = TakeMember(type, GoNaming.Mixed(field.Name, IsExported(field.Name, field.Visibility)));
@@ -181,17 +194,23 @@ public static partial class GoEmitter {
     private IEnumerable<GoDecl> ClassDeclarations(IrClassType type) {
       var name = this._types[type];
       var fields = new List<GoField>();
-      if (type.Base is { } @base)
+      if (EmbeddedBy(type) is { } @base)
         fields.Add(new GoField([], Name(this._types[@base])));
 
       if (this._selves.TryGetValue(type, out var self))
         fields.Add(new GoField([self], Name(this._selfTypes.GetValueOrDefault(type, "any"))));
+
+      if (this._messages.TryGetValue(type, out var message))
+        fields.Add(new GoField([message], Name("string")));
 
       fields.AddRange(type.Fields.Select(field => new GoField([this._fields[field]], this.TypeOf(this.PlaceType(field)))));
       yield return new GoTypeDecl(name, new GoStructType(this.Sized(fields, type)));
 
       var receiver = GoNaming.Usable(char.ToLowerInvariant(name[0]).ToString());
       GoField Receiver(string spelling) => new([spelling], new GoStar(Name(name)));
+      if (message is not null)
+        yield return new GoFuncDecl(ErrorMethod, new GoFuncType([], [new GoField([], Name("string"))]), new GoBlock([new GoReturn([new GoSelector(Name(receiver), message)])])) { Receiver = Receiver(receiver) };
+
       var dispatched = type.Methods.Where(this._dispatchers.ContainsKey).ToList();
       if (dispatched.Count > 0) {
         var methods = new List<GoField>();
@@ -271,6 +290,10 @@ public static partial class GoEmitter {
         setup.Add(new GoExprStmt(Call(Name(body.Name), [receiver, .. function.Parameters.Skip(1).Select(parameter => Name(this.LocalName(parameter)))])));
       else
         setup.AddRange(body.Body.Statements);
+
+      // An exception of nothing but its message is made with it.
+      if (setup is [GoAssign { Left: [GoSelector { Target: GoIdent held, Name: var set }], Right: [var text] }] && held.Name == receiver.Name && this._messages.GetValueOrDefault(member.Class) == set && created is GoUnary { Operand: GoComposite { Elements: var zeros } whole })
+        (setup, created) = ([], new GoUnary("&", whole with { Elements = [new GoKeyValue(Name(set), text), .. zeros] }));
 
       List<GoStmt> statements = setup.Count == 0 ? [new GoReturn([created])] : [new GoAssign([receiver], ":=", [created]), .. setup];
       if (!Terminates(statements))
@@ -361,9 +384,10 @@ public static partial class GoEmitter {
     /// <summary>A call of a generated function on a reference, which is made the first time it is needed.</summary>
     private GoCall ReferenceHelper(string wanted, IrClassType from, IrClassType to, Func<GoExpr, IReadOnlyList<GoStmt>> body, GoExpr argument) {
       if (!this._references.TryGetValue((wanted, from, to), out var name)) {
+        GoExpr Reference(IrClassType type) => IrExceptionClass.IsLibrary(type) ? Name("error") : new GoStar(Name(this._types[type]));
         name = this.TakeHelper(wanted);
         this._references[(wanted, from, to)] = name;
-        this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["o"], new GoStar(Name(this._types[from])))], [new GoField([], new GoStar(Name(this._types[to])))]), new GoBlock(body(Name("o")))) { IsHelper = true });
+        this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["o"], Reference(from))], [new GoField([], Reference(to))]), new GoBlock(body(Name("o")))) { IsHelper = true });
       }
 
       return new GoCall(Name(name), [argument]) { Type = IrType.Object(to) };

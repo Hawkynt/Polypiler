@@ -56,7 +56,65 @@ public static partial class GoEmitter {
     /// <summary>The last statement of the function being written, whose <c>finally</c> block the function itself may defer.</summary>
     private IrStmt? _last;
 
-    private static bool IsError(IrType type) => type.IsObject && type.ClassType is { } known && IrExceptionClass.IsLibrary(known);
+    /// <summary>The method of Go's <c>error</c>, which gives the message.</summary>
+    private const string ErrorMethod = "Error";
+
+    /// <summary>The field of an exception class of the module that holds the message, by the class that derives from the library's.</summary>
+    private readonly Dictionary<IrClassType, string> _messages = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Whether a type is one of an exception of the library, whose Go type is <c>error</c>.</summary>
+    private static bool IsError(IrType type) => type.IsObject && type.ClassType is { } known && IsLibraryException(known);
+
+    private static bool IsLibraryException(IrClassType type) => IrExceptionClass.IsLibrary(type) && IrExceptionClass.IsException(type);
+
+    /// <summary>Whether a type is an exception class of the module (#2960), a struct with the method <c>Error</c> held through a pointer.</summary>
+    private bool IsOwnError(IrType type) => type.IsObject && type.ClassType is { } known && this.IsWritten(known) && IrExceptionClass.IsException(known);
+
+    /// <summary>Whether a load reads what every exception has: its message, its inner exception.</summary>
+    private static bool IsOfLibraryException(IrFieldLoad load) => IsError(load.Target.Type) || (load.Target.Type.ClassType is { } type && type.Lineage.Any(ancestor => IrExceptionClass.IsLibrary(ancestor) && ancestor.Owns(load.Field)));
+
+    /// <summary>
+    /// An exception of the module as an <c>error</c>: the pointer to its own class, which is the pointer at hand
+    /// where nothing derives from its class. <c>nil</c> stays <c>nil</c>, where Go would make an error of a pointer that is.
+    /// </summary>
+    private GoExpr AsError(IrExpr value) {
+      while (value is IrCast { Value: var derived } && this.IsOwnError(derived.Type))
+        value = derived;
+
+      var from = value.Type.ClassType!;
+      var written = this.Expression(value);
+      if (value is IrNew || value is IrNull)
+        return written;
+
+      GoExpr Whole(GoExpr reference) => this._bases.Contains(from)
+        ? new GoTypeAssert(Call(new GoSelector(reference, this._dynamicObjects[RootOf(from)])), Name("error"))
+        : reference;
+      return this.IsObject(value) ? Whole(written) : this.ReferenceHelper($"ply{this._types[from]}AsError", from, IrExceptionClass.Exception, reference => [
+        new GoIf(null, new GoBinary(reference, "==", Name("nil")), new GoBlock([new GoReturn([Name("nil")])]), null),
+        new GoReturn([Whole(reference)])
+      ], written);
+    }
+
+    /// <summary>The call of a constructor of the library with which one of the module begins: it stores the message.</summary>
+    private IEnumerable<GoStmt> Initialized(IrCall call, IrConstructor constructor) {
+      var type = call.Arguments[0].Type.ClassType!;
+      IrExpr[] arguments = [.. call.Arguments.Skip(1)];
+      var owner = IrExceptionClass.All.First(known => known.Constructors.Contains(constructor));
+      if (ReferenceEquals(constructor, IrExceptionClass.IoErrorOfKind) || HasComputedInner(arguments))
+        return [new GoExprStmt(this.Inexpressible(HasComputedInner(arguments) ? ComputedInner : "the kind of an IoError"))];
+
+      // Exception words its message with the class of the object, which only the object knows where others derive from this one.
+      var named = ReferenceEquals(owner, IrExceptionClass.Exception);
+      if (named && this._bases.Contains(type) && (arguments.Length == 0 || this.MayBeNull(arguments[0])))
+        return [new GoExprStmt(this.Inexpressible($"the message of an object made without one, by '{type.Name}' or a class derived from it"))];
+
+      return [new GoAssign([new GoSelector(this.Expression(call.Arguments[0]), this._messages[RootOf(type)])], "=", [this.Expression(this.MessageOf(named ? type : owner, arguments))])];
+    }
+
+    private const string ComputedInner = "an inner exception that is computed";
+
+    /// <summary>Whether the arguments of a constructor hold an inner exception whose evaluation could be observed: Go keeps none.</summary>
+    private static bool HasComputedInner(IReadOnlyList<IrExpr> arguments) => arguments is [_, not (IrLocalRef or IrNull or IrConst), ..];
 
     /// <summary>Counts the loop or switch a statement is around what is written in it, or takes it away again.</summary>
     private void Within(IrStmt statement, int change) {
@@ -198,7 +256,7 @@ public static partial class GoEmitter {
       var enclosed = this.Enclose(WaysOut(attempt.Body), Ends(attempt.Body), output);
       var body = this.Literal(enclosed, () => this.Statements(attempt.Body.Statements));
       foreach (var clause in attempt.Catches) {
-        if (!ReferenceEquals(clause.Class, IrExceptionClass.Exception))
+        if (!ReferenceEquals(clause.Class, IrExceptionClass.Exception) && !this.IsWritten(clause.Class))
           this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'catch of {clause.Class.Name}' cannot be emitted as Go");
 
         if (!IrExceptionFilter.MayRunLate(attempt, clause))
@@ -209,7 +267,7 @@ public static partial class GoEmitter {
       if (body.Body.Statements.Count == 0)
         return [];
 
-      var caught = attempt.Catches is [{ Local: { } only, Body: var single }] && !Reassigns(single, only) ? this.LocalName(only) : this.FreeLocal("err");
+      var caught = attempt.Catches is [{ Local: { } only, Body: var single, Class.IsLibrary: true }] && !Reassigns(single, only) ? this.LocalName(only) : this.FreeLocal("err");
       var handler = this.Clauses(attempt.Catches, 0, caught);
       var call = Call(this.Helper(GoHelpers.Try), body);
       var behind = this.Behind(enclosed);
@@ -237,6 +295,9 @@ public static partial class GoEmitter {
         return [new GoExprStmt(Call(Name("panic"), Name(caught)))];
 
       var clause = clauses[index];
+      if (this.IsWritten(clause.Class))
+        return this.ClauseOfClass(clauses, index, caught);
+
       var output = new List<GoStmt>();
       this._scopes.Add([]);
       if (clause.Local is { } local) {
@@ -268,32 +329,85 @@ public static partial class GoEmitter {
       return output;
     }
 
-    /// <summary>The message of an exception of the library where it is made: the one given, or the text of its class where none or <c>null</c> is.</summary>
-    private IrExpr MessageOf(IrNew created) {
-      var type = created.Type.ClassType!;
-      return created.Arguments is not [{ Type.IsString: true } given, ..] ? new IrStrConst(IrExceptionClass.DefaultMessage(type))
+    /// <summary>
+    /// A clause for a class of the module: <c>if e, ok := err.(*T); ok { … }</c>, of a class others derive from
+    /// <c>if e := plyErrorAsT(err); e != nil { … }</c>. No trap and no exception of the library is of such a class,
+    /// so the test misses none.
+    /// </summary>
+    private List<GoStmt> ClauseOfClass(IReadOnlyList<IrCatch> clauses, int index, string caught) {
+      var clause = clauses[index];
+      this._scopes.Add([]);
+      var bound = Name("_");
+      if (clause.Local is { } local) {
+        this._scopes[^1].Add(local);
+        if (this._read.Contains(local))
+          bound = Name(this.LocalName(local));
+
+        if (!Reassigns(clause.Body, local))
+          this._objects.Add(local);
+      }
+
+      GoStmt? init;
+      GoExpr condition;
+      if (!this._bases.Contains(clause.Class)) {
+        var ok = Name(this.FreeLocal("ok"));
+        (init, condition) = (new GoAssign([bound, ok], ":=", [new GoTypeAssert(Name(caught), new GoStar(Name(this._types[clause.Class])))]), ok);
+      } else {
+        var converted = this.Downcast(IrExceptionClass.Exception, clause.Class, Name(caught));
+        (init, condition) = bound.Name == "_" ? (null, IsSome(converted)) : (new GoAssign([bound], ":=", [converted]), IsSome(bound));
+      }
+
+      var output = new List<GoStmt>();
+      var outer = this._caught;
+      this._caught = caught;
+      if (clause.Filter is { } filter) {
+        var (holds, prelude) = this.Capture(filter);
+        output.AddRange(prelude);
+        // The statements run for an exception of any class, for which the variable is not there yet.
+        if (prelude.Count > 0 && IrTree.Nodes(filter).Any(node => node is IrLocalRef reference && reference.Local == clause.Local))
+          this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'exception filter of a catch of {clause.Class.Name} that needs statements' cannot be emitted as Go");
+
+        condition = new GoBinary(condition, "&&", holds) { Type = IrType.Bool };
+      }
+
+      var body = this.Statements(clause.Body.Statements);
+      this._caught = outer;
+      this._scopes.RemoveAt(this._scopes.Count - 1);
+      var rest = this.Clauses(clauses, index + 1, caught);
+      if (body.Count == 0 && condition is GoIdent tested)
+        return [new GoIf(init, new GoUnary("!", tested), new GoBlock(rest), null)];
+
+      return Terminates(body) && !Declares(rest)
+        ? [.. output, new GoIf(init, condition, new GoBlock(body), null), .. rest]
+        : [.. output, new GoIf(init, condition, new GoBlock(body), rest is [GoIf next] ? next : new GoBlockStmt(new GoBlock(rest)))];
+    }
+
+    /// <summary>The message of an exception where it is made: the one given, or the text of its class where none or <c>null</c> is.</summary>
+    private IrExpr MessageOf(IrClassType type, IReadOnlyList<IrExpr> arguments)
+      => arguments is not [{ Type.IsString: true } given, ..] ? new IrStrConst(IrExceptionClass.DefaultMessage(type))
         : this.MayBeNull(given) ? new IrCoalesce(this.Nullable(given), new IrStrConst(IrExceptionClass.DefaultMessage(type)))
         : given;
-    }
 
     /// <summary>
     /// The panic of a thrown exception: the message of one made in place as its text, computed where it is no
     /// constant (#2968); any other the error it is, which has to be one.
     /// </summary>
     private GoStmt Panic(IrExpr exception) {
-      while (exception is IrCast { Value: var derived } && IsError(derived.Type))
+      while (exception is IrCast { Value: var derived } && (IsError(derived.Type) || this.IsOwnError(derived.Type)))
         exception = derived;
 
       GoExpr thrown;
       if (exception is IrNew created && IsError(created.Type))
-        thrown = this.Expression(this.MessageOf(created));
+        thrown = this.Expression(this.MessageOf(created.Type.ClassType!, created.Arguments));
+      else if (this.IsOwnError(exception.Type))
+        thrown = this.IsObject(exception) ? this.AsError(exception) : Call(this.Helper(GoHelpers.NotNilError), this.AsError(exception));
       else if (IsError(exception.Type))
         thrown = this.IsObject(exception) ? this.Expression(exception) : Call(this.Helper(GoHelpers.NotNilError), this.Expression(exception));
       else
         thrown = this.Inexpressible("throw of " + KindOf(exception));
 
-      if (exception is IrNew { Arguments: [_, var inner, ..] } && inner is not (IrLocalRef or IrNull or IrConst))
-        this.Inexpressible("an inner exception that is computed");
+      if (exception is IrNew { Arguments: var given } && IsError(exception.Type) && HasComputedInner(given))
+        this.Inexpressible(ComputedInner);
 
       return new GoExprStmt(Call(Name("panic"), thrown));
     }
@@ -302,13 +416,13 @@ public static partial class GoEmitter {
     private GoExpr? Exceptions(IrExpr expression) {
       switch (expression) {
         case IrNew created when IsError(created.Type):
-          if (created.Arguments is [_, not (IrLocalRef or IrNull or IrConst), ..])
-            return this.Inexpressible("an inner exception that is computed");
+          if (HasComputedInner(created.Arguments))
+            return this.Inexpressible(ComputedInner);
 
-          return new GoCall(Member("errors", "New"), [this.Expression(this.MessageOf(created))]) { Type = created.Type };
-        case IrFieldLoad load when IsError(load.Target.Type):
+          return new GoCall(Member("errors", "New"), [this.Expression(this.MessageOf(created.Type.ClassType!, created.Arguments))]) { Type = created.Type };
+        case IrFieldLoad load when IsOfLibraryException(load):
           return ReferenceEquals(load.Field, IrExceptionClass.Message)
-            ? new GoCall(new GoSelector(this.Expression(load.Target), "Error"), []) { Type = IrType.String }
+            ? new GoCall(new GoSelector(this.Expression(load.Target), ErrorMethod), []) { Type = IrType.String }
             : this.Inexpressible($"{load.Field.Name} of an exception");
         case IrTypeTest test when IsError(test.Value.Type) && test.Target.ClassType is { } target && test.Value.Type.ClassType!.DerivesFrom(target):
           return IsSome(this.Expression(test.Value));

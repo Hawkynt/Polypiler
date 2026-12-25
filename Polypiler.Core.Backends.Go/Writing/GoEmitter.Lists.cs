@@ -291,7 +291,7 @@ public static partial class GoEmitter {
 
     /// <summary>The functions of the module an expression itself may run: the one it calls, the constructor, or every body a virtual call may select. The constructor of a library class is none of them.</summary>
     private IEnumerable<string> Reached(IrExpr node) => node switch {
-      IrCall call => [call.Function],
+      IrCall call => IrExceptionClass.ConstructorOf(call.Function) is null ? [call.Function] : [],
       IrNew created when !IrExceptionClass.IsLibrary(created.Constructor) => [created.Constructor.Function],
       IrMethodCall { Kind: IrMethodCallKind.Virtual } call => this._classes.SelectMany(type => type.Methods).Where(method => ReferenceEquals(method.Root, call.Method.Root)).Select(method => method.Function),
       IrMethodCall { Kind: not IrMethodCallKind.Interface } call => [call.Method.Function],

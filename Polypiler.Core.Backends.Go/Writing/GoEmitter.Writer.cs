@@ -222,7 +222,12 @@ public static partial class GoEmitter {
     /// <summary>The names of the struct types and their fields: exported, as a caller builds and reads the values.</summary>
     private void NameTypes(IrModule module) {
       foreach (var declaration in module.Types) {
-        this._types[declaration] = this.Take(GoNaming.Mixed(declaration.Name, true));
+        var wanted = GoNaming.Mixed(declaration.Name, true);
+        // A struct that embeds one called Error has a field of the name, which would hide the method.
+        if (wanted == ErrorMethod && this._bases.Contains(declaration) && declaration is IrClassType known && IrExceptionClass.IsException(known))
+          wanted = GoNaming.Free(wanted, name => name == ErrorMethod || this._packageNames.Contains(name));
+
+        this._types[declaration] = this.Take(wanted);
         var fields = declaration switch {
           IrStructType { IsDefined: true } structure => structure.Fields,
           IrClassType type when this.IsBare(type) => type.Fields,

@@ -502,6 +502,8 @@ public static partial class GoEmitter {
           var target = step.Target is IrArrayLoad element ? this.Load(element) : this.Expression(step.Target);
           return [this.Stepped(step, target)];
         }
+        case IrCall { Function: var called } call when !this._functions.ContainsKey(called) && IrExceptionClass.ConstructorOf(called) is { } library:
+          return this.Initialized(call, library);
         case IrCall or IrMethodCall or IrInvoke or IrThrowExpression:
         case IrIntrinsic change when ChangesElements(change):
           return [new GoExprStmt(this.Expression(expression))];

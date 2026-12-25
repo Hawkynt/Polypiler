@@ -105,6 +105,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
 | trap, throw | a panic with the text of the trap; of an exception its message, computed where it is no constant (#2968), or the text of its class where it has none or `null` |
 | exception of the library held as a value, `try` (#3032) | an `error`; a function literal `plyTry` runs and a `defer`; [below](#exceptions) |
+| exception class of the module (#2960) | a struct with the message in a field and the method `Error() string`, held and thrown as a pointer; [below](#exceptions) |
 | write to a stream, exit, sleep of the [host](../adr/0010-ir-host-layer.md) (#3059) | `os.Stdout.WriteString(s)`, `os.Stderr.WriteString(s)`, under `if s != nil` where the string may be `null`; `os.Exit(int(n))`, after which no `defer` runs; `time.Sleep(time.Duration(n))` |
 | arguments, environment, platform, program of the host (#3059) | `plyArguments()`, `plyEnvironment(name)`, a `*string` that is `nil` for a variable that is not set, `plyPlatform()`, `plyProgram()` |
 | random number, secure random bytes (#3059) | `rand.Float64()` of `math/rand/v2`; `plySecureBytes(n)` of `crypto/rand`, `integer overflow` for a negative count |
@@ -163,7 +164,7 @@ UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of 
 source starts every run of a program with the same seed.
 
 Refused: a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; interfaces, classes that implement one, type tests and casts between a class and an interface,
-exception classes of the module, a clause or a type test for one class of exception, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the value equality of a record class, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
+a clause or a type test for one class of exception of the library, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the value equality of a record class, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Regular expressions
@@ -268,7 +269,35 @@ func (i *Instance) Valid(k float64) bool {
 | `return v` in a literal | `result = v`, and `return result` behind it; where the body may come to its end as well, behind `if returned` |
 | `break`, `continue` out of a literal | the same with `broke`, `continued`; `way`, a number, where there are several ways |
 
-A clause for another class than `Exception` is `PLY2160`, a type test of an exception `PLY2151`: Go has one text
+A class the module derives from `Exception` or another class of the library is a type of its own, which no trap
+and no exception of the library has (#2960), so a clause for one takes exactly what the IR's does:
+
+```go
+type Coded struct {
+	message string
+	Code    int32
+}
+
+func (c *Coded) Error() string {
+	return c.message
+}
+```
+
+| IR | Go |
+| --- | --- |
+| `new Coded("a", 3)`, `throw` of it | `NewCoded("a", 3)`; `panic(NewCoded("a", 3))`, which a caller of the package gets with `recover` or `errors.As` |
+| message | `c.Error()`; made without one or with `null` the text .NET gives |
+| a clause for a class nothing derives from | `if e, ok := err.(*Coded); ok { … }`, the next clause in the `else`, `panic(err)` at the end |
+| a clause for a class others derive from | `if e := plyErrorAsCoded(err); e != nil { … }`, a type switch with a case for each class |
+| type test, `as`, cast from an exception of the library | `plyErrorAsCoded(e) != nil`, `plyErrorAsCoded(e)`, `plyErrorToCoded(e)`, which panics with `invalid cast` |
+| such an object as an exception of the library | the pointer; `plyCodedAsError(c)` where it may be `nil`, which gives a `nil` error, and `c.Object().(error)`, the whole object, where classes derive from its class |
+
+A method of the source named `Error` becomes `Error2`, and so does a class of that name others derive from, whose
+struct would hide the method in theirs. Refused (`PLY2151`): the message of an object made without
+one where its class derives from `Exception` and another class from it, since only the object knows its class; the
+inner exception, as of any other. A filter of such a clause that needs statements and the variable is `PLY2160`.
+
+A clause for another class of the library than `Exception` is `PLY2160`, a type test for one `PLY2151`: Go has one text
 for an index outside an array and one outside a list, and `null` arrays give it as well. A stack that overflows ends
 a Go program; no `recover` stops that.
 

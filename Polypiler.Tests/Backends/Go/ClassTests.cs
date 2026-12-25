@@ -230,7 +230,6 @@ public sealed class ClassTests {
   }
 
   [TestCase("public interface I { int M(); } public class A : I { public int M() => 1; } public static class S { public static int F() { I i = new A(); return i.M(); } }", GoEmitter.TypeUnsupported)]
-  [TestCase("public class E : System.Exception { } public static class S { public static void F() { throw new E(); } }", GoEmitter.TypeUnsupported)]
   public void WhatHasNoFormYet_IsRefused(string source, string code)
     => Assert.That(GoIr.Problems(PrototypeFixture.Import("S.cs", source)), Has.Some.Contains(code));
 

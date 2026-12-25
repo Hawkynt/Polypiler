@@ -49,7 +49,7 @@ public static partial class GoEmitter {
     /// <summary><c>==</c> or <c>!=</c> of two references, the one of a derived class as one of the other's class, since Go compares pointers of one type.</summary>
     private GoExpr Identity(IrExpr left, IrExpr right, string op) {
       // Two values of Go's run-time errors are equal where their contents are.
-      if (IsError(left.Type) && left is not IrNull && right is not IrNull)
+      if ((IsError(left.Type) || IsError(right.Type)) && left is not IrNull && right is not IrNull)
         return this.Inexpressible("identity of two exceptions");
 
       var operands = this.Operands(this.As(left, right.Type), this.As(right, left.Type));
