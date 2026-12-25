@@ -107,7 +107,8 @@ internal sealed partial class Lowering {
           ? new IrCollection(count, IrType.I32, [this.Read(member.Expression)])
           : throw new UnsupportedException(member, Member(model.GetTypeInfo(member.Expression).Type!, member.Name.Identifier.Text));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when this.CollectionOf(element.Expression) is { IsList: true } list:
-        return CollectionOp(IrCollectionOp.ListGet, list, this.Read(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression));
+        var items = this.Read(element.Expression);
+        return CollectionOp(IrCollectionOp.ListGet, list, items, this.IndexIn(items, element));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when this.CollectionOf(element.Expression) is { Kind: IrTypeKind.Map } map:
         return CollectionOp(IrCollectionOp.MapGet, map, this.Read(element.Expression), this.Value(element.ArgumentList.Arguments[0].Expression));
       case InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member } invocation when this.CollectionOf(member.Expression) is { } owner && !this.IsLinq(invocation):
@@ -125,17 +126,31 @@ internal sealed partial class Lowering {
   /// <summary>A member of a collection type as a diagnostic names it: <c>List&lt;int&gt;.Sort</c>.</summary>
   private static string Member(ITypeSymbol type, string name) => $"{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}.{name}";
 
+  /// <summary>An empty collection.</summary>
+  private static IrCollection NewCollection(IrType type)
+    => CollectionOp(type.Kind switch { IrTypeKind.List => IrCollectionOp.ListNew, IrTypeKind.Map => IrCollectionOp.MapNew, _ => IrCollectionOp.SetNew }, type);
+
+  /// <summary>
+  /// <c>[]</c> as a collection inside an expression. One with elements is made in front of a statement by
+  /// <see cref="CollectionInitialized"/>, so any other place refuses it.
+  /// </summary>
+  private static IrCollection EmptyCollection(CollectionExpressionSyntax expression, IrType type)
+    => expression.Elements.Count == 0 ? NewCollection(type)
+      : throw new UnsupportedException(expression, "a collection initializer other than the value of a variable or a return");
+
   /// <summary>
   /// <c>new List&lt;T&gt;()</c>, <c>new List&lt;T&gt;(array)</c>, <c>new Dictionary&lt;TKey, TValue&gt;()</c>
-  /// and <c>new HashSet&lt;T&gt;()</c>; a capacity, a comparer and any other argument is refused.
+  /// and <c>new HashSet&lt;T&gt;()</c>, each also with a capacity; a comparer and any other argument is refused.
   /// </summary>
   private IrExpr CollectionCreation(BaseObjectCreationExpressionSyntax creation, IrType type) {
     var arguments = creation.ArgumentList?.Arguments ?? [];
-    if (arguments.Count == 0)
-      return CollectionOp(type.Kind switch { IrTypeKind.List => IrCollectionOp.ListNew, IrTypeKind.Map => IrCollectionOp.MapNew, _ => IrCollectionOp.SetNew }, type);
+    if (arguments.Count == 0 || (this.CapacityOf(creation) is { } capacity && this.IsSized(creation, capacity)))
+      return NewCollection(type);
 
     var created = model.GetTypeInfo(creation).Type!;
     var refused = $"new {created.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}({string.Join(", ", arguments.Select(argument => model.GetTypeInfo(argument.Expression).Type?.ToDisplayString()))})";
+    if (this.CapacityOf(creation) is not null)
+      throw new UnsupportedException(creation, $"{refused} with a capacity that may be negative or has an effect, where it cannot be checked in front of the statement");
     if (!type.IsList || arguments.Count != 1)
       throw new UnsupportedException(creation, refused);
 
@@ -162,8 +177,8 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// A collection with its elements, as the value of a variable or of a return: a creation with a
-  /// collection initializer, or a collection expression of a list. The collection is made in a
+  /// A collection with its elements, as the value of a variable, of a field where it is declared or of a return: a
+  /// creation with a collection initializer, or a collection expression of a list or, without a spread, a set. The collection is made in a
   /// temporary, or in the variable declared, and every element added after - to a dictionary by
   /// <c>Add</c> for <c>{ k, v }</c>, which traps for a key present, and by the indexer for
   /// <c>[k] = v</c>; <see langword="null"/> for any other value.
@@ -179,11 +194,20 @@ internal sealed partial class Lowering {
         elements = initializer.Expressions;
         break;
       case CollectionExpressionSyntax expression when this.Map(model.GetTypeInfo(expression).ConvertedType, expression) is { IsList: true } list:
+        if (this._stepped.TryGetValue(expression, out var joined))
+          return (joined, []);
+
+        if (SpreadOf(expression) is { } spread)
+          return this.SpreadInitialized(expression, spread, list, into, declared);
+
         type = list;
-        start = CollectionOp(IrCollectionOp.ListNew, list);
-        elements = expression.Elements.Select(element => element is ExpressionElementSyntax plain
-          ? plain.Expression
-          : throw new UnsupportedException(element, "a spread in a collection expression"));
+        start = NewCollection(list);
+        elements = expression.Elements.Cast<ExpressionElementSyntax>().Select(element => element.Expression);
+        break;
+      case CollectionExpressionSyntax expression when this.Map(model.GetTypeInfo(expression).ConvertedType, expression) is { Kind: IrTypeKind.Set } set && expression.Elements.All(element => element is ExpressionElementSyntax):
+        type = set;
+        start = NewCollection(set);
+        elements = expression.Elements.Cast<ExpressionElementSyntax>().Select(element => element.Expression);
         break;
       default:
         return null;
@@ -221,16 +245,18 @@ internal sealed partial class Lowering {
       return null;
 
     var collection = this.Read(element.Expression);
-    var at = element.ArgumentList.Arguments[0].Expression;
-    var index = owner.IsList ? this.Index(at) : this.Value(at);
-    if (alsoRead) {
-      collection = this.Once(collection, into);
-      index = this.Once(index, into);
+    if (owner.IsList) {
+      var (list, index) = this.Written(collection, element, into, alsoRead);
+      return (() => CollectionOp(IrCollectionOp.ListGet, owner, list, index), value => new IrExprStmt(CollectionOp(IrCollectionOp.ListSet, owner, list, index, value)));
     }
 
-    return owner.IsList
-      ? (() => CollectionOp(IrCollectionOp.ListGet, owner, collection, index), value => new IrExprStmt(CollectionOp(IrCollectionOp.ListSet, owner, collection, index, value)))
-      : (() => CollectionOp(IrCollectionOp.MapGet, owner, collection, index), value => new IrExprStmt(CollectionOp(IrCollectionOp.MapPut, owner, collection, index, value)));
+    var key = this.Value(element.ArgumentList.Arguments[0].Expression);
+    if (alsoRead) {
+      collection = this.Once(collection, into);
+      key = this.Once(key, into);
+    }
+
+    return (() => CollectionOp(IrCollectionOp.MapGet, owner, collection, key), value => new IrExprStmt(CollectionOp(IrCollectionOp.MapPut, owner, collection, key, value)));
   }
 
   /// <summary>
@@ -328,6 +354,9 @@ internal sealed partial class Lowering {
         default:
           throw new UnsupportedException(loop, "a foreach over a dictionary that deconstructs its entry into anything but two new variables");
       }
+    } else if (loop is ForEachVariableStatementSyntax parts && part is null && type.Element!.StructType is { } tuple && this._tuples.Any(made => made.Type == tuple)) {
+      element = this.Local($"$t{this._locals.Count}", type.Element);
+      this.DeconstructElement(parts, element, body);
     } else if (loop is not ForEachStatementSyntax single) {
       // A deconstruction of an element, which no element type of the IR has, is refused as the statement it is.
       return null;
@@ -356,7 +385,7 @@ internal sealed partial class Lowering {
     var declared = this.Map(((ILocalSymbol)symbol).Type, (SyntaxNode?)written ?? loop);
     var converted = this.Local(symbol.Name, declared);
     this._variables[symbol] = converted;
-    body.Add(new IrDeclare(converted, Convert(new IrLocalRef(local), declared, this.IsChecked(loop))));
+    body.Add(new IrDeclare(converted, this.Converted(new IrLocalRef(local), declared, this.IsChecked(loop))));
   }
 
 }

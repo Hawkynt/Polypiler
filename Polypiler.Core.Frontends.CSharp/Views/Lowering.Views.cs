@@ -55,8 +55,11 @@ internal sealed partial class Lowering {
   private static IrExpr ToView(IrExpr value, IrType view)
     => value.Type == view ? value : new IrIntrinsic(IrIntrinsicOp.ViewOf, view, [value]);
 
-  /// <summary>An expression as a view of its elements: a view, or an array as a writable view of the whole of it.</summary>
+  /// <summary>An expression as a view of its elements: a view, an array as a writable view of the whole of it, or a table of the module as a read-only one.</summary>
   private IrExpr AsView(ExpressionSyntax expression) {
+    if (model.GetTypeInfo(expression).ConvertedType is IArrayTypeSymbol && this.TableOf(expression) is { } table)
+      return Viewed(table);
+
     var value = this.Value(expression);
     return value.Type.IsArray ? ToView(value, IrType.Span(value.Type.Element!)) : value;
   }
@@ -106,19 +109,9 @@ internal sealed partial class Lowering {
     return new IrBinary(IrBinaryOp.Subtract, new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [view]), this.Index(fromEnd.Operand));
   }
 
-  /// <summary>Whether evaluating an expression twice is the same as evaluating it once: a variable, a constant, or a view of one.</summary>
+  /// <summary>Whether evaluating an expression twice is the same as evaluating it once: a variable, a constant, an array of the module, which nothing assigns, or a view of one.</summary>
   private static bool IsSimple(IrExpr expression)
-    => expression is IrLocalRef or IrConst || (expression is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] } && IsSimple(whole));
-
-  /// <summary><c>v[^n]</c>: the element counted from the end of a view or an array that is a variable.</summary>
-  private IrExpr FromEnd(ElementAccessExpressionSyntax access, PrefixUnaryExpressionSyntax fromEnd) {
-    var source = this.Read(access.Expression);
-    if (!IsSimple(source))
-      throw new UnsupportedException(fromEnd, "an index from the end of an expression that is not a variable");
-
-    IrExpr length = source.Type.IsArray ? new IrArrayLength(source) : new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [source]);
-    return new IrArrayLoad(source, new IrBinary(IrBinaryOp.Subtract, length, this.Index(fromEnd.Operand)));
-  }
+    => expression is IrLocalRef or IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true } || (expression is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] } && IsSimple(whole));
 
   /// <summary>
   /// <c>new Span&lt;T&gt;(array)</c> and <c>new Span&lt;T&gt;(array, start, length)</c>; the span of one element
@@ -158,7 +151,10 @@ internal sealed partial class Lowering {
         if (model.GetTypeInfo(arguments[0]).Type is not IArrayTypeSymbol || method.Parameters.Skip(method.ReducedFrom is null ? 1 : 0).Any(parameter => parameter.Type.SpecialType != SpecialType.System_Int32))
           throw new UnsupportedException(invocation, $"{name} of anything but an array, at an int");
 
-        return Node(IrIntrinsicOp.ViewOf, type, [this.Written(arguments[0]), .. arguments.Skip(1).Select(this.Index)]);
+        // A part of a table of the module is viewed where it is only read: the writable view C# makes first is never seen.
+        return model.GetTypeInfo(invocation).ConvertedType is var expected && IsReadOnlyView(expected) && this.TableOf(arguments[0]) is { } table
+          ? Node(IrIntrinsicOp.ViewOf, this.ViewType(expected, invocation)!, [table, .. arguments.Skip(1).Select(this.Index)])
+          : Node(IrIntrinsicOp.ViewOf, type, [this.Written(arguments[0]), .. arguments.Skip(1).Select(this.Index)]);
       case "Slice":
         return Node(IrIntrinsicOp.Slice, type, [this.Value(arguments[0]), .. arguments.Skip(1).Select(this.Index)]);
       case "CopyTo":
@@ -174,16 +170,13 @@ internal sealed partial class Lowering {
       case "SequenceEqual":
         return Node(IrIntrinsicOp.ViewEqual, IrType.Bool, this.AsView(arguments[0]), this.AsView(arguments[1]));
       case "ToArray":
-        return Node(IrIntrinsicOp.ViewToArray, type, this.Value(arguments[0]));
+        return Utf8(arguments[0]) is { } bytes ? BytesOf(type, bytes) : Node(IrIntrinsicOp.ViewToArray, type, this.Value(arguments[0]));
       case "Cast" or "AsBytes":
         return this.Reinterpreted(invocation, name, arguments[0]);
       case "Read":
         return this.Marshalled(invocation, name, type, IrIntrinsicOp.LoadLittle, [this.AsView(arguments[0]), new IrConst(IrType.I32, 0)]);
       default:
         var value = this.Value(arguments[1]);
-        if (!Pure(value))
-          throw new UnsupportedException(arguments[1], $"{name} with a value that can trap or has an effect");
-
         return this.Marshalled(invocation, name, value.Type, IrIntrinsicOp.StoreLittle, [this.AsView(arguments[0]), new IrConst(IrType.I32, 0), value]);
     }
   }

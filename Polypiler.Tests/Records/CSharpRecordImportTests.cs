@@ -134,6 +134,29 @@ public sealed class CSharpRecordImportTests {
   public void Declaration_IsRefusedByName(string declaration, string what)
     => Assert.That(Refusal(declaration + " public static class C { public static int F() => 0; }").Message, Is.EqualTo($"'{what}' is not supported yet"));
 
+  /// <summary>A struct that is refused is named once, at its declaration, whatever creates it (#2983).</summary>
+  [TestCase("public ref struct R { public int A; public R(int a) { A = a; } }", "ref struct")]
+  [TestCase("public struct R { public int A; public R(int a) { A = a + 1; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
+  [TestCase("public struct R { public int A; public R(int a) { this = default; A = a; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
+  [TestCase("public struct R { public R(int a) { A = a; } public int A { get; } }", "the property A of a struct")]
+  [TestCase("public struct R { public R(int a) { this.A = a; } public int A { get; } }", "the property A of a struct")]
+  [TestCase("public readonly record struct R(int A) { public static readonly R Zero = new(0); }", "a static field of a struct")]
+  [TestCase("public struct R { public int A; public R(int a) { a = 1; A = a; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
+  public void CreationOfARefusedStruct_ReportsTheStructAlone(string declaration, string what) {
+    foreach (var body in new[] { "{ var r = new R(x); return 0; }", "{ R r = new(x); return 0; }", "{ G(new R(x)); return 0; }" }) {
+      var result = CSharpFrontend.Import("Snippet.cs", declaration + " public static class C { private static void G(R r) { } public static int F(int x) " + body + " }");
+      Assert.That(result.Module, Is.Null);
+      Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message)), Is.EqualTo(new[] { ("PLY1002", $"'{what}' is not supported yet") }), body);
+    }
+  }
+
+  /// <summary>What is refused in the arguments of such a creation is reported beside the struct.</summary>
+  [Test]
+  public void CreationOfARefusedStruct_ReportsItsArguments() {
+    var result = CSharpFrontend.Import("Snippet.cs", "public ref struct R { public int A; public R(int a) { A = a; } } public static class C { public static int F(int x) { var r = new R((int)(decimal)x); return 0; } }");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { "'ref struct' is not supported yet", "'decimal' is not supported yet" }));
+  }
+
   [TestCase("public static int F() => (new S(20) + new S(22)).Value;", 42)]
   [TestCase("public static int F() => (new S(20) + (short)22).Value;", 222)]
   [TestCase("public static int F() => (new S(int.MaxValue) + new S(1)).Value;", int.MinValue)]
@@ -195,7 +218,7 @@ public sealed class CSharpRecordImportTests {
   [TestCase("public static bool F(Vec v) => v.Equals(v);", "ValueType.Equals", "Vec")]
   [TestCase("public static double F(ref Vec v) => v.X;", "ref", "Vec")]
   [TestCase("public static double F(in Vec v) => v.X;", "in", "Vec")]
-  [TestCase("public static double F(Vec v) => v.X++;", "SimpleMemberAccessExpression", "Vec")]
+  [TestCase("public static double F(Vec v) => v.X++;", "a step of a field whose value is used", "Vec")]
   [TestCase("public static Vec F() => new Vec { X = 1, Y = { } };", "a nested object initializer", "Vec")]
   [TestCase("private static readonly Vec Origin = new Vec(); public static double F() => Origin.X;", "a static field of the type Vec", "Vec")]
   [TestCase("public static double F() => new B().D.Length;", "the default value of B, which has a field of an array type", "B")]

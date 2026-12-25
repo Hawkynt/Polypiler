@@ -159,7 +159,6 @@ public sealed class CSharpNullGuardTests {
   [TestCase("unsafe { int* p = null; ArgumentNullException.ThrowIfNull(p); }", "ArgumentNullException.ThrowIfNull on int*")]
   [TestCase("ArgumentNullException.ThrowIfNull(new Dictionary<int, int>());", "ArgumentNullException.ThrowIfNull on ")]
   [TestCase("throw new ArgumentNullException(name);", "a parameter name that is no constant")]
-  [TestCase("throw new ArgumentNullException(\"a\", \"b\");", "the constructor ArgumentNullException(paramName, message)")]
   [TestCase("throw new ArgumentNullException(\"a\", new Exception());", "the constructor ArgumentNullException(message, innerException)")]
   [TestCase("throw new ArgumentNullException(\"a\") { Source = \"b\" };", "an object initializer")]
   [TestCase("try { } catch (ArgumentNullException) { }", "the library exception class ArgumentNullException")]

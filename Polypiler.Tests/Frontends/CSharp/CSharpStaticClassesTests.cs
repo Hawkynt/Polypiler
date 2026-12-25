@@ -124,7 +124,7 @@ public sealed class CSharpStaticClassesTests {
   [TestCase("internal static class T<X> { }", "a generic class")]
   [TestCase("namespace N { }", "a file that is not one namespace of types")]
   [TestCase("internal static class T { static T() { } }", "a static constructor")]
-  [TestCase("internal static class T { internal static int P => 1; }", "a static property")]
+  [TestCase("internal static class T { internal static int P => new int[1].Length; }", "a static property that is not a constant")]
   [TestCase("internal static class T { internal static int G(this int a) => a; }", "this")]
   [TestCase("internal static class T { [System.Runtime.InteropServices.DllImport(\"c\")] internal static extern int abs(int a); }", "the native function abs of a static class beside the host")]
   [TestCase("public static class T { public static int S; }", "a public mutable static field S")]

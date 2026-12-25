@@ -69,6 +69,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     classes = this.HostLast(classes);
     var name = this._class?.Name ?? "";
+    this.FindTuples(parts);
     this.DeclareEnums(enums);
     this.DeclareStructs(structs);
     this.DeclareClasses(objects);
@@ -84,12 +85,17 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     this.DeclareOverloads(classes);
     this.FindWrittenArrays(parts);
+    this.FindWholeTables(parts);
+    this.FindHandedOnTables(parts);
     foreach (var (file, semantics, type) in classes) {
       path = file;
       model = semantics;
-      foreach (var field in type.Members.OfType<FieldDeclarationSyntax>()) {
+      foreach (var member in type.Members) {
         try {
-          this.Field(field);
+          if (member is FieldDeclarationSyntax field)
+            this.Field(field);
+          else if (member is PropertyDeclarationSyntax property)
+            this.ConstantProperty(property);
         } catch (UnsupportedException unsupported) {
           this.Report(unsupported);
         }
@@ -101,7 +107,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     foreach (var (file, semantics, type) in classes) {
       path = file;
       model = semantics;
-      foreach (var member in type.Members.Where(member => member is not FieldDeclarationSyntax && !IsStruct(member) && !IsClass(member) && !IsStaticClass(member) && !IsEnumDeclaration(member))) {
+      foreach (var member in type.Members.Where(member => member is not (FieldDeclarationSyntax or PropertyDeclarationSyntax) && !IsStruct(member) && !IsClass(member) && !IsStaticClass(member) && !IsEnumDeclaration(member))) {
         try {
           if (member is DelegateDeclarationSyntax delegateType) {
             this.DelegateDeclaration(delegateType);
@@ -111,7 +117,6 @@ internal sealed partial class Lowering(string path, BoundModel model) {
           if (member is not MethodDeclarationSyntax method)
             throw new UnsupportedException(member, member switch {
               ConstructorDeclarationSyntax => "a static constructor",
-              PropertyDeclarationSyntax => "a static property",
               _ => "a class member other than a static method or a constant"
             });
 
@@ -124,6 +129,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
           }
 
           functions.Add(this.Method(method));
+          functions.AddRange(this.LiftedFunctions());
         } catch (UnsupportedException unsupported) {
           this.Report(unsupported);
         }
@@ -132,17 +138,20 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     functions.AddRange(this.StructAdditionBodies());
     functions.AddRange(this.ClassBodies());
+    functions.AddRange(this._initials.Values.Select(initial => initial.Function));
+    functions.AddRange(this.LiftedFunctions());
     functions.AddRange(this.DisposableSignature());
+    functions.AddRange(this._decoders.Values);
     functions = this.Instantiations(functions);
     if (this._diagnostics.Count == 0)
       this.CheckInitializers(name, functions);
     if (this._diagnostics.Count == 0)
       this.CheckWhenAll(name, functions);
 
-    var module = new IrModule(name, functions, this._constants.Values.ToList()) {
+    var module = new IrModule(name, functions, [.. this._constants.Values, .. this.TupleColumns, .. this._literals.Values]) {
       Types = [.. this._types], Globals = [.. this._initialized.Select(entry => entry.Global)],
       Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[]],
-      ForeignFunctions = this.ForeignFunctions
+      ForeignFunctions = this.ForeignFunctions, ScopeFunctions = this.ScopeFunctions(functions)
     };
     if (this._diagnostics.Count == 0)
       this.Constructed(module);
@@ -168,7 +177,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     foreach (var variable in field.Declaration.Variables) {
       var symbol = (IFieldSymbol)model.GetDeclaredSymbol(variable)!;
-      var type = this.Map(symbol.Type, field.Declaration.Type);
+      if (this.IsTupleTable(field, variable, symbol))
+        continue;
+
+      var type = IsGrid(symbol.Type) ? this.GridType(field, variable, symbol) : this.Map(symbol.Type, field.Declaration.Type);
       if (!constant && this.IsState(field, variable, symbol)) {
         this.State(field, variable, symbol, type);
         continue;
@@ -206,10 +218,13 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// <c>[ … ]</c>, with every element converted to the element type.
   /// </summary>
   private IrIntrinsic ArrayOf(IrType type, ExpressionSyntax initializer) {
+    if ((Utf8Copy(initializer) ?? Decoded(model, initializer)) is { } bytes)
+      return BytesOf(type, bytes);
+
     IEnumerable<ExpressionSyntax> elements = initializer switch {
-      InitializerExpressionSyntax list => list.Expressions,
-      ArrayCreationExpressionSyntax { Initializer: { } list } => list.Expressions,
-      ImplicitArrayCreationExpressionSyntax creation => creation.Initializer.Expressions,
+      InitializerExpressionSyntax list => Cells(list),
+      ArrayCreationExpressionSyntax { Initializer: { } list } => Cells(list),
+      ImplicitArrayCreationExpressionSyntax creation => Cells(creation.Initializer),
       CollectionExpressionSyntax collection => collection.Elements.Select(element
         => element is ExpressionElementSyntax single ? single.Expression : throw new UnsupportedException(element, element.Kind().ToString())),
       _ => throw new UnsupportedException(initializer, "an array initializer that is not a list of elements")
@@ -240,6 +255,28 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     return function with { OverloadOf = this._overloads.GetValueOrDefault(symbol).OverloadOf };
   }
 
+  /// <summary>Forgets the function lowered last, before one of a name and with a receiver, if any, is lowered.</summary>
+  private void Begin(string name, IrLocal? receiver) {
+    this._variables.Clear();
+    this._locals.Clear();
+    this._read.Clear();
+    this._nested.Clear();
+    this._localBase = 0;
+    this._function = name;
+    this._receiver = receiver;
+    this._bound.Clear();
+  }
+
+  /// <summary>
+  /// Refuses a variable with the name of a constant the function reads: in the generated module a constant is
+  /// a name of the module, which the variable would hide from the function.
+  /// </summary>
+  private void RefuseHiding(SyntaxNode node, IEnumerable<IrLocal> parameters) {
+    var hiding = parameters.Concat(this._locals).Concat(this._nested).FirstOrDefault(variable => this._read.Contains(variable.Name));
+    if (hiding is not null)
+      throw new UnsupportedException(node, $"a variable with the name of the field '{hiding.Name}' it is used next to");
+  }
+
   /// <summary>
   /// A function: of the static class, or the body of a member of another class, which takes the
   /// receiver first and may begin with statements of its own - the chained constructor or the field
@@ -248,13 +285,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   private IrFunction Function(
     string name, bool isPublic, IMethodSymbol symbol, SyntaxNode node, IEnumerable<ParameterSyntax> declared,
     IrLocal? receiver, Func<List<IrStmt>>? prologue, BlockSyntax? block, ExpressionSyntax? expressionBody) {
-    this._variables.Clear();
-    this._locals.Clear();
-    this._read.Clear();
-    this._nested.Clear();
-    this._localBase = 0;
-    this._receiver = receiver;
-    this._bound.Clear();
+    this.Begin(name, receiver);
     this.RefuseUnordered(node, symbol);
     var returnType = symbol.MethodKind == MethodKind.Constructor ? IrType.Void : this.Map(symbol.ReturnType, node is MethodDeclarationSyntax method ? method.ReturnType : node);
     var parameters = receiver is null ? new List<IrLocal>() : [receiver];
@@ -283,17 +314,12 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       if ((returnType.IsAsync ? returnType.Element : returnType) == IrType.Void)
         this.Effect(expressionBody, statements);
       else
-        statements.Add(new IrReturn(this.Initialized(expressionBody, statements).Value));
+        this.Return(expressionBody, statements);
     }
 
-    // In the generated module a constant is a name of the module, which a variable of the same name
-    // would hide from the function that reads it.
-    var hiding = parameters.Concat(this._locals).Concat(this._nested).FirstOrDefault(variable => this._read.Contains(variable.Name));
-    if (hiding is not null)
-      throw new UnsupportedException(node, $"a variable with the name of the field '{hiding.Name}' it is used next to");
-
+    this.RefuseHiding(node, parameters);
+    this.DeclareBound(statements, node);
     this._receiver = null;
-    this.DeclareBound(statements);
     // No call reaches the defaults of an explicit implementation, which is called through its interface.
     return new IrFunction(name, isPublic, returnType, parameters, this._locals.ToList(), new IrBlock(statements)) {
       Defaults = symbol.ExplicitInterfaceImplementations.IsEmpty ? defaults : []
@@ -356,6 +382,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (type is INamedTypeSymbol named && this._structs.TryGetValue(named, out var declared))
       return IrType.Struct(declared);
 
+    if (this.TupleType(type, node) is { } tuple)
+      return tuple;
+
     if (this.EnumOf(type) is { } enumerated)
       return enumerated.Type;
 
@@ -396,6 +425,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   }
 
   private void Statement(StatementSyntax statement, List<IrStmt> into) {
+    if (statement switch { IfStatementSyntax { Condition: var condition } => condition, SwitchStatementSyntax { Expression: var selected } => selected, _ => null } is { } first)
+      this.StepsInFront(first, into);
+
     switch (statement) {
       case BlockSyntax block:
         into.Add(this.Block(block));
@@ -420,13 +452,19 @@ internal sealed partial class Lowering(string path, BoundModel model) {
           conditional.Else is null ? null : this.Body(conditional.Else.Statement)));
         break;
       case WhileStatementSyntax loop:
-        into.Add(new IrWhile(this.Value(loop.Condition), this.Body(loop.Statement)));
+        into.Add(this.While(loop));
         break;
       case DoStatementSyntax loop:
-        into.Add(new IrDoWhile(this.Body(loop.Statement), this.Value(loop.Condition)));
+        into.Add(this.DoWhile(loop));
         break;
       case ForStatementSyntax loop:
         into.Add(this.For(loop));
+        break;
+      case CommonForEachStatementSyntax loop when this.TupleTableForEach(loop) is { } entries:
+        into.Add(entries);
+        break;
+      case ForEachStatementSyntax loop when IsGrid(model.GetTypeInfo(loop.Expression).Type):
+        into.Add(this.ForEach(loop));
         break;
       case ForEachStatementSyntax loop:
         into.Add(this.CollectionForEach(loop) ?? this.SequenceForEach(loop) ?? this.ForEach(loop));
@@ -434,18 +472,26 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case ForEachVariableStatementSyntax loop when this.CollectionForEach(loop) is { } deconstructed:
         into.Add(deconstructed);
         break;
+      case ForEachVariableStatementSyntax loop when this.IsTupleLoop(loop):
+        into.Add(this.ForEach(loop));
+        break;
       case SwitchStatementSyntax choice:
         this.Switch(choice, into);
         break;
       case BreakStatementSyntax:
         into.Add(new IrBreak());
         break;
-      case ContinueStatementSyntax:
+      case ContinueStatementSyntax next:
+        this.StepBeforeContinue(next, into);
         into.Add(new IrContinue());
         break;
       case ReturnStatementSyntax result:
         this.NoSequenceReturn(result);
-        into.Add(new IrReturn(result.Expression is null ? null : this.Initialized(result.Expression, into).Value));
+        if (result.Expression is { } returned)
+          this.Return(returned, into);
+        else
+          into.Add(new IrReturn(null));
+
         break;
       default:
         if (!this.ExceptionStatement(statement, into) && !this.ResourceStatement(statement, into) && !this.SequenceStatement(statement, into) && !this.PointerStatement(statement, into))
@@ -470,7 +516,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     foreach (var incrementor in loop.Incrementors)
       this.Effect(incrementor, step);
 
-    outer.Add(Loop(condition, body, step, loop.Statement));
+    outer.Add(this.StepsReference(loop) ? ReferenceLoop(condition, body, step) : Loop(condition, body, step, loop.Statement));
     return new IrBlock(outer);
   }
 
@@ -479,20 +525,28 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// reads one element into the iteration variable, converted as the source says, and the counter
   /// advances after the pass.
   /// </summary>
-  private IrBlock ForEach(ForEachStatementSyntax loop) {
+  private IrBlock ForEach(CommonForEachStatementSyntax loop) {
     var outer = new List<IrStmt>();
     // The compiler converts the collection to IEnumerable; the loop is over the array itself.
     var array = this.Once(this.Read(loop.Expression), outer);
     var index = this.Local($"$t{this._localBase + this._locals.Count}", IrType.I32);
     outer.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
 
-    var symbol = model.GetDeclaredSymbol(loop)!;
-    var item = this.Local(symbol.Name, this.Map(symbol.Type, loop.Type));
-    this._variables[symbol] = item;
     // Over a string the loop reads code units, as C# enumerates a string.
     IrExpr read = array.Type.IsString ? Str(IrIntrinsicOp.StrCodeUnitAt, CharType, array, new IrLocalRef(index)) : new IrArrayLoad(array, new IrLocalRef(index));
-    var element = Convert(read, item.Type, this.IsChecked(loop));
-    var body = new IrBlock([new IrDeclare(item, element), .. this.Body(loop.Statement).Statements]);
+    var pass = new List<IrStmt>();
+    if (loop is ForEachStatementSyntax single) {
+      var symbol = model.GetDeclaredSymbol(single)!;
+      var item = this.Local(symbol.Name, this.Map(symbol.Type, single.Type));
+      this._variables[symbol] = item;
+      pass.Add(new IrDeclare(item, this.Converted(read, item.Type, this.IsChecked(loop))));
+    } else {
+      var element = this.Local($"$t{this._localBase + this._locals.Count}", read.Type);
+      pass.Add(new IrDeclare(element, read));
+      this.DeconstructElement((ForEachVariableStatementSyntax)loop, element, pass);
+    }
+
+    var body = new IrBlock([.. pass, .. this.Body(loop.Statement).Statements]);
     IrExpr length = array.Type.IsString ? Str(IrIntrinsicOp.StrLength, IrType.I32, array)
       : array.Type.IsView ? new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [array])
       : new IrArrayLength(array);
@@ -525,8 +579,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   private void Switch(SwitchStatementSyntax choice, List<IrStmt> into) {
     var value = this.Value(choice.Expression);
     var before = new List<IrStmt>();
-    var text = value.Type.IsString;
-    if (text)
+    var isPattern = choice.Sections.Any(section => section.Labels.Any(label => label is CasePatternSwitchLabelSyntax));
+    var byPosition = isPattern || value.Type.IsString;
+    if (isPattern)
+      value = this.PatternSelector(choice, value, before);
+    else if (byPosition)
       value = this.StringSelector(choice, value, before);
     else if (!value.Type.IsInteger)
       throw new UnsupportedException(choice.Expression, $"a switch on the type {value.Type}");
@@ -541,17 +598,15 @@ internal sealed partial class Lowering(string path, BoundModel model) {
           case DefaultSwitchLabelSyntax:
             isDefault = true;
             break;
-          // A section of a switch on a string is chosen by its position, which the selector computed.
-          case CaseSwitchLabelSyntax when text:
+          // A section of a switch on a string or with a pattern is chosen by its position, which the selector computed.
+          case CaseSwitchLabelSyntax or CasePatternSwitchLabelSyntax when byPosition:
             if (labels.Count == 0)
               labels.Add(sections.Count);
 
             break;
-          case CaseSwitchLabelSyntax constant:
-            labels.Add(((IrConst)this.Value(constant.Value)).Value);
-            break;
           default:
-            throw new UnsupportedException(label, label.Kind().ToString());
+            labels.Add(((IrConst)this.Value(((CaseSwitchLabelSyntax)label).Value)).Value);
+            break;
         }
 
       var body = new List<IrStmt>();
@@ -579,7 +634,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     }
 
     var first = declaration.GetFirstToken();
-    if (first != declaration.Declaration.GetFirstToken())
+    if (first != declaration.Declaration.GetFirstToken() && !(first.IsKind(SyntaxKind.UsingKeyword) && this.DeclaresBuffers(declaration.Declaration)))
       throw new UnsupportedException(declaration, first.Text);
 
     if (scope is null && this.Paired(declaration.Declaration, into))
@@ -595,13 +650,18 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   private void Declaration(VariableDeclarationSyntax declaration, List<IrStmt> into, List<IrStmt>? scope) {
     foreach (var variable in declaration.Variables) {
       var symbol = (ILocalSymbol)model.GetDeclaredSymbol(variable)!;
-      var local = this.Local(symbol.Name, this.Map(symbol.Type, declaration.Type));
+      var isBuffer = IsMemoryStream(symbol.Type);
+      var local = this.Local(symbol.Name, isBuffer ? _bytes : this.Map(symbol.Type, declaration.Type));
       IrExpr? initializer = null;
       List<IrStmt> after = [];
-      if (variable.Initializer?.Value is InitializerExpressionSyntax list)
+      if (isBuffer)
+        initializer = this.Buffer(symbol, variable, declaration.Parent is UsingStatementSyntax or LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 }, into);
+      else if (variable.Initializer?.Value is InitializerExpressionSyntax list)
         initializer = this.ArrayOf(local.Type, list);
-      else if (variable.Initializer is { } given)
+      else if (variable.Initializer is { } given) {
+        this.StepsInFront(given.Value, into);
         (initializer, after) = this.Initialized(given.Value, into, local);
+      }
 
       this._variables[symbol] = local;
       if (scope is null) {
@@ -624,8 +684,13 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step or a call.</summary>
   private void Effect(ExpressionSyntax expression, List<IrStmt> into) {
+    // A step that is the whole statement has no value to keep, but what it steps may hold others.
+    this.StepsInFront(StepOf(expression) ?? expression, into);
+
     switch (expression) {
       case AssignmentExpressionSyntax when this.Paired(expression, into):
+        break;
+      case AssignmentExpressionSyntax when this.Deconstruction(expression, into):
         break;
       case AssignmentExpressionSyntax discard when this.Discard(discard, into):
         break;
@@ -643,7 +708,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
         break;
       case AwaitExpressionSyntax:
       case InvocationExpressionSyntax:
@@ -684,6 +749,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     }
 
     if (assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)) {
+      if (this.Chain(assignment, into))
+        return;
+
       var simple = this.Target(assignment.Left, into, false);
       // An object initializer is stored into a temporary first, where nothing but a variable is evaluated before it.
       var value = assignment.Left is IdentifierNameSyntax ? this.Initialized(assignment.Right, into).Value : this.Value(assignment.Right);
@@ -767,7 +835,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     return model.Compilation.Options.CheckOverflow;
   }
 
-  /// <summary>An array index or length: C# also takes 64-bit ones, the subset only those of 32 bits.</summary>
+  /// <summary>An index or a length of 32 bits: the 64-bit ones C# takes for an array are <see cref="ArrayIndex"/> and <see cref="ArrayLength"/>.</summary>
   private IrExpr Index(ExpressionSyntax expression) {
     var index = this.Value(expression);
     return index.Type.IsWord ? index : throw new UnsupportedException(expression, $"an array index or length of the type {index.Type}");
@@ -799,13 +867,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case IdentifierNameSyntax when this.Value(target) is IrRefLoad through:
         return (() => through, value => new IrRefStore(through.Reference, value));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
-        var array = this.Written(element.Expression);
-        var index = this.Index(element.ArgumentList.Arguments[0].Expression);
-        if (alsoRead) {
-          array = this.Once(array, into);
-          index = this.Once(index, into);
-        }
-
+        var (array, index) = this.Written(this.Written(element.Expression), element, into, alsoRead);
         return (() => new IrArrayLoad(array, index), value => new IrStore(array, index, value));
       case MemberAccessExpressionSyntax member when this.FieldOf(member) is { } field:
         var place = this.Place(member.Expression, into, alsoRead);
@@ -817,7 +879,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
   private IrExpr Once(IrExpr expression, List<IrStmt> into) {
     // An array global holds one array for good; any other global may change while the rest is evaluated.
-    if (expression is IrLocalRef or IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true })
+    if (expression is IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true } || (expression is IrLocalRef variable && !this._moving.Contains(variable.Local)))
       return expression;
 
     var temporary = this.Local($"$t{this._localBase + this._locals.Count}", expression.Type);
@@ -827,7 +889,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
   /// <summary>
   /// Lowers an expression to a value of the type the compiler converts it to. A table of the module
-  /// is not a value: handing it on would give it a second name under which it could be written.
+  /// is a value only as a read-only view: handing the array on would give it a second name under which it could be written.
   /// </summary>
   private IrExpr Value(ExpressionSyntax expression) {
     if (this.MemberOfStruct(expression) is { } member)
@@ -842,6 +904,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return foreign;
 
     var info = model.GetTypeInfo(expression);
+    if (expression is TupleExpressionSyntax literal)
+      return this.TupleValue(literal, info.ConvertedType ?? info.Type);
+
     if (this.Defaulted(expression, info) is { } defaulted)
       return defaulted;
 
@@ -862,15 +927,17 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (info.ConvertedType?.SpecialType == SpecialType.System_String && model.GetConstantValue(expression) is { HasValue: true, Value: null })
       throw new UnsupportedException(expression, "null of the type string");
 
-    if (expression is CollectionExpressionSyntax)
-      return this.ArrayOf(this.Map(info.ConvertedType, expression), expression);
+    if (expression is CollectionExpressionSyntax collection) {
+      var type = this.Map(info.ConvertedType, expression);
+      return this.Spread(collection, type) ?? (type.IsCollection ? EmptyCollection(collection, type) : type.IsView ? ToView(this.ArrayOf(IrType.Array(type.Element!), expression), type) : this.ArrayOf(type, expression));
+    }
 
     // A target-typed expression, such as c ? 4 : null for an int?, has no type of its own: it has the one it is converted to.
     var natural = this.Natural(expression, this.Map(info.Type ?? info.ConvertedType, expression));
-    if (natural is IrConstRef { Type.IsArray: true } table)
+    var converted = this.Map(info.ConvertedType, expression);
+    if (natural is IrConstRef { Type.IsArray: true } table && converted.Kind is not (IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory))
       throw new UnsupportedException(expression, $"the static readonly array '{table.Constant.Name}' used as a value");
 
-    var converted = this.Map(info.ConvertedType, expression);
     if (this.ToSequence(natural, converted, expression) is { } sequence)
       return sequence;
 
@@ -884,7 +951,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// compiler converts it to for a parameter of the type <c>Array</c>; a table of the module may stand here.
   /// </summary>
   private IrExpr Read(ExpressionSyntax expression)
-    => this.Natural(expression, this.Map(model.GetTypeInfo(expression).Type, expression));
+    => IsGrid(model.GetTypeInfo(expression).Type) ? this.Grid(expression).Table : this.Natural(expression, this.Map(model.GetTypeInfo(expression).Type, expression));
 
   /// <summary>An array whose elements are written, which a table of the module never is.</summary>
   private IrExpr Written(ExpressionSyntax expression) {
@@ -904,6 +971,12 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (expression is AwaitExpressionSyntax awaited)
       return this.Await(awaited);
+
+    if (this.LiteralView(expression, type) is { } nameless)
+      return nameless;
+
+    if (this.TupleTableValue(expression, type) is { } entry)
+      return entry;
 
     if (this.PointerNatural(expression, type) is { } pointerNode)
       return pointerNode;
@@ -926,6 +999,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.CollectionNatural(expression, type) is { } collectionNode)
       return collectionNode;
 
+    if (this.BufferNatural(expression) is { } buffered)
+      return buffered;
+
     if (this.ObjectNatural(expression, type) is { } objectNode)
       return objectNode;
 
@@ -945,34 +1021,51 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.StepValue(unary, unary.Operand, unary.IsKind(SyntaxKind.PostIncrementExpression), true);
       case PrefixUnaryExpressionSyntax unary:
         return this.Unary(unary);
+      case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.IsExpression } test when model.GetConstantValue(test.Right).HasValue:
+        return this.IsConstant(test);
       case BinaryExpressionSyntax binary:
         return this.Binary(binary);
       case ConditionalExpressionSyntax choice:
         var (condition, whenTrue, whenFalse) = (this.Value(choice.Condition), this.Value(choice.WhenTrue), this.Value(choice.WhenFalse));
         return whenTrue.Type == whenFalse.Type ? new IrConditional(condition, whenTrue, whenFalse)
           : throw new UnsupportedException(choice, "a conditional expression whose branches are objects of two classes");
+      case IsPatternExpressionSyntax test:
+        return this.IsPattern(test);
+      case SwitchExpressionSyntax choice:
+        return this.SwitchExpression(choice);
       case CastExpressionSyntax cast when this.EnumCast(cast, type) is { } listed:
         return listed;
+      case CastExpressionSyntax cast when type.IsStruct && Bare(cast.Expression) is TupleExpressionSyntax literal:
+        return this.TupleCast(literal, type, this.IsChecked(cast));
       case CastExpressionSyntax cast:
         return this.Converted(this.Value(cast.Expression), type, this.IsChecked(cast));
-      case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax or PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.IndexExpression } }] } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:
-        throw new UnsupportedException(element, "a range or an index from the end of a string");
+      case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax }] } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:
+        throw new UnsupportedException(element, "a range of a string");
+      case ElementAccessExpressionSyntax element when IsGrid(model.GetTypeInfo(element.Expression).Type):
+        return this.GridElement(element);
+      case InvocationExpressionSyntax call when this.MeasuredGrid(call) is { } table:
+        return this.GridLength(call, table);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax range }] } element:
         return this.Range(element, range, type);
-      case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.IndexExpression } fromEnd }] } element:
-        return this.FromEnd(element, fromEnd);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:
-        return Str(IrIntrinsicOp.StrCodeUnitAt, CharType, this.Value(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression));
+        var letters = this.Value(element.Expression);
+        return Str(IrIntrinsicOp.StrCodeUnitAt, CharType, letters, this.IndexIn(letters, element));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
-        return new IrArrayLoad(this.Read(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression));
+        return this.ElementIn(this.Read(element.Expression), element);
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" } member when model.GetTypeInfo(member.Expression).Type?.SpecialType == SpecialType.System_String:
         return Str(IrIntrinsicOp.StrLength, IrType.I32, this.Value(member.Expression));
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Empty" } member when model.GetSymbolInfo(member).Symbol is IFieldSymbol { ContainingType.SpecialType: SpecialType.System_String }:
         return new IrStrConst("");
+      case MemberAccessExpressionSyntax { Name.Identifier.Text: "MaxLength" } member when model.GetSymbolInfo(member).Symbol is IPropertySymbol { ContainingType.SpecialType: SpecialType.System_Array }:
+        return new IrConst(IrType.I32, Carried(System.Array.MaxLength));
       case BaseObjectCreationExpressionSyntax creation when type.IsString:
         return this.StringCreation(creation);
       case InterpolatedStringExpressionSyntax interpolated:
         return this.Interpolated(interpolated);
+      case MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax inner } part
+        when model.GetSymbolInfo(inner).Symbol is IMethodSymbol { Name: "SinCos" or "SinCosPi" } sinCos && inner.ArgumentList.Arguments.Count == 1:
+        return this.SinCos(sinCos, inner.ArgumentList.Arguments[0].Expression, part.Name.Identifier.Text, type)
+          ?? throw new UnsupportedException(expression, $"{sinCos.ContainingType.Name}.{sinCos.Name}");
       case MemberAccessExpressionSyntax member when this.FieldOf(member) is { } field:
         return new IrFieldLoad(this.Value(member.Expression), field);
       case BaseObjectCreationExpressionSyntax creation when type.IsView || type.IsMemory:
@@ -980,7 +1073,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Span" } member when this.ViewType(model.GetTypeInfo(member.Expression).Type, member) is { IsMemory: true } memory:
         return new IrIntrinsic(IrIntrinsicOp.ViewOf, memory.Kind == IrTypeKind.Memory ? IrType.Span(memory.Element!) : IrType.ReadOnlySpan(memory.Element!), [this.Value(member.Expression)]);
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" or "IsEmpty" } member when this.ViewType(model.GetTypeInfo(member.Expression).Type, member) is not null:
-        var length = new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [this.Read(member.Expression)]);
+        var measured = this.Read(member.Expression);
+        IrExpr length = measured.Type.IsArray ? new IrArrayLength(measured) : new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [measured]);
         return member.Name.Identifier.Text == "Length" ? length : new IrBinary(IrBinaryOp.Equal, length, new IrConst(IrType.I32, 0));
       case BaseObjectCreationExpressionSyntax creation when type.IsStruct:
         return this.Creation(creation, type);
@@ -991,27 +1085,25 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" } member when model.GetTypeInfo(member.Expression).Type is IArrayTypeSymbol:
         return new IrArrayLength(this.Read(member.Expression));
       case IdentifierNameSyntax or MemberAccessExpressionSyntax
-        when model.GetSymbolInfo(expression).Symbol is IFieldSymbol field && this._constants.TryGetValue(field, out var global):
+        when model.GetSymbolInfo(expression).Symbol is { } field && this._constants.TryGetValue(field, out var global):
         this._read.Add(global.Name);
         return new IrConstRef(global);
       case ArrayCreationExpressionSyntax { Initializer: null } creation when type.Element!.IsString:
         throw new UnsupportedException(creation, "new string[n], an array of strings without its elements, which .NET fills with null");
       case ArrayCreationExpressionSyntax { Initializer: null } creation:
-        RequireRows(creation, type);
+        this.RequireRows(creation, type);
         if (type.Element!.IsStruct)
           this.Default(type.Element, creation);
 
-        return new IrNewArray(type, this.Index(creation.Type.RankSpecifiers[0].Sizes[0]));
+        return new IrNewArray(type, this.ArrayLength(creation.Type.RankSpecifiers[0].Sizes[0]));
       case ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax:
         return this.ArrayOf(type, expression);
       case InvocationExpressionSyntax invocation:
         return this.Call(invocation, type);
       case QueryExpressionSyntax query:
         return this.Query(query);
-      case MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax inner } part
-        when model.GetSymbolInfo(inner).Symbol is IMethodSymbol { Name: "SinCos" or "SinCosPi" } sinCos && inner.ArgumentList.Arguments.Count == 1:
-        return this.SinCos(sinCos, inner.ArgumentList.Arguments[0].Expression, part.Name.Identifier.Text, type)
-          ?? throw new UnsupportedException(expression, $"{sinCos.ContainingType.Name}.{sinCos.Name}");
+      case AssignmentExpressionSyntax assignment:
+        return this.AssignmentValue(assignment);
       default:
         throw new UnsupportedException(expression, expression.Kind().ToString());
     }
@@ -1019,6 +1111,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
   /// <summary>A <c>++</c> or <c>--</c> whose value is used: the step of a variable or of an array element.</summary>
   private IrExpr StepValue(ExpressionSyntax step, ExpressionSyntax operand, bool increment, bool postfix) {
+    if (this._stepped.TryGetValue(step, out var taken))
+      return taken;
+
     IrExpr target = operand switch {
       IdentifierNameSyntax or MemberAccessExpressionSyntax when this.GlobalOf(operand) is { } global => new IrGlobalRef(global),
       IdentifierNameSyntax when this.Value(operand) is IrLocalRef variable => variable,
@@ -1026,7 +1121,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when this.CollectionOf(element.Expression) is not null
         => throw new UnsupportedException(operand, "a step of a list element whose value is used"),
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element
-        => new IrArrayLoad(this.Written(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression)),
+        => this.ElementIn(this.Written(element.Expression), element),
+      IdentifierNameSyntax or MemberAccessExpressionSyntax when !this.IsComputed(operand) => throw new UnsupportedException(operand, "a step of a field whose value is used"),
       _ => throw new UnsupportedException(operand, operand.Kind().ToString())
     };
     if (target.Type.IsOptional)
@@ -1095,8 +1191,16 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.StringBinary(binary) is { } text)
       return text;
 
+    if (IsView(binary.Left) && IsView(binary.Right))
+      throw new UnsupportedException(binary, "a comparison of two spans");
+
+    bool IsView(ExpressionSyntax operand) => model.GetTypeInfo(operand).ConvertedType is INamedTypeSymbol operandType && ViewKind(operandType) is not null;
+
     if (this.ObjectEquality(binary) is { } identity)
       return identity;
+
+    if (this.TupleEquality(binary) is { } equality)
+      return equality;
 
     var left = this.Value(binary.Left);
     var right = this.Value(binary.Right);
@@ -1159,6 +1263,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.IsOwn(method) && this.Intrinsics.TryGetValue(method.Name, out var standsFor))
       return this.Exact(standsFor, type, operands) ?? throw new UnsupportedException(invocation, $"{standsFor} on these operands");
 
+    if (this.Decoding(invocation, method, type) is { } decoded)
+      return decoded;
+
     if (own)
       return new IrCall(method.IsGenericMethod ? this.Instance(method, invocation) : this.NameOf(method), type, this.Arguments(method, arguments, invocation));
 
@@ -1176,18 +1283,13 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return integer;
 
     this.RefuseWholeRows(method, operands);
-    var parameters = method.Parameters.Select(parameter => parameter.Type.SpecialType).ToList();
     if (CSharpFloatApi.Find(method.ContainingType.ToDisplayString(), method.Name, operands.Count) is { } member)
       return this.Floating(member, method, operands, type);
 
-    switch (method.ContainingType.ToDisplayString(), method.Name, operands.Count) {
-      case ("System.Array", "Copy", 5) when parameters[4] == SpecialType.System_Int32:
-        var source = this.Read(operands[0]);
-        var target = this.Written(operands[2]);
-        if (source.Type != target.Type)
-          throw new UnsupportedException(operands[2], $"Array.Copy from {source.Type} to {target.Type}");
+    if (operands.Count > 0 && this.ArrayPart(method, operands, type) is { } part)
+      return part;
 
-        return new IrIntrinsic(IrIntrinsicOp.ArrayCopy, type, [source, this.Value(operands[1]), target, this.Value(operands[3]), this.Value(operands[4])]);
+    switch (method.ContainingType.ToDisplayString(), method.Name, operands.Count) {
       case ("System.Array", "Fill", 2):
         return new IrIntrinsic(IrIntrinsicOp.ArrayFill, type, [this.Written(operands[0]), this.Value(operands[1])]);
       case ("System.Array", "Clear", 1):
