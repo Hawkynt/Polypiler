@@ -1,0 +1,733 @@
+
+// The known-answer tests of one Cipher algorithm file, run on its translation to C++: written by
+// polypiler-tooling cipher kat beside the translation, which is included above. Every vector of
+// kats.txt is one test. The algorithm comes from the registry of the translation, a variable that
+// holds a sequence of them, the instance from its CreateInstance; the vector's steps set its
+// properties and call its methods by name, as node did, and what Feed and Result give must be exactly
+// the recorded bytes. Each outcome is one JSON line of results.jsonl, written as soon as the vector is
+// done. C++ has no reflection: the classes, the variables and the members stand at the end of the file.
+// The translation above is optimized as the command line says; the driver is not, which builds faster.
+#pragma GCC optimize("O0")
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cxxabi.h>
+#include <exception>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <sys/resource.h>
+#include <tuple>
+#include <type_traits>
+#include <typeindex>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace kat {
+
+/// Why a vector fails that is no exception of the translation.
+struct Failure {
+  std::string message;
+};
+
+[[noreturn]] void fail(std::string message) {
+  throw Failure{std::move(message)};
+}
+
+// --- the recorded vectors -----------------------------------------------------------------------
+
+struct Step;
+
+struct Value {
+  std::string kind;
+  std::string text; // a number as it is recorded, the bytes, a byte per code unit of a text, the algorithm of an instance
+  std::vector<Value> items;
+  bool flag = false; // a truth value, or whether an instance is the inverse
+  std::vector<Step> steps;
+};
+
+struct Step {
+  bool call = false;
+  std::string name;
+  std::vector<Value> values;
+};
+
+struct Vector {
+  std::string algorithm;
+  bool inverse = false;
+  std::vector<Step> steps;
+  Value input;
+  std::string answer;
+};
+
+class Reader {
+public:
+  explicit Reader(const char* path) : file_(path) {}
+
+  std::string word() {
+    std::string text;
+    if (!(file_ >> text))
+      fail("the vectors end too early");
+    return text;
+  }
+
+  std::size_t count() { return static_cast<std::size_t>(std::stoull(word())); }
+
+  bool flag() { return word() == "1"; }
+
+  /// A text in hexadecimal behind an x, so that an empty one is a word too.
+  std::string hex() {
+    const std::string digits = word();
+    std::string text;
+    for (std::size_t i = 1; i + 1 < digits.size(); i += 2)
+      text.push_back(static_cast<char>(std::stoi(digits.substr(i, 2), nullptr, 16)));
+    return text;
+  }
+
+  Value value() {
+    Value value;
+    value.kind = word();
+    if (value.kind == "bytes" || value.kind == "string") {
+      value.text = hex();
+    } else if (value.kind == "number" || value.kind == "bigint") {
+      value.text = word();
+    } else if (value.kind == "bool") {
+      value.flag = flag();
+    } else if (value.kind == "typed" || value.kind == "array") {
+      for (std::size_t left = count(); left > 0; --left)
+        value.items.push_back(this->value());
+    } else if (value.kind == "instance") {
+      value.text = hex();
+      value.flag = flag();
+      value.steps = steps();
+    }
+    return value;
+  }
+
+  std::vector<Step> steps() {
+    std::vector<Step> steps(count());
+    for (Step& step : steps) {
+      step.call = word() == "call";
+      step.name = hex();
+      for (std::size_t left = count(); left > 0; --left)
+        step.values.push_back(value());
+    }
+    return steps;
+  }
+
+  std::vector<Vector> vectors() {
+    std::vector<Vector> vectors(count());
+    for (Vector& vector : vectors) {
+      vector.algorithm = hex();
+      vector.inverse = flag();
+      vector.steps = steps();
+      vector.input = value();
+      vector.answer = hex();
+    }
+    return vectors;
+  }
+
+private:
+  std::ifstream file_;
+};
+
+// --- types and their names ----------------------------------------------------------------------
+
+template <class... Types>
+struct List {};
+
+std::string demangled(const std::type_info& type) {
+  int status = 0;
+  const std::unique_ptr<char, void (*)(void*)> name(abi::__cxa_demangle(type.name(), nullptr, nullptr, &status), std::free);
+  return name ? name.get() : type.name();
+}
+
+/// The name of a class without its namespace.
+std::string class_name(const std::type_info& type) {
+  const std::string name = demangled(type);
+  const std::size_t at = name.rfind("::");
+  return at == std::string::npos ? name : name.substr(at + 2);
+}
+
+template <class T>
+struct Shape {
+  static constexpr bool sequence = false;
+  static std::string name() { return demangled(typeid(T)); }
+};
+
+template <class T>
+  requires(std::is_integral_v<T> && !std::is_same_v<T, bool>)
+struct Shape<T> {
+  static constexpr bool sequence = false;
+  static std::string name() { return (std::is_signed_v<T> ? "int" : "uint") + std::to_string(sizeof(T) * 8) + "_t"; }
+};
+
+template <>
+struct Shape<std::string> {
+  static constexpr bool sequence = false;
+  static std::string name() { return "std::string"; }
+};
+
+template <class T>
+struct Shape<std::vector<T>> {
+  static constexpr bool sequence = true;
+  static std::string name() { return "std::vector<" + Shape<T>::name() + ">"; }
+};
+
+template <class T, std::size_t N>
+struct Shape<std::array<T, N>> {
+  static constexpr bool sequence = true;
+  static std::string name() { return "std::array<" + Shape<T>::name() + ", " + std::to_string(N) + ">"; }
+};
+
+template <class T>
+struct Shape<std::span<T>> {
+  static constexpr bool sequence = true;
+  static std::string name() { return "std::span<" + Shape<T>::name() + ">"; }
+};
+
+template <class T>
+struct Shape<std::optional<T>> {
+  static constexpr bool sequence = false;
+  static std::string name() { return "std::optional<" + Shape<T>::name() + ">"; }
+};
+
+template <class T>
+struct Shape<std::shared_ptr<T>> {
+  static constexpr bool sequence = false;
+  static std::string name() { return "std::shared_ptr<" + (std::is_class_v<T> && !Shape<T>::sequence ? class_name(typeid(T)) : Shape<T>::name()) + ">"; }
+};
+
+template <class First, class... Rest>
+struct Shape<std::variant<First, Rest...>> {
+  static constexpr bool sequence = false;
+  static std::string name() { return "std::variant<" + (Shape<First>::name() + ... + (", " + Shape<Rest>::name())) + ">"; }
+};
+
+template <class T, template <class...> class Of>
+inline constexpr bool is = false;
+template <class... T, template <class...> class Of>
+inline constexpr bool is<Of<T...>, Of> = true;
+
+// --- the objects of the translation -------------------------------------------------------------
+
+/// An object of the translation: its most derived class and a pointer to it as that class.
+struct Object {
+  std::shared_ptr<void> pointer;
+  std::type_index type = typeid(void);
+};
+
+template <class C, class S>
+Object object_of(const std::shared_ptr<S>& pointer) {
+  if (typeid(*pointer) != typeid(C))
+    return {};
+  if constexpr (std::is_same_v<C, S>)
+    return {pointer, typeid(C)};
+  else if constexpr (std::is_base_of_v<S, C> && std::is_polymorphic_v<S>)
+    return {std::dynamic_pointer_cast<C>(pointer), typeid(C)};
+  else
+    return {};
+}
+
+template <class S, class... C>
+Object object_among(const std::shared_ptr<S>& pointer, List<C...>) {
+  Object object;
+  static_cast<void>(((object = object_of<C>(pointer)).pointer || ...));
+  return object;
+}
+
+/// Calls the function with the object as its class.
+template <class F, class... C>
+void visit(const Object& object, F&& function, List<C...>) {
+  static_cast<void>(((object.type == typeid(C) && (function(std::static_pointer_cast<C>(object.pointer)), true)) || ...));
+}
+
+template <class S>
+Object object_from(const std::shared_ptr<S>& pointer);
+template <class F>
+void visit(const Object& object, F&& function);
+Object instance_of(const std::string& algorithm, bool inverse, const std::vector<Step>& steps);
+
+// --- recorded values as the types the translation declares --------------------------------------
+
+/// What the arguments of the running vector refer to: the translation may keep a view or a reference, as node keeps the array.
+std::vector<std::shared_ptr<void>> kept;
+
+/// A whole number by its sign and its amount; nothing where the text is no whole number of 128 bits.
+struct Whole {
+  bool negative = false;
+  unsigned __int128 amount = 0;
+};
+
+std::optional<Whole> whole(const Value& value) {
+  Whole whole;
+  if (value.kind == "number") {
+    const double number = std::strtod(value.text.c_str(), nullptr);
+    if (!(std::fabs(number) < 0x1p127) || number != std::trunc(number))
+      return std::nullopt;
+    whole.negative = number < 0;
+    whole.amount = static_cast<unsigned __int128>(std::fabs(number));
+    return whole;
+  }
+  std::string_view digits = value.text;
+  if (digits.starts_with('-')) {
+    whole.negative = true;
+    digits.remove_prefix(1);
+  }
+  for (const char digit : digits) {
+    if (whole.amount > (~static_cast<unsigned __int128>(0) - 9) / 10)
+      return std::nullopt;
+    whole.amount = whole.amount * 10 + static_cast<unsigned>(digit - '0');
+  }
+  return whole;
+}
+
+template <class T>
+[[noreturn]] void refuse(const Value& value) {
+  fail("a recorded value of the kind '" + value.kind + "' cannot be given as " + Shape<T>::name());
+}
+
+template <class T>
+T given(const Value& value);
+
+template <class T>
+T number(const Value& value) {
+  if constexpr (std::is_floating_point_v<T>) {
+    return static_cast<T>(std::strtod(value.text.c_str(), nullptr));
+  } else {
+    using Unsigned = std::make_unsigned_t<T>;
+    const std::optional<Whole> whole = kat::whole(value);
+    const auto most = static_cast<unsigned __int128>(std::numeric_limits<T>::max());
+    if (!whole || whole->amount > (!whole->negative ? most : std::is_signed_v<T> ? most + 1 : 0))
+      fail("the number " + value.text + " is given where the translation takes " + Shape<T>::name());
+    const auto amount = static_cast<Unsigned>(whole->amount);
+    return static_cast<T>(whole->negative ? static_cast<Unsigned>(0 - amount) : amount);
+  }
+}
+
+template <class T>
+std::vector<T> elements(const Value& value) {
+  std::vector<T> result;
+  if (value.kind == "bytes") {
+    for (const char byte : value.text)
+      result.push_back(given<T>(Value{"number", std::to_string(static_cast<unsigned char>(byte)), {}, false, {}}));
+  } else {
+    for (const Value& item : value.items)
+      result.push_back(given<T>(item));
+  }
+  return result;
+}
+
+/// The first member of a variant that takes the value.
+template <class T, class... Member>
+T member(const Value& value, List<Member...>) {
+  std::optional<T> result;
+  const auto attempt = [&]<std::size_t I>(std::integral_constant<std::size_t, I>) {
+    try {
+      result.emplace(std::in_place_index<I>, given<std::variant_alternative_t<I, T>>(value));
+      return true;
+    } catch (const Failure&) {
+      return false;
+    }
+  };
+  const bool taken = [&]<std::size_t... I>(std::index_sequence<I...>) {
+    return (attempt(std::integral_constant<std::size_t, I>{}) || ...);
+  }(std::index_sequence_for<Member...>{});
+  if (!taken)
+    refuse<T>(value);
+  return std::move(*result);
+}
+
+template <class T>
+struct Members;
+template <class... Member>
+struct Members<std::variant<Member...>> {
+  using type = List<Member...>;
+};
+
+template <class T>
+std::shared_ptr<T> instance(const Value& value) {
+  std::shared_ptr<T> result;
+  const Object object = instance_of(value.text, value.flag, value.steps);
+  visit(object, [&]<class C>(const std::shared_ptr<C>& pointer) {
+    if constexpr (std::is_convertible_v<std::shared_ptr<C>, std::shared_ptr<T>>)
+      result = pointer;
+    else
+      fail("the instance of " + value.text + ", a " + class_name(typeid(C)) + ", cannot be given as " + Shape<std::shared_ptr<T>>::name());
+  });
+  return result;
+}
+
+/// A recorded value as the type a field or a parameter of the translation has.
+template <class T>
+T given(const Value& value) {
+  const bool nothing = value.kind == "null" || value.kind == "undefined";
+  const bool several = value.kind == "bytes" || value.kind == "typed" || value.kind == "array";
+  if constexpr (std::is_same_v<T, bool>) {
+    if (value.kind == "bool")
+      return value.flag;
+  } else if constexpr (std::is_arithmetic_v<T>) {
+    if (value.kind == "number" || value.kind == "bigint")
+      return number<T>(value);
+  } else if constexpr (std::is_same_v<T, std::string>) {
+    if (value.kind == "string")
+      return value.text;
+  } else if constexpr (is<T, std::optional>) {
+    if (nothing)
+      return std::nullopt;
+    return given<typename T::value_type>(value);
+  } else if constexpr (is<T, std::variant>) {
+    return member<T>(value, typename Members<T>::type{});
+  } else if constexpr (is<T, std::shared_ptr>) {
+    using Held = typename T::element_type;
+    if (nothing)
+      return nullptr;
+    if (value.kind == "instance") {
+      if constexpr (std::is_class_v<Held>)
+        return instance<Held>(value);
+    } else if constexpr (Shape<Held>::sequence || std::is_arithmetic_v<Held>) {
+      return std::make_shared<Held>(given<Held>(value));
+    }
+  } else if constexpr (is<T, std::vector>) {
+    if (several)
+      return elements<typename T::value_type>(value);
+  } else if constexpr (Shape<T>::sequence) {
+    if (several) {
+      const auto items = std::make_shared<std::vector<std::remove_cv_t<typename T::value_type>>>(elements<std::remove_cv_t<typename T::value_type>>(value));
+      if constexpr (std::is_constructible_v<T, decltype(*items)>) {
+        kept.push_back(items);
+        return T(*items);
+      } else {
+        T result{};
+        if (items->size() != result.size())
+          fail("a sequence of " + std::to_string(items->size()) + " elements is given where the translation takes " + Shape<T>::name());
+        for (std::size_t i = 0; i < result.size(); ++i)
+          result[i] = (*items)[i];
+        return result;
+      }
+    }
+  }
+  refuse<T>(value);
+}
+
+// --- members by name ----------------------------------------------------------------------------
+
+/// A member of a class by its C++ name: a pointer to it, or nullptr where the class has no such member the tests may use.
+#define KAT_MEMBER(type, member)                 \
+  struct type {                                  \
+    template <class C>                           \
+    static constexpr auto of() {                 \
+      if constexpr (requires { &C::member; })    \
+        return &C::member;                       \
+      else                                       \
+        return nullptr;                          \
+    }                                            \
+  };
+
+struct NoMember {
+  template <class C>
+  static constexpr auto of() { return nullptr; }
+};
+
+/// What a name of the recording may be in the translation.
+template <class Method, class Setter, class Getter, class Field>
+struct Named {
+  using method = Method;
+  using setter = Setter;
+  using getter = Getter;
+  using field = Field;
+};
+
+/// Calls the function with the members the name has, or with none.
+template <class F>
+void with_members(std::string_view name, F&& function);
+
+[[noreturn]] void no_method(const std::string& type, std::string_view name, std::size_t arguments) {
+  fail("the translation of " + type + " has no method '" + std::string(name) + "' of " + std::to_string(arguments) + " arguments");
+}
+
+/// Calls a method and hands its result to the function. A parameter beyond the arguments is undefined, which only a type with an empty value takes.
+template <class C, class Method, class F, class... P>
+void call_with(C& target, Method method, std::string_view name, const std::vector<Value>& arguments, F&& function, List<P...>) {
+  if (arguments.size() > sizeof...(P))
+    no_method(class_name(typeid(C)), name, arguments.size());
+  const Value undefined{"undefined", {}, {}, false, {}};
+  std::size_t index = 0;
+  const auto next = [&]() -> const Value& { return index < arguments.size() ? arguments[index++] : undefined; };
+  const auto held = std::shared_ptr<std::tuple<std::remove_cvref_t<P>...>>(new std::tuple<std::remove_cvref_t<P>...>{given<std::remove_cvref_t<P>>(next())...});
+  kept.push_back(held);
+  std::apply([&](auto&... argument) {
+    if constexpr (std::is_void_v<decltype((target.*method)(static_cast<P>(argument)...))>)
+      (target.*method)(static_cast<P>(argument)...);
+    else
+      function((target.*method)(static_cast<P>(argument)...));
+  }, *held);
+}
+
+template <class C, class F, class R, class O, class... P>
+void call(C& target, R (O::*method)(P...), std::string_view name, const std::vector<Value>& arguments, F&& function) {
+  call_with(target, method, name, arguments, function, List<P...>{});
+}
+
+template <class C, class F, class R, class O, class... P>
+void call(C& target, R (O::*method)(P...) const, std::string_view name, const std::vector<Value>& arguments, F&& function) {
+  call_with(target, method, name, arguments, function, List<P...>{});
+}
+
+template <class F>
+void call(const Object& object, std::string_view name, const std::vector<Value>& arguments, F&& function) {
+  visit(object, [&]<class C>(const std::shared_ptr<C>& target) {
+    with_members(name, [&]<class Members>(Members) {
+      constexpr auto method = Members::method::template of<C>();
+      if constexpr (std::is_member_function_pointer_v<decltype(method)>)
+        call(*target, method, name, arguments, function);
+      else
+        no_method(class_name(typeid(C)), name, arguments.size());
+    });
+  });
+}
+
+/// Whether CreateInstance takes the direction.
+template <class R, class O, class... P>
+constexpr bool takes_nothing(R (O::*)(P...)) { return sizeof...(P) == 0; }
+template <class R, class O, class... P>
+constexpr bool takes_nothing(R (O::*)(P...) const) { return sizeof...(P) == 0; }
+
+/// Sets a property: through its setter where the class has a getter too or no such field - a method setX beside a field x is no setter - else through the field.
+void set(const Object& object, std::string_view name, const Value& value) {
+  visit(object, [&]<class C>(const std::shared_ptr<C>& target) {
+    with_members(name, [&]<class Members>(Members) {
+      constexpr auto setter = Members::setter::template of<C>();
+      constexpr auto getter = Members::getter::template of<C>();
+      constexpr auto field = Members::field::template of<C>();
+      constexpr bool has_field = std::is_member_object_pointer_v<decltype(field)>;
+      if constexpr (std::is_member_function_pointer_v<decltype(setter)> && (std::is_member_function_pointer_v<decltype(getter)> || !has_field))
+        call(*target, setter, name, {value}, [](const auto&) {});
+      else if constexpr (has_field)
+        (*target).*field = given<std::remove_cvref_t<decltype((*target).*field)>>(value);
+      else
+        fail("the translation of " + class_name(typeid(C)) + " has no property '" + std::string(name) + "' to set");
+    });
+  });
+}
+
+// --- the registry -------------------------------------------------------------------------------
+
+/// Calls the function with every variable of the translation.
+template <class F>
+void with_globals(F&& function);
+
+/// A name as text: the text itself, or what an optional or a pointer holds.
+template <class T>
+std::optional<std::string> text_of(const T& value) {
+  if constexpr (std::is_same_v<T, std::string>) {
+    return value;
+  } else if constexpr (is<T, std::optional> || is<T, std::shared_ptr>) {
+    if (value)
+      return text_of(*value);
+  }
+  return std::nullopt;
+}
+
+std::optional<std::string> name_of(const Object& object) {
+  std::optional<std::string> name;
+  visit(object, [&]<class C>(const std::shared_ptr<C>& target) {
+    if constexpr (requires { text_of(target->name); })
+      name = text_of(target->name);
+    else if constexpr (requires { text_of(target->name()); })
+      name = text_of(target->name());
+    else if constexpr (requires { text_of(target->get_name()); })
+      name = text_of(target->get_name());
+  });
+  return name;
+}
+
+/// The algorithm of a name among the elements of a sequence, or none where the variable is no sequence of objects.
+template <class T>
+Object among(const T& list, const std::string& name) {
+  if constexpr (Shape<T>::sequence) {
+    if constexpr (is<typename T::value_type, std::shared_ptr>) {
+      if constexpr (std::is_class_v<typename T::value_type::element_type>) {
+        for (const auto& item : list) {
+          const Object object = item ? object_from(item) : Object{};
+          if (object.pointer && name_of(object) == name)
+            return object;
+        }
+      }
+    }
+  }
+  return {};
+}
+
+/// The registered algorithm of a name: an element of a sequence a variable holds, or shares by a pointer.
+Object registered(const std::string& name) {
+  Object found;
+  with_globals([&]<class T>(const T& variable) {
+    if (found.pointer)
+      return;
+    if constexpr (is<T, std::shared_ptr>) {
+      if (variable)
+        found = among(*variable, name);
+    } else {
+      found = among(variable, name);
+    }
+  });
+  if (!found.pointer)
+    fail("the translation registers no algorithm named '" + name + "'");
+  return found;
+}
+
+/// Makes an instance as node made it: by the CreateInstance of the algorithm, then set and called as the recorded steps say.
+Object instance_of(const std::string& algorithm, bool inverse, const std::vector<Step>& steps) {
+  const Object maker = registered(algorithm);
+  std::vector<Value> arguments{Value{"bool", {}, {}, inverse, {}}};
+  visit(maker, [&]<class C>(const std::shared_ptr<C>&) {
+    with_members("CreateInstance", [&]<class Members>(Members) {
+      constexpr auto method = Members::method::template of<C>();
+      if constexpr (std::is_member_function_pointer_v<decltype(method)>)
+        if (takes_nothing(method))
+          arguments.clear();
+    });
+  });
+  Object instance;
+  call(maker, "CreateInstance", arguments, [&]<class T>(const T& made) {
+    if constexpr (is<T, std::shared_ptr>)
+      if constexpr (std::is_class_v<typename T::element_type>)
+        if (made)
+          instance = object_from(made);
+  });
+  if (!instance.pointer)
+    fail("CreateInstance gave no instance");
+  for (const Step& step : steps) {
+    if (step.call)
+      call(instance, step.name, step.values, [](const auto&) {});
+    else
+      set(instance, step.name, step.values.at(0));
+  }
+  return instance;
+}
+
+// --- the result ---------------------------------------------------------------------------------
+
+std::string text(double number) {
+  char buffer[32];
+  std::snprintf(buffer, sizeof buffer, "%.17g", number);
+  return buffer;
+}
+
+/// An element of a result as a byte: a number from 0 to 255 without a fraction.
+template <class T>
+char byte_of(const T& item, std::size_t index) {
+  const std::string place = " at " + std::to_string(index) + ", which is no byte";
+  if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>) {
+    const double number = static_cast<double>(item);
+    if (!(number >= 0 && number <= 255) || number != std::trunc(number))
+      fail("Result gave " + text(number) + place);
+    return static_cast<char>(static_cast<unsigned char>(number));
+  } else if constexpr (is<T, std::optional>) {
+    if (!item)
+      fail("Result gave nothing" + place);
+    return byte_of(*item, index);
+  } else if constexpr (is<T, std::variant>) {
+    return std::visit([&](const auto& held) { return byte_of(held, index); }, item);
+  } else {
+    fail("Result gave " + Shape<T>::name() + place);
+  }
+}
+
+template <class T>
+std::string bytes_of(const T& result) {
+  if constexpr (Shape<T>::sequence) {
+    std::string bytes;
+    for (const typename T::value_type& item : result)
+      bytes.push_back(byte_of(item, bytes.size()));
+    return bytes;
+  } else if constexpr (is<T, std::optional> || (is<T, std::shared_ptr>)) {
+    if (!result)
+      fail("Result gave nothing, not a sequence of bytes");
+    return bytes_of(*result);
+  } else if constexpr (is<T, std::variant>) {
+    return std::visit([](const auto& held) { return bytes_of(held); }, result);
+  } else {
+    fail("Result gave " + Shape<T>::name() + ", not a sequence of bytes");
+  }
+}
+
+void compare(const std::string& result, const std::string& expected) {
+  const auto hex = [](char byte) {
+    char buffer[8];
+    std::snprintf(buffer, sizeof buffer, "0x%02x", static_cast<unsigned>(static_cast<unsigned char>(byte)));
+    return std::string(buffer);
+  };
+  const std::string lengths = " (" + std::to_string(expected.size()) + " bytes expected, " + std::to_string(result.size()) + " given)";
+  const std::size_t length = std::min(result.size(), expected.size());
+  for (std::size_t i = 0; i < length; ++i)
+    if (result[i] != expected[i])
+      fail("first differing byte at " + std::to_string(i) + ": expected " + hex(expected[i]) + ", got " + hex(result[i]) + lengths);
+  if (result.size() != expected.size())
+    fail("first differing byte at " + std::to_string(length) + ": expected " + std::to_string(expected.size()) + " bytes, got " + std::to_string(result.size()));
+}
+
+/// Runs one vector and gives why it fails, or nothing.
+std::string check(const Vector& vector) {
+  try {
+    kept.clear();
+    const Object instance = instance_of(vector.algorithm, vector.inverse, vector.steps);
+    call(instance, "Feed", {vector.input}, [](const auto&) {});
+    std::optional<std::string> result;
+    call(instance, "Result", {}, [&](const auto& given) { result = bytes_of(given); });
+    if (!result)
+      fail("Result gave nothing, not a sequence of bytes");
+    compare(*result, vector.answer);
+    return {};
+  } catch (const Failure& failure) {
+    return failure.message;
+  } catch (const std::exception& exception) {
+    const std::string what = exception.what();
+    return "the translation threw " + demangled(typeid(exception)) + ": " + what.substr(0, what.find('\n'));
+  } catch (...) {
+    return "the translation threw " + demangled(*abi::__cxa_current_exception_type());
+  }
+}
+
+std::string json(const std::string& text) {
+  std::string quoted = "\"";
+  for (const char unit : text) {
+    const auto byte = static_cast<unsigned char>(unit);
+    char buffer[8];
+    if (byte < 0x20 || byte > 0x7e || unit == '"' || unit == '\\') {
+      std::snprintf(buffer, sizeof buffer, "\\u%04x", static_cast<unsigned>(byte));
+      quoted += buffer;
+    } else {
+      quoted += unit;
+    }
+  }
+  return quoted + "\"";
+}
+
+int run(const char* vectors, const char* results) {
+  // A translation that allocates without an end fails before it takes the memory of the machine.
+  const rlimit memory{4ull << 30, 4ull << 30};
+  setrlimit(RLIMIT_AS, &memory);
+  const rlimit core{0, 0};
+  setrlimit(RLIMIT_CORE, &core);
+  std::ofstream output(results);
+  std::size_t index = 0;
+  for (const Vector& vector : Reader(vectors).vectors()) {
+    const std::string message = check(vector);
+    output << "{\"index\":" << index++ << ",\"passed\":" << (message.empty() ? "true" : "false") << ",\"message\":" << json(message) << "}" << std::endl;
+  }
+  return 0;
+}
+
+} // namespace kat
+
