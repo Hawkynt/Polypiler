@@ -70,4 +70,45 @@ public sealed class ViewPositionEmitTests {
     Assert.That(text, written ? Does.Contain("&mut ") : Does.Not.Contain("let v = &mut"), text);
   }
 
+  /// <summary>
+  /// A fill of a field's array from a position the field's length clamps, <c>this.buffer.fill(0, this.position)</c>
+  /// (asymmetric/hawk.js's SHAKE256 flip, which returns its object, #3170): the position is evaluated before the statement
+  /// borrows the field's cell, which it reads.
+  /// </summary>
+  private static string Flipped(string flip) {
+    var module = JavaScriptFrontend.Import("view.mjs", $$"""
+      class Sponge {
+        constructor() {
+          /** @type {uint8[]} */
+          this.buffer = new Uint8Array(8);
+          /** @type {int32} */
+          this.position = 0;
+        }
+        /** @param {int32} n @returns {Sponge} */
+        Flip(n) {
+          this.position = n;
+          {{flip}}
+          this.buffer[0] = this.buffer[0] ^ 1;
+          return this;
+        }
+      }
+      /** @param {int32} n @returns {int32} */
+      export function f(n) { const s = new Sponge(); s.buffer.fill(9); const t = s.Flip(n); return t.buffer[0] + s.buffer[7] * 10; }
+      """).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    return RustCrates.ModuleText(RustCrates.Emit(module));
+  }
+
+  [Test]
+  public void AFillOfASharedObjectsFieldFromAPositionItsLengthClamps_EvaluatesThePositionFirst() {
+    var text = Flipped("this.buffer.fill(0, this.position);");
+    var flip = text[text.IndexOf("fn flip", System.StringComparison.Ordinal)..];
+    Assert.That(flip, Does.Contain("let position1"));
+    Assert.That(flip.IndexOf("let position1", System.StringComparison.Ordinal), Is.LessThan(flip.IndexOf("self.buffer.borrow_mut()", System.StringComparison.Ordinal)));
+  }
+
+  [Test]
+  public void AFillOfALocalArray_KeepsItsPositionInline()
+    => Assert.That(Flipped("const b = new Uint8Array(8); b.fill(1, n); this.buffer[1] = b[2];"), Does.Not.Contain("let position1"));
+
 }

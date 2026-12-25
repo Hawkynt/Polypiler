@@ -66,6 +66,8 @@ public static partial class RustEmitter {
       module = Polypiler.Core.Backends.Rust.Emit.ArgumentReads.Run(module);
       // A loop that writes through the element of a list walks the list by index (#2785).
       module = Polypiler.Core.Backends.Rust.Emit.ElementWrites.Run(module);
+      // A position of a view of a field's array that reads the field is evaluated before the field is borrowed (#3170).
+      module = Polypiler.Core.Backends.Rust.Emit.FieldViewPositions.Run(module);
       this._module = module;
       var moduleName = ModuleName(module.Name, this._profile);
       var package = this._options.PackageName ?? moduleName;
