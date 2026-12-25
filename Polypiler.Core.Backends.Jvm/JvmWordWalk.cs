@@ -369,6 +369,8 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
       }
       case IrBinary { Op: >= IrBinaryOp.Equal } comparison: {
         var (left, right) = (this.Visit(comparison.Left), this.Visit(comparison.Right));
+        if (this._state is null)
+          return (null, null);
         return left is { } a && right is { } b
           ? (this.Compared(comparison, comparison.Op, a, b), this.Compared(comparison, Opposite(comparison.Op), a, b))
           : (this._state, this._state);

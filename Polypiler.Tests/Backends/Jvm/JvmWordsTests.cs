@@ -277,6 +277,7 @@ public sealed class JvmWordsTests {
     yield return Case("helper that reads twice", true, new IrAssign(_z, new IrCall("Double", IrType.BigInt, [new IrConvert(IrType.BigInt, Bin(IrBinaryOp.And, R(_n), I(7)))])), new IrAssign(_z, Masked(new IrCall("First", IrType.BigInt, [R(_z), Bin(IrBinaryOp.Divide, Big(9), R(_z))]))));
     yield return Case("helper that leaves one out", true, new IrAssign(_z, new IrCall("First", IrType.BigInt, [Big(8), R(_y)])));
     yield return Case("helper that traps", true, new IrAssign(_z, new IrCall("Quotient", IrType.BigInt, [Big(8), new IrConvert(IrType.BigInt, Bin(IrBinaryOp.And, R(_n), I(3)))])));
+    yield return Case("comparison with a helper that never returns", true, new IrIf(two, Block(new IrIf(Bin(IrBinaryOp.Less, R(_n), new IrConvert(IrType.I32, new IrCall("Fail", IrType.BigInt, []))), Block(new IrAssign(_z, Big(-1))), null)), null));
     yield return Case("helper that never returns", true, new IrIf(two, Block(new IrAssign(_z, new IrCall("Fail", IrType.BigInt, [])), new IrAssign(_z, Big(-1))), null));
   }
 
