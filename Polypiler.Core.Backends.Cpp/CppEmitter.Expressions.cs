@@ -323,8 +323,9 @@ public static partial class CppEmitter {
       var args = intrinsic.Arguments.Select(this.EmitHeld).ToArray();
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayCopy:
-          this.UseHelper(CppHelpers.ArrayCopy);
-          return $"{CppHelpers.ArrayCopy}({args[0]}, {args[1]}, {args[2]}, {args[3]}, {args[4]})";
+          var copy = this._tables.Holds(this.FunctionName, intrinsic.Arguments[0]) ? CppHelpers.TableCopy : CppHelpers.ArrayCopy;
+          this.UseHelper(copy);
+          return $"{copy}({args[0]}, {args[1]}, {args[2]}, {args[3]}, {args[4]})";
         case IrIntrinsicOp.ArrayFill:
           this._sourceIncludes.Add("<algorithm>");
           return $"std::fill(({args[0]}).begin(), ({args[0]}).end(), {args[1]})";

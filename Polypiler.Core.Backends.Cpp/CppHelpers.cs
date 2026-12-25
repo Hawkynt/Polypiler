@@ -38,6 +38,7 @@ internal static partial class CppHelpers {
   public const string NewArray = "ply_new_array";
   public const string ArrayAt = "ply_at";
   public const string ArrayCopy = "ply_array_copy";
+  public const string TableCopy = "ply_table_copy";
   public const string Unwrap = "ply_unwrap";
   public const string NonNull = "ply_nonnull";
   public const string Deref = "ply_deref";
@@ -104,7 +105,7 @@ internal static partial class CppHelpers {
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
-    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy,
+    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy, TableCopy,
     Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret,
     Pin, PtrLoad, PtrStore, PtrAdd,
@@ -602,6 +603,17 @@ internal static partial class CppHelpers {
           std::copy(src.begin() + static_cast<std::ptrdiff_t>(s0), src.begin() + static_cast<std::ptrdiff_t>(s0 + n), dst.begin() + static_cast<std::ptrdiff_t>(d0));
       }
       """, ["<algorithm>", "<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
+
+    [TableCopy] = new("""
+      template <typename T, std::size_t N>
+      void ply_table_copy(const std::array<T, N>& src, std::int32_t src_idx, std::vector<T>& dst, std::int32_t dst_idx, std::int32_t length) {
+        if (length < 0 || src_idx < 0 || dst_idx < 0 ||
+            static_cast<std::size_t>(src_idx) + static_cast<std::size_t>(length) > N ||
+            static_cast<std::size_t>(dst_idx) + static_cast<std::size_t>(length) > dst.size())
+          throw std::out_of_range("index out of range");
+        std::copy_n(src.begin() + src_idx, length, dst.begin() + dst_idx);
+      }
+      """, ["<algorithm>", "<array>", "<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
 
     [Unwrap] = new("""
       template <typename T>

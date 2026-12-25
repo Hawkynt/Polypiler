@@ -36,6 +36,11 @@ public static partial class CppEmitter {
 
         case IrDeclare declare: {
           var name = this.LocalName(declare.Local);
+          if (this._tables.Holds(this.FunctionName, declare.Local)) {
+            text.Append(pad).Append("static ").Append(this.EmitTable(name, declare.Local.Type.Element!, CppTables.Elements(declare.Initializer)!));
+            break;
+          }
+
           if (declare.Initializer is IrIntrinsic { Op: IrIntrinsicOp.StackAlloc } sa) {
             this.UseHelper(CppHelpers.NewArray);
             var elemCpp = this.CppType(sa.Type.Element!, inHeader: false);
