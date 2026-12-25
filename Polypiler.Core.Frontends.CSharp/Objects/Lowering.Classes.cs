@@ -130,12 +130,7 @@ internal sealed partial class Lowering {
     var methods = new List<IrMethod>();
     var constructors = new List<IrConstructor>();
     var statics = new List<IFieldSymbol>();
-    var overloads = new Dictionary<string, int>();
-    string Unique(string name) {
-      var count = overloads[name] = overloads.GetValueOrDefault(name) + 1;
-      return count == 1 ? $"{declared.Name}.{name}" : $"{declared.Name}.{name}{count}";
-    }
-
+    var names = new MemberNames(declared.Name, symbol);
     if (type is RecordDeclarationSyntax { ParameterList: { } positional } record) {
       foreach (var parameter in positional.Parameters) {
         if (parameter.Modifiers.Count > 0 || parameter.Default is not null || parameter.AttributeLists.Count > 0)
@@ -149,7 +144,7 @@ internal sealed partial class Lowering {
       }
 
       var primary = symbol.InstanceConstructors.First(constructor => constructor.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() == type));
-      var function = Unique("ctor");
+      var function = names.Next("ctor");
       var creator = new IrConstructor(function);
       constructors.Add(creator);
       this._creators[primary] = creator;
@@ -203,7 +198,7 @@ internal sealed partial class Lowering {
     }
 
     foreach (var member in type.Members.OfType<PropertyDeclarationSyntax>())
-      properties.Add(this.Property(member, declared, fields, initializers, methods, Unique));
+      properties.Add(this.Property(member, declared, fields, initializers, methods, names));
 
     declared.Define(fields);
     foreach (var member in type.Members.OfType<MethodDeclarationSyntax>()) {
@@ -216,7 +211,7 @@ internal sealed partial class Lowering {
         throw new UnsupportedException(member.TypeParameterList, "a generic method");
 
       var methodSymbol = model.GetDeclaredSymbol(member)!;
-      var method = this.Dispatched(methodSymbol, member, new IrMethod(this.MethodName(methodSymbol), Unique(this.MethodName(methodSymbol)), methodSymbol.IsStatic) {
+      var method = this.Dispatched(methodSymbol, member, new IrMethod(MemberNames.Of(methodSymbol), names.Next(MemberNames.Of(methodSymbol)), methodSymbol.IsStatic) {
         Visibility = methodSymbol.ExplicitInterfaceImplementations.Length > 0 ? IrVisibility.Public : VisibilityOf(methodSymbol)
       });
       methods.Add(method);
@@ -228,7 +223,7 @@ internal sealed partial class Lowering {
     var explicitConstructors = type.Members.OfType<ConstructorDeclarationSyntax>().ToList();
     foreach (var constructor in explicitConstructors) {
       var constructorSymbol = model.GetDeclaredSymbol(constructor)!;
-      var creator = new IrConstructor(Unique("ctor")) { Visibility = VisibilityOf(constructorSymbol) };
+      var creator = new IrConstructor(names.Next("ctor")) { Visibility = VisibilityOf(constructorSymbol) };
       constructors.Add(creator);
       this._creators[constructorSymbol] = creator;
     }
@@ -243,7 +238,7 @@ internal sealed partial class Lowering {
 
     if (constructors.Count == 0) {
       var implicitConstructor = symbol.InstanceConstructors.Single();
-      var creator = new IrConstructor(Unique("ctor")) { Visibility = VisibilityOf(implicitConstructor) };
+      var creator = new IrConstructor(names.Next("ctor")) { Visibility = VisibilityOf(implicitConstructor) };
       constructors.Add(creator);
       this._creators[implicitConstructor] = creator;
       this.Body(declared, () => this.Function(creator.Function, false, implicitConstructor, type, [], Receiver(declared),
@@ -316,7 +311,7 @@ internal sealed partial class Lowering {
   /// every constructor that does not chain; a computed property is a pair of accessor methods.
   /// </summary>
   private IrProperty Property(PropertyDeclarationSyntax member, IrClassType owner, List<IrField> fields, List<(IrField Field, ExpressionSyntax Value)> initializers,
-      List<IrMethod> methods, Func<string, string> unique) {
+      List<IrMethod> methods, MemberNames names) {
     var symbol = model.GetDeclaredSymbol(member)!;
     foreach (var modifier in member.Modifiers)
       if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ProtectedKeyword))
@@ -361,7 +356,7 @@ internal sealed partial class Lowering {
       if (accessorSymbol is null)
         return null;
 
-      var method = new IrMethod(symbol.Name, unique((kind == IrMethodKind.Getter ? "get_" : "set_") + symbol.Name), false) {
+      var method = new IrMethod(symbol.Name, names.Next((kind == IrMethodKind.Getter ? "get_" : "set_") + symbol.Name), false) {
         Kind = kind, Visibility = visibility, Implements = this.InterfaceMembers(accessorSymbol)
       };
       methods.Add(method);

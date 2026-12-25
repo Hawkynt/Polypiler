@@ -94,6 +94,7 @@ internal sealed partial class Lowering {
     var methods = new List<IrMethod>();
     var properties = new List<IrProperty>();
     var receiver = IrType.Object(declared);
+    var names = new MemberNames(declared.Name, model.GetDeclaredSymbol(type)!);
     var signature = (IMethodSymbol method, SyntaxNode node, string name, string function, IEnumerable<ParameterSyntax> parameters, IrMethodKind kind) => {
       var made = new IrMethod(name, function, false) { Dispatch = IrDispatch.Abstract, Kind = kind };
       methods.Add(made);
@@ -117,8 +118,7 @@ internal sealed partial class Lowering {
           throw new UnsupportedException(generic, "a generic method");
         case MethodDeclarationSyntax method:
           var methodSymbol = model.GetDeclaredSymbol(method)!;
-          signature(methodSymbol, method, methodSymbol.Name, $"{declared.Name}.{methodSymbol.Name}{(methods.Count(made => made.Name == methodSymbol.Name) is var count and > 0 ? count + 1 : "")}",
-            method.ParameterList.Parameters, IrMethodKind.Method);
+          signature(methodSymbol, method, methodSymbol.Name, names.Next(methodSymbol.Name), method.ParameterList.Parameters, IrMethodKind.Method);
           break;
         case PropertyDeclarationSyntax property when property.AccessorList?.Accessors.Any(accessor => accessor.Body is not null || accessor.ExpressionBody is not null) != false:
           throw new UnsupportedException(property, "a default interface method");
@@ -137,9 +137,6 @@ internal sealed partial class Lowering {
 
     declared.DefineMembers(methods, properties, bases);
   }
-
-  /// <summary>The name of a method in the IR: an explicit implementation is named as the method of the interface it implements.</summary>
-  private string MethodName(IMethodSymbol symbol) => symbol.ExplicitInterfaceImplementations is [var implemented, ..] ? implemented.Name : symbol.Name;
 
   /// <summary>
   /// A method with the dispatch its modifiers give it - abstract, virtual, an override of the method
