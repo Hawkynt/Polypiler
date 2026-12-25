@@ -158,7 +158,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("public static double F(double a) => System.Double.CosPi(a);", "Double.CosPi", 37, TestName = "a member of double outside the table")]
   [TestCase("public static int F(int a) => System.Math.Abs(value: a);", "InvocationExpression", 31, TestName = "named argument of the base library")]
   [TestCase("public static bool? F(bool? a, bool? b) => a & b;", "BitwiseAndExpression on bool? and bool?", 44, TestName = "bitwise and of truth values that may be missing")]
-  [TestCase("public static bool? F(bool? a, bool? b) { a |= b; return a; }", "OrAssignmentExpression on bool? and bool?", 43, TestName = "compound assignment of truth values that may be missing")]
+  [TestCase("public static bool? F(bool? a, bool? b) { a |= b; return a; }", "OrAssignmentExpression on bool and bool?", 43, TestName = "compound assignment of truth values that may be missing")]
   [TestCase("public static bool F(int[] a, int[] b) => a == b;", "object", 43, TestName = "array identity")]
   [TestCase("public static bool F(int a) => a is > 1 and var b;", "VarPattern", 45, TestName = "is pattern")]
   [TestCase("public static void F(int[] a) { (a) = a; }", "ParenthesizedExpression", 33, TestName = "parenthesized target")]

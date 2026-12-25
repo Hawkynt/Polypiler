@@ -6,7 +6,7 @@ Feature: Operators on truth values that evaluate both operands in C# sources
     Given the file "Snippet.cs" with content "public static class Snippet { public static bool F(int[] a, int k) { var same = true; foreach (var v in a) same &= v == k; return same; } }"
     When I run "polypiler translate Snippet.cs --from csharp --to csharp --output out"
     Then the exit code is 0
-    And the file "out/Snippet.cs" contains "same && v == k"
+    And the file "out/Snippet.cs" contains "same && (v == k)"
 
   Scenario: Truth values that may be missing are refused by name
     Given the file "Snippet.cs" with content "public static class Snippet { public static bool? F(bool? a, bool? b) => a & b; }"
