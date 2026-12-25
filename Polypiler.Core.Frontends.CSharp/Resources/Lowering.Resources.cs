@@ -56,7 +56,7 @@ internal sealed partial class Lowering {
   /// <summary>The statements of a block; a using declaration among them holds the statements after it.</summary>
   private void Statements(IReadOnlyList<StatementSyntax> statements, List<IrStmt> into) {
     for (var index = 0; index < statements.Count; ++index) {
-      if (statements[index] is LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 } declaration) {
+      if (statements[index] is LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 } declaration && !this.DeclaresBuffers(declaration.Declaration)) {
         var resources = new List<IrStmt>();
         var scopes = this.Resources(declaration.Declaration, resources);
         var rest = new List<IrStmt>();
@@ -73,6 +73,14 @@ internal sealed partial class Lowering {
   private bool ResourceStatement(StatementSyntax statement, List<IrStmt> into) {
     if (statement is not UsingStatementSyntax scope)
       return false;
+
+    if (scope.Declaration is { } buffers && this.DeclaresBuffers(buffers)) {
+      var written = new List<IrStmt>();
+      this.Declaration(buffers, written, null);
+      written.AddRange(this.Body(scope.Statement).Statements);
+      into.Add(new IrBlock(written));
+      return true;
+    }
 
     var acquired = new List<IrStmt>();
     List<(IrLocal Resource, IrExpr Initializer, List<IrStmt> Before)> resources;

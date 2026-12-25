@@ -70,7 +70,11 @@ above the release that stabilized it, and `--trap-policy panic|result` says what
 unsafe code, a written overlay view ([Unsafe code](#unsafe-code)); the header's profile line says so.
 
 The edition decides the keywords (`async`, `await`, `dyn`, `try` from 2018, `gen` from 2024), which a
-name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCapabilities`:
+name escapes as a raw identifier (`r#gen`). A method of the source named as a method every `Rc` of an object has
+through a trait of the prelude or a derive - `clone`, `clone_from`, `clone_into`, `to_owned`, `as_ref`, `borrow`,
+`borrow_mut`, `into`, `try_into`, `type_id`, `eq`, `ne` - keeps its name and is called by its path, `Shake256::clone(&base)`:
+`base.clone()` would find `Rc::clone` before the object's own method and share the object where the source copies it
+(the SHAKE256 sponge of asymmetric/hawk.js, #3223). The MSRV decides the rows of `RustCapabilities`:
 
 | Row | Since | Without it |
 | --- | --- | --- |
