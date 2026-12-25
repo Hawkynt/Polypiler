@@ -1,0 +1,289 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Text;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Cli;
+using Polypiler.Core;
+using Polypiler.Core.Backends.Cpp;
+using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+using Polypiler.Tests.BigInt;
+using Reqnroll;
+
+namespace Polypiler.Tests.Acceptance.Cpp;
+
+/// <summary>
+/// The steps of <c>tests/features/lang/cpp/be-cpp-bigint.feature</c> (#3239): every operation on integers of
+/// any size, the places nothing was stored into and <c>BigInt</c> of JavaScript, built with every warning an
+/// error - on Linux with the sanitizer of undefined behaviour as well - and compared with the interpreter,
+/// with zero and with what node gives. The program prints an integer from its digits in base 16, so that no
+/// operator of the type stands between a result and the comparison.
+/// </summary>
+[Binding, Scope(Feature = "C++ backend: integers of any size")]
+public sealed partial class CppBigIntSteps : IDisposable {
+
+  private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-bigint-").FullName;
+  private IrModule? _module;
+  private IrModule? _legalized;
+  private CppProfile _profile = CppProfile.Default;
+
+  public void Dispose() => Directory.Delete(this._folder, true);
+
+  [Given("^the module of every operation on integers of any size$")]
+  public void TheOperations() => this._module = BigIntCases.Module();
+
+  [Given("^the module of the places of integers of any size$")]
+  public void ThePlaces() {
+    var big = IrType.BigInt;
+    var (a, n, local, items) = (new IrLocal("a", big), new IrLocal("n", IrType.I32), new IrLocal("v", big), new IrLocal("items", IrType.Array(big)));
+    var (empty, filled) = (new IrGlobal("total", big, null), new IrGlobal("start", big, new IrBigConst(BigInteger.One << 70)));
+    static IrLocalRef R(IrLocal local) => new(local);
+    static IrBlock Block(params IrStmt[] statements) => new(statements);
+    static IrBinary Sum(IrExpr left, IrExpr right) => new(IrBinaryOp.Add, left, right);
+    this._module = new("Places", [
+      new("Local", true, big, [a], [local], Block(new IrDeclare(local, null), new IrReturn(Sum(R(a), R(local))))),
+      new("Global", true, big, [a], [], Block(new IrReturn(Sum(R(a), new IrGlobalRef(empty))))),
+      new("Filled", true, big, [a], [], Block(new IrReturn(Sum(R(a), new IrGlobalRef(filled))))),
+      new("Element", true, big, [n], [items], Block(
+        new IrDeclare(items, new IrNewArray(IrType.Array(big), new IrConst(IrType.I32, 2))),
+        new IrStore(R(items), new IrConst(IrType.I32, 1), new IrBigConst(BigInteger.One << 70)),
+        new IrReturn(new IrArrayLoad(R(items), R(n)))))
+    ]) { Globals = [empty, filled] };
+  }
+
+  [Given("^the JavaScript functions that compute with BigInt$")]
+  public void TheScript() {
+    var imported = JavaScriptFrontend.Import("bigints.js", GoBigIntCases.Script);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics));
+    this._module = imported.Module;
+  }
+
+  [When("^it is translated to C\\+\\+ for \"(.*)\"$")]
+  public void Translate(string profile) {
+    this._profile = CppProfile.Parse(profile);
+    this._legalized = CppEmitter.Legalize(this._module!, () => PrecomputedImplementations.Module, this._profile);
+    Assert.That(CppEmitter.Check(this._legalized, this._profile), Is.Empty);
+  }
+
+  [Then("^every call gives what the interpreter gives$")]
+  public void GivesTheInterpreters()
+    => this.AssertInterpreted([.. BigIntCases.Calls().Select(call => new PrototypeCall(call.Function, call.Arguments))]);
+
+  [Then("^the quotients and remainders of long divisions are those of the interpreter$")]
+  public void DividesLong() {
+    // The digits at which the guess of a quotient digit is one or two too large, and the divisor is added back.
+    uint[] digits = [0, 1, 0x7fffffff, 0x80000000, 0xffffffff];
+    IEnumerable<BigInteger> Numbers(int length) => length == 0 ? [BigInteger.Zero] : Numbers(length - 1).SelectMany(high => digits.Select(digit => (high << 32) | digit));
+    var divisors = Numbers(2).Where(number => number > uint.MaxValue).Concat(new[] { "800000000000000000000001", "7fffffff80000000ffffffff", "ffffffff0000000000000001", "0100000000ffffffffffffffff" }
+      .Select(text => BigInteger.Parse("0" + text, NumberStyles.HexNumber, CultureInfo.InvariantCulture))).ToList();
+    this.AssertInterpreted([.. new[] { "Divide", "Remainder" }.SelectMany(name => Numbers(4).SelectMany(a => divisors.Select(b => new PrototypeCall(name, [a, b]))))]);
+  }
+
+  [Then("^\"(.*)\" of (\\d+) and (\\d+) throws \"(.*)\"$")]
+  public void Throws(string function, int left, int right, string message)
+    => Assert.That(this.Outcomes([new(function, [(BigInteger)left, (BigInteger)right])]), Is.EqualTo(new[] { "trap: " + message }));
+
+  [Then("^each place holds zero until something is stored into it$")]
+  public void HoldsZero() {
+    var large = BigInteger.One << 70;
+    (PrototypeCall Call, BigInteger Value)[] rows = [
+      (new("Local", [large]), large), (new("Global", [large]), large), (new("Filled", [large]), large * 2), (new("Element", [0]), 0), (new("Element", [1]), large)
+    ];
+    Assert.That(this.Outcomes([.. rows.Select(row => row.Call)]), Is.EqualTo(rows.Select(row => Show(row.Value))));
+  }
+
+  [Then("^every call gives what node gives$")]
+  public void GivesNodes() {
+    // An array the function was given stands behind the value there; none of these functions writes into it.
+    var values = GoBigIntCases.Calls.Select(entry => entry.Value.Split(" | ")[0])
+      .Select(value => BigInteger.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? Show(number) : value);
+    Assert.That(this.Outcomes([.. GoBigIntCases.Calls.Select(entry => entry.Call)]), Is.EqualTo(values));
+  }
+
+  private void AssertInterpreted(IReadOnlyList<PrototypeCall> calls) {
+    var mismatches = this.Outcomes(calls).Zip(calls, (outcome, call) => (Call: call, Outcome: outcome, Expected: this.Interpreted(call))).Where(row => row.Outcome != row.Expected)
+      .Select(row => $"{row.Call}: {row.Outcome}, the interpreter {row.Expected}").ToList();
+    TestContext.Out.WriteLine($"{calls.Count} calls, {mismatches.Count} mismatches");
+    Assert.That(mismatches.Take(20), Is.Empty, $"{mismatches.Count} of {calls.Count} calls differ");
+  }
+
+  private string Interpreted(PrototypeCall call) {
+    try {
+      return Show(IrInterpreter.Call(this._module!, call.Method, call.Arguments)!);
+    } catch (IrException) {
+      var outcome = PrototypeFixture.InterpretedOutcome(this._module!, call);
+      Assert.That(outcome, Does.StartWith("trap: "));
+      return outcome;
+    }
+  }
+
+  /// <summary>A value as the program prints it.</summary>
+  private static string Show(object value) => value switch {
+    BigInteger { IsZero: true } => "0",
+    BigInteger number => (number.Sign < 0 ? "-" : "") + BigInteger.Abs(number).ToString("x", CultureInfo.InvariantCulture).TrimStart('0'),
+    double number => "f " + BitConverter.DoubleToUInt64Bits(number).ToString("x16", CultureInfo.InvariantCulture),
+    bool truth => truth ? "true" : "false",
+    _ => Show(BigInteger.Parse(((IFormattable)value).ToString(null, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture))
+  };
+
+  /// <summary>
+  /// What each call gives, or <c>trap: </c> and the text of what it throws. The arguments stand in one table for
+  /// each type and the calls of a function are the rows of its own, so that thousands of them build in seconds.
+  /// </summary>
+  private IReadOnlyList<string> Outcomes(IReadOnlyList<PrototypeCall> calls) {
+    var compiler = CppAcceptanceTests.FindCppCompiler();
+    if (compiler is null)
+      Assert.Ignore("No g++/clang++ compiler on PATH.");
+
+    var files = CppEmitter.Emit(this._legalized!, this._profile);
+    foreach (var file in files)
+      File.WriteAllText(Path.Combine(this._folder, file.Path), file.Content);
+
+    var header = files.Single(file => file.Path.EndsWith(".hpp", StringComparison.Ordinal));
+    var space = NamespacePattern().Match(header.Content).Groups[1].Value;
+    var tables = new SortedDictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
+    string Entry(object argument) {
+      var (table, text) = argument switch {
+        BigInteger number => ("bigs", $"{{{(number.Sign < 0 ? "true" : "false")}, {{{string.Join(", ", Digits(number))}}}}}"),
+        byte[] bytes => ("bytes", $"{{{string.Join(", ", bytes)}}}"),
+        double number => ("doubles", double.IsNaN(number) ? "NAN" : double.IsInfinity(number) ? "INFINITY" : number.ToString("E16", CultureInfo.InvariantCulture)),
+        ulong number => ("words", number.ToString(CultureInfo.InvariantCulture) + "ULL"),
+        int number => ("ints", number == int.MinValue ? "-2147483647 - 1" : number.ToString(CultureInfo.InvariantCulture)),
+        _ => throw new ArgumentException($"no table for {argument.GetType()}", nameof(calls))
+      };
+      if (!tables.TryGetValue(table, out var entries))
+        tables[table] = entries = new(StringComparer.Ordinal);
+
+      if (!entries.TryGetValue(text, out var index))
+        entries[text] = index = entries.Count;
+
+      return $"{table}[{index}]";
+    }
+
+    var body = new StringBuilder();
+    for (var start = 0; start < calls.Count;) {
+      var name = calls[start].Method;
+      var group = calls.Skip(start).TakeWhile(call => call.Method == name).ToList();
+      start += group.Count;
+      var rows = group.Select(call => call.Arguments.Select(Entry).ToArray()).ToList();
+      var arguments = rows[0].Select((entry, index) => $"{entry[..entry.IndexOf('[')]}[row[{index}]]");
+      if (rows[0].Length == 0)
+        body.Append("  show([] { return ").Append(Callee(header.Content, space, name)).Append("(); });\n");
+      else
+        body.Append("  {\n    static const int rows[][").Append(rows[0].Length).Append("] = {")
+          .AppendJoin(", ", rows.Select(row => "{" + string.Join(", ", row.Select(entry => entry[(entry.IndexOf('[') + 1)..^1])) + "}")).Append("};\n")
+          .Append("    for (const auto& row : rows)\n      show([&] { return ").Append(Callee(header.Content, space, name)).Append('(').AppendJoin(", ", arguments).Append("); });\n  }\n");
+    }
+
+    var types = new Dictionary<string, string> { ["bigs"] = $"{space}::PlyBigInt", ["bytes"] = "std::vector<std::uint8_t>", ["doubles"] = "double", ["words"] = "std::uint64_t", ["ints"] = "std::int32_t" };
+    var driver = Path.Combine(this._folder, "driver.cpp");
+    File.WriteAllText(driver, $$"""
+      #include "{{header.Path}}"
+      #include <cmath>
+      #include <cstdio>
+      #include <cstring>
+      #include <exception>
+      #include <string>
+      #include <type_traits>
+      #include <vector>
+
+      static std::string shown(const {{space}}::PlyBigInt& value) {
+        std::string digits = value.negative ? "-" : value.magnitude.empty() ? "0" : "";
+        for (std::size_t i = value.magnitude.size(); i-- > 0;) {
+          char part[9];
+          std::snprintf(part, sizeof part, i + 1 == value.magnitude.size() ? "%x" : "%08x", static_cast<unsigned>(value.magnitude[i]));
+          digits += part;
+        }
+        return digits;
+      }
+
+      [[maybe_unused]] static std::string shown(const std::string& value) { return value; }
+
+      [[maybe_unused]] static std::string shown(bool value) { return value ? "true" : "false"; }
+
+      [[maybe_unused]] static std::string shown(double value) {
+        unsigned long long bits = 0;
+        std::memcpy(&bits, &value, sizeof bits);
+        char part[24];
+        std::snprintf(part, sizeof part, "f %016llx", bits);
+        return part;
+      }
+
+      [[maybe_unused]] static std::string shown(const std::vector<std::uint8_t>& value) {
+        std::string list;
+        for (const auto item : value)
+          list += (list.empty() ? "" : ",") + std::to_string(item);
+        return "[" + list + "]";
+      }
+
+      template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
+      static std::string shown(T value) {
+        char part[24];
+        if constexpr (std::is_signed_v<T>)
+          std::snprintf(part, sizeof part, "%s%llx", value < 0 ? "-" : "", value < 0 ? 0ULL - static_cast<unsigned long long>(value) : static_cast<unsigned long long>(value));
+        else
+          std::snprintf(part, sizeof part, "%llx", static_cast<unsigned long long>(value));
+        return part;
+      }
+
+      template <typename F>
+      static void show(F call) {
+        try {
+          std::puts(shown(call()).c_str());
+        } catch (const std::exception& error) {
+          std::puts((std::string("trap: ") + error.what()).c_str());
+        }
+      }
+
+      {{string.Join("\n", tables.Select(table => $"static const std::vector<{types[table.Key]}> {table.Key} = {{{string.Join(", ", table.Value.OrderBy(entry => entry.Value).Select(entry => entry.Key))}}};"))}}
+
+      int main() {
+      {{body}}}
+      """);
+    var program = Path.Combine(this._folder, OperatingSystem.IsWindows() ? "bigints.exe" : "bigints");
+    string[] sanitizers = OperatingSystem.IsLinux() ? ["-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all"] : [];
+    string[] flags = ["-std=" + this._profile.Name["cpp/".Length..].Replace("cpp", "c++", StringComparison.Ordinal), "-Wall", "-Wextra", "-Werror", .. sanitizers];
+    // The driver is tables and calls, which the compiler takes long to optimize for nothing.
+    (string Level, string File, string Object)[] units = [
+      ("-O1", Path.Combine(this._folder, files.Single(file => file != header).Path), Path.Combine(this._folder, "translation.o")),
+      ("-O0", driver, Path.Combine(this._folder, "driver.o"))
+    ];
+    var compiled = units.AsParallel().WithDegreeOfParallelism(units.Length)
+      .Select(unit => CppAcceptanceTests.RunProcess(compiler!, this._folder, [.. flags, unit.Level, "-c", unit.File, "-o", unit.Object])).ToList();
+    Assert.That(compiled.Select(unit => unit.ExitCode), Is.All.Zero, string.Join("\n", compiled.Select(unit => unit.Stderr)));
+    var linked = CppAcceptanceTests.RunProcess(compiler!, this._folder, [.. sanitizers, "-o", program, .. units.Select(unit => unit.Object)]);
+    Assert.That(linked.ExitCode, Is.Zero, linked.Stderr);
+    var run = CppAcceptanceTests.RunProcess(program, this._folder);
+    Assert.That(run.ExitCode, Is.Zero, run.Stderr);
+    var lines = run.Stdout.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
+    Assert.That(lines, Has.Length.EqualTo(calls.Count));
+    return lines;
+  }
+
+  private static IEnumerable<string> Digits(BigInteger number) {
+    for (var rest = BigInteger.Abs(number); !rest.IsZero; rest >>= 32)
+      yield return ((uint)(rest & uint.MaxValue)).ToString(CultureInfo.InvariantCulture) + "U";
+  }
+
+  /// <summary>The function as the header declares it: in snake case, with an underscore behind a word C++ reserves.</summary>
+  private static string Callee(string header, string space, string name) {
+    var snake = WordPattern().Replace(name, "_$0").ToLowerInvariant().TrimStart('_');
+    var declared = Regex.Match(header, $" ({snake}_?)\\(");
+    Assert.That(declared.Success, Is.True, $"{name} is not declared:\n{header}");
+    return $"{space}::{declared.Groups[1].Value}";
+  }
+
+  [GeneratedRegex("^namespace ([\\w:]+) \\{", RegexOptions.Multiline)]
+  private static partial Regex NamespacePattern();
+
+  [GeneratedRegex("(?<=[a-z0-9])[A-Z]|[A-Z](?=[a-z])")]
+  private static partial Regex WordPattern();
+
+}

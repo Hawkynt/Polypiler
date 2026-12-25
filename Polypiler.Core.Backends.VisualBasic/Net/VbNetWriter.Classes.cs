@@ -150,8 +150,8 @@ internal sealed partial class VbNetWriter {
     return members;
   }
 
-  /// <summary>Whether the compiler of the profile declares the field of a property itself.</summary>
-  private bool IsAuto(IrProperty property) => this.Has(property.HasSetter ? VbNetCapabilities.AutoProperty : VbNetCapabilities.ReadOnlyAutoProperty);
+  /// <summary>Whether the compiler of the profile declares the field of a property itself; not that of a memory, which starts with a value of its own (#3267).</summary>
+  private bool IsAuto(IrProperty property) => !property.Type.IsMemory && this.Has(property.HasSetter ? VbNetCapabilities.AutoProperty : VbNetCapabilities.ReadOnlyAutoProperty);
 
   /// <summary>
   /// The member of an object a field is: its own name, or its property where the profile keeps the
@@ -217,9 +217,9 @@ internal sealed partial class VbNetWriter {
     foreach (var field in type.Fields)
       if (type.PropertyOf(field) is not { } property)
         // The equality of a record reads its fields from the module.
-        declared.Add(new VnField((type.IsRecord && field.Visibility == IrVisibility.Private ? "Friend" : Modifier(field.Visibility)) + (field.IsReadOnly ? " ReadOnly" : ""), names[field], this.TypeName(field.Type), null));
+        declared.Add(new VnField((type.IsRecord && field.Visibility == IrVisibility.Private ? "Friend" : Modifier(field.Visibility)) + (field.IsReadOnly ? " ReadOnly" : ""), names[field], this.TypeName(field.Type), this.EmptyMemory(field.Type)));
       else if (!this.IsAuto(property))
-        declared.Add(new VnField(property.HasSetter ? "Private" : "Private ReadOnly", names[field], this.TypeName(field.Type), null));
+        declared.Add(new VnField(property.HasSetter ? "Private" : "Private ReadOnly", names[field], this.TypeName(field.Type), this.EmptyMemory(field.Type)));
 
     // The initializer of the module gives the shared fields their values, which a use of the class alone does not run.
     if (type.StaticFields.Count > 0 && this._module.Initializer is not null)

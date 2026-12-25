@@ -170,8 +170,13 @@ function and a result the place does not hold are refused by name. With a mappin
 array, of any other array-like object or of anything but an array it is refused ('Array.from with 2
 arguments', 'Array.from of number'). `Object.freeze(a)` of an Array is `a`, and as a statement
 nothing: a later write to the frozen Array is made, where JavaScript ignores it or throws a `TypeError`,
-which the `js-frozen` caveat states. Of a typed array (JavaScript throws unless it is empty), of an
-object or with another number of arguments it is refused ('Object.freeze of uint8[]').
+which the `js-frozen` caveat states. `Object.freeze(o)` of an object of a class of the file is `o`, as a
+value and as a statement, where nothing writes a field of it once it is frozen (#2879): no field of the
+class, its bases or its derived classes is stored or stepped outside a constructor, no constructor stores
+through anything but `this`, and a freeze of `this` has no store behind it and no derived class. This is
+no deviation, so no caveat. Of a typed array (JavaScript throws unless it is empty), of an object that may
+be written once frozen, where JavaScript throws a `TypeError`, or with another number of arguments it is
+refused ('Object.freeze of uint8[]', 'Object.freeze of P').
 
 A place that an Array and a typed array of one array type of the IR reach (#2344) - a getter that returns
 `Array.from(this._key)` over one that returns the `Uint8Array` itself - holds the Array: reads and stores
