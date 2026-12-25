@@ -18,6 +18,9 @@ internal static class CppHelpers {
   public const string ArithShiftRight = "ply_ashr";
   public const string CheckedConv = "ply_checked_conv";
   public const string FloatToInt = "ply_float_to_int";
+  public const string ToInt32 = "ply_to_int32";
+  public const string RoundHalfUp = "ply_round_half_up";
+  public const string ParseIntEcma = "ply_parse_int_ecma";
   public const string FloatMin = "ply_fmin";
   public const string FloatMax = "ply_fmax";
   public const string IntAbs = "ply_abs";
@@ -88,7 +91,7 @@ internal static class CppHelpers {
   public static IReadOnlyList<string> Order { get; } = [
     PlyTask, PlySpan, PlyMap, PlySet,
     CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight,
-    CheckedConv, FloatToInt, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
+    CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
     LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy,
     Unwrap, NonNull, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
@@ -257,6 +260,101 @@ internal static class CppHelpers {
         return static_cast<Dst>(t);
       }
       """, ["<cmath>", "<limits>", "<stdexcept>", "<type_traits>"]),
+
+    // ECMA-262's ToInt32: the conversion through std::int64_t where C++ defines it, the exact remainder of 2^32 elsewhere, NaN for the infinities.
+    [ToInt32] = new("""
+      std::int32_t ply_to_int32(double value) {
+        if (!(value > -9223372036854775808.0 && value < 9223372036854775808.0)) {
+          value = std::fmod(value, 4294967296.0);
+          if (std::isnan(value))
+            return 0;
+        }
+        return static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::int64_t>(value)));
+      }
+      """, ["<cmath>", "<cstdint>"]),
+
+    // ECMA-262's Math.round: a tie goes towards positive infinity, and a zero keeps the sign of the operand.
+    [RoundHalfUp] = new("""
+      template <typename T>
+      T ply_round_half_up(T value) {
+        const T floor = std::floor(value);
+        const T rounded = value - floor >= T{0.5} ? floor + T{1} : floor;
+        return rounded == T{0} ? std::copysign(T{0}, value) : rounded;
+      }
+      """, ["<cmath>"]),
+
+    // ECMA-262's parseInt; the radix 0 is none. Ten digits of any radix are below 2^53 and exact. A radix that is a
+    // power of two keeps at least 59 bits of the digits, the lowest of them set where one behind was, so that the
+    // conversion rounds as the whole number would. For the radices ECMA-262 leaves open the runs of 32-bit products
+    // are V8's (NumberTextOperations.Approximated). A decimal text is digits alone, which no locale changes.
+    [ParseIntEcma] = new("""
+      double ply_parse_int_ecma(const std::string& text, std::int32_t radix) {
+        const auto digit = [&text](std::size_t i) -> std::int32_t {
+          const auto c = static_cast<unsigned char>(text[i]);
+          if (c >= '0' && c <= '9')
+            return c - '0';
+          const int lower = c | 0x20;
+          return lower >= 'a' && lower <= 'z' ? lower - 'a' + 10 : 36;
+        };
+        const auto space = [](unsigned char c) { return (c >= '\t' && c <= '\r') || c == ' ' || c == 0xA0; };
+        std::size_t at = 0;
+        while (at < text.size() && space(static_cast<unsigned char>(text[at])))
+          ++at;
+        const bool negative = at < text.size() && text[at] == '-';
+        if (negative || (at < text.size() && text[at] == '+'))
+          ++at;
+        if ((radix == 0 || radix == 16) && at + 1 < text.size() && text[at] == '0' && (text[at + 1] == 'x' || text[at + 1] == 'X')) {
+          at += 2;
+          radix = 16;
+        }
+        if (radix == 0)
+          radix = 10;
+        std::size_t end = at;
+        if (radix >= 2 && radix <= 36)
+          while (end < text.size() && digit(end) < radix)
+            ++end;
+        if (end == at)
+          return std::numeric_limits<double>::quiet_NaN();
+
+        const auto base = static_cast<std::uint32_t>(radix);
+        double value = 0.0;
+        if (end - at <= 10 || (base & (base - 1)) == 0) {
+          std::uint64_t kept = 0;
+          int dropped = 0;
+          int bits = 0;
+          while ((base >> bits) > 1)
+            ++bits;
+          for (; at < end; ++at) {
+            const auto next = static_cast<std::uint64_t>(digit(at));
+            if (kept < (std::uint64_t{1} << 58)) {
+              kept = kept * base + next;
+            } else {
+              ++dropped;
+              kept |= next != 0 ? 1U : 0U;
+            }
+          }
+          value = static_cast<double>(kept);
+          if (dropped > 0)
+            value = std::ldexp(value, dropped * bits);
+        } else if (base == 10) {
+          value = std::strtod(text.substr(at, end - at).c_str(), nullptr);
+        } else {
+          while (at < end && text[at] == '0')
+            ++at;
+          while (at < end) {
+            std::uint32_t part = 0;
+            std::uint32_t scale = 1;
+            for (; at < end && scale * base <= 119304647U; ++at) {
+              part = part * base + static_cast<std::uint32_t>(digit(at));
+              scale *= base;
+            }
+            value *= static_cast<double>(scale);
+            value += static_cast<double>(part);
+          }
+        }
+        return negative ? -value : value;
+      }
+      """, ["<cmath>", "<cstddef>", "<cstdint>", "<cstdlib>", "<limits>", "<string>"]),
 
     [FloatMin] = new("""
       template <typename T>
