@@ -41,6 +41,12 @@ public sealed class CSharpCollectionImportTests {
   [TestCase("public static int F() { var s = new System.Collections.Generic.HashSet<string> { \"a\", \"a\" }; int n = 0; foreach (var w in s) n += w.Length; return n * 10 + s.Count; }", "11")]
   [TestCase("public static int F() { var l = new System.Collections.Generic.List<long> { 1 }; int n = 0; foreach (int x in l) n += x; return n; }", "1")]
   [TestCase("public static int F() => G().Count; static System.Collections.Generic.List<int> G() { return new System.Collections.Generic.List<int> { 1, 2 }; }", "2")]
+  [TestCase("static int L(System.Collections.Generic.List<int> l) => l.Count; static int G(int n) { while (L([.. new int[n], 2]) < 5) ++n; return n; } public static int F() => G(1);", "4")] // #3099: made in every pass
+  // #3100: collection expressions of a field, of a set, and without elements.
+  [TestCase("sealed class B { public System.Collections.Generic.List<int> L = [4, 5]; public System.Collections.Generic.List<int> E = []; public System.Collections.Generic.List<int> P { get; } = [7]; } public static int F() { var b = new B(); var c = new B(); b.L.Add(6); return b.L.Count * 1000 + c.L[1] * 100 + b.E.Count * 10 + b.P[0]; }", "3507")]
+  [TestCase("sealed class B { public System.Collections.Generic.List<int> L = new System.Collections.Generic.List<int> { 4, 5 }; public System.Collections.Generic.HashSet<int> S = [4, 5, 4]; public System.Collections.Generic.HashSet<int> E = []; } public static int F() { var b = new B(); return b.L[1] * 100 + b.S.Count * 10 + b.E.Count; }", "520")]
+  [TestCase("sealed class B { public System.Collections.Generic.HashSet<int> S; public B(int n) { System.Collections.Generic.HashSet<int> s = [n, 2, n]; this.S = s; } } static int Size(System.Collections.Generic.List<int> l) => l.Count; static System.Collections.Generic.HashSet<int> Pair() => [1, 2]; public static int F() { System.Collections.Generic.List<int> l = new(); l = []; return new B(2).S.Count * 100 + Size([]) * 10 + l.Count + Pair().Count; }", "102")]
+  [TestCase("class A { public int V = 3; } sealed class B : A { public System.Collections.Generic.List<int> L; public B() { this.L = []; } } public static int F() { var b = new B(); b.L.Add(b.V); return b.L[0]; }", "3")]
   public void Method_ComputesWhatDotNetComputes(string method, string outcome)
     => Assert.That(PrototypeFixture.InterpretedOutcome(Imported(method), new PrototypeCall("F", [])), Is.EqualTo(outcome));
 
@@ -68,10 +74,14 @@ public sealed class CSharpCollectionImportTests {
   [TestCase("public static int F() { var d = new " + Dictionary + "<P, int>(); return d.Count; } public struct P { public int X; }", "Dictionary<Snippet.P, int>")]
   [TestCase("public static int F() { var l = new System.Collections.Generic.List<B>(); return l.ToArray().Length; } public sealed class B { }", "B[]")]
   [TestCase("public static int F() { return Make(new System.Collections.Generic.List<int> { 1 }); } static int Make(System.Collections.Generic.List<int> l) => l.Count;", "a collection initializer other than the value of a variable or a return")]
-  [TestCase("static int L(System.Collections.Generic.List<int> l) => l.Count; public static int F(int n) { while (L([.. new int[1], 2]) > n) ++n; return n; }", "a spread beside other elements of a collection expression")]
+  [TestCase("static int L(System.Collections.Generic.List<int> l) => l.Count; public static int F(int n) { for (; L([.. new int[1], 2]) > n; ++n) { } return n; }", "a spread beside other elements of a collection expression")]
   [TestCase("public static int F() { var d = new " + Dictionary + "<int, B> { [1] = { V = 2 } }; return d.Count; } public sealed class B { public int V; }", "ObjectInitializerExpression")]
   [TestCase("public static int F() { var l = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, int>>(); foreach (var (k, v) in l) { } return 0; }", "KeyValuePair<int, int>")]
   [TestCase("public static int F() { var l = new System.Collections.Generic.List<int> { 1 }; return l[0]++; }", "a step of a list element whose value is used")]
+  [TestCase("static int L(System.Collections.Generic.List<int> l) => l.Count; public static int F() => L([1, 2]);", "a collection initializer other than the value of a variable or a return")]
+  [TestCase("sealed class B { public System.Collections.Generic.List<int> L; } public static int F() { var b = new B(); b.L = [1, 2]; return b.L.Count; }", "a collection initializer other than the value of a variable or a return")]
+  [TestCase("class A { public int V; } sealed class B : A { public System.Collections.Generic.List<int> L = [1]; } public static int F() => new B().L.Count;", "an initializer of a field of a derived class that is not a constant")]
+  [TestCase("public static int F(int[] a) { System.Collections.Generic.HashSet<int> s = [.. a, 1]; return s.Count; }", "spread")]
   public void Construct_IsRefusedByName(string method, string named) {
     var problems = Problems(method);
     Assert.That(problems, Is.Not.Empty);

@@ -125,6 +125,18 @@ internal sealed partial class Lowering {
   /// <summary>A member of a collection type as a diagnostic names it: <c>List&lt;int&gt;.Sort</c>.</summary>
   private static string Member(ITypeSymbol type, string name) => $"{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}.{name}";
 
+  /// <summary>An empty collection.</summary>
+  private static IrCollection NewCollection(IrType type)
+    => CollectionOp(type.Kind switch { IrTypeKind.List => IrCollectionOp.ListNew, IrTypeKind.Map => IrCollectionOp.MapNew, _ => IrCollectionOp.SetNew }, type);
+
+  /// <summary>
+  /// <c>[]</c> as a collection inside an expression. One with elements is made in front of a statement by
+  /// <see cref="CollectionInitialized"/>, so any other place refuses it.
+  /// </summary>
+  private static IrCollection EmptyCollection(CollectionExpressionSyntax expression, IrType type)
+    => expression.Elements.Count == 0 ? NewCollection(type)
+      : throw new UnsupportedException(expression, "a collection initializer other than the value of a variable or a return");
+
   /// <summary>
   /// <c>new List&lt;T&gt;()</c>, <c>new List&lt;T&gt;(array)</c>, <c>new Dictionary&lt;TKey, TValue&gt;()</c>
   /// and <c>new HashSet&lt;T&gt;()</c>, each also with a capacity; a comparer and any other argument is refused.
@@ -132,7 +144,7 @@ internal sealed partial class Lowering {
   private IrExpr CollectionCreation(BaseObjectCreationExpressionSyntax creation, IrType type) {
     var arguments = creation.ArgumentList?.Arguments ?? [];
     if (arguments.Count == 0 || (this.CapacityOf(creation) is { } capacity && this.IsSized(creation, capacity)))
-      return CollectionOp(type.Kind switch { IrTypeKind.List => IrCollectionOp.ListNew, IrTypeKind.Map => IrCollectionOp.MapNew, _ => IrCollectionOp.SetNew }, type);
+      return NewCollection(type);
 
     var created = model.GetTypeInfo(creation).Type!;
     var refused = $"new {created.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}({string.Join(", ", arguments.Select(argument => model.GetTypeInfo(argument.Expression).Type?.ToDisplayString()))})";
@@ -164,8 +176,8 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// A collection with its elements, as the value of a variable or of a return: a creation with a
-  /// collection initializer, or a collection expression of a list. The collection is made in a
+  /// A collection with its elements, as the value of a variable, of a field where it is declared or of a return: a
+  /// creation with a collection initializer, or a collection expression of a list or, without a spread, a set. The collection is made in a
   /// temporary, or in the variable declared, and every element added after - to a dictionary by
   /// <c>Add</c> for <c>{ k, v }</c>, which traps for a key present, and by the indexer for
   /// <c>[k] = v</c>; <see langword="null"/> for any other value.
@@ -188,7 +200,12 @@ internal sealed partial class Lowering {
           return this.SpreadInitialized(expression, spread, list, into, declared);
 
         type = list;
-        start = CollectionOp(IrCollectionOp.ListNew, list);
+        start = NewCollection(list);
+        elements = expression.Elements.Cast<ExpressionElementSyntax>().Select(element => element.Expression);
+        break;
+      case CollectionExpressionSyntax expression when this.Map(model.GetTypeInfo(expression).ConvertedType, expression) is { Kind: IrTypeKind.Set } set && expression.Elements.All(element => element is ExpressionElementSyntax):
+        type = set;
+        start = NewCollection(set);
         elements = expression.Elements.Cast<ExpressionElementSyntax>().Select(element => element.Expression);
         break;
       default:

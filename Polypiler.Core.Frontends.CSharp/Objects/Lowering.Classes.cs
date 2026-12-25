@@ -392,13 +392,15 @@ internal sealed partial class Lowering {
   /// initializer of a derived class may therefore have no effect and read nothing that could change.
   /// </summary>
   private List<IrStmt> Initializers(List<(IrField Field, ExpressionSyntax Value)> initializers, IrClassType? owner = null)
-    => [.. initializers.Select(entry => {
-      var value = Convert(this.Value(entry.Value), entry.Field.Type);
+    => [.. initializers.SelectMany(entry => {
+      var statements = new List<IrStmt>();
+      var value = Convert(this.CollectionInitialized(entry.Value, statements, null)?.Value ?? this.Value(entry.Value), entry.Field.Type);
       if (owner?.Base is not null && !IrTree.Nodes(value).All(node => node is IrConst or IrStrConst or IrConstRef or IrUnary or IrBinary or IrConvert or IrConditional
           or IrNewArray or IrNull or IrStructNew or IrStructDefault or IrIntrinsic))
         throw new UnsupportedException(entry.Value, "an initializer of a field of a derived class that is not a constant");
 
-      return (IrStmt)new IrFieldStore(new IrLocalRef(this._receiver!), entry.Field, value);
+      statements.Add(new IrFieldStore(new IrLocalRef(this._receiver!), entry.Field, value));
+      return statements;
     })];
 
   /// <summary>The call of the constructor <c>this(…)</c> names, as the first statement; <see langword="null"/> for a constructor without one.</summary>
