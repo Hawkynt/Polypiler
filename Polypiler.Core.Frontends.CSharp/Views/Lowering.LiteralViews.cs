@@ -31,8 +31,11 @@ internal sealed partial class Lowering {
       return ToView(new IrConstRef(table), type);
     }
 
-    return IsEmptyView(expression) || Utf8(expression) is not null ? ToView(BytesOf(IrType.Array(type.Element!), []), type) : null;
+    return IsEmptyView(expression) || Utf8(expression) is not null ? EmptyView(type) : null;
   }
+
+  /// <summary>A view of no elements, which <c>default</c> is.</summary>
+  private static IrExpr EmptyView(IrType type) => ToView(BytesOf(IrType.Array(type.Element!), []), type);
 
   /// <summary>Whether an expression of a view type is <c>default</c>, <c>null</c>, <c>new()</c> or the member <c>Empty</c> of the type.</summary>
   private bool IsEmptyView(ExpressionSyntax expression) => expression switch {

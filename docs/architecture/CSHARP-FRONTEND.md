@@ -182,7 +182,9 @@ methods, constructors with `this(…)` and `base(…)`, delegates and local func
 keeps the constants, so that C# output has the optional parameters again. A default is a number, a
 truth value, a `char`, an enum member or a string, or `null` for a nullable value, an object, an array
 or a delegate; any other, one beside an attribute such as `[CallerLineNumber]`, and named arguments
-that would change the order of effects are refused.
+that would change the order of effects are refused. A span or a memory whose default is `default` is an
+empty view where a call leaves it out (#3174). That is no constant `IrFunction.Defaults` could hold, so C#
+output has no default for that parameter and those before it: a caller in another file gives them.
 
 Methods of a static class may share a name. A call or a method group reaches the overload the
 compiler bound, and every overload is a function of its own: the first public one, or the first

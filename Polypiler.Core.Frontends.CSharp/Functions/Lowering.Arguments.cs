@@ -49,7 +49,8 @@ internal sealed partial class Lowering {
     => parameter.IsParams ? throw new UnsupportedException(node, "a params parameter") : this.DefaultOf(parameter, node);
 
   /// <summary>
-  /// The constant a declaration gives a parameter, as one of the parameter's type. An attribute is
+  /// The constant a declaration gives a parameter, as one of the parameter's type, or the empty view of a
+  /// span or a memory, whose one default is <c>default</c>. An attribute is
   /// refused: with <c>[CallerLineNumber]</c> and its like the compiler passes something else, and
   /// <c>[Optional]</c> has no form in the languages written.
   /// </summary>
@@ -62,9 +63,21 @@ internal sealed partial class Lowering {
       string text when type.IsString => new IrStrConst(text),
       null when type.IsOptional => new IrNone(type),
       null when type.IsObject || type.IsArray || type.Kind == IrTypeKind.Function => new IrNull(type),
+      null when type.IsView || type.IsMemory => EmptyView(type),
       not (null or string) and var value when !type.IsOptional => new IrConst(type, Carried(value)),
       _ => throw new UnsupportedException(node, $"a default parameter value of the type {parameter.Type.ToDisplayString()}")
     };
+  }
+
+  /// <summary>
+  /// Adds the default of the next parameter to those the function declares. An empty view is no constant of
+  /// the IR, so its parameter, and with it every one before it, is one a caller in another file has to give.
+  /// </summary>
+  private static void Declare(List<IrExpr> defaults, IrExpr value) {
+    if (value is IrIntrinsic)
+      defaults.Clear();
+    else
+      defaults.Add(value);
   }
 
 }

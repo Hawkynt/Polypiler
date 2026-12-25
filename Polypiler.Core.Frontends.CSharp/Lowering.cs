@@ -299,7 +299,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
           throw new UnsupportedException(parameter, parameter.Modifiers[0].Text);
 
         if (parameterSymbol.IsOptional)
-          defaults.Add(this.DefaultOf(parameterSymbol, (SyntaxNode?)parameter.Default ?? parameter));
+          Declare(defaults, this.DefaultOf(parameterSymbol, (SyntaxNode?)parameter.Default ?? parameter));
       }
 
       var variable = new IrLocal(parameterSymbol.Name, this.Map(parameterSymbol.Type, index < syntax.Count ? syntax[index] : node)) { Mode = ModeOf(parameterSymbol.RefKind) };
