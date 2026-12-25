@@ -57,6 +57,8 @@ public static partial class CSharpCorpusDriver {
         return [KatPerl.Executable, Path.Combine(folder, "driver.pl")];
       case "go":
         return WriteGo(folder, source);
+      case "cpp":
+        return WriteCpp(folder, source);
       default:
         throw new ArgumentException($"no driver for '{language}'", nameof(language));
     }
@@ -285,6 +287,7 @@ public static partial class CSharpCorpusDriver {
     "python" => KatPython.FirstError(text),
     "perl" => KatPerl.FirstError(text),
     "go" => KatGo.FirstError(text),
+    "cpp" => KatCpp.FirstError(text),
     _ => KatHarness.FirstProblem(text, ": error ")
   };
 
