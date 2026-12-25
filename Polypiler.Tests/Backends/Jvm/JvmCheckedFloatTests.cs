@@ -25,21 +25,7 @@ public sealed class JvmCheckedFloatTests {
 
   private static IrConvert To(IrType type, IrExpr value, IrConversion contract = IrConversion.Trap) => new(type, value, contract);
 
-  /// <summary>The names of the methods of the module's class and the bytes of code each has, read by the JDK.</summary>
-  private static Dictionary<string, int> Methods(IrModule module) => RunHarness(JvmEmitter.Emit(module, null, new JvmEmitOptions { PackageFormat = JvmPackageFormat.Class }), $$"""
-    import java.lang.classfile.Attributes;
-    import java.lang.classfile.ClassFile;
-    public class Harness {
-      public static void main(String[] args) throws Exception {
-        try (var stream = Harness.class.getResourceAsStream("{{module.Name}}.class")) {
-          for (var method : ClassFile.of().parse(stream.readAllBytes()).methods())
-            System.out.println(method.methodName().stringValue() + method.methodType().stringValue() + " " + method.findAttribute(Attributes.code()).get().codeLength());
-        }
-      }
-    }
-    """).Split('\n').Select(line => line.Split(' ')).ToDictionary(parts => parts[0], parts => int.Parse(parts[1], CultureInfo.InvariantCulture));
-
-  private static string[] Checks(IrModule module) => [.. Methods(module).Keys.Where(name => name.StartsWith(Prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+  private static string[] Checks(IrModule module) => [.. JvmMethodLengths.Of(module).Keys.Where(name => name.StartsWith(Prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
 
   private static string DotNet(IrType type, double value) {
     try {
@@ -109,7 +95,7 @@ public sealed class JvmCheckedFloatTests {
     var module = new IrModule("Index", [Function("Sum", IrType.I32, [table, _x], new IrReturn(Bin(IrBinaryOp.Add,
       new IrArrayLoad(R(table), To(IrType.I32, Bin(IrBinaryOp.Add, R(_x), F64(1)))), new IrArrayLoad(R(table), To(IrType.I32, R(_x))))))]);
 
-    var methods = Methods(module);
+    var methods = JvmMethodLengths.Of(module);
     Assert.That(methods.Keys, Is.EquivalentTo(new[] { "<init>()V", "Sum([ID)I", Prefix + "i32(D)I" }));
     Assert.That(methods[Prefix + "i32(D)I"], Is.LessThanOrEqualTo(35));
     Assert.That(RunHarness(JvmEmitter.Emit(module), """
