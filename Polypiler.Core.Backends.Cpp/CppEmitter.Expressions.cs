@@ -459,12 +459,13 @@ public static partial class CppEmitter {
           this.UseHelper(CppHelpers.IntAbs);
           return $"{CppHelpers.IntAbs}({args[0]})";
 
+        // The type is named: std::int64_t is long on one platform and long long on another, a literal always the latter.
         case IrIntrinsicOp.Min when !type.IsFloat:
           this._sourceIncludes.Add("<algorithm>");
-          return $"std::min({args[0]}, {args[1]})";
+          return $"std::min<{this.CppType(type, inHeader: false)}>({args[0]}, {args[1]})";
         case IrIntrinsicOp.Max when !type.IsFloat:
           this._sourceIncludes.Add("<algorithm>");
-          return $"std::max({args[0]}, {args[1]})";
+          return $"std::max<{this.CppType(type, inHeader: false)}>({args[0]}, {args[1]})";
         case IrIntrinsicOp.Min:
           this.UseHelper(CppHelpers.FloatMin);
           return $"{CppHelpers.FloatMin}({args[0]}, {args[1]})";
