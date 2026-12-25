@@ -38,9 +38,15 @@ public static partial class CppEmitter {
           this._classFunctionOwners[ctor.Function] = exCls;
 
       var classes = OrderClassesByHierarchy(module.Types.OfType<IrClassType>().Where(IsUserClass).ToList());
+      var members = new Dictionary<IrClassType, HashSet<string>>(ReferenceEqualityComparer.Instance);
       foreach (var cls in classes) {
         var clsName = this._typeNames[cls];
-        var takenMembers = new HashSet<string>(StringComparer.Ordinal) { clsName };
+        // C++ has one scope for the fields and the methods of a class, and a name in it hides that of a base class: the class's
+        // own members give way to the names it inherits and to those its overrides and implementations must have (#3210).
+        var takenMembers = members[cls] = new HashSet<string>(StringComparer.Ordinal) { clsName };
+        if (cls.Base is { } above && members.TryGetValue(above, out var inherited))
+          takenMembers.UnionWith(inherited);
+        takenMembers.UnionWith(cls.Methods.Where(method => method.Overrides is null && method.Implements.Count > 0).Select(method => this._methodNames[method.Implements[0]]));
 
         foreach (var field in cls.Fields) {
           var fname = CppNaming.Free(CppNaming.Identifier(field.Name, "field"), takenMembers.Contains);
@@ -63,13 +69,11 @@ public static partial class CppEmitter {
           if (method.Overrides is { } overridden) {
             var slotName = this._methodNames[overridden.Root];
             this._methodNames[method] = slotName;
-            takenMembers.Add(slotName);
             continue;
           }
           if (method.Implements.Count > 0) {
             var ifaceName = this._methodNames[method.Implements[0]];
             this._methodNames[method] = ifaceName;
-            takenMembers.Add(ifaceName);
             continue;
           }
 
