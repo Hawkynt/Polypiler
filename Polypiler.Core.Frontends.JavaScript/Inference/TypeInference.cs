@@ -833,11 +833,18 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (index < 0 || call.Arguments.Take(index + 1).Any(item => item is SpreadElement))
       return null;
 
-    if (this.Names.Callee(call.Callee) is { } callee)
-      return this.ModelOf(callee).Parameters.ElementAtOrDefault(index);
+    // The callee is named and its receiver typed in the function that hands the argument on, whichever function asks (#2849).
+    var asking = this._scope;
+    this.Enter(scope);
+    try {
+      if (this.Names.Callee(call.Callee) is { } callee)
+        return this.ModelOf(callee).Parameters.ElementAtOrDefault(index);
 
-    return call.Callee is MemberExpression { Computed: false } member && this.Of(member.Object).Class is { } type && Binder.KeyOf(member) is { } name
-      && this.MethodOf(type, name) is { } method ? this.ModelOf(method).Parameters.ElementAtOrDefault(index) : null;
+      return call.Callee is MemberExpression { Computed: false } member && this.Of(member.Object).Class is { } type && Binder.KeyOf(member) is { } name
+        && this.MethodOf(type, name) is { } method ? this.ModelOf(method).Parameters.ElementAtOrDefault(index) : null;
+    } finally {
+      this._scope = asking;
+    }
   }
 
   /// <summary>
