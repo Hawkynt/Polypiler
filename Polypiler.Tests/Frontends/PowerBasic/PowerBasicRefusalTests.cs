@@ -50,6 +50,8 @@ public sealed class PowerBasicRefusalTests {
     new object[] { "FIELD #1, 4 AS n%\n", "PLY1202", "FIELD takes a dynamic string" },
     new object[] { "OPEN \"F\" FOR BINARY AS #1\nPUT #1, , e##\n", "PLY1201", "GET or PUT of an EXT" },
     new object[] { "OPEN \"F\" FOR BINARY AS #1\nGET #1, , e##\n", "PLY1201", "GET or PUT of an EXT" },
+    new object[] { "OPEN \"F\" FOR BINARY AS #1\nPUT #1, , f@\n", "PLY1201", "GET or PUT of an EXT, a FIX or a BCD" },
+    new object[] { "OPEN \"F\" FOR BINARY AS #1\nGET #1, , b@@\n", "PLY1201", "GET or PUT of an EXT, a FIX or a BCD" },
     new object[] { "TYPE T\nx AS INTEGER\nEND TYPE\nDIM t AS T\nINPUT t\n", "PLY1202", "INPUT reads no record" },
     new object[] { "LINE INPUT n\n", "PLY1202", "type mismatch: LINE INPUT reads a string" },
     new object[] { "PRINT INKEY$(1)\n", "PLY1202", "INKEY$ takes 0 argument(s), not 1" },

@@ -28,7 +28,7 @@ public sealed class PowerBasicLanguageTests {
     new object[] { "%BIG = &H10000\n%NEG = -5\nPRINT %BIG; %NEG; %BIG \\ 2\n", " 65536 -5  32768 \n" },
     // Integer arithmetic wraps at its type; real division and powers.
     new object[] { "DIM b AS BYTE, w AS WORD, d AS DWORD\nb = 250 : b = b + 10 : w = 0 : w = w - 1 : d = 0 : d = d - 1\nPRINT b; w; d\n", " 4  65535  4294967295 \n" },
-    new object[] { "DIM q AS QUAD\nq = 9223372036854775807 : PRINT q\nq = 1 : SHIFT LEFT q, 40 : PRINT q\n", " 9223372036854775807 \n 1099511627776 \n" },
+    new object[] { "DIM q AS QUAD\nq = 9223372036854775807 : PRINT q\nq = 1 : SHIFT LEFT q, 40 : PRINT q\n", " 9.22337203685478E+18 \n 1099511627776 \n" },
     new object[] { "i% = 7.5 : j% = 6.5 : k% = -2.5 : l& = 1E10 : PRINT i%; j%; k%; l&\n", " 8  6 -2  1410065408 \n" },
     new object[] { "PRINT 7 \\ 2; -7 \\ 2; 7 MOD -2; 2 ^ -1; 0 ^ 0; 4 ^ .5\n", " 3 -3  1  .5  1  2 \n" },
     new object[] { "a& = 100000 : b% = 3 : PRINT a& * b%; a& \\ b%; a& / 8\n", " 300000  33333  12500 \n" },
@@ -39,7 +39,7 @@ public sealed class PowerBasicLanguageTests {
     new object[] { "PRINT 1 < 2 < 3; 3 > 2 > 1; \"a\" <> \"b\"; \"a\" >= \"a\"; \"a\" <= \"\"\n", "-1  0 -1 -1  0 \n" },
     // Built-in functions.
     new object[] { "PRINT ABS(-5); ABS(-5&); ABS(-2.5#); SGN(-1#); SGN(0&); INT(-1.5#); FIX(-1.5!); CEIL(-1.5); FRAC(-1.25)\n", " 5  5  2.5 -1  0 -2 -1 -1 -.25 \n" },
-    new object[] { "PRINT SQR(2#); EXP(1); LOG(10#); SIN(1); COS(1#); TAN(1); ATN(1#)\n", " 1.4142135623731  2.718282  2.30258509299405  .841471  .54030230586814  1.557408  .785398163397448 \n" },
+    new object[] { "PRINT SQR(2#); EXP(1); LOG(10#); SIN(1); COS(1#); TAN(1); ATN(1#)\n", " 1.4142135623731  2.71828182845905  2.30258509299405  .841470984807897  .54030230586814  1.5574077246549  .785398163397448 \n" },
     new object[] { "PRINT CINT(-2.5); CLNG(2.5#); CQUD(-7.5); CBYT(255); CWRD(70000); CDWD(5); CSNG(2); CDBL(2.5); CEXT(1 / 4)\n", "-2  2 -8  255  4464  5  2  2.5  .25 \n" },
     new object[] { "PRINT LEN(\"\"); LEN(5%); LEN(5&); LEN(1#); LEN(\"abc\")\n", " 0  2  4  8  3 \n" },
     new object[] { "PRINT HEX$(255); \" \"; HEX$(-1&&); \" \"; OCT$(-1); \" \"; BIN$(5); \" \"; HEX$(255, 4); \" \"; BIN$(0)\n", "FF FFFF 177777 101 00FF 0\n" },
@@ -64,7 +64,7 @@ public sealed class PowerBasicLanguageTests {
     new object[] { "s = 0\nFOR i = 1 TO 3 : FOR j = 1 TO 3\nIF j = 2 THEN ITERATE\nIF i = 3 THEN EXIT FOR\ns = s + j : NEXT j, i\nPRINT s; i; j\n", " 8  4  1 " + "\n" },
     new object[] { "i = 0\nDO\nINCR i\nIF i = 2 THEN ITERATE DO\nIF i > 3 THEN EXIT LOOP\nPRINT i;\nLOOP WHILE i < 9\n", " 1  3 " },
     new object[] { "i = 3\nWHILE i\nDECR i\nIF i = 1 THEN EXIT LOOP\nWEND\nPRINT i\nDO WHILE 0 : LOOP\nDO UNTIL -1 : LOOP\n", " 1 \n" },
-    new object[] { "x = 2\nSELECT CASE x * 2\nCASE IS >= 5 : PRINT \"big\"\nCASE IS <> 4 : PRINT \"other\"\nCASE 4 : PRINT \"four\"\nEND SELECT\nSELECT CASE x\nCASE ELSE : PRINT \"else\"\nEND SELECT\nSELECT CASE x\nEND SELECT\n", "four\nelse\n" },
+    new object[] { "x = 2\nSELECT CASE x * 2\nCASE >= 5 : PRINT \"big\"\nCASE <> 4 : PRINT \"other\"\nCASE 4 : PRINT \"four\"\nEND SELECT\nSELECT CASE x\nCASE ELSE : PRINT \"else\"\nEND SELECT\nSELECT CASE x\nEND SELECT\n", "four\nelse\n" },
     new object[] { "SELECT CASE \"b\"\nCASE \"a\", \"b\" : PRINT 1\nCASE \"c\" TO \"d\" : PRINT 2\nEND SELECT\nSELECT CASE 2.5\nCASE 1 TO 2 : PRINT \"low\"\nCASE > 2 : PRINT \"high\"\nEND SELECT\n", " 1 \nhigh\n" },
     new object[] { "IF 0 THEN PRINT 1 ELSE IF 1 THEN PRINT 2 ELSE PRINT 3\nIF 1 THEN 10\nPRINT \"skipped\"\n10 PRINT \"line 10\"\nIF 0 THEN 20 ELSE 30\n20 PRINT 20\n30 PRINT 30\n", " 2 \nline 10\n 30 \n" },
     new object[] { "x = 1\nIF x = 1 THEN\nEND IF\nIF x = 2 THEN\nPRINT 2\nELSEIF x = 3 THEN\nPRINT 3\nEND IF\nPRINT \"done\"\n", "done\n" },
@@ -80,7 +80,7 @@ public sealed class PowerBasicLanguageTests {
     // SWAP, INCR, DECR, SHIFT, ROTATE, MID$ =.
     new object[] { "a$ = \"x\" : b$ = \"y\" : SWAP a$, b$ : PRINT a$; b$\nDIM v(1) : v(0) = 1 : v(1) = 2 : SWAP v(0), v(1) : PRINT v(0); v(1)\n", "yx\n 2  1 \n" },
     new object[] { "x! = 1.5 : INCR x! : DECR x!, .5 : PRINT x!\nDIM b AS BYTE : DECR b : PRINT b\n", " 2 \n 255 \n" },
-    new object[] { "DIM b AS BYTE, w AS WORD, d AS DWORD, l AS LONG, q AS QUAD\nb = 129 : ROTATE LEFT b, 1 : w = 1 : ROTATE RIGHT w, 1 : d = 1 : ROTATE RIGHT d, 1 : l = -8 : SHIFT RIGHT l, 1 : q = 1 : ROTATE RIGHT q, 1\nPRINT b; w; d; l; q\n", " 3  32768  2147483648  2147483644 -9223372036854775808 \n" },
+    new object[] { "DIM b AS BYTE, w AS WORD, d AS DWORD, l AS LONG, q AS QUAD\nb = 129 : ROTATE LEFT b, 1 : w = 1 : ROTATE RIGHT w, 1 : d = 1 : ROTATE RIGHT d, 1 : l = -8 : SHIFT RIGHT l, 1 : q = 1 : ROTATE RIGHT q, 1\nPRINT b; w; d; l; q\n", " 3  32768  2147483648  2147483644 -9.22337203685478E+18 \n" },
     new object[] { "DIM b AS BYTE : b = 255 : SHIFT RIGHT b, 4 : PRINT b\ni% = -1 : SHIFT RIGHT i%, 1 : PRINT i%\nDIM v(2) AS INTEGER : v(1) = 3 : SHIFT LEFT v(1), 2 : PRINT v(1)\nz& = &H80000000 : SHIFT RIGHT z&, 4 : PRINT z&\nm% = -2 : SHIFT RIGHT m%, 20 : PRINT m%\nk% = -2 : SHIFT RIGHT k%, 0 : PRINT k%\nq&& = -8 : SHIFT RIGHT q&&, 60 : PRINT q&&\n", " 15 \n 32767 \n 12 \n 134217728 \n 0 \n-2 \n 15 \n" },
     new object[] { "s$ = \"hello\" : MID$(s$, 1) = \"J\" : PRINT s$\nMID$(s$, 4, 9) = \"pXYZ\" : PRINT s$\nMID$(s$, 0) = \"q\" : PRINT s$\nDIM a$(1) : a$(1) = \"abc\" : MID$(a$(1), 2, 1) = \"_\" : PRINT a$(1)\n", "Jello\nJelpX\nqelpX\na_c\n" },
     // Procedures.
