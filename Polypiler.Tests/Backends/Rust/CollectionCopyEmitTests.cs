@@ -48,4 +48,72 @@ public sealed class CollectionCopyEmitTests {
     Assert.That(RustCrates.Check(module).Select(problem => problem.Message), Has.Some.Contain("cannot be expressed in Rust"));
   }
 
+  /// <summary>
+  /// The levels of compression/zstd.js's <c>packageMergeLengths</c> (#3288): a list of numbers and a list of arrays filled
+  /// before they are copied, <c>BEFORE</c> just before, and each level's lists moved in after; <c>AFTER</c> in the loop around.
+  /// </summary>
+  private const string Levels = """
+    /** @param {int32} k @returns {number} */
+    export function g(k) {
+      /** @type {float64[]} */
+      const base = [];
+      /** @type {int32[][]} */
+      const rows = [];
+      for (let i = 0; i < 4; i++) {
+        base.push(k + i);
+        /** @type {int32[]} */
+        const single = [i];
+        rows.push(single);
+      }
+      BEFORE;
+      /** @type {float64[]} */
+      let prev = base;
+      /** @type {int32[][]} */
+      let prevRows = rows;
+      for (let level = 0; level < 3; level++) {
+        /** @type {float64[]} */
+        const next = [];
+        /** @type {int32[][]} */
+        const nextRows = [];
+        for (let i = 0; i + 1 < prev.length; i += 2) {
+          next.push(prev[i] + prev[i + 1]);
+          nextRows.push(prevRows[i].concat(prevRows[i + 1]));
+        }
+        for (let i = 0; i < base.length; i++) {
+          next.push(base[i]);
+          nextRows.push(rows[i]);
+        }
+        AFTER;
+        prev = next;
+        prevRows = nextRows;
+      }
+      let total = 0;
+      for (let i = 0; i < prev.length; i++) {
+        /** @type {int32[]} */
+        const r = prevRows[i];
+        total += prev[i] + r.length * 100 + r[0];
+      }
+      return total;
+    }
+    """;
+
+  private static string Leveled(string before, string after)
+    => Levels.Replace("BEFORE", before, System.StringComparison.Ordinal).Replace("AFTER", after, System.StringComparison.Ordinal);
+
+  [TestCase("let z = 0", "let y = 0", Description = "filled before the copy")]
+  [TestCase("base.push(9)", "let y = 0", Description = "changed just before the copy")]
+  public void ListsChangedOnlyBeforeTheCopy_AreCopied(string before, string after) {
+    var module = JavaScriptFrontend.Import("levels.mjs", Leveled(before, after)).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Contain("base.clone()").And.Contain("rows.clone()"));
+  }
+
+  [TestCase("let z = 0", "prev.push(1)", Description = "the copy changed after")]
+  [TestCase("let z = 0", "base.push(1)", Description = "the original changed in the loop around")]
+  [TestCase("let z = 0", "const row = prevRows[0]; row[0] = 5", Description = "a row of the copy written")]
+  public void ListsChangedFromTheCopyOn_AreRefused(string before, string after) {
+    var module = JavaScriptFrontend.Import("levels.mjs", Leveled(before, after)).Module!;
+    Assert.That(RustCrates.Check(module).Select(problem => problem.Message), Has.Some.Contain("cannot be expressed in Rust"));
+  }
+
 }

@@ -231,8 +231,33 @@ public static partial class RustEmitter {
     /// alike, as the one list .NET has would (#2669).
     /// </summary>
     private bool IsReadOnlyCopy(IrLocal held, IrLocal into)
-      => held.Type.Kind == IrTypeKind.List && held.Type == into.Type && held.Type.Element is { } element && (IsValue(element) || element.IsBigInt || element.IsString)
-        && !this.ChangesCollection(this._function.Body, held) && !this.ChangesCollection(this._function.Body, into) && !this.GivesAway(held) && !this.GivesAway(into);
+      => held.Type.Kind == IrTypeKind.List && held.Type == into.Type && held.Type.Element is { } element
+        && (IsValue(element) || element.IsBigInt || element.IsString || element.IsArray && element.Element is { IsNumeric: true } && !this.WritesRows(held) && !this.WritesRows(into))
+        && !this.ChangesAfter(held) && !this.ChangesAfter(into) && !this.GivesAway(held) && !this.GivesAway(into);
+
+    /// <summary>
+    /// Whether the function changes a collection variable from the statement being written on: in a statement after it, or in a
+    /// loop around it, which runs the change again after it. A list filled and sorted before it is copied, as
+    /// compression/zstd.js's <c>let prevWeight = baseWeight;</c> has it, stays alike from then on (#3288).
+    /// </summary>
+    private bool ChangesAfter(IrLocal local) {
+      if (this._statement is not { } copy)
+        return this.ChangesCollection(this._function.Body, local);
+
+      var statements = ArrayOwnership.Statements(this._function.Body).ToList();
+      var at = statements.FindIndex(statement => ReferenceEquals(statement, copy));
+      if (at < 0)
+        return this.ChangesCollection(this._function.Body, local);
+
+      bool Around(IrStmt statement) => statement is IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence
+        && ArrayOwnership.Statements(new IrBlock([statement])).Any(inner => ReferenceEquals(inner, copy));
+      return statements.Where((statement, index) => index > at || Around(statement)).Any(statement => this.ChangesCollection(new IrBlock([statement]), local));
+    }
+
+    /// <summary>Whether the function writes an array a list of arrays holds through a variable given it, <c>const row = rows[i]; row[0] = v;</c>.</summary>
+    private bool WritesRows(IrLocal list)
+      => ArrayOwnership.Statements(this._function.Body).Any(statement => statement is IrDeclare { Initializer: IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef { Local: var owner }, _] } } row
+        && ReferenceEquals(owner, list) && this._arrayFacts.MutableLocals.Contains(row.Local));
 
     /// <summary>Whether the function hands a collection variable to a callee that takes it, which may change it before it gives it back, or captures it in a closure.</summary>
     private bool GivesAway(IrLocal local)
