@@ -25,7 +25,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Lambdas & Closures](#lambdas--closures) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | ✅ | `PLY1650` | `PLY1251` |
 | [Callbacks & Delegates](#callbacks--delegates) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1650` | `PLY1250` |
-| [Collections](#collections) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1651` | `PLY1251` |
+| [Collections](#collections) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | ✅ | `PLY1651` | `PLY1251` |
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655` | `PLY2150` | `PLY1658` | `PLY1255` |
 | [LINQ](#linq) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY1255` |
@@ -366,7 +366,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Lambdas & Closures](#lambdas--closures) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
-| [Collections](#collections) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
+| [Collections](#collections) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` |
 | [LINQ](#linq) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Exceptions & Resource Scopes](#exceptions--resource-scopes) | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` |
@@ -110485,7 +110485,507 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Run'); `visualbasic/vba6`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Run'); `visualbasic/vba7`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Run'); `visualbasic/vba7-64`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Run'); `vbnet/vb9`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'Run'); `vbnet/vb10`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'Run'); `vbnet/vb11`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'Run'); `vbnet/vb12`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'Run'); `vbnet/vb14`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'Run'); `vbnet/vb15`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'Run'); `vbnet/vb15.3`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'Run'); `vbnet/vb15.5`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'Run'); `vbnet/vb16`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'Run'); `vbnet/vb16.9`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'Run')); `go` (`go1.18`: `PLY2151`: operation 'SetNew' cannot be emitted as Go in profile 'go1.18' (function 'Run'); `go1.21`: `PLY2151`: operation 'SetNew' cannot be emitted as Go in profile 'go1.21' (function 'Run'); `go1.22`: `PLY2151`: operation 'SetNew' cannot be emitted as Go in profile 'go1.22' (function 'Run'); `go1.23`: `PLY2151`: operation 'SetNew' cannot be emitted as Go in profile 'go1.23' (function 'Run'); `go1.27`: `PLY2151`: operation 'SetNew' cannot be emitted as Go in profile 'go1.27' (function 'Run')); `kotlin` (`kotlin2.0`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
+<details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`collections_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// CollectionsShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package collectionsshowcase
+
+func Run(values []int32) int32 {
+	list := &[]int32{}
+	seen := map[int32]struct{}{}
+	counts := map[string]int32{}
+	for t3 := int32(0); t3 < int32(len(values)); t3++ {
+		v := values[t3]
+		if plyMapTryAdd(seen, v, struct{}{}) {
+			*list = append(*list, v)
+		}
+		var bucket string
+		if v >= 0 {
+			bucket = "pos"
+		} else {
+			bucket = "neg"
+		}
+		var current int32
+		if plyMapHas(counts, bucket) {
+			current = plyMapGet(counts, bucket)
+			counts[bucket] = current + 1
+		} else {
+			current = 0
+			plyMapAdd(counts, bucket, 1)
+		}
+	}
+	var pos int32
+	var t8 string = "pos"
+	var p int32
+	if plyMapHas(counts, t8) {
+		p = plyMapGet(counts, t8)
+		pos = p
+	} else {
+		p = 0
+	}
+	return int32(len(*list))*10 + pos
+}
+```
+
+**`go.mod`**
+
+```text
+module collectionsshowcase
+
+go 1.18
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package collectionsshowcase
+
+func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
+	if _, ok := m[key]; ok {
+		panic("duplicate key")
+	}
+	m[key] = value
+}
+
+func plyMapGet[K comparable, V any](m map[K]V, key K) V {
+	value, ok := m[key]
+	if !ok {
+		panic("key not found")
+	}
+	return value
+}
+
+func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
+	_, ok := m[key]
+	return ok
+}
+
+func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
+	if _, ok := m[key]; ok {
+		return false
+	}
+	m[key] = value
+	return true
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`collections_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// CollectionsShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package collectionsshowcase
+
+func Run(values []int32) int32 {
+	list := &[]int32{}
+	seen := map[int32]struct{}{}
+	counts := map[string]int32{}
+	for t3 := int32(0); t3 < int32(len(values)); t3++ {
+		v := values[t3]
+		if plyMapTryAdd(seen, v, struct{}{}) {
+			*list = append(*list, v)
+		}
+		var bucket string
+		if v >= 0 {
+			bucket = "pos"
+		} else {
+			bucket = "neg"
+		}
+		var current int32
+		if plyMapHas(counts, bucket) {
+			current = plyMapGet(counts, bucket)
+			counts[bucket] = current + 1
+		} else {
+			current = 0
+			plyMapAdd(counts, bucket, 1)
+		}
+	}
+	var pos int32
+	var t8 string = "pos"
+	var p int32
+	if plyMapHas(counts, t8) {
+		p = plyMapGet(counts, t8)
+		pos = p
+	} else {
+		p = 0
+	}
+	return int32(len(*list))*10 + pos
+}
+```
+
+**`go.mod`**
+
+```text
+module collectionsshowcase
+
+go 1.21
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package collectionsshowcase
+
+func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
+	if _, ok := m[key]; ok {
+		panic("duplicate key")
+	}
+	m[key] = value
+}
+
+func plyMapGet[K comparable, V any](m map[K]V, key K) V {
+	value, ok := m[key]
+	if !ok {
+		panic("key not found")
+	}
+	return value
+}
+
+func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
+	_, ok := m[key]
+	return ok
+}
+
+func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
+	if _, ok := m[key]; ok {
+		return false
+	}
+	m[key] = value
+	return true
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`collections_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// CollectionsShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package collectionsshowcase
+
+func Run(values []int32) int32 {
+	list := &[]int32{}
+	seen := map[int32]struct{}{}
+	counts := map[string]int32{}
+	for t3 := int32(0); t3 < int32(len(values)); t3++ {
+		v := values[t3]
+		if plyMapTryAdd(seen, v, struct{}{}) {
+			*list = append(*list, v)
+		}
+		var bucket string
+		if v >= 0 {
+			bucket = "pos"
+		} else {
+			bucket = "neg"
+		}
+		var current int32
+		if plyMapHas(counts, bucket) {
+			current = plyMapGet(counts, bucket)
+			counts[bucket] = current + 1
+		} else {
+			current = 0
+			plyMapAdd(counts, bucket, 1)
+		}
+	}
+	var pos int32
+	var t8 string = "pos"
+	var p int32
+	if plyMapHas(counts, t8) {
+		p = plyMapGet(counts, t8)
+		pos = p
+	} else {
+		p = 0
+	}
+	return int32(len(*list))*10 + pos
+}
+```
+
+**`go.mod`**
+
+```text
+module collectionsshowcase
+
+go 1.22
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package collectionsshowcase
+
+func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
+	if _, ok := m[key]; ok {
+		panic("duplicate key")
+	}
+	m[key] = value
+}
+
+func plyMapGet[K comparable, V any](m map[K]V, key K) V {
+	value, ok := m[key]
+	if !ok {
+		panic("key not found")
+	}
+	return value
+}
+
+func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
+	_, ok := m[key]
+	return ok
+}
+
+func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
+	if _, ok := m[key]; ok {
+		return false
+	}
+	m[key] = value
+	return true
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`collections_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// CollectionsShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package collectionsshowcase
+
+func Run(values []int32) int32 {
+	list := &[]int32{}
+	seen := map[int32]struct{}{}
+	counts := map[string]int32{}
+	for t3 := int32(0); t3 < int32(len(values)); t3++ {
+		v := values[t3]
+		if plyMapTryAdd(seen, v, struct{}{}) {
+			*list = append(*list, v)
+		}
+		var bucket string
+		if v >= 0 {
+			bucket = "pos"
+		} else {
+			bucket = "neg"
+		}
+		var current int32
+		if plyMapHas(counts, bucket) {
+			current = plyMapGet(counts, bucket)
+			counts[bucket] = current + 1
+		} else {
+			current = 0
+			plyMapAdd(counts, bucket, 1)
+		}
+	}
+	var pos int32
+	var t8 string = "pos"
+	var p int32
+	if plyMapHas(counts, t8) {
+		p = plyMapGet(counts, t8)
+		pos = p
+	} else {
+		p = 0
+	}
+	return int32(len(*list))*10 + pos
+}
+```
+
+**`go.mod`**
+
+```text
+module collectionsshowcase
+
+go 1.23
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package collectionsshowcase
+
+func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
+	if _, ok := m[key]; ok {
+		panic("duplicate key")
+	}
+	m[key] = value
+}
+
+func plyMapGet[K comparable, V any](m map[K]V, key K) V {
+	value, ok := m[key]
+	if !ok {
+		panic("key not found")
+	}
+	return value
+}
+
+func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
+	_, ok := m[key]
+	return ok
+}
+
+func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
+	if _, ok := m[key]; ok {
+		return false
+	}
+	m[key] = value
+	return true
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`collections_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// CollectionsShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package collectionsshowcase
+
+func Run(values []int32) int32 {
+	list := &[]int32{}
+	seen := map[int32]struct{}{}
+	counts := map[string]int32{}
+	for t3 := int32(0); t3 < int32(len(values)); t3++ {
+		v := values[t3]
+		if plyMapTryAdd(seen, v, struct{}{}) {
+			*list = append(*list, v)
+		}
+		var bucket string
+		if v >= 0 {
+			bucket = "pos"
+		} else {
+			bucket = "neg"
+		}
+		var current int32
+		if plyMapHas(counts, bucket) {
+			current = plyMapGet(counts, bucket)
+			counts[bucket] = current + 1
+		} else {
+			current = 0
+			plyMapAdd(counts, bucket, 1)
+		}
+	}
+	var pos int32
+	var t8 string = "pos"
+	var p int32
+	if plyMapHas(counts, t8) {
+		p = plyMapGet(counts, t8)
+		pos = p
+	} else {
+		p = 0
+	}
+	return int32(len(*list))*10 + pos
+}
+```
+
+**`go.mod`**
+
+```text
+module collectionsshowcase
+
+go 1.27
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package collectionsshowcase
+
+func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
+	if _, ok := m[key]; ok {
+		panic("duplicate key")
+	}
+	m[key] = value
+}
+
+func plyMapGet[K comparable, V any](m map[K]V, key K) V {
+	value, ok := m[key]
+	if !ok {
+		panic("key not found")
+	}
+	return value
+}
+
+func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
+	_, ok := m[key]
+	return ok
+}
+
+func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
+	if _, ok := m[key]; ok {
+		return false
+	}
+	m[key] = value
+	return true
+}
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Run'); `visualbasic/vba6`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Run'); `visualbasic/vba7`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Run'); `visualbasic/vba7-64`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Run'); `vbnet/vb9`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'Run'); `vbnet/vb10`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'Run'); `vbnet/vb11`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'Run'); `vbnet/vb12`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'Run'); `vbnet/vb14`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'Run'); `vbnet/vb15`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'Run'); `vbnet/vb15.3`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'Run'); `vbnet/vb15.5`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'Run'); `vbnet/vb16`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'Run'); `vbnet/vb16.9`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'Run')); `kotlin` (`kotlin2.0`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
 
 ## Iterators & Lazy Sequences
 
@@ -127253,13 +127753,12 @@ pub fn evaluate(value: i32) -> i32 {
             'f2: {
                 if value < 0 {
                     let thrown = ply_error(15, ply_utf16("negative"), None);
-                    let selected = if ply_is(thrown.class, 15)
-                        && thrown.message.clone().len() as i32 > 0
-                    {
-                        0
-                    } else {
-                        1
-                    };
+                    let selected =
+                        if ply_is(thrown.class, 15) && thrown.message.clone().len() as i32 > 0 {
+                            0
+                        } else {
+                            1
+                        };
                     thrown1 = Some((thrown, selected));
                     break 'f2;
                 }

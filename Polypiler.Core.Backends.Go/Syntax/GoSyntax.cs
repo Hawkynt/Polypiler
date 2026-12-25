@@ -94,6 +94,11 @@ public sealed record GoSelector(GoExpr Target, string Name) : GoExpr;
 /// <param name="Index">The index.</param>
 public sealed record GoIndex(GoExpr Target, GoExpr Index) : GoExpr;
 
+/// <summary><c>target[A, B]</c>: a generic type or function with its type arguments.</summary>
+/// <param name="Target">The generic type or function.</param>
+/// <param name="Arguments">The type arguments.</param>
+public sealed record GoInstance(GoExpr Target, IReadOnlyList<GoExpr> Arguments) : GoExpr;
+
 /// <summary><c>target[low:high]</c> or <c>target[low:high:max]</c>; either bound may be left out.</summary>
 /// <param name="Target">The slice or array.</param>
 /// <param name="Low">The first index, or <see langword="null"/>.</param>
@@ -265,6 +270,9 @@ public abstract record GoDecl : GoNode {
   /// <summary>Layout: the empty lines in front and the doc comment, each line without its <c>//</c>.</summary>
   public GoTrivia Leading { get; init; } = GoTrivia.Blank;
 
+  /// <summary>Whether the declaration is a helper of the backend or of the library, which stands in the file of the helpers.</summary>
+  public bool IsHelper { get; init; }
+
 }
 
 /// <summary><c>func (receiver) Name(parameters) results { body }</c>.</summary>
@@ -276,8 +284,8 @@ public sealed record GoFuncDecl(string Name, GoFuncType Signature, GoBlock Body)
   /// <summary>The receiver of a method, or <see langword="null"/> for a function.</summary>
   public GoField? Receiver { get; init; }
 
-  /// <summary>Whether the function is a helper of the backend or of the library, which O0501 removes when nothing calls it.</summary>
-  public bool IsHelper { get; init; }
+  /// <summary>The type parameters, each with its constraint; none for a function that is not generic, and for a method.</summary>
+  public IReadOnlyList<GoField> TypeParameters { get; init; } = [];
 
 }
 
@@ -292,7 +300,12 @@ public sealed record GoVarDecl(GoValueSpec Spec) : GoDecl;
 /// <summary><c>type Name Type</c>.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Declared">The type it names.</param>
-public sealed record GoTypeDecl(string Name, GoExpr Declared) : GoDecl;
+public sealed record GoTypeDecl(string Name, GoExpr Declared) : GoDecl {
+
+  /// <summary>The type parameters, each with its constraint; none for a type that is not generic.</summary>
+  public IReadOnlyList<GoField> TypeParameters { get; init; } = [];
+
+}
 
 /// <summary>A source file: the header comment, the package clause, the imports and the declarations.</summary>
 /// <param name="Header">The lines of the comment above the package clause, without <c>//</c>.</param>
