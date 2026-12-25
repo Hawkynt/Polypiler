@@ -42,7 +42,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   public IReadOnlyDictionary<string, Variable> Globals { get; init; } = new Dictionary<string, Variable>();
 
   /// <summary>The copy of a function each call the import gave one calls, by the callee of the call.</summary>
-  public IReadOnlyDictionary<Node, Candidate> Redirects { get; init; } = new Dictionary<Node, Candidate>();
+  public IReadOnlyDictionary<CallSite, Candidate> Redirects { get; init; } = new Dictionary<CallSite, Candidate>();
 
   /// <summary>The classes of the file by name, which a name that nothing else of the function names names.</summary>
   public IReadOnlyDictionary<string, ClassModel> Classes { get; init; } = new Dictionary<string, ClassModel>();
@@ -1104,13 +1104,17 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       case MemberExpression member when this.ClassNamed(member.Object) is { } owner && KeyOf(member) is { } key:
         return owner.Member(MemberKind.Method, key, true);
       case Identifier { Name: var name } identifier when !model.Bindings.ContainsKey(identifier):
-        return this.Redirects.GetValueOrDefault(identifier) ?? candidates.Find(candidate => !candidate.IsProperty && candidate.Name == name);
+        return this.Redirected(identifier) ?? candidates.Find(candidate => !candidate.IsProperty && candidate.Name == name);
       case MemberExpression { Computed: false, Property: Identifier { Name: var property } } member when Path(member.Object) is { } path && !model.Bindings.ContainsKey(path.Root):
-        return this.Redirects.GetValueOrDefault(member) ?? candidates.Find(candidate => candidate.IsProperty && candidate.Owner == path.Text && candidate.Name == property);
+        return this.Redirected(member) ?? candidates.Find(candidate => candidate.IsProperty && candidate.Owner == path.Text && candidate.Name == property);
       default:
         return null;
     }
   }
+  /// <summary>The copy a call of this function calls, or the one every function that makes the call calls (#2647, #2839).</summary>
+  private Candidate? Redirected(Node callee)
+    => this.Redirects.GetValueOrDefault(new(callee, model.Candidate.Name)) ?? this.Redirects.GetValueOrDefault(new(callee));
+
 
   /// <summary>The dotted path an expression of identifiers and plain properties spells, with the identifier it starts at.</summary>
   private static (string Text, Identifier Root)? Path(Node node) => node switch {

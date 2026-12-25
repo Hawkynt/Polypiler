@@ -274,7 +274,7 @@ public static partial class JavaScriptFrontend {
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
 
     // The probes of the host are decided as node decides them (#2687).
-    var program = HostProbes.Rewrite(ArrayCalls.Rewrite(parsed));
+    var program = Tuples.Rewrite(HostProbes.Rewrite(ArrayCalls.Rewrite(parsed)));
 
     if (exports is { Count: 0 })
       exports = null;
@@ -283,7 +283,7 @@ public static partial class JavaScriptFrontend {
     // Each import with copies may group their calls again, a few times at most (#2647).
     // The values of the variables of the module a call computes when it loads, which an import folds, are constants of the next (#2754).
     var folded = new Dictionary<string, object>();
-    ImportResult Run(Dictionary<Node, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
+    ImportResult Run(Dictionary<CallSite, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted) {
       var run = Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out var computed);
       if (computed.Count == 0)
         return run;
@@ -309,14 +309,14 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<Node, (IFunction Function, int Copy)> wanted,
+      Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted,
       out Dictionary<string, object> computed) {
     wanted = [];
     computed = [];
     var errors = new ErrorLibrary(program);
     var collector = new FunctionCollector(source, comments) { Errors = errors, EntryLine = entryLine };
     var candidates = collector.Collect(program);
-    var redirects = Copies(candidates, copies);
+    var redirects = Copies(candidates, copies, candidate => exports is null ? candidate.IsPublic : exports.Contains(candidate.Name));
     var constants = collector.Constants;
     var classes = collector.Classes;
     var enums = collector.EnumObjects;
@@ -360,7 +360,8 @@ public static partial class JavaScriptFrontend {
     }
 
     // The copies may tell apart arrays the first pass saw joined: their calls are grouped again, and the file imported again (#2647).
-    if (regroup && copies.Count > 0 && Regrouped(inference, models, copies) is { Count: > 0 } regrouped) {
+    // So may the calls the copies make, of copies of their own (#2839).
+    if (regroup && copies.Count > 0 && (Regrouped(inference, models, copies) is { Count: > 0 } grouped ? grouped : Cascaded(inference, models, copies)) is { Count: > 0 } regrouped) {
       wanted = regrouped;
       return Refused([]);
     }
