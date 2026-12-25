@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Passes;
+
+namespace Polypiler.Core.Backends.Go.Passes;
+
+/// <summary>
+/// The part of O0005 the Go backend runs over every function (#3113): a condition that is a constant
+/// truth value - what a frontend gives for a test the types decide, <c>if (!this.buffer)</c> of a buffer that is
+/// always there - is not tested, and what it switches off is left out. It runs in front of the
+/// legalization and once more in front of the writer, whose analyses see only what is left: Go refuses a variable nothing reads.
+/// </summary>
+public static class GoDecidedConditions {
+
+  /// <summary>The module without the conditions that are constants.</summary>
+  /// <param name="module">The module.</param>
+  /// <returns>The module rebuilt, or itself where it has none.</returns>
+  public static IrModule Run(IrModule module) {
+    ArgumentNullException.ThrowIfNull(module);
+    var functions = module.Functions.Select(function => {
+      var body = new Walk(function.Parameters, IrTree.Nodes(function.Body), [function.Body]).Block(function.Body);
+      return ReferenceEquals(body, function.Body) ? function : function with { Body = body };
+    }).ToList();
+    var globals = module.Globals.Select(global => {
+      var initializer = global.Initializer is null ? null : new Walk([], IrTree.Nodes(global.Initializer), []).Expression(global.Initializer);
+      return ReferenceEquals(initializer, global.Initializer) ? global : global with { Initializer = initializer };
+    }).ToList();
+    if (Same(globals, module.Globals))
+      return Same(functions, module.Functions) ? module : module with { Functions = functions };
+
+    return module with { Functions = functions, Globals = globals };
+  }
+
+  private static bool Same<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : class
+    => left.Count == right.Count && left.Zip(right).All(pair => ReferenceEquals(pair.First, pair.Second));
+
+  /// <summary>Whether a block never runs to its end.</summary>
+  private static bool Leaves(IReadOnlyList<IrStmt> statements) => statements.Count > 0 && statements[^1] switch {
+    IrReturn or IrThrow or IrRethrow or IrBreak or IrContinue => true,
+    IrBlock block => Leaves(block.Statements),
+    IrIf { Else: { } otherwise } conditional => Leaves(conditional.Then.Statements) && Leaves(otherwise.Statements),
+    _ => false
+  };
+
+  /// <summary>One function, or the initializer of a global.</summary>
+  /// <param name="parameters">The parameters of the function.</param>
+  /// <param name="nodes">Every expression, those in the bodies of closures and block values included.</param>
+  /// <param name="bodies">The body of the function; none for a global.</param>
+  private sealed class Walk(IEnumerable<IrLocal> parameters, IEnumerable<IrExpr> nodes, IEnumerable<IrBlock> bodies) {
+
+    /// <summary>How many places bring a variable into being; counted when first asked for.</summary>
+    private readonly Lazy<Dictionary<IrLocal, int>> _declared = new(() => {
+      var inner = nodes.Select(node => node switch {
+        IrLambda lambda => lambda.Body,
+        IrBlockValue value => value.Body,
+        _ => null
+      }).OfType<IrBlock>();
+      return parameters.Concat(bodies.Concat(inner).SelectMany(IrBodies.Statements).SelectMany(Declared)).GroupBy(local => local).ToDictionary(group => group.Key, group => group.Count());
+    });
+
+    private static IEnumerable<IrLocal> Declared(IrStmt statement) => statement switch {
+      IrDeclare declaration => [declaration.Local],
+      IrForEachCollection loop => new[] { loop.Element, loop.Value }.OfType<IrLocal>(),
+      IrTry attempt => attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>(),
+      _ => []
+    };
+
+    /// <summary>A block without the conditions that are constants; the block itself where it has none.</summary>
+    public IrBlock Block(IrBlock block) {
+      var output = new List<IrStmt>();
+      foreach (var statement in block.Statements) {
+        var kept = this.Statement(statement, out var decided);
+        output.AddRange(kept);
+        // What stands behind a branch that always leaves was reachable by the text of the source alone.
+        if (decided && Leaves(kept))
+          break;
+      }
+
+      return Same(output, block.Statements) ? block : new IrBlock(output);
+    }
+
+    private IReadOnlyList<IrStmt> Statement(IrStmt statement, out bool decided) {
+      decided = false;
+      if (statement is IrBlock inner)
+        return [this.Block(inner)];
+
+      var expressions = IrTree.Expressions(statement);
+      var written = expressions.Select(this.Expression).ToList();
+      switch (statement) {
+        case IrIf conditional when written[0] is IrConst condition:
+          decided = true;
+          return (condition.Value != 0 ? conditional.Then : conditional.Else) is { } taken ? this.Spliced(this.Block(taken)) : [];
+        case IrWhile or IrFor when written[0] is IrConst { Value: 0 }:
+          return [];
+      }
+
+      var blocks = IrTree.Blocks(statement);
+      var bodies = blocks.Select(this.Block).ToList();
+      return [Same(written, expressions) && Same(bodies, blocks) ? statement : IrTree.With(statement, written, bodies)];
+    }
+
+    /// <summary>The statements of the branch taken: in the block around it, unless a variable it declares has a namesake in the function.</summary>
+    private IReadOnlyList<IrStmt> Spliced(IrBlock branch)
+      => branch.Statements.OfType<IrDeclare>().Any(declaration => this._declared.Value[declaration.Local] > 1) ? [branch] : branch.Statements;
+
+    /// <summary>An expression without the conditions that are constants; itself where it has none.</summary>
+    public IrExpr Expression(IrExpr expression) {
+      if (expression is IrLambda lambda) {
+        var body = this.Block(lambda.Body);
+        return ReferenceEquals(body, lambda.Body) ? lambda : lambda with { Body = body };
+      }
+
+      var operands = IrTree.Operands(expression);
+      var written = operands.Select(this.Expression).ToList();
+      if (!Same(written, operands))
+        expression = IrTree.With(expression, written);
+
+      if (expression is IrBlockValue value && this.Block(value.Body) is var statements && !ReferenceEquals(statements, value.Body))
+        return value with { Body = statements };
+
+      return Decided(expression) ?? expression;
+    }
+
+    /// <summary>What an operator on constants is, its operands decided already; <see langword="null"/> where it has to be computed.</summary>
+    private static IrExpr? Decided(IrExpr expression) => expression switch {
+      IrUnary { Op: IrUnaryOp.LogicalNot, Operand: IrConst operand } => operand with { Value = operand.Value == 0 ? 1 : 0 },
+      // 1 == 0 of an argument that is always 1.
+      IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual, Left: IrConst, Right: IrConst } => O0001ConstantFolding.Fold(expression),
+      IrConditional { Condition: IrConst condition } choice => condition.Value != 0 ? choice.WhenTrue : choice.WhenFalse,
+      // true && x and false || x are x, false && x and true || x the constant.
+      IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr, Left: IrConst left } logical => (left.Value != 0) == (logical.Op == IrBinaryOp.LogicalAnd) ? logical.Right : left,
+      IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr, Right: IrConst right } logical when (right.Value != 0) == (logical.Op == IrBinaryOp.LogicalAnd) => logical.Left,
+      // x && false and x || true still run an x that does something.
+      IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr, Right: IrConst right } logical when IrPurity.IsPure(logical.Left) => right,
+      _ => null
+    };
+
+  }
+
+}

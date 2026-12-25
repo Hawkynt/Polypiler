@@ -293,6 +293,9 @@ internal sealed partial class Lowering {
     if (logical.Operator == Operator.NullishCoalescing)
       return this.Coalesce(logical);
 
+    if (this.EitherAbsent(logical) is { } absent)
+      return absent;
+
     var or = logical.Operator == Operator.LogicalOr;
     var (left, right) = (types.Of(logical.Left), types.Of(logical.Right));
     if (left.Kind == JsKind.Boolean && right.Kind == JsKind.Boolean)
@@ -688,12 +691,16 @@ internal sealed partial class Lowering {
   /// <summary>
   /// The array a call of <c>Object.freeze</c> hands over, which the translation takes as the value of
   /// the call: an Array, whose elements nothing the translation keeps writes afterwards - a write to a
-  /// frozen Array is the deviation the caveat <c>js-frozen</c> names. A typed array, which JavaScript
-  /// refuses to freeze unless it is empty, an object and anything else are refused.
+  /// frozen Array is the deviation the caveat <c>js-frozen</c> names - or an object of a class of the file that nothing writes
+  /// once it is frozen (#2879), which is no deviation at all. A typed array, which JavaScript refuses to freeze unless it is empty,
+  /// an object that may be written afterwards and anything else are refused.
   /// </summary>
   private Node Frozen(CallExpression call) {
     if (call.Arguments is not [not SpreadElement and var frozen])
       throw this.Unsupported(call, $"Object.freeze with {call.Arguments.Count} arguments");
+
+    if (types.Of(frozen) is { Kind: JsKind.Object, IsAbsent: false, Class: { } type } && types.Freezable(type, frozen is ThisExpression ? call : null))
+      return frozen;
 
     if (types.Of(frozen) is not { Kind: JsKind.Array, IsPlain: true })
       throw this.Unsupported(call, $"Object.freeze of {types.Of(frozen).Describe()}");
@@ -1034,6 +1041,9 @@ internal sealed partial class Lowering {
   /// <c>BigInt</c> unless it is zero. <c>&amp;&amp;</c> and <c>||</c> combine what their operands count as.
   /// </summary>
   private IrExpr Condition(Node node) {
+    if (node is LogicalExpression loose && this.EitherAbsent(loose) is { } absent)
+      return absent;
+
     if (node is LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } logical) {
       var or = logical.Operator == Operator.LogicalOr;
       var (whenTrue, whenFalse) = this.Narrowed(logical.Left);
@@ -1043,6 +1053,37 @@ internal sealed partial class Lowering {
 
     return this.ElementTruth(node) ?? this.MethodTruth(node) ?? this.Truth(this.Evaluate(node), node);
   }
+
+  /// <summary>
+  /// <c>x === null || x === undefined</c>, and <c>x !== null &amp;&amp; x !== undefined</c>, of one name, in either
+  /// order and with the literals on either side: the loose <c>x == null</c> and <c>x != null</c>, which take both absent values alike, so
+  /// that a place both reach need not tell them apart (#2876); <see langword="null"/> for any other expression.
+  /// </summary>
+  private IrExpr? EitherAbsent(LogicalExpression logical) {
+    var strict = logical.Operator switch {
+      Operator.LogicalOr => Operator.StrictEquality,
+      Operator.LogicalAnd => Operator.StrictInequality,
+      _ => (Operator?)null
+    };
+    if (strict is null || logical.Left is not BinaryExpression first || logical.Right is not BinaryExpression second
+        || first.Operator != strict || second.Operator != strict || this.Absent(first) is not var (one, oneLiteral) || this.Absent(second) is not var (other, otherLiteral)
+        || (oneLiteral is NullLiteral) == (otherLiteral is NullLiteral) || !SameReference(one, other))
+      return null;
+
+    return this.AbsentTest(strict == Operator.StrictEquality ? Operator.Equality : Operator.Inequality, one, oneLiteral);
+  }
+
+  /// <summary>The operand and the absent literal of a comparison with <c>null</c> or <c>undefined</c>, or <see langword="null"/>.</summary>
+  private (Node Operand, Node Literal)? Absent(BinaryExpression comparison)
+    => types.Names.IsAbsentLiteral(comparison.Right) && !types.Names.IsAbsentLiteral(comparison.Left) ? (comparison.Left, comparison.Right)
+      : types.Names.IsAbsentLiteral(comparison.Left) && !types.Names.IsAbsentLiteral(comparison.Right) ? (comparison.Right, comparison.Left)
+      : null;
+
+  /// <summary>
+  /// Whether two operands are one name, which reading twice does not change. A member is not: a getter runs on each read, and the
+  /// loose test reads it once.
+  /// </summary>
+  private static bool SameReference(Node first, Node second) => first is Identifier a && second is Identifier b && a.Name == b.Name;
 
   /// <summary>Whether a value that is evaluated already counts as true, by the rules of <see cref="Condition"/>.</summary>
   private IrExpr Truth(Typed evaluated, Node node) {
@@ -1461,8 +1502,15 @@ internal sealed partial class Lowering {
     // A new list or Array of objects of a class where one of a class it derives from is expected is one of those objects, typed as
     // that class: KAT.map(entry => ({ text, input, … })) where this.tests states TestCase[]. Nothing else holds it, so nobody sees the copy (#2791).
     if (type.Kind is IrTypeKind.Array or IrTypeKind.List && from.Kind is IrTypeKind.Array or IrTypeKind.List && from.Element is { IsObject: true } derived
-        && type.Element is { IsObject: true } based && derived != based && derived.IsAssignableTo(based) && value.Expr is not IrNull && this.IsFresh(node))
-      return this.Upcast(value.Expr, type);
+        && type.Element is { IsObject: true } based && derived != based && derived.IsAssignableTo(based) && value.Expr is not IrNull) {
+      // So is one a local the function fills and then hands over, using it no more (#3130): the copy is the one list left.
+      if (this.IsFresh(node) || this.IsMoved(node))
+        return this.Upcast(value.Expr, type);
+
+      // Any other place keeps its list: a write through either would not be seen through the other.
+      if ((node switch { Identifier { Name: var local } => local, MemberExpression field => Binder.KeyOf(field), _ => null }) is { } place)
+        throw this.Unsupported(node, $"{place}, a {JsType.Spell(from)} another place may hold, where {JsType.Spell(type)} is expected");
+    }
 
     var exact = value.Type.Kind is JsKind.Number or JsKind.BigInt && type.IsNumeric && (type.IsInteger
       ? value.Type.Float == 0 && !value.Type.IsUnbounded && value.Type.Within(type) && from.IsLong == type.IsLong
@@ -1619,6 +1667,10 @@ internal sealed partial class Lowering {
         writes.Add([.. loops]);
         return use.End <= handed.Start
           && above is not (UnaryExpression { Operator: Operator.Delete } or ForInStatement or ForOfStatement or ArrayPattern or ObjectPattern or Acornima.Ast.Property or AssignmentPattern or RestElement);
+      // Growing or shrinking it before the hand-over, as a list of objects a constructor fills is (#3130).
+      case MemberExpression { Computed: false, Property: Identifier { Name: "push" or "pop" or "shift" or "unshift" } } grown when grown.Object == use && above is CallExpression grow && grow.Callee == parent:
+        writes.Add([.. loops]);
+        return use.End <= handed.Start;
       case MemberExpression { Computed: false, Property: Identifier { Name: "length" } } measured when measured.Object == use:
         return !(above is AssignmentExpression written && written.Left == parent || above is UpdateExpression stepped && stepped.Argument == parent);
       case CallExpression call when call.Arguments.ToList().IndexOf(use) is var index and >= 0:

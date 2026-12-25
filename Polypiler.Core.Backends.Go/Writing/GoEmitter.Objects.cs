@@ -37,17 +37,21 @@ public static partial class GoEmitter {
 
     /// <summary>The operations of objects of a plain class; <see langword="null"/> for any other expression.</summary>
     private GoExpr? Objects(IrExpr expression) => expression switch {
-      IrNew created when created.Type.IsObject && !this._makers.ContainsKey(created.Constructor.Function) && !(created.Type.Declaration is IrClassType library && IrExceptionClass.IsLibrary(library)) => this.New(created),
+      IrNew created when created.Type.IsObject && !this._makers.ContainsKey(created.Constructor.Function) => this.New(created),
       IrNull { Type.IsObject: true } => Name("nil") with { Type = expression.Type },
       IrIsNull { Value.Type.IsObject: true } test => new GoBinary(this.Expression(test.Value), "==", Name("nil")) { Type = IrType.Bool },
-      // Go compares no slices, and the address of the first element does not tell two empty arrays apart.
-      IrReferenceEquals { Left.Type.IsArray: true } => this.Inexpressible("identity of two arrays"),
+      IrReferenceEquals { Left.Type.IsArray: true } identity => this.ArrayIdentity(identity),
+      IrReferenceEquals { Left.Type: var type } when IsMap(type) => this.Inexpressible($"identity of two {type}"),
       IrReferenceEquals identity => this.Identity(identity.Left, identity.Right, "=="),
       _ => this.Classes(expression)
     };
 
     /// <summary><c>==</c> or <c>!=</c> of two references, the one of a derived class as one of the other's class, since Go compares pointers of one type.</summary>
     private GoExpr Identity(IrExpr left, IrExpr right, string op) {
+      // Two values of Go's run-time errors are equal where their contents are.
+      if ((IsError(left.Type) || IsError(right.Type)) && left is not IrNull && right is not IrNull)
+        return this.Inexpressible("identity of two exceptions");
+
       var operands = this.Operands(this.As(left, right.Type), this.As(right, left.Type));
       return new GoBinary(operands[0], op, operands[1]) { Type = IrType.Bool };
     }

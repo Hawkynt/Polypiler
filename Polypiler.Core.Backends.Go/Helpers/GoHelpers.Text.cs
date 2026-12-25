@@ -19,6 +19,15 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of ECMA-262's <c>Number::toString</c> (§6.1.6.1.20).</summary>
   public const string FormatEcma = "plyFormatEcma";
 
+  /// <summary>The name of the helper of zeros between the sign of a number's text and its digits, up to a number of digits (#3073).</summary>
+  public const string PadZeros = "plyPadZeros";
+
+  /// <summary>The name of the helper of ECMA-262's <c>toFixed</c> (§21.1.3.3); it calls <see cref="FormatEcma"/>.</summary>
+  public const string FixedEcma = "plyFixedEcma";
+
+  /// <summary>The name of the helper of .NET's format <c>F&lt;n&gt;</c>; it calls <see cref="FormatEcma"/>, whose infinities have .NET's names.</summary>
+  public const string FixedDotNet = "plyFixedDotNet";
+
   /// <summary>The name of the helper of ECMA-262's <c>parseInt</c> (§19.2.5), the radix 0 where none is given.</summary>
   public const string ParseIntEcma = "plyParseIntEcma";
 
@@ -30,6 +39,9 @@ internal static partial class GoHelpers {
 
   /// <summary>The name of the helper of the equality of two strings that may both be <c>null</c> (#2965).</summary>
   public const string EqualText = "plyEqualText";
+
+  /// <summary>The name of the helper of a new array of strings that may be <c>null</c>, each the empty string: they share one, which no pointer writes (#3123).</summary>
+  public const string EmptyTexts = "plyEmptyTexts";
 
   /// <summary>The name of the helper of the byte at which a number of UTF-16 code units ends, which panics inside a surrogate pair and behind the string (#2994).</summary>
   public const string Utf16Offset = "plyUTF16Offset";
@@ -56,6 +68,16 @@ internal static partial class GoHelpers {
       		return a == b
       	}
       	return *a == *b
+      }
+      """,
+    [EmptyTexts] = """
+      func plyEmptyTexts(n int32) []*string {
+      	a := make([]*string, n)
+      	empty := &[]string{""}[0]
+      	for i := range a {
+      		a[i] = empty
+      	}
+      	return a
       }
       """,
     [Utf16Length] = """
@@ -200,6 +222,45 @@ internal static partial class GoHelpers {
       		return s
       	}
       	return strconv.FormatFloat(x, 102, -1, 64)
+      }
+      """,
+    [PadZeros] = """
+      func plyPadZeros(s string, n int) string {
+      	if strings.HasPrefix(s, "-") {
+      		return "-" + plyPadZeros(s[1:], n)
+      	}
+      	if len(s) >= n {
+      		return s
+      	}
+      	return strings.Repeat("0", n-len(s)) + s
+      }
+      """,
+    // Go rounds the exact value, a tie to the even digit, and ECMA-262 a tie to the larger magnitude. A tie has
+    // exactly one digit more, which is a 5: x times 2 to the power of digits+1 is an odd integer, and the product
+    // is exact. Where Go rounded one down, the digits of one more begin with its text, which ends in an even
+    // digit: the next one up carries nothing.
+    [FixedEcma] = """
+      func plyFixedEcma(x float64, digits int) string {
+      	if !(math.Abs(x) < 1e21) {
+      		return plyFormatEcma(x)
+      	}
+      	if x == 0 {
+      		x = 0
+      	}
+      	s := strconv.FormatFloat(x, 102, digits, 64)
+      	if math.Abs(math.Mod(math.Ldexp(x, digits+1), 2)) == 1 && strings.HasPrefix(strconv.FormatFloat(x, 102, digits+1, 64), s) {
+      		n := len(s) - 1
+      		return s[:n] + string(rune(s[n]+1))
+      	}
+      	return s
+      }
+      """,
+    [FixedDotNet] = """
+      func plyFixedDotNet(x float64, digits int) string {
+      	if math.IsInf(x, 0) {
+      		return plyFormatEcma(x)
+      	}
+      	return strconv.FormatFloat(x, 102, digits, 64)
       }
       """,
     [EcmaDigit] = """

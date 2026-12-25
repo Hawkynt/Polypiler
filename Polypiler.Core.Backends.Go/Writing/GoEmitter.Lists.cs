@@ -41,7 +41,7 @@ public static partial class GoEmitter {
     private GoExpr? Lists(IrExpr expression) => expression switch {
       IrNull { Type.IsList: true } => Name("nil"),
       IrIsNull { Value.Type.IsList: true } test => new GoBinary(this.Expression(test.Value), "==", Name("nil")) { Type = IrType.Bool },
-      IrCollection operation => this.ListValue(operation),
+      IrCollection operation => IrCollections.Kind(operation.Op) == IrTypeKind.List ? this.ListValue(operation) : this.MapValue(operation),
       _ => null
     };
 
@@ -59,11 +59,13 @@ public static partial class GoEmitter {
             return new GoUnary("&", array);
 
           // An array made in place has no other holder.
-          var made = operation.Arguments[0] is IrNewArray or IrCollection { Op: IrCollectionOp.ListCopyToArray };
+          var made = operation.Arguments[0] is IrNewArray or IrCollection { Op: IrCollectionOp.ListCopyToArray } || IsMade(array);
           return new GoUnary("&", this.Hoist(made ? array : this.Clone(array, operation.Type.Element!), operation.Arguments[0].Type));
         }
         case IrCollectionOp.ListCopyToArray:
-          return this.Clone(Items(this.Expression(operation.Arguments[0])), operation.Type.Element!);
+          return this._comparedArrays.Contains(operation.Type)
+            ? Append(this.EmptyArray(operation.Type), Items(this.Expression(operation.Arguments[0])), true)
+            : this.Clone(Items(this.Expression(operation.Arguments[0])), operation.Type.Element!);
         case IrCollectionOp.ListCount:
           return this.Conversion(IrType.I32, Call(Name("len"), Items(this.Expression(operation.Arguments[0]))));
         case IrCollectionOp.ListGet: {
@@ -79,8 +81,15 @@ public static partial class GoEmitter {
       }
     }
 
-    /// <summary>A copy of a slice, never <c>nil</c>, which is the absent array: <c>slices.Clone(a)</c>, or <c>append([]T{}, a...)</c> below Go 1.21.</summary>
-    private GoExpr Clone(GoExpr items, IrType element) => this.Has(GoCapabilities.Slices)
+    /// <summary>Whether an expression makes the slice it gives, which nothing else holds and which is never <c>nil</c>: <c>[]T{…}</c>, <c>make</c>, and an append to one.</summary>
+    private static bool IsMade(GoExpr items) => items switch {
+      GoComposite or GoCall { Callee: GoIdent { Name: "make" } } => true,
+      GoCall { Callee: GoIdent { Name: "append" }, Arguments: [var first, ..] } => IsMade(first),
+      _ => false
+    };
+
+    /// <summary>A copy of a slice, never <c>nil</c>, which is the absent array: <c>slices.Clone(a)</c>, or <c>append([]T{}, a...)</c> below Go 1.21; a slice just made is its own copy (#3114).</summary>
+    private GoExpr Clone(GoExpr items, IrType element) => IsMade(items) ? items : this.Has(GoCapabilities.Slices)
       ? Call(Member("slices", "Clone"), items)
       : Append(new GoComposite(new GoArrayType(null, this.TypeOf(element)), []), items, true);
 
@@ -98,7 +107,7 @@ public static partial class GoEmitter {
         --last;
 
       for (var index = 0; last > 0 && index <= last; ++index)
-        if (written[index] is not GoIdent && !IsUntyped(written[index]))
+        if (written[index] is not GoIdent && !IsConstant(written[index]))
           written[index] = this.Hoist(written[index], operands[index].Type);
 
       return written;
@@ -280,10 +289,10 @@ public static partial class GoEmitter {
       ? IrCollections.Invalidates(operation.Op) && operation.Arguments[0].Type == list && (elements || operation.Op != IrCollectionOp.ListSet)
       : node is IrInvoke or IrMethodCall { Kind: IrMethodCallKind.Interface } || this.Reached(node).Any(function => this.MayChange(function, list, elements)));
 
-    /// <summary>The functions of the module an expression itself may run: the one it calls, the constructor, or every body a virtual call may select.</summary>
+    /// <summary>The functions of the module an expression itself may run: the one it calls, the constructor, or every body a virtual call may select. The constructor of a library class is none of them.</summary>
     private IEnumerable<string> Reached(IrExpr node) => node switch {
-      IrCall call => [call.Function],
-      IrNew created => [created.Constructor.Function],
+      IrCall call => IrExceptionClass.ConstructorOf(call.Function) is null ? [call.Function] : [],
+      IrNew created when !IrExceptionClass.IsLibrary(created.Constructor) => [created.Constructor.Function],
       IrMethodCall { Kind: IrMethodCallKind.Virtual } call => this._classes.SelectMany(type => type.Methods).Where(method => ReferenceEquals(method.Root, call.Method.Root)).Select(method => method.Function),
       IrMethodCall { Kind: not IrMethodCallKind.Interface } call => [call.Method.Function],
       _ => []

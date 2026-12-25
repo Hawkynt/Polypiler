@@ -42,7 +42,7 @@ public sealed class GoProfileTests {
   [Test]
   public void Capabilities_SayWhatEachVersionHas() {
     var table = GoCapabilities.Standard;
-    Assert.That(table.Missing(GoProfile.Parse("go1.18")), Is.EqualTo(new[] { GoCapabilities.MinMax, GoCapabilities.Slices, GoCapabilities.Clear, GoCapabilities.RangeOverInt, GoCapabilities.PerIterationLoopVariables, GoCapabilities.RangeOverFunc }));
+    Assert.That(table.Missing(GoProfile.Parse("go1.18")), Is.EqualTo(new[] { GoCapabilities.MinMax, GoCapabilities.Slices, GoCapabilities.Clear, GoCapabilities.RangeOverInt, GoCapabilities.PerIterationLoopVariables, GoCapabilities.RandomV2, GoCapabilities.RangeOverFunc }));
     Assert.That(table.Missing(GoProfile.Parse("go1.22")), Is.EqualTo(new[] { GoCapabilities.RangeOverFunc }));
     Assert.That(table.Missing(GoProfile.Default), Is.Empty);
     Assert.That(table[GoCapabilities.MinMax].Replacement, Is.EqualTo("a helper per type"));
@@ -72,14 +72,31 @@ public sealed class GoProfileTests {
   [TestCase("2fast", "p2fast")]
   [TestCase("", "p")]
   [TestCase("map", "map_")]
+  // Go would look for encoding/binary and crypto/rand in a module of that path.
+  [TestCase("Encoding", "encoding_")]
+  [TestCase("Crypto", "crypto_")]
+  [TestCase("example.test/encoding", "encoding")]
   public void Package_IsTheLastElementOfThePath(string path, string expected) => Assert.That(GoNaming.Package(path), Is.EqualTo(expected));
 
   [TestCase("Statements", "statements.go")]
   [TestCase("Linux", "linux.go")]
   [TestCase("MathLinux", "math_linux_go.go")]
   [TestCase("ParserTest", "parser_test_go.go")]
+  [TestCase("BcjSparc", "bcj_sparc_go.go")]
+  [TestCase("BcjRiscv", "bcj_riscv_go.go")]
+  [TestCase("Sparc", "sparc.go")]
+  [TestCase("SparcFilter", "sparc_filter.go")]
+  [TestCase("BcjSparcs", "bcj_sparcs.go")]
   [TestCase("$", "module.go")]
   public void File_IsSnakeCase_AndNeverABuildConstraint(string name, string expected) => Assert.That(GoNaming.File(name), Is.EqualTo(expected));
+
+  // KnownOS and KnownArch of internal/syslist, go 1.27.4.
+  [Test]
+  public void File_EndsInNoSystemGoKnows([Values(
+    "aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios", "js", "linux", "nacl", "netbsd", "openbsd", "plan9", "solaris", "wasip1", "windows", "zos",
+    "386", "amd64", "amd64p32", "arm", "armbe", "arm64", "arm64be", "loong64", "mips", "mipsle", "mips64", "mips64le", "mips64p32", "mips64p32le", "ppc", "ppc64", "ppc64le",
+    "riscv", "riscv64", "s390", "s390x", "sparc", "sparc64", "wasm")] string system)
+    => Assert.That(GoNaming.File("Bcj_" + system), Does.Not.EndWith($"_{system}.go"));
 
   [TestCase("example.test/x", true), TestCase("x", true), TestCase("Example Test/x", false), TestCase("", false), TestCase(null, false), TestCase("a/../b", false), TestCase("/a", false), TestCase("a/", false)]
   public void ModulePath_IsCheckedAsTheGoCommandChecksIt(string? path, bool valid) => Assert.That(GoNaming.IsModulePath(path), Is.EqualTo(valid));
@@ -154,7 +171,8 @@ public sealed class GoParseBackTests {
       Assert.That(GoPrinter.Print(read), Is.EqualTo(printed));
     }
 
-    var names = built.Declarations.SelectMany(GoSyntaxRewriter.Names).ToList();
+    // A method is named by the selector that calls it.
+    var names = built.Declarations.SelectMany(GoSyntaxRewriter.Names).Concat(built.Declarations.SelectMany(GoSyntaxRewriter.DescendantsAndSelf).OfType<GoSelector>().Select(selector => selector.Name)).ToHashSet();
     Assert.That(built.Declarations.OfType<GoFuncDecl>().Where(function => function.IsHelper && !names.Contains(function.Name)), Is.Empty, "helpers nothing names");
     var again = GoEmitter.Emit(lowered, parsed).Select(file => file.Content).ToList();
     Assert.That(GoEmitter.Emit(lowered, parsed).Select(file => file.Content), Is.EqualTo(again));

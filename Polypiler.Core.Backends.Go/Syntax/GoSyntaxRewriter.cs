@@ -35,6 +35,7 @@ public static class GoSyntaxRewriter {
       GoCall call => [call.Callee, .. call.Arguments],
       GoSelector selector => [selector.Target],
       GoIndex index => [index.Target, index.Index],
+      GoInstance instance => [instance.Target, .. instance.Arguments],
       GoSliceExpr slice => [slice.Target, slice.Low, slice.High, slice.Max],
       GoComposite composite => [composite.LiteralType, .. composite.Elements],
       GoKeyValue pair => [pair.Key, pair.Value],
@@ -61,10 +62,10 @@ public static class GoSyntaxRewriter {
       GoCaseClause clause => [.. clause.Values ?? [], .. clause.Body],
       GoLabeled labeled => [labeled.Statement],
       GoDefer deferred => [deferred.Call],
-      GoFuncDecl function => [function.Receiver, function.Signature, function.Body],
+      GoFuncDecl function => [function.Receiver, .. function.TypeParameters, function.Signature, function.Body],
       GoConstDecl constant => [constant.Spec],
       GoVarDecl variable => [variable.Spec],
-      GoTypeDecl type => [type.Declared],
+      GoTypeDecl type => [.. type.TypeParameters, type.Declared],
       GoFile file => file.Declarations,
       _ => []
     };
@@ -133,7 +134,7 @@ public static class GoSyntaxRewriter {
       GoArrayType array => [array.Length, array.Element],
       GoComposite composite => [composite.LiteralType, .. composite.Elements],
       GoValueSpec spec => [spec.SpecType, .. spec.Values],
-      GoFuncDecl function => [function.Receiver, function.Signature, function.Body],
+      GoFuncDecl function => [function.Receiver, .. function.TypeParameters, function.Signature, function.Body],
       _ => [.. Children(node)]
     };
     foreach (var child in children) {

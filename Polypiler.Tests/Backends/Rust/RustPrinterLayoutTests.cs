@@ -172,4 +172,306 @@ public sealed class RustPrinterLayoutTests {
     Assert.That(() => RustPrinter.Print((RsExpression)null!), Throws.ArgumentNullException);
   }
 
+
+  private static RsStatement Go() => new RsExpressionStatement(new RsCall(P("go"), []));
+
+  /// <summary>
+  /// The condition of an if has the whole line; where it fills it, the brace goes on the next line (#2897). Expected
+  /// text from rustfmt 1.99.0: a condition of 91 columns ends with the brace at 100, of 92 and of 93 the brace on its own
+  /// line, of 94 the condition breaks.
+  /// </summary>
+  [TestCase(91, "    if {0} == 1 {{\n        go();\n    }}\n")]
+  [TestCase(92, "    if {0} == 1\n    {{\n        go();\n    }}\n")]
+  [TestCase(93, "    if {0} == 1\n    {{\n        go();\n    }}\n")]
+  [TestCase(94, "    if {0}\n        == 1\n    {{\n        go();\n    }}\n")]
+  public void ConditionOfAnIf_HasTheWholeLine_TheBraceAfterIt(int width, string expected) {
+    var name = new string('x', width - 5);
+    var text = Body(new RsExpressionStatement(new RsIf(new RsBinary(P(name), "==", L("1")), new RsBlock([Go()], null), null)));
+    Assert.That(text, Does.Contain(string.Format(System.Globalization.CultureInfo.InvariantCulture, expected, name)), text);
+  }
+
+  /// <summary>The condition of a while, the same rule (rustfmt 1.99.0: 88 columns end with the brace at 100, 89 put it on its own line).</summary>
+  [TestCase(88, " {\n")]
+  [TestCase(89, "\n    {\n")]
+  public void ConditionOfAWhile_HasTheWholeLine(int width, string brace) {
+    var name = new string('x', width - 5);
+    var text = Body(new RsExpressionStatement(new RsWhile(null, new RsBinary(P(name), "==", L("1")), new RsBlock([Go()], null))));
+    Assert.That(text, Does.Contain($"    while {name} == 1{brace}        go();\n"), text);
+  }
+
+  /// <summary>
+  /// An if as the value of a let goes on the next line where that saves more than one line, as any value does (#2897);
+  /// a condition that fills the head's line keeps it. Expected text from rustfmt 1.99.0.
+  /// </summary>
+  [TestCase(60, "    let description: Vec<u16> = if {0} != 0\n    {{\n        first()\n    }} else {{\n        second()\n    }};\n")]
+  [TestCase(61, "    let description: Vec<u16> =\n        if {0} != 0 {{\n            first()\n        }} else {{\n            second()\n        }};\n")]
+  public void IfAsTheValueOfALet_GoesOnTheNextLineWhereThatSavesLines(int width, string expected) {
+    var name = new string('y', width);
+    var choice = new RsIf(new RsBinary(P(name), "!=", L("0")), new RsBlock([], new RsCall(P("first"), [])), new RsBlockExpression(new RsBlock([], new RsCall(P("second"), []))));
+    var text = Body(new RsLet("description", false, "Vec<u16>", choice));
+    Assert.That(text, Does.Contain(string.Format(System.Globalization.CultureInfo.InvariantCulture, expected, name)), text);
+  }
+
+  /// <summary>The chain <c>KEY_SIZES_OF_THE_ALGORITHM.with(|key_sizes| key_sizes.borrow().clone()).borrow().len() as i32</c>, wider than a chain may be on one line.</summary>
+  private static RsExpression KeySizes() {
+    var held = new RsClosure(false, [new RsParameter("key_sizes", "")], new RsMethodCall(new RsMethodCall(P("key_sizes"), "borrow", []), "clone", []));
+    return new RsCast(new RsMethodCall(new RsMethodCall(new RsMethodCall(P("KEY_SIZES_OF_THE_ALGORITHM"), "with", [held]), "borrow", []), "len", []), "i32");
+  }
+
+  /// <summary>
+  /// rustfmt's rewrite_pairs_one_line (#2897): an operand of one column and an operator of one keep the last operand on
+  /// their line, over several lines; two columns, or two operands before it, break before the operator. Expected text
+  /// from rustfmt 1.99.0.
+  /// </summary>
+  [TestCase("i", "<", "    while i < KEY_SIZES_OF_THE_ALGORITHM\n        .with(|key_sizes| key_sizes.borrow().clone())\n        .borrow()\n        .len() as i32\n    {\n")]
+  [TestCase("ab", "<", "    while ab\n        < KEY_SIZES_OF_THE_ALGORITHM\n            .with(|key_sizes| key_sizes.borrow().clone())\n            .borrow()\n            .len() as i32\n    {\n")]
+  [TestCase("i", "==", "    while i\n        == KEY_SIZES_OF_THE_ALGORITHM\n            .with(|key_sizes| key_sizes.borrow().clone())\n            .borrow()\n            .len() as i32\n    {\n")]
+  public void ShortFirstOperand_KeepsTheLastOnItsLine(string first, string op, string expected) {
+    var text = Body(new RsExpressionStatement(new RsWhile(null, new RsBinary(P(first), op, KeySizes()), new RsBlock([Go()], null))));
+    Assert.That(text, Does.Contain(expected), text);
+  }
+
+  [Test]
+  public void TwoOperandsBeforeTheLast_BreakBeforeTheOperator() {
+    var text = Body(new RsLet("x", false, null, new RsBinary(new RsBinary(P("i"), "+", P("j")), "<", KeySizes())));
+    Assert.That(text, Does.Contain("    let x = i + j\n        < KEY_SIZES_OF_THE_ALGORITHM\n"), text);
+  }
+
+  private static RsExpression ThreeLinks(string last) => new RsMethodCall(new RsMethodCall(new RsCall(P("first_part_of_it_long"), [P("this_value")]), "second_part_of_the_chain", []), last, []);
+
+  private static RsExpression ChainOfAnIf() {
+    var choice = new RsIf(P("a"), new RsBlock([], P("first_value_of_it_long")), new RsBlockExpression(new RsBlock([], P("second_value_of_it_long"))));
+    return new RsMethodCall(new RsCall(P("first_part"), [P("this_value")]), "second_part_of_the_chain", [choice]);
+  }
+
+  /// <summary>
+  /// A chain as the one argument (#2897): a callee narrower than an indentation takes it with the chain broken inside
+  /// (rustfmt's combine_arg_with_callee); a wider one only with the chain on one line, its last link's arguments broken
+  /// from there (force_one_line_chain), else the argument stands on a line of its own. Expected text from rustfmt 1.99.0.
+  /// </summary>
+  [TestCase("Some", "third_part_of_chain", "    let x = Some(\n        first_part_of_it_long(this_value)\n            .second_part_of_the_chain()\n            .third_part_of_chain(),\n    );\n")]
+  [TestCase("Ok", "third_part_of_the_chain", "    let x = Ok(first_part_of_it_long(this_value)\n        .second_part_of_the_chain()\n        .third_part_of_the_chain());\n")]
+  [TestCase("abc", "third_part_of_chain", "    let x = abc(first_part_of_it_long(this_value)\n        .second_part_of_the_chain()\n        .third_part_of_chain());\n")]
+  [TestCase("abcd", "third_part_of_chain", "    let x = abcd(\n        first_part_of_it_long(this_value)\n            .second_part_of_the_chain()\n            .third_part_of_chain(),\n    );\n")]
+  public void ChainAsTheOneArgument_FollowsTheWidthOfTheCallee(string callee, string last, string expected) {
+    var text = Body(new RsLet("x", false, null, new RsCall(P(callee), [ThreeLinks(last)])));
+    Assert.That(text, Does.Contain(expected), text);
+  }
+
+  private const string OverflowedIf = "(first_part(this_value).second_part_of_the_chain(if a {\n        first_value_of_it_long\n    } else {\n        second_value_of_it_long\n    }));\n";
+
+  [Test]
+  public void ChainOnOneLineWithAnOverflowingLastLink_OverflowsAFunctionAndAMethod() {
+    var function = Body(new RsLet("x", false, null, new RsCall(P("abcd"), [ChainOfAnIf()])));
+    var method = Body(new RsLet("x", false, null, new RsMethodCall(P("y"), "min", [ChainOfAnIf()])));
+    Assert.That(function, Does.Contain("    let x = abcd" + OverflowedIf), function);
+    Assert.That(method, Does.Contain("    let x = y.min" + OverflowedIf), method);
+  }
+
+  /// <summary>A borrowed chain whose last link has no arguments to overflow stands on lines of its own.</summary>
+  [Test]
+  public void BorrowedChainThatCannotStayOnOneLine_StandsOnItsOwnLines() {
+    var chain = new RsMethodCall(new RsMethodCall(new RsCall(P("IAlgorithmInstance::field_input_buffer"), [P("this")]), "borrow", []), "clone", []);
+    var call = new RsMethodCall(new RsMethodCall(new RsCall(P("ply_non_null"), [new RsReference(false, chain)]), "borrow_mut", []), "clear", []);
+    var text = Body(new RsExpressionStatement(call));
+    Assert.That(text, Does.Contain("    ply_non_null(\n        &IAlgorithmInstance::field_input_buffer(this)\n            .borrow()\n            .clone(),\n    )\n    .borrow_mut()\n    .clear();\n"), text);
+  }
+
+  /// <summary>A chain negated, tried or cast overflows as the chain does, the operator around it (rustfmt 1.99.0).</summary>
+  [TestCase("-", "")]
+  [TestCase("", "?")]
+  [TestCase("", " as u32")]
+  public void ChainUnderAnOperator_OverflowsAsTheChain(string prefix, string suffix) {
+    RsExpression argument = prefix == "-" ? new RsUnary("-", ChainOfAnIf()) : suffix == "?" ? new RsTry(ChainOfAnIf()) : new RsCast(ChainOfAnIf(), "u32");
+    var text = Body(new RsLet("x", false, null, new RsCall(P("abcd"), [argument])));
+    Assert.That(text, Does.Contain("    let x = abcd(" + prefix + OverflowedIf[1..].Replace("}));", "})" + suffix + ");")), text);
+  }
+
+  /// <summary>A chain from a root that cannot stand on one line, a call of a closure with a block, stands on lines of its own (rustfmt 1.99.0).</summary>
+  [Test]
+  public void ChainFromARootOfSeveralLines_StandsOnItsOwnLines() {
+    var made = new RsCall(P("first_part"), [new RsClosure(false, [new RsParameter("v", "")], new RsBlockExpression(new RsBlock([Go()], P("v"))))]);
+    var choice = new RsIf(P("a"), new RsBlock([], P("first_value_of_it_long")), new RsBlockExpression(new RsBlock([], P("second_value_of_it_long"))));
+    var text = Body(new RsLet("x", false, null, new RsCall(P("abcd"), [new RsMethodCall(made, "second_part_of_the_chain", [choice])])));
+    Assert.That(text, Does.Contain("    let x = abcd(\n        first_part(|v| {\n            go();\n            v\n        })\n        .second_part_of_the_chain(if a {\n"), text);
+  }
+
+  /// <summary>
+  /// A chain in a nested call keeps the nested call within a call's arguments (rustfmt 1.99.0): <c>RefCell::new(…)</c> of 60
+  /// columns stays on the line of <c>Rc::new(</c>, of 62 the chain stands on its own line, the calls closing together.
+  /// </summary>
+  [TestCase(46, "        Rc::new(RefCell::new({0}.to_vec())),\n")]
+  [TestCase(48, "        Rc::new(RefCell::new(\n            {0}.to_vec(),\n        )),\n")]
+  public void ChainInANestedCall_KeepsTheNestedCallWithinTheWidthOfArguments(int width, string expected) {
+    var name = new string('a', width - 9);
+    var made = new RsCall(P("Rc::new"), [new RsCall(P("RefCell::new"), [new RsMethodCall(P(name), "to_vec", [])])]);
+    var text = Body(new RsLet("x", false, null, new RsMacro("vec", [new RsArray([made, made])]) { Bracketed = true }));
+    Assert.That(text, Does.Contain(string.Format(System.Globalization.CultureInfo.InvariantCulture, expected, name)), text);
+  }
+
+  /// <summary>
+  /// The one argument of a callee narrower than an indentation overflows whatever it is (#2897), an operator chain or a
+  /// method chain from a variable as rustfmt 1.99.0 combines them; of a callee as wide as an indentation it stands on a line
+  /// of its own.
+  /// </summary>
+  [TestCase("Ok", "    let t = Ok(first_value_of_the_long_list_a\n        + second_value_of_the_long_list_b\n        + third_value_of_the_list_c);\n")]
+  [TestCase("abcd", "    let t = abcd(\n        first_value_of_the_long_list_a\n            + second_value_of_the_long_list_b\n")]
+  public void OneArgumentOfANarrowCallee_Overflows(string callee, string expected) {
+    var sum = new RsBinary(new RsBinary(P("first_value_of_the_long_list_a"), "+", P("second_value_of_the_long_list_b")), "+", P("third_value_of_the_list_c"));
+    var text = Body(new RsLet("t", false, null, new RsCall(P(callee), [sum])));
+    Assert.That(text, Does.Contain(expected), text);
+  }
+
+  /// <summary>A method chain from a variable as the one argument of a narrow callee breaks inside the call (#2897, rustfmt 1.99.0).</summary>
+  [Test]
+  public void ChainFromAVariableOfANarrowCallee_BreaksInsideTheCall() {
+    var chain = new RsMethodCall(new RsMethodCall(P("first_value_of_the_long_list_a"), "second_value_of_the_long_list_b", []), "third_value_of_the_list_c", []);
+    var text = Body(new RsLet("t", false, null, new RsCall(P("abc"), [chain])));
+    Assert.That(text, Does.Contain("    let t = abc(first_value_of_the_long_list_a\n        .second_value_of_the_long_list_b()\n        .third_value_of_the_list_c());\n"), text);
+  }
+
+  /// <summary>
+  /// The links of a chain whose root of several lines is an array stand at the root's indentation, of one in parentheses
+  /// one step in (#2897, rustfmt 1.99.0's is_block_expr).
+  /// </summary>
+  [TestCase(false, "    let t = foox(\n        [first_value_of_the_long_list_a\n            + second_value_of_the_long_list_b\n            + third_value_of_the_list_c]\n        .to_vec(),\n    );\n")]
+  [TestCase(true, "    let t = foox(\n        (first_value_of_the_long_list_a\n            + second_value_of_the_long_list_b\n            + third_value_of_the_list_c)\n            .to_vec(),\n    );\n")]
+  public void ChainAfterARootOfSeveralLines_FollowsItsKind(bool parenthesized, string expected) {
+    var sum = new RsBinary(new RsBinary(P("first_value_of_the_long_list_a"), "+", P("second_value_of_the_long_list_b")), "+", P("third_value_of_the_list_c"));
+    RsExpression root = parenthesized ? new RsParenthesized(sum) : new RsArray([sum]);
+    var text = Body(new RsLet("t", false, null, new RsCall(P("foox"), [new RsMethodCall(root, "to_vec", [])])));
+    Assert.That(text, Does.Contain(expected), text);
+  }
+
+  /// <summary>
+  /// One element stays on the line wherever the line holds it, beyond an array's width; of several the array's width
+  /// decides (#2897, rustfmt 1.99.0).
+  /// </summary>
+  [TestCase(true, "    let x = vec![{0}];\n")]
+  [TestCase(false, "    let x = [{0}];\n")]
+  public void OneElementThatFitsTheLine_StaysOnIt(bool vector, string expected) {
+    var element = new RsIndex(new RsMethodCall(P("alphabet_of_the_base64_code_points"), "collect_into_a_vector_of_units", []), P("t6"));
+    RsExpression array = new RsArray([element]);
+    var text = Body(new RsLet("x", false, null, vector ? new RsMacro("vec", [array]) { Bracketed = true } : array));
+    Assert.That(text, Does.Contain(string.Format(System.Globalization.CultureInfo.InvariantCulture, expected, "alphabet_of_the_base64_code_points.collect_into_a_vector_of_units()[t6]")), text);
+  }
+
+  /// <summary>
+  /// The one element of vec![…] too wide for the line stands on a line of its own unless it may overflow, a call; an array
+  /// takes either at the bracket (#2897, rustfmt 1.99.0: vec! is no narrower than an indentation).
+  /// </summary>
+  [Test]
+  public void OneElementOfAVectorTooWide_StandsOnItsOwnLineUnlessItOverflows() {
+    var sum = new RsBinary(new RsBinary(P("first_value_of_the_long_list_a"), "+", P("second_value_of_the_long_list_b")), "+", P("third_value_of_the_list_c"));
+    var summed = Body(new RsLet("x", false, null, new RsMacro("vec", [new RsArray([sum])]) { Bracketed = true }));
+    Assert.That(summed, Does.Contain("    let x = vec![\n        first_value_of_the_long_list_a\n            + second_value_of_the_long_list_b\n            + third_value_of_the_list_c,\n    ];\n"), summed);
+    var call = new RsCall(P("foo"), [P("first_value_of_the_long_list_a"), P("second_value_of_the_long_list_b"), P("third_value_of_the_list_c")]);
+    var called = Body(new RsLet("x", false, null, new RsMacro("vec", [new RsArray([call])]) { Bracketed = true }));
+    Assert.That(called, Does.Contain("    let x = vec![foo(\n        first_value_of_the_long_list_a,\n"), called);
+  }
+
+  /// <summary>
+  /// A repeat broken over lines holds its value and its count within the width the array had where it opened, less its
+  /// brackets and an indentation (#2897, rustfmt 1.99.0): a count of 64 columns after <c>let mut r: Vec&lt;u8&gt; = vec![</c>
+  /// stays, one of 65 takes the whole repeat to the next line; a chain the line would hold is broken within that width.
+  /// </summary>
+  [TestCase(64, "    let mut r: Vec<u8> = vec![\n        0;\n        {0}\n            + {0}\n    ];\n")]
+  [TestCase(65, "    let mut r: Vec<u8> =\n        vec![\n            0;\n            {0}\n                + {0}\n        ];\n")]
+  public void RepeatOverLines_KeepsTheWidthWhereItOpened(int width, string expected) {
+    var name = "c" + new string('x', width - 1);
+    var repeat = new RsMacro("vec", [new RsArray([L("0")]) { Count = new RsBinary(P(name), "+", P(name)) }]) { Bracketed = true };
+    var text = Body(new RsLet("r", true, "Vec<u8>", repeat));
+    Assert.That(text, Does.Contain(string.Format(System.Globalization.CultureInfo.InvariantCulture, expected, name)), text);
+  }
+
+  [Test]
+  public void RepeatOverLines_BreaksAChainWithinItsWidth() {
+    var name = new string('n', 40);
+    var count = new RsMethodCall(new RsCall(P("usize::try_from"), [P(name)]), "expect", [L("\"IntegerOverflow\"")]);
+    var text = Body(new RsLet("r", true, "Vec<u8>", new RsMacro("vec", [new RsArray([L("0")]) { Count = count }]) { Bracketed = true }));
+    Assert.That(text, Does.Contain("    let mut r: Vec<u8> = vec![\n        0;\n        usize::try_from(" + name + ")\n            .expect(\"IntegerOverflow\")\n    ];\n"), text);
+  }
+
+  /// <summary>
+  /// An index at the root of a chain in an argument keeps the comma that follows the argument in its width (#2897,
+  /// hash/sha3.js; rustfmt 1.99.0's format_root and rewrite_index): an index of 73 columns goes on the next line, ending it
+  /// at 99, one of 74 breaks on its target's line.
+  /// </summary>
+  [TestCase("len", "                    c.borrow()[ply_list_index(\n                        ply_f2i_trap_i32((x as f64 + 1.0) % 5.0),\n                        c.borrow().len(),\n                    )]\n                    .as_deref(),\n")]
+  [TestCase("ln", "                    c.borrow()\n                        [ply_list_index(ply_f2i_trap_i32((x as f64 + 1.0) % 5.0), c.borrow().ln())]\n                    .as_deref(),\n")]
+  public void IndexAtTheRootOfAChainInAnArgument_KeepsTheCommaInItsWidth(string length, string expected) {
+    var modulo = new RsBinary(new RsParenthesized(new RsBinary(new RsCast(P("x"), "f64"), "+", L("1.0"))), "%", L("5.0"));
+    var at = new RsCall(P("ply_list_index"), [new RsCall(P("ply_f2i_trap_i32"), [modulo]), new RsMethodCall(new RsMethodCall(P("c"), "borrow", []), length, [])]);
+    var argument = new RsMethodCall(new RsIndex(new RsMethodCall(P("c"), "borrow", []), at), "as_deref", []);
+    RsStatement Nested(RsStatement statement, int depth) =>
+      depth == 0 ? statement : Nested(new RsExpressionStatement(new RsIf(P("a"), new RsBlock([statement], null), null)), depth - 1);
+    var text = Body(Nested(new RsLet("t", false, null, new RsCall(P("check_values"), [argument, L("1")])), 3));
+    Assert.That(text, Does.Contain("                let t = check_values(\n" + expected + "                    1,\n                );\n"), text);
+  }
+
+  /// <summary>
+  /// The links after an indexing of several lines stand where its index says (#2897; rustfmt 1.99.0's is_block_expr looks at
+  /// the index, not at what is indexed): after a path one step in, after a call at the root's indentation.
+  /// </summary>
+  [Test]
+  public void LinksAfterAnIndexOfAPath_GoOneStepIn() {
+    var argument = new RsMethodCall(new RsIndex(new RsMethodCall(P("c"), "borrow", []), P(new string('a', 85))), "as_deref", []);
+    var text = Body(new RsLet("t", false, null, new RsCall(P("check_values"), [argument, L("1")])));
+    Assert.That(text, Does.Contain("    let t = check_values(\n        c.borrow()\n            [" + new string('a', 85) + "]\n            .as_deref(),\n        1,\n    );\n"), text);
+  }
+
+  /// <summary>
+  /// A repeat whose count would break its call's arguments where it opens goes on the next line, which saves more than one
+  /// line (#2897, kdf/bcrypt-pbkdf.js; rustfmt 1.99.0's choose_rhs).
+  /// </summary>
+  [Test]
+  public void RepeatThatSavesLinesOnTheNextLine_GoesThere() {
+    var length = new RsCast(new RsMethodCall(new RsCall(P("ply_non_null"), [new RsReference(false, P("a"))]), "len", []), "i32");
+    var sum = new RsMethodCall(new RsParenthesized(length), "wrapping_add", [new RsCast(new RsMethodCall(P("b"), "len", []), "i32")]);
+    var count = new RsMethodCall(new RsCall(P("usize::try_from"), [sum]), "expect", [L("\"IntegerOverflow\"")]);
+    var text = Body(new RsLet("r", true, "Vec<u8>", new RsMacro("vec", [new RsArray([L("0")]) { Count = count }]) { Bracketed = true }));
+    Assert.That(text, Does.Contain("    let mut r: Vec<u8> =\n        vec![\n            0;\n            usize::try_from((ply_non_null(&a).len() as i32).wrapping_add(b.len() as i32))\n                .expect(\"IntegerOverflow\")\n        ];\n"), text);
+  }
+
+  /// <summary>
+  /// A cast of an operand of several lines whose last line, measured from the cast's own column, leaves no room for
+  /// <c>as f64</c> puts it on a line of its own (#2897, modes/gcm.js; rustfmt 1.99.0's rewrite_pair).
+  /// </summary>
+  [Test]
+  public void CastOfABrokenIndex_GoesOnItsOwnLine() {
+    RsExpression Counter() => new RsMethodCall(new RsCall(P("ply_non_null"), [new RsReference(false, P("counter"))]), "borrow", []);
+    var index = new RsIndex(Counter(), new RsCall(P("ply_list_index"), [P("i"), new RsMethodCall(Counter(), "len", [])]));
+    string Printed(RsExpression value) => RustPrinter.Print(new RsFunction("f", "", [], null, new RsBlock([new RsExpressionStatement(new RsWhile(null, new RsBinary(P("i"), ">=", L("12")),
+      new RsBlock([new RsLet("sum", false, "f64", value)], null)))], null)));
+    var alone = Printed(new RsCast(index, "f64"));
+    Assert.That(alone, Does.Contain("        let sum: f64 = ply_non_null(&counter).borrow()\n            [ply_list_index(i, ply_non_null(&counter).borrow().len())]\n            as f64;\n"), alone);
+    var summed = Printed(new RsBinary(new RsCast(index, "f64"), "+", new RsCast(P("carry"), "f64")));
+    Assert.That(summed, Does.Contain("            [ply_list_index(i, ply_non_null(&counter).borrow().len())]\n            as f64\n            + carry as f64;\n"), summed);
+  }
+
+  /// <summary>
+  /// The one element of an array taking several lines starts at the bracket (#2897), as rustfmt 1.99.0 combines it; of two
+  /// elements each stands on a line of its own.
+  /// </summary>
+  [Test]
+  public void OneElementOfSeveralLines_StartsAtTheBracket() {
+    var sum = new RsBinary(new RsBinary(P("first_value_of_the_long_list_a"), "+", P("second_value_of_the_long_list_b")), "+", P("third_value_of_the_list_c"));
+    var one = Body(new RsLet("t", false, null, new RsCall(P("foo"), [new RsMethodCall(new RsArray([sum]), "to_vec", [])])));
+    var two = Body(new RsLet("t", false, null, new RsArray([sum, L("1")])));
+    Assert.That(one, Does.Contain("    let t = foo([first_value_of_the_long_list_a\n        + second_value_of_the_long_list_b\n        + third_value_of_the_list_c]\n    .to_vec());\n"), one);
+    Assert.That(two, Does.Contain("    let t = [\n        first_value_of_the_long_list_a\n"), two);
+  }
+
+  /// <summary>
+  /// An index with no room on its target's line goes on the next one (#2897): rustfmt 1.99.0 keeps <c>[ply_list_index(</c>
+  /// after a target of 66 columns, the line at 99 with the let's semicolon still to come, and moves it after one of 67.
+  /// </summary>
+  [TestCase(66, "    let w: f64 = {0}.borrow()[ply_list_index(\n        i,\n")]
+  [TestCase(67, "    let w: f64 = {0}.borrow()\n        [ply_list_index(\n            i,\n")]
+  public void IndexWithNoRoomOnItsTargetsLine_GoesOnTheNext(int width, string expected) {
+    var target = new string('a', width - 9);
+    var index = new RsCall(P("ply_list_index"), [P("i"), new RsMethodCall(P(new string('b', 80)), "len", [])]);
+    var text = Body(new RsLet("w", false, "f64", new RsIndex(new RsMethodCall(P(target), "borrow", []), index)));
+    Assert.That(text, Does.Contain(string.Format(System.Globalization.CultureInfo.InvariantCulture, expected, target)), text);
+  }
 }

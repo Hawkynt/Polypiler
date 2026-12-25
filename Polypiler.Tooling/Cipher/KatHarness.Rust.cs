@@ -42,7 +42,20 @@ public sealed partial class KatHarness {
         failures.Add($"{id}: {outcome.Message}");
     }
 
-    return new(target.Name, KatStage.Ran, null, passed, failures);
+    var result = new KatTargetResult(target.Name, KatStage.Ran, null, passed, failures);
+    return result.AllPassed ? result with { Lint = this.LintRust(folder) } : result;
+  }
+
+  /// <summary>
+  /// Runs <c>cargo clippy -- -D warnings</c> and <c>cargo fmt --check</c> on the translated crate of a test crate whose
+  /// every vector passed, and names what they find (#2897).
+  /// </summary>
+  private string? LintRust(string folder) {
+    var manifest = Path.Combine(folder, KatRustCrate.Translation, "Cargo.toml");
+    var clippy = runner.Run(["cargo", "clippy", "--offline", "--quiet", "--message-format", "json", "--manifest-path", manifest,
+      "--target-dir", Path.Combine(folder, "target"), "--", "-D", "warnings"], TestTimeout);
+    var fmt = runner.Run(["cargo", "fmt", "--check", "--manifest-path", manifest], TestTimeout);
+    return KatRustCrate.Lint(clippy, fmt);
   }
 
   /// <summary>

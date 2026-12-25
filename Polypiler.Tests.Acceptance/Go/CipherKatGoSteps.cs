@@ -28,6 +28,9 @@ public sealed class CipherKatGoSteps {
   public void AFileThatNames(string name)
     => this._change = output => File.WriteAllText(Path.Combine(output, "broken.go"), $"package xorsum\n\nfunc broken() int {{\n\treturn {name}\n}}\n");
 
+  [Given("^its instances are given as the base class they embed$")]
+  public void InstancesOfABaseClass() => this._change = CipherKatGoTests.Embedding;
+
   [When("^cipher kat checks it against the vectors of \"(.*)\"$")]
   public void Check(string goldens) {
     var work = Directory.CreateTempSubdirectory("polypiler-cipher-kat-go-").FullName;

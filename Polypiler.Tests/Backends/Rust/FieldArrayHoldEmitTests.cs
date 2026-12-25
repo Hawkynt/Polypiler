@@ -280,7 +280,7 @@ public sealed class FieldArrayHoldEmitTests {
     Assert.That(Problems(Snapshot), Is.Empty);
     var text = Emitted(Snapshot);
     Assert.That(text, Does.Contain("let saved_a = std::mem::take(&mut self.a);"));
-    Assert.That(text, Does.Contain("self.a = (&saved_a[..]).to_vec();"));
+    Assert.That(text, Does.Contain("self.a = saved_a[..].to_vec();"));
   }
 
   [TestCase("    this.mix();\n    this.a = this.a.slice();", TestName = "AFieldsArraySavedAndCopiedAfterACall_IsRefused")]

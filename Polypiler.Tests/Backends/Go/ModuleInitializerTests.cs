@@ -52,9 +52,44 @@ public sealed class ModuleInitializerTests {
   [Test]
   public void AConstructOutsideTheSubset_IsStillRefused() {
     var type = IrType.Map(IrType.I32, IrType.I32, MapOrder.Insertion);
-    var problems = Problems(Starting("initialize", new IrDeclare(L("map", type), new IrCollection(IrCollectionOp.MapNew, type, []))));
+    var problems = Problems(Starting("initialize", new IrDeclare(L("same", IrType.Bool), new IrReferenceEquals(new IrCollection(IrCollectionOp.MapNew, type, []), new IrCollection(IrCollectionOp.MapNew, type, [])))));
     Assert.That(problems, Is.Not.Empty);
     Assert.That(problems.Any(problem => problem.Contains("PLY2170")), Is.False, string.Join("\n", problems));
+  }
+
+  private static readonly IrType _table = IrType.Array(IrType.I32);
+
+  private static IrModule Global(IrType type, IrExpr value, params IrGlobal[] before) {
+    var global = new IrGlobal("Table", type, value);
+    return new("M", [Function("Get", type, [], new IrReturn(new IrGlobalRef(global)))]) { Globals = [.. before, global] };
+  }
+
+  /// <summary>The value of a choice that Go computes with an <c>if</c>: the statements stand in a function literal called where the variable is declared (#3095).</summary>
+  [TestCase("go1.18")]
+  [TestCase("go1.27")]
+  public void AGlobal_WhoseValueNeedsStatements_IsTheResultOfAFunctionLiteral(string profile) {
+    var module = Global(IrType.I32, new IrConditional(Bin(IrBinaryOp.Greater, new IrGlobalRef(_counter), I(3)), I(7), I(8)), _counter);
+    Assert.That(Problems(module, profile), Is.Empty);
+    Assert.That(Emit(module, profile), Does.Match(@"var counter int32 = 5\n\nvar table int32 = func\(\) int32 \{\n(\t.*\n)+\treturn \w+\n\}\(\)\n"));
+  }
+
+  /// <summary>A name inside the literal is none of the package's, so that it hides none (#3095).</summary>
+  [Test]
+  public void ANameInsideTheLiteral_IsNoneOfThePackage() {
+    var taken = new IrGlobal("t", IrType.I32, I(4));
+    var text = Emit(Global(IrType.I32, new IrConditional(Bin(IrBinaryOp.Greater, new IrGlobalRef(taken), I(3)), I(7), I(8)), taken));
+    Assert.That(text, Does.Contain("var t int32 = 4").And.Not.Match(@"\n\t(var t |t := )"));
+  }
+
+  [Test]
+  public void AGlobal_WhoseValueIsAnExpression_HasNoLiteral()
+    => Assert.That(Emit(Global(_table, new IrNewArray(_table, I(4)))), Does.Contain("var table []int32 = make([]int32, 4)\n").And.Not.Contain("func()"));
+
+  /// <summary>A global whose value Go has no form for is refused by the reason of the construct (#3095).</summary>
+  [Test]
+  public void AGlobal_WhoseValueGoHasNoFormFor_IsRefusedByItsOwnReason() {
+    var half = Global(IrType.String, new IrConditional(Bin(IrBinaryOp.Greater, new IrGlobalRef(_counter), I(3)), new IrStrConst("\uD800"), new IrStrConst("b")), _counter);
+    Assert.That(Problems(half), Has.Some.Contains("PLY2151").And.Some.Contains("lone surrogate").And.None.Contains("needs statements"));
   }
 
 }

@@ -212,8 +212,7 @@ it, with CPython's message:
 
 ### Go
 
-Go has no exception classes: a failure is a run-time panic, recovered by nothing in the generated
-code, or an `error` value. The **backend** writes every trap as a panic and leaves the ones Go raises
+Go has no exception classes: a failure is a run-time panic or an `error` value. The **backend** writes every trap as a panic and leaves the ones Go raises
 itself to Go; a panic is compared by its message, without the `runtime error: ` of Go's own:
 
 | IR class (trap) | Go panics with |
@@ -226,10 +225,16 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 | `ArithmeticException` (`InvalidOperation`) | `"invalid operation"`: the sign of a NaN (`plySign`) |
 | `NullReferenceException` (`NullReference`) | Go's own `invalid memory address or nil pointer dereference`; `"null reference"` of the length or a view of a `null` array, `index out of range` of an element of one |
 | `InvalidCastException` (`InvalidCast`) | Go's own `interface conversion` error of a type assertion, `"invalid cast"` of the checked accessor of a union of scalars ([unions](unions.md)) and of a cast to a derived class ([classes](classes.md)) |
-| a thrown library exception | its message, `panic("…")` |
+| a thrown library exception | its message, `panic("…")`; in a module that asks for a class of the library an error type of its class, `panic(plyFormatException("…"))` (#3212) |
+| a thrown exception of a class the module declares | the object, `panic(NewCoded("…"))`, whose method `Error` gives the message (#2960) |
 | none | `"half of a surrogate pair"`: a string that Go, whose strings hold UTF-8, cannot hold (#2994) |
+| none | `"identity of two empty arrays"`: two arrays without elements that a caller or a function of Go's library gives, which Go cannot tell apart (#3001) |
 
-Handlers (`IrTry`) are not written yet (`PLY2160`); error results are #693.
+A `try` (#3032) runs its body in a function literal and recovers the panic as an `error`, `finally` is a `defer`
+([Go backend](../architecture/GO-BACKEND.md#exceptions)). A clause takes any exception, or those of a class
+the module declares (#2960), which is an error type of its own, `err.(*Coded)`. One for
+another class of the library (#3212) takes its error type and the traps whose texts above are of the class; where a body may index
+arrays and lists, whose panics have one text, a clause that takes only one of them is `PLY2160`. Error results are #693.
 
 The **frontend** imports `panic(s)` of a string as the throw of an `Exception` with the message `s`,
 Go's `integer divide by zero` as `DivideByZero`, an index outside a slice as `IndexOutOfRange`, the
@@ -272,14 +277,20 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   struct, a `static readonly` table - leaves only what evaluating the value does. The class has no other use:
   methods of .NET throw it where the IR traps with `NullReference`, so a `catch`, a type test, a variable or a
   derived class of it, which would miss those, is refused by name.
+  The constructors that name a parameter (#3039) - `ArgumentException(message, paramName[, inner])`,
+  `ArgumentOutOfRangeException(paramName[, message])`, `(paramName, actualValue, message)` and, thrown,
+  `ArgumentNullException(paramName, message)` - put the name and the value into the message as .NET does:
+  `Bad. (Parameter 'level')`, then on a line of its own `Actual value was 12.` The line break is `\n`
+  everywhere, where .NET takes the one of the platform. The parameter name has to be a constant and the
+  message must not be nullable; `ParamName` and `ActualValue` cannot be read. The C# backend still writes the
+  message of an `ArgumentOutOfRangeException` as its parameter name (#3040).
   `System.IO.InvalidDataException`, which no operation of the IR throws, is a class the
   module declares (#2913): sealed, derived from `Exception`, with those of its three constructors the
   source calls and .NET's text for one made without a message. The module then carries the caveat
   **`cs-exception-class`**: a caller outside it that catches the class of .NET does not catch the
   module's, one that catches `System.Exception` does. Any other library exception class - `IOException`
-  and those derived from it among them, since a host operation throws `IoError` -,
-  `ArgumentOutOfRangeException(string paramName)` and any other member of an exception are refused by
-  name (`PLY1002`).
+  and those derived from it among them, since a host operation throws `IoError` -
+  and any other member of an exception are refused by name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
   `super(m)` and `super(m, { cause })` (their `this.name = '…'` is dropped: every backend names the
   class it writes), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`
@@ -452,6 +463,48 @@ enum's or a number's parse, a cast, a view) gives the trap as its value there an
 (`ply_list_index(i, n).ok_or(Error::ArgumentOutOfRange)?`). A call of a helper that panics and has no such
 form, a trap inside a closure, a step of locked module state and a type named `Error` are refused with
 `PLY1552`.
+
+## JVM bytecode
+
+**Backend.** A library exception is the class of the JDK of the nearest meaning, and a trap is what the
+JVM or the JDK throws for it. Several classes of the IR share one of the JDK; a module whose handlers
+tell them apart has classes of its own for them, so that a handler takes what it takes in .NET.
+
+| IR class (trap) | JVM class | in a module that names |
+| --- | --- | --- |
+| `ArithmeticException` | `ArithmeticException` | |
+| `DivideByZeroException` | `ArithmeticException` | |
+| | `<Module>$DivideByZeroException`, an `ArithmeticException` | `DivideByZeroException` |
+| `OverflowException` | `ArithmeticException` | |
+| | `<Module>$OverflowException`, an `ArithmeticException` | `OverflowException` |
+| `IndexOutOfRangeException` | `IndexOutOfBoundsException`, of which those of an array and a string derive | |
+| `NullReferenceException` | `NullPointerException` | |
+| `InvalidCastException` | `ClassCastException` | |
+| `InvalidOperationException` | `IllegalStateException`; a changed collection throws `ConcurrentModificationException` | |
+| | `IllegalStateException` for a changed collection too | `InvalidOperationException` |
+| `ArgumentException` | `IllegalArgumentException` | |
+| `ArgumentOutOfRangeException` | `IllegalArgumentException`, and `IndexOutOfBoundsException` for an index outside a list | |
+| | `<Module>$ArgumentOutOfRangeException`, an `IllegalArgumentException` | the class, `ArgumentException` or `IndexOutOfRangeException` |
+| `KeyNotFoundException` | `NoSuchElementException` | |
+| `FormatException` | `NumberFormatException`, an `IllegalArgumentException` | |
+| | `<Module>$FormatException`, a `RuntimeException` | `ArgumentException` |
+| `AssertionException` | `RuntimeException` | |
+| | `<Module>$AssertionException`, a `RuntimeException` | `AssertionException` |
+| `NotSupportedException` | `UnsupportedOperationException` | |
+| `IoError` | `java.io.IOException` | |
+| `Exception` | `Exception` | |
+
+A module **names** a class where a catch clause, a type test or a cast has it
+([#3086](https://github.com/Hawkynt/Polypiler/issues/3086),
+[#3094](https://github.com/Hawkynt/Polypiler/issues/3094)). In every other module nothing can see the
+difference, and the classes of the JDK stay. Where the class is the module's own:
+
+- An access of an `ArrayList`, `Math.addExact` and its siblings and `BigInteger.intValueExact` and its
+  siblings go through a static method that translates the exception and keeps the message of the JDK; the
+  check itself is made once, as before.
+- The divisor of an integer division or remainder is checked before it (`$divisor`), unless it is a
+  constant other than zero: the `ArithmeticException` of `idiv` does not say what failed, since HotSpot
+  leaves the message out of a preallocated one.
 
 ## Kotlin
 

@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.IR;
 using static Polypiler.Tests.Backends.Go.GoIr;
@@ -5,7 +6,7 @@ using static Polypiler.Tests.Backends.Go.GoIr;
 namespace Polypiler.Tests.Backends.Go;
 
 /// <summary>
-/// The lowering table of the text issue (#2933): the length and the code units of a string as UTF-16
+/// The lowering table of the text issue (#2933, #3073): the length and the code units of a string as UTF-16
 /// counts them, a test for the empty string without a count, the text and the parse of ECMA-262 and its
 /// conversion of a double to 32 bits. What the helpers compute is run by the Go layer
 /// (<c>be-go-text.feature</c>).
@@ -107,5 +108,39 @@ public sealed class TextEmissionTests {
     var text = Emit(Returning(IrType.Bool, [_s, other], Bin(IrBinaryOp.Less, new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [R(_s), R(other)]), I(0))));
     Assert.That(text, Does.Contain("return plyCompareText(s, t) < 0").And.Contain("func plyCompareText(a, b string) int32 {"));
   }
+
+  [TestCase(IrTypeKind.U8, 2, RadixMode.TwoComplement, "return strconv.FormatUint(uint64(v), 2)")]
+  [TestCase(IrTypeKind.I8, 16, RadixMode.TwoComplement, "return strconv.FormatUint(uint64(uint8(v)), 16)")]
+  [TestCase(IrTypeKind.I32, 16, RadixMode.TwoComplement, "return strconv.FormatUint(uint64(uint32(v)), 16)")]
+  [TestCase(IrTypeKind.I64, 8, RadixMode.TwoComplement, "return strconv.FormatUint(uint64(v), 8)")]
+  [TestCase(IrTypeKind.I32, 36, RadixMode.SignMagnitude, "return strconv.FormatInt(int64(v), 36)")]
+  [TestCase(IrTypeKind.I64, 7, RadixMode.SignMagnitude, "return strconv.FormatInt(v, 7)")]
+  [TestCase(IrTypeKind.U64, 16, RadixMode.SignMagnitude, "return strconv.FormatUint(v, 16)")]
+  public void DigitsOfARadix_AreThoseOfStrconv_WithoutBoxes(IrTypeKind kind, int radix, RadixMode mode, string expected) {
+    var value = L("v", new[] { IrType.I8, IrType.U8, IrType.I32, IrType.I64, IrType.U64 }.Single(type => type.Kind == kind));
+    var text = Emit(Returning(IrType.String, [value], NumberTextOperations.Radix(R(value), radix, 1, false, mode)));
+    Assert.That(text, Does.Contain(expected).And.Contain("import \"strconv\"").And.Not.Contain("fmt").And.Not.Contain("plyPadZeros"));
+  }
+
+  [Test]
+  public void DigitsOfARadix_ArePaddedBehindTheSign_AndInUpperCase() {
+    var padded = Emit(Returning(IrType.String, [_i], NumberTextOperations.Radix(R(_i), 10, 5, false, RadixMode.SignMagnitude)));
+    Assert.That(padded, Does.Contain("return plyPadZeros(strconv.FormatInt(int64(i), 10), 5)").And.Contain("func plyPadZeros(s string, n int) string {"));
+    Assert.That(Body(IrType.String, [_i], NumberTextOperations.Radix(R(_i), 16, 0, true, RadixMode.TwoComplement)), Does.Contain("return strings.ToUpper(strconv.FormatUint(uint64(uint32(i)), 16))"));
+    Assert.That(Body(IrType.String, [_i], NumberTextOperations.Radix(R(_i), 16, 8, true, RadixMode.TwoComplement)), Does.Contain("return plyPadZeros(strings.ToUpper(strconv.FormatUint(uint64(uint32(i)), 16)), 8)"));
+    Assert.That(Body(IrType.String, [_i], NumberTextOperations.Radix(R(_i), 10, 5, true, RadixMode.SignMagnitude)), Does.Not.Contain("ToUpper"), "decimal digits have no case");
+  }
+
+  [Test]
+  public void FixedDigits_RoundTiesAsTheirLanguageDoes() {
+    var ecma = Emit(Returning(IrType.String, [_x], NumberTextOperations.Fixed(IrIntrinsicOp.FixedEcma, R(_x), 2)));
+    Assert.That(ecma, Does.Contain("return plyFixedEcma(x, 2)").And.Contain("func plyFormatEcma(x float64) string {").And.Contain("math.Ldexp(x, digits+1)"));
+    var net = Emit(Returning(IrType.String, [_x], NumberTextOperations.Fixed(IrIntrinsicOp.FixedDotNet, R(_x), 15)));
+    Assert.That(net, Does.Contain("return plyFixedDotNet(x, 15)").And.Contain("func plyFixedDotNet(x float64, digits int) string {").And.Not.Contain("Ldexp"));
+  }
+
+  [Test]
+  public void ShortestDigitsOfDotNet_StayRefused()
+    => Assert.That(Problems(Returning(IrType.String, [_x], new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [R(_x)]))), Has.One.Contains("PLY2151").And.One.Contains("FormatDotNet of f64"));
 
 }

@@ -167,8 +167,10 @@ public static partial class RustEmitter {
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
 
     var result = RustTargetPasses.Pipeline.Run(crate!, profile, passes);
-    // A binding is unread only once the passes are done with the tree, whichever of them ran (#2880).
-    result = result with { Tree = result.Tree with { Root = RustUnusedBindings.Run(result.Tree.Root), Module = RustUnusedBindings.Run(result.Tree.Module) } };
+    // The shapes clippy warns about are written its way (#2897), and a binding is unread (#2880), only once the passes are
+    // done with the tree, whichever of them ran.
+    static RsFile Finished(RsFile file) => RustUnusedBindings.Run(RustLintShapes.Run(file));
+    result = result with { Tree = result.Tree with { Root = Finished(result.Tree.Root), Module = Finished(result.Tree.Module) } };
     // The modules are made after the passes, which see one module; Check refused what cannot be placed.
     var placed = Modules.Split(Lints.Allowed(result.Tree), writer!.Placement, writer.InRoot);
     return (result with { Tree = placed }, writer.Helpers);
@@ -306,6 +308,8 @@ public static partial class RustEmitter {
     ArgumentNullException.ThrowIfNull(module);
     // A loop over a local list of fields whose rows it writes, one copy of its body per field (#2891).
     module = Polypiler.Core.Backends.Rust.Emit.FieldListLoops.Run(module);
+    // A variable given its own value, through a constant condition too, is no store (#2897).
+    module = Polypiler.Core.Backends.Rust.Emit.SelfAssignments.Run(module);
     // O0030 before the floats are legalized: integral float arithmetic as i64 and i32.
     module = IntegralFloatNarrowing.Run(module, IrType.I64, passes);
     var table = capabilities ?? RustCapabilities.Default;

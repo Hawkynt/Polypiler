@@ -62,10 +62,24 @@ public sealed class CipherKatGoTests {
     File.WriteAllText(file, source.Replace(text, by, StringComparison.Ordinal));
   };
 
-  [Test]
+  /// <summary>
+  /// The stand-in in the form the Go backend gives classes (#3025): the instance is known as the struct of
+  /// a base class two levels up, embedded in it first, and <c>Object</c> of the root gives it back.
+  /// </summary>
+  internal static void Embedding(string output) {
+    Replacing("type instanceBase struct {\n\tInput []uint8\n}", "type Root struct {\n\tself  any\n\tInput []uint8\n}\n\nfunc (this *Root) Object() any {\n\treturn this.self\n}\n\ntype InstanceBase struct {\n\tRoot\n}")(output);
+    Replacing("func (this *instanceBase)", "func (this *Root)")(output);
+    Replacing("\tinstanceBase\n", "\tInstanceBase\n")(output);
+    Replacing("CreateInstance(isInverse bool) Instance", "CreateInstance(isInverse bool) *InstanceBase")(output);
+    Replacing("return &XorSumInstance{Seed: this.Seed}", "instance := &XorSumInstance{Seed: this.Seed}\n\tinstance.self = instance\n\treturn &instance.InstanceBase")(output);
+    Replacing("TakeCipher(cipher *XorSumInstance) {\n\tthis.Key ^= cipher.Key", "TakeCipher(cipher *Root) {\n\tthis.Key ^= cipher.self.(*XorSumInstance).Key")(output);
+  }
+
+  [TestCase(false)]
+  [TestCase(true)]
   [RequiresToolchain("go")]
-  public void RecordedValues_ReachTheTranslationAsTheTypeItDeclares_OrAreRefused() {
-    var result = this.Check("go-values");
+  public void RecordedValues_ReachTheTranslationAsTheTypeItDeclares_OrAreRefused(bool embedding) {
+    var result = this.Check("go-values", embedding ? Embedding : null);
     Assert.That(result.Failures, Is.EqualTo(new[] {
       "XorSum-0 #10: the number 256 is given where the translation takes uint8",
       "XorSum-0 #11: the number -1 is given where the translation takes uint8",
@@ -87,6 +101,25 @@ public sealed class CipherKatGoTests {
       "XorSum-99 #1: CreateInstance gave no instance"
     }));
     Assert.That((result.Stage, result.Passed), Is.EqualTo((KatStage.Ran, 10)));
+  }
+
+  /// <summary>
+  /// A property is set by its accessor, also by one that gave way to a method of the program, never by that
+  /// method (#3063): <c>SetTurns</c> beside the field <c>Turns</c>, <c>SetMask</c> beside <c>SetMaskProperty</c>.
+  /// </summary>
+  [Test]
+  [RequiresToolchain("go")]
+  public void AMethodNamedAsASetter_IsNotTakenForTheProperty() {
+    const string wrong = " {\n\tpanic(\"a method was called for a property\")\n}\n";
+    var expected = this.Check("go-values");
+    Directory.Delete(this._work, true);
+    var result = this.Check("go-values", output => {
+      Replacing(") SetMask(", ") SetMaskProperty(")(output);
+      File.WriteAllText(Path.Combine(output, "methods.go"), "package xorsum\n\nfunc (this *XorSumInstance) SetTurns(turns float64)" + wrong + "\nfunc (this *XorSumInstance) SetMask(mask []uint8)" + wrong
+        + "\nfunc (this *XorSumInstance) SetWidthProperty()" + wrong);
+    });
+    Assert.That((result.Stage, result.Passed), Is.EqualTo((KatStage.Ran, expected.Passed)), result.Reason);
+    Assert.That(result.Failures, Is.EqualTo(expected.Failures));
   }
 
   private const string ByteResult = "return []uint8{uint8(sum)}";
@@ -118,6 +151,21 @@ public sealed class CipherKatGoTests {
 
     var parts = failure.Split('*');
     Assert.That(result.Failures[0], Does.StartWith("XorSum-0 #1: " + parts[0]).And.EndWith(parts[^1]));
+  }
+
+  /// <summary>A method <c>Object</c> that gives no object the value is a part of is one of the program: the value itself is tested.</summary>
+  [TestCase("Object() any {\n\treturn nil\n}")]
+  [TestCase("Object() any {\n\treturn 5\n}")]
+  [TestCase("Object() any {\n\treturn (*XorSum)(nil)\n}")]
+  [TestCase("Object() any {\n\treturn &XorSum{Seed: 1}\n}")]
+  [TestCase("Object() any {\n\treturn &struct{}{}\n}")]
+  [TestCase("Object() any {\n\treturn &struct{ XorSum }{}\n}")]
+  [TestCase("Object(depth int32) any {\n\treturn depth\n}")]
+  [TestCase("Object() int32 {\n\treturn 5\n}")]
+  [RequiresToolchain("go")]
+  public void AnObjectOfAnotherMeaning_IsNotFollowed(string method) {
+    var result = this.Check("goldens", output => File.WriteAllText(Path.Combine(output, "object.go"), $"package xorsum\n\nfunc (this *XorSumInstance) {method}\n"));
+    Assert.That((result.Stage, result.Passed, result.Failures), Is.EqualTo((KatStage.Ran, 3, new List<string>())), result.Reason);
   }
 
   /// <summary>An algorithm may give its name through a method, and its CreateInstance may take nothing.</summary>

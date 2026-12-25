@@ -1,7 +1,7 @@
 # O0030 — Narrow f64 values proven integral to integer types
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust and Perl (with `i64`: the 32-bit or 64-bit integer that holds each interval, [#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) run it, C# and Rust once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
+> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) and the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)), all four with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust and the JVM once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
 
 ## What runs today
 
@@ -133,6 +133,43 @@ panama's 12 KATs on Python take 6.44 s of CPU before and 5.65 s after (the least
 edges of `i32` and `u32`, the webs, the copies and the negative zeros included. In the Cipher corpus, darkcrypt-iraqi's KATs take 7.8 s of CPU before and
 5.3 s after. In panama, the index function's integer copy replaces the float function at 14 calls.
 
+### On the JVM
+
+`JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of
+the library, so that a second legalization changes nothing. An index whose range is proven is converted by `l2i`;
+any other by `Math.toIntExact`, which throws the `ArithmeticException` of the check on the double. What may show
+the sign of a zero, has a fraction or may reach 2^53 stays a `double`.
+
+```text
+// sha256.js, block[i * 4] in the loop for (let i = 0; i < 16; i++), before
+iload_3; i2d; ldc2_w 4.0d; dmul; dstore 39
+dload 39; invokestatic Double.isNaN; ifne trap
+dload 39; ldc2_w -2.147483649E9d; dcmpg; ifle trap
+dload 39; ldc2_w 2.147483648E9d; dcmpl; ifge trap; goto ok
+ok: dload 39; d2i; baload
+// after
+iload_3; i2l; ldc2_w 4l; lmul; l2i; baload
+```
+
+The block function of `hash/sha256.js` does 134 MB/s of CPU time after and 74 MB/s before (jdk 27, the best of 12
+rounds of 100,000 blocks).
+
+In front of it runs a pass of the backend that reads conditions ([#3198](https://github.com/Hawkynt/Polypiler/issues/3198),
+`JvmCounters.cs`). It follows the statements of a function and keeps the interval of each variable at each point. A
+comparison narrows the variables on both sides of it in the branch it chooses, through `v + c`, `v - c` and conversions
+that keep the value. The interval at the head of a loop is a fixed point: a bound that grows goes to 2^31 - 1, a little
+above 2^31, 2^40 and then none, and is narrowed as far as another pass confirms. Behind an exception nothing is known of
+what the statements in front of it wrote. An `f64` variable whose every write is bounded, and that a conversion to an
+integer reads, becomes an `int` or a `long`; a read a test keeps below 2^31 is an `int` again. A variable a closure
+captures stays a `double`, as does a position only the number of passes bounds and a value that may be `-0`.
+
+```text
+// while (p < s.length && t < 1000) { t = (t * 7 + (s[p] | 0)) | 0; p += 2; }, the read of s[p], before
+aload_1; arraylength; dload_3; d2i; invokestatic Integer.compareUnsigned; ifle; dload_3; d2i; i2d; dload_3; dcmpl; ifne; aload_1; dload_3; d2i; iaload
+// after: p is a long, since it may pass the largest int by one
+aload_1; arraylength; lload_3; l2i; invokestatic Integer.compareUnsigned; ifle; aload_1; lload_3; l2i; iaload
+```
+
 ## What it does
 
 JavaScript numerics arrive as doubles. [#255](https://github.com/Hawkynt/Polypiler/issues/255) types single operations whose operands are proven
@@ -175,6 +212,88 @@ body:
 exit:
   %r  = BitCast.i32 %a                         // value below 2^31: same number
 ```
+
+### In Go
+
+`GoEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the
+helpers of the library ([#3097](https://github.com/Hawkynt/Polypiler/issues/3097)). The backend writes a
+sum, difference or product of 64 bits that is wrapped to 32 on 32 bits, as Go's arithmetic wraps.
+
+```go
+// sha256.js, the message schedule, before
+w[t] = add32(t9, add32(w[plyFloatToInt32Checked(float64(t)-7.0)], s1))
+// after
+w[t] = add32(t6, add32(w[t-7], s1))
+```
+
+`GoFloatCounters` runs in front of it ([#3121](https://github.com/Hawkynt/Polypiler/issues/3121)) and makes the
+`f64` counters of loops integers, which the webs above give up because their steps grow without end. In the loop,
+up to its step, the condition narrows the interval of the counter; so does the left side of `&&` for the right
+one. The step must be the only write of the counter in the loop: in the step of a `for`, or a statement of the
+body of a `while`, behind which the condition holds no longer. A counter that may be `-0`, that a closure captures, or whose bound has no interval stays a float. A
+comparison the intervals decide is its answer.
+
+A position moved by steps in a loop that bounds another variable is an integer too
+([#3135](https://github.com/Hawkynt/Polypiler/issues/3135)): `keyIndex++` in `for (let round = 0; round < 24; round++)`.
+A loop whose counter goes towards its bound by a constant in every pass, and is written nowhere else in it, runs a
+known number of times at most. Every step counts as often as the product of the passes of the loops between it and
+the declaration of its variable; the sum must stay inside `±2^53`. A `while` with `continue`, a `do`, a counter
+that may wrap around or that a closure sees, and a step in the condition of a loop bound nothing. A position no
+conversion to an integer reads stays a float.
+
+JavaScript reads `undefined` outside an array, so the frontend writes a test in front of a read that may be:
+`length > u32(sat(i)) && f64(sat(i)) == i`. Of whole numbers that is `i < length && i >= 0`
+([#3142](https://github.com/Hawkynt/Polypiler/issues/3142)), without `i >= 0` where the interval starts at 0. The
+condition of an `if` or `? :` bounds the variables it compares in the branch it chooses, as a loop's does in its body:
+a test of `i + 2` bounds `i` to `[-2, length - 2)`. The bound ends at a write of the variable, and is not used in a
+loop, a `try` or a `switch` that writes it. An index of 64 bits proven to fit an `i32` is Go's index as it is.
+
+```go
+// kmac.js, before
+if t3 > uint32(plyFloatToInt32Sat(float64(int32(i))+2.0)) && int64(plyFloatToInt32Sat(float64(int32(i))+2.0)) == i+2 {
+	t4 = data[plyFloatToInt32Sat(float64(int32(i))+2.0)]
+}
+// after
+if i+2 < int64(int32(len(data))) {
+	t4 = data[i+2]
+}
+```
+
+```go
+// Hex8ToBytes of the Cipher files, before
+for i := float64(0.0); i < float64(plyUTF16Len(hexString)); i += 2.0 {
+// after: i in [0, 2^31]
+for i := int64(0); i < int64(plyUTF16Len(hexString)); i += 2 {
+```
+
+A function that only converts the number it is given, `function ToUint32(value) { return value >>> 0; }`, hides the
+conversion from the sum handed to it. `GoConversionCalls` writes the conversion in the place of the call
+([#3242](https://github.com/Hawkynt/Polypiler/issues/3242)) where the argument is an operator on whole numbers, or an integer
+made a float, and no value of it reaches `2^53`. The function has one parameter, an `f64`, and returns it converted to an
+integer, cut by constants at most. A call with a product a double may round, a fraction or a variable alone stays a call.
+
+```go
+// xtea.js, before
+v0 = toUint32(float64(v0) + float64(xor32(…)))
+// after
+v0 = v0 + xor32(…)
+```
+
+A function that cuts a number to a byte, `const r = Math.trunc(v) % 256; return r < 0 ? r + 256 : r`, does nothing to a number
+that is a byte. `GoUnchangedCalls` reads the body of a function that makes an `f64` of one number with the whole numbers the type of the argument
+holds ([#3260](https://github.com/Hawkynt/Polypiler/issues/3260)); where every path they can take returns the argument
+itself, the call is the argument. It follows variables, branches the interval decides, roundings, `%` by a constant, `min`
+and `max`. A loop, a condition the interval leaves open, a number of 32 bits given to the function above and an `f64` of
+unknown value keep the call.
+
+```go
+// BlockAbsorber in sha256.js, before
+t[t2] = plyFloatToUint8Checked(byte_(float64(data[plyFloatToInt32Checked(offset+i)])))
+// after
+t[t2] = data[plyFloatToInt32Checked(offset+i)]
+```
+
+A million blocks of `hash/sha256.js` take 0.60 s of CPU time after and 1.12 s before (go1.27.4, the best of 7 runs).
 
 ## When it applies
 

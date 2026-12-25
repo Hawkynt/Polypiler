@@ -358,8 +358,8 @@ public sealed class JvmEnumsAndIntrinsicsTests {
           static boolean throwsOob(Runnable r) {
             try { r.run(); return false; } catch (IndexOutOfBoundsException e) { return true; }
           }
-          static boolean throwsIse(Runnable r) {
-            try { r.run(); return false; } catch (IllegalStateException e) { return true; }
+          static boolean throwsNoResult(Runnable r) {
+            try { r.run(); return false; } catch (ArithmeticException e) { return true; }
           }
           public static void main(String[] args) {
             System.out.println(JvmExtIntr.FmtBoolNet(true).equals("True") && JvmExtIntr.FmtBoolNet(false).equals("False"));
@@ -375,7 +375,7 @@ public sealed class JvmEnumsAndIntrinsicsTests {
             System.out.println(throwsOob(() -> JvmExtIntr.Idx3S("abc", "a", -1)) && throwsOob(() -> JvmExtIntr.LastIdx3S("abc", "a", 4)));
             System.out.println(JvmExtIntr.Join("-", new String[] { "a", "b", "c" }).equals("a-b-c"));
             System.out.println(JvmExtIntr.ReplAllS("a-b-a", "a", "XX").equals("XX-b-XX") && JvmExtIntr.ReplAllC("a-b-a", '-', '_').equals("a_b_a"));
-            System.out.println(throwsIse(() -> JvmExtIntr.ReplAllS("abc", "", "x")));
+            System.out.println(throwsNoResult(() -> JvmExtIntr.ReplAllS("abc", "", "x")));
             System.out.println(JvmExtIntr.ReplFirst("a-b-a", "a", "XX").equals("XX-b-a") && JvmExtIntr.ReplFirst("abc", "z", "XX").equals("abc"));
             System.out.println(JvmExtIntr.TrimNet("\u0085 hi \uFEFF").equals("hi \uFEFF"));
             System.out.println(JvmExtIntr.TrimStartNet("  hi  ").equals("hi  "));
@@ -392,12 +392,12 @@ public sealed class JvmEnumsAndIntrinsicsTests {
             System.out.println(JvmExtIntr.IsPow2U32(0x80000000) && !JvmExtIntr.IsPow2U32(0) && !JvmExtIntr.IsPow2U32(3));
             System.out.println(JvmExtIntr.IsPow2I64(1L << 40) && !JvmExtIntr.IsPow2I64(Long.MIN_VALUE) && JvmExtIntr.IsPow2U64(Long.MIN_VALUE) && !JvmExtIntr.IsPow2U64(0L));
             System.out.println(JvmExtIntr.BigMulS(-100000, 200000) == -20000000000L && JvmExtIntr.BigMulU(0x80000000, 3) == 0x180000000L);
-            System.out.println(JvmExtIntr.ClampI32(15, 0, 10) == 10 && JvmExtIntr.ClampI32(-5, 0, 10) == 0 && JvmExtIntr.ClampI32(5, 0, 10) == 5 && throwsIse(() -> JvmExtIntr.ClampI32(5, 10, 0)));
-            System.out.println(JvmExtIntr.ClampU32(-1, 0, 10) == 10 && JvmExtIntr.ClampU32(1, 5, -1) == 5 && throwsIse(() -> JvmExtIntr.ClampU32(5, -1, 10)));
-            System.out.println(JvmExtIntr.ClampI64(15L, 0L, 10L) == 10L && JvmExtIntr.ClampI64(-5L, 0L, 10L) == 0L && throwsIse(() -> JvmExtIntr.ClampI64(5L, 10L, 0L)));
-            System.out.println(JvmExtIntr.ClampU64(-1L, 0L, 10L) == 10L && JvmExtIntr.ClampU64(1L, 5L, -1L) == 5L && throwsIse(() -> JvmExtIntr.ClampU64(5L, -1L, 10L)));
-            System.out.println(JvmExtIntr.ClampF32(1.5f, 0.0f, 1.0f) == 1.0f && JvmExtIntr.ClampF32(-1.0f, 0.0f, 1.0f) == 0.0f && Float.isNaN(JvmExtIntr.ClampF32(Float.NaN, 0.0f, 1.0f)) && throwsIse(() -> JvmExtIntr.ClampF32(0.5f, 2.0f, 1.0f)));
-            System.out.println(JvmExtIntr.ClampF64(1.5, 0.0, 1.0) == 1.0 && JvmExtIntr.ClampF64(-1.0, 0.0, 1.0) == 0.0 && Double.isNaN(JvmExtIntr.ClampF64(Double.NaN, 0.0, 1.0)) && throwsIse(() -> JvmExtIntr.ClampF64(0.5, 2.0, 1.0)));
+            System.out.println(JvmExtIntr.ClampI32(15, 0, 10) == 10 && JvmExtIntr.ClampI32(-5, 0, 10) == 0 && JvmExtIntr.ClampI32(5, 0, 10) == 5 && throwsNoResult(() -> JvmExtIntr.ClampI32(5, 10, 0)));
+            System.out.println(JvmExtIntr.ClampU32(-1, 0, 10) == 10 && JvmExtIntr.ClampU32(1, 5, -1) == 5 && throwsNoResult(() -> JvmExtIntr.ClampU32(5, -1, 10)));
+            System.out.println(JvmExtIntr.ClampI64(15L, 0L, 10L) == 10L && JvmExtIntr.ClampI64(-5L, 0L, 10L) == 0L && throwsNoResult(() -> JvmExtIntr.ClampI64(5L, 10L, 0L)));
+            System.out.println(JvmExtIntr.ClampU64(-1L, 0L, 10L) == 10L && JvmExtIntr.ClampU64(1L, 5L, -1L) == 5L && throwsNoResult(() -> JvmExtIntr.ClampU64(5L, -1L, 10L)));
+            System.out.println(JvmExtIntr.ClampF32(1.5f, 0.0f, 1.0f) == 1.0f && JvmExtIntr.ClampF32(-1.0f, 0.0f, 1.0f) == 0.0f && Float.isNaN(JvmExtIntr.ClampF32(Float.NaN, 0.0f, 1.0f)) && throwsNoResult(() -> JvmExtIntr.ClampF32(0.5f, 2.0f, 1.0f)));
+            System.out.println(JvmExtIntr.ClampF64(1.5, 0.0, 1.0) == 1.0 && JvmExtIntr.ClampF64(-1.0, 0.0, 1.0) == 0.0 && Double.isNaN(JvmExtIntr.ClampF64(Double.NaN, 0.0, 1.0)) && throwsNoResult(() -> JvmExtIntr.ClampF64(0.5, 2.0, 1.0)));
             System.out.println(JvmExtIntr.FmaF64(1.0 + Math.scalb(1.0, -52), 1.0 + Math.scalb(1.0, -52), -1.0 - Math.scalb(2.0, -52)) == Math.scalb(1.0, -104));
             System.out.println(JvmExtIntr.FmaF64(0.0, 5.0, -0.0) == 0.0 && Double.isNaN(JvmExtIntr.FmaF64(Double.NaN, 1.0, 2.0)));
             System.out.println(JvmExtIntr.FmaF32(2.0f, 3.0f, 4.0f) == 10.0f && JvmExtIntr.FmaF32(0.0f, 5.0f, 1.0f) == 1.0f && Float.isInfinite(JvmExtIntr.FmaF32(Float.POSITIVE_INFINITY, 1.0f, 0.0f)));

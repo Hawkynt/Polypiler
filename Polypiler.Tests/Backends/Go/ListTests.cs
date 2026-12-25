@@ -76,6 +76,17 @@ public sealed class ListTests {
     Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrNewArray(array, R(Index))), null, Index), Is.EqualTo("t := make([]int32, i)\nreturn &t"));
   });
 
+  /// <summary>A slice the statement itself makes has no other holder (#3114): <c>[...a]</c> of an array.</summary>
+  [TestCase("go1.18")]
+  [TestCase("go1.27")]
+  public void AListOfASliceJustMade_IsNotCopiedAgain(string profile) => Assert.Multiple(() => {
+    var array = IrType.Array(IrType.I32);
+    var view = L("v", IrType.Span(IrType.I32));
+    Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrIntrinsic(IrIntrinsicOp.ViewToArray, array, [R(view)])), profile, view), Is.EqualTo("t := append([]int32{}, v...)\nreturn &t"));
+    Assert.That(Returned(Op(IrCollectionOp.ListCopyToArray, array, Op(IrCollectionOp.ListOf, Ints, I(1))), profile), Is.EqualTo("return []int32{1}"), "a literal");
+    Assert.That(Returned(Op(IrCollectionOp.ListCopyToArray, array, Op(IrCollectionOp.ListNew, Ints)), profile), Is.EqualTo("return []int32{}"), "an empty one, not nil");
+  });
+
   [TestCase("go1.20", "append([]int32{}, *l...)")]
   [TestCase("go1.21", "slices.Clone(*l)")]
   public void AnArrayOfAList_IsACopy(string profile, string copy)
@@ -200,6 +211,13 @@ public sealed class ListTests {
     Assert.That(Loop(EnumerationMode.Live, null, Do(IrCollectionOp.ListAdd, Op(IrCollectionOp.ListNew, Doubles), F64(1))), Does.Contain(Ranged), "a list of another type");
   });
 
+  /// <summary>A throw makes an object of a library class, whose constructor is no function of the module and changes no list (#3025).</summary>
+  [Test]
+  public void ALoopThatThrows_Ranges() {
+    var thrown = new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException), IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 1), [new IrStrConst("negative")]));
+    Assert.That(Loop(EnumerationMode.Live, null, new IrIf(Bin(IrBinaryOp.Equal, R(Index), I(0)), Block(thrown), null)), Does.Contain(Ranged).And.Contain("panic(\"negative\")"));
+  }
+
   [Test]
   public void AListExpressionWalkedByIndex_IsEvaluatedOnce() {
     var (made, element) = (L("made", Ints), L("x", IrType.I32));
@@ -212,7 +230,7 @@ public sealed class ListTests {
     Assert.Multiple(() => {
       Assert.That(BodyOf(Module(new IrCall("give", Ints, []))), Does.Contain("t := give()\nfor t2 := 0; t2 < len(*t); t2++ {"));
       Assert.That(BodyOf(Module(R(made), new IrAssign(made, R(List)))), Does.Contain("t := made\nfor t2 := 0; t2 < len(*t); t2++ {"), "a variable the body gives another list");
-      Assert.That(BodyOf(Module(R(made))), Does.Contain("for t := 0; t < len(*made); t++ {"));
+      Assert.That(BodyOf(Module(R(made), Do(IrCollectionOp.ListAdd, R(List), I(0)))), Does.Contain("for t := 0; t < len(*made); t++ {"));
     });
   }
 
@@ -251,7 +269,6 @@ public sealed class ListTests {
       return Problems(new IrModule("M", [Function("f", IrType.Bool, [list, value], new IrReturn(Op(IrCollectionOp.ListContains, IrType.Bool, R(list), R(value))))]) { Types = types });
     }
 
-    var map = L("m", IrType.Map(IrType.I32, IrType.I32, MapOrder.Insertion));
     Assert.Multiple(() => {
       Assert.That(Checked(Do(IrCollectionOp.ListAdd, R(List), I(1))), Has.One.Contains("PLY2160"));
       Assert.That(Checked(Do(IrCollectionOp.ListSet, R(List), I(0), I(1))), Has.One.Contains("PLY2160"), ".NET counts a written element as a change");
@@ -259,8 +276,6 @@ public sealed class ListTests {
       Assert.That(Checked(new IrExprStmt(Call("first"))), Is.Empty);
       Assert.That(Search(IrType.Array(IrType.U8)), Has.One.Contains("PLY2151"));
       Assert.That(Search(IrType.Struct(box), box), Has.One.Contains("PLY2151"));
-      Assert.That(Problems(new IrModule("M", [Function("f", IrType.I32, [map], new IrReturn(Op(IrCollectionOp.MapCount, IrType.I32, R(map))))])), Has.Some.Contains("PLY2150").And.Some.Contains("PLY2151"));
-      Assert.That(Problems(new IrModule("M", [new IrFunction("f", true, IrType.Void, [map], [element], Block(new IrForEachCollection(R(map), EnumerationMode.Live, element, null, Block())))])), Has.Some.Contains("PLY2160"));
     });
   }
 

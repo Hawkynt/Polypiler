@@ -1,0 +1,1038 @@
+{
+ "schema": 1,
+ "file": "algorithms/checksum/xorsum.js",
+ "algorithms": [
+  {
+   "name": "XorSum-0",
+   "vectors": [
+    {
+     "text": "numbers of every kind",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeNumbers",
+       "args": [
+        {
+         "t": "number",
+         "v": 3
+        },
+        {
+         "t": "number",
+         "v": 1.5
+        },
+        {
+         "t": "bool",
+         "v": true
+        },
+        {
+         "t": "string",
+         "v": "ab\u00e9"
+        },
+        {
+         "t": "bigint",
+         "v": "18446744073709551615"
+        },
+        {
+         "t": "bigint",
+         "v": "-9223372036854775808"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "03"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "numbers JSON has no form for",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeReals",
+       "args": [
+        {
+         "t": "typed",
+         "v": [
+          "NaN",
+          "-Infinity",
+          "-0",
+          0.5
+         ]
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "sequences of every kind",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeSequences",
+       "args": [
+        {
+         "t": "bytes",
+         "v": "05"
+        },
+        {
+         "t": "bytes",
+         "v": "0106"
+        },
+        {
+         "t": "typed",
+         "v": [
+          7,
+          8
+         ]
+        },
+        {
+         "t": "array",
+         "v": [
+          {
+           "t": "bytes",
+           "v": "09"
+          }
+         ]
+        },
+        {
+         "t": "bytes",
+         "v": "22"
+        },
+        {
+         "t": "bytes",
+         "v": "20"
+        },
+        {
+         "t": "array",
+         "v": [
+          {
+           "t": "bool",
+           "v": true
+          },
+          {
+           "t": "bool",
+           "v": false
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "0f"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "the first member of a union that takes the value",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeEither",
+       "args": [
+        {
+         "t": "number",
+         "v": 255
+        }
+       ]
+      },
+      {
+       "call": "takeEither",
+       "args": [
+        {
+         "t": "string",
+         "v": "t"
+        }
+       ]
+      },
+      {
+       "call": "takeEither",
+       "args": [
+        {
+         "t": "bytes",
+         "v": "01"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "07"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a setter with a getter, fields, a view",
+     "inverse": false,
+     "steps": [
+      {
+       "set": "mask",
+       "value": {
+        "t": "bytes",
+        "v": "10"
+       }
+      },
+      {
+       "set": "turns",
+       "value": {
+        "t": "number",
+        "v": 2
+       }
+      },
+      {
+       "set": "width",
+       "value": {
+        "t": "number",
+        "v": 4
+       }
+      },
+      {
+       "set": "flag",
+       "value": {
+        "t": "bool",
+        "v": true
+       }
+      },
+      {
+       "set": "view",
+       "value": {
+        "t": "bytes",
+        "v": "20"
+       }
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "37"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a null through a setter",
+     "inverse": false,
+     "steps": [
+      {
+       "set": "mask",
+       "value": {
+        "t": "null"
+       }
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a field beside a method of the name of its setter",
+     "inverse": false,
+     "steps": [
+      {
+       "set": "key",
+       "value": {
+        "t": "number",
+        "v": 255
+       }
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "ff"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "limits of the integer types",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeByte",
+       "args": [
+        {
+         "t": "number",
+         "v": 255
+        }
+       ]
+      },
+      {
+       "call": "takeByte",
+       "args": [
+        {
+         "t": "number",
+         "v": 0
+        }
+       ]
+      },
+      {
+       "call": "takeSmall",
+       "args": [
+        {
+         "t": "number",
+         "v": -128
+        }
+       ]
+      },
+      {
+       "call": "takeSmall",
+       "args": [
+        {
+         "t": "number",
+         "v": 127
+        }
+       ]
+      },
+      {
+       "call": "takeSmall",
+       "args": [
+        {
+         "t": "number",
+         "v": 127
+        }
+       ]
+      },
+      {
+       "call": "takeReal",
+       "args": [
+        {
+         "t": "bigint",
+         "v": "1"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "7f"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a block cipher made by its steps",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeCipher",
+       "args": [
+        {
+         "t": "instance",
+         "file": "checksum/xorsum.js",
+         "algorithm": "XorSum-0",
+         "inverse": false,
+         "steps": [
+          {
+           "call": "setKey",
+           "args": [
+            {
+             "t": "number",
+             "v": 3
+            }
+           ]
+          },
+          {
+           "set": "width",
+           "value": {
+            "t": "number",
+            "v": 1
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "02"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "an integer one past its type",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeByte",
+       "args": [
+        {
+         "t": "number",
+         "v": 256
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a negative number where none is taken",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeByte",
+       "args": [
+        {
+         "t": "number",
+         "v": -1
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a negative number one past its type",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeSmall",
+       "args": [
+        {
+         "t": "number",
+         "v": -129
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a bigint of more than 128 bits",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeByte",
+       "args": [
+        {
+         "t": "bigint",
+         "v": "3402823669209384634633746074317682114560"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a fraction where an integer is taken",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "setKey",
+       "args": [
+        {
+         "t": "number",
+         "v": 1.5
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "an infinite number where an integer is taken",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "setKey",
+       "args": [
+        {
+         "t": "number",
+         "v": "Infinity"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a number where a truth value is taken",
+     "inverse": false,
+     "steps": [
+      {
+       "set": "flag",
+       "value": {
+        "t": "number",
+        "v": 1
+       }
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a null where an integer is taken",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "setKey",
+       "args": [
+        {
+         "t": "null"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "fewer arguments than parameters without an empty value",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "setKey",
+       "args": []
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a sequence of another length than the array",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeSequences",
+       "args": [
+        {
+         "t": "bytes",
+         "v": "05"
+        },
+        {
+         "t": "bytes",
+         "v": "010203"
+        },
+        {
+         "t": "typed",
+         "v": [
+          7
+         ]
+        },
+        {
+         "t": "array",
+         "v": [
+          {
+           "t": "bytes",
+           "v": "09"
+          }
+         ]
+        },
+        {
+         "t": "bytes",
+         "v": "22"
+        },
+        {
+         "t": "bytes",
+         "v": "20"
+        },
+        {
+         "t": "array",
+         "v": [
+          {
+           "t": "bool",
+           "v": true
+          },
+          {
+           "t": "bool",
+           "v": false
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a kind no translation takes",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "setKey",
+       "args": [
+        {
+         "t": "symbol",
+         "v": "s"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a kind no member of the union takes",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeEither",
+       "args": [
+        {
+         "t": "bool",
+         "v": true
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a text with a character of two bytes",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeEither",
+       "args": [
+        {
+         "t": "string",
+         "v": "\u2013"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a class the recording has no value for",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeBox",
+       "args": [
+        {
+         "t": "number",
+         "v": 1
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a method with too many arguments",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "setKey",
+       "args": [
+        {
+         "t": "number",
+         "v": 1
+        },
+        {
+         "t": "number",
+         "v": 2
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a private field",
+     "inverse": false,
+     "steps": [
+      {
+       "set": "hidden",
+       "value": {
+        "t": "number",
+        "v": 1
+       }
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a method the translation does not have",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "vanish",
+       "args": []
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "something thrown that is no exception",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "explodeOddly",
+       "args": []
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a block cipher the translation does not register",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeCipher",
+       "args": [
+        {
+         "t": "instance",
+         "file": "checksum/xorsum.js",
+         "algorithm": "Nope",
+         "inverse": false,
+         "steps": []
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a block cipher of another type",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeAlgorithm",
+       "args": [
+        {
+         "t": "instance",
+         "file": "checksum/xorsum.js",
+         "algorithm": "XorSum-0",
+         "inverse": false,
+         "steps": []
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "XorSum-7",
+   "vectors": [
+    {
+     "text": "the inverse",
+     "inverse": true,
+     "steps": [],
+     "input": {
+      "t": "bytes",
+      "v": "0102"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "05"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "XorSum-99",
+   "vectors": [
+    {
+     "text": "an algorithm that makes no instance",
+     "inverse": false,
+     "steps": [],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -46,6 +46,9 @@ public sealed class GoCapabilities {
   /// <summary><c>for i := range n</c> over an integer (Go 1.22).</summary>
   public const string RangeOverInt = "range-over-int";
 
+  /// <summary>The package <c>math/rand/v2</c>, whose functions draw from a source without a fixed seed (Go 1.22).</summary>
+  public const string RandomV2 = "math/rand/v2";
+
   /// <summary>A loop variable of a three-clause <c>for</c> is a new variable in every pass (Go 1.22).</summary>
   public const string PerIterationLoopVariables = "per-iteration-loop-variables";
 
@@ -60,6 +63,7 @@ public sealed class GoCapabilities {
     new(Clear, 21, "a loop"),
     new(RangeOverInt, 22, "a three-clause for statement"),
     new(PerIterationLoopVariables, 22, "a copy of the loop variable in the body"),
+    new(RandomV2, 22, "53 bits of crypto/rand"),
     new(RangeOverFunc, 23, "a callback")
   ]);
 

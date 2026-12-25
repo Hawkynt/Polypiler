@@ -186,6 +186,12 @@ method of the module's class, written only where it is called.
 
 A negative count is an `ArithmeticException`, an index or a range outside an `IndexOutOfBoundsException`.
 
+## Go backend
+
+A `str` is a Go `string` in UTF-8, which has no form for half of a surrogate pair: an operation whose operand or
+result would be one panics with `half of a surrogate pair`. Every operation has a form ([Go backend](../architecture/GO-BACKEND.md)):
+`strings` where it answers the same question, a helper where a position, a width or a trap counts code units.
+
 ## Interpretations
 
 - A trap is the exception each backend already throws (`IndexOutOfRangeException`,
@@ -243,6 +249,12 @@ of more than 4096 states, or whose ranges fill more than one constant, is refuse
 backend writes `var plyPattern = regexp.MustCompile(…)` per pattern and flags and tests with `MatchString`,
 and refuses a pattern that `regexp`, which matches code points, would decide otherwise (`PLY2151`,
 [Go backend](../architecture/GO-BACKEND.md#regular-expressions)).
+The C++ backend (#3207) writes a pattern that is a run of one class as a loop over the text:
+`ply_all_units(s, n, ply_unitsN)`, which is `std::all_of`, for `^c*$`, `^c+$` and `^c{n,}$`, and
+`ply_any_unit(s, ply_unitsN)`, which is `std::any_of`, for `c` and `c+`, with one `constexpr` predicate per class.
+Any other pattern is its program in `constexpr` tables, `ply_regexN` and `ply_regexN_units`, walked by
+`ply_regex_test` without heap and without backtracking. A pattern of more than 4096 instructions is refused
+(`PLY1452`). A `std::string` holds one code unit per byte there, so a class matches its units up to U+00FF.
 
 ### A pattern made when the program runs
 

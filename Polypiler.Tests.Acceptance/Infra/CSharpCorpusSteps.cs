@@ -17,12 +17,15 @@ namespace Polypiler.Tests.Acceptance.Infra;
 /// <summary>
 /// The steps of <c>tests/features/infra/infra-corpus-csharp.feature</c> (#2886) and
 /// <c>infra-corpus-csharp-codecs.feature</c> (#2944): the harness on the mini corpus with the real
-/// polypiler and the real <c>dotnet</c>, which compiles and runs the original and the translation.
+/// polypiler and the real <c>dotnet</c>, which compiles and runs the original and the translation, and
+/// those of <c>infra-corpus-csharp-entries.feature</c> (#3269): the same on the pinned corpus.
 /// </summary>
-[Binding, Scope(Feature = "C# corpus entries are held against the original run by dotnet"), Scope(Feature = "C# codecs of the corpus are held against the original run by dotnet")]
+[Binding, Scope(Feature = "C# corpus entries are held against the original run by dotnet"), Scope(Feature = "C# codecs of the corpus are held against the original run by dotnet"), Scope(Feature = "Entries of the pinned C# corpus are held against the original run by dotnet")]
 public sealed class CSharpCorpusSteps(ScenarioWorkspace workspace) {
 
   private CorpusManifest _manifest = null!;
+  private CSharpCorpusList _list = null!;
+  private string _root = "";
   private (string Old, string New)? _change;
   private CSharpCorpusRow? _row;
   private CorpusException? _problem;
@@ -58,8 +61,29 @@ public sealed class CSharpCorpusSteps(ScenarioWorkspace workspace) {
   [Given("^the C# corpus of " + StepText.Quoted + "$")]
   public void Corpus(string folder) {
     Assert.That(folder, Is.EqualTo(CSharpMiniCorpus.Fixture));
-    this._manifest = CSharpMiniCorpus.Create(workspace.Path);
+    this._root = workspace.Path;
+    this._manifest = CSharpMiniCorpus.Create(this._root);
+    this._list = CSharpCorpusList.Load(this._root);
   }
+
+  /// <summary>Takes the corpus of the repository, which the job layer-corpus of ci.yml imports.</summary>
+  [Given("^the pinned C# corpus$")]
+  public void PinnedCorpus() {
+    this._root = PrototypeFixture.RepositoryRoot;
+    this._manifest = CorpusManifest.Load(Path.Combine(this._root, CorpusManifest.RepositoryPath));
+    this._list = CSharpCorpusList.Load(this._root);
+  }
+
+  /// <summary>Puts another value in place of the first published one of an entry.</summary>
+  [Given("^the entry " + StepText.Quoted + " expects " + StepText.Quoted + " of the first published value$")]
+  public void Expects(string id, string expected) {
+    var entry = this.Entry(id);
+    var (first, vectors) = (entry.Methods[0], entry.Methods[0].Vectors);
+    var changed = entry with { Methods = [first with { Vectors = [vectors[0] with { Expected = expected }, .. vectors.Skip(1)] }, .. entry.Methods.Skip(1)] };
+    this._list = this._list with { Entries = [.. this._list.Entries.Select(listed => listed == entry ? changed : listed)] };
+  }
+
+  private CSharpCorpusEntry Entry(string id) => this._list.Entries.Single(entry => entry.Id == id);
 
   /// <summary>Changes the first occurrence of an operator in what polypiler writes.</summary>
   [Given("^the translation has " + StepText.Quoted + " in place of the first " + StepText.Quoted + "$")]
@@ -68,9 +92,9 @@ public sealed class CSharpCorpusSteps(ScenarioWorkspace workspace) {
   /// <summary>Checks an entry on a target.</summary>
   [When("^the entry " + StepText.Quoted + " is checked on " + StepText.Quoted + "$")]
   public void Check(string id, string target) {
-    var harness = new CSharpCorpusHarness(new ChangingRunner(this._change), Polypiler(), this._manifest, workspace.Path, workspace.Resolve("work"));
+    var harness = new CSharpCorpusHarness(new ChangingRunner(this._change), Polypiler(), this._manifest, this._root, workspace.Resolve("work"));
     try {
-      this._row = harness.Check(CSharpCorpusList.Load(workspace.Path).Entries.Single(entry => entry.Id == id), [KatTarget.Known[target]]);
+      this._row = harness.Check(this.Entry(id), [KatTarget.Known[target]]);
     } catch (CorpusException exception) {
       this._problem = exception;
     }

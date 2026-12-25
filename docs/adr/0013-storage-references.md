@@ -160,6 +160,11 @@ parameters, so the place is evaluated once. A local whose reference is passed be
 target already shares between the function and its closures. The box is exact under aliasing: two
 accessors of one place see each other's writes.
 
+The JVM backend writes the box only where it has to (#3104): a reference to a number or truth value that
+every call binds to an element of an array, a variable or a value is the array and the index themselves,
+two parameters. That is the runtime pair of decision 6, exact under aliasing, without a closure or an
+object per reference.
+
 An exported function keeps its native signature for callers outside the module, by the pattern #2055
 uses for optional sets: on a box target the public function of that name takes the target's native
 form of the parameter and calls a private implementation `<name>Refs` that takes the box, binding the

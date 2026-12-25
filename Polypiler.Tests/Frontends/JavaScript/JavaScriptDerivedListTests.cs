@@ -112,8 +112,8 @@ public sealed class JavaScriptDerivedListTests {
   }
 
   /// <summary>
-  /// Error path: a list of a derived class a variable states is no new list; a copy would part what the two places share, so
-  /// it stays refused by name.
+  /// Error path: a list of a derived class a variable states and writes after handing it over is no new list; a copy would part
+  /// what the two places share, so it stays refused by name (#3130).
   /// </summary>
   [Test]
   public void AStatedListOfTheDerivedClass_IsRefusedByName() {
@@ -127,11 +127,13 @@ public sealed class JavaScriptDerivedListTests {
           /** @type {Sub[]} */
           const own = [new Sub()];
           this.tests = own;
+          own.push(new Sub());
         }
       }
       export function count() { return new Kept().tests.length; }
       """;
-    Assert.That(JavaScriptFrontend.Import("kept.mjs", stated).Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.EqualTo("'Sub list where TestCase list is expected' is not supported yet"));
+    Assert.That(JavaScriptFrontend.Import("kept.mjs", stated).Diagnostics.Select(diagnostic => diagnostic.Message),
+      Has.Some.EqualTo("'own, a Sub list another place may hold, where TestCase list is expected' is not supported yet"));
   }
 
 }

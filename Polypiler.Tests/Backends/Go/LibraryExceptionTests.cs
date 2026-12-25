@@ -1,0 +1,142 @@
+using System;
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core;
+using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+using static Polypiler.Tests.Backends.Go.GoIr;
+
+namespace Polypiler.Tests.Backends.Go;
+
+/// <summary>
+/// Clauses and type tests for a class of the library in Go (#3212): thrown exceptions of the library as values of
+/// an error type, traps told by their text, and what one text leaves open. <c>be-go-exceptions.feature</c>
+/// compares what the packages compute with .NET.
+/// </summary>
+[TestFixture]
+public sealed class LibraryExceptionTests {
+
+  private const string Limit = "public sealed class Limit : ArgumentException { public Limit(string m) : base(m) { } } ";
+
+  private static IrModule Import(string members, string classes = "")
+    => PrototypeFixture.Import("S.cs", $"using System; using System.Collections.Generic; {classes} public static class S {{ static int G(int k) {{ if (k > 5) throw new FormatException(\"no\"); return 10 / k; }} {members} }}");
+
+  private static string Text(string members, string classes = "") => Emit(Import(members, classes));
+
+  /// <summary>The body of the function <c>F</c>.</summary>
+  private static string Written(string members, string classes = "") => Text(members, classes).Split("func F(")[1].Split("\n}\n")[0].Split("{\n", 2)[1];
+
+  [Test]
+  public void AThrownException_IsAValueOfItsErrorType() {
+    var text = Text("public static int F(int k) { try { return G(k); } catch (FormatException) { return 1; } }");
+    Assert.Multiple(() => {
+      Assert.That(text, Does.Contain("\t\tpanic(plyFormatException(\"no\"))\n"));
+      Assert.That(text, Does.Contain("type plyFormatException string\n\nfunc (e plyFormatException) Error() string {\n\treturn string(e)\n}"));
+      Assert.That(text, Does.Contain("func plyIsFormatException(err error) bool {\n\tswitch err.(type) {\n\tcase plyFormatException:\n\t\treturn true\n\t}\n\treturn false\n}"));
+      Assert.That(text, Does.Contain("e = plyTrap(fmt.Sprint(v))").And.Contain("type plyTrap string").And.Not.Contain("plyIsTrap").And.Not.Contain("func plyTry("));
+    });
+  }
+
+  /// <summary>Only a module that asks for a class pays for one.</summary>
+  [TestCase("public static int F(int k) { try { return G(k); } catch (Exception) { return 1; } }", TestName = "Go library exception: a clause for every exception")]
+  [TestCase("public static bool F(FormatException e) => e is Exception;", TestName = "Go library exception: a test for a base class")]
+  [TestCase("public static Exception F(int k) => new ArgumentException(\"a\");", TestName = "Go library exception: no clause")]
+  public void AModuleThatAsksForNoClass_ThrowsTexts(string members)
+    => Assert.That(Text(members), Does.Contain("\t\tpanic(\"no\")\n").And.Not.Contain("plyFormatException").And.Not.Contain("plyTrap").And.Not.Contain("plyArgumentException"));
+
+  [Test]
+  public void AnExceptionThatIsAValue_IsAnError()
+    => Assert.That(Text("public static Exception F(int k) { Exception e = new ArgumentException(\"a\"); if (e is FormatException) e = null; return e; }"), Does.Contain("e := error(plyArgumentException(\"a\"))\n"));
+
+  // The forms of a clause.
+  [TestCase("try { return G(k); } catch (FormatException e) { return e.Message.Length; }", "}); e != nil {\n\t\tif plyIsFormatException(e) {\n\t\t\treturn ", TestName = "Go library exception: a clause with a variable")]
+  [TestCase("try { k = G(k); } catch (FormatException) { } return k;", "\t\tif !plyIsFormatException(err) {\n\t\t\tpanic(err)\n\t\t}\n\t}\n\treturn k", TestName = "Go library exception: a clause without a statement")]
+  [TestCase("try { k = G(k); } catch (FormatException) { k = 2; } return k;", "\t\tif plyIsFormatException(err) {\n\t\t\tk = 2\n\t\t} else {\n\t\t\tpanic(err)\n\t\t}\n", TestName = "Go library exception: a clause that ends")]
+  [TestCase("try { k = G(k); } catch (FormatException e) when (e.Message == \"a\") { return 2; } return k;", "\t\tif plyIsFormatException(e) && e.Error() == \"a\" {\n\t\t\treturn 2\n\t\t}\n\t\tpanic(e)\n", TestName = "Go library exception: a filter")]
+  [TestCase("try { k = G(k); } catch (FormatException) when (k > 1) { } return k;", "\t\tif plyIsFormatException(err) && k > 1 {\n\t\t} else {\n\t\t\tpanic(err)\n\t\t}\n", TestName = "Go library exception: a filter without a statement")]
+  [TestCase("try { k = G(k); } catch (FormatException) { throw; } return k;", "\t\tif plyIsFormatException(err) {\n\t\t\tpanic(err)\n\t\t}\n", TestName = "Go library exception: thrown again")]
+  [TestCase("try { k = G(k); } catch (Limit) { k = 1; } catch (FormatException) { k = 2; } catch (Exception) { k = 3; } return k;", "\t\tif _, ok := err.(*Limit); ok {\n\t\t\tk = 1\n\t\t} else if plyIsFormatException(err) {\n\t\t\tk = 2\n\t\t} else {\n\t\t\tk = 3\n\t\t}\n", TestName = "Go library exception: clauses in order")]
+  public void AClause_AsksForTheClass(string body, string form) => Assert.That(Written($"public static int F(int k) {{ {body} }}", Limit), Does.Contain(form));
+
+  [TestCase("DivideByZeroException", "\"integer divide by zero\", \"division by zero\"")]
+  [TestCase("OverflowException", "\"integer overflow\", \"makeslice\"")]
+  [TestCase("ArithmeticException", "\"integer divide by zero\", \"division by zero\", \"integer overflow\", \"makeslice\", \"invalid operation\"")]
+  [TestCase("NullReferenceException", "\"null reference\", \"invalid memory address or nil pointer dereference\", \"assignment to entry in nil map\"")]
+  [TestCase("InvalidCastException", "\"invalid cast\", \"interface conversion\"")]
+  [TestCase("InvalidOperationException", "\"missing value\"")]
+  [TestCase("KeyNotFoundException", "\"key not found\"")]
+  [TestCase("ArgumentException", "\"duplicate key\", \"argument out of range\"")]
+  [TestCase("ArgumentOutOfRangeException", "\"argument out of range\"")]
+  public void ATrap_IsToldByItsText(string type, string texts) {
+    var text = Text($"public static int F(int k) {{ try {{ return G(k); }} catch ({type}) {{ return 1; }} }}");
+    Assert.That(text, Does.Contain($"func plyIs{type}(err error) bool {{\n\treturn plyIsTrap(err, []string{{{texts}}})\n}}").And.Contain("\tcase plyTrap, runtime.Error:\n"));
+  }
+
+  [Test]
+  public void ABaseClass_TakesTheClassesDerivedFromIt() {
+    var text = Text("static void T(int k) { if (k == 1) throw new ArgumentOutOfRangeException(); if (k == 2) throw new ArgumentException(\"a\"); throw new Limit(\"b\"); } public static int F(int k) { try { T(k); } catch (ArgumentException) { return 1; } return 0; }", Limit);
+    Assert.That(text, Does.Contain("\tcase plyArgumentException, plyArgumentOutOfRangeException, *Limit:\n\t\treturn true\n"));
+  }
+
+  [Test]
+  public void TestsAndCasts_OfAnError() => Assert.Multiple(() => {
+    var text = Text("public static bool Is(Exception e) => e is FormatException; public static bool As(Exception e) => (e as FormatException) == null; public static Exception Cast(Exception e) => (FormatException)e;");
+    Assert.That(text, Does.Contain("\treturn plyIsFormatException(e)\n"));
+    Assert.That(text, Does.Contain("\treturn plyAsFormatException(e) == nil\n").And.Contain("func plyAsFormatException(o error) error {\n\tif plyIsFormatException(o) {\n\t\treturn o\n\t}\n\treturn nil\n}"));
+    Assert.That(text, Does.Contain("\treturn plyToFormatException(e)\n").And.Contain("func plyToFormatException(o error) error {\n\tif o == nil || plyIsFormatException(o) {\n\t\treturn o\n\t}\n\tpanic(\"invalid cast\")\n}"));
+  });
+
+  // One text of Go for three classes: what the body may run tells which it can be.
+  [TestCase("public static int F(int[] a, int k) { try { return a[k]; } catch (IndexOutOfRangeException) { return 1; } }", true, TestName = "Go library exception: an index of an array")]
+  [TestCase("public static int F(int[] a, int k) { try { a[k] = 1; } catch (IndexOutOfRangeException) { return 1; } return 0; }", true, TestName = "Go library exception: a write to an array")]
+  [TestCase("public static int F(string a, int k) { try { return a[k]; } catch (IndexOutOfRangeException) { return 1; } }", true, TestName = "Go library exception: an index of a string")]
+  [TestCase("public static int F(List<int> a, int k) { try { return a[k]; } catch (ArgumentOutOfRangeException) { return 1; } }", true, TestName = "Go library exception: an index of a list")]
+  [TestCase("public static int F(List<int> a, int k) { try { return a[k]; } catch (IndexOutOfRangeException) { return 1; } }", false, TestName = "Go library exception: a list raises no index out of range")]
+  [TestCase("static int H(List<int> a, int k) => a[k]; public static int F(List<int> a, int k) { try { return H(a, k); } catch (ArgumentException) { return 1; } }", true, TestName = "Go library exception: an index in a function it calls")]
+  [TestCase("public static int F(List<int> a, int[] b, int k) { try { return a[k] + b[k]; } catch (FormatException) { return 1; } }", false, TestName = "Go library exception: a class of neither")]
+  [TestCase("public static int F(List<int> a, int[] b, int k) { k = b[k]; try { return a[k]; } catch (ArgumentException) { return 1; } }", true, TestName = "Go library exception: an index in front of the try")]
+  public void AnIndexOutOfRange_IsOfWhatTheBodyIndexes(string members, bool taken)
+    => Assert.That(Text(members).Contains("\"index out of range\", \"slice bounds out of range\"", StringComparison.Ordinal), Is.EqualTo(taken));
+
+  [Test]
+  public void TwoTriesThatIndexDifferently_HaveATestEach() {
+    var text = Text("public static int F(List<int> a, int k) { try { return a[k]; } catch (ArgumentException) { return 1; } } public static int H(int[] a, int k) { try { return a[k]; } catch (ArgumentException) { return 1; } } public static int I(int[] a, int k) { try { return a[k + 1]; } catch (ArgumentException) { return 1; } }");
+    Assert.That(text, Does.Contain("func plyIsArgumentException(").And.Contain("func plyIsArgumentException2(").And.Not.Contain("func plyIsArgumentException3("));
+  }
+
+  [TestCase("public static int F(List<int> a, int[] b, int k) { try { return a[k] + b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "PLY2160", "catch of IndexOutOfRangeException where an index", TestName = "Go library exception: a list and an array")]
+  [TestCase("public static int F(int k) { int[] b = k > 1 ? null : new int[1]; try { return b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "PLY2160", "of a null array", TestName = "Go library exception: an array that may be null")]
+  [TestCase("public static int F(List<int> a, int[] b, int k) { k = b[k]; Func<int, int> f = x => a[x]; try { return f(k); } catch (ArgumentException) { return 1; } }", "PLY2160", "catch of ArgumentException", TestName = "Go library exception: a function value may be any")]
+  [TestCase("public static int F(List<int> a, int[] b, Exception e, int k) { k = a[k]; try { if (k > 1) throw e; return b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "PLY2160", "catch of IndexOutOfRangeException", TestName = "Go library exception: an exception held as a value")]
+  [TestCase("public static int F(List<int> a, int[] b, Exception e, int k) { k = a[k]; try { return k > 1 ? throw e : b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "PLY2160", "catch of IndexOutOfRangeException", TestName = "Go library exception: an exception held as a value, in an expression")]
+  [TestCase("public static bool F(List<int> a, int[] b, int k) { try { return a[k] + b[k] > 0; } catch (Exception e) { return e is ArgumentException; } }", "PLY2151", "TypeTest of an exception to ArgumentException", TestName = "Go library exception: a type test over a list and an array")]
+  [TestCase("public static int F(int k) { try { k = G(k); } catch (FormatException e) when (10 / k > 1) { return 2; } return k; }", "PLY2160", "exception filter", TestName = "Go library exception: a filter that has to run first")]
+  public void WhatGoCannotTell_IsRefused(string members, string code, string what) => Assert.That(Problems(Import(members)), Has.Some.Contains(code).And.Some.Contains(what));
+
+  [Test]
+  public void AnIoError_IsRefused() {
+    var (type, e) = (IrExceptionClass.IoError, L("e", IrExceptionClass.Reference));
+    var thrown = new IrThrow(new IrNew(IrType.Object(type), IrExceptionClass.Constructor(type, 0), []));
+    Assert.Multiple(() => {
+      Assert.That(Problems(new IrModule("M", [Function("f", IrType.Void, [], new IrTry(Block(thrown), [new IrCatch(type, null, null, Block())], null))])), Has.Some.Contains("PLY2160").And.Contains("catch of IoError"));
+      Assert.That(Problems(new IrModule("M", [Function("f", IrType.Bool, [e], new IrReturn(new IrTypeTest(R(e), IrType.Object(type))))])), Has.Some.Contains("PLY2151"));
+    });
+  }
+
+  /// <summary>The methods that make an error of a type are called through the interface, which no declaration names.</summary>
+  [Test]
+  public void TheMethodOfAnErrorType_StaysWhereNothingCallsIt() {
+    var files = Legalized(Import("public static int F(int k) { try { return G(k); } catch (FormatException) { return 1; } }"));
+    Assert.That(files[^1].Content, Does.Contain("func (e plyFormatException) Error() string {").And.Contain("func (e plyTrap) Error() string {"));
+    Assert.That(files[^1].Helpers, Has.Some.Matches<EmittedHelper>(helper => helper.Symbol == GoHelpersName));
+  }
+
+  private const string GoHelpersName = "plyFormatException";
+
+  [Test]
+  public void TheCases_HaveNoProblem() => Assert.Multiple(() => {
+    Assert.That(Problems(PrototypeFixture.Import("S.cs", GoLibraryExceptionCases.Source)), Is.Empty);
+    Assert.That(Problems(PrototypeFixture.Import("S.cs", GoLibraryExceptionCases.Lists)), Is.Empty);
+  });
+
+}

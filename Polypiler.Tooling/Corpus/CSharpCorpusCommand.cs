@@ -12,11 +12,12 @@ using Polypiler.Tooling.Toolchains;
 namespace Polypiler.Tooling.Corpus;
 
 /// <summary>
-/// <c>corpus csharp (&lt;id&gt;... | --all) [--targets csharp,rust,python,perl] [--require &lt;target&gt;,...]
-/// [--jobs &lt;n&gt;] [--polypiler &lt;path&gt;] [--report &lt;file.md&gt;] [--work &lt;dir&gt;]</c> holds the
+/// <c>corpus csharp (&lt;id&gt;... | --all | --repository &lt;owner/repo&gt;) [--targets csharp,rust,python,perl]
+/// [--require &lt;target&gt;,...] [--jobs &lt;n&gt;] [--polypiler &lt;path&gt;] [--report &lt;file.md&gt;] [--work &lt;dir&gt;]</c> holds the
 /// translations of the entries of <see cref="CSharpCorpusList.RepositoryPath"/> against the original run by
-/// <c>dotnet</c> (#2886). It prints the row of every entry and, with <c>--report</c>, writes the table. It
-/// fails when an entry cannot be checked, and when a target of <c>--require</c> does not pass every case.
+/// <c>dotnet</c> (#2886); <c>--repository</c> takes the entries of one pinned repository (#2980). It prints
+/// the row of every entry and, with <c>--report</c>, writes the table. It fails when an entry cannot be
+/// checked, and when a target of <c>--require</c> does not pass every case.
 /// </summary>
 /// <param name="runner">Starts polypiler and the toolchains.</param>
 /// <param name="root">The repository root.</param>
@@ -30,7 +31,7 @@ public sealed class CSharpCorpusCommand(IProcessRunner runner, string root) {
 
   private const string AllTargets = "csharp,rust,python,perl";
 
-  private static readonly string[] _options = ["--targets", "--require", "--jobs", "--polypiler", "--report", "--work"];
+  private static readonly string[] _options = ["--repository", "--targets", "--require", "--jobs", "--polypiler", "--report", "--work"];
 
   /// <summary>Runs the arguments that follow the verb and returns the exit code.</summary>
   public int Run(IReadOnlyList<string> args, TextWriter output, TextWriter error) {
@@ -55,8 +56,9 @@ public sealed class CSharpCorpusCommand(IProcessRunner runner, string root) {
       }
     }
 
-    if (all == (ids.Count > 0))
-      return Usage(error, "corpus csharp needs the entries to check or '--all', not both");
+    var repository = options.GetValueOrDefault("--repository");
+    if (new[] { all, ids.Count > 0, repository is not null }.Count(given => given) != 1)
+      return Usage(error, "corpus csharp needs one of the entries to check, '--all' and '--repository'");
 
     var names = Names(options.GetValueOrDefault("--targets") ?? AllTargets);
     if (names.FirstOrDefault(name => !Names(AllTargets).Contains(name)) is { } unknown)
@@ -73,13 +75,15 @@ public sealed class CSharpCorpusCommand(IProcessRunner runner, string root) {
     try {
       var manifest = CorpusManifest.Load(Path.Combine(root, CorpusManifest.RepositoryPath));
       var list = CSharpCorpusList.Load(root);
-      var entries = all ? list.Entries : [.. ids.Distinct().Select(id => list.Entries.FirstOrDefault(entry => entry.Id == id) ?? throw CSharpCorpusList.Problem($"there is no entry '{id}'"))];
+      var entries = repository is not null ? Of(repository, list, manifest)
+        : all ? list.Entries
+        : [.. ids.Distinct().Select(id => list.Entries.FirstOrDefault(entry => entry.Id == id) ?? throw CSharpCorpusList.Problem($"there is no entry '{id}'"))];
       var polypiler = CipherCommand.Command(options.GetValueOrDefault("--polypiler") ?? Path.Combine(root, "Polypiler.Cli", "bin", "Release", "net10.0", "polypiler.dll"));
       var harness = new CSharpCorpusHarness(runner, polypiler, manifest, root, Path.GetFullPath(options.GetValueOrDefault("--work") ?? Path.Combine(root, Work)));
       IReadOnlyList<KatTarget> targets = [.. names.Select(name => KatTarget.Known[name])];
       var rows = Check(harness, entries, targets, jobs, output);
       if (options.TryGetValue("--report", out var report))
-        File.WriteAllText(report, CSharpCorpusReport.Markdown(rows, targets, Header(manifest, entries, names)));
+        File.WriteAllText(report, CSharpCorpusReport.Markdown(rows, targets, Header(manifest, entries, names, repository is not null ? $"--repository {repository}" : all ? "--all" : string.Join(' ', ids.Distinct()))));
 
       var failing = rows.Where(row => row.Targets.Any(result => required.Contains(result.Target) && !result.AllPassed)).ToList();
       foreach (var row in failing)
@@ -110,15 +114,20 @@ public sealed class CSharpCorpusCommand(IProcessRunner runner, string root) {
     return found.Count == 0 ? rows : throw new CorpusException(found);
   }
 
-  private static string Header(CorpusManifest manifest, IReadOnlyList<CSharpCorpusEntry> entries, IReadOnlyList<string> targets) {
-    var pins = entries.Select(entry => manifest.Fixture(entry.Fixture)!).Select(fixture => fixture.PinOf(manifest.Repository(fixture.Repository)!)).Select(pin => $"`{pin.Name}` at `{pin.Commit}`").Distinct();
-    return $"""
-      # C# corpus
+  /// <summary>The entries whose fixture is pinned in a repository, in the order of the list.</summary>
+  private static IReadOnlyList<CSharpCorpusEntry> Of(string repository, CSharpCorpusList list, CorpusManifest manifest)
+    => list.Entries.Where(entry => manifest.Fixture(entry.Fixture)?.Repository == repository).ToList() is { Count: > 0 } entries ? entries
+      : throw CSharpCorpusList.Problem($"no entry comes from the repository '{repository}'");
 
-      Classes of {string.Join(" and ", pins)}, translated from C# and held
+  private static string Header(CorpusManifest manifest, IReadOnlyList<CSharpCorpusEntry> entries, IReadOnlyList<string> targets, string selection) {
+    var pins = entries.Select(entry => manifest.Fixture(entry.Fixture)!).Select(fixture => fixture.PinOf(manifest.Repository(fixture.Repository)!)).Distinct().ToList();
+    return $"""
+      # C# corpus: {string.Join(", ", pins.Select(pin => pin.Name).Distinct())}
+
+      Classes of {string.Join(" and ", pins.Select(pin => $"`{pin.Name}` at `{pin.Commit}`"))}, translated from C# and held
       against the unmodified original compiled and run by `dotnet` on the same inputs (#2886): published values, which
       the original has to reproduce first, and generated ones. Written by
-      `{Program.Name} corpus {Verb} --all --targets {string.Join(',', targets)} --report <file>` from
+      `{Program.Name} corpus {Verb} {selection} --targets {string.Join(',', targets)} --report <file>` from
       `{CSharpCorpusList.RepositoryPath}`.
       """.ReplaceLineEndings("\n");
   }

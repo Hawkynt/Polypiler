@@ -1,0 +1,48 @@
+@EndToEnd @Layer.go
+Feature: Go backend: whole-number arithmetic
+  O0030 in Go (#3097, #3242, #3260): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on
+  integers; what shows the sign of a zero stays a float64.
+
+  Scenario: An index of whole numbers is computed with integers
+    Given the JavaScript source "const B = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3]; export function f(n) { let s = 0; for (let i = 0; i < 4; i++) s = (s * (n & 15) + B[i * 4 + 1]) | 0; return s; }"
+    When it is translated to Go
+    Then the package contains "[i*4+1]"
+    And the package does not contain "plyFloatToInt32"
+    And "f" of 0 is 7 and of 10 is 1937
+
+  Scenario: A value whose negative zero is seen stays a float
+    Given the JavaScript source "export function g(x) { const p = -(x | 0) % 17; return 1 / p < 0 ? 1 : 0; }"
+    When it is translated to Go
+    Then the package contains "math.Mod"
+    And "g" of 17 is 1 and of 0 is 1
+
+  Scenario: An index past the largest integer panics
+    Given the JavaScript source "const B = [3, 1, 4]; export function h(n) { return B[(n | 0) + 1]; }"
+    When it is translated to Go
+    Then "h" of 0 is 1 and of 1 is 4
+    And "h" of 2147483647 panics with "integer overflow"
+
+  Scenario: A sum converted by a function is a sum of integers
+    Given the JavaScript source "function ToUint32(value) { return value >>> 0; } export function f(n) { const a = (n | 0) >>> 0; const b = (a ^ 5) >>> 0; return ToUint32(a + b) | 0; }"
+    When it is translated to Go
+    Then the package contains "int32(a) + int32(b)"
+    And the package does not contain "float64("
+    And "f" of 0 is 5 and of -1 is -7
+
+  Scenario: A product a double rounds is still rounded
+    Given the JavaScript source "function ToUint32(value) { return value >>> 0; } export function g(n) { const a = (n | 0) >>> 0; return ToUint32(a * a) | 0; }"
+    When it is translated to Go
+    Then the package contains "toUint32(float64("
+    And "g" of -1 is 0 and of 65537 is 131073
+
+  Scenario: A byte cut to a byte is that byte
+    Given the JavaScript source "function cut(value) { const reduced = Math.trunc(value) % 256; return reduced < 0 ? reduced + 256 : reduced; } export function f(n) { const a = new Uint8Array(2); a[0] = n | 0; const b = new Uint8Array(2); b[1] = cut(a[0]); return b[1] | 0; }"
+    When it is translated to Go
+    Then the package does not contain "cut("
+    And "f" of 255 is 255 and of -1 is 255
+
+  Scenario: A number that may be outside is still cut
+    Given the JavaScript source "function cut(value) { const reduced = Math.trunc(value) % 256; return reduced < 0 ? reduced + 256 : reduced; } export function g(n) { return cut(n | 0) | 0; }"
+    When it is translated to Go
+    Then the package contains "cut(n)"
+    And "g" of -1 is 255 and of 256 is 0

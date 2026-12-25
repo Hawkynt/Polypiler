@@ -22,6 +22,13 @@ Feature: Go backend: classes
     Then the package contains "func (a *A) Get() int32"
     And the package does not contain "self"
 
+  Scenario: A method keeps its name where the setter of a property wants it
+    Given the C# source "public class A { public int K; public int Key { get => this.K; set => this.K = value; } } public class B : A { public void SetKey(int k) => this.K = 2 * k; public void SetKey2(int k) => this.K = 3 * k; } public static class S { public static int F() { var b = new B(); b.SetKey(1); b.SetKey2(2); b.Key = 3; return b.Key; } }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "func (b *B) SetKey(k int32)"
+    And the package contains "func (b *B) SetKey2(k int32)"
+    And the package contains "func (a *A) SetKeyProperty(value int32)"
+
   Scenario: A class that implements an interface is refused
     Given the C# source "public interface I { int M(); } public class A : I { public int M() => 1; } public static class S { public static int F() { I i = new A(); return i.M(); } }"
     When it is checked for Go

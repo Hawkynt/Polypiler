@@ -73,8 +73,14 @@ reference source (`Dictionary.Remove` links the freed entry as the new head of t
 | `Dictionary<K, V>`: `new()`, `{ k, v }` (`Add`) and `[k] = v` initializers, the indexer (`Get`, `Put`, `d[k] op= v`), `Add`, `TryAdd`, `ContainsKey`, `Remove`, `Clear`, `Count` | `Map(SlotReuse)` | supported |
 | `if (d.TryGetValue(k, out var v)) … else …`, also negated | `ContainsKey`, `Get`; the default value where the key is missing | supported |
 | `HashSet<T>`: `new()`, initializers, `Add`, `Remove`, `Contains`, `Clear`, `Count` | `Set(SlotReuse)` | supported |
+| a capacity, `new List<T>(n)`, as the only argument of any of the three (#3045) | the creation without it; `if (n < 0) throw new ArgumentOutOfRangeException()` in front of the statement unless its form shows it is not negative: a constant, a `Length` or `Count`, a `byte`, `ushort` or `char`, and `/`, `%`, `>>`, `&` on such | supported; a check that C# takes only sometimes, again, or behind something that could trap or change is refused |
+| `l.AddRange(s)` of an array, a span or a list, also `l` itself, as a statement (#3051) | a counted loop of `Add`, up to the count `s` has before it; `s.ToArray()` and `a[i..j]` without the copy, except in an `async` method and an iterator; elements written out, `[a, b]` or `new T[] { a, b }`, are one `Add` each, all evaluated before the first | supported; any other sequence, an array of a derived class and a spread are refused |
+| `[.. s]`, a collection expression that is one spread (#3064), of an array, a table, a span, a list or a sequence of LINQ | as an array `ToArray` of the list, the view or the sequence, one copy also where `s` is a copy itself; as a span that array, viewed; as a list `ListFromArray` or `ToList`, of a list, a span or a table the loop of `AddRange` | supported; a list made of a list, a span or a table only as the value of a variable, an assignment or a `return`; one of elements of another type, of a `string`, a set or a dictionary, and the copy of an array of anything but numbers are refused |
+| `[.. a, x, .. b]`, spreads and elements in any order (#3071) | made in front of the statement: of numbers one array of the length of all parts, `ArrayCopy` or `ViewCopy` for each array or span, a counted loop for each list, a store for each element; as a list, `ListNew` and the parts appended; anything else as an array is that list, copied. Up to three parts that end with the last spread are evaluated before the first is copied; of more, where one changes a part in front of it, each is appended before the next is evaluated, as the C# compiler does. `return c ? x : [.. a, y]` is an `if` with two returns | supported where C# makes it always, once and behind nothing that may trap or change, in the condition of a `while` in every pass (#3099); in the condition of a `for` or `do`, an arm of any other `?:`, a `switch` expression or `AddRange`, and with a sequence of LINQ among the parts, it is refused |
+| a `System.IO.MemoryStream` that only collects output (#3055): a local variable created where it is declared, empty or with a capacity, with or without `using`; `WriteByte`, `Write` of an array, a part of one, a span or elements written out, `WriteTo` another one, `ToArray`, `Length` and `Position` read | `List` of `u8`; the end of the `using` is nothing | supported; a stream handed on, returned, assigned, over an array, or written to by a function inside its `using`, `Position` set and any other member are refused; an array that is `null` traps, where .NET writes nothing |
+| `var a = new T[n][]` whose rows the statements behind it give before one can be read (#3122): `for (var i = 0; i < n; ++i) a[i] = …`, `a[0] = …; a[1] = …`, for a field in its constructors | `IrNewArray` of the array of rows, then the stores as they are; until the last row is given the array is only measured or read at a row that has its value, the loop has no `break` and no `continue` in front of the store, and nothing writes its counter or its bound | supported; any other is refused |
 | `foreach` over a list, a set, a dictionary (`kv.Key`, `kv.Value`, `var (k, v)`), `d.Keys`, `d.Values` | `Checked` | supported |
-| a capacity, a comparer, `SortedDictionary`, `SortedSet`, `Queue`, `Stack`, `LinkedList`, any other member, `TryGetValue` elsewhere | - | `PLY1002` naming it |
+| a comparer, `SortedDictionary`, `SortedSet`, `Queue`, `Stack`, `LinkedList`, any other member, `TryGetValue` elsewhere | - | `PLY1002` naming it |
 
 ## JavaScript frontend
 
@@ -146,7 +152,68 @@ array` (2016, `$lincludes`).
 
 A list is a pointer to a slice, `*[]T`, which `append`, the index, `range` and the package `slices`
 work on ([Go backend](../architecture/GO-BACKEND.md#lists), #2890). A checked loop whose body may
-change a list of the type is `PLY2160`; maps and sets are `PLY2150`.
+change a list of the type is `PLY2160`. Maps and sets are Go's `map`, or, where a loop of the module walks
+one of the type or a key may be a NaN, a map of entries linked in the order of insertion
+([Go backend](../architecture/GO-BACKEND.md#maps-and-sets), #3088). A loop in .NET's order over a map the
+module removes from, and a checked loop whose body may insert, are `PLY2160`.
+
+## JVM backend
+
+A list whose elements are numbers, booleans or enums is an object of a class of the translation that
+holds a growing primitive array, so no element is boxed
+([#3054](https://github.com/Hawkynt/Polypiler/issues/3054)). There is one class for each element
+type of the JVM, beside the class of the module: `<Module>$BooleanList`, `$ByteList` (`i8`, `u8`),
+`$ShortList`, `$CharList` (`u16`), `$IntList` (`i32`, `u32`), `$LongList`, `$FloatList` and
+`$DoubleList`. A list of references, an optional number among them, is a `java.util.ArrayList`, or a
+subclass of it that counts its changes (below), a map a `LinkedHashMap`, a set a `LinkedHashSet`; a
+map or a set whose loops may change it, or whose slots are used again, is a table of the translation
+(below).
+
+| IR | list of numbers | list of references |
+| --- | --- | --- |
+| `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` | `new ArrayList()`, `add` |
+| `ListGet`, `ListSet`, `ListAdd`, `ListInsert`, `ListRemoveAt`, `ListClear`, `ListCount` | `get`, `set`, `add`, `insert`, `removeAt`, `clear`, `size` | the methods of `ArrayList` |
+| `ListCopyToArray` | `toArray()` | a loop |
+| `ListIndexOfStrict` | `indexOf`, by `==` | `indexOf`, by `equals` |
+| `ListIndexOfEquals`, `ListContains`, `ListIncludesSameValueZero` | `indexOfSame` of a `float` or `double`, which finds a NaN; `contains` | `indexOf`, `contains` |
+| a live loop | by index up to the size at each step | the same |
+| a checked loop | `checkUnchanged` before every step; `set` counts as a change where the module has such a loop | the same where its body may change such a list (below); else the iterator |
+
+An index outside the list throws `IndexOutOfBoundsException`, or the module's own
+`ArgumentOutOfRangeException` where a handler asks for the class
+([exceptions](exceptions.md#jvm-bytecode)); a changed list in a checked loop
+`ConcurrentModificationException`, or `IllegalStateException` where a handler asks for
+`InvalidOperationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
+reads it with `toArray()`.
+
+The iterator of an `ArrayList` sees neither a `set` nor a removal in the last pass but one. So a list
+type of references is a **counted list**, `<Module>$CountedList`, where the module has a checked loop
+over it whose body may change a list of that type, by the rule of the linked tables below
+([#3077](https://github.com/Hawkynt/Polypiler/issues/3077)). It extends `ArrayList` and counts `set` as
+a change too; one that fails, outside the list, is none.
+
+The iterator of a `LinkedHashMap` does not go on after a change. So a map or set type is a **linked
+table** where the module has a loop over it whose body may insert into, remove from or clear a
+collection of that type - itself, in a function it reaches, or in a function value, a method of an
+interface or a lazy sequence, of which nothing is known
+([#3078](https://github.com/Hawkynt/Polypiler/issues/3078)). Its class `<Module>$LinkedTable` keeps a
+`HashMap` of the keys over entries (`<Module>$LinkedEntry`) in the order of their insertion.
+
+A type with the order `SlotReuse` is a **slot table**, `<Module>$SlotTable` over `<Module>$SlotEntry`,
+under the same rule, and also where the module both removes a key from one and has a loop over one
+([#3076](https://github.com/Hawkynt/Polypiler/issues/3076)); without a removal its slots are in the order
+of insertion, and it stays a `LinkedHashMap` or `LinkedHashSet`. Its entries never move: a removed one
+is emptied and waits, the last one first, for the next key, and after `clear` the keys take the entries
+from the first one again. Both classes have the same methods.
+
+| IR | linked table, slot table |
+| --- | --- |
+| `MapNew`, `SetNew`; `Count`; `ContainsKey`, `Contains` | `new`; `size`; `contains` |
+| `MapPut`; `MapAdd`, `MapTryAdd`, `SetAdd` | `put`; `add`, which tells whether the key was new |
+| `MapGet`; `MapTryGet` | `require`, which throws `NoSuchElementException`; `get`, `null` for a missing key |
+| `Remove`; `Clear` | `remove`, which tells whether the key was there; `clear` |
+| a live loop | linked: entry by entry; a removed one keeps its way to the one before it, from where the loop goes on, and what was inserted is behind the last. Slots: entry by entry, over the empty ones |
+| a checked loop | the same, and `checkUnchanged` before every step: only the insertion of a key counts |
 
 ## Windows Batch backend
 

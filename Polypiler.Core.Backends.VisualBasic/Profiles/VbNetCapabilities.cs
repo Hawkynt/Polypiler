@@ -61,11 +61,25 @@ public sealed class VbNetCapabilities {
   public const string ShortestFloatText = "ShortestFloatText";
 
   /// <summary>
+  /// <c>Double.Parse</c> giving the nearest number for a text of any length: .NET Core 3.0. Below,
+  /// <c>parseInt</c> is refused.
+  /// </summary>
+  public const string ExactFloatParse = "ExactFloatParse";
+
+  /// <summary>
   /// <c>String.Trim</c>, <c>TrimStart</c> and <c>TrimEnd</c> without arguments removing what
   /// <c>Char.IsWhiteSpace</c> accepts: .NET Framework 4. Below, a trim of .NET's white space is refused,
   /// as those frameworks kept a list of their own.
   /// </summary>
   public const string WhiteSpaceTrim = "WhiteSpaceTrim";
+
+  /// <summary>
+  /// The members of <c>ArraySegment(Of T)</c> (<c>Slice</c>, <c>CopyTo</c>, <c>ToArray</c>),
+  /// <c>MemoryExtensions</c> and <c>BinaryPrimitives</c> (#3267): .NET Standard 2.1. A span stands in an
+  /// expression only, as Visual Basic refuses a variable of the type. Below, the helpers <c>PlySlice</c>,
+  /// <c>PlyView…</c>, <c>PlyLoadView</c> and <c>PlyStoreView</c>.
+  /// </summary>
+  public const string SpanExpressions = "SpanExpressions";
 
   /// <summary>
   /// A closed tagged union as an <c>Object</c> whose member <c>TypeOf … Is</c> tells and
@@ -74,14 +88,27 @@ public sealed class VbNetCapabilities {
   /// </summary>
   public const string UnionObject = "UnionObject";
 
+  /// <summary>
+  /// <c>Property P As T</c>, whose field the compiler declares (#3202): Visual Basic 10. Below, a
+  /// property with <c>Get</c> and <c>Set</c> over a private field <c>_P</c>.
+  /// </summary>
+  public const string AutoProperty = "AutoProperty";
+
+  /// <summary><c>ReadOnly Property P As T</c> set by a constructor alone (#3202): Visual Basic 14. Below, a property over a <c>ReadOnly</c> field.</summary>
+  public const string ReadOnlyAutoProperty = "ReadOnlyAutoProperty";
+
   /// <summary>The table of the language versions and frameworks as their references state them.</summary>
   public static VbNetCapabilities Standard { get; } = new([
     new(ImplicitLineContinuation, new Version(10, 0), null, "an explicit ' _' continuation"),
     new(SingleBits, null, VisualBasicFramework.NetStandard21, "BitConverter.GetBytes"),
     new(SignedZeroMinMax, null, VisualBasicFramework.NetCoreApp31, "PlyMin, PlyMax"),
     new(ShortestFloatText, null, VisualBasicFramework.NetCoreApp31),
+    new(ExactFloatParse, null, VisualBasicFramework.NetCoreApp31),
     new(WhiteSpaceTrim, null, VisualBasicFramework.Net46),
-    new(UnionObject, null, null)
+    new(SpanExpressions, null, VisualBasicFramework.NetStandard21, "PlySlice, PlyView…, PlyLoadView, PlyStoreView"),
+    new(UnionObject, null, null),
+    new(AutoProperty, new Version(10, 0), null, "Get and Set over a private field"),
+    new(ReadOnlyAutoProperty, new Version(14, 0), null, "Get over a private ReadOnly field")
   ]);
 
   /// <summary>The entries, in the order given.</summary>

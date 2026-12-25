@@ -120,7 +120,11 @@ internal static class GoClassCases {
     public abstract class Mid : Node { private int v; public int X; protected Mid(int v) : base(v) { this.v = v + 1; } public abstract int Area(int t); public virtual int W() => this.v; public int Twice() => 2 * this.Area(this.X); }
     public class Leaf : Mid { private int __v; public Leaf(int v) : base(v) { this.__v = v + 2; this.X = 5; } public override int Area(int t) => t + this.__v; public override int Tag() => 1; }
     public class Other : Mid { public Other() : base(3) { } public override int Area(int t) => -t; public override int W() => base.W() + 100; }
+    public class Keyed { public int K; public int Key { get => this.K + 1; set => this.K = -value; } public int key() => 7; public int Get(int x) => x; public int Get(int x, int y) => x - y; public int get2() => 3; }
+    public class Locked : Keyed { public void SetKey(int k) => this.K = 2 * k; public void SetKey2(int k) => this.K += 3 * k; }
     public static class Adv {
+      static int Turn(Keyed k, int v) { k.Key = v; return k.Key * 10 + k.key(); }
+      public static int F8(int v) { var l = new Locked(); l.SetKey(v); l.SetKey2(v); var before = l.K; return ((before * 100 + Turn(l, v)) * 100 + Turn(new Keyed(), v)) * 10 + l.Get(9) - l.Get(8, 3) + l.get2(); }
       static Node Chain() { var a = new Leaf(1); a.Next = new Other(); a.Next.Next = new Node(2); return a; }
       static int Areas(Mid m) => m.Area(1) * 1000 + m.Twice() * 10 + m.W();
       public static int F1() => Chain().Sum();
@@ -143,7 +147,7 @@ internal static class GoClassCases {
 
   /// <summary>The calls of <see cref="Levels"/>.</summary>
   public static IReadOnlyList<PrototypeCall> LevelCalls { get; } = [
-    new("F1", []), new("F2", []), new("F3", []), new("F4", []), new("F5", []), new("F6", [7, 9]), new("F6", [int.MinValue, 0]), new("F7", [false]), new("F7", [true])
+    new("F1", []), new("F2", []), new("F3", []), new("F4", []), new("F5", []), new("F6", [7, 9]), new("F6", [int.MinValue, 0]), new("F7", [false]), new("F7", [true]), new("F8", [4]), new("F8", [-3])
   ];
 
   /// <summary>Type tests and casts (#2914) over three levels, an abstract class between them and a sibling, on objects of every class and on <c>null</c>.</summary>

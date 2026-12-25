@@ -211,8 +211,16 @@ public static partial class RustEmitter {
       return new RsCall(new RsPath($"{this._types[owner]}::{this.Accessor(field)}"), [this.ObjectRef(target, true)]);
     }
 
-    /// <summary>The name of the accessor of a field in its class's trait.</summary>
-    private string Accessor(IrField field) => "field_" + this.FieldName(field);
+    /// <summary>
+    /// The name of the accessor of a field in its class's trait: <c>field_key</c> also for a field <c>_key</c>, whose
+    /// <c>field__key</c> is no snake case (#2897), unless another field of the class would then have the same accessor.
+    /// </summary>
+    private string Accessor(IrField field) {
+      var name = this.FieldName(field);
+      var trimmed = name.TrimStart('_');
+      var fields = this._classes.FirstOrDefault(type => type.Fields.Contains(field))?.Fields ?? [field];
+      return "field_" + (trimmed.Length > 0 && trimmed != name && fields.All(other => ReferenceEquals(other, field) || this.FieldName(other).TrimStart('_') != trimmed) ? trimmed : name);
+    }
 
     /// <summary><c>value is T</c>: true of a value of a type that is a T where it is not null; otherwise the <c>is_t</c> method.</summary>
     private RsExpression TypeTest(IrExpr value, IrType target) {
@@ -370,12 +378,18 @@ public static partial class RustEmitter {
       return new RsFunction(name, "", parameters, returns, body);
     }
 
-    /// <summary>The object a method of a trait hands the function it calls: <c>self</c>; of a method that takes the <c>Rc</c>, <c>&amp;self</c> to a function that takes it too, <c>&amp;*self</c> to any other.</summary>
+    /// <summary>
+    /// The object a method of a trait hands the function it calls: <c>self</c>; of a method that takes the <c>Rc</c>,
+    /// <c>&amp;self</c> to a function that takes it too or that takes the struct of a class without a trait, which Rust
+    /// derefs to (clippy's <c>explicit_auto_deref</c>, #2897), <c>&amp;*self</c> to one generic over a trait.
+    /// </summary>
     private RsExpression SelfFor(IrMethod slot, string? function) {
       if (!this.IsRcSlot(slot))
         return new RsPath("self");
 
-      return function is not null && this._rcFree.Contains(function) ? new RsReference(false, new RsPath("self")) : new RsReference(false, new RsUnary("*", new RsPath("self")));
+      return function is not null && (this._rcFree.Contains(function) || this._free.TryGetValue(function, out var owner) && !this._traits.Contains(owner))
+        ? new RsReference(false, new RsPath("self"))
+        : new RsReference(false, new RsUnary("*", new RsPath("self")));
     }
 
     /// <summary>The parameters and the result of a method of a trait, the object as <c>&amp;self</c>.</summary>

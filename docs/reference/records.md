@@ -68,6 +68,23 @@ A constructor is inlined into the value it builds. Where it takes its parameters
 than the fields, or does not use one, the arguments must be free of effects; an object initializer
 inside an expression likewise.
 
+### Value tuples of C#
+
+The names of its elements are no part of a tuple type, so all tuple types with one list of element types
+are one struct of the module (#3105), `Tuple_i32_u8` for `(int, byte)`. Its fields take the element names
+where every tuple type of that list the sources write with names gives the same ones, and are `Item1`,
+`Item2`, … elsewhere. They are read-only unless the sources write an element of any tuple.
+
+| Construct | IR | Status |
+| --- | --- | --- |
+| `(int A, byte B)` as a parameter, a result, a variable, a field, an element of an array or a list | `IrStructType` | supported |
+| `(x, y)`, `default`, `t.A`, `t.Item1`, `t.A = v` | `IrStructNew`, `IrStructDefault`, `IrFieldLoad`, `IrFieldStore` | supported |
+| `var (a, b) = t`, `(a[i], _) = F()`, `(a, b) = (b, a)`, `foreach (var (a, b) in …)` over an array or a list | a store per element | supported |
+| a tuple converted to one of other element types | `IrStructNew` of the converted fields | supported |
+| `==`, `!=` of tuples whose elements compare exactly | `IrStructEquals`, `IsEquatable` | supported |
+| `==` with a floating-point or array element, or where the sources pass an element by reference | — | `PLY1002` |
+| an element of another type, such as `string`; a nested deconstruction; `Deconstruct` methods; `Equals`, `GetHashCode`, `ToString`; a dictionary or set of tuples; a static field of tuples other than a [constant table](module-state.md#c-frontend) that is only read | — | `PLY1002` |
+
 ## JavaScript frontend
 
 An object literal is a value record when the program cannot tell a copy from a reference: it is never
@@ -116,6 +133,10 @@ class both reach is no record: the literals of that shape are objects of a class
 | one shape whose key holds values of two kinds | — | `PLY1105` |
 | a literal meeting a class of the library (`Error`) or of a frozen object, or whose keys met objects of an unrelated class at another place | — | `PLY1105` |
 | `instanceof` or `Object.keys` of an expression that may be such a literal and is no variable; keys copied from a variable assigned again, or only under a condition | — | `PLY1102` naming it |
+
+C++ calls the default constructor of a base class nobody names. A class such a constructor skips
+therefore ends with a protected one that runs nothing (#3228): `C() = default;` where the source has only
+constructors with parameters, `explicit C(ply_unmade) {}` where the default one would run statements of it.
 
 ### JSDoc typedef records (#1409)
 

@@ -63,12 +63,11 @@ public sealed class VbNetShapeTests {
     Assert.That(problems, Has.Some.Contains($"the constructor of the shape '{shape.Name}' does more than make its record"));
   }
 
-  /// <summary>A class that is no shape stays refused.</summary>
+  /// <summary>A class that is no shape is a class with its own constructor (#3202).</summary>
   [Test]
-  public void AClassThatIsNoShape_IsRefused() {
+  public void AClassThatIsNoShape_KeepsItsConstructor() {
     var module = UnionCases.Module() with { Functions = [UnionCases.BoxConstructor()], Types = [UnionCases.Box] };
-    var problems = VisualBasicEmitter.Check(module, VisualBasicProfile.VbNetLatest).Select(problem => problem.Message);
-    Assert.That(problems, Has.Some.Contains("the type 'Box' (ClassType) has no Visual Basic representation"));
+    Assert.That(Emitted(module), Does.Contain("Public NotInheritable Class Box\n").And.Contain("Sub New("));
   }
 
 }
