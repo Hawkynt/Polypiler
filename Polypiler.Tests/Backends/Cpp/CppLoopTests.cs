@@ -150,6 +150,14 @@ public sealed class CppLoopTests {
     }
   }
 
+  /// <summary>A conversion from floating point ends at the largest number of its type and does not wrap around.</summary>
+  [Test]
+  public void ANarrowCounterComputedInFloatingPoint_IsConverted() {
+    var x = L("x", IrType.U8);
+    var step = new IrAssign(x, new IrConvert(IrType.U8, Bin(IrBinaryOp.Add, new IrConvert(IrType.F64, R(x)), F64(1)), IrConversion.Saturate));
+    Assert.That(Emitted(Declared(x), For(Bin(IrBinaryOp.NotEqual, new IrConvert(IrType.I32, R(x)), I(9)), step, Count())), Does.Contain("; x = ply_float_to_int<std::uint8_t").And.Not.Contain("++x"));
+  }
+
   [Test]
   public void ACheckedStep_IsTheOperatorOnlyWhereItCannotTrap() {
     var step = new IrAssign(_i, Bin(IrBinaryOp.AddChecked, R(_i), I(1)));

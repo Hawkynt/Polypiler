@@ -58,9 +58,9 @@ internal static class CppCounters {
   public static IrConst One(IrType type) => new(type, type.IsFloat ? IrOperators.Bits(type, 1.0) : 1);
 
   private static CppStep? StepTo(IrLocal local, IrExpr value) {
-    // What is narrower than an int is computed in one.
+    // What is narrower than an int is computed in one; a conversion from floating point does not wrap around.
     var isNarrow = local.Type.IsInteger && local.Type.Bits < 32;
-    if (isNarrow && value is IrConvert { Contract: not IrConversion.Trap } narrowed)
+    if (isNarrow && value is IrConvert { Contract: IrConversion.Wrap, Operand.Type.IsInteger: true } narrowed)
       value = narrowed.Operand;
     if (value is not IrBinary { Right: IrConst amount } binary || !IsCounter(binary.Left, local, isNarrow))
       return null;
