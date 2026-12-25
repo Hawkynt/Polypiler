@@ -58,6 +58,9 @@ internal static class CppHelpers {
   public const string StrJoin = "ply_str_join";
   public const string StrTrim = "ply_str_trim";
   public const string StrPad = "ply_str_pad";
+  public const string AllUnits = "ply_all_units";
+  public const string AnyUnit = "ply_any_unit";
+  public const string RegexTest = "ply_regex_test";
   public const string ListRemoveLast = "ply_list_pop";
   public const string ListInsert = "ply_list_insert";
   public const string ListRemoveAt = "ply_list_remove_at";
@@ -100,6 +103,7 @@ internal static class CppHelpers {
     StrCodeUnitAt, StrFromCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
     StrCompare, StrIndexOf, StrLastIndexOf, StrStartsWith, StrEndsWith,
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
+    AllUnits, AnyUnit, RegexTest,
     ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListIndexOf,
     GenericCompare, FormatFloat, ToUtf16
   ];
@@ -824,6 +828,89 @@ internal static class CppHelpers {
         return at_start ? (pad + s) : (s + pad);
       }
       """, ["<cstddef>", "<cstdint>", "<string>"]),
+
+    [AllUnits] = new("""
+      template <typename Class>
+      bool ply_all_units(std::string_view text, std::size_t least, Class in_class) {
+        return text.size() >= least && std::all_of(text.begin(), text.end(), in_class);
+      }
+      """, ["<algorithm>", "<cstddef>", "<string_view>"]),
+
+    [AnyUnit] = new("""
+      template <typename Class>
+      bool ply_any_unit(std::string_view text, Class in_class) {
+        return std::any_of(text.begin(), text.end(), in_class);
+      }
+      """, ["<algorithm>", "<string_view>"]),
+
+    // Whether the program of a regular expression matches anywhere in the text. All the states the text can be in are
+    // walked at once, one unit after the other, so no pattern backtracks: seen[state] is one more than the last position
+    // the state was reached at. A program that starts with ^ has ended as soon as no state is left.
+    [RegexTest] = new("""
+      struct PlyRegexOp {
+        enum Kind : std::uint8_t { Match, Start, End, Unit, Jump, Split };
+        Kind kind;
+        std::uint16_t first;
+        std::uint16_t second;
+      };
+
+      using PlyUnitSet = std::array<std::uint64_t, 4>;
+
+      template <std::size_t Count, std::size_t Sets>
+      bool ply_regex_test(std::string_view text, const std::array<PlyRegexOp, Count>& program, [[maybe_unused]] const std::array<PlyUnitSet, Sets>& units) {
+        std::array<std::size_t, Count> states{};
+        std::array<std::size_t, Count> next{};
+        std::array<std::size_t, Count> seen{};
+        std::size_t moved = 0;
+        for (std::size_t at = 0;; ++at) {
+          std::size_t depth = 0;
+          const auto reach = [&](std::size_t state) {
+            if (seen[state] == at + 1)
+              return;
+            seen[state] = at + 1;
+            states[depth++] = state;
+          };
+          for (std::size_t i = 0; i < moved; ++i)
+            reach(next[i]);
+          reach(0);
+          moved = 0;
+          for (std::size_t i = 0; i < depth; ++i) {
+            const std::size_t state = states[i];
+            const PlyRegexOp& op = program[state];
+            switch (op.kind) {
+              case PlyRegexOp::Match:
+                return true;
+              case PlyRegexOp::Start:
+                if (at == 0)
+                  reach(state + 1);
+                break;
+              case PlyRegexOp::End:
+                if (at == text.size())
+                  reach(state + 1);
+                break;
+              case PlyRegexOp::Unit:
+                if constexpr (Sets > 0) {
+                  if (at < text.size()) {
+                    const auto unit = static_cast<unsigned char>(text[at]);
+                    if (((units[op.first][unit >> 6] >> (unit & 63)) & 1) != 0)
+                      next[moved++] = state + 1;
+                  }
+                }
+                break;
+              case PlyRegexOp::Jump:
+                reach(op.first);
+                break;
+              case PlyRegexOp::Split:
+                reach(op.first);
+                reach(op.second);
+                break;
+            }
+          }
+          if (at == text.size() || (moved == 0 && program[0].kind == PlyRegexOp::Start))
+            return false;
+        }
+      }
+      """, ["<array>", "<cstddef>", "<cstdint>", "<string_view>"]),
 
     [ListRemoveLast] = new("""
       template <typename T>

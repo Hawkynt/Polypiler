@@ -93,6 +93,7 @@ public static partial class CppEmitter {
       var constsAndGlobals = new StringBuilder();
       this.EmitModuleConstants(module, constsAndGlobals);
       this.EmitModuleGlobals(module, constsAndGlobals);
+      constsAndGlobals.Insert(0, this._regexDeclarations);
 
       var headerText = this.BuildHeader(ns, this._headerIncludes, headerBody);
       var sourceText = this.BuildSource(stem, ns, constsAndGlobals, privateDecls, privateBodies, classImpls, publicBodies, module);

@@ -249,6 +249,12 @@ of more than 4096 states, or whose ranges fill more than one constant, is refuse
 backend writes `var plyPattern = regexp.MustCompile(…)` per pattern and flags and tests with `MatchString`,
 and refuses a pattern that `regexp`, which matches code points, would decide otherwise (`PLY2151`,
 [Go backend](../architecture/GO-BACKEND.md#regular-expressions)).
+The C++ backend (#3207) writes a pattern that is a run of one class as a loop over the text:
+`ply_all_units(s, n, ply_unitsN)`, which is `std::all_of`, for `^c*$`, `^c+$` and `^c{n,}$`, and
+`ply_any_unit(s, ply_unitsN)`, which is `std::any_of`, for `c` and `c+`, with one `constexpr` predicate per class.
+Any other pattern is its program in `constexpr` tables, `ply_regexN` and `ply_regexN_units`, walked by
+`ply_regex_test` without heap and without backtracking. A pattern of more than 4096 instructions is refused
+(`PLY1452`). A `std::string` holds one code unit per byte there, so a class matches its units up to U+00FF.
 
 ### A pattern made when the program runs
 
