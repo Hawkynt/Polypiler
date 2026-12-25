@@ -129,7 +129,9 @@ internal static class CppCounters {
     => type.IsSigned ? (-(Int128.One << (type.Bits - 1)), (Int128.One << (type.Bits - 1)) - 1) : (0, (Int128.One << type.Bits) - 1);
 
   /// <summary>Whether a statement writes a variable, in a lambda too. The statements of a value only declare when they are written (<see cref="CppInPlace"/>).</summary>
-  private static bool Writes(IrStmt statement, IrLocal local) => Statements(statement).Any(inner => inner is IrAssign assign && assign.Local == local)
+  /// <param name="statement">The statement.</param>
+  /// <param name="local">The variable.</param>
+  public static bool Writes(IrStmt statement, IrLocal local) => Statements(statement).Any(inner => inner is IrAssign assign && assign.Local == local)
     || IrTree.Nodes(statement).Any(node => node switch {
       IrStep { Target: IrLocalRef target } => target.Local == local,
       IrBind bind => bind.Local == local,
