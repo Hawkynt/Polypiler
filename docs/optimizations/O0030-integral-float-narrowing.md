@@ -189,6 +189,20 @@ w[t] = add32(t9, add32(w[plyFloatToInt32Checked(float64(t)-7.0)], s1))
 w[t] = add32(t6, add32(w[t-7], s1))
 ```
 
+`GoFloatCounters` runs in front of it ([#3121](https://github.com/Hawkynt/Polypiler/issues/3121)) and makes the
+`f64` counters of loops integers, which the webs above give up because their steps grow without end. In the loop,
+up to its step, the condition narrows the interval of the counter; so does the left side of `&&` for the right
+one. The step must be the only write of the counter in the loop: in the step of a `for`, or the last statement of
+a `while`. A counter that may be `-0`, that a closure captures, or whose bound has no interval stays a float. A
+comparison the intervals decide is its answer.
+
+```go
+// Hex8ToBytes of the Cipher files, before
+for i := float64(0.0); i < float64(plyUTF16Len(hexString)); i += 2.0 {
+// after: i in [0, 2^31]
+for i := int64(0); i < int64(plyUTF16Len(hexString)); i += 2 {
+```
+
 A million blocks of `hash/sha256.js` take 0.60 s of CPU time after and 1.12 s before (go1.27.4, the best of 7 runs).
 
 ## When it applies

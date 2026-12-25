@@ -308,10 +308,13 @@ public static partial class GoEmitter {
     // O0030 before the floats are legalized, and again over the helpers of the library the legalization
     // adds, so that a second legalization finds nothing to do.
     passes ??= TargetPassOptions.Default;
+    var narrows = Runs(IntegralFloats, passes);
+    // In front of the conditions: an interval decides some of them.
+    if (narrows)
+      module = GoFloatCounters.Run(module);
     if (Runs(DecidedConditions, passes))
       module = GoDecidedConditions.Run(module);
 
-    var narrows = Runs(IntegralFloats, passes);
     if (narrows)
       module = IrIntegralFloats.Lower(module, IrType.I64);
 

@@ -1,0 +1,342 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Cli;
+using Polypiler.Core.Backends.Go;
+using Polypiler.Core.Backends.Go.Passes;
+using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.IR;
+using Polypiler.Core.IR.Interpreter;
+using Polypiler.Core.Optimize;
+using Polypiler.Core.Optimize.Target;
+using static Polypiler.Tests.Backends.Go.GoIr;
+
+namespace Polypiler.Tests.Backends.Go;
+
+/// <summary>
+/// The counters of loops that are <c>f64</c> in the IR and integers in Go (#3121). Every loop is run by the interpreter
+/// before and after. The packages are built and run in <c>tests/features/lang/go/be-go-float-counters.feature</c>.
+/// </summary>
+[TestFixture]
+public sealed class FloatCounterTests {
+
+  private static readonly IrLocal _n = L("n", IrType.I32);
+  private static readonly IrLocal _x = L("x", IrType.F64);
+  private static readonly IrLocal _s = L("s", IrType.I32);
+  private static readonly IrLocal _i = L("i", IrType.F64);
+  private static readonly IrLocal _j = L("j", IrType.F64);
+  private static readonly IrLocal _a = L("a", IrType.Array(IrType.I32));
+
+  private static IrBinary Add(IrExpr left, IrExpr right) => Bin(IrBinaryOp.Add, left, right);
+
+  private static IrBinary Less(IrExpr left, IrExpr right) => Bin(IrBinaryOp.Less, left, right);
+
+  private static IrConvert Float(IrExpr value) => new(IrType.F64, value);
+
+  /// <summary>An index as JavaScript's is converted: a number the type does not hold traps.</summary>
+  private static IrConvert Index(IrExpr value) => new(IrType.I32, value, IrConversion.Trap);
+
+  private static IrAssign Step(IrLocal local, double by) => new(local, Add(R(local), F64(by)));
+
+  /// <summary><c>s = s * 3 + i</c>, which tells the order and the values of the passes.</summary>
+  private static IrAssign Sum(IrExpr value) => new(_s, Add(Bin(IrBinaryOp.Multiply, R(_s), I(3)), Index(value)));
+
+  private static IrModule Module(params IrStmt[] body)
+    => new("M", [Function("f", IrType.I32, [_n, _x], [new IrDeclare(_s, I(0)), .. body, new IrReturn(R(_s))])]);
+
+  private static IrFor For(IrExpr condition, IrStmt step, params IrStmt[] body) => new(condition, Block(body), Block(step));
+
+  private static IrFunction Lowered(IrModule module) => GoFloatCounters.Run(module).Functions[0];
+
+  /// <summary>What <c>f</c> gives for a number and 6.0: its result, or the trap that ends it.</summary>
+  private static string Ran(IrModule module, int argument) {
+    var ran = IrInterpreter.Run(module, "f", [IrValue.Of(IrType.I32, argument), IrValue.Of(6.0)]);
+    return $"{ran.Outcome} {ran.Value} {ran.Trap}";
+  }
+
+  /// <summary>The type the variable named <c>i</c> has afterwards, the module well typed and its results those of before.</summary>
+  private static IrType Counter(IrModule module, params int[] arguments) {
+    var lowered = GoFloatCounters.Run(module);
+    Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+    foreach (var argument in arguments.Length > 0 ? arguments : [0, 1, 2, 7])
+      Assert.That(Ran(lowered, argument), Is.EqualTo(Ran(module, argument)), $"f({argument})");
+
+    return lowered.Functions[0].Locals.Single(local => local.Name == "i").Type;
+  }
+
+  private static IrType Counter(IrExpr first, IrExpr condition, IrStmt step, params IrStmt[] body)
+    => Counter(Module(new IrDeclare(_i, first), For(condition, step, body)));
+
+  [Test]
+  public void ACounterBelowABound_IsAnInteger() => Assert.Multiple(() => {
+    Assert.That(Counter(F64(0), Less(R(_i), F64(12)), Step(_i, 1), Sum(R(_i))), Is.EqualTo(IrType.I32), "a constant");
+    Assert.That(Counter(F64(0), Less(R(_i), F64(12)), Step(_i, 5), Sum(R(_i))), Is.EqualTo(IrType.I32), "by five");
+    Assert.That(Counter(F64(1), Less(R(_i), F64(100)), new IrAssign(_i, Bin(IrBinaryOp.Multiply, R(_i), F64(2))), Sum(R(_i))), Is.EqualTo(IrType.I32), "doubled");
+    Assert.That(Counter(Module(new IrDeclare(_i, null), new IrWhile(Less(R(_i), Float(R(_n))), Block(Sum(R(_i)), Step(_i, 1))))), Is.EqualTo(IrType.I32), "a while");
+    Assert.That(Counter(F64(0), Less(R(_i), Float(R(_n))), new IrExprStmt(new IrStep(R(_i), true, true, false)), Sum(R(_i))), Is.EqualTo(IrType.I32), "i++");
+    Assert.That(Counter(F64(9), Bin(IrBinaryOp.GreaterOrEqual, R(_i), F64(0)), new IrExprStmt(new IrStep(R(_i), false, true, false)), Sum(R(_i))), Is.EqualTo(IrType.I32), "i--");
+  });
+
+  /// <summary>Below an i32 a step of one ends at 2^31 - 1 at most, a step of two may pass it.</summary>
+  [Test]
+  public void TheLastValue_GivesTheType() => Assert.Multiple(() => {
+    Assert.That(Counter(F64(0), Less(R(_i), Float(R(_n))), Step(_i, 1), Sum(R(_i))), Is.EqualTo(IrType.I32));
+    Assert.That(Counter(F64(0), Bin(IrBinaryOp.LessOrEqual, R(_i), Float(R(_n))), Step(_i, 1), Sum(R(_i))), Is.EqualTo(IrType.I64));
+    Assert.That(Counter(F64(0), Less(R(_i), Float(R(_n))), Step(_i, 2), Sum(R(_i))), Is.EqualTo(IrType.I64));
+    Assert.That(Counter(F64(0), Less(R(_i), Float(new IrConvert(IrType.U32, R(_n)))), Step(_i, 1), Sum(R(_i))), Is.EqualTo(IrType.I64), "below a u32");
+    Assert.That(Counter(F64(0), Less(R(_i), Float(I(9))), Step(_i, 1), Sum(R(_i))), Is.EqualTo(IrType.I32), "an i32 constant");
+    Assert.That(Counter(F64(int.MaxValue - 3.0), Bin(IrBinaryOp.LessOrEqual, R(_i), Float(R(_n))), Step(_i, 2), Sum(R(_i))), Is.EqualTo(IrType.I64));
+    Assert.That(Counter(Module(new IrDeclare(_i, F64(int.MaxValue - 3.0)), For(Bin(IrBinaryOp.LessOrEqual, R(_i), Float(R(_n))), Step(_i, 2), Sum(R(_i)))), int.MaxValue), Is.EqualTo(IrType.I64), "past the largest");
+    foreach (var length in new IrExpr[] { new IrArrayLength(new IrNewArray(_a.Type, Bin(IrBinaryOp.And, R(_n), I(7)))), new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [new IrStrConst("abc")]) })
+      Assert.That(Counter(Bin(IrBinaryOp.Subtract, Float(length), F64(1)), Bin(IrBinaryOp.GreaterOrEqual, R(_i), F64(0)), Step(_i, -1), Sum(R(_i))), Is.EqualTo(IrType.I32), "a length less one");
+    // From the least i32 less one.
+    Assert.That(Counter(Bin(IrBinaryOp.Subtract, Float(R(_n)), F64(1)), Bin(IrBinaryOp.GreaterOrEqual, R(_i), F64(0)), Step(_i, -1), Sum(R(_i))), Is.EqualTo(IrType.I64));
+  });
+
+  [TestCase(IrBinaryOp.Less, 0, 1, true)]
+  [TestCase(IrBinaryOp.LessOrEqual, 0, 1, true)]
+  [TestCase(IrBinaryOp.Greater, 9, -1, true)]
+  [TestCase(IrBinaryOp.GreaterOrEqual, 9, -1, true)]
+  [TestCase(IrBinaryOp.NotEqual, 0, 1, false)]
+  public void EitherSideOfAComparison_Bounds(IrBinaryOp op, double first, double by, bool integer) => Assert.Multiple(() => {
+    var turned = op switch { IrBinaryOp.Less => IrBinaryOp.Greater, IrBinaryOp.LessOrEqual => IrBinaryOp.GreaterOrEqual, IrBinaryOp.Greater => IrBinaryOp.Less, IrBinaryOp.GreaterOrEqual => IrBinaryOp.LessOrEqual, _ => op };
+    var type = integer ? IrType.I32 : IrType.F64;
+    Assert.That(Counter(F64(first), Bin(op, R(_i), F64(4)), Step(_i, by), Sum(R(_i))), Is.EqualTo(type));
+    Assert.That(Counter(F64(first), Bin(turned, F64(4), R(_i)), Step(_i, by), Sum(R(_i))), Is.EqualTo(type));
+    Assert.That(Counter(F64(first), Bin(IrBinaryOp.LogicalAnd, Less(R(_s), I(9)), Bin(op, R(_i), F64(4))), Step(_i, by), Sum(R(_i))), Is.EqualTo(type));
+  });
+
+  [Test]
+  public void AConditionThatNeedNotHold_BoundsNothing()
+    => Assert.That(Counter(F64(0), Bin(IrBinaryOp.LogicalOr, Less(R(_i), F64(4)), Less(R(_s), I(9))), Step(_i, 1), Sum(R(_i))), Is.EqualTo(IrType.F64));
+
+  /// <summary>An array is read behind <c>&amp;&amp;</c> where the first part holds.</summary>
+  [Test]
+  public void TheRightOfAnd_KnowsTheLeft() {
+    var array = new IrDeclare(_a, new IrNewArray(_a.Type, I(5)));
+    var condition = Bin(IrBinaryOp.LogicalAnd, Less(R(_i), Float(new IrArrayLength(R(_a)))), Bin(IrBinaryOp.Equal, new IrArrayLoad(R(_a), Index(R(_i))), I(0)));
+    var module = Module(array, new IrDeclare(_i, F64(0)), For(condition, Step(_i, 2), Sum(R(_i))));
+    Assert.That(Counter(module), Is.EqualTo(IrType.I64));
+    var read = IrTree.Nodes(Lowered(module).Body).OfType<IrArrayLoad>().Single().Index;
+    Assert.That(read, Is.EqualTo(new IrConvert(IrType.I32, R(L("i", IrType.I64)))), "a wrap, not a check");
+  }
+
+  [Test]
+  public void ACounterOfAnotherCounter_IsAnIntegerToo() {
+    var inner = Block(new IrDeclare(_j, Add(R(_i), F64(1))), For(Less(R(_j), F64(9)), new IrAssign(_j, Add(R(_j), R(_i))), Sum(R(_j))));
+    var module = Module(new IrDeclare(_i, F64(1)), For(Less(R(_i), F64(5)), Step(_i, 1), inner));
+    Assert.That(Counter(module), Is.EqualTo(IrType.I32));
+    Assert.That(Lowered(module).Locals.Single(local => local.Name == "j").Type, Is.EqualTo(IrType.I32));
+  }
+
+  /// <summary>What a counter is compared with or starts from is an integer as well: converted once, not in every pass.</summary>
+  [Test]
+  public void TheVariablesOfACounter_AreIntegersToo() {
+    var bound = Module(new IrDeclare(_j, Bin(IrBinaryOp.Multiply, Float(R(_n)), F64(2))), new IrDeclare(_i, F64(0)), For(Less(R(_i), R(_j)), Step(_i, 1), Sum(R(_i))));
+    var start = Module(new IrDeclare(_j, Float(R(_n))), new IrDeclare(_i, R(_j)), For(Less(R(_i), F64(9)), Step(_i, 1), Sum(R(_i))));
+    Assert.Multiple(() => {
+      Assert.That(Counter(bound), Is.EqualTo(IrType.I64));
+      Assert.That(Lowered(bound).Locals.Single(local => local.Name == "j").Type, Is.EqualTo(IrType.I64));
+      Assert.That(Counter(start), Is.EqualTo(IrType.I32));
+      Assert.That(Lowered(start).Locals.Single(local => local.Name == "j").Type, Is.EqualTo(IrType.I32));
+    });
+  }
+
+  /// <summary>Trees of an <c>i64</c> counter, which <see cref="IrIntegralFloats"/> has no interval for.</summary>
+  [Test]
+  public void WhatIsComputedFromAnI64_IsConvertedFromAnInteger() {
+    // The counter passes 2^31 for the last argument.
+    IrExpr Converted(IrExpr value) {
+      var module = Module(new IrDeclare(_i, F64(0)), For(Less(R(_i), Bin(IrBinaryOp.Multiply, Float(R(_n)), F64(8))), Step(_i, 2147483648), new IrAssign(_s, Add(Bin(IrBinaryOp.Multiply, R(_s), I(3)), value))));
+      Assert.That(Counter(module, 0, 1, 1 << 30), Is.EqualTo(IrType.I64));
+      return ((IrBinary)Lowered(module).Body.Statements.OfType<IrFor>().Single().Body.Statements.OfType<IrAssign>().Single().Value).Right;
+    }
+
+    var next = Add(R(_i), F64(1));
+    Assert.Multiple(() => {
+      Assert.That(Converted(Index(next)), Is.InstanceOf<IrConvert>().With.Property("Contract").EqualTo(IrConversion.Trap).And.Property("Operand").Property("Type").EqualTo(IrType.I64));
+      Assert.That(Converted(new IrIntrinsic(IrIntrinsicOp.ToInt32, IrType.I32, [next])), Is.InstanceOf<IrConvert>().With.Property("Contract").EqualTo(IrConversion.Wrap).And.Property("Operand").Property("Type").EqualTo(IrType.I64));
+      Assert.That(Converted(new IrConvert(IrType.I32, next, IrConversion.Saturate)), Is.InstanceOf<IrConvert>().With.Property("Operand").Property("Type").EqualTo(IrType.F64), "a saturation is a float's");
+      Assert.That(Converted(new IrConvert(IrType.I32, Bin(IrBinaryOp.Multiply, R(_i), F64(0)), IrConversion.Saturate)), Is.InstanceOf<IrConvert>().With.Property("Operand").Property("Type").EqualTo(IrType.I64), "one that fits is not");
+      Assert.That(Converted(Index(Add(next, R(_x)))), Is.InstanceOf<IrConvert>().With.Property("Operand").Property("Type").EqualTo(IrType.F64), "with a float");
+    });
+  }
+
+  private static IEnumerable<TestCaseData> Floats() {
+    var bound = Less(R(_i), F64(4));
+    TestCaseData Case(string name, IrExpr first, IrExpr condition, IrStmt step, params IrStmt[] body) => new TestCaseData(Module(new IrDeclare(_i, first), For(condition, step, body))).SetName($"AFloatStaysOne({name})");
+    yield return Case("a step of a half", F64(0), bound, Step(_i, 0.5), Sum(R(_i)));
+    yield return Case("from a half", F64(0.5), bound, Step(_i, 1));
+    yield return Case("from NaN", F64(double.NaN), bound, Step(_i, 1));
+    yield return Case("from 2^53", F64(9007199254740992.0), bound, Step(_i, 1));
+    yield return Case("from -0", F64(-0.0), bound, Step(_i, 1));
+    yield return Case("a parameter as the bound", F64(0), Less(R(_i), R(_x)), Step(_i, 1), Sum(R(_i)));
+    yield return Case("from a parameter", R(_x), bound, Step(_i, 1));
+    yield return Case("halved", F64(3), Bin(IrBinaryOp.Greater, R(_i), F64(1)), new IrAssign(_i, Bin(IrBinaryOp.Divide, R(_i), F64(2))));
+    yield return Case("a condition that compares nothing", F64(0), new IrUnary(IrUnaryOp.LogicalNot, Bin(IrBinaryOp.GreaterOrEqual, R(_i), F64(4))), Step(_i, 1), Sum(R(_i)));
+    yield return Case("a second write", F64(0), bound, Step(_i, 1), Step(_i, 1));
+    yield return Case("the other bound", F64(3), Bin(IrBinaryOp.LogicalAnd, bound, Bin(IrBinaryOp.Greater, Add(R(_i), F64(0)), F64(0))), Step(_i, -1));
+    yield return Case("a write in a value", F64(0), bound, new IrAssign(_s, new IrBlockValue(Block(Step(_i, 1)), I(1))));
+    yield return Case("-0 of a product", F64(1), bound, new IrAssign(_i, Bin(IrBinaryOp.Multiply, Add(R(_i), F64(3)), Bin(IrBinaryOp.Multiply, F64(0), Add(Float(new IrBinary(IrBinaryOp.And, R(_n), I(0))), F64(-1))))), new IrIf(Bin(IrBinaryOp.Equal, R(_i), F64(0)), Block(new IrBreak()), null));
+    yield return Case("bound in an expression", F64(0), Less(new IrBind(_i, Add(R(_i), F64(1))), F64(4)), new IrAssign(_s, Add(R(_s), I(1))));
+    yield return Case("stepped in an expression", F64(0), Less(new IrStep(R(_i), true, true, false), F64(4)), new IrAssign(_s, Add(R(_s), I(1))));
+    yield return new TestCaseData(Module(new IrDeclare(_i, F64(0)), new IrWhile(bound, Block(Step(_i, 1), Sum(R(_i)))))).SetName("AFloatStaysOne(a step that is not last)");
+    yield return new TestCaseData(Module(new IrDeclare(_i, F64(3)), Sum(R(_i)))).SetName("AFloatStaysOne(no loop)");
+    yield return new TestCaseData(Module(new IrDeclare(_i, F64(3)), new IrWhile(bound, Block(Sum(R(_i)), new IrBreak())))).SetName("AFloatStaysOne(written in no loop)");
+  }
+
+  [TestCaseSource(nameof(Floats))]
+  public void AFloatStaysOne(IrModule module) {
+    Assert.That(Counter(module), Is.EqualTo(IrType.F64));
+    Assert.That(GoFloatCounters.Run(module), Is.SameAs(module));
+  }
+
+  /// <summary>The product of a counter and a counter that reaches 2^53 is no whole number any more.</summary>
+  [Test]
+  public void AnIntervalThatReachesTheLimit_IsNone() {
+    IrModule To(double factor) => Module(new IrDeclare(_j, Bin(IrBinaryOp.Multiply, Float(new IrArrayLength(new IrNewArray(_a.Type, I(1)))), F64(factor))), new IrDeclare(_i, F64(0)), For(Less(R(_i), R(_j)), Step(_i, 1), Sum(R(_i))));
+    Assert.Multiple(() => {
+      Assert.That(Counter(To(4)), Is.EqualTo(IrType.I64));
+      Assert.That(Lowered(To(4194304)).Locals.Single(local => local.Name == "i").Type, Is.EqualTo(IrType.I64), "(2^31 - 1) * 2^22");
+      Assert.That(Lowered(To(4194305)).Locals.Single(local => local.Name == "i").Type, Is.EqualTo(IrType.F64), "past 2^53");
+    });
+  }
+
+  [Test]
+  public void WhatAClosureOrALoopOverElementsWrites_StaysAFloat() {
+    var loop = new IrStmt[] { new IrDeclare(_i, F64(0)), For(Less(R(_i), F64(4)), Step(_i, 1), Sum(R(_i))) };
+    var seen = new IrExprStmt(new IrInvoke(IrType.F64, IrLambda.Of([], IrType.F64, [], Block(new IrReturn(R(_i)))), []));
+    var list = L("l", IrType.List(IrType.F64));
+    var element = new IrForEachCollection(R(list), EnumerationMode.Live, _i, null, Block());
+    var numbers = new IrForEachSequence(_i, new IrArraySequence(new IrNewArray(IrType.Array(IrType.F64), I(2))), Block());
+    var passed = new IrExprStmt(new IrCall("g", IrType.F64, [new IrRef(R(_i))]));
+    Assert.Multiple(() => {
+      Assert.That(Lowered(Module([.. loop, seen])).Locals, Does.Contain(_i));
+      Assert.That(Lowered(new IrModule("M", [Function("f", IrType.Void, [list, _s], [.. loop, element])])).Locals, Does.Contain(_i));
+      Assert.That(Lowered(Module([.. loop, numbers])).Locals, Does.Contain(_i));
+      Assert.That(Lowered(Module([.. loop, passed])).Locals, Does.Contain(_i));
+      Assert.That(Lowered(Module(loop)).Locals, Does.Not.Contain(_i));
+    });
+  }
+
+  /// <summary>The variables a pass has of its own are those of the loop, whatever their type.</summary>
+  [Test]
+  public void TheVariablesOfEachPass_AreRetyped() {
+    var module = Module(new IrDeclare(_i, F64(0)), For(Less(R(_i), F64(4)), Step(_i, 1), Sum(R(_i))) with { PerIteration = [_i, _s] });
+    Assert.That(Counter(module), Is.EqualTo(IrType.I32));
+    Assert.That(Lowered(module).Body.Statements.OfType<IrFor>().Single().PerIteration, Is.EqualTo(new[] { L("i", IrType.I32), _s }));
+  }
+
+  [Test]
+  public void ANamesake_KeepsItsName() {
+    var other = L("i", IrType.I32);
+    var module = Module(Block(new IrDeclare(other, R(_n)), new IrAssign(_s, R(other))), Block(new IrDeclare(_i, F64(0)), For(Less(R(_i), F64(4)), Step(_i, 1), Sum(R(_i)))));
+    var lowered = Lowered(module);
+    Assert.That(lowered.Locals, Is.EqualTo(new[] { _s, other, L("i$2", IrType.I32) }));
+    Assert.That(Ran(new IrModule("M", [lowered]), 5), Is.EqualTo(Ran(module, 5)));
+  }
+
+  /// <summary><c>i &lt; 0</c> inside the loop, as <c>substr</c> asks of its first argument.</summary>
+  [Test]
+  public void AComparisonTheIntervalsDecide_IsItsAnswer() {
+    var index = new IrConvert(IrType.I32, R(_i), IrConversion.Saturate);
+    IrExpr Kept(IrExpr condition) {
+      var module = Module(new IrDeclare(_i, F64(0)), For(Less(R(_i), F64(4)), Step(_i, 1), new IrIf(condition, Block(Sum(R(_i))), Block(Sum(F64(7))))));
+      Counter(module);
+      return ((IrIf)Lowered(module).Body.Statements.OfType<IrFor>().Single().Body.Statements[0]).Condition;
+    }
+
+    IrConst yes = C(IrType.Bool, 1), no = C(IrType.Bool, 0);
+    Assert.Multiple(() => {
+      foreach (var (op, below, first, last, above) in new (IrBinaryOp, IrConst?, IrConst?, IrConst?, IrConst?)[] {
+        (IrBinaryOp.Less, no, no, null, yes), (IrBinaryOp.LessOrEqual, no, null, yes, yes), (IrBinaryOp.Greater, yes, null, no, no),
+        (IrBinaryOp.GreaterOrEqual, yes, yes, null, no), (IrBinaryOp.Equal, no, null, null, no), (IrBinaryOp.NotEqual, yes, null, null, yes)
+      })
+        foreach (var (bound, answer) in new[] { (-1, below), (0, first), (3, last), (4, above) }) {
+          Assert.That(Kept(Bin(op, index, I(bound))), answer is null ? Is.InstanceOf<IrBinary>() : Is.EqualTo(answer), $"{op} {bound}");
+          Assert.That(Kept(Bin(op, R(_i), F64(bound))), answer is null ? Is.InstanceOf<IrBinary>() : Is.EqualTo(answer), $"{op} {bound}.0");
+        }
+
+      var reads = new IrArrayLength(new IrNewArray(_a.Type, R(_n)));
+      Assert.That(Kept(Bin(IrBinaryOp.GreaterOrEqual, reads, I(0))), Is.InstanceOf<IrBinary>(), "makes an array, which may trap");
+      Assert.That(Kept(Bin(IrBinaryOp.GreaterOrEqual, Add(Float(new IrArrayLength(new IrNewArray(_a.Type, I(1)))), F64(1)), F64(0))), Is.InstanceOf<IrBinary>(), "inside a sum");
+      Assert.That(Kept(Bin(IrBinaryOp.GreaterOrEqual, Add(Float(R(_n)), F64(3e9)), F64(0))), Is.EqualTo(yes), "a sum");
+      foreach (var (op, answer) in new[] { (IrBinaryOp.Equal, yes), (IrBinaryOp.NotEqual, no), (IrBinaryOp.Less, no), (IrBinaryOp.LessOrEqual, yes), (IrBinaryOp.Greater, no), (IrBinaryOp.GreaterOrEqual, yes) })
+        Assert.That(Kept(Bin(op, Float(index), R(_i))), Is.EqualTo(answer), $"trunc(i) {op} i");
+      Assert.That(Kept(Bin(IrBinaryOp.GreaterOrEqual, Index(R(_x)), I(int.MinValue))), Is.InstanceOf<IrBinary>(), "a conversion that may trap");
+      Assert.That(Kept(Bin(IrBinaryOp.GreaterOrEqual, Index(R(_i)), I(0))), Is.EqualTo(yes), "one that does not");
+    });
+  }
+
+  /// <summary>Loops in loops with bounds, steps and conditions drawn at random give what they gave, whatever became an integer.</summary>
+  [Test]
+  public void RandomLoops_GiveWhatTheyGave() {
+    var random = new Random(3121);
+    var passes = L("p", IrType.I32);
+    IrLocal[] counters = [_i, _j];
+    IrExpr Value(int depth) => random.Next(depth > 0 ? 7 : 4) switch {
+      0 => F64(random.Next(-4, 9)),
+      1 => R(counters[random.Next(2)]),
+      2 => random.Next(4) == 0 ? F64(random.Next(9) / 2.0) : Float(R(_n)),
+      3 => random.Next(6) == 0 ? R(_x) : F64(new[] { 0, -0.0, 2147483647, -2147483648, 4294967296 }[random.Next(5)]),
+      var op => Bin(op == 4 ? IrBinaryOp.Add : op == 5 ? IrBinaryOp.Subtract : IrBinaryOp.Multiply, Value(depth - 1), Value(depth - 1))
+    };
+    IrExpr Condition(IrLocal counter) {
+      var op = (IrBinaryOp)random.Next((int)IrBinaryOp.Equal, (int)IrBinaryOp.GreaterOrEqual + 1);
+      IrExpr comparison = random.Next(2) == 0 ? Bin(op, R(counter), Value(1)) : Bin(op, Value(1), R(counter));
+      return random.Next(3) switch { 0 => Bin(IrBinaryOp.LogicalAnd, comparison, Bin(IrBinaryOp.Less, Value(1), Value(1))), 1 => Bin(IrBinaryOp.LogicalAnd, Bin(IrBinaryOp.NotEqual, Value(1), F64(3)), comparison), _ => comparison };
+    }
+
+    // The bits of a value, so that -0 is told from 0.
+    IrStmt Seen(IrExpr value) => new IrAssign(_s, Add(Bin(IrBinaryOp.Multiply, R(_s), I(31)), new IrConvert(IrType.I32, new IrIntrinsic(IrIntrinsicOp.FloatBits, IrType.I64, [value]))));
+    IrStmt Loop(IrLocal counter, int depth) {
+      var step = new IrAssign(counter, random.Next(4) == 0 ? Value(2) : Bin(random.Next(3) == 0 ? IrBinaryOp.Subtract : IrBinaryOp.Add, R(counter), F64(random.Next(1, 4))));
+      var body = new List<IrStmt> { new IrAssign(passes, Add(R(passes), I(1))), new IrIf(Bin(IrBinaryOp.Greater, R(passes), I(60)), Block(new IrReturn(R(_s))), null), Seen(R(counter)), new IrIf(Condition(counter), Block(Seen(Value(1))), null) };
+      if (random.Next(5) == 0)
+        body.Add(new IrAssign(counter, Value(1)));
+      if (depth > 0)
+        body.Add(Loop(counters[random.Next(2)], depth - 1));
+      if (random.Next(2) == 0)
+        return new IrFor(Condition(counter), Block([.. body]), Block(step));
+
+      return new IrWhile(Condition(counter), Block([.. body, step]));
+    }
+
+    var changed = 0;
+    for (var round = 0; round < 120; ++round) {
+      var module = Module(new IrDeclare(passes, I(0)), new IrDeclare(_i, random.Next(3) == 0 ? Float(R(_n)) : F64(random.Next(-4, 9))), new IrDeclare(_j, F64(random.Next(-3, 4))), Loop(_i, random.Next(2)), Loop(_j, random.Next(2)), Seen(R(_i)), Seen(R(_j)));
+      var lowered = GoFloatCounters.Run(module);
+      if (ReferenceEquals(lowered, module))
+        continue;
+
+      ++changed;
+      Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+      foreach (var argument in new[] { -3, 0, 5, int.MaxValue, int.MinValue })
+        Assert.That(Ran(lowered, argument), Is.EqualTo(Ran(module, argument)), () => $"round {round}, f({argument})\n{module.Functions[0]}\n{lowered.Functions[0]}");
+    }
+
+    Assert.That(changed, Is.GreaterThan(25));
+  }
+
+  [Test]
+  public void AModuleWithoutCounters_IsItself() {
+    var module = new IrModule("M", [Function("f", IrType.I32, [_n], new IrReturn(R(_n)))]);
+    Assert.That(GoFloatCounters.Run(module), Is.SameAs(module));
+    Assert.That(() => GoFloatCounters.Run(null!), Throws.ArgumentNullException);
+  }
+
+  private static string Translated(TargetPassOptions? passes) {
+    var module = GoEmitter.Legalize(JavaScriptFrontend.Import("Hex.mjs", "export function hex(k) { k = k | 0; let n = 0; const s = '0a1b2c'; for (let i = 0; i < s.length; i += 2) n = (n * 31 + parseInt(s.substr(i, 2), 16)) | 0; return n + k; }").Module!,
+      () => PrecomputedImplementations.Module, GoProfile.Default, FloatMode.Accurate, null, passes);
+    return GoEmitter.Emit(module, GoProfile.Default, FloatMode.Accurate, null, TargetPassOptions.Default).Files.Single(file => file.Path == "hex.go").Content;
+  }
+
+  [Test]
+  public void TheOptions_SwitchItOff() => Assert.Multiple(() => {
+    Assert.That(Translated(null), Does.Not.Contain("float64(0.0)").And.Not.Contain("plyFloatToInt32"));
+    Assert.That(Translated(TargetPassOptions.None), Does.Contain("float64(0.0)"));
+    Assert.That(Translated(new TargetPassOptions { Disabled = new HashSet<string> { "O0030" } }), Does.Contain("float64(0.0)"));
+  });
+
+}
