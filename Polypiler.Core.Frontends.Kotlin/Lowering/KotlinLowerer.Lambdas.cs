@@ -522,7 +522,10 @@ internal sealed partial class KotlinLowerer {
           body.Add(new IrIf(condition, new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), held]))]), null));
           Step(body);
         });
-        result = new IrLocalRef(list);
+        // Kotlin's filter of a String is a String of the characters kept (#3155).
+        result = this.Probe(() => this.Value(this.Expression(member.Receiver, null))).Type.IsString
+          ? new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(IrType.U16), [new IrLocalRef(list)])])
+          : new IrLocalRef(list);
         break;
       }
       case "any" or "all" or "none": {
