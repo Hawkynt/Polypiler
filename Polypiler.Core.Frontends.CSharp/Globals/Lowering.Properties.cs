@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -93,8 +92,8 @@ internal sealed partial class Lowering {
 
   /// <summary>The elements of a table: the bytes of a UTF-8 literal, or a list of constants; <see langword="null"/> for anything else.</summary>
   private IrConst[]? Table(IrType array, ExpressionSyntax value) {
-    if (value is LiteralExpressionSyntax { RawKind: (int)SyntaxKind.Utf8StringLiteralExpression } literal)
-      return [.. Encoding.UTF8.GetBytes(literal.Token.ValueText).Select(unit => new IrConst(array.Element!, unit))];
+    if (Utf8(value) is { } bytes)
+      return [.. BytesOf(array, bytes).Arguments.Cast<IrConst>()];
 
     if (value is not (CollectionExpressionSyntax or ArrayCreationExpressionSyntax { Initializer: not null } or ImplicitArrayCreationExpressionSyntax))
       return null;

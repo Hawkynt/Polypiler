@@ -96,8 +96,11 @@ internal sealed partial class Lowering {
     return this._writtenArrays.Contains(symbol) || (this._handedOnTables.Contains(symbol) && !this.IsExported(symbol)) || IsComputed(model, initializer);
   }
 
-  /// <summary>Whether the initializer of an array is anything but a list of constants.</summary>
+  /// <summary>Whether the initializer of an array is anything but a list of constants or the copy of a UTF-8 literal.</summary>
   private static bool IsComputed(BoundModel semantics, ExpressionSyntax initializer) {
+    if (Utf8Copy(initializer) is not null)
+      return false;
+
     var elements = Listed(initializer);
     return elements is null || !elements.All(element => semantics.GetConstantValue(element).HasValue);
   }

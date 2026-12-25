@@ -180,7 +180,7 @@ internal sealed partial class Lowering {
       case "SequenceEqual":
         return Node(IrIntrinsicOp.ViewEqual, IrType.Bool, this.AsView(arguments[0]), this.AsView(arguments[1]));
       case "ToArray":
-        return Node(IrIntrinsicOp.ViewToArray, type, this.Value(arguments[0]));
+        return Utf8(arguments[0]) is { } bytes ? BytesOf(type, bytes) : Node(IrIntrinsicOp.ViewToArray, type, this.Value(arguments[0]));
       case "Cast" or "AsBytes":
         return this.Reinterpreted(invocation, name, arguments[0]);
       case "Read":

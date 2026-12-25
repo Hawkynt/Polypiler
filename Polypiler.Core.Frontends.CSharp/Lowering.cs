@@ -147,7 +147,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this._diagnostics.Count == 0)
       this.CheckWhenAll(name, functions);
 
-    var module = new IrModule(name, functions, [.. this._constants.Values, .. this.TupleColumns]) {
+    var module = new IrModule(name, functions, [.. this._constants.Values, .. this.TupleColumns, .. this._literals.Values]) {
       Types = [.. this._types], Globals = [.. this._initialized.Select(entry => entry.Global)],
       Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[]],
       ForeignFunctions = this.ForeignFunctions, ScopeFunctions = this.ScopeFunctions(functions)
@@ -217,6 +217,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// <c>[ … ]</c>, with every element converted to the element type.
   /// </summary>
   private IrIntrinsic ArrayOf(IrType type, ExpressionSyntax initializer) {
+    if (Utf8Copy(initializer) is { } bytes)
+      return BytesOf(type, bytes);
+
     IEnumerable<ExpressionSyntax> elements = initializer switch {
       InitializerExpressionSyntax list => Cells(list),
       ArrayCreationExpressionSyntax { Initializer: { } list } => Cells(list),
@@ -974,6 +977,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (expression is AwaitExpressionSyntax awaited)
       return this.Await(awaited);
 
+    if (this.LiteralView(expression, type) is { } nameless)
+      return nameless;
+
     if (this.TupleTableValue(expression, type) is { } entry)
       return entry;
 
@@ -1190,6 +1196,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.StringBinary(binary) is { } text)
       return text;
+
+    if (IsView(binary.Left) && IsView(binary.Right))
+      throw new UnsupportedException(binary, "a comparison of two spans");
+
+    bool IsView(ExpressionSyntax operand) => model.GetTypeInfo(operand).ConvertedType is INamedTypeSymbol operandType && ViewKind(operandType) is not null;
 
     if (this.ObjectEquality(binary) is { } identity)
       return identity;
