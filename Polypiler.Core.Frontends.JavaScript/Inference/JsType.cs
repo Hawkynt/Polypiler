@@ -745,10 +745,7 @@ internal sealed record JsType {
     if (!Fits(first) || !Fits(second))
       return Conflict(first, second);
 
-    JsType Joined(JsKind kind) => (Part(first, kind), Part(second, kind)) switch {
-      ({ } a, { } b) => Join(a, b),
-      (var a, var b) => (a ?? b)!
-    };
+    JsType Joined(JsKind kind) => Part(first, kind) is { } one && Part(second, kind) is { } other ? Join(one, other) : (Part(first, kind) ?? Part(second, kind))!;
 
     return BigOrNumber(Joined(JsKind.BigInt), Joined(JsKind.Number));
   }
