@@ -801,7 +801,8 @@ jobs:
   # The Kotlin/Java layer of PRD §7.3 (tooling/ci/layers/jvm.yaml): the JDK and the Kotlin compiler at
   # the versions tooling/toolchains.lock pins, as `ci env` prints them, and the acceptance tests that
   # compile Java and Kotlin with warnings as errors, run them on that JDK and compare their outputs.
-  # The JDK is Temurin's: a lock version without a dot is the GA release, which setup-java names x.0.0.
+  # The JDK is Azul Zulu's build of the same OpenJDK release (api.adoptium.net is offline, #3126): a lock
+  # version without a dot is the GA release, which setup-java names x.0.0.
   # kotlinc goes to /opt, outside the home and /tmp that the runner's sandbox hides from its steps, and
   # so does the JUnit console launcher, with bin/junit to start it on that JDK (JUNIT_HOME).
   layer-jvm:
@@ -836,11 +837,11 @@ jobs:
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
           jdk=$(sed -n 's/^jdk=//p' "$RUNNER_TEMP/toolchains.env")
           [[ "$jdk" == *.* ]] || jdk="$jdk.0.0"
-          echo "temurin=$jdk" >> "$GITHUB_OUTPUT"
+          echo "setup-java=$jdk" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: ${{ steps.env.outputs.temurin }}
+          distribution: zulu
+          java-version: ${{ steps.env.outputs.setup-java }}
       - name: install kotlinc
         env:
           KOTLINC: ${{ steps.env.outputs.kotlinc }}
