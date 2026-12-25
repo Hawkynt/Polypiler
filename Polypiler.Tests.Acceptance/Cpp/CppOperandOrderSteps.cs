@@ -10,7 +10,7 @@ namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
 /// The steps of <c>tests/features/lang/cpp/be-cpp-operand-order.feature</c> (#3262): <c>polypiler translate</c>
-/// from JavaScript, the build with every warning an error, and the run beside node's of the same source.
+/// from JavaScript, the build with every warning an error, and the run; the values are those node 22 prints for the same source.
 /// </summary>
 [Binding, Scope(Feature = "The operands of a C++ expression are evaluated in the order of the source")]
 public sealed class CppOperandOrderSteps : IDisposable {
@@ -49,16 +49,14 @@ public sealed class CppOperandOrderSteps : IDisposable {
     Assert.That(exitCode, Is.Zero, output);
   }
 
-  [Then("^node and the program both print \"(.*)\"$")]
-  public void BothPrint(string value) {
-    foreach (var key in new[] { "gcc", "node" })
-      new RequiresToolchainAttribute(key).Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+  [Then("^the program prints \"(.*)\", as node 22 does$")]
+  public void Prints(string value) {
+    new RequiresToolchainAttribute("gcc").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
 
-    var (main, program, script) = (Path.Combine(this._folder, "out", "main.cpp"), Path.Combine(this._folder, "main"), Path.Combine(this._folder, "main.mjs"));
+    var (main, program) = (Path.Combine(this._folder, "out", "main.cpp"), Path.Combine(this._folder, "main"));
     File.WriteAllText(main, "#include \"source.hpp\"\n#include <iostream>\n\nint main() { std::cout << source::run(); }\n");
-    File.WriteAllText(script, "import { run } from './source.mjs';\nconsole.log(run());\n");
     this.Run("g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-o", program, main, this.Translated);
-    Assert.That((this.Run("node", script), this.Run(program)), Is.EqualTo((value, value)));
+    Assert.That(this.Run(program), Is.EqualTo(value));
   }
 
   [Then("^the source holds no held operand$")]

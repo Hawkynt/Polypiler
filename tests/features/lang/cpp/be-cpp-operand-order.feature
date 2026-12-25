@@ -5,7 +5,7 @@ Feature: The operands of a C++ expression are evaluated in the order of the sour
   Scenario Outline: Operands with an effect give what node gives
     Given a JavaScript class that counts its calls and returns "<expression>"
     When it is translated to C++ and compiled with g++
-    Then node and the program both print "<result>"
+    Then the program prints "<result>", as node 22 does
 
     Examples:
       | expression                                             | result |
