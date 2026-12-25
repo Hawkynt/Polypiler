@@ -63,4 +63,42 @@ public sealed class RustArraySlotsTests {
     Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
   }
 
+  /// <summary>The ping-pong between two parameters and the copy back where the last pass left the result in the other (compression/bzip2.js, #3163).</summary>
+  private const string TwoParameters = """
+    /** @param {int32[]} p @param {int32[]} q @param {int32} n */
+    function sort(p, q, n) {
+      /** @type {int32[]} */
+      let src = p;
+      /** @type {int32[]} */
+      let dst = q;
+      for (let width = 1; width < n; width *= 2) {
+        for (let k = 0; k < n; ++k) dst[k] = src[n - 1 - k] * 2 + width;
+        /** @type {int32[]} */
+        const swap = src;
+        src = dst;
+        dst = swap;
+      }
+      if (src !== p) {
+        for (let k = 0; k < n; ++k) p[k] = src[k];
+      }
+    }
+    /** @param {int32} k @param {int32} n @returns {int32} */
+    export function run(k, n) {
+      const a = new Int32Array(n);
+      const b = new Int32Array(n);
+      for (let i = 0; i < n; ++i) a[i] = k + i;
+      sort(a, b, n);
+      return a[0] * 1000 + a[n - 1] * 10 + b[0];
+    }
+    """;
+
+  [Test]
+  public async Task TwoParametersPingPonged_SortAsTheInterpreterDoes() {
+    var module = JavaScriptFrontend.Import("two.mjs", TwoParameters).Module!;
+    // 2 and 8 take 1 and 3 passes, the result in the other array; 4 takes 2, in the first; 1 takes none.
+    PrototypeCall[] calls = [new("run", [1, 2]), new("run", [3, 4]), new("run", [5, 8]), new("run", [7, 1])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
+  }
+
 }

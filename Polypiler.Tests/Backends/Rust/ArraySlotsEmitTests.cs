@@ -113,4 +113,59 @@ public sealed class ArraySlotsEmitTests {
     Assert.That(text, Does.Not.Contain("_slots"), text);
   }
 
+  /// <summary>
+  /// The ping-pong between two parameters, <c>stableSortByRankPairs(sa, scratch, ...)</c> of compression/bzip2.js (#3163): the other
+  /// parameter's position is -1, and with no new array no list holds any. <c>DST</c> is what <c>dst</c> starts as.
+  /// </summary>
+  private const string TwoParameters = """
+    /** @param {int32[]} p @param {int32[]} q @param {int32} n */
+    function sort(p, q, n) {
+      /** @type {int32[]} */
+      let src = p;
+      /** @type {int32[]} */
+      let dst = DST;
+      for (let width = 1; width < n; width *= 2) {
+        for (let k = 0; k < n; ++k) dst[k] = src[n - 1 - k] + src.length;
+        /** @type {int32[]} */
+        const swap = src;
+        src = dst;
+        dst = swap;
+      }
+      if (src !== p) {
+        for (let k = 0; k < n; ++k) p[k] = src[k];
+      }
+      CHANGE
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) {
+      const a = new Int32Array(4);
+      a[1] = k;
+      sort(a, new Int32Array(4), k > 9 ? 4 : 3);
+      return a[0] + a[1];
+    }
+    """;
+
+  [Test]
+  public void ThePingPongOfTwoParameters_IsTheirPositions() {
+    var text = Emitted(TwoParameters.Replace("DST", "q", System.StringComparison.Ordinal).Replace("CHANGE", "", System.StringComparison.Ordinal));
+    Assert.That(text, Does.Contain("fn sort(p: &mut [i32], q: &mut [i32], n: i32)"), text);
+    Assert.That(text, Does.Contain("let mut src_at: i32 = 0;").And.Contain("let mut dst_at: i32 = -1;"), text);
+    Assert.That(text, Does.Not.Contain("p_slots"), text);
+  }
+
+  /// <summary>Two parameters and a new array: the positions -1 of the other parameter and 1 of the new one.</summary>
+  [Test]
+  public void ThePingPongOfTwoParametersAndANewArray_IsPositionsInAList() {
+    var text = Emitted(TwoParameters.Replace("DST", "n > 2 ? q : new Int32Array(n)", System.StringComparison.Ordinal).Replace("CHANGE", "", System.StringComparison.Ordinal)
+      .Replace("let dst = n > 2 ? q : new Int32Array(n);", "let dst = q;\n  if (n <= 2) dst = new Int32Array(n);", System.StringComparison.Ordinal));
+    Assert.That(text, Does.Contain("let mut dst_at: i32 = -1;").And.Contain("p_slots.push("), text);
+    Assert.That(Problems(TwoParameters.Replace("DST", "q", System.StringComparison.Ordinal).Replace("CHANGE", "", System.StringComparison.Ordinal)), Is.Empty);
+  }
+
+  /// <summary>The other parameter given another array: its variable is no place of its own, and the function stays as it was.</summary>
+  [Test]
+  public void ThePingPongOfTwoParameters_TheOtherAssigned_LeavesTheFunction()
+    => Assert.That(Problems(TwoParameters.Replace("DST", "q", System.StringComparison.Ordinal).Replace("CHANGE", "q = new Int32Array(1); q[0] = 1;", System.StringComparison.Ordinal)),
+      Has.Some.Contain("cannot be expressed in Rust"));
+
 }
