@@ -65,7 +65,7 @@ public static partial class GoEmitter {
 
     /// <summary>The package of a module as one file: its declarations in source order, the helpers after them, which the emitter puts into a file of their own.</summary>
     public GoFile Module(IrModule module) {
-      module = GoBlockValues.Restore(module);
+      module = GoStringArrays.Restore(GoBlockValues.Restore(module));
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 
@@ -95,7 +95,7 @@ public static partial class GoEmitter {
       declarations.AddRange(this.TypeDeclarations(module));
       declarations.AddRange(this.UnionDeclarations());
       declarations.AddRange(module.Constants.Select(this.Constant));
-      this._function = "the package";
+      this._function = GoNullness.Package;
       declarations.AddRange(module.Globals.Select(this.Global));
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
       var helpers = new List<GoDecl>();
@@ -155,6 +155,7 @@ public static partial class GoEmitter {
 
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {
+      module = GoStringArrays.Restore(module);
       this.Reserve();
       this.FindClasses(module);
       this.NameTypes(module);

@@ -251,7 +251,7 @@ public sealed class NullTests {
   [Test]
   public void AStringThatMayBeNull_IsRefusedWhereGoHoldsAString() {
     var test = new IrExprStmt(IsNull(Read(_text)));
-    var element = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.String), [Read(_text)]);
+    var element = new IrCollection(IrCollectionOp.ListOf, IrType.List(IrType.String), [Read(_text)]);
     const string Refusal = "PLY2151: operation 'a string that may be null where Go holds a string' cannot be emitted as Go in profile 'go1.27' (function 'f')";
     Assert.That(Problems(Function("f", element.Type, [_text], [], test, Return(element))), Is.EqualTo(new[] { Refusal }));
     Assert.That(Problems(Function("f", IrType.Optional(IrType.String), [_text], [], test, Return(new IrSome(Read(_text))))), Is.EqualTo(new[] { Refusal }));
@@ -265,12 +265,6 @@ public sealed class NullTests {
     var lambda = new IrLambda(signature, [], [_text], [], Block(Return(IsNull(Read(_text)))));
     Assert.That(Problems(tested, Function("f", signature, [], [], Return(new IrFunctionRef(signature, "tested")))), Has.Some.Contains("the function value 'tested' of a string that may be null"));
     Assert.That(Problems(Function("f", signature, [], [], Return(lambda))), Has.Some.Contains("a parameter of a function value that is a string that may be null"));
-  }
-
-  [Test]
-  public void AnElementTestedForNull_IsRefused() {
-    var array = new IrLocal("a", IrType.Array(IrType.String));
-    Assert.That(Problems(Function("f", IrType.Bool, [array], [], Return(IsNull(new IrArrayLoad(Read(array), Number(0)))))), Has.Some.Contains("IsNull of str"));
   }
 
   [TestCase("go1.18"), TestCase("go1.27")]

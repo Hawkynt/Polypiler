@@ -67,6 +67,10 @@ public static partial class GoEmitter {
     /// module compares arrays of the type each has room for one: <c>make([]T, n, max(n, 1))</c>.
     /// </summary>
     private GoExpr ArrayMade(IrNewArray creation) {
+      // The elements of a new array of strings are empty, not null (GoStringArrays).
+      if (this.ArrayType(creation) == _nullableStrings)
+        return this.CallHelper(GoHelpers.EmptyTexts, creation.Type, this.Expression(creation.Length));
+
       var (type, length) = (creation.Type, this.Expression(creation.Length));
       if (!this._comparedArrays.Contains(type) || creation.Length is IrConst { Value: not 0 })
         return new GoCall(Name("make"), [this.TypeOf(type), length]) { Type = type };

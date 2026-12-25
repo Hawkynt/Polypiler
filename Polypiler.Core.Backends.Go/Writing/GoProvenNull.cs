@@ -9,17 +9,21 @@ namespace Polypiler.Core.Backends.Go;
 /// <summary>
 /// Which reads of a string or an array of a function are known not to give <c>null</c> (#2965): behind a
 /// test for <c>null</c>, or behind a read that would have trapped on it. A place is a variable, a field of a
-/// variable or a global; what may write it takes the knowledge away again: an assignment, a store to the field
-/// of any object, and for fields and globals every call. A loop starts without what it writes itself, so one
+/// variable, a global, or the element of an array of strings in one of these at an index of variables and
+/// constants (#3123); what may write it takes the knowledge away again: an assignment, a store to the field
+/// of any object, to an element of any array of strings, and for all but variables every call. A loop starts without what it writes itself, so one
 /// walk is enough. A variable a lambda reads is never known.
 /// </summary>
 internal sealed class GoProvenNull {
 
-  /// <summary>A place: a variable, a field of the object a variable holds, or a global by its name.</summary>
-  private readonly record struct Place(IrLocal? Local, Identity Field, string? Global) {
+  /// <summary>A place: a variable, a field of the object a variable holds, or a global by its name; with an index an element of the array there.</summary>
+  private readonly record struct Place(IrLocal? Local, Identity Field, string? Global, IrExpr? Index = null) {
 
     /// <summary>Whether a call may write the place.</summary>
-    public bool IsShared => this.Field.Of is not null || this.Global is not null;
+    public bool IsShared => this.Field.Of is not null || this.Global is not null || this.Index is not null;
+
+    /// <summary>Whether the place is another one when a variable changes.</summary>
+    public bool Names(IrLocal local) => this.Local == local || (this.Index is { } index && IrTree.Nodes(index).Any(node => node is IrLocalRef read && read.Local == local));
 
   }
 
@@ -80,6 +84,8 @@ internal sealed class GoProvenNull {
     IrGlobalRef { Global: var global } => [new Place(null, default, global.Name)],
     IrBind { Local: var bound } bind when !this._captured.Contains(bound) => [new Place(bound, default, null), .. this.PlacesOf(bind.Value)],
     IrBlockValue block => this.PlacesOf(block.Value),
+    IrArrayLoad { Type.IsString: true, Index: var index } load when IrTree.Nodes(index).All(node => node is IrLocalRef or IrConst or IrConvert or IrUnary or IrBinary)
+      => this.PlacesOf(load.Array).Where(place => place.Index is null).Select(place => place with { Index = index }),
     _ => []
   };
 
@@ -88,9 +94,17 @@ internal sealed class GoProvenNull {
       state.Places.UnionWith(this.PlacesOf(value));
   }
 
-  private static void ForgetLocal(IrLocal local, State state) => state.Places.RemoveWhere(place => place.Local == local);
+  private static void ForgetLocal(IrLocal local, State state) => state.Places.RemoveWhere(place => place.Names(local));
 
   private static void ForgetField(IrField field, State state) => state.Places.RemoveWhere(place => ReferenceEquals(place.Field.Of, field));
+
+  private static void ForgetGlobal(IrGlobal global, State state) => state.Places.RemoveWhere(place => place.Global == global.Name);
+
+  /// <summary>Forgets every element: the array of a store may be the one of any place.</summary>
+  private static void ForgetElements(IrStore store, State state) {
+    if (store.Value.Type.IsString)
+      state.Places.RemoveWhere(place => place.Index is not null);
+  }
 
   private static void ForgetShared(State state) => state.Places.RemoveWhere(place => place.IsShared);
 
@@ -186,11 +200,14 @@ internal sealed class GoProvenNull {
     foreach (var operand in IrTree.Operands(expression))
       this.Expression(operand, state);
 
-    if (expression is IrLocalRef or IrFieldLoad or IrGlobalRef && IsTracked(expression.Type))
+    if (expression is IrLocalRef or IrFieldLoad or IrGlobalRef or IrArrayLoad && IsTracked(expression.Type))
       (this.PlacesOf(expression).Any(state.Places.Contains) ? this._proven : this._open).Add(expression);
 
     if (Calls(expression))
       ForgetShared(state);
+
+    if (expression is IrStep { Target: IrLocalRef stepped })
+      ForgetLocal(stepped.Local, state);
 
     // What traps on null has a value behind it; an operand evaluated later may have written the place again.
     IReadOnlyList<IrExpr> read = expression switch {
@@ -246,7 +263,7 @@ internal sealed class GoProvenNull {
         this.Written(assignment.Local, assignment.Value, state);
         return state;
       case IrGlobalAssign assignment:
-        state.Places.Remove(new(null, default, assignment.Global.Name));
+        ForgetGlobal(assignment.Global, state);
         if (this.IsValue(assignment.Value))
           this.Know(new IrGlobalRef(assignment.Global), state);
 
@@ -258,8 +275,12 @@ internal sealed class GoProvenNull {
 
         return state;
       case IrStore store:
-        if (IsQuiet(store.Index) && IsQuiet(store.Value))
+        ForgetElements(store, state);
+        if (IsQuiet(store.Index) && IsQuiet(store.Value)) {
           this.Know(store.Array, state);
+          if (this.IsValue(store.Value))
+            this.Know(new IrArrayLoad(store.Array, store.Index), state);
+        }
 
         return state;
     }
@@ -323,7 +344,10 @@ internal sealed class GoProvenNull {
           ForgetField(store.Field, state);
           break;
         case IrGlobalAssign assignment:
-          state.Places.Remove(new(null, default, assignment.Global.Name));
+          ForgetGlobal(assignment.Global, state);
+          break;
+        case IrStore store:
+          ForgetElements(store, state);
           break;
         case IrForEachCollection loop:
           foreach (var variable in new[] { loop.Element, loop.Value }.OfType<IrLocal>())
@@ -335,6 +359,9 @@ internal sealed class GoProvenNull {
       foreach (var node in IrTree.Expressions(statement).SelectMany(IrTree.Nodes)) {
         if (node is IrBind bind)
           ForgetLocal(bind.Local, state);
+
+        if (node is IrStep { Target: IrLocalRef stepped })
+          ForgetLocal(stepped.Local, state);
 
         if (Calls(node))
           ForgetShared(state);

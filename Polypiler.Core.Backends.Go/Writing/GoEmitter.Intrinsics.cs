@@ -129,10 +129,11 @@ public static partial class GoEmitter {
           return type.IsSigned ? this.Result(result, reversed) : reversed with { Type = result };
         }
         case IrIntrinsicOp.ArrayOf when result.IsArray && intrinsic.Arguments.Count == 0:
-          return this.EmptyArray(result);
+          return this.EmptyArray(this.ArrayType(intrinsic));
         case IrIntrinsicOp.ArrayOf when result.IsArray: {
-          var operands = this.Operands([.. intrinsic.Arguments.Select(argument => this.As(argument, result.Element!))]);
-          return new GoComposite(this.TypeOf(result), operands) { Type = result, PerLine = operands.Length > 8 ? 8 : 0 };
+          var held = this.ArrayType(intrinsic);
+          var operands = this.Operands([.. intrinsic.Arguments.Select(argument => this.As(argument, held.Element!))]);
+          return new GoComposite(this.TypeOf(held), operands) { Type = result, PerLine = operands.Length > 8 ? 8 : 0 };
         }
         case IrIntrinsicOp.HighWord: {
           var value = this.Expression(intrinsic.Arguments[0]);

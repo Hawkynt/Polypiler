@@ -21,20 +21,26 @@ public static partial class GoEmitter {
     /// <summary>The checks of an array for <c>nil</c>, by the type of its elements.</summary>
     private readonly Dictionary<IrType, string> _arrayChecks = [];
 
-    private static IrType PlaceType(IrType type, bool mayBeNull) => mayBeNull && type.IsString ? _nullableString : type;
+    /// <summary>The type of an array of strings that may be <c>null</c>, <c>[]*string</c> (#3123).</summary>
+    private static readonly IrType _nullableStrings = IrType.Array(_nullableString);
+
+    private static IrType PlaceType(IrType type, bool mayBeNull, bool holdsNulls) => holdsNulls ? _nullableStrings : mayBeNull && type.IsString ? _nullableString : type;
+
+    /// <summary>The type of an array as Go holds it: <c>[]*string</c> for one of strings that may be <c>null</c>.</summary>
+    private IrType ArrayType(IrExpr array) => this._nulls.HoldsNulls(this._function, array) ? _nullableStrings : array.Type;
 
     /// <summary>The type of a variable or parameter of a function: an optional string for a string that may be <c>null</c>.</summary>
-    private IrType PlaceType(string function, IrLocal local) => PlaceType(local.Type, this._nulls.MayBeNull(function, local));
+    private IrType PlaceType(string function, IrLocal local) => PlaceType(local.Type, this._nulls.MayBeNull(function, local), this._nulls.HoldsNulls(function, local));
 
     /// <summary>The type of a variable of the function being written.</summary>
     private IrType PlaceType(IrLocal local) => this.PlaceType(this._function, local);
 
-    private IrType PlaceType(IrField field) => PlaceType(field.Type, this._nulls.MayBeNull(field));
+    private IrType PlaceType(IrField field) => PlaceType(field.Type, this._nulls.MayBeNull(field), this._nulls.HoldsNulls(field));
 
-    private IrType PlaceType(IrGlobal global) => PlaceType(global.Type, this._nulls.MayBeNull(global));
+    private IrType PlaceType(IrGlobal global) => PlaceType(global.Type, this._nulls.MayBeNull(global), this._nulls.HoldsNulls(global));
 
     /// <summary>The type of the result of a function.</summary>
-    private IrType ResultType(IrFunction function) => PlaceType(function.ReturnType, this._nulls.GivesNull(function.Name));
+    private IrType ResultType(IrFunction function) => PlaceType(function.ReturnType, this._nulls.GivesNull(function.Name), this._nulls.GivesNulls(function));
 
     /// <summary>Whether a string is held through a pointer where it is read from.</summary>
     private bool IsPointer(IrExpr value) => value.Type.IsString && this._nulls.IsNullable(this._function, value);
@@ -102,7 +108,7 @@ public static partial class GoEmitter {
       if (this.IsPointer(tested))
         return new GoBinary(this.Expression(this.Nullable(tested)), op, Name("nil")) { Type = IrType.Bool };
 
-      // An element nothing was stored into is null in the IR and the empty string in Go.
+      // An element of an array that stays one of strings, and a field of a struct.
       if (tested is IrArrayLoad or IrFieldLoad)
         return null;
 
@@ -145,11 +151,12 @@ public static partial class GoEmitter {
       if (!this.MayBeNull(array))
         return written;
 
-      var element = array.Type.Element!;
+      var held = this.ArrayType(array);
+      var element = held.Element!;
       if (!this._arrayChecks.TryGetValue(element, out var name)) {
         name = this.TakeHelper($"plyNotNil{ReadableName(element)}s");
         this._arrayChecks[element] = name;
-        var type = this.TypeOf(array.Type);
+        var type = this.TypeOf(held);
         this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["a"], type)], [new GoField([], type)]), new GoBlock([
           new GoIf(null, new GoBinary(Name("a"), "==", Name("nil")), new GoBlock([new GoExprStmt(Call(Name("panic"), new GoString(NullReference)))]), null),
           new GoReturn([Name("a")])

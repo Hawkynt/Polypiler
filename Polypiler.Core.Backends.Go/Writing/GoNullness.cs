@@ -6,14 +6,14 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Go;
 
 /// <summary>
-/// Which strings and arrays of a module may be <c>null</c> (#2965). A Go <c>string</c> has no <c>nil</c>, so
+/// Which strings and arrays of a module may be <c>null</c> (#2965), elements of arrays among them (#3123). A Go <c>string</c> has no <c>nil</c>, so
 /// a place of one that may be is a <c>*string</c>; a slice has, but its length is 0 then, where the IR
 /// traps. A place may hold <c>null</c> where it is given <c>null</c> or a value that may be, where the module
 /// tests it, or where a constructor leaves the field of an object unset; the facts are the smallest set
 /// closed under what the module gives where. The methods of a virtual slot share their parameters and their result.
 /// Like the Rust backend's analysis, an exported parameter nothing tests is taken to be given a value.
 /// </summary>
-internal sealed class GoNullness {
+internal sealed partial class GoNullness {
 
   /// <summary>A place of the module: a variable of a function, a parameter of a slot by its number, a result, a field or a global.</summary>
   private readonly record struct Fact(string? Function, IrLocal? Local, int Parameter, object? Member);
@@ -128,6 +128,7 @@ internal sealed class GoNullness {
     IrGlobalRef global => Of(global.Global),
     IrCall call => this.ResultOf(call.Function),
     IrMethodCall call => this.ResultOf(call.Method.Function),
+    IrArrayLoad load => this.ElementsOf(function, load.Array),
     _ => null
   };
 
@@ -152,6 +153,8 @@ internal sealed class GoNullness {
     foreach (var method in module.Types.OfType<IrClassType>().SelectMany(type => type.Methods))
       this._slots[method.Function] = method.Root.Function;
 
+    this.JoinArrays(module);
+
     // Every value that enters a place, with the function it stands in.
     var given = new List<(string Function, IrExpr Value, Fact Place)>();
     foreach (var function in module.Functions) {
@@ -160,8 +163,13 @@ internal sealed class GoNullness {
     }
 
     foreach (var global in module.Globals)
-      if (global.Initializer is { } initializer && IsTracked(global.Type))
-        given.Add(("", initializer, Of(global)));
+      if (global.Initializer is { } initializer) {
+        if (IsTracked(global.Type))
+          given.Add(("", initializer, Of(global)));
+
+        foreach (var made in IrTree.Nodes(initializer).OfType<IrIntrinsic>())
+          this.GiveElements(Package, made, given);
+      }
 
     foreach (var type in module.Types.OfType<IrClassType>())
       foreach (var field in type.Fields.Where(field => IsTracked(field.Type)))
@@ -226,6 +234,9 @@ internal sealed class GoNullness {
         case IrFieldStore store when IsPlace(store.Field, store.Target.Type):
           Give(store.Value, Of(store.Field));
           break;
+        case IrStore store when this.ElementsOf(function.Name, store.Array) is { } stored:
+          Give(store.Value, stored);
+          break;
         case IrReturn result when !isLambda:
           Give(result.Value, this.ResultOf(function.Name));
           break;
@@ -251,11 +262,20 @@ internal sealed class GoNullness {
           case IrMethodCall call:
             Arguments(call.Method.Function, call.Arguments, call.Target is null ? 0 : 1);
             break;
+          case IrIntrinsic made:
+            this.GiveElements(function.Name, made, given);
+            break;
           case IrLambda lambda:
             this.Collect(function, lambda.Body, true, given);
             break;
         }
     }
+  }
+
+  /// <summary>Gives the elements of an array of strings written out to the elements of its class.</summary>
+  private void GiveElements(string function, IrIntrinsic made, List<(string, IrExpr, Fact)> given) {
+    if (made.Op == IrIntrinsicOp.ArrayOf && this.ElementsOf(function, made) is { } elements)
+      given.AddRange(made.Arguments.Select(argument => (function, argument, elements)));
   }
 
   private void Test(string function, IrExpr tested, HashSet<IrLocal> elements) {

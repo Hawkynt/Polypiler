@@ -481,7 +481,7 @@ public static partial class GoEmitter {
         return [new GoAssign([place], op + "=", [this.Expression(binary.Right)])];
       }
 
-      var operands = this.Operands(store.Array, Unclamped(store.Index), this.As(store.Value, store.Array.Type.Element!));
+      var operands = this.Operands(store.Array, Unclamped(store.Index), this.As(store.Value, this.ArrayType(store.Array).Element!));
       return [new GoAssign([new GoIndex(operands[0], operands[1])], "=", [operands[2]])];
     }
 

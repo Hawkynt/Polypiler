@@ -162,7 +162,7 @@ UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of 
 source starts every run of a program with the same seed.
 
 Refused: a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; interfaces, classes that implement one, type tests and casts between a class and an interface,
-exception classes of the module, a clause or a type test for one class of exception, a string that may be `null` as an element, a member of a union or for a function value, the value equality of a record class, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
+exception classes of the module, a clause or a type test for one class of exception, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the value equality of a record class, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Regular expressions
@@ -203,8 +203,21 @@ the field of any object, may be written, which for fields and globals is every c
 | length or view of an array | `len(a)` where it is proven, otherwise `len(plyNotNilUint8s(a))`, which panics with `null reference`: Go's `len(nil)` is 0 |
 | element of a `null` array | `a[i]`, which panics with Go's own `index out of range` |
 
-An array of strings holds the empty string where nothing was stored, so a test of an element for `null`
-is `PLY2151`.
+Arrays of strings that may be one array share the type of their elements (#3123): a variable, parameter, result,
+field or global is in one class with everything it is given. Where the module stores `null` in an array of the
+class or tests an element for it, all of them are `[]*string`; every other array of strings stays `[]string`.
+What is proven of `a[i]` holds until a variable in it is written, an element of any array of strings is
+stored, or a function is called.
+
+| IR | Go |
+| --- | --- |
+| `keys[slot] !== null && keys[slot] !== key` | `keys[slot] != nil && *keys[slot] != key` |
+| `keys[slot] = key`, `= null` | `keys[slot] = &[]string{key}[0]`, `= nil` |
+| `new Array(n)` of strings, whose elements are empty | `make([]string, n)`; `plyEmptyTexts(n)` where they are `[]*string`, whose elements share one empty string |
+
+The class of an array that goes to an operation of the library, a closure or function value, into another
+collection, through a conditional, or that is compared with another array stays `[]string`, and `null` stored or tested in
+it is `PLY2151`; so it is in lists, maps and sets.
 
 ## Integers of any size
 

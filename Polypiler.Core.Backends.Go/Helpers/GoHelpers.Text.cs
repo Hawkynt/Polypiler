@@ -40,6 +40,9 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of the equality of two strings that may both be <c>null</c> (#2965).</summary>
   public const string EqualText = "plyEqualText";
 
+  /// <summary>The name of the helper of a new array of strings that may be <c>null</c>, each the empty string: they share one, which no pointer writes (#3123).</summary>
+  public const string EmptyTexts = "plyEmptyTexts";
+
   /// <summary>The name of the helper of the byte at which a number of UTF-16 code units ends, which panics inside a surrogate pair and behind the string (#2994).</summary>
   public const string Utf16Offset = "plyUTF16Offset";
 
@@ -65,6 +68,16 @@ internal static partial class GoHelpers {
       		return a == b
       	}
       	return *a == *b
+      }
+      """,
+    [EmptyTexts] = """
+      func plyEmptyTexts(n int32) []*string {
+      	a := make([]*string, n)
+      	empty := &[]string{""}[0]
+      	for i := range a {
+      		a[i] = empty
+      	}
+      	return a
       }
       """,
     [Utf16Length] = """
