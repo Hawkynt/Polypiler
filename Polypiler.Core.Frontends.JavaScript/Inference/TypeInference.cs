@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -38,6 +39,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
   /// <summary>The steps of loop counters that waited for their bound and no longer do: the fixpoint settled with the bound still undecided (#3248).</summary>
   private readonly HashSet<Expression> _released = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The values each loop counter that stays an <c>int32</c> takes, from its start to the value it leaves the loop with (#3356).</summary>
+  private readonly Dictionary<Variable, (Int128 Low, Int128 High)> _counted = [];
 
   /// <summary>Whether a stated type is a 64-bit integer, which the values decide to be a Number or a <c>BigInt</c> (#1401).</summary>
   private static bool IsStatedLong(JsType stated) => stated is { Kind: JsKind.BigInt, IsStated: true };
@@ -901,14 +905,46 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// value the test admits, the bound or one short of it, plus the step is still one (#3196 for <c>+=</c> and <c>-=</c>).
   /// </summary>
   public bool Counts(FunctionModel model, Expression step) {
-    if (!model.Counters.TryGetValue(step, out var counter) || this.Of(counter.Start) is not { IsInteger: true } start || !start.Within(IrType.I32)
-        || this.Of(counter.Bound) is not { IsExactInteger: true } bound || !bound.Within(IrType.I32))
+    if (!model.Counters.TryGetValue(step, out var counter))
       return false;
 
-    return counter.Up
-      ? (counter.Inclusive ? bound.High : bound.High - 1) + counter.By <= int.MaxValue
-      : (counter.Inclusive ? bound.Low : bound.Low + 1) - counter.By >= int.MinValue;
+    if (this.Of(counter.Start) is not { IsInteger: true } start || !start.Within(IrType.I32)
+        || this.Of(counter.Bound) is not { IsExactInteger: true } bound || !bound.Within(IrType.I32))
+      return this.Uncounted(counter);
+
+    var (low, high) = counter.Up
+      ? (start.Low, Int128.Max(start.High, (counter.Inclusive ? bound.High : bound.High - 1) + counter.By))
+      : (Int128.Min(start.Low, (counter.Inclusive ? bound.Low : bound.Low + 1) - counter.By), start.High);
+    if (low < int.MinValue || high > int.MaxValue)
+      return this.Uncounted(counter);
+
+    // Every value the counter takes, the one it leaves the loop with included: the arithmetic of whole doubles reads it so (#3356).
+    // A range that changes forgets what was typed of the old one.
+    if (this._counted.GetValueOrDefault(counter.Variable) != (low, high)) {
+      this._counted[counter.Variable] = (low, high);
+      this._known.Clear();
+    }
+
+    return true;
   }
+
+  /// <summary>A counter that is no longer one forgets its range, and what was typed of it (#3356); always <see langword="false"/>.</summary>
+  private bool Uncounted(LoopCounter counter) {
+    if (this._counted.Remove(counter.Variable))
+      this._known.Clear();
+    return false;
+  }
+
+  /// <summary>
+  /// A counter of a loop read in the arithmetic of whole doubles, as the range of the values it takes (#3356): the counter stays
+  /// an <c>int32</c>, but <c>2 * x</c> of <c>for (let x = 0; x &lt; 5; ++x)</c> is a whole double from 0 to 8, which the integer
+  /// elements JSDoc states hold, not one of the whole range of 32 bits times two.
+  /// </summary>
+  private JsType Counted(Node node, JsType type)
+    => node is Identifier && type is { IsInteger: true, IsAbsent: false, Enum: null } && this._scope!.Bindings.GetValueOrDefault(node) is Variable variable
+      && this._counted.TryGetValue(variable, out var range) && range.Low >= type.Low && range.High <= type.High
+      ? JsType.Integer(range.Low, range.High)
+      : type;
 
   /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound.</summary>
   private static JsType Stepped(JsType type) => type.Kind == JsKind.BigInt ? JsType.UnboundedBigInt : JsType.F64;
