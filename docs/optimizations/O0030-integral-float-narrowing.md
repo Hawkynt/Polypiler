@@ -229,6 +229,19 @@ for i := float64(0.0); i < float64(plyUTF16Len(hexString)); i += 2.0 {
 for i := int64(0); i < int64(plyUTF16Len(hexString)); i += 2 {
 ```
 
+A function that only converts the number it is given, `function ToUint32(value) { return value >>> 0; }`, hides the
+conversion from the sum handed to it. `GoConversionCalls` writes the conversion in the place of the call
+([#3242](https://github.com/Hawkynt/Polypiler/issues/3242)) where the argument is an operator on whole numbers, or an integer
+made a float, and no value of it reaches `2^53`. The function has one parameter, an `f64`, and returns it converted to an
+integer, cut by constants at most. A call with a product a double may round, a fraction or a variable alone stays a call.
+
+```go
+// xtea.js, before
+v0 = toUint32(float64(v0) + float64(xor32(…)))
+// after
+v0 = v0 + xor32(…)
+```
+
 A million blocks of `hash/sha256.js` take 0.60 s of CPU time after and 1.12 s before (go1.27.4, the best of 7 runs).
 
 ## When it applies

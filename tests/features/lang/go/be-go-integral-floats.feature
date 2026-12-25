@@ -1,6 +1,6 @@
 @EndToEnd @Layer.go
 Feature: Go backend: whole-number arithmetic
-  O0030 in Go (#3097): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on
+  O0030 in Go (#3097, #3242): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on
   integers; what shows the sign of a zero stays a float64.
 
   Scenario: An index of whole numbers is computed with integers
@@ -21,3 +21,16 @@ Feature: Go backend: whole-number arithmetic
     When it is translated to Go
     Then "h" of 0 is 1 and of 1 is 4
     And "h" of 2147483647 panics with "integer overflow"
+
+  Scenario: A sum converted by a function is a sum of integers
+    Given the JavaScript source "function ToUint32(value) { return value >>> 0; } export function f(n) { const a = (n | 0) >>> 0; const b = (a ^ 5) >>> 0; return ToUint32(a + b) | 0; }"
+    When it is translated to Go
+    Then the package contains "int32(a) + int32(b)"
+    And the package does not contain "float64("
+    And "f" of 0 is 5 and of -1 is -7
+
+  Scenario: A product a double rounds is still rounded
+    Given the JavaScript source "function ToUint32(value) { return value >>> 0; } export function g(n) { const a = (n | 0) >>> 0; return ToUint32(a * a) | 0; }"
+    When it is translated to Go
+    Then the package contains "toUint32(float64("
+    And "g" of -1 is 0 and of 65537 is 131073
