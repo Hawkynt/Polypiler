@@ -78,6 +78,23 @@ public static class JsHelpers {
   /// </summary>
   public const string Integer = "PlyJsInteger";
 
+  /// <summary>
+  /// <c>(str, str) → i32</c>: <c>a.localeCompare(b)</c> with no locales or options (#3007), -1, 0 or 1 as V8 returns it: the
+  /// <see cref="CollationKey"/> of both strings compared by code unit.
+  /// </summary>
+  public const string LocaleCompare = "PlyJsLocaleCompare";
+
+  /// <summary>
+  /// <c>str → str</c>: the sort key of an ASCII string under CLDR's root collation, alternate non-ignorable
+  /// (<see cref="JsCollation"/>): the primary weights of its code units, the separator 1, the secondary weights, the separator,
+  /// the tertiary weights, each weight a code unit and a weight of 0 left out. A code unit beyond U+007F raises a
+  /// <c>NotSupportedException</c> with <see cref="CollationMessage"/>.
+  /// </summary>
+  public const string CollationKey = "PlyJsCollationKey";
+
+  /// <summary>The message of the error <see cref="CollationKey"/> raises for a string beyond ASCII.</summary>
+  public const string CollationMessage = "localeCompare of a string beyond ASCII, whose collation is not built in";
+
   /// <summary>The message of the <c>RangeError</c> <see cref="Integer"/> raises.</summary>
   public const string FractionMessage = "a number that is no integer where an integer is required";
 
@@ -113,6 +130,14 @@ public static class JsHelpers {
     }
 
     return [.. needed.Select(name => All[name])];
+  }
+
+  /// <summary>The tables some helpers read: the weights of the collation where <see cref="CollationKey"/> is among them.</summary>
+  /// <param name="names">The names of the functions a module holds.</param>
+  /// <returns>The tables.</returns>
+  public static IReadOnlyList<IrModuleConst> Constants(IEnumerable<string> names) {
+    ArgumentNullException.ThrowIfNull(names);
+    return names.Contains(CollationKey, StringComparer.Ordinal) ? [JsCollation.Weights] : [];
   }
 
   #region The vocabulary
@@ -190,7 +215,7 @@ public static class JsHelpers {
     IrFunction[] functions = [
       BuildToPrimitive(), BuildObjectText(), BuildToNumber(), BuildToString(), BuildTruthy(), BuildTypeOf(),
       BuildAdd(), BuildArithmetic(), BuildBits(), BuildNegate(), BuildBitNot(), BuildCompare(),
-      BuildStrictEqual(), BuildLooseEqual(), BuildEquality(), BuildInteger()
+      BuildStrictEqual(), BuildLooseEqual(), BuildEquality(), BuildInteger(), BuildCollationKey(), BuildLocaleCompare()
     ];
     return functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
   }
@@ -366,6 +391,47 @@ public static class JsHelpers {
       If(new IrBinary(IrBinaryOp.NotEqual, Intrinsic(IrIntrinsicOp.Truncate, IrType.F64, Ref(v)), Ref(v)),
         new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException), IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 1), [new IrStrConst(FractionMessage)]))),
       Return(Ref(v)));
+  }
+
+  /// <summary>
+  /// The sort key of <see cref="CollationKey"/>, the UCA's (UTS #10 §7.3) for strings of single collation elements: every weight
+  /// is 0x0002 or more, so the separator 1 orders a string whose weights at a level are a prefix of another's first, and the
+  /// key's order by code unit is the collation's to the tertiary level. The weights are below the surrogates, so every target
+  /// compares them as code points too.
+  /// </summary>
+  private static IrFunction BuildCollationKey() {
+    var s = Local("s", IrType.String);
+    var levels = new[] { Local("primary", IrType.String), Local("secondary", IrType.String), Local("tertiary", IrType.String) };
+    var (i, c, weight) = (Local("i", IrType.I32), Local("c", IrType.I32), Local("weight", IrType.I32));
+    IrExpr Binary(IrBinaryOp op, IrExpr left, IrExpr right) => new IrBinary(op, left, right);
+    IrStmt[] Weigh(int level) => [
+      Assign(weight, new IrArrayLoad(new IrConstRef(JsCollation.Weights), Binary(IrBinaryOp.Add, Binary(IrBinaryOp.Multiply, Ref(c), I32(3)), I32(level)))),
+      If(Binary(IrBinaryOp.NotEqual, Ref(weight), I32(0)),
+        Assign(levels[level], Concat(Ref(levels[level]), Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, new IrConvert(IrType.U16, Ref(weight))))))
+    ];
+    var separator = new IrStrConst("\u0001");
+    return Function(CollationKey, IrType.String, [s], [
+      .. levels.Select(level => Declare(level, new IrStrConst(""))),
+      Declare(i, I32(0)),
+      Declare(weight, I32(0)),
+      new IrWhile(Binary(IrBinaryOp.Less, Ref(i), Intrinsic(IrIntrinsicOp.StrLength, IrType.I32, Ref(s))), new IrBlock([
+        Declare(c, new IrConvert(IrType.I32, Intrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, Ref(s), Ref(i)))),
+        If(Binary(IrBinaryOp.Greater, Ref(c), I32(0x7F)),
+          new IrThrow(new IrNew(IrType.Object(IrExceptionClass.NotSupportedException), IrExceptionClass.Constructor(IrExceptionClass.NotSupportedException, 1), [new IrStrConst(CollationMessage)]))),
+        .. Weigh(0), .. Weigh(1), .. Weigh(2),
+        Assign(i, Binary(IrBinaryOp.Add, Ref(i), I32(1)))
+      ])),
+      Return(Concat(Concat(Concat(Concat(Ref(levels[0]), separator), Ref(levels[1])), separator), Ref(levels[2])))]);
+  }
+
+  /// <summary><see cref="LocaleCompare"/>: the keys of both strings by code unit, the difference as its sign.</summary>
+  private static IrFunction BuildLocaleCompare() {
+    var (a, b, order) = (Local("a", IrType.String), Local("b", IrType.String), Local("order", IrType.I32));
+    return Function(LocaleCompare, IrType.I32, [a, b],
+      Declare(order, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, Call(CollationKey, IrType.String, Ref(a)), Call(CollationKey, IrType.String, Ref(b)))),
+      If(new IrBinary(IrBinaryOp.Less, Ref(order), I32(0)), Return(I32(-1))),
+      If(new IrBinary(IrBinaryOp.Greater, Ref(order), I32(0)), Return(I32(1))),
+      Return(I32(0)));
   }
 
   /// <summary>The unary <c>-</c> (§13.5.5): the operand to a number, negated.</summary>

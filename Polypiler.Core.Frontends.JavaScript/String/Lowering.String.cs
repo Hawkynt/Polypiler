@@ -393,7 +393,14 @@ internal sealed partial class Lowering {
       case "repeat":
         Takes(1, 1);
         return Str(IrIntrinsicOp.StrRepeat, _str, text, this.StringPosition(arguments[0]));
-      case "localeCompare" or "toLocaleUpperCase" or "toLocaleLowerCase":
+      case "localeCompare":
+        // Without locales or options, ICU's root collation, which is a table on ASCII (#3007).
+        if (arguments.Count > 1)
+          throw this.Unsupported(call, "localeCompare with locales or options, which depend on the locale");
+
+        Takes(1, 1);
+        return this.Helper(JsHelpers.LocaleCompare, IrType.I32, text, this.Text(arguments[0], "an argument of localeCompare"));
+      case "toLocaleUpperCase" or "toLocaleLowerCase":
         throw this.Unsupported(call, $"{method}, which depends on the locale");
       case "toUpperCase" or "toLowerCase":
         Takes(0, 0);

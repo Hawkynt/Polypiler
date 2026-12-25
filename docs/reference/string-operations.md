@@ -111,8 +111,20 @@ an empty one before a match at the start and after one at the end, the whole str
 receiver and the position of `charAt`, the positions of `substring`, a needle `$&` repeats - is
 evaluated once into a local where it has an effect, the receiver first where an argument has one, so
 every effect happens once and in JavaScript's order (#2477).
+`s.localeCompare(t)` without locales or options (#3007) is ICU's root collation on ASCII strings, which node
+uses for a default locale that orders ASCII as root does (`de-DE` and `en-US` do). The weights are those
+of CLDR 48's `common/uca/allkeys_CLDR.txt` (UCA 17.0.0, node 22's ICU 78), copied into a table of the
+module (`PlyJsCollationWeights`): every ASCII code point has one collation element there, so the
+primary weights over the whole string decide first, then the secondary, then the tertiary - lower case
+before upper, `"a" < "A" < "b"` - and the control characters U+0000 to U+0008, U+000E to U+001F and
+U+007F, all of whose weights are 0, count for nothing. Punctuation and digits sort before the letters in
+the file's order (`_` before `-`, `$` last before `0`). The result is -1, 0 or 1, as V8 returns it. A
+function of the module builds a key of each string whose order by code unit is the collation's, so every
+target computes the same order and none uses its own collation. A code unit beyond U+007F raises a
+`NotSupportedException` by name where JavaScript returns its order: the caveat `js-locale-compare`
+announces it.
 
-Refused, each by name (`PLY1102`): `localeCompare` and the locale methods (`toLocaleUpperCase`,
+Refused, each by name (`PLY1102`): `localeCompare` with locales or options and the locale methods (`toLocaleUpperCase`,
 `toLocaleLowerCase`), `normalize`, tagged templates (`String.raw`), regular expressions but the test of a
 literal and the replace of one class ([below](#regular-expressions)), the patterns
 `` $` ``, `$'` and `$n` and a replacement that is no constant, `replaceAll` with a needle that may be
