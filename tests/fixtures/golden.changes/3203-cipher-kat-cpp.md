@@ -1,0 +1,1 @@
+- tests/fixtures/cpp/golden/trees/infra_cipher-mini_cpp_xorsum.cpp.tree.golden: the outcome of the new fixture cipher-mini/cpp/xorsum.cpp, which the grammar refuses at its member initializer list (#3203) (source: the generated CppGrammarParser of cpp.pgram, unchanged on this branch, run on the file as it is now)

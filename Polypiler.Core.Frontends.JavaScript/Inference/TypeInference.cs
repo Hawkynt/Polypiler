@@ -440,7 +440,25 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// (#2650), as the lowering leaves that branch out. Types only widen, so a branch skipped while the variable is decided is taken
   /// up once it no longer is.
   /// </summary>
-  private static bool Reached(Flow flow) => flow.Guards.All(guard => IsArray(guard.Tested.Type) != !guard.IsArray);
+  private static bool Reached(Flow flow)
+    => flow.Guards.All(guard => (guard.Typeof is null ? IsArray(guard.Tested.Type) : Typeof(guard.Tested.Type) is { } kind ? kind == guard.Typeof : null) != !guard.Holds);
+
+  /// <summary>
+  /// What <c>typeof</c> says of a value of a type (ECMA-262 §13.5.3): <c>object</c> of an array - an Array, a typed array or either - an
+  /// object, a Map or a Set, which <c>null</c> is as well, and the kind of a number, a string, a boolean, a BigInt or a function no absent value reaches; <see langword="null"/> where
+  /// the type does not decide it.
+  /// </summary>
+  private static string? Typeof(JsType type) => type switch {
+    { MayBeUndefined: true } => null,
+    { Kind: JsKind.Array or JsKind.Record or JsKind.Object or JsKind.Map or JsKind.Set } => "object",
+    { MayBeNull: true } => null,
+    { Kind: JsKind.Number } => "number",
+    { Kind: JsKind.String } => "string",
+    { Kind: JsKind.Boolean } => "boolean",
+    { Kind: JsKind.BigInt } => "bigint",
+    { Kind: JsKind.Function } => "function",
+    _ => null
+  };
 
   /// <summary>What <c>Array.isArray</c> of a value of a type is: true of an <c>Array</c> no absent value reaches, false of a number, a string, a boolean or a BigInt; <see langword="null"/> where the type does not decide it.</summary>
   private static bool? IsArray(JsType type) => type switch {
