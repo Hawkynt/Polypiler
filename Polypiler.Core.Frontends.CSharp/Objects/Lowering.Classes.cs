@@ -175,6 +175,11 @@ internal sealed partial class Lowering {
         var fieldSymbol = (IFieldSymbol)model.GetDeclaredSymbol(variable)!;
         // A private field of a base class shares the name: below ES2022 both would be one property of the object.
         this.NotHiding(fieldSymbol, variable);
+        if (declared.Origin is null && this.IsTupleTable(member, variable, fieldSymbol)) {
+          this._staticOwners[fieldSymbol] = declared;
+          continue;
+        }
+
         var fieldType = this.ClassFieldType(fieldSymbol.Type, member.Declaration.Type);
         if (fieldSymbol.IsStatic && declared.Origin is not null)
           throw new UnsupportedException(variable, "a static field of a generic class");

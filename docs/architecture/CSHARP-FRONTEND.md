@@ -86,6 +86,7 @@ become IR operations instead of imported functions.
 | `static` properties of a static class that are constants: `=> 5`, `{ get; } = 5`, `ReadOnlySpan<T> => [1, 2]`, `=> "…"u8` | A constant of the module. A table that is only indexed, measured or enumerated is a constant table and read without a view; one that is sliced, copied, passed or kept is an array of the module, made once and never written. A property that computes its value, has a setter or gives an array is refused |
 | `struct`, `readonly struct`, record structs | IR value records and value copies; [records](../reference/records.md) |
 | Value tuples of numbers, truth values, enums, structs, tuples and arrays of numbers | One struct of the module per list of element types; a deconstruction is a store per element; [tuples](../reference/records.md#value-tuples-of-c) |
+| `static readonly` tables of tuples of constants that are only read | A constant table per element that is read, [module state](../reference/module-state.md) |
 | Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch; [classes](../reference/classes.md) |
 | Nullable values and null-aware operators | Explicit optional operations; [optional values](../reference/optional-values.md) |
 | Enums | Named integer types and their operations; [enums](../reference/enums.md) |

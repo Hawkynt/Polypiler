@@ -146,7 +146,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this._diagnostics.Count == 0)
       this.CheckWhenAll(name, functions);
 
-    var module = new IrModule(name, functions, this._constants.Values.ToList()) {
+    var module = new IrModule(name, functions, [.. this._constants.Values, .. this.TupleColumns]) {
       Types = [.. this._types], Globals = [.. this._initialized.Select(entry => entry.Global)],
       Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[]],
       ForeignFunctions = this.ForeignFunctions, ScopeFunctions = this.ScopeFunctions(functions)
@@ -175,6 +175,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     foreach (var variable in field.Declaration.Variables) {
       var symbol = (IFieldSymbol)model.GetDeclaredSymbol(variable)!;
+      if (this.IsTupleTable(field, variable, symbol))
+        continue;
+
       var type = IsGrid(symbol.Type) ? this.GridType(field, variable, symbol) : this.Map(symbol.Type, field.Declaration.Type);
       if (!constant && this.IsState(field, variable, symbol)) {
         this.State(field, variable, symbol, type);
@@ -441,6 +444,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case ForStatementSyntax loop:
         into.Add(this.For(loop));
+        break;
+      case CommonForEachStatementSyntax loop when this.TupleTableForEach(loop) is { } entries:
+        into.Add(entries);
         break;
       case ForEachStatementSyntax loop when IsGrid(model.GetTypeInfo(loop.Expression).Type):
         into.Add(this.ForEach(loop));
@@ -956,6 +962,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (expression is AwaitExpressionSyntax awaited)
       return this.Await(awaited);
+
+    if (this.TupleTableValue(expression, type) is { } entry)
+      return entry;
 
     if (this.PointerNatural(expression, type) is { } pointerNode)
       return pointerNode;

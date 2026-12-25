@@ -83,7 +83,7 @@ where every tuple type of that list the sources write with names gives the same 
 | a tuple converted to one of other element types | `IrStructNew` of the converted fields | supported |
 | `==`, `!=` of tuples whose elements compare exactly | `IrStructEquals`, `IsEquatable` | supported |
 | `==` with a floating-point or array element, or where the sources pass an element by reference | — | `PLY1002` |
-| an element of another type, such as `string`; a nested deconstruction; `Deconstruct` methods; `Equals`, `GetHashCode`, `ToString`; a dictionary or set of tuples; a static field of tuples | — | `PLY1002` |
+| an element of another type, such as `string`; a nested deconstruction; `Deconstruct` methods; `Equals`, `GetHashCode`, `ToString`; a dictionary or set of tuples; a static field of tuples other than a [constant table](module-state.md#c-frontend) that is only read | — | `PLY1002` |
 
 ## JavaScript frontend
 

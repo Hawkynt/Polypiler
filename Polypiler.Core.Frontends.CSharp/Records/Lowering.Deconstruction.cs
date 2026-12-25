@@ -44,6 +44,13 @@ internal sealed partial class Lowering {
       return true;
     }
 
+    if (this.EntryOf(right) is var (table, position)) {
+      var index = this.Once(this.ArrayIndex(position), into);
+      this._moving = outer;
+      this.StoreEntry(table, index, targets, right, into);
+      return true;
+    }
+
     var value = this.Once(this.Value(right), into);
     this._moving = outer;
     this.StoreFields(value, targets, into);

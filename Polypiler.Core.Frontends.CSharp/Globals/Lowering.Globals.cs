@@ -35,6 +35,9 @@ internal sealed partial class Lowering {
   /// <summary>The field whose initializer is being lowered.</summary>
   private IFieldSymbol? _initializing;
 
+  /// <summary>Whether the initializers are being lowered, not the functions behind them.</summary>
+  private bool _isInitializing;
+
   /// <summary>
   /// Finds the <c>static readonly</c> arrays whose elements are written: by an assignment, a compound
   /// assignment, <c>++</c> or <c>--</c> of an element, or as the array <c>Array.Fill</c> or
@@ -95,14 +98,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether the initializer of an array is anything but a list of constants.</summary>
   private static bool IsComputed(BoundModel semantics, ExpressionSyntax initializer) {
-    IEnumerable<ExpressionSyntax>? elements = initializer switch {
-      InitializerExpressionSyntax list => Cells(list),
-      ArrayCreationExpressionSyntax { Initializer: { } list } => Cells(list),
-      ImplicitArrayCreationExpressionSyntax creation => Cells(creation.Initializer),
-      CollectionExpressionSyntax collection when collection.Elements.All(element => element is ExpressionElementSyntax)
-        => collection.Elements.Cast<ExpressionElementSyntax>().Select(element => element.Expression),
-      _ => null
-    };
+    var elements = Listed(initializer);
     return elements is null || !elements.All(element => semantics.GetConstantValue(element).HasValue);
   }
 
@@ -136,9 +132,12 @@ internal sealed partial class Lowering {
 
   /// <summary>Lowers the initializers of the fields that hold state, in source order: each may read the ones before it.</summary>
   private void Globals() {
+    this._isInitializing = true;
     foreach (var field in this._state)
       if (!this._globals.ContainsKey(field.Symbol))
         this.Global(field);
+
+    this._isInitializing = false;
   }
 
   /// <summary>Lowers the initializer of one field that holds state and adds its global.</summary>
