@@ -799,6 +799,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var right = this.Value(assignment.Right);
     var combined = left.Type.IsEnum || right.Type.IsEnum
       ? EnumBinary(op, left, right, this.Map(operation.ReturnType, assignment), assignment, trap)
+      : this.TruthOperation(op, left, right, assignment.Left, assignment.Right) is { } truth ? truth
       : this.IsMath(assignment) ? MathBinary(op, left, right, assignment, trap)
       : Binary(op, left, right, assignment, trap);
     into.Add(target.Write(Convert(combined, current.Type, trap)));
@@ -1214,6 +1215,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var right = this.Value(binary.Right);
     if (left.Type.IsEnum || right.Type.IsEnum)
       return EnumBinary(op.Value, left, right, this.Map(model.GetTypeInfo(binary).Type, binary), binary, this.IsChecked(binary));
+
+    if (this.TruthOperation(op.Value, left, right, binary.Left, binary.Right) is { } truth)
+      return truth;
 
     if (this.IsMath(binary))
       return MathBinary(op.Value, left, right, binary, this.IsChecked(binary));
