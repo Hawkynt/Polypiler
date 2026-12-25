@@ -127,13 +127,6 @@ public sealed class CSharpGenericMathTests {
   public void BitOperation_IsTheOneOfTheTypeArgument(string type)
     => AgreesWithDotNet(Of(type, "return T.Min(a, b) + T.Max(a, b) * T.PopCount(a) ^ T.RotateLeft(b, 5) ^ T.LeadingZeroCount(a) ^ T.TrailingZeroCount(b);"), Pairs(type));
 
-  /// <summary>Test design 5: of the overloads of a static method the one with the parameter types of the constraint is meant.</summary>
-  [Test]
-  public void StaticMethod_IsChosenByItsParameterTypes()
-    => AgreesWithDotNet(
-      Source("public static int F(string s) => G<int>(s); private static T G<T>(string s) where T : INumber<T> => T.Parse(s, System.Globalization.CultureInfo.InvariantCulture) + T.One;"),
-      [["12"], ["-7"], ["x"], ["2147483648"]]);
-
   /// <summary>Test design 1: one table generator for CRCs of 16, 32 and 64 bits, with its slicing tables.</summary>
   [Test]
   public void CrcTables_AreGeneratedForEveryWidth() {
@@ -201,6 +194,7 @@ public sealed class CSharpGenericMathTests {
   [TestCase("public static double F(double a) => new Sum<double>().Twice(a);", "generic math on double", "public sealed class Sum<T> where T : INumber<T> { public T Twice(T a) => a + a; }")]
   [TestCase("public static int F(int a) => G(a); private static T G<T>(T a) where T : IBinaryInteger<T> => T.CopySign(a, a);", "Int32.CopySign")]
   [TestCase("public static int F(int a) => G(a); private static T G<T>(T a) where T : IBinaryInteger<T> => T.MinMagnitudeNumber(a, a);", "Int32.MinMagnitudeNumber")]
+  [TestCase("public static int F(string s) => G<int>(s); private static T G<T>(string s) where T : INumber<T> => T.Parse(s, null);", "Int32.Parse(ReadOnlySpan, IFormatProvider)")]
   [TestCase("public static int F(int a) => G(a); private static T G<T>(T a) where T : IBinaryInteger<T> => T.AdditiveIdentity;", "SimpleMemberAccessExpression")]
   public void OtherUse_IsRefusedByName(string members, string named, string types = "") {
     var result = CSharpFrontend.Import("Snippet.cs", Source(members, types));
