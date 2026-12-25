@@ -271,7 +271,7 @@ the library, copied into the module (see [the Rust backend](../architecture/RUST
 | Profile | Form |
 | --- | --- |
 | `jvm/17`, `jvm/21` | `get([BI)T` and `set([BIT)V` of a `static final VarHandle` per width and byte order, made in the class initializer with `MethodHandles.byteArrayViewVarHandle(short[].class` / `int[].class` / `long[].class, ByteOrder.LITTLE_ENDIAN` / `BIG_ENDIAN)`; `f32` and `f64` through the integer of their width, so that a NaN keeps its bits |
-| `jvm/8` | the single bytes behind a check of the range, as Java 8 has no `VarHandle` |
+| `jvm/8` | a static method of the module, `$get_le_I([BI)I` and its like: the single bytes behind a check of the range, as Java 8 has no `VarHandle` |
 
 A word that does not lie inside its array throws an `IndexOutOfBoundsException` before anything is written.
 The JVM frontend reads `get` and `set` of such a handle back, for `char`, `float` and `double` too, when the

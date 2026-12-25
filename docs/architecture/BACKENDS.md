@@ -299,6 +299,20 @@ operand the bounds above prove to fit. A quotient, a remainder, a right shift an
 `long` and are cut by `l2i`, as is an operation of two such values: one `ladd` and one `l2i` are fewer than
 two `l2i` and an `iadd`.
 
+## Views in the JVM backend
+
+A view is an object of the class `<Module>$Span_<E>`, an array, the first element and a length, one class for
+each number type of the JVM. What the module does with a view is a call of a method of that class
+([#3279](https://github.com/Hawkynt/Polypiler/issues/3279)): `get` and `set`, `slice` and the static `of`,
+`copyTo`, `tryCopyTo`, `fill`, `contentEquals` and `toArray`, `getVolatile` and `setVolatile`, and for words of
+a view of bytes `getShortLE` to `setLongBE`. `JvmEmitter.Views.cs` writes a method when its first call is
+written, so a class has only those its module uses.
+
+The checks lie inside the methods. HotSpot inlines every method of up to 35 bytes, which `get` and `set` keep
+to, and a hot one of up to 325; it never compiles one of 8,000 bytes or more, which a function reached when
+every access was written out in place. The view, the index and the value are computed before the call and so
+before the check, as in .NET.
+
 ## Checked conversions of floats in the JVM backend
 
 `d2i` and `d2l` saturate and give 0 for a NaN, and the JDK has no checked form for a `double`. A conversion

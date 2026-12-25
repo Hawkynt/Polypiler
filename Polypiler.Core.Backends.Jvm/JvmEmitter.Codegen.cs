@@ -131,6 +131,7 @@ public static partial class JvmEmitter {
       this.EmitNumberListClasses();
       this.EmitLinkedTableClasses();
       this.EmitCountedListClass();
+      this.EmitViewClasses();
       this.EmitOwnExceptionClasses();
       this.EmitLongTextsIfNeeded();
       var classBytes = writer.ToBytes();
@@ -2140,13 +2141,7 @@ public static partial class JvmEmitter {
 
       private void EmitThrowOverflow(string message) => this.EmitThrow(IrExceptionClass.OverflowException, message);
 
-      private void EmitThrowIndexOutOfBounds(string message) {
-        this.Code.EmitNew("java/lang/ArrayIndexOutOfBoundsException");
-        this.Code.EmitDup();
-        this.Code.EmitConstString(message);
-        this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/ArrayIndexOutOfBoundsException", "<init>", "(Ljava/lang/String;)V", 1);
-        this.Code.EmitAthrow();
-      }
+      private void EmitThrowIndexOutOfBounds(string message) => ThrowIndexOutOfBounds(this.Code, message);
 
       private void EmitThrowDuplicateKey() => this.EmitThrow(IrExceptionClass.ArgumentException, "An item with the same key has already been added.");
 

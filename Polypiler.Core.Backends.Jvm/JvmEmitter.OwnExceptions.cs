@@ -53,6 +53,16 @@ public static partial class JvmEmitter {
       code.EmitAthrow();
     }
 
+    /// <summary>Throws the exception of an index outside an array, which is that of the JDK in every module.</summary>
+    private static void ThrowIndexOutOfBounds(JvmCodeBuilder code, string message) {
+      const string name = "java/lang/ArrayIndexOutOfBoundsException";
+      code.EmitNew(name);
+      code.EmitDup();
+      code.EmitConstString(message);
+      code.EmitInvoke(JvmOpcode.Invokespecial, name, "<init>", "(Ljava/lang/String;)V", 1);
+      code.EmitAthrow();
+    }
+
     /// <summary>
     /// A static method that calls a method of the JDK and throws the module's exception, with the message of the JDK, where that
     /// throws its own. The call itself makes the check, so a good one costs nothing more.

@@ -399,42 +399,7 @@ public static partial class JvmEmitter {
       return className;
     }
 
-    // --------------------------------------------------------- Spans & Pointers helper classes
-
-    private string EnsureSpanClass(IrType elemType) {
-      var className = this._names.SpanClassName(elemType);
-      if (this._extraClasses.ContainsKey(className + ".class"))
-        return className;
-
-      var pool = this.NewPool();
-      var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
-        ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
-
-      var arrDesc = this._names.Descriptor(IrType.Array(elemType));
-      var arrVType = this._names.VerificationType(IrType.Array(elemType), pool);
-      writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic | ClassFileWriter.AccFinal, "array", arrDesc));
-      writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic | ClassFileWriter.AccFinal, "offset", "I"));
-      writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic | ClassFileWriter.AccFinal, "length", "I"));
-
-      var thisType = VType.Object(pool.AddClass(className));
-      var ctor = new JvmCodeBuilder(pool, [thisType, arrVType, VType.Int, VType.Int], isConstructor: true);
-      ctor.EmitLoad(0, thisType);
-      ctor.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/Object", "<init>", "()V", 0);
-      ctor.EmitLoad(0, thisType);
-      ctor.EmitLoad(1, arrVType);
-      ctor.EmitField(JvmOpcode.Putfield, className, "array", arrDesc, arrVType);
-      ctor.EmitLoad(0, thisType);
-      ctor.EmitLoad(2, VType.Int);
-      ctor.EmitField(JvmOpcode.Putfield, className, "offset", "I", VType.Int);
-      ctor.EmitLoad(0, thisType);
-      ctor.EmitLoad(3, VType.Int);
-      ctor.EmitField(JvmOpcode.Putfield, className, "length", "I", VType.Int);
-      ctor.EmitReturn(JvmOpcode.Return);
-      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic, "<init>", $"({arrDesc}II)V", ctor.Build()));
-
-      this.RegisterExtraClass(className, writer.ToBytes());
-      return className;
-    }
+    // --------------------------------------------------------- Pointers
 
     private string EnsurePointerClass(IrType elemType) {
       var className = this._names.PointerClassName(elemType);

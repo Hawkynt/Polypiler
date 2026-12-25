@@ -111,7 +111,7 @@ public sealed class JvmByteOrderTests {
         Method[] methods = Words.class.getDeclaredMethods();
         Arrays.sort(methods, Comparator.comparing(Method::getName));
         for (Method method : methods)
-          for (byte[] buffer : buffers)
+          if (!method.getName().startsWith("$")) for (byte[] buffer : buffers)
             for (int index : indexes)
               if (method.getName().startsWith("Load_")) call(method, buffer, index);
               else for (long value : values) call(method, buffer, index, number(method.getParameterTypes()[2], value));
@@ -169,10 +169,13 @@ public sealed class JvmByteOrderTests {
 
   [Test]
   public void Handles_AreMadeOncePerWidthAndOrder() {
-    var text = Text(JvmProfile.Java17, Accesses());
-    Assert.That(text, Does.Contain("byteArrayViewVarHandle").And.Contain(Handle));
+    // The class of the views reads the handles of the module's.
+    var files = JvmEmitter.Emit(Accesses(), JvmProfile.Java17, new JvmEmitOptions { PackageFormat = JvmPackageFormat.Class });
+    var made = files.ToDictionary(file => file.Path, file => Encoding.Latin1.GetString(file.GetBytes()));
+    Assert.That(made["Words.class"], Does.Contain("byteArrayViewVarHandle").And.Contain(Handle));
+    Assert.That(made["Words$Span_B.class"], Does.Not.Contain("byteArrayViewVarHandle"));
     foreach (var name in new[] { "$vh_le_S", "$vh_be_S", "$vh_le_I", "$vh_be_I", "$vh_le_J", "$vh_be_J" })
-      Assert.That(text.Split(name), Has.Length.EqualTo(2), name);
+      Assert.That(made["Words.class"].Split(name), Has.Length.EqualTo(2), name);
   }
 
   [Test]
