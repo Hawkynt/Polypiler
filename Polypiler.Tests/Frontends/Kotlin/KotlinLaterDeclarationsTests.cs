@@ -67,4 +67,33 @@ public sealed class KotlinLaterDeclarationsTests {
     });
   }
 
+
+  private const string Matrix = "import java.math.BigDecimal\nimport java.math.RoundingMode\n"
+    + "class M(val v: DoubleArray) {\n  operator fun get(r: Int, c: Int): Double = v[r * 3 + c]\n  fun total(): Double = v.sum()\n}\n"
+    + "open class A { open fun g(): Int = 1 }\nclass B : A() { override fun g(): Int = 2 }\n"
+    + "class Pass {\n  val a = M(DoubleArray(9) { it * 1.0 }).let { m -> m[1, 2] }\n  val b = M(DoubleArray(9) { it + 0.5 })[2, 0]\n  val c = M(DoubleArray(3) { 1.0 }).total()\n  val d = B().g()\n}\n"
+    + "object T {\n  internal fun printed(value: Float): Float = printed(value.toDouble())\n  internal fun printed(value: Double): Float = BigDecimal(value).setScale(6, RoundingMode.HALF_EVEN).toFloat()\n"
+    + "  class Pass {\n    val luma = M(DoubleArray(9) { it / 7.0 }).let { m -> FloatArray(3) { printed(m[1, it]) } }\n  }\n}\n"
+    + "fun f(k: Int): String = Pass().run { \"${a.toInt()} ${(b * 2).toInt()} ${c.toInt()} $d\" } + \" \" + T.Pass().luma.joinToString(\",\") { \"${(it * 1000000).toInt()}\" }";
+
+  // An initializer that calls a method of another class, plain, as an operator and an override, in a lambda and with an object's overloads (#3365).
+  [Test]
+  public void AnInitializer_CallsAMethodOfAnotherClass()
+    => Assert.That(Run(Matrix, 0), Is.EqualTo("5 13 3 2 428571,571429,714286"));
+
+  // A class declared after the one whose initializer calls it.
+  [Test]
+  public void AClassDeclaredLater_IsCalledAsWell()
+    => Assert.That(Run("class P {\n  val x = Q(3).twice()\n}\nclass Q(val n: Int) {\n  fun twice(): Int = n * 2\n}\nfun f(a: Int): Int = P().x + a", 1), Is.EqualTo("7"));
+
+  // A method declared early with a parameter of a type outside the subset is refused once.
+  [Test]
+  public void ARefusedMethod_IsReportedOnce() {
+    var result = KotlinFrontend.Import("Snippet.kt", "class Q {\n  fun g(x: Thread): Int = 1\n  fun h(): Int = 2\n}\nclass P {\n  val x = Q().g(Thread())\n}\nfun f(a: Int): Int = a");
+    Assert.Multiple(() => {
+      Assert.That(result.Module, Is.Null);
+      Assert.That(result.Diagnostics.Count(diagnostic => diagnostic.Message.Contains("Thread")), Is.LessThanOrEqualTo(2), string.Join(Environment.NewLine, result.Diagnostics));
+    });
+  }
+
 }

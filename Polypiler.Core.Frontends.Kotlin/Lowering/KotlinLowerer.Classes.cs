@@ -683,7 +683,7 @@ internal sealed partial class KotlinLowerer {
       this.Guard(property, () => this.DeclareExtensionProperty(property, container));
 
     if (container.Class is { } type && !container.Failed) {
-      foreach (var function in type.Members.OfType<KFunction>().Concat(container.EnumGetters.Values))
+      foreach (var function in type.Members.OfType<KFunction>().Concat(container.EnumGetters.Values).Where(function => !this._declaredEarly.Contains(function)))
         this.Guard(function, () => this.DeclareFunction(function, container, instance: true));
 
       if (container.Enum is null && container.Interface is null && !this._constructedEarly.Contains(container))
@@ -1177,7 +1177,7 @@ internal sealed partial class KotlinLowerer {
     return null;
   }
 
-  /// <summary>Whether the type of a property's initializer is being worked out, before the statics of the file are lowered.</summary>
+  /// <summary>Whether the type of a property's initializer is being worked out, before the statics of the file are lowered and the methods of the classes declared; <see cref="MethodsOf"/> then declares the methods it is asked for (#3365).</summary>
   private bool _typingFields;
 
   /// <summary>The statics whose type <see cref="LaterStaticType"/> is working out, so that two that read each other are refused rather than followed for ever.</summary>
@@ -1341,6 +1341,33 @@ internal sealed partial class KotlinLowerer {
         this.Guard(function, () => this.DeclareFunction(function, container, instance: false));
     } finally {
       this._container = outer;
+    }
+  }
+
+  /// <summary>
+  /// Declares the methods of a name of a class before the class's functions are declared, as
+  /// <see cref="DeclareEarly"/> does those of an object: the type of a property is inferred from its
+  /// initializer while the fields are declared, and the initializer may call a method of another class,
+  /// <c>val luma = m[1, 2]</c> or <c>m.get(1, 2)</c> (#3365). The fields of a class declared later are
+  /// declared first, which its methods read; an override waits for its turn, when what it overrides is
+  /// declared.
+  /// </summary>
+  private void MethodsEarly(Container container, string name) {
+    if (this._declared.Contains(container) || container.Failed || container.Enum is not null || container.Class is not { } type)
+      return;
+
+    var typing = this._typingFields;
+    try {
+      this.Aside(() => {
+        this.DeclareFields(container);
+        if (container.Failed || container.Type is not { IsDefined: true })
+          return;
+
+        foreach (var function in type.Members.OfType<KFunction>().Where(function => function.Name == name && !function.Modifiers.Contains("override") && this._declaredEarly.Add(function)))
+          this.Guard(function, () => this.DeclareFunction(function, container, instance: true));
+      });
+    } finally {
+      this._typingFields = typing;
     }
   }
 
