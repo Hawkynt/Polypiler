@@ -105,6 +105,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
 | trap, throw | a panic with the text of the trap; of an exception its message, computed where it is no constant (#2968), or the text of its class where it has none or `null` |
 | exception of the library held as a value, `try` (#3032) | an `error`; a function literal `plyTry` runs and a `defer`; [below](#exceptions) |
+| parameter passed by reference (#3186, [ADR 0013](../adr/0013-storage-references.md)) | a pointer, `pos *int32`, called with the address of the place, `&pos`, `&a[i]`, `&o.F`; read and written `*pos`, `*pos += n`, `*pos++`, the field of a struct `p.X`; passed on as itself. A value passed `in` has a variable of the call's own, `var t int32 = 5`. A string that may be `null` is a `**string`. A variable read beside a call that writes it is taken into a temporary first. A reference local is its place |
 | exception class of the module (#2960) | a struct with the message in a field and the method `Error() string`, held and thrown as a pointer; [below](#exceptions) |
 | write to a stream, exit, sleep of the [host](../adr/0010-ir-host-layer.md) (#3059) | `os.Stdout.WriteString(s)`, `os.Stderr.WriteString(s)`, under `if s != nil` where the string may be `null`; `os.Exit(int(n))`, after which no `defer` runs; `time.Sleep(time.Duration(n))` |
 | arguments, environment, platform, program of the host (#3059) | `plyArguments()`, `plyEnvironment(name)`, a `*string` that is `nil` for a variable that is not set, `plyPlatform()`, `plyProgram()` |
@@ -112,6 +113,8 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | clocks and the zone of the host (#3059) | `time.Now().UnixNano()`; `int64(time.Since(plyStart))` with `var plyStart = time.Now()`; `plyLocalOffset(t)`, `plyLocalAbbreviation(t)`, `time.Unix(0, t).IsDST()` |
 | the first value of a global | `var x int32 = 5`; one that needs statements is the result of a function literal called there, `var x int32 = func() int32 { …; return t }()`, whose names Go counts for the order of the variables (#3095) |
 | whole-number arithmetic on `f64` (#3097) | `GoEmitter.Legalize` runs [O0030](../optimizations/O0030-integral-float-narrowing.md) with `i64`: `block[t*4+1]`. Sums, differences, products and bitwise operators of 64 bits wrapped to 32 are written on 32; an index of unknown range is checked by `plyConvInt64ToInt32`. Off by `--opt none` and `--disable-opt O0030` |
+| sum a function converts, `ToUint32(a + b)` (#3242) | `a + b`: a call of a function that only converts its number is the conversion itself where the argument is made of whole numbers below `2^53`. `GoConversionCalls` runs in front of `GoFloatCounters` and is part of O0030. The function stays in the package |
+| number a function leaves as it is, `byte(data[i])` (#3260) | `data[i]`: a call of a function of one number that returns its argument for every whole number the type of the argument holds is the argument. `GoUnchangedCalls` runs with `GoConversionCalls` and is part of O0030 |
 | counter of a loop on `f64` (#3121) | an integer where the condition of the loop bounds it: `for i := int64(0); i < int64(len(s)); i += 2`. `GoFloatCounters` runs in front of O0030 and is part of it. `int32` where every value fits, `int64` where the last step may pass it; the variables it starts from, steps by or is compared with become integers with it. A counter stays a `float64` where its bound is a parameter, a field or a result of type `f64`, or a closure captures it. A comparison in the function that the intervals decide, `i < 0`, is not written. So is a position other loops step through the data (#3135), `pos += 4` in `for i := int32(0); i < blocks; i++`: the condition and the step of the loop say how often it runs at most, and with that how far the position gets. The test of an index the JavaScript frontend writes in front of a read that may be outside compares integers (#3142): `if i+2 < int64(int32(len(data))) { t = data[i+2] }`, with `i+2 >= 0` where it may be below; what the condition of `if` or `? :` says of a variable holds in its branch, up to a write of the variable |
 | condition that is a constant (#3113) | not written, nor what it switches off: `if (!this.buffer)` of a buffer that always is there, `typeof x === "string"` of an array, a comparison of two numbers. `GoDecidedConditions` runs over every function in front of the legalization and of the writer; `x && false` stays where `x` calls or may trap; the branch taken is a block of its own only where a variable it declares has a namesake in the function. Part of [O0005](../optimizations/O0005-dead-code-elimination.md): off by `--opt none` and `--disable-opt O0005` |
 | the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
@@ -131,14 +134,18 @@ element, a field or a global around them, nor of statements an operand needs, so
 that could see a later one's effect is taken into a temporary first; a variable that no later operand
 writes, itself or through a closure, stands where it is read. `x op= y` is written where `y` does not
 write `x`, `a[i] op= y` where `y` writes nothing (#3044). A constant, `nil` among them, waits in no
-temporary. Nothing is declared that nothing reads: a choice evaluated for its effect is an `if` with what
+temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
+is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`.
 
 The fields, methods and embedded structs of a class and of those it derives from are one name space, in
 which the methods take their names first and a clash gets a number: a name of a derived class would hide
 the base's. A method of the source keeps its name also where the accessor of a property wants it, whichever
 class declares which: the accessor gives way as `SetKeyProperty` or `KeyProperty` (#3063). An overload takes
-the first number that makes no name of another method. Two classes of one base class may have members of one
+the first number that makes no name of another method. `go vet` holds a method named as one of Go's interfaces
+to the signature of that interface, `ReadByte() (byte, error)`, so such a method is `ReadByte_` (#3199): `ReadByte`,
+`WriteByte`, `UnreadByte`, `ReadRune`, `UnreadRune`, the pairs of `Marshal…` and `Gob…`, a `Seek` whose first
+parameter is an `int64`, and in an exception `Is`, `As` and `Unwrap`, which the package `errors` calls. Two classes of one base class may have members of one
 name (#3025). What is
 public and starts with no underscore is exported. The root of a hierarchy has `Object() any`, the object
 as the pointer to its own class, since a pointer to an embedded struct has lost it.
@@ -163,8 +170,8 @@ Text the process is given, an argument or a variable of the environment, may hol
 UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of `math/rand`: before Go 1.20 its
 source starts every run of a program with the same seed.
 
-Refused: a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; interfaces, classes that implement one, type tests and casts between a class and an interface,
-a clause or a type test for one class of exception of the library, a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the value equality of a record class, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
+Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; interfaces, classes that implement one, type tests and casts between a class and an interface,
+a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the value equality of a record class, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Regular expressions
@@ -261,9 +268,9 @@ func (i *Instance) Valid(k float64) bool {
 
 | IR | Go |
 | --- | --- |
-| exception of the library as a value | `error`; made `errors.New("…")`, its message `e.Error()`, `null` `nil`. Its class and its inner exception are not kept, and what reads them is refused |
+| exception of the library as a value | `error`; made `errors.New("…")`, its message `e.Error()`, `null` `nil`. Its class is kept only where the module asks for one (#3212); its inner exception is not kept, and what reads it is refused |
 | `throw e;`, `throw;` | `panic(e)` with the error itself, `panic(plyNotNilError(e))` where it may be `nil`: `null reference` |
-| filters and several clauses | `if e.Error() == "one" { … }`, in order; `panic(e)` where none takes it. A filter that has to run before the `finally` blocks inside its `try` is `PLY2160` |
+| filters and several clauses | `if e.Error() == "one" { … }`, in order; `panic(e)` where none takes it. A test of the class of the exception caught gives the same after the `finally` blocks inside the `try` (#3231): `if plyIsFormatException(e) \|\| plyIsOverflowException(e) { … }`. A filter that has to run before them is `PLY2160` |
 | a clause without a statement | `_ = plyTry(…)` |
 | `finally` | `defer func() { … }()` of the function where the `try` is its last statement, otherwise of a function literal around the `try`. A panic in it replaces the one that runs, as in the IR |
 | `return v` in a literal | `result = v`, and `return result` behind it; where the body may come to its end as well, behind `if returned` |
@@ -297,8 +304,40 @@ struct would hide the method in theirs. Refused (`PLY2151`): the message of an o
 one where its class derives from `Exception` and another class from it, since only the object knows its class; the
 inner exception, as of any other. A filter of such a clause that needs statements and the variable is `PLY2160`.
 
-A clause for another class of the library than `Exception` is `PLY2160`, a type test for one `PLY2151`: Go has one text
-for an index outside an array and one outside a list, and `null` arrays give it as well. A stack that overflows ends
+A module that asks for a class of the library other than `Exception` (#3212), in a clause, a type test, `as` or a cast,
+throws those exceptions as values of an error type of their class, and tells the traps by the text of Go's panic:
+
+```go
+type plyFormatException string
+
+func (e plyFormatException) Error() string {
+	return string(e)
+}
+
+func plyIsArgumentException(err error) bool {
+	switch err.(type) {
+	case plyArgumentException, *LimitError:
+		return true
+	}
+	return plyIsTrap(err, []string{"duplicate key", "argument out of range"})
+}
+```
+
+| IR | Go, in such a module |
+| --- | --- |
+| `throw` of an exception of the library | `panic(plyFormatException("bad"))`; as a value `error(plyFormatException("bad"))` |
+| the body of a `try` | run by `plyCatch`, which gives the text of a panic as a `plyTrap`, so no message of a thrown exception passes for a trap |
+| a clause for a class of the library | `if plyIsFormatException(err) { … }`, a filter behind `&&`: the class, those derived from it, the module's among them, and its traps |
+| type test, `as`, cast | `plyIsFormatException(e)`, `plyAsFormatException(e)`, `plyToFormatException(e)`, which panics with `invalid cast` |
+
+`index out of range` and `slice bounds out of range` are Go's texts for an index outside an array or a string
+(`IndexOutOfRangeException`), outside a list (`ArgumentOutOfRangeException`) and of a `null` array (`NullReferenceException`).
+Which of them it can be follows from what the body of the `try` and the functions it runs index, for a clause and for a type
+test of the variable of a clause that does not assign it (#3231); of the whole module where a function value is called, an exception
+held in a variable is thrown, the body throws again what a clause around the `try` caught, or for a type test of any other value.
+Where that leaves classes the clause takes and classes it does not, the clause is `PLY2160` and the type test `PLY2151`. So is one for an `IoError`, whose panic is an error of package `os`.
+
+A stack that overflows ends
 a Go program; no `recover` stops that.
 
 ## Lists

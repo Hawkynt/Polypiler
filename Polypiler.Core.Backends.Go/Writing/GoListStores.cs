@@ -11,7 +11,7 @@ namespace Polypiler.Core.Backends.Go;
 /// a comparison of the index with the length, the append is dead and the write is a plain store. What is
 /// known goes where a variable, field or global it names is written, or a list of the type may get shorter,
 /// here or in a function that is called. A loop starts without what it changes itself, so one walk is
-/// enough. A variable a lambda reads is never known.
+/// enough. A variable a lambda reads or a reference is bound to is never known.
 /// </summary>
 /// <param name="functions">The functions of the module by name.</param>
 /// <param name="reached">The functions of the module an expression itself may run.</param>
@@ -96,7 +96,7 @@ internal sealed class GoListStores(IReadOnlyDictionary<string, IrFunction> funct
     if (!nodes.Any(node => node is IrCollection { Op: IrCollectionOp.ListSet }))
       return function;
 
-    this._captured = [.. nodes.OfType<IrLambda>().SelectMany(lambda => lambda.Captures)];
+    this._captured = [.. nodes.OfType<IrLambda>().SelectMany(lambda => lambda.Captures), .. IrReferences.Bound(function)];
     this._assigned = [.. GoProvenNull.Statements(function.Body).OfType<IrAssign>().Select(assignment => assignment.Local)];
     this._reads = Reads(nodes);
     this._folded.Clear();
@@ -193,7 +193,7 @@ internal sealed class GoListStores(IReadOnlyDictionary<string, IrFunction> funct
       case IrConst or IrBigConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrFunctionRef or IrLambda or IrNone or IrNull or IrStructDefault
         or IrUnary or IrBinary or IrConvert or IrConditional or IrArrayLoad or IrArrayLength or IrNewArray or IrIntrinsic or IrStructNew or IrFieldLoad or IrStructEquals
         or IrReferenceEquals or IrTypeTest or IrCast or IrAsCast or IrSome or IrIsNone or IrUnwrap or IrCoalesce or IrIsNull or IrThrowExpression or IrBlockValue
-        or IrBoundMethod or IrVariantOf or IrVariantTagOf or IrVariantValue or IrUnionOf or IrUnionTagOf or IrUnionValue:
+        or IrBoundMethod or IrRef or IrRefLoad or IrVariantOf or IrVariantTagOf or IrVariantValue or IrUnionOf or IrUnionTagOf or IrUnionValue:
         break;
       default:
         changes.Everything = true;

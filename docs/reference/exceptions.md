@@ -225,15 +225,16 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 | `ArithmeticException` (`InvalidOperation`) | `"invalid operation"`: the sign of a NaN (`plySign`) |
 | `NullReferenceException` (`NullReference`) | Go's own `invalid memory address or nil pointer dereference`; `"null reference"` of the length or a view of a `null` array, `index out of range` of an element of one |
 | `InvalidCastException` (`InvalidCast`) | Go's own `interface conversion` error of a type assertion, `"invalid cast"` of the checked accessor of a union of scalars ([unions](unions.md)) and of a cast to a derived class ([classes](classes.md)) |
-| a thrown library exception | its message, `panic("…")` |
+| a thrown library exception | its message, `panic("…")`; in a module that asks for a class of the library an error type of its class, `panic(plyFormatException("…"))` (#3212) |
 | a thrown exception of a class the module declares | the object, `panic(NewCoded("…"))`, whose method `Error` gives the message (#2960) |
 | none | `"half of a surrogate pair"`: a string that Go, whose strings hold UTF-8, cannot hold (#2994) |
 | none | `"identity of two empty arrays"`: two arrays without elements that a caller or a function of Go's library gives, which Go cannot tell apart (#3001) |
 
 A `try` (#3032) runs its body in a function literal and recovers the panic as an `error`, `finally` is a `defer`
 ([Go backend](../architecture/GO-BACKEND.md#exceptions)). A clause takes any exception, or those of a class
-the module declares (#2960), which is an error type of its own, `err.(*Coded)`; one for another class of the library is
-`PLY2160`, since the texts above do not tell every class. Error results are #693.
+the module declares (#2960), which is an error type of its own, `err.(*Coded)`. One for
+another class of the library (#3212) takes its error type and the traps whose texts above are of the class; where a body may index
+arrays and lists, whose panics have one text, a clause that takes only one of them is `PLY2160`. Error results are #693.
 
 The **frontend** imports `panic(s)` of a string as the throw of an `Exception` with the message `s`,
 Go's `integer divide by zero` as `DivideByZero`, an index outside a slice as `IndexOutOfRange`, the
@@ -276,14 +277,20 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   struct, a `static readonly` table - leaves only what evaluating the value does. The class has no other use:
   methods of .NET throw it where the IR traps with `NullReference`, so a `catch`, a type test, a variable or a
   derived class of it, which would miss those, is refused by name.
+  The constructors that name a parameter (#3039) - `ArgumentException(message, paramName[, inner])`,
+  `ArgumentOutOfRangeException(paramName[, message])`, `(paramName, actualValue, message)` and, thrown,
+  `ArgumentNullException(paramName, message)` - put the name and the value into the message as .NET does:
+  `Bad. (Parameter 'level')`, then on a line of its own `Actual value was 12.` The line break is `\n`
+  everywhere, where .NET takes the one of the platform. The parameter name has to be a constant and the
+  message must not be nullable; `ParamName` and `ActualValue` cannot be read. The C# backend still writes the
+  message of an `ArgumentOutOfRangeException` as its parameter name (#3040).
   `System.IO.InvalidDataException`, which no operation of the IR throws, is a class the
   module declares (#2913): sealed, derived from `Exception`, with those of its three constructors the
   source calls and .NET's text for one made without a message. The module then carries the caveat
   **`cs-exception-class`**: a caller outside it that catches the class of .NET does not catch the
   module's, one that catches `System.Exception` does. Any other library exception class - `IOException`
-  and those derived from it among them, since a host operation throws `IoError` -,
-  `ArgumentOutOfRangeException(string paramName)` and any other member of an exception are refused by
-  name (`PLY1002`).
+  and those derived from it among them, since a host operation throws `IoError` -
+  and any other member of an exception are refused by name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
   `super(m)` and `super(m, { cause })` (their `this.name = '…'` is dropped: every backend names the
   class it writes), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`

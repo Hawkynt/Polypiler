@@ -11,7 +11,7 @@ namespace Polypiler.Core.Backends.Go;
 /// outside an array. Go leaves the integer a number outside the type becomes to the implementation, but whichever it
 /// is, one that converted back is the number was converted exactly. So <c>int32(x)</c> does in the test, and behind
 /// it, up to a write of a variable of <c>x</c>. A sum of integers is converted as the integer it is, not as a float.
-/// A variable a closure captures is never known.
+/// A variable a closure captures or a reference is bound to is never known.
 /// </summary>
 internal sealed class GoExactIndexes {
 
@@ -28,7 +28,7 @@ internal sealed class GoExactIndexes {
 
   private readonly HashSet<IrLocal> _captured;
 
-  private GoExactIndexes(IrFunction function) => this._captured = [.. IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => lambda.Captures)];
+  private GoExactIndexes(IrFunction function) => this._captured = [.. IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => lambda.Captures), .. IrReferences.Bound(function)];
 
   /// <summary>The conversions of a function that are exact, by reference, and what each converts.</summary>
   /// <param name="function">The function.</param>

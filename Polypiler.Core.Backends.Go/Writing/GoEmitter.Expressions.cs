@@ -93,11 +93,13 @@ public static partial class GoEmitter {
         IrStep step => this.Step(step),
         IrStructNew creation => this.StructNew(creation),
         IrStructDefault value => new GoComposite(this.TypeOf(value.Type), []) { Type = value.Type },
-        IrFieldLoad load when !IsOfLibraryException(load) => new GoSelector(this.Expression(load.Target), this.FieldName(load.Field)) { Type = load.Type },
+        IrFieldLoad load when !IsOfLibraryException(load) => new GoSelector(this.Struct(load.Target), this.FieldName(load.Field)) { Type = load.Type },
         IrStructEquals equality => this.StructEquals(equality),
         IrIntrinsic intrinsic => this.Intrinsic(intrinsic),
         IrLambda lambda => this.Lambda(lambda),
         IrInvoke invoke => this.Invoke(invoke),
+        IrRef reference => this.Address(reference),
+        IrRefLoad load => this.Through(load.Reference),
         IrFunctionRef reference when this._functions.ContainsKey(reference.Function) => this.FunctionValue(reference.Function),
         IrBind bind => this.Bind(bind),
         IrBlockValue block => this.BlockValue(block),
@@ -224,22 +226,23 @@ public static partial class GoEmitter {
         this._prelude.AddRange(written[index].Prelude);
         var value = written[index].Value;
         var later = Enumerable.Range(index + 1, operands.Count - index - 1);
-        var hoist = !IsConstant(value) && operands[index] is not IrConst and not IrConstRef
-          && (value is GoIdent && operands[index] is IrLocalRef { Local: { Type.IsStruct: false } local }
+        var hoist = !IsConstant(value) && operands[index] is not IrConst and not IrConstRef && !this.IsFixed(operands[index])
+          && (IsPassed(operands, index) || (value is GoIdent && operands[index] is IrLocalRef { Local: { Type.IsStruct: false } local }
             ? later.Any(next => this.MayWrite(operands[next], local))
-            : later.Any(next => written[next].Prelude.Count > 0) || (later.Any(next => this.Calls(operands[next])) && ReadsState(operands[index])));
+            : later.Any(next => written[next].Prelude.Count > 0) || (later.Any(next => this.Calls(operands[next])) && ReadsState(operands[index]))));
         results[index] = hoist ? this.Hoist(value, operands[index].Type) : value;
       }
 
       return results;
     }
 
-    /// <summary>Whether evaluating an expression may give a variable another value: by a step, an assignment, or the call of what may run a closure that writes it.</summary>
+    /// <summary>Whether evaluating an expression may give a variable another value: by a step, an assignment, a call it is passed to by reference, or the call of what may run a closure that writes it.</summary>
     private bool MayWrite(IrExpr expression, IrLocal local)
       => IrTree.Nodes(expression).Any(node => node switch {
         IrStep { Target: IrLocalRef stepped } => stepped.Local == local,
         IrBind bind => bind.Local == local,
         IrBlockValue block => Writes(block.Body, local),
+        IrCall call => PassedBy(call).Contains(local),
         _ => false
       }) || (this._shared.Contains(local) && this.Calls(expression));
 
@@ -249,7 +252,7 @@ public static partial class GoEmitter {
       IrAssign assignment => assignment.Local == local,
       IrForEachCollection loop => loop.Element == local || loop.Value == local,
       _ => false
-    }) || IrTree.Nodes(body).Any(node => (node is IrStep { Target: IrLocalRef stepped } && stepped.Local == local) || (node is IrBind bind && bind.Local == local));
+    }) || IrTree.Nodes(body).Any(node => (node is IrStep { Target: IrLocalRef stepped } && stepped.Local == local) || (node is IrBind bind && bind.Local == local) || (node is IrCall call && PassedBy(call).Contains(local)));
 
     /// <summary>Whether an expression calls a function of the module, the host or a helper that may trap: what could change state or trap before an earlier read.</summary>
     private bool Calls(IrExpr expression) => IrTree.Nodes(expression).Any(node => node switch {
@@ -266,8 +269,8 @@ public static partial class GoEmitter {
       _ => false
     });
 
-    /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list, a view.</summary>
-    private static bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection || (node is IrIntrinsic operation && ReadsElements(operation)));
+    /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list, a view, what a reference names.</summary>
+    private static bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection or IrRefLoad || (node is IrIntrinsic operation && ReadsElements(operation)));
 
     private GoExpr Unary(IrUnary unary) {
       if (unary.Type.IsBigInt)

@@ -108,7 +108,7 @@ public sealed class CSharpGlobalImportTests {
   [TestCase("public static int Counter; public static int F() => ++Counter;", "a public mutable static field Counter")]
   [TestCase("public static readonly int[] T = new int[2]; public static int F() => ++T[0];", "a public mutable static field T")]
   [TestCase("static int x; static Snippet() { x = 1; } public static int F() => x;", "a static constructor")]
-  [TestCase("static int X { get; set; } public static int F() => X;", "a static property")]
+  [TestCase("static int X { get; set; } public static int F() => X;", "a static property that is not a constant")]
   [TestCase("[System.ThreadStatic] static int x; public static int F() => x;", "the attribute [System.ThreadStatic] on a field")]
   [TestCase("static volatile int x; public static int F() => x;", "volatile")]
   [TestCase("static int x; public static int F() => System.Threading.Interlocked.Increment(ref x);", "Interlocked.Increment")]
@@ -121,7 +121,7 @@ public sealed class CSharpGlobalImportTests {
   [TestCase("static int[] t = new int[2]; public static void F() { t = new int[3]; }", "an assignment to the array field t")]
   [TestCase("static int[] t; public static int F() => t.Length;", "an array field without an initializer, t")]
   [TestCase("static string s; public static int F() { s = s + \"c\"; return s.Length; }", "a string field without an initializer, s")]
-  [TestCase("static readonly int[] t = { 1, 2 }; public static int F() => System.Array.IndexOf(t, 2);", "the static readonly array 't' used as a value")]
+  [TestCase("public static readonly int[] t = { 1, 2 }; public static int F() => System.Array.IndexOf(t, 2);", "the static readonly array 't' used as a value")]
   public void Construct_IsRefusedByName(string methods, string what) {
     var result = CSharpFrontend.Import("Snippet.cs", PrototypeFixture.Wrap(methods));
     Assert.That(result.Module, Is.Null);

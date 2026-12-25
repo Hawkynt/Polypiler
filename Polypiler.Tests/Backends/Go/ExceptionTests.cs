@@ -124,10 +124,10 @@ public sealed class ExceptionTests {
     var thrown = new IrThrow(New(IrExceptionClass.Exception));
     IrTry Caught(IrClassType type, IrExpr? filter, params IrStmt[] body) => new(Block(thrown), [new IrCatch(type, null, filter, Block(body))], null);
     IrExprStmt Read(IrExpr value) => new(value);
-    Assert.That(Problems([], Caught(IrExceptionClass.FormatException, null)), Has.Some.Contains("PLY2160").And.Contains("catch of FormatException"));
+    Assert.That(Problems([], Caught(IrExceptionClass.IoError, null)), Has.Some.Contains("PLY2160").And.Contains("catch of IoError"));
     Assert.That(Problems([_k], Caught(IrExceptionClass.Exception, Bin(IrBinaryOp.Equal, Bin(IrBinaryOp.Divide, I(1), R(_k)), I(0)))), Has.Some.Contains("PLY2160").And.Contains("exception filter"));
     Assert.That(Problems([e], Read(new IrFieldLoad(R(e), IrExceptionClass.InnerException))), Has.Some.Contains("InnerException of an exception"));
-    Assert.That(Problems([e], Read(new IrTypeTest(R(e), IrType.Object(IrExceptionClass.FormatException)))), Has.Some.Contains("PLY2151"));
+    Assert.That(Problems([e], Read(new IrTypeTest(R(e), IrType.Object(IrExceptionClass.IoError)))), Has.Some.Contains("PLY2151"));
     Assert.That(Problems([e, other], Read(new IrReferenceEquals(R(e), R(other)))), Has.Some.Contains("identity of two exceptions"));
     var computed = new IrNew(_exception, IrExceptionClass.Constructor(IrExceptionClass.Exception, 2), [new IrStrConst("a"), New(IrExceptionClass.Exception)]);
     Assert.That(Problems([], Read(computed)), Has.Some.Contains("an inner exception that is computed"));

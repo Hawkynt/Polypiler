@@ -146,7 +146,6 @@ public sealed class ExceptionClassTests {
   public void TheMessage_IsRead()
     => Assert.That(Text(Named, "public static string F(Named n) => n.Message;"), Does.Contain("return n.Error()\n"));
 
-  [TestCase(Coded, "public static int F(int k) { try { return G(k); } catch (System.FormatException) { return 1; } catch (Coded) { return 2; } }", "PLY2160", "catch of FormatException", TestName = "Go exception class: a clause for a class of the library")]
   [TestCase(Coded, "public static int F(int k) { try { return G(k); } catch (Coded e) when (e.Message == (k > 1 ? \"a\" : \"b\")) { return 2; } }", "PLY2160", "needs statements", TestName = "Go exception class: a filter that needs statements")]
   [TestCase(Coded, "public static int F(int k) { try { return G(k); } catch (Coded e) when (e.Code > 3) { return 2; } }", "PLY2160", "exception filter", TestName = "Go exception class: a filter that reads a field")]
   [TestCase("public class A : System.Exception { } public sealed class B : A { } ", "public static void F() { throw new B(); }", "PLY2151", "the message of an object made without one", TestName = "Go exception class: a message only the object knows")]

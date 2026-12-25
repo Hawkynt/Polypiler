@@ -6,7 +6,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 public static partial class CSharpIntegerApi {
 
   private const string Span = "the bytes are a byte[], array.AsSpan(index) or array.AsSpan(index, size) with the size of the value as a constant";
-  private const string Written = "; the value is one that cannot trap and has no effect, as .NET checks the span before it evaluates the value";
+  private const string Written = "; the span is checked before the value is evaluated, as in .NET";
 
   private const string Encoded = "; the bytes are the IEEE 754 encoding of the number";
   private const string ArrayAndIndex = "the bytes are a byte[] and the index of the first one; a span is refused";

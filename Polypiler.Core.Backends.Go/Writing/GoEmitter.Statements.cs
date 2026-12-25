@@ -163,7 +163,7 @@ public static partial class GoEmitter {
       var parameters = new List<GoField>();
       foreach (var parameter in locals) {
         var name = this.LocalName(parameter);
-        var type = this.TypeOf(this.PlaceType(parameter));
+        var type = this.ParameterTypeOf(parameter);
         if (parameters.Count > 0 && GoSyntaxRewriter.Shape(parameters[^1].FieldType) == GoSyntaxRewriter.Shape(type))
           parameters[^1] = parameters[^1] with { Names = [.. parameters[^1].Names, name] };
         else
@@ -268,6 +268,8 @@ public static partial class GoEmitter {
           return [new GoAssign([Name(this._globals[assignment.Global])], "=", [this.Expression(this.As(assignment.Value, this.PlaceType(assignment.Global)))])];
         case IrStore store:
           return this.Store(store);
+        case IrRefStore store:
+          return this.StoreThrough(store);
         case IrFieldStore store: {
           var value = this.As(store.Value, this.PlaceType(store.Field));
           var (target, written) = this.Holder(store.Target, value);
@@ -377,20 +379,24 @@ public static partial class GoEmitter {
       if (value is IrConditional choice)
         return this.AssignChoice(target, choice);
 
-      if (value is IrBinary { Left: IrLocalRef reference } binary && reference.Local == local && Compound(binary) is { } op && !this.MayWrite(binary.Right, local)) {
-        if (op is "+" or "-" && binary.Right is IrConst { Value: 1 } && !binary.Type.IsFloat)
-          return [new GoIncDec(target, op == "+")];
-
-        var right = this.Expression(binary.Right);
-        if (binary.Op is IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical) {
-          var mask = binary.Type.IsLong ? 63 : 31;
-          right = binary.Right is IrConst constant ? new GoInt(constant.Value & mask) : new GoBinary(right, "&", new GoInt(mask));
-        }
-
-        return [new GoAssign([target], op + "=", [right])];
-      }
+      if (value is IrBinary { Left: IrLocalRef reference } binary && reference.Local == local && Compound(binary) is { } op && !this.MayWrite(binary.Right, local))
+        return [this.Updated(target, binary, op)];
 
       return [new GoAssign([target], "=", [this.Expression(value)])];
+    }
+
+    /// <summary>The statement of <c>x = x op y</c>: <c>x++</c>, or <c>x op= y</c> with the count of a shift masked.</summary>
+    private GoStmt Updated(GoExpr target, IrBinary binary, string op) {
+      if (op is "+" or "-" && binary.Right is IrConst { Value: 1 } && !binary.Type.IsFloat)
+        return new GoIncDec(target, op == "+");
+
+      var right = this.Expression(binary.Right);
+      if (binary.Op is IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical) {
+        var mask = binary.Type.IsLong ? 63 : 31;
+        right = binary.Right is IrConst constant ? new GoInt(constant.Value & mask) : new GoBinary(right, "&", new GoInt(mask));
+      }
+
+      return new GoAssign([target], op + "=", [right]);
     }
 
     /// <summary>The operator of an assignment <c>x op= y</c> for a binary node, where Go's operator is the IR's.</summary>
@@ -459,7 +465,7 @@ public static partial class GoEmitter {
           return (new GoSelector(holder, this.FieldName(load.Field)) { Type = load.Type }, written);
         }
         default:
-          return (this.Expression(target), this.Expression(value));
+          return (this.Struct(target), this.Expression(value));
       }
     }
 
@@ -507,7 +513,7 @@ public static partial class GoEmitter {
         case IrCall or IrMethodCall or IrInvoke or IrThrowExpression:
         case IrIntrinsic change when ChangesElements(change):
           return [new GoExprStmt(this.Expression(expression))];
-        case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef:
+        case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrRefLoad:
           return [];
         case IrConditional choice:
           return this.EffectOf(choice);

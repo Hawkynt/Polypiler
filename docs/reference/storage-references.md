@@ -61,12 +61,21 @@ Both are checked against the interpreter on the same modules, results and traps 
 
 ## Frontends and backends
 
-- **C#** (#1997 step 2). A `ref`, `out`, `in` or `ref readonly` parameter of a method of the static class
-  is a parameter of that mode; its argument is the reference to the place the caller names - a
+- **C#** (#1997 step 2). A `ref`, `out`, `in` or `ref readonly` parameter of a method of the static class,
+  or of a local function that uses nothing of the function around it (#3101), is a parameter of that mode; its argument is the reference to the place the caller names - a
   variable, an element of an array, a field of an object, a static field, or a parameter passed by
   reference, which is passed on as itself. `out var x` and `out T x` declare their variable at the
   start of the function, `out _` passes a variable of its own, and a value that is no place may only
-  be passed `in`, where the call reads a variable of its own. A parameter of a struct type passed
+  be passed `in`, where the call reads a variable of its own. A step of such a parameter whose value is
+  used (#3041), `data[pos++]`, is taken in front of the statement: `t = *pos`, `*pos = *pos + 1`, then
+  `data[t]`. That needs C# to take it always and once, and after nothing but variables, constants and
+  other steps; behind `&&`, `||`, `??`, in an arm of a `?:` that is not returned, in the condition of a `for`,
+  or behind an element it is refused, as in `data[p++] | data[p++] << 8`. A step of a field of `this`,
+  `this._data[this._pos++]`, is taken the same way (#3093). In the condition of a `while` such a step runs at
+  the start of every pass, and `do … while (--n != 0)` takes its one prefix step at the end of the body and in
+  front of every `continue`; `return c ? data[p++] : x` is an `if` with two returns (#3099). A `for` that steps such a parameter
+  (#3056), `for (…; ++i, ++p)`, is a `while` with the step at the end of the body and in front of every
+  `continue`; a `continue` out of a `try` or `using` in it is refused. A parameter of a struct type passed
   by reference, `ref` locals, `ref` returns and the
   parameters of the methods of an object and of constructors ([#2150](https://github.com/Hawkynt/Polypiler/issues/2150))
   and of native calls ([#2151](https://github.com/Hawkynt/Polypiler/issues/2151)) are still refused by name.
@@ -81,6 +90,9 @@ Both are checked against the interpreter on the same modules, results and traps 
 - **C#** writes a reference parameter natively: `void Inc(ref int x)`, called as `Inc(ref a[i])`,
   `Halve(v, out half)` or `Peek(in local)`. A reference to an element of a list has no C# form
   (CS0206), and `in` needs C# 7.2; both are refused by name.
+- **Go** writes a reference parameter as a pointer ([#3186](https://github.com/Hawkynt/Polypiler/issues/3186)):
+  `func inc(x *int32)`, called as `inc(&a[i])`. A value passed `in` gets a variable of the call's own.
+  A reference to an element of a list is refused by name: `append` may move the elements.
 - **JavaScript and Python** write the accessor box. An exported function keeps its native signature:
   one that takes a parameter `in` takes the value and calls a private implementation `<name>Refs`,
   which every call inside the module calls directly (`ReferenceLegalization.Exported`); one that takes

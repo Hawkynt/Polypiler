@@ -95,6 +95,8 @@ internal sealed partial class GoNullness {
       else if (node is IrBind bind)
         others.Add(bind.Local);
 
+    // Nor what a call writes through a reference.
+    others.UnionWith(IrReferences.Bound(function));
     declared.ExceptWith(others);
     return declared;
   }
@@ -129,6 +131,7 @@ internal sealed partial class GoNullness {
     IrCall call => this.ResultOf(call.Function),
     IrMethodCall call => this.ResultOf(call.Method.Function),
     IrArrayLoad load => this.ElementsOf(function, load.Array),
+    IrRefLoad load => this.Of(function, load.Reference),
     _ => null
   };
 
@@ -177,6 +180,7 @@ internal sealed partial class GoNullness {
           this._facts.Add(Of(field));
 
     var stores = module.Functions.SelectMany(function => AllStatements(function.Body)).OfType<IrFieldStore>().Where(store => !IsMadeList(store.Value)).Select(store => new Reference(store.Field)).ToHashSet();
+    stores.UnionWith(module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrRef>().Select(reference => reference.Place).OfType<IrFieldLoad>().Select(load => new Reference(load.Field)));
     foreach (var type in module.Types.OfType<IrClassType>())
       foreach (var field in type.Fields.Where(field => field.Type.IsList && !stores.Contains(new(field))))
         if (type.Constructors.Count > 0 && type.Constructors.All(constructor => this._byName.TryGetValue(constructor.Function, out var body) && this.Sets(type, body, field)))
@@ -214,7 +218,13 @@ internal sealed partial class GoNullness {
         return;
 
       for (var index = 0; index < arguments.Count && index + first < target.Parameters.Count; ++index)
-        Give(arguments[index], this.Of(called, target.Parameters[index + first]));
+        if (arguments[index] is IrRef { Place: var place } && this.PlaceOf(function.Name, place) is { } named) {
+          // Both are one place, whatever is known of its value where the reference is bound: a node of its own is proven nowhere.
+          Give(place with { }, this.Of(called, target.Parameters[index + first]));
+          given.Add((called, new IrRefLoad(target.Parameters[index + first]), named));
+        } else {
+          Give(arguments[index], this.Of(called, target.Parameters[index + first]));
+        }
     }
 
     var statements = GoProvenNull.Statements(body).ToList();
@@ -230,6 +240,9 @@ internal sealed partial class GoNullness {
           break;
         case IrGlobalAssign assignment:
           Give(assignment.Value, Of(assignment.Global));
+          break;
+        case IrRefStore store:
+          Give(store.Value, this.Of(function.Name, store.Reference));
           break;
         case IrFieldStore store when IsPlace(store.Field, store.Target.Type):
           Give(store.Value, Of(store.Field));

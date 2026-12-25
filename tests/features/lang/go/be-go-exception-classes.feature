@@ -26,6 +26,5 @@ Feature: Go backend: exception classes of the module
     Then it is refused with "<code>"
 
     Examples:
-      | source                                                                                                                                                                                                                          | code    |
-      | public sealed class E : System.Exception { } public static class S { public static int F(int k) { try { if (k > 1) throw new E(); return k; } catch (System.FormatException) { return 1; } catch (E) { return 2; } } }              | PLY2160 |
-      | public class A : System.Exception { } public sealed class B : A { } public static class S { public static void F() { throw new B(); } }                                                                                          | PLY2151 |
+      | source                                                                                                                                  | code    |
+      | public class A : System.Exception { } public sealed class B : A { } public static class S { public static void F() { throw new B(); } } | PLY2151 |
