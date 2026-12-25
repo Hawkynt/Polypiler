@@ -242,7 +242,7 @@ internal sealed partial class KotlinLowerer {
     if (this.Implicit(name, call) is { } through)
       return this.Method(through, call with { Callee = through }, expected);
 
-    throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' is not declared");
+    return this.LaterMethodCall(this._container, name, call) ?? throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' is not declared");
   }
 
   /// <summary>
