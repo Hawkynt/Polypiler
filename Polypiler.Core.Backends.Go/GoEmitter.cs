@@ -6,6 +6,7 @@ using Polypiler.Core.Backends.Go.Printing;
 using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Go;
@@ -273,6 +274,13 @@ public static partial class GoEmitter {
   }
 
   /// <summary>
+  /// O0030 as Go's legalization runs it (#3097): the expressions of integral floats converted to an
+  /// integer or compared, the <c>float64</c> variables they write and the functions of their results,
+  /// computed with <c>int32</c> and <c>int64</c> (<see cref="IrIntegralFloats"/>).
+  /// </summary>
+  public static PassEntry IntegralFloats { get; } = new("O0030", "integral float narrowing", PassStage.Target, PassKind.Optional);
+
+  /// <summary>
   /// The module with every floating-point operation the backend does not write replaced by its
   /// portable implementation and every integer operation Go has no form of replaced by the call of its
   /// helper of the library (<see cref="GoLibrary"/>), each copied into the module.
@@ -282,14 +290,23 @@ public static partial class GoEmitter {
   /// <param name="profile">The profile.</param>
   /// <param name="mode">The floating-point mode; Go writes the same in both.</param>
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
+  /// <param name="passes">Whether <see cref="IntegralFloats"/> runs; it does by default.</param>
   /// <returns>The module to emit.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, GoProfile profile, FloatMode mode, GoCapabilities? capabilities = null) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, GoProfile profile, FloatMode mode, GoCapabilities? capabilities = null, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
+    // O0030 before the floats are legalized, and again over the helpers of the library the legalization
+    // adds, so that a second legalization finds nothing to do.
+    passes ??= TargetPassOptions.Default;
+    var narrows = passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(IntegralFloats.Id);
+    if (narrows)
+      module = IrIntegralFloats.Lower(module, IrType.I64);
+
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = GoLibrary.Rewrite();
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return narrows ? IrIntegralFloats.Lower(legalized, IrType.I64) : legalized;
   }
 
   /// <summary>

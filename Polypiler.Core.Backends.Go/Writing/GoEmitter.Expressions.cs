@@ -629,7 +629,7 @@ public static partial class GoEmitter {
         return from == to ? this.Expression(conversion.Operand) : this.Inexpressible($"Convert from {from} to {to}");
 
       // Go's arithmetic on a narrow type wraps as the IR's on the wider one wrapped back: uint8(uint32(a) + uint32(b)) is a + b.
-      if (conversion.Contract == IrConversion.Wrap && from.IsInteger && to.IsInteger && to.Bits < 32 && GoHelpers.GoName(from) != GoHelpers.GoName(to) && Narrowed(conversion.Operand, to) is { } narrow)
+      if (conversion.Contract == IrConversion.Wrap && from.IsInteger && to.IsInteger && to.Bits < from.Bits && GoHelpers.GoName(from) != GoHelpers.GoName(to) && Narrowed(conversion.Operand, to) is { } narrow)
         return this.Expression(narrow);
 
       var value = this.Expression(conversion.Operand);
