@@ -168,17 +168,45 @@ public static partial class JavaScriptFrontend {
   }
 
   /// <summary>The module with each copy named as an instantiation, after the types of its parameters: <c>middle&lt;i32[]&gt;</c>.</summary>
+  /// <summary>
+  /// A function as the IR writes it, under one name whatever its own: two copies of one signature whose bodies differ - an Array's
+  /// <c>Array.isArray</c> and a typed array's - are two functions, two whose bodies agree are one.
+  /// </summary>
+  private static byte[] Lowered(IrFunction function)
+    => IrModuleFormat.Write(IrGenerics.Rename(new IrModule("twin", [function], []), new Dictionary<string, string> { [function.Name] = "twin" }));
+
   private static IrModule Named(IrModule module, IEnumerable<Candidate> copies) {
     var names = new Dictionary<string, string>();
+    var copied = copies.Select(candidate => candidate.Name).Distinct().ToList();
+    // A copy that came out as the function it copies, or as another copy, of one signature and one body, is that function: its
+    // calls call the other and it goes (#2849). The function a caller outside the file calls stays.
+    var twins = new HashSet<string>();
+    foreach (var copy in copied) {
+      var function = module.Functions.First(candidate => candidate.Name == copy);
+      if (module.Functions.Where(other => other != function && !twins.Contains(other.Name) && IrGenerics.SourceName(other.Name) == IrGenerics.SourceName(copy))
+          .OrderBy(other => copied.Contains(other.Name)).FirstOrDefault(other => other.ReturnType == function.ReturnType
+            && other.Parameters.Select(parameter => parameter.Type).SequenceEqual(function.Parameters.Select(parameter => parameter.Type)) && Lowered(other).SequenceEqual(Lowered(function))) is { } twin) {
+        twins.Add(copy);
+        names[copy] = twin.Name;
+      }
+    }
+
+    foreach (var twin in twins)
+      while (twins.Contains(names[twin]))
+        names[twin] = names[names[twin]];
+
+    if (twins.Count > 0)
+      module = IrGenerics.Rename(module with { Functions = [.. module.Functions.Where(function => !twins.Contains(function.Name))] }, names);
+
     var taken = module.Functions.Select(function => function.Name).ToHashSet();
-    foreach (var copy in copies.Select(candidate => candidate.Name).Distinct()) {
+    foreach (var copy in copied.Where(copy => !twins.Contains(copy))) {
       var function = module.Functions.First(candidate => candidate.Name == copy);
       var name = IrGenerics.Mangle(IrGenerics.SourceName(copy), function.Parameters.Select(parameter => parameter.Type));
       if (taken.Add(name))
         names[copy] = name;
     }
 
-    return names.Count == 0 ? module : IrGenerics.Rename(module, names);
+    return names.Count == twins.Count ? module : IrGenerics.Rename(module, names.Where(entry => !twins.Contains(entry.Key)).ToDictionary());
   }
 
 }

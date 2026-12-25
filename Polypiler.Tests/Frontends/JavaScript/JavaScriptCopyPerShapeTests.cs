@@ -91,6 +91,29 @@ public sealed class JavaScriptCopyPerShapeTests {
     Assert.That(imported.Module!.Functions.Where(function => function.Name.StartsWith("weigh", StringComparison.Ordinal)).Select(function => function.Name), Is.EquivalentTo(new[] { "weigh", "weigh<u8[]>" }));
   }
 
+  private const string Twins = """
+    class Sink { /** @param {uint8[]} d @returns {number} */ take(d) { let s = 0; for (let i = 0; i < d.length; i++) s = s * 3 + d[i]; return s; } }
+    /** @param {uint8[]} data @returns {number} */
+    export function hash(data) { return new Sink().take(data); }
+    /** @param {uint8[]} key @param {number[]} msg @returns {number} */
+    export function run(key, msg) { return hash(key) + hash([1].concat(msg)) * 1000; }
+    """;
+
+  /// <summary>
+  /// A copy that comes out with the signature of the function it copies is that function: its calls call the function, and no two
+  /// functions of one name and one signature are left (#2849). The expected values are node's.
+  /// </summary>
+  [TestCase(new byte[0], new double[0], 1000.0)]
+  [TestCase(new byte[] { 2, 3 }, new double[] { 0.5 }, 3509.0)]
+  [TestCase(new byte[] { 255 }, new double[] { 4, -1 }, 20255.0)]
+  public void TwinCopy_IsTheFunction(byte[] key, double[] message, double expected) {
+    var imported = Imported(Twins);
+    var hashes = imported.Module!.Functions.Where(function => function.Name.StartsWith("hash", StringComparison.Ordinal)).ToList();
+    Assert.That(hashes.Select(function => string.Join(",", function.Parameters.Select(parameter => parameter.Type))), Is.Unique);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.That(Convert.ToDouble(compiled.Method("run").Invoke(null, [key, message])), Is.EqualTo(expected));
+  }
+
   private static ImportResult Imported(string source) {
     var imported = JavaScriptFrontend.Import("shape.mjs", source);
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));

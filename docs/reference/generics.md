@@ -108,6 +108,9 @@ doubles, which no typed array enters, and no copy is ever numbered. A function a
 file may call - one the file exports, or any function of a script - keeps the signature it has and the
 calls of the file of that shape; the calls of another shape take copies, and none is made when no call
 keeps it. A member of a class is never copied: a narrower array reaches it as a copy of its elements (#2519).
+A copy that comes out with the signature and the body of the function it copies, or of another copy,
+is that function: its calls call the other, and no two functions of one name and one signature are
+left. Two of one signature whose bodies differ - an `Array`'s `Array.isArray` and a typed array's - stay two.
 
 JSDoc `@template T` with `@param {T[]} arr` states no more than that `arr` is an array (#1411): the
 parameter takes what the calls of the file pass, as a parameter without JSDoc does, so calls passing a
