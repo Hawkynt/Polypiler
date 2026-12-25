@@ -156,8 +156,8 @@ holds a growing primitive array, so no element is boxed
 of the JVM, beside the class of the module: `<Module>$BooleanList`, `$ByteList` (`i8`, `u8`),
 `$ShortList`, `$CharList` (`u16`), `$IntList` (`i32`, `u32`), `$LongList`, `$FloatList` and
 `$DoubleList`. A list of references, an optional number among them, is a `java.util.ArrayList`, a map
-a `LinkedHashMap`, a set a `LinkedHashSet`; a map or a set whose loops may change it is a linked
-table (below).
+a `LinkedHashMap`, a set a `LinkedHashSet`; a map or a set whose loops may change it, or whose
+slots are used again, is a table of the translation (below).
 
 | IR | list of numbers | list of references |
 | --- | --- | --- |
@@ -180,17 +180,21 @@ interface or a lazy sequence, of which nothing is known
 ([#3078](https://github.com/Hawkynt/Polypiler/issues/3078)). Its class `<Module>$LinkedTable` keeps a
 `HashMap` of the keys over entries (`<Module>$LinkedEntry`) in the order of their insertion.
 
-| IR | linked table |
+A type with the order `SlotReuse` is a **slot table**, `<Module>$SlotTable` over `<Module>$SlotEntry`,
+under the same rule, and also where the module both removes a key from one and has a loop over one
+([#3076](https://github.com/Hawkynt/Polypiler/issues/3076)); without a removal its slots are in the order
+of insertion, and it stays a `LinkedHashMap` or `LinkedHashSet`. Its entries never move: a removed one
+is emptied and waits, the last one first, for the next key, and after `clear` the keys take the entries
+from the first one again. Both classes have the same methods.
+
+| IR | linked table, slot table |
 | --- | --- |
 | `MapNew`, `SetNew`; `Count`; `ContainsKey`, `Contains` | `new`; `size`; `contains` |
 | `MapPut`; `MapAdd`, `MapTryAdd`, `SetAdd` | `put`; `add`, which tells whether the key was new |
 | `MapGet`; `MapTryGet` | `require`, which throws `NoSuchElementException`; `get`, `null` for a missing key |
 | `Remove`; `Clear` | `remove`, which tells whether the key was there; `clear` |
-| a live loop | entry by entry; a removed one keeps its way to the one before it, from where the loop goes on, and what was inserted is behind the last |
+| a live loop | linked: entry by entry; a removed one keeps its way to the one before it, from where the loop goes on, and what was inserted is behind the last. Slots: entry by entry, over the empty ones |
 | a checked loop | the same, and `checkUnchanged` before every step: only the insertion of a key counts |
-
-Both kinds keep the order of insertion; the slots a .NET dictionary uses again are not modelled
-([#3076](https://github.com/Hawkynt/Polypiler/issues/3076)).
 
 ## Windows Batch backend
 

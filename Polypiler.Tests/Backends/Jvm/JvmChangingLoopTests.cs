@@ -94,12 +94,13 @@ public sealed class JvmChangingLoopTests {
     yield return (IrType.Set(IrType.I32, MapOrder.Insertion), EnumerationMode.Live);
     yield return (IrType.Map(IrType.I32, IrType.I32, MapOrder.SlotReuse), EnumerationMode.Checked);
     yield return (IrType.Set(IrType.I32, MapOrder.SlotReuse), EnumerationMode.Checked);
+    yield return (IrType.Map(IrType.I32, IrType.I32, MapOrder.SlotReuse), EnumerationMode.Live);
   }
 
-  private static IEnumerable<TestCaseData> LoopCases() => Loops().Select(loop => new TestCaseData(loop.Type, loop.Mode).SetArgDisplayNames(loop.Type.Kind.ToString(), loop.Mode.ToString()));
+  private static IEnumerable<TestCaseData> LoopCases() => Loops().Select(loop => new TestCaseData(loop.Type, loop.Mode).SetArgDisplayNames(loop.Type.Kind.ToString(), loop.Type.Order.ToString(), loop.Mode.ToString()));
 
   private static IEnumerable<TestCaseData> LoopsAndProfiles()
-    => Loops().SelectMany(loop => JvmProfile.Names.Select(name => new TestCaseData(loop.Type, loop.Mode, JvmProfile.Parse(name)).SetArgDisplayNames(loop.Type.Kind.ToString(), loop.Mode.ToString(), name)));
+    => Loops().SelectMany(loop => JvmProfile.Names.Select(name => new TestCaseData(loop.Type, loop.Mode, JvmProfile.Parse(name)).SetArgDisplayNames(loop.Type.Kind.ToString(), loop.Type.Order.ToString(), loop.Mode.ToString(), name)));
 
   /// <summary>Each change by itself, at the first, a middle and the last entry: the entry the loop stands on, its neighbours, all of them.</summary>
   [TestCaseSource(nameof(LoopsAndProfiles))]
@@ -128,7 +129,8 @@ public sealed class JvmChangingLoopTests {
     ];
     var module = new IrModule("Tables", [.. cases.Select(one => Walk(one.Name, type, mode, one.Count, one.Changes))]);
     AgreesWithTheInterpreter(module, profile);
-    Assert.That(Classes(module), Is.EquivalentTo(new[] { "Tables.class", "Tables$LinkedEntry.class", "Tables$LinkedTable.class" }));
+    var kind = type.Order == MapOrder.SlotReuse ? "Slot" : "Linked";
+    Assert.That(Classes(module), Is.EquivalentTo(new[] { "Tables.class", $"Tables${kind}Entry.class", $"Tables${kind}Table.class" }));
   }
 
   /// <summary>Random changes in the first passes of a loop, 150 loops of each kind: the passes and what is left are the interpreter's.</summary>
@@ -232,7 +234,7 @@ public sealed class JvmChangingLoopTests {
       "java.lang.IllegalArgumentException: An item with the same key has already been added."
     ];
     Assert.That(Java(module, null, ["Strings", "Floats", "Longs", "Boxes", "Cleared", "Missing", "Twice"]), Is.EqualTo(expected));
-    Assert.That(Classes(module), Does.Contain("Tables$LinkedTable.class"));
+    Assert.That(Classes(module), Does.Contain("Tables$SlotTable.class"));
   }
 
   /// <summary>An operation that may give no value, which only JavaScript's <c>get</c> writes: absent, present, a string.</summary>
@@ -282,47 +284,47 @@ public sealed class JvmChangingLoopTests {
   }
 
   /// <summary>
-  /// A dictionary is a linked table only where a loop over it may change one of its type: in the body, or in whatever the body
-  /// runs. Of a function value and a method of an interface nothing is known.
+  /// A dictionary no key is removed from is a table only where a loop over it may change one of its type: in the body, or in
+  /// whatever the body runs. Of a function value and a method of an interface nothing is known.
   /// </summary>
-  [TestCase("foreach (var kv in d) d.Remove(kv.Key);", true, TestName = "Linked_WhereTheBodyRemoves")]
-  [TestCase("foreach (var kv in d) d.Clear();", true, TestName = "Linked_WhereTheBodyClears")]
-  [TestCase("foreach (var kv in d) d[1] = 2;", true, TestName = "Linked_WhereTheBodyInserts")]
-  [TestCase("foreach (var kv in d) Outer(d);", true, TestName = "Linked_WhereAFunctionTheBodyReachesChangesOne")]
-  [TestCase("foreach (var kv in d) new Taker(d);", true, TestName = "Linked_WhereAConstructorChangesOne")]
-  [TestCase("Base b = new Derived(); foreach (var kv in d) b.Touch(d);", true, TestName = "Linked_WhereAnOverrideChangesOne")]
-  [TestCase("var t = new Derived(); foreach (var kv in d) t.Direct(d);", true, TestName = "Linked_WhereAMethodChangesOne")]
-  [TestCase("ITouch i = new Quiet(); foreach (var kv in d) i.Look(d);", true, TestName = "Linked_WhereTheBodyCallsAnInterface")]
-  [TestCase("System.Func<int, int> f = x => x + 1; foreach (var kv in d) f(kv.Key);", true, TestName = "Linked_WhereTheBodyCallsAFunctionValue")]
-  [TestCase("System.Action f = () => { foreach (var kv in d) d.Remove(kv.Key); }; f();", true, TestName = "Linked_WhereTheLoopIsInALambda")]
-  [TestCase("foreach (var kv in d) foreach (var x in Lazy(d)) { }", true, TestName = "Linked_WhereTheBodyWalksALazySequence")]
-  [TestCase("foreach (var kv in d) using (var c = new Closer()) { }", true, TestName = "Linked_WhereTheBodyDisposes")]
+  [TestCase("foreach (var kv in d) d.Remove(kv.Key);", true, TestName = "Table_WhereTheBodyRemoves")]
+  [TestCase("foreach (var kv in d) d.Clear();", true, TestName = "Table_WhereTheBodyClears")]
+  [TestCase("foreach (var kv in d) d[1] = 2;", true, TestName = "Table_WhereTheBodyInserts")]
+  [TestCase("foreach (var kv in d) Outer(d);", true, TestName = "Table_WhereAFunctionTheBodyReachesChangesOne")]
+  [TestCase("foreach (var kv in d) new Taker(d);", true, TestName = "Table_WhereAConstructorChangesOne")]
+  [TestCase("Base b = new Derived(); foreach (var kv in d) b.Touch(d);", true, TestName = "Table_WhereAnOverrideChangesOne")]
+  [TestCase("var t = new Derived(); foreach (var kv in d) t.Direct(d);", true, TestName = "Table_WhereAMethodChangesOne")]
+  [TestCase("ITouch i = new Quiet(); foreach (var kv in d) i.Look(d);", true, TestName = "Table_WhereTheBodyCallsAnInterface")]
+  [TestCase("System.Func<int, int> f = x => x + 1; foreach (var kv in d) f(kv.Key);", true, TestName = "Table_WhereTheBodyCallsAFunctionValue")]
+  [TestCase("System.Action f = () => { foreach (var kv in d) d.Clear(); }; f();", true, TestName = "Table_WhereTheLoopIsInALambda")]
+  [TestCase("foreach (var kv in d) foreach (var x in Lazy(d)) { }", true, TestName = "Table_WhereTheBodyWalksALazySequence")]
+  [TestCase("foreach (var kv in d) using (var c = new Closer()) { }", true, TestName = "Table_WhereTheBodyDisposes")]
   [TestCase("foreach (var kv in d) Recursive(d, 2);", false, TestName = "Plain_WhereAFunctionThatCallsItselfOnlyReads")]
   [TestCase("foreach (var kv in d) d.ContainsKey(kv.Value);", false, TestName = "Plain_WhereTheBodyOnlyReads")]
   [TestCase("var o = new Dictionary<int, long>(); foreach (var kv in d) o[kv.Key] = 1;", false, TestName = "Plain_WhereTheBodyChangesAnotherType")]
-  [TestCase("d[1] = 2; foreach (var kv in d) { } d.Remove(1);", false, TestName = "Plain_WhereOnlyTheCodeAroundTheLoopChangesIt")]
+  [TestCase("d[1] = 2; foreach (var kv in d) { } d.Clear();", false, TestName = "Plain_WhereOnlyTheCodeAroundTheLoopChangesIt")]
   [TestCase("foreach (var kv in d) if (kv.Key < 0) throw new System.InvalidOperationException(\"x\");", false, TestName = "Plain_WhereTheBodyThrows")]
   [TestCase("d.Remove(1);", false, TestName = "Plain_WithoutALoop")]
-  public void LinkedOrPlain(string body, bool linked) {
+  public void TableOrPlain(string body, bool table) {
     var module = Imported($$"""
       using System.Collections.Generic;
       public interface ITouch { int Look(Dictionary<int, int> d); }
       public sealed class Quiet : ITouch { public int Look(Dictionary<int, int> d) { return d.Count; } }
       public abstract class Base { public abstract void Touch(Dictionary<int, int> d); }
-      public sealed class Derived : Base { public override void Touch(Dictionary<int, int> d) { d.Clear(); } public void Direct(Dictionary<int, int> d) { d.Remove(3); } }
-      public sealed class Taker { public Taker(Dictionary<int, int> d) { d.Remove(2); } }
+      public sealed class Derived : Base { public override void Touch(Dictionary<int, int> d) { d.Clear(); } public void Direct(Dictionary<int, int> d) { d[3] = 3; } }
+      public sealed class Taker { public Taker(Dictionary<int, int> d) { d[2] = 2; } }
       public sealed class Closer : System.IDisposable { public void Dispose() { } }
       public static class Tables {
         static IEnumerable<int> Lazy(Dictionary<int, int> d) { yield return d.Count; foreach (var x in Inner()) yield return x; }
         static IEnumerable<int> Inner() { yield return 1; }
         static void Outer(Dictionary<int, int> d) { Changes(d); }
-        static void Changes(Dictionary<int, int> d) { d.Remove(1); }
+        static void Changes(Dictionary<int, int> d) { d[1] = 1; }
         static int Recursive(Dictionary<int, int> d, int n) { return n == 0 ? d.Count : Recursive(d, n - 1); }
         public static int Run() { var d = new Dictionary<int, int>(); {{body}} return d.Count; }
       }
       """);
     Assert.That(JvmEmitter.Check(module), Is.Empty);
-    Assert.That(Classes(module).Contains("Tables$LinkedTable.class"), Is.EqualTo(linked));
+    Assert.That(Classes(module).Contains("Tables$SlotTable.class"), Is.EqualTo(table));
   }
 
   /// <summary>A declared class may have the name the table would get; both load.</summary>

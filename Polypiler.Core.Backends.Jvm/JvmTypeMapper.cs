@@ -223,21 +223,28 @@ internal sealed class JvmModuleNames {
     return name;
   }
 
-  /// <summary>The maps and sets whose loops may change them (#3078).</summary>
+  /// <summary>The maps and sets the JDK has no class for: those whose loops may change them (#3078) and those with slots (#3076).</summary>
   private readonly HashSet<IrType> _linkedTypes;
 
-  private (string Table, string Entry)? _linkedTable;
+  private readonly SortedDictionary<MapOrder, (string Table, string Entry)> _linkedTables = [];
 
-  /// <summary>The internal names of the class of the linked tables and of their entries; <see langword="null"/> while no type named one.</summary>
-  public (string Table, string Entry)? LinkedTable => this._linkedTable;
+  /// <summary>The internal names of the class of the tables and of their entries, for each order a type has named one for.</summary>
+  public IReadOnlyDictionary<MapOrder, (string Table, string Entry)> LinkedTables => this._linkedTables;
 
-  /// <summary>The internal name of the class of a map or a set whose loops may change it, <c>$LinkedTable</c> behind the module's; <see langword="null"/> for any other type.</summary>
+  /// <summary>
+  /// The internal name of the class of a map or a set the JDK has none for: <c>$LinkedTable</c> behind the module's in the order
+  /// of insertion, <c>$SlotTable</c> in that of .NET's slots; <see langword="null"/> for any other type.
+  /// </summary>
   public string? LinkedTableName(IrType type) {
     if (!this._linkedTypes.Contains(type))
       return null;
 
-    this._linkedTable ??= (this.Unused("LinkedTable"), this.Unused("LinkedEntry"));
-    return this._linkedTable.Value.Table;
+    if (!this._linkedTables.TryGetValue(type.Order, out var names)) {
+      var kind = type.Order == MapOrder.SlotReuse ? "Slot" : "Linked";
+      this._linkedTables[type.Order] = names = (this.Unused(kind + "Table"), this.Unused(kind + "Entry"));
+    }
+
+    return names.Table;
   }
 
   /// <summary>A name of a class of the module no other class has: the module's class, <c>$</c>, the name, and a number where it is taken.</summary>

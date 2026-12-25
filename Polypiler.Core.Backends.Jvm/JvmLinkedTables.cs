@@ -7,8 +7,9 @@ namespace Polypiler.Core.Backends.Jvm;
 
 /// <summary>
 /// Finds the maps and sets whose loops may change them (#3078). An iterator of <c>LinkedHashMap</c> does not go on after a
-/// change, so a value of such a type is a table of linked entries; every other one stays a <c>LinkedHashMap</c> or
-/// <c>LinkedHashSet</c>.
+/// change, so a value of such a type is a table of linked entries. So is one of a .NET type a key is removed from and a loop
+/// walks (#3076): the next key takes the slot of the removed one, where a <c>LinkedHashMap</c> puts it last. Every other one
+/// stays a <c>LinkedHashMap</c> or <c>LinkedHashSet</c>.
 /// </summary>
 internal static class JvmLinkedTables {
 
@@ -18,7 +19,7 @@ internal static class JvmLinkedTables {
   /// <param name="Reached">The functions of the module it runs.</param>
   private sealed record Changes(HashSet<IrType> Types, bool RunsUnknown, HashSet<string> Reached);
 
-  /// <summary>The types of the maps and sets a loop over which may change a collection of the same type.</summary>
+  /// <summary>The types of the maps and sets a loop over which may change a collection of the same type, or finds slots used again.</summary>
   /// <param name="module">The module.</param>
   /// <returns>The types; empty for most modules.</returns>
   public static HashSet<IrType> Of(IrModule module) {
@@ -55,7 +56,10 @@ internal static class JvmLinkedTables {
       return true;
     }
 
-    return [.. loops.Where(MayChange).Select(loop => loop.Collection.Type)];
+    var reused = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrCollection>()
+      .Where(operation => operation.Op is IrCollectionOp.MapRemove or IrCollectionOp.SetRemove).Select(operation => operation.Arguments[0].Type)
+      .Where(type => type.Order == MapOrder.SlotReuse).ToHashSet();
+    return [.. loops.Where(loop => reused.Contains(loop.Collection.Type) || MayChange(loop)).Select(loop => loop.Collection.Type)];
   }
 
   private static Changes OfBlock(IrBlock block, ILookup<object?, IrMethod> overrides) {
