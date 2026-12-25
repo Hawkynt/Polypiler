@@ -94,8 +94,8 @@ public sealed class JvmConditionSteps {
   [Then("^the function has one conditional jump and loads no boolean$")]
   public void OneJump() => Assert.Multiple(() => {
     Assert.That(this.Lines(": if"), Is.EqualTo(1), this._listing);
-    // The zeros both variables start with, those they are declared with, and the step of the loop.
-    Assert.That(this.Lines(": iconst_"), Is.EqualTo(5), this._listing);
+    // The zeros both variables are declared with and the step of the loop.
+    Assert.That(this.Lines(": iconst_"), Is.EqualTo(3), this._listing);
   });
 
   [Then("^the function loads a boolean$")]

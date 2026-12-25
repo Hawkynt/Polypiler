@@ -236,8 +236,8 @@ public sealed class JvmConditionTests {
   public void Condition_OfACountingLoop_IsOneJump() {
     var i = L("i", IrType.I32);
     AssertCode(Function("Count", IrType.Void, [], new IrDeclare(i, I(0)), new IrFor(Bin(IrBinaryOp.Less, R(i), I(16)), Block(), Block(Add(i, I(1))))),
-      // iconst_0, istore_0, the value every local starts with; iconst_0, istore_0; iload_0, bipush 16, if_icmpge +10; iload_0, iconst_1, iadd, istore_0, goto -10; return.
-      [0x03, 0x3B, 0x03, 0x3B, 0x1A, 0x10, 0x10, 0xA2, 0x00, 0x0A, 0x1A, 0x04, 0x60, 0x3B, 0xA7, 0xFF, 0xF6, 0xB1]);
+      // iconst_0, istore_0; iload_0, bipush 16, if_icmpge +10; iload_0, iconst_1, iadd, istore_0, goto -10; return.
+      [0x03, 0x3B, 0x1A, 0x10, 0x10, 0xA2, 0x00, 0x0A, 0x1A, 0x04, 0x60, 0x3B, 0xA7, 0xFF, 0xF6, 0xB1]);
   }
 
   /// <summary>Test design 5: the constant 0 is not loaded; <c>ifle</c> is the opposite of <c>&gt;</c>.</summary>

@@ -257,6 +257,14 @@ a helper over its budget whose body is one expression.
   warnings as errors compiles and the JDK runs the generated files in the differential tests of the
   Kotlin/Java layer (`KotlinDifferentialTests`).
 
+## Locals of the JVM backend
+
+A local is written where it gets its value, as javac does it. The method starts with a zero or `null`
+only for a local that some path the verifier follows reads before it writes it, such as one written in
+one branch and read under the same condition later ([#3119](https://github.com/Hawkynt/Polypiler/issues/3119)).
+`JvmCodeBuilder.Assignment.cs` finds both from the emitted instructions, handlers included; a stack map
+frame has `top` for a local that is not written on every path to it.
+
 ## Cipher known-answer tests of the JVM backend
 
 `polypiler-tooling cipher kat --targets jvm` ([#2911](https://github.com/Hawkynt/Polypiler/issues/2911))
