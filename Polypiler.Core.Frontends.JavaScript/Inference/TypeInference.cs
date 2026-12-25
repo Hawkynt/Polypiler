@@ -436,11 +436,29 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         || flow.Kind == FlowKind.Argument && ReferenceEquals(flow.Node, read)));
 
   /// <summary>
-  /// Whether a flow may run: one behind an <c>Array.isArray</c> whose variable's type decides the test against its branch does not
-  /// (#2650), as the lowering leaves that branch out. Types only widen, so a branch skipped while the variable is decided is taken
-  /// up once it no longer is.
+  /// Whether a flow may run: one behind an <c>Array.isArray</c> (#2650) or a <c>typeof</c> comparison (#2935) whose variable's type
+  /// decides the test against its branch does not, as the lowering leaves that branch out. Types only widen, so a branch skipped
+  /// while the variable is decided is taken up once it no longer is.
   /// </summary>
-  private static bool Reached(Flow flow) => flow.Guards.All(guard => IsArray(guard.Tested.Type) != !guard.IsArray);
+  private static bool Reached(Flow flow)
+    => flow.Guards.All(guard => (guard.TypeOf is { } kind ? TypeOf(guard.Tested.Type) is { } named ? named == kind : (bool?)null : IsArray(guard.Tested.Type)) != !guard.Side);
+
+  /// <summary>
+  /// What <c>typeof</c> says of every value of a type (ECMA-262 13.5.3): <c>"object"</c> of an object and an <c>Array</c>, whether
+  /// or not <c>null</c> reaches it; <see langword="null"/> where the type does not decide it - a variant, nothing yet, or
+  /// <c>undefined</c> or <c>null</c> beside a kind of another name.
+  /// </summary>
+  private static string? TypeOf(JsType type) => type switch {
+    { MayBeUndefined: true } => null,
+    { Kind: JsKind.Array or JsKind.Record or JsKind.Object or JsKind.Map or JsKind.Set } => "object",
+    { MayBeNull: true } => null,
+    { Kind: JsKind.Number } => "number",
+    { Kind: JsKind.String } => "string",
+    { Kind: JsKind.Boolean } => "boolean",
+    { Kind: JsKind.BigInt } => "bigint",
+    { Kind: JsKind.Function } => "function",
+    _ => null
+  };
 
   /// <summary>What <c>Array.isArray</c> of a value of a type is: true of an <c>Array</c> no absent value reaches, false of a number, a string, a boolean or a BigInt; <see langword="null"/> where the type does not decide it.</summary>
   private static bool? IsArray(JsType type) => type switch {

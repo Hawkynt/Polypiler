@@ -58,9 +58,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   };
 
   /// <summary>
-  /// A branch of an <c>if</c> whose test is <c>Array.isArray</c> of a variable, alone or under !, and the flows of it, which run
-  /// only where the test comes out as <paramref name="side"/> (#2650): a branch the type of the variable decides against is
-  /// not lowered, so what it does reaches nothing.
+  /// A branch of an <c>if</c> whose test is <c>Array.isArray</c> of a variable (#2650) or compares <c>typeof</c> of one with a
+  /// string (#2935), alone or under !, and the flows of it, which run only where the test comes out as <paramref name="side"/>:
+  /// a branch the type of the variable decides against is not lowered, so what it does reaches nothing.
   /// </summary>
   private void Guarded(Expression test, bool side, Statement branch) {
     var first = model.Flows.Count;
@@ -124,11 +124,21 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     _ => null
   };
 
-  /// <summary>The variable <c>Array.isArray</c> tests and the side the branch needs, through any !; <see langword="null"/> for any other test.</summary>
+  /// <summary>The variable <c>Array.isArray</c> or <c>typeof</c> tests and the side the branch needs, through any ! and a negated comparison; <see langword="null"/> for any other test.</summary>
   private KindGuard? KindTest(Expression test, bool side) => test switch {
     UnaryExpression { Operator: Operator.LogicalNot, Argument: var negated } => this.KindTest(negated, !side),
+    BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality or Operator.StrictInequality or Operator.Inequality } compared
+      when TypeOfTest(compared) is var (tested, spelt) && model.Bindings.GetValueOrDefault(tested) is Variable variable
+      => new KindGuard(variable, compared.Operator is Operator.StrictEquality or Operator.Equality ? side : !side, spelt),
     CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" } holder, Property: Identifier { Name: "isArray" } }, Arguments: [Identifier tested] }
       when !this._scope.ContainsKey(holder.Name) && model.Bindings.GetValueOrDefault(tested) is Variable variable => new KindGuard(variable, side),
+    _ => null
+  };
+
+  /// <summary>The variable and the string a comparison of <c>typeof</c> of a name with a string literal spells, on either side; <see langword="null"/> for any other comparison.</summary>
+  private static (Identifier Tested, string Spelt)? TypeOfTest(BinaryExpression compared) => (compared.Left, compared.Right) switch {
+    (UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier name }, StringLiteral { Value: var spelt }) => (name, spelt),
+    (StringLiteral { Value: var spelt }, UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier name }) => (name, spelt),
     _ => null
   };
 
@@ -671,9 +681,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       case MemberExpression member:
         this.Expression(member.Object);
         // An element or the length is taken; the name of the property is read from the source, whatever kind of name it is.
-        // A method with a callback is one of an array as well (#1329).
+        // A method with a callback is one of an array as well (#1329), and so is one that grows or shrinks it in place (#2934).
         if (member.Object is Identifier array && model.Bindings.GetValueOrDefault(array) is Variable used && !(member.Computed && this.IsKey(member.Property))
-            && (member.Computed || source[member.Property.Start..member.Property.End] == "length" || (member.Property is Identifier { Name: var method } && TypeInference.IsCallbackMethod(method))))
+            && (member.Computed || source[member.Property.Start..member.Property.End] == "length"
+              || (member.Property is Identifier { Name: var method } && (TypeInference.IsCallbackMethod(method) || method is "push" or "pop" or "shift" or "unshift" or "splice"))))
           used.UsedAsArray ??= member;
 
         if (member.Computed)

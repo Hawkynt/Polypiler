@@ -322,10 +322,11 @@ internal sealed record Flow(FlowKind Kind, Node Node, Variable? Target = null, C
 
 }
 
-/// <summary>A branch an <c>Array.isArray</c> of a variable guards (#2650).</summary>
+/// <summary>A branch an <c>Array.isArray</c> (#2650) or a <c>typeof</c> comparison (#2935) of a variable guards.</summary>
 /// <param name="Tested">The variable tested.</param>
-/// <param name="IsArray">Whether the branch runs where the variable is an <c>Array</c>, or where it is not.</param>
-internal sealed record KindGuard(Variable Tested, bool IsArray);
+/// <param name="Side">Whether the branch runs where the test is true, or where it is false.</param>
+/// <param name="TypeOf">The name <c>typeof</c> is compared with; <see langword="null"/> for <c>Array.isArray</c>.</param>
+internal sealed record KindGuard(Variable Tested, bool Side, string? TypeOf = null);
 
 /// <summary>A constant of the scope that encloses the functions: a number, or a table of numbers.</summary>
 /// <param name="Name">The name.</param>
