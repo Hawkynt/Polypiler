@@ -287,6 +287,9 @@ public static partial class RustEmitter {
           return new RsReference(false, new RsParenthesized(this.Choice(choice, branch => this.Vector(branch, false)))) { Type = array.Type };
         case IrConditional choice:
           return this.Choice(choice, branch => this.Borrow(branch, mutable));
+        case IrBind bind when !mutable:
+          // A bind left inside its expression, the second row of two read in one (#3159): the assignment, then its variable lent.
+          return new RsBlockExpression(new RsBlock([new RsExpressionStatement(this.Assignment(bind.Local, bind.Value))], this.Borrow(new IrLocalRef(bind.Local), false))) { Type = array.Type };
         default:
           return new RsReference(mutable, this.Vector(array)) { Type = array.Type };
       }
