@@ -167,14 +167,15 @@ public static partial class JavaScriptFrontend {
     return redirects;
   }
 
-  /// <summary>The module with each copy named as an instantiation, after the types of its parameters: <c>middle&lt;i32[]&gt;</c>.</summary>
   /// <summary>
-  /// A function as the IR writes it, under one name whatever its own: two copies of one signature whose bodies differ - an Array's
-  /// <c>Array.isArray</c> and a typed array's - are two functions, two whose bodies agree are one.
+  /// A function as the IR writes it in its module, with the module's types and constants, under one name and one visibility
+  /// whatever its own: two copies of one signature whose bodies differ - an Array's <c>Array.isArray</c> and a typed array's - are
+  /// two functions, two whose bodies agree are one.
   /// </summary>
-  private static byte[] Lowered(IrFunction function)
-    => IrModuleFormat.Write(IrGenerics.Rename(new IrModule("twin", [function], []), new Dictionary<string, string> { [function.Name] = "twin" }));
+  private static byte[] Lowered(IrModule module, IrFunction function)
+    => IrModuleFormat.Write(IrGenerics.Rename(module with { Functions = [function with { IsPublic = false }] }, new Dictionary<string, string> { [function.Name] = "twin" }));
 
+  /// <summary>The module with each copy named as an instantiation, after the types of its parameters: <c>middle&lt;i32[]&gt;</c>.</summary>
   private static IrModule Named(IrModule module, IEnumerable<Candidate> copies) {
     var names = new Dictionary<string, string>();
     var copied = copies.Select(candidate => candidate.Name).Distinct().ToList();
@@ -185,7 +186,7 @@ public static partial class JavaScriptFrontend {
       var function = module.Functions.First(candidate => candidate.Name == copy);
       if (module.Functions.Where(other => other != function && !twins.Contains(other.Name) && IrGenerics.SourceName(other.Name) == IrGenerics.SourceName(copy))
           .OrderBy(other => copied.Contains(other.Name)).FirstOrDefault(other => other.ReturnType == function.ReturnType
-            && other.Parameters.Select(parameter => parameter.Type).SequenceEqual(function.Parameters.Select(parameter => parameter.Type)) && Lowered(other).SequenceEqual(Lowered(function))) is { } twin) {
+            && other.Parameters.Select(parameter => parameter.Type).SequenceEqual(function.Parameters.Select(parameter => parameter.Type)) && Lowered(module, other).SequenceEqual(Lowered(module, function))) is { } twin) {
         twins.Add(copy);
         names[copy] = twin.Name;
       }

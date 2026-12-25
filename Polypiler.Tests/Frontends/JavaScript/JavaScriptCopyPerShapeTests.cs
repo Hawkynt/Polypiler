@@ -114,6 +114,18 @@ public sealed class JavaScriptCopyPerShapeTests {
     Assert.That(Convert.ToDouble(compiled.Method("run").Invoke(null, [key, message])), Is.EqualTo(expected));
   }
 
+  /// <summary>
+  /// Copies of one signature whose bodies make an object of a class of the file are compared with the module's types (#2849): an
+  /// Array's and a typed array's, which Array.isArray tells apart, stay two, and node's 1 comes out.
+  /// </summary>
+  [Test]
+  public void CopiesOfOneSignature_WithAClass_StayTwo() {
+    var imported = Imported("class Box { /** @returns {number} */ one() { return 1; } }\n"
+      + "/** @param {uint8[]} d @returns {number} */ function f(d) { const b = new Box(); return Array.isArray(d) ? b.one() : 0; }\n"
+      + "/** @returns {number} */ export function g() { return f([1]) + f(new Uint8Array(1)); }\n");
+    Assert.That(IrInterpreter.Call(imported.Module!, "g", []), Is.EqualTo(1));
+  }
+
   private static ImportResult Imported(string source) {
     var imported = JavaScriptFrontend.Import("shape.mjs", source);
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
