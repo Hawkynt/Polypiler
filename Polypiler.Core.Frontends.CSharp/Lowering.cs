@@ -889,7 +889,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (expression is CollectionExpressionSyntax collection) {
       var type = this.Map(info.ConvertedType, expression);
-      return this.Spread(collection, type) ?? this.ArrayOf(type, expression);
+      return this.Spread(collection, type) ?? (type.IsView ? ToView(this.ArrayOf(IrType.Array(type.Element!), expression), type) : this.ArrayOf(type, expression));
     }
 
     // A target-typed expression, such as c ? 4 : null for an int?, has no type of its own: it has the one it is converted to.
