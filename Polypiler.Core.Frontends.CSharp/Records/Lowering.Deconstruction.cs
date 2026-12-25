@@ -20,7 +20,11 @@ internal sealed partial class Lowering {
 
   /// <summary>Lowers the deconstruction of a tuple as a statement; <see langword="false"/> for any other expression.</summary>
   private bool Deconstruction(ExpressionSyntax statement, List<IrStmt> into) {
-    if (statement is not AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } assignment || Elements(assignment.Left) is not { Length: > 0 } places)
+    if (statement is not AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } assignment)
+      return false;
+
+    var places = Elements(assignment.Left);
+    if (places.Length == 0)
       return false;
 
     RefuseNested(places);

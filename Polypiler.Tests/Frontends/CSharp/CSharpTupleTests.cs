@@ -69,6 +69,10 @@ public sealed class CSharpTupleTests {
   [TestCase("public static int F(int n) { byte a; long b; (a, b) = (200, n); int e; (b, e) = n > 1 ? (1, 2) : (3, 4); a += (byte)e; short c; (c, b) = ((short)n, b * 2); return a * 100 + (int)b + c; }", TestName = "conversions to the targets")]
   [TestCase("public static int F(int n) { var l = new List<int> { 1, 2, 3 }; (l[0], l[2]) = (l[2], l[0] + n); return l[0] * 100 + l[2]; }", TestName = "elements of a list")]
   [TestCase("sealed class R { readonly byte[] d; int _p; public R(byte[] x) => d = x; public int Get() { var (a, b) = (d[_p++], d[_p++]); int c; (c, _) = (d[_p++], 0); return a * 100 + b * 10 + c + _p * 1000; } public (int, int) Two() { return (d[_p++], _p); } } public static int F(int n) { var r = new R([1, 2, 3, 4]); var g = r.Get(); var (x, y) = r.Two(); return g * 100 + x * 10 + y + n; }", TestName = "steps of a field on the right side")]
+  [TestCase("public static int F(int n) { string s, t; (s, t) = (\"ab\", n > 1 ? \"c\" : \"def\"); (s, t) = (t, s); return s.Length * 10 + t.Length; }", TestName = "texts")]
+  [TestCase("public static int F(int n) { int[] a = new int[1], b = new int[2]; (a, b) = (b, null); return a.Length * 10 + (b == null ? 1 : 0) + n; }", TestName = "an array and null")]
+  [TestCase("public static int F(int n) { int? a = 1; int? b = 2; (a, b) = (null, n); return (a.HasValue ? 1 : 0) + b.Value * 10; }", TestName = "a missing value")]
+  [TestCase("public static int F(int n) { var t = ((byte[], byte))(null, (byte)n); return (t.Item1 == null ? 1 : 0) + t.Item2 * 10; }", TestName = "null in a converted literal")]
   public void Deconstruction_StoresEachElement(string members) => AgreesWithDotNet(members, 0, 1, 2, 5);
 
   /// <summary>Test design 3: the order of a deconstruction shows where its two sides share something.</summary>
@@ -172,8 +176,11 @@ public sealed class CSharpTupleTests {
   [TestCase("var (a, b) = new Two(); return a + b;", "DeclarationExpression")]
   [TestCase("foreach (var (a, b) in new Two[1]) n += a; return n;", "ForEachVariableStatement")]
   [TestCase("int a; (a, _) = new Two(); return a;", "TupleExpression")]
+  [TestCase("foreach (var (a, b) in new (int, int)[1, 1]) n += a; return n;", "ForEachVariableStatement")]
+  [TestCase("foreach (var (a, b) in new int[1][]) n += a; return n;", "ForEachVariableStatement")]
+  [TestCase("int a, b; (a, b) = new int[1]; return a + b;", "TupleExpression")]
   public void Refused_IsNamed(string body, string named) {
-    var result = CSharpFrontend.Import("Snippet.cs", Source($"public static int F(int n) {{ {body} }}").Replace("public struct Point", "public struct Two { public int V; } public static class Parts { public static void Deconstruct(this Two t, out int a, out int b) { a = 1; b = 2; } } public struct Point"));
+    var result = CSharpFrontend.Import("Snippet.cs", Source($"public static int F(int n) {{ {body} }}").Replace("public struct Point", "public struct Two { public int V; } public static class Parts { public static void Deconstruct(this Two t, out int a, out int b) { a = 1; b = 2; } public static void Deconstruct(this int[] t, out int a, out int b) { a = 1; b = 2; } } public struct Point"));
     Assert.That(result.Module, Is.Null);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains($"'{named}' is not supported yet"), string.Join("\n", result.Diagnostics));
   }
