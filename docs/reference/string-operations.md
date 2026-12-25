@@ -186,6 +186,12 @@ method of the module's class, written only where it is called.
 
 A negative count is an `ArithmeticException`, an index or a range outside an `IndexOutOfBoundsException`.
 
+## Go backend
+
+A `str` is a Go `string` in UTF-8, which has no form for half of a surrogate pair: an operation whose operand or
+result would be one panics with `half of a surrogate pair`. Every operation has a form ([Go backend](../architecture/GO-BACKEND.md)):
+`strings` where it answers the same question, a helper where a position, a width or a trap counts code units.
+
 ## Interpretations
 
 - A trap is the exception each backend already throws (`IndexOutOfRangeException`,

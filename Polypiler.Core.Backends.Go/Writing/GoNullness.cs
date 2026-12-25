@@ -6,20 +6,21 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Go;
 
 /// <summary>
-/// Which strings and arrays of a module may be <c>null</c> (#2965). A Go <c>string</c> has no <c>nil</c>, so
+/// Which strings and arrays of a module may be <c>null</c> (#2965), elements of arrays among them (#3123). A Go <c>string</c> has no <c>nil</c>, so
 /// a place of one that may be is a <c>*string</c>; a slice has, but its length is 0 then, where the IR
 /// traps. A place may hold <c>null</c> where it is given <c>null</c> or a value that may be, where the module
 /// tests it, or where a constructor leaves the field of an object unset; the facts are the smallest set
 /// closed under what the module gives where. The methods of a virtual slot share their parameters and their result.
 /// Like the Rust backend's analysis, an exported parameter nothing tests is taken to be given a value.
 /// </summary>
-internal sealed class GoNullness {
+internal sealed partial class GoNullness {
 
   /// <summary>A place of the module: a variable of a function, a parameter of a slot by its number, a result, a field or a global.</summary>
   private readonly record struct Fact(string? Function, IrLocal? Local, int Parameter, object? Member);
 
   private readonly HashSet<Fact> _facts = [];
   private readonly GoProvenNull _proven = new();
+  private readonly HashSet<Reference> _madeLists = [];
   private readonly Dictionary<string, IrFunction> _byName = new(StringComparer.Ordinal);
 
   /// <summary>The function that stands for the slot of a method, by the function of the method.</summary>
@@ -63,12 +64,51 @@ internal sealed class GoNullness {
   /// <summary>Whether a function may give <c>null</c>.</summary>
   public bool GivesNull(string function) => this._facts.Contains(this.ResultOf(function));
 
+  /// <summary>Whether a field holds a list made for it from the end of every constructor on: nothing else is ever stored there.</summary>
+  /// <param name="field">The field of a class.</param>
+  public bool HoldsMadeLists(IrField field) => this._madeLists.Contains(new(field));
+
+  /// <summary>The variables of a function that only ever hold lists made for them.</summary>
+  /// <param name="function">The function.</param>
+  public static IEnumerable<IrLocal> MadeLists(IrFunction function) {
+    var (declared, others) = (new HashSet<IrLocal>(), new HashSet<IrLocal>(function.Parameters));
+    foreach (var statement in GoProvenNull.Statements(function.Body))
+      switch (statement) {
+        case IrDeclare { Local.Type.IsList: true } declaration:
+          (IsMadeList(declaration.Initializer) ? declared : others).Add(declaration.Local);
+          break;
+        case IrAssign { Local.Type.IsList: true } assignment when !IsMadeList(assignment.Value):
+          others.Add(assignment.Local);
+          break;
+        case IrForEachCollection loop:
+          others.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
+          break;
+      }
+
+    if (declared.Count == 0)
+      return declared;
+
+    // What a closure or an expression gives a variable is not among the statements.
+    foreach (var node in IrTree.Nodes(function.Body))
+      if (node is IrLambda lambda)
+        others.UnionWith(lambda.Captures);
+      else if (node is IrBind bind)
+        others.Add(bind.Local);
+
+    declared.ExceptWith(others);
+    return declared;
+  }
+
+  /// <summary>Whether an expression makes a list.</summary>
+  internal static bool IsMadeList(IrExpr? value) => value is IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListOf or IrCollectionOp.ListFromArray };
+
   /// <summary>Whether the value of an expression is read from a place that may hold <c>null</c>, or is <c>null</c>.</summary>
   /// <param name="function">The function the expression stands in.</param>
   /// <param name="value">The expression.</param>
   public bool IsNullable(string function, IrExpr value) => IsTracked(value.Type) && value switch {
-    IrNull => true,
+    IrNull or IrHost { Op: IrHostOp.Environment } => true,
     IrConditional choice => this.IsNullable(function, choice.WhenTrue) || this.IsNullable(function, choice.WhenFalse),
+    IrBlockValue block => this.IsNullable(function, block.Value),
     _ => this.PlaceOf(function, value) is { } fact && this._facts.Contains(fact)
   };
 
@@ -76,21 +116,24 @@ internal sealed class GoNullness {
   public bool MayBeNull(string function, IrExpr value) => IsTracked(value.Type) && value switch {
     IrConditional choice => this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse),
     IrBind bind => this.MayBeNull(function, bind.Value),
+    IrBlockValue block => this.MayBeNull(function, block.Value),
     _ => this.IsNullable(function, value) && !this._proven.Contains(value)
   };
 
   private Fact? PlaceOf(string function, IrExpr value) => value switch {
     IrLocalRef reference => this.Of(function, reference.Local),
     IrBind bind => this.Of(function, bind.Local),
+    IrBlockValue block => this.PlaceOf(function, block.Value),
     IrFieldLoad load when IsPlace(load.Field, load.Target.Type) => Of(load.Field),
     IrGlobalRef global => Of(global.Global),
     IrCall call => this.ResultOf(call.Function),
     IrMethodCall call => this.ResultOf(call.Method.Function),
+    IrArrayLoad load => this.ElementsOf(function, load.Array),
     _ => null
   };
 
-  /// <summary>Whether a field is a place of its own: of an object, or an array; a string in a struct is part of a value Go compares with <c>==</c>.</summary>
-  private static bool IsPlace(IrField field, IrType target) => field.Type.IsArray || target.IsObject;
+  /// <summary>Whether a field is a place of its own: of an object, or an array; a string in a struct is part of a value Go compares with <c>==</c>, the message of an exception never <c>null</c>.</summary>
+  private static bool IsPlace(IrField field, IrType target) => (field.Type.IsArray || target.IsObject) && !(target.ClassType is { } type && IrExceptionClass.IsLibrary(type));
 
   /// <summary>The facts of a module.</summary>
   /// <param name="module">The module to write.</param>
@@ -110,6 +153,8 @@ internal sealed class GoNullness {
     foreach (var method in module.Types.OfType<IrClassType>().SelectMany(type => type.Methods))
       this._slots[method.Function] = method.Root.Function;
 
+    this.JoinArrays(module);
+
     // Every value that enters a place, with the function it stands in.
     var given = new List<(string Function, IrExpr Value, Fact Place)>();
     foreach (var function in module.Functions) {
@@ -118,13 +163,24 @@ internal sealed class GoNullness {
     }
 
     foreach (var global in module.Globals)
-      if (global.Initializer is { } initializer && IsTracked(global.Type))
-        given.Add(("", initializer, Of(global)));
+      if (global.Initializer is { } initializer) {
+        if (IsTracked(global.Type))
+          given.Add(("", initializer, Of(global)));
+
+        foreach (var made in IrTree.Nodes(initializer).OfType<IrIntrinsic>())
+          this.GiveElements(Package, made, given);
+      }
 
     foreach (var type in module.Types.OfType<IrClassType>())
       foreach (var field in type.Fields.Where(field => IsTracked(field.Type)))
         if (type.Constructors.Any(constructor => this._byName.TryGetValue(constructor.Function, out var body) && !this.Sets(type, body, field)))
           this._facts.Add(Of(field));
+
+    var stores = module.Functions.SelectMany(function => AllStatements(function.Body)).OfType<IrFieldStore>().Where(store => !IsMadeList(store.Value)).Select(store => new Reference(store.Field)).ToHashSet();
+    foreach (var type in module.Types.OfType<IrClassType>())
+      foreach (var field in type.Fields.Where(field => field.Type.IsList && !stores.Contains(new(field))))
+        if (type.Constructors.Count > 0 && type.Constructors.All(constructor => this._byName.TryGetValue(constructor.Function, out var body) && this.Sets(type, body, field)))
+          this._madeLists.Add(new(field));
 
     for (var changed = true; changed;) {
       changed = false;
@@ -133,6 +189,10 @@ internal sealed class GoNullness {
           changed |= this._facts.Add(place);
     }
   }
+
+  /// <summary>Every statement of a block, those of the closures in it as well.</summary>
+  private static IEnumerable<IrStmt> AllStatements(IrBlock body) => GoProvenNull.Statements(body)
+    .SelectMany(statement => IrTree.Expressions(statement).SelectMany(Shallow).OfType<IrLambda>().SelectMany(lambda => AllStatements(lambda.Body)).Prepend(statement));
 
   /// <summary>Whether a constructor stores a field of its object in every run: itself, or through the constructor of the class it begins with.</summary>
   private bool Sets(IrClassType type, IrFunction constructor, IrField field) => constructor.Body.Statements.Any(statement => statement switch {
@@ -158,8 +218,8 @@ internal sealed class GoNullness {
     }
 
     var statements = GoProvenNull.Statements(body).ToList();
-    // The element of a list of strings is never null, so a test of it says nothing about the variable.
-    var elements = statements.OfType<IrForEachCollection>().Select(loop => loop.Element).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
+    // The element of a list of strings, a key and a value of a map is never null, so a test of it says nothing about the variable.
+    var elements = statements.OfType<IrForEachCollection>().SelectMany(loop => new[] { loop.Element, loop.Value }).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
     foreach (var statement in statements) {
       switch (statement) {
         case IrDeclare declaration:
@@ -173,6 +233,9 @@ internal sealed class GoNullness {
           break;
         case IrFieldStore store when IsPlace(store.Field, store.Target.Type):
           Give(store.Value, Of(store.Field));
+          break;
+        case IrStore store when this.ElementsOf(function.Name, store.Array) is { } stored:
+          Give(store.Value, stored);
           break;
         case IrReturn result when !isLambda:
           Give(result.Value, this.ResultOf(function.Name));
@@ -199,11 +262,20 @@ internal sealed class GoNullness {
           case IrMethodCall call:
             Arguments(call.Method.Function, call.Arguments, call.Target is null ? 0 : 1);
             break;
+          case IrIntrinsic made:
+            this.GiveElements(function.Name, made, given);
+            break;
           case IrLambda lambda:
             this.Collect(function, lambda.Body, true, given);
             break;
         }
     }
+  }
+
+  /// <summary>Gives the elements of an array of strings written out to the elements of its class.</summary>
+  private void GiveElements(string function, IrIntrinsic made, List<(string, IrExpr, Fact)> given) {
+    if (made.Op == IrIntrinsicOp.ArrayOf && this.ElementsOf(function, made) is { } elements)
+      given.AddRange(made.Arguments.Select(argument => (function, argument, elements)));
   }
 
   private void Test(string function, IrExpr tested, HashSet<IrLocal> elements) {

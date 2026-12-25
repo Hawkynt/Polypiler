@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.Go;
+using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 
@@ -18,6 +19,8 @@ namespace Polypiler.Tests.Backends.Go;
 public sealed class ClassTests {
 
   private static readonly Lazy<string> _hierarchy = new(() => GoIr.Emit(PrototypeFixture.Import("Hierarchy.cs", GoClassCases.Source)));
+
+  private static string Emit(IrModule module) => GoIr.Emit(module);
 
   private static string Emit(string source) => GoIr.Emit(PrototypeFixture.Import("S.cs", source));
 
@@ -48,6 +51,74 @@ public sealed class ClassTests {
   public void AMethodNothingOverrides_IsCalledDirectly() {
     var text = Emit("public class A { public int X; public virtual int Get() => this.X; } public static class S { public static int F() { var a = new A(); return a.Get(); } }");
     Assert.That(text, Does.Contain("return a.Get()").And.Contain("func (a *A) Get() int32 {\n\treturn a.X\n}").And.Not.Contain("self"));
+  }
+
+  /// <summary>Go hides a member behind one of its name in the same line of descent only (#3025): two classes of one base class share their names.</summary>
+  [Test]
+  public void ClassesOfOneBaseClass_HaveMembersOfOneName() {
+    var text = Emit("public class A { public int X; } public class B : A { private int _key; public int Key { get => this._key; set => this._key = value; } public int Size; public int Sum() => this.Size; } "
+      + "public class C : A { private int _key; public int Key { get => this._key; set => this._key = value; } public int Size; public int Sum() => this.Size + 1; } "
+      + "public static class S { public static int F() { var b = new B(); var c = new C(); b.Key = 1; c.Key = 2; b.Size = 3; c.Size = 4; return b.Key + c.Key + b.Sum() + c.Sum(); } }");
+    foreach (var (type, receiver) in new[] { ("B", "b"), ("C", "c") }) {
+      Assert.That(text, Does.Contain($"type {type} struct {{\n\tA\n\tkey  int32\n\tSize int32\n}}"));
+      Assert.That(text, Does.Contain($"func ({receiver} *{type}) Key() int32").And.Contain($"func ({receiver} *{type}) SetKey(value int32)").And.Contain($"func ({receiver} *{type}) Sum() int32"));
+    }
+  }
+
+  /// <summary>A name taken anywhere in the line of descent - by a member of a base class, however far, of a derived one, or by the struct embedded - gets a number, in a sibling none.</summary>
+  [Test]
+  public void AMemberInTheLineOfDescentOfItsName_GetsANumber() {
+    var text = Emit("public class A { public int deep_level; } public class B : A { public int near_level; } public class C : B { public int DeepLevel() => 1; public int NearLevel() => 2; public int B() => 4; } "
+      + "public class D : A { public int B() => 3; public int near_level; } public static class S { public static int F() { var c = new C(); var d = new D(); return c.DeepLevel() + c.NearLevel() + c.B() + d.B() + d.near_level; } }");
+    Assert.That(text, Does.Contain("func (c *C) DeepLevel() int32").And.Contain("func (c *C) NearLevel() int32"), "the methods take their names first");
+    Assert.That(text, Does.Contain("\tDeepLevel2 int32").And.Contain("\tNearLevel2 int32"), "a field of a base class gives way to a method of a derived one");
+    Assert.That(text, Does.Contain("func (c *C) B2() int32"), "C embeds B");
+    Assert.That(text, Does.Contain("func (d *D) B() int32").And.Contain("\tNearLevel int32"), "D does not");
+  }
+
+  /// <summary>
+  /// A method keeps its name, the accessor of a property that wants it as well gives way (#3063), whichever
+  /// class of the line of descent declares which; without such a method the accessors have their usual names.
+  /// </summary>
+  [TestCase("public class A { public int K; public int Key { get => this.K; set => this.K = value; } } public class B : A { public void SetKey(int k) => this.K = 2 * k; public void SetKey2(int k) => this.K = 3 * k; }", "A", "B", TestName = "Go class: the property is the base's")]
+  [TestCase("public class A { public int K; public void SetKey(int k) => this.K = 2 * k; public void SetKey2(int k) => this.K = 3 * k; } public class B : A { public int Key { get => this.K; set => this.K = value; } }", "B", "A", TestName = "Go class: the methods are the base's")]
+  [TestCase("public class B { public int K; public int Key { get => this.K; set => this.K = value; } public void SetKey(int k) => this.K = 2 * k; public void SetKey2(int k) => this.K = 3 * k; }", "B", "B", TestName = "Go class: both are of one class")]
+  public void AnAccessor_GivesWayToAMethodOfItsName(string classes, string property, string methods) {
+    var text = Emit(classes + " public static class S { public static int F() { var b = new B(); b.SetKey(1); b.SetKey2(2); b.Key = 3; return b.Key; } }");
+    var (accessors, declaring) = ($"func ({property.ToLowerInvariant()} *{property}) ", $"func ({methods.ToLowerInvariant()} *{methods}) ");
+    Assert.That(text, Does.Contain(declaring + "SetKey(k int32) {").And.Contain(declaring + "SetKey2(k int32) {"));
+    Assert.That(text, Does.Contain(accessors + "SetKeyProperty(value int32) {").And.Contain(accessors + "Key() int32 {"));
+    Assert.That(text, Does.Contain(".SetKey(1)").And.Contain(".SetKey2(2)").And.Contain(".SetKeyProperty(3)").And.Contain(".Key()"));
+  }
+
+  /// <summary>The other accessor, one that is not exported, and the number as the last resort (#3063).</summary>
+  [Test]
+  public void AnAccessorThatGivesWay_MayBeAGetter_AndGetsANumberLast() {
+    var text = Emit("public class A { public int X; public int Size { get => this.X; set => this.X = value; } public int size() => 7; public void SetSize(int n) => this.X = n; public void SetSizeProperty(int n) => this.X = -n; "
+      + "private int Turn { get => this.X; } private int turn() => 8; public int Both() => this.Turn + this.turn(); } "
+      + "public static class S { public static int F() { var a = new A(); a.Size = 4; return a.Size + a.size() + a.Both(); } }");
+    Assert.That(text, Does.Contain("func (a *A) Size() int32 {\n\treturn 7\n}").And.Contain("func (a *A) SizeProperty() int32 {\n\treturn a.X\n}"));
+    Assert.That(text, Does.Contain("func (a *A) SetSizeProperty(n int32) {").And.Contain("func (a *A) SetSizeProperty2(value int32) {"));
+    Assert.That(text, Does.Contain("func (a *A) turn() int32 {\n\treturn 8\n}").And.Contain("func (a *A) turnProperty() int32 {"));
+  }
+
+  /// <summary>An accessor a derived class overrides gives way with its body, which every class of the hierarchy names alike (#3063).</summary>
+  [Test]
+  public void AnOverriddenAccessorThatGivesWay_SelectsTheOverride() {
+    var imported = JavaScriptFrontend.Import("m.js", "class A { constructor() { this.x = 1; } get size() { return this.x | 0; } set size(v) { this.x = v | 0; } setSize(v) { this.x = (v | 0) * 2 | 0; } } "
+      + "class B extends A { constructor() { super(); this.y = 0; } get size() { return 5; } set size(v) { this.y = v | 0; } } "
+      + "function use(a) { a.setSize(3); a.size = 4; return a.size; } export function f() { return (use(new A()) + use(new B())) | 0; }");
+    Assert.That(imported.Module, Is.Not.Null, string.Join("\n", imported.Diagnostics));
+    var text = Emit(imported.Module!);
+    Assert.That(text, Does.Contain("func (a *A) SetSize(v int32) {").And.Contain(".SetSize(3)\n").And.Contain("a.SetSizeProperty(4)\n"));
+    Assert.That(text, Does.Contain("func (a *A) SetSizeProperty(v int32) {\n\ta.self.setSizeProperty(v)\n}").And.Contain("func (b *B) setSizeProperty(v int32) {"));
+  }
+
+  /// <summary>An overload takes the next number that is no name of a method declared after it (#3063).</summary>
+  [Test]
+  public void AnOverload_LeavesTheNamesOfTheOtherMethods() {
+    var text = Emit("public class A { public int Get() => 1; public int Get(int x) => x; public int get2() => 3; } public static class S { public static int F() { var a = new A(); return a.Get() + a.Get(2) + a.get2(); } }");
+    Assert.That(text, Does.Contain("func (a *A) Get() int32 {\n\treturn 1\n}").And.Contain("func (a *A) Get2() int32 {\n\treturn 3\n}").And.Contain("func (a *A) Get3(x int32) int32 {"));
   }
 
   [Test]
@@ -129,7 +200,7 @@ public sealed class ClassTests {
   [TestCase("l.Add(x);", "append(*l, plyBAsA(x))")]
   [TestCase("l.Insert(0, x);", "slices.Insert(*l, 0, plyBAsA(x))")]
   [TestCase("l[0] = x;", "(*l)[0] = plyBAsA(x)")]
-  [TestCase("l = new System.Collections.Generic.List<A> { x, new B() };", "append(*t2, plyBAsA(x))\n\t*t2 = append(*t2, &NewB().A)")]
+  [TestCase("l = new System.Collections.Generic.List<A> { x, new B() };", "append(*t2, plyBAsA(x), &NewB().A)")]
   [TestCase("seen = l.Contains(x);", "slices.Contains(*l, plyBAsA(x))")]
   [TestCase("at = l.IndexOf(x);", "slices.Index(*l, plyBAsA(x))")]
   public void AList_TakesAnElementOfADerivedClass(string statement, string form) {
@@ -159,7 +230,6 @@ public sealed class ClassTests {
   }
 
   [TestCase("public interface I { int M(); } public class A : I { public int M() => 1; } public static class S { public static int F() { I i = new A(); return i.M(); } }", GoEmitter.TypeUnsupported)]
-  [TestCase("public class E : System.Exception { } public static class S { public static void F() { throw new E(); } }", GoEmitter.TypeUnsupported)]
   public void WhatHasNoFormYet_IsRefused(string source, string code)
     => Assert.That(GoIr.Problems(PrototypeFixture.Import("S.cs", source)), Has.Some.Contains(code));
 
