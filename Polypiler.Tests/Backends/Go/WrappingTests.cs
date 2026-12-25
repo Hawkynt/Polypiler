@@ -85,6 +85,16 @@ public sealed class WrappingTests {
   });
 
   [Test]
+  public void AWordOfABigInt_IsOneConversionOfMany() {
+    var big = L("big", IrType.BigInt);
+    IrExpr Low(IrType type) => To(type, R(big));
+    Assert.Multiple(() => {
+      Assert.That(Body(IrType.U32, [big], To(IrType.U32, Bin(IrBinaryOp.Xor, Low(IrType.I32), I(1)))), Does.Match(@"return uint32\(int32\(.*\) \^ 1\)"));
+      Assert.That(Body(IrType.U8, [big], To(IrType.U8, Bin(IrBinaryOp.And, Low(IrType.U64), C(IrType.U64, 255)))), Does.Match(@"return uint8\(.*\)\n").And.Not.Contain("& 255"));
+    });
+  }
+
+  [Test]
   public void TheLengthOfASlice_IsConvertedOnce() => Assert.Multiple(() => {
     Assert.That(Text(IrType.U32, To(IrType.U32, new IrArrayLength(R(D)))), Is.EqualTo("uint32(len(d))"));
     Assert.That(Text(IrType.I64, To(IrType.I64, new IrArrayLength(R(D)))), Is.EqualTo("int64(int32(len(d)))"));

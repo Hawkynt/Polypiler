@@ -70,7 +70,8 @@ public static partial class GoEmitter {
     /// </summary>
     private static int Conversions(IrExpr expression) => IrTree.Nodes(expression).Sum(node => node switch {
       IrConvert { Operand: IrConst } => 1 << 16,
-      IrConvert conversion => GoHelpers.GoName(conversion.Type) == GoHelpers.GoName(conversion.Operand.Type) ? 0 : 1,
+      IrConvert { Type: { IsNumeric: true } to, Operand.Type: { IsNumeric: true } from } => GoHelpers.GoName(to) == GoHelpers.GoName(from) ? 0 : 1,
+      IrConvert => 1,
       IrBinary { Op: IrBinaryOp.ShiftRightLogical, Type.IsSigned: true } => 2,
       _ => 0
     });
