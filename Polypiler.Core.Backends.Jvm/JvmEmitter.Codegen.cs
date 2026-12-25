@@ -179,7 +179,7 @@ public static partial class JvmEmitter {
       if (!hasArrayConsts && !hasInitializedGlobals && !hasModuleInit && this._varHandleFields.Count == 0 && this._bigConstants.Count == 0)
         return;
 
-      var ctx = new MethodContext(this, this._pool, [], IrType.Void);
+      var ctx = new MethodContext(this, this._pool, [], IrType.Void) { MakesFirstValues = true };
       foreach (var (arrayDescriptor, fieldName) in this._varHandleFields) {
         ctx.Code.EmitConstClass(arrayDescriptor);
         ctx.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/invoke/MethodHandles", "arrayElementVarHandle", "(Ljava/lang/Class;)" + VarHandleDescriptor, 1, VType.Object(this._pool.AddClass(VarHandleClass)));
@@ -196,7 +196,7 @@ public static partial class JvmEmitter {
         ctx.Code.EmitConstInt(count);
         this.EmitArrayAlloc(ctx.Code, elem, this._names.Descriptor(constant.Type));
         if (IsDecoded(constant))
-          this.EmitDecodedElements(ctx.Code, constant);
+          this.EmitDecodedElements(ctx.Code, constant.Type, constant.Values);
         var stored = IsDecoded(constant) ? 0 : count;
         for (var i = 0; i < stored; ++i) {
           ctx.Code.EmitDup();
@@ -213,7 +213,7 @@ public static partial class JvmEmitter {
 
       foreach (var global in this._module.Globals) {
         if (global.Initializer is { } first)
-          ctx.EmitExpr(first);
+          this.EmitFirstValue(ctx, global, first);
         else if (global.Type.IsBigInt)
           this.EmitBigConstant(ctx.Code, BigInteger.Zero);
         else
