@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -75,11 +77,43 @@ public sealed class KotlinExceptionsTests {
   [TestCase("fun f(a: Int): Int { var n = 1\n  runCatching { n = 10 / a }\n  return n }", 5, "2")]
   [TestCase("fun f(a: Int): Int = listOf(1, 0, 5).sumOf { x -> runCatching { a / x }.getOrDefault(x) }", 10, "12")]
   [TestCase("fun f(a: Int): Int = listOf(2, 0).sumOf { runCatching { 10 / it }.getOrDefault(it) }", 0, "5")]
+  // getOrDefault of any value (#3393): an argument, so evaluated after the block, also when it succeeds, and only once.
+  [TestCase("fun f(a: Int): Int = runCatching { listOf(10 / a) }.getOrDefault(emptyList()).size", 0, "0")]
+  [TestCase("fun f(a: Int): Int = runCatching { listOf(10 / a) }.getOrDefault(emptyList()).size", 1, "1")]
+  [TestCase("fun f(a: Int): Int = runCatching { mapOf(\"k\" to 10 / a) }.getOrDefault(emptyMap()).size", 0, "0")]
+  [TestCase("fun f(a: Int): Int = runCatching { setOf(10 / a) }.getOrDefault(emptySet()).size", 1, "1")]
+  [TestCase("class Tags(val a: String?, val b: String?)\nfun f(a: Int): String = runCatching { Tags(\"x\", \"${10 / a}\") }.getOrDefault(Tags(null, null)).b ?: \"none\"", 0, "none")]
+  [TestCase("class Tags(val a: String?, val b: String?)\nfun f(a: Int): String = runCatching { Tags(\"x\", \"${10 / a}\") }.getOrDefault(Tags(null, null)).b ?: \"none\"", 1, "10")]
+  [TestCase("class L { var s = \"\" }\nfun fb(l: L): List<Int> { l.s += \"f\"\n  return listOf(9) }\nfun f(a: Int): String { val l = L()\n  val r = runCatching { l.s += \"b\"\n  listOf(10 / a) }.getOrDefault(fb(l))\n  return l.s + r }", 0, "bf[9]")]
+  [TestCase("class L { var s = \"\" }\nfun fb(l: L): List<Int> { l.s += \"f\"\n  return listOf(9) }\nfun f(a: Int): String { val l = L()\n  val r = runCatching { l.s += \"b\"\n  listOf(10 / a) }.getOrDefault(fb(l))\n  return l.s + r }", 1, "bf[10]")]
+  [TestCase("fun f(a: Int): Int = try { runCatching { 1 }.getOrDefault(10 / a) } catch (e: ArithmeticException) { -9 }", 0, "-9")]
+  [TestCase("fun f(a: Int): Int = try { runCatching { 1 }.getOrDefault(10 / a) } catch (e: ArithmeticException) { -9 }", 1, "1")]
+  [TestCase("fun f(a: Int): Int = try { runCatching { 1 / a }.getOrDefault(10 / a) } catch (e: ArithmeticException) { -9 }", 0, "-9")]
+  [TestCase("fun f(a: Int): Int { var n = 0\n  val r = runCatching { 10 / a }.getOrDefault(++n + 100)\n  return r * 10 + n }", 0, "1011")]
+  [TestCase("fun f(a: Int): Int { var n = 0\n  val r = runCatching { 10 / a }.getOrDefault(++n + 100)\n  return r * 10 + n }", 1, "101")]
+  [TestCase("fun f(a: Int): Int = listOf(2, 0).sumOf { runCatching { 10 / it }.getOrDefault(a + it) }", 1, "6")]
+  [TestCase("fun f(a: Int): Int = runCatching { runCatching { 10 / a }.getOrDefault(a - 1) * 2 }.getOrDefault(a + 50)", 0, "-2")]
+  [TestCase("fun f(a: Int): Int = runCatching { runCatching { 10 / a }.getOrDefault(a - 1) * 2 }.getOrDefault(a + 50)", 1, "20")]
+  [TestCase("fun f(a: Int): Int = runCatching { listOf(10 / a) }.getOrDefault(listOf(a, a)).size", 0, "2")]
+  [TestCase("fun f(a: Int): Int { var n = 0\n  runCatching { n += 10 / a\n  n }.getOrDefault(++n)\n  return n }", 1, "11")]
   // A loop inside a finally may leave itself; a message of a class of the module is its own property.
   [TestCase("fun f(a: Int): Int { var n = a\n  try { n += 1 } finally { for (i in 0 until 5) { if (i == 2) break\n  n += 10 } }\n  return n }", 1, "22")]
   [TestCase("class M(val message: String)\nfun f(a: Int): String = M(\"m$a\").message", 1, "m1")]
   public void Exceptions_HaveKotlinsMeaning(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
+
+  // getOrDefault of a value with an effect in C# (#3393): what kotlinc 2.4.21 printed for the same calls.
+  [TestCase(0, "bf[9] -9 1011")]
+  [TestCase(1, "bf[10] 1 101")]
+  public void AnEagerDefault_RunsInCSharp(int a, string expected) {
+    var module = Import("class L { var s = \"\" }\nfun fb(l: L): List<Int> { l.s += \"f\"\n  return listOf(9) }\n"
+      + "fun g(a: Int): String { val l = L()\n  val r = runCatching { l.s += \"b\"\n  listOf(10 / a) }.getOrDefault(fb(l))\n  return l.s + r }\n"
+      + "fun h(a: Int): Int = try { runCatching { 1 }.getOrDefault(10 / a) } catch (e: ArithmeticException) { -9 }\n"
+      + "fun k(a: Int): Int { var n = 0\n  val r = runCatching { 10 / a }.getOrDefault(++n + 100)\n  return r * 10 + n }\n"
+      + "fun f(a: Int): String = g(a) + \" \" + h(a) + \" \" + k(a)");
+    var text = LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content;
+    Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, [a]), Is.EqualTo(expected), text);
+  }
 
   // Where a value is expected, a try whose every branch throws is one of Kotlin's Nothing.
   [TestCase("fun f(a: Int): Int = try { throw IllegalStateException(\"x\") } catch (e: IllegalArgumentException) { 1 }")]
@@ -101,6 +135,9 @@ public sealed class KotlinExceptionsTests {
   [TestCase("fun f() { val x = try { throw IllegalStateException() } catch (e: Exception) { throw e } }", "PLY1610")]
   [TestCase("fun g(x: Int): Int = x\nfun f(): Int { return g(try { return 1 } catch (e: Exception) { 2 }) }", "PLY1630")]
   [TestCase("fun f(): Int = runCatching { 1 }.map { it }.getOrNull() ?: 0", "PLY1630")]
+  [TestCase("fun f() { runCatching { error(\"x\") }.getOrDefault(error(\"y\")) }", "PLY1610")]
+  [TestCase("fun f(a: Int): Int = runCatching { a }.getOrDefault(\"x\")", "PLY1601")]
+  [TestCase("fun f(a: Int): Int = runCatching { a }.getOrDefault(defaultValue = a + 1)", "PLY1630")]
   [TestCase("fun f(): Int { val s = \"x\"\n  return s.message.length }", "PLY1630")]
   public void OutsideTheSubset_IsRefused(string source, string code) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
