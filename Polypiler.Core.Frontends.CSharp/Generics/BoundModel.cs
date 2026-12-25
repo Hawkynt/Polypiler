@@ -130,6 +130,9 @@ internal sealed class BoundModel {
         return this.Close(method) is IMethodSymbol closed && !SymbolEqualityComparer.Default.Equals(closed, method) ? closed.Parameters[parameter.Ordinal] : parameter;
       case IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction }:
         return symbol;
+      // The names of its elements are lost where a tuple is closed; those every tuple has are not.
+      case IFieldSymbol { ContainingType.IsTupleType: true } element:
+        return ((INamedTypeSymbol)this.Close(element.ContainingType)!).GetMembers(element.CorrespondingTupleField!.Name).OfType<IFieldSymbol>().First();
       case IMethodSymbol or IFieldSymbol or IPropertySymbol when symbol.ContainingType is { } owner:
         var member = symbol;
         if (this.Close(owner) is INamedTypeSymbol closedOwner && !SymbolEqualityComparer.Default.Equals(closedOwner, owner))

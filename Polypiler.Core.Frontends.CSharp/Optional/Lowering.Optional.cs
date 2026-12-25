@@ -84,6 +84,9 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr Converted(IrExpr value, IrType type, bool trap = false) {
     var from = value.Type;
+    if (from.IsStruct && type.IsStruct && from != type)
+      return this.ConvertedTuple(value, type, trap);
+
     if (from == type || !(from.IsOptional || type.IsOptional))
       return Convert(value, type, trap);
 

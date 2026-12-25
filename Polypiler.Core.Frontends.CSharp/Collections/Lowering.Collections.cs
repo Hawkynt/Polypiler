@@ -351,6 +351,9 @@ internal sealed partial class Lowering {
         default:
           throw new UnsupportedException(loop, "a foreach over a dictionary that deconstructs its entry into anything but two new variables");
       }
+    } else if (loop is ForEachVariableStatementSyntax parts && part is null && type.Element!.StructType is { } tuple && this._tuples.Any(made => made.Type == tuple)) {
+      element = this.Local($"$t{this._locals.Count}", type.Element);
+      this.DeconstructElement(parts, element, body);
     } else if (loop is not ForEachStatementSyntax single) {
       // A deconstruction of an element, which no element type of the IR has, is refused as the statement it is.
       return null;
@@ -379,7 +382,7 @@ internal sealed partial class Lowering {
     var declared = this.Map(((ILocalSymbol)symbol).Type, (SyntaxNode?)written ?? loop);
     var converted = this.Local(symbol.Name, declared);
     this._variables[symbol] = converted;
-    body.Add(new IrDeclare(converted, Convert(new IrLocalRef(local), declared, this.IsChecked(loop))));
+    body.Add(new IrDeclare(converted, this.Converted(new IrLocalRef(local), declared, this.IsChecked(loop))));
   }
 
 }

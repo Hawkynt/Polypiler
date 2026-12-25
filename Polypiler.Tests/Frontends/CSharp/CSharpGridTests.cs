@@ -197,7 +197,7 @@ public sealed class CSharpGridTests {
   public void WhatIsLeftOut_IsRefusedByName(string members, string what) => Refuses(members, what);
 
   /// <summary>Test design 9: a variable given a second name, or written with others, is not followed; both are refused themselves.</summary>
-  [TestCase("var j = 1; var x = T[0, j]; (j, _) = (n, 0); return x;", "TupleExpression")]
+  [TestCase("var j = 1; var x = T[0, j]; ((j, _), _) = ((n, 0), 1); return x;", "a nested deconstruction")]
   [TestCase("var j = 1; var x = T[0, j]; ref var k = ref j; k = n + 1; return x;", "a ref expression")]
   [TestCase("var j = 1; var x = T[0, j]; (j)++; return x + n;", "ParenthesizedExpression")]
   public void VariableWrittenInOtherWays_IsRefused(string body, string what) => Refuses(Table + $"public static int F(int n) {{ {body} }}", what);

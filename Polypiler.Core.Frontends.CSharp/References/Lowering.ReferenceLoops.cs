@@ -19,8 +19,8 @@ internal sealed partial class Lowering {
   private bool StepsReference(ForStatementSyntax loop) => loop.Incrementors
     .SelectMany(incrementor => incrementor.DescendantNodesAndSelf())
     .OfType<ExpressionSyntax>()
-    .Select(expression => expression is AssignmentExpressionSyntax assignment ? assignment.Left : StepOf(expression))
-    .Any(place => place is not null && this.VariableOf(place) is { IsReference: true });
+    .SelectMany(WrittenPlaces)
+    .Any(place => this.VariableOf(place) is { IsReference: true });
 
   /// <summary>The <c>while</c> of a loop that steps a reference; a body that ends with a <c>continue</c> has taken the step already.</summary>
   private static IrWhile ReferenceLoop(IrExpr condition, IrBlock body, List<IrStmt> step)

@@ -201,7 +201,11 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>The struct a field of the subset belongs to, as a member access names it, or <see langword="null"/>.</summary>
-  private IrField? FieldOf(ExpressionSyntax access) => model.GetSymbolInfo(access).Symbol is { } symbol ? this._fields.GetValueOrDefault(symbol) : null;
+  private IrField? FieldOf(ExpressionSyntax access) => model.GetSymbolInfo(access).Symbol switch {
+    { } element when IsTupleElement(element) => this.TupleField((IFieldSymbol)element, access),
+    { } symbol => this._fields.GetValueOrDefault(symbol),
+    _ => null
+  };
 
   /// <summary>
   /// <c>new T(…)</c>, <c>new T()</c>, <c>new()</c> and <c>new T { F = v }</c> of a struct. The
@@ -281,6 +285,9 @@ internal sealed partial class Lowering {
     if (this.ChainValue(value, into) is { } assigned)
       return (assigned, []);
 
+    if (this.TupleInFront(value, into) is { } tuple)
+      return (tuple, []);
+
     if (this.CollectionInitialized(value, into, declared) is { } collection)
       return collection;
 
@@ -354,10 +361,10 @@ internal sealed partial class Lowering {
   /// </summary>
   private string? MemberOfStruct(ExpressionSyntax expression)
     => expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call
-      && model.GetTypeInfo(access.Expression).Type is INamedTypeSymbol receiver && this._structs.ContainsKey(receiver)
+      && model.GetTypeInfo(access.Expression).Type is INamedTypeSymbol receiver && (receiver.IsTupleType || this._structs.ContainsKey(receiver))
       && model.GetSymbolInfo(call).Symbol is IMethodSymbol method
-      && !(method is { Name: "Equals", Parameters: [{ Type: var other }] } && SymbolEqualityComparer.Default.Equals(other, receiver))
-        ? $"{method.ContainingType.Name}.{method.Name}"
+      && !(!receiver.IsTupleType && method is { Name: "Equals", Parameters: [{ Type: var other }] } && SymbolEqualityComparer.Default.Equals(other, receiver))
+        ? $"{(receiver.IsTupleType ? receiver.ToDisplayString() : method.ContainingType.Name)}.{method.Name}"
         : null;
 
   /// <summary>

@@ -227,7 +227,7 @@ public sealed class CSharpIntegerApiTests {
   /// </summary>
   [TestCase("public static uint F(uint a) => System.Numerics.BitOperations.Crc32C(a, a);", "BitOperations.Crc32C")]
   [TestCase("public static int F(char[] a) => System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(System.Runtime.InteropServices.MemoryMarshal.AsBytes(new System.ReadOnlySpan<char>(a)));", "System.ReadOnlySpan<char>")]
-  [TestCase("public static int F(int a, int b) => System.Math.DivRem(a, b).Quotient;", "SimpleMemberAccessExpression")]
+  [TestCase("public static int F(int a, int b) => System.Math.DivRem(a, b).Quotient;", "Math.DivRem")]
   [TestCase("public static int F(int a, int b) => System.Math.DivRem(a, b, out a);", "Math.DivRem")]
   [TestCase("public static int F(int a, int b, int[] c) { int q = System.Math.DivRem(a, b, out c[0]); return q; }", "a result stored in ElementAccessExpression")]
   [TestCase("public static double F(double a) => System.Math.ReciprocalEstimate(a);", "Math.ReciprocalEstimate")]

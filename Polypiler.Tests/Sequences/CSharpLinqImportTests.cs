@@ -35,7 +35,7 @@ internal sealed class CSharpLinqImportTests {
   [TestCase("public static int F(int[] a) => a.OrderBy(s => s, Comparer<int>.Default).First();", "a comparer other than StringComparer.Ordinal")]
   [TestCase("public static int F(int[] a) { var o = a.OrderBy(x => x); return o.ThenBy(x => -x).First(); }", "of an ordered sequence held in a variable")]
   [TestCase("public static int F(int[] a) => a.Zip(a.Select(x => x), (x, y) => x + y).Sum();", "Zip with a second sequence that is no array and no list")]
-  [TestCase("public static int F(int[] a) => a.Zip(a).Count();", "'(int First, int Second)'")]
+  [TestCase("public static int F(int[] a) => a.Zip(a).Count();", "'Enumerable.Zip'")]
   [TestCase("public static int F(int[] a) => a.AsParallel().Sum();", "ParallelEnumerable.Sum, a parallel or a queryable sequence")]
   [TestCase("public static int F(int[] a) => a.AsQueryable().Count();", "Queryable.Count, a parallel or a queryable sequence")]
   [TestCase("public static int F(int[] a) => a.Distinct().Count();", "Enumerable.Distinct")]

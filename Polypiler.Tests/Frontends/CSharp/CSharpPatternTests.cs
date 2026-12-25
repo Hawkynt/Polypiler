@@ -160,7 +160,7 @@ public sealed class CSharpPatternTests {
   [TestCase("int n", "n is var m and > 2", "VarPattern")]
   [TestCase("int n", "n is > 2 and int m", "DeclarationPattern")]
   [TestCase("int n", "n switch { int m => m > 1 }", "DeclarationPattern")]
-  [TestCase("int n", "(n, n) switch { (1, 2) => true, _ => false }", "(int, int)")]
+  [TestCase("int n", "(n, n) switch { (1, 2) => true, _ => false }", "RecursivePattern")]
   [TestCase("int? n", "n is 1 or 2", "a pattern on")]
   [TestCase("ReadOnlySpan<char> n", "n is \"ab\"", "System.ReadOnlySpan<char>")]
   public void OtherForms_AreRefusedByName(string parameters, string expression, string named)

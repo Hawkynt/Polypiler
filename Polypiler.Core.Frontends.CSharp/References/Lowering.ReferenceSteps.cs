@@ -100,7 +100,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether what an assignment evaluates of its target before its right side can as well be evaluated after a step.</summary>
   private bool IsTargetStill(AssignmentExpressionSyntax assignment, Effects effects) => assignment.Kind() switch {
-    SyntaxKind.SimpleAssignmentExpression => !this.IsAddressed(assignment.Left) && Parts(assignment.Left).All(part => this.IsStill(part, effects)),
+    SyntaxKind.SimpleAssignmentExpression => WrittenPlaces(assignment).All(place => !this.IsAddressed(place) && Parts(place).All(part => this.IsStill(part, effects))),
     SyntaxKind.CoalesceAssignmentExpression => false,
     _ => this.IsStill(assignment.Left, effects)
   };

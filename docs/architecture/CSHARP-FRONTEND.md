@@ -85,6 +85,7 @@ become IR operations instead of imported functions.
 | `T[][]` of any depth over numbers or strings | Arrays whose elements are references to rows. An array is made with its rows; `new T[n][]`, whose rows .NET fills with `null`, and `Array.Fill`, `Array.Clear` and `Array.Copy` on whole rows are refused |
 | `static` properties of a static class that are constants: `=> 5`, `{ get; } = 5`, `ReadOnlySpan<T> => [1, 2]`, `=> "…"u8` | A constant of the module. A table that is only indexed, measured or enumerated is a constant table and read without a view; one that is sliced, copied, passed or kept is an array of the module, made once and never written. A property that computes its value, has a setter or gives an array is refused |
 | `struct`, `readonly struct`, record structs | IR value records and value copies; [records](../reference/records.md) |
+| Value tuples of numbers, truth values, enums, structs, tuples and arrays of numbers | One struct of the module per list of element types; a deconstruction is a store per element; [tuples](../reference/records.md#value-tuples-of-c) |
 | Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch; [classes](../reference/classes.md) |
 | Nullable values and null-aware operators | Explicit optional operations; [optional values](../reference/optional-values.md) |
 | Enums | Named integer types and their operations; [enums](../reference/enums.md) |
@@ -149,6 +150,10 @@ the index of an outer target are copied to a temporary only where the right side
 where evaluating them may trap. `while ((c = Next()) != 0)` assigns the variable inside the condition.
 An assignment to anything else inside a larger expression, a compound assignment to anything but a
 variable whose value is used, and a discard in a chain are refused.
+
+`(a, b) = (b, a)` evaluates the arrays, the objects and the indices of its targets, then the right side, then
+stores from the left; what a store in between could change waits in a temporary, so a swap of two
+variables takes one. Neither a literal on the right side nor `var (a, b) = (x, y)` makes a struct.
 
 Number/text conversions without a provider use invariant culture in the imported module, rather
 than the caller's thread culture. The caveat `cs-invariant-culture` records this difference. A

@@ -53,6 +53,7 @@ internal sealed partial class Lowering {
       case ElementAccessExpressionSyntax element when element.Expression == array:
         return element.Parent switch {
           AssignmentExpressionSyntax assignment => assignment.Left == element,
+          ArgumentSyntax { Parent: TupleExpressionSyntax { Parent: AssignmentExpressionSyntax deconstruction } targets } => deconstruction.Left == targets,
           PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax => element.Parent.Kind()
             is SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression or SyntaxKind.PostIncrementExpression or SyntaxKind.PostDecrementExpression,
           _ => false
