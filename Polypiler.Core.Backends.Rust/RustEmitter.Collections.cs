@@ -157,10 +157,13 @@ public static partial class RustEmitter {
         return $"Vec<{this.ElementTypeOf(element, type)}>";
 
       var key = type.Key ?? element;
-      if (!(key.IsInteger || key == IrType.Bool || key.IsEnum || key.IsString) || !(IsValue(element) || element.IsString))
+      // A map's value may also be an object of the module's classes, its Rc (asymmetric/rabin.js's key cache, #3188).
+      var objects = type.Kind == IrTypeKind.Map && element.IsObject && !this.IsPlain(element);
+      if (!(key.IsInteger || key == IrType.Bool || key.IsEnum || key.IsString) || !(IsValue(element) || element.IsString || objects))
         return ((RsPath)this.Refuse($"the collection {type}")).Name;
 
-      return type.Kind == IrTypeKind.Map ? $"Vec<Result<({this.Type(key)}, {this.Type(element)}), u32>>" : $"Vec<Result<{this.Type(element)}, u32>>";
+      var value = objects ? this.ElementTypeOf(element, type) : this.Type(element);
+      return type.Kind == IrTypeKind.Map ? $"Vec<Result<({this.Type(key)}, {value}), u32>>" : $"Vec<Result<{this.Type(element)}, u32>>";
     }
 
     /// <summary>The type of a collection parameter: a slice it only reads, <c>&amp;[T]</c>, or the vector it changes, <c>&amp;mut Vec&lt;T&gt;</c>.</summary>
@@ -525,6 +528,11 @@ public static partial class RustEmitter {
           return this.Checked(this.Helper("ply_map_get", type, this.CollectionArgument(collection, false), this.Key(arguments[1])), IrTrap.KeyNotFound);
         case IrCollectionOp.MapTryGet when IsOptionalValue(type):
           return this.Helper("ply_map_get", type, this.CollectionArgument(collection, false), this.Key(arguments[1]));
+        // An object a map may not hold is absent as null, the Option of its Rc; one of a map that holds null, flattened (#3188).
+        case IrCollectionOp.MapTryGet when type.IsObject && !this.IsPlain(type): {
+          var found = this.Helper("ply_map_get", type, this.CollectionArgument(collection, false), this.Key(arguments[1]));
+          return this._nullness.ElementsMayBeNull(collection.Type) ? new RsMethodCall(found, "flatten", []) { Type = type } : found;
+        }
         case IrCollectionOp.MapContainsKey:
           return new RsMethodCall(this.Helper("ply_map_find", IrType.U64, this.CollectionArgument(collection, false), this.Key(arguments[1])), "is_some", []) { Type = IrType.Bool };
         case IrCollectionOp.MapPut:

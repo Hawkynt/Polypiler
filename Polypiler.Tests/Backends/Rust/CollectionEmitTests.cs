@@ -116,7 +116,7 @@ public sealed class CollectionEmitTests {
     Assert.That(text, Does.Not.Contain("while"));
   }
 
-  [TestCase("public sealed class Box { public int V; } public static class S { public static int F() { var map = new Dictionary<int, Box>(); return map.Count; } }", "'the collection map<i32, Box, slotreuse>'")]
+  [TestCase("public sealed class Box { public int V; } public static class S { public static int F() { var map = new Dictionary<Box, int>(); return map.Count; } }", "'the collection map<Box, i32, slotreuse>'")]
   [TestCase("public static class S { public static int F() { var map = new Dictionary<double, int>(); return map.Count; } }", "'the collection map<f64, i32, slotreuse>'")]
   [TestCase("public static class S { public static int F() { var list = new List<int> { 1 }; foreach (var v in list) list.Add(v); return list.Count; } }", "'a collection changed in a loop over it'")]
   [TestCase("public static class S { public static int F(bool c) { var a = new List<int>(); var d = new List<int>(); var b = c ? a : d; b.Add(1); return a.Count; } }", "'a collection held by two variables'")]
