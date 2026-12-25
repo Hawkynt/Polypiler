@@ -154,6 +154,17 @@ a static method of the module's class, written only where it is called. `FormatR
 
 Refused (`PLY3152`): `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseDotNet` and `FormatVisualBasic`.
 
+## C++ backend
+
+| IR | C++17, C++20, C++23 |
+| --- | --- |
+| `FormatEcma` of `f64`, `FormatDotNet` of `f64`, `f32` | helper `ply_format_float<T, DotNet>` (#3309): the shortest digits of `std::to_chars` in scientific notation, laid out as the language does |
+| `FormatEcma`, `FormatDotNet` of an integer | `std::to_string(x)` |
+| `FixedEcma` | helper `ply_to_fixed(x, d)` (#3283): `std::to_chars` rounds the exact value and takes the even digit in a tie; where \|x\| · 2^(d+1) leaves 1 in the division by 4 that is the smaller magnitude, and the last digit goes up |
+| `FormatRadix` | helper `ply_to_radix<Radix, Digits, Upper>` (#3266): `std::to_chars` into a buffer on the stack, of the unsigned type of the same width for two's complement; the zeros behind the sign and the upper-case letters without a locale |
+
+Refused (`PLY1452`): `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseDotNet` and `FormatVisualBasic`.
+
 ## Checks
 
 - `tests/vectors/numtext/shortest.txt`: 20 000 doubles and 10 000 floats of xorshift64 from the seed

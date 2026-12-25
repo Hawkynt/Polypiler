@@ -61,7 +61,7 @@ public static partial class CppEmitter {
       expression is IrIntrinsic intrinsic && NeedsIntegerLibrary(intrinsic)
         ? IntegerLibrary.Call(intrinsic, calls)
         : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(IrMissingSets.ToStructs(module), IrBlockValueForms.None)), implementations,
+    return LibraryLegalization.Lower(SequenceFusion.Run(CppInPlace.Lower(IrMissingSets.ToStructs(module))), implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
