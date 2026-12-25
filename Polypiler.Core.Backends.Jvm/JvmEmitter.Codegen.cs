@@ -1926,43 +1926,9 @@ public static partial class JvmEmitter {
           this.Code.EmitOp(JvmOpcode.F2d, 1, VType.Double);
 
         if (contract == IrConversion.Trap) {
-          var dSlot = this.Code.AllocateLocal(VType.Double);
-          this.Code.EmitStore(dSlot, VType.Double);
-          var trapLabel = this.Code.DefineLabel();
-          var okLabel = this.Code.DefineLabel();
-
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Double", "isNaN", "(D)Z", 1, VType.Int);
-          this.Code.EmitBranch(JvmOpcode.Ifne, trapLabel);
-
-          if (dst == IrType.I64) {
-            this.Code.EmitLoad(dSlot, VType.Double);
-            this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(-9223372036854775808.0));
-            this.Code.EmitOp(JvmOpcode.Dcmpg, 2, VType.Int);
-            this.Code.EmitBranch(JvmOpcode.Iflt, trapLabel);
-          } else {
-            var lowExclusive = (double)IrOperators.Minimum(dst) - 1.0;
-            this.Code.EmitLoad(dSlot, VType.Double);
-            this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(lowExclusive));
-            this.Code.EmitOp(JvmOpcode.Dcmpg, 2, VType.Int);
-            this.Code.EmitBranch(JvmOpcode.Ifle, trapLabel);
-          }
-
-          var highExclusive = dst == IrType.U64
-            ? 18446744073709551616.0
-            : dst == IrType.I64
-              ? 9223372036854775808.0
-              : (double)IrOperators.Maximum(dst) + 1.0;
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(highExclusive));
-          this.Code.EmitOp(JvmOpcode.Dcmpl, 2, VType.Int);
-          this.Code.EmitBranch(JvmOpcode.Ifge, trapLabel);
-          this.Code.EmitGoto(okLabel);
-
-          this.Code.MarkLabel(trapLabel);
-          this.EmitThrowOverflow($"Floating-point value out of range for '{dst}'.");
-          this.Code.MarkLabel(okLabel);
-          this.Code.EmitLoad(dSlot, VType.Double);
+          var name = this._owner.EnsureCheckedFloatHelper(dst);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, this.Names.ModuleInternalName, name, CheckedFloatDescriptor(dst), 1, dst.IsLong ? VType.Long : VType.Int);
+          return;
         }
 
         if (dst == IrType.I32) {
@@ -1970,49 +1936,7 @@ public static partial class JvmEmitter {
         } else if (dst == IrType.I64) {
           this.Code.EmitOp(JvmOpcode.D2l, 1, VType.Long);
         } else if (dst == IrType.U64) {
-          var dSlot = this.Code.AllocateLocal(VType.Double);
-          this.Code.EmitStore(dSlot, VType.Double);
-          var zeroLabel = this.Code.DefineLabel();
-          var maxLabel = this.Code.DefineLabel();
-          var highLabel = this.Code.DefineLabel();
-          var endLabel = this.Code.DefineLabel();
-
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitConstDoubleBits(0L);
-          this.Code.EmitOp(JvmOpcode.Dcmpl, 2, VType.Int);
-          this.Code.EmitBranch(JvmOpcode.Ifle, zeroLabel);
-
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(18446744073709551616.0));
-          this.Code.EmitOp(JvmOpcode.Dcmpl, 2, VType.Int);
-          this.Code.EmitBranch(JvmOpcode.Ifge, maxLabel);
-
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(9223372036854775808.0));
-          this.Code.EmitOp(JvmOpcode.Dcmpl, 2, VType.Int);
-          this.Code.EmitBranch(JvmOpcode.Ifge, highLabel);
-
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitOp(JvmOpcode.D2l, 1, VType.Long);
-          this.Code.EmitGoto(endLabel);
-
-          this.Code.MarkLabel(zeroLabel);
-          this.Code.EmitConstLong(0L);
-          this.Code.EmitGoto(endLabel);
-
-          this.Code.MarkLabel(maxLabel);
-          this.Code.EmitConstLong(-1L);
-          this.Code.EmitGoto(endLabel);
-
-          this.Code.MarkLabel(highLabel);
-          this.Code.EmitLoad(dSlot, VType.Double);
-          this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(9223372036854775808.0));
-          this.Code.EmitOp(JvmOpcode.Dsub, 2, VType.Double);
-          this.Code.EmitOp(JvmOpcode.D2l, 1, VType.Long);
-          this.Code.EmitConstLong(long.MinValue);
-          this.Code.EmitOp(JvmOpcode.Lor, 2, VType.Long);
-
-          this.Code.MarkLabel(endLabel);
+          EmitTruncationToU64(this.Code);
         } else {
           this.Code.EmitOp(JvmOpcode.D2l, 1, VType.Long);
           var minVal = (long)IrOperators.Minimum(dst);

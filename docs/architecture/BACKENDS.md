@@ -284,6 +284,15 @@ every value written to it in the method:
 A `u8` local in a slot holds 0 to 255 and is loaded without a mask. A parameter, an element, a field, a
 result, a loop counter and a local other code writes too have the bound of their type.
 
+## Checked conversions of floats in the JVM backend
+
+`d2i` and `d2l` saturate and give 0 for a NaN, and the JDK has no checked form for a `double`. A conversion
+that traps, such as an index JavaScript computes with a fraction in sight, is a call of a static method of
+the module, `$checked_i32(D)` for `i32`, one for each integer type the module converts to
+([#3141](https://github.com/Hawkynt/Polypiler/issues/3141)). It compares with the two limits, so that a NaN
+fails the first comparison, truncates, and throws the `ArithmeticException` otherwise. That of `i32` has less
+than the 35 bytes up to which HotSpot inlines every method; `JvmEmitter.CheckedFloats.cs` writes them.
+
 ## Cipher known-answer tests of the JVM backend
 
 `polypiler-tooling cipher kat --targets jvm` ([#2911](https://github.com/Hawkynt/Polypiler/issues/2911))
