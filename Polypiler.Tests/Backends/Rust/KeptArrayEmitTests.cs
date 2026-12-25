@@ -366,6 +366,39 @@ public sealed class KeptArrayEmitTests {
     Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
   }
 
+  private const string Twins = """
+
+    class Twin {
+      /** @param {int32} n @param {int32[]} data */
+      constructor(n, data) { /** @type {int32} */ this.n = n; /** @type {int32[]} */ this.data = data; }
+      /** @param {int32} i @returns {int32} */
+      at(i) { return (this.data[i & 3] + this.n) | 0; }
+    }
+    class Late {
+      /** @param {int32[]} data @param {int32} n */
+      constructor(data, n) { /** @type {int32[]} */ this.data = data; /** @type {int32} */ this.n = n; }
+      /** @param {int32} i @returns {int32} */
+      at(i) { return (this.data[i & 3] + this.n) | 0; }
+    }
+    /** @param {int32[]} a @returns {int32} */
+    function total(a) { return (a[0] + a[1]) | 0; }
+    """;
+
+  /// <summary>
+  /// An array the call that keeps it also reads in an argument before it, <c>new Twin(total(d), d)</c> (#3170,
+  /// asymmetric/hawk.js): given away where nothing names it after, also in a loop that makes it anew each pass; still
+  /// refused where it is written after, in a loop around it that does not make it, or read in an argument after the kept one.
+  /// </summary>
+  [TestCase("for (let r = 0; r < 3; r++) {\n    const d = [k, r, 3, 4];\n    d[0] = (k + r) | 0;\n    if (r < 1) continue;\n    return new Twin(total(d), d).at(1);\n  }\n  return 0;", false, TestName = "AnArrayMadeInTheLoopAndReadBeforeTheKeptArgument_IsCopied")]
+  [TestCase("const h = new Twin(total(data), data);\n  return h.at(1);", false, TestName = "AnArrayReadBeforeTheKeptArgumentAtItsLastUse_IsCopied")]
+  [TestCase("return new Twin(total(data), data).at(2);", false, TestName = "AnArrayReadBeforeTheKeptArgumentInAReturn_IsCopied")]
+  [TestCase("let s = 0;\n  for (let r = 0; r < 2; r++) { data[r] = k; const h = new Twin(total(data), data); s += h.at(r); }\n  return s;", true, TestName = "AnArrayReadBeforeTheKeptArgumentAndWrittenInTheLoopAround_IsRefused")]
+  [TestCase("let s = 0;\n  for (let r = 0; r < 2; r++) { data[r] = k; const h = new Late(data, total(data)); s += h.at(r); }\n  return s;", true, TestName = "AnArrayReadAfterTheKeptArgument_IsRefused")]
+  public void AnArrayTheCallReadsBeforeKeepingIt(string tail, bool refused) {
+    var problems = Problems(Twins + Body(tail));
+    Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal), string.Join("\n", problems));
+  }
+
   private static string Body(string tail) => """
 
     /** @param {int32} k @returns {int32} */
