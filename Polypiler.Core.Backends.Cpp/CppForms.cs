@@ -65,12 +65,18 @@ internal sealed class CppForms {
 
   private readonly HashSet<string> _constructors = new(StringComparer.Ordinal);
 
+  /// <summary>The places arguments are read from, and which calls may give them another value.</summary>
+  private CppLentPlaces _places = null!;
+
   /// <summary>The views a view that cannot be written is made of at once.</summary>
   private readonly HashSet<IrExpr> _readOnly = new(ReferenceEqualityComparer.Instance);
 
   private string _function = "";
   private HashSet<IrLocal> _captured = [];
   private HashSet<IrLocal> _parameters = [];
+
+  /// <summary>Whether the body of a closure is walked, which may run after the function around it returned.</summary>
+  private bool _isInClosure;
 
   /// <summary>Where a <c>return</c> gives its value to: the result of the function or of the lambda being walked.</summary>
   private CppForm? _result;
@@ -130,12 +136,14 @@ internal sealed class CppForms {
       this._foreign[function.Name] = function;
 
     this.FindSlots(module);
+    this._places = new(module, this._slots.SelectMany(slot => new[] { slot.First, slot.Second }));
     foreach (var global in module.Globals)
       this.Initialize(global);
     foreach (var type in module.Types.OfType<IrClassType>())
       this.FindUnset(type);
     foreach (var function in module.Functions)
       this.Walk(function);
+    this.ShareLent();
 
     var every = this._locals.Values.Concat(this._results.Values).Concat(this._members.Values).Concat(this._values.Values)
       .OfType<CppForm>().SelectMany(form => form.All).Distinct().ToList();
@@ -243,6 +251,7 @@ internal sealed class CppForms {
       case IrGlobalAssign assign:
         this.Give(assign.Value, this.Of(assign.Global));
         this.Of(assign.Global)?.MarkContainers(CppUse.Replaced);
+        this._places.Replace(assign.Global);
         break;
       case IrStore store:
         this.Store(store.Array, this.Visit(store.Array)?.Element, store.Value);
@@ -294,9 +303,16 @@ internal sealed class CppForms {
       // A struct in an array is changed in the array.
       this.WriteThrough(store.Target);
       this.Of(store.Field)?.MarkContainers(CppUse.Replaced | CppUse.Copied);
-    } else if (!(this._constructors.Contains(this._function) && store.Target is IrLocalRef { Local: var target } && target == this._functions[this._function].Parameters[0]))
+      this._places.Replace(store.Field);
+    } else if (!this.IsMade(store.Target)) {
       this.Of(store.Field)?.MarkContainers(CppUse.Replaced);
+      this._places.Replace(store.Field);
+    }
   }
+
+  /// <summary>Whether an object is the one the constructor being walked makes; a closure of it may run later.</summary>
+  private bool IsMade(IrExpr target)
+    => !this._isInClosure && this._constructors.Contains(this._function) && target is IrLocalRef { Local: var local } && local == this._functions[this._function].Parameters[0];
 
   private void Walk(IrForEachCollection loop) {
     var collection = this.Visit(loop.Collection);
@@ -312,8 +328,11 @@ internal sealed class CppForms {
 
   /// <summary>A variable is given another container: one a closure captures while a function called with it may still read the old one.</summary>
   private void Replace(IrLocal local) {
-    if (this._captured.Contains(local))
-      this.Local(local)?.MarkContainers(CppUse.Replaced);
+    if (!this._captured.Contains(local))
+      return;
+
+    this.Local(local)?.MarkContainers(CppUse.Replaced);
+    this._places.Replace(this._function, local);
   }
 
   /// <summary>An element a container keeps is given to a variable as well.</summary>
@@ -644,11 +663,12 @@ internal sealed class CppForms {
     for (var index = 0; index < lambda.Parameters.Count; ++index)
       Unite(form?.Part(index + 1), this.Local(lambda.Parameters[index]));
 
-    var (result, parameters) = (this._result, this._parameters);
+    var (result, parameters, isInClosure) = (this._result, this._parameters, this._isInClosure);
     this._result = form?.Element;
+    this._isInClosure = true;
     this._parameters = [.. lambda.Parameters];
     this.Walk(lambda.Body);
-    (this._result, this._parameters) = (result, parameters);
+    (this._result, this._parameters, this._isInClosure) = (result, parameters, isInClosure);
     return form;
   }
 
@@ -738,9 +758,21 @@ internal sealed class CppForms {
 
   // --- how parameters are passed ---------------------------------------------------------------
 
+  /// <summary>Whether a call may give the place an argument is read from, or what holds that place, another value.</summary>
+  private bool MayBeReplaced(string function, IrExpr argument, string called)
+    => this._places.MayBeReplaced(function, argument, called, container => this.Of(function, container) is not { IsWritten: false });
+
+  /// <summary>A container a call may let go with the object that holds it is shared with the parameter.</summary>
+  private void ShareLent() {
+    foreach (var (function, argument, called, _) in this._passed)
+      if (CppForm.IsContainer(argument.Type) && this.MayBeReplaced(function, argument, called))
+        this.Of(function, argument)!.Mark(CppUse.Lent | CppUse.Replaced);
+  }
+
   /// <summary>
   /// A container C++ holds by value is passed by reference, one the function writes through where it writes
-  /// it or passes it on to one that does; a parameter given another value is a variable of its own.
+  /// it or passes it on to one that does; a parameter given another value is a variable of its own, and so is
+  /// a string whose place may be given another one during a call.
   /// </summary>
   private void FindModes(IrModule module) {
     foreach (var function in module.Functions)
@@ -748,6 +780,10 @@ internal sealed class CppForms {
         var isPassedByReference = CppForm.IsText(parameter.Type) || (CppForm.IsContainer(parameter.Type) && !this.Of(function.Name, parameter)!.IsShared);
         return isPassedByReference && !this.IsReassigned(function, parameter) ? ParamMode.ConstRef : ParamMode.Value;
       })];
+
+    foreach (var (function, argument, called, parameter) in this._passed)
+      if (this._modes[called][parameter] == ParamMode.ConstRef && CppForm.IsText(this._functions[called].Parameters[parameter].Type) && this.MayBeReplaced(function, argument, called))
+        this._modes[called][parameter] = ParamMode.Value;
 
     foreach (var (function, container) in this._writes)
       this.PassForWriting(function, container);
