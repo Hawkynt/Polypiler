@@ -119,7 +119,7 @@ internal static partial class CppHelpers {
   ];
 
   private static readonly Dictionary<string, HelperSpec> _specs = new(StringComparer.Ordinal) {
-    [PlyBigInt] = new(BigIntSource, ["<cmath>", "<cstddef>", "<cstdint>", "<stdexcept>", "<type_traits>", "<utility>", "<vector>"]),
+    [PlyBigInt] = new(BigIntSource, ["<algorithm>", "<cmath>", "<cstddef>", "<cstdint>", "<initializer_list>", "<stdexcept>", "<type_traits>", "<utility>", "<vector>"]),
 
     [PostIncrement] = StepOf(PostIncrement, '+', isPostfix: true),
     [PostDecrement] = StepOf(PostDecrement, '-', isPostfix: true),
