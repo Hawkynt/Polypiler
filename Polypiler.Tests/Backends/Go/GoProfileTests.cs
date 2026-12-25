@@ -167,7 +167,8 @@ public sealed class GoParseBackTests {
       Assert.That(GoPrinter.Print(read), Is.EqualTo(printed));
     }
 
-    var names = built.Declarations.SelectMany(GoSyntaxRewriter.Names).ToList();
+    // A method is named by the selector that calls it.
+    var names = built.Declarations.SelectMany(GoSyntaxRewriter.Names).Concat(built.Declarations.SelectMany(GoSyntaxRewriter.DescendantsAndSelf).OfType<GoSelector>().Select(selector => selector.Name)).ToHashSet();
     Assert.That(built.Declarations.OfType<GoFuncDecl>().Where(function => function.IsHelper && !names.Contains(function.Name)), Is.Empty, "helpers nothing names");
     var again = GoEmitter.Emit(lowered, parsed).Select(file => file.Content).ToList();
     Assert.That(GoEmitter.Emit(lowered, parsed).Select(file => file.Content), Is.EqualTo(again));

@@ -41,7 +41,7 @@ public static partial class GoEmitter {
     private GoExpr? Lists(IrExpr expression) => expression switch {
       IrNull { Type.IsList: true } => Name("nil"),
       IrIsNull { Value.Type.IsList: true } test => new GoBinary(this.Expression(test.Value), "==", Name("nil")) { Type = IrType.Bool },
-      IrCollection operation => this.ListValue(operation),
+      IrCollection operation => IrCollections.Kind(operation.Op) == IrTypeKind.List ? this.ListValue(operation) : this.MapValue(operation),
       _ => null
     };
 

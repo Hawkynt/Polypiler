@@ -30,7 +30,7 @@ internal static partial class GoHelpers {
   /// <summary>The folder of the repository the helpers lie in, as their origin names it.</summary>
   public const string Folder = "Polypiler.Core.Backends.Go/Helpers";
 
-  private static readonly ConcurrentDictionary<string, GoFuncDecl> _parsed = new(StringComparer.Ordinal);
+  private static readonly ConcurrentDictionary<string, IReadOnlyList<GoDecl>> _parsed = new(StringComparer.Ordinal);
 
   /// <summary>The Go name of an integer type, such as <c>int32</c>.</summary>
   public static string GoName(IrType type) => type.Kind switch {
@@ -87,14 +87,22 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of the rounding of halves towards positive infinity.</summary>
   public const string RoundHalfUp = "plyRoundHalfUp";
 
-  /// <summary>The declaration of a helper, read from its Go text once.</summary>
+  /// <summary>The declarations of a helper, read from its Go text once: one function, or a type and its methods.</summary>
   /// <param name="name">The name, as one of the methods above made it.</param>
-  /// <returns>The declaration, marked as a helper.</returns>
+  /// <returns>The declarations, marked as helpers.</returns>
   /// <exception cref="ArgumentException">No helper has the name.</exception>
-  public static GoFuncDecl Declaration(string name) => _parsed.GetOrAdd(name, key => {
-    var declaration = (GoFuncDecl)GoSyntaxReader.ReadDeclarations(Text(key)).Single();
-    return declaration with { IsHelper = true };
-  });
+  public static IReadOnlyList<GoDecl> Declarations(string name)
+    => _parsed.GetOrAdd(name, key => [.. GoSyntaxReader.ReadDeclarations(Text(key)).Select(declaration => declaration with { IsHelper = true })]);
+
+  /// <summary>The name of the helper a declaration belongs to: its own, of a method the one of its type; <see langword="null"/> for a declaration that is neither a function nor a type.</summary>
+  /// <param name="declaration">The declaration.</param>
+  /// <returns>The name.</returns>
+  public static string? Owner(GoDecl declaration) => declaration switch {
+    GoFuncDecl { Receiver.FieldType: GoStar { Operand: GoInstance { Target: GoIdent type } } } => type.Name,
+    GoFuncDecl function => function.Name,
+    GoTypeDecl type => type.Name,
+    _ => null
+  };
 
   /// <summary>The Go text of a helper.</summary>
   /// <param name="name">The name.</param>
@@ -146,6 +154,9 @@ internal static partial class GoHelpers {
 
     if (BigText(name) is { } big)
       return big;
+
+    if (MapText(name) is { } map)
+      return map;
 
     if (HostText(name) is { } host)
       return host;

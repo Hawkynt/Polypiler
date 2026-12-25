@@ -326,11 +326,6 @@ public sealed class ControlEmissionTests {
   public void ConstructsOutsideTheSubset_AreRefusedByName() {
     var async = new IrFunction("run", true, IrType.Async(IrType.I32), [], [], Block(new IrReturn(I(1))));
     Assert.That(Problems(new IrModule("M", [async])), Has.Some.Contains("PLY2170"));
-    var map = L("xs", IrType.Map(IrType.I32, IrType.I32, MapOrder.Insertion));
-    Assert.That(Problems(new IrModule("M", [Function("f", IrType.Void, [map])])), Has.Some.Contains("PLY2150"));
-    var element = L("e", IrType.I32);
-    var each = new IrForEachCollection(R(map), default, element, null, Block());
-    Assert.That(Problems(new IrModule("M", [new IrFunction("f", true, IrType.Void, [map], [element], Block(each))])), Has.Some.Contains("PLY2160"));
   }
 
 }

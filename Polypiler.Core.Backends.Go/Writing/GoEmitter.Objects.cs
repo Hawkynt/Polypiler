@@ -41,6 +41,7 @@ public static partial class GoEmitter {
       IrNull { Type.IsObject: true } => Name("nil") with { Type = expression.Type },
       IrIsNull { Value.Type.IsObject: true } test => new GoBinary(this.Expression(test.Value), "==", Name("nil")) { Type = IrType.Bool },
       IrReferenceEquals { Left.Type.IsArray: true } identity => this.ArrayIdentity(identity),
+      IrReferenceEquals { Left.Type: var type } when IsMap(type) => this.Inexpressible($"identity of two {type}"),
       IrReferenceEquals identity => this.Identity(identity.Left, identity.Right, "=="),
       _ => this.Classes(expression)
     };

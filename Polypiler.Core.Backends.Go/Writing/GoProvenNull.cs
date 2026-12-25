@@ -325,8 +325,10 @@ internal sealed class GoProvenNull {
         case IrGlobalAssign assignment:
           state.Places.Remove(new(null, default, assignment.Global.Name));
           break;
-        case IrForEachCollection { Element: { } element }:
-          ForgetLocal(element, state);
+        case IrForEachCollection loop:
+          foreach (var variable in new[] { loop.Element, loop.Value }.OfType<IrLocal>())
+            ForgetLocal(variable, state);
+
           break;
       }
 

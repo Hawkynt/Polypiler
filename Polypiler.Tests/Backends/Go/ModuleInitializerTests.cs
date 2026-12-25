@@ -52,7 +52,7 @@ public sealed class ModuleInitializerTests {
   [Test]
   public void AConstructOutsideTheSubset_IsStillRefused() {
     var type = IrType.Map(IrType.I32, IrType.I32, MapOrder.Insertion);
-    var problems = Problems(Starting("initialize", new IrDeclare(L("map", type), new IrCollection(IrCollectionOp.MapNew, type, []))));
+    var problems = Problems(Starting("initialize", new IrDeclare(L("same", IrType.Bool), new IrReferenceEquals(new IrCollection(IrCollectionOp.MapNew, type, []), new IrCollection(IrCollectionOp.MapNew, type, [])))));
     Assert.That(problems, Is.Not.Empty);
     Assert.That(problems.Any(problem => problem.Contains("PLY2170")), Is.False, string.Join("\n", problems));
   }

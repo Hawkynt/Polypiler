@@ -11,7 +11,7 @@ namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
 /// Optional references in Go (#1756), built and run by the pinned <c>go</c> after <c>go vet</c> and
-/// <c>gofmt -l</c>: each kind Go has holds some and none, the slice made optional is the slice changed
+/// <c>gofmt -l</c>: each kind holds some and none, the slice made optional is the slice changed
 /// afterwards, and the outcomes agree with the interpreter's.
 /// </summary>
 [TestFixture, Layer("go")]
@@ -30,8 +30,9 @@ public sealed class GoOptionalReferenceTests {
   [TestCase("string")]
   [TestCase("function")]
   [TestCase("list")]
+  [TestCase("map")]
   [TestCase("object")]
-  public void EveryKindGoHas_HoldsSomeAndNone(string kind)
+  public void EveryKind_HoldsSomeAndNone(string kind)
     => Assert.That(Run(OptionalReferenceModules.SomeOrNone(kind), new("F", [true]), new("F", [false])), Is.EqualTo(new[] { "false", "true" }));
 
   [Test]

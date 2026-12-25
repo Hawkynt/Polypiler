@@ -175,8 +175,8 @@ public static partial class GoEmitter {
         if (statement is IrDeclare declaration)
           declared.Add(declaration.Local);
 
-        if (statement is IrForEachCollection { Element: { } element })
-          declared.Add(element);
+        if (statement is IrForEachCollection loop)
+          declared.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
 
         if (statement is IrTry attempt)
           declared.UnionWith(attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>());
@@ -267,6 +267,8 @@ public static partial class GoEmitter {
           return this.DoWhile(loop);
         case IrForEachCollection { Collection.Type.IsList: true } loop:
           return this.ForEachList(loop);
+        case IrForEachCollection loop:
+          return this.ForEachMap(loop);
         case IrSwitch choice:
           return [this.Switch(choice)];
         case IrBreak:
@@ -484,7 +486,7 @@ public static partial class GoEmitter {
           return [];
         case IrConditional choice:
           return this.EffectOf(choice);
-        case IrCollection operation when this.ListChange(operation) is { } change:
+        case IrCollection operation when (this.MapChange(operation) ?? this.ListChange(operation)) is { } change:
           return change;
         case IrHost operation when this.HostChange(operation) is { } change:
           return change;

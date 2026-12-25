@@ -161,8 +161,8 @@ internal sealed class GoNullness {
     }
 
     var statements = GoProvenNull.Statements(body).ToList();
-    // The element of a list of strings is never null, so a test of it says nothing about the variable.
-    var elements = statements.OfType<IrForEachCollection>().Select(loop => loop.Element).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
+    // The element of a list of strings, a key and a value of a map is never null, so a test of it says nothing about the variable.
+    var elements = statements.OfType<IrForEachCollection>().SelectMany(loop => new[] { loop.Element, loop.Value }).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
     foreach (var statement in statements) {
       switch (statement) {
         case IrDeclare declaration:

@@ -247,7 +247,7 @@ public static partial class GoEmitter {
     private static bool Writes(IrBlock body, IrLocal local) => IrTreeStatements(body).Any(statement => statement switch {
       IrDeclare declaration => declaration.Local == local,
       IrAssign assignment => assignment.Local == local,
-      IrForEachCollection loop => loop.Element == local,
+      IrForEachCollection loop => loop.Element == local || loop.Value == local,
       _ => false
     }) || IrTree.Nodes(body).Any(node => (node is IrStep { Target: IrLocalRef stepped } && stepped.Local == local) || (node is IrBind bind && bind.Local == local));
 
@@ -255,6 +255,8 @@ public static partial class GoEmitter {
     private bool Calls(IrExpr expression) => IrTree.Nodes(expression).Any(node => node switch {
       IrCall or IrMethodCall or IrStep or IrInvoke or IrBind or IrHost => true,
       IrNew created => this._makers.ContainsKey(created.Constructor.Function),
+      IrCollection { Op: IrCollectionOp.MapGet } => true,
+      IrCollection operation => IrCollections.Kind(operation.Op) != IrTypeKind.List && IrCollections.Mutates(operation.Op),
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt,
       IrUnary { Op: IrUnaryOp.NegateChecked } => true,
       IrConvert { Contract: not IrConversion.Wrap } => true,

@@ -102,6 +102,21 @@ public sealed class NullTests {
     Assert.That(GoIr.Emit(new IrModule("M", [make, length])), Does.Contain("return int32(len(plyNotNilBigInts(make_())))"));
   }
 
+  /// <summary>Collections as elements (#3088): the name of the check says of what they are.</summary>
+  [TestCase("list", "plyNotNilListOfInt32s")]
+  [TestCase("map", "plyNotNilMapOfInt32ToStrings")]
+  [TestCase("set", "plyNotNilSetOfInt32s")]
+  public void AnArrayOfCollectionsThatMayBeNull_HasACheckOfItsOwn(string kind, string check) {
+    var type = IrType.Array(kind switch {
+      "list" => IrType.List(IrType.I32),
+      "map" => IrType.Map(IrType.I32, IrType.String, MapOrder.Insertion),
+      _ => IrType.Set(IrType.I32, MapOrder.Insertion)
+    });
+    var make = new IrFunction("make", false, type, [], [], new IrBlock([new IrReturn(new IrNull(type))]));
+    var length = GoIr.Function("f", IrType.I32, [], new IrReturn(new IrArrayLength(new IrCall("make", type, []))));
+    Assert.That(GoIr.Emit(new IrModule("M", [make, length])), Does.Contain($"return int32(len({check}(make_())))"));
+  }
+
   [Test]
   public void AViewOfAnArrayThatMayBeNull_IsChecked()
     => Assert.That(CSharp("using System; public static class S { static byte[] Make() => null; public static int F() { ReadOnlySpan<byte> v = Make(); return v.Length; } }"), Does.Contain("v := plyNotNilUint8s(make_())"));

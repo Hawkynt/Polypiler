@@ -75,6 +75,7 @@ public static partial class GoEmitter {
 
       this.FindClasses(module);
       this.FindComparedArrays(module);
+      this.FindMaps(module);
       this.NameTypes(module);
       this.NameFunctions(module);
       this.NameMakers(module);
@@ -113,7 +114,7 @@ public static partial class GoEmitter {
       declarations.AddRange(this._bigDeclarations);
       var texts = new List<HelperText>();
       foreach (var name in this._helpers.Order(StringComparer.Ordinal)) {
-        helpers.Add(GoHelpers.Declaration(name));
+        helpers.AddRange(GoHelpers.Declarations(name));
         texts.Add(new(name, name, EmittedHelper.OwnLicence, EmittedHelper.OriginOf(GoHelpers.Folder), ""));
       }
 
@@ -276,6 +277,8 @@ public static partial class GoEmitter {
           return new GoArrayType(null, this.TypeOf(element));
         case { IsList: true, Element: { } element }:
           return this.ListTypeOf(element);
+        case var _ when IsMap(type):
+          return this.MapTypeOf(type);
         case { IsFunction: true, Signature: { } signature }:
           return new GoFuncType([.. signature.Parameters.Select(parameter => new GoField([], this.TypeOf(parameter)))],
             signature.Result == IrType.Void ? [] : [new GoField([], this.TypeOf(signature.Result))]);

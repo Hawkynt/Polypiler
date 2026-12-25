@@ -65,6 +65,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | identity of two arrays (#3001) | `plySameInt32s(a, b)`: the addresses of their first elements, `&a[:1][0] == &b[:1][0]`; [below](#identity-of-two-arrays) |
 | string that may be `null` (#2965) | `*string`, every other one stays `string`; [below](#strings-and-arrays-that-may-be-null) |
 | list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
+| map, set (#3088) | `map[K]V`, `map[K]struct{}`; `*plyOrderedMap[K, V]` where the order can be seen or a key may be a NaN; [below](#maps-and-sets) |
 | view, memory ([views](../reference/views.md), #2950) | the slice `[]T` of the same elements; the operations below |
 | integer of any size, `bigint` (#3010) | `*big.Int`, never `nil` and never changed once made; [below](#integers-of-any-size) |
 | struct | struct type with exported fields; `==` where Go compares as the IR does, a generated `plyEqual<T>` where a float field must let a NaN equal a NaN |
@@ -106,7 +107,7 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | random number, secure random bytes (#3059) | `rand.Float64()` of `math/rand/v2`; `plySecureBytes(n)` of `crypto/rand`, `integer overflow` for a negative count |
 | clocks and the zone of the host (#3059) | `time.Now().UnixNano()`; `int64(time.Since(plyStart))` with `var plyStart = time.Now()`; `plyLocalOffset(t)`, `plyLocalAbbreviation(t)`, `time.Unix(0, t).IsDST()` |
 | the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
-| optional of a slice, a function value or an exception (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
+| optional of a slice, a map, a function value or an exception (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
 | optional of a string, a number or a truth value | `*string`, `*int32`, …; some `&[]string{x}[0]`, unwrap `*x` |
 | class with methods or a base class ([classes](../reference/classes.md), #2898) | a struct held through a pointer, the struct of the base class embedded first; methods with a receiver, `func (c *Counter) Next() int32`, the getter of `p` `P()` and its setter `SetP(v)`; a static method and a static field a function and a variable of the package; `NewCounter(start)` makes the object and holds the body of the constructor, which has a function of its own, `counterCtor(c, start)`, where another constructor calls it or it returns early |
 | method some class overrides (#2898) | the exported method of the class that declares it calls the override, `return a.self.fee(amount)`: `self` holds the object itself as an interface of these methods, `accountMethods`, and `New…` sets it; each body is an unexported method, `fee` |
@@ -154,9 +155,8 @@ Text the process is given, an argument or a variable of the environment, may hol
 UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of `math/rand`: before Go 1.20 its
 source starts every run of a program with the same seed.
 
-Refused: the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; interfaces, classes that implement one, type tests and casts between a class and an interface,
-exception classes of the module, a clause or a type test for one class of exception, a string that may be `null` as an element, a member of a union or for a function value, the value equality of a record class, closures, function values, maps and
-sets, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
+Refused: a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; interfaces, classes that implement one, type tests and casts between a class and an interface,
+exception classes of the module, a clause or a type test for one class of exception, a string that may be `null` as an element, a member of a union or for a function value, the value equality of a record class, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Regular expressions
@@ -277,6 +277,33 @@ a function value may change every list, a virtual call what any override of the 
 checked loop traps when its body changes the list, by a count of the changes a slice does not have: such
 a loop is `PLY2160` where the body may change a list of the type. A search by equality among arrays,
 structs, optionals or records is `PLY2151`.
+
+## Maps and sets
+
+A [map or a set](../reference/collections.md) no loop of the module walks shows no order, so it is Go's own
+`map` (#3088). One that is walked is a `*plyOrderedMap[K, V]`: a `map` of entries linked in the order their
+keys were inserted, `V` of a set `struct{}`. So is one with floating-point keys, since Go's `map` never finds
+a NaN again. The type decides, for every map of it alike:
+
+| IR | Go's `map` | ordered |
+| --- | --- | --- |
+| new | `map[K]V{}` | `&plyOrderedMap[K, V]{}` |
+| count | `int32(len(m))` | `int32(m.count)` |
+| get, a panic with `key not found` for a missing key | `plyMapGet(m, k)` | `m.get(k)` |
+| try to get a number or truth value; an object | `plyMapFind(m, k)`; `m[k]` | `m.lookup(k)`; `m.value(k)` |
+| contains | `plyMapHas(m, k)` | `m.has(k)` |
+| put | `m[k] = v` | `m.put(k, v)` |
+| add, a panic with `duplicate key` for a present key | `plyMapAdd(m, k, v)` | `m.add(k, v)` |
+| try to add, add to a set | `plyMapTryAdd(m, k, v)`; to a set, where nothing reads whether it did, `s[k] = struct{}{}` | `m.tryAdd(k, v)` |
+| remove | `plyMapRemove(m, k)`; where nothing reads whether it did, `delete(m, k)` | `m.remove(k)` |
+| clear | `clear(m)`, before 1.21 a loop of `delete` | `m.clear()` |
+| loop | none | `for t := m.first; t != nil; t = m.after(t)` with `k, v := t.key, t.value` |
+
+A loop visits the entries its body adds and passes over those it removes, as ECMA-262 asks (§24.1.5): a
+removed entry keeps the way back to the one in front of it. The slots of .NET have the order of insertion as
+long as nothing is removed; a loop over such a map in a module that removes from one of the type is
+`PLY2160`, and so is a checked loop whose body may insert. The identity of two maps is `PLY2151`.
+O0501 removes the methods of `plyOrderedMap` nothing calls.
 
 ## Views
 

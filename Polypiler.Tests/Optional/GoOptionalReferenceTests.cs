@@ -7,7 +7,7 @@ using Polypiler.Tests.Acceptance.IR;
 namespace Polypiler.Tests.Optional;
 
 /// <summary>
-/// Optional references in Go (#1756): a slice, a list, a function value and the <c>error</c> of an
+/// Optional references in Go (#1756): a slice, a list, a map, a function value and the <c>error</c> of an
 /// exception are <c>nil</c> for none and themselves for some, a string is a <c>*string</c>; an unwrap
 /// that was not tested panics with "missing value".
 /// </summary>
@@ -20,23 +20,16 @@ public sealed class GoOptionalReferenceTests {
     return string.Join("\n", translated.Files!.Where(file => file.Path.EndsWith(".go", System.StringComparison.Ordinal)).Select(file => file.Content));
   }
 
-  /// <summary>Test design 4: the kinds Go has, each its own form.</summary>
+  /// <summary>Test design 4: every kind, each its own form; an empty map is one, not <c>nil</c>.</summary>
   [TestCase("array", "var held []int32", "held == nil")]
   [TestCase("string", "var held *string", "held = &[]string{\"held\"}[0]")]
   [TestCase("function", "var held func(int32) int32", "held = G")]
   [TestCase("list", "var held *[]int32", "held = &[]int32{}")]
+  [TestCase("map", "var held map[string]int32", "held = map[string]int32{}")]
   [TestCase("object", "var held error", "held = errors.New(\"held\")")]
-  public void EveryKindGoHas_IsItsReferenceOrNil(string kind, string declared, string written) {
+  public void EveryKind_IsItsReferenceOrNil(string kind, string declared, string written) {
     var text = Emit(OptionalReferenceModules.SomeOrNone(kind));
     Assert.That(text, Does.Contain(declared).And.Contain(written), text);
-  }
-
-  /// <summary>A kind Go has no type for is refused by that type, not by its optional.</summary>
-  [TestCase("map", "map<str, i32, insertion>")]
-  public void AKindGoLacks_IsRefusedByItsType(string kind, string type) {
-    var problems = GoFixtures.Translate(OptionalReferenceModules.SomeOrNone(kind)).Problems;
-    Assert.That(problems, Has.Some.Contains($"'{type}'"));
-    Assert.That(problems, Has.None.Contains("'Some'").And.None.Contains("'IsNone'").And.None.Contains($"'{type}?'"));
   }
 
   /// <summary>Test design 7: some of a slice is the slice, so the element stored afterwards is seen through it.</summary>

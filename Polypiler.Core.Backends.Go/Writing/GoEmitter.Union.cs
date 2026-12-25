@@ -54,6 +54,9 @@ public static partial class GoEmitter {
       { Kind: IrTypeKind.Bool } => "Bool",
       { IsBigInt: true } => "BigInt",
       { IsArray: true, Element: { } element } => "ArrayOf" + ReadableName(element),
+      { IsList: true, Element: { } element } => "ListOf" + ReadableName(element),
+      { Kind: IrTypeKind.Map } => $"MapOf{ReadableName(type.Key!)}To{ReadableName(type.Element!)}",
+      { Kind: IrTypeKind.Set } => "SetOf" + ReadableName(type.Element!),
       _ => GoNaming.Mixed(GoHelpers.GoName(type), true)
     };
 

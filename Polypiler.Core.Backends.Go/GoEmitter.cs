@@ -173,7 +173,7 @@ public static partial class GoEmitter {
   /// <returns>Both files, each importing what it uses.</returns>
   public static (GoFile Source, GoFile? Runtime) Split(GoFile tree) {
     ArgumentNullException.ThrowIfNull(tree);
-    var own = tree.Declarations.Where(declaration => declaration is not GoFuncDecl { IsHelper: true }).ToList();
+    var own = tree.Declarations.Where(declaration => !declaration.IsHelper).ToList();
     var helpers = tree.Declarations.Except(own).ToList();
     static bool Licence(string line) => line.StartsWith("Helpers added by", StringComparison.Ordinal);
     var source = tree with { Header = [.. tree.Header.Where(line => !Licence(line))], Declarations = own };
@@ -206,7 +206,7 @@ public static partial class GoEmitter {
 
   /// <summary>The helpers of the file of helpers, measured in its text; a helper the passes removed is left out.</summary>
   private static IReadOnlyList<EmittedHelper> Measured(GoFile runtime, IReadOnlyList<HelperText> helpers, string helperText, string source) {
-    var texts = runtime.Declarations.OfType<GoFuncDecl>().ToDictionary(function => function.Name, GoPrinter.Print, StringComparer.Ordinal);
+    var texts = runtime.Declarations.GroupBy(GoHelpers.Owner).Where(group => group.Key is not null).ToDictionary(group => group.Key!, group => string.Join("\n", group.Select(GoPrinter.Print)), StringComparer.Ordinal);
     var kept = helpers.Where(helper => texts.ContainsKey(helper.Name)).Select(helper => helper with { Text = texts[helper.Name].TrimEnd('\n') }).ToList();
     return EmittedHelper.Measure(kept, helperText + source);
   }

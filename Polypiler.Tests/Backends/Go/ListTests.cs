@@ -258,7 +258,6 @@ public sealed class ListTests {
       return Problems(new IrModule("M", [Function("f", IrType.Bool, [list, value], new IrReturn(Op(IrCollectionOp.ListContains, IrType.Bool, R(list), R(value))))]) { Types = types });
     }
 
-    var map = L("m", IrType.Map(IrType.I32, IrType.I32, MapOrder.Insertion));
     Assert.Multiple(() => {
       Assert.That(Checked(Do(IrCollectionOp.ListAdd, R(List), I(1))), Has.One.Contains("PLY2160"));
       Assert.That(Checked(Do(IrCollectionOp.ListSet, R(List), I(0), I(1))), Has.One.Contains("PLY2160"), ".NET counts a written element as a change");
@@ -266,8 +265,6 @@ public sealed class ListTests {
       Assert.That(Checked(new IrExprStmt(Call("first"))), Is.Empty);
       Assert.That(Search(IrType.Array(IrType.U8)), Has.One.Contains("PLY2151"));
       Assert.That(Search(IrType.Struct(box), box), Has.One.Contains("PLY2151"));
-      Assert.That(Problems(new IrModule("M", [Function("f", IrType.I32, [map], new IrReturn(Op(IrCollectionOp.MapCount, IrType.I32, R(map))))])), Has.Some.Contains("PLY2150").And.Some.Contains("PLY2151"));
-      Assert.That(Problems(new IrModule("M", [new IrFunction("f", true, IrType.Void, [map], [element], Block(new IrForEachCollection(R(map), EnumerationMode.Live, element, null, Block())))])), Has.Some.Contains("PLY2160"));
     });
   }
 
