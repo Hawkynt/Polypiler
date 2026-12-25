@@ -268,7 +268,7 @@ func (i *Instance) Valid(k float64) bool {
 | --- | --- |
 | exception of the library as a value | `error`; made `errors.New("…")`, its message `e.Error()`, `null` `nil`. Its class is kept only where the module asks for one (#3212); its inner exception is not kept, and what reads it is refused |
 | `throw e;`, `throw;` | `panic(e)` with the error itself, `panic(plyNotNilError(e))` where it may be `nil`: `null reference` |
-| filters and several clauses | `if e.Error() == "one" { … }`, in order; `panic(e)` where none takes it. A filter that has to run before the `finally` blocks inside its `try` is `PLY2160` |
+| filters and several clauses | `if e.Error() == "one" { … }`, in order; `panic(e)` where none takes it. A test of the class of the exception caught gives the same after the `finally` blocks inside the `try` (#3231): `if plyIsFormatException(e) \|\| plyIsOverflowException(e) { … }`. A filter that has to run before them is `PLY2160` |
 | a clause without a statement | `_ = plyTry(…)` |
 | `finally` | `defer func() { … }()` of the function where the `try` is its last statement, otherwise of a function literal around the `try`. A panic in it replaces the one that runs, as in the IR |
 | `return v` in a literal | `result = v`, and `return result` behind it; where the body may come to its end as well, behind `if returned` |
@@ -330,9 +330,10 @@ func plyIsArgumentException(err error) bool {
 
 `index out of range` and `slice bounds out of range` are Go's texts for an index outside an array or a string
 (`IndexOutOfRangeException`), outside a list (`ArgumentOutOfRangeException`) and of a `null` array (`NullReferenceException`).
-Which of them it can be follows from what the body of the `try` and the functions it runs index; of the whole module where
-a function value is called, an exception held in a variable is thrown, or for a type test. Where that leaves classes the clause
-takes and classes it does not, the clause is `PLY2160` and the type test `PLY2151`. So is one for an `IoError`, whose panic is an error of package `os`.
+Which of them it can be follows from what the body of the `try` and the functions it runs index, for a clause and for a type
+test of the variable of a clause that does not assign it (#3231); of the whole module where a function value is called, an exception
+held in a variable is thrown, the body throws again what a clause around the `try` caught, or for a type test of any other value.
+Where that leaves classes the clause takes and classes it does not, the clause is `PLY2160` and the type test `PLY2151`. So is one for an `IoError`, whose panic is an error of package `os`.
 
 A stack that overflows ends
 a Go program; no `recover` stops that.

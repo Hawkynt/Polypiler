@@ -46,6 +46,9 @@ public static partial class GoEmitter {
     /// <summary>What an index out of range may be of anywhere in the module, once it was asked.</summary>
     private HashSet<IrClassType>? _indexesOfModule;
 
+    /// <summary>What an index out of range may be of in the body of the <c>try</c> that caught the exception a variable holds.</summary>
+    private readonly Dictionary<IrLocal, HashSet<IrClassType>> _indexesOfCaught = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Whether a class is one of the library an error can be tested for: not <c>Exception</c>, which every one is, nor <c>IoError</c>, whose panics are errors of package <c>os</c>.</summary>
     private static bool IsAskedFor(IrClassType? type)
       => type is not null && IsLibraryException(type) && !ReferenceEquals(type, IrExceptionClass.Exception) && !ReferenceEquals(type, IrExceptionClass.IoError);
@@ -132,12 +135,16 @@ public static partial class GoEmitter {
 
     /// <summary>A type test, <c>as</c> or cast of an exception of the library to a class of it.</summary>
     private GoExpr AskForClass(IrExpr expression, IrClassType type) {
-      var written = this.Expression(IrTree.Operands(expression)[0]);
-      this._indexesOfModule ??= this.IndexesOf(this._module.Functions.Select(function => (function.Name, function.Body)));
-      if (this.IsOfClass(type, Name("o"), this._indexesOfModule) is not GoCall test)
+      var value = IrTree.Operands(expression)[0];
+      var written = this.Expression(value);
+      if (value is not IrLocalRef { Local: var held } || !this._indexesOfCaught.TryGetValue(held, out var indexes))
+        indexes = this._indexesOfModule ??= this.IndexesOf(this._module.Functions.Select(function => (function.Name, function.Body)));
+
+      if (this.IsOfClass(type, Name("o"), indexes) is not GoCall { Callee: GoIdent { Name: var tests } } test)
         return this.Inexpressible($"{KindOf(expression)} of an exception to {type.Name}, {UntoldIndex}");
 
-      GoExpr Converted(string prefix, params GoStmt[] otherwise) => this.ReferenceHelper(prefix + type.Name, IrExceptionClass.Exception, type, o => [
+      // One function for each test: two bodies may give two for one class.
+      GoExpr Converted(string prefix, params GoStmt[] otherwise) => this.ReferenceHelper(prefix + tests["plyIs".Length..], IrExceptionClass.Exception, type, o => [
         new GoIf(null, prefix == "plyTo" ? new GoBinary(new GoBinary(o, "==", Name("nil")), "||", test) : test, new GoBlock([new GoReturn([o])]), null),
         .. otherwise
       ], written);
@@ -153,6 +160,9 @@ public static partial class GoEmitter {
 
     /// <summary>The classes of which an index out of range may be in the body of a <c>try</c> and what it runs: of the whole module where that is not plain to see.</summary>
     private HashSet<IrClassType> IndexesOf(IrBlock body) {
+      if (ThrowsAgain(body))
+        return this.IndexesOf(this._module.Functions.Select(function => (function.Name, function.Body)));
+
       var ran = new List<(string Function, IrBlock Body)> { (this._function, body) };
       var seen = new HashSet<string>(System.StringComparer.Ordinal);
       for (var index = 0; index < ran.Count; ++index) {
@@ -166,6 +176,14 @@ public static partial class GoEmitter {
 
       return this.IndexesOf(ran);
     }
+
+    /// <summary>Whether a statement throws again what a clause around it caught.</summary>
+    private static bool ThrowsAgain(IrStmt statement) => statement switch {
+      IrRethrow => true,
+      IrBlock block => block.Statements.Any(ThrowsAgain),
+      IrTry attempt => ThrowsAgain(attempt.Body) || (attempt.Finally is { } final && ThrowsAgain(final)),
+      _ => IrTree.Blocks(statement).Any(ThrowsAgain)
+    };
 
     /// <summary>Whether an exception that is thrown is one of the library that was not made there.</summary>
     private static bool IsHeld(IrExpr thrown) => thrown is IrCast cast ? IsHeld(cast.Value) : thrown is not IrNew && IsError(thrown.Type);

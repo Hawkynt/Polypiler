@@ -259,7 +259,7 @@ public static partial class GoEmitter {
         if (!ReferenceEquals(clause.Class, IrExceptionClass.Exception) && !this.IsWritten(clause.Class) && !IsAskedFor(clause.Class))
           this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'catch of {clause.Class.Name}' cannot be emitted as Go");
 
-        if (!IrExceptionFilter.MayRunLate(attempt, clause))
+        if (!MayFilterLate(attempt, clause))
           this.Refuse(ControlUnsupportedDescriptor, "control-flow construct 'exception filter that has to run before the finally blocks' cannot be emitted as Go");
       }
 
@@ -268,7 +268,11 @@ public static partial class GoEmitter {
         return [];
 
       var caught = attempt.Catches is [{ Local: { } only, Body: var single, Class.IsLibrary: true }] && !Reassigns(single, only) ? this.LocalName(only) : this.FreeLocal("err");
-      var indexes = attempt.Catches.Any(clause => IsAskedFor(clause.Class)) ? this.IndexesOf(attempt.Body) : [];
+      var indexes = this._asksForClasses ? this.IndexesOf(attempt.Body) : [];
+      foreach (var clause in attempt.Catches)
+        if (clause.Local is { } local && !Reassigns(clause.Body, local))
+          this._indexesOfCaught[local] = indexes;
+
       var handler = this.Clauses(attempt.Catches, 0, caught, indexes);
       var call = Call(this.TryHelper(), body);
       var behind = this.Behind(enclosed);
@@ -285,6 +289,17 @@ public static partial class GoEmitter {
         new GoIf(new GoAssign([Name(caught)], ":=", [call]), new GoBinary(Name(caught), "!=", Name("nil")), new GoBlock(handler), otherwise ? new GoBlockStmt(new GoBlock(behind)) : null),
         .. otherwise ? [] : behind
       ];
+    }
+
+    /// <summary>
+    /// Whether a filter gives the same after the <c>finally</c> blocks inside the <c>try</c>: as every target
+    /// has it, and a type test of the exception caught, which has no effect and whose answer no block changes.
+    /// </summary>
+    private static bool MayFilterLate(IrTry attempt, IrCatch clause) {
+      IrExpr Decided(IrExpr expression) => expression is IrTypeTest { Value: IrLocalRef tested } && tested.Local == clause.Local
+        ? new IrConst(IrType.Bool, 1)
+        : IrTree.Operands(expression) is { Count: > 0 } operands ? IrTree.With(expression, [.. operands.Select(Decided)]) : expression;
+      return IrExceptionFilter.MayRunLate(attempt, clause.Filter is { } filter ? clause with { Filter = Decided(filter) } : clause);
     }
 
     private static bool Reassigns(IrBlock body, IrLocal local)
