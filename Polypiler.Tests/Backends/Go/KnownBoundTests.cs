@@ -13,7 +13,7 @@ namespace Polypiler.Tests.Backends.Go;
 
 /// <summary>
 /// The lengths of strings a loop asks for are taken in front of it (#3335), and minima and maxima whose answer is known
-/// are their operand (#3334). The packages are built and run in <c>tests/features/lang/go/be-go-known-bounds.feature</c>.
+/// are their operand (#3334). The packages are built and run in <c>tests/features/lang/go/be-go-float-counters.feature</c>.
 /// </summary>
 [TestFixture]
 public sealed class KnownBoundTests {
