@@ -135,6 +135,60 @@ public sealed class VbNetListTests {
     Assert.That(PrototypeFixture.InvokedOutcome(VbNetFixtures.Procedure(VbNetFixtures.Load(text), "F"), call), Is.EqualTo(PrototypeFixture.InterpretedOutcome(module, call)), text);
   }
 
+  /// <summary>Lists, test design 7: each kind of operation that reads or computes keeps the <c>For Each</c>; an object made or a method called, which run code of the module, do not.</summary>
+  [Test]
+  public void ALiveLoop_IsAForEachOverEveryOperationThatOnlyComputes([Values("const", "text", "global", "table", "unary", "convert", "conditional", "step", "bind", "load", "length", "array", "field", "struct",
+    "default", "equals", "intrinsic", "null", "isnull", "same", "none", "some", "isnone", "unwrap", "coalesce", "test", "cast", "as", "count", "new", "call")] string kind) {
+    var module = Snippet("public static int G() { var p = new P(1, 2); return p.X + new C(3).V; }");
+    var (c, p) = (module.Types.OfType<IrClassType>().Single(type => type.Name == "C"), module.Types.OfType<IrStructType>().Single());
+    var (reference, structure, optional) = (IrType.Object(c), IrType.Struct(p), IrType.Optional(IrType.I32));
+    var (item, x, o, a, h) = (new IrLocal("item", IrType.I32), new IrLocal("x", IrType.I32), new IrLocal("o", reference), new IrLocal("a", IrType.Array(IrType.I32)), new IrLocal("h", optional));
+    var global = new IrGlobal("count", IrType.I32, I(1));
+    var table = new IrModuleConst("Table", IrType.Array(IrType.I32), [1, 2]);
+    IrExpr value = kind switch {
+      "const" => I(1),
+      "text" => new IrStrConst("t"),
+      "global" => new IrGlobalRef(global),
+      "table" => new IrArrayLoad(new IrConstRef(table), I(1)),
+      "unary" => new IrUnary(IrUnaryOp.Negate, R(x)),
+      "convert" => new IrConvert(IrType.I64, R(x), IrConversion.Wrap),
+      "conditional" => new IrConditional(new IrConst(IrType.Bool, 1), R(x), I(2)),
+      "step" => new IrStep(R(x), true, false, false),
+      "bind" => new IrBind(x, I(3)),
+      "load" => new IrArrayLoad(R(a), I(0)),
+      "length" => new IrArrayLength(R(a)),
+      "array" => new IrNewArray(a.Type, I(1)),
+      "field" => new IrFieldLoad(R(o), c.Fields[0]),
+      "struct" => new IrStructNew(structure, [I(1), new IrConst(IrType.F64, 0)]),
+      "default" => new IrStructDefault(structure),
+      "equals" => new IrStructEquals(new IrStructDefault(structure), new IrStructDefault(structure)),
+      "intrinsic" => new IrIntrinsic(IrIntrinsicOp.Max, IrType.I32, [R(x), I(2)]),
+      "null" => new IrReferenceEquals(R(o), new IrNull(reference)),
+      "isnull" => new IrIsNull(R(o)),
+      "same" => new IrReferenceEquals(R(o), R(o)),
+      "none" => new IrNone(optional),
+      "some" => new IrSome(I(1)),
+      "isnone" => new IrIsNone(R(h)),
+      "unwrap" => new IrUnwrap(R(h)),
+      "coalesce" => new IrCoalesce(R(h), I(1)),
+      "test" => new IrTypeTest(R(o), reference),
+      "cast" => new IrCast(reference, R(o)),
+      "as" => new IrAsCast(reference, R(o)),
+      "count" => Op(IrCollectionOp.ListCount, IrType.I32, Op(IrCollectionOp.ListNew, Ints)),
+      "new" => new IrNew(reference, c.Constructors[0], [I(1)]),
+      _ => new IrCall("G", IrType.I32, [])
+    };
+    module = module with {
+      Constants = [table],
+      Globals = [global],
+      Functions = [.. module.Functions, new IrFunction("F", true, IrType.Void, [o, a, h, x], [item], new IrBlock([
+        new IrForEachCollection(Op(IrCollectionOp.ListOf, Ints, I(4)), EnumerationMode.Live, item, null, new IrBlock([new IrExprStmt(value)]))]))]
+    };
+    var text = Written(module);
+    Assert.That(text, kind is "new" or "call" ? Does.Contain("Dim list As ").And.Contain("Do While index < list.Count\n") : Does.Contain("For Each item As Integer In New "));
+    Assert.That(VbNetFixtures.Complaints(text, VisualBasicProfile.VbNetLatest), Is.Empty, text);
+  }
+
   /// <summary>A live loop whose body gives the variable another list and changes that goes on over the first one.</summary>
   [Test]
   public void ALiveLoop_GoesOnOverTheListItBeganWith() {
