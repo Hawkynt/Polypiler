@@ -22,8 +22,8 @@ public sealed class CppIntegerCastSteps : IDisposable {
 
   public void Dispose() => Directory.Delete(this._folder, true);
 
-  [Given("^the C# method \"(.*)\"$")]
-  public void TheMethod(string method) => File.WriteAllText(Path.Combine(this._folder, "Sums.cs"), $"public static class Sums {{\n  public {method}\n}}\n");
+  [Given("^the C# function \"(.*)\"$")]
+  public void TheFunction(string function) => File.WriteAllText(Path.Combine(this._folder, "Sums.cs"), $"public static class Sums {{\n  public {function}\n}}\n");
 
   [When(@"^it is translated to C\+\+ for ""(.*)"" and compiled with g\+\+$")]
   public void Translate(string profile) {
