@@ -52,6 +52,7 @@ public static partial class GoEmitter {
       { Declaration: { } declaration } => GoNaming.Mixed(declaration.Name, true),
       { IsString: true } => "String",
       { Kind: IrTypeKind.Bool } => "Bool",
+      { IsBigInt: true } => "BigInt",
       { IsArray: true, Element: { } element } => "ArrayOf" + ReadableName(element),
       _ => GoNaming.Mixed(GoHelpers.GoName(type), true)
     };

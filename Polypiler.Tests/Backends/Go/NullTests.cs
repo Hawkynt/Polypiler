@@ -94,6 +94,14 @@ public sealed class NullTests {
     => Assert.That(CSharp("public static class S { static byte[] Make() => null; public static int F() => Make().Length; }"),
       Does.Contain("return int32(len(plyNotNilUint8s(make_())))").And.Contain("func plyNotNilUint8s(a []uint8) []uint8 {\n\tif a == nil {\n\t\tpanic(\"null reference\")\n\t}\n\treturn a\n}"));
 
+  /// <summary>The check is named after the elements (#3089), which are no number of Go's.</summary>
+  [Test]
+  public void AnArrayOfBigIntsThatMayBeNull_HasACheckOfItsOwn() {
+    var (make, array) = (new IrFunction("make", false, IrType.Array(IrType.BigInt), [], [], new IrBlock([new IrReturn(new IrNull(IrType.Array(IrType.BigInt)))])), IrType.Array(IrType.BigInt));
+    var length = GoIr.Function("f", IrType.I32, [], new IrReturn(new IrArrayLength(new IrCall("make", array, []))));
+    Assert.That(GoIr.Emit(new IrModule("M", [make, length])), Does.Contain("return int32(len(plyNotNilBigInts(make_())))"));
+  }
+
   [Test]
   public void AViewOfAnArrayThatMayBeNull_IsChecked()
     => Assert.That(CSharp("using System; public static class S { static byte[] Make() => null; public static int F() { ReadOnlySpan<byte> v = Make(); return v.Length; } }"), Does.Contain("v := plyNotNilUint8s(make_())"));
