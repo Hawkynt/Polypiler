@@ -9,8 +9,6 @@ namespace Polypiler.Core.Backends.Cpp;
 
 public static partial class CppEmitter {
 
-  private enum ParamMode { Value, ConstRef, MutRef }
-
   private sealed partial class Writer(CppProfile profile, CppEmitOptions options) {
 
     private readonly CppProfile _profile = profile;
@@ -22,7 +20,6 @@ public static partial class CppEmitter {
     private readonly Dictionary<string, string> _functionNames = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IrFunction> _functionMap = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IrForeignFunction> _foreignMap = new(StringComparer.Ordinal);
-    private readonly Dictionary<IrFunction, ParamMode[]> _paramModes = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrModuleConst, string> _constNames = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrGlobal, string> _globalNames = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<IrGlobal> _staticClassGlobals = new(ReferenceEqualityComparer.Instance);
@@ -56,6 +53,7 @@ public static partial class CppEmitter {
       var stem = CppNaming.FileStem(module.Name);
       var ns = CppNaming.Namespace(module.Name, this._options.Namespace);
 
+      this._forms = CppForms.Of(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
       this.AssignConstantsAndGlobals(module);
@@ -63,9 +61,6 @@ public static partial class CppEmitter {
       var freeFunctions = module.Functions
         .Where(f => !this._classFunctionOwners.ContainsKey(f.Name) && !this._interfaceFunctionNames.Contains(f.Name))
         .ToList();
-      foreach (var fn in freeFunctions)
-        this.AnalyzeParamModes(fn);
-      this.PropagateMutRefParamModes(freeFunctions);
 
       // Emit header declarations
       var declaredForeigns = new HashSet<string>(StringComparer.Ordinal);
@@ -97,6 +92,8 @@ public static partial class CppEmitter {
       var constsAndGlobals = new StringBuilder();
       this.EmitModuleConstants(module, constsAndGlobals);
       this.EmitModuleGlobals(module, constsAndGlobals);
+      constsAndGlobals.Insert(0, this._regexDeclarations);
+      constsAndGlobals.Insert(0, this._bigConstants);
 
       var headerText = this.BuildHeader(ns, this._headerIncludes, headerBody);
       var sourceText = this.BuildSource(stem, ns, constsAndGlobals, privateDecls, privateBodies, classImpls, publicBodies, module);
@@ -140,17 +137,18 @@ public static partial class CppEmitter {
       text.Append("namespace ").Append(ns).Append(" {\n\n");
 
       var usedHelpers = CppHelpers.Order.Where(name => this._usedHelpers.Contains(name) && !this._headerHelpers.Contains(name)).ToList();
-      if (usedHelpers.Count > 0 || constsAndGlobals.Length > 0) {
+      if (usedHelpers.Count > 0) {
         text.Append("namespace {\n\n");
         foreach (var helperName in usedHelpers)
           text.Append(CppHelpers.Get(helperName).Code).Append("\n\n");
-        if (constsAndGlobals.Length > 0)
-          text.Append(constsAndGlobals).Append('\n');
         text.Append("} // namespace\n\n");
       }
 
+      // In front of the globals, whose initializers may call the functions (#3048).
       if (privateDecls.Length > 0)
         text.Append(privateDecls).Append('\n');
+      if (constsAndGlobals.Length > 0)
+        text.Append("namespace {\n\n").Append(constsAndGlobals).Append("\n} // namespace\n\n");
       if (classImpls.Length > 0)
         text.Append(classImpls);
       if (privateBodies.Length > 0)
@@ -226,27 +224,6 @@ public static partial class CppEmitter {
       }
     }
 
-    private void AnalyzeParamModes(IrFunction fn) {
-      var modes = new ParamMode[fn.Parameters.Count];
-      for (var i = 0; i < fn.Parameters.Count; ++i) {
-        var p = fn.Parameters[i];
-        if (p.Type.IsArray || p.Type.IsList || p.Type.Kind is IrTypeKind.Map or IrTypeKind.Set) {
-          var reassigned = IsLocalReassigned(fn.Body, p);
-          if (reassigned)
-            modes[i] = ParamMode.Value;
-          else if (this.IsCollectionMutated(fn.Body, p))
-            modes[i] = ParamMode.MutRef;
-          else
-            modes[i] = ParamMode.ConstRef;
-        } else if (p.Type.Representation == IrType.String) {
-          modes[i] = IsLocalReassigned(fn.Body, p) ? ParamMode.Value : ParamMode.ConstRef;
-        } else {
-          modes[i] = ParamMode.Value;
-        }
-      }
-      this._paramModes[fn] = modes;
-    }
-
     private void EmitHeaderEnums(IrModule module, StringBuilder text) {
       foreach (var @enum in module.Types.OfType<IrEnumType>()) {
         var name = this._typeNames[@enum];
@@ -270,7 +247,7 @@ public static partial class CppEmitter {
           text.Append("#pragma pack(push, ").Append(st.Layout!.Pack.ToString(CultureInfo.InvariantCulture)).Append(")\n");
         text.Append("struct ").Append(name).Append(" {\n");
         foreach (var field in st.Fields) {
-          var ftype = this.CppType(field.Type, inHeader: true);
+          var ftype = this.CppType(field.Type, inHeader: true, this._forms.Of(field));
           var fname = this._fieldNames[field];
           text.Append("  ").Append(ftype).Append(' ').Append(fname).Append("{};\n");
         }
@@ -378,16 +355,14 @@ public static partial class CppEmitter {
     private void EmitModuleConstants(IrModule module, StringBuilder text) {
       foreach (var constant in module.Constants) {
         var name = this._constNames[constant];
-        var type = this.CppType(constant.Type, inHeader: false);
+        var form = this._forms.Of(constant);
+        var type = this.CppType(constant.Type, inHeader: false, form);
         if (constant.Type.IsArray) {
           var elem = constant.Type.Element!;
-          if (elem.Representation == IrType.String) {
-            text.Append("const ").Append(type).Append(' ').Append(name).Append(" = {")
-              .AppendJoin(", ", constant.Strings.Select(CppNaming.StringLiteral)).Append("};\n");
-          } else {
-            text.Append("const ").Append(type).Append(' ').Append(name).Append(" = {")
-              .AppendJoin(", ", constant.Values.Select(v => this.FormatScalarConstant(elem, v))).Append("};\n");
-          }
+          var values = "{" + string.Join(", ", CppForm.IsText(elem) ? constant.Strings.Select(CppNaming.StringLiteral) : constant.Values.Select(v => this.FormatScalarConstant(elem, v))) + "}";
+          var held = this.HeldType(constant.Type, inHeader: false, form);
+          text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
+            .Append(form is { IsShared: true } ? $"std::make_shared<{held}>({held}{values})" : values).Append(";\n");
         } else if (constant.Type.Representation == IrType.String) {
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
             .Append(CppNaming.StringLiteral(constant.Strings[0])).Append(";\n");
@@ -403,15 +378,16 @@ public static partial class CppEmitter {
         if (this._staticClassGlobals.Contains(global))
           continue;
         var name = this._globalNames[global];
-        var type = this.CppType(global.Type, inHeader: false);
-        var init = global.Initializer is { } expr ? this.EmitExpr(expr) : this.DefaultValue(global.Type);
+        var form = this._forms.Of(global);
+        var type = this.CppType(global.Type, inHeader: false, form);
+        var init = global.Initializer is { } expr ? this.EmitExpr(expr) : this.DefaultValue(global.Type, form);
         text.Append(type).Append(' ').Append(name).Append(" = ").Append(init).Append(";\n");
       }
     }
 
     private string FormatFunctionSignature(IrFunction fn, string cppName, bool inHeader, bool withParamNames, int skipParams = 0) {
-      var ret = this.CppType(fn.ReturnType, inHeader);
-      var modes = this._paramModes[fn];
+      var ret = this.CppType(fn.ReturnType, inHeader, this._forms.ResultOf(fn));
+      var modes = this._forms.Modes(fn);
       var sb = new StringBuilder();
       sb.Append(ret).Append(' ').Append(cppName).Append('(');
       var first = true;
@@ -420,7 +396,7 @@ public static partial class CppEmitter {
           sb.Append(", ");
         first = false;
         var p = fn.Parameters[i];
-        sb.Append(this.FormatParamType(p.Type, modes[i], inHeader));
+        sb.Append(this.FormatParamType(fn, p, modes[i], inHeader));
         if (withParamNames)
           sb.Append(' ').Append(CppNaming.Identifier(p.Name, "p"));
       }
@@ -431,7 +407,7 @@ public static partial class CppEmitter {
     private string EmitFunctionDefinition(IrFunction fn, string cppName) {
       this._currentFunction = fn;
       this._locals.Clear();
-      this.EnterCells(fn);
+      this._capturedLocals = [.. IrClosures.Captured(fn.Body)];
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -448,8 +424,8 @@ public static partial class CppEmitter {
         this._locals[local] = name;
       }
 
-      var modes = this._paramModes[fn];
-      var ret = this.CppType(fn.ReturnType, inHeader: false);
+      var modes = this._forms.Modes(fn);
+      var ret = this.CppType(fn.ReturnType, inHeader: false, this._forms.ResultOf(fn));
       var usedLocals = CollectReferencedLocals(fn.Body);
 
       var text = new StringBuilder();
@@ -460,14 +436,14 @@ public static partial class CppEmitter {
         var p = fn.Parameters[i];
         if (!usedLocals.Contains(p))
           text.Append("[[maybe_unused]] ");
-        text.Append(this.FormatParamType(p.Type, modes[i], inHeader: false)).Append(' ').Append(this._locals[p]);
+        text.Append(this.FormatParamType(fn, p, modes[i], inHeader: false)).Append(' ').Append(this._locals[p]);
       }
       text.Append(") {\n");
       this.EmitFunctionBodyWithSemantics(fn, fn.Parameters, usedLocals, taken, text, 1);
       text.Append("}\n");
 
       this._currentFunction = null;
-      this.LeaveCells();
+      this._capturedLocals = [];
       this._asyncElementType = null;
       this._seqVecName = null;
       return text.ToString();
@@ -483,7 +459,7 @@ public static partial class CppEmitter {
       var pad = Indent(indent);
       if (IrSequences.IsIterator(fn)) {
         var elemType = fn.ReturnType.Element!;
-        var elemCpp = this.CppType(elemType, inHeader: false);
+        var elemCpp = this.CppType(elemType, inHeader: false, this._forms.ResultOf(fn)?.Element);
         var seqVar = this.Temp("ply_seq");
         this._sourceIncludes.Add("<vector>");
         var usedParams = parameters.Where(usedLocals.Contains).ToList();
@@ -504,7 +480,7 @@ public static partial class CppEmitter {
             var cell = CppNaming.Free("ply_cell_" + lname, taken.Contains);
             taken.Add(cell);
             this._locals[p] = cell;
-            text.Append(innerPad).Append("auto ").Append(cell).Append(" = std::make_shared<").Append(this.CppType(p.Type, inHeader: false)).Append(">(").Append(cap).Append(");\n");
+            text.Append(innerPad).Append("auto ").Append(cell).Append(" = std::make_shared<").Append(this.TypeOf(p)).Append(">(").Append(cap).Append(");\n");
           } else {
             text.Append(innerPad).Append("auto ").Append(lname).Append(" = ").Append(cap).Append(";\n");
           }
@@ -526,12 +502,12 @@ public static partial class CppEmitter {
         var cell = CppNaming.Free("ply_cell_" + orig, taken.Contains);
         taken.Add(cell);
         this._locals[p] = cell;
-        text.Append(pad).Append("auto ").Append(cell).Append(" = std::make_shared<").Append(this.CppType(p.Type, inHeader: false)).Append(">(").Append(orig).Append(");\n");
+        text.Append(pad).Append("auto ").Append(cell).Append(" = std::make_shared<").Append(this.TypeOf(p)).Append(">(").Append(orig).Append(");\n");
       }
 
       if (fn.IsAsync) {
         var elemType = fn.ReturnType.Element!;
-        var elemCpp = this.CppType(elemType, inHeader: false);
+        var elemCpp = this.CppType(elemType, inHeader: false, this._forms.ResultOf(fn)?.Element);
         this._sourceIncludes.Add("<exception>");
         text.Append(pad).Append("try {\n");
         this._asyncElementType = elemType;
@@ -548,8 +524,8 @@ public static partial class CppEmitter {
       this.EmitBlockStatements(fn.Body, text, indent);
     }
 
-    private string FormatParamType(IrType type, ParamMode mode, bool inHeader) {
-      var baseType = this.CppType(type, inHeader);
+    private string FormatParamType(IrFunction fn, IrLocal parameter, ParamMode mode, bool inHeader) {
+      var baseType = this.CppType(parameter.Type, inHeader, this._forms.Of(fn.Name, parameter));
       return mode switch {
         ParamMode.ConstRef => $"const {baseType}&",
         ParamMode.MutRef => $"{baseType}&",
@@ -560,7 +536,27 @@ public static partial class CppEmitter {
     /// <summary>The element of a pointer or view with the <c>volatile</c> its type has.</summary>
     private static string Qualified(IrType type, string element) => type.IsVolatile ? "volatile " + element : element;
 
-    private string CppType(IrType type, bool inHeader) {
+    /// <summary>The C++ type of a container, without the pointer that may hold it.</summary>
+    private string HeldType(IrType type, bool inHeader, CppForm? form) {
+      var elem = this.CppType(type.Element!, inHeader, form?.Element);
+      switch (type.Kind) {
+        case IrTypeKind.Map:
+          this.UseTypeHelper(CppHelpers.PlyMap, inHeader);
+          return $"PlyMap<{this.CppType(type.Key!, inHeader, form?.Key)}, {elem}, {(type.Order == MapOrder.SlotReuse ? "true" : "false")}>";
+        case IrTypeKind.Set:
+          this.UseTypeHelper(CppHelpers.PlySet, inHeader);
+          return $"PlySet<{elem}, {(type.Order == MapOrder.SlotReuse ? "true" : "false")}>";
+        default:
+          (inHeader ? this._headerIncludes : this._sourceIncludes).Add("<vector>");
+          return $"std::vector<{elem}>";
+      }
+    }
+
+    /// <summary>The C++ type of a value.</summary>
+    /// <param name="type">Its type in the IR.</param>
+    /// <param name="inHeader">Whether the header has to declare what the type needs.</param>
+    /// <param name="form">The form of the place that holds it; <see langword="null"/> for a value by itself.</param>
+    private string CppType(IrType type, bool inHeader, CppForm? form = null) {
       var includes = inHeader ? this._headerIncludes : this._sourceIncludes;
       if (type.EnumType is { } enumType)
         return this._typeNames[enumType];
@@ -578,16 +574,25 @@ public static partial class CppEmitter {
         case IrTypeKind.U64: includes.Add("<cstdint>"); return "std::uint64_t";
         case IrTypeKind.F32: return "float";
         case IrTypeKind.F64: return "double";
-        case IrTypeKind.String: includes.Add("<string>"); return "std::string";
-        case IrTypeKind.Array or IrTypeKind.List:
-          includes.Add("<vector>");
-          return $"std::vector<{this.CppType(type.Element!, inHeader)}>";
-        case IrTypeKind.Optional when IsShared(type):
+        case IrTypeKind.BigInt: this.UseTypeHelper(CppHelpers.PlyBigInt, inHeader); return CppHelpers.PlyBigInt;
+        case IrTypeKind.String:
+          includes.Add("<string>");
+          if (form is not { IsOptionalText: true })
+            return "std::string";
+          includes.Add("<optional>");
+          return "std::optional<std::string>";
+        case IrTypeKind.Array or IrTypeKind.List or IrTypeKind.Map or IrTypeKind.Set: {
+          var held = this.HeldType(type, inHeader, form);
+          if (form is not { IsShared: true })
+            return held;
           includes.Add("<memory>");
-          return $"std::shared_ptr<{this.CppType(type.Underlying!, inHeader)}>";
+          return $"std::shared_ptr<{held}>";
+        }
+        case IrTypeKind.Optional when HoldsContainer(type):
+          return this.CppType(type.Underlying!, inHeader, form!.Element);
         case IrTypeKind.Optional:
           includes.Add("<optional>");
-          return $"std::optional<{this.CppType(type.Underlying!, inHeader)}>";
+          return $"std::optional<{this.CppType(type.Underlying!, inHeader, form?.Element)}>";
         case IrTypeKind.Struct:
           return this._typeNames[type.StructType!];
         case IrTypeKind.Object:
@@ -603,31 +608,18 @@ public static partial class CppEmitter {
         case IrTypeKind.Function: {
           includes.Add("<functional>");
           var sig = type.Signature!;
-          var retType = this.CppType(sig.Result, inHeader);
-          var parms = string.Join(", ", sig.Parameters.Select(p => this.CppType(p, inHeader)));
+          var retType = this.CppType(sig.Result, inHeader, form?.Element);
+          var parms = string.Join(", ", sig.Parameters.Select((p, index) => this.CppType(p, inHeader, form?.Part(index + 1))));
           return $"std::function<{retType}({parms})>";
-        }
-        case IrTypeKind.Map: {
-          this.UseTypeHelper(CppHelpers.PlyMap, inHeader);
-          var k = this.CppType(type.Key!, inHeader);
-          var v = this.CppType(type.Element!, inHeader);
-          var reuse = type.Order == MapOrder.SlotReuse ? "true" : "false";
-          return $"PlyMap<{k}, {v}, {reuse}>";
-        }
-        case IrTypeKind.Set: {
-          this.UseTypeHelper(CppHelpers.PlySet, inHeader);
-          var e = this.CppType(type.Element!, inHeader);
-          var reuse = type.Order == MapOrder.SlotReuse ? "true" : "false";
-          return $"PlySet<{e}, {reuse}>";
         }
         case IrTypeKind.Sequence: {
           includes.Add("<functional>");
           includes.Add("<vector>");
-          return $"std::function<std::vector<{this.CppType(type.Element!, inHeader)}>()>";
+          return $"std::function<std::vector<{this.CppType(type.Element!, inHeader, form?.Element)}>()>";
         }
         case IrTypeKind.Async: {
           this.UseTypeHelper(CppHelpers.PlyTask, inHeader);
-          return $"PlyTask<{this.CppType(type.Element!, inHeader)}>";
+          return $"PlyTask<{this.CppType(type.Element!, inHeader, form?.Element)}>";
         }
         case IrTypeKind.Span or IrTypeKind.Memory: {
           // A volatile view is a span of volatile elements: every access through it is one volatile access (#146).
@@ -653,7 +645,7 @@ public static partial class CppEmitter {
         case IrTypeKind.Union:
           // A closed union (#1603) is std::variant of its members in their order: the tag is the index, so two members of one C++ type stay apart.
           includes.Add("<variant>");
-          return $"std::variant<{string.Join(", ", type.UnionType!.Members.Select(member => this.CppType(member, inHeader)))}>";
+          return $"std::variant<{string.Join(", ", type.UnionType!.Members.Select((member, index) => this.CppType(member, inHeader, form?.Part(index))))}>";
         default:
           this.ReportUnsupportedType(type);
           return "int";
@@ -670,10 +662,10 @@ public static partial class CppEmitter {
       };
     }
 
-    private string DefaultValue(IrType type) {
-      if (IsShared(type))
+    private string DefaultValue(IrType type, CppForm? form) {
+      if (HoldsContainer(type) || (CppForm.IsContainer(type) && form is { IsShared: true }))
         return "nullptr";
-      if (type.IsOptional) {
+      if (type.IsOptional || form is { IsOptionalText: true }) {
         this._sourceIncludes.Add("<optional>");
         return "std::nullopt";
       }
@@ -689,7 +681,7 @@ public static partial class CppEmitter {
         return $"{this.CppType(type, inHeader: false)}{{}}";
       if (type.IsInteger)
         return $"static_cast<{this.CppType(type, inHeader: false)}>(0)";
-      return $"{this.CppType(type, inHeader: false)}{{}}";
+      return $"{this.CppType(type, inHeader: false, form)}{{}}";
     }
 
     private void UseTypeHelper(string name, bool inHeader) {
@@ -740,80 +732,8 @@ public static partial class CppEmitter {
 
     private static string Indent(int level) => new(' ', level * 2);
 
-    private static bool IsLocalReassigned(IrBlock body, IrLocal local) {
-      foreach (var stmt in AllStatements(body)) {
-        if (stmt is IrAssign a && a.Local == local)
-          return true;
-        if (IrTree.Expressions(stmt).OfType<IrBind>().Any(b => b.Local == local))
-          return true;
-      }
-      return false;
-    }
-
-    private bool IsCollectionMutated(IrBlock body, IrLocal local) {
-      foreach (var stmt in AllStatements(body)) {
-        if (stmt is IrStore { Array: IrLocalRef r } && r.Local == local)
-          return true;
-        if (stmt is IrFieldStore { Target: IrArrayLoad { Array: IrLocalRef r2 } } && r2.Local == local)
-          return true;
-        foreach (var expr in IrTree.Expressions(stmt)) {
-          if (expr is IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy, Arguments: [_, _, IrLocalRef dst, _, _] } && dst.Local == local)
-            return true;
-          if (expr is IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig, Arguments: [IrLocalRef t, ..] } && t.Local == local)
-            return true;
-          if (expr is IrCollection col && IrCollections.Mutates(col.Op) && col.Arguments.Count > 0 && col.Arguments[0] is IrLocalRef lr && lr.Local == local)
-            return true;
-          if (expr is IrStep { Target: IrArrayLoad { Array: IrLocalRef sr } } && sr.Local == local)
-            return true;
-          if (expr is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.Kind: IrTypeKind.Span or IrTypeKind.Memory, Arguments: [IrLocalRef vr, ..] } && vr.Local == local)
-            return true;
-          if (expr is IrForeignCall fcall && this._foreignMap.TryGetValue(fcall.Function, out var ffn)) {
-            for (var i = 0; i < fcall.Arguments.Count; ++i)
-              if (fcall.Arguments[i] is IrLocalRef flr && flr.Local == local && ffn.Parameters[i].Marshal.Direction != IrMarshalDirection.In)
-                return true;
-          }
-        }
-      }
-      return false;
-    }
-
-    private void PropagateMutRefParamModes(List<IrFunction> functions) {
-      var changed = true;
-      while (changed) {
-        changed = false;
-        foreach (var fn in functions) {
-          var modes = this._paramModes[fn];
-          foreach (var stmt in AllStatements(fn.Body)) {
-            foreach (var call in IrTree.Expressions(stmt).OfType<IrCall>()) {
-              if (!this._functionMap.TryGetValue(call.Function, out var callee) || !this._paramModes.TryGetValue(callee, out var calleeModes))
-                continue;
-              for (var argIdx = 0; argIdx < call.Arguments.Count && argIdx < calleeModes.Length; ++argIdx) {
-                if (calleeModes[argIdx] != ParamMode.MutRef || call.Arguments[argIdx] is not IrLocalRef localRef)
-                  continue;
-                for (var pIdx = 0; pIdx < fn.Parameters.Count; ++pIdx) {
-                  if (fn.Parameters[pIdx] == localRef.Local && modes[pIdx] == ParamMode.ConstRef) {
-                    modes[pIdx] = ParamMode.MutRef;
-                    changed = true;
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-
     private static HashSet<IrLocal> CollectReferencedLocals(IrBlock body)
       => [.. IrClosures.Named(body)];
-
-    private static IEnumerable<IrStmt> AllStatements(IrBlock block) {
-      foreach (var stmt in block.Statements) {
-        yield return stmt;
-        foreach (var child in IrTree.Blocks(stmt))
-          foreach (var nested in AllStatements(child))
-            yield return nested;
-      }
-    }
 
   }
 

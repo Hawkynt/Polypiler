@@ -117,6 +117,10 @@ class both reach is no record: the literals of that shape are objects of a class
 | a literal meeting a class of the library (`Error`) or of a frozen object, or whose keys met objects of an unrelated class at another place | — | `PLY1105` |
 | `instanceof` or `Object.keys` of an expression that may be such a literal and is no variable; keys copied from a variable assigned again, or only under a condition | — | `PLY1102` naming it |
 
+C++ calls the default constructor of a base class nobody names. A class such a constructor skips
+therefore ends with a protected one that runs nothing (#3228): `C() = default;` where the source has only
+constructors with parameters, `explicit C(ply_unmade) {}` where the default one would run statements of it.
+
 ### JSDoc typedef records (#1409)
 
 A `@typedef {Object} Name` with `@property {T} key` tags, as the Cipher framework's

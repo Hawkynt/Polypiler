@@ -44,8 +44,11 @@ public static partial class CppEmitter {
             break;
           }
 
-          var type = this.CppType(declare.Local.Type, inHeader: false);
-          var init = declare.Initializer is { } expr ? this.HeldValue(declare.Local, expr) : this.DefaultValue(declare.Local.Type);
+          var type = this.TypeOf(declare.Local);
+          var init = declare.Initializer is { } expr ? this.HeldValue(declare.Local, expr) : this.DefaultValue(declare.Local.Type, this._forms.Of(this.FunctionName, declare.Local));
+          // std::make_shared names the type already.
+          if (declare.Initializer is { } made && IsNew(made) && this.FormOf(made) is { IsShared: true } && !this._capturedLocals.Contains(declare.Local))
+            type = "auto";
           if (this._capturedLocals.Contains(declare.Local)) {
             this._sourceIncludes.Add("<memory>");
             text.Append(pad).Append("auto ").Append(name).Append(" = std::make_shared<").Append(type).Append(">(").Append(init).Append(");\n");
@@ -56,7 +59,7 @@ public static partial class CppEmitter {
         }
 
         case IrAssign assign:
-          text.Append(pad).Append(this.Assignment(assign.Local, this.EmitExpr(assign.Value))).Append(";\n");
+          text.Append(pad).Append($"{this.LocalAccess(assign.Local)} = {this.EmitExpr(assign.Value)}").Append(";\n");
           break;
 
         case IrGlobalAssign globalAssign:
@@ -65,12 +68,17 @@ public static partial class CppEmitter {
 
         case IrStore store:
           this.UseHelper(CppHelpers.ArrayAt);
-          text.Append(pad).Append(CppHelpers.ArrayAt).Append('(').Append(this.EmitExpr(store.Array))
+          text.Append(pad).Append(CppHelpers.ArrayAt).Append('(').Append(this.EmitHeld(store.Array))
             .Append(", ").Append(this.EmitExpr(store.Index)).Append(") = ").Append(this.EmitExpr(store.Value)).Append(";\n");
           break;
 
         case IrFieldStore fieldStore:
           this.EmitFieldStore(fieldStore, text, indent);
+          break;
+
+        // A value nobody reads: g++ warns of a statement without an effect, and of a parameter without a use.
+        case IrExprStmt { Expression: var value } when IrPurity.IsPure(value):
+          text.Append(pad).Append("static_cast<void>(").Append(this.EmitExpr(value)).Append(");\n");
           break;
 
         case IrExprStmt exprStmt:
@@ -114,7 +122,7 @@ public static partial class CppEmitter {
             if (asyncElem.Representation == IrType.Void)
               text.Append(pad).Append("return PlyTask<void>::completed();\n");
             else
-              text.Append(pad).Append("return PlyTask<").Append(this.CppType(asyncElem, inHeader: false))
+              text.Append(pad).Append("return PlyTask<").Append(this.CppType(asyncElem, inHeader: false, this._forms.ResultOf(this._currentFunction!)?.Element))
                 .Append(">::from_result(").Append(this.EmitExpr(ret.Value!)).Append(");\n");
           } else if (ret.Value is { } val) {
             text.Append(pad).Append("return ").Append(this.EmitExpr(val)).Append(";\n");
@@ -166,7 +174,7 @@ public static partial class CppEmitter {
 
         case IrWriteLine write:
           this._sourceIncludes.Add("<iostream>");
-          text.Append(pad).Append("std::cout << ").Append(this.EmitExpr(write.Value)).Append(" << '\\n';\n");
+          text.Append(pad).Append("std::cout << ").Append(this.EmitText(write.Value)).Append(" << '\\n';\n");
           break;
 
         default:
@@ -210,7 +218,7 @@ public static partial class CppEmitter {
         text.Append(pad).Append("while (").Append(cond).Append(") {\n");
       } else if (capturedPerIter.Count == 0 && @for.Step.Statements is [IrAssign assign]) {
         text.Append(pad).Append("for (; ").Append(cond).Append("; ")
-          .Append(this.Assignment(assign.Local, this.EmitExpr(assign.Value))).Append(") {\n");
+          .Append($"{this.LocalAccess(assign.Local)} = {this.EmitExpr(assign.Value)}").Append(") {\n");
       } else if (capturedPerIter.Count == 0 && @for.Step.Statements is [IrExprStmt exprStmt]) {
         text.Append(pad).Append("for (; ").Append(cond).Append("; ").Append(this.EmitExpr(exprStmt.Expression)).Append(") {\n");
       } else {
@@ -218,7 +226,7 @@ public static partial class CppEmitter {
         foreach (var local in capturedPerIter) {
           this._sourceIncludes.Add("<memory>");
           var name = this.LocalName(local);
-          var cppType = this.CppType(local.Type, inHeader: false);
+          var cppType = this.TypeOf(local);
           stepCode.Append(name).Append(" = std::make_shared<").Append(cppType).Append(">(*").Append(name).Append("); ");
         }
         this.EmitBlockStatements(@for.Step, stepCode, 0);
@@ -293,17 +301,25 @@ public static partial class CppEmitter {
       var pad = Indent(indent);
       var innerPad = Indent(indent + 1);
       var used = CollectReferencedLocals(each.Body);
+      var collection = this.EmitHeld(each.Collection);
+      if (this.FormOf(each.Collection) is { IsShared: true }) {
+        // The loop walks the collection it began with, whatever the place it was read from is given meanwhile.
+        var walked = this.Temp("ply_walked");
+        text.Append(pad).Append("const auto ").Append(walked).Append(" = ").Append(this.EmitExpr(each.Collection)).Append(";\n");
+        collection = this.FormOf(each.Collection)!.MayBeNull ? $"{CppHelpers.Deref}({walked})" : $"*{walked}";
+      }
+
       if (each.Collection.Type.IsList) {
         var elem = each.Element!;
-        var elemType = this.CppType(elem.Type, inHeader: false);
+        var elemType = this.TypeOf(elem);
         var attr = used.Contains(elem) ? "" : "[[maybe_unused]] ";
         if (this._capturedLocals.Contains(elem)) {
           this._sourceIncludes.Add("<memory>");
           var raw = this.Temp("ply_el");
-          text.Append(pad).Append("for (const auto& ").Append(raw).Append(" : ").Append(this.EmitExpr(each.Collection)).Append(") {\n");
+          text.Append(pad).Append("for (const auto& ").Append(raw).Append(" : ").Append(collection).Append(") {\n");
           text.Append(innerPad).Append(attr).Append("auto ").Append(this.LocalName(elem)).Append(" = std::make_shared<").Append(elemType).Append(">(").Append(raw).Append(");\n");
         } else {
-          text.Append(pad).Append("for (").Append(attr).Append(elemType).Append(' ').Append(this.LocalName(elem)).Append(" : ").Append(this.EmitExpr(each.Collection)).Append(") {\n");
+          text.Append(pad).Append("for (").Append(attr).Append(elemType).Append(' ').Append(this.LocalName(elem)).Append(" : ").Append(collection).Append(") {\n");
         }
         this.EmitBlockStatements(each.Body, text, indent + 1);
         text.Append(pad).Append("}\n");
@@ -311,10 +327,10 @@ public static partial class CppEmitter {
       }
 
       var entryVar = this.Temp("ply_e");
-      text.Append(pad).Append("for (const auto& ").Append(entryVar).Append(" : (").Append(this.EmitExpr(each.Collection)).Append(").entries) {\n");
+      text.Append(pad).Append("for (const auto& ").Append(entryVar).Append(" : (").Append(collection).Append(").entries) {\n");
       text.Append(innerPad).Append("if (!").Append(entryVar).Append(".occupied) continue;\n");
       if (each.Element is { } keyLocal) {
-        var keyType = this.CppType(keyLocal.Type, inHeader: false);
+        var keyType = this.TypeOf(keyLocal);
         var attr = used.Contains(keyLocal) ? "" : "[[maybe_unused]] ";
         if (this._capturedLocals.Contains(keyLocal)) {
           this._sourceIncludes.Add("<memory>");
@@ -324,7 +340,7 @@ public static partial class CppEmitter {
         }
       }
       if (each.Value is { } valLocal) {
-        var valType = this.CppType(valLocal.Type, inHeader: false);
+        var valType = this.TypeOf(valLocal);
         var attr = used.Contains(valLocal) ? "" : "[[maybe_unused]] ";
         if (this._capturedLocals.Contains(valLocal)) {
           this._sourceIncludes.Add("<memory>");
@@ -341,7 +357,7 @@ public static partial class CppEmitter {
       var pad = Indent(indent);
       var used = CollectReferencedLocals(each.Body);
       var elem = each.Element;
-      var elemType = this.CppType(elem.Type, inHeader: false);
+      var elemType = this.TypeOf(elem);
       var attr = used.Contains(elem) ? "" : "[[maybe_unused]] ";
       if (this._capturedLocals.Contains(elem)) {
         this._sourceIncludes.Add("<memory>");

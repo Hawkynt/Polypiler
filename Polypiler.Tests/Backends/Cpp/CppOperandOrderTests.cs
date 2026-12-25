@@ -93,7 +93,8 @@ public sealed class CppOperandOrderTests {
     ("ObjectsOfTheirOwn", "return Two(new Pair(1, 2), new Derived(3));"),
     ("OfLoopAndCatch", "var cells = new int[] { 1, 2 }; return Weigh(Total(Listed(3)), Guarded(cells, 5)) + Weigh(Guarded(cells, 1), Put(cells, 6));"),
     ("OfClosure", "_at = 1; return Weigh(Later(_at), Next()) + Weigh(Next(), Later(_at));"),
-    ("GlobalList", "_kept.Add(3); return First(_kept, Grown(4));"),
+    ("GlobalList", "_kept.Clear(); _kept.Add(3); return First(_kept, Grown(4));"),
+    ("ReplacedReceiverInPlace", "var c = new Counter(); c.Inner = new Counter(); c.Inner.At = 5; return c.At == 0 && c.Inner.Plus(c.Replace()) == 53 ? c.Inner.At : 9;"),
     ("RowOfList", "_at = 0; var rows = new List<int[]>(); rows.Add(new int[4]); rows.Add(new int[] { 1, 1, 1, 1 }); return Sum(rows[_at], Next());"),
     ("ReadOfItsOwn", "_at = 1; return Sum(Filled(_at), Next());"),
     // Only what the source evaluates is evaluated.

@@ -152,6 +152,7 @@ and why:
 | `Polypiler.Core.Backends.Python/Helpers/PythonHelpers.NumberText.cs` | The numbers to text and back of .NET and of ECMA-262 in Python: operations of the IR, not yet carried into the library (a follow-up of #1353). |
 | `Polypiler.Core.Backends.Kotlin/Helpers/KotlinHelpers.cs` | The semantics of the IR Kotlin's operators state otherwise, each a private function built as a tree: the signed quotient and remainder that trap on the smallest value divided by -1 (Kotlin wraps), the checked sum, difference and product of the unsigned types and of the 8- and 16-bit steps (`Math.addExact` takes `Int` and `Long` only), the checked conversions between integers and from floating point, the `u64` to `f32` conversion Kotlin rounds twice, the sign of a floating-point number that traps on a NaN, the rounding with ties away from zero, and the copy between arrays that traps before it copies: operations of the IR on the representation of the target, for which the IR has no weaker operation. |
 | `Polypiler.Core.Backends.Rust/Helpers/BigInts.cs` | The arbitrary-precision integer has no type in Rust's standard library: `PlyBigInt`, a sign and 32-bit digits, is the representation of the IR's `bigint`, and its functions (`ply_big`, `ply_big_parse`, `ply_big_add`, `ply_big_sub`, `ply_big_mul`, `ply_big_div`, `ply_big_rem`, `ply_big_and`, `ply_big_or`, `ply_big_xor`, `ply_big_neg`, `ply_big_not`, `ply_big_shift`, `ply_big_low`, `ply_big_fit`, `ply_big_to_f64`, `ply_big_of_f64` and the magnitude functions they call) are the operations themselves on it, converted from num-bigint (MIT, `THIRD-PARTY-NOTICE.num-bigint.txt`); the IR has no type the library could write them in. |
+| `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.BigInts.cs` | The C++ standard library has no integer beyond 64 bits: `PlyBigInt`, a sign and 32-bit digits, is the representation of the IR's `bigint`, and its operators, `low`, `fit<T>`, `to_double` and `of_double` are the operations themselves on it, converted from num-bigint (MIT, `THIRD-PARTY-NOTICE.num-bigint.txt`); the IR has no type the library could write them in (#3239). |
 | `Polypiler.Core.Backends.Rust/Helpers/Strings.cs` | A string of Rust is its UTF-16 code units, `Vec<u16>` or `&[u16]`, since `str` is UTF-8 and holds no lone surrogate: the searches, the split, the trim with the IR's white-space tables, the padding and the replacements work on that representation, which the IR has no type for (`ply_utf16`, `ply_position`, `ply_index_of`, `ply_last_index_of`, `ply_replace`, `ply_replace_first`, `ply_split`, `ply_trim`, `ply_pad`). The same file holds the other forms of Rust's own the backend writes once: `ply_non_null` and `ply_value` read an `Option` that a test before has to hold a value, `ply_with` holds the `Mutex` of a global for one access, the `ply_list_*`, `ply_map_*`, `ply_set_*` and `ply_slot_*` functions keep a list's checked indices and the order of the slots of .NET's `Dictionary` and `HashSet` on a vector. |
 | `Polypiler.Core.Backends.Rust/Helpers/Strings.Results.cs` | The same helpers of `Strings.cs` that trap, in the form the trap policy `result` takes (#1415): the trap as the value, an `Option`, or a `Result` of the error each trap is given, since a panic is no value a caller can turn into an error. The same representation, not another algorithm. |
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.cs` | The operations of the IR Go has no expression for, written with what Go has: Go's arithmetic never reports an overflow, so the checked sum, difference, product and negation test the result (through `math/bits` on 64 bits); Go's signed division wraps the smallest value divided by -1, which the IR traps on; Go leaves the conversion of a floating-point number outside an integer type to the implementation, so the saturating and checked conversions test the range first; Go has no checked conversion between integers, no `min`/`max` before 1.21, no sign of a float that traps on a NaN and no rounding of halves upwards. Each is the operation itself, for which the IR has no weaker operation to write it with. The emitter also generates `plyEqual<T>`, the equality of a struct with a float field that lets a NaN equal a NaN. |
@@ -162,6 +163,7 @@ and why:
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.Exceptions.cs` | Go has no `try`: `recover` stops a panic only in a function a `defer` runs, and gives whatever the panic was given. `plyTry` is that function, which gives the panic as an `error`; `plyNotNilError` stands in front of a `panic` whose error may be `nil`, where the IR traps (#3032). |
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.Maps.cs` | Go's `map` gives the zero value for a missing key, says nothing of what an insertion or removal found, has no order and never finds a NaN again, and the IR has no type for that representation: `plyMapGet`, `plyMapFind`, `plyMapHas`, `plyMapAdd`, `plyMapTryAdd` and `plyMapRemove` ask it with the second result of a lookup; `plyOrderedMap` with its `plyEntry` links the entries in the order of insertion (#3088). |
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.BigInts.cs` | `math/big` has the operations of `bigint`, but leaves `Int64` and `Uint64` of a value outside their range undefined, so `plyBigLow` reads the low 64 bits from the words and `plyBigTo<T>` asks for the range first; its shift counts are unsigned where the IR's `plyBigLsh`, `plyBigRsh` go the other way below zero; the conversions of a double, `plyBigToFloat64` and `plyBigFromFloat64`, are methods of `big.Float` with two results that panic on a NaN; `plyBigOf` makes a constant beyond 64 bits from its digits, `plyNewBigs` an array of zeros where `make` leaves `nil` (#3010). |
+| `Polypiler.Core.Backends.Cpp/CppHelpers.cs`, `HostRandom` to `HostMonotonicClock` | Random numbers and the clocks of the host where C++ takes more than one call (#3244), operations no other of the IR can express: `ply_random` gives the upper 53 bits of a `std::mt19937_64` per thread, seeded from `std::random_device`, since `std::generate_canonical` may give 1; `ply_secure_bytes` fills a vector from `std::random_device`, which is the source of the system in libstdc++, libc++ and Microsoft's library, though the standard leaves that to the library; `ply_wall_clock` and `ply_monotonic_clock` count nanoseconds of `system_clock` and `steady_clock`. The sleep is `std::this_thread::sleep_for` itself. |
 
 Outside the folders the emitters keep a few more of the same kind: the C# `Throw<T>` of a throw
 expression before C# 7, the C# `SinglePass<T>` that makes the one cursor of an iterator a sequence
@@ -286,6 +288,30 @@ translation fails with a `ClassCastException` does the driver run the vector aga
 with the next box or array the backend uses, at most 256 times. Whatever a translation throws fails its
 vector alone. Each outcome is a line of `results.jsonl`, written when the vector is done: the vectors
 before a hang keep theirs, the others are named as not run.
+
+## Cipher known-answer tests of the C++ backend
+
+`polypiler-tooling cipher kat --targets cpp` ([#3203](https://github.com/Hawkynt/Polypiler/issues/3203))
+translates a Cipher algorithm file with `--to cpp` into `src/`, writes the driver `kat.cpp`
+(`Templates/kat.cpp.txt`) and the vectors `kats.txt` beside it, builds them with the pinned g++
+(`-std=c++20 -O2`) and runs the program. The driver includes the translated `.cpp` in front of every
+other header: the registry is a variable of an unnamed namespace, and a header the translation forgets
+is an error. C++ has no reflection, so `KatCpp` reads the classes, the variables and the spelling of
+the members the vectors name from the translated files and lists them at the end of the driver;
+templates do the rest. What the driver reaches a translation through:
+
+| What the vector does | What the driver uses |
+| --- | --- |
+| names its algorithm | an element of a sequence of `std::shared_ptr` a variable holds, itself or behind a `std::shared_ptr`, whose field `name`, method `name()` or `get_name()` is the name |
+| makes the instance | `create_instance`, with or without the parameter `is_inverse` |
+| sets a property | `set_x` where the class has `get_x` too or no field `x`, else the public field |
+| calls a method | the public method whose name differs in case and underscores alone |
+| gives a value | the declared type: `bool`, integers with a range check, `float`, `double`, `std::string`, `std::vector`, `std::array`, `std::span`, `std::optional`, `std::shared_ptr`, the first member of a `std::variant` that takes it |
+| expects bytes | a sequence of whole numbers from 0 to 255 |
+
+An exception fails its vector alone; a signal ends the program, and the vectors after it are named as
+not run with the signal. The program limits its address space to 4 GiB. Each outcome is a line of
+`results.jsonl`, written when the vector is done.
 
 ## `ToInt32` and `ToUint32` in the JVM backend
 
