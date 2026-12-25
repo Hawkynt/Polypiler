@@ -212,7 +212,7 @@ public sealed class FieldReborrowEmitTests {
   [Test]
   public void TheArraysOfAHeldObjectACallMayReplace_TheFieldWritten_IsRefused() {
     var source = Keyed.Replace("CALL", "if (this.inner !== null) this.inner.key = a;", System.StringComparison.Ordinal).Replace("WRITE", "", System.StringComparison.Ordinal)
-      .Replace("/** @returns {int32} */\n  sum()", "poke() { this.parts.a[1] = 7; }\n      /** @returns {int32} */\n  sum()", System.StringComparison.Ordinal);
+      .Replace("/** @returns {int32} */", "poke() { this.parts.a[1] = 7; }\n      /** @returns {int32} */", System.StringComparison.Ordinal);
     Assert.That(source, Does.Contain("poke()"));
     Assert.That(RustCrates.Check(JavaScriptFrontend.Import("poked.mjs", source).Module!).Select(problem => problem.Message), Has.Some.Contain("touches the field otherwise"));
   }
