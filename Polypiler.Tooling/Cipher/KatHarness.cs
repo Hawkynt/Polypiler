@@ -39,6 +39,12 @@ public sealed record KatTargetResult(string Target, KatStage Stage, string? Reas
   /// <summary>Whether every checked vector passed, of at least one: an algorithm with no vector run never counts as passing.</summary>
   public bool AllPassed => this.Stage == KatStage.Ran && this.Passed > 0 && this.Failures.Count == 0;
 
+  /// <summary>
+  /// What the linters of the target found in a translation that passes every vector, <c>clippy: 2 findings, first
+  /// clippy::needless_borrow at sha3.rs:40</c>; <see langword="null"/> where they found nothing or were not run (#2897).
+  /// </summary>
+  public string? Lint { get; init; }
+
 }
 
 /// <summary>A row of the table: one algorithm file, its vectors and what each target made of it.</summary>

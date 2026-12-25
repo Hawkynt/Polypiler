@@ -152,7 +152,10 @@ array` (2016, `$lincludes`).
 
 A list is a pointer to a slice, `*[]T`, which `append`, the index, `range` and the package `slices`
 work on ([Go backend](../architecture/GO-BACKEND.md#lists), #2890). A checked loop whose body may
-change a list of the type is `PLY2160`; maps and sets are `PLY2150`.
+change a list of the type is `PLY2160`. Maps and sets are Go's `map`, or, where a loop of the module walks
+one of the type or a key may be a NaN, a map of entries linked in the order of insertion
+([Go backend](../architecture/GO-BACKEND.md#maps-and-sets), #3088). A loop in .NET's order over a map the
+module removes from, and a checked loop whose body may insert, are `PLY2160`.
 
 ## Windows Batch backend
 
