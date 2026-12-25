@@ -57,11 +57,13 @@ public sealed class CppOptionalReferenceTests {
     var list = new IrLocal("list", ints);
     var held = new IrLocal("held", IrType.Optional(ints));
     var lambda = new IrLambda(IrType.Function(IrType.I32), [list], [], [], new IrBlock([new IrReturn(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(list)]))]));
-    var module = new IrModule("M", [new IrFunction("F", true, IrType.I32, [], [list, held], new IrBlock([
+    var count = new IrLocal("count", lambda.Type);
+    var module = new IrModule("M", [new IrFunction("F", true, IrType.I32, [], [list, held, count], new IrBlock([
       new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, ints, [])),
       new IrDeclare(held, new IrSome(new IrLocalRef(list))),
       new IrAssign(list, new IrCollection(IrCollectionOp.ListNew, ints, [])),
-      new IrReturn(new IrInvoke(IrType.I32, lambda, []))]))]);
+      new IrDeclare(count, lambda),
+      new IrReturn(new IrInvoke(IrType.I32, new IrLocalRef(count), []))]))]);
     var text = Emit(module);
     Assert.That(text, Does.Contain("held = (*list);").And.Contain("(*list) = std::make_shared<std::vector<std::int32_t>>();"), text);
   }
