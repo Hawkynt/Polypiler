@@ -84,6 +84,15 @@ public sealed class WrappingTests {
     Assert.That(Text(IrType.U32, To(IrType.U32, Bin(IrBinaryOp.Add, R(N), I(1)))), Is.EqualTo("uint32(n + 1)"));
   });
 
+  /// <summary>Where only the conversion of a BigInt or of a double is left, it is written as one of its own: a wrapping one of a BigInt by its low bits, a saturating one of a double by its helper.</summary>
+  [Test]
+  public void AConversionBackToTheWord_LeavesTheOneOfTheBigInt() {
+    var (big, number) = (L("big", IrType.BigInt), L("d", IrType.F64));
+    IrExpr Back(IrExpr word) => new IrConvert(IrType.I32, new IrConvert(IrType.U32, word));
+    Assert.That(GoIr.Body(IrType.I32, [big], Back(new IrConvert(IrType.I32, R(big)))), Does.Match(@"return int32\(plyBigLow\(big\w*\)\)"));
+    Assert.That(GoIr.Body(IrType.I32, [number], Back(new IrConvert(IrType.I32, R(number), IrConversion.Saturate))), Does.Contain("return plyFloatToInt32Sat(d)"));
+  }
+
   [Test]
   public void AWordOfABigInt_IsOneConversionOfMany() {
     var big = L("big", IrType.BigInt);

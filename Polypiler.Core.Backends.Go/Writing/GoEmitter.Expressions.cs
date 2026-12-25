@@ -631,7 +631,8 @@ public static partial class GoEmitter {
       var narrows = conversion.Contract == IrConversion.Wrap && from.IsInteger && to.IsInteger && to.Bits <= from.Bits && GoHelpers.GoName(from) != GoHelpers.GoName(to);
       if (narrows) {
         var fewest = Fewest(conversion);
-        if (fewest is not IrConvert remaining)
+        // What is left may be no conversion, or one of a BigInt or a double, which is written another way.
+        if (fewest is not IrConvert { Operand.Type.IsInteger: true } remaining)
           return this.Expression(fewest);
 
         conversion = remaining;
