@@ -282,3 +282,27 @@ translation fails with a `ClassCastException` does the driver run the vector aga
 with the next box or array the backend uses, at most 256 times. Whatever a translation throws fails its
 vector alone. Each outcome is a line of `results.jsonl`, written when the vector is done: the vectors
 before a hang keep theirs, the others are named as not run.
+
+## Cipher known-answer tests of the C++ backend
+
+`polypiler-tooling cipher kat --targets cpp` ([#3203](https://github.com/Hawkynt/Polypiler/issues/3203))
+translates a Cipher algorithm file with `--to cpp` into `src/`, writes the driver `kat.cpp`
+(`Templates/kat.cpp.txt`) and the vectors `kats.txt` beside it, builds them with the pinned g++
+(`-std=c++20 -O2`) and runs the program. The driver includes the translated `.cpp` in front of every
+other header: the registry is a variable of an unnamed namespace, and a header the translation forgets
+is an error. C++ has no reflection, so `KatCpp` reads the classes, the variables and the spelling of
+the members the vectors name from the translated files and lists them at the end of the driver;
+templates do the rest. What the driver reaches a translation through:
+
+| What the vector does | What the driver uses |
+| --- | --- |
+| names its algorithm | an element of a sequence of `std::shared_ptr` a variable holds, whose field `name`, method `name()` or `get_name()` is the name |
+| makes the instance | `create_instance`, with or without the parameter `is_inverse` |
+| sets a property | `set_x` where the class has `get_x` too or no field `x`, else the public field |
+| calls a method | the public method whose name differs in case and underscores alone |
+| gives a value | the declared type: `bool`, integers with a range check, `float`, `double`, `std::string`, `std::vector`, `std::array`, `std::span`, `std::optional`, `std::shared_ptr`, the first member of a `std::variant` that takes it |
+| expects bytes | a sequence of whole numbers from 0 to 255 |
+
+An exception fails its vector alone; a signal ends the program, and the vectors after it are named as
+not run with the signal. The program limits its address space to 4 GiB. Each outcome is a line of
+`results.jsonl`, written when the vector is done.
