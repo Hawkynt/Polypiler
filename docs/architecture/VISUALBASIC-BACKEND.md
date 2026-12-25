@@ -141,7 +141,7 @@ chooses by language version and framework:
 | IR | Visual Basic .NET |
 | --- | --- |
 | `i8` … `u64`, `f32`, `f64`, `bool`, string | `SByte` … `ULong`, `Single`, `Double`, `Boolean`, `String`; literals with their type suffix (`5UI`, `5L`, `CByte(5)`), the smallest values in hexadecimal |
-| array, struct | `T()` from 0, `New T(n - 1) {}`; a `Structure` with a constructor of its fields; equality `PlyEquals` |
+| array, struct | `T()` from 0, `New T(n - 1) {}`, a length of a `UInteger` through `PlyIndex` (#3257); a `Structure` with a constructor of its fields; equality `PlyEquals` |
 | wrapping `+ - *`, negation, shifts, `Divide`, `Remainder` | the operators: `\` and `Mod` throw as the IR traps; a logical shift of a signed value through its unsigned type |
 | checked `+ - *`, negation, conversion | `PlyAddChk`, `PlySubChk`, `PlyMulChk`, `PlyNegChk`, `PlyChk<T>`: the exact result in `Decimal`, an `OverflowException` outside the type |
 | floating point to integer | `PlySat<T>` (truncated, saturated, 0 for a NaN) or `PlyFix<T>` (truncated, an `OverflowException` for a NaN or outside the type) |

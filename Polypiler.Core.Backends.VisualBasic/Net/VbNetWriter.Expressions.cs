@@ -36,7 +36,8 @@ internal sealed partial class VbNetWriter {
       case IrArrayLength length:
         return new VnMember(this.Expression(length.Array), "Length");
       case IrNewArray created:
-        var upper = created.Length is IrConst { Value: var count } ? Literal(IrType.I32, count - 1) : new VnBinary(this.Expression(created.Length), "-", new VnLiteral("1"));
+        // A length outside Integer is -1 as an index, and an array of -1 elements an OverflowException.
+        var upper = created.Length is IrConst { Value: var count } ? Literal(IrType.I32, count - 1) : new VnBinary(this.Index(created.Length), "-", new VnLiteral("1"));
         return new VnNewArray(this.TypeName(created.Type.Element!), upper, []);
       case IrCall call:
         return new VnInvoke(this.Outer(this.FunctionName(call.Function)), [.. call.Arguments.Select(this.Stored)]);

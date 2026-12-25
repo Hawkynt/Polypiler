@@ -197,6 +197,17 @@ public sealed class VbNetNumberTests {
       Assert.That(problems, Has.Some.Contains("PLY2657: 'FormatEcma'").And.Some.Contains("PLY2657: 'ParseIntEcma'"));
   }
 
+  /// <summary>#3257: the length of an array that is a <c>UInteger</c>, which less 1 is a <c>Long</c> and no bound of an array.</summary>
+  [Test]
+  public void AnArray_TakesALengthOfAnUnsignedInteger([Values] bool removeIntegerChecks) {
+    var module = Module([IrType.U32], p => new IrArrayLength(new IrNewArray(IrType.Array(IrType.U8), p[0])));
+    var source = Compare(module, new[] { 0u, 1u, 3u }.Select(length => new PrototypeCall("F", [length])), removeIntegerChecks);
+    var function = VbNetFixtures.Procedure(VbNetFixtures.Load(source, null, removeIntegerChecks), "F");
+    foreach (var length in new[] { 0x80000000u, uint.MaxValue })
+      Assert.That(() => function.Invoke(null, [length]), Throws.InnerException.TypeOf<OverflowException>(), source);
+    Assert.That(VbNetFixtures.Snippet("public static int F(int n) { return new byte[n].Length; }").Source, Does.Contain("New Byte(n - 1) {}"));
+  }
+
   /// <summary>The forms: a helper only where Visual Basic has no expression.</summary>
   [Test]
   public void AForm_IsVisualBasicsOwnWhereItHasOne() {
