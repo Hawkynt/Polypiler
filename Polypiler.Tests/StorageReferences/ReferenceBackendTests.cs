@@ -26,8 +26,8 @@ namespace Polypiler.Tests.StorageReferences;
 /// <summary>
 /// What the backends without a form of references to storage do with them (#1997, ADR 0013): each refuses
 /// every function that takes, binds, reads or writes one, by name, rather than write a reference parameter
-/// as a value or drop a write through one. C# writes them natively, JavaScript and Python as the accessor
-/// box: they take every one of these functions.
+/// as a value or drop a write through one. C# writes them natively, Go as pointers, JavaScript and Python as the
+/// accessor box: they take every one of these functions.
 /// </summary>
 [TestFixture]
 public sealed class ReferenceBackendTests {
@@ -44,8 +44,6 @@ public sealed class ReferenceBackendTests {
     TestCaseData Case(string name, Func<IrModule, IReadOnlyList<Diagnostic>> check, string first) => new TestCaseData(check, first).SetName(name);
 
     yield return Case("Cpp", module => CppEmitter.Check(module), $"{CppEmitter.UnsupportedConstructCode}: construct 'reference to storage' cannot be emitted as C++ (function Inc)");
-    yield return Case("Go", module => GoEmitter.Check(module, GoProfile.Default),
-      $"{GoEmitter.Inexpressible}: 'reference to storage' cannot be expressed in Go profile '{GoProfile.Default.Name}' (function Inc)");
     yield return Case("Kotlin", module => KotlinEmitter.Check(module, KotlinProfile.Default),
       $"{KotlinEmitter.Inexpressible}: 'reference to storage' cannot be expressed in Kotlin profile '{KotlinProfile.Default.Name}' (function Inc)");
     yield return Case("VisualBasic", module => VisualBasicEmitter.Check(module, VisualBasicProfile.Default),
@@ -62,10 +60,11 @@ public sealed class ReferenceBackendTests {
     yield return Case("VBScript", module => VBScriptEmitter.Check(module), $"{VBScriptEmitter.UnsupportedConstructCode}: construct 'reference to storage' cannot be emitted as VBScript (function Inc)");
   }
 
-  /// <summary>Test design, native target and boxing targets: C#, JavaScript and Python take every function that uses a reference.</summary>
+  /// <summary>Test design, native targets and boxing targets: C#, Go, JavaScript and Python take every function that uses a reference.</summary>
   [Test]
-  public void CSharpJavaScriptAndPython_TakeEveryFunctionThatUsesAReference() {
+  public void CSharpGoJavaScriptAndPython_TakeEveryFunctionThatUsesAReference() {
     Assert.That(CSharpEmitter.Check(Referencing(), CSharpProfile.Default), Is.Empty);
+    Assert.That(GoEmitter.Check(Referencing(), GoProfile.Default), Is.Empty);
     Assert.That(LegalizedJavaScript.Check(Referencing(), JavaScriptProfile.Default), Is.Empty);
     Assert.That(PythonEmitter.Check(Referencing(), PythonProfile.Default), Is.Empty);
   }

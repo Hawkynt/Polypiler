@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Polypiler.Core;
 using Polypiler.Tooling.Corpus;
+using Polypiler.Tooling.Toolchains;
 
 namespace Polypiler.Tooling.Commands;
 
@@ -11,7 +12,8 @@ namespace Polypiler.Tooling.Commands;
 /// <c>polypiler-tooling corpus import [--source &lt;dir&gt;]... [--update-lock] [--fixture &lt;id&gt;]...</c>
 /// materializes the pinned upstream files; <c>corpus verify</c> re-hashes them offline against the
 /// lock; <c>corpus discover --repository &lt;name&gt; --glob &lt;pattern&gt; [--source &lt;dir&gt;]...</c>
-/// lists the files of a pinned commit as fixture stubs. The manifest, the lock and
+/// lists the files of a pinned commit as fixture stubs; <c>corpus csharp</c> is
+/// <see cref="CSharpCorpusCommand"/>. The manifest, the lock and
 /// <c>corpus/upstream</c> are found below the nearest directory, from the current one upwards, that
 /// holds <c>tooling/corpus/corpus.yaml</c>.
 /// </summary>
@@ -29,8 +31,10 @@ public sealed class CorpusCommand(GitProcess git, string currentDirectory, Actio
 
   /// <summary>Runs the arguments that follow the verb and returns the exit code.</summary>
   public int Run(IReadOnlyList<string> args, TextWriter output, TextWriter error) {
+    if (args.Count > 0 && args[0] == CSharpCorpusCommand.Verb)
+      return new CSharpCorpusCommand(new ProcessRunner(), this.FindRoot()).Run([.. args.Skip(1)], output, error);
     if (args.Count == 0 || args[0] is not ("import" or "verify" or "discover"))
-      return Usage(error, args.Count == 0 ? "corpus needs 'import', 'verify' or 'discover'" : $"unknown corpus command '{args[0]}'");
+      return Usage(error, args.Count == 0 ? $"corpus needs 'import', 'verify', 'discover' or '{CSharpCorpusCommand.Verb}'" : $"unknown corpus command '{args[0]}'");
 
     var command = args[0];
     var allowed = command switch {
