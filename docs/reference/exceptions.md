@@ -259,7 +259,7 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
 ## Frontends
 
 - **C#:** `try`, `catch`, `catch (T)`, `catch (T e)`, `when` filters, `finally`, `throw e`, `throw;`,
-  throw expressions (`x ?? throw …`, `c ? v : throw …`), classes deriving from `Exception` or a class
+  throw expressions (`x ?? throw …`, `c ? v : throw …`) and `=> throw …` as any body, classes deriving from `Exception` or a class
   of the table with the constructors `()`, `(string)`, `(string, Exception)`, `Message` and
   `InnerException`. The guards of `ArgumentOutOfRangeException` (#2923) - `ThrowIfNegative`, `ThrowIfZero`,
   `ThrowIfNegativeOrZero`, `ThrowIfEqual`, `ThrowIfNotEqual`, `ThrowIfGreaterThan`, `ThrowIfLessThan` and
