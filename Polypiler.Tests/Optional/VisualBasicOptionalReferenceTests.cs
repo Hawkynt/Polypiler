@@ -32,6 +32,7 @@ public sealed class VisualBasicOptionalReferenceTests {
   [TestCase("string")]
   [TestCase("object")]
   [TestCase("list")]
+  [TestCase("function")]
   public void EveryKindVbNetHas_IsItsReferenceOrNothing(string kind) {
     var text = Net(OptionalReferenceModules.SomeOrNone(kind));
     Assert.That(text, Does.Contain("Is Nothing"), text);
@@ -41,7 +42,6 @@ public sealed class VisualBasicOptionalReferenceTests {
 
   /// <summary>A kind Visual Basic has no type for is refused by that type, not by its optional.</summary>
   [TestCase("map", "map<str, i32, insertion>")]
-  [TestCase("function", "fn(i32) -> i32")]
   public void AKindVbLacks_IsRefusedByItsType(string kind, string type) {
     foreach (var problems in new[] { VbNetFixtures.Translate(OptionalReferenceModules.SomeOrNone(kind)).Problems, VisualBasicFixtures.Translate(OptionalReferenceModules.SomeOrNone(kind)).Problems }) {
       Assert.That(problems, Has.Some.Contains($"'{type}'"));
@@ -49,11 +49,12 @@ public sealed class VisualBasicOptionalReferenceTests {
     }
   }
 
-  /// <summary>Classic Visual Basic has no list, which it refuses by that type; Visual Basic .NET has one (#3220).</summary>
-  [Test]
-  public void ClassicVisualBasic_RefusesAListByItsType() {
-    var problems = VisualBasicFixtures.Translate(OptionalReferenceModules.SomeOrNone("list")).Problems;
-    Assert.That(problems, Has.Some.Contains("'list<i32>'").And.None.Contains("'list<i32>?'"));
+  /// <summary>Classic Visual Basic has no list and no function value, which it refuses by that type; Visual Basic .NET has both (#3220, #3293).</summary>
+  [TestCase("list", "list<i32>")]
+  [TestCase("function", "fn(i32) -> i32")]
+  public void AKindClassicVisualBasicLacks_IsRefusedByItsType(string kind, string type) {
+    var problems = VisualBasicFixtures.Translate(OptionalReferenceModules.SomeOrNone(kind)).Problems;
+    Assert.That(problems, Has.Some.Contains($"'{type}'").And.None.Contains($"'{type}?'"));
   }
 
   /// <summary>Test design 7 in Visual Basic .NET: the array made optional is the array changed afterwards.</summary>
