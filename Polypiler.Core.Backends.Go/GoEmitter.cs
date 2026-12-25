@@ -194,6 +194,12 @@ public static partial class GoEmitter {
     if (Runs(DecidedConditions, passes))
       module = GoDecidedConditions.Run(module);
 
+    // The lengths first: a variable is what a test in front of a bound can be read for.
+    if (Runs(LoopLengths, passes))
+      module = GoLoopLengths.Run(module);
+    if (Runs(KnownBounds, passes))
+      module = GoKnownBounds.Run(module);
+
     var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options));
     var tree = problems.Count > 0 ? null : writer.Module(module);
@@ -277,6 +283,12 @@ public static partial class GoEmitter {
     ArgumentNullException.ThrowIfNull(intrinsic);
     return !FloatLegalization.IsReplaceable(intrinsic);
   }
+
+  /// <summary>The part of O0012 that runs in front of the writer (#3335): lengths of strings a loop asks for (<see cref="GoLoopLengths"/>).</summary>
+  public static PassEntry LoopLengths { get; } = new("O0012", "loop-invariant code motion", PassStage.Target, PassKind.Optional);
+
+  /// <summary>The part of O0008 that runs in front of the writer (#3334): minima and maxima whose answer is known (<see cref="GoKnownBounds"/>).</summary>
+  public static PassEntry KnownBounds { get; } = new("O0008", "range and known-bits simplification", PassStage.Target, PassKind.Optional);
 
   /// <summary>
   /// O0030 as Go's legalization runs it (#3097): the expressions of integral floats converted to an

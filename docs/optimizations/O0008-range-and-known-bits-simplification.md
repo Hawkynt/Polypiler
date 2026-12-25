@@ -2,6 +2,8 @@
 
 <!-- status: planned -->
 > **Status: planned.** Not implemented yet — tracked in [#163](https://github.com/Hawkynt/Polypiler/issues/163). Once implemented it is switched off with `--disable-opt O0008`.
+>
+> One part runs in the Go backend ([#3334](https://github.com/Hawkynt/Polypiler/issues/3334)): `min` and `max` of integers whose answer the intervals of the operands or a test in front of the statement give are written as the operand, `int32(i)` for `min(int32(i), length)` in a loop up to `length`. An operand that calls or may trap is never left out. `--opt none` switches it off; `--disable-opt` does not know the number yet ([#3348](https://github.com/Hawkynt/Polypiler/issues/3348)).
 
 ## What it does
 
