@@ -35298,7 +35298,8 @@ std::int32_t Accumulator::add_2(std::int32_t a, std::int32_t b) {
 std::int32_t run(std::int32_t seed, std::int32_t x, std::int32_t y) {
   std::shared_ptr<Accumulator> a = std::make_shared<Accumulator>();
   std::shared_ptr<Accumulator> b = std::make_shared<Accumulator>(seed);
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_nonnull(a)->add(x)) + static_cast<std::uint32_t>(ply_nonnull(b)->add_2(x, y)));
+  std::int32_t held_1 = ply_nonnull(a)->add(x);
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(held_1) + static_cast<std::uint32_t>(ply_nonnull(b)->add_2(x, y)));
 }
 
 } // namespace overloading_showcase
@@ -53967,8 +53968,10 @@ bool PointRecord::operator==(const PointRecord& other) const {
 std::int32_t measure(std::int32_t scale, std::int32_t steps) {
   std::shared_ptr<Meter> meter = std::make_shared<Meter>(scale);
   ply_nonnull(meter)->increment(steps);
-  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(ply_nonnull(meter)->count, ply_nonnull(meter)->get_total());
-  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(ply_nonnull(meter)->count, ply_nonnull(meter)->get_total());
+  std::int32_t held_1 = ply_nonnull(meter)->count;
+  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, ply_nonnull(meter)->get_total());
+  std::int32_t held_2 = ply_nonnull(meter)->count;
+  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, ply_nonnull(meter)->get_total());
   return ([&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? ply_nonnull(meter)->get_total() : -1);
 }
 
@@ -144418,7 +144421,8 @@ static PlyTask<std::int32_t> compute_async(std::int32_t x) {
 
 PlyTask<std::int32_t> combine_async(std::int32_t a, std::int32_t b) {
   try {
-    std::vector<std::int32_t> parts = (ply_when_all_list<std::int32_t>({compute_async(a), compute_async(b)})).await();
+    PlyTask<std::int32_t> held_1 = compute_async(a);
+    std::vector<std::int32_t> parts = (ply_when_all_list<std::int32_t>({held_1, compute_async(b)})).await();
     return PlyTask<std::int32_t>::from_result(static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_at(parts, 0)) + static_cast<std::uint32_t>(ply_at(parts, 1))));
   } catch (...) {
     return PlyTask<std::int32_t>::from_exception(std::current_exception());
