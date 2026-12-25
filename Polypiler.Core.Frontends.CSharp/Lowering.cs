@@ -799,6 +799,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var right = this.Value(assignment.Right);
     var combined = left.Type.IsEnum || right.Type.IsEnum
       ? EnumBinary(op, left, right, this.Map(operation.ReturnType, assignment), assignment, trap)
+      : this.IsMath(assignment) ? MathBinary(op, left, right, assignment, trap)
       : Binary(op, left, right, assignment, trap);
     into.Add(target.Write(Convert(combined, current.Type, trap)));
   }
@@ -1160,6 +1161,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (operand.Type.IsEnum)
       return EnumComplement(operand);
 
+    if (this.IsMath(unary))
+      return MathUnary(op, operand, unary, this.IsChecked(unary));
+
     if (op == IrUnaryOp.Negate && operand.Type.IsInteger && this.IsChecked(unary))
       op = IrUnaryOp.NegateChecked;
 
@@ -1211,6 +1215,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (left.Type.IsEnum || right.Type.IsEnum)
       return EnumBinary(op.Value, left, right, this.Map(model.GetTypeInfo(binary).Type, binary), binary, this.IsChecked(binary));
 
+    if (this.IsMath(binary))
+      return MathBinary(op.Value, left, right, binary, this.IsChecked(binary));
+
     return left.Type.IsStruct
       ? this.Equality(op.Value, left, right, binary)
       : Binary(op.Value, left, right, binary, this.IsChecked(binary));
@@ -1233,8 +1240,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
   private IrExpr Call(InvocationExpressionSyntax invocation, IrType type) {
     var arguments = invocation.ArgumentList.Arguments;
-    // An invocation the compiler accepted and gave a type of the subset is bound to a method.
-    var method = (IMethodSymbol)model.GetSymbolInfo(invocation).Symbol!;
+    var method = this.MethodOf(invocation);
     if (this.SequenceCall(invocation, method, type) is { } sequence)
       return sequence;
 

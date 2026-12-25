@@ -55,9 +55,11 @@ is -1: neither `===` alone nor `indexOf`/`includes` is ever written for it.
 | `new T()` under `new()` | `IrNew` of a class by its constructor without parameters, the default of a value type | supported |
 | `a.Equals(b)` of `IEquatable<T>` or of a number with one of its type, `EqualityComparer<T>.Default.Equals` | `IrGenericEquals` | supported |
 | `a.CompareTo(b)` of `IComparable<T>` or of a number with one of its type, `Comparer<T>.Default.Compare` | `IrGenericCompare` | supported |
+| [generic math](#generic-math) of the eight integer types: a constraint of `System.Numerics` such as `IBinaryInteger<T>` | the operations of the type argument; the definition has no template | supported |
+| generic math on another type (`double`, `char`) | - | `PLY1002`: "generic math on double" |
 | a public generic method that nothing in the module instantiates | - | `PLY1002`: "'IndexOf' has no instantiation; name one with --instantiate" |
 | polymorphic recursion (`Depth<T>` calls `Depth<T[]>`), instantiations that do not end | - | `PLY1002`: "the instantiations of 'Depth<T>' do not end" |
-| generic math (a constraint of `System.Numerics`), `typeof(T)`, `is T`, `as T`, variance, another constraint, a generic method of a class, a static field of a generic class, a generic class in a hierarchy | - | `PLY1002` naming it |
+| `typeof(T)`, `is T`, `as T`, variance, another constraint, a generic method of a class, a static field of a generic class, a generic class in a hierarchy | - | `PLY1002` naming it |
 
 Instantiations are collected from the module's own code: from every method that is not generic, from
 the bodies of the instantiations, and from `--instantiate`. A private generic method nothing calls is
@@ -66,6 +68,26 @@ instantiation of a public generic method the class itself does not use; the type
 keyword, a type of the file, an array of either. A malformed instantiation, a method that is no
 generic method of the class, a type that is none and another number of type arguments are mistakes
 of the command line: `PLY0003`, exit code 2.
+
+### Generic math
+
+`where T : IBinaryInteger<T>`, `INumber<T>`, `ISignedNumber<T>`, `IMinMaxValue<T>` and the other
+interfaces of `System.Numerics` bring operators, constants and static methods to `T`. The import takes
+them where every such `T` is `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long` or `ulong`
+(#3179), as .NET 10 computes them:
+
+- **An operator gives `T`, not `int`.** `a + b` of two `byte` wraps at 8 bits, or traps there in a checked
+  context, where the same operator outside generic code gives an `int`. The type is computed in 32 bits
+  and narrowed again. `-a` of an unsigned type is `0 - a`.
+- **A shift count is taken modulo the width of `T`**, 8 and 16 included: `T.One << 9` of a `byte` is 2.
+  `>>>` shifts in zeros at that width, so -1 of an `sbyte` shifted by 1 is 127.
+- **Division of a narrow type never traps on overflow**, checked or not: -128 / -1 of an `sbyte` is -128.
+- `T.Zero`, `T.One`, `T.NegativeOne`, `T.AllBitsSet`, `T.MinValue` and `T.MaxValue` are constants.
+- `T.CreateTruncating(x)`, `T.Min(a, b)`, `T.PopCount(x)` are the methods of the type argument, those the
+  [integer operations](integer-operations.md) have; any other is refused by name, "Int32.CopySign".
+
+A definition with such a constraint has no template: every backend writes one function or class per type
+argument, `Generate_UInt32`.
 
 ## JavaScript frontend
 
@@ -128,5 +150,5 @@ issue's fixtures needs it.
 - A generic method of a class, a static field of a generic class and a generic class with a base class
   or an interface are refused; so are arrays of class references (`T[]` with a class `T`), which the
   IR does not have yet.
-- Shared-code generics (one body for every reference type, as the CLR does), generic math and
+- Shared-code generics (one body for every reference type, as the CLR does), generic math of floating-point types and
   TypeScript's or JSDoc's `@template` generics are later work (#472, #219, #746).

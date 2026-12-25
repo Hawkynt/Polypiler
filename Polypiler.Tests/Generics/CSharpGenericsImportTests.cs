@@ -221,7 +221,7 @@ internal sealed class CSharpGenericsImportTests {
   public void Instantiation_IsRefused(string text) => Assert.That(CSharpInstantiation.TryParse(text, out _), Is.False);
 
   /// <summary>Test design 9: what the construct table refuses, by name.</summary>
-  [TestCase("static int G<T>(T a) where T : System.Numerics.INumber<T> => 1; public static int F() => G<int>(1);", "", "generic math (System.Numerics.INumber<T>)")]
+  [TestCase("static int G<T>(T a) where T : System.Numerics.INumber<T> => 1; public static int F() => G<double>(1);", "", "generic math on double")]
   [TestCase("public static int F() => G<int>(); static int G<T>() => typeof(T) == null ? 1 : 0;", "", "typeof(T)")]
   [TestCase("public static bool F() => G<int>(1); static bool G<T>(int a) => a is T;", "", "is T")]
   [TestCase("public static bool F() => G<B>(new B()); static bool G<T>(B a) where T : class => a as T == null;", "", "as T")]
