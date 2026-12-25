@@ -639,7 +639,8 @@ public static partial class RustEmitter {
       }
 
       var value = this.Temporary("returned");
-      RsExpression back = this._returns is null ? new RsReturn(null) : new RsReturn(new RsPath(value));
+      // A block, which a match in tail position makes its value of (clippy's needless_return).
+      RsExpression back = new RsBlockExpression(new RsBlock([new RsExpressionStatement(this._returns is null ? new RsReturn(null) : new RsReturn(new RsPath(value)))], null));
       var pattern = this._returns is null ? "()" : value;
       List<RsMatchArm> arms = completes
         ? [new RsMatchArm([$"Ok(Some({pattern}))"], back), new RsMatchArm(["Ok(None)"], new RsBlockExpression(new RsBlock([], null))), new RsMatchArm([$"Err({bound})"], new RsBlockExpression(dispatch))]
