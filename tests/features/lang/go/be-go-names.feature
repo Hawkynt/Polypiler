@@ -1,8 +1,9 @@
 @EndToEnd @Layer.go
-Feature: Go backend: names of functions
+Feature: Go backend: names
   Go exports a function by the case of its first letter, so two functions of the source can have one
   Go name (#3096). The one the source calls so keeps it; where none is called so, nothing tells a
-  caller which one it is, and the module is refused.
+  caller which one it is, and the module is refused. go vet holds a method named as one of Go's own
+  interfaces to the signature of that interface, so such a method takes another name (#3199).
 
   Scenario: Two functions that differ in the case of a letter are two Go functions
     Given the C# source "public static class S { public static int fFunc(int a) => a + 1; public static int FFunc(int a) => fFunc(a) * 10; }"
@@ -16,3 +17,16 @@ Feature: Go backend: names of functions
     Given the C# source "public static class S { public static int get_id(int a) => a; public static int getId(int a) => -a; }"
     When it is checked for Go
     Then it is refused with "PLY2172"
+
+  Scenario: A method named as one of Go's interfaces takes a name go vet accepts
+    Given the C# source "public class R { private int _at; public int ReadByte() { this._at += 3; return this._at; } public long Seek(long at, int from) { this._at = (int)at + from; return this._at; } } public static class S { public static int F(int k) { var r = new R(); r.Seek(k, 4); return r.ReadByte() + r.ReadByte(); } }"
+    When it is translated to Go
+    Then the package contains "func (r *R) ReadByte_() int32 {"
+    And the package contains "func (r *R) Seek_(at int64, from int32) int64 {"
+    And "F" of 1 is 19 and of 2 is 21
+
+  Scenario: A method with a name of Go's whose signature go vet does not ask about keeps it
+    Given the C# source "public class R { private int _at; public int Seek(int at) { this._at += at; return this._at; } } public static class S { public static int F(int k) { var r = new R(); r.Seek(k); return r.Seek(4); } }"
+    When it is translated to Go
+    Then the package contains "func (r *R) Seek(at int32) int32 {"
+    And "F" of 1 is 5 and of 2 is 6

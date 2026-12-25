@@ -139,7 +139,10 @@ The fields, methods and embedded structs of a class and of those it derives from
 which the methods take their names first and a clash gets a number: a name of a derived class would hide
 the base's. A method of the source keeps its name also where the accessor of a property wants it, whichever
 class declares which: the accessor gives way as `SetKeyProperty` or `KeyProperty` (#3063). An overload takes
-the first number that makes no name of another method. Two classes of one base class may have members of one
+the first number that makes no name of another method. `go vet` holds a method named as one of Go's interfaces
+to the signature of that interface, `ReadByte() (byte, error)`, so such a method is `ReadByte_` (#3199): `ReadByte`,
+`WriteByte`, `UnreadByte`, `ReadRune`, `UnreadRune`, the pairs of `Marshal…` and `Gob…`, a `Seek` whose first
+parameter is an `int64`, and in an exception `Is`, `As` and `Unwrap`, which the package `errors` calls. Two classes of one base class may have members of one
 name (#3025). What is
 public and starts with no underscore is exported. The root of a hierarchy has `Object() any`, the object
 as the pointer to its own class, since a pointer to an embedded struct has lost it.

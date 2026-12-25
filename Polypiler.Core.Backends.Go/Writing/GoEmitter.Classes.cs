@@ -127,13 +127,13 @@ public static partial class GoEmitter {
         void NameMethods(bool accessors, Func<string, string> otherwise) {
           var clashing = new List<(IrClassType Class, IrMethod Method)>();
           foreach (var (type, method) in methods.Where(member => member.Method.Overrides is null && (member.Method.Kind != IrMethodKind.Method) == accessors))
-            if (related[type].Any(names => names.Contains(WantedName(method))))
+            if (related[type].Any(names => names.Contains(this.WantedName(type, method))))
               clashing.Add((type, method));
             else
-              named[method] = TakeMember(type, WantedName(method));
+              named[method] = TakeMember(type, this.WantedName(type, method));
 
           foreach (var (type, method) in clashing)
-            named[method] = TakeMember(type, otherwise(WantedName(method)));
+            named[method] = TakeMember(type, otherwise(this.WantedName(type, method)));
         }
 
         NameMethods(false, wanted => wanted);
@@ -172,10 +172,18 @@ public static partial class GoEmitter {
       }
     }
 
-    /// <summary>The name a method has where nothing else wants it: that of the source, of the setter of <c>key</c> <c>SetKey</c>.</summary>
-    private static string WantedName(IrMethod method) {
+    /// <summary>
+    /// The name a method has where nothing else wants it: that of the source, of the setter of <c>key</c> <c>SetKey</c>,
+    /// with an underscore behind it where Go gives the name a signature (<see cref="GoNaming.IsStandardMethod"/>, #3199).
+    /// </summary>
+    private string WantedName(IrClassType type, IrMethod method) {
       var exported = IsExported(method.Name, method.Visibility);
-      return method.Kind == IrMethodKind.Setter ? (exported ? "Set" : "set") + GoNaming.Mixed(method.Name, true) : GoNaming.Mixed(method.Name, exported);
+      if (method.Kind == IrMethodKind.Setter)
+        return (exported ? "Set" : "set") + GoNaming.Mixed(method.Name, true);
+
+      var name = GoNaming.Mixed(method.Name, exported);
+      var seeks = this._byName[method.Function].Parameters is [_, { Type: var first }, ..] && first == IrType.I64;
+      return GoNaming.IsStandardMethod(name, seeks, IrExceptionClass.IsException(type)) ? name + "_" : name;
     }
 
     /// <summary>The names of the functions that make objects, after the functions of the module have theirs: <c>NewCounter</c> of a public class and constructor, <c>newCounter</c> of any other one used.</summary>

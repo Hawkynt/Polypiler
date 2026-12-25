@@ -156,6 +156,9 @@ public static partial class GoEmitter {
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {
       module = GoStringArrays.Restore(module);
+      foreach (var function in module.Functions)
+        this._byName[function.Name] = function;
+
       this.Reserve();
       this.FindClasses(module);
       this.NameTypes(module);
