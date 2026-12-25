@@ -202,6 +202,22 @@ public sealed class UnionAndShapeTests {
   }
 
   [Test]
+  public void ComparingAUnionWithABigInt_IsRefused()
+    => Assert.That(JvmEmitter.Check(BigNumberUnionCases.Module()).Select(problem => problem.Message), Has.Some.Contains($"== of {BigNumberUnionCases.BigOrNumber}"));
+
+  /// <summary>The cases of the union of a BigInt and a Number but its comparisons, which are refused, on every profile.</summary>
+  [Test, Category("Slow")]
+  public void TheBigNumberCases_ComputeWhatTheInterpreterComputes_OnEveryProfile() {
+    var all = BigNumberUnionCases.Module();
+    var module = all with { Functions = [.. all.Functions.Where(function => function.Name is not ("BigSame" or "BigDiffers"))] };
+    var calls = BigNumberUnionCases.Calls().Where(call => call.Function is not ("BigSame" or "BigDiffers")).ToList();
+    var expected = calls.Select(call => UnionCases.Expected(module, call.Function, call.Arguments)).ToList();
+    Assert.That(JvmEmitter.Check(module), Is.Empty);
+    foreach (var profile in Profiles)
+      Assert.That(Run(module, "BigUnions", profile, calls, "System.out.println(true);").Skip(1), Is.EqualTo(expected), profile.Name);
+  }
+
+  [Test]
   public void AUnionOfAFloatAndALong_IsAccepted() => Assert.That(JvmEmitter.Check(WideModule()), Is.Empty);
 
   /// <summary>A float, a long and an unsigned byte as members, on every profile.</summary>

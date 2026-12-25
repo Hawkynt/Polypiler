@@ -4,7 +4,6 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core;
 using Polypiler.Core.Backends.Batch;
-using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Msil;
@@ -334,6 +333,89 @@ public sealed class UnionTests {
     Assert.That((made.Type, made.Union, ((IrUnionValue)made.Value).IsTested), Is.EqualTo((closed, closed, true)));
   }
 
+  [Test]
+  public void ABigInt_IsAMember_ComparedAsBigIntsCompare() {
+    var bigOrNumber = IrType.Union(IrType.F64, IrType.BigInt);
+    var wide = System.Numerics.BigInteger.One << 70;
+
+    Assert.That(bigOrNumber.UnionType!.Members, Is.EqualTo(new[] { IrType.BigInt, IrType.F64 }), "bigint sorts before f64");
+    Assert.That(IrUnions.IsMember(IrType.BigInt), Is.True);
+    Assert.That(Equal(bigOrNumber, IrBinaryOp.Equal, new(0, wide), new(0, wide)), Is.True);
+    Assert.That(Equal(bigOrNumber, IrBinaryOp.Equal, new(0, wide), new(0, wide + 1)), Is.False);
+    Assert.That(Equal(bigOrNumber, IrBinaryOp.Equal, new(0, System.Numerics.BigInteger.Zero), new(1, 0.0)), Is.False, "the BigInt 0 is not the Number 0");
+    Assert.That(Equal(bigOrNumber, IrBinaryOp.NotEqual, new(1, 0.0), new(1, -0.0)), Is.False);
+  }
+
+  [Test]
+  public void AnArrayOfAUnion_IsStorable()
+    => Assert.That(IrType.Array(IrType.Union(IrType.BigInt, IrType.F64)).IsStorable, Is.True);
+
+  [TestCase("i32", false)]
+  [TestCase("bool", false)]
+  [TestCase("bigint", false)]
+  [TestCase("object", true)]
+  [TestCase("optional", true)]
+  public void ANewArrayOfAUnion_HoldsTheZeroOfItsFirstMember_WhichMustHaveOne(string first, bool refused) {
+    var member = first switch {
+      "i32" => IrType.I32,
+      "bool" => IrType.Bool,
+      "bigint" => IrType.BigInt,
+      "object" => IrType.Object(_box),
+      _ => IrType.Optional(IrType.I32)
+    };
+    var union = IrType.Union(member, IrType.String);
+    Assert.That(union.UnionType!.Members[0], Is.EqualTo(member), "the member sorts first");
+    var module = Module(IrType.Void, [], [], new IrExprStmt(new IrNewArray(IrType.Array(union), new IrConst(IrType.I32, 2)))) with { Types = [_point, _box] };
+
+    var problems = Problems(module);
+    Assert.That(problems.Any(problem => problem.Contains($"a new array of {union}, whose first member {member} has no zero")), Is.EqualTo(refused), string.Join("; ", problems));
+  }
+
+  [Test]
+  public void AnInvalidUnion_IsReportedAsTheElementOfAList() {
+    var problems = Problems(Module(IrType.Void, [], [new IrLocal("l", IrType.List(IrType.Union(IrType.BigInt)))]));
+
+    Assert.That(problems, Has.Some.Contains("union of 1 members"));
+  }
+
+  private static IEnumerable<TestCaseData> BigNumberAnswers() {
+    object trap = "trap";
+    (string, int[], object)[] answers = [
+      ("BigTag", [0], 0), ("BigTag", [1], 1), ("BigHigh", [0], 1024), ("BigHigh", [1], trap), ("BigNumber", [0], trap), ("BigNumber", [1], 2.5),
+      ("BigSame", [0, 0], true), ("BigSame", [0, 1], false), ("BigSame", [1, 1], true),
+      ("BigDiffers", [0, 0], false), ("BigDiffers", [0, 1], true), ("BigDiffers", [1, 1], false),
+      ("ClearedTags", [0, 0], 0), ("ClearedTags", [1, 0], 1), ("ClearedTags", [1, 1], 0), ("ClearedTags", [8, 0], 1), ("ClearedTags", [8, 3], 8), ("ClearedTags", [8, 7], 128), ("ClearedTags", [8, 8], 0),
+      ("ClearedBig", [8, 3, 2], 5), ("ClearedBig", [8, 3, 3], trap), ("ClearedBig", [8, 8, 7], 5),
+      ("ClearedNumber", [8, 3, 3], 0.0), ("ClearedNumber", [8, 3, 2], trap),
+      ("ArrayTags", [0, 0], 0), ("ArrayTags", [1, 0], 1), ("ArrayTags", [8, 3], 8), ("ArrayTags", [8, 8], 0),
+      ("ArrayBig", [8, 3, 2], 5), ("ArrayBig", [8, 3, 3], trap),
+      ("FreshTag", [1, 0], 0), ("FreshTag", [8, 7], 0), ("FreshBig", [8, 0], 0)
+    ];
+    foreach (var (function, arguments, expected) in answers)
+      yield return new TestCaseData(function, arguments, expected).SetName($"{function}({string.Join(", ", arguments)})");
+  }
+
+  [Test]
+  public void TheBigNumberCases_Verify_AndCoverEveryCall() {
+    Assert.That(Problems(Polypiler.Backends.Testing.BigNumberUnionCases.Module()), Is.Empty);
+    Assert.That(Polypiler.Backends.Testing.BigNumberUnionCases.Calls().Select(call => (call.Function, string.Join(",", call.Arguments))),
+      Is.EquivalentTo(BigNumberAnswers().Select(data => ((string)data.Arguments[0]!, string.Join(",", (int[])data.Arguments[1]!)))));
+  }
+
+  [TestCaseSource(nameof(BigNumberAnswers))]
+  public void AListOfBigIntsClearedWithTheNumberZero_HoldsTheNumberThere(string function, int[] arguments, object expected) {
+    var module = Polypiler.Backends.Testing.BigNumberUnionCases.Module();
+    object? Answer() {
+      try {
+        return IrInterpreter.Call(module, function, [.. arguments.Cast<object>()]);
+      } catch (IrTrapException exception) when (exception.Trap == IrTrap.InvalidCast) {
+        return "trap";
+      }
+    }
+
+    Assert.That(Answer(), Is.EqualTo(expected));
+  }
+
   private static IEnumerable<TestCaseData> Backends() {
     yield return new TestCaseData("rust", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)));
     yield return new TestCaseData("msil", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => MsilEmitter.Check(module, MsilProfile.Default)));
@@ -341,6 +423,17 @@ public sealed class UnionTests {
     yield return new TestCaseData("batch", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => BatchEmitter.Check(module)));
     yield return new TestCaseData("vbscript", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VBScriptEmitter.Check(module, VBScriptProfile.Default)));
   }
+
+  private static IEnumerable<TestCaseData> BackendsWithoutBigNumberUnions() {
+    yield return new TestCaseData("vb6", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => Polypiler.Core.Backends.VisualBasic.VisualBasicEmitter.Check(module, Polypiler.Core.Backends.VisualBasic.VisualBasicProfile.Vb6)));
+    yield return new TestCaseData("vbnet", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => Polypiler.Core.Backends.VisualBasic.VisualBasicEmitter.Check(module, Polypiler.Core.Backends.VisualBasic.VisualBasicProfile.VbNetLatest)));
+    yield return new TestCaseData("perl", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PerlEmitter.Check(module, PerlProfile.Default)));
+    yield return new TestCaseData("rust", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)));
+  }
+
+  [TestCaseSource(nameof(BackendsWithoutBigNumberUnions))]
+  public void ABackendWithoutTheUnionOfABigIntAndANumber_RefusesItByName(string backend, Func<IrModule, IReadOnlyList<Diagnostic>> check)
+    => Assert.That(check(Polypiler.Backends.Testing.BigNumberUnionCases.Module()).Select(problem => problem.Message), Has.Some.Match("bigint|IrUnion"), backend);
 
   [TestCaseSource(nameof(Backends))]
   public void EveryBackend_RefusesTheTypeUntilItHasALowering(string backend, Func<IrModule, IReadOnlyList<Diagnostic>> check)

@@ -74,6 +74,31 @@ public sealed class UnionAndShapeTests {
     }
   }
 
+  [Test]
+  public void ABigIntMember_IsABigIntegerField() {
+    var text = Emit(BigNumberUnionCases.Module(), CSharpProfile.Default);
+
+    Assert.That(CSharpEmitter.Check(BigNumberUnionCases.Module(), CSharpProfile.Default), Is.Empty);
+    Assert.That(text, Does.Contain("struct BigIntegerOrDouble").And.Contain("BigInteger Value0;").And.Contain("public readonly double Value1;"));
+    Assert.That(text, Does.Contain("List<BigIntegerOrDouble>"), "a list of the union");
+  }
+
+  [Test, Category("Slow")]
+  public void TheBigNumberCases_ComputeWhatTheInterpreterComputes() {
+    var module = BigNumberUnionCases.Module();
+    // .NET Framework 4.6 is the oldest profile with a BigInteger, and has no readonly struct.
+    foreach (var profile in new[] { CSharpProfile.Net46, CSharpProfile.Default }) {
+      var text = Emit(module, profile);
+      Assert.That(GeneratedCSharp.ComplaintsFor(text, profile.Name, profile.LanguageVersionName), Is.Empty, $"{profile}:\n{text}");
+    }
+
+    var build = GeneratedCSharp.Compile(Emit(module, CSharpProfile.Default), false);
+    foreach (var (function, arguments) in BigNumberUnionCases.Calls()) {
+      var call = new PrototypeCall(function, [.. arguments.Cast<object>()]);
+      Assert.That(build.Outcome(call), Is.EqualTo(PrototypeFixture.InterpretedOutcome(module, call)), $"{function}({string.Join(", ", arguments)})");
+    }
+  }
+
   private static IEnumerable<CSharpProfile> Profiles() => CSharpProfile.All;
 
   [TestCaseSource(nameof(Profiles)), Category("Slow")]

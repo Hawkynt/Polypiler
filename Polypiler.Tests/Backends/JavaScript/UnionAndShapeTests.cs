@@ -72,12 +72,26 @@ public sealed class UnionAndShapeTests {
   [TestCase("es5", "cjs", "u.cjs")]
   [TestCase("es2022", "esm", "u.mjs")]
   [Category("EndToEnd")]
-  public void TheCases_ComputeWhatTheInterpreterComputes(string level, string format, string file) {
-    var module = UnionCases.Module();
-    var profile = JavaScriptProfile.Parse(level, format);
+  public void TheCases_ComputeWhatTheInterpreterComputes(string level, string format, string file)
+    => Run(UnionCases.Module(), UnionCases.Calls(), JavaScriptProfile.Parse(level, format), file);
+
+  [Test]
+  public void ABigIntAndANumber_AreTheirOwnValues_ToldApartByTypeof() {
+    var text = Emit(BigNumberUnionCases.Module(), JavaScriptProfile.Default);
+
+    Assert.That(JavaScriptEmitter.Check(BigNumberUnionCases.Module(), JavaScriptProfile.Default), Is.Empty);
+    Assert.That(text, Does.Contain("\"bigint\"").And.Contain("\"number\""), text);
+    Assert.That(JavaScriptEmitter.Check(BigNumberUnionCases.Module(), JavaScriptProfile.Parse("es5", "cjs")), Is.Not.Empty, "a profile without BigInt refuses it");
+  }
+
+  [Test, Category("EndToEnd")]
+  public void TheBigNumberCases_ComputeWhatTheInterpreterComputes()
+    => Run(BigNumberUnionCases.Module(), BigNumberUnionCases.Calls(), JavaScriptProfile.Default, "b.mjs");
+
+  /// <summary>Runs every call of a module's cases on node and compares what it prints with the interpreter's answers.</summary>
+  private static void Run(IrModule module, System.Collections.Generic.IReadOnlyList<(string Function, int[] Arguments)> calls, JavaScriptProfile profile, string file) {
     var text = Emit(module, profile);
     Assert.That(GeneratedJavaScript.Problems(text, profile), Is.Empty, text);
-    var calls = UnionCases.Calls();
     var work = Directory.CreateTempSubdirectory("polypiler-unions-").FullName;
     try {
       File.WriteAllText(Path.Combine(work, file), text);
