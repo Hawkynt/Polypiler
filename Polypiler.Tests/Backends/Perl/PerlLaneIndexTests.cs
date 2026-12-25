@@ -55,7 +55,7 @@ public sealed class PerlLaneIndexTests {
   [TestCase(-123456, -1243745996.0)]
   public void TheSum_IsNodes(int argument, double expected) {
     foreach (var module in new[] { _module.Value, _legalized.Value }) {
-      object typed = module.Functions.Single(function => function.Name == "run").Parameters[0].Type == IrType.I32 ? argument : (double)argument;
+      object typed = module.Functions.Single(function => function.Name == "run").Parameters[0].Type.IsInteger ? (object)argument : (double)argument;
       Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "run", [typed])), Is.EqualTo(expected));
     }
   }
