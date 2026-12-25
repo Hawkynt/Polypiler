@@ -664,8 +664,10 @@ public static partial class VBScriptEmitter {
       }
 
       var copy = this.NewTemp("ply_a");
+      this.LeaveOnRaise(pre, Indent(indent));
       pre.Append(Indent(indent)).Append(copy).Append(" = ").Append(place.Text).Append('\n');
       change(copy);
+      this.LeaveOnRaise(pre, Indent(indent));
       pre.Append(Indent(indent)).Append(place.Text).Append(" = ").Append(copy).Append('\n');
     }
 
@@ -687,6 +689,7 @@ public static partial class VBScriptEmitter {
         var length = this.NewTemp("ply_n");
         pre.Append(pad).Append(from).Append(" = ").Append(start).Append('\n');
         pre.Append(pad).Append(length).Append(" = ").Append(this.Use(VBScriptHelpers.PartLength)).Append('(').Append(place.Text).Append(", ").Append(from).Append(", ").Append(count).Append(")\n");
+        this.LeaveOnRaise(pre, Indent(indent));
         (start, count) = (from, length);
       }
 

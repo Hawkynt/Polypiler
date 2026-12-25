@@ -44,6 +44,9 @@ public sealed class VBScriptFillTests {
       public static int Bytes() { var h = new Box(); h.Bytes.AsSpan().Fill(200); return h.Bytes[0] + h.Bytes[3]; }
       public static int Outside(int start, int count) { var a = new int[4]; try { a.AsSpan(start, count).Fill(1); } catch (Exception) { return Sum(a) + 50000; } return Sum(a); }
       public static int OutsideRest(int start) { var a = new int[4]; try { a.AsSpan(start).Fill(1); } catch (Exception) { return Sum(a) + 50000; } return Sum(a); }
+      static int Broken() { throw new InvalidOperationException("broken"); }
+      public static int BrokenValue() { var h = new Box(); h.Items[0] = 3; try { h.Items.AsSpan(0, 2).Fill(Broken()); } catch (InvalidOperationException) { return Sum(h.Items); } return 1; }
+      public static int BrokenFill() { var h = new Box(); h.Items[0] = 3; try { Array.Fill(h.Items, Broken()); } catch (InvalidOperationException) { return Sum(h.Items); } return 1; }
       public static int OutsideEffect() { _calls = 0; var a = new int[4]; try { a.AsSpan(3, 2).Fill(Count(1)); } catch (Exception) { return Sum(a) + 50000 + _calls; } return Sum(a); }
     }
     """;
@@ -54,7 +57,7 @@ public sealed class VBScriptFillTests {
     ("OfGlobal", [], 550), ("Field", [], 33), ("FieldFill", [], 4444), ("FieldClear", [], 0), ("FieldCopy", [], 2340),
     ("Captured", [], 99), ("Viewed", [], 828), ("Chosen", [true], 6600), ("Chosen", [false], 66), ("Effect", [], 441),
     ("Doubles", [], 3.0), ("Bytes", [], 400), ("Outside", [2, 3], 50000), ("Outside", [0, 4], 1111), ("Outside", [4, 0], 0),
-    ("Outside", [-1, 1], 50000), ("Outside", [1, -1], 50000), ("OutsideRest", [5], 50000), ("OutsideRest", [4], 0), ("OutsideEffect", [], 50000)
+    ("Outside", [-1, 1], 50000), ("Outside", [1, -1], 50000), ("OutsideRest", [5], 50000), ("OutsideRest", [4], 0), ("OutsideEffect", [], 50000), ("BrokenValue", [], 3000), ("BrokenFill", [], 3000)
   ];
 
   private static IrModule Module() => ImportCSharpRaw(Source);
