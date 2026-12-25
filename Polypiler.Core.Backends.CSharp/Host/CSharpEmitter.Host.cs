@@ -121,11 +121,12 @@ public static partial class CSharpEmitter {
     /// <c>HostFile.Exists</c>, <c>HostFile.Remove</c>, standard input as <c>HostFile.Input</c>, the
     /// directories' <c>HostFile.MakeDirectory</c>, <c>HostFile.RemoveDirectory</c>, <c>HostFile.List</c>
     /// and <c>HostFile.Size</c> (#1942), and the status of a path, <c>HostFile.IsDirectory</c>,
-    /// <c>HostFile.Modified</c>, <c>HostFile.Rename</c> and <c>HostFile.WorkingDirectory</c> (#2720).
+    /// <c>HostFile.Modified</c>, <c>HostFile.Rename</c> and <c>HostFile.WorkingDirectory</c> (#2720), and a
+    /// file as a stream of bytes, <c>HostFile.StreamOpen</c> and <c>HostFile.StreamCreate</c> (#2745).
     /// </summary>
     internal CsExpression FileNode(IrHost operation) {
       var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostFileName));
-      if (operation.Op is IrHostOp.Input or IrHostOp.WorkingDirectory or IrHostOp.Rename)
+      if (operation.Op is IrHostOp.Input or IrHostOp.WorkingDirectory or IrHostOp.Rename or IrHostOp.StreamOpen or IrHostOp.StreamCreate)
         return new CsInvocation(new CsMemberAccess(type, operation.Op.ToString()), [.. operation.Arguments.Select(this.Stored)]);
 
       var binary = operation.Arguments[0].Type == IrHostFiles.BinaryFileType;
