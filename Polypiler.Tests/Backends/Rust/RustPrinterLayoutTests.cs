@@ -421,6 +421,100 @@ public sealed class RustPrinterLayoutTests {
   }
 
   /// <summary>
+  /// The one call of a vec! too wide for a call's arguments opens as a nested call does (#2897, hash/siphash.js; rustfmt
+  /// 1.99.0): down a chain of calls each of one argument, and as the one argument of a call; one that fits stays.
+  /// </summary>
+  [TestCase("Rc::new|RefCell::new", "OUTPUT_SIZE", "1", "    let value_4 = Rc::new(RefCell::new(vec![KeySize::new(\n        OUTPUT_SIZE,\n        OUTPUT_SIZE,\n        1,\n    )]));\n")]
+  [TestCase("Rc::new|RefCell::new", "OUTPUT", "1", "    let value_4 = Rc::new(RefCell::new(vec![KeySize::new(OUTPUT_SIZE, OUTPUT, 1)]));\n")]
+  [TestCase("foo", "OUTPUT_SIZE_LONGER_NAME", "12345", "    let value_4 = foo(vec![KeySize::new(\n        OUTPUT_SIZE_LONGER_NAME,\n        OUTPUT_SIZE_LONGER_NAME,\n        12345,\n    )]);\n")]
+  public void OneCallOfAVectorTooWideForArguments_Opens(string callees, string second, string third, string expected) {
+    var first = second == "OUTPUT" ? "OUTPUT_SIZE" : second;
+    RsExpression value = new RsMacro("vec", [new RsArray([new RsCall(P("KeySize::new"), [P(first), P(second), L(third)])])]) { Bracketed = true };
+    foreach (var callee in callees.Split('|').Reverse())
+      value = new RsCall(P(callee), [value]);
+    var text = Body(new RsLet("value_4", false, null, value));
+    Assert.That(text, Does.Contain(expected), text);
+  }
+
+  /// <summary>
+  /// Short elements fill a line by the columns their characters take (#2897, kdf/pbkdf1.js; rustfmt 1.99.0's
+  /// unicode_str_width): fifteen fullwidth letters to a line, eighteen letters with two combining marks, as of plain ones.
+  /// </summary>
+  [TestCase("\uFF21", 15)]
+  [TestCase("\u0399\u0308\u0301", 18)]
+  [TestCase("A", 18)]
+  public void ShortElementsOfWideOrCombiningCharacters_FillTheLineByColumns(string letter, int perLine) {
+    var text = Body(new RsLet("a", false, null, new RsArray([.. Enumerable.Repeat<RsExpression>(L("\"" + letter + "\""), 30)])));
+    var lines = text.Split('\n');
+    var first = Array.FindIndex(lines, line => line == "    let a = [") + 1;
+    Assert.That(lines[first].Split(", ").Length, Is.EqualTo(perLine), text);
+  }
+
+  [Test]
+  public void DisplayWidth_CountsWideTwiceAndMarksNever() {
+    Assert.That(RustDisplayWidth.Of("a\uFF21\u0308\U00010400\u4E00\u200D"), Is.EqualTo(1 + 2 + 0 + 1 + 2 + 0));
+    Assert.That(RustDisplayWidth.Of("\u1100\u115F\U0001F600"), Is.EqualTo(2 + 2 + 2));
+    Assert.That(() => RustDisplayWidth.Of(null!), Throws.ArgumentNullException);
+  }
+
+  /// <summary>
+  /// A repeat as the argument of a call too wide for a call's arguments goes over several lines, one too narrow stays
+  /// (#2897, block/xtea.js; rustfmt 1.99.0): the value and the count each on a line of their own, a chain in the count broken.
+  /// </summary>
+  [TestCase("cycles", "    let v = Some(vec![\n        0;\n        usize::try_from(this.cycles.get())\n            .expect(\"IntegerOverflow\")\n    ]);\n")]
+  [TestCase("cyc", "    let v = Some(vec![\n        0;\n        usize::try_from(this.cyc.get())\n            .expect(\"IntegerOverflow\")\n    ]);\n")]
+  [TestCase("c", "    let v = Some(vec![0; usize::try_from(c.get()).expect(\"Overflow\")]);\n")]
+  public void RepeatAsTheArgumentOfACallTooWide_GoesOverLines(string field, string expected) {
+    RsExpression owner = field == "c" ? P("c") : new RsField(P("this"), field);
+    var count = new RsMethodCall(new RsCall(P("usize::try_from"), [new RsMethodCall(owner, "get", [])]), "expect", [L(field == "c" ? "\"Overflow\"" : "\"IntegerOverflow\"")]);
+    var repeat = new RsMacro("vec", [new RsArray([L("0")]) { Count = count }]) { Bracketed = true };
+    var text = Body(new RsLet("v", false, null, new RsCall(P("Some"), [repeat])));
+    Assert.That(text, Does.Contain(expected), text);
+  }
+
+  /// <summary>
+  /// The count of a repeat a call too wide makes take several lines has a call's width less an indentation, wherever the
+  /// repeat starts (#2897; rustfmt 1.99.0): a count of 56 columns stays on its line, one of 57 breaks its chain.
+  /// </summary>
+  [TestCase("v", 27, true)]
+  [TestCase("v", 28, false)]
+  [TestCase("vvvvvvvvvvvv", 27, true)]
+  [TestCase("vvvvvvvvvvvv", 28, false)]
+  public void CountOfAForcedRepeat_HasACallsWidth(string name, int letters, bool stays) {
+    var count = new RsMethodCall(new RsCall(P("usize::try_from"), [P("z")]), "expect", [L("\"" + new string('c', letters) + "\"")]);
+    var repeat = new RsMacro("vec", [new RsArray([L("0")]) { Count = count }]) { Bracketed = true };
+    var text = Body(new RsLet(name, false, null, new RsCall(P("Some"), [repeat])));
+    Assert.That(text, Does.Contain(stays ? "        usize::try_from(z).expect(\"" : "        usize::try_from(z)\n            .expect(\""), text);
+  }
+
+  /// <summary>
+  /// A value whose first line would pass the width on the let's line goes on the next one (#2897,
+  /// ecc/luby-transform-enhanced.js; rustfmt 1.99.0's choose_rhs), broken there where it does not fit whole; a callee that
+  /// leaves its parenthesis within the width stays.
+  /// </summary>
+  [TestCase("luby_transform_enhanced_instance_gaussian_elimination_gf2", "    let decoded: Option<Rc<RefCell<Vec<Option<u32>>>>> =\n        luby_transform_enhanced_instance_gaussian_elimination_gf2(\n            this,\n            &matrix,\n            received_vector.clone(),\n        );\n")]
+  [TestCase("luby_transform_enhanced_gaussian_gf2", "    let decoded: Option<Rc<RefCell<Vec<Option<u32>>>>> =\n        luby_transform_enhanced_gaussian_gf2(this, &matrix, received_vector.clone());\n")]
+  public void ValueWhoseFirstLinePassesTheWidth_GoesOnTheNextLine(string callee, string expected) {
+    var call = new RsCall(P(callee), [P("this"), new RsReference(false, P("matrix")), new RsMethodCall(P("received_vector"), "clone", [])]);
+    var text = Body(new RsLet("decoded", false, "Option<Rc<RefCell<Vec<Option<u32>>>>>", call));
+    Assert.That(text, Does.Contain(expected), text);
+  }
+
+  /// <summary>
+  /// A method chain that ends in <c>?</c> has two columns less than its length says (#2897; rustfmt 1.99.0): its line may
+  /// end at 98, not 99, and a call that ends in one keeps the whole width; in a forced repeat the count so holds 54, not 55.
+  /// </summary>
+  [TestCase(true, 78, false)]
+  [TestCase(true, 77, true)]
+  [TestCase(false, 78, true)]
+  public void ChainThatEndsInATry_HasTwoColumnsLess(bool chain, int letters, bool stays) {
+    var argument = new RsString(new string('c', letters));
+    RsExpression call = chain ? new RsMethodCall(P("a"), "b", [argument]) : new RsCall(P("tryy"), [argument]);
+    var text = Body(new RsLet("x", false, null, new RsTry(call)));
+    Assert.That(text, Does.Contain(stays ? "    let x = " + (chain ? "a.b(" : "tryy(") : "    let x =\n        "), text);
+  }
+
+  /// <summary>
   /// A repeat whose count would break its call's arguments where it opens goes on the next line, which saves more than one
   /// line (#2897, kdf/bcrypt-pbkdf.js; rustfmt 1.99.0's choose_rhs).
   /// </summary>

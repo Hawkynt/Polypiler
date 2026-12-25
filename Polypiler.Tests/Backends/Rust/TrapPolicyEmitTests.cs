@@ -104,7 +104,8 @@ public sealed class TrapPolicyEmitTests {
   public void Conversions_UnderResult_MapTheirError() {
     var text = Emitted("public static byte F(int a) => checked((byte)a); public static int[] G(int n) => new int[n];");
     Assert.That(text, Does.Contain("pub fn f(a: i32) -> Result<u8, Error> {\n    u8::try_from(a).map_err(|_| Error::IntegerOverflow)\n}"));
-    Assert.That(text, Does.Contain("Ok(vec![0; usize::try_from(n).map_err(|_| Error::IntegerOverflow)?])"));
+    // rustfmt 1.99.0 breaks the repeat, which makes Ok's argument wider than a call's (#2897).
+    Assert.That(text, Does.Contain("    Ok(vec![\n        0;\n        usize::try_from(n)\n            .map_err(|_| Error::IntegerOverflow)?\n    ])\n"));
   }
 
   [Test]
