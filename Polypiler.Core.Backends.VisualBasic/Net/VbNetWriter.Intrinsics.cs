@@ -133,6 +133,8 @@ internal sealed partial class VbNetWriter {
         return Method(arguments[0], "ToString", new VnName(Invariant));
       case IrIntrinsicOp.FormatEcma when this.Has(VbNetCapabilities.ShortestFloatText):
         return new VnInvoke(this.Helper(VbNetHelpers.FormatEcma), [arguments[0]]);
+      case IrIntrinsicOp.FixedEcma when this.Has(VbNetCapabilities.ShortestFloatText):
+        return new VnInvoke(this.Helper(VbNetHelpers.Fixed), arguments);
       case IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32:
         return new VnInvoke(this.Helper(VbNetHelpers.Word(op == IrIntrinsicOp.ToInt32 ? "Integer" : "UInteger", this.Checks)), [arguments[0]]);
       default:
@@ -185,6 +187,12 @@ internal sealed partial class VbNetWriter {
         return Method(arguments[0], trim.ToString()["Str".Length..]);
       case IrIntrinsicOp.StrFromCodeUnits:
         return new VnInvoke(this.Helper(arguments.Count == 1 ? VbNetHelpers.FromCodeUnits : VbNetHelpers.FromCodeUnitRange), arguments);
+      case IrIntrinsicOp.StrSplit:
+        return this.Split(intrinsic, arguments);
+      case IrIntrinsicOp.StrPadStart or IrIntrinsicOp.StrPadEnd:
+        return this.Pad(intrinsic, arguments);
+      case IrIntrinsicOp.StrReplaceFirst:
+        return new VnInvoke(this.Helper(VbNetHelpers.ReplaceFirst), arguments);
       case IrIntrinsicOp.StrJoin:
         return Call("System.String.Join", arguments[0], arguments[1]);
       default:

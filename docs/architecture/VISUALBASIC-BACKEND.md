@@ -133,7 +133,7 @@ chooses by language version and framework:
 | the same without a setter (`Public ReadOnly Property P As T`) | Visual Basic 14 | a private field with `Get` |
 | `BitConverter.SingleToInt32Bits`, `Int32BitsToSingle` | .NET Standard 2.1 | through `BitConverter.GetBytes` |
 | `Math.Min`, `Math.Max` ordering -0 before +0 | .NET Core 3.0 | `PlyMin`, `PlyMax` |
-| the shortest text of a `Double` (`ToString` in the invariant culture) | .NET Core 3.0 | refused, `PLY2657` |
+| the shortest text of a `Double` and its exact digits (`ToString` in the invariant culture) | .NET Core 3.0 | refused, `PLY2657` |
 | the nearest `Double` of a text of any length (`Double.Parse`, for `parseInt`) | .NET Core 3.0 | refused, `PLY2657` |
 | `Trim`, `TrimStart`, `TrimEnd` of `Char.IsWhiteSpace` | .NET Framework 4 | refused, `PLY2657` |
 | `Slice`, `CopyTo`, `ToArray` of a segment, `MemoryExtensions`, `BinaryPrimitives` (views, #3267) | .NET Standard 2.1 | `PlySlice`, `PlyView…`, `PlyLoadView`, `PlyStoreView` |
@@ -160,6 +160,10 @@ chooses by language version and framework:
 | the test of a regular expression of ECMA-262 (#3270) | `Pattern1.IsMatch(s)`: each pattern with its flags is one `Private ReadOnly` field of the module, `New Regex("…", RegexOptions.CultureInvariant)`, declared before every other field; the pattern is the conversion the interpreter and the C# backend use, `$` as `\z` and every class written out |
 | a repeated code unit, a repeated string (#3271) | `New String(c, n)`; `PlyRepeat(s, n)`, one `StringBuilder.Insert(0, s, n)` into the capacity of the result, an `OverflowException` for a negative count |
 | a trim of the white space of ECMA-262 (#3315) | `s.Trim(WhiteSpace)`, `s.TrimStart(WhiteSpace)`, `s.TrimEnd(WhiteSpace)`: the 25 code units of the standard are one `Private ReadOnly` `Char()` of the module; .NET's own white space is `s.Trim()` from .NET Framework 4 on |
+| a split of ECMA-262 (#3329) | `s.Split(","c)`, `s.Split(New String() {", "}, System.StringSplitOptions.None)` at a constant separator or a code unit without a limit; else `PlySplit(s, separator, limit)`, where an empty separator gives the code units and a limit the first parts |
+| `padStart`, `padEnd` of ECMA-262 (#3329) | `s.PadLeft(n, "0"c)`, `s.PadRight(n, "0"c)` by a constant code unit, a length that is not a constant as `System.Math.Max(n, 0)`; `PlyPad(s, n, filler, atStart)` by any other filler |
+| the first occurrence replaced (#3329) | `PlyReplaceFirst(s, needle, replacement)`, one ordinal search |
+| `toFixed` of ECMA-262 (#3330) | `PlyFixed(x, n)`: `x.ToString("F2")` of the framework, whose digits are exact and which takes a tie to the even digit; a tie - `Abs(x) * 2^(n + 1)` is an odd integer - whose last digit is even has it raised by one |
 | a string of code units (#3315) | `PlyFromCodeUnits(units)`, `PlyFromCodeUnits(units, start, count)`: the units copied by `Buffer.BlockCopy` into the `Char()` the string is made of, an `IndexOutOfRangeException` for a range outside the array |
 | a text written to standard output or error (#3316) | `PlyWrite(Output, s)`, `PlyWrite(ErrorOutput, s)`: UTF-8 without a mark on every platform, as node writes it, each stream one `Private ReadOnly` field of the module; `Nothing` writes nothing |
 | a random number (#3316) | `PlyRandom(Generator)`: `NextDouble` of one `System.Random` of the module, one thread at a time |
@@ -208,7 +212,7 @@ gets a name of its own; a module function a class member hides is called through
 
 Refused: maps and sets, the dynamic type, volatile views, foreign functions, structs without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
 that may be `Nothing`) (`PLY2656`), `=` of a union with a struct member, as in the C# backend, and
-the string operations of ECMA-262 (split, pad) and every other operation of the host: arguments, environment, files,
+code points of a string and every other operation of the host: arguments, environment, files,
 clocks (`PLY2657`).
 
 ### Verification of Visual Basic .NET
@@ -231,6 +235,8 @@ clocks (`PLY2657`).
   values to what the C# compiler's build of the function fixtures computes, and closures of loops and statements inside
   an expression to node's values. `VbNetHostTests` holds the trims to the white space the standard lists, over every
   code unit, strings of code units and texts in UTF-8 to those written out, and accessors that use their own property.
+  `VbNetEcmaTextTests` holds splits, paddings and replacements to the interpreter over pairs of texts, and `toFixed` to
+  its arbitrary precision at ties, beside them and at random numbers.
 - `VbNetOracleTests` (layer `visualbasic`): `VbNetRunner` builds the modules with a generated driver by
   `dotnet build` of the pinned SDK, offline, and runs it: the prototype fixtures in every language
   version, the Visual Basic .NET fixtures as written and after the round trip, the generated project, and

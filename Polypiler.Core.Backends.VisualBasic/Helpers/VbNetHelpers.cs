@@ -190,7 +190,7 @@ public static partial class VbNetHelpers {
   /// <param name="key">The key.</param>
   /// <returns>The keys of the helpers it needs.</returns>
   public static IEnumerable<string> Needs(string key) {
-    var (name, type) = Split(key);
+    var (name, type) = Parts(key);
     return name switch {
       "PlyAddChk" or "PlySubChk" or "PlyMulChk" or "PlyNegChk" => [Check(type)],
       "PlyStepChk" => IsWide(type) ? [Checked(IrBinaryOp.AddChecked, type), Checked(IrBinaryOp.SubtractChecked, type)] : [Check(type)],
@@ -208,11 +208,12 @@ public static partial class VbNetHelpers {
       RadixSigned => [Radix],
       ParseInt => [Space, Digit, Digits],
       Digits => [Digit],
+      Fixed => [FormatEcma],
       _ => []
     };
   }
 
-  private static (string Name, string Type) Split(string key)
+  private static (string Name, string Type) Parts(string key)
     => key.Contains(':', StringComparison.Ordinal) ? (key[..key.IndexOf(':')], key[(key.IndexOf(':') + 1)..]) : (key, "");
 
   /// <summary>The declarations of a helper, overloads of one name together.</summary>
@@ -221,7 +222,7 @@ public static partial class VbNetHelpers {
   /// <exception cref="ArgumentException">The key names no helper.</exception>
   public static IReadOnlyList<VnMethod> Declarations(string key) {
     ArgumentNullException.ThrowIfNull(key);
-    var (name, type) = Split(key);
+    var (name, type) = Parts(key);
     VnParameter P(string parameter, string parameterType, bool byRef = false) => new(parameter, parameterType, byRef);
     foreach (var target in Integers) {
       var (low, high) = Bounds(target);
@@ -316,6 +317,14 @@ public static partial class VbNetHelpers {
         return [RandomDeclaration()];
       case FromCodeUnits:
         return [FromCodeUnitsDeclaration(key == FromCodeUnitRange)];
+      case Split:
+        return [SplitDeclaration()];
+      case Pad:
+        return [PadDeclaration()];
+      case ReplaceFirst:
+        return [ReplaceFirstDeclaration()];
+      case Fixed:
+        return [FixedDeclaration()];
       case FormatEcma:
         return [FormatEcmaDeclaration()];
       case Slice or SliceFrom or ViewIndex or ViewGet or ViewSet or ViewCopy or ViewTryCopy or ViewFill or ViewEqual or ViewToArray or ViewCast or LoadView or StoreView:
@@ -422,7 +431,7 @@ public static partial class VbNetHelpers {
   /// <summary>Every fixed helper name, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     .. Integers.Select(Check), .. Integers.Select(Fix), .. Integers.Select(Saturate), Bits, AddBits, MulBits, .. Integers.Select(Wrap),
-    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, Repeat, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, "PlyToInt32", "PlyToUInt32", FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
+    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, Repeat, Split, Pad, ReplaceFirst, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, "PlyToInt32", "PlyToUInt32", Fixed, FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
     Slice, SliceFrom, ViewIndex, ViewGet, ViewSet, ViewCopy, ViewTryCopy, ViewFill, ViewEqual, ViewToArray, ViewCast, LoadView, StoreView, .. WordWriters, BigToDouble, Write, RandomNumber, FromCodeUnits, "PlyEquals"
   ];
 
