@@ -54,6 +54,26 @@ public sealed class CppInPlaceTests {
       Is.EqualTo(calls.Select(row => $"{row.Call.Method} {row.Value}")));
   }
 
+  /// <summary>Test design 9: an array a lambda makes has the form of the place it goes to, shared or null; node 22 gives 1062, 0 and 3.</summary>
+  [Test, Category("Slow")]
+  public void AnArrayMadeInPlace_MayBeSharedOrNull() {
+    var module = Script("""
+      class Key {
+        constructor() { /** @type {uint8[]} */ this._bytes = null; }
+        /** @param {uint8[]} value */
+        set bytes(value) { this._bytes = value ? [...value] : null; }
+        /** @returns {uint8[]} */
+        get bytes() { return this._bytes ? [...this._bytes] : null; }
+      }
+      export function copied(k) { const key = new Key(); const own = [1, 2, 3]; key.bytes = own; own[0] = 9; const got = key.bytes; got[1] = k | 0; return (key.bytes[0] * 1000 + key.bytes[1] * 10 + got[1] + got.length * 10 + 5) | 0; }
+      export function absent(k) { const key = new Key(); key.bytes = null; return key.bytes ? 1 : 0; }
+      export function present(k) { const key = new Key(); key.bytes = [4, 5, 6]; return key.bytes ? key.bytes.length : 0; }
+      """);
+    PrototypeCall[] calls = [new("copied", [7]), new("absent", [1]), new("present", [1])];
+    foreach (var profile in AllProfiles)
+      Assert.That(Printed(module, profile, "s", calls), Is.EqualTo(new[] { "1062", "0", "3" }), profile.Name);
+  }
+
   private const string Choice = """
     /** @param {number} n @returns {number} */
     export function g(n) { let i = 0; let s = 0; const a = [5, 6, 7, 8]; while (i < n) { s = s * 10 + (n > 2 ? a[i++] : (i++, 0)); } return s + i; }

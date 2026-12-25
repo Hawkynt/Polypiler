@@ -75,6 +75,9 @@ internal sealed class CppForms {
   /// <summary>The variables of the function that the lambda called in place being walked names: they live on after its <c>return</c>.</summary>
   private HashSet<IrLocal> _outer = [];
 
+  /// <summary>The lambda the call being walked makes and calls in place.</summary>
+  private IrLambda? _called;
+
   /// <summary>Where a <c>return</c> gives its value to: the result of the function or of the lambda being walked.</summary>
   private CppForm? _result;
 
@@ -537,13 +540,14 @@ internal sealed class CppForms {
 
         return CppForm.Of(call.Type);
       case IrInvoke invoke: {
-        var callee = CppInPlace.Of(invoke) is { } inPlace ? this.Enter(inPlace, true) : this.Visit(invoke.Callee);
+        this._called = CppInPlace.Of(invoke);
+        var callee = this.Visit(invoke.Callee);
         for (var index = 0; index < invoke.Arguments.Count; ++index)
           this.Give(invoke.Arguments[index], callee?.Part(index + 1));
         return callee?.Element;
       }
       case IrLambda lambda:
-        return this.Enter(lambda);
+        return this.Enter(lambda, ReferenceEquals(lambda, this._called));
       case IrFunctionRef reference:
         return this.Refer(reference.Type, reference.Function, 0);
       case IrBoundMethod bound:
@@ -647,7 +651,7 @@ internal sealed class CppForms {
     return form;
   }
 
-  private CppForm? Enter(IrLambda lambda, bool isInPlace = false) {
+  private CppForm? Enter(IrLambda lambda, bool isInPlace) {
     var form = CppForm.Of(lambda.Type);
     for (var index = 0; index < lambda.Parameters.Count; ++index)
       Unite(form?.Part(index + 1), this.Local(lambda.Parameters[index]));

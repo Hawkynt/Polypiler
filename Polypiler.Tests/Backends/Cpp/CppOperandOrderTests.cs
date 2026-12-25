@@ -122,6 +122,8 @@ public sealed class CppOperandOrderTests {
     ("ViewOfNewArray", "_at = 0; return Seen(Counted().AsSpan(1), Next());"),
     ("ViewOfVariable", "_at = 0; var cells = new int[] { 1, 2, 3 }; return Seen(cells.AsSpan(_at), Next());"),
     ("CopyIntoViews", "_at = 0; var cells = new int[4]; var from = new int[] { 7, 8 }; from.AsSpan().CopyTo(cells.AsSpan(Next())); return Sum(cells, cells[1] * 100);"),
+    ("ArrayReplacedByClosure", "var a = new int[] { 1, 1, 1, 1 }; Func<int> f = () => { a = new int[] { 5, 5, 5, 5 }; return 1; }; return Sum(a, f()) * 100 + Sum(a, 0);"),
+    ("ArrayBesideClosure", "var a = new int[] { 1, 1, 1, 1 }; Func<int> f = () => { a[0] = 5; return 1; }; return Sum(a, f());"),
     ("InClosure", "_at = 0; Func<int> late = () => Weigh(Next(), Next()); return late();"),
     // A receiver is tested for null before the arguments run, and stays the object it was.
     ("NullReceiver", "_at = 0; var c = new Counter(); try { return c.Inner.Weigh(Next(), Next()); } catch (NullReferenceException) { return _at; }"),
