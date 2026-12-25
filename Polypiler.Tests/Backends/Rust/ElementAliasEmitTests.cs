@@ -249,4 +249,74 @@ public sealed class ElementAliasEmitTests {
     Assert.That(text, Does.Contain("rows[index2] = temp;"));
   }
 
+  /// <summary>
+  /// A row of a list a list of a variable holds, <c>roundKeys[round][0][i] = v</c> of block/unicorn-a.js (#2852): the frontend
+  /// binds <c>roundKeys[round][0]</c> before each store, which is read as the row where each use stands; the inner list, an element
+  /// of a list, is shared, its slot bound first and borrowed for the store alone. <c>CHANGE</c> may change the outer list while the
+  /// row lives.
+  /// </summary>
+  private const string Nested = """
+    const OpCodes = {
+      /** @param {int32} a @param {int32} b @returns {int32} */
+      Xor32(a, b) { return (a ^ b) >>> 0; },
+      /** @param {uint8} v @param {int32} n @returns {uint8} */
+      RotL8(v, n) { return ((v << n) | (v >>> (8 - n))) & 0xFF; },
+      /** @param {int32} a @param {int32} b @returns {int32} */
+      And32(a, b) { return (a & b) >>> 0; }
+    };
+    /** @param {uint8[]} key @returns {uint8[][][]} */
+    function expand(key) {
+      /** @type {uint8[][][]} */
+      const roundKeys = new Array(4);
+      for (let round = 0; round < 4; round++) {
+        /** @type {uint8[][]} */
+        const pair = [new Uint8Array(2), new Uint8Array(2)];
+        roundKeys[round] = pair;
+        for (let i = 0; i < 2; i++) {
+          roundKeys[round][0][i] = key[(round * 2 + i) % key.length];
+          roundKeys[round][0][i] = OpCodes.Xor32(roundKeys[round][0][i], OpCodes.RotL8(key[(round + i) % key.length], OpCodes.And32(round, 7)));
+          CHANGE
+      roundKeys[round][1][i] = OpCodes.Xor32(roundKeys[round][1][i], OpCodes.And32(round * 17 + i * 11, 0xFF));
+        }
+      }
+      return roundKeys;
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) {
+      const r = expand([k, 2, 3, 4, 5]);
+      let s = 0;
+      for (let a = 0; a < 4; a++) s = s * 3 + r[a][0][1] + r[a][1][0];
+      return s;
+    }
+    """;
+
+  [TestCase("const roundKeys = new Array(4);", "roundKeys[round] = pair;", TestName = "ARowOfAListAListOfHolesHolds_IsWrittenInPlace")]
+  [TestCase("const roundKeys = [];", "roundKeys.push(pair);", TestName = "ARowOfAListAListMadeByPushesHolds_IsWrittenInPlace")]
+  public void ARowOfAListAListHolds_IsWrittenInPlace(string made, string given) {
+    var text = Emitted(Nested.Replace("const roundKeys = new Array(4);", made, System.StringComparison.Ordinal)
+      .Replace("roundKeys[round] = pair;", given, System.StringComparison.Ordinal).Replace("CHANGE", "", System.StringComparison.Ordinal));
+    Assert.That(text, Does.Match(@"let at\d* = ply_list_index\(\s*0,\s*[^;]*round_keys\[ply_list_index\(round, round_keys\.len\(\)\)\]"));
+    Assert.That(text, Does.Not.Contain("$t"));
+  }
+
+  /// <summary>
+  /// The outer list given another row while a variable that names the old one lives: read as the element, the variable would
+  /// write the new row. A change between two stores, each with a bind of its own, reads the new row in both.
+  /// </summary>
+  [TestCase("const row = keys[r][0]; keys[r] = [new Uint8Array(2), new Uint8Array(2)]; row[1] = 5;", true, TestName = "ARowOfAListAListHolds_ReplacedWhileItsVariableLives_IsRefused")]
+  [TestCase("keys[r][0][1] = 5; keys[r] = [new Uint8Array(2), new Uint8Array(2)]; keys[r][0][0] = 6;", false, TestName = "ARowOfAListAListHolds_ReplacedBetweenTwoStores_IsWrittenInPlace")]
+  public void ARowOfAListAListHolds_WhoseListChanges(string change, bool refused) {
+    var source = """
+      /** @param {int32} r @returns {int32} */
+      export function f(r) {
+        /** @type {uint8[][][]} */
+        const keys = new Array(2);
+        for (let i = 0; i < 2; i++) keys[i] = [new Uint8Array(2), new Uint8Array(2)];
+        CHANGE
+        return keys[r][0][1] + keys[r][0][0];
+      }
+      """.Replace("CHANGE", change, System.StringComparison.Ordinal);
+    Assert.That(Problems(source), refused ? Has.Some.Contain("given a field's array or another one, and written") : Is.Empty);
+  }
+
 }

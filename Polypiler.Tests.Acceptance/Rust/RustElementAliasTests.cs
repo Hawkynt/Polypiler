@@ -127,4 +127,48 @@ public sealed class RustElementAliasTests {
     Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
   }
 
+  /// <summary>Rows of a list a list of holes holds, written in place with calls of the module around them (block/unicorn-a.js, #2852).</summary>
+  private const string Nested = """
+    const OpCodes = {
+      /** @param {int32} a @param {int32} b @returns {int32} */
+      Xor32(a, b) { return (a ^ b) >>> 0; },
+      /** @param {uint8} v @param {int32} n @returns {uint8} */
+      RotL8(v, n) { return ((v << n) | (v >>> (8 - n))) & 0xFF; },
+      /** @param {int32} a @param {int32} b @returns {int32} */
+      And32(a, b) { return (a & b) >>> 0; }
+    };
+    /** @param {uint8[]} key @returns {uint8[][][]} */
+    function expand(key) {
+      /** @type {uint8[][][]} */
+      const roundKeys = new Array(4);
+      for (let round = 0; round < 4; round++) {
+        /** @type {uint8[][]} */
+        const pair = [new Uint8Array(2), new Uint8Array(2)];
+        roundKeys[round] = pair;
+        for (let i = 0; i < 2; i++) {
+          roundKeys[round][0][i] = key[(round * 2 + i) % key.length];
+          roundKeys[round][0][i] = OpCodes.Xor32(roundKeys[round][0][i], OpCodes.RotL8(key[(round + i) % key.length], OpCodes.And32(round, 7)));
+          roundKeys[round][1][i] = OpCodes.Xor32(roundKeys[round][1][i], OpCodes.And32(round * 17 + i * 11, 0xFF));
+        }
+      }
+      return roundKeys;
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) {
+      const r = expand([k, 2, 3, 4, 5]);
+      let s = 0;
+      for (let a = 0; a < 4; a++) s = s * 3 + r[a][0][1] + r[a][1][0];
+      return s;
+    }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task RowsOfAListAListHolds_RunAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("nested.mjs", Nested).Module!;
+    PrototypeCall[] calls = [new("run", [1]), new("run", [200])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
 }
