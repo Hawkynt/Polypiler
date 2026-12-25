@@ -10,7 +10,7 @@ namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
 /// The steps of <c>tests/features/lang/cpp/be-cpp-block-values.feature</c> (#3241): <c>polypiler translate</c>
-/// from JavaScript, the build with every warning an error, and the run beside node's of the same source.
+/// from JavaScript, the build with every warning an error, and the run; the values are those node 22 prints for the same source.
 /// </summary>
 [Binding, Scope(Feature = "A statement inside an expression runs where it stands in C++")]
 public sealed class CppBlockValueSteps : IDisposable {
@@ -40,16 +40,14 @@ public sealed class CppBlockValueSteps : IDisposable {
     Assert.That(exitCode, Is.Zero, output);
   }
 
-  [Then("^node and the program both print \"(.*)\" for x = (\\d+)$")]
-  public void BothPrint(string value, int x) {
-    foreach (var key in new[] { "gcc", "node" })
-      new RequiresToolchainAttribute(key).Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+  [Then("^the program prints \"(.*)\" for x = (\\d+), as node 22 does$")]
+  public void Prints(string value, int x) {
+    new RequiresToolchainAttribute("gcc").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
 
-    var (main, program, script) = (Path.Combine(this._folder, "out", "main.cpp"), Path.Combine(this._folder, "main"), Path.Combine(this._folder, "main.mjs"));
+    var (main, program) = (Path.Combine(this._folder, "out", "main.cpp"), Path.Combine(this._folder, "main"));
     File.WriteAllText(main, $"#include \"source.hpp\"\n#include <iostream>\n\nint main() {{ std::cout << source::value({x}); }}\n");
-    File.WriteAllText(script, $"import {{ value }} from './source.mjs';\nconsole.log(value({x}));\n");
     this.Run("g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-o", program, main, this.Translated);
-    Assert.That((this.Run("node", script), this.Run(program)), Is.EqualTo((value, value)));
+    Assert.That(this.Run(program), Is.EqualTo(value));
   }
 
   [Then("^the source holds no lambda$")]

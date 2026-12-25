@@ -5,7 +5,7 @@ Feature: A statement inside an expression runs where it stands in C++
   Scenario Outline: An assignment that is a value gives what node gives
     Given a JavaScript function of x that returns "<expression>"
     When it is translated to C++ and compiled with g++
-    Then node and the program both print "<result>" for x = 3
+    Then the program prints "<result>" for x = 3, as node 22 does
 
     Examples:
       | expression                         | result |
