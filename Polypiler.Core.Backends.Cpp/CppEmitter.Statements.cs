@@ -73,6 +73,11 @@ public static partial class CppEmitter {
           this.EmitFieldStore(fieldStore, text, indent);
           break;
 
+        // A value nobody reads: g++ warns of a statement without an effect, and of a parameter without a use.
+        case IrExprStmt { Expression: var value } when IrPurity.IsPure(value):
+          text.Append(pad).Append("static_cast<void>(").Append(this.EmitExpr(value)).Append(");\n");
+          break;
+
         case IrExprStmt exprStmt:
           text.Append(pad).Append(this.EmitExpr(exprStmt.Expression)).Append(";\n");
           break;

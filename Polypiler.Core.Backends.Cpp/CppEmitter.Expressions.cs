@@ -61,6 +61,7 @@ public static partial class CppEmitter {
         IrUnionOf made => $"{this.CppType(made.Union, inHeader: false)}(std::in_place_index<{made.Member}>, {this.EmitExpr(made.Value)})",
         IrUnionTagOf tag => this.EmitUnionTag(tag),
         IrUnionValue value => this.EmitUnionValue(value),
+        IrHost operation => this.EmitHost(operation),
         _ => this.ReportUnsupportedConstruct(expression.GetType().Name)
       };
     }
