@@ -24,6 +24,22 @@ Related: [backends](BACKENDS.md) · [pipeline](PIPELINE.md) · [exceptions](../r
 The backend builds a Rust syntax tree from the IR (`Polypiler.Core.Backends.Rust/Syntax/RustSyntax.cs`),
 runs the target passes over it - helper inlining (O0500), removal of what nothing names (O0501) -
 and prints it with `RustPrinter`, which writes what `rustfmt` writes in its default configuration.
+Among the layout rules taken from rustfmt 1.99.0, its output the oracle of each test (#2897): the condition of an `if` or a
+`while` has the whole line and puts the brace on the next one where ` {` does not fit after it; an `if` as the value of a
+`let` goes on the next line where that saves more than one line; an operand of one column and an operator of one keep the
+last operand on their line, `i < KEY_SIZES` and its chain below (`rewrite_pairs_one_line`); and a method chain as the one
+argument of a callee of four columns or more overflows only with all its links on one line, the last one's arguments broken
+from there (`force_one_line_chain`), where a narrower callee, `Ok(`, takes any one argument broken inside
+(`combine_arg_with_callee`); the links after a root of several lines that is a call, an array, a struct or a block stand at
+the root's indentation (`is_block_expr`), after a path or an expression in parentheses one step in, after an indexing as its
+index says, not what it indexes.
+An array of one element keeps it on the line wherever the line holds it, only several elements are held to the array width;
+the one element of `vec![...]` too wide for the line stands on a line of its own unless it is a call that overflows; the value
+and the count of a `vec![value; count]` broken over lines keep the width left where the repeat opened, and the repeat goes on
+the next line where its count does not fit there or where that saves more than one line; a cast of an operand of several
+lines measures its last line from the cast's column and goes on a line of its own where ` as T` does not fit.; every operand of
+an operator and the root of a chain keep what follows the whole in their width, the `;` of a `let` or the `,` of an argument
+(`flatten`, `format_root`).
 `RustSyntaxReader` reads every generated file back into the tree for the parse-back sweep;
 `RustSyntaxRewriter` walks and rewrites it; `RustLiveness` finds the values a function stores and
 never reads.
@@ -160,7 +176,7 @@ nanoseconds of `SystemTime::now()` since `UNIX_EPOCH`, negative before it.
 | a list of objects, of arrays, of shared collections | `Vec<Rc<T>>` (`Vec<Option<Rc<T>>>` where the module puts a value that may be null into a list of the type), `Vec<Vec<T>>` (`Vec<Vec<Vec<u16>>>` of string rows, the key grid of classical/playfair.js, #2812), `Vec<Rc<RefCell<…>>>`; an element cloned out, an array element read in place, `perm.borrow()[ply_list_index(i, len)][d]`; a row of a local list lent to a function that writes it with its position bound first, `{ let at = ply_list_index(j, t.len()); &mut t[at] }` (#2520); a new list filled right after its declaration made of its elements, `vec![a, b]` (clippy's `vec_init_then_push`), an object of a trait converted, `Thing::new(1) as Rc<dyn Base>` |
 | a helper's `collect()` inlined (O0500) where its result is indexed or a method's receiver, `DIGITS.substring(i, i + 2)` of block/frog.js (#2625) | the collected type named, `.collect::<Vec<u16>>()[..]`, as `&collect()` already is |
 | a new array a closure declares and writes, the copy of `new Uint8Array(list)` handed on (#2625) | `let mut t: Vec<u8> = vec![0; n];` inside the closure, whose statements the array analysis of the function does not see |
-| a field's array (#2549) | a variable given it and read while the field is replaced takes it out, `let old = std::mem::take(&mut self.keys);`; a guard of it dropped after its last use, before the field is written (`drop(source);`); a variable given another field's array or a part of a value that is written and read no more holds a copy (`x = out.a.clone();`); a field stepped as a value, `this.buffer[this.pos++]`, stepped where it stands (`let v1 = self.pos; self.pos = v1 + 1.0;`), so it touches no other field (#2563); a field's array saved and the field given a value made of it reads the variable there, `self.a = (&saved_a[..]).to_vec();`, so the variable takes the array out (#2563) |
+| a field's array (#2549) | a variable given it and read while the field is replaced takes it out, `let old = std::mem::take(&mut self.keys);`; a guard of it dropped after its last use, before the field is written (`drop(source);`); a variable given another field's array or a part of a value that is written and read no more holds a copy (`x = out.a.clone();`); a field stepped as a value, `this.buffer[this.pos++]`, stepped where it stands (`let v1 = self.pos; self.pos = v1 + 1.0;`), so it touches no other field (#2563); a field's array saved and the field given a value made of it reads the variable there, `self.a = (&saved_a[..]).to_vec();`, so the variable takes the array out (#2563); a call of a function value while a variable names the field's array reaches what the module's function values may - its lambdas' bodies, the functions and methods it makes values, every method of a slot it binds - so the variable keeps the field where none of them touches it, as the absorbers of aead/gimli24.js (12 of 12) and block/xtea.js (2 of 2) (#3013) |
 | an array that may be null handed back or lent (#2551) | a parameter handed back returns the `Option` of its borrow with the parameter's lifetime; the `Option` a call makes lent with `as_deref()`; a row of a list lent to a callee that writes it, `ply_list_row_mut(&mut rows.borrow_mut(), i)`, its position read once the list is borrowed; an element of a row of a shared list of shared lists written in place |
 | a row a method picks of a field's list (#2563) | an accessor whose body is numeric declarations and `return this.rows[index]` inlined where its result is declared, so the row is lent from the list that holds it; a row of a shared list lent where the call stands alone: a statement, a member call, or the assignment of a scalar of locals, constants and arithmetic |
 | an array added to a list and written afterwards through its variable, `rows.push(cells); cells[0] = 1;` (#2497) | the push moved after the variable's last use in its block, `cells[0] = 1; rows.push(cells);`, the vector moved rather than copied, where nothing between reads the list or leaves the block, the function has no exception handler, the list is no parameter and is named only by operations of collections or as the result; otherwise the list takes a copy, and a copy whose variable is written afterwards (before it names another array) is refused, `an array a collection holds written afterwards through its variable` |
@@ -682,7 +698,7 @@ finished function never reads (`unused_variables`, #2880) is decided on the tree
 parameter takes a leading `_`, which keeps its position, its type and every caller, and a local named
 only in its `let` and in plain stores goes, a stored value that may do something kept as `let _ = v;`
 (a literal, a variable, a field read or a clone of one goes with it), while anything else that names
-it, a string or a pattern too, keeps it; a loop whose
+it, a string or a pattern too, keeps it. Before that, `RustLintShapes` (#2897) rewrites what the lowerings leave in a shape clippy flags: a minimum or maximum of two integer literals is folded (`unnecessary_min_or_max`), an `else if` with the same block as the `if` joins the conditions with `||` (`if_same_then_else`), an `if` with an empty body and no `else` keeps only a call in its condition (`needless_if`), a statement `&x;` or `&mut x.fill(0);` loses the borrow (`unused_must_use`, `unnecessary_operation`), `(&a).to_vec()` and `(&a).len()` read the value itself (`needless_borrow`), `.to_vec().to_vec()` copies once (`unnecessary_to_owned`) and a copied slice handed to a function as `&a[r].to_vec()` is lent as `&a[r]` (`unnecessary_to_owned`); a field accessor of a hierarchy trait drops the field's leading underscores, `field_key` for `_key`, not `field__key` (`non_snake_case`), unless another field of the class trims to the same name; a variable given its own value, also through a constant condition, `value = value !== undefined ? value : 0` of a value never undefined, is no store, so a parameter is not rebound as `let mut` (`self_assignment`, an IR pass before emission, `SelfAssignments`); a method of a trait that takes `self: Rc<Self>` lends a function of a class without a trait `&self`, which Rust derefs, rather than `&*self` (`explicit_auto_deref`); a loop whose
 first pass always leaves it is a block (labelled where a `break` leaves it early, `never_loop`), an empty
 option handed on is `?` (`question_mark`), a struct literal in a condition is parenthesized.
 
@@ -693,11 +709,15 @@ option handed on is `?` (`question_mark`), a struct literal in a condition is pa
   every prototype fixture and every Rust fixture in both overflow modes.
 - `RustPrinterLayoutTests`, `RustEmitEdgeTests`, `RustTargetPassTests`, `RustReaderAndAnalysisTests`:
   the printer, the emitter, the target passes, the reader and the liveness analysis on the forms the
-  fixtures do not reach, rule by rule.
+  fixtures do not reach, rule by rule; the layout rules of #2897 at their boundaries, on and either side, as rustfmt
+  1.99.0 writes them.
 - `ZipAndViewEmitTests`, `PointerEmitTests`, `OverlayEmitTests`: parallel loops, moves, view copies, `split_at_mut`,
   pointers and overlay views, their forms, refusals and the unsafe audit over every prototype fixture.
 - `UnusedBindingEmitTests`, `RustUnusedBindingTests`: parameters and locals nothing reads, the stores kept for what
   they do, and a crate clean under clippy with `-D warnings` and rustfmt.
+- `LintShapeEmitTests`: every rewrite of `RustLintShapes` and its near miss, the folds of mismatched suffixes refused,
+  a mutable borrow kept, a call kept from an empty `if`, the accessor name and its collision, a variable given itself
+  through constant conditions and the stores kept beside it; `SharedStateEmitTests` the `Rc` lent as it is.
 - `MemoryEmitTests`, `TypeEmitTests`, `ObjectEmitTests`, `ClosureEmitTests`, `OptionalEmitTests`, `StateEmitTests`, `CollectionEmitTests`, `FieldAliasEmitTests`, `ExceptionEmitTests`, `IteratorEmitTests`: arrays, ownership and aliasing, structs, classes, traits, module state, function values, optional values and arrays that may be null, lazy sequences, their forms and refusals.
 - `SharedStateEmitTests` (#1422): shared collections, module state of each thread and its readers, the initializer run
   once, strings, array fields and optional fields that may be null, methods that pass their object on, upcasts,
@@ -772,7 +792,7 @@ translation declares, through the syntax tree and `RustPrinter`. A translation i
 | --- | --- |
 | look the algorithm up by name | a `pub fn algorithms()` without parameters giving `Vec<Rc<dyn Algorithm>>` (or `Vec<Rc<Struct>>`) - the reader of the framework's registry - each with an accessor `field_name` giving `&RefCell<Vec<u16>>`, `&RefCell<Option<Vec<u16>>>`, `Vec<u16>` or `&[u16]` |
 | `CreateInstance(isInverse)` | a method `create_instance` of the algorithm's type or of a trait it has, giving `Rc<dyn Instance>`, also in an `Option` or a `Result` |
-| call a method, `Feed`, `Result` | a method of the instance's type or of a trait it has, named in `snake_case`, with as many parameters; `result` giving a vector, slice or array of numbers |
+| call a method, `Feed`, `Result` | a method of the instance's type or of a trait it has, named in `snake_case`, with as many parameters; `result` giving a vector, slice or array of numbers, or of `Option`s of numbers - a list the source fills from `null`s, `ecc/luby-transform-enhanced.js` (3 of 3), where an empty element fails its vector as no byte at its index (#2984) |
 | set a property | an accessor `field_<name>` giving `&Cell<T>` or `&RefCell<T>`, else the class's public field `iv1` of that type (#2563) |
 
 Where the crate lacks the registry or the name, the file counts as translated and nothing runs; where
@@ -781,6 +801,10 @@ the first differing byte, a panic of the translation its message, a crate that d
 compiler's first error. Since #1422 the framework's registry, metadata and instances translate: `checksum/adler.js`
 (11 of 11), `checksum/check-digit.js` (12 of 12) and `checksum/isbn.js` (6 of 6) pass every checked vector, their
 crates clean under `cargo clippy -- -D warnings` (`CipherKatRustTests`, layer `rust`).
+A crate that passes every vector is then checked on the translation alone by `cargo clippy -- -D warnings` (JSON
+messages) and `cargo fmt --check`; a finding adds to its line the count and the first of each, `7 / 7 pass; clippy: 2 findings,
+first clippy::needless_borrow at sha3.rs:40; fmt: 1 hunk, first at sha3.rs:12`, each lint at a line once, Cargo's summaries
+left out; a clean crate's line stays `7 / 7 pass` (#2897).
 A step whose value is an instance of a registered algorithm (`{"t":"instance"}`, the cipher of a mode) is
 made with `create_instance` and converted to the concrete class the step's parameter takes (`into_c()`); a step the
 trait lacks is called on that class (#2563). A public field of a class is a `pub` field of its struct, as in the source; a private one stays private. An instance `create_instance` gives as its struct, not as a trait object - `Rc<SipHashInstance>` of `hash/siphash.js` - is of that class alone: a property is set through its own field and a step it lacks is refused by name, never tried on another class `PlyObject` converts to (#2671); `hash/siphash.js` (7 of 7) and `aead/oribatida.js` (10 of 10) pass.
