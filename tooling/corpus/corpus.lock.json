@@ -18,6 +18,13 @@
     {
       "repository": "Hawkynt/CompressionWorkbench",
       "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Dictionary/Lzf/LzfDecompressor.cs",
+      "sha256": "a7349aed634358e8e162e6ac99a6289f981146218ba3247ff9db115636013108",
+      "bytes": 2597
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
       "path": "Compression.Core/Dictionary/Lzfx/LzfxCompressor.cs",
       "sha256": "4552d328432041d15e7ebd190c45c6ecf8f2f5116037f36c58d979cf14375c48",
       "bytes": 3145
@@ -32,9 +39,72 @@
     {
       "repository": "Hawkynt/CompressionWorkbench",
       "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Dictionary/Lzma/LzmaDictionarySize.cs",
+      "sha256": "daeb4524ad736414a871ac0c37ae3570de17105e49ea31aac0b6ab6942586a93",
+      "bytes": 913
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Dictionary/Lzrw1/Lzrw1Compressor.cs",
+      "sha256": "85fff00a8f2426c7087b5116e32a525ea4a96753186ca4cd44aeb2c4735671ee",
+      "bytes": 4101
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Dictionary/Lzrw1/Lzrw1Decompressor.cs",
+      "sha256": "8dabf186043f864189c40a1d91cdd26a13231cbc6b67fd3f99dd06544c069390",
+      "bytes": 2432
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Entropy/ContextMixing/Logistic.cs",
+      "sha256": "64fccd2b114244c873fa3537d811e10464726d37dc37b39a4f73123996f50792",
+      "bytes": 3878
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Streams/Zstd/ZstdConstants.cs",
+      "sha256": "172efec1bd58ab7bd55110e1722003b8a31c60972e4f18cea70167c7f4557c8f",
+      "bytes": 5647
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
       "path": "Hawkynt.Algorithms.Checksums/Algorithms/Checksums.cs",
       "sha256": "2130cae67ebd6a365128fcfe8cbece78e713ba9c08aed04b10cea989bf44f4fc",
       "bytes": 20340
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Hawkynt.Algorithms.Hashing/Algorithms/FastHashes.cs",
+      "sha256": "7d37a4f5d1b4309286428050660e0fc07a3f89f3bb2b5decacba6c66c70908db",
+      "bytes": 8271
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Hawkynt.FileFormats.Archives/FileFormats/FileFormat.Dms/DmsConstants.cs",
+      "sha256": "d7e823ea884f0c6a1c561f3ef8ba86c3b92f61603a63ab21c9ce01365a56cccd",
+      "bytes": 1529
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Hawkynt.FileFormats.Archives/FileFormats/FileFormat.Dms/DmsRecords.cs",
+      "sha256": "4ae6092083351b807eb15b55f85883608fd58ff50b23a6c3a3e7638b4a03ba91",
+      "bytes": 5986
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Hawkynt.FileFormats.Archives/FileFormats/FileFormat.Paragon/ParagonAdler32.cs",
+      "sha256": "1c71c9e55decbc4bfcc7d5b12c88c36d29882b62e157bd3b88b21f5f1d427fda",
+      "bytes": 927
     },
     {
       "repository": "Hawkynt/CompressionWorkbench",
@@ -60,9 +130,51 @@
     {
       "repository": "Hawkynt/CompressionWorkbench",
       "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Hawkynt.FileFormats.Audio/Codecs/Codec.Nes2a03/ApuLengthTable.cs",
+      "sha256": "bff55b7ab8b9943df423483bb445be37cfd50486800930fa996dd913bfe6f80d",
+      "bytes": 555
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Hawkynt.FileFormats.Audio/Codecs/Codec.Tta/TtaCrc.cs",
+      "sha256": "ff57d5b98343ae649caf196924fe29269ca87ec18dc538d3d7a74987c91e19f2",
+      "bytes": 938
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Hawkynt.FileFormats.FileSystems/FileFormats/FileFormat.FirmwareCommon/FirmwareCrc32.cs",
+      "sha256": "b3283d5fbca74803d79eac0ee424335882b838e4798904475056328133fe93ac",
+      "bytes": 967
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
       "path": "Hawkynt.FileFormats.FileSystems/FileSystems/FileSystem.Hammer/HammerCrc.cs",
       "sha256": "a79b6cea32d0d5f32208ac8d735b205be73fe807d38ca3bbba7409cb53ca418c",
       "bytes": 2329
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Hawkynt.FileFormats.FileSystems/FileSystems/FileSystem.LittleFs/LittleFsFormat.cs",
+      "sha256": "1f59c06e907b958bd8ff47863ffd8f7b6e88655a334cd20f8cd63d2775dd7887",
+      "bytes": 3310
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Hawkynt.FileFormats.FileSystems/FileSystems/FileSystem.OpenVms/OpenVmsLayout.cs",
+      "sha256": "b9071c45ea63510cbc60d5f272303807f70e985251eea05c58e2e5ea8e08c0e3",
+      "bytes": 13350
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Hawkynt.FileFormats.FileSystems/FileSystems/FileSystem.UnixV7/UnixV7Layout.cs",
+      "sha256": "ca9eeee44572ab49ecd61ad5254e90ec1734cae38ea25346769025b91b650d27",
+      "bytes": 3626
     },
     {
       "repository": "Hawkynt/CompressionWorkbench",
@@ -7186,9 +7298,23 @@
     {
       "repository": "Hawkynt/PNGCrushCS",
       "commit": "9d8117695e12457bf0c1158d1fc6ebccc53acc45",
+      "path": "FileFormat.Core/ChannelScaling.cs",
+      "sha256": "cb789f63d355ed321f55d2ea14f4de92eab19a3bad57d7c8aad1735a6e093cb0",
+      "bytes": 2725
+    },
+    {
+      "repository": "Hawkynt/PNGCrushCS",
+      "commit": "9d8117695e12457bf0c1158d1fc6ebccc53acc45",
       "path": "FileFormat.Core/FrameBlend.cs",
       "sha256": "03ed8f197618aa7ff8713b40627d0af5eeb9b2ba25b3144b53b32f3fc3d1b4d3",
       "bytes": 1096
+    },
+    {
+      "repository": "Hawkynt/PNGCrushCS",
+      "commit": "9d8117695e12457bf0c1158d1fc6ebccc53acc45",
+      "path": "FileFormat.Core/IndexedPalette.cs",
+      "sha256": "2b3eecb5eaba4092069c0b5ffc067d7b5bcf3e1f7b0055495487df8c14449758",
+      "bytes": 1717
     },
     {
       "repository": "Hawkynt/PNGCrushCS",
@@ -7203,6 +7329,27 @@
       "path": "Hawkynt.FileFormats.Images/Formats/SamCoupeMode4/SamCoupePalette.cs",
       "sha256": "4455286adcc27a09fa39c0acf77bf911756f591bf275cc9e29b8f67b5dd70376",
       "bytes": 2313
+    },
+    {
+      "repository": "Hawkynt/PNGCrushCS",
+      "commit": "9d8117695e12457bf0c1158d1fc6ebccc53acc45",
+      "path": "Hawkynt.FileFormats.Images/Formats/SuperHiresEditor/SuperHiresLayout.cs",
+      "sha256": "00567bfafc6c2370062d3402630427ce3653ce799b042f1ebe39acbd4ce1d013",
+      "bytes": 2774
+    },
+    {
+      "repository": "Hawkynt/PNGCrushCS",
+      "commit": "9d8117695e12457bf0c1158d1fc6ebccc53acc45",
+      "path": "Hawkynt.FileFormats.Images/Formats/Wsq/WsqMarker.cs",
+      "sha256": "aa3d73de8ceae27238d182202579ef461a30698e0278ce5261368a70d5fde07b",
+      "bytes": 1330
+    },
+    {
+      "repository": "Hawkynt/PNGCrushCS",
+      "commit": "9d8117695e12457bf0c1158d1fc6ebccc53acc45",
+      "path": "Hawkynt.FileFormats.Video/Codecs/Hap/HapSnappyEncoder.cs",
+      "sha256": "ddea51c3f9e2fe73073b7b0f8b5dc9debe6a42b24ae0298abe9c31398139aed0",
+      "bytes": 7122
     },
     {
       "repository": "Hawkynt/PNGCrushCS",
