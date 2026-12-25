@@ -31,17 +31,41 @@ internal sealed class JvmBasicBlock(int startPc) {
 
 }
 
-internal sealed record JvmTryRegion(int StartPc, int EndPc, IReadOnlyList<(IrClassType CatchClass, int HandlerPc, IrLocal Stack0Local)> Handlers);
+internal sealed record JvmTryRegion(int StartPc, int EndPc, IReadOnlyList<(IrClassType CatchClass, int HandlerPc, IrLocal Stack0Local)> Handlers) {
 
+  public bool Contains(int pc) => pc >= this.StartPc && pc < this.EndPc;
+
+}
+
+/// <summary>
+/// Writes the blocks of a method as nested statements. Where they do not nest - a loop with several exits, a
+/// jump into a <c>try</c> range - it writes a dispatcher: a loop over a switch with a section per block (#2992).
+/// </summary>
 internal sealed class JvmControlFlowStructurer {
+
+  /// <summary>How deep statements nest before the method is written as a dispatcher.</summary>
+  internal const int MaximumDepth = 100;
+
+  /// <summary>How often a block is written, on average, before the method is written as a dispatcher.</summary>
+  internal const int MaximumCopies = 16;
 
   private readonly Dictionary<int, JvmBasicBlock> _blocks;
   private readonly IReadOnlyList<JvmTryRegion> _tryRegions;
   private readonly List<IrLocal> _prologueLocals;
   private readonly List<IrLocal> _catchLocals;
+  private readonly Dictionary<int, List<int>> _predecessors;
   private readonly Dictionary<int, HashSet<int>> _dominators;
   private readonly Dictionary<int, int> _immediatePostDom;
+
+  // The blocks whose statement is being written around the current one: control that comes back to one of them does not nest.
+  private readonly HashSet<int> _open = [];
+  private readonly HashSet<int> _openLoops = [];
+  // The ranges whose body is being written, the innermost last. A handler is not part of its range.
+  private readonly List<JvmTryRegion> _protecting = [];
   private int _counter;
+  private int _depth;
+  private int _written;
+  private bool _failed;
 
   public JvmControlFlowStructurer(
     Dictionary<int, JvmBasicBlock> blocks,
@@ -49,68 +73,82 @@ internal sealed class JvmControlFlowStructurer {
     List<IrLocal> prologueLocals,
     List<IrLocal> catchLocals) {
     this._blocks = blocks;
-    this._tryRegions = tryRegions;
+    // javac puts the first instruction of a finally handler, which only stores the exception, under the handler itself.
+    this._tryRegions = [.. tryRegions.Where(region => blocks.Values.Any(block => region.Contains(block.StartPc) && MayThrow(block)))];
     this._prologueLocals = prologueLocals;
     this._catchLocals = catchLocals;
-    this._dominators = ComputeDominators(blocks);
+    if (this._tryRegions.Count > 0)
+      this.SkipEmptyJumps();
+
+    this._predecessors = this.ComputePredecessors();
+    this._dominators = this.ComputeDominators();
     this._immediatePostDom = ComputeImmediatePostDominators(blocks);
   }
 
-  public List<IrStmt> Structure(int entryPc)
-    => this.StructureRegion(entryPc, stopPc: -1, breakTarget: -1, continueTarget: -1, inSwitch: false, []);
+  public List<IrStmt> Structure(int entryPc) {
+    var (prologue, catches) = (this._prologueLocals.Count, this._catchLocals.Count);
+    var structured = this.StructureRegion(entryPc, stopPc: -1, breakTarget: -1, continueTarget: -1, inSwitch: false);
+    if (!this._failed)
+      return structured;
 
-  private List<IrStmt> StructureRegion(
-    int startPc,
-    int stopPc,
-    int breakTarget,
-    int continueTarget,
-    bool inSwitch,
-    HashSet<(int, int)> activeTries) {
+    this._prologueLocals.RemoveRange(prologue, this._prologueLocals.Count - prologue);
+    this._catchLocals.RemoveRange(catches, this._catchLocals.Count - catches);
+    this._protecting.Clear();
+    this._counter = 0;
+    return this.BuildDispatcher(entryPc, stopPc: -1);
+  }
+
+  /// <param name="entered">Whether the statement around the region starts at <paramref name="startPc"/> itself, a loop or a <c>try</c>.</param>
+  private List<IrStmt> StructureRegion(int startPc, int stopPc, int breakTarget, int continueTarget, bool inSwitch, bool entered = false) {
+    if (++this._depth > MaximumDepth)
+      this._failed = true;
+
+    var result = this.StructureBlocks(startPc, stopPc, breakTarget, continueTarget, inSwitch, entered);
+    --this._depth;
+    return result;
+  }
+
+  private List<IrStmt> StructureBlocks(int startPc, int stopPc, int breakTarget, int continueTarget, bool inSwitch, bool entered) {
     var result = new List<IrStmt>();
     var pc = startPc;
     var visited = new HashSet<int>();
-    while (pc >= 0 && pc != stopPc) {
-      if (pc == breakTarget && !inSwitch) {
-        result.Add(new IrBreak());
-        return result;
-      }
+    while (!this._failed && pc >= 0 && (entered || pc != stopPc)) {
+      if (!entered) {
+        if (pc == breakTarget && !inSwitch) {
+          result.Add(new IrBreak());
+          return result;
+        }
 
-      if (pc == continueTarget) {
-        result.Add(new IrContinue());
-        return result;
+        if (pc == continueTarget) {
+          result.Add(new IrContinue());
+          return result;
+        }
       }
 
       if (!this._blocks.TryGetValue(pc, out var block))
         return result;
 
-      var tryRegion = this.FindOutermostTryAt(pc, activeTries);
-      if (tryRegion is not null) {
-        activeTries.Add((tryRegion.StartPc, tryRegion.EndPc));
-        var afterTry = this.FindAfterTry(tryRegion, stopPc);
-        var tryStop = afterTry >= 0 ? afterTry : tryRegion.EndPc;
-        var tryBody = this.StructureRegion(tryRegion.StartPc, tryStop, breakTarget, continueTarget, inSwitch, activeTries);
-        var catches = new List<IrCatch>(tryRegion.Handlers.Count);
-        foreach (var (catchClass, handlerPc, stack0Local) in tryRegion.Handlers) {
-          var catchLocal = new IrLocal($"__ex_{handlerPc}_{this._counter++}", IrType.Object(catchClass));
-          this._catchLocals.Add(catchLocal);
-          var handlerStmts = new List<IrStmt> { new IrAssign(stack0Local, new IrLocalRef(catchLocal)) };
-          handlerStmts.AddRange(this.StructureRegion(handlerPc, afterTry, breakTarget, continueTarget, inSwitch, activeTries));
-          catches.Add(new IrCatch(catchClass, catchLocal, null, new IrBlock(handlerStmts)));
-        }
+      if ((!entered && this._open.Contains(pc)) || ++this._written > MaximumCopies * this._blocks.Count || !this.IsProtectedHere(pc)) {
+        this._failed = true;
+        return result;
+      }
 
-        activeTries.Remove((tryRegion.StartPc, tryRegion.EndPc));
-        result.Add(new IrTry(new IrBlock(tryBody), catches, null));
+      entered = false;
+      var loop = this._openLoops.Contains(pc) ? null : this.FindNaturalLoop(pc, stopPc);
+      var tryRegion = this.FindOutermostTryAt(pc);
+      if (tryRegion is not null && (loop is null || loop.Value.Body.All(tryRegion.Contains))) {
+        var afterTry = this.FindAfterTry(tryRegion, stopPc, inSwitch ? -1 : breakTarget, continueTarget);
+        result.Add(this.BuildTry(tryRegion, afterTry, breakTarget, continueTarget, inSwitch));
         pc = afterTry;
         continue;
       }
 
-      var loop = this.FindNaturalLoop(pc, stopPc);
       if (loop is not null && !visited.Contains(pc)) {
         visited.Add(pc);
         var (bodySet, exits) = loop.Value;
         if (exits.Count <= 1 && !this.ContainsSwitchExitingLoop(bodySet, exits)) {
           var exitPc = exits.Count == 1 ? exits[0] : -1;
-          result.Add(this.BuildWhileLoop(pc, bodySet, exitPc, activeTries));
+          result.Add(this.BuildWhileLoop(pc, bodySet, exitPc, tryRegion is not null));
           pc = exitPc;
           continue;
         }
@@ -125,35 +163,36 @@ internal sealed class JvmControlFlowStructurer {
       }
 
       result.AddRange(block.Statements);
+      var opened = this._open.Add(pc);
+      var next = -1;
       switch (block.Terminator) {
         case JvmReturnTerm ret:
           result.Add(new IrReturn(ret.Value));
-          return result;
+          break;
         case JvmThrowTerm thr:
           result.Add(new IrThrow(thr.Exception));
-          return result;
+          break;
         case JvmJump jmp:
-          pc = jmp.Target;
+          next = jmp.Target;
           break;
         case JvmBranch br: {
-          var merge = this.ChooseMerge(pc, stopPc);
+          var merge = next = this.ChooseMerge(pc, stopPc, continueTarget);
           if (br.TrueTarget == merge && br.FalseTarget != merge) {
-            var thenStmts = this.StructureRegion(br.FalseTarget, merge, breakTarget, continueTarget, inSwitch, activeTries);
+            var thenStmts = this.StructureRegion(br.FalseTarget, merge, breakTarget, continueTarget, inSwitch);
             result.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, br.Condition), new IrBlock(thenStmts), null));
           } else if (br.FalseTarget == merge && br.TrueTarget != merge) {
-            var thenStmts = this.StructureRegion(br.TrueTarget, merge, breakTarget, continueTarget, inSwitch, activeTries);
+            var thenStmts = this.StructureRegion(br.TrueTarget, merge, breakTarget, continueTarget, inSwitch);
             result.Add(new IrIf(br.Condition, new IrBlock(thenStmts), null));
           } else {
-            var thenStmts = this.StructureRegion(br.TrueTarget, merge, breakTarget, continueTarget, inSwitch, activeTries);
-            var elseStmts = this.StructureRegion(br.FalseTarget, merge, breakTarget, continueTarget, inSwitch, activeTries);
+            var thenStmts = this.StructureRegion(br.TrueTarget, merge, breakTarget, continueTarget, inSwitch);
+            var elseStmts = this.StructureRegion(br.FalseTarget, merge, breakTarget, continueTarget, inSwitch);
             result.Add(new IrIf(br.Condition, new IrBlock(thenStmts), elseStmts.Count > 0 ? new IrBlock(elseStmts) : null));
           }
 
-          pc = merge;
           break;
         }
         case JvmSwitchTerm sw: {
-          var merge = this.ChooseMerge(pc, stopPc);
+          var merge = next = this.ChooseMerge(pc, stopPc, continueTarget);
           var byTarget = new Dictionary<int, List<long>>();
           var order = new List<int>();
           foreach (var (key, target) in sw.Cases) {
@@ -173,35 +212,118 @@ internal sealed class JvmControlFlowStructurer {
             if (isDefault)
               defaultEmitted = true;
 
-            var body = this.StructureRegion(target, merge, breakTarget, continueTarget, inSwitch: true, activeTries);
+            var body = this.StructureRegion(target, merge, breakTarget, continueTarget, inSwitch: true);
             sections.Add(new IrSwitchSection(byTarget[target], isDefault, new IrBlock(body)));
           }
 
           if (!defaultEmitted) {
-            var defaultBody = this.StructureRegion(sw.DefaultTarget, merge, breakTarget, continueTarget, inSwitch: true, activeTries);
+            var defaultBody = this.StructureRegion(sw.DefaultTarget, merge, breakTarget, continueTarget, inSwitch: true);
             sections.Add(new IrSwitchSection([], true, new IrBlock(defaultBody)));
           }
 
           result.Add(new IrSwitch(sw.Key, sections));
-          pc = merge;
           break;
         }
       }
+
+      if (opened)
+        this._open.Remove(pc);
+
+      pc = next;
     }
 
     return result;
   }
 
-  private IrStmt BuildWhileLoop(int headerPc, HashSet<int> bodySet, int exitPc, HashSet<(int, int)> activeTries) {
+  /// <summary>
+  /// Leads every jump past the blocks that only jump on, and drops them. javac leaves the <c>goto</c> at the end of a <c>try</c> outside
+  /// its range, which would keep the body and the handlers from meeting at one place.
+  /// </summary>
+  private void SkipEmptyJumps() {
+    var entries = this._tryRegions.SelectMany(region => region.Handlers, (_, handler) => handler.HandlerPc).Append(0).ToHashSet();
+    var skipped = this._blocks.Keys.Where(pc => !entries.Contains(pc) && this.EndOfJumps(pc) != pc).ToList();
+    foreach (var block in this._blocks.Values)
+      block.Terminator = block.Terminator switch {
+        JvmJump jump => new JvmJump(this.EndOfJumps(jump.Target)),
+        JvmBranch branch => branch with { TrueTarget = this.EndOfJumps(branch.TrueTarget), FalseTarget = this.EndOfJumps(branch.FalseTarget) },
+        JvmSwitchTerm choice => choice with { Cases = [.. choice.Cases.Select(entry => (entry.Key, this.EndOfJumps(entry.Target)))], DefaultTarget = this.EndOfJumps(choice.DefaultTarget) },
+        var other => other
+      };
+
+    foreach (var pc in skipped)
+      this._blocks.Remove(pc);
+  }
+
+  private int EndOfJumps(int pc) {
+    var seen = new HashSet<int>();
+    while (seen.Add(pc) && this._blocks.TryGetValue(pc, out var block) && block is { Statements.Count: 0, Terminator: JvmJump jump } && this._tryRegions.All(region => region.StartPc != pc))
+      pc = jump.Target;
+
+    return pc;
+  }
+
+  /// <summary>Whether the ranges being written are all the ranges <paramref name="pc"/> is in, but for those that start there; a block that cannot throw needs none.</summary>
+  private bool IsProtectedHere(int pc)
+    => this.OnlyReturns(pc)
+      || (this._protecting.All(region => region.Contains(pc))
+        && this._tryRegions.All(region => region.StartPc == pc || !region.Contains(pc) || this._protecting.Contains(region)));
+
+  /// <summary>Whether the block may be written in the body of the range: it is in it, or returns what is there already and so cannot throw.</summary>
+  private bool MayStandIn(JvmTryRegion region, int pc) => region.Contains(pc) || this.OnlyReturns(pc);
+
+  private bool OnlyReturns(int pc)
+    => this._blocks.TryGetValue(pc, out var block) && block is { Statements.Count: 0, Terminator: JvmReturnTerm } && !MayThrow(block);
+
+  private static bool MayThrow(JvmBasicBlock block)
+    => block.Statements.Any(statement => statement is not IrAssign { Value: IrLocalRef or IrConst })
+      || block.Terminator is not (JvmJump or JvmReturnTerm { Value: null or IrLocalRef or IrConst });
+
+  private IrTry BuildTry(JvmTryRegion region, int afterTry, int breakTarget, int continueTarget, bool inSwitch) {
+    var opened = this._open.Add(region.StartPc);
+    this._protecting.Add(region);
+    var body = this.StructureRegion(region.StartPc, afterTry, breakTarget, continueTarget, inSwitch, entered: true);
+    this._protecting.Remove(region);
+    var catches = new List<IrCatch>(region.Handlers.Count);
+    foreach (var handler in region.Handlers)
+      catches.Add(this.BuildCatch(handler, this.StructureRegion(handler.HandlerPc, afterTry, breakTarget, continueTarget, inSwitch)));
+
+    if (opened)
+      this._open.Remove(region.StartPc);
+
+    return new(new IrBlock(body), catches, null);
+  }
+
+  private IrCatch BuildCatch((IrClassType CatchClass, int HandlerPc, IrLocal Stack0Local) handler, IEnumerable<IrStmt> body) {
+    var caught = new IrLocal($"__ex_{handler.HandlerPc}_{this._counter++}", IrType.Object(handler.CatchClass));
+    this._catchLocals.Add(caught);
+    return new(handler.CatchClass, caught, null, new IrBlock([new IrAssign(handler.Stack0Local, new IrLocalRef(caught)), .. body]));
+  }
+
+  private IrWhile BuildWhileLoop(int headerPc, HashSet<int> bodySet, int exitPc, bool startsTry) {
+    var opened = this._open.Add(headerPc);
+    this._openLoops.Add(headerPc);
+    // The first block of a do-while is its body: a branch there need not leave the loop.
+    var isBody = this._blocks[headerPc].Terminator is not JvmJump && !this._blocks[headerPc].Successors().Contains(exitPc);
+    var loop = startsTry || isBody
+      ? new(new IrConst(IrType.Bool, 1), new IrBlock(this.StructureRegion(headerPc, stopPc: headerPc, breakTarget: exitPc, continueTarget: headerPc, inSwitch: false, entered: true)))
+      : this.BuildLoopFromHeader(headerPc, bodySet, exitPc);
+    this._openLoops.Remove(headerPc);
+    if (opened)
+      this._open.Remove(headerPc);
+
+    return loop;
+  }
+
+  private IrWhile BuildLoopFromHeader(int headerPc, HashSet<int> bodySet, int exitPc) {
     var header = this._blocks[headerPc];
     if (header.Statements.Count == 0 && header.Terminator is JvmBranch br) {
       if (br.FalseTarget == exitPc && bodySet.Contains(br.TrueTarget)) {
-        var body = this.StructureRegion(br.TrueTarget, stopPc: headerPc, breakTarget: exitPc, continueTarget: headerPc, inSwitch: false, activeTries);
+        var body = this.StructureRegion(br.TrueTarget, stopPc: headerPc, breakTarget: exitPc, continueTarget: headerPc, inSwitch: false);
         return new IrWhile(br.Condition, new IrBlock(body));
       }
 
       if (br.TrueTarget == exitPc && bodySet.Contains(br.FalseTarget)) {
-        var body = this.StructureRegion(br.FalseTarget, stopPc: headerPc, breakTarget: exitPc, continueTarget: headerPc, inSwitch: false, activeTries);
+        var body = this.StructureRegion(br.FalseTarget, stopPc: headerPc, breakTarget: exitPc, continueTarget: headerPc, inSwitch: false);
         return new IrWhile(new IrUnary(IrUnaryOp.LogicalNot, br.Condition), new IrBlock(body));
       }
     }
@@ -212,14 +334,18 @@ internal sealed class JvmControlFlowStructurer {
       var exitCond = exitTrue ? headerBranch.Condition : new IrUnary(IrUnaryOp.LogicalNot, headerBranch.Condition);
       var nextPc = exitTrue ? headerBranch.FalseTarget : headerBranch.TrueTarget;
       loopBody.Add(new IrIf(exitCond, new IrBlock([new IrBreak()]), null));
-      loopBody.AddRange(this.StructureRegion(nextPc, stopPc: headerPc, breakTarget: exitPc, continueTarget: headerPc, inSwitch: false, activeTries));
+      loopBody.AddRange(this.StructureRegion(nextPc, stopPc: headerPc, breakTarget: exitPc, continueTarget: headerPc, inSwitch: false));
     } else if (header.Terminator is JvmJump jmp) {
-      loopBody.AddRange(this.StructureRegion(jmp.Target, stopPc: headerPc, breakTarget: exitPc, continueTarget: headerPc, inSwitch: false, activeTries));
+      loopBody.AddRange(this.StructureRegion(jmp.Target, stopPc: headerPc, breakTarget: exitPc, continueTarget: headerPc, inSwitch: false));
     }
 
     return new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock(loopBody));
   }
 
+  /// <summary>
+  /// A loop over a switch with a section per block, each under the handlers of the ranges it is in; a handler is
+  /// a block like any other. It holds every block that is reached before <paramref name="stopPc"/>.
+  /// </summary>
   private List<IrStmt> BuildDispatcher(int entryPc, int stopPc) {
     var reachable = new List<int>();
     var seen = new HashSet<int> { entryPc };
@@ -231,9 +357,15 @@ internal sealed class JvmControlFlowStructurer {
         continue;
 
       reachable.Add(cur);
-      foreach (var succ in blk.Successors())
+      foreach (var succ in blk.Successors().Concat(this.HandlersOf(cur).Select(handler => handler.HandlerPc)))
         if (succ != stopPc && seen.Add(succ))
           queue.Enqueue(succ);
+    }
+
+    // A block outside the ranges written around the dispatcher would run under their handlers.
+    if (this._protecting.Any(region => !reachable.All(pc => this.MayStandIn(region, pc)))) {
+      this._failed = true;
+      return [];
     }
 
     reachable.Sort();
@@ -275,51 +407,57 @@ internal sealed class JvmControlFlowStructurer {
           break;
       }
 
-      sections.Add(new IrSwitchSection([pc], false, new IrBlock(stmts)));
+      var catches = (MayThrow(blk) ? this.HandlersOf(pc) : [])
+        .Select(handler => this.BuildCatch(handler, [new IrAssign(pcLocal, new IrConst(IrType.I32, handler.HandlerPc))]))
+        .ToList();
+      sections.Add(new IrSwitchSection([pc], false, catches.Count > 0 ? new IrBlock([new IrTry(new IrBlock(stmts), catches, null)]) : new IrBlock(stmts)));
     }
 
-    sections.Add(new IrSwitchSection([], true, new IrBlock([new IrAssign(pcLocal, new IrConst(IrType.I32, stopPc))])));
-    var loop = new IrWhile(
-      new IrBinary(IrBinaryOp.NotEqual, new IrLocalRef(pcLocal), new IrConst(IrType.I32, stopPc)),
-      new IrBlock([new IrSwitch(new IrLocalRef(pcLocal), sections)]));
+    // Without a place to stop at, the loop ends by a return or a throw: a condition would leave the end of the method reachable.
+    if (stopPc >= 0)
+      sections.Add(new IrSwitchSection([], true, new IrBlock([new IrAssign(pcLocal, new IrConst(IrType.I32, stopPc))])));
+
+    IrExpr condition = stopPc >= 0
+      ? new IrBinary(IrBinaryOp.NotEqual, new IrLocalRef(pcLocal), new IrConst(IrType.I32, stopPc))
+      : new IrConst(IrType.Bool, 1);
+    var loop = new IrWhile(condition, new IrBlock([new IrSwitch(new IrLocalRef(pcLocal), sections)]));
     return [new IrAssign(pcLocal, new IrConst(IrType.I32, entryPc)), loop];
   }
 
-  private JvmTryRegion? FindOutermostTryAt(int pc, HashSet<(int, int)> activeTries) {
-    JvmTryRegion? best = null;
+  /// <summary>
+  /// The handlers an exception in the block at <paramref name="pc"/> may reach, in the order the JVM looks for them, but
+  /// for those of the ranges written around it. A handler behind one for the same class or a base of it is never reached.
+  /// </summary>
+  private List<(IrClassType CatchClass, int HandlerPc, IrLocal Stack0Local)> HandlersOf(int pc) {
+    var handlers = new List<(IrClassType CatchClass, int HandlerPc, IrLocal Stack0Local)>();
     foreach (var region in this._tryRegions)
-      if (region.StartPc == pc && !activeTries.Contains((region.StartPc, region.EndPc)) && (best is null || region.EndPc > best.EndPc))
-        best = region;
+      if (region.Contains(pc) && !this._protecting.Contains(region))
+        foreach (var handler in region.Handlers)
+          if (!handlers.Any(earlier => handler.CatchClass.DerivesFrom(earlier.CatchClass)))
+            handlers.Add(handler);
 
-    return best;
+    return handlers;
   }
 
-  private int FindAfterTry(JvmTryRegion region, int stopPc) {
-    var handlerStarts = region.Handlers.Select(h => h.HandlerPc).ToHashSet();
+  private JvmTryRegion? FindOutermostTryAt(int pc)
+    => this._tryRegions.Where(region => region.StartPc == pc && !this._protecting.Contains(region)).MaxBy(region => region.EndPc);
+
+  /// <summary>Where control goes behind a <c>try</c>: the one way out of its range that is no <c>break</c>, no <c>continue</c> and no <c>return</c>.</summary>
+  private int FindAfterTry(JvmTryRegion region, int stopPc, int breakTarget, int continueTarget) {
     var exits = new HashSet<int>();
     foreach (var (pc, block) in this._blocks)
-      if (pc >= region.StartPc && pc < region.EndPc)
+      if (region.Contains(pc))
         foreach (var succ in block.Successors())
-          if ((succ < region.StartPc || succ >= region.EndPc) && !handlerStarts.Contains(succ))
+          if (!this.MayStandIn(region, succ) && succ != breakTarget && succ != continueTarget)
             exits.Add(succ);
 
     return exits.Count == 1 ? exits.First() : stopPc;
   }
 
   private (HashSet<int> Body, List<int> Exits)? FindNaturalLoop(int headerPc, int stopPc) {
-    var backSources = new List<int>();
-    foreach (var (pc, block) in this._blocks)
-      if (pc != stopPc && block.Successors().Contains(headerPc) && this._dominators[pc].Contains(headerPc))
-        backSources.Add(pc);
-
+    var backSources = this._predecessors[headerPc].Where(pc => pc != stopPc && this._dominators[pc].Contains(headerPc)).ToList();
     if (backSources.Count == 0)
       return null;
-
-    var preds = this._blocks.Keys.ToDictionary(pc => pc, _ => new List<int>());
-    foreach (var (pc, block) in this._blocks)
-      foreach (var succ in block.Successors())
-        if (preds.TryGetValue(succ, out var list))
-          list.Add(pc);
 
     var body = new HashSet<int> { headerPc };
     var work = new Stack<int>();
@@ -329,7 +467,7 @@ internal sealed class JvmControlFlowStructurer {
 
     while (work.Count > 0) {
       var node = work.Pop();
-      foreach (var p in preds[node])
+      foreach (var p in this._predecessors[node])
         if (body.Add(p))
           work.Push(p);
     }
@@ -370,17 +508,43 @@ internal sealed class JvmControlFlowStructurer {
     return false;
   }
 
-  private int ChooseMerge(int branchPc, int stopPc)
-    => this._immediatePostDom.TryGetValue(branchPc, out var ipdom) && ipdom >= 0 ? ipdom : stopPc;
+  /// <summary>
+  /// Where the ways out of a branch meet again. The end of the region is taken instead where a way reaches it first, as
+  /// behind a <c>try</c> one of whose ways out is a <c>break</c>.
+  /// </summary>
+  private int ChooseMerge(int branchPc, int stopPc, int continueTarget) {
+    var merge = this._immediatePostDom[branchPc];
+    if (merge < 0 || merge == stopPc || stopPc < 0 || stopPc == continueTarget)
+      return merge < 0 ? stopPc : merge;
 
-  private static Dictionary<int, HashSet<int>> ComputeDominators(Dictionary<int, JvmBasicBlock> blocks) {
-    var all = blocks.Keys.ToHashSet();
-    var preds = blocks.Keys.ToDictionary(pc => pc, _ => new List<int>());
-    foreach (var (pc, block) in blocks)
-      foreach (var succ in block.Successors())
+    var seen = new HashSet<int> { merge };
+    var work = new Stack<int>([branchPc]);
+    while (work.TryPop(out var pc)) {
+      if (pc == stopPc)
+        return stopPc;
+
+      if (seen.Add(pc) && this._blocks.TryGetValue(pc, out var block))
+        foreach (var succ in block.Successors())
+          work.Push(succ);
+    }
+
+    return merge;
+  }
+
+  /// <summary>The blocks before each block. Every block of a <c>try</c> range is before the range's handlers.</summary>
+  private Dictionary<int, List<int>> ComputePredecessors() {
+    var preds = this._blocks.Keys.ToDictionary(pc => pc, _ => new List<int>());
+    foreach (var (pc, block) in this._blocks)
+      foreach (var succ in block.Successors().Concat(this._tryRegions.Where(region => region.Contains(pc)).SelectMany(region => region.Handlers, (_, handler) => handler.HandlerPc)).Distinct())
         if (preds.TryGetValue(succ, out var list))
           list.Add(pc);
 
+    return preds;
+  }
+
+  private Dictionary<int, HashSet<int>> ComputeDominators() {
+    var all = this._blocks.Keys.ToHashSet();
+    var preds = this._predecessors;
     var dom = new Dictionary<int, HashSet<int>>();
     foreach (var pc in all)
       dom[pc] = pc == 0 || preds[pc].Count == 0 ? [pc] : [.. all];

@@ -218,7 +218,7 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 
 | IR class (trap) | Go panics with |
 | --- | --- |
-| `DivideByZeroException` (`DivideByZero`) | Go's own `integer divide by zero` of `/` and `%` |
+| `DivideByZeroException` (`DivideByZero`) | Go's own `integer divide by zero` of `/` and `%`; `division by zero` of `math/big` for an integer of any size |
 | `OverflowException` (`IntegerOverflow`) | `"integer overflow"`: the checked arithmetic, negation and conversions and the signed division of `MinInt` by -1 (`polyrt.go`), and Go's own `makeslice: len out of range` of a negative length |
 | `IndexOutOfRangeException` (`IndexOutOfRange`) | Go's own `index out of range [i] with length n` |
 | `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) of a list's index | Go's own `index out of range` or `slice bounds out of range`, which does not tell a list from an array |
@@ -527,6 +527,11 @@ deepest first, so the first clause whose JVM class matches runs:
 | `NullPointerException` | `NullReferenceException` |
 | `ClassCastException` | `InvalidCastException` |
 | `NoSuchElementException` | `KeyNotFoundException` |
+
+`java.nio.ByteBuffer` (#2726) throws `ArgumentException` with the JDK's message for a capacity, a
+position or a limit outside, `IndexOutOfRangeException` for an index or a range outside, and the IR's
+`Exception` without a message where a relative get or put runs past the limit, as the JDK's
+`BufferUnderflowException` and `BufferOverflowException` of no message do.
 
 The .NET type each Kotlin exception arrives as in C#, from `throw` and from the operations that fail,
 is the table "Exceptions as .NET types" of [the Kotlin frontend](../architecture/KOTLIN-FRONTEND.md)
