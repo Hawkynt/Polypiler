@@ -708,7 +708,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
         break;
       case AwaitExpressionSyntax:
       case InvocationExpressionSyntax:
@@ -1283,18 +1283,13 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return integer;
 
     this.RefuseWholeRows(method, operands);
-    var parameters = method.Parameters.Select(parameter => parameter.Type.SpecialType).ToList();
     if (CSharpFloatApi.Find(method.ContainingType.ToDisplayString(), method.Name, operands.Count) is { } member)
       return this.Floating(member, method, operands, type);
 
-    switch (method.ContainingType.ToDisplayString(), method.Name, operands.Count) {
-      case ("System.Array", "Copy", 5) when parameters[4] == SpecialType.System_Int32:
-        var source = this.Read(operands[0]);
-        var target = this.Written(operands[2]);
-        if (source.Type != target.Type)
-          throw new UnsupportedException(operands[2], $"Array.Copy from {source.Type} to {target.Type}");
+    if (operands.Count > 0 && this.ArrayPart(method, operands, type) is { } part)
+      return part;
 
-        return new IrIntrinsic(IrIntrinsicOp.ArrayCopy, type, [source, this.Value(operands[1]), target, this.Value(operands[3]), this.Value(operands[4])]);
+    switch (method.ContainingType.ToDisplayString(), method.Name, operands.Count) {
       case ("System.Array", "Fill", 2):
         return new IrIntrinsic(IrIntrinsicOp.ArrayFill, type, [this.Written(operands[0]), this.Value(operands[1])]);
       case ("System.Array", "Clear", 1):

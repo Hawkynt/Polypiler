@@ -41,7 +41,7 @@ internal sealed partial class Lowering {
   /// <summary>
   /// Finds the <c>static readonly</c> arrays whose elements are written: by an assignment, a compound
   /// assignment, <c>++</c> or <c>--</c> of an element, or as the array <c>Array.Fill</c> or
-  /// <c>Array.Clear</c> fill or <c>Array.Copy</c> or <c>CopyTo</c> copies into. Such an array is state, not a table.
+  /// <c>Array.Clear</c> fill or <c>Array.Copy</c>, <c>CopyTo</c> or <c>Buffer.BlockCopy</c> copies into. Such an array is state, not a table.
   /// </summary>
   private void FindWrittenArrays(IEnumerable<(string Path, BoundModel Model, CompilationUnitSyntax Root)> parts) {
     foreach (var (_, semantics, root) in parts)
@@ -62,11 +62,11 @@ internal sealed partial class Lowering {
           _ => false
         };
       case ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax call } list } argument
-        when semantics.GetSymbolInfo(call).Symbol is IMethodSymbol { ContainingType.SpecialType: SpecialType.System_Array } method:
+        when semantics.GetSymbolInfo(call).Symbol is IMethodSymbol { ContainingType: { Name: "Array" or "Buffer", ContainingNamespace.Name: "System" } } method:
         var position = list.Arguments.IndexOf(argument);
         return method.Name switch {
           "Fill" or "Clear" or "CopyTo" => position == 0,
-          "Copy" => position == 2,
+          "Copy" or "BlockCopy" => position == (method.Parameters.Length == 3 ? 1 : 2),
           _ => false
         };
       default:
