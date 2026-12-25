@@ -87,6 +87,9 @@ internal sealed partial class KotlinLowerer {
     /// <summary>The interfaces it names as implemented or, for an interface, extended.</summary>
     public List<Container> Interfaces { get; } = [];
 
+    /// <summary>The element type of the <c>Comparator</c> it implements (#3191), or <see langword="null"/>.</summary>
+    public IrType? Compared { get; set; }
+
     /// <summary>Whether classes may derive from it: an <c>open</c>, <c>abstract</c> or <c>sealed</c> class, or an interface.</summary>
     public bool IsOpen { get; set; }
 
@@ -784,7 +787,7 @@ internal sealed partial class KotlinLowerer {
 
     var isOverride = function.Modifiers.Contains("override");
     var (overridden, implemented) = isOverride ? this.Overridden(container, function.Name, parameters) : (null, []);
-    if (isOverride && overridden is null && implemented.Count == 0)
+    if (isOverride && overridden is null && implemented.Count == 0 && !IsComparatorCompare(container, function.Name, parameters))
       throw Refuse(KotlinFrontend.Type, function, $"the function '{function.Name}' overrides nothing of a supertype of '{container.Name}'");
 
     var open = container.IsOpen && (isAbstract || function.Modifiers.Contains("open") || isOverride && !function.Modifiers.Contains("final"));
