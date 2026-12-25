@@ -18,14 +18,16 @@ namespace Polypiler.Tests.Acceptance.Infra;
 /// The steps of <c>tests/features/infra/infra-corpus-csharp.feature</c> (#2886) and
 /// <c>infra-corpus-csharp-codecs.feature</c> (#2944): the harness on the mini corpus with the real
 /// polypiler and the real <c>dotnet</c>, which compiles and runs the original and the translation, and
-/// those of <c>infra-corpus-csharp-entries.feature</c> (#3269): the same on the pinned corpus.
+/// those of <c>infra-corpus-csharp-entries.feature</c> (#3269): the same on the pinned corpus; and those of
+/// <c>infra-corpus-csharp-go.feature</c> (#3324): the mini corpus with the real <c>go</c>.
 /// </summary>
-[Binding, Scope(Feature = "C# corpus entries are held against the original run by dotnet"), Scope(Feature = "C# codecs of the corpus are held against the original run by dotnet"), Scope(Feature = "Entries of the pinned C# corpus are held against the original run by dotnet")]
+[Binding, Scope(Feature = "C# corpus entries are held against the original run by dotnet"), Scope(Feature = "C# codecs of the corpus are held against the original run by dotnet"), Scope(Feature = "Entries of the pinned C# corpus are held against the original run by dotnet"), Scope(Feature = "C# corpus entries translated to Go are held against the original run by dotnet")]
 public sealed class CSharpCorpusSteps(ScenarioWorkspace workspace) {
 
   private CorpusManifest _manifest = null!;
   private CSharpCorpusList _list = null!;
   private string _root = "";
+  private string _target = "";
   private (string Old, string New)? _change;
   private CSharpCorpusRow? _row;
   private CorpusException? _problem;
@@ -41,7 +43,8 @@ public sealed class CSharpCorpusSteps(ScenarioWorkspace workspace) {
       if (change is not { } altered || !argv.Contains("translate"))
         return result;
 
-      var file = Directory.EnumerateFiles(argv[argv.ToList().IndexOf("--output") + 1], "*.cs").Single();
+      // A Go package has a file of helpers beside the translated one.
+      var file = Directory.EnumerateFiles(argv[argv.ToList().IndexOf("--output") + 1]).Single(name => Path.GetExtension(name) is ".cs" or ".go" && Path.GetFileName(name) != "polyrt.go");
       var text = File.ReadAllText(file);
       var at = text.IndexOf($" {altered.Old} ", StringComparison.Ordinal);
       Assert.That(at, Is.Positive, text);
@@ -92,6 +95,7 @@ public sealed class CSharpCorpusSteps(ScenarioWorkspace workspace) {
   /// <summary>Checks an entry on a target.</summary>
   [When("^the entry " + StepText.Quoted + " is checked on " + StepText.Quoted + "$")]
   public void Check(string id, string target) {
+    this._target = target;
     var harness = new CSharpCorpusHarness(new ChangingRunner(this._change), Polypiler(), this._manifest, this._root, workspace.Resolve("work"));
     try {
       this._row = harness.Check(this.Entry(id), [KatTarget.Known[target]]);
@@ -126,7 +130,7 @@ public sealed class CSharpCorpusSteps(ScenarioWorkspace workspace) {
 
   /// <summary>The translation's own result of a line of the case file.</summary>
   [Then("^the call " + StepText.Quoted + " gave " + StepText.Quoted + "$")]
-  public void CallGave(string call, string result) => Assert.That(this.Written("csharp", call), Is.EqualTo(result));
+  public void CallGave(string call, string result) => Assert.That(this.Written(this._target, call), Is.EqualTo(result));
 
   /// <summary>The original rejects the input and so does the translation.</summary>
   [Then("^the original and " + StepText.Quoted + " both throw on " + StepText.Quoted + "$")]

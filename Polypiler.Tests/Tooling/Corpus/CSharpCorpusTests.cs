@@ -53,10 +53,12 @@ public sealed class CSharpCorpusTests {
         var output = argv[argv.ToList().IndexOf("--output") + 1];
         Directory.CreateDirectory(output);
         File.WriteAllText(Path.Combine(output, "Cargo.toml"), "[package]\nname = \"mixer-crate\"\n");
+        File.WriteAllText(Path.Combine(output, "go.mod"), "module mixer\n\ngo 1.27\n");
+        File.WriteAllText(Path.Combine(output, "mixer.go"), "package mixer\n\nfunc Sum(data []uint8) uint32 {\n");
         return this.Translation;
       }
 
-      var folder = Path.GetDirectoryName(argv.First(argument => argument.EndsWith("Driver.csproj") || argument.EndsWith("Cargo.toml") || argument.EndsWith("driver.py") || argument.EndsWith("driver.pl")))!;
+      var folder = argv[0] == "go" ? argv[3] : Path.GetDirectoryName(argv.First(argument => argument.EndsWith("Driver.csproj") || argument.EndsWith("Cargo.toml") || argument.EndsWith("driver.py") || argument.EndsWith("driver.pl")))!;
       var lines = this.Results(Path.GetFileName(folder), File.ReadAllLines(Path.Combine(folder, CSharpCorpusDriver.Cases)));
       if (lines is not null)
         File.WriteAllLines(Path.Combine(folder, CSharpCorpusDriver.Results), lines);
@@ -248,12 +250,13 @@ public sealed class CSharpCorpusTests {
   [TestCase("csharp", "x.cs(1,2): error CS1002: ; expected", "CS1002: ; expected")]
   [TestCase("rust", "error[E0425]: cannot find value", "E0425: cannot find value")]
   [TestCase("python", "Traceback (most recent call last):\nNameError: x", "NameError: x")]
+  [TestCase("go", "# translation\nsrc/mixer.go:3:9: undefined: x", "undefined: x")]
   [TestCase("perl", "Can't locate Mixer.pm in @INC", "Can't locate Mixer.pm in @INC")]
   public void FirstError_IsThatOfTheToolchain(string language, string text, string error) => Assert.That(CSharpCorpusDriver.FirstError(language, text), Does.StartWith(error));
 
   // --- the comparison -----------------------------------------------------------------------------------
 
-  private static IEnumerable<KatTarget> Targets => [KatTarget.CSharp, KatTarget.Rust, KatTarget.Python, KatTarget.Perl];
+  private static IEnumerable<KatTarget> Targets => [KatTarget.CSharp, KatTarget.Rust, KatTarget.Python, KatTarget.Perl, KatTarget.Go];
 
   [TestCaseSource(nameof(Targets))]
   public void EqualResults_PassOnEveryTarget(KatTarget target) {
@@ -433,6 +436,11 @@ public sealed class CSharpCorpusTests {
     Assert.That(report.Split('\n').Where(line => line.StartsWith("| `", StringComparison.Ordinal)).Select(line => line.Split('`')[1]), Is.EqualTo(entries), $"write it again: polypiler-tooling corpus csharp --repository {repository} --report {path}");
     Assert.That(report, Does.Contain($"`{repository}` at `{manifest.Repository(repository)!.Commit}`"));
   }
+
+  /// <summary>#3324: without <c>--targets</c> every target that has a driver is checked.</summary>
+  [Test]
+  public void CommandWithoutTargets_ChecksAllFive()
+    => Assert.That(this.Run(new FakeRunner(), "mini.mixer").Output, Is.EqualTo("mini.mixer: 357 cases, 1 published; csharp 357 / 357 pass; rust 357 / 357 pass; python 357 / 357 pass; perl 357 / 357 pass; go 357 / 357 pass\n"));
 
   [Test]
   public void RequiredTargetThatFails_FailsTheCommand_AndAnotherDoesNot() {
