@@ -308,6 +308,7 @@ to `f32`, which would round twice.
 | --- | --- |
 | C# `net4.6` and later | `System.Numerics.BigInteger`; to `double` the helper `BigToDouble`, because .NET's cast cuts the bits it does not keep |
 | C# `net2.0`, `net3.5` | none: `PLY1053` |
+| C++, every profile | the value type `PlyBigInt` (#3239), a sign and 32-bit digits with the operators of C++'s own integers, converted from num-bigint (MIT); a constant is one of the source file, `/` and `%` throw `std::domain_error` for a zero divisor, `fit<T>()` and `of_double` `std::overflow_error` |
 | JavaScript ES2020 and later | `BigInt`; division through `$udiv64`/`$urem64`, a trapping conversion through `$bigfit` |
 | JavaScript below ES2020 | none: `PLY1152` |
 | JVM bytecode, every profile | `java.math.BigInteger` (#2919), a constant a `static final` field of the module's class; the helpers `$bigOfU64` and `$bigToU64`, because it has no unsigned 64-bit conversion, and `$bigOfDouble`, which traps for a NaN and an infinity with `ArithmeticException` |

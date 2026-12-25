@@ -93,6 +93,7 @@ public static partial class CppEmitter {
       var constsAndGlobals = new StringBuilder();
       this.EmitModuleConstants(module, constsAndGlobals);
       this.EmitModuleGlobals(module, constsAndGlobals);
+      constsAndGlobals.Insert(0, this._bigConstants);
 
       var headerText = this.BuildHeader(ns, this._headerIncludes, headerBody);
       var sourceText = this.BuildSource(stem, ns, constsAndGlobals, privateDecls, privateBodies, classImpls, publicBodies, module);
@@ -574,6 +575,7 @@ public static partial class CppEmitter {
         case IrTypeKind.U64: includes.Add("<cstdint>"); return "std::uint64_t";
         case IrTypeKind.F32: return "float";
         case IrTypeKind.F64: return "double";
+        case IrTypeKind.BigInt: this.UseTypeHelper(CppHelpers.PlyBigInt, inHeader); return CppHelpers.PlyBigInt;
         case IrTypeKind.String: includes.Add("<string>"); return "std::string";
         case IrTypeKind.Array or IrTypeKind.List:
           includes.Add("<vector>");
