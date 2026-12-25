@@ -867,13 +867,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case IdentifierNameSyntax when this.Value(target) is IrRefLoad through:
         return (() => through, value => new IrRefStore(through.Reference, value));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
-        var array = this.Written(element.Expression);
-        var index = this.ArrayIndex(element.ArgumentList.Arguments[0].Expression);
-        if (alsoRead) {
-          array = this.Once(array, into);
-          index = this.Once(index, into);
-        }
-
+        var (array, index) = this.Written(this.Written(element.Expression), element, into, alsoRead);
         return (() => new IrArrayLoad(array, index), value => new IrStore(array, index, value));
       case MemberAccessExpressionSyntax member when this.FieldOf(member) is { } field:
         var place = this.Place(member.Expression, into, alsoRead);
@@ -1045,20 +1039,19 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.TupleCast(literal, type, this.IsChecked(cast));
       case CastExpressionSyntax cast:
         return this.Converted(this.Value(cast.Expression), type, this.IsChecked(cast));
-      case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax or PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.IndexExpression } }] } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:
-        throw new UnsupportedException(element, "a range or an index from the end of a string");
+      case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax }] } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:
+        throw new UnsupportedException(element, "a range of a string");
       case ElementAccessExpressionSyntax element when IsGrid(model.GetTypeInfo(element.Expression).Type):
         return this.GridElement(element);
       case InvocationExpressionSyntax call when this.MeasuredGrid(call) is { } table:
         return this.GridLength(call, table);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax range }] } element:
         return this.Range(element, range, type);
-      case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.IndexExpression } fromEnd }] } element:
-        return this.FromEnd(element, fromEnd);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:
-        return Str(IrIntrinsicOp.StrCodeUnitAt, CharType, this.Value(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression));
+        var letters = this.Value(element.Expression);
+        return Str(IrIntrinsicOp.StrCodeUnitAt, CharType, letters, this.IndexIn(letters, element));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
-        return new IrArrayLoad(this.Read(element.Expression), this.ArrayIndex(element.ArgumentList.Arguments[0].Expression));
+        return this.ElementIn(this.Read(element.Expression), element);
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" } member when model.GetTypeInfo(member.Expression).Type?.SpecialType == SpecialType.System_String:
         return Str(IrIntrinsicOp.StrLength, IrType.I32, this.Value(member.Expression));
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Empty" } member when model.GetSymbolInfo(member).Symbol is IFieldSymbol { ContainingType.SpecialType: SpecialType.System_String }:
@@ -1128,7 +1121,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when this.CollectionOf(element.Expression) is not null
         => throw new UnsupportedException(operand, "a step of a list element whose value is used"),
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element
-        => new IrArrayLoad(this.Written(element.Expression), this.ArrayIndex(element.ArgumentList.Arguments[0].Expression)),
+        => this.ElementIn(this.Written(element.Expression), element),
       IdentifierNameSyntax or MemberAccessExpressionSyntax when !this.IsComputed(operand) => throw new UnsupportedException(operand, "a step of a field whose value is used"),
       _ => throw new UnsupportedException(operand, operand.Kind().ToString())
     };

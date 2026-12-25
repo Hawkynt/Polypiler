@@ -113,16 +113,6 @@ internal sealed partial class Lowering {
   private static bool IsSimple(IrExpr expression)
     => expression is IrLocalRef or IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true } || (expression is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] } && IsSimple(whole));
 
-  /// <summary><c>v[^n]</c>: the element counted from the end of a view or an array that is a variable.</summary>
-  private IrExpr FromEnd(ElementAccessExpressionSyntax access, PrefixUnaryExpressionSyntax fromEnd) {
-    var source = this.Read(access.Expression);
-    if (!IsSimple(source))
-      throw new UnsupportedException(fromEnd, "an index from the end of an expression that is not a variable");
-
-    IrExpr length = source.Type.IsArray ? new IrArrayLength(source) : new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [source]);
-    return new IrArrayLoad(source, new IrBinary(IrBinaryOp.Subtract, length, this.Index(fromEnd.Operand)));
-  }
-
   /// <summary>
   /// <c>new Span&lt;T&gt;(array)</c> and <c>new Span&lt;T&gt;(array, start, length)</c>; the span of one element
   /// a reference is taken to, <c>new Span&lt;T&gt;(ref x)</c>, is refused.

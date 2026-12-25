@@ -107,7 +107,8 @@ internal sealed partial class Lowering {
           ? new IrCollection(count, IrType.I32, [this.Read(member.Expression)])
           : throw new UnsupportedException(member, Member(model.GetTypeInfo(member.Expression).Type!, member.Name.Identifier.Text));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when this.CollectionOf(element.Expression) is { IsList: true } list:
-        return CollectionOp(IrCollectionOp.ListGet, list, this.Read(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression));
+        var items = this.Read(element.Expression);
+        return CollectionOp(IrCollectionOp.ListGet, list, items, this.IndexIn(items, element));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when this.CollectionOf(element.Expression) is { Kind: IrTypeKind.Map } map:
         return CollectionOp(IrCollectionOp.MapGet, map, this.Read(element.Expression), this.Value(element.ArgumentList.Arguments[0].Expression));
       case InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member } invocation when this.CollectionOf(member.Expression) is { } owner && !this.IsLinq(invocation):
@@ -244,16 +245,18 @@ internal sealed partial class Lowering {
       return null;
 
     var collection = this.Read(element.Expression);
-    var at = element.ArgumentList.Arguments[0].Expression;
-    var index = owner.IsList ? this.Index(at) : this.Value(at);
-    if (alsoRead) {
-      collection = this.Once(collection, into);
-      index = this.Once(index, into);
+    if (owner.IsList) {
+      var (list, index) = this.Written(collection, element, into, alsoRead);
+      return (() => CollectionOp(IrCollectionOp.ListGet, owner, list, index), value => new IrExprStmt(CollectionOp(IrCollectionOp.ListSet, owner, list, index, value)));
     }
 
-    return owner.IsList
-      ? (() => CollectionOp(IrCollectionOp.ListGet, owner, collection, index), value => new IrExprStmt(CollectionOp(IrCollectionOp.ListSet, owner, collection, index, value)))
-      : (() => CollectionOp(IrCollectionOp.MapGet, owner, collection, index), value => new IrExprStmt(CollectionOp(IrCollectionOp.MapPut, owner, collection, index, value)));
+    var key = this.Value(element.ArgumentList.Arguments[0].Expression);
+    if (alsoRead) {
+      collection = this.Once(collection, into);
+      key = this.Once(key, into);
+    }
+
+    return (() => CollectionOp(IrCollectionOp.MapGet, owner, collection, key), value => new IrExprStmt(CollectionOp(IrCollectionOp.MapPut, owner, collection, key, value)));
   }
 
   /// <summary>
