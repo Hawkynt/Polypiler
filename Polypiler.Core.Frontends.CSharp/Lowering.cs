@@ -1269,6 +1269,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.Decoding(invocation, method, type) is { } decoded)
       return decoded;
+    if (this.RadixParser(invocation, method, type) is { } parsed)
+      return parsed;
     if (this.ByteWriter(invocation, method, type) is { } written)
       return written;
 
