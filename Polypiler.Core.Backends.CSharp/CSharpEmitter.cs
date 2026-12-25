@@ -295,9 +295,13 @@ public static partial class CSharpEmitter {
   /// <param name="profile">The profile.</param>
   /// <param name="mode">The floating-point mode.</param>
   /// <param name="capabilities">The capability table, or <see langword="null"/> for <see cref="CSharpCapabilities.Default"/>.</param>
+  /// <param name="passes">Whether O0030 (<see cref="IntegralFloatNarrowing"/>) runs; it does by default.</param>
   /// <returns>The module to emit.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CSharpProfile profile, FloatMode mode, CSharpCapabilities? capabilities = null)
-    => LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(IrMissingSets.ToStructs(AlternativeSelection.Select(module)), IrBlockValueForms.Lambda)), implementations, Rewrite(profile, mode, capabilities ?? CSharpCapabilities.Default));
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CSharpProfile profile, FloatMode mode, CSharpCapabilities? capabilities = null, TargetPassOptions? passes = null)
+    // O0030 before the floats are legalized: integral float arithmetic as long and int; and again over the
+    // helpers of the library the legalization adds (MaximumDouble), so a second legalization finds nothing to do.
+    => IntegralFloatNarrowing.Run(LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(IrMissingSets.ToStructs(IntegralFloatNarrowing.Run(AlternativeSelection.Select(module), IrType.I64, passes)), IrBlockValueForms.Lambda)),
+      implementations, Rewrite(profile, mode, capabilities ?? CSharpCapabilities.Default)), IrType.I64, passes);
 
   /// <summary>
   /// The module with every operation the profile has only as a helper of the library replaced by the

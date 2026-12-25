@@ -435,7 +435,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   internal static PassRegistry Registry { get; } = PassRegistry.Core.With([
     .. CSharpTargetPasses.Pipeline.Entries, .. JavaScriptTargetPasses.Pipeline.Entries, .. PythonTargetPasses.Pipeline.Entries,
     .. RustTargetPasses.Pipeline.Entries, .. KotlinTargetPasses.Pipeline.Entries, .. GoTargetPasses.Pipeline.Entries,
-    .. VisualBasicTargetPasses.Pipeline.Entries, .. PowerBasicTargetPasses.Pipeline.Entries, PythonEmitter.IntegralFloats
+    .. VisualBasicTargetPasses.Pipeline.Entries, .. PowerBasicTargetPasses.Pipeline.Entries, IntegralFloatNarrowing.Entry
   ]);
 
   /// <summary>What is wrong with the pipeline options: an unknown level, or an optimization number the pipeline does not have; the foundation refuses an empty item.</summary>
@@ -1167,7 +1167,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     new RuleTarget(capabilities.RemainderFromQuotient),
     [new(Namespace, "<name>"), new(Profile, "<name>"), new(LangVersion, "<version>"), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? CSharpMisuse(options),
-    (module, options) => CSharpEmitter.Legalize(module, implementations, CSharpProfileOf(options), FloatModeOf(options), capabilities),
+    (module, options) => CSharpEmitter.Legalize(module, implementations, CSharpProfileOf(options), FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => CSharpEmitter.Check(module, CSharpProfileOf(options), capabilities),
     (module, options, passes, _) => CSharpEmitter.Emit(module, CSharpProfileOf(options), FloatModeOf(options), options.GetValueOrDefault(Namespace), capabilities, passes),
     [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true };
@@ -1299,7 +1299,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     RuleTarget.Neutral,
     [new(Profile, Choice(PerlProfile.Names)), new(ByteStorageOption, Choice(PerlProfile.ByteStorageNames)), new(ObjectModelOption, Choice(PerlProfile.ObjectModelNames)), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? PerlProfileOf(options).Error,
-    (module, options) => PerlEmitter.Legalize(module, implementations, PerlProfileOf(options).Profile!, FloatModeOf(options)),
+    (module, options) => PerlEmitter.Legalize(module, implementations, PerlProfileOf(options).Profile!, FloatModeOf(options), PassesOf(options)),
     (module, options) => PerlEmitter.Check(module, PerlProfileOf(options).Profile!),
     (module, options, _, layout) => PerlEmitter.EmitTarget(module, PerlProfileOf(options).Profile!, new PerlEmitOptions {
       PackageName = layout?.Package,
@@ -1376,7 +1376,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     new RuleTarget(false),
     [new(Profile, "<name>"), new(RustVersion, "<version>"), new(TrapPolicyOption, Choice(RustProfile.TrapPolicies)), new(AllowUnsafe, null), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? RustProfileOf(options).Error,
-    (module, options) => RustEmitter.Legalize(module, implementations, RustProfileOf(options).Profile!, capabilities),
+    (module, options) => RustEmitter.Legalize(module, implementations, RustProfileOf(options).Profile!, capabilities, PassesOf(options)),
     (module, options) => RustEmitter.Check(module, RustProfileOf(options).Profile!, capabilities),
     (module, options, passes, layout) => RustEmitter.Emit(module, RustProfileOf(options).Profile!, capabilities, passes, new RustEmitOptions {
       Mode = FloatModeOf(options),

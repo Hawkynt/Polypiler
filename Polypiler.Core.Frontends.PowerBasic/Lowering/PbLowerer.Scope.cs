@@ -40,6 +40,9 @@ internal sealed partial class PbLowerer {
     public List<IrStmt> Prologue { get; } = [];
 
     private readonly List<IrLocal> _locals = [];
+
+    /// <summary>The locals of the scope made so far: its variables and temporaries.</summary>
+    public IReadOnlyList<IrLocal> Locals => this._locals;
     private readonly HashSet<string> _names = new(StringComparer.OrdinalIgnoreCase);
     private int _temporaries;
 
@@ -208,7 +211,7 @@ internal sealed partial class PbLowerer {
 
       var element = variable.Type.Stored;
       // an array laid over memory with DIM AT, or one of the main program an element of which the program takes the address of
-      if (dim.Segment is not null || this.IsMain && owner._addressedArrays.Contains(source.Name) && element.IsNumeric && element.Kind != PbKind.Ext) {
+      if (dim.Segment is not null || this.IsMain && owner._addressedArrays.Contains(source.Name) && element.IsNumeric && element.Kind is not (PbKind.Ext or PbKind.Bcd)) {
         this.Arrays[key] = this.LaidOverMemory(source, element, this.IsMain && owner._globalKeys.Contains("()" + key), dim.Segment is null);
         if (source.Type is not null)
           this.DeclaredArrays[source.Name] = key;
@@ -251,7 +254,7 @@ internal sealed partial class PbLowerer {
 
     /// <summary>An array laid over memory with <c>DIM ... AT</c>: variables of its bounds and of its segment, which the <c>DIM</c> sets; globals for a shared one.</summary>
     private PbArray LaidOverMemory(Parsing.PbVariable source, PbType element, bool global, bool allocated) {
-      if (!element.IsNumeric || element.Kind == PbKind.Ext)
+      if (!element.IsNumeric || element.Kind is PbKind.Ext or PbKind.Bcd)
         throw owner.Unsupported(source.At, $"an array of {element} laid over memory with DIM AT");
       if (source.Bounds.Count == 0)
         throw owner.Unresolved(source.At, $"DIM AT lays the array '{source.Name}' over memory without its bounds");

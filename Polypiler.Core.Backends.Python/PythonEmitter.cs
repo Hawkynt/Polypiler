@@ -46,7 +46,7 @@ public static partial class PythonEmitter {
   /// integer or compared, the float variables they write and the functions of their results, computed
   /// with Python's integers (<see cref="IrIntegralFloats"/>).
   /// </summary>
-  public static PassEntry IntegralFloats { get; } = new("O0030", "integral float narrowing", PassStage.Target, PassKind.Optional);
+  public static PassEntry IntegralFloats => IntegralFloatNarrowing.Entry;
 
   /// <summary>The code for a control construct that has no Python form.</summary>
   public const string ControlUnsupported = "PLY1858";
@@ -234,9 +234,7 @@ public static partial class PythonEmitter {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     // O0030 before the floats are legalized: integral float arithmetic as Python's integers, which need no mask.
-    passes ??= TargetPassOptions.Default;
-    if (passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(IntegralFloats.Id))
-      module = IrIntegralFloats.Lower(module, IrType.BigInt);
+    module = IntegralFloatNarrowing.Run(module, IrType.BigInt, passes);
     var table = capabilities ?? PythonCapabilities.Standard;
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = PythonLibrary.Rewrite(profile, table);

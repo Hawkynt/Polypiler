@@ -51,7 +51,7 @@ public static partial class JvmEmitter {
   /// integer or compared, the float variables they write and the functions of their results, computed
   /// with <c>int</c> and <c>long</c> (<see cref="IrIntegralFloats"/>).
   /// </summary>
-  public static PassEntry IntegralFloats { get; } = new("O0030", "integral float narrowing", PassStage.Target, PassKind.Optional);
+  public static PassEntry IntegralFloats => IntegralFloatNarrowing.Entry;
 
   /// <summary>
   /// Replaces floating-point and integer intrinsics that the JVM backend does not emit natively
@@ -72,16 +72,13 @@ public static partial class JvmEmitter {
     module = JvmReferences.Lower(module);
     // O0030 before the floats are legalized, in int and long; and again over the helpers of the library the
     // legalization adds, so that a second legalization finds nothing to do.
-    passes ??= TargetPassOptions.Default;
-    var narrows = passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(IntegralFloats.Id);
-    if (narrows)
-      module = IrIntegralFloats.Lower(module, IrType.I64);
+    module = IntegralFloatNarrowing.Run(module, IrType.I64, passes);
     var floats = FloatLegalization.Rewrite(intrinsic => floatMode == FloatMode.Accurate && JvmLibrary.WritesFloat(intrinsic));
     var ecma = JvmLibrary.EcmaRewrite();
     var integers = JvmLibrary.IntegerRewrite();
     var legalized = LibraryLegalization.Lower(SequenceFusion.Run(LowerBlockValues(module)), implementations,
       (expression, calls) => floats(expression, calls) ?? ecma(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
-    return narrows ? IrIntegralFloats.Lower(legalized, IrType.I64) : legalized;
+    return IntegralFloatNarrowing.Run(legalized, IrType.I64, passes);
   }
 
   /// <summary>The classfile version of Java 9, the first with <c>java.lang.invoke.VarHandle</c> (#2049).</summary>
