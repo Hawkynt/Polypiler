@@ -103,40 +103,31 @@ public static partial class CppEmitter {
     }
 
     private string EmitUnary(IrUnary unary) {
-      var operand = this.EmitExpr(unary.Operand);
-      var rawType = unary.Type;
-      var type = rawType.Integral;
-      var cppType = this.CppType(type, inHeader: false);
+      if (unary.Op is IrUnaryOp.Negate or IrUnaryOp.BitNot && unary.Type.Integral.IsInteger)
+        return this.EmitIntegerUnary(unary);
 
-      string result;
+      var operand = this.EmitExpr(unary.Operand);
       switch (unary.Op) {
         case IrUnaryOp.LogicalNot:
           return $"(!({operand}))";
-        case var op when type.IsBigInt:
-          return op == IrUnaryOp.BitNot ? $"(~{operand})" : $"(-{operand})";
         case IrUnaryOp.BitNot:
-          result = $"static_cast<{cppType}>(~static_cast<{this.UnsignedCppType(type)}>({this.UnwrapEnum(rawType, operand)}))";
-          break;
-        case IrUnaryOp.Negate when type.IsFloat:
-          return $"(-({operand}))";
-        case IrUnaryOp.Negate: {
-          var utype = this.UnsignedCppType(type);
-          result = $"static_cast<{cppType}>(static_cast<{utype}>(0) - static_cast<{utype}>({this.UnwrapEnum(rawType, operand)}))";
-          break;
-        }
-        default: {
+          return $"(~{operand})";
+        case IrUnaryOp.Negate:
+          return unary.Type.IsFloat ? $"(-({operand}))" : $"(-{operand})";
+        default:
           this.UseHelper(CppHelpers.CheckedNeg);
-          result = $"{CppHelpers.CheckedNeg}<{cppType}>({this.UnwrapEnum(rawType, operand)})";
-          break;
-        }
+          return $"{CppHelpers.CheckedNeg}<{this.CppType(unary.Type, inHeader: false)}>({operand})";
       }
-
-      return this.WrapEnum(rawType, result);
     }
 
     private string EmitBinary(IrBinary binary) {
-      var left = this.EmitExpr(binary.Left);
-      var right = this.EmitExpr(binary.Right);
+      if (WrapsAround(binary))
+        return this.EmitIntegerBinary(binary);
+      if (binary.Op == IrBinaryOp.ShiftRight && binary.Type.IsInteger)
+        return this.EmitArithmeticShift(binary);
+
+      var left = this.EmitCompared(binary.Left);
+      var right = this.EmitCompared(binary.Right);
 
       if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr) {
         var tok = binary.Op == IrBinaryOp.LogicalAnd ? "&&" : "||";
@@ -202,81 +193,21 @@ public static partial class CppEmitter {
       if (TryComparisonOperator(binary.Op, out var cmp))
         return $"({left} {cmp} {right})";
 
-      var rawType = binary.Type;
-      var type = rawType.Integral;
+      var type = binary.Type;
       if (type.IsFloat)
         return this.EmitFloatBinary(binary.Op, left, right);
       if (type.IsBigInt)
         return EmitBigBinary(binary.Op, left, right);
 
-      var cppType = this.CppType(type, inHeader: false);
-      var utype = this.UnsignedCppType(type);
-      var l = this.UnwrapEnum(rawType, left);
-      var r = this.UnwrapEnum(binary.Right.Type, right);
-
-      string result;
-      switch (binary.Op) {
-        case IrBinaryOp.Add:
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) + static_cast<{utype}>({r}))";
-          break;
-        case IrBinaryOp.Subtract:
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) - static_cast<{utype}>({r}))";
-          break;
-        case IrBinaryOp.Multiply:
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) * static_cast<{utype}>({r}))";
-          break;
-        case IrBinaryOp.AddChecked:
-          this.UseHelper(CppHelpers.CheckedAdd);
-          result = $"{CppHelpers.CheckedAdd}<{cppType}>({l}, {r})";
-          break;
-        case IrBinaryOp.SubtractChecked:
-          this.UseHelper(CppHelpers.CheckedSub);
-          result = $"{CppHelpers.CheckedSub}<{cppType}>({l}, {r})";
-          break;
-        case IrBinaryOp.MultiplyChecked:
-          this.UseHelper(CppHelpers.CheckedMul);
-          result = $"{CppHelpers.CheckedMul}<{cppType}>({l}, {r})";
-          break;
-        case IrBinaryOp.Divide:
-          this.UseHelper(CppHelpers.IntDiv);
-          result = $"{CppHelpers.IntDiv}<{cppType}>({l}, {r})";
-          break;
-        case IrBinaryOp.Remainder:
-          this.UseHelper(CppHelpers.IntRem);
-          result = $"{CppHelpers.IntRem}<{cppType}>({l}, {r})";
-          break;
-        case IrBinaryOp.And:
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) & static_cast<{utype}>({r}))";
-          break;
-        case IrBinaryOp.Or:
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) | static_cast<{utype}>({r}))";
-          break;
-        case IrBinaryOp.Xor:
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) ^ static_cast<{utype}>({r}))";
-          break;
-        case IrBinaryOp.ShiftLeft: {
-          var mask = (type.Bits - 1).ToString(CultureInfo.InvariantCulture);
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) << (static_cast<unsigned>({r}) & {mask}u))";
-          break;
-        }
-        case IrBinaryOp.ShiftRight when type.IsSigned: {
-          if (this._profile.Standard >= CppStandard.Cpp20) {
-            var mask = (type.Bits - 1).ToString(CultureInfo.InvariantCulture);
-            result = $"static_cast<{cppType}>(({l}) >> (static_cast<unsigned>({r}) & {mask}u))";
-          } else {
-            this.UseHelper(CppHelpers.ArithShiftRight);
-            result = $"{CppHelpers.ArithShiftRight}<{cppType}>({l}, {r})";
-          }
-          break;
-        }
-        default: {
-          var mask = (type.Bits - 1).ToString(CultureInfo.InvariantCulture);
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) >> (static_cast<unsigned>({r}) & {mask}u))";
-          break;
-        }
-      }
-
-      return this.WrapEnum(rawType, result);
+      var helper = binary.Op switch {
+        IrBinaryOp.AddChecked => CppHelpers.CheckedAdd,
+        IrBinaryOp.SubtractChecked => CppHelpers.CheckedSub,
+        IrBinaryOp.MultiplyChecked => CppHelpers.CheckedMul,
+        IrBinaryOp.Divide => CppHelpers.IntDiv,
+        _ => CppHelpers.IntRem
+      };
+      this.UseHelper(helper);
+      return $"{helper}<{this.CppType(type, inHeader: false)}>({left}, {right})";
     }
 
     private string EmitFloatBinary(IrBinaryOp op, string left, string right) {
@@ -297,6 +228,8 @@ public static partial class CppEmitter {
     private string EmitConvert(IrConvert convert) {
       if (convert.Type.IsBigInt || convert.Operand.Type.IsBigInt)
         return this.EmitBigConvert(convert);
+      if (IsWrapping(convert))
+        return this.EmitIntegerConvert(convert);
 
       var operand = this.EmitExpr(convert.Operand);
       var dstRaw = convert.Type;
@@ -324,9 +257,7 @@ public static partial class CppEmitter {
         this.UseHelper(CppHelpers.CheckedConv);
         converted = $"{CppHelpers.CheckedConv}<{dstCpp}>({unwrapped})";
       } else {
-        converted = dst.IsSigned
-          ? $"static_cast<{dstCpp}>(static_cast<{this.UnsignedCppType(dst)}>({unwrapped}))"
-          : $"static_cast<{dstCpp}>({unwrapped})";
+        converted = $"static_cast<{dstCpp}>({unwrapped})";
       }
 
       return this.WrapEnum(dstRaw, converted);
@@ -336,7 +267,6 @@ public static partial class CppEmitter {
       var rawType = step.Type;
       var type = rawType.Integral;
       var cppType = this.CppType(type, inHeader: false);
-      var utype = type.IsFloat ? "" : this.UnsignedCppType(type);
 
       string NextExpr(string cur) {
         if (type.IsFloat)
@@ -348,8 +278,9 @@ public static partial class CppEmitter {
           this.UseHelper(helper);
           computed = $"{helper}<{cppType}>({unwrapped}, static_cast<{cppType}>(1))";
         } else {
-          var op = step.Increment ? "+" : "-";
-          computed = $"static_cast<{cppType}>(static_cast<{utype}>({unwrapped}) {op} static_cast<{utype}>(1))";
+          var one = FormatIntLiteral(type.Bits == 64 ? IrType.U64 : IrType.U32, 1);
+          var stepped = $"{(type.IsSigned || type.Bits < 32 ? $"static_cast<{(type.Bits == 64 ? "std::uint64_t" : "std::uint32_t")}>({unwrapped})" : unwrapped)} {(step.Increment ? "+" : "-")} {one}";
+          computed = type.IsSigned || type.Bits < 32 ? $"static_cast<{cppType}>({stepped})" : stepped;
         }
         return this.WrapEnum(rawType, computed);
       }
@@ -425,6 +356,9 @@ public static partial class CppEmitter {
       if (intrinsic.Op == IrIntrinsicOp.StrConcat)
         return "(" + string.Join(" + ", intrinsic.Arguments.Select(this.EmitText)) + ")";
 
+      if (this.BitFunction(intrinsic.Op) is { } function)
+        return this.EmitBitCall(function, intrinsic, intrinsic.Arguments.Count > 1 ? $", {this.EmitExpr(intrinsic.Arguments[1])}" : "");
+
       var args = intrinsic.Arguments.Select(this.EmitHeld).ToArray();
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayCopy:
@@ -464,6 +398,17 @@ public static partial class CppEmitter {
           return this.EmitScalarAndBitIntrinsic(intrinsic, args);
       }
     }
+
+    /// <summary>The function of the header <c>bit</c> for an operation; <see langword="null"/> where the profile has none.</summary>
+    private string? BitFunction(IrIntrinsicOp op) => op switch {
+      IrIntrinsicOp.RotateLeft when this._profile.HasBitHeader => "std::rotl",
+      IrIntrinsicOp.RotateRight when this._profile.HasBitHeader => "std::rotr",
+      IrIntrinsicOp.LeadingZeroCount when this._profile.HasBitHeader => "std::countl_zero",
+      IrIntrinsicOp.TrailingZeroCount when this._profile.HasBitHeader => "std::countr_zero",
+      IrIntrinsicOp.PopCount when this._profile.HasBitHeader => "std::popcount",
+      IrIntrinsicOp.ByteSwap when this._profile.HasByteSwap => "std::byteswap",
+      _ => null
+    };
 
     private string EmitScalarAndBitIntrinsic(IrIntrinsic intrinsic, string[] args) {
       var type = intrinsic.Type.Integral;
@@ -565,51 +510,27 @@ public static partial class CppEmitter {
         }
 
         case IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight: {
-          var cppType = this.CppType(type, inHeader: false);
-          var utype = this.UnsignedCppType(type);
-          if (this._profile.HasBitHeader) {
-            this._sourceIncludes.Add("<bit>");
-            var fn = intrinsic.Op == IrIntrinsicOp.RotateLeft ? "std::rotl" : "std::rotr";
-            return $"static_cast<{cppType}>({fn}(static_cast<{utype}>({args[0]}), static_cast<int>({args[1]})))";
-          }
           var helper = intrinsic.Op == IrIntrinsicOp.RotateLeft ? CppHelpers.Rotl17 : CppHelpers.Rotr17;
           this.UseHelper(helper);
-          return $"{helper}<{cppType}>({args[0]}, {args[1]})";
+          return $"{helper}<{this.CppType(type, inHeader: false)}>({args[0]}, {args[1]})";
         }
 
         case IrIntrinsicOp.LeadingZeroCount or IrIntrinsicOp.TrailingZeroCount or IrIntrinsicOp.PopCount: {
-          var opType = intrinsic.Arguments[0].Type.Integral;
-          var utype = this.UnsignedCppType(opType);
-          if (this._profile.HasBitHeader) {
-            this._sourceIncludes.Add("<bit>");
-            var fn = intrinsic.Op switch {
-              IrIntrinsicOp.LeadingZeroCount => "std::countl_zero",
-              IrIntrinsicOp.TrailingZeroCount => "std::countr_zero",
-              _ => "std::popcount"
-            };
-            return $"static_cast<std::int32_t>({fn}(static_cast<{utype}>({args[0]})))";
-          }
+          var utype = this.UnsignedCppType(intrinsic.Arguments[0].Type.Integral);
           var helper = intrinsic.Op switch {
             IrIntrinsicOp.LeadingZeroCount => CppHelpers.Clz17,
             IrIntrinsicOp.TrailingZeroCount => CppHelpers.Ctz17,
             _ => CppHelpers.PopCount17
           };
           this.UseHelper(helper);
-          return $"{helper}<{utype}>(static_cast<{utype}>({args[0]}))";
+          return $"{helper}<{utype}>({args[0]})";
         }
 
-        case IrIntrinsicOp.ByteSwap: {
+        case IrIntrinsicOp.ByteSwap:
           if (type.Bits == 8)
             return args[0];
-          var cppType = this.CppType(type, inHeader: false);
-          var utype = this.UnsignedCppType(type);
-          if (this._profile.HasByteSwap) {
-            this._sourceIncludes.Add("<bit>");
-            return $"static_cast<{cppType}>(std::byteswap(static_cast<{utype}>({args[0]})))";
-          }
           this.UseHelper(CppHelpers.ByteSwap);
-          return $"{CppHelpers.ByteSwap}<{cppType}>({args[0]})";
-        }
+          return $"{CppHelpers.ByteSwap}<{this.CppType(type, inHeader: false)}>({args[0]})";
 
         case IrIntrinsicOp.ParallelBitExtract:
           this.UseHelper(CppHelpers.Pext);
