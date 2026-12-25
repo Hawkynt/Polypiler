@@ -143859,7 +143859,9 @@ public class TasksShowcase {
 #include "tasks_showcase.hpp"
 #include <cstddef>
 #include <initializer_list>
+#include <memory>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 namespace tasks_showcase {
@@ -143879,16 +143881,19 @@ auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::s
   return arr[static_cast<std::size_t>(index)];
 }
 
-template <typename T>
-PlyTask<std::vector<T>> ply_when_all_list(std::initializer_list<PlyTask<T>> tasks) {
+template <typename T, typename R = std::vector<T>>
+PlyTask<R> ply_when_all_list(std::initializer_list<PlyTask<T>> tasks) {
   std::vector<T> out;
   out.reserve(tasks.size());
   for (const auto& t : tasks) {
     if (t.error_)
-      return PlyTask<std::vector<T>>::from_exception(t.error_);
+      return PlyTask<R>::from_exception(t.error_);
     out.push_back(*t.value_);
   }
-  return PlyTask<std::vector<T>>::from_result(std::move(out));
+  if constexpr (std::is_same_v<R, std::vector<T>>)
+    return PlyTask<R>::from_result(std::move(out));
+  else
+    return PlyTask<R>::from_result(std::make_shared<std::vector<T>>(std::move(out)));
 }
 
 inline PlyTask<void> ply_when_all_void(std::initializer_list<PlyTask<void>> tasks) {
