@@ -99,6 +99,7 @@ internal static partial class GoHelpers {
   /// <returns>The name.</returns>
   public static string? Owner(GoDecl declaration) => declaration switch {
     GoFuncDecl { Receiver.FieldType: GoStar { Operand: GoInstance { Target: GoIdent type } } } => type.Name,
+    GoFuncDecl { Receiver.FieldType: GoIdent type } => type.Name,
     GoFuncDecl function => function.Name,
     GoTypeDecl type => type.Name,
     _ => null

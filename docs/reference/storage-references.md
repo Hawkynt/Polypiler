@@ -90,6 +90,9 @@ Both are checked against the interpreter on the same modules, results and traps 
 - **C#** writes a reference parameter natively: `void Inc(ref int x)`, called as `Inc(ref a[i])`,
   `Halve(v, out half)` or `Peek(in local)`. A reference to an element of a list has no C# form
   (CS0206), and `in` needs C# 7.2; both are refused by name.
+- **Go** writes a reference parameter as a pointer ([#3186](https://github.com/Hawkynt/Polypiler/issues/3186)):
+  `func inc(x *int32)`, called as `inc(&a[i])`. A value passed `in` gets a variable of the call's own.
+  A reference to an element of a list is refused by name: `append` may move the elements.
 - **JavaScript and Python** write the accessor box. An exported function keeps its native signature:
   one that takes a parameter `in` takes the value and calls a private implementation `<name>Refs`,
   which every call inside the module calls directly (`ReferenceLegalization.Exported`); one that takes

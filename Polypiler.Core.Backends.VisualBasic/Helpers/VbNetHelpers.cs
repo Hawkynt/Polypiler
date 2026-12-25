@@ -112,6 +112,12 @@ public static class VbNetHelpers {
   /// <summary>The key of the field-wise equality of a structure.</summary>
   public static string EqualsOf(string structure) => "PlyEquals:" + structure;
 
+  /// <summary>The class that marks the constructor of a class that runs no code (#1388); nothing makes an object of it.</summary>
+  public const string Uninitialized = "PlyUninitialized";
+
+  /// <summary>The declaration of <see cref="Uninitialized"/>.</summary>
+  public static VnClass UninitializedClass { get; } = new("Public NotInheritable", Uninitialized, null, [], [new VnMethod("Private", "New", [], null, [])]);
+
   private static VnName N(string name) => new(name);
 
   private static VnLiteral L(string text) => new(text);

@@ -23,3 +23,11 @@ Feature: cipher kat checks translations to JVM bytecode
     And a class "Broken" in the jar that returns a reference as an int
     When cipher kat checks it against the vectors of "goldens"
     Then the build failed with "java.lang.VerifyError: Bad type on operand stack"
+
+  Scenario: The overload that takes the recorded value is called
+    Given the stand-in JVM translation of "checksum/xorsum.js"
+    And an instance in the jar that has a method per kind of value
+    When cipher kat checks it against the vectors of "jvm-overloads"
+    Then 9 vectors pass and these fail:
+      | failure                                                                                 |
+      | Overloads #10: a recorded value of the kind 'bytes' cannot be given as java.lang.String |

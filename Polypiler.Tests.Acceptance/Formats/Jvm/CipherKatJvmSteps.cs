@@ -39,6 +39,9 @@ public sealed class CipherKatJvmSteps {
     };
   }
 
+  [Given("^an instance in the jar that has a method per kind of value$")]
+  public void OverloadedMethods() => this._further = File.ReadAllText(Path.Combine(CipherKatJvmTests.Mini, "jvm", "overloads.java"));
+
   [When("^cipher kat checks it against the vectors of \"(.*)\"$")]
   public void Check(string goldens) {
     var work = Directory.CreateTempSubdirectory("polypiler-cipher-kat-jvm-").FullName;

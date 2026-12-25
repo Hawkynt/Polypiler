@@ -24,7 +24,18 @@ internal sealed partial class VbNetWriter {
   private readonly Dictionary<IrLocal, string> _locals = [];
   private readonly HashSet<string> _localNames = new(StringComparer.OrdinalIgnoreCase);
   private readonly Stack<Frame> _frames = new();
+  private readonly Stack<Scope> _scopes = new();
+  private readonly HashSet<IrLocal> _declared = [];
   private int _labels;
+
+  /// <summary>A block of Visual Basic being written: the names it declares and those the blocks inside it have declared.</summary>
+  private sealed class Scope {
+
+    public HashSet<string> Own { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public HashSet<string> Inner { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+  }
 
   /// <summary>Starts the names and the state of a procedure; a local is named like nothing at the level of the module.</summary>
   private void BeginFunction(string name, IEnumerable<string> taken) {
@@ -34,6 +45,7 @@ internal sealed partial class VbNetWriter {
     this._localNames.UnionWith(this._moduleNames);
     this._localNames.UnionWith(taken);
     this._frames.Clear();
+    this._declared.Clear();
     this._labels = 0;
   }
 
@@ -55,12 +67,36 @@ internal sealed partial class VbNetWriter {
     return name;
   }
 
-  private List<VnStatement> Statements(IrBlock block) {
+  /// <summary>
+  /// The name of a local where it is declared. The IR may declare a variable again once the block it
+  /// was declared in is over, such as the counters of two loops; Visual Basic refuses that where its
+  /// own block still has the name, or a block inside it had: the variable then takes another one.
+  /// </summary>
+  private string Declare(IrLocal local) {
+    var name = this.LocalName(local);
+    if (!this._declared.Add(local) && (this._scopes.Any(scope => scope.Own.Contains(name)) || this._scopes.Peek().Inner.Contains(name)))
+      this._locals[local] = name = this.Fresh(name);
+    this._scopes.Peek().Own.Add(name);
+    return name;
+  }
+
+  /// <summary>The statements of a block of Visual Basic, as they are written into it.</summary>
+  private List<VnStatement> Block(Action<List<VnStatement>> write) {
+    this._scopes.Push(new());
     var statements = new List<VnStatement>();
-    foreach (var statement in block.Statements)
-      this.Statement(statement, statements);
+    write(statements);
+    var closed = this._scopes.Pop();
+    if (this._scopes.TryPeek(out var around))
+      around.Inner.UnionWith(closed.Own.Concat(closed.Inner));
     return statements;
   }
+
+  private void Write(IrBlock block, List<VnStatement> statements) {
+    foreach (var statement in block.Statements)
+      this.Statement(statement, statements);
+  }
+
+  private List<VnStatement> Statements(IrBlock block) => this.Block(statements => this.Write(block, statements));
 
   private List<VnStatement> Within(Frame frame, IrBlock block) {
     this._frames.Push(frame);
@@ -72,23 +108,25 @@ internal sealed partial class VbNetWriter {
   private void Statement(IrStmt statement, List<VnStatement> statements) {
     switch (statement) {
       case IrBlock block:
-        foreach (var inner in block.Statements)
-          this.Statement(inner, statements);
+        this.Write(block, statements);
         break;
       case IrDeclare declare:
-        statements.Add(new VnDim(this.LocalName(declare.Local), this.TypeName(declare.Local.Type), declare.Initializer is null ? this.Default(declare.Local.Type) : this.Expression(declare.Initializer)));
+        statements.Add(this.Declaration(declare));
         break;
       case IrAssign assign:
         statements.Add(new VnAssign(new VnName(this.LocalName(assign.Local)), "=", this.Expression(assign.Value)));
         break;
       case IrGlobalAssign assign:
-        statements.Add(new VnAssign(new VnName(this._globals[assign.Global.Name]), "=", this.Expression(assign.Value)));
+        statements.Add(new VnAssign(this.Global(assign.Global), "=", this.Expression(assign.Value)));
         break;
       case IrStore store:
-        statements.Add(new VnAssign(new VnInvoke(this.Expression(store.Array), [this.Index(store.Index)]), "=", this.Expression(store.Value)));
+        statements.Add(new VnAssign(new VnInvoke(this.Place(this.Expression(store.Array), store.Array.Type, statements), [this.Index(store.Index)]), "=", this.Expression(store.Value)));
         break;
       case IrFieldStore store:
-        statements.Add(new VnAssign(new VnMember(this.Expression(store.Target), this.FieldName(store.Field)), "=", this.Expression(store.Value)));
+        statements.Add(new VnAssign(new VnMember(this.Place(this.Expression(store.Target), store.Target.Type, statements), this.MemberOf(store.Target, store.Field)), "=", this.Expression(store.Value)));
+        break;
+      case IrExprStmt { Expression: IrMethodCall call }:
+        this.MethodStatement(call, statements);
         break;
       case IrExprStmt { Expression: var expression }:
         statements.Add(this.Effect(expression));
@@ -107,11 +145,14 @@ internal sealed partial class VbNetWriter {
         break;
       case IrFor loop:
         var frame = new Frame(true, loop.Step.Statements.Count > 0);
-        var body = this.Within(frame, loop.Body);
-        if (frame.Label is not null)
-          body.Add(new VnLabel(frame.Label));
-        body.AddRange(this.Statements(loop.Step));
-        statements.Add(new VnDo(this.Expression(loop.Condition), false, body));
+        statements.Add(new VnDo(this.Expression(loop.Condition), false, this.Block(body => {
+          this._frames.Push(frame);
+          this.Write(loop.Body, body);
+          this._frames.Pop();
+          if (frame.Label is not null)
+            body.Add(new VnLabel(frame.Label));
+          this.Write(loop.Step, body);
+        })));
         break;
       case IrSwitch choice:
         statements.Add(this.Select(choice));
@@ -145,6 +186,12 @@ internal sealed partial class VbNetWriter {
         this.ControlRefused(statement.GetType().Name[2..]);
         break;
     }
+  }
+
+  /// <summary>A declaration; the value is written before the variable takes its name, as it may read the one before it.</summary>
+  private VnDim Declaration(IrDeclare declare) {
+    var value = declare.Initializer is null ? this.Default(declare.Local.Type) : this.Expression(declare.Initializer);
+    return new VnDim(this.Declare(declare.Local), this.TypeName(declare.Local.Type), value);
   }
 
   /// <summary>
@@ -187,16 +234,23 @@ internal sealed partial class VbNetWriter {
     var body = this.Statements(attempt.Body);
     var catches = new List<VnCatch>();
     foreach (var clause in attempt.Catches) {
-      var name = clause.Local is { } local ? this.LocalName(local) : this.Fresh("caught");
-      var type = this.ClassName(clause.Class);
-      catches.Add(new VnCatch(name, type, clause.Filter is null ? null : this.Expression(clause.Filter), this.Statements(clause.Body)));
+      var (name, type) = ("", this.ClassName(clause.Class));
+      VnExpression? filter = null;
+      var handler = this.Block(statements => {
+        name = clause.Local is { } local ? this.Declare(local) : this.Fresh("caught");
+        filter = clause.Filter is null ? null : this.Expression(clause.Filter);
+        this.Write(clause.Body, statements);
+      });
+      catches.Add(new VnCatch(name, type, filter, handler));
     }
 
     return new VnTry(body, catches, attempt.Finally is null ? null : this.Statements(attempt.Finally));
   }
 
-  /// <summary>The .NET name of an exception class; a class of the module's own is refused.</summary>
+  /// <summary>The name of a class: its own for one of the module, .NET's for an exception class of the library, which refuses one .NET lacks.</summary>
   private string ClassName(IrClassType type) {
+    if (this._typeNames.TryGetValue(type, out var own))
+      return own;
     if (type.IsLibrary && ExceptionName(type) is { } name)
       return name;
 

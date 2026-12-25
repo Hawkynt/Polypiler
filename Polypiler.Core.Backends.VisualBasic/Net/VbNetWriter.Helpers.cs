@@ -31,7 +31,7 @@ internal sealed partial class VbNetWriter {
       changed = false;
       foreach (var key in this._helperKeys.Where(key => key.StartsWith("PlyEquals:", StringComparison.Ordinal)).ToList())
         foreach (var field in this.StructOf(key).Fields)
-          if (field.Type is { IsStruct: true, Declaration: IrStructType inner } && this._helperKeys.Add(VbNetHelpers.EqualsOf(this._typeNames[inner])))
+          if (field.Type.Declaration is { } inner && ComparesByValue(field.Type) && this._helperKeys.Add(VbNetHelpers.EqualsOf(this._typeNames[inner])))
             changed = true;
     }
 
@@ -41,31 +41,43 @@ internal sealed partial class VbNetWriter {
         yield return method;
   }
 
-  private IrStructType StructOf(string key) {
+  /// <summary>The structure or the class of a record whose equality a key names.</summary>
+  private IrTypeDeclaration StructOf(string key) {
     var name = key[(key.IndexOf(':') + 1)..];
-    return (IrStructType)this._typeNames.First(pair => pair.Value == name).Key;
+    return this._typeNames.First(pair => pair.Value == name).Key;
   }
+
+  private static bool ComparesByValue(IrType type) => type.IsStruct || type is { IsObject: true, ClassType.IsRecord: true };
 
   /// <summary>
   /// <c>PlyEquals(a, b)</c> of a structure: its fields in order, numbers and Booleans with <c>=</c>,
   /// floating-point numbers with <c>Equals</c> (a NaN equals a NaN, +0 equals -0), strings ordinally,
-  /// structures with their own equality and arrays by identity.
+  /// structures and records with their own equality and arrays by identity. Two objects of a record
+  /// class are equal as well when both are <c>Nothing</c>, and not when one is.
   /// </summary>
   private VnMethod EqualsHelper(string key) {
     var type = this.StructOf(key);
     var name = this._typeNames[type];
+    var fields = type is IrClassType ? this.MembersOf(type).Names : null;
+    string NameOf(IrField field) => fields is null ? this._fieldNames[field] : ((IrClassType)type).PropertyOf(field) is { } property ? (string)fields[property] : fields[field];
     VnExpression? test = null;
     foreach (var field in type.Fields) {
-      VnExpression left = new VnMember(new VnName("a"), this._fieldNames[field]);
-      VnExpression right = new VnMember(new VnName("b"), this._fieldNames[field]);
+      VnExpression left = new VnMember(new VnName("a"), NameOf(field));
+      VnExpression right = new VnMember(new VnName("b"), NameOf(field));
       VnExpression same = field.Type switch {
-        { IsStruct: true } => new VnInvoke(new VnName("PlyEquals"), [left, right]),
+        _ when ComparesByValue(field.Type) => new VnInvoke(new VnName("PlyEquals"), [left, right]),
         { IsFloat: true } => new VnInvoke(new VnMember(left, "Equals"), [right]),
         { IsString: true } => new VnInvoke(new VnName("System.String.Equals"), [left, right]),
         var reference when reference.IsArray || reference.IsObject => new VnBinary(left, "Is", right),
         _ => new VnBinary(left, "=", right)
       };
       test = test is null ? same : new VnBinary(test, "AndAlso", same);
+    }
+
+    if (type is IrClassType) {
+      static VnBinary Holds(string side) => new(new VnName(side), "IsNot", new VnLiteral("Nothing"));
+      var both = new VnBinary(Holds("a"), "AndAlso", Holds("b"));
+      test = new VnBinary(new VnBinary(new VnName("a"), "Is", new VnName("b")), "OrElse", test is null ? both : new VnBinary(both, "AndAlso", test));
     }
 
     return new VnMethod("Private", "PlyEquals", [new("a", name), new("b", name)], "Boolean", [new VnReturn(test ?? new VnLiteral("True"))]);

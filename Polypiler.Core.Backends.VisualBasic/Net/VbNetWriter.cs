@@ -62,6 +62,8 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
     this._moduleNames.UnionWith(VbNetNaming.Reserved);
     var moduleName = VbNetNaming.Valid(module.Name, "Module");
     this._moduleNames.Add(moduleName);
+    this._moduleName = moduleName;
+    this.FindMembers(module);
     foreach (var foreign in module.ForeignFunctions)
       this.Refuse(VisualBasicEmitter.InexpressibleDescriptor, $"the foreign function '{foreign.Name}' cannot be called from Visual Basic profile '{profile.Name}'");
 
@@ -69,27 +71,36 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
     this.NameFunctions(module);
     foreach (var constant in module.Constants)
       this._constants[constant.Name] = this.Take(VbNetNaming.Valid(constant.Name, "Table"));
-    foreach (var global in module.Globals)
+    foreach (var global in module.Globals.Where(global => !this._staticFields.ContainsKey(global.Name)))
       this._globals[global.Name] = this.Take(VbNetNaming.Valid(global.Name, "Global"));
 
     var members = new List<VnDeclaration>(structures);
     foreach (var constant in module.Constants)
       members.Add(this.Constant(constant));
     this.BeginFunction("the module", []);
-    foreach (var global in module.Globals)
+    foreach (var global in module.Globals.Where(global => !this._staticFields.ContainsKey(global.Name)))
       members.Add(new VnField("Private", this._globals[global.Name], this.TypeName(global.Type), global.Initializer is null ? this.Default(global.Type) : this.Expression(global.Initializer)));
     if (module.Initializer is { } initializer)
       members.Add(new VnMethod("", "New", [], null, [new VnCallStatement(new VnInvoke(new VnName(this._functions[initializer]), []))]));
 
+    foreach (var declaration in module.Types.Where(IsWrittenClass))
+      members.Add(declaration is IrClassType type ? this.Class(type) : this.Interface((IrInterfaceType)declaration));
+
     var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
     var helpers = new List<HelperText>();
-    foreach (var function in module.Functions.Where(function => !this._shapeConstructors.Contains(function.Name))) {
+    foreach (var function in module.Functions.Where(function => !this._shapeConstructors.Contains(function.Name) && !this.IsMember(function))) {
       members.Add(this.Function(function));
       if (copied.Contains(function.Name))
         helpers.Add(ImplementationSources.Helper(this._functions[function.Name], module.Implementations.First(pair => pair.Function == function.Name).Implementation, ""));
     }
 
     this._function = "";
+    if (this._needsUninitialized) {
+      var marker = VbNetHelpers.UninitializedClass;
+      members.Add(marker);
+      helpers.Add(new(marker.Name, marker.Name, EmittedHelper.OwnLicence, EmittedHelper.OriginOf(VisualBasicHelpers.Folder), ""));
+    }
+
     foreach (var helper in this.HelperMethods()) {
       members.Add(helper);
       if (!helpers.Any(known => known.Name == helper.Name))
@@ -115,7 +126,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
   }
 
   private void NameFunctions(IrModule module) {
-    foreach (var group in module.Functions.Where(function => function.IsPublic).GroupBy(function => VbNetNaming.Valid(function.Name, "Function"), StringComparer.OrdinalIgnoreCase)) {
+    foreach (var group in module.Functions.Where(function => function.IsPublic && !this.IsMember(function)).GroupBy(function => VbNetNaming.Valid(function.Name, "Function"), StringComparer.OrdinalIgnoreCase)) {
       var first = group.First();
       if (group.Skip(1).FirstOrDefault() is { } second)
         this.Refuse(VisualBasicEmitter.NameCollisionDescriptor, $"exports '{first.Name}' and '{second.Name}' both map to the Visual Basic name '{group.Key}'");
@@ -125,16 +136,16 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
         this._functions[function.Name] = name;
     }
 
-    foreach (var function in module.Functions.Where(function => !function.IsPublic && !this._shapeConstructors.Contains(function.Name)))
+    foreach (var function in module.Functions.Where(function => !function.IsPublic && !this.IsMember(function) && !this._shapeConstructors.Contains(function.Name)))
       this._functions[function.Name] = this.Take(VbNetNaming.Valid(function.Name, "Function"));
   }
 
-  /// <summary>The structures of the module's structs, each with a constructor of every field; an enum is its underlying integer.</summary>
+  /// <summary>Names every type, and gives the structures of the module's structs, each with a constructor of every field; an enum is its underlying integer.</summary>
   private List<VnDeclaration> Types(IrModule module) {
     foreach (var declaration in module.Types) {
-      if (declaration is IrStructType || IsShape(declaration))
+      if (declaration is IrStructType or IrClassType || IsWrittenClass(declaration))
         this._typeNames[declaration] = this.Take(VbNetNaming.Valid(declaration.Name, "Record"));
-      else if (declaration is not IrEnumType)
+      else if (declaration is not (IrEnumType or IrInterfaceType))
         this.Refuse(VisualBasicEmitter.TypeUnsupportedDescriptor, $"the type '{declaration.Name}' ({declaration.GetType().Name[2..]}) has no Visual Basic representation in profile '{profile.Name}'");
     }
 
@@ -197,8 +208,10 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
     switch (type) {
       case { IsStruct: true, Declaration: { } declaration } when this._typeNames.TryGetValue(declaration, out var name):
         return name;
-      case { IsObject: true, Declaration: IrClassType shape } when this._typeNames.TryGetValue(shape, out var name):
+      case { IsObject: true, Declaration: { } reference } when this._typeNames.TryGetValue(reference, out var name):
         return name;
+      case { InterfaceType: { IsDisposable: true } disposable }:
+        return this.InterfaceName(disposable);
       case { IsArray: true, Element: { } element }:
         return this.TypeName(element) + "()";
       case { IsString: true }:
@@ -264,13 +277,18 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
 
   private VnMethod Function(IrFunction function) {
     this.BeginFunction(function.Name, [this._functions[function.Name]]);
-    var parameters = function.Parameters.Select(parameter => new VnParameter(this.LocalName(parameter), this.TypeName(parameter.Type))).ToList();
-    var body = this.Statements(function.Body);
-    var isFunction = function.ReturnType.Representation != IrType.Void;
-    if (isFunction && body is not [.., VnReturn or VnThrow])
-      body.Add(new VnReturn(this.Default(function.ReturnType)));
+    return new VnMethod(function.IsPublic ? "Public" : "Private", this._functions[function.Name], this.Parameters(function, 0), this.ResultName(function), this.Body(function));
+  }
 
-    return new VnMethod(function.IsPublic ? "Public" : "Private", this._functions[function.Name], parameters, isFunction ? this.TypeName(function.ReturnType) : null, body);
+  /// <summary>The type of the result of a function, or <see langword="null"/> for one that gives none.</summary>
+  private string? ResultName(IrFunction function) => function.ReturnType.Representation == IrType.Void ? null : this.TypeName(function.ReturnType);
+
+  /// <summary>The statements of a function, a value returned at the end where the compiler does not see that none is needed.</summary>
+  private List<VnStatement> Body(IrFunction function) {
+    var body = this.Statements(function.Body);
+    if (function.ReturnType.Representation != IrType.Void && body is not [.., VnReturn or VnThrow])
+      body.Add(new VnReturn(this.Default(function.ReturnType)));
+    return body;
   }
 
 }
