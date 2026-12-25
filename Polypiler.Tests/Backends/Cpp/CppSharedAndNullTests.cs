@@ -143,6 +143,12 @@ public sealed class CppSharedAndNullTests {
     /** @param {string|null} s @returns {string} */
     function andMark(s) { return s !== null ? s : 'no'; }
 
+    /** @param {string|null} s @returns {string|null} */
+    function keep(s) { return s === null ? null : s; }
+
+    /** @returns {int32} */
+    export function kept() { return (keep(text(0)) === null ? 1 : 0) + lengthOr(keep(text(2))); }
+
     /** @returns {string} */
     export function choices() { return orNone(text(0)) + orNone(text(2)) + andMark(text(0)) + andMark(text(2)); }
 
@@ -193,7 +199,7 @@ public sealed class CppSharedAndNullTests {
     }
   }
 
-  private static string Snake(string name) => Regex.Replace(name, "(?<=[a-z0-9])[A-Z]", "_$0").ToLowerInvariant();
+  private static string Snake(string name) => Regex.Replace(name, "(?<!^)[A-Z]", "_$0").ToLowerInvariant();
 
   /// <summary>Runs every public function without parameters in the three standards.</summary>
   /// <returns>What each function gave.</returns>
@@ -332,10 +338,92 @@ public sealed class CppSharedAndNullTests {
     var t = L("t", _texts);
     var module = new IrModule("M", [Function("F", IrType.String, [], new IrDeclare(t, Array(Text(null), Text("b"))),
       new IrReturn(new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [Text("<"), At(R(t), 0), At(R(t), 1), Text(null), Text(">")]))),
+      Function("same", IrType.Bool, [], new IrReturn(new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [Text(null), Text(null)]))),
       Function("split", IrType.String, [], new IrDeclare(t, new IrIntrinsic(IrIntrinsicOp.StrSplit, _texts, [Text("a,b,c"), Text(","), I(int.MaxValue)])),
         Store(R(t), 1, Text(null)), new IrReturn(new IrIntrinsic(IrIntrinsicOp.StrJoin, IrType.String, [Text("-"), R(t)])))
     ]);
-    CompileAndRunAllStandards(module, "#include \"m.hpp\"\nint main() { return m::f() == \"<b>\" && m::split() == \"a--c\" ? 0 : 1; }\n");
+    CompileAndRunAllStandards(module, "#include \"m.hpp\"\nint main() { return m::f() == \"<b>\" && m::same() && m::split() == \"a--c\" ? 0 : 1; }\n");
+  }
+
+  /// <summary>Test design 1 and 7: a container reached through another container, a struct, an optional or a function, and written there.</summary>
+  private static IrModule Places() {
+    var items = new IrField("Items", _ints, false);
+    var holder = new IrStructType("Holder", [items]) { IsEquatable = true };
+    var held = IrType.Struct(holder);
+    var inner = new IrField("Inner", held, false);
+    var outer = new IrStructType("Outer", [inner]) { IsEquatable = true };
+    var nested = IrType.Struct(outer);
+    var list = IrType.List(_ints);
+    var map = IrType.Map(IrType.String, _ints, MapOrder.Insertion);
+    var optional = IrType.Optional(_ints);
+    var union = IrType.Union(IrType.I64, IrType.String);
+    var sequence = IrType.Sequence(_ints, true);
+    var measure = IrType.Function(IrType.I32, IrType.String);
+    IrLocal a = L("a", _ints), b = L("b", _ints), rows = L("rows", _rows), row = L("row", _ints), l = L("l", list), m = L("m", map), k = L("k", IrType.String);
+    IrLocal data = L("data", _ints), table = L("table", _rows), named = L("named", list), holders = L("holders", IrType.Array(held)), h = L("h", IrType.Array(held));
+    IrLocal n = L("n", nested), o = L("o", optional), u = L("u", union), text = L("text", IrType.String), f = L("f", measure), x = L("x", IrType.I32), t = L("t", IrType.String);
+    IrExpr First(IrLocal of) => new IrCollection(IrCollectionOp.ListGet, _ints, [R(of), I(0)]);
+    IrStmt One() => new IrDeclare(a, Array(I(1)));
+    IrStmt Call(string name, params IrExpr[] arguments) => new IrExprStmt(new IrCall(name, IrType.Void, arguments));
+    return new IrModule("Places", [
+      Function("writeRow", false, IrType.Void, [table], Store(At(R(table), 0), 0, I(5))),
+      Function("rowsOfAParameter", IrType.I32, [], new IrDeclare(rows, Array(Array(I(1)))), Call("writeRow", R(rows)), new IrReturn(At(At(R(rows), 0), 0))),
+      Function("writeListed", false, IrType.Void, [named], Store(First(named), 0, I(6))),
+      Function("listOfAParameter", IrType.I32, [], new IrDeclare(l, new IrCollection(IrCollectionOp.ListOf, list, [Array(I(1))])), Call("writeListed", R(l)), new IrReturn(At(First(l), 0))),
+      Function("writeHeld", false, IrType.Void, [h], Store(new IrFieldLoad(At(R(h), 0), items), 0, I(7))),
+      Function("structsOfParameter", IrType.I32, [], new IrDeclare(holders, Array(new IrStructNew(held, [Array(I(1))]))), Call("writeHeld", R(holders)),
+        new IrExprStmt(new IrStep(At(new IrFieldLoad(At(R(holders), 0), items), 0), true, false, false)), new IrReturn(At(new IrFieldLoad(At(R(holders), 0), items), 0))),
+      Function("structInStruct", IrType.I32, [], new IrDeclare(n, new IrStructNew(nested, [new IrStructNew(held, [Array(I(1))])])), One(),
+        new IrFieldStore(new IrFieldLoad(R(n), inner), items, R(a)), Store(R(a), 0, I(4)),
+        new IrReturn(Sum(At(new IrFieldLoad(new IrFieldLoad(R(n), inner), items), 0), Flag(new IrStructEquals(R(n), R(n)), 10)))),
+      Function("elementOfAList", IrType.I32, [], new IrDeclare(l, new IrCollection(IrCollectionOp.ListOf, list, [Array(I(1))])), new IrDeclare(b, First(l)), Store(R(b), 0, I(8)),
+        new IrReturn(At(First(l), 0))),
+      Function("valuesOfAMap", IrType.I32, [], new IrDeclare(m, new IrCollection(IrCollectionOp.MapNew, map, [])), One(),
+        new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [R(m), Text("k"), R(a)])),
+        new IrForEachCollection(R(m), EnumerationMode.Live, k, row, Block(Store(R(row), 0, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [R(k)])), Store(R(row), 0, Sum(At(R(row), 0), I(2))))),
+        new IrReturn(At(R(a), 0))),
+      Function("chosen", IrType.I32, [], One(), new IrDeclare(b, Array(I(2))), new IrDeclare(row, new IrConditional(new IrIsNull(R(b)), R(b), R(a))), Store(R(row), 0, I(9)), new IrReturn(At(R(a), 0))),
+      Function("unwrapped", IrType.I32, [], One(), new IrDeclare(o, new IrSome(R(a))), new IrDeclare(b, new IrUnwrap(R(o))), Store(R(b), 0, I(3)), new IrReturn(At(R(a), 0))),
+      Function("coalesced", IrType.I32, [], One(), new IrDeclare(o, new IrNone(optional)), new IrDeclare(b, new IrCoalesce(R(o), R(a))), Store(R(b), 0, I(3)), new IrReturn(At(R(a), 0))),
+      Function("isMissing", IrType.I32, [data], new IrReturn(Flag(new IrReferenceEquals(new IrNull(_ints), R(data)), 1))),
+      Function("missing", IrType.I32, [], new IrReturn(Sum(new IrCall("isMissing", IrType.I32, [new IrNull(_ints)]), new IrCall("isMissing", IrType.I32, [Array(I(1))])))),
+      Function("unionOfText", IrType.I32, [], new IrDeclare(t, Text("four")), new IrDeclare(u, new IrUnionOf(union, 1, R(t))),
+        new IrReturn(new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [new IrUnionValue(R(u), 1)]))),
+      Function("inner", sequence, [data], new IrYield(R(data))),
+      Function("delegated", sequence, [data], new IrYieldFrom(new IrCall("inner", sequence, [R(data)]))),
+      Function("yieldedFrom", IrType.I32, [], One(), new IrForEachSequence(row, new IrCall("delegated", sequence, [R(a)]), Block(Store(R(row), 0, I(5)))), new IrReturn(At(R(a), 0))),
+      Function("sequenceOfRows", IrType.I32, [], One(), new IrDeclare(rows, Array(R(a))), new IrForEachSequence(row, new IrArraySequence(R(rows)), Block(Store(R(row), 0, I(6)))), new IrReturn(At(R(a), 0))),
+      Function("writeThenReplace", false, IrType.I32, [data], Store(R(data), 0, I(9)), new IrAssign(data, Array(I(2))), new IrReturn(At(R(data), 0))),
+      Function("replacedParameter", IrType.I32, [], One(), new IrDeclare(l, new IrCollection(IrCollectionOp.ListOf, list, [Array(I(1))])),
+        new IrDeclare(x, Sum(new IrCall("writeThenReplace", IrType.I32, [R(a)]), new IrCall("writeThenReplace", IrType.I32, [First(l)]))), new IrReturn(Sum(R(x), At(R(a), 0), At(First(l), 0)))),
+      Function("temporary", IrType.I32, [], Call("writeRow", Array(Array(I(1)))), new IrReturn(I(1))),
+      Function("measure", false, IrType.I32, [text], new IrReturn(new IrConditional(new IrIsNull(R(text)), I(7), new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [R(text)])))),
+      Function("textFunction", IrType.I32, [], new IrDeclare(f, new IrFunctionRef(measure, "measure")), new IrReturn(Sum(new IrInvoke(IrType.I32, R(f), [Text(null)]), new IrInvoke(IrType.I32, R(f), [Text("ab")]))))
+    ]) { Types = [holder, outer] };
+  }
+
+  [Test, Category("EndToEnd")]
+  public void PlacesInsideOthers_RunAsTheInterpreterDoes() {
+    Assert.That(IrVerifier.Verify(Places()), Is.Empty);
+    var results = RunAsTheInterpreterDoes(Places());
+    Assert.That((results["rowsOfAParameter"], results["structsOfParameter"], results["structInStruct"], results["replacedParameter"], results["textFunction"]),
+      Is.EqualTo(("5", "8", "14", "22", "9")));
+  }
+
+  /// <summary>The list a task gives is the list its caller writes to; the results of several tasks are one list.</summary>
+  [Test, Category("EndToEnd")]
+  public void ResultsOfTasks_AreShared() {
+    var task = IrType.Async(_ints);
+    IrLocal data = L("data", _ints), a = L("a", _ints), b = L("b", _ints), rows = L("rows", _rows), copy = L("copy", _rows);
+    var module = new IrModule("M", [
+      Function("one", false, task, [data], new IrReturn(new IrAwait(new IrAsync(IrAsyncOp.FromResult, task, [R(data)])))),
+      Function("F", IrType.Async(IrType.I32), [], new IrDeclare(a, Array(I(1))), new IrDeclare(b, new IrAwait(new IrCall("one", task, [R(a)]))), Store(R(b), 0, I(4)),
+        new IrDeclare(rows, new IrAwait(new IrAsync(IrAsyncOp.WhenAll, IrType.Async(_rows), [new IrCall("one", task, [R(a)]), new IrCall("one", task, [R(b)])]))),
+        new IrDeclare(copy, R(rows)), Store(At(R(copy), 1), 0, Sum(At(R(a), 0), I(3))), Store(R(copy), 0, Array(I(20))),
+        new IrReturn(Sum(At(R(a), 0), At(At(R(rows), 0), 0))))
+    ]);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    CompileAndRunAllStandards(module, "#include \"m.hpp\"\nint main() { return m::f().await() == 27 ? 0 : 1; }\n");
   }
 
   /// <summary>Test design 5: an array is shared from the write on that a second name could see.</summary>
@@ -371,6 +459,16 @@ public sealed class CppSharedAndNullTests {
     };
     var text = Emit(new IrModule("M", [Function("F", IrType.I32, [data], [.. body, new IrReturn(At(R(data), 0))])]));
     Assert.That(text, Does.Contain("f(" + declared + ")"), text);
+  }
+
+  /// <summary>An array of a struct of an array, no element of which has a second name, is written through the reference.</summary>
+  [Test]
+  public void AParameterWrittenInsideAStruct_IsPassedByAReferenceThatWrites() {
+    var items = new IrField("Items", _ints, false);
+    var holder = new IrStructType("Holder", [items]);
+    var data = L("data", IrType.Array(IrType.Struct(holder)));
+    var text = Emit(new IrModule("M", [Function("F", IrType.Void, [data], Store(new IrFieldLoad(At(R(data), 0), items), 0, I(1)))]) { Types = [holder] });
+    Assert.That(text, Does.Contain("void f(std::vector<Holder>& data)"), text);
   }
 
 }

@@ -68,8 +68,6 @@ public static partial class CppEmitter {
     private string EmitHeld(IrExpr expression) {
       var form = this.FormOf(expression);
       var isShared = CppForm.IsContainer(expression.Type) && form is { IsShared: true };
-      if (isShared && IsNew(expression))
-        return this.EmitValue(expression);
       if (!isShared && !(CppForm.IsText(expression.Type) && form is { IsOptionalText: true }))
         return this.EmitExpr(expression);
       if (!form!.MayBeNull)

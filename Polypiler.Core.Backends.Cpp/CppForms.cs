@@ -366,9 +366,6 @@ internal sealed class CppForms {
       case IrArrayLoad load:
         this.Write(load.Array);
         break;
-      case IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } load:
-        this.Write(load.Arguments[0]);
-        break;
       case IrFieldLoad { Target.Type.IsStruct: true } load:
         this.WriteThrough(load.Target);
         break;
