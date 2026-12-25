@@ -131,6 +131,51 @@ public sealed class CppTwoStepTests {
     }
     """;
 
+  /// <summary>Test design 1: the parameters of a constructor by the way the factory hands them on - an object, a truth value, a number of floating point and a text the constructor gives another value.</summary>
+  private const string Parameters = """
+    /** @param {Link} link @returns {int32} */
+    function look(link) { return link.size; }
+    export class Seed {
+      /** @param {int32} size */
+      constructor(size) { /** @type {int32} */ this.size = size; }
+    }
+    export class Link {
+      /** @param {Seed} seed @param {boolean} doubled @param {number} part @param {string} name */
+      constructor(seed, doubled, part, name) {
+        name = name + "!";
+        /** @type {int32} */ this.size = doubled ? seed.size * 2 : seed.size;
+        /** @type {number} */ this.part = part;
+        /** @type {string} */ this.name = name;
+        /** @type {int32} */ this.seen = look(this);
+      }
+    }
+    /** @returns {int32} */
+    export function run() {
+      const link = new Link(new Seed(4), true, 0.5, "ab");
+      return link.seen * 100 + link.name.length * 10 + (link.part === 0.5 ? 1 : 0);
+    }
+    """;
+
+  /// <summary>Test design 2: the object is handed on by the method of an interface and by one of the base class the constructor calls.</summary>
+  private const string Called = """
+    public interface IGrown { int Grow(int by); }
+    public class Plant : IGrown {
+      public int Size;
+      public int First;
+      public Plant(int size) { Size = size; First = ((IGrown)this).Grow(1); }
+      public int Grow(int by) { Size += by; return Snippet.Look(this); }
+      public virtual int Twice() { return Snippet.Look(this) * 2; }
+    }
+    public class Bush : Plant {
+      public int Second;
+      public Bush() : base(3) { Second = base.Twice(); }
+    }
+    public static class Snippet {
+      public static int Look(Plant plant) { return plant.Size; }
+      public static int Run() { var bush = new Bush(); return bush.First * 10 + bush.Second; }
+    }
+    """;
+
   /// <summary>Test design 9: a constructor that reads and writes fields and calls its own methods, in one class of a derived one.</summary>
   private const string Plain = """
     export class Shape {
@@ -167,6 +212,8 @@ public sealed class CppTwoStepTests {
   [TestCase(Skipping, 77231, true)]
   [TestCase(Closure, 9, true)]
   [TestCase(Chained, 1210, true)]
+  [TestCase(Parameters, 831, true)]
+  [TestCase(Called, 48, true)]
   [TestCase(Plain, 10, false)]
   public void Construction_RunsAsTheSourceDoes(string source, int expected, bool inTwoSteps) {
     var module = Import(source);
@@ -189,6 +236,24 @@ public sealed class CppTwoStepTests {
     Assert.That(chained, Does.Not.Contain("std::shared_ptr<Root> make"));
     var derived = Header(Import(Derived));
     Assert.That(derived, Does.Contain("static std::shared_ptr<Item> make_").And.Contain("  void construct_"));
+  }
+
+  /// <summary>Test design 2: the statements of a value count as the constructor's own; that the backend refuses such a value (#3241) is all it says.</summary>
+  [TestCase(true)]
+  [TestCase(false)]
+  public void ABlockValueOfAConstructor_IsLookedInto(bool inItsBody) {
+    var (type, size) = (new IrClassType("Part"), new IrField("size", IrType.I32, false));
+    type.Define([size]);
+    var constructor = new IrConstructor("Part.ctor");
+    type.DefineMembers([constructor], [], [], []);
+    var (self, part) = (L("this", IrType.Object(type)), L("part", IrType.Object(type)));
+    var look = new IrCall("look", IrType.I32, [R(self)]);
+    var value = inItsBody ? new IrBlockValue(Block(new IrExprStmt(look)), I(1)) : new IrBlockValue(Block(new IrFieldStore(R(self), size, I(2))), look);
+    var module = new IrModule("Snippet", [
+      Function("look", IrType.I32, [part], new IrReturn(new IrFieldLoad(R(part), size))),
+      Function("Part.ctor", false, IrType.Void, [self], new IrFieldStore(R(self), size, value))
+    ]) { Types = [type] };
+    Assert.That(CppEmitter.Check(module).Select(problem => problem.Message), Has.All.Contain(nameof(IrBlockValue)).And.Not.Empty);
   }
 
 }
