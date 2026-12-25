@@ -161,7 +161,7 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | Backend | Type | none | some `x` | is none | unwrap |
 | --- | --- | --- | --- | --- | --- |
 | C# | `T` | `null` | `x` | `x == null` | `x` |
-| C++, a list, an array or a map | `std::shared_ptr<T>` | `nullptr` | the variable's own cell | `x == nullptr` | `*x`, `ply_unwrap(x)` throws `std::logic_error` "missing value" |
+| C++, a list, an array, a map or a set | `std::shared_ptr<T>` | `nullptr` | `x`, which is a `std::shared_ptr<T>` too | `x == nullptr` | `*x`, `ply_unwrap(x)` throws `std::logic_error` "missing value" |
 | C++, a string, a function value or an object | `std::optional<T>` | `std::optional<T>{}` | `std::optional<T>(x)` | `!x.has_value()` | `*x`, `ply_unwrap(x)` |
 | Go, an array or a function value | `[]T`, `func(…) T` | `nil` | `x` | `x == nil` | `x`; untested, a panic `missing value` for `nil` |
 | Go, a string | `*string` | `nil` | `&[]string{x}[0]` | `x == nil` | `*x`; untested, a panic `missing value` for `nil` |
@@ -178,18 +178,25 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | JVM | the reference type | `aconst_null` | `x` | `x == null` | `x`; untested, `IllegalStateException` for `null` |
 | Batch | the handle | the none token | the handle | a test for the token | the handle; untested, the `MissingValue` trap |
 
-**C++.** A list, an array and a map are values in C++, so an optional cannot hold one without
-copying it. Their optional is a `std::shared_ptr`: a variable an optional is made of lives in a
-shared cell, as a variable a closure captures does, and the optional holds the same cell, so a change
-made through either is seen through both. Giving the variable a new value gives it a new cell, and
-the optional keeps the old one. A string and a function value cannot be changed, and an object is a
-`std::shared_ptr` already, so a copy of theirs cannot be told apart from the reference. Two cases
-still differ from the IR:
+**C++.** The backend decides for each list, array, map and set which of two forms C++ holds it in
+(#3206, #3209). It is a value, `std::vector<T>`, `PlyMap` or `PlySet`, where nobody can tell a value from
+a reference: it is never `null`, and nothing writes to it while a second name for it exists. A parameter
+of that form is passed by `const&`, or by `&` where the function writes to it. Anywhere else it is a
+`std::shared_ptr` to the container:
 
-- Some of a parameter, a field, an array element or a global is a new shared copy of it: the C++
-  backend passes and keeps those collections as values, so no other variable shares them.
-- A variable a closure captures and an optional is made of has one cell. A new value given to the
-  variable after the optional was made is seen through the optional too.
+- where it may be `null`: it is given `null`, a constructor leaves the field unset, or a function a
+  caller outside the module can reach tests its parameter for `null`;
+- where an optional holds it, or two references are compared;
+- where it has two names and is written through one of them;
+- where a field, a global, an element or a variable a closure captures is passed to a function and can be
+  given another container.
+
+Places a container flows between have one form, and so have an overriding method and the one it
+overrides. Reading an element or the length of `null` throws `std::runtime_error` "null reference".
+
+A string is a `std::optional<std::string>` where it may be `null`, and a `std::string` elsewhere. A
+string and a function value cannot be changed, and an object is a `std::shared_ptr` already, so a copy
+of theirs cannot be told apart from the reference.
 
 **The Perl frontend.** A sub without a result contract whose every return gives one reference
 type, beside a bare `return`, returns that reference. A map has no `null`, so a hash reference and

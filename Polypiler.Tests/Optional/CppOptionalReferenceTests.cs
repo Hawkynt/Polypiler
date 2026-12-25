@@ -35,7 +35,7 @@ public sealed class CppOptionalReferenceTests {
   [Test]
   public void SomeOfAVariable_SharesItsStorage() {
     var text = Emit(OptionalReferenceModules.Aliased());
-    Assert.That(text, Does.Contain("auto list = std::make_shared<std::vector<std::int32_t>>(std::vector<std::int32_t>{});"), text);
+    Assert.That(text, Does.Contain("auto list = std::make_shared<std::vector<std::int32_t>>();"), text);
     Assert.That(text, Does.Contain("std::shared_ptr<std::vector<std::int32_t>> held = list;"), text);
     Assert.That(text, Does.Contain("((*list)).push_back(7)"), text);
   }
@@ -48,12 +48,11 @@ public sealed class CppOptionalReferenceTests {
   }
 
   /// <summary>
-  /// A variable a closure also captures keeps the closure's one cell, which the optional shares: a new
-  /// value given to the variable after the optional was made is seen through it too, a difference to
-  /// the IR that docs/reference/optional-values.md names.
+  /// The cell of a variable a closure captures holds the list as a shared pointer too: a new list given to
+  /// the variable is seen by the closure, and the optional keeps the one it was made of (#3206).
   /// </summary>
   [Test]
-  public void AVariableAClosureCaptures_SharesTheCell() {
+  public void AVariableAClosureCaptures_LeavesTheOptional() {
     var ints = IrType.List(IrType.I32);
     var list = new IrLocal("list", ints);
     var held = new IrLocal("held", IrType.Optional(ints));
@@ -64,17 +63,17 @@ public sealed class CppOptionalReferenceTests {
       new IrAssign(list, new IrCollection(IrCollectionOp.ListNew, ints, [])),
       new IrReturn(new IrInvoke(IrType.I32, lambda, []))]))]);
     var text = Emit(module);
-    Assert.That(text, Does.Contain("held = list;").And.Contain("(*list) = std::vector<std::int32_t>{};"), text);
+    Assert.That(text, Does.Contain("held = (*list);").And.Contain("(*list) = std::make_shared<std::vector<std::int32_t>>();"), text);
   }
 
-  /// <summary>Some of a parameter, which C++ passes by value or by reference, is a new shared copy of it.</summary>
+  /// <summary>A parameter an optional is made of is passed as the shared pointer the optional holds (#3206).</summary>
   [Test]
-  public void SomeOfAParameter_IsANewSharedValue() {
+  public void SomeOfAParameter_SharesItsStorage() {
     var ints = IrType.List(IrType.I32);
     var list = new IrLocal("list", ints);
     var module = new IrModule("M", [new IrFunction("F", true, IrType.Bool, [list], [], new IrBlock([
       new IrReturn(new IrIsNone(new IrSome(new IrLocalRef(list))))]))]);
-    Assert.That(Emit(module), Does.Contain("(std::make_shared<std::vector<std::int32_t>>(list) == nullptr)"));
+    Assert.That(Emit(module), Does.Contain("bool f(std::shared_ptr<std::vector<std::int32_t>> list) {").And.Contain("return (list == nullptr);"));
   }
 
   /// <summary>A shared optional declared without a value is <c>nullptr</c>; <c>??</c> of two of them tests for <c>nullptr</c>.</summary>

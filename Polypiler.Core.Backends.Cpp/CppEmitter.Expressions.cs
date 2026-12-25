@@ -10,7 +10,11 @@ public static partial class CppEmitter {
 
   private sealed partial class Writer {
 
-    private string EmitExpr(IrExpr expression) {
+    /// <summary>The value of an expression in the form of its place (<see cref="CppForm"/>).</summary>
+    private string EmitExpr(IrExpr expression) => IsNew(expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
+
+    /// <summary>An expression as C++ gives it: a new container by value.</summary>
+    private string EmitValue(IrExpr expression) {
       return expression switch {
         IrConst constant => this.FormatScalarConstant(constant.Type, constant.Value),
         IrStrConst str => this.EmitStringLiteral(str.Value),
@@ -20,10 +24,10 @@ public static partial class CppEmitter {
         IrUnary unary => this.EmitUnary(unary),
         IrBinary binary => this.EmitBinary(binary),
         IrConvert convert => this.EmitConvert(convert),
-        IrConditional cond => $"({this.EmitExpr(cond.Condition)} ? {this.EmitExpr(cond.WhenTrue)} : {this.EmitExpr(cond.WhenFalse)})",
+        IrConditional cond => this.EmitConditional(cond),
         IrCall call => this.EmitCall(call),
         IrStep step => this.EmitStep(step),
-        IrBind bind => $"[&]() {{ {this.Assignment(bind.Local, this.EmitExpr(bind.Value))}; return {this.LocalAccess(bind.Local)}; }}()",
+        IrBind bind => $"[&]() {{ {this.LocalAccess(bind.Local)} = {this.EmitExpr(bind.Value)}; return {this.LocalAccess(bind.Local)}; }}()",
         IrArrayLoad load => this.EmitArrayLoad(load),
         IrArrayLength length => this.EmitArrayLength(length),
         IrNewArray newArray => this.EmitNewArray(newArray),
@@ -33,18 +37,19 @@ public static partial class CppEmitter {
         IrFieldLoad fieldLoad => this.EmitFieldLoad(fieldLoad),
         IrStructEquals structEquals => this.EmitStructEquals(structEquals),
         IrNew objNew => this.EmitObjectNew(objNew),
-        IrNull n when n.Type.Representation == IrType.String => this.EmitStringLiteral(""),
+        IrNull n when CppForm.IsText(n.Type) => "std::nullopt",
         IrNull => "nullptr",
         IrMethodCall methodCall => this.EmitMethodCall(methodCall),
+        IrReferenceEquals refEq when IsHeldApart(refEq.Left.Type) => this.EmitSame(refEq.Left, refEq.Right),
         IrReferenceEquals refEq => $"({this.EmitExpr(refEq.Left)} == {this.EmitExpr(refEq.Right)})",
-        IrNone none => $"{this.CppType(none.Type, inHeader: false)}{{}}",
+        IrNone none => $"{this.TypeOf(none)}{{}}",
         IrSome some => this.EmitSome(some),
         IrIsNone isNone => this.EmitIsNone(isNone),
         IrUnwrap unwrap => this.EmitUnwrap(unwrap),
         IrCoalesce coalesce => this.EmitCoalesce(coalesce),
-        IrIsNull isNull => $"(({this.EmitExpr(isNull.Value)}) == nullptr)",
+        IrIsNull isNull => this.EmitIsNull(isNull.Value),
         IrCollection collection => this.EmitCollection(collection),
-        IrThrowExpression throwExpr => $"[&]() -> {this.CppType(throwExpr.Type, inHeader: false)} {{ throw {this.EmitExceptionValue(throwExpr.Exception)}; }}()",
+        IrThrowExpression throwExpr => $"[&]() -> {this.TypeOf(throwExpr)} {{ throw {this.EmitExceptionValue(throwExpr.Exception)}; }}()",
         IrTypeTest typeTest => this.EmitTypeTest(typeTest),
         IrCast cast => this.EmitCast(cast),
         IrAsCast asCast => this.EmitAsCast(asCast),
@@ -58,12 +63,15 @@ public static partial class CppEmitter {
         IrAsync asyncExpr => this.EmitAsync(asyncExpr),
         IrArraySequence arraySeq => this.EmitArraySequence(arraySeq),
         IrForeignCall foreignCall => this.EmitForeignCall(foreignCall),
-        IrUnionOf made => $"{this.CppType(made.Union, inHeader: false)}(std::in_place_index<{made.Member}>, {this.EmitExpr(made.Value)})",
+        IrUnionOf made => $"{this.TypeOf(made)}(std::in_place_index<{made.Member}>, {this.EmitExpr(made.Value)})",
         IrUnionTagOf tag => this.EmitUnionTag(tag),
         IrUnionValue value => this.EmitUnionValue(value),
         _ => this.ReportUnsupportedConstruct(expression.GetType().Name)
       };
     }
+
+    /// <summary>Whether a type is a container or a string, whose <c>null</c> its form decides.</summary>
+    private static bool IsHeldApart(IrType type) => CppForm.IsContainer(type) || CppForm.IsText(type);
 
     private string EmitStringLiteral(string value) {
       this._sourceIncludes.Add("<string>");
@@ -79,35 +87,8 @@ public static partial class CppEmitter {
       return this.LocalAccess(localRef.Local);
     }
 
-    private string EmitCall(IrCall call) {
-      var targetName = this._functionNames[call.Function];
-      var args = call.Arguments.Select(this.EmitExpr).ToArray();
-      if (this._functionMap.TryGetValue(call.Function, out var targetFn) &&
-          this._paramModes.TryGetValue(targetFn, out var modes)) {
-        var needsTemp = false;
-        for (var i = 0; i < args.Length && i < modes.Length; ++i)
-          if (modes[i] == ParamMode.MutRef && call.Arguments[i] is not (IrLocalRef or IrGlobalRef))
-            needsTemp = true;
-
-        if (needsTemp) {
-          var binds = new System.Text.StringBuilder();
-          var callArgs = new string[args.Length];
-          for (var i = 0; i < args.Length; ++i) {
-            if (i < modes.Length && modes[i] == ParamMode.MutRef && call.Arguments[i] is not (IrLocalRef or IrGlobalRef)) {
-              var tmp = this.Temp("ply_arg");
-              binds.Append("auto ").Append(tmp).Append(" = ").Append(args[i]).Append("; ");
-              callArgs[i] = tmp;
-            } else {
-              callArgs[i] = args[i];
-            }
-          }
-          var retPrefix = call.Type.Representation == IrType.Void ? "" : "return ";
-          return $"[&]() {{ {binds}{retPrefix}{targetName}({string.Join(", ", callArgs)}); }}()";
-        }
-      }
-
-      return $"{targetName}({string.Join(", ", args)})";
-    }
+    private string EmitCall(IrCall call)
+      => this.EmitWithArguments(call.Function, 0, call.Arguments, call.Type, arguments => $"{this._functionNames[call.Function]}({arguments})");
 
     private string EmitUnary(IrUnary unary) {
       var operand = this.EmitExpr(unary.Operand);
@@ -187,6 +168,8 @@ public static partial class CppEmitter {
       // Two unions compare as std::variant does, the same index and equal alternatives; a struct member is refused, as its own == counts a NaN field equal to a NaN where the union's equality compares it as IEEE 754 does.
       if (binary.Left.Type.UnionType is { } union && union.Members.Any(member => (member.Underlying ?? member).IsStruct))
         return this.ReportUnsupportedConstruct($"== of {binary.Left.Type}");
+      if (CppForm.IsText(binary.Left.Type) && (binary.Left is IrNull || binary.Right is IrNull))
+        return binary.Op == IrBinaryOp.Equal ? this.EmitSame(binary.Left, binary.Right) : $"(!{this.EmitSame(binary.Left, binary.Right)})";
       if (TryComparisonOperator(binary.Op, out var cmp))
         return $"({left} {cmp} {right})";
 
@@ -346,27 +329,37 @@ public static partial class CppEmitter {
 
       var load = (IrArrayLoad)step.Target;
       this.UseHelper(CppHelpers.ArrayAt);
-      var arr = this.EmitExpr(load.Array);
+      // The element of an array nothing else holds is stepped before the array ends with the expression.
+      var (keep, arr) = this.Kept(load.Array);
       var idx = this.EmitExpr(load.Index);
       return step.Postfix
-        ? $"[&]() {{ auto& ply_el = {CppHelpers.ArrayAt}({arr}, {idx}); auto ply_old = ply_el; ply_el = {NextExpr("ply_old")}; return ply_old; }}()"
-        : $"[&]() {{ auto& ply_el = {CppHelpers.ArrayAt}({arr}, {idx}); ply_el = {NextExpr("ply_el")}; return ply_el; }}()";
+        ? $"[&]() {{ {keep}auto& ply_el = {CppHelpers.ArrayAt}({arr}, {idx}); auto ply_old = ply_el; ply_el = {NextExpr("ply_old")}; return ply_old; }}()"
+        : $"[&]() {{ {keep}auto& ply_el = {CppHelpers.ArrayAt}({arr}, {idx}); ply_el = {NextExpr("ply_el")}; return ply_el; }}()";
+    }
+
+    /// <summary>A container kept in a variable where it would end with the expression that makes it, and the container itself.</summary>
+    private (string Declaration, string Held) Kept(IrExpr container) {
+      if (this.IsPlace(container))
+        return ("", this.EmitHeld(container));
+
+      var variable = this.Temp("ply_held");
+      return ($"auto {variable} = {this.EmitExpr(container)}; ", this.FormOf(container) is { IsShared: true } ? $"(*{variable})" : variable);
     }
 
     private string EmitNewArray(IrNewArray array) {
       this.UseHelper(CppHelpers.NewArray);
-      var elemCpp = this.CppType(array.Type.Element!, inHeader: false);
+      var elemCpp = this.ElementTypeOf(array);
       return $"{CppHelpers.NewArray}<{elemCpp}>({this.EmitExpr(array.Length)})";
     }
 
     private string EmitArrayLength(IrArrayLength length) {
       this._sourceIncludes.Add("<cstdint>");
-      return $"static_cast<std::int32_t>(({this.EmitExpr(length.Array)}).size())";
+      return $"static_cast<std::int32_t>(({this.EmitHeld(length.Array)}).size())";
     }
 
     private string EmitArrayLoad(IrArrayLoad load) {
       this.UseHelper(CppHelpers.ArrayAt);
-      return $"{CppHelpers.ArrayAt}({this.EmitExpr(load.Array)}, {this.EmitExpr(load.Index)})";
+      return $"{CppHelpers.ArrayAt}({this.EmitHeld(load.Array)}, {this.EmitExpr(load.Index)})";
     }
 
     private string EmitStructNew(IrStructNew structNew) {
@@ -387,30 +380,19 @@ public static partial class CppEmitter {
       return $"({this.EmitExpr(equals.Left)} == {this.EmitExpr(equals.Right)})";
     }
 
-    private string EmitUnwrap(IrUnwrap unwrap) {
-      var val = this.EmitExpr(unwrap.Value);
-      if (unwrap.IsTested)
-        return $"(*({val}))";
-      this.UseHelper(CppHelpers.Unwrap);
-      return $"{CppHelpers.Unwrap}({val})";
-    }
-
-    private string EmitCoalesce(IrCoalesce coalesce) {
-      var val = this.EmitExpr(coalesce.Value);
-      var fb = this.EmitExpr(coalesce.Fallback);
-      var unwrapExpr = coalesce.Fallback.Type.IsOptional ? "ply_opt" : "*ply_opt";
-      var holds = IsShared(coalesce.Value.Type) ? "ply_opt != nullptr" : "ply_opt.has_value()";
-      return $"[&]() {{ auto ply_opt = {val}; return {holds} ? {unwrapExpr} : ({fb}); }}()";
-    }
-
     private string EmitIntrinsic(IrIntrinsic intrinsic) {
-      var args = intrinsic.Arguments.Select(this.EmitExpr).ToArray();
+      if (intrinsic.Op == IrIntrinsicOp.StrEquals)
+        return this.EmitSame(intrinsic.Arguments[0], intrinsic.Arguments[1]);
+      if (intrinsic.Op == IrIntrinsicOp.ArrayOf) {
+        this._sourceIncludes.Add("<vector>");
+        return $"std::vector<{this.ElementTypeOf(intrinsic)}>{{{string.Join(", ", intrinsic.Arguments.Select(value => this.EmitElement(value, intrinsic)))}}}";
+      }
+
+      if (intrinsic.Op == IrIntrinsicOp.StrConcat)
+        return "(" + string.Join(" + ", intrinsic.Arguments.Select(this.EmitText)) + ")";
+
+      var args = intrinsic.Arguments.Select(this.EmitHeld).ToArray();
       switch (intrinsic.Op) {
-        case IrIntrinsicOp.ArrayOf: {
-          var elemCpp = this.CppType(intrinsic.Type.Element!, inHeader: false);
-          this._sourceIncludes.Add("<vector>");
-          return $"std::vector<{elemCpp}>{{{string.Join(", ", args)}}}";
-        }
         case IrIntrinsicOp.ArrayCopy:
           this.UseHelper(CppHelpers.ArrayCopy);
           return $"{CppHelpers.ArrayCopy}({args[0]}, {args[1]}, {args[2]}, {args[3]}, {args[4]})";
@@ -419,7 +401,7 @@ public static partial class CppEmitter {
           return $"std::fill(({args[0]}).begin(), ({args[0]}).end(), {args[1]})";
         case IrIntrinsicOp.ArrayClear: {
           this._sourceIncludes.Add("<algorithm>");
-          var def = this.DefaultValue(intrinsic.Arguments[0].Type.Element!);
+          var def = this.DefaultValue(intrinsic.Arguments[0].Type.Element!, null);
           return $"std::fill(({args[0]}).begin(), ({args[0]}).end(), {def})";
         }
         case IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig: {
@@ -649,8 +631,6 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.StrCodeUnitAt:
           this.UseHelper(CppHelpers.StrCodeUnitAt);
           return $"{CppHelpers.StrCodeUnitAt}({args[0]}, {args[1]})";
-        case IrIntrinsicOp.StrConcat:
-          return "(" + string.Join(" + ", args) + ")";
         case IrIntrinsicOp.StrFromCodeUnit:
           this._sourceIncludes.Add("<string>");
           return $"std::string(1, static_cast<char>({args[0]}))";
@@ -670,8 +650,6 @@ public static partial class CppEmitter {
           return args.Length == 2
             ? $"[&]() {{ const auto& ply_s = {args[0]}; const std::int32_t ply_i = {args[1]}; return {CppHelpers.StrSubstring}(ply_s, ply_i, static_cast<std::int32_t>(ply_s.size()) - ply_i); }}()"
             : $"{CppHelpers.StrSubstring}({args[0]}, {args[1]}, {args[2]})";
-        case IrIntrinsicOp.StrEquals:
-          return $"({args[0]} == {args[1]})";
         case IrIntrinsicOp.StrCompareOrdinal:
           this.UseHelper(CppHelpers.StrCompare);
           return $"{CppHelpers.StrCompare}({args[0]}, {args[1]})";
@@ -701,10 +679,10 @@ public static partial class CppEmitter {
           return $"{CppHelpers.StrReplaceFirst}({args[0]}, {args[1]}, {args[2]})";
         case IrIntrinsicOp.StrSplit:
           this.UseHelper(CppHelpers.StrSplit);
-          return $"{CppHelpers.StrSplit}({args[0]}, {AsString(1)}, {args[2]})";
+          return this.Texts(intrinsic, $"{CppHelpers.StrSplit}({args[0]}, {AsString(1)}, {args[2]})");
         case IrIntrinsicOp.StrJoin:
           this.UseHelper(CppHelpers.StrJoin);
-          return $"{CppHelpers.StrJoin}({args[0]}, {args[1]})";
+          return $"{CppHelpers.StrJoin}({this.EmitText(intrinsic.Arguments[0])}, {args[1]})";
         case IrIntrinsicOp.StrTrim:
           this.UseHelper(CppHelpers.StrTrim);
           return $"{CppHelpers.StrTrim}({args[0]}, true, true)";
@@ -723,6 +701,11 @@ public static partial class CppEmitter {
       }
     }
 
+    /// <summary>The strings a helper gives, as the elements of a container some of whose strings may be <c>null</c>.</summary>
+    private string Texts(IrExpr made, string code) => this.FormOf(made)!.Element!.IsOptionalText
+      ? $"[&]() {{ const auto ply_texts = {code}; return {this.HeldTypeOf(made)}(ply_texts.begin(), ply_texts.end()); }}()"
+      : code;
+
     private string EmitEnumIntrinsic(IrIntrinsic intrinsic, string[] args) {
       var enumType = (intrinsic.Arguments[0].Type.EnumType ?? intrinsic.Type.EnumType)!;
       var enumName = this._typeNames[enumType];
@@ -739,7 +722,7 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.EnumNames:
           this._sourceIncludes.Add("<string>");
           this._sourceIncludes.Add("<vector>");
-          return $"std::vector<std::string>{{{string.Join(", ", enumType.Ordered.Select(m => CppNaming.StringLiteral(m.Name)))}}}";
+          return $"std::vector<{this.ElementTypeOf(intrinsic)}>{{{string.Join(", ", enumType.Ordered.Select(m => CppNaming.StringLiteral(m.Name)))}}}";
         case IrIntrinsicOp.EnumValues:
           this._sourceIncludes.Add("<vector>");
           return $"std::vector<{enumName}>{{{string.Join(", ", enumType.Ordered.Select(m => $"{enumName}::{memberNames[m]}"))}}}";
@@ -757,18 +740,30 @@ public static partial class CppEmitter {
       }
     }
 
+    /// <summary>The collection itself, then its indices, keys and elements with exactly the types it has them in.</summary>
+    private string[] EmitCollectionArguments(IrCollection collection) {
+      var arguments = collection.Arguments;
+      if (arguments.Count == 0)
+        return [];
+
+      var form = this.FormOf(arguments[0]);
+      var isMap = arguments[0].Type.Kind == IrTypeKind.Map;
+      return [this.EmitHeld(arguments[0]), .. arguments.Skip(1).Select((value, index)
+        => this.EmitTyped(value, value.Type, isMap && index == 0 ? form?.Key : form?.Element))];
+    }
+
     private string EmitCollection(IrCollection collection) {
-      var args = collection.Arguments.Select(this.EmitExpr).ToArray();
+      if (collection.Op == IrCollectionOp.ListOf) {
+        this._sourceIncludes.Add("<vector>");
+        return $"std::vector<{this.ElementTypeOf(collection)}>{{{string.Join(", ", collection.Arguments.Select(value => this.EmitElement(value, collection)))}}}";
+      }
+
+      var args = this.EmitCollectionArguments(collection);
       switch (collection.Op) {
         case IrCollectionOp.ListNew:
-          return $"{this.CppType(collection.Type, inHeader: false)}{{}}";
-        case IrCollectionOp.ListOf: {
-          var elemCpp = this.CppType(collection.Type.Element!, inHeader: false);
-          this._sourceIncludes.Add("<vector>");
-          return $"std::vector<{elemCpp}>{{{string.Join(", ", args)}}}";
-        }
+          return $"{this.HeldTypeOf(collection)}{{}}";
         case IrCollectionOp.ListFromArray or IrCollectionOp.ListCopyToArray:
-          return $"{this.CppType(collection.Type, inHeader: false)}({args[0]})";
+          return $"{this.HeldTypeOf(collection)}({args[0]})";
         case IrCollectionOp.ListCount:
           this._sourceIncludes.Add("<cstdint>");
           return $"static_cast<std::int32_t>(({args[0]}).size())";
@@ -802,7 +797,7 @@ public static partial class CppEmitter {
           this.UseHelper(CppHelpers.ListIndexOf);
           return $"{CppHelpers.ListIndexOf}({args[0]}, {args[1]})";
         case IrCollectionOp.MapNew or IrCollectionOp.SetNew:
-          return $"{this.CppType(collection.Type, inHeader: false)}{{}}";
+          return $"{this.HeldTypeOf(collection)}{{}}";
         case IrCollectionOp.MapCount or IrCollectionOp.SetCount:
           return $"({args[0]}).count()";
         case IrCollectionOp.MapGet:
@@ -857,7 +852,7 @@ public static partial class CppEmitter {
           this.UseHelper(CppHelpers.ViewEqual);
           return $"{CppHelpers.ViewEqual}({args[0]}, {args[1]})";
         case IrIntrinsicOp.ViewToArray: {
-          var elemCpp = this.CppType(intrinsic.Type.Element!, inHeader: false);
+          var elemCpp = this.ElementTypeOf(intrinsic);
           this._sourceIncludes.Add("<vector>");
           return $"std::vector<{elemCpp}>(({args[0]}).begin(), ({args[0]}).end())";
         }
@@ -946,7 +941,7 @@ public static partial class CppEmitter {
       var cellBinds = new System.Text.StringBuilder();
       foreach (var p in lambda.Parameters) {
         var pname = this._locals[p];
-        var ptype = this.CppType(p.Type, inHeader: false);
+        var ptype = this.TypeOf(p);
         var attr = usedLocals.Contains(p) ? "" : "[[maybe_unused]] ";
         paramDecls.Add($"{attr}{ptype} {pname}");
         if (this._capturedLocals.Contains(p)) {
@@ -958,7 +953,7 @@ public static partial class CppEmitter {
         }
       }
 
-      var retType = this.CppType(lambda.ReturnType, inHeader: false);
+      var retType = this.CppType(lambda.ReturnType, inHeader: false, this.FormOf(lambda)?.Element);
       var body = new System.Text.StringBuilder();
       body.Append(cellBinds);
       this.EmitBlockStatements(lambda.Body, body, 1);
@@ -992,31 +987,33 @@ public static partial class CppEmitter {
     }
 
     private string EmitFunctionRef(IrFunctionRef funcRef) {
+      var form = this.FormOf(funcRef);
       var sig = funcRef.Type.Signature!;
       var target = this._functionNames[funcRef.Function];
       var parms = new List<string>(sig.Parameters.Count);
       var argNames = new List<string>(sig.Parameters.Count);
       for (var i = 0; i < sig.Parameters.Count; ++i) {
         var name = "ply_p" + i.ToString(CultureInfo.InvariantCulture);
-        parms.Add($"{this.CppType(sig.Parameters[i], inHeader: false)} {name}");
+        parms.Add($"{this.CppType(sig.Parameters[i], inHeader: false, form?.Part(i + 1))} {name}");
         argNames.Add(name);
       }
-      var ret = this.CppType(sig.Result, inHeader: false);
+      var ret = this.CppType(sig.Result, inHeader: false, form?.Element);
       var retPrefix = sig.Result.Representation == IrType.Void ? "" : "return ";
       return $"[]({string.Join(", ", parms)}) -> {ret} {{ {retPrefix}{target}({string.Join(", ", argNames)}); }}";
     }
 
     private string EmitBoundMethod(IrBoundMethod bound) {
+      var form = this.FormOf(bound);
       var sig = bound.Type.Signature!;
       var methodName = this._methodNames[bound.Method];
       var parms = new List<string>(sig.Parameters.Count);
       var argNames = new List<string>(sig.Parameters.Count);
       for (var i = 0; i < sig.Parameters.Count; ++i) {
         var name = "ply_p" + i.ToString(CultureInfo.InvariantCulture);
-        parms.Add($"{this.CppType(sig.Parameters[i], inHeader: false)} {name}");
+        parms.Add($"{this.CppType(sig.Parameters[i], inHeader: false, form?.Part(i + 1))} {name}");
         argNames.Add(name);
       }
-      var ret = this.CppType(sig.Result, inHeader: false);
+      var ret = this.CppType(sig.Result, inHeader: false, form?.Element);
       var retPrefix = sig.Result.Representation == IrType.Void ? "" : "return ";
       if (bound.Receiver is null) {
         var owner = this._classFunctionOwners[bound.Method.Function];
@@ -1039,15 +1036,17 @@ public static partial class CppEmitter {
           return "PlyTask<void>::completed()";
         case IrAsyncOp.FromResult: {
           var arg = asyncExpr.Arguments[0];
-          return $"PlyTask<{this.CppType(arg.Type, inHeader: false)}>::from_result({this.EmitExpr(arg)})";
+          return $"PlyTask<{this.CppType(arg.Type, inHeader: false, this.FormOf(asyncExpr)?.Element)}>::from_result({this.EmitExpr(arg)})";
         }
         default: {
           this.UseHelper(CppHelpers.WhenAll);
           var args = string.Join(", ", asyncExpr.Arguments.Select(this.EmitExpr));
           if (asyncExpr.Type.Element?.Representation == IrType.Void)
             return $"ply_when_all_void({{{args}}})";
-          var elemCpp = this.CppType(asyncExpr.Type.Element!.Element!, inHeader: false);
-          return $"ply_when_all_list<{elemCpp}>({{{args}}})";
+          var results = this.FormOf(asyncExpr)?.Element;
+          var elemCpp = this.CppType(asyncExpr.Type.Element!.Element!, inHeader: false, results?.Element);
+          var held = results is { IsShared: true } ? ", " + this.CppType(asyncExpr.Type.Element, inHeader: false, results) : "";
+          return $"ply_when_all_list<{elemCpp}{held}>({{{args}}})";
         }
       }
     }
@@ -1055,9 +1054,12 @@ public static partial class CppEmitter {
     private string EmitArraySequence(IrArraySequence arraySeq) {
       this._sourceIncludes.Add("<functional>");
       this._sourceIncludes.Add("<vector>");
-      var elemCpp = this.CppType(arraySeq.Type.Element!, inHeader: false);
+      var elemCpp = this.ElementTypeOf(arraySeq);
       var arrVar = this.Temp("ply_arr");
-      return $"[{arrVar} = {this.EmitExpr(arraySeq.Array)}]() -> std::vector<{elemCpp}> {{ return {arrVar}; }}";
+      var held = this.FormOf(arraySeq.Array) is not { IsShared: true } form ? arrVar : form.MayBeNull ? $"{CppHelpers.Deref}({arrVar})" : $"*{arrVar}";
+      if (held.StartsWith(CppHelpers.Deref, StringComparison.Ordinal))
+        this.UseHelper(CppHelpers.Deref);
+      return $"[{arrVar} = {this.EmitExpr(arraySeq.Array)}]() -> std::vector<{elemCpp}> {{ return {held}; }}";
     }
 
     private string EmitGenericEquals(IrGenericEquals eq) {
@@ -1085,7 +1087,7 @@ public static partial class CppEmitter {
 
       for (var i = 0; i < call.Arguments.Count; ++i) {
         var param = fn.Parameters[i];
-        var raw = this.EmitExpr(call.Arguments[i]);
+        var raw = this.EmitHeld(call.Arguments[i]);
         args[i] = this.MarshalForeignArg(param, raw, pre, post);
       }
 

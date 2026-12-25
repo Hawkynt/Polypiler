@@ -40,6 +40,7 @@ internal static class CppHelpers {
   public const string ArrayCopy = "ply_array_copy";
   public const string Unwrap = "ply_unwrap";
   public const string NonNull = "ply_nonnull";
+  public const string Deref = "ply_deref";
   public const string Cast = "ply_cast";
   public const string ScopeGuard = "ply_finally";
   public const string StrCodeUnitAt = "ply_str_at";
@@ -97,7 +98,7 @@ internal static class CppHelpers {
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
     LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy,
-    Unwrap, NonNull, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
+    Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret,
     Pin, PtrLoad, PtrStore, PtrAdd,
     StrCodeUnitAt, StrFromCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
@@ -596,10 +597,10 @@ internal static class CppHelpers {
       }
 
       template <typename T>
-      T& ply_unwrap(const std::shared_ptr<T>& held) {
+      std::shared_ptr<T> ply_unwrap(std::shared_ptr<T> held) {
         if (held == nullptr)
           throw std::logic_error("missing value");
-        return *held;
+        return held;
       }
       """, ["<memory>", "<optional>", "<stdexcept>"]),
 
@@ -611,6 +612,27 @@ internal static class CppHelpers {
         return ptr;
       }
       """, ["<memory>", "<stdexcept>"]),
+
+    [Deref] = new("""
+      template <typename T>
+      T& ply_deref(const std::shared_ptr<T>& held) {
+        if (held == nullptr)
+          throw std::runtime_error("null reference");
+        return *held;
+      }
+      template <typename T>
+      const T& ply_deref(const std::optional<T>& held) {
+        if (!held.has_value())
+          throw std::runtime_error("null reference");
+        return *held;
+      }
+      template <typename T>
+      T ply_deref(std::optional<T>&& held) {
+        if (!held.has_value())
+          throw std::runtime_error("null reference");
+        return *std::move(held);
+      }
+      """, ["<memory>", "<optional>", "<stdexcept>", "<utility>"]),
 
     [Cast] = new("""
       template <typename Dst, typename Src>
@@ -791,16 +813,20 @@ internal static class CppHelpers {
       """, ["<cstddef>", "<cstdint>", "<string>", "<vector>"]),
 
     [StrJoin] = new("""
-      std::string ply_str_join(const std::string& sep, const std::vector<std::string>& parts) {
+      template <typename T>
+      std::string ply_str_join(const std::string& sep, const std::vector<T>& parts) {
         std::string out;
         for (std::size_t i = 0; i < parts.size(); ++i) {
           if (i > 0)
             out.append(sep);
-          out.append(parts[i]);
+          if constexpr (std::is_same_v<T, std::string>)
+            out.append(parts[i]);
+          else if (parts[i].has_value())
+            out.append(*parts[i]);
         }
         return out;
       }
-      """, ["<cstddef>", "<string>", "<vector>"]),
+      """, ["<cstddef>", "<string>", "<type_traits>", "<vector>"]),
 
     [StrTrim] = new("""
       std::string ply_str_trim(const std::string& s, bool trim_start, bool trim_end) {
@@ -1084,16 +1110,19 @@ internal static class CppHelpers {
       """, ["<exception>", "<optional>", "<utility>"]),
 
     [WhenAll] = new("""
-      template <typename T>
-      PlyTask<std::vector<T>> ply_when_all_list(std::initializer_list<PlyTask<T>> tasks) {
+      template <typename T, typename R = std::vector<T>>
+      PlyTask<R> ply_when_all_list(std::initializer_list<PlyTask<T>> tasks) {
         std::vector<T> out;
         out.reserve(tasks.size());
         for (const auto& t : tasks) {
           if (t.error_)
-            return PlyTask<std::vector<T>>::from_exception(t.error_);
+            return PlyTask<R>::from_exception(t.error_);
           out.push_back(*t.value_);
         }
-        return PlyTask<std::vector<T>>::from_result(std::move(out));
+        if constexpr (std::is_same_v<R, std::vector<T>>)
+          return PlyTask<R>::from_result(std::move(out));
+        else
+          return PlyTask<R>::from_result(std::make_shared<std::vector<T>>(std::move(out)));
       }
 
       inline PlyTask<void> ply_when_all_void(std::initializer_list<PlyTask<void>> tasks) {
@@ -1103,7 +1132,7 @@ internal static class CppHelpers {
         }
         return PlyTask<void>::completed();
       }
-      """, ["<initializer_list>", "<utility>", "<vector>"]),
+      """, ["<initializer_list>", "<memory>", "<type_traits>", "<utility>", "<vector>"]),
 
     [PlySpan] = new("""
       template <typename T>
