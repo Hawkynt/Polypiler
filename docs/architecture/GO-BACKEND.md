@@ -265,7 +265,7 @@ typed ones of the slice, none boxed; the operations are Go's own on the slice, w
 | IR | Go |
 | --- | --- |
 | a new list; of elements | `&[]T{}`; `&[]T{a, b}` |
-| of an array; an array of a list | `t := slices.Clone(a)` and `&t`; `slices.Clone(*l)`; before 1.21 `append([]T{}, a...)`, which is never `nil`. An array made in place is not copied |
+| of an array; an array of a list | `t := slices.Clone(a)` and `&t`; `slices.Clone(*l)`; before 1.21 `append([]T{}, a...)`, which is never `nil`. An array made in place is not copied, nor is a slice the expression itself makes, `append([]T{}, x...)` (#3114) |
 | count, get, set | `int32(len(*l))`, `(*l)[i]`, `(*l)[i] = v`, `(*l)[i] ^= v`, `(*l)[i]++` |
 | add, clear | `*l = append(*l, v)`, `*l = (*l)[:0]` |
 | insert | `*l = slices.Insert(*l, int(i), v)`, before 1.21 `*l = append((*l)[:i], append([]T{v}, (*l)[i:]...)...)` |

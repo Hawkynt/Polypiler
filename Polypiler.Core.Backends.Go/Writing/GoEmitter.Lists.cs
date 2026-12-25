@@ -59,7 +59,7 @@ public static partial class GoEmitter {
             return new GoUnary("&", array);
 
           // An array made in place has no other holder.
-          var made = operation.Arguments[0] is IrNewArray or IrCollection { Op: IrCollectionOp.ListCopyToArray };
+          var made = operation.Arguments[0] is IrNewArray or IrCollection { Op: IrCollectionOp.ListCopyToArray } || IsMade(array);
           return new GoUnary("&", this.Hoist(made ? array : this.Clone(array, operation.Type.Element!), operation.Arguments[0].Type));
         }
         case IrCollectionOp.ListCopyToArray:
@@ -81,8 +81,15 @@ public static partial class GoEmitter {
       }
     }
 
-    /// <summary>A copy of a slice, never <c>nil</c>, which is the absent array: <c>slices.Clone(a)</c>, or <c>append([]T{}, a...)</c> below Go 1.21.</summary>
-    private GoExpr Clone(GoExpr items, IrType element) => this.Has(GoCapabilities.Slices)
+    /// <summary>Whether an expression makes the slice it gives, which nothing else holds and which is never <c>nil</c>: <c>[]T{…}</c>, <c>make</c>, and an append to one.</summary>
+    private static bool IsMade(GoExpr items) => items switch {
+      GoComposite or GoCall { Callee: GoIdent { Name: "make" } } => true,
+      GoCall { Callee: GoIdent { Name: "append" }, Arguments: [var first, ..] } => IsMade(first),
+      _ => false
+    };
+
+    /// <summary>A copy of a slice, never <c>nil</c>, which is the absent array: <c>slices.Clone(a)</c>, or <c>append([]T{}, a...)</c> below Go 1.21; a slice just made is its own copy (#3114).</summary>
+    private GoExpr Clone(GoExpr items, IrType element) => IsMade(items) ? items : this.Has(GoCapabilities.Slices)
       ? Call(Member("slices", "Clone"), items)
       : Append(new GoComposite(new GoArrayType(null, this.TypeOf(element)), []), items, true);
 

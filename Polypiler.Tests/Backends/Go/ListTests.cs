@@ -76,6 +76,17 @@ public sealed class ListTests {
     Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrNewArray(array, R(Index))), null, Index), Is.EqualTo("t := make([]int32, i)\nreturn &t"));
   });
 
+  /// <summary>A slice the statement itself makes has no other holder (#3114): <c>[...a]</c> of an array.</summary>
+  [TestCase("go1.18")]
+  [TestCase("go1.27")]
+  public void AListOfASliceJustMade_IsNotCopiedAgain(string profile) => Assert.Multiple(() => {
+    var array = IrType.Array(IrType.I32);
+    var view = L("v", IrType.Span(IrType.I32));
+    Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrIntrinsic(IrIntrinsicOp.ViewToArray, array, [R(view)])), profile, view), Is.EqualTo("t := append([]int32{}, v...)\nreturn &t"));
+    Assert.That(Returned(Op(IrCollectionOp.ListCopyToArray, array, Op(IrCollectionOp.ListOf, Ints, I(1))), profile), Is.EqualTo("return []int32{1}"), "a literal");
+    Assert.That(Returned(Op(IrCollectionOp.ListCopyToArray, array, Op(IrCollectionOp.ListNew, Ints)), profile), Is.EqualTo("return []int32{}"), "an empty one, not nil");
+  });
+
   [TestCase("go1.20", "append([]int32{}, *l...)")]
   [TestCase("go1.21", "slices.Clone(*l)")]
   public void AnArrayOfAList_IsACopy(string profile, string copy)
