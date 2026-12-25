@@ -217,11 +217,16 @@ public sealed class ListStoreTests {
   [Test]
   public void StatementsThatHoldOthers_StartWithoutWhatTheseChange() {
     var clear = Do(IrCollectionOp.ListClear, R(X));
+    var item = L("item", IrType.I32);
     var step = new IrAssign(K, Bin(IrBinaryOp.Divide, Num(6), R(K)));
     IrStmt Try(IrStmt body) => new IrTry(Block(body), [new IrCatch(IrExceptionClass.Exception, null, null, Block(Write()))], null);
     IrStmt Switch(IrStmt body) => new IrSwitch(R(N), [new([1], false, Block(body, new IrBreak())), new([], true, Block(Write(), new IrBreak()))]);
-    IrStmt Each(IrStmt body) => new IrForEachCollection(R(L("y", Ints)), EnumerationMode.Live, L("item", IrType.I32), null, Block(new IrAssign(K, R(L("item", IrType.I32))), Write(), body));
-    string Text(params IrStmt[] body) => BodyOf(new("M", [Function("f", IrType.I32, [X, L("y", Ints), I, K, N], [.. body, new IrReturn(R(K))])]));
+    IrStmt Each(IrStmt body) => new IrForEachCollection(R(L("y", Ints)), EnumerationMode.Live, item, null, Block(new IrAssign(K, R(item)), Write(), body));
+    string Text(params IrStmt[] body) {
+      var function = Function("f", IrType.I32, [X, L("y", Ints), I, K, N], [.. body, new IrReturn(R(K))]);
+      return BodyOf(new("M", [function with { Locals = [.. function.Locals, item] }]));
+    }
+
     Assert.Multiple(() => {
       Settled(Text(Read(R(X), R(I)), Block(Write())));
       Settled(Text(Read(R(X), R(I)), Try(step)));
