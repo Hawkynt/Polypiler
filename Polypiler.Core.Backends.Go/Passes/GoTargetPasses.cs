@@ -35,7 +35,7 @@ public sealed class GoUnusedDeclarations : ITargetPass<GoFile, GoProfile> {
     ArgumentNullException.ThrowIfNull(applied);
     var declarations = tree.Declarations.ToList();
     while (true) {
-      var unused = declarations.OfType<GoFuncDecl>().FirstOrDefault(helper => helper.IsHelper
+      var unused = declarations.OfType<GoFuncDecl>().FirstOrDefault(helper => helper.IsHelper && !IsOfInterface(helper)
         && !declarations.Where(other => !ReferenceEquals(other, helper)).SelectMany(other => helper.Receiver is null ? GoSyntaxRewriter.Names(other) : Selected(other)).Contains(helper.Name));
       if (unused is null)
         break;
@@ -44,6 +44,8 @@ public sealed class GoUnusedDeclarations : ITargetPass<GoFile, GoProfile> {
       declarations.Remove(unused);
     }
 
+    // What makes an error of a type is called through the interface (#3212).
+    static bool IsOfInterface(GoFuncDecl helper) => helper is { Receiver: not null, Name: "Error" };
     static IEnumerable<string> Selected(GoDecl declaration) => GoSyntaxRewriter.DescendantsAndSelf(declaration).OfType<GoSelector>().Select(selector => selector.Name);
     return declarations.Count == tree.Declarations.Count ? tree : tree with { Declarations = declarations };
   }

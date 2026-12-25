@@ -15,7 +15,7 @@ namespace Polypiler.Tests.Backends.VisualBasic;
 [TestFixture]
 public sealed class VbNetFeatureTests {
 
-  private static void Compare(IrModule module, IEnumerable<PrototypeCall> calls, string what) {
+  private static void Compare(IrModule module, IEnumerable<PrototypeCall> calls, string what = "") {
     var translation = VbNetFixtures.Translate(module);
     Assert.That(translation.Problems, Is.Empty, string.Join("\n", translation.Problems));
     var assembly = VbNetFixtures.Load(translation.Source!);
@@ -44,12 +44,17 @@ public sealed class VbNetFeatureTests {
     Compare(module, StringFixtures.CSharpCalls().Where(call => call.Class == name).Select(call => call.Call), name);
   }
 
-  /// <summary>The string fixtures that split and pad as ECMA-262 does, and the exceptions of classes of their own, are refused.</summary>
+  /// <summary>Every trap under every clause and the exception classes of the module (#3202).</summary>
+  [TestCase("Traps")]
+  [TestCase("Classes")]
+  public void ExceptionFixture_ComputesWhatTheInterpreterComputes(string file)
+    => Compare(ExceptionFixtures.Imported(file), ExceptionFixtures.Calls().Where(call => call.File == file).Select(call => call.Call), file);
+
+  /// <summary>The string fixtures that split and pad as ECMA-262 does are refused.</summary>
   [Test]
   public void FixturesBeyondTheSubset_AreRefused() {
     var tokens = PrototypeFixture.Import("Tokens.cs", System.IO.File.ReadAllText(StringFixtures.PathOf("Tokens.cs")));
     Assert.That(VbNetFixtures.Translate(tokens).Problems, Has.All.Contains("PLY2657").And.Some.Contains("StrSplit"));
-    Assert.That(VbNetFixtures.Translate(ExceptionFixtures.Imported("Traps")).Problems, Has.Some.Contains("PLY2656"));
   }
 
   /// <summary>Snippets of C# whose IR the backend writes with its helpers: steps, assignments as values, throws as values, checked operations.</summary>
@@ -72,6 +77,24 @@ public sealed class VbNetFeatureTests {
   public void Snippet_ComputesWhatTheInterpreterComputes(string method, int argument) {
     var module = PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap("public " + method));
     Compare(module, [new PrototypeCall("F", [argument, 3])], method);
+  }
+
+  /// <summary>A variable declared again where the block of the first one is over (#3211): after it, beside it, around it and inside a later one.</summary>
+  [TestCase("static int F(int a, int i) { var s = 0; for (int n = 0; n < a; ++n) s += n; for (int n = 5; n < 9; ++n) s = s * 2 + n; return s; }", 4)]
+  [TestCase("static int F(int a, int i) { var s = 0; if (a > i) { var t = a + 1; s = t * t; } else { var t = i + 2; s = t * 3; } return s; }", 4)]
+  [TestCase("static int F(int a, int i) { var s = 0; if (a > i) { var t = a + 1; s = t * t; } { var t = i * s; s += t * t; } return s; }", 4)]
+  [TestCase("static int F(int a, int i) { var s = 0; { var t = i * a; s += t * t; } while (a > i) { var t = a + s; s = t * t; --a; } for (int t = 0; t < 3; ++t) s ^= t; return s; }", 6)]
+  [TestCase("static int F(int a, int i) { var s = 0; try { s = a / (i - 3); } catch (System.DivideByZeroException e) { s = e.Message.Length > 0 ? 3 : 4; } try { s += a % (i - 3); } catch (System.DivideByZeroException e) { s += e.Message.Length > 0 ? 5 : 6; } return s; }", 6)]
+  public void AVariableDeclaredAgain_IsApart(string method, int argument) {
+    var module = PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap("public " + method));
+    Compare(module, [new PrototypeCall("F", [argument, 3])]);
+  }
+
+  /// <summary>Names stay as they are where Visual Basic allows them again: two arms of a condition, one variable each.</summary>
+  [Test]
+  public void AVariableOfTwoArms_KeepsItsName() {
+    var text = VbNetFixtures.Snippet("public static int F(int a, int[] b) { if (a > 3) { var t = b[a]; b[0] = t; b[1] = t; } else { var t = b[1]; b[2] = t; b[3] = t; } return 0; }").Source!;
+    Assert.That(text.Split("Dim t As Integer").Length, Is.EqualTo(3), text);
   }
 
   [TestCase("static int F(int a) { return a.ToString().Length; }", 12)]

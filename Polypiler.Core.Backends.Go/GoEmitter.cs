@@ -189,7 +189,7 @@ public static partial class GoEmitter {
   private static (TargetPipelineResult<GoFile> Result, IReadOnlyList<HelperText> Helpers) Built(IrModule module, GoProfile profile, FloatMode mode, GoCapabilities? capabilities, TargetPassOptions passes, GoEmitOptions? options) {
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
-    module = SequenceFusion.Run(module);
+    module = ReferenceLegalization.PlaceForm(SequenceFusion.Run(module));
     // Once more: the passes over the legalized module put constants where a function is only ever called with one.
     if (Runs(DecidedConditions, passes))
       module = GoDecidedConditions.Run(module);
@@ -236,10 +236,11 @@ public static partial class GoEmitter {
     if (problems.Count > 0)
       return problems;
 
-    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
-    var references = IrReferences.Of(module);
+    // A parameter passed by reference is a pointer (#3186, ADR 0013), a reference local its place.
+    module = ReferenceLegalization.PlaceForm(module);
+    var references = ReferenceRefusals(module, profile);
     if (references.Count > 0)
-      return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"function {function}" })];
+      return references;
 
     // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
     var overlays = IrOverlays.Of(module);

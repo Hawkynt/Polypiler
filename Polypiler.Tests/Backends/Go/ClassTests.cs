@@ -53,6 +53,66 @@ public sealed class ClassTests {
     Assert.That(text, Does.Contain("return a.Get()").And.Contain("func (a *A) Get() int32 {\n\treturn a.X\n}").And.Not.Contain("self"));
   }
 
+  /// <summary>go vet holds a method named as one of Go's interfaces has it to the signature of that interface (#3199), which no method of the source has.</summary>
+  [TestCase("int ReadByte() => 1", "a.ReadByte()", "ReadByte_() int32")]
+  [TestCase("int readByte() => 1", "a.readByte()", "ReadByte_() int32")]
+  [TestCase("void WriteByte(byte b) { }", "a.WriteByte(1)", "WriteByte_(b uint8)")]
+  [TestCase("int UnreadByte() => 1", "a.UnreadByte()", "UnreadByte_() int32")]
+  [TestCase("string MarshalJSON() => \"\"", "a.MarshalJSON()", "MarshalJSON_() string")]
+  [TestCase("string MarshalJson() => \"\"", "a.MarshalJson()", "MarshalJson() string")]
+  [TestCase("long Seek(long at, int from) => at + from", "a.Seek(1, 2)", "Seek_(at int64, from int32) int64")]
+  [TestCase("int Seek(int at) => at", "a.Seek(1)", "Seek(at int32) int32")]
+  [TestCase("int Seek() => 1", "a.Seek()", "Seek() int32")]
+  [TestCase("int Scan(int x) => x", "a.Scan(1)", "Scan(x int32) int32")]
+  [TestCase("bool Is(int x) => x > 0", "a.Is(1)", "Is(x int32) bool")]
+  [TestCase("int ReadBytes() => 1", "a.ReadBytes()", "ReadBytes() int32")]
+  public void AMethodNamedAsOneOfGosInterfaces_HasANameVetLeavesAlone(string method, string call, string signature) {
+    var text = Emit($"public class A {{ public int X; public {method}; }} public static class S {{ public static void F() {{ var a = new A(); {call}; }} }}".Replace("};", "}"));
+    Assert.That(text, Does.Contain($"func (a *A) {signature}").And.Contain($"\ta.{signature[..signature.IndexOf('(')]}("));
+  }
+
+  /// <summary>The names of <c>canonicalMethods</c> of go 1.27.4, in three classes: always, by the first parameter, in an error; those vet leaves to a type of the library.</summary>
+  [Test]
+  public void TheNamesVetAsksAbout_AreThoseOfTheAnalyzer() {
+    string[] always = ["GobDecode", "GobEncode", "MarshalJSON", "MarshalXML", "ReadByte", "ReadRune", "UnmarshalJSON", "UnmarshalXML", "UnreadByte", "UnreadRune", "WriteByte"];
+    string[] never = ["Format", "ReadFrom", "Scan", "WriteTo", "Flush", "Close", "MarshalJS", "MarshalXMK", "ReadBytf", "WriteBytes", "", "readByte"];
+    Assert.Multiple(() => {
+      Assert.That(always.Where(name => !GoNaming.IsStandardMethod(name, false, false)), Is.Empty);
+      Assert.That(never.Where(name => GoNaming.IsStandardMethod(name, true, true)), Is.Empty);
+      Assert.That((GoNaming.IsStandardMethod("Seek", true, false), GoNaming.IsStandardMethod("Seek", false, true)), Is.EqualTo((true, false)));
+      foreach (var name in new[] { "As", "Is", "Unwrap" })
+        Assert.That((GoNaming.IsStandardMethod(name, false, true), GoNaming.IsStandardMethod(name, true, false)), Is.EqualTo((true, false)), name);
+    });
+  }
+
+  /// <summary>errors.Is and errors.As call these methods of an error, whatever they mean in the source.</summary>
+  [TestCase("bool Is(int x) => x > 0", "Is_(x int32) bool")]
+  [TestCase("bool As(int x) => x > 0", "As_(x int32) bool")]
+  [TestCase("int Unwrap() => 1", "Unwrap_() int32")]
+  public void AMethodErrorsCalls_HasAnotherNameInAnException(string method, string signature)
+    => Assert.That(Emit($"public class E : System.Exception {{ public E() : base(\"e\") {{ }} public {method}; }} public static class S {{ public static void F() {{ throw new E(); }} }}"), Does.Contain($"func (e *E) {signature}"));
+
+  [Test]
+  public void AnOverrideNamedAsOneOfGosInterfaces_IsCalledByTheOtherName() {
+    var text = Emit("public class A { public int X; public virtual long Seek(long at) => at; } public class B : A { public override long Seek(long at) => at + 1; } "
+      + "public static class S { public static long F(int k) { A a = new B(); if (k > 0) a = new A(); return a.Seek(5); } }");
+    Assert.That(text, Does.Contain("func (a *A) Seek_(at int64) int64 {\n\treturn a.self.seek(at)\n}").And.Contain("\tseek(int64) int64\n").And.Contain("func (b *B) seek(at int64) int64 {").And.Contain("a.Seek_(5)"));
+  }
+
+  /// <summary>The names a caller of the package asks for are given of a module with such a method as well.</summary>
+  [Test]
+  public void TheNamesOfTheFunctions_AreGivenBesideSuchAMethod() {
+    var module = PrototypeFixture.Import("S.cs", "public class A { public int X; public int ReadByte() => this.X; } public static class S { public static int F() => new A().ReadByte(); }");
+    Assert.That(GoEmitter.FunctionNames(module), Does.ContainKey("F").WithValue("F"));
+  }
+
+  /// <summary>An overload beside it keeps the name where its own signature is none vet asks about.</summary>
+  [Test]
+  public void AnOverloadOfAnotherSignature_KeepsTheName() {
+    var text = Emit("public class A { public int X; public long Seek(long at) => at; public int Seek(int at) => at; } public static class S { public static long F() { var a = new A(); return a.Seek(5L) + a.Seek(6); } }");
+    Assert.That(text, Does.Contain(") Seek_(at int64) int64 {").And.Contain(") Seek(at int32) int32 {"));
+  }
+
   /// <summary>Go hides a member behind one of its name in the same line of descent only (#3025): two classes of one base class share their names.</summary>
   [Test]
   public void ClassesOfOneBaseClass_HaveMembersOfOneName() {

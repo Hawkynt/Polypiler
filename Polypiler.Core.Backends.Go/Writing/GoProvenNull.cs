@@ -12,7 +12,7 @@ namespace Polypiler.Core.Backends.Go;
 /// variable, a global, or the element of an array of strings in one of these at an index of variables and
 /// constants (#3123); what may write it takes the knowledge away again: an assignment, a store to the field
 /// of any object, to an element of any array of strings, and for all but variables every call. A loop starts without what it writes itself, so one
-/// walk is enough. A variable a lambda reads is never known.
+/// walk is enough. A variable a lambda reads or a reference is bound to is never known.
 /// </summary>
 internal sealed class GoProvenNull {
 
@@ -65,7 +65,7 @@ internal sealed class GoProvenNull {
 
   /// <summary>Walks a function.</summary>
   public void Add(IrFunction function) {
-    this._captured = [.. IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => lambda.Captures)];
+    this._captured = [.. IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => lambda.Captures), .. IrReferences.Bound(function)];
     this.Block(function.Body, new([], false));
   }
 
@@ -268,6 +268,9 @@ internal sealed class GoProvenNull {
           this.Know(new IrGlobalRef(assignment.Global), state);
 
         return state;
+      case IrRefStore:
+        ForgetShared(state);
+        return state;
       case IrFieldStore store:
         ForgetField(store.Field, state);
         if (this.IsValue(store.Value))
@@ -348,6 +351,9 @@ internal sealed class GoProvenNull {
           break;
         case IrStore store:
           ForgetElements(store, state);
+          break;
+        case IrRefStore:
+          ForgetShared(state);
           break;
         case IrForEachCollection loop:
           foreach (var variable in new[] { loop.Element, loop.Value }.OfType<IrLocal>())

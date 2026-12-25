@@ -27,7 +27,7 @@ public sealed class CppAcceptanceTests {
       Directory.Delete(this._dir, true);
   }
 
-  private static string? FindCppCompiler() {
+  internal static string? FindCppCompiler() {
     if (File.Exists("/usr/bin/g++"))
       return "/usr/bin/g++";
 
@@ -43,7 +43,7 @@ public sealed class CppAcceptanceTests {
     return null;
   }
 
-  private static (int ExitCode, string Stdout, string Stderr) RunProcess(string fileName, string workingDir, params string[] args) {
+  internal static (int ExitCode, string Stdout, string Stderr) RunProcess(string fileName, string workingDir, params string[] args) {
     var psi = new ProcessStartInfo(fileName) {
       WorkingDirectory = workingDir,
       RedirectStandardOutput = true,
@@ -60,7 +60,7 @@ public sealed class CppAcceptanceTests {
     return (proc.ExitCode, stdout, stderr);
   }
 
-  private static (int ExitCode, string Stdout, string Stderr) RunPolypiler(params string[] args) {
+  internal static (int ExitCode, string Stdout, string Stderr) RunPolypiler(params string[] args) {
     using var output = new StringWriter();
     using var error = new StringWriter();
     var code = Program.Run(args, output, error);
