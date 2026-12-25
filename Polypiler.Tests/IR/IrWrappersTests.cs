@@ -38,6 +38,34 @@ public sealed class IrWrappersTests {
     Assert.That(IrWrappers.Of(new IrModule("M", [mul])).Rewrite(new IrCall("muln", IrType.BigInt, [new IrBigConst(2)])), Is.EqualTo(new IrBinary(IrBinaryOp.Multiply, new IrBigConst(2), new IrBigConst(3))));
   }
 
+  /// <summary>
+  /// Happy path, boundaries and equivalence classes of #3355: the complement and the wrapping negation of an integer or a BigInt are
+  /// operators of a wrapper too - Cipher's OpCodes.Not32, <c>(~a) &gt;&gt;&gt; 0</c> - and the call computes what the function computed.
+  /// </summary>
+  [Test]
+  public void AWrapperOfAUnaryOperator_IsItsExpressionOfTheArgument() {
+    var a = new IrLocal("a", IrType.I32);
+    var not32 = Function("not32", new IrConvert(IrType.U32, new IrUnary(IrUnaryOp.BitNot, R(a)), IrConversion.Wrap), a);
+    var negate = Function("negate", new IrUnary(IrUnaryOp.Negate, R(a)), a);
+    var big = new IrLocal("n", IrType.BigInt);
+    var negateBig = Function("negateBig", new IrUnary(IrUnaryOp.Negate, R(big)), big);
+    var x = new IrLocal("x", IrType.I32);
+    Assert.That(Rewritten(not32, new IrCall("not32", IrType.U32, [R(x)])), Is.EqualTo(new IrConvert(IrType.U32, new IrUnary(IrUnaryOp.BitNot, R(x)), IrConversion.Wrap)));
+    Assert.That(Rewritten(negate, new IrCall("negate", IrType.I32, [R(x)])), Is.EqualTo(new IrUnary(IrUnaryOp.Negate, R(x))));
+    Assert.That(Rewritten(negateBig, new IrCall("negateBig", IrType.BigInt, [new IrBigConst(5)])), Is.EqualTo(new IrUnary(IrUnaryOp.Negate, new IrBigConst(5))));
+
+    // The edges: ~0, ~-1, ~int.MaxValue and -int.MinValue, which wraps to itself, called and inlined.
+    var y = new IrLocal("y", IrType.I32);
+    foreach (var (function, type) in new[] { (not32, IrType.U32), (negate, IrType.I32) }) {
+      var caller = new IrFunction("F", true, type, [y], [], new IrBlock([new IrReturn(new IrCall(function.Name, type, [R(y)]))]));
+      var module = new IrModule("M", [caller, function]);
+      var wrappers = IrWrappers.Of(module);
+      var inlined = new IrModule("M", [caller with { Body = new IrBlock([new IrReturn(wrappers.Rewrite(new IrCall(function.Name, type, [R(y)])))]) }]);
+      foreach (var value in new[] { 0, -1, 1, int.MaxValue, int.MinValue })
+        Assert.That(IrInterpreter.Call(inlined, "F", [value]), Is.EqualTo(IrInterpreter.Call(module, "F", [value])), $"{function.Name}({value})");
+    }
+  }
+
   [Test]
   public void AFunctionThatDoesMore_ReadsAParameterTwiceOrOutOfOrder_OrMayTrap_IsNoWrapper() {
     var twice = Function("twice", new IrBinary(IrBinaryOp.Add, R(A), R(A)), A);
@@ -47,9 +75,14 @@ public sealed class IrWrappersTests {
     var (f, g) = (new IrLocal("f", IrType.F64), new IrLocal("g", IrType.F64));
     var floats = Function("floats", new IrBinary(IrBinaryOp.Add, R(f), R(g)), f, g);
     var checks = Function("checks", new IrConvert(IrType.U8, R(A), IrConversion.Trap), A);
+    var signed = new IrLocal("s", IrType.I32);
+    var negates = Function("negates", new IrUnary(IrUnaryOp.NegateChecked, R(signed)), signed);
+    var flips = Function("flips", new IrUnary(IrUnaryOp.Negate, R(f)), f);
+    var truth = new IrLocal("t", IrType.Bool);
+    var nots = Function("nots", new IrUnary(IrUnaryOp.LogicalNot, R(truth)), truth);
     var two = new IrFunction("two", false, IrType.U32, [A], [], new IrBlock([new IrExprStmt(R(A)), new IrReturn(R(A))]));
     var none = new IrFunction("none", false, IrType.Void, [], [], new IrBlock([new IrReturn(null)]));
-    foreach (var function in new[] { twice, swapped, unused, divides, floats, checks, two, none })
+    foreach (var function in new[] { twice, swapped, unused, divides, floats, checks, negates, flips, nots, two, none })
       Assert.That(Rewritten(function, new IrCall(function.Name, function.ReturnType, [.. function.Parameters.Select(parameter => (IrExpr)new IrLocalRef(parameter))])), Is.Null, function.Name);
   }
 
