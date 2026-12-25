@@ -403,6 +403,8 @@ public static partial class PythonEmitter {
         : type.IsNumeric ? this.Zero(type.Integral)
         : type.IsMemory ? this.EmptyView(type)
         : type.IsVariant ? new PyTuple([Integer(0, IrType.I32)])
+        // A new element of a union is its first member's zero (#3015).
+        : IrUnions.Fresh(type) is { } fresh ? this.Expression(fresh)
         : new PyNone();
 
     /// <summary>

@@ -448,6 +448,9 @@ public static partial class IrVerifier {
           this.Require(creation.Type.IsArray && creation.Type.IsStorable, $"an array is created of the type {creation.Type}");
           this.Require(creation.Length.Type.IsWord, $"an array length has the type {creation.Length.Type}");
           this.Require(creation.Type.Element?.IsString != true, "an array of strings is created without its elements, which no string could be");
+          // A new element of a union is its first member holding that member's zero (#3015), which a number, a truth value and a BigInt have.
+          if (creation.Type.Element?.UnionType is { } union && IrUnions.Zero(creation.Type.Element) is null)
+            this.Require(false, $"a new array of {creation.Type.Element}, whose first member {union.Members[0]} has no zero");
           this.Defaulted(creation.Type.Element);
           break;
         case IrStructNew creation:

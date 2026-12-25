@@ -11,14 +11,14 @@ public static partial class PythonEmitter {
 
     /// <summary>
     /// The Python type every value of a member of a union has, as <c>type(value)</c> answers it:
-    /// <c>bool</c>, <c>int</c> for every integer, <c>float</c>, <c>str</c>, and <c>object</c> for a struct
+    /// <c>bool</c>, <c>int</c> for every integer and a BigInt, <c>float</c>, <c>str</c>, and <c>object</c> for a struct
     /// and an object (<c>None</c> included), which are told apart from the others as what is
     /// none of them; <see langword="null"/> for an optional member, whose <c>None</c> would be such a value.
     /// </summary>
     private static string? PythonKind(IrType member) => member switch {
       { IsOptional: true } => null,
       { Kind: IrTypeKind.Bool } => "bool",
-      { IsInteger: true } => "int",
+      { IsInteger: true } or { IsBigInt: true } => "int",
       { IsFloat: true } => "float",
       { IsString: true } => "str",
       _ => "object"

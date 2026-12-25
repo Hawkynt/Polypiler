@@ -1353,6 +1353,11 @@ public static partial class JvmEmitter {
           this.Code.EmitDup();
           this._owner.EmitBigConstant(this.Code, BigInteger.Zero);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/util/Arrays", "fill", "([Ljava/lang/Object;Ljava/lang/Object;)V", 2);
+        } else if (IrUnions.Fresh(elem) is { } fresh) {
+          // A new element of a union is its first member's zero (#3015); a value is never changed in place, so the elements share it.
+          this.Code.EmitDup();
+          this.EmitExpr(fresh);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/util/Arrays", "fill", "([Ljava/lang/Object;Ljava/lang/Object;)V", 2);
         } else if (elem.StructType is { HasDefault: true } st) {
           var arrVType = this.VTypeOf(create.Type);
           var arrSlot = this.Code.AllocateLocal(arrVType);

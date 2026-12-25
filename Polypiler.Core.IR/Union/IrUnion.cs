@@ -75,8 +75,8 @@ public sealed record IrUnion(int Member, object? Value);
 
 /// <summary>
 /// The rules of the closed tagged unions (ADR 0300, level 5). A union type has two to four distinct
-/// members, each a scalar (a number or <c>bool</c>), a string, a struct, an object reference or an
-/// optional value; no variant, no union and no <c>void</c>. A value holds exactly one member:
+/// members, each a scalar (a number or <c>bool</c>), a BigInt, a string, a struct, an object reference or
+/// an optional value; no variant, no union and no <c>void</c>. A value holds exactly one member:
 /// <see cref="IrUnionOf"/> makes one, <see cref="IrUnionTagOf"/> reads which member it holds and
 /// <see cref="IrUnionValue"/> its payload, which traps on another member. Two values of one union type
 /// are equal (<c>==</c>) when they hold the same member with equal payloads.
@@ -89,24 +89,26 @@ public static class IrUnions {
   /// <summary>The most members of a union.</summary>
   public const int MaxMembers = 4;
 
-  /// <summary>Whether a type may be a member of a union: a scalar, a string, a struct, an object reference or an optional value.</summary>
+  /// <summary>Whether a type may be a member of a union: a scalar, a BigInt, a string, a struct, an object reference or an optional value.</summary>
   /// <param name="type">The type.</param>
   public static bool IsMember(IrType type) {
     ArgumentNullException.ThrowIfNull(type);
-    return type.IsNumeric || type.Representation == IrType.Bool || type.IsString || type.IsStruct || type.IsObject || type.IsOptional;
+    return type.IsNumeric || type.Representation == IrType.Bool || type.IsBigInt || type.IsString || type.IsStruct || type.IsObject || type.IsOptional;
   }
 
   /// <summary>
   /// What is wrong with a union type, as the verifier reports it: <c>union of &lt;n&gt; members</c> outside
   /// two to four, and <c>union member &lt;t&gt; not allowed</c> for a member of another kind and for a
-  /// member given twice; none for a valid union or a type that is no union.
+  /// member given twice; none for a valid union or a type that is no union. A union a type holds, as
+  /// the element of an array or a list, the key of a map or the value of an optional, is checked too.
   /// </summary>
   /// <param name="type">The type.</param>
   /// <returns>The reasons, in member order.</returns>
   public static IReadOnlyList<string> Problems(IrType type) {
     ArgumentNullException.ThrowIfNull(type);
+    var held = new[] { type.Element, type.Key, type.Underlying }.OfType<IrType>().Distinct(ReferenceEqualityComparer.Instance).Cast<IrType>();
     if (type.UnionType is not { } union)
-      return [];
+      return [.. held.SelectMany(Problems)];
 
     var problems = new List<string>();
     if (union.Members.Count is < MinMembers or > MaxMembers)
@@ -128,6 +130,29 @@ public static class IrUnions {
   public static IrType? MemberType(IrType type, int member) {
     ArgumentNullException.ThrowIfNull(type);
     return type.UnionType is { } union && member >= 0 && member < union.Members.Count ? union.Members[member] : null;
+  }
+
+  /// <summary>
+  /// The member a new element of a union array holds (#3015): the first member, when it is a number, a
+  /// truth value or a BigInt, whose zero it then holds; <see langword="null"/> for a union whose first
+  /// member has no zero, of which no array is created, and for a type that is no union.
+  /// </summary>
+  /// <param name="type">The union type.</param>
+  /// <returns>The first member's type.</returns>
+  public static IrType? Zero(IrType type) {
+    ArgumentNullException.ThrowIfNull(type);
+    return type.UnionType is { } union && union.Members[0] is { } first && (first.IsNumeric || first.Representation == IrType.Bool || first.IsBigInt) ? first : null;
+  }
+
+  /// <summary>The value a new element of a union array holds (#3015): its first member's zero, or <see langword="null"/> where <see cref="Zero"/> finds none.</summary>
+  /// <param name="type">The union type.</param>
+  /// <returns>The value, which a backend writes as it writes any <see cref="IrUnionOf"/>.</returns>
+  public static IrUnionOf? Fresh(IrType type) {
+    if (Zero(type) is not { } first)
+      return null;
+
+    IrExpr zero = first.IsBigInt ? new IrBigConst(System.Numerics.BigInteger.Zero) : new IrConst(first, 0);
+    return new IrUnionOf(type, 0, zero);
   }
 
   /// <summary>Whether a module uses a union anywhere: in a signature, a local, a global or an expression.</summary>

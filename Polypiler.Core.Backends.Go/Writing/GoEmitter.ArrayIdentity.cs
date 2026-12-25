@@ -71,6 +71,11 @@ public static partial class GoEmitter {
       if (this.ArrayType(creation) == _nullableStrings)
         return this.CallHelper(GoHelpers.EmptyTexts, creation.Type, this.Expression(creation.Length));
 
+      // A new element of a union is its first member's zero (#3015), which an interface's nil is not;
+      // converted to the union's type, so that the helper is instantiated with it rather than the member's.
+      if (IrUnions.Fresh(creation.Type.Element!) is { } fresh)
+        return this.CallHelper(GoHelpers.Filled, creation.Type, this.Expression(creation.Length), new GoCall(this.TypeOf(creation.Type.Element!), [this.Expression(fresh)]));
+
       var (type, length) = (creation.Type, this.Expression(creation.Length));
       if (!this._comparedArrays.Contains(type) || creation.Length is IrConst { Value: not 0 }) {
         // Go makes room for any integer, so the length of another array or list needs no conversion.
