@@ -271,8 +271,8 @@ build. What the driver reaches a translation through:
 | names its algorithm | an element of a list or an array a static field holds, whose field `name` or method `name()` is the name |
 | makes the instance | `CreateInstance`, with or without the parameter `isInverse` |
 | sets a property | the method of its name with one parameter, else the public field |
-| calls a method | the public method of the name, the most derived one where two differ in the result only |
-| gives a value | the declared type: primitives and their boxes with a range check, `String`, `BigInteger`, arrays, views, lists, `null` for null and undefined |
+| calls a method | the public method of the name; of several, one per type a parameter has, that whose types take the recorded kinds, a type of its own before `Object`; the most derived one where two differ in the result only |
+| gives a value | the declared type: primitives and their boxes with a range check, `String`, `BigInteger`, arrays, views (classes of the translation), lists, `null` for null and undefined |
 | expects bytes | an array, a view or a list of `Byte`, or of whole numbers from 0 to 255 |
 
 A class file has `byte`, `int` and `long` for signed and unsigned integers alike, so these take the
