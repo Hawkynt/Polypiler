@@ -71,7 +71,9 @@ public static partial class JvmEmitter {
     _ = profile;
     module = JvmReferences.Lower(module);
     // O0030 before the floats are legalized, in int and long; and again over the helpers of the library the
-    // legalization adds, so that a second legalization finds nothing to do.
+    // legalization adds, so that a second legalization finds nothing to do. What conditions bound comes first (#3198).
+    if ((passes ?? TargetPassOptions.Default) is var options && options.Level != OptimizationLevel.None && !options.Disabled.Contains(IntegralFloats.Id))
+      module = JvmCounters.Run(module);
     module = IntegralFloatNarrowing.Run(module, IrType.I64, passes);
     var floats = FloatLegalization.Rewrite(intrinsic => floatMode == FloatMode.Accurate && JvmLibrary.WritesFloat(intrinsic));
     var ecma = JvmLibrary.EcmaRewrite();

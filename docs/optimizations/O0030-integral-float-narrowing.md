@@ -154,6 +154,22 @@ iload_3; i2l; ldc2_w 4l; lmul; l2i; baload
 The block function of `hash/sha256.js` does 134 MB/s of CPU time after and 74 MB/s before (jdk 27, the best of 12
 rounds of 100,000 blocks).
 
+In front of it runs a pass of the backend that reads conditions ([#3198](https://github.com/Hawkynt/Polypiler/issues/3198),
+`JvmCounters.cs`). It follows the statements of a function and keeps the interval of each variable at each point. A
+comparison narrows the variables on both sides of it in the branch it chooses, through `v + c`, `v - c` and conversions
+that keep the value. The interval at the head of a loop is a fixed point: a bound that grows goes to 2^31 - 1, a little
+above 2^31, 2^40 and then none, and is narrowed as far as another pass confirms. Behind an exception nothing is known of
+what the statements in front of it wrote. An `f64` variable whose every write is bounded, and that a conversion to an
+integer reads, becomes an `int` or a `long`; a read a test keeps below 2^31 is an `int` again. A variable a closure
+captures stays a `double`, as does a position only the number of passes bounds and a value that may be `-0`.
+
+```text
+// while (p < s.length && t < 1000) { t = (t * 7 + (s[p] | 0)) | 0; p += 2; }, the read of s[p], before
+aload_1; arraylength; dload_3; d2i; invokestatic Integer.compareUnsigned; ifle; dload_3; d2i; i2d; dload_3; dcmpl; ifne; aload_1; dload_3; d2i; iaload
+// after: p is a long, since it may pass the largest int by one
+aload_1; arraylength; lload_3; l2i; invokestatic Integer.compareUnsigned; ifle; aload_1; lload_3; l2i; iaload
+```
+
 ## What it does
 
 JavaScript numerics arrive as doubles. [#255](https://github.com/Hawkynt/Polypiler/issues/255) types single operations whose operands are proven
