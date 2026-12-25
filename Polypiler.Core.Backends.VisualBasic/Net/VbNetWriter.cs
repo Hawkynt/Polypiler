@@ -232,6 +232,8 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
         return "Boolean";
       case { IsBigInt: true } when this.Has(VbNetCapabilities.BigInteger):
         return VbNetHelpers.BigInteger;
+      case { Signature: { } signature } when this.DelegateName(signature) is { } name:
+        return name;
       case { UnionType: { } union }:
         this.UnionOf(union);
         return "Object";
@@ -295,12 +297,16 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
   /// <summary>The type of the result of a function, or <see langword="null"/> for one that gives none.</summary>
   private string? ResultName(IrFunction function) => function.ReturnType.Representation == IrType.Void ? null : this.TypeName(function.ReturnType);
 
-  /// <summary>The statements of a function, a value returned at the end where the compiler does not see that none is needed.</summary>
-  private List<VnStatement> Body(IrFunction function) {
-    var body = this.Statements(function.Body);
-    if (function.ReturnType.Representation != IrType.Void && body is not [.., VnReturn or VnThrow])
-      body.Add(new VnReturn(this.Default(function.ReturnType)));
+  /// <summary>The statements of a function or a lambda, a value returned at the end where the compiler does not see that none is needed.</summary>
+  private List<VnStatement> Ended(List<VnStatement> body, IrType result) {
+    if (result.Representation != IrType.Void && body is not [.., VnReturn or VnThrow])
+      body.Add(new VnReturn(this.Default(result)));
     return body;
+  }
+
+  private List<VnStatement> Body(IrFunction function) {
+    this._captured = IrClosures.Captured(function.Body);
+    return this.Ended(this.Statements(function.Body), function.ReturnType);
   }
 
 }

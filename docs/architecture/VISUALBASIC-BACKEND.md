@@ -138,6 +138,10 @@ chooses by language version and framework:
 | `Trim`, `TrimStart`, `TrimEnd` of `Char.IsWhiteSpace` | .NET Framework 4 | refused, `PLY2657` |
 | `Slice`, `CopyTo`, `ToArray` of a segment, `MemoryExtensions`, `BinaryPrimitives` (views, #3267) | .NET Standard 2.1 | `PlySlice`, `PlyView…`, `PlyLoadView`, `PlyStoreView` |
 | `System.Numerics.BigInteger` (#3280) | .NET Framework 4 | refused, `PLY2656` |
+| a lambda of statements, `Function() … End Function`, `Sub() … End Sub` (#3293) | Visual Basic 10 | refused, `PLY2657`; a statement inside an expression `PLY0102` |
+| the variable of a `For Each` being one per pass, for a lambda that captures it (#3293) | Visual Basic 11 | a copy in the body |
+| `Func`, `Action` of none and of two to four parameters (#3293) | .NET Framework 3.5 | refused, `PLY2656`; `Action(Of T)` every framework has |
+| `Func`, `Action` of five to sixteen parameters (#3293) | .NET Framework 4 | refused, `PLY2656` |
 | a closed tagged union as an `Object` (`TypeOf … Is`, `DirectCast`) | every version | refused, `PLY2656` |
 
 | IR | Visual Basic .NET |
@@ -176,6 +180,12 @@ chooses by language version and framework:
 | a view as elements of another type | `PlyViewCast(Of TFrom, TTo)`, a copy taken when it is made, as in C# without spans; into a writable view refused |
 | an endian load or store on a view | `BinaryPrimitives.ReadUInt32LittleEndian(System.MemoryExtensions.AsSpan(v, i))` and its kin, a floating-point number by its bits; a store of a value that may trap or has an effect is `PlyWriteUInt32LittleEndian(v, i, x)`, which evaluates it before the place is checked |
 | `&&`, `||`, conditional | `AndAlso`, `OrElse`, `If(c, a, b)` |
+| a function type (#3293) | `System.Func(Of T1, …, TResult)`, `System.Action(Of T1, …)`, `System.Action` |
+| a lambda | `Function(x As Integer) x + 1` where it only returns a value, else `Function(x As Integer) As Integer … End Function` or `Sub(x As Integer) … End Sub`; it shares the variables it captures with the procedure |
+| a function or a method as a value | `AddressOf F`, `AddressOf o.M`; where nothing gives a function value its type - a branch of `If`, a comparison - `New System.Func(Of Integer, Integer)(AddressOf F)`; two are compared with `=`, which compares the procedures and objects they call |
+| a call of a function value | `f(x)` of a variable, `e.Invoke(x)` of any other value; `Nothing` throws a `NullReferenceException` after the arguments |
+| a statement inside an expression | in front of the statement where it runs first; else `(Function() As T … End Function)()` where it stands, which runs only when the source evaluates it |
+| a loop whose variable is one per pass (`let` of JavaScript) and captured | `Dim i2 As Double = i` at the start of the pass, written back in a `Finally` where the body writes it |
 | other loops, `continue` of a `for` with a step, switch, `break` | `Do … Loop`, a `GoTo` to a label before the step, `Select Case` with `Case Else` last, `Exit Do` / `Exit Select` |
 | try, catch with filter, finally, throw, rethrow | `Try`, `Catch e As T When c`, `Finally`, `Throw`, `Throw` |
 | globals, tables, the module's initializer | `Private` fields with initializers, `Private ReadOnly` arrays, `Sub New` |
@@ -211,7 +221,9 @@ the string operations of ECMA-262 (split, pad) (`PLY2657`).
   and without spans and with integer checks on and off. `VbNetTextTests` holds the test of a regular expression to
   node's answers for a table of patterns and subjects, and a repeated string to the texts of ECMA-262.
   `VbNetBigIntTests` holds every operation on integers of any size to the interpreter at the limits of each width, the
-  conversion to `Double` at its ties, and `BigInt` of a script to node's values.
+  conversion to `Double` at its ties, and `BigInt` of a script to node's values. `VbNetFunctionTests` holds function
+  values to what the C# compiler's build of the function fixtures computes, and closures of loops and statements inside
+  an expression to node's values.
 - `VbNetOracleTests` (layer `visualbasic`): `VbNetRunner` builds the modules with a generated driver by
   `dotnet build` of the pinned SDK, offline, and runs it: the prototype fixtures in every language
   version, the Visual Basic .NET fixtures as written and after the round trip, and the generated project.

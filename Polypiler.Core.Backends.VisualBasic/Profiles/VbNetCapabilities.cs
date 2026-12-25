@@ -103,6 +103,21 @@ public sealed class VbNetCapabilities {
   /// <summary><c>ReadOnly Property P As T</c> set by a constructor alone (#3202): Visual Basic 14. Below, a property over a <c>ReadOnly</c> field.</summary>
   public const string ReadOnlyAutoProperty = "ReadOnlyAutoProperty";
 
+  /// <summary>
+  /// A lambda of statements, <c>Function() … End Function</c> and <c>Sub() … End Sub</c> (#3293): Visual
+  /// Basic 10. Below, a lambda is <c>Function(x) value</c> alone and any other is refused.
+  /// </summary>
+  public const string StatementLambda = "StatementLambda";
+
+  /// <summary>The variable of a <c>For Each</c> being one of its own every pass, which a lambda captures (#3293): Visual Basic 11. Below, a copy in the body.</summary>
+  public const string ForEachVariable = "ForEachVariable";
+
+  /// <summary><c>System.Func</c>, and <c>System.Action</c> of none and of up to four parameters (#3293): .NET Framework 3.5. Below, <c>Action(Of T)</c> alone.</summary>
+  public const string DelegateOfFour = "DelegateOfFour";
+
+  /// <summary><c>System.Func</c> and <c>System.Action</c> of up to sixteen parameters (#3293): .NET Framework 4. Below, such a function type is refused.</summary>
+  public const string DelegateOfSixteen = "DelegateOfSixteen";
+
   /// <summary>The table of the language versions and frameworks as their references state them.</summary>
   public static VbNetCapabilities Standard { get; } = new([
     new(ImplicitLineContinuation, new Version(10, 0), null, "an explicit ' _' continuation"),
@@ -115,7 +130,11 @@ public sealed class VbNetCapabilities {
     new(BigInteger, null, VisualBasicFramework.Net46),
     new(UnionObject, null, null),
     new(AutoProperty, new Version(10, 0), null, "Get and Set over a private field"),
-    new(ReadOnlyAutoProperty, new Version(14, 0), null, "Get over a private ReadOnly field")
+    new(ReadOnlyAutoProperty, new Version(14, 0), null, "Get over a private ReadOnly field"),
+    new(StatementLambda, new Version(10, 0), null),
+    new(ForEachVariable, new Version(11, 0), null, "a copy per pass"),
+    new(DelegateOfFour, null, VisualBasicFramework.Net35),
+    new(DelegateOfSixteen, null, VisualBasicFramework.Net46)
   ]);
 
   /// <summary>The entries, in the order given.</summary>

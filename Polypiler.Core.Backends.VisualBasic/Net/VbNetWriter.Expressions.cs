@@ -84,6 +84,13 @@ internal sealed partial class VbNetWriter {
         return new VnLiteral("Nothing");
       case IrIsNull test:
         return new VnBinary(this.Expression(test.Value), "Is", new VnLiteral("Nothing"));
+      case IrLambda or IrFunctionRef or IrBoundMethod:
+        return new VnNew(this.TypeName(expression.Type), [this.Untyped(expression)]);
+      case IrInvoke invocation:
+        return this.Invocation(invocation);
+      case IrReferenceEquals { Left.Type.IsFunction: true } equals:
+        // Two delegates of one procedure are one function value: the operator compares what they call.
+        return new VnBinary(this.Expression(equals.Left), "=", this.Expression(equals.Right));
       case IrReferenceEquals equals:
         return new VnBinary(this.Expression(equals.Left), "Is", this.Expression(equals.Right));
       case IrNone or IrSome or IrIsNone or IrUnwrap or IrCoalesce:

@@ -26,7 +26,7 @@ internal sealed partial class VbNetWriter {
 
   private readonly Dictionary<IrLocal, string> _locals = [];
   private readonly HashSet<string> _localNames = new(StringComparer.OrdinalIgnoreCase);
-  private readonly Stack<Frame> _frames = new();
+  private Stack<Frame> _frames = new();
   private readonly Stack<Scope> _scopes = new();
   private readonly HashSet<IrLocal> _declared = [];
   private int _labels;
@@ -49,6 +49,7 @@ internal sealed partial class VbNetWriter {
     this._localNames.UnionWith(taken);
     this._frames.Clear();
     this._declared.Clear();
+    this._captured = new HashSet<IrLocal>();
     this._labels = 0;
   }
 
@@ -154,6 +155,9 @@ internal sealed partial class VbNetWriter {
       case IrDoWhile loop:
         statements.Add(new VnDo(this.Expression(loop.Condition), true, this.Within(new Frame("Do", false), loop.Body)));
         break;
+      case IrFor { PerIteration.Count: > 0 } loop:
+        statements.Add(this.PerIteration(loop));
+        break;
       case IrFor loop:
         var frame = new Frame("Do", loop.Step.Statements.Count > 0);
         statements.Add(new VnDo(this.Expression(loop.Condition), false, this.Block(body => {
@@ -212,7 +216,7 @@ internal sealed partial class VbNetWriter {
   /// </summary>
   private VnStatement Effect(IrExpr expression) {
     switch (expression) {
-      case IrCall or IrIntrinsic { Type.Kind: IrTypeKind.Void }:
+      case IrCall or IrInvoke or IrIntrinsic { Type.Kind: IrTypeKind.Void }:
         return new VnCallStatement(this.Expression(expression));
       case IrStep { Trap: false, Target: IrLocalRef or IrGlobalRef, Type: var type } step when type.IsFloat || type.IsArithmetic && !this.Checks:
         return new VnAssign(this.Expression(step.Target), step.Increment ? "+=" : "-=", Literal(type, type.IsFloat ? IrOperators.Bits(type, 1.0) : 1));
