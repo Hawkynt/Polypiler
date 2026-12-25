@@ -52,27 +52,27 @@ public static void F(byte[] b, int i, uint v) {
 
 ## When it applies
 
-2, 4 or 8 consecutive statements store `(byte)(v >> 8m)` into `b[i + k]`: one `byte[]` variable, one
-base index plus consecutive constants, one value `v`, each stored value exactly byte `m` of `v` by its
-weighted bits (`WeightEvaluator`); offset `k` receives byte `k` (little-endian) or `n - 1 - k`
-(big-endian), the statements in either order. Array, base index and value have no effect and cannot
-trap, and no index may trap on its own - JavaScript's sums in doubles are left alone, constant indices
-are taken.
+2, 4 or 8 consecutive statements store `(byte)(v >> 8m)` into `b[i + k]`: one variable of the type
+`byte[]` or `Span<byte>`, one base index plus consecutive constants, one value `v`, each stored value
+exactly byte `m` of `v` by its weighted bits (`WeightEvaluator`); offset `k` receives byte `k`
+(little-endian) or `n - 1 - k` (big-endian), the statements in either order. Array, base index and value
+have no effect and cannot trap, and no index may trap on its own - JavaScript's sums in doubles are left
+alone, constant indices are taken.
 
 The byte stores write the elements inside the array before the first one outside traps; the combined
 store traps before writing anything. Those partial writes are visible to whoever catches the trap, so
 the replacement runs the combined store only where every element lies inside the array and keeps the
 byte stores, with their trap and partial writes, everywhere else:
-`if (i >= 0 && i <= b.Length - n) StoreLittle(b, i, v); else { the byte stores }`. The stores it keeps
-are not combined again.
+`if (i >= 0 && i <= b.Length - n) StoreLittle(b, i, v); else { the byte stores }`. For a span the bound
+is the length of the span, not that of the array behind it. The stores it keeps are not combined again.
 
 ## How it is proven
 
-The rule decides on the exact meaning of the IR, not on a likely one. Its fixtures `tests/fixtures/prototype/recognize/RecognizeEndianStore.cs` and `endianstore.js` hold every listed pattern and the near misses below, each function marked with the applications it expects; `RecognitionFixtureTests` checks that the rule fires exactly there, that switching it off with `--disable-opt` keeps it from firing while the other rules still do, and that the IR interpreter computes the same on the IR before and after - result, kind of trap and the arrays a trap leaves behind - for every value of every 8- and 16-bit parameter, and for every combination of the edges plus 10 000 random tuples (seed 2026) of the wider ones. The optimized C# fixture is also compared with the C# compiler's build of the original, and every optimized fixture is written by every profile of both backends. What the full target state adds - SSA graph matching, SMT bit-vector proof obligations, range and known-bits facts (issue [#276](https://github.com/Hawkynt/Polypiler/issues/276)) - is not part of the prototype.
+The rule decides on the exact meaning of the IR, not on a likely one. Its fixtures `tests/fixtures/prototype/recognize/RecognizeEndianStore.cs`, `RecognizeEndianStoreSpan.cs` and `endianstore.js` hold every listed pattern and the near misses below, each function marked with the applications it expects; `RecognitionFixtureTests` checks that the rule fires exactly there, that switching it off with `--disable-opt` keeps it from firing while the other rules still do, and that the IR interpreter computes the same on the IR before and after - result, kind of trap and the arrays a trap leaves behind - for every value of every 8- and 16-bit parameter, and for every combination of the edges plus 10 000 random tuples (seed 2026) of the wider ones. The optimized C# fixture is also compared with the C# compiler's build of the original, and every optimized fixture is written by every profile of both backends. What the full target state adds - SSA graph matching, SMT bit-vector proof obligations, range and known-bits facts (issue [#276](https://github.com/Hawkynt/Polypiler/issues/276)) - is not part of the prototype.
 
 ## When it must not fire
 
-- A gap, a wrong byte, or two values.
+- A gap, a wrong byte, two values, or two spans, even of one array.
 - A store between that changes the value (`v = v >> 8;`).
 - Bytes that are not whole bytes of the value (`(byte)(v >> 4)`).
 - A JavaScript index `i + k`.

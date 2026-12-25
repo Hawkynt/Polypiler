@@ -1,0 +1,2 @@
+- tests/fixtures/backend/golden/recognize/RecognizeEndianStoreSpan.cs.csharp.golden: added for #3112, the C# output of the new fixture RecognizeEndianStoreSpan.cs in every variant (source: GoldenOutputRecorder.Record on branch 3112-endian-store-span)
+- tests/fixtures/backend/golden/recognize/RecognizeEndianStoreSpan.cs.javascript.golden: added for #3112, the JavaScript output of the new fixture RecognizeEndianStoreSpan.cs in every variant (source: GoldenOutputRecorder.Record on branch 3112-endian-store-span)
