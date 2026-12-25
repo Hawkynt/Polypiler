@@ -1,6 +1,6 @@
 @EndToEnd @Layer.go
 Feature: Go backend: whole-number arithmetic
-  O0030 in Go (#3097, #3242): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on
+  O0030 in Go (#3097, #3242, #3260): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on
   integers; what shows the sign of a zero stays a float64.
 
   Scenario: An index of whole numbers is computed with integers
@@ -34,3 +34,15 @@ Feature: Go backend: whole-number arithmetic
     When it is translated to Go
     Then the package contains "toUint32(float64("
     And "g" of -1 is 0 and of 65537 is 131073
+
+  Scenario: A byte cut to a byte is that byte
+    Given the JavaScript source "function cut(value) { const reduced = Math.trunc(value) % 256; return reduced < 0 ? reduced + 256 : reduced; } export function f(n) { const a = new Uint8Array(2); a[0] = n; const b = new Uint8Array(2); b[1] = cut(a[0]); return b[1] | 0; }"
+    When it is translated to Go
+    Then the package contains "b[1] = a[0]"
+    And "f" of 255 is 255 and of -1 is 255
+
+  Scenario: A number that may be outside is still cut
+    Given the JavaScript source "function cut(value) { const reduced = Math.trunc(value) % 256; return reduced < 0 ? reduced + 256 : reduced; } export function g(n) { return cut(n | 0) | 0; }"
+    When it is translated to Go
+    Then the package contains "cut(float64("
+    And "g" of -1 is 255 and of 256 is 0

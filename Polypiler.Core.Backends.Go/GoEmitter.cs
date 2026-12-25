@@ -311,8 +311,8 @@ public static partial class GoEmitter {
     var narrows = Runs(IntegralFloats, passes);
     // In front of the conditions: an interval decides some of them.
     if (narrows) {
-      var conversions = GoConversionCalls.Of(module);
-      module = GoFloatCounters.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => conversions.Rewrite(expression)));
+      var (conversions, unchanged) = (GoConversionCalls.Of(module), GoUnchangedCalls.Of(module));
+      module = GoFloatCounters.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => conversions.Rewrite(expression) ?? unchanged.Rewrite(expression)));
     }
 
     if (Runs(DecidedConditions, passes))
