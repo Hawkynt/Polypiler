@@ -106,7 +106,7 @@ public sealed class VbNetFeatureTests {
   [TestCase("public static double F(double x) { return x.ToString(System.Globalization.CultureInfo.InvariantCulture).Length; }", "vbnet/vb16.9/net4.8", "PLY2657")]
   [TestCase("public static string F(string s) { return s.Trim(); }", "vbnet/vb16.9/net3.5", "PLY2657")]
   [TestCase("public static string[] F(string s) { return s.Split(','); }", "vbnet/vb16.9", "PLY2657")]
-  [TestCase("public static int F(System.Collections.Generic.List<int> l) { return l.Count; }", "vbnet/vb16.9", "PLY2656")]
+  [TestCase("public static int F(System.Collections.Generic.Dictionary<int, int> l) { return l.Count; }", "vbnet/vb16.9", "PLY2656")]
   [TestCase("public static int f(int a) { return a; } public static int F(int a) { return a; }", "vbnet/vb16.9", "PLY2658")]
   public void Construct_TheProfileCannotWrite_IsRefused(string methods, string profile, string code) {
     var translation = VbNetFixtures.Snippet(methods, VisualBasicProfile.Parse(profile));

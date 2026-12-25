@@ -79,7 +79,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
       members.Add(this.Constant(constant));
     this.BeginFunction("the module", []);
     foreach (var global in module.Globals.Where(global => !this._staticFields.ContainsKey(global.Name)))
-      members.Add(new VnField("Private", this._globals[global.Name], this.TypeName(global.Type), global.Initializer is null ? this.Default(global.Type) : this.Expression(global.Initializer)));
+      members.Add(new VnField("Private", this._globals[global.Name], this.TypeName(global.Type), global.Initializer is null ? this.Default(global.Type) : this.Stored(global.Initializer)));
     if (module.Initializer is { } initializer)
       members.Add(new VnMethod("", "New", [], null, [new VnCallStatement(new VnInvoke(new VnName(this._functions[initializer]), []))]));
 
@@ -214,10 +214,14 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
         return this.InterfaceName(disposable);
       case { IsArray: true, Element: { } element }:
         return this.TypeName(element) + "()";
+      case { IsList: true, Element: { } item }:
+        return VbNetHelpers.ListOf(this.TypeName(item));
       case { IsString: true }:
         return "String";
       case { IsOptional: true, Underlying: { IsOptionalReference: true } held }:
         return this.TypeName(held);
+      case { IsOptional: true, Underlying: { } value }:
+        return this.TypeName(value) + "?";
       case { IsObject: true, Declaration: IrClassType { IsLibrary: true } library } when ExceptionName(library) is { } exception:
         return exception;
       case { Kind: IrTypeKind.Bool }:

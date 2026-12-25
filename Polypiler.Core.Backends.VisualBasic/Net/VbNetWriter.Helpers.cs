@@ -67,6 +67,8 @@ internal sealed partial class VbNetWriter {
       VnExpression same = field.Type switch {
         _ when ComparesByValue(field.Type) => new VnInvoke(new VnName("PlyEquals"), [left, right]),
         { IsFloat: true } => new VnInvoke(new VnMember(left, "Equals"), [right]),
+        // An optional field is one of a number or a truth value, equal where both are none or hold equal values.
+        { IsOptional: true } => new VnInvoke(new VnName("System.Nullable.Equals"), [left, right]),
         { IsString: true } => new VnInvoke(new VnName("System.String.Equals"), [left, right]),
         var reference when reference.IsArray || reference.IsObject => new VnBinary(left, "Is", right),
         _ => new VnBinary(left, "=", right)

@@ -156,8 +156,11 @@ chooses by language version and framework:
 | a constructor that does not run its base's (#1388) | `MyBase.New` with the empty class `PlyUninitialized`, a constructor of the base that runs no code |
 | equality of a record class | `PlyEquals`, which accepts `Nothing` on either side |
 | two blocks that each declare a variable of one name (#3211) | a declaration per block; the second gets a name of its own where Visual Basic does not let one hide the other |
+| `list<T>` (#3220) | `System.Collections.Generic.List(Of T)`: `New`, `Count`, `l(i)`, `Add`, `Insert`, `RemoveAt`, `Clear`, `ToArray`; a literal is the list of an array. The last element taken is `PlyPopValue` (a `T?`) or `PlyPop` (a reference, `Nothing` for none). A search is `Contains` or `IndexOf`; one of a floating-point number by `===` `PlyIndexOfStrict`, one of a structure, or of a record by its fields, `PlyIndexOfEqual` with `PlyEquals`, where the list would use the reflection of `ValueType.Equals` |
+| a loop over a list | `For Each x As T In l`, which throws an `InvalidOperationException` after a change of the list as the IR's checked loop traps; a live loop whose body may change a list or runs other code is an index that reads `l.Count` before each pass; `Exit For`, `Continue For` |
+| an optional number, truth value or struct (#3221) | `T?`; none is `Nothing` and a value itself where the type is stated (a declaration, an assignment, an argument, a result), else `New T?()` and `New T?(v)`, as `Nothing` in `If(c, Nothing, x)` is 0; `x Is Nothing`, `x.Value`, `If(x, y)`; two fields `System.Nullable.Equals` |
 | `&&`, `||`, conditional | `AndAlso`, `OrElse`, `If(c, a, b)` |
-| loops, `continue` of a `for` with a step, switch, `break` | `Do … Loop`, a `GoTo` to a label before the step, `Select Case` with `Case Else` last, `Exit Do` / `Exit Select` |
+| other loops, `continue` of a `for` with a step, switch, `break` | `Do … Loop`, a `GoTo` to a label before the step, `Select Case` with `Case Else` last, `Exit Do` / `Exit Select` |
 | try, catch with filter, finally, throw, rethrow | `Try`, `Catch e As T When c`, `Finally`, `Throw`, `Throw` |
 | globals, tables, the module's initializer | `Private` fields with initializers, `Private ReadOnly` arrays, `Sub New` |
 
@@ -172,7 +175,7 @@ A member whose name differs from another's by case alone, or is a member every o
 gets a name of its own; a module function a class member hides is called through the module
 (`M.F(x)`).
 
-Refused: the dynamic type, foreign functions, structs without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
+Refused: maps and sets, the dynamic type, foreign functions, structs without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
 that may be `Nothing`) (`PLY2656`), `=` of a union with a struct member, as in the C# backend, and
 the string operations of ECMA-262 (split, pad) and a conversion of a number to `BigInt` (`PLY2657`).
 
@@ -184,7 +187,8 @@ the string operations of ECMA-262 (split, pad) and a conversion of a number to `
   the boundaries of each type and SplitMix64 with integer checks on; the first
   fixtures compile without a warning in every language version. `VbNetBackendTests` compiles them
   against the reference assemblies of all nine frameworks. `VbNetClassTests` does the same for
-  hierarchies, interfaces, properties, clashing names and the classes of a script, whose values are node's.
+  hierarchies, interfaces, properties, clashing names and the classes of a script, whose values are node's,
+  and `VbNetListTests` for lists, their loops and optional values, with integer checks on as well.
 - `VbNetOracleTests` (layer `visualbasic`): `VbNetRunner` builds the modules with a generated driver by
   `dotnet build` of the pinned SDK, offline, and runs it: the prototype fixtures in every language
   version, the Visual Basic .NET fixtures as written and after the round trip, and the generated project.

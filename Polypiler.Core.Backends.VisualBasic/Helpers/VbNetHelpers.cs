@@ -42,6 +42,17 @@ public static class VbNetHelpers {
   /// <summary><c>PlyFill(array, value)</c>: every element the value.</summary>
   public const string Fill = "PlyFill";
 
+  /// <summary><c>PlyPopValue(list)</c>: the last element of a list of values removed, <c>Nothing</c> for an empty list.</summary>
+  public const string PopValue = "PlyPopValue";
+
+  /// <summary><c>PlyPop(list)</c>: the last element of a list of references removed, <c>Nothing</c> for an empty list.</summary>
+  public const string Pop = "PlyPop";
+
+  /// <summary>The name of the list of a type of elements.</summary>
+  /// <param name="element">The name of the type of the elements.</param>
+  /// <returns><c>System.Collections.Generic.List(Of T)</c>.</returns>
+  public static string ListOf(string element) => $"System.Collections.Generic.List(Of {element})";
+
   /// <summary>The integer types the checked helpers are written for.</summary>
   public static IReadOnlyList<string> Integers { get; } = ["SByte", "Byte", "Short", "UShort", "Integer", "UInteger", "Long", "ULong"];
 
@@ -108,6 +119,12 @@ public static class VbNetHelpers {
 
   /// <summary>The key of <c>PlyIndex(x)</c> of an index of a type wider than <c>Integer</c> or unsigned: the index, or -1 outside <c>Integer</c>.</summary>
   public static string Index(string type) => "PlyIndex:" + type;
+
+  /// <summary>The key of <c>PlyIndexOfStrict(list, x)</c> of a floating-point type: the first element <c>=</c> to x, or -1; a NaN is not found.</summary>
+  public static string IndexOfStrict(string type) => "PlyIndexOfStrict:" + type;
+
+  /// <summary>The key of <c>PlyIndexOfEqual(list, x)</c> of a structure or a record: the first element <c>PlyEquals</c> to x, or -1.</summary>
+  public static string IndexOfEqual(string type) => "PlyIndexOfEqual:" + type;
 
   /// <summary>The key of the field-wise equality of a structure.</summary>
   public static string EqualsOf(string structure) => "PlyEquals:" + structure;
@@ -183,6 +200,7 @@ public static class VbNetHelpers {
       },
       "PlyShrU" => [Bits, Wrap(type)],
       MulBits => [AddBits],
+      "PlyIndexOfEqual" => [EqualsOf(type)],
       _ => []
     };
   }
@@ -265,6 +283,22 @@ public static class VbNetHelpers {
         if (type == "Long")
           outside = B(outside, "OrElse", B(N("x"), "<", L("-2147483648L")));
         return [Function(name, "Integer", [P("x", type)], new VnIf(outside, [new VnReturn(L("-1"))], null), new VnReturn(Call("CInt", N("x"))))];
+      case PopValue or Pop:
+        var end = B(new VnMember(N("list"), "Count"), "-", L("1"));
+        return [new VnMethod("Private", name, [P("list", ListOf("T"))], name == PopValue ? "T?" : "T", [
+          new VnIf(B(new VnMember(N("list"), "Count"), "=", L("0")), [new VnReturn(L("Nothing"))], null),
+          new VnDim("last", "T", new VnInvoke(N("list"), [end])),
+          new VnCallStatement(new VnInvoke(new VnMember(N("list"), "RemoveAt"), [end])),
+          new VnReturn(N("last"))
+        ]) { TypeParameter = name == PopValue ? "T As Structure" : "T As Class" }];
+      case "PlyIndexOfStrict" or "PlyIndexOfEqual":
+        var element = new VnInvoke(N("list"), [N("i")]);
+        return [Function(name, "Integer", [P("list", ListOf(type)), P("value", type)],
+          new VnDim("i", "Integer", L("0")),
+          new VnDo(B(N("i"), "<", new VnMember(N("list"), "Count")), false, [
+            new VnIf(name == "PlyIndexOfStrict" ? B(element, "=", N("value")) : Call("PlyEquals", element, N("value")), [new VnReturn(N("i"))], null),
+            new VnAssign(N("i"), "+=", L("1"))]),
+          new VnReturn(L("-1")))];
       case Discard:
         return [new VnMethod("Private", name, [P("value", "T")], null, []) { TypeParameter = "T" }];
       case Bind:
@@ -347,7 +381,7 @@ public static class VbNetHelpers {
   /// <summary>Every fixed helper name, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     .. Integers.Select(Check), .. Integers.Select(Fix), .. Integers.Select(Saturate), Bits, AddBits, MulBits, .. Integers.Select(Wrap),
-    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, RoundHalfUp, Min, Max, Clear, Fill, "PlyEquals"
+    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, "PlyIndexOfStrict", "PlyIndexOfEqual", "PlyEquals"
   ];
 
 }

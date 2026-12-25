@@ -233,8 +233,13 @@ public static class VnPrinter {
         case VnExit exit:
           this.Line(depth, "Exit " + exit.Kind);
           break;
-        case VnContinue:
-          this.Line(depth, "Continue Do");
+        case VnForEach loop:
+          this.Line(depth, $"For Each {loop.Name} As {loop.Type} In {this.Expression(loop.Collection, Top)}");
+          this.Statements(depth + 1, loop.Body);
+          this.Line(depth, "Next");
+          break;
+        case VnContinue next:
+          this.Line(depth, "Continue " + next.Kind);
           break;
         case VnReturn returned:
           this.Line(depth, returned.Value is null ? "Return" : "Return " + this.Expression(returned.Value, Top));
@@ -312,9 +317,12 @@ public static class VnPrinter {
         case VnNew created:
           return $"New {created.Type}(" + string.Join(", ", created.Arguments.Select(argument => this.Expression(argument, Top))) + ")";
         case VnNewArray array:
-          // The bound of a new array of arrays stands before the parentheses of its element type: New Integer(n)() {}.
-          var cut = array.Element.IndexOf('(', StringComparison.Ordinal);
-          var (head, tail) = cut < 0 ? (array.Element, "") : (array.Element[..cut], array.Element[cut..]);
+          // The bound of a new array of arrays stands before the parentheses of its element type: New Integer(n)() {};
+          // those of a type argument, as in List(Of Integer()), are part of the type.
+          var cut = array.Element.Length;
+          while (array.Element.AsSpan(0, cut).EndsWith("()", StringComparison.Ordinal))
+            cut -= 2;
+          var (head, tail) = (array.Element[..cut], array.Element[cut..]);
           return array.Upper is { } upper ? $"New {head}({this.Expression(upper, Top)}){tail} {{}}" : $"New {head}(){tail} {{" + this.Elements(array.Elements) + "}";
         default:
           throw new ArgumentException($"The expression {expression.GetType().Name} cannot be printed.", nameof(expression));

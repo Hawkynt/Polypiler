@@ -114,12 +114,20 @@ public sealed record VnSelect(VnExpression Value, IReadOnlyList<VnCase> Cases, I
 /// <param name="Body">The statements.</param>
 public sealed record VnDo(VnExpression? Condition, bool Post, IReadOnlyList<VnStatement> Body) : VnStatement;
 
-/// <summary><c>Exit Do</c>, <c>Exit Select</c>, <c>Exit Function</c> or <c>Exit Sub</c>.</summary>
+/// <summary><c>Exit Do</c>, <c>Exit For</c>, <c>Exit Select</c>, <c>Exit Function</c> or <c>Exit Sub</c>.</summary>
 /// <param name="Kind">What is left.</param>
 public sealed record VnExit(string Kind) : VnStatement;
 
-/// <summary><c>Continue Do</c>.</summary>
-public sealed record VnContinue : VnStatement;
+/// <summary><c>For Each name As Type In collection … Next</c>.</summary>
+/// <param name="Name">The variable, which the loop declares.</param>
+/// <param name="Type">Its type.</param>
+/// <param name="Collection">What is enumerated.</param>
+/// <param name="Body">The statements.</param>
+public sealed record VnForEach(string Name, string Type, VnExpression Collection, IReadOnlyList<VnStatement> Body) : VnStatement;
+
+/// <summary><c>Continue Do</c> or <c>Continue For</c>.</summary>
+/// <param name="Kind">The kind of loop that goes on.</param>
+public sealed record VnContinue(string Kind = "Do") : VnStatement;
 
 /// <summary><c>Return</c> or <c>Return value</c>.</summary>
 /// <param name="Value">The value, or <see langword="null"/>.</param>
@@ -177,7 +185,7 @@ public sealed record VnParameter(string Name, string Type, bool ByRef = false) :
 /// <param name="Body">The statements.</param>
 public sealed record VnMethod(string Modifiers, string Name, IReadOnlyList<VnParameter> Parameters, string? Returns, IReadOnlyList<VnStatement> Body) : VnDeclaration {
 
-  /// <summary>The type parameter of a generic helper, such as <c>T</c>, or <see langword="null"/>.</summary>
+  /// <summary>The type parameter of a generic helper, such as <c>T</c> or <c>T As Structure</c>, or <see langword="null"/>.</summary>
   public string? TypeParameter { get; init; }
 
   /// <summary>Whether the method is declared without a body: one of an interface or a <c>MustOverride</c> one.</summary>
