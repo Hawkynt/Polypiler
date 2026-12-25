@@ -16,11 +16,17 @@ Related: [repository README](../../README.md) · [ADR 0300, static types first](
     `union<str, i32>` and `union<i32, str>` are one type, and a member index means the same in every
     module.
   - **Equality.** Two union types are equal when their members are.
-  - **Where a union may appear.** A union is a local, a parameter, a result or a global.
+  - **Where a union may appear.** A union is a local, a parameter, a result or a global, and the
+    element of an array or a list (#3015). The verifier checks a union a type holds, as an element, a
+    key or the value of an optional, as it checks one declared directly.
+  - **A new array of a union** holds in every element its first member holding that member's zero
+    (`IrUnions.Fresh`), so the first member is a number, `bool` or a BigInt; the verifier refuses any
+    other with the reason `a new array of <u>, whose first member <m> has no zero`. The elements may
+    share one value, as no node changes a union value in place.
 - **Members.**
   - **Count.** A union has two to four distinct members (`IrUnions.MinMembers`, `IrUnions.MaxMembers`).
-  - **Allowed kinds.** A member is a scalar (a number or `bool`), a string, a struct, an object
-    reference or an optional value.
+  - **Allowed kinds.** A member is a scalar (a number or `bool`), a BigInt (#3015), a string, a struct,
+    an object reference or an optional value.
   - **Refused.** A `variant`, a union, `void`, any other kind, and a member given twice.
   - **Diagnostics.** The verifier reports `PLY0100` with the reason `union of <n> members` or
     `union member <t> not allowed`, wherever the type is declared.
@@ -61,7 +67,9 @@ two to four exact types that are distinct types of the IR, each with a tag of th
 An assignment makes the member, or takes the union as it is; a value of the dynamic type proven of a few
 of the members is made the union by its tag, evaluated once through a temporary (`union1`, declared at
 the start of the body); a read where a variant is expected boxes the member the tag names. The command
-line turns the option on for the backends that write unions: C#, JavaScript and Python.
+line turns the option on for the backends that write unions: C#, JavaScript and Python. A BigInt is one of
+those exact types (#3015), so a place of the Python frontend that an `int` and a `float` reach is
+`union<bigint, f64>`, no longer a variant.
 
 ## Backends
 
@@ -73,6 +81,16 @@ line turns the option on for the backends that write unions: C#, JavaScript and 
 | C++ (#1603) | `std::variant<A, B>` of the members in the union's order, made by `std::in_place_index<i>`, so that two members of one C++ type stay apart | `static_cast<std::int32_t>(u.index())` | `std::get<i>(u)` | `ply_union_as<i>(u)`, which throws `std::bad_cast` | `==` of `std::variant` |
 | Go (#1601) | of numbers and truth values a struct `Float64OrInt32{Tag: 1, Value1: v}`; otherwise an interface `Int32OrString` with the unexported method `int32OrStringTag()` and a struct per member, `Int32OrStringString{Value: v}` | `int32(u.Tag)`, or `u.int32OrStringTag()` | `u.Value1`, or `u.(Int32OrStringString).Value` | `u.As1()`, which panics with `invalid cast`, or the type assertion, which panics with Go's `interface conversion` error | Go's `==`, or `plyEqual<U>` where an optional member is held through a pointer |
 | JVM (#1602) | from class file 61 (`jvm/17`, `jvm/21`) a sealed interface `Unions$Int32OrString` whose `PermittedSubclasses` are one record per member, `Unions$Int32OrString$String`, with the component `value`; for `jvm/8` an abstract class with one final subclass per member; made `new Unions$Int32OrString$String(v)` | `u.tag()` | `((Unions$Int32OrString$String) u).value()` | the same `checkcast`, which throws `ClassCastException` | a static helper `$eq$Int32OrString` of the module's class: the tags, then the payloads as the member's `==` compares them |
+
+A BigInt member (#3015) is a `BigInteger` field in C#, from .NET Framework 4.6, the first profile with
+one; in JavaScript the member's own value, which `typeof` answers as `bigint`; in Python an `int`, told
+from a `float` by `type`; in Go and the JVM their BigInt; in C++ the module's `PlyBigInt`. A new array of a union is a plain `Array` in JavaScript, filled by
+`$new`, `[value] * n` in Python, `plyFilled` in Go and `Arrays.fill` in the JVM; a C# array's default
+struct is already the first member's zero, and so is the first alternative of a C++ `std::variant`. The JVM refuses `==` of
+such a union, and Visual Basic, which has no BigInt, refuses the union. The cases of
+`Polypiler.Tests/Backends/Support/BigNumberUnionCases.cs`, a `union<bigint, f64>`, a list and an array
+of them of which one element is set to the Number 0, and a new array read before any store, run on .NET, node (ES2022), CPython, g++ (C++17 to C++23), go and the
+JDK against the interpreter.
 
 An optional member always makes the pair or the tuple, as its missing value cannot be told from a
 member's by `typeof` or `type`. Every profile writes the same form: the C# struct compiles from
