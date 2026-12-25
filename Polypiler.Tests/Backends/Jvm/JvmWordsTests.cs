@@ -19,7 +19,7 @@ namespace Polypiler.Tests.Backends.Jvm;
 [TestFixture]
 public sealed class JvmWordsTests {
 
-  private const string Helpers = """
+  internal const string Helpers = """
     const M = 0xFFFFFFFFFFFFFFFFn;
     /** @param {bigint} a @param {bigint} b @returns {bigint} */
     function xor(a, b) { return a ^ b; }
@@ -52,13 +52,13 @@ public sealed class JvmWordsTests {
 
   private static readonly int[] _numbers = [0, 1, 2, 3, 7, 63, 64, 200];
 
-  private static IrModule Script(string source) {
+  internal static IrModule Script(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics.Select(diagnostic => diagnostic.Message)));
     return imported.Module! with { Name = "Words" };
   }
 
-  private static string Called(IrModule module, string function, params object[] arguments) {
+  internal static string Called(IrModule module, string function, params object[] arguments) {
     try {
       return Convert.ToString(IrInterpreter.Call(module, function, arguments, 2_000_000), CultureInfo.InvariantCulture)!;
     } catch (Exception thrown) when (thrown is not AssertionException) {
@@ -66,7 +66,7 @@ public sealed class JvmWordsTests {
     }
   }
 
-  private static IrModule Run(IrModule module) {
+  internal static IrModule Run(IrModule module) {
     Assert.That(IrVerifier.Verify(module), Is.Empty);
     var words = JvmWords.Run(module);
     Assert.That(IrVerifier.Verify(words), Is.Empty);
@@ -74,7 +74,7 @@ public sealed class JvmWordsTests {
   }
 
   /// <summary>Holds what the exported function <c>f</c> of one number gives against what it gave before the pass.</summary>
-  private static IrModule Same(IrModule module) {
+  internal static IrModule Same(IrModule module) {
     var words = Run(module);
     foreach (var number in _numbers) {
       object[] arguments = [.. module.Functions.Single(function => function.Name == "f").Parameters.Select(parameter => parameter.Type == IrType.F64 ? (object)(double)number : number)];
@@ -85,7 +85,7 @@ public sealed class JvmWordsTests {
   }
 
   /// <summary>The variables, parameters and results of a type, as <c>function.name</c>, a result without a name.</summary>
-  private static string[] Of(IrModule module, IrType type) => [.. module.Functions.SelectMany(function => function.Parameters.Concat(function.Locals).Distinct().Where(local => local.Type == type).Select(local => $"{function.Name}.{local.Name}")
+  internal static string[] Of(IrModule module, IrType type) => [.. module.Functions.SelectMany(function => function.Parameters.Concat(function.Locals).Distinct().Where(local => local.Type == type).Select(local => $"{function.Name}.{local.Name}")
     .Concat(function.ReturnType == type ? [function.Name] : []))];
 
   /// <summary>Test design 1: nothing of a hash is left on <c>bigint</c> but what its array and its table hold.</summary>
@@ -230,6 +230,8 @@ public sealed class JvmWordsTests {
     function turn(v, n) { v = v & M; n &= 63; if (n === 0) return v; return ((v >> BigInt(n)) | (v << BigInt(64 - n))) & M; }
     /** @param {bigint} v @param {number} n @returns {bigint} */
     function again(v, n) { return n > 0 ? again(v * 3n + 1n, n - 1) : cut(v); }
+    /** @param {bigint} x @returns {bigint} */
+    export function open(x) { return x & M; }
 
     """;
 
@@ -277,6 +279,7 @@ public sealed class JvmWordsTests {
   [TestCase("let y = z * 7n; y = y - z; return (y & M).toString();")]
   [TestCase("z = z & M; return (z >> 3n).toString() + (z / 3n).toString() + (z > 9n).toString();")]
   [TestCase("for (let i = 0; i < n; i++) z = z * 31n + 7n; return cut(z).toString();")]
+  [TestCase("return open(z).toString();")]
   [TestCase("return cut(z * z).toString() + turn(z, n).toString() + again(z, 3).toString();")]
   public void ANumberCutWhereItIsRead_IsHeldInALong(string body) => Assert.That(Of(Same(Script(Cutting + Cut(body))), IrType.BigInt), Does.Not.Contain("f.z").And.Not.Contain("f.y"));
 
@@ -290,7 +293,6 @@ public sealed class JvmWordsTests {
   [TestCase("return z.toString();")]
   [TestCase("return Number(z);")]
   [TestCase("const w = [z]; return w[0].toString();")]
-  [TestCase("return open(z).toString();")]
   [TestCase("const later = () => z & M; return later().toString();")]
   [TestCase("const y = z; return y.toString();")]
   [TestCase("const y = z * 3n; return (y >> 1n).toString() + (z & M).toString();")]
@@ -298,8 +300,6 @@ public sealed class JvmWordsTests {
   [TestCase("return high(z).toString();")]
   [TestCase("return through(z, n).toString();")]
   public void ANumberReadWhole_StaysExact(string body) => Assert.That(Of(Same(Script(Cutting + """
-    /** @param {bigint} x @returns {bigint} */
-    export function open(x) { return x & M; }
     /** @param {bigint} x @returns {bigint} */
     function high(x) { let y = x; y = y >> 64n; return y; }
     /** @param {bigint} x @param {number} n @returns {bigint} */
@@ -512,7 +512,7 @@ public sealed class JvmWordsTests {
     var (words, imported) = (0, 0);
     // A round of its own seed: one that fails is found again by its number. The frontend cannot type each program.
     for (var round = first; round < end; ++round)
-      if (JavaScriptFrontend.Import("Words.mjs", new Drawn(new Random(round)).Module()).Module is { } module) {
+      if (JavaScriptFrontend.Import("Words.mjs", DrawnModule(round)).Module is { } module) {
         ++imported;
         words += Of(Same(module with { Name = "Words" }), IrType.U64).Length;
       }
@@ -520,6 +520,9 @@ public sealed class JvmWordsTests {
     Assert.That(imported, Is.GreaterThan((end - first) / 2), "the frontend takes too few programs");
     Assert.That(words, Is.GreaterThan(end - first), "the programs have too few words");
   }
+
+  /// <summary>The program of a round.</summary>
+  internal static string DrawnModule(int round) => new Drawn(new Random(round)).Module();
 
   /// <summary>A function of three BigInts, an array and two helpers in random loops, choices and handlers.</summary>
   private sealed class Drawn(Random random) {

@@ -34,3 +34,21 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 12345678901234567890
     Then java prints 9227663877100385701
     And the method "half" of the class takes "java.math.BigInteger"
+
+  Scenario Outline: An exported mixer is called with words inside of the module
+    Given the JavaScript module of a mixer that is exported and called by the module itself
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the method "mix" of the class takes "java.math.BigInteger"
+    And the module calls "mix$word", which takes "long"
+
+    Examples:
+      | seed                 | word                 |
+      | 1                    | 14621070351064441635 |
+      | 18446744073709551615 | 15093513248435758501 |
+
+  Scenario: An exported function that needs whole numbers has no copy
+    Given the JavaScript module of a factorial whose product is exported
+    When it is translated to JVM bytecode and run by java with 25
+    Then java prints 15511210043330985984000000
+    And no method of the class takes or gives "long"

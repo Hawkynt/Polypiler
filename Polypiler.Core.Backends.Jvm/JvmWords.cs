@@ -16,22 +16,37 @@ namespace Polypiler.Core.Backends.Jvm;
 /// <item>A result whose every value is in <c>[0, 2^64)</c> is a <c>u64</c>, and so is the arithmetic whose result is, or
 /// of which a mask or a conversion keeps the low bits alone.</item>
 /// <item>A variable or a parameter is a <c>u64</c> where every read of it gives a word or needs its low bits alone.</item>
+/// <item>A function that others than the module can call too has a copy for the calls inside the module (#3400).</item>
 /// </list>
 /// Arrays, lists and fields keep their <c>BigInteger</c>: they are part of the interface of the generated classes. That
 /// what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so that
 /// another number, which only a caller can have put there, is an <c>ArithmeticException</c> and no wrong result.
 /// </summary>
-internal static class JvmWords {
+internal static partial class JvmWords {
 
   /// <summary>The module with its words in <c>u64</c>.</summary>
   /// <param name="module">The module, its alternatives selected.</param>
   /// <returns>The module rebuilt, or itself where it computes no arbitrary-precision integer or is too large to follow.</returns>
-  public static IrModule Run(IrModule module) {
+  public static IrModule Run(IrModule module) => Run(module, JvmWordFacts.Budget);
+
+  /// <summary>The module with its words in <c>u64</c>, found within a budget of its own.</summary>
+  /// <param name="module">The module, its alternatives selected.</param>
+  /// <param name="budget">The most expressions a search visits.</param>
+  /// <returns>The module rebuilt, or itself.</returns>
+  internal static IrModule Run(IrModule module, int budget) {
     if (!module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node is IrBinary { Type.IsBigInt: true } or IrUnary { Type.IsBigInt: true }))
       return module;
 
     var inlined = new Inliner(module).Run(module);
-    var facts = new JvmWordFacts(inlined);
+    var facts = new JvmWordFacts(inlined, budget);
+    var copies = new Copies(inlined, facts);
+    if (!copies.IsEmpty) {
+      var copied = copies.AddTo(inlined);
+      var more = new JvmWordFacts(copied, budget);
+      if (more.Find())
+        return copies.Kept(new Rewriter(more).Run(copied));
+    }
+
     return facts.Find() ? new Rewriter(facts).Run(inlined) : module;
   }
 

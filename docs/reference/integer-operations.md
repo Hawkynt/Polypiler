@@ -342,6 +342,13 @@ A variable or such a parameter is also a `long` when it gets other values but no
 ([#3357](https://github.com/Hawkynt/Polypiler/issues/3357)): each read either gives a word at that place or needs the
 low 64 bits alone. In `ToQWord(z * C)`, whose first step is `value & M`, the product is one `lmul`.
 
+A function that others than the module can call too, because the file exports it or uses it as a value, keeps its
+signature. The calls inside the module go to a private copy of it, `<name>$word`, whose parameters and result can be a
+`long` ([#3400](https://github.com/Hawkynt/Polypiler/issues/3400)): `SplitMix64Mix(BigInteger)` stays for callers of
+the class, and the generator itself calls `SplitMix64Mix$word(long)`. There is a copy only of a function of at most
+200 nodes, and only where it saves an arbitrary-precision integer: a call hands it a word that was just computed, or
+it makes fewer of them than the function.
+
 - A function that is one expression of its parameters, such as `xor(a, b)`, is written where it is called.
 - The range of every expression is found in the order the function runs. A loop whose number of passes is known
   is followed pass by pass, up to 256 of them: eight times `value << 8n | next` is a word, nine times is none.
@@ -354,5 +361,5 @@ low 64 bits alone. In `ToQWord(z * C)`, whose first step is `value & M`, the pro
   nothing read back is taken as one. The conversion to `long` checks each number, so one that a caller has put
   into a field and that is no word gives an `ArithmeticException`, not a wrong result.
 
-`JvmWords.cs` rewrites the module, `JvmWordFacts.cs` holds what is known of it, and `JvmWordWalk.cs` walks over a
-function.
+`JvmWords.cs` rewrites the module, `JvmWords.Copies.cs` makes the copies, `JvmWordFacts.cs` holds what is
+known of the module, and `JvmWordWalk.cs` walks over a function.

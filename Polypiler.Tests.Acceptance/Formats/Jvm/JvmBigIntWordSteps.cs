@@ -20,6 +20,7 @@ public sealed class JvmBigIntWordSteps {
   private IrModule? _module;
   private string _printed = "";
   private string[] _methods = [];
+  private string _code = "";
 
   // Splitmix64 by Sebastiano Vigna (public domain); the values of the scenarios are those of node for this text.
   [Given("^the JavaScript module of a splitmix64 step written with BigInt helpers$")]
@@ -66,6 +67,32 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  [Given("^the JavaScript module of a mixer that is exported and called by the module itself$")]
+  public void Exported() => this.Import("""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} value @returns {bigint} */
+    export function mix(value) { let word = value; word = ((word ^ (word >> 30n)) * 0xBF58476D1CE4E5B9n) & M; word = word ^ (word >> 27n); return word; }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      let z = BigInt(text) & M;
+      z = mix((z + 0x9E3779B97F4A7C15n) & M);
+      z = mix(z ^ 5n);
+      return z.toString();
+    }
+    """);
+
+  [Given("^the JavaScript module of a factorial whose product is exported$")]
+  public void ExportedProduct() => this.Import("""
+    /** @param {bigint} a @param {bigint} b @returns {bigint} */
+    export function times(a, b) { let product = a; product = product * b; return product; }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      let product = 1n;
+      for (let i = 2n; i <= BigInt(text); i++) product = times(product, i);
+      return product.toString();
+    }
+    """);
+
   [Given("^the JavaScript module of a mixer whose helper takes the high half of a product$")]
   public void Halving() => this.Import("""
     const M = 0xFFFFFFFFFFFFFFFFn;
@@ -98,6 +125,7 @@ public sealed class JvmBigIntWordSteps {
       Succeeds("javac", ["-cp", ".", "Harness.java"], work);
       this._printed = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness"], work).Trim();
       // The methods of the module, without the helpers of the backend.
+      this._code = Succeeds("javap", ["-p", "-c", "Words.class"], work);
       this._methods = [.. Succeeds("javap", ["-p", "Words.class"], work).Split('\n').Select(line => line.Trim()).Where(line => line.Contains('(', StringComparison.Ordinal) && !line.Contains('$', StringComparison.Ordinal))];
     } finally {
       Directory.Delete(work, true);
@@ -121,6 +149,12 @@ public sealed class JvmBigIntWordSteps {
 
   [Then("^the method \"(.+)\" of the class takes \"(.+)\"$")]
   public void Takes(string name, string type) => Assert.That(this._methods.Single(line => line.Contains($" {name}(", StringComparison.Ordinal)), Does.Contain($" {name}({type})"));
+
+  [Then("^the module calls \"(.+)\", which takes \"(.+)\"$")]
+  public void Calls(string name, string type) {
+    Assert.That(this._code, Does.Contain($" {name}({type})"));
+    Assert.That(this._code.Split('\n').Where(line => line.Contains("invokestatic", StringComparison.Ordinal) && line.Contains($"Method {name}:", StringComparison.Ordinal)), Is.Not.Empty);
+  }
 
   [Then("^no method of the class takes or gives \"(.+)\"$")]
   public void TakesNone(string type) => Assert.That(this._methods, Is.Not.Empty.And.None.Contains(type));
