@@ -146,6 +146,7 @@ chooses by language version and framework:
 | a test of an exception's class | `TypeOf e Is T` |
 | closed tagged union `union<…>` (#1604) | `Object` under `Option Strict On`: `IrUnionOf` is `CObj(v)`; the tag `PlyUnionTag<n>(u)`, the first member `TypeOf u Is T`, `Nothing` the member that may be `Nothing`; a tested payload `DirectCast(u, T)`, an untested one `PlyUnionAs<n>_<m>(u)`, which throws an `InvalidCastException` for another member; `=`/`<>` `PlyUnionEquals<n>` (the same member, a number by `=`, a string ordinally, an object by identity) |
 | the record of a shape (#1588, #1604) | `Public NotInheritable Class` with a public field per key, each starting with the default of its type; `IrNew` is `New T()`, the constructor that sets nothing the class's own `New`; a class keeps the source's reference semantics, so a record written through one variable is read through another |
+| two blocks that each declare a variable of one name (#3211) | a declaration per block; the second gets a name of its own where Visual Basic does not let one hide the other |
 | `&&`, `||`, conditional | `AndAlso`, `OrElse`, `If(c, a, b)` |
 | loops, `continue` of a `for` with a step, switch, `break` | `Do … Loop`, a `GoTo` to a label before the step, `Select Case` with `Case Else` last, `Exit Do` / `Exit Select` |
 | try, catch with filter, finally, throw, rethrow | `Try`, `Catch e As T When c`, `Finally`, `Throw`, `Throw` |
