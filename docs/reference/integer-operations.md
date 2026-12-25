@@ -338,11 +338,17 @@ O0062 stays inside one function. The JVM backend goes on where it stops
 of 64 bits: a variable, and a parameter or a result of a function that only the module calls, is a `long` when
 every value it gets lies in `[0, 2^64)`.
 
+A variable or such a parameter is also a `long` when it gets other values but no read can tell
+([#3357](https://github.com/Hawkynt/Polypiler/issues/3357)): each read either gives a word at that place or needs the
+low 64 bits alone. In `ToQWord(z * C)`, whose first step is `value & M`, the product is one `lmul`.
+
 - A function that is one expression of its parameters, such as `xor(a, b)`, is written where it is called.
 - The range of every expression is found in the order the function runs. A loop whose number of passes is known
   is followed pass by pass, up to 256 of them: eight times `value << 8n | next` is a word, nine times is none.
 - `+`, `-`, `*`, `&`, `|`, `^`, the complement, the negation and `<<` by 0 to 63 are computed modulo 2^64 where
   a mask or a conversion keeps the low bits alone. `>>`, `/`, `%` and comparisons need operands that are words.
+- A variable that is read by one of those, by a conversion to text or to a `double`, or by a place outside of the
+  function, and that may be no word there, stays a `BigInteger`, and so does what is assigned to it.
 - Arrays, lists, fields, the parameters of exported functions and all methods keep their `BigInteger`, because
   callers of the generated classes see them. What the module itself stores has to be a word everywhere, or
   nothing read back is taken as one. The conversion to `long` checks each number, so one that a caller has put

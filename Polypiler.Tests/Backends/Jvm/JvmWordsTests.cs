@@ -222,6 +222,113 @@ public sealed class JvmWordsTests {
     Assert.That(Of(words, IrType.U64).Contains("f.z"), Is.EqualTo(isWord));
   }
 
+  /// <summary>A helper that cuts what it is given, one that calls itself, and a chain of two (#3357).</summary>
+  private const string Cutting = Helpers + """
+    /** @param {bigint} v @returns {bigint} */
+    function cut(v) { let word = v & M; word = word ^ (word >> 7n); return word; }
+    /** @param {bigint} v @param {number} n @returns {bigint} */
+    function turn(v, n) { v = v & M; n &= 63; if (n === 0) return v; return ((v >> BigInt(n)) | (v << BigInt(64 - n))) & M; }
+    /** @param {bigint} v @param {number} n @returns {bigint} */
+    function again(v, n) { return n > 0 ? again(v * 3n + 1n, n - 1) : cut(v); }
+
+    """;
+
+  /// <summary>#3357, test design 1: java against the same steps in <c>ulong</c>; no product is left on <c>bigint</c>.</summary>
+  [Test]
+  public void AHelperThatCuts_TakesTheLowWordOnJava() {
+    static ulong Cut(ulong v) => v ^ (v >> 7);
+    static ulong Again(ulong v, int n) => n > 0 ? Again(unchecked((v * 3) + 1), n - 1) : Cut(v);
+    static string Expected(int n) {
+      var product = unchecked((ulong)(n - 100L) * 0xBF58476D1CE4E5B9);
+      return Cut(unchecked(BitOperations.RotateRight((product * product) - 5, n) + Again(product, n & 7))).ToString(CultureInfo.InvariantCulture);
+    }
+
+    var module = Script(Cutting + """
+      export function f(n) {
+        const seed = BigInt(n) - 100n;
+        const product = seed * 0xBF58476D1CE4E5B9n;
+        return cut(turn(product * product - 5n, n) + again(product, n & 7)).toString();
+      }
+      """);
+    var words = Same(module);
+    Assert.That(Of(words, IrType.U64), Is.SupersetOf(new[] { "cut.v", "turn.v", "again.v", "f.seed", "f.product" }));
+    Assert.That(words.Functions.Where(function => function.Name is "f" or "cut" or "turn" or "again").SelectMany(function => IrTree.Nodes(function.Body)).Where(node => node is IrBinary { Type.IsBigInt: true }), Is.Empty);
+    Assert.That(RunHarness(JvmEmitter.Emit(JvmEmitter.Legalize(module, () => PrecomputedImplementations.Module)), """
+      public class Harness {
+        public static void main(String[] args) {
+          for (int n = 0; n < 200; n++) System.out.println(Words.f(n));
+        }
+      }
+      """).Split('\n'), Is.EqualTo(Enumerable.Range(0, 200).Select(Expected)));
+  }
+
+  /// <summary>#3357, test design 2, 4, 6 and 7: a number that is no word, of which every read needs the low bits alone.</summary>
+  [TestCase("return ((z + 1n) & M).toString();")]
+  [TestCase("return ((1n - z) & M).toString();")]
+  [TestCase("return ((z * z) & M).toString();")]
+  [TestCase("return (z & 0xFFFFn).toString();")]
+  [TestCase("return ((z | 5n) & M).toString();")]
+  [TestCase("return ((z ^ (~z * 3n)) & M).toString();")]
+  [TestCase("return ((-z) & M).toString();")]
+  [TestCase("return ((z << 63n) & M).toString();")]
+  [TestCase("return BigInt.asUintN(64, z).toString();")]
+  [TestCase("return BigInt.asUintN(32, z).toString() + BigInt.asIntN(64, z).toString();")]
+  [TestCase("return ((n > 2 ? z : -z) & M).toString();")]
+  [TestCase("let y = z * 7n; y = y - z; return (y & M).toString();")]
+  [TestCase("z = z & M; return (z >> 3n).toString() + (z / 3n).toString() + (z > 9n).toString();")]
+  [TestCase("for (let i = 0; i < n; i++) z = z * 31n + 7n; return cut(z).toString();")]
+  [TestCase("return cut(z * z).toString() + turn(z, n).toString() + again(z, 3).toString();")]
+  public void ANumberCutWhereItIsRead_IsHeldInALong(string body) => Assert.That(Of(Same(Script(Cutting + Cut(body))), IrType.BigInt), Does.Not.Contain("f.z").And.Not.Contain("f.y"));
+
+  /// <summary>#3357, test design 2 and 5: one read that needs more keeps the number whole.</summary>
+  [TestCase("return ((z << 64n) & M).toString();")]
+  [TestCase("return ((z >> 1n) & M).toString();")]
+  [TestCase("return ((z / 3n) & M).toString();")]
+  [TestCase("return ((z % 1000n) & M).toString();")]
+  [TestCase("return String(z > 5n);")]
+  [TestCase("return z === 5n ? 'five' : 'other';")]
+  [TestCase("return z.toString();")]
+  [TestCase("return Number(z);")]
+  [TestCase("const w = [z]; return w[0].toString();")]
+  [TestCase("return open(z).toString();")]
+  [TestCase("const later = () => z & M; return later().toString();")]
+  [TestCase("const y = z; return y.toString();")]
+  [TestCase("const y = z * 3n; return (y >> 1n).toString() + (z & M).toString();")]
+  [TestCase("return ((z & M) + (z >> 64n)).toString();")]
+  [TestCase("return high(z).toString();")]
+  [TestCase("return through(z, n).toString();")]
+  public void ANumberReadWhole_StaysExact(string body) => Assert.That(Of(Same(Script(Cutting + """
+    /** @param {bigint} x @returns {bigint} */
+    export function open(x) { return x & M; }
+    /** @param {bigint} x @returns {bigint} */
+    function high(x) { let y = x; y = y >> 64n; return y; }
+    /** @param {bigint} x @param {number} n @returns {bigint} */
+    function through(x, n) { return n > 0 ? through(x + 1n, n - 1) : high(x); }
+
+    """ + Cut("if (n < 0) return through(5n, 1).toString(); " + body))), IrType.BigInt), Does.Contain("f.z"));
+
+  /// <summary>A function of a number above 2^64, or below 0.</summary>
+  private static string Cut(string body) => $"export function f(n) {{ let z = (BigInt(n) - 3n) * 0xFFFFFFFFFFFFFFFFFFFFn; {body} }}";
+
+  /// <summary>#3357, test design 3: arguments around the ends of a word.</summary>
+  [Test]
+  public void AnArgumentAroundTheEndsOfAWord_IsCut() {
+    var words = Same(Script(Cutting + """
+      export function f(n) {
+        const power = 1n << BigInt(n);
+        return [power - 1n, power, power + 1n, -power, -1n, power * power].map(v => cut(v)).concat([cut(power - 1n), cut(power + 1n), cut(-power), turn(power * power, n)]).map(v => v.toString()).join(' ');
+      }
+      """));
+    Assert.That(Of(words, IrType.U64), Does.Contain("turn.v"));
+  }
+
+  /// <summary>#3357, test design 8: an argument that traps does so where it did.</summary>
+  [Test]
+  public void AnArgumentThatTraps_TrapsBeforeTheCall() {
+    var words = Same(Script(Cutting + "export function f(n) { return cut((9n / (BigInt(n) & 3n)) * (M + 2n)).toString(); }"));
+    Assert.That(Of(words, IrType.U64), Does.Contain("cut.v"));
+  }
+
   private static readonly IrLocal _n = L("n", IrType.I32), _i = L("i", IrType.I32), _x = L("x", IrType.BigInt), _y = L("y", IrType.BigInt), _z = L("z", IrType.BigInt);
 
   private static IrBigConst Big(BigInteger value) => new(value);
@@ -402,11 +509,15 @@ public sealed class JvmWordsTests {
   [TestCase(120, 160, Category = "Slow")]
   [TestCase(160, 200, Category = "Slow")]
   public void DrawnPrograms_KeepTheirValues(int first, int end) {
-    var words = 0;
-    // A round of its own seed: one that fails is found again by its number.
+    var (words, imported) = (0, 0);
+    // A round of its own seed: one that fails is found again by its number. The frontend cannot type each program.
     for (var round = first; round < end; ++round)
-      words += Of(Same(Script(new Drawn(new Random(round)).Module())), IrType.U64).Length;
+      if (JavaScriptFrontend.Import("Words.mjs", new Drawn(new Random(round)).Module()).Module is { } module) {
+        ++imported;
+        words += Of(Same(module with { Name = "Words" }), IrType.U64).Length;
+      }
 
+    Assert.That(imported, Is.GreaterThan((end - first) / 2), "the frontend takes too few programs");
     Assert.That(words, Is.GreaterThan(end - first), "the programs have too few words");
   }
 
@@ -418,6 +529,8 @@ public sealed class JvmWordsTests {
     public string Module() => Helpers + $$"""
       /** @param {bigint} a @param {bigint} b @returns {bigint} */
       function pick(a, b) { if (a > b) return {{this.Value(1, "a", "b")}}; return {{this.Value(1, "a", "b")}}; }
+      /** @param {bigint} a @param {bigint} b @returns {bigint} */
+      function low(a, b) { let c = a, d = b; c = c * d - {{this.Value(2, "c", "d")}}; d = {{this.Value(2, "c", "d")}}; return (c + d) & M; }
       export function f(n) {
         let x = BigInt(n), y = {{this.Constant()}}, z = {{this.Constant()}};
         const w = [1n, 2n, 3n, {{this.Constant()}}];
@@ -452,7 +565,7 @@ public sealed class JvmWordsTests {
 
     private string Statement(int depth) {
       var target = "xyz"[random.Next(3)];
-      string[] all = ["x", "y", "z", $"w[{random.Next(4)}]", $"pick(x & M, z & M)"];
+      string[] all = ["x", "y", "z", $"w[{random.Next(4)}]", "pick(x & M, z & M)", "low(x * z, y - z)"];
       var loop = $"i{this._loops++}";
       return random.Next(depth == 0 ? 4 : 9) switch {
         0 or 1 => $"{target} = {this.Value(0, all)} & M;",

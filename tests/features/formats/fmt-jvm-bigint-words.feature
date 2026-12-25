@@ -17,3 +17,20 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 25
     Then java prints 15511210043330985984000000
     And no method of the class takes or gives "long"
+
+  Scenario Outline: A helper that cuts its argument takes the low word
+    Given the JavaScript module of a mixer whose helper cuts products to 64 bits
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the method "cut" of the class takes "long"
+
+    Examples:
+      | seed                 | word                |
+      | 1                    | 7082911618425721440 |
+      | 18446744073709551615 | 6776411728436726847 |
+
+  Scenario: A helper that reads the high half takes a BigInteger
+    Given the JavaScript module of a mixer whose helper takes the high half of a product
+    When it is translated to JVM bytecode and run by java with 12345678901234567890
+    Then java prints 9227663877100385701
+    And the method "half" of the class takes "java.math.BigInteger"

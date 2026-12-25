@@ -13,8 +13,9 @@ namespace Polypiler.Core.Backends.Jvm;
 /// <item>A small function that only combines its parameters, such as <c>xor(a, b)</c>, is written where it is called.</item>
 /// <item><see cref="JvmWordWalk"/> finds the values of every variable, parameter and result; a loop whose count is
 /// known is followed pass by pass, so eight times <c>value &lt;&lt; 8 | next</c> is a word.</item>
-/// <item>A variable, a parameter or a result whose every value is in <c>[0, 2^64)</c> is a <c>u64</c>, and so is the
-/// arithmetic whose result is, or of which a mask or a conversion keeps the low bits alone.</item>
+/// <item>A result whose every value is in <c>[0, 2^64)</c> is a <c>u64</c>, and so is the arithmetic whose result is, or
+/// of which a mask or a conversion keeps the low bits alone.</item>
+/// <item>A variable or a parameter is a <c>u64</c> where every read of it gives a word or needs its low bits alone.</item>
 /// </list>
 /// Arrays, lists and fields keep their <c>BigInteger</c>: they are part of the interface of the generated classes. That
 /// what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so that
@@ -114,12 +115,28 @@ internal static class JvmWords {
     private JvmWordWalk? _walk;
     private Dictionary<IrLocal, IrLocal> _words = [];
     private bool _returnsWord;
+    private string _name = "";
 
-    public IrModule Run(IrModule module) => module with { Functions = [.. module.Functions.Select(this.Function)] };
+    /// <summary>Whether a variable that was held in a <c>long</c> turned out to be read whole.</summary>
+    private bool _widened;
+
+    /// <summary>
+    /// Rebuilds the module as if every variable were a word until no read contradicts that: what needs a number whole is
+    /// where the rebuilding itself asks for it, and a variable taken back can ask for the ones it is assigned.
+    /// </summary>
+    public IrModule Run(IrModule module) {
+      while (true) {
+        this._widened = false;
+        var rebuilt = module with { Functions = [.. module.Functions.Select(this.Function)] };
+        if (!this._widened)
+          return rebuilt;
+      }
+    }
 
     private IrFunction Function(IrFunction function) {
+      this._name = function.Name;
       this._walk = facts.WalkOf(function.Name);
-      this._words = (this._walk?.Words() ?? Enumerable.Empty<IrLocal>()).Where(local => !function.Parameters.Contains(local) || facts.IsOwn(function.Name)).ToDictionary(local => local, local => local with { Type = IrType.U64 });
+      this._words = facts.WordsOf(function.Name).ToDictionary(local => local, local => local with { Type = IrType.U64 });
       this._returnsWord = facts.ReturnsWord(function.Name);
       return function with {
         ReturnType = this._returnsWord ? IrType.U64 : function.ReturnType,
@@ -153,20 +170,26 @@ internal static class JvmWords {
     };
 
     protected override IrExpr Value(IrExpr expression) => expression switch {
-      { Type.IsBigInt: true } when this.IsComputed(expression) => new IrConvert(IrType.BigInt, this.Low(expression)) { Origins = expression.Origins },
+      { Type.IsBigInt: true } when this.IsComputed(expression) => this.Whole(expression),
       IrConvert { Operand: { Type.IsBigInt: true } operand } convert => this.FromWord(convert, operand) ?? this.Inside(expression),
       IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual, Left: { Type.IsBigInt: true } left, Right: var right } comparison when this.IsWord(left) && this.IsWord(right) && (this.IsComputed(left) || this.IsComputed(right))
         => comparison with { Left = this.Low(left), Right = this.Low(right) },
       _ => this.Inside(expression)
     };
 
+    /// <summary>The arbitrary-precision integer of what is computed as a word, for a place that needs all of it.</summary>
+    private IrConvert Whole(IrExpr expression) {
+      if (expression switch { IrLocalRef reference => reference.Local, IrBind bind => bind.Local, _ => null } is { } local && !this.IsWord(expression))
+        this._widened |= facts.Widen(this._name, local);
+      return new(IrType.BigInt, this.Low(expression)) { Origins = expression.Origins };
+    }
+
     protected override IrExpr Inside(IrExpr expression) {
       switch (expression) {
         case IrCall call:
-          var parameters = facts.ParametersOf(call.Function);
           return call with {
             Type = facts.ReturnsWord(call.Function) ? IrType.U64 : call.Type,
-            Arguments = [.. call.Arguments.Select((argument, index) => facts.TakesWord(call.Function, parameters, index) ? this.Low(argument) : this.Value(argument))]
+            Arguments = [.. call.Arguments.Select((argument, index) => facts.TakesWord(call.Function, index) ? this.Low(argument) : this.Value(argument))]
           };
         case IrLambda: {
           var returns = this._returnsWord;
@@ -183,7 +206,7 @@ internal static class JvmWords {
     /// <summary>A conversion of an arbitrary-precision integer to a number, of the word it is computed as; <see langword="null"/> where it is none.</summary>
     private IrExpr? FromWord(IrConvert convert, IrExpr operand) {
       var (type, range) = (convert.Type, this.Range(operand));
-      if (!this.IsComputed(operand) && operand is not (IrConvert or IrBinary or IrUnary))
+      if (!this.IsComputed(operand) && operand is not (IrConvert or IrBinary or IrUnary or IrConditional))
         return null;
       if (convert.Contract == IrConversion.Wrap && type.Integral.IsInteger)
         return convert with { Operand = this.Low(operand) };

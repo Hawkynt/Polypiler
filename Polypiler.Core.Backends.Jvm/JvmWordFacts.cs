@@ -35,6 +35,7 @@ internal sealed class JvmWordFacts {
   private readonly Dictionary<string, JvmWholeRange?[]> _arguments = new(StringComparer.Ordinal);
   private readonly Dictionary<string, JvmWholeRange?> _results = new(StringComparer.Ordinal);
   private readonly Dictionary<string, JvmWordWalk> _walks = new(StringComparer.Ordinal);
+  private readonly Dictionary<string, HashSet<IrLocal>> _words = new(StringComparer.Ordinal);
   private int _visits;
   private int _round;
   private bool _changed;
@@ -64,9 +65,6 @@ internal sealed class JvmWordFacts {
   public static bool IsLoad(IrExpr expression)
     => expression is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListRemoveLast or IrCollectionOp.MapGet };
 
-  /// <summary>Whether only calls of the module reach a function.</summary>
-  public bool IsOwn(string function) => this._own.Contains(function);
-
   /// <summary>The walk over a function, or <see langword="null"/> for one that never runs.</summary>
   public JvmWordWalk? WalkOf(string function) => this._walks.GetValueOrDefault(function);
 
@@ -74,12 +72,18 @@ internal sealed class JvmWordFacts {
   public bool ReturnsWord(string function)
     => this._own.Contains(function) && this._functions[function].ReturnType.IsBigInt && this._walks.ContainsKey(function) && this._results.GetValueOrDefault(function) is { } range && range.IsIn(JvmWholeRange.Word);
 
-  /// <summary>The parameters of a function that are words.</summary>
-  public IReadOnlySet<IrLocal> ParametersOf(string function)
-    => this._own.Contains(function) && this._walks.TryGetValue(function, out var walk) ? walk.Words() : ImmutableHashSet<IrLocal>.Empty;
+  /// <summary>
+  /// The variables and parameters of a function that are held in a <c>long</c>: at first all that can be, then without
+  /// those of <see cref="Widen"/>.
+  /// </summary>
+  public IReadOnlySet<IrLocal> WordsOf(string function) => this._words.TryGetValue(function, out var words) ? words : ImmutableHashSet<IrLocal>.Empty;
 
-  /// <summary>Whether an argument of a call goes to a parameter that is a word.</summary>
-  public bool TakesWord(string function, IReadOnlySet<IrLocal> words, int index) => words.Count > 0 && words.Contains(this._functions[function].Parameters[index]);
+  /// <summary>Takes a variable back that is read whole at a place where it may be no word.</summary>
+  /// <returns>Whether it was held in a <c>long</c> until now.</returns>
+  public bool Widen(string function, IrLocal local) => this._words[function].Remove(local);
+
+  /// <summary>Whether an argument of a call goes to a parameter that is held in a <c>long</c>.</summary>
+  public bool TakesWord(string function, int index) => this.WordsOf(function) is { Count: > 0 } words && words.Contains(this._functions[function].Parameters[index]);
 
   /// <summary>Looks for the facts.</summary>
   /// <returns>Whether they were found within the budget.</returns>
@@ -95,6 +99,8 @@ internal sealed class JvmWordFacts {
           this.Walk(function);
     } while (this._changed && this._visits <= Budget);
 
+    foreach (var (name, walk) in this._walks)
+      this._words[name] = [.. walk.Private().Where(local => this._own.Contains(name) || !this._functions[name].Parameters.Contains(local))];
     return this._visits <= Budget;
   }
 

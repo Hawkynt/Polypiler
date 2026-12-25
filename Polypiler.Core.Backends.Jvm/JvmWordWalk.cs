@@ -70,9 +70,9 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
   /// <summary>The numbers an expression has; <see langword="null"/> for one that never runs or may be no whole number.</summary>
   public JvmWholeRange? Seen(IrExpr expression) => this._seen.GetValueOrDefault(expression);
 
-  /// <summary>The arbitrary-precision variables and parameters whose every value is a word.</summary>
-  public IReadOnlySet<IrLocal> Words()
-    => this._written.Where(pair => pair.Key.Type.IsBigInt && !pair.Key.IsReference && !this._placed.Contains(pair.Key) && pair.Value is { } range && range.IsIn(JvmWholeRange.Word)).Select(pair => pair.Key).ToHashSet();
+  /// <summary>The arbitrary-precision variables and parameters nothing but the function itself reads and writes.</summary>
+  public IEnumerable<IrLocal> Private()
+    => this._written.Keys.Where(local => local.Type.IsBigInt && !local.IsReference && !this._placed.Contains(local));
 
   /// <summary>Walks over the function.</summary>
   /// <param name="arguments">The numbers it is called with; <see langword="null"/> for any.</param>

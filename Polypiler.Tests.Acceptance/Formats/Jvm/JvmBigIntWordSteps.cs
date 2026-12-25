@@ -52,6 +52,33 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  [Given("^the JavaScript module of a mixer whose helper cuts products to 64 bits$")]
+  public void Cutting() => this.Import("""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} value @returns {bigint} */
+    function cut(value) { let word = value & M; word = word ^ (word >> 32n); return word; }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      let z = BigInt(text);
+      z = cut(z * 0xBF58476D1CE4E5B9n + 0x9E3779B97F4A7C15n);
+      z = cut(z * 0x94D049BB133111EBn - 1n);
+      return z.toString();
+    }
+    """);
+
+  [Given("^the JavaScript module of a mixer whose helper takes the high half of a product$")]
+  public void Halving() => this.Import("""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} value @returns {bigint} */
+    function half(value) { let high = value; high = high >> 64n; return high; }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      let z = BigInt(text);
+      z = half(z * 0xBF58476D1CE4E5B9n);
+      return z.toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);
@@ -91,6 +118,9 @@ public sealed class JvmBigIntWordSteps {
     foreach (var name in new[] { first, second, third })
       Assert.That(this._methods.Single(line => line.Contains($" {name}(", StringComparison.Ordinal)), Does.Contain($"{type} {name}({type}"));
   }
+
+  [Then("^the method \"(.+)\" of the class takes \"(.+)\"$")]
+  public void Takes(string name, string type) => Assert.That(this._methods.Single(line => line.Contains($" {name}(", StringComparison.Ordinal)), Does.Contain($" {name}({type})"));
 
   [Then("^no method of the class takes or gives \"(.+)\"$")]
   public void TakesNone(string type) => Assert.That(this._methods, Is.Not.Empty.And.None.Contains(type));
