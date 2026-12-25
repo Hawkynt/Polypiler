@@ -23,7 +23,9 @@
   was inlined - goes, and with it its entry in `IrModule.Implementations`; its licence notice stays.
 - The Go backend decides choices, `&&`, `||`, `!` and comparisons on constants, and loops that are false from the start, in
   every function of the program, not only where a helper was inlined
-  ([#3113](https://github.com/Hawkynt/Polypiler/issues/3113)).
+  ([#3113](https://github.com/Hawkynt/Polypiler/issues/3113)). A global whose first value it decides is a new one,
+  which every read and assignment then names; in a module whose classes have static fields the first values stay
+  ([#3294](https://github.com/Hawkynt/Polypiler/issues/3294)).
 
 ## Example
 
