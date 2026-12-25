@@ -179,7 +179,7 @@ internal sealed partial class KotlinLowerer {
       case ("contentEquals", 1) when this.Expression(arguments[0], type) is var other && other.Type == type:
         return new IrCall(this.ArrayContentEquals(type), IrType.Bool, [receiver, other]);
       case ("toString", 1) when element == IrType.I8:
-        return this.Decoded(receiver, this.CharsetOf(arguments[0]));
+        return this.DecodedIn(receiver, arguments[0]);
       case ("decodeToString", 0) when element == IrType.I8:
         return this.Decoded(receiver, Charset.Utf8);
       default:

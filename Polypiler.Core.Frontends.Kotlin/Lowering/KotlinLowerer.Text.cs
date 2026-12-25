@@ -584,18 +584,21 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// <c>String(chars)</c> and <c>String(chars, offset, length)</c> of a <c>CharArray</c>: the string of its
   /// code units, of all of them or of a range (#2703); a range outside the array traps as <c>substring</c>
-  /// does. <c>String(bytes)</c> and <c>String(bytes, charset)</c> decode all of a <c>ByteArray</c>, in UTF-8 where no charset is named (#2920).
+  /// does. <c>String(bytes)</c> and <c>String(bytes, charset)</c> decode all of a <c>ByteArray</c>, in UTF-8 where no charset is named (#2920),
+  /// <c>String(bytes, offset, length)</c> and <c>String(bytes, offset, length, charset)</c> a range of it (#3374).
   /// </summary>
   private IrExpr StringOfCodeUnits(IReadOnlyList<KExpression> arguments, KCall call) {
     var units = this.Value(this.Expression(arguments[0], IrType.Array(IrType.U16)));
     if (units.Type == IrType.Array(IrType.I8)) {
-      if (arguments.Count == 3)
-        throw Refuse(KotlinFrontend.Function, call, "String of a range of bytes is outside the imported subset");
-
-      return this.Decoded(units, arguments.Count == 2 ? this.CharsetOf(arguments[1]) : Charset.Utf8);
+      // String(bytes, offset, length) and String(bytes, offset, length, charset) decode a range (#3374).
+      var bytes = arguments.Count >= 3
+        ? new IrCall(this.BytesRange(), IrType.Array(IrType.I8), [units, this.Coerce(this.Expression(arguments[1], IrType.I32), IrType.I32, arguments[1]),
+          this.Coerce(this.Expression(arguments[2], IrType.I32), IrType.I32, arguments[2])])
+        : units;
+      return arguments.Count is 2 or 4 ? this.DecodedIn(bytes, arguments[^1]) : this.Decoded(bytes, Charset.Utf8);
     }
 
-    if (units.Type != IrType.Array(IrType.U16) || arguments.Count == 2)
+    if (units.Type != IrType.Array(IrType.U16) || arguments.Count is 2 or 4)
       throw Refuse(KotlinFrontend.Function, call, $"String of a {Spelled(units.Type)} is outside the imported subset: a CharArray, or a ByteArray with a charset, is in it");
 
     if (arguments.Count == 1)
