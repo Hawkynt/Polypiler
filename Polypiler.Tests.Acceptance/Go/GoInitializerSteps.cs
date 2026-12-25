@@ -13,11 +13,12 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-module-init.feature</c> (#2888): the module translated
+/// The steps of <c>be-go-module-init.feature</c> (#2888, #3095), <c>be-go-names.feature</c> (#3096) and
+/// <c>be-go-integral-floats.feature</c> (#3097) in <c>tests/features/lang/go</c>: the module translated
 /// as <c>translate</c> does it, vetted, built and run by the pinned go, its values the published or
 /// written-out ones and the interpreter's.
 /// </summary>
-[Binding, Scope(Feature = "Go backend: the module initializer")]
+[Binding, Scope(Feature = "Go backend: the module initializer"), Scope(Feature = "Go backend: names of functions"), Scope(Feature = "Go backend: whole-number arithmetic")]
 public sealed class GoInitializerSteps {
 
   /// <summary>The CRC-32 table of RFC 1952 section 8, computed by a function that takes and gives nothing.</summary>
@@ -49,8 +50,20 @@ public sealed class GoInitializerSteps {
   public void TheJavaScriptSource(string source) {
     var imported = JavaScriptFrontend.Import("module.js", source);
     this._module = imported.Module;
-    Assert.That(this._module?.Initializer, Is.Not.Null, string.Join("; ", imported.Diagnostics));
+    Assert.That(this._module, Is.Not.Null, string.Join("; ", imported.Diagnostics));
   }
+
+  [Given("^a global that holds half of a surrogate pair$")]
+  public void HalfAPair() {
+    var global = new IrGlobal("Half", IrType.String, new IrStrConst("\uD800"));
+    this._module = new IrModule("M", [new IrFunction("Get", true, IrType.String, [], [], new IrBlock([new IrReturn(new IrGlobalRef(global))]))]) { Globals = [global] };
+  }
+
+  [When("^it is checked for Go$")]
+  public void Check() => this._translation = GoFixtures.Translate(this._module!);
+
+  [Then("^it is refused with \"(.*)\"$")]
+  public void Refused(string code) => Assert.That(this._translation!.Problems, Has.Some.Contains(code));
 
   [When("^it is translated to Go$")]
   public void Translate() {
@@ -72,6 +85,14 @@ public sealed class GoInitializerSteps {
   [Then("^\"(.*)\" of (\\d+) is (\\d+) and of (\\d+) is (\\d+)$")]
   public void Gives(string function, int first, string firstValue, int second, string secondValue)
     => this.Runs([new(function, [first]), new(function, [second])], [firstValue, secondValue]);
+
+  /// <summary>The panic of the checked conversion, which the interpreter's trap stands for.</summary>
+  [Then("^\"(.*)\" of (\\d+) panics with \"(.*)\"$")]
+  public void Panics(string function, int argument, string message) {
+    Assert.That(this.Text, Does.Contain($"panic(\"{message}\")"));
+    var call = new PrototypeCall(function, [argument]);
+    this.Runs([call], [PrototypeFixture.InterpretedOutcome(this._module!, call)]);
+  }
 
   private void Runs(IReadOnlyList<PrototypeCall> calls, IReadOnlyList<string> values) {
     Assert.That(calls.Select(call => PrototypeFixture.InterpretedOutcome(this._module!, call)), Is.EqualTo(values), "the interpreter");

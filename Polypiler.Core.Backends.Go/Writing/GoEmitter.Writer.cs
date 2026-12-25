@@ -322,6 +322,8 @@ public static partial class GoEmitter {
     /// <summary>
     /// A global of the package: a <c>var</c> with its initializer, which Go runs before any function
     /// of the package; the initializer is static (<see cref="IrGlobal"/>), so the order Go chooses cannot be observed.
+    /// A value that needs statements is the result of a function literal called there (#3095): Go counts
+    /// what the literal names for the order, so a global that reads this one finds the finished value.
     /// </summary>
     private GoDecl Global(IrGlobal global) {
       this.BeginFunction(null);
@@ -331,7 +333,7 @@ public static partial class GoEmitter {
 
       var value = this.Expression(this.As(initializer, this.PlaceType(global)));
       if (this._prelude.Count > 0)
-        this.Refuse(InexpressibleDescriptor, $"the initializer of the global '{global.Name}' needs statements, which a Go variable declaration cannot hold");
+        value = Call(new GoFuncLit(new GoFuncType([], [new GoField([], this.TypeOf(this.PlaceType(global)))]), new GoBlock([.. this._prelude, new GoReturn([value])])));
 
       return new GoVarDecl(new GoValueSpec([name], this.TypeOf(this.PlaceType(global)), [value]));
     }
