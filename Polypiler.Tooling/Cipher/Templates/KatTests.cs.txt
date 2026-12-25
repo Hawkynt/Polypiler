@@ -108,7 +108,7 @@ public sealed class KatTests {
     }
 
     // A language that compares names without case numbers the second of two that differ by case alone.
-    if (Numbered(type, name) is { } numbered) {
+    if (Numbered(type.GetMembers(Members).Where(member => member is PropertyInfo or FieldInfo), name) is { } numbered) {
       Set(target, numbered, value);
       return;
     }
@@ -116,9 +116,9 @@ public sealed class KatTests {
     Assert.Fail($"the translation of {type.Name} has no property '{name}' to set");
   }
 
-  /// <summary>The one property or field whose name is a name and a number, where a member of the type has the name in another case.</summary>
-  private static string? Numbered(Type type, string name) {
-    var members = type.GetMembers(Members).Where(member => member is PropertyInfo or FieldInfo).Select(member => member.Name).Distinct().ToList();
+  /// <summary>The one of a type's members whose name is a name and a number, where another has the name in another case.</summary>
+  private static string? Numbered(IEnumerable<MemberInfo> candidates, string name) {
+    var members = candidates.Select(member => member.Name).Distinct().ToList();
     var numbered = members.Where(member => member.Length > name.Length && member.StartsWith(name, StringComparison.Ordinal) && member[name.Length..].All(char.IsAsciiDigit)).ToList();
     return numbered.Count == 1 && members.Any(member => member.Equals(name, StringComparison.OrdinalIgnoreCase)) ? numbered[0] : null;
   }
@@ -126,6 +126,8 @@ public sealed class KatTests {
   private static object? Call(object target, string name, IReadOnlyList<JsonElement> arguments) {
     var methods = target.GetType().GetMethods(Members).Where(method => method.Name == name && !method.IsGenericMethodDefinition
       && method.GetParameters().Length >= arguments.Count && method.GetParameters().Skip(arguments.Count).All(parameter => parameter.IsOptional)).ToList();
+    if (methods.Count == 0 && Numbered(target.GetType().GetMethods(Members), name) is { } numbered)
+      return Call(target, numbered, arguments);
     if (methods.Count == 0)
       Assert.Fail($"the translation of {target.GetType().Name} has no method '{name}' of {arguments.Count} arguments");
 

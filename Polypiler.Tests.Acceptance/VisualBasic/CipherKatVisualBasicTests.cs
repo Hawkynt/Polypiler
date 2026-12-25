@@ -59,6 +59,8 @@ public sealed class CipherKatVisualBasicTests {
 
   private static string Set(string name, string number) => $$$"""{"set":"{{{name}}}","value":{"t":"number","v":{{{number}}}}}""";
 
+  private static string Mark(string method) => $$$"""{"call":"{{{method}}}","args":[{"t":"number","v":7}]}""";
+
   /// <summary>5 + 9 + 2 * 1.5 + (2^64 + 1) mod 256 + the length of "abc" is 21, 0x15.</summary>
   private const string Take = """
     {"call":"Take","args":[{"t":"bytes","v":"05"},{"t":"bytes","v":"0109"},{"t":"number","v":1.5},{"t":"bigint","v":"18446744073709551617"},{"t":"string","v":"abc"}]}
@@ -70,12 +72,14 @@ public sealed class CipherKatVisualBasicTests {
     var file = KatFile.PathOf(this._work, "checksum/xorsum.js");
     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
     File.WriteAllText(file, $$$"""{"schema":1,"file":"algorithms/checksum/xorsum.js","algorithms":[{"name":"XorSum-0","vectors":[{{{string.Join(",",
-      Vector(Take, "15"), Vector(Set("limit", "255"), "ff"), Vector(Set("width", "18"), "12"), Vector(Set("limit", "256"), "00"), Vector(Set("seed", "1.5"), "00"), Vector(Set("level", "3"), "03"))}}}]}]}""");
+      Vector(Take, "15"), Vector(Set("limit", "255"), "ff"), Vector(Set("width", "18"), "12"), Vector(Set("limit", "256"), "00"), Vector(Set("seed", "1.5"), "00"), Vector(Set("level", "3"), "03"),
+      Vector(Mark("setMark"), "07"), Vector(Mark("unmark"), "00"))}}}]}]}""");
     var result = this.Check(this._work);
-    Assert.That((result.Stage, result.Reason, result.Passed), Is.EqualTo((KatStage.Ran, (string?)null, 4)), string.Join("; ", result.Failures));
-    Assert.That(result.Failures, Has.Count.EqualTo(2));
+    Assert.That((result.Stage, result.Reason, result.Passed), Is.EqualTo((KatStage.Ran, (string?)null, 5)), string.Join("; ", result.Failures));
+    Assert.That(result.Failures, Has.Count.EqualTo(3));
     Assert.That(result.Failures[0], Does.StartWith("XorSum-0 #4: ").And.Contains("OverflowException"));
     Assert.That(result.Failures[1], Is.EqualTo("XorSum-0 #5: the number 1.5 is given where the translation takes an integer Int32"));
+    Assert.That(result.Failures[2], Is.EqualTo("XorSum-0 #8: the translation of XorSumInstance has no method 'unmark' of 1 arguments"));
   }
 
   /// <summary>The project the backend writes makes warnings errors, and the harness keeps it so.</summary>
