@@ -56,15 +56,34 @@ internal sealed partial class VbNetWriter {
         return new VnInvoke(this.Helper(VbNetHelpers.Fill), arguments);
       case IrIntrinsicOp.FormatBoolDotNet:
         return new VnTernary(arguments[0], new VnString("True"), new VnString("False"));
-      case IrIntrinsicOp.FormatDotNet when first.IsInteger:
+      case IrIntrinsicOp.FormatBoolEcma:
+        return new VnTernary(arguments[0], new VnString("true"), new VnString("false"));
+      case IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma when first.IsInteger:
         return Method(arguments[0], "ToString", new VnName(Invariant));
-      case IrIntrinsicOp.FormatRadix when intrinsic.Arguments is [_, IrConst { Value: 10 }, IrConst { Value: 1 }, _, IrConst { Value: (long)RadixMode.SignMagnitude }]:
-        return Method(arguments[0], "ToString", new VnName(Invariant));
-      case IrIntrinsicOp.FormatRadix when intrinsic.Arguments is [_, IrConst { Value: 16 }, IrConst { Value: var digits }, IrConst { Value: var upper }, IrConst { Value: (long)RadixMode.TwoComplement }]:
-        return Method(arguments[0], "ToString", new VnString((upper != 0 ? "X" : "x") + digits.ToString(CultureInfo.InvariantCulture)), new VnName(Invariant));
+      case IrIntrinsicOp.FormatRadix when NumberTextOperations.RadixOf(intrinsic) is { } form:
+        return this.Radix(first, arguments[0], form.Radix, form.MinDigits, form.Upper, form.Mode);
+      case IrIntrinsicOp.ParseIntEcma when this.Has(VbNetCapabilities.ExactFloatParse):
+        return new VnInvoke(this.Helper(VbNetHelpers.ParseInt), [arguments[0], arguments.Count > 1 ? arguments[1] : new VnLiteral("0")]);
       default:
         return this.StringIntrinsic(intrinsic, arguments) ?? this.Inexpressible(op.ToString());
     }
+  }
+
+  /// <summary>
+  /// The digits of an integer: the framework's own for a decimal number with a sign and for the
+  /// hexadecimal bits, <c>PlyRadix</c> of the bits or the magnitude for any other radix.
+  /// </summary>
+  private VnInvoke Radix(IrType type, VnExpression value, int radix, int digits, bool upper, RadixMode mode) {
+    var least = digits.ToString(CultureInfo.InvariantCulture);
+    if (mode == RadixMode.SignMagnitude && radix == 10)
+      return digits <= 1 ? Method(value, "ToString", new VnName(Invariant)) : Method(value, "ToString", new VnString("D" + least), new VnName(Invariant));
+    if (mode == RadixMode.TwoComplement && radix == 16)
+      return Method(value, "ToString", new VnString((upper ? "X" : "x") + least), new VnName(Invariant));
+
+    var signed = mode == RadixMode.SignMagnitude && type.IsSigned;
+    var bits = type.IsSigned && !signed ? this.Convert(type, Unsigned(type.Bits), value, IrConversion.Wrap) : value;
+    return new(this.Helper(signed ? VbNetHelpers.RadixSigned : VbNetHelpers.Radix),
+      [Call(signed ? "CLng" : "CULng", bits), new VnLiteral(radix.ToString(CultureInfo.InvariantCulture)), new VnLiteral(least), new VnLiteral(upper ? "True" : "False")]);
   }
 
   /// <summary>
@@ -105,6 +124,10 @@ internal sealed partial class VbNetWriter {
         return Call("System.BitConverter.DoubleToInt64Bits", arguments[0]);
       case IrIntrinsicOp.FormatDotNet when this.Has(VbNetCapabilities.ShortestFloatText):
         return Method(arguments[0], "ToString", new VnName(Invariant));
+      case IrIntrinsicOp.FormatEcma when this.Has(VbNetCapabilities.ShortestFloatText):
+        return new VnInvoke(this.Helper(VbNetHelpers.FormatEcma), [arguments[0]]);
+      case IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32:
+        return new VnInvoke(this.Helper(VbNetHelpers.Word(op == IrIntrinsicOp.ToInt32 ? "Integer" : "UInteger", this.Checks)), [arguments[0]]);
       default:
         return null;
     }

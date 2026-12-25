@@ -250,6 +250,14 @@ internal sealed partial class VbNetWriter {
     _ => IrType.I64
   };
 
+  /// <summary>The unsigned integer type of a width in bits.</summary>
+  private static IrType Unsigned(int bits) => bits switch {
+    8 => IrType.U8,
+    16 => IrType.U16,
+    32 => IrType.U32,
+    _ => IrType.U64
+  };
+
   /// <summary>
   /// A numeric conversion. To floating point it is the conversion function. From floating point a
   /// saturating one is <c>PlySat…</c> and a trapping one <c>PlyFix…</c>. Between integers, where

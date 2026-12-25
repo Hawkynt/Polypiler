@@ -61,6 +61,12 @@ public sealed class VbNetCapabilities {
   public const string ShortestFloatText = "ShortestFloatText";
 
   /// <summary>
+  /// <c>Double.Parse</c> giving the nearest number for a text of any length: .NET Core 3.0. Below,
+  /// <c>parseInt</c> is refused.
+  /// </summary>
+  public const string ExactFloatParse = "ExactFloatParse";
+
+  /// <summary>
   /// <c>String.Trim</c>, <c>TrimStart</c> and <c>TrimEnd</c> without arguments removing what
   /// <c>Char.IsWhiteSpace</c> accepts: .NET Framework 4. Below, a trim of .NET's white space is refused,
   /// as those frameworks kept a list of their own.
@@ -89,6 +95,7 @@ public sealed class VbNetCapabilities {
     new(SingleBits, null, VisualBasicFramework.NetStandard21, "BitConverter.GetBytes"),
     new(SignedZeroMinMax, null, VisualBasicFramework.NetCoreApp31, "PlyMin, PlyMax"),
     new(ShortestFloatText, null, VisualBasicFramework.NetCoreApp31),
+    new(ExactFloatParse, null, VisualBasicFramework.NetCoreApp31),
     new(WhiteSpaceTrim, null, VisualBasicFramework.Net46),
     new(UnionObject, null, null),
     new(AutoProperty, new Version(10, 0), null, "Get and Set over a private field"),

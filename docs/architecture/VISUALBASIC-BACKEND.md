@@ -134,6 +134,7 @@ chooses by language version and framework:
 | `BitConverter.SingleToInt32Bits`, `Int32BitsToSingle` | .NET Standard 2.1 | through `BitConverter.GetBytes` |
 | `Math.Min`, `Math.Max` ordering -0 before +0 | .NET Core 3.0 | `PlyMin`, `PlyMax` |
 | the shortest text of a `Double` (`ToString` in the invariant culture) | .NET Core 3.0 | refused, `PLY2657` |
+| the nearest `Double` of a text of any length (`Double.Parse`, for `parseInt`) | .NET Core 3.0 | refused, `PLY2657` |
 | `Trim`, `TrimStart`, `TrimEnd` of `Char.IsWhiteSpace` | .NET Framework 4 | refused, `PLY2657` |
 | a closed tagged union as an `Object` (`TypeOf … Is`, `DirectCast`) | every version | refused, `PLY2656` |
 
@@ -144,6 +145,10 @@ chooses by language version and framework:
 | wrapping `+ - *`, negation, shifts, `Divide`, `Remainder` | the operators: `\` and `Mod` throw as the IR traps; a logical shift of a signed value through its unsigned type |
 | checked `+ - *`, negation, conversion | `PlyAddChk`, `PlySubChk`, `PlyMulChk`, `PlyNegChk`, `PlyChk<T>`: the exact result in `Decimal`, an `OverflowException` outside the type |
 | floating point to integer | `PlySat<T>` (truncated, saturated, 0 for a NaN) or `PlyFix<T>` (truncated, an `OverflowException` for a NaN or outside the type) |
+| `ToInt32`, `ToUint32` of ECMA-262 (#3249) | `PlyToInt32(x)`, `PlyToUInt32(x)`: below 2^63 in magnitude the low bits of `CLng(System.Math.Truncate(x))`, above it those of `x Mod 4294967296.0`, 0 for a NaN and the infinities |
+| the text of a number or a truth value of ECMA-262 (#3250) | an integer `x.ToString(CultureInfo.InvariantCulture)`; a `Double` `PlyFormatEcma(x)`, the framework's shortest digits laid out by `Number::toString`; `If(b, "true", "false")` |
+| the digits of an integer in a radix (#3250) | `x.ToString("x8", …)` for hexadecimal bits, `x.ToString("D5", …)` for a padded decimal number, else `PlyRadix(bits, radix, digits, upper)` or, with a minus sign, `PlyRadixSigned` |
+| `parseInt` of ECMA-262 (#3251) | `PlyParseInt(s, radix)`, a radix of 0 for none: radix 10 by `Double.Parse`, a power of two to the nearest `Double` through the leading 59 to 64 bits and a sticky one, any other radix in V8's runs of digits |
 | a step or an assignment as a value, a throw as a value | `PlyStep`, `PlyStepChk`, `PlyBind`, `PlyThrow(Of T)` |
 | a test of an exception's class | `TypeOf e Is T` |
 | closed tagged union `union<…>` (#1604) | `Object` under `Option Strict On`: `IrUnionOf` is `CObj(v)`; the tag `PlyUnionTag<n>(u)`, the first member `TypeOf u Is T`, `Nothing` the member that may be `Nothing`; a tested payload `DirectCast(u, T)`, an untested one `PlyUnionAs<n>_<m>(u)`, which throws an `InvalidCastException` for another member; `=`/`<>` `PlyUnionEquals<n>` (the same member, a number by `=`, a string ordinally, an object by identity) |
@@ -189,6 +194,8 @@ the string operations of ECMA-262 (split, pad) and a conversion of a number to `
   against the reference assemblies of all nine frameworks. `VbNetClassTests` does the same for
   hierarchies, interfaces, properties, clashing names and the classes of a script, whose values are node's,
   and `VbNetListTests` for lists, their loops and optional values, with integer checks on as well.
+  `VbNetNumberTests` holds the words, texts and `parseInt` of ECMA-262 to the interpreter, and the texts of doubles
+  to those node wrote for the reference vectors, in every language version and framework.
 - `VbNetOracleTests` (layer `visualbasic`): `VbNetRunner` builds the modules with a generated driver by
   `dotnet build` of the pinned SDK, offline, and runs it: the prototype fixtures in every language
   version, the Visual Basic .NET fixtures as written and after the round trip, and the generated project.

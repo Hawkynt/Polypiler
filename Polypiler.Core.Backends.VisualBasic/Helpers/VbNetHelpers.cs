@@ -13,7 +13,7 @@ namespace Polypiler.Core.Backends.VisualBasic.Net;
 /// carried by a module only when it calls it. A key names a helper and, after a colon, the type of an
 /// overload: <c>PlyAddChk:Long</c>.
 /// </summary>
-public static class VbNetHelpers {
+public static partial class VbNetHelpers {
 
   /// <summary><c>PlyDiscard(value)</c>: evaluates an expression whose value is dropped.</summary>
   public const string Discard = "PlyDiscard";
@@ -201,6 +201,10 @@ public static class VbNetHelpers {
       "PlyShrU" => [Bits, Wrap(type)],
       MulBits => [AddBits],
       "PlyIndexOfEqual" => [EqualsOf(type)],
+      _ when type == WithChecks => name == "PlyToInt32" ? [Bits, Wrap("Integer")] : [Bits, Wrap("UInteger")],
+      RadixSigned => [Radix],
+      ParseInt => [Space, Digit, Digits],
+      Digits => [Digit],
       _ => []
     };
   }
@@ -299,6 +303,22 @@ public static class VbNetHelpers {
             new VnIf(name == "PlyIndexOfStrict" ? B(element, "=", N("value")) : Call("PlyEquals", element, N("value")), [new VnReturn(N("i"))], null),
             new VnAssign(N("i"), "+=", L("1"))]),
           new VnReturn(L("-1")))];
+      case "PlyToInt32" or "PlyToUInt32":
+        return [WordDeclaration(name, type == WithChecks)];
+      case FormatEcma:
+        return [FormatEcmaDeclaration()];
+      case Radix:
+        return [RadixDeclaration()];
+      case RadixSigned:
+        return [RadixSignedDeclaration()];
+      case ParseInt:
+        return [ParseIntDeclaration()];
+      case Digits:
+        return [DigitsDeclaration()];
+      case Digit:
+        return [DigitDeclaration()];
+      case Space:
+        return [SpaceDeclaration()];
       case Discard:
         return [new VnMethod("Private", name, [P("value", "T")], null, []) { TypeParameter = "T" }];
       case Bind:
@@ -381,7 +401,7 @@ public static class VbNetHelpers {
   /// <summary>Every fixed helper name, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     .. Integers.Select(Check), .. Integers.Select(Fix), .. Integers.Select(Saturate), Bits, AddBits, MulBits, .. Integers.Select(Wrap),
-    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, "PlyIndexOfStrict", "PlyIndexOfEqual", "PlyEquals"
+    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, "PlyToInt32", "PlyToUInt32", FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual", "PlyEquals"
   ];
 
 }
