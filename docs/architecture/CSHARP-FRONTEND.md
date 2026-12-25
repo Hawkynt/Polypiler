@@ -92,7 +92,7 @@ become IR operations instead of imported functions.
 | `Convert.ToInt32(s, 2)`, `Convert.ToInt64(s, 8)`, `Convert.ToUInt64(s, 16)` and the other integers of 8 to 64 bits, of a constant base 2, 8 or 16 | A call of a private function of the module, one per type and base, that reads the digits as the bits of the value and throws what .NET throws, with its message (`String/Lowering.RadixParsers.cs`, #3173). Base 10, a base that is no constant and the overloads without one are refused |
 | `BitConverter.GetBytes(v)`, `BitConverter.TryWriteBytes(s, v)` | A call of a private function of the module, one per type of the value, that makes the array, or that tests the length of the span, gives `false` where it is too short, and stores (`Integer/Lowering.ByteWriters.cs`, #3156). As a statement on a span that is long enough by its form - `a.AsSpan(i, 4)`, `s[4..8]`, `s.Slice(i, 4)`, a local array of a constant length or the rest of one - it is the endian store of `BinaryPrimitives.Write…` alone. `Half`, `Int128` and `UInt128` are refused |
 | `static` properties of a static class that are constants: `=> 5`, `{ get; } = 5`, `ReadOnlySpan<T> => [1, 2]`, `=> "…"u8` | A constant of the module. A table that is only indexed, measured or enumerated is a constant table and read without a view; one that is sliced, copied, passed or kept is an array of the module, made once and never written. A property that computes its value, has a setter or gives an array is refused |
-| `struct`, `readonly struct`, record structs | IR value records and value copies; [records](../reference/records.md) |
+| `struct`, `readonly struct`, record structs | IR value records and value copies, their methods and computed properties functions of the module, `Rect_Right` (`Records/Lowering.StructMembers.cs`, #3217), their automatic properties fields (`Records/Lowering.StructProperties.cs`, #3218); [records](../reference/records.md#c-frontend) |
 | Value tuples of numbers, truth values, enums, structs, tuples and arrays of numbers | One struct of the module per list of element types; a deconstruction is a store per element; [tuples](../reference/records.md#value-tuples-of-c) |
 | `static readonly` tables of tuples of constants that are only read | A constant table per element that is read, [module state](../reference/module-state.md) |
 | Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch; [classes](../reference/classes.md) |
@@ -212,7 +212,7 @@ its value cannot trap, because C# runs it before the constructor of the base cla
 `ref`, `out` and `in` parameters are imported on methods of the static classes and on
 local functions that use nothing of the function around them only
 ([storage references](../reference/storage-references.md)), `params` nowhere, and a default value not
-on a lambda, a struct constructor or a positional record. A static constructor, unsupported static
+on a lambda or a positional record class. A static constructor, unsupported static
 property, unknown BCL call or unsupported type is not silently omitted. Family-specific diagnostics are
 listed in the [error catalogue](../errors/README.md).
 

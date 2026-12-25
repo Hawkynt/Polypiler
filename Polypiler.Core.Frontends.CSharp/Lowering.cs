@@ -83,18 +83,23 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
-    this.DeclareOverloads(classes);
+    this.NameStructMembers();
+    List<(string Path, BoundModel Model, TypeDeclarationSyntax Type)> owners = [.. this._structParts, .. classes.Select(part => (part.Path, part.Model, (TypeDeclarationSyntax)part.Type))];
+    this.DeclareOverloads(owners);
     this.FindWrittenArrays(parts);
     this.FindWholeTables(parts);
     this.FindHandedOnTables(parts);
-    foreach (var (file, semantics, type) in classes) {
+    foreach (var (file, semantics, type) in owners) {
       path = file;
       model = semantics;
       foreach (var member in type.Members) {
         try {
+          if (IsStruct(type) && !IsShared(member))
+            continue;
+
           if (member is FieldDeclarationSyntax field)
             this.Field(field);
-          else if (member is PropertyDeclarationSyntax property)
+          else if (member is PropertyDeclarationSyntax property && !this.IsGetter(semantics.GetDeclaredSymbol(property)!))
             this.ConstantProperty(property);
         } catch (UnsupportedException unsupported) {
           this.Report(unsupported);
@@ -136,6 +141,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
+    functions.AddRange(this.StructFunctions());
     functions.AddRange(this.StructAdditionBodies());
     functions.AddRange(this.ClassBodies());
     functions.AddRange(this._initials.Values.Select(initial => initial.Function));
@@ -992,6 +998,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.StructAddition(expression, type) is { } addition)
       return addition;
+
+    if (this.StructMember(expression, type) is { } structMember)
+      return structMember;
 
     if (this.OptionalNatural(expression, type) is { } optionalNode)
       return optionalNode;
