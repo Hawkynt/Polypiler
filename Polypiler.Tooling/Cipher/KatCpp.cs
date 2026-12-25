@@ -105,9 +105,10 @@ public static partial class KatCpp {
     string Member(string name) {
       if (!members.TryGetValue(Key(name), out var spelled))
         return "NoMember";
-      // The names of two classes may differ in case or underscores alone; the shortest is the plain one, and one
-      // in lower case is a member where the other is a type parameter, as the K of a map beside a field k.
-      var member = spelled.MinBy(candidate => (candidate.Length, candidate.Any(char.IsAsciiLetterUpper)))!;
+      // The emitter writes members in lower case: a spelling with a capital is a class, whose constructor KeySize stands
+      // beside a field key_size (#3322), or a type parameter, as the K of a map beside a field k. The names of two
+      // classes may differ in underscores alone; the shortest is the plain one.
+      var member = spelled.MinBy(candidate => (candidate.Any(char.IsAsciiLetterUpper), candidate.Length))!;
       if (!declared.TryGetValue(member, out var type)) {
         declared[member] = type = $"Member{declared.Count}";
         source.Append(CultureInfo.InvariantCulture, $"KAT_MEMBER({type}, {member})\n");
