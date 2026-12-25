@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Cpp;
+
+/// <summary>The step of a counter by a constant (#3370).</summary>
+/// <param name="Counter">The variable.</param>
+/// <param name="Amount">The constant added or subtracted; <see langword="null"/> for another operation with one.</param>
+/// <param name="IsUp">Whether the constant is added.</param>
+/// <param name="Traps">Whether the step throws where its type cannot hold the result.</param>
+internal sealed record CppStep(IrLocal Counter, IrConst? Amount, bool IsUp, bool Traps) {
+
+  /// <summary>Whether the step is one by one.</summary>
+  public bool IsByOne => this.Amount is { } amount && amount.Value == (amount.Type.IsFloat ? IrOperators.Bits(amount.Type, 1.0) : 1);
+
+}
+
+/// <summary>
+/// The counters of loops (#3370): variables a loop steps by a constant at the end of every pass. C++ leaves
+/// the overflow of a signed integer undefined, so a step is its operator only where the condition of the loop
+/// shows that the result fits.
+/// </summary>
+internal static class CppCounters {
+
+  /// <summary>The step a statement is, or <see langword="null"/>.</summary>
+  /// <param name="statement">The statement.</param>
+  public static CppStep? StepOf(IrStmt statement) => statement switch {
+    IrExprStmt { Expression: IrStep { Target: IrLocalRef { Local: var local } } step } when IsNumber(local.Type) => new(local, One(local.Type), step.Increment, step.Trap),
+    IrAssign { Local: var local, Value: var value } when IsNumber(local.Type) => StepTo(local, value),
+    _ => null
+  };
+
+  /// <summary>
+  /// Whether the last statement of a <c>while</c> is the step of its counter, which a <c>for</c> does after
+  /// every pass: no <c>continue</c> skips it, and the condition names the counter.
+  /// </summary>
+  /// <param name="loop">The loop.</param>
+  /// <param name="counter">The counter.</param>
+  public static bool EndsWithStep(IrWhile loop, IrLocal counter)
+    => loop.Body.Statements is [.., var last] && StepOf(last)?.Counter == counter && IrClosures.Named(loop.Condition).Contains(counter) && !loop.Body.Statements.Any(Continues);
+
+  /// <summary>
+  /// Whether the result of a step fits the type of its counter after every pass: a comparison that holds when
+  /// the pass begins leaves room for it, and nothing but the step writes the counter.
+  /// </summary>
+  /// <param name="step">The step, by an amount.</param>
+  /// <param name="condition">The condition of the loop.</param>
+  /// <param name="pass">The statements of a pass without the step.</param>
+  public static bool Fits(CppStep step, IrExpr condition, IReadOnlyList<IrStmt> pass)
+    => LeavesRoom(condition, step) && !pass.Prepend(new IrExprStmt(condition)).Any(statement => Writes(statement, step.Counter));
+
+  private static bool IsNumber(IrType type) => type.IsInteger || type.IsFloat;
+
+  private static IrConst One(IrType type) => new(type, type.IsFloat ? IrOperators.Bits(type, 1.0) : 1);
+
+  private static CppStep? StepTo(IrLocal local, IrExpr value) {
+    // What is narrower than an int is computed in one.
+    var isNarrow = local.Type.IsInteger && local.Type.Bits < 32;
+    if (isNarrow && value is IrConvert { Contract: not IrConversion.Trap } narrowed)
+      value = narrowed.Operand;
+    if (value is not IrBinary { Right: IrConst amount } binary || !IsCounter(binary.Left, local, isNarrow))
+      return null;
+
+    return binary.Op switch {
+      IrBinaryOp.Add or IrBinaryOp.AddChecked => Moved(local, amount, true, binary.Op == IrBinaryOp.AddChecked),
+      IrBinaryOp.Subtract or IrBinaryOp.SubtractChecked => Moved(local, amount, false, binary.Op == IrBinaryOp.SubtractChecked),
+      IrBinaryOp.Multiply or IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical => new(local, null, true, false),
+      _ => null
+    };
+  }
+
+  private static bool IsCounter(IrExpr value, IrLocal local, bool isNarrow)
+    => (isNarrow && value is IrConvert widened ? widened.Operand : value) is IrLocalRef reference && reference.Local == local;
+
+  /// <summary>A step by an amount; one below zero goes the other way, but for the least number, which has no counterpart.</summary>
+  private static CppStep Moved(IrLocal local, IrConst amount, bool isUp, bool traps) {
+    if (!amount.Type.IsSigned || amount.Type.IsFloat || amount.Value >= 0)
+      return new(local, amount, isUp, traps);
+
+    return amount.Value == Range(amount.Type).Least ? new(local, null, isUp, traps) : new(local, amount with { Value = -amount.Value }, !isUp, traps);
+  }
+
+  /// <summary>Whether a <c>continue</c> in a statement goes on with the loop around it.</summary>
+  private static bool Continues(IrStmt statement) => statement switch {
+    IrContinue => true,
+    IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence => false,
+    _ => IrTree.Blocks(statement).Any(block => block.Statements.Any(Continues))
+  };
+
+  private static bool LeavesRoom(IrExpr condition, CppStep step) => condition is IrBinary binary && (binary.Op == IrBinaryOp.LogicalAnd
+    ? LeavesRoom(binary.Left, step) || LeavesRoom(binary.Right, step)
+    : (IsCounter(binary.Left, step.Counter, false) && LeavesRoom(binary.Op, binary.Right, step))
+      || (IsCounter(binary.Right, step.Counter, false) && LeavesRoom(Turned(binary.Op), binary.Left, step)));
+
+  /// <summary>Whether a counter that compares so with a bound may be stepped; a bound that is no constant may be any number of its type.</summary>
+  private static bool LeavesRoom(IrBinaryOp op, IrExpr bound, CppStep step) {
+    var (least, most) = Range(step.Counter.Type);
+    var (from, to) = bound is IrConst constant ? (ValueOf(constant), ValueOf(constant)) : (least, most);
+    var amount = ValueOf(step.Amount!);
+    return step.IsUp
+      ? op switch {
+        IrBinaryOp.Less => to - 1 + amount <= most,
+        IrBinaryOp.LessOrEqual or IrBinaryOp.Equal => to + amount <= most,
+        _ => false
+      }
+      : op switch {
+        IrBinaryOp.Greater => from + 1 - amount >= least,
+        IrBinaryOp.GreaterOrEqual or IrBinaryOp.Equal => from - amount >= least,
+        _ => false
+      };
+  }
+
+  private static IrBinaryOp Turned(IrBinaryOp op) => op switch {
+    IrBinaryOp.Less => IrBinaryOp.Greater,
+    IrBinaryOp.LessOrEqual => IrBinaryOp.GreaterOrEqual,
+    IrBinaryOp.Greater => IrBinaryOp.Less,
+    IrBinaryOp.GreaterOrEqual => IrBinaryOp.LessOrEqual,
+    _ => op
+  };
+
+  private static Int128 ValueOf(IrConst constant)
+    => constant.Type.IsSigned ? constant.Value : constant.Type.Bits == 64 ? unchecked((ulong)constant.Value) : unchecked((uint)constant.Value);
+
+  private static (Int128 Least, Int128 Most) Range(IrType type)
+    => type.IsSigned ? (-(Int128.One << (type.Bits - 1)), (Int128.One << (type.Bits - 1)) - 1) : (0, (Int128.One << type.Bits) - 1);
+
+  /// <summary>Whether a statement writes a variable, in a lambda or in the statements of a value too.</summary>
+  private static bool Writes(IrStmt statement, IrLocal local) => Statements(statement).Any(inner => inner is IrAssign assign && assign.Local == local)
+    || IrTree.Nodes(statement).Any(node => node switch {
+      IrStep { Target: IrLocalRef target } => target.Local == local,
+      IrBind bind => bind.Local == local,
+      IrLambda lambda => Writes(lambda.Body, local),
+      IrBlockValue block => Writes(block.Body, local),
+      _ => false
+    });
+
+  private static IEnumerable<IrStmt> Statements(IrStmt statement)
+    => (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(nested => nested.Statements)).SelectMany(Statements).Prepend(statement);
+
+}

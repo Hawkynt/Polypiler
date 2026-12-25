@@ -14,13 +14,20 @@ public static partial class CppEmitter {
       var outer = this._depth;
       this._depth = indent;
       for (var i = startIndex; i < block.Statements.Count; ++i)
-        this.EmitStatement(block.Statements[i], text, indent);
+        if (this.TryEmitCounted(block.Statements, i, text, indent))
+          ++i;
+        else
+          this.EmitStatement(block.Statements[i], text, indent);
       this._depth = outer;
     }
 
     private void EmitStatement(IrStmt statement, StringBuilder text, int indent) {
       var pad = Indent(indent);
       switch (statement) {
+        // The clause of the loop is the scope of its counter.
+        case IrBlock { Statements.Count: 2 } counted when this.TryEmitCounted(counted.Statements, 0, text, indent):
+          break;
+
         case IrBlock inner:
           text.Append(pad).Append("{\n");
           this.EmitBlockStatements(inner, text, indent + 1);
@@ -214,16 +221,14 @@ public static partial class CppEmitter {
     }
 
     private void EmitFor(IrFor @for, StringBuilder text, int indent) {
+      if (this.TryEmitStepped(@for, "", text, indent))
+        return;
+
       var pad = Indent(indent);
       var cond = this.EmitExpr(@for.Condition);
       var capturedPerIter = @for.PerIteration.Where(this._capturedLocals.Contains).ToList();
       if (capturedPerIter.Count == 0 && @for.Step.Statements.Count == 0) {
         text.Append(pad).Append("while (").Append(cond).Append(") {\n");
-      } else if (capturedPerIter.Count == 0 && @for.Step.Statements is [IrAssign assign]) {
-        text.Append(pad).Append("for (; ").Append(cond).Append("; ")
-          .Append($"{this.LocalAccess(assign.Local)} = {this.EmitExpr(assign.Value)}").Append(") {\n");
-      } else if (capturedPerIter.Count == 0 && @for.Step.Statements is [IrExprStmt exprStmt]) {
-        text.Append(pad).Append("for (; ").Append(cond).Append("; ").Append(this.EmitExpr(exprStmt.Expression)).Append(") {\n");
       } else {
         var stepCode = new StringBuilder();
         foreach (var local in capturedPerIter) {
