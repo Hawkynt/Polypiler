@@ -119,6 +119,13 @@ public sealed class CipherKatCppTests {
     Assert.That(text, Does.Contain(", k)\n").And.Not.Contain(", K)\n"));
   }
 
+  /// <summary>A constructor has the name of its class, which may be shorter than the member it hides.</summary>
+  [Test]
+  public void Driver_PrefersTheMemberInLowerCase_ToAClassOfThatName() {
+    var text = KatCpp.DriverSource(new Dictionary<string, string> { ["a.hpp"] = "class KeySize {\npublic:\n  KeySize(std::int32_t least);\n};\n\nclass A {\npublic:\n  std::int32_t key_size{};\n};\n" }, ["KeySize"]);
+    Assert.That(text, Does.Contain(", key_size)\n").And.Not.Contain(", KeySize)\n"));
+  }
+
   [Test]
   public void Driver_OfNoTranslation_HasEmptyLists() {
     var text = KatCpp.DriverSource(new Dictionary<string, string> { ["a.hpp"] = "class A {\n};\n" }, []);
