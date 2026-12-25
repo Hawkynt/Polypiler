@@ -1,0 +1,117 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Numerics;
+using System.Text;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Cpp;
+
+public static partial class CppEmitter {
+
+  private sealed partial class Writer {
+
+    /// <summary>The most bits a constant expression is folded to; a longer value is computed where it is used.</summary>
+    private const int MostFoldedBits = 1025;
+
+    /// <summary>The constants of the source file that hold an integer of any size, by value.</summary>
+    private readonly Dictionary<BigInteger, string> _bigNames = [];
+
+    /// <summary>The definitions of <see cref="_bigNames"/>, in the order of their first use.</summary>
+    private readonly StringBuilder _bigConstants = new();
+
+    /// <summary>
+    /// The value of an expression of constants on integers of any size, or <see langword="null"/> for another
+    /// one, for a division by zero, which throws where it stands, and for a value not worth its digits.
+    /// </summary>
+    private static BigInteger? FoldedBig(IrExpr expression) {
+      BigInteger? value = expression switch {
+        IrBigConst constant => constant.Value,
+        IrConvert { Operand: IrConst { Type.IsInteger: true } number } => IrBigInts.Of(number.Type, number.Value),
+        IrUnary unary when FoldedBig(unary.Operand) is { } operand => IrBigInts.Evaluate(unary.Op, operand),
+        IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight } shift => shift.Right is IrConst { Value: > -MostFoldedBits and < MostFoldedBits } count && FoldedBig(shift.Left) is { } shifted
+          ? (BigInteger)IrBigInts.Evaluate(shift.Op, shifted, count.Value)
+          : null,
+        IrBinary binary when FoldedBig(binary.Left) is { } left && FoldedBig(binary.Right) is { } right && !(right.IsZero && binary.Op is IrBinaryOp.Divide or IrBinaryOp.Remainder)
+          => (BigInteger)IrBigInts.Evaluate(binary.Op, left, right),
+        _ => null
+      };
+      return expression is IrBigConst || value is not { } folded || folded.GetBitLength() <= MostFoldedBits ? value : null;
+    }
+
+    /// <summary>
+    /// A constant: one of the source file, made once and before every global. It is named after its value where
+    /// that is short, a power of two or one less.
+    /// </summary>
+    private string BigConstant(BigInteger value) {
+      if (this._bigNames.TryGetValue(value, out var known))
+        return known;
+
+      this.UseTypeHelper(CppHelpers.PlyBigInt, inHeader: false);
+      var name = CppNaming.Free("ply_big_" + BigName(value), this._bigNames.ContainsValue);
+      this._bigNames[value] = name;
+      this._bigConstants.Append("const ").Append(CppHelpers.PlyBigInt).Append(' ').Append(name).Append('(').Append(BigDigits(value)).Append(");\n");
+      return name;
+    }
+
+    private static string BigName(BigInteger value) {
+      if (BigInteger.Abs(value) <= uint.MaxValue)
+        return (value.Sign < 0 ? "minus_" : "") + BigInteger.Abs(value).ToString(CultureInfo.InvariantCulture);
+
+      return value.Sign < 0 ? "value"
+        : value.IsPowerOfTwo ? "bit" + (value.GetBitLength() - 1).ToString(CultureInfo.InvariantCulture)
+        : (value + 1).IsPowerOfTwo ? "mask" + value.GetBitLength().ToString(CultureInfo.InvariantCulture)
+        : "value";
+    }
+
+    /// <summary>The arguments the constant is made of: a literal of 64 bits, or the sign and the digits.</summary>
+    private static string BigDigits(BigInteger value) {
+      if (value >= long.MinValue && value <= long.MaxValue)
+        return FormatIntLiteral(IrType.I64, (long)value);
+
+      if (value.Sign > 0 && value <= ulong.MaxValue)
+        return FormatIntLiteral(IrType.U64, unchecked((long)(ulong)value));
+
+      var digits = new List<string>();
+      for (var rest = BigInteger.Abs(value); !rest.IsZero; rest >>= 32)
+        digits.Add("0x" + ((uint)(rest & uint.MaxValue)).ToString("x8", CultureInfo.InvariantCulture) + "U");
+      return $"{(value.Sign < 0 ? "true" : "false")}, {{{string.Join(", ", digits)}}}";
+    }
+
+    /// <summary>An operator on integers of any size, which the type has under the token of C++'s own integers.</summary>
+    private static string EmitBigBinary(IrBinaryOp op, string left, string right) {
+      var token = op switch {
+        IrBinaryOp.Add => "+",
+        IrBinaryOp.Subtract => "-",
+        IrBinaryOp.Multiply => "*",
+        IrBinaryOp.Divide => "/",
+        IrBinaryOp.Remainder => "%",
+        IrBinaryOp.And => "&",
+        IrBinaryOp.Or => "|",
+        IrBinaryOp.Xor => "^",
+        IrBinaryOp.ShiftLeft => "<<",
+        _ => ">>"
+      };
+      return $"({left} {token} {right})";
+    }
+
+    /// <summary>A conversion from or to an integer of any size, by the contracts of <see cref="IrBigInts"/>.</summary>
+    private string EmitBigConvert(IrConvert convert) {
+      var operand = this.EmitExpr(convert.Operand);
+      if (convert.Type.IsBigInt) {
+        this.UseTypeHelper(CppHelpers.PlyBigInt, inHeader: false);
+        return convert.Operand.Type.IsFloat ? $"{CppHelpers.PlyBigInt}::of_double({operand})" : $"{CppHelpers.PlyBigInt}({operand})";
+      }
+
+      if (convert.Type.IsFloat)
+        return $"({operand}).to_double()";
+
+      var target = this.CppType(convert.Type, inHeader: false);
+      return convert.Contract == IrConversion.Trap ? $"({operand}).fit<{target}>()"
+        : convert.Type.Representation == IrType.U64 ? $"({operand}).low()"
+        : $"static_cast<{target}>(({operand}).low())";
+    }
+
+  }
+
+}
