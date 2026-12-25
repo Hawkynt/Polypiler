@@ -161,7 +161,7 @@ internal sealed class JvmModuleNames {
     this._moduleSimpleName = JvmTypeMapper.ClassName(module.Name);
     this._packagePrefix = string.IsNullOrWhiteSpace(packageName) ? "" : packageName.Trim().Replace('.', '/') + "/";
     this.ModuleInternalName = this._packagePrefix + this._moduleSimpleName;
-    this._linkedTypes = JvmLinkedTables.Of(module);
+    this._changedTypes = JvmLinkedTables.Of(module);
 
     var used = this._used;
     used.Add(this.ModuleInternalName);
@@ -223,8 +223,11 @@ internal sealed class JvmModuleNames {
     return name;
   }
 
-  /// <summary>The maps and sets the JDK has no class for: those whose loops may change them (#3078) and those with slots (#3076).</summary>
-  private readonly HashSet<IrType> _linkedTypes;
+  /// <summary>
+  /// The collections the JDK has no class for: maps and sets whose loops may change them (#3078) or with slots (#3076), and lists
+  /// of references whose checked loops may change them (#3077).
+  /// </summary>
+  private readonly HashSet<IrType> _changedTypes;
 
   private readonly SortedDictionary<MapOrder, (string Table, string Entry)> _linkedTables = [];
 
@@ -236,7 +239,7 @@ internal sealed class JvmModuleNames {
   /// of insertion, <c>$SlotTable</c> in that of .NET's slots; <see langword="null"/> for any other type.
   /// </summary>
   public string? LinkedTableName(IrType type) {
-    if (!this._linkedTypes.Contains(type))
+    if (type.IsList || !this._changedTypes.Contains(type))
       return null;
 
     if (!this._linkedTables.TryGetValue(type.Order, out var names)) {
@@ -246,6 +249,16 @@ internal sealed class JvmModuleNames {
 
     return names.Table;
   }
+
+  /// <summary>The internal name of the class of the lists that count their changes, once a type has named it (#3077).</summary>
+  public string? CountedList { get; private set; }
+
+  /// <summary>
+  /// The internal name of the class of a list of references: <c>$CountedList</c> behind the module's where a checked loop may
+  /// change one of the type, else <c>ArrayList</c>, which the former extends.
+  /// </summary>
+  private string ReferenceListName(IrType type)
+    => this._changedTypes.Contains(type) ? this.CountedList ??= this.Unused("CountedList") : "java/util/ArrayList";
 
   /// <summary>A name of a class of the module no other class has: the module's class, <c>$</c>, the name, and a number where it is taken.</summary>
   private string Unused(string name) {
@@ -365,7 +378,7 @@ internal sealed class JvmModuleNames {
     if (type.IsFunction)
       return this.FunctionInterfaceName(type.Signature!);
     if (type.IsList)
-      return this.NumberListName(type) ?? "java/util/ArrayList";
+      return this.NumberListName(type) ?? this.ReferenceListName(type);
     if (type.Kind == IrTypeKind.Map)
       return this.LinkedTableName(type) ?? "java/util/LinkedHashMap";
     if (type.Kind == IrTypeKind.Set)

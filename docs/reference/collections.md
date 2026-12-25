@@ -152,12 +152,13 @@ change a list of the type is `PLY2160`; maps and sets are `PLY2150`.
 
 A list whose elements are numbers, booleans or enums is an object of a class of the translation that
 holds a growing primitive array, so no element is boxed
-([#3054](https://github.com/Hawkynt/Polypiler/issues/3054)). There is one class for each element type
-of the JVM, beside the class of the module: `<Module>$BooleanList`, `$ByteList` (`i8`, `u8`),
+([#3054](https://github.com/Hawkynt/Polypiler/issues/3054)). There is one class for each element
+type of the JVM, beside the class of the module: `<Module>$BooleanList`, `$ByteList` (`i8`, `u8`),
 `$ShortList`, `$CharList` (`u16`), `$IntList` (`i32`, `u32`), `$LongList`, `$FloatList` and
-`$DoubleList`. A list of references, an optional number among them, is a `java.util.ArrayList`, a map
-a `LinkedHashMap`, a set a `LinkedHashSet`; a map or a set whose loops may change it, or whose
-slots are used again, is a table of the translation (below).
+`$DoubleList`. A list of references, an optional number among them, is a `java.util.ArrayList`, or a
+subclass of it that counts its changes (below), a map a `LinkedHashMap`, a set a `LinkedHashSet`; a
+map or a set whose loops may change it, or whose slots are used again, is a table of the translation
+(below).
 
 | IR | list of numbers | list of references |
 | --- | --- | --- |
@@ -167,11 +168,17 @@ slots are used again, is a table of the translation (below).
 | `ListIndexOfStrict` | `indexOf`, by `==` | `indexOf`, by `equals` |
 | `ListIndexOfEquals`, `ListContains`, `ListIncludesSameValueZero` | `indexOfSame` of a `float` or `double`, which finds a NaN; `contains` | `indexOf`, `contains` |
 | a live loop | by index up to the size at each step | the same |
-| a checked loop | `checkUnchanged` before every step; `set` counts as a change where the module has such a loop | the iterator, which does not see `set`, nor a removal in the last pass but one ([#3077](https://github.com/Hawkynt/Polypiler/issues/3077)) |
+| a checked loop | `checkUnchanged` before every step; `set` counts as a change where the module has such a loop | the same where its body may change such a list (below); else the iterator |
 
 An index outside the list throws `IndexOutOfBoundsException`, a changed list in a checked loop
 `ConcurrentModificationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
 reads it with `toArray()`.
+
+The iterator of an `ArrayList` sees neither a `set` nor a removal in the last pass but one. So a list
+type of references is a **counted list**, `<Module>$CountedList`, where the module has a checked loop
+over it whose body may change a list of that type, by the rule of the linked tables below
+([#3077](https://github.com/Hawkynt/Polypiler/issues/3077)). It extends `ArrayList` and counts `set` as
+a change too; one that fails, outside the list, is none.
 
 The iterator of a `LinkedHashMap` does not go on after a change. So a map or set type is a **linked
 table** where the module has a loop over it whose body may insert into, remove from or clear a

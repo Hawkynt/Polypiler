@@ -8,8 +8,8 @@ namespace Polypiler.Core.Backends.Jvm;
 /// <summary>
 /// Loops that change what they walk (#3078). A map or a set whose loops may change it is a hash index over linked entries:
 /// a removed entry keeps its way to the one before it, so a loop that stands on it goes on with the one behind, and one at
-/// the end finds what was added since. One in the order of .NET's slots keeps every entry where it is (#3076). A live loop
-/// over a list of references goes by index.
+/// the end finds what was added since. One in the order of .NET's slots keeps every entry where it is (#3076). Loops over
+/// lists of references are in <c>JvmEmitter.CountedLists.cs</c>.
 /// </summary>
 public static partial class JvmEmitter {
 
@@ -538,44 +538,6 @@ public static partial class JvmEmitter {
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.EmitGoto(next);
-        this.Code.MarkLabel(end);
-      }
-
-      /// <summary>A live loop over a list of references: by index, up to the size the list has at each step, without an iterator.</summary>
-      private void EmitForEachIndexed(IrForEachCollection loop) {
-        const string list = "java/util/ArrayList";
-        var listType = VType.Object(this.Pool.AddClass(list));
-        var slot = this.Code.AllocateLocal(listType);
-        var index = this.Code.AllocateLocal(VType.Int);
-        this.EmitExpr(loop.Collection);
-        this.Code.EmitStore(slot, listType);
-        this.Code.EmitConstInt(0);
-        this.Code.EmitStore(index, VType.Int);
-        var start = this.Code.DefineLabel();
-        var next = this.Code.DefineLabel();
-        var end = this.Code.DefineLabel();
-        this.Code.MarkLabel(start);
-        this.Code.EmitLoad(index, VType.Int);
-        this.Code.EmitLoad(slot, listType);
-        this.Code.EmitInvoke(JvmOpcode.Invokevirtual, list, "size", "()I", 0, VType.Int);
-        this.Code.EmitBranch(JvmOpcode.IfIcmpge, end);
-        this.EmitStoreLocalValue(loop.Element!, () => {
-          this.Code.EmitLoad(slot, listType);
-          this.Code.EmitLoad(index, VType.Int);
-          this.Code.EmitInvoke(JvmOpcode.Invokevirtual, list, "get", "(I)Ljava/lang/Object;", 1, VType.Object(this.Pool.AddClass("java/lang/Object")));
-          this.EmitUnboxFromObject(loop.Element!.Type);
-          if (loop.Element.Type.IsStruct)
-            this._owner.EmitStructCopyCall(this.Code, loop.Element.Type.StructType!);
-        });
-        this._controls.Push((end, next, this._finallyBlocks.Count));
-        this.EmitStmt(loop.Body);
-        this._controls.Pop();
-        this.Code.MarkLabel(next);
-        this.Code.EmitLoad(index, VType.Int);
-        this.Code.EmitConstInt(1);
-        this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        this.Code.EmitStore(index, VType.Int);
-        this.Code.EmitGoto(start);
         this.Code.MarkLabel(end);
       }
 

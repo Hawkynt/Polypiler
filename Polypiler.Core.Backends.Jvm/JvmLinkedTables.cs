@@ -6,25 +6,29 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Jvm;
 
 /// <summary>
-/// Finds the maps and sets whose loops may change them (#3078). An iterator of <c>LinkedHashMap</c> does not go on after a
+/// Finds the collections whose loops may change them (#3078). An iterator of <c>LinkedHashMap</c> does not go on after a
 /// change, so a value of such a type is a table of linked entries. So is one of a .NET type a key is removed from and a loop
 /// walks (#3076): the next key takes the slot of the removed one, where a <c>LinkedHashMap</c> puts it last. Every other one
-/// stays a <c>LinkedHashMap</c> or <c>LinkedHashSet</c>.
+/// stays a <c>LinkedHashMap</c> or <c>LinkedHashSet</c>. A list of references a checked loop may change counts its changes
+/// (#3077); every other one stays an <c>ArrayList</c>.
 /// </summary>
 internal static class JvmLinkedTables {
 
   /// <summary>What a piece of code may change itself, and the functions it may run.</summary>
-  /// <param name="Types">The types of the maps and sets it inserts into, removes from or clears.</param>
+  /// <param name="Types">The types of the collections it changes.</param>
   /// <param name="RunsUnknown">Whether it runs code nothing is known of: a function value, a method of an interface, a lazy sequence.</param>
   /// <param name="Reached">The functions of the module it runs.</param>
   private sealed record Changes(HashSet<IrType> Types, bool RunsUnknown, HashSet<string> Reached);
 
-  /// <summary>The types of the maps and sets a loop over which may change a collection of the same type, or finds slots used again.</summary>
+  /// <summary>
+  /// The types of the maps and sets a loop over which may change a collection of the same type, or finds slots used again, and
+  /// those of the lists of references a checked loop over which may change one.
+  /// </summary>
   /// <param name="module">The module.</param>
   /// <returns>The types; empty for most modules.</returns>
   public static HashSet<IrType> Of(IrModule module) {
     var loops = module.Functions.SelectMany(function => Statements(function.Body)).OfType<IrForEachCollection>()
-      .Where(loop => !loop.Collection.Type.IsList).ToList();
+      .Where(loop => !loop.Collection.Type.IsList || loop.Mode == EnumerationMode.Checked && !JvmTypeMapper.IsJvmPrimitive(loop.Collection.Type.Element!)).ToList();
     if (loops.Count == 0)
       return [];
 

@@ -16,7 +16,7 @@ using Reqnroll;
 
 namespace Polypiler.Tests.Acceptance.Formats.Jvm;
 
-/// <summary>The steps of <c>tests/features/formats/fmt-jvm-changing-loops.feature</c> (#3078): the values are those node and .NET 10 print.</summary>
+/// <summary>The steps of <c>tests/features/formats/fmt-jvm-changing-loops.feature</c> (#3078, #3077): the values are those node and .NET 10 print.</summary>
 [Binding, Scope(Feature = "Loops that change their collection on the JVM")]
 public sealed class JvmChangingLoopSteps {
 

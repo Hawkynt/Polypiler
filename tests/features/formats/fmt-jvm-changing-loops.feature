@@ -45,3 +45,19 @@ Feature: Loops that change their collection on the JVM
     When it is translated to JVM bytecode
     Then the translation has no table class of its own
     And java prints "0 14" for f of 0 and 4, as node does
+
+  Scenario: A C# loop that removes from its list in the last pass but one throws (#3077)
+    Given the C# loop method "static int f(int n) { var l = new List<string> { "a", "b", "c" }; var s = 0; foreach (var x in l) { ++s; if (s == n) l.RemoveAt(0); } return s; }"
+    When it is translated to JVM bytecode
+    Then java prints "3 java.util.ConcurrentModificationException java.util.ConcurrentModificationException java.util.ConcurrentModificationException" for f of 0, 1, 2 and 3, as .NET throws
+
+  Scenario: A C# loop that writes an element of its list throws at the next step (#3077)
+    Given the C# loop method "static int f(int n) { var l = new List<string> { "a", "b", "c" }; var s = 0; foreach (var x in l) { s = s * 10 + x.Length; if (s == n) l[0] = "zz"; } return s; }"
+    When it is translated to JVM bytecode
+    Then java prints "111 java.util.ConcurrentModificationException java.util.ConcurrentModificationException" for f of 0, 1 and 111, as .NET throws
+
+  Scenario: A list no loop changes stays an ArrayList (#3077)
+    Given the C# loop method "static int f(int n) { var l = new List<string>(); for (var i = 0; i < n; ++i) l.Add("ab"); var s = 0; foreach (var x in l) s += x.Length; l.Clear(); return s; }"
+    When it is translated to JVM bytecode
+    Then the translation has no table class of its own
+    And java prints "0 8" for f of 0 and 4, as .NET does

@@ -570,16 +570,16 @@ public static partial class JvmEmitter {
         var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
         switch (col.Op) {
           case IrCollectionOp.ListNew:
-            this.Code.EmitNew("java/util/ArrayList");
+            this.Code.EmitNew(this.Names.ReferenceInternalName(colType));
             this.Code.EmitDup();
-            this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/util/ArrayList", "<init>", "()V", 0);
+            this.Code.EmitInvoke(JvmOpcode.Invokespecial, this.Names.ReferenceInternalName(colType), "<init>", "()V", 0);
             break;
           case IrCollectionOp.ListOf: {
-            var listType = VType.Object(this.Pool.AddClass("java/util/ArrayList"));
+            var listType = this.VTypeOf(colType);
             var listSlot = this.Code.AllocateLocal(listType);
-            this.Code.EmitNew("java/util/ArrayList");
+            this.Code.EmitNew(this.Names.ReferenceInternalName(colType));
             this.Code.EmitDup();
-            this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/util/ArrayList", "<init>", "()V", 0);
+            this.Code.EmitInvoke(JvmOpcode.Invokespecial, this.Names.ReferenceInternalName(colType), "<init>", "()V", 0);
             this.Code.EmitStore(listSlot, listType);
             foreach (var arg in args) {
               this.Code.EmitLoad(listSlot, listType);
@@ -596,15 +596,15 @@ public static partial class JvmEmitter {
             var elem = colType.Element!;
             var arrVType = this.VTypeOf(args[0].Type);
             var arrSlot = this.Code.AllocateLocal(arrVType);
-            var listType = VType.Object(this.Pool.AddClass("java/util/ArrayList"));
+            var listType = this.VTypeOf(colType);
             var listSlot = this.Code.AllocateLocal(listType);
             var iSlot = this.Code.AllocateLocal(VType.Int);
             var lenSlot = this.Code.AllocateLocal(VType.Int);
             this.EmitExpr(args[0]);
             this.Code.EmitStore(arrSlot, arrVType);
-            this.Code.EmitNew("java/util/ArrayList");
+            this.Code.EmitNew(this.Names.ReferenceInternalName(colType));
             this.Code.EmitDup();
-            this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/util/ArrayList", "<init>", "()V", 0);
+            this.Code.EmitInvoke(JvmOpcode.Invokespecial, this.Names.ReferenceInternalName(colType), "<init>", "()V", 0);
             this.Code.EmitStore(listSlot, listType);
             this.Code.EmitLoad(arrSlot, arrVType);
             this.Code.EmitOp(JvmOpcode.Arraylength, 1, VType.Int);
@@ -957,7 +957,8 @@ public static partial class JvmEmitter {
           return;
         }
 
-        if (colType.IsList && loop.Mode == EnumerationMode.Live) {
+        // A checked loop that cannot change its list needs no count: the iterator finds nothing to notice.
+        if (colType.IsList && (loop.Mode == EnumerationMode.Live || this.Names.ReferenceInternalName(colType) == this.Names.CountedList)) {
           this.EmitForEachIndexed(loop);
           return;
         }
