@@ -77,6 +77,9 @@ internal sealed partial class KotlinLowerer {
     var full = SignatureOf(expected);
     // A lambda with a receiver takes it first, as this; its own parameters are the others.
     var receiver = lambda.WithReceiver && full is { Parameters: [var first, ..] } ? first : null;
+    if (receiver is not null && this._implicit.Count > 0)
+      throw Refuse(KotlinFrontend.Function, lambda, "a lambda with a receiver inside run or apply, where both receivers would be this, is outside the imported subset");
+
     var signature = receiver is null ? full : new IrFunctionType([.. full!.Parameters.Skip(1)], full.Result);
     var types = this.ParameterTypes(lambda, signature);
     var result = signature?.Result ?? this.InferResult(lambda, types);
@@ -855,15 +858,15 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// <c>let</c>, <c>also</c>, <c>run</c>, <c>apply</c>, <c>takeIf</c>, <c>takeUnless</c>: the receiver
-  /// evaluated once, the lambda inlined with it as <c>it</c> (or as <c>this</c>, which the subset
-  /// refuses), the result the lambda's or the receiver.
+  /// evaluated once, the lambda inlined with it as <c>it</c> (as <c>this</c> for <c>run</c> and
+  /// <c>apply</c>, <see cref="ScopedReceiver"/>), the result the lambda's or the receiver.
   /// </summary>
   private IrExpr Scoping(KMember member, KLambda lambda, IrType? expected) {
-    if (member.Name is "run" or "apply")
-      throw Refuse(KotlinFrontend.Function, member, $"{member.Name}, whose lambda sees its receiver as this, is outside the imported subset");
-
     if (member.Safe)
       return this.Safe(member.Receiver, receiver => new KCall(member with { Receiver = receiver, Safe = false }, [], lambda) { At = member.At }, expected);
+
+    if (member.Name is "run" or "apply")
+      return this.ScopedReceiver(member.Name, this.Value(this.Expression(member.Receiver, null)), lambda);
 
     var receiver = this.Once(this.Value(this.Expression(member.Receiver, null)), "receiver");
     var statements = new List<IrStmt>();
@@ -895,6 +898,81 @@ internal sealed partial class KotlinLowerer {
 
     this.Restore(saved, statements);
     return result;
+  }
+
+  /// <summary>
+  /// The receivers of the <c>run</c> and <c>apply</c> being lowered, innermost last (#3145): each is the
+  /// <c>this</c> of its lambda, and a name or a call the locals do not declare is looked for among its
+  /// members and extensions before those of the enclosing class and of the file, innermost first.
+  /// </summary>
+  private readonly List<IrLocal> _implicit = [];
+
+  /// <summary>The name the scope holds the receiver of <see cref="_implicit"/> at a depth under, which no Kotlin name spells.</summary>
+  private static string ImplicitName(int depth) => $"<receiver {depth}>";
+
+  /// <summary>
+  /// <c>receiver.run { … }</c> and <c>receiver.apply { … }</c> (#3145): the receiver evaluated once into a
+  /// variable of its own, the lambda inlined with it as <c>this</c>; the result the lambda's value for
+  /// <c>run</c> and the receiver for <c>apply</c>.
+  /// </summary>
+  private IrExpr ScopedReceiver(string name, IrExpr value, KLambda lambda) {
+    var self = this.NewLocal("receiver", value.Type);
+    if (this.IsChar(value))
+      this._charLocals.Add(self);
+
+    this._pending.Add(new IrDeclare(self, value));
+    var statements = new List<IrStmt>();
+    var saved = this._pending.ToList();
+    this._pending.Clear();
+    IrLocal? produced = null;
+    this._implicit.Add(self);
+    try {
+      this.Scoped(() => {
+        this.Scope.Add(ImplicitName(this._implicit.Count - 1), new Variable(self, false));
+        var type = name == "apply" ? IrType.Void : this.InferResult(lambda, [], name);
+        produced = this.Inline(lambda, name, [], type, statements);
+        return 0;
+      });
+    } finally {
+      this._implicit.RemoveAt(this._implicit.Count - 1);
+    }
+
+    this.Restore(saved, statements);
+    return name == "apply" ? new IrLocalRef(self) : produced is null ? Unit : new IrLocalRef(produced);
+  }
+
+  /// <summary>
+  /// <c>name</c> as a member of the innermost receiver of a <c>run</c> or an <c>apply</c> that has it, where
+  /// no local declares the name; <see langword="null"/> where none has it or none is being lowered.
+  /// </summary>
+  private KMember? ImplicitMember(string name, KNode at) {
+    if (this._implicit.Count == 0 || name == "this" || name.StartsWith("this@", StringComparison.Ordinal) || this.Scope.Find(name) is not null)
+      return null;
+
+    for (var depth = this._implicit.Count - 1; depth >= 0; --depth) {
+      var member = new KMember(new KName(ImplicitName(depth)) { At = at.At }, name, false) { At = at.At };
+      if (this.ProbedType(member) is not null)
+        return member;
+    }
+
+    return null;
+  }
+
+  /// <summary>
+  /// <c>name(…)</c> as a call of a member or an extension of the innermost receiver of a <c>run</c> or an
+  /// <c>apply</c> that takes the arguments; <see langword="null"/> where none does or none is being lowered.
+  /// </summary>
+  private KCall? ImplicitCall(KName callee, KCall call) {
+    if (this._implicit.Count == 0)
+      return null;
+
+    for (var depth = this._implicit.Count - 1; depth >= 0; --depth) {
+      var through = call with { Callee = new KMember(new KName(ImplicitName(depth)) { At = callee.At }, callee.Name, false) { At = callee.At } };
+      if (this.ProbedType(through) is not null)
+        return through;
+    }
+
+    return null;
   }
 
   #endregion

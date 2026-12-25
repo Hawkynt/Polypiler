@@ -166,11 +166,18 @@ internal sealed partial class KotlinLowerer {
     if (this.Scope.Find(name.Name) is { } variable)
       return new IrLocalRef(variable.Local);
 
+    // The receiver of the innermost run or apply is this (#3145).
+    if (name.Name == "this" && this._implicit.Count > 0)
+      return new IrLocalRef(this._implicit[^1]);
+
     if (name.Name == "this" && this._this is { } self)
       return new IrLocalRef(self);
 
     if (name.Name.StartsWith("this@", StringComparison.Ordinal))
       return this.LabeledThis(name);
+
+    if (this.ImplicitMember(name.Name, name) is { } implicitly)
+      return this.Member(implicitly);
 
     if (this.PropertyName(name) is { } property)
       return property;

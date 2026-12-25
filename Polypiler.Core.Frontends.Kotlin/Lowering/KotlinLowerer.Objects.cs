@@ -116,6 +116,7 @@ internal sealed partial class KotlinLowerer {
   private void Aside(Action step) {
     var (function, self, extending, extended, scope, container, subject) = (this._function, this._this, this._extending, this._extended, this._scope, this._container, this._whenSubject);
     var (locals, names, flags, loops, pending, narrowings, lambdas) = (this._locals.ToList(), this._localNames.ToList(), this._flags.ToList(), this._loops.ToList(), this._pending.ToList(), this._narrowings.ToList(), this._lambdas.ToList());
+    var implicitly = this._implicit.ToList();
     this._narrowings.Clear();
     this._lambdas.Clear();
     try {
@@ -128,6 +129,7 @@ internal sealed partial class KotlinLowerer {
       Restore(this._pending, pending);
       Restore(this._narrowings, narrowings);
       Restore(this._lambdas, lambdas);
+      Restore(this._implicit, implicitly);
       this._localNames.Clear();
       this._localNames.UnionWith(names);
     }

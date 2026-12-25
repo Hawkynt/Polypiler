@@ -78,6 +78,7 @@ internal sealed partial class KotlinLowerer {
     this._this = null;
     this._extending = false;
     this._extended = null;
+    this._implicit.Clear();
     this._scope = new Names(null);
     this._locals.Clear();
     this._localNames.Clear();

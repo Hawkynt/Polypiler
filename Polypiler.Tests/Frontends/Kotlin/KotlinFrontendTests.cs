@@ -292,7 +292,7 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f(): Int { val a = IntArray(2) { a, b -> 1 }; return 0 }", "PLY1630")]
   [TestCase("fun f(): Int { val a = IntArray(2) { val x = 1 }; return 0 }", "PLY1630")]
   [TestCase("fun f(): Boolean = require(true)", "PLY1630")]
-  [TestCase("fun f(a: Int): Int = a.toInt().run { 1 }", "PLY1630")]
+  [TestCase("fun f(a: Int): Int = a.toInt().run { x -> 1 }", "PLY1630")]
   [TestCase("fun f(a: IntArray): Int = (a.size)()", "PLY1620")]
   [TestCase("fun f(a: Int): Int = Math.addExact(a, 2)", "PLY1630")]
   [TestCase("fun f(a: Int): Int = a.size", "PLY1630")]
