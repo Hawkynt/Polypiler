@@ -298,6 +298,14 @@ class overrides is reached through an interface the object holds of itself, and 
 refused still. See
 [Go backend](../architecture/GO-BACKEND.md#lowering).
 
+**C++.** A constructor of the source is a C++ constructor, and `new Tree(…)` is `std::make_shared<Tree>(…)`.
+A C++ constructor runs before a `std::shared_ptr` owns the object and before the object is one of its
+derived class. Where a constructor hands its object on, itself or through a method it calls, or calls a
+method a derived class overrides, every class of its hierarchy is made in two steps (#3281):
+`Tree::make(…)` makes the object and then calls `construct(…)`, which holds the statements of the source;
+a derived class begins with `this->Tree::construct(…)`. The C++ constructor takes a `ply_unmade`, which
+only the hierarchy can name. Where the source has members called `make` or `construct`, the two get a suffix.
+
 ## Known differences
 
 - .NET evaluates the arguments of a call on `null` before it throws (`callvirt`); the IR and
