@@ -400,6 +400,14 @@ internal sealed record JsType {
   /// <returns>The list type.</returns>
   public static JsType MixedListOf(JsType element) => ListOf(element) with { IsMixed = true };
 
+  /// <summary>
+  /// The Array of a fixed length of one array type of the IR that an Array and a typed array of it reach (#2344): what the place they
+  /// join to holds, and the copy <c>slice</c> makes of it, a new one of the kind it holds.
+  /// </summary>
+  /// <param name="element">The type of every element.</param>
+  /// <returns>The array type.</returns>
+  public static JsType MixedArrayOf(JsType element) => ArrayOf(element, true) with { IsMixed = true };
+
   /// <summary>The same array as one that changes its length.</summary>
   public JsType Grown => ListOf(this.Element!) with { MayBeNull = this.MayBeNull, MayBeUndefined = this.MayBeUndefined };
 

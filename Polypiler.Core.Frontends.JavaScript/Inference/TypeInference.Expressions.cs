@@ -376,10 +376,11 @@ internal sealed partial class TypeInference {
       // The keys of an object, which only its shape gives (#1373).
       case null when KeyLoop.Keys(call) is not null:
         return JsType.ArrayOf(JsType.String, true);
-      // The copy of an Array whose length never changes, and the Array of two or more of them joined.
+      // The copy of an Array whose length never changes, and the Array of two or more of them joined. The copy of a place that holds an
+      // Array and a typed array is a new one of the kind it holds, so it holds both as well (#2344).
       case null when call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "slice" } } member
         && this.Of(member.Object) is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } copied:
-        return JsType.ArrayOf(copied.Element!, true);
+        return copied.IsMixed ? JsType.MixedArrayOf(copied.Element!) : JsType.ArrayOf(copied.Element!, true);
       // A list joined, or joined to, is a new Array of the elements as well (#2410). An array JSDoc states as T[] that nothing
       // has decided is an Array there too (#2665): concat would append a typed array as one element, of no type T[] holds.
       case null when call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "concat" } } member
