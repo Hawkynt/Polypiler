@@ -78,9 +78,9 @@ public sealed class KotlinStringsOfCharsTests {
   public void ARangeOutside_Traps(int a)
     => Assert.That(Run("fun f(a: Int): String = String(charArrayOf('a', 'b'), a, 1)", a), Does.Contain("trap: index out of range"));
 
-  // A list of characters; bytes to decode, no argument, two, a string; toChars with no or two arguments.
+  // A list of characters; a range of bytes to decode, no argument, two, a string; toChars with no or two arguments.
   [TestCase("fun f(a: Int): String = \"ab\".map { it + a }.joinToString(\"\")", "PLY1640")]
-  [TestCase("fun f(b: ByteArray): String = String(b)", "PLY1630")]
+  [TestCase("fun f(b: ByteArray): String = String(b, 0, 1)", "PLY1630")]
   [TestCase("fun f(): String = String()", "PLY1630")]
   [TestCase("fun f(c: CharArray): String = String(c, 1)", "PLY1630")]
   [TestCase("fun f(s: String): String = String(s)", "PLY1630")]
