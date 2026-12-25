@@ -127,9 +127,10 @@ and why:
 | `Polypiler.Core.Backends.CSharp/Helpers/BigIntegers.cs` | `BigToDouble`: the IR's conversion of an arbitrary-precision integer to `f64` rounds to nearest, where .NET's own `(double)` of a `BigInteger` cuts the bits it does not keep - the conversion itself on the target's representation, which the library cannot write without a `BigInteger` of its own subset. |
 | `Polypiler.Core.Backends.CSharp/Helpers/Variants.cs` | `VariantTag` and `VariantPayload`: the tag of a value of the dynamic type, which C# writes as an `object`, read from the type of its box, and the unboxing that turns `Empty` and `Null` into the invalid cast - the representation itself, which the library, written without `object`, cannot express. |
 | `Polypiler.Core.Backends.VisualBasic/Helpers/VisualBasicHelpers.cs` | The IR's operations written with what classic Visual Basic has, where every integer operation traps: the 32-bit sum, difference, product and negation modulo 2^32 computed exactly in `Double`, the unsigned value of a `Long`'s bits and its division, remainder, checked arithmetic and shifts, the signed division that LibreOffice cannot do at `&H80000000 \ -1`, the narrowing conversions that wrap or check, the roundings and the string operations by code unit with their traps. Each is the operation itself on the target's representation of a number, which the IR has no weaker operation to write it with. |
-| `Polypiler.Core.Backends.VisualBasic/Helpers/VbNetHelpers.cs` | The operations Visual Basic .NET has no expression for under `RemoveIntegerChecks`: the checked arithmetic and conversions computed exactly in `Decimal` that throw an `OverflowException` as the IR traps, the conversions of floating point that truncate and saturate or throw, the index of an array wider than `Integer`, a step and an assignment as values, a throw as a value, the minimum and maximum of IEEE 754 where the framework's `Math.Min` does not order the zeros, the rounding of ECMA-262, the clearing and filling of an array, and the empty class that picks the constructor running no code where a constructor skips its base. |
+| `Polypiler.Core.Backends.VisualBasic/Helpers/VbNetHelpers.cs` | The operations Visual Basic .NET has no expression for under `RemoveIntegerChecks`: the checked arithmetic and conversions computed exactly in `Decimal` that throw an `OverflowException` as the IR traps, the conversions of floating point that truncate and saturate or throw, the index of an array wider than `Integer`, a step and an assignment as values, a throw as a value, the minimum and maximum of IEEE 754 where the framework's `Math.Min` does not order the zeros, the rounding of ECMA-262, a string repeated, the clearing and filling of an array, and the empty class that picks the constructor running no code where a constructor skips its base. |
 | `Polypiler.Core.Backends.VisualBasic/Helpers/VbNetHelpers.Numbers.cs` | The numbers of ECMA-262 through the framework of .NET: `ToInt32` and `ToUint32` as the low bits of a `Long`, the text of a number from the shortest digits of `Double.ToString`, the digits of an integer in a radix, and `parseInt` through `Double.Parse`, exact bits for a power of two and V8's runs of digits for any other radix. |
 | `Polypiler.Core.Backends.VisualBasic/Helpers/VbNetHelpers.Views.cs` | The views as `ArraySegment(Of T)`: an element with the exception of an array's bounds, a store through `BinaryPrimitives` whose value is evaluated before the place is checked, and for a framework without spans every operation on a segment - a representation of the target. |
+| `Polypiler.Core.Backends.VisualBasic/Helpers/VbNetHelpers.BigInt.cs` | `PlyBigToDouble`: the IR's conversion of an arbitrary-precision integer to `f64` rounds to nearest, where .NET's own of a `BigInteger` cuts the bits it does not keep - the conversion itself on the target's representation. |
 | `Polypiler.Core.Backends.VisualBasic/Helpers/VisualBasicHelpers.cs` (`ArrayHelpers`) | The length, creation, copy and fill of a dynamic array per element type: an empty Visual Basic array has no bounds, and `ReDim` makes none - a representation of the target. |
 | `Polypiler.Core.Backends.JavaScript/Helpers/JavaScriptHelpers.cs` | The level's own form of the IR's operations: `$imul`, `$fround` and `$trunc` below ECMAScript 2015; with `BigInt` the division that traps (`$div64` to `$urem64`) and the conversions from floating point (`$f2l`, `$f2lc`, `$f32`) and the range check of an arbitrary-precision integer (`$bigfit`); the bounded access, creation, filling, copying and step of an array, plain or typed (`$get`, `$set`, `$new`, `$len`, `$fill`, `$copy`, `$step` and its forms); the bits of a number through a `DataView` (`$bits64`, `$float64`), and of a pair of halves as text (`$key64`). Each is the operation itself on the target's representation, for which the IR has no weaker operation to write it with; the 64-bit arithmetic on pairs of halves (O0075) and the traps of the arithmetic on numbers are helpers of the library. |
 | `Polypiler.Core.Backends.JavaScript/Helpers/HelperTexts.cs` | The notation of the helpers that stay: one text, or one for a `BigInt` and one for the halves. |
@@ -267,6 +268,84 @@ a helper over its budget whose body is one expression.
   warnings as errors compiles and the JDK runs the generated files in the differential tests of the
   Kotlin/Java layer (`KotlinDifferentialTests`).
 
+## Locals of the JVM backend
+
+A local is written where it gets its value, as javac does it. The method starts with a zero or `null`
+only for a local that some path the verifier follows reads before it writes it, such as one written in
+one branch and read under the same condition later ([#3119](https://github.com/Hawkynt/Polypiler/issues/3119)).
+`JvmCodeBuilder.Assignment.cs` finds both from the emitted instructions, handlers included; a stack map
+frame has `top` for a local that is not written on every path to it.
+
+## Bounds of values in the JVM backend
+
+The JVM has signed integers only, so an unsigned comparison or division is a call, a byte is masked and
+a signed quotient is checked for the minimum by -1. The backend writes these only where the operands
+need them ([#3133](https://github.com/Hawkynt/Polypiler/issues/3133)). `JvmValueBounds.cs` gives the
+largest value of an integer expression that is never negative, from its operands and, for a local, from
+every value written to it in the method:
+
+| Construct | Where the bounds allow it | Else |
+| --- | --- | --- |
+| `<`, `<=`, `>`, `>=` of unsigned integers | `if_icmp<cond>`, `lcmp` | `compareUnsigned` |
+| `/`, `%` of unsigned integers | `idiv`, `irem`, `ldiv`, `lrem` | `divideUnsigned`, `remainderUnsigned` |
+| `/`, `%` of signed integers | `idiv`, `irem`, `ldiv`, `lrem` | the check for overflow first |
+| unsigned to a wider integer or a float | `i2l`, `i2d`, `l2d` | the mask, the two halves |
+| to a narrower integer | nothing, `l2i` | the mask, `i2b`, `i2s`, `i2c`, the check of a trap |
+
+A `u8` local in a slot holds 0 to 255 and is loaded without a mask. A parameter, an element, a field, a
+result, a loop counter and a local other code writes too have the bound of their type.
+
+## Low words of 64-bit arithmetic in the JVM backend
+
+An index of JavaScript is computed as an `i64` and cut to 32 bits for the access. The low word of a sum, a
+difference, a product, a bit operation, a negation and a left shift by less than 32 depends on the low
+words of the operands only, so `JvmEmitter.LowWords.cs` computes `(int) (i * 4L + 1L)` as `i * 4 + 1`
+([#3259](https://github.com/Hawkynt/Polypiler/issues/3259)). That needs a conversion that wraps, or an
+operand the bounds above prove to fit. A quotient, a remainder, a right shift and whatever may trap stay on
+`long` and are cut by `l2i`, as is an operation of two such values: one `ladd` and one `l2i` are fewer than
+two `l2i` and an `iadd`.
+
+## Steps of a variable in the JVM backend
+
+`i++` of an `i32` or `u32` in a slot of the method is one `iinc`, and so is `x = x + c`, `c + x` or `x - c`
+where 16 bits hold the constant ([#3308](https://github.com/Hawkynt/Polypiler/issues/3308),
+`JvmEmitter.Steps.cs`). The value of the step is loaded before it or behind it, and not at all where
+nobody reads it:
+
+| Source | Instructions |
+| --- | --- |
+| `i++;` | `iinc i, 1` |
+| `data[i++]` | `aload data`, `iload i`, `iinc i, 1`, `baload` |
+| `x -= 1000` | `iinc_w x, -1000` |
+| `n++` of an `i64` | `lload n`, `lconst_1`, `ladd`, `lstore n` |
+
+A step that traps is computed and checked first and stored behind the check, so a handler finds the variable
+as it was. A variable a closure shares or a reference leads to, a global and an element are no slot: they
+are read, stepped and written.
+
+## Views in the JVM backend
+
+A view is an object of the class `<Module>$Span_<E>`, an array, the first element and a length, one class for
+each number type of the JVM. What the module does with a view is a call of a method of that class
+([#3279](https://github.com/Hawkynt/Polypiler/issues/3279)): `get` and `set`, `slice` and the static `of`,
+`copyTo`, `tryCopyTo`, `fill`, `contentEquals` and `toArray`, `getVolatile` and `setVolatile`, and for words of
+a view of bytes `getShortLE` to `setLongBE`. `JvmEmitter.Views.cs` writes a method when its first call is
+written, so a class has only those its module uses.
+
+The checks lie inside the methods. HotSpot inlines every method of up to 35 bytes, which `get` and `set` keep
+to, and a hot one of up to 325; it never compiles one of 8,000 bytes or more, which a function reached when
+every access was written out in place. The view, the index and the value are computed before the call and so
+before the check, as in .NET.
+
+## Checked conversions of floats in the JVM backend
+
+`d2i` and `d2l` saturate and give 0 for a NaN, and the JDK has no checked form for a `double`. A conversion
+that traps, such as an index JavaScript computes with a fraction in sight, is a call of a static method of
+the module, `$checked_i32(D)` for `i32`, one for each integer type the module converts to
+([#3141](https://github.com/Hawkynt/Polypiler/issues/3141)). It compares with the two limits, so that a NaN
+fails the first comparison, truncates, and throws the `ArithmeticException` otherwise. That of `i32` has less
+than the 35 bytes up to which HotSpot inlines every method; `JvmEmitter.CheckedFloats.cs` writes them.
+
 ## Cipher known-answer tests of the JVM backend
 
 `polypiler-tooling cipher kat --targets jvm` ([#2911](https://github.com/Hawkynt/Polypiler/issues/2911))
@@ -282,8 +361,8 @@ build. What the driver reaches a translation through:
 | makes the instance | `CreateInstance`, with or without the parameter `isInverse` |
 | sets a property | the method of its name with one parameter, else the public field |
 | calls a method | the public method of the name; of several, one per type a parameter has, that whose types take the recorded kinds, a type of its own before `Object`; the most derived one where two differ in the result only |
-| gives a value | the declared type: primitives and their boxes with a range check, `String`, `BigInteger`, arrays, views (classes of the translation), lists, `null` for null and undefined |
-| expects bytes | an array, a view or a list of `Byte`, or of whole numbers from 0 to 255 |
+| gives a value | the declared type: primitives and their boxes with a range check, `String`, `BigInteger`, arrays, views (classes of the translation), lists, [lists of numbers](../reference/collections.md#jvm-backend) by their factory `of`, `null` for null and undefined |
+| expects bytes | an array, a view, a list of numbers or a list of `Byte`, or of whole numbers from 0 to 255 |
 
 A class file has `byte`, `int` and `long` for signed and unsigned integers alike, so these take the
 numbers of both. It does not say what an `ArrayList` or an `Object` holds either: only where the

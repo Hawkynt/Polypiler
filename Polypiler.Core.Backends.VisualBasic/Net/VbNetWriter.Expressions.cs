@@ -17,6 +17,8 @@ internal sealed partial class VbNetWriter {
         return Literal(constant.Type, constant.Value);
       case IrStrConst text:
         return this.Text(text.Value);
+      case IrBigConst constant:
+        return this.BigConstant(constant.Value);
       case IrLocalRef reference:
         return new VnName(this.LocalName(reference.Local));
       case IrGlobalRef global:
@@ -27,6 +29,8 @@ internal sealed partial class VbNetWriter {
         return this.Unary(unary);
       case IrBinary binary:
         return this.Binary(binary);
+      case IrConvert convert when convert.Type.IsBigInt || convert.Operand.Type.IsBigInt:
+        return this.BigConvert(convert);
       case IrConvert convert:
         return this.Convert(convert.Operand.Type, convert.Type, this.Expression(convert.Operand), convert.Contract);
       case IrConditional conditional:
@@ -80,6 +84,13 @@ internal sealed partial class VbNetWriter {
         return new VnLiteral("Nothing");
       case IrIsNull test:
         return new VnBinary(this.Expression(test.Value), "Is", new VnLiteral("Nothing"));
+      case IrLambda or IrFunctionRef or IrBoundMethod:
+        return new VnNew(this.TypeName(expression.Type), [this.Untyped(expression)]);
+      case IrInvoke invocation:
+        return this.Invocation(invocation);
+      case IrReferenceEquals { Left.Type.IsFunction: true } equals:
+        // Two delegates of one procedure are one function value: the operator compares what they call.
+        return new VnBinary(this.Expression(equals.Left), "=", this.Expression(equals.Right));
       case IrReferenceEquals equals:
         return new VnBinary(this.Expression(equals.Left), "Is", this.Expression(equals.Right));
       case IrNone or IrSome or IrIsNone or IrUnwrap or IrCoalesce:
@@ -202,7 +213,7 @@ internal sealed partial class VbNetWriter {
       case IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked:
         return new VnInvoke(this.Helper(VbNetHelpers.Checked(binary.Op, name)), [left, right]);
       case IrBinaryOp.Divide:
-        return new VnBinary(left, type.IsFloat ? "/" : "\\", right);
+        return new VnBinary(left, type.IsFloat || type.IsBigInt ? "/" : "\\", right);
       case IrBinaryOp.ShiftRightLogical when type.IsSigned:
         var unsigned = type.IsLong ? "CULng" : "CUInt";
         return new VnInvoke(new VnName(type.IsLong ? "CLng" : "CInt"), [new VnBinary(new VnInvoke(new VnName(unsigned), [left]), ">>", right)]);
@@ -271,8 +282,6 @@ internal sealed partial class VbNetWriter {
   private VnExpression Convert(IrType from, IrType to, VnExpression value, IrConversion contract) {
     if (from.Kind == to.Kind)
       return value;
-    if (new[] { from, to }.Any(type => type.Kind != IrTypeKind.Bool && Scalar(type) is null))
-      return this.Inexpressible($"a conversion of {from} to {to}");
 
     VnInvoke Call(string function, VnExpression operand) => new(new VnName(function), [operand]);
     if (to.IsFloat)

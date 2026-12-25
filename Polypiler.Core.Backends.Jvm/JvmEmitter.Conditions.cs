@@ -77,13 +77,14 @@ public static partial class JvmEmitter {
         var jump = when ? comparison.Op : Opposite(comparison.Op);
         var isEquality = comparison.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual;
         var type = comparison.Left.Type.Integral;
+        var isSigned = type.IsSigned || isEquality || (this._bounds.IsNeverNegative(comparison.Left) && this._bounds.IsNeverNegative(comparison.Right));
         this.EmitExpr(comparison.Left);
         if (type.IsBigInt) {
           this.EmitBigComparisonJump(comparison, jump, target);
           return;
         }
 
-        if (!type.IsFloat && !type.IsLong && comparison.Right is IrConst { Value: 0 } && (isEquality || type.Representation != IrType.U32)) {
+        if (!type.IsFloat && !type.IsLong && comparison.Right is IrConst { Value: 0 } && isSigned) {
           this.Code.EmitBranch(ZeroBranchOpcode(jump), target);
           return;
         }
@@ -95,11 +96,11 @@ public static partial class JvmEmitter {
             ? (nanIsGreater ? JvmOpcode.Fcmpg : JvmOpcode.Fcmpl)
             : (nanIsGreater ? JvmOpcode.Dcmpg : JvmOpcode.Dcmpl), 2, VType.Int);
         } else if (type.IsLong) {
-          if (type.IsSigned || isEquality)
+          if (isSigned)
             this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
           else
             this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
-        } else if (type.Representation == IrType.U32 && !isEquality) {
+        } else if (!isSigned) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", "compareUnsigned", "(II)I", 2, VType.Int);
         } else {
           this.Code.EmitBranch(IntCmpBranchOpcode(jump), target);

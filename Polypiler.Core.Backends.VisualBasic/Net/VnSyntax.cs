@@ -72,6 +72,20 @@ public sealed record VnNew(string Type, IReadOnlyList<VnExpression> Arguments) :
 /// <param name="Elements">The elements, when there is no upper bound.</param>
 public sealed record VnNewArray(string Element, VnExpression? Upper, IReadOnlyList<VnExpression> Elements) : VnExpression;
 
+/// <summary>
+/// A lambda: <c>Function(x As Integer) value</c> of one value (<see cref="Value"/>), else
+/// <c>Function(x As Integer) As T … End Function</c>, a <c>Sub</c> when <see cref="Returns"/> is <see langword="null"/>.
+/// </summary>
+/// <param name="Parameters">The parameters.</param>
+/// <param name="Returns">The result type, or <see langword="null"/> for a <c>Sub</c>.</param>
+/// <param name="Value">The value of a lambda written on one line, or <see langword="null"/>.</param>
+/// <param name="Body">The statements of one written over several lines.</param>
+public sealed record VnLambda(IReadOnlyList<VnParameter> Parameters, string? Returns, VnExpression? Value, IReadOnlyList<VnStatement> Body) : VnExpression;
+
+/// <summary><c>AddressOf name</c>: a procedure as a value of the delegate type its place gives it.</summary>
+/// <param name="Procedure">The procedure.</param>
+public sealed record VnAddressOf(VnExpression Procedure) : VnExpression;
+
 /// <summary>A statement of a procedure.</summary>
 public abstract record VnStatement : VnNode;
 

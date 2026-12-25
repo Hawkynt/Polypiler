@@ -203,6 +203,13 @@ return x * x; }` or `delegate { … }`, is the lambda it spells to every pass.
 The rows are capability rows: `=>` (2015, replacement `function`), `let per-iteration binding`
 (2015, replacement `environment object`); `PLY1152` is unreachable for every construct of this page.
 
+## Visual Basic .NET backend
+
+`Function` and `Sub` lambdas, `AddressOf`, `System.Func` and `System.Action` (#3293): the rows of the
+[lowering table](../architecture/VISUALBASIC-BACKEND.md#visual-basic-net). A signature the framework has
+no delegate type for is refused by name (`PLY2656`), as is a lambda of statements below Visual Basic 10
+(`PLY2657`). Classic Visual Basic and VBScript have no function values.
+
 ## Known differences
 
 - A method bound to a `null` receiver traps in the IR when the value is made; the JavaScript closure

@@ -18,7 +18,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// back as one generic definition. The equality and the order a constraint brings
 /// (<c>IEquatable&lt;T&gt;</c>, <c>IComparable&lt;T&gt;</c>, <c>EqualityComparer&lt;T&gt;.Default</c>,
 /// <c>Comparer&lt;T&gt;.Default</c>), <c>default(T)</c> and <c>new T()</c> follow the type argument.
-/// Generic math, <c>typeof(T)</c>, <c>is T</c>, generic delegates and polymorphic recursion are refused.
+/// Generic math is that of integers (<see cref="MathBinary"/>). <c>typeof(T)</c>, <c>is T</c>, generic delegates and polymorphic recursion are refused.
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -137,8 +137,9 @@ internal sealed partial class Lowering {
           Add(IrGenericConstraintKind.Equatable);
         else if (generic == "System.IComparable<T>")
           Add(IrGenericConstraintKind.Comparable);
-        else if (type.ContainingNamespace?.ToDisplayString() == "System.Numerics")
-          throw new UnsupportedException(node, $"generic math ({type.ToDisplayString()})");
+        else if (IsMathInterface(type))
+          // What it brings is the type argument's own; the origin needs no note of it, since such a definition has no template.
+          continue;
         else if (type is INamedTypeSymbol { TypeKind: TypeKind.Interface } contract && this._interfaces.TryGetValue(contract, out var declared))
           Add(IrGenericConstraintKind.Interface, IrType.Object(declared));
         else
@@ -179,6 +180,8 @@ internal sealed partial class Lowering {
 
     if (this._instances.ContainsKey(name))
       return name;
+
+    RequireIntegers(definition.TypeParameters, method.TypeArguments, site);
 
     if (this._instances.Values.Count(instance => SymbolEqualityComparer.Default.Equals(instance.OriginalDefinition, definition)) >= InstantiationLimit)
       throw new UnsupportedException(site, $"the instantiations of '{Display(definition)}' do not end");
@@ -271,6 +274,9 @@ internal sealed partial class Lowering {
   /// of its parameters keeps its template undefined, and only its instantiations.
   /// </summary>
   private void ClassTemplate(INamedTypeSymbol definition, IrGenericClassTemplate template) {
+    if (definition.TypeParameters.Any(HasMath))
+      return;
+
     var (file, semantics, syntax) = this._genericClasses[definition];
     path = file;
     model = semantics;
@@ -339,6 +345,9 @@ internal sealed partial class Lowering {
   /// it has no form in terms of its parameters, such as an instantiation of a generic class.
   /// </summary>
   private IrGenericTemplate? Template(IMethodSymbol definition) {
+    if (definition.TypeParameters.Any(HasMath))
+      return null;
+
     var (file, semantics, syntax) = this._genericMethods[definition];
     path = file;
     model = semantics;
@@ -376,6 +385,7 @@ internal sealed partial class Lowering {
 
     var (file, semantics, syntax) = source;
     var definition = type.OriginalDefinition;
+    RequireIntegers(definition.TypeParameters, type.TypeArguments, syntax);
     if (!this._classTemplates.TryGetValue(definition, out var template))
       this._classTemplates[definition] = template = new IrGenericClassTemplate();
 
@@ -422,11 +432,14 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// What only a generic definition writes, as its natural value: <c>new T()</c> - a new object of
+  /// What only a generic definition writes, as its natural value: <c>T.One</c>, <c>new T()</c> - a new object of
   /// the class made by its constructor without parameters, the default value of a value type -
   /// and the refusals of <c>typeof(T)</c>, <c>is T</c> and <c>as T</c>; <see langword="null"/> for anything else.
   /// </summary>
   private IrExpr? GenericNatural(ExpressionSyntax expression, IrType type) {
+    if (this.MathConstant(expression, type) is { } constant)
+      return constant;
+
     switch (expression) {
       case BaseObjectCreationExpressionSyntax creation when model.IsTypeParameter(creation):
         if (this.IsStandIn(type))

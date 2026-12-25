@@ -85,8 +85,11 @@ public sealed class JvmProfileAndPackagingTests {
     using var ms = new MemoryStream(first[0].BinaryContent!);
     using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
     Assert.That(zip.Entries.Select(e => e.FullName), Is.EqualTo(new[] { "META-INF/MANIFEST.MF", "com/example/demo/_123MyMod.class" }));
-    foreach (var entry in zip.Entries)
+    foreach (var entry in zip.Entries) {
       Assert.That(entry.LastWriteTime.DateTime, Is.EqualTo(new DateTime(1980, 1, 1, 0, 0, 0)));
+      // rw-r--r-- of a regular file: with the mode 000 nobody can read what unzip leaves (#3008).
+      Assert.That((uint)entry.ExternalAttributes, Is.EqualTo(0x81A40000u));
+    }
 
     using var reader = new StreamReader(zip.Entries[0].Open(), Encoding.UTF8);
     var manifest = reader.ReadToEnd();
