@@ -30,7 +30,7 @@ internal sealed class CppOperandOrder {
   }
 
   /// <summary>
-  /// A read of a collection, whose contents any other effect may change, and a call that writes only what it
+  /// A read of a collection or a view, whose contents any other effect may change, and a call that writes only what it
   /// made; the effect summaries take the first for the worst and name a write for the second.
   /// </summary>
   private static readonly IrEffects _read = new() { ReadsEverything = true, Allocates = true, MayTrap = true };
@@ -225,12 +225,29 @@ internal sealed class CppOperandOrder {
       }
     }
 
-    var value = this.Expression(operand, front);
-    // No name of a source holds a point, so the variable is none of the function's.
-    var held = new IrLocal($"held.{++this._count}", operand.Type);
-    front.Add(new IrDeclare(held, value));
-    return new IrLocalRef(held);
+    return this.Hold(this.Expression(operand, front), front);
   }
+
+  /// <summary>A variable of its own that holds a value.</summary>
+  private IrLocalRef Hold(IrExpr value, List<IrStmt> front) {
+    if (IsWindow(value.Type))
+      value = this.Kept(value, front);
+    // No name of a source holds a point, so the variable is none of the function's.
+    var held = new IrLocal($"held.{++this._count}", value.Type);
+    front.Add(new IrDeclare(held, value));
+    return new(held);
+  }
+
+  /// <summary>A view whose new arrays are held too: a <c>std::span</c> of a temporary dangles after its statement.</summary>
+  private IrExpr Kept(IrExpr view, List<IrStmt> front) => IrTree.With(view, [.. IrTree.Operands(view).Select(operand
+    => IsWindow(operand.Type) ? this.Kept(operand, front) : HoldsContainer(operand.Type) && !IsPlace(operand) ? this.Hold(operand, front) : operand)]);
+
+  /// <summary>Whether a value of a type refers to elements something else keeps.</summary>
+  private static bool IsWindow(IrType type) => type.IsView || type.IsMemory || type.IsPointer;
+
+  /// <summary>Whether an expression names a container that a variable, a field or an element keeps.</summary>
+  private static bool IsPlace(IrExpr container) => container is IrLocalRef or IrGlobalRef or IrConstRef or IrFieldLoad or IrArrayLoad
+    or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } || (container is IrUnwrap unwrap && IsPlace(unwrap.Value));
 
   private static bool HoldsContainer(IrType type) => type.Kind is IrTypeKind.Array or IrTypeKind.List or IrTypeKind.Map or IrTypeKind.Set
     || (type.Underlying is { } underlying && HoldsContainer(underlying));
@@ -253,7 +270,8 @@ internal sealed class CppOperandOrder {
   }
 
   private IrEffects Effects(IrExpr node)
-    => (node is IrCollection collection && !IrCollections.Mutates(collection.Op)) || this._confined.Holds(node) ? _read : this._effects.Node(node);
+    => node is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.ViewLength or IrIntrinsicOp.ViewEqual or IrIntrinsicOp.ViewToArray or IrIntrinsicOp.Reinterpret }
+      || (node is IrCollection collection && !IrCollections.Mutates(collection.Op)) || this._confined.Holds(node) ? _read : this._effects.Node(node);
 
   /// <summary>The places without the variables of the function no closure shares, which nothing it calls can reach.</summary>
   private HashSet<IrPlace> Shared(IReadOnlySet<IrPlace> places)

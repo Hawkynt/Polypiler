@@ -31,6 +31,7 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   so which of the two traps is raised is up to the compiler.
   The receiver of a method call is tested for `null` before its arguments run, so where one of them is held,
   the receiver is held in front of it, tested.
+  Where a view of a new array is held, the array is held in front of it, as a `std::span` does not keep it.
 - **Captures.** A closure captures variables, never values: a captured local is one storage location
   that the function declaring it and every closure capturing it share. A write after the closure was
   made is seen by it (`Late(2)` is 10), a write by it is seen by everybody (`Counter()` is 123,
