@@ -17376,18 +17376,16 @@ public class OperatorsShowcase {
       4: return
   public static Mix(II)I;
     Code: stack=2, locals=3
-      0: iconst_0
-      1: istore_2
-      2: iload_0
-      3: iload_1
-      4: invokestatic // Method java/lang/Integer.rotateLeft:(II)I
-      7: istore_2
-      8: iload_2
-      9: ldc -1640531527
-      11: ixor
-      12: ldc -2048144789
-      14: imul
-      15: ireturn
+      0: iload_0
+      1: iload_1
+      2: invokestatic // Method java/lang/Integer.rotateLeft:(II)I
+      5: istore_2
+      6: iload_2
+      7: ldc -1640531527
+      9: ixor
+      10: ldc -2048144789
+      12: imul
+      13: ireturn
   public static SafeAdd(II)I;
     Code: stack=2, locals=2
       0: iload_0
@@ -29504,40 +29502,36 @@ public class RecursionShowcase {
       4: return
   public static Gcd(II)I;
     Code: stack=4, locals=4
-      0: iconst_0
-      1: istore_2
-      2: iconst_0
-      3: istore_3
-      4: iload_1
-      5: ifne 19
+      0: iload_1
+      1: ifne 15
+      4: iload_0
+      5: ifge 13
       8: iload_0
-      9: ifge 17
-      12: iload_0
-      13: ineg
-      14: goto 18
-      17: iload_0
-      18: ireturn
-      19: iload_1
-      20: iload_0
-      21: iload_1
-      22: istore_2
-      23: istore_3
-      24: iload_3
-      25: ldc -2147483648
-      27: if_icmpne 45
-      30: iload_2
-      31: iconst_m1
-      32: if_icmpne 45
-      35: new // class java/lang/ArithmeticException
-      38: dup
-      39: ldc "Signed 32-bit division overflow."
-      41: invokespecial // Method java/lang/ArithmeticException.<init>:(Ljava/lang/String;)V
-      44: athrow
-      45: iload_3
-      46: iload_2
-      47: irem
-      48: invokestatic // Method RecursionShowcase.Gcd:(II)I
-      51: ireturn
+      9: ineg
+      10: goto 14
+      13: iload_0
+      14: ireturn
+      15: iload_1
+      16: iload_0
+      17: iload_1
+      18: istore_2
+      19: istore_3
+      20: iload_3
+      21: ldc -2147483648
+      23: if_icmpne 41
+      26: iload_2
+      27: iconst_m1
+      28: if_icmpne 41
+      31: new // class java/lang/ArithmeticException
+      34: dup
+      35: ldc "Signed 32-bit division overflow."
+      37: invokespecial // Method java/lang/ArithmeticException.<init>:(Ljava/lang/String;)V
+      40: athrow
+      41: iload_3
+      42: iload_2
+      43: irem
+      44: invokestatic // Method RecursionShowcase.Gcd:(II)I
+      47: ireturn
   public static Fib(I)I;
     Code: stack=3, locals=1
       0: iload_0
@@ -35224,32 +35218,26 @@ public class OverloadingShowcase {
       4: return
   public static Run(III)I;
     Code: stack=4, locals=6
-      0: aconst_null
-      1: astore_3
-      2: aconst_null
-      3: astore 4
-      5: iconst_0
-      6: istore 5
-      8: new // class Accumulator
-      11: dup
-      12: invokespecial // Method Accumulator.<init>:()V
-      15: astore_3
-      16: iload_0
-      17: istore 5
-      19: new // class Accumulator
-      22: dup
-      23: iload 5
-      25: invokespecial // Method Accumulator.<init>:(I)V
-      28: astore 4
-      30: aload_3
-      31: iload_1
-      32: invokevirtual // Method Accumulator.Add:(I)I
-      35: aload 4
-      37: iload_1
-      38: iload_2
-      39: invokevirtual // Method Accumulator.Add:(II)I
-      42: iadd
-      43: ireturn
+      0: new // class Accumulator
+      3: dup
+      4: invokespecial // Method Accumulator.<init>:()V
+      7: astore_3
+      8: iload_0
+      9: istore 5
+      11: new // class Accumulator
+      14: dup
+      15: iload 5
+      17: invokespecial // Method Accumulator.<init>:(I)V
+      20: astore 4
+      22: aload_3
+      23: iload_1
+      24: invokevirtual // Method Accumulator.Add:(I)I
+      27: aload 4
+      29: iload_1
+      30: iload_2
+      31: invokevirtual // Method Accumulator.Add:(II)I
+      34: iadd
+      35: ireturn
 }
 ```
 
@@ -44541,22 +44529,20 @@ public final class MutablePair {
       14: return
   public copy()LMutablePair;;
     Code: stack=2, locals=2
-      0: aconst_null
-      1: astore_1
-      2: new // class MutablePair
-      5: dup
-      6: invokespecial // Method MutablePair.<init>:()V
-      9: astore_1
-      10: aload_1
-      11: aload_0
-      12: getfield // Field MutablePair.First:I
-      15: putfield // Field MutablePair.First:I
-      18: aload_1
-      19: aload_0
-      20: getfield // Field MutablePair.Second:I
-      23: putfield // Field MutablePair.Second:I
-      26: aload_1
-      27: areturn
+      0: new // class MutablePair
+      3: dup
+      4: invokespecial // Method MutablePair.<init>:()V
+      7: astore_1
+      8: aload_1
+      9: aload_0
+      10: getfield // Field MutablePair.First:I
+      13: putfield // Field MutablePair.First:I
+      16: aload_1
+      17: aload_0
+      18: getfield // Field MutablePair.Second:I
+      21: putfield // Field MutablePair.Second:I
+      24: aload_1
+      25: areturn
   public static $eq(LMutablePair;LMutablePair;)Z;
     Code: stack=2, locals=2
       0: aload_0
@@ -44598,76 +44584,60 @@ public class StructsAndRecordsShowcase {
       19: ireturn
   public static AreEqual(II)Z;
     Code: stack=4, locals=8
-      0: aconst_null
-      1: astore_2
-      2: aconst_null
-      3: astore_3
-      4: iconst_0
-      5: istore 4
-      7: iconst_0
-      8: istore 5
-      10: iconst_0
-      11: istore 6
-      13: iconst_0
-      14: istore 7
-      16: iload_0
-      17: istore 4
-      19: iload_1
-      20: istore 5
-      22: new // class Vec2
-      25: dup
-      26: iload 4
-      28: iload 5
-      30: invokespecial // Method Vec2.<init>:(II)V
-      33: astore_2
-      34: iload_0
-      35: istore 6
-      37: iload_1
-      38: istore 7
-      40: new // class Vec2
-      43: dup
-      44: iload 6
-      46: iload 7
-      48: invokespecial // Method Vec2.<init>:(II)V
-      51: astore_3
-      52: aload_2
-      53: invokevirtual // Method Vec2.copy:()LVec2;
-      56: aload_3
-      57: invokevirtual // Method Vec2.copy:()LVec2;
-      60: invokestatic // Method Vec2.$eq:(LVec2;LVec2;)Z
-      63: ireturn
+      0: iload_0
+      1: istore 4
+      3: iload_1
+      4: istore 5
+      6: new // class Vec2
+      9: dup
+      10: iload 4
+      12: iload 5
+      14: invokespecial // Method Vec2.<init>:(II)V
+      17: astore_2
+      18: iload_0
+      19: istore 6
+      21: iload_1
+      22: istore 7
+      24: new // class Vec2
+      27: dup
+      28: iload 6
+      30: iload 7
+      32: invokespecial // Method Vec2.<init>:(II)V
+      35: astore_3
+      36: aload_2
+      37: invokevirtual // Method Vec2.copy:()LVec2;
+      40: aload_3
+      41: invokevirtual // Method Vec2.copy:()LVec2;
+      44: invokestatic // Method Vec2.$eq:(LVec2;LVec2;)Z
+      47: ireturn
   public static CopyValue(I)I;
     Code: stack=3, locals=3
-      0: aconst_null
-      1: astore_1
-      2: aconst_null
-      3: astore_2
-      4: new // class MutablePair
-      7: dup
-      8: invokespecial // Method MutablePair.<init>:()V
-      11: astore_1
-      12: aload_1
-      13: iload_0
-      14: putfield // Field MutablePair.First:I
-      17: aload_1
-      18: bipush 10
-      20: putfield // Field MutablePair.Second:I
-      23: aload_1
-      24: invokevirtual // Method MutablePair.copy:()LMutablePair;
-      27: astore_2
-      28: aload_2
-      29: iload_0
-      30: iconst_1
-      31: iadd
-      32: putfield // Field MutablePair.First:I
-      35: aload_1
-      36: getfield // Field MutablePair.First:I
-      39: bipush 100
-      41: imul
-      42: aload_2
-      43: getfield // Field MutablePair.First:I
-      46: iadd
-      47: ireturn
+      0: new // class MutablePair
+      3: dup
+      4: invokespecial // Method MutablePair.<init>:()V
+      7: astore_1
+      8: aload_1
+      9: iload_0
+      10: putfield // Field MutablePair.First:I
+      13: aload_1
+      14: bipush 10
+      16: putfield // Field MutablePair.Second:I
+      19: aload_1
+      20: invokevirtual // Method MutablePair.copy:()LMutablePair;
+      23: astore_2
+      24: aload_2
+      25: iload_0
+      26: iconst_1
+      27: iadd
+      28: putfield // Field MutablePair.First:I
+      31: aload_1
+      32: getfield // Field MutablePair.First:I
+      35: bipush 100
+      37: imul
+      38: aload_2
+      39: getfield // Field MutablePair.First:I
+      42: iadd
+      43: ireturn
 }
 
 // classfile version 65.0
@@ -44692,22 +44662,20 @@ public final class Vec2 {
       14: return
   public copy()LVec2;;
     Code: stack=2, locals=2
-      0: aconst_null
-      1: astore_1
-      2: new // class Vec2
-      5: dup
-      6: invokespecial // Method Vec2.<init>:()V
-      9: astore_1
-      10: aload_1
-      11: aload_0
-      12: getfield // Field Vec2.X:I
-      15: putfield // Field Vec2.X:I
-      18: aload_1
-      19: aload_0
-      20: getfield // Field Vec2.Y:I
-      23: putfield // Field Vec2.Y:I
-      26: aload_1
-      27: areturn
+      0: new // class Vec2
+      3: dup
+      4: invokespecial // Method Vec2.<init>:()V
+      7: astore_1
+      8: aload_1
+      9: aload_0
+      10: getfield // Field Vec2.X:I
+      13: putfield // Field Vec2.X:I
+      16: aload_1
+      17: aload_0
+      18: getfield // Field Vec2.Y:I
+      21: putfield // Field Vec2.Y:I
+      24: aload_1
+      25: areturn
   public static $eq(LVec2;LVec2;)Z;
     Code: stack=2, locals=2
       0: aload_0
@@ -53706,65 +53674,49 @@ public class ClassesShowcase {
       4: return
   public static Measure(II)I;
     Code: stack=4, locals=10
-      0: aconst_null
-      1: astore_2
-      2: aconst_null
-      3: astore_3
-      4: aconst_null
-      5: astore 4
-      7: iconst_0
-      8: istore 5
-      10: iconst_0
-      11: istore 6
-      13: iconst_0
-      14: istore 7
-      16: iconst_0
-      17: istore 8
-      19: iconst_0
-      20: istore 9
-      22: iload_0
-      23: istore 5
-      25: new // class Meter
-      28: dup
-      29: iload 5
-      31: invokespecial // Method Meter.<init>:(I)V
-      34: astore_2
-      35: aload_2
-      36: iload_1
-      37: invokevirtual // Method Meter.Increment:(I)V
-      40: aload_2
-      41: getfield // Field Meter.Count:I
-      44: istore 6
-      46: aload_2
-      47: invokevirtual // Method Meter.Total:()I
-      50: istore 7
-      52: new // class PointRecord
-      55: dup
-      56: iload 6
-      58: iload 7
-      60: invokespecial // Method PointRecord.<init>:(II)V
-      63: astore_3
-      64: aload_2
-      65: getfield // Field Meter.Count:I
-      68: istore 8
-      70: aload_2
-      71: invokevirtual // Method Meter.Total:()I
-      74: istore 9
-      76: new // class PointRecord
-      79: dup
-      80: iload 8
-      82: iload 9
-      84: invokespecial // Method PointRecord.<init>:(II)V
-      87: astore 4
-      89: aload_3
-      90: aload 4
-      92: invokestatic // Method PointRecord.$eq:(LPointRecord;LPointRecord;)Z
-      95: ifeq 105
-      98: aload_2
-      99: invokevirtual // Method Meter.Total:()I
-      102: goto 106
-      105: iconst_m1
-      106: ireturn
+      0: iload_0
+      1: istore 5
+      3: new // class Meter
+      6: dup
+      7: iload 5
+      9: invokespecial // Method Meter.<init>:(I)V
+      12: astore_2
+      13: aload_2
+      14: iload_1
+      15: invokevirtual // Method Meter.Increment:(I)V
+      18: aload_2
+      19: getfield // Field Meter.Count:I
+      22: istore 6
+      24: aload_2
+      25: invokevirtual // Method Meter.Total:()I
+      28: istore 7
+      30: new // class PointRecord
+      33: dup
+      34: iload 6
+      36: iload 7
+      38: invokespecial // Method PointRecord.<init>:(II)V
+      41: astore_3
+      42: aload_2
+      43: getfield // Field Meter.Count:I
+      46: istore 8
+      48: aload_2
+      49: invokevirtual // Method Meter.Total:()I
+      52: istore 9
+      54: new // class PointRecord
+      57: dup
+      58: iload 8
+      60: iload 9
+      62: invokespecial // Method PointRecord.<init>:(II)V
+      65: astore 4
+      67: aload_3
+      68: aload 4
+      70: invokestatic // Method PointRecord.$eq:(LPointRecord;LPointRecord;)Z
+      73: ifeq 83
+      76: aload_2
+      77: invokevirtual // Method Meter.Total:()I
+      80: goto 84
+      83: iconst_m1
+      84: ireturn
 }
 
 // classfile version 65.0
@@ -61100,28 +61052,24 @@ public class StaticsShowcase {
       28: return
   public static NextWeighted(I)I;
     Code: stack=3, locals=3
-      0: iconst_0
-      1: istore_1
-      2: iconst_0
-      3: istore_2
-      4: iload_0
-      5: iconst_3
-      6: iand
-      7: istore_1
-      8: getstatic // Field StaticsShowcase._counter:I
-      11: getstatic // Field StaticsShowcase.$const_Weights:[I
-      14: iload_1
-      15: iaload
-      16: imul
-      17: bipush 7
-      19: iadd
-      20: istore_2
-      21: getstatic // Field StaticsShowcase._counter:I
-      24: iconst_1
-      25: iadd
-      26: putstatic // Field StaticsShowcase._counter:I
-      29: iload_2
-      30: ireturn
+      0: iload_0
+      1: iconst_3
+      2: iand
+      3: istore_1
+      4: getstatic // Field StaticsShowcase._counter:I
+      7: getstatic // Field StaticsShowcase.$const_Weights:[I
+      10: iload_1
+      11: iaload
+      12: imul
+      13: bipush 7
+      15: iadd
+      16: istore_2
+      17: getstatic // Field StaticsShowcase._counter:I
+      20: iconst_1
+      21: iadd
+      22: putstatic // Field StaticsShowcase._counter:I
+      25: iload_2
+      26: ireturn
 }
 ```
 
@@ -70060,53 +70008,41 @@ public class InheritanceShowcase {
       4: return
   public static Measure(ZII)I;
     Code: stack=5, locals=9
-      0: aconst_null
-      1: astore_3
-      2: iconst_0
-      3: istore 4
-      5: iconst_0
-      6: istore 5
-      8: iconst_0
-      9: istore 6
-      11: iconst_0
-      12: istore 7
-      14: iconst_0
-      15: istore 8
-      17: iload_0
-      18: ifeq 47
-      21: iload_1
-      22: istore 5
-      24: iload_2
-      25: istore 6
-      27: iconst_2
-      28: istore 7
-      30: new // class Rect
-      33: dup
-      34: iload 5
-      36: iload 6
-      38: iload 7
-      40: invokespecial // Method Rect.<init>:(III)V
-      43: astore_3
-      44: goto 60
-      47: iload_1
-      48: istore 8
-      50: new // class Square
-      53: dup
-      54: iload 8
-      56: invokespecial // Method Square.<init>:(I)V
-      59: astore_3
-      60: aload_3
-      61: instanceof // class Square
-      64: ifeq 71
-      67: iconst_1
-      68: goto 72
-      71: iconst_0
-      72: istore 4
-      74: aload_3
-      75: invokeinterface // Method IScalable.Area:()I
-      80: iload 4
-      82: iadd
-      83: ireturn
+      0: iload_0
+      1: ifeq 30
+      4: iload_1
+      5: istore 5
+      7: iload_2
+      8: istore 6
+      10: iconst_2
+      11: istore 7
+      13: new // class Rect
+      16: dup
+      17: iload 5
+      19: iload 6
+      21: iload 7
+      23: invokespecial // Method Rect.<init>:(III)V
+      26: astore_3
+      27: goto 43
+      30: iload_1
+      31: istore 8
+      33: new // class Square
+      36: dup
+      37: iload 8
+      39: invokespecial // Method Square.<init>:(I)V
+      42: astore_3
+      43: aload_3
+      44: instanceof // class Square
+      47: ifeq 54
+      50: iconst_1
+      51: goto 55
+      54: iconst_0
+      55: istore 4
+      57: aload_3
+      58: invokeinterface // Method IScalable.Area:()I
+      63: iload 4
+      65: iadd
+      66: ireturn
 }
 
 // classfile version 65.0
@@ -77831,41 +77767,33 @@ public class GenericsShowcase {
       4: return
   public static Run(IJ)J;
     Code: stack=6, locals=8
-      0: aconst_null
-      1: astore_3
-      2: aconst_null
-      3: astore 4
-      5: iconst_0
-      6: istore 5
-      8: lconst_0
-      9: lstore 6
-      11: iload_0
-      12: iconst_0
-      13: bipush 100
-      15: invokestatic // Method GenericsShowcase.Clamp$x3Ci32$x3E:(III)I
-      18: istore 5
-      20: new // class Box$x3Ci32$x3E
-      23: dup
-      24: iload 5
-      26: invokespecial // Method Box$x3Ci32$x3E.<init>:(I)V
-      29: astore_3
-      30: lload_1
-      31: ldc2_w -50L
-      34: ldc2_w 50L
-      37: invokestatic // Method GenericsShowcase.Clamp$x3Ci64$x3E:(JJJ)J
-      40: lstore 6
-      42: new // class Box$x3Ci64$x3E
-      45: dup
-      46: lload 6
-      48: invokespecial // Method Box$x3Ci64$x3E.<init>:(J)V
-      51: astore 4
-      53: aload_3
-      54: getfield // Field Box$x3Ci32$x3E.Value:I
-      57: i2l
-      58: aload 4
-      60: getfield // Field Box$x3Ci64$x3E.Value:J
-      63: ladd
-      64: lreturn
+      0: iload_0
+      1: iconst_0
+      2: bipush 100
+      4: invokestatic // Method GenericsShowcase.Clamp$x3Ci32$x3E:(III)I
+      7: istore 5
+      9: new // class Box$x3Ci32$x3E
+      12: dup
+      13: iload 5
+      15: invokespecial // Method Box$x3Ci32$x3E.<init>:(I)V
+      18: astore_3
+      19: lload_1
+      20: ldc2_w -50L
+      23: ldc2_w 50L
+      26: invokestatic // Method GenericsShowcase.Clamp$x3Ci64$x3E:(JJJ)J
+      29: lstore 6
+      31: new // class Box$x3Ci64$x3E
+      34: dup
+      35: lload 6
+      37: invokespecial // Method Box$x3Ci64$x3E.<init>:(J)V
+      40: astore 4
+      42: aload_3
+      43: getfield // Field Box$x3Ci32$x3E.Value:I
+      46: i2l
+      47: aload 4
+      49: getfield // Field Box$x3Ci64$x3E.Value:J
+      52: ladd
+      53: lreturn
   static Clamp$x3Ci32$x3E(III)I;
     Code: stack=2, locals=3
       0: iload_0
@@ -85317,44 +85245,34 @@ public class ClosuresShowcase {
       4: return
   public static Run(II)I;
     Code: stack=3, locals=7
-      0: aconst_null
-      1: astore_2
-      2: aconst_null
-      3: astore_3
-      4: aconst_null
-      5: astore 4
-      7: iconst_0
-      8: istore 5
-      10: iconst_0
-      11: istore 6
-      13: new // class ClosuresShowcase$Cell_I
+      0: new // class ClosuresShowcase$Cell_I
+      3: dup
+      4: invokespecial // Method ClosuresShowcase$Cell_I.<init>:()V
+      7: astore_3
+      8: aload_3
+      9: iload_0
+      10: putfield // Field ClosuresShowcase$Cell_I.value:I
+      13: new // class ClosuresShowcase$Lam1
       16: dup
-      17: invokespecial // Method ClosuresShowcase$Cell_I.<init>:()V
-      20: astore_3
-      21: aload_3
-      22: iload_0
-      23: putfield // Field ClosuresShowcase$Cell_I.value:I
-      26: new // class ClosuresShowcase$Lam1
-      29: dup
-      30: aload_3
-      31: invokespecial // Method ClosuresShowcase$Lam1.<init>:(LClosuresShowcase$Cell_I;)V
-      34: astore_2
-      35: new // class ClosuresShowcase$Lam2
-      38: dup
-      39: aload_3
-      40: invokespecial // Method ClosuresShowcase$Lam2.<init>:(LClosuresShowcase$Cell_I;)V
-      43: astore 4
-      45: aload 4
-      47: iload_1
-      48: invokeinterface // Method ClosuresShowcase$Fn_I__I.invoke:(I)I
-      53: istore 5
-      55: aload_2
-      56: invokeinterface // Method ClosuresShowcase$Fn___I.invoke:()I
-      61: istore 6
-      63: iload 5
-      65: iload 6
-      67: iadd
-      68: ireturn
+      17: aload_3
+      18: invokespecial // Method ClosuresShowcase$Lam1.<init>:(LClosuresShowcase$Cell_I;)V
+      21: astore_2
+      22: new // class ClosuresShowcase$Lam2
+      25: dup
+      26: aload_3
+      27: invokespecial // Method ClosuresShowcase$Lam2.<init>:(LClosuresShowcase$Cell_I;)V
+      30: astore 4
+      32: aload 4
+      34: iload_1
+      35: invokeinterface // Method ClosuresShowcase$Fn_I__I.invoke:(I)I
+      40: istore 5
+      42: aload_2
+      43: invokeinterface // Method ClosuresShowcase$Fn___I.invoke:()I
+      48: istore 6
+      50: iload 5
+      52: iload 6
+      54: iadd
+      55: ireturn
 }
 ```
 
@@ -94071,53 +93989,37 @@ public class CallbacksShowcase {
       3: ireturn
   public static Run([II)I;
     Code: stack=3, locals=10
-      0: iconst_0
-      1: istore_2
-      2: iconst_0
-      3: istore_3
-      4: aconst_null
-      5: astore 4
-      7: iconst_0
-      8: istore 5
-      10: iconst_0
-      11: istore 6
-      13: iconst_0
-      14: istore 7
-      16: iconst_0
-      17: istore 8
-      19: iconst_0
-      20: istore 9
-      22: iload_1
-      23: invokestatic // Method CallbacksShowcase.Square:(I)I
-      26: invokestatic // Method CallbacksShowcase.Square:(I)I
-      29: istore_3
-      30: iconst_0
-      31: istore 5
-      33: iconst_0
-      34: istore 6
+      0: iload_1
+      1: invokestatic // Method CallbacksShowcase.Square:(I)I
+      4: invokestatic // Method CallbacksShowcase.Square:(I)I
+      7: istore_3
+      8: iconst_0
+      9: istore 5
+      11: iconst_0
+      12: istore 6
+      14: iload 6
+      16: aload_0
+      17: arraylength
+      18: if_icmpge 45
+      21: aload_0
+      22: iload 6
+      24: iaload
+      25: istore 8
+      27: iload 5
+      29: iload 8
+      31: iconst_1
+      32: iadd
+      33: iadd
+      34: istore 5
       36: iload 6
-      38: aload_0
-      39: arraylength
-      40: if_icmpge 67
-      43: aload_0
-      44: iload 6
-      46: iaload
-      47: istore 8
-      49: iload 5
-      51: iload 8
-      53: iconst_1
-      54: iadd
-      55: iadd
-      56: istore 5
-      58: iload 6
-      60: iconst_1
-      61: iadd
-      62: istore 6
-      64: goto 36
-      67: iload_3
-      68: iload 5
-      70: iadd
-      71: ireturn
+      38: iconst_1
+      39: iadd
+      40: istore 6
+      42: goto 14
+      45: iload_3
+      46: iload 5
+      48: iadd
+      49: ireturn
 }
 ```
 
@@ -98837,45 +98739,39 @@ public class EnumsAndOptionalsShowcase {
       4: return
   public static Resolve(ILjava/lang/Integer;)I;
     Code: stack=2, locals=5
-      0: iconst_0
-      1: istore_2
-      2: aconst_null
-      3: astore_3
-      4: iconst_0
-      5: istore 4
-      7: iload_0
-      8: iconst_2
-      9: istore 4
-      11: iload 4
-      13: iand
-      14: iload 4
-      16: if_icmpeq 23
-      19: iconst_0
-      20: goto 24
-      23: iconst_1
-      24: ifeq 32
-      27: bipush 10
-      29: goto 33
-      32: iconst_1
-      33: istore_2
-      34: aload_1
-      35: ifnonnull 42
-      38: aconst_null
-      39: goto 51
-      42: aload_1
-      43: invokevirtual // Method java/lang/Integer.intValue:()I
-      46: iload_2
-      47: iadd
-      48: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      51: astore_3
-      52: aload_3
-      53: dup
-      54: ifnonnull 62
-      57: pop
-      58: iload_2
-      59: goto 65
-      62: invokevirtual // Method java/lang/Integer.intValue:()I
-      65: ireturn
+      0: iload_0
+      1: iconst_2
+      2: istore 4
+      4: iload 4
+      6: iand
+      7: iload 4
+      9: if_icmpeq 16
+      12: iconst_0
+      13: goto 17
+      16: iconst_1
+      17: ifeq 25
+      20: bipush 10
+      22: goto 26
+      25: iconst_1
+      26: istore_2
+      27: aload_1
+      28: ifnonnull 35
+      31: aconst_null
+      32: goto 44
+      35: aload_1
+      36: invokevirtual // Method java/lang/Integer.intValue:()I
+      39: iload_2
+      40: iadd
+      41: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      44: astore_3
+      45: aload_3
+      46: dup
+      47: ifnonnull 55
+      50: pop
+      51: iload_2
+      52: goto 58
+      55: invokevirtual // Method java/lang/Integer.intValue:()I
+      58: ireturn
 }
 ```
 
@@ -109723,27 +109619,25 @@ public final class CollectionsShowcase$IntList {
     Code: stack=2, locals=3
       0: iconst_0
       1: istore_2
-      2: iconst_0
-      3: istore_2
-      4: iload_2
-      5: aload_0
-      6: getfield // Field CollectionsShowcase$IntList.size:I
-      9: if_icmpge 31
-      12: aload_0
-      13: getfield // Field CollectionsShowcase$IntList.items:[I
-      16: iload_2
-      17: iaload
-      18: iload_1
-      19: if_icmpeq 29
-      22: iload_2
-      23: iconst_1
-      24: iadd
-      25: istore_2
-      26: goto 4
-      29: iload_2
+      2: iload_2
+      3: aload_0
+      4: getfield // Field CollectionsShowcase$IntList.size:I
+      7: if_icmpge 29
+      10: aload_0
+      11: getfield // Field CollectionsShowcase$IntList.items:[I
+      14: iload_2
+      15: iaload
+      16: iload_1
+      17: if_icmpeq 27
+      20: iload_2
+      21: iconst_1
+      22: iadd
+      23: istore_2
+      24: goto 2
+      27: iload_2
+      28: ireturn
+      29: iconst_m1
       30: ireturn
-      31: iconst_m1
-      32: ireturn
   public contains(I)Z;
     Code: stack=2, locals=2
       0: aload_0
@@ -109806,175 +109700,141 @@ public class CollectionsShowcase {
       4: return
   public static Run([I)I;
     Code: stack=4, locals=18
-      0: aconst_null
-      1: astore_1
-      2: aconst_null
-      3: astore_2
-      4: aconst_null
-      5: astore_3
-      6: iconst_0
-      7: istore 4
-      9: iconst_0
-      10: istore 5
-      12: aconst_null
-      13: astore 6
-      15: iconst_0
-      16: istore 7
-      18: iconst_0
-      19: istore 8
-      21: aconst_null
-      22: astore 9
+      0: new // class CollectionsShowcase$IntList
+      3: dup
+      4: invokespecial // Method CollectionsShowcase$IntList.<init>:()V
+      7: astore_1
+      8: new // class java/util/LinkedHashSet
+      11: dup
+      12: invokespecial // Method java/util/LinkedHashSet.<init>:()V
+      15: astore_2
+      16: new // class java/util/LinkedHashMap
+      19: dup
+      20: invokespecial // Method java/util/LinkedHashMap.<init>:()V
+      23: astore_3
       24: iconst_0
-      25: istore 10
-      27: aconst_null
-      28: astore 11
-      30: aconst_null
-      31: astore 12
-      33: aconst_null
-      34: astore 13
-      36: aconst_null
-      37: astore 14
-      39: aconst_null
-      40: astore 15
-      42: aconst_null
-      43: astore 16
-      45: aconst_null
-      46: astore 17
-      48: new // class CollectionsShowcase$IntList
-      51: dup
-      52: invokespecial // Method CollectionsShowcase$IntList.<init>:()V
-      55: astore_1
-      56: new // class java/util/LinkedHashSet
-      59: dup
-      60: invokespecial // Method java/util/LinkedHashSet.<init>:()V
-      63: astore_2
-      64: new // class java/util/LinkedHashMap
-      67: dup
-      68: invokespecial // Method java/util/LinkedHashMap.<init>:()V
-      71: astore_3
-      72: iconst_0
-      73: istore 4
-      75: iload 4
-      77: aload_0
-      78: arraylength
-      79: if_icmpge 243
-      82: aload_0
-      83: iload 4
-      85: iaload
-      86: istore 5
-      88: aload_2
-      89: iload 5
-      91: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      94: invokevirtual // Method java/util/LinkedHashSet.add:(Ljava/lang/Object;)Z
-      97: ifeq 106
-      100: aload_1
-      101: iload 5
-      103: invokevirtual // Method CollectionsShowcase$IntList.add:(I)V
-      106: iload 5
-      108: iflt 116
-      111: ldc "pos"
-      113: goto 118
-      116: ldc "neg"
-      118: astore 6
-      120: aload_3
-      121: aload 6
-      123: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
-      126: ifeq 188
-      129: aload_3
-      130: astore 11
-      132: aload 6
-      134: astore 12
-      136: aload 11
-      138: aload 12
-      140: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
-      143: ifne 156
-      146: new // class java/util/NoSuchElementException
-      149: dup
-      150: ldc "The given key was not present in the dictionary."
-      152: invokespecial // Method java/util/NoSuchElementException.<init>:(Ljava/lang/String;)V
-      155: athrow
-      156: aload 11
-      158: aload 12
-      160: invokevirtual // Method java/util/LinkedHashMap.get:(Ljava/lang/Object;)Ljava/lang/Object;
-      163: checkcast // class java/lang/Integer
-      166: invokevirtual // Method java/lang/Integer.intValue:()I
-      169: istore 7
-      171: aload_3
-      172: aload 6
-      174: iload 7
-      176: iconst_1
-      177: iadd
-      178: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      181: invokevirtual // Method java/util/LinkedHashMap.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-      184: pop
-      185: goto 234
-      188: iconst_0
-      189: istore 7
-      191: aload_3
-      192: astore 13
-      194: aload 6
-      196: astore 14
-      198: iconst_1
-      199: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      202: astore 15
-      204: aload 13
-      206: aload 14
-      208: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
-      211: ifeq 224
-      214: new // class java/lang/IllegalArgumentException
-      217: dup
-      218: ldc "An item with the same key has already been added."
-      220: invokespecial // Method java/lang/IllegalArgumentException.<init>:(Ljava/lang/String;)V
-      223: athrow
-      224: aload 13
-      226: aload 14
-      228: aload 15
-      230: invokevirtual // Method java/util/LinkedHashMap.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-      233: pop
-      234: iload 4
-      236: iconst_1
-      237: iadd
-      238: istore 4
-      240: goto 75
-      243: iconst_0
-      244: istore 8
-      246: ldc "pos"
-      248: astore 9
-      250: aload_3
-      251: aload 9
-      253: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
-      256: ifeq 308
-      259: aload_3
-      260: astore 16
-      262: aload 9
-      264: astore 17
-      266: aload 16
-      268: aload 17
-      270: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
-      273: ifne 286
-      276: new // class java/util/NoSuchElementException
-      279: dup
-      280: ldc "The given key was not present in the dictionary."
-      282: invokespecial // Method java/util/NoSuchElementException.<init>:(Ljava/lang/String;)V
-      285: athrow
-      286: aload 16
-      288: aload 17
-      290: invokevirtual // Method java/util/LinkedHashMap.get:(Ljava/lang/Object;)Ljava/lang/Object;
-      293: checkcast // class java/lang/Integer
-      296: invokevirtual // Method java/lang/Integer.intValue:()I
-      299: istore 10
-      301: iload 10
-      303: istore 8
-      305: goto 311
-      308: iconst_0
-      309: istore 10
-      311: aload_1
-      312: invokevirtual // Method CollectionsShowcase$IntList.size:()I
-      315: bipush 10
-      317: imul
-      318: iload 8
-      320: iadd
-      321: ireturn
+      25: istore 4
+      27: iload 4
+      29: aload_0
+      30: arraylength
+      31: if_icmpge 195
+      34: aload_0
+      35: iload 4
+      37: iaload
+      38: istore 5
+      40: aload_2
+      41: iload 5
+      43: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      46: invokevirtual // Method java/util/LinkedHashSet.add:(Ljava/lang/Object;)Z
+      49: ifeq 58
+      52: aload_1
+      53: iload 5
+      55: invokevirtual // Method CollectionsShowcase$IntList.add:(I)V
+      58: iload 5
+      60: iflt 68
+      63: ldc "pos"
+      65: goto 70
+      68: ldc "neg"
+      70: astore 6
+      72: aload_3
+      73: aload 6
+      75: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
+      78: ifeq 140
+      81: aload_3
+      82: astore 11
+      84: aload 6
+      86: astore 12
+      88: aload 11
+      90: aload 12
+      92: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
+      95: ifne 108
+      98: new // class java/util/NoSuchElementException
+      101: dup
+      102: ldc "The given key was not present in the dictionary."
+      104: invokespecial // Method java/util/NoSuchElementException.<init>:(Ljava/lang/String;)V
+      107: athrow
+      108: aload 11
+      110: aload 12
+      112: invokevirtual // Method java/util/LinkedHashMap.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      115: checkcast // class java/lang/Integer
+      118: invokevirtual // Method java/lang/Integer.intValue:()I
+      121: istore 7
+      123: aload_3
+      124: aload 6
+      126: iload 7
+      128: iconst_1
+      129: iadd
+      130: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      133: invokevirtual // Method java/util/LinkedHashMap.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+      136: pop
+      137: goto 186
+      140: iconst_0
+      141: istore 7
+      143: aload_3
+      144: astore 13
+      146: aload 6
+      148: astore 14
+      150: iconst_1
+      151: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      154: astore 15
+      156: aload 13
+      158: aload 14
+      160: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
+      163: ifeq 176
+      166: new // class java/lang/IllegalArgumentException
+      169: dup
+      170: ldc "An item with the same key has already been added."
+      172: invokespecial // Method java/lang/IllegalArgumentException.<init>:(Ljava/lang/String;)V
+      175: athrow
+      176: aload 13
+      178: aload 14
+      180: aload 15
+      182: invokevirtual // Method java/util/LinkedHashMap.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+      185: pop
+      186: iload 4
+      188: iconst_1
+      189: iadd
+      190: istore 4
+      192: goto 27
+      195: iconst_0
+      196: istore 8
+      198: ldc "pos"
+      200: astore 9
+      202: aload_3
+      203: aload 9
+      205: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
+      208: ifeq 260
+      211: aload_3
+      212: astore 16
+      214: aload 9
+      216: astore 17
+      218: aload 16
+      220: aload 17
+      222: invokevirtual // Method java/util/LinkedHashMap.containsKey:(Ljava/lang/Object;)Z
+      225: ifne 238
+      228: new // class java/util/NoSuchElementException
+      231: dup
+      232: ldc "The given key was not present in the dictionary."
+      234: invokespecial // Method java/util/NoSuchElementException.<init>:(Ljava/lang/String;)V
+      237: athrow
+      238: aload 16
+      240: aload 17
+      242: invokevirtual // Method java/util/LinkedHashMap.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      245: checkcast // class java/lang/Integer
+      248: invokevirtual // Method java/lang/Integer.intValue:()I
+      251: istore 10
+      253: iload 10
+      255: istore 8
+      257: goto 263
+      260: iconst_0
+      261: istore 10
+      263: aload_1
+      264: invokevirtual // Method CollectionsShowcase$IntList.size:()I
+      267: bipush 10
+      269: imul
+      270: iload 8
+      272: iadd
+      273: ireturn
 }
 ```
 
@@ -116354,41 +116214,35 @@ public final class IteratorsShowcase$Iter_EvensUpTo_1 implements IteratorsShowca
       9: return
   public enumerate()Ljava/util/ArrayList;;
     Code: stack=2, locals=4
-      0: aconst_null
-      1: astore_1
-      2: iconst_0
-      3: istore_2
-      4: iconst_0
-      5: istore_3
-      6: new // class java/util/ArrayList
-      9: dup
-      10: invokespecial // Method java/util/ArrayList.<init>:()V
-      13: astore_1
-      14: aload_0
-      15: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.p0:I
-      18: istore_2
-      19: iconst_0
-      20: istore_3
-      21: iload_3
-      22: iload_2
-      23: if_icmpgt 50
-      26: iload_3
-      27: bipush 100
-      29: if_icmple 34
-      32: aload_1
-      33: areturn
-      34: aload_1
-      35: iload_3
-      36: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      39: invokevirtual // Method java/util/ArrayList.add:(Ljava/lang/Object;)Z
-      42: pop
-      43: iload_3
-      44: iconst_2
-      45: iadd
-      46: istore_3
-      47: goto 21
-      50: aload_1
-      51: areturn
+      0: new // class java/util/ArrayList
+      3: dup
+      4: invokespecial // Method java/util/ArrayList.<init>:()V
+      7: astore_1
+      8: aload_0
+      9: getfield // Field IteratorsShowcase$Iter_EvensUpTo_1.p0:I
+      12: istore_2
+      13: iconst_0
+      14: istore_3
+      15: iload_3
+      16: iload_2
+      17: if_icmpgt 44
+      20: iload_3
+      21: bipush 100
+      23: if_icmple 28
+      26: aload_1
+      27: areturn
+      28: aload_1
+      29: iload_3
+      30: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      33: invokevirtual // Method java/util/ArrayList.add:(Ljava/lang/Object;)Z
+      36: pop
+      37: iload_3
+      38: iconst_2
+      39: iadd
+      40: istore_3
+      41: goto 15
+      44: aload_1
+      45: areturn
 }
 
 // classfile version 65.0
@@ -116414,45 +116268,35 @@ public class IteratorsShowcase {
     Code: stack=2, locals=6
       0: iconst_0
       1: istore_1
-      2: iconst_0
-      3: istore_2
-      4: aconst_null
-      5: astore_3
-      6: iconst_0
-      7: istore 4
-      9: iconst_0
-      10: istore 5
-      12: iconst_0
-      13: istore_1
-      14: iload_0
-      15: invokestatic // Method IteratorsShowcase.EvensUpTo:(I)LIteratorsShowcase$Seq;
-      18: invokeinterface // Method IteratorsShowcase$Seq.enumerate:()Ljava/util/ArrayList;
-      23: astore_3
-      24: aload_3
-      25: invokevirtual // Method java/util/ArrayList.size:()I
-      28: istore 5
-      30: iconst_0
-      31: istore 4
-      33: iload 4
-      35: iload 5
-      37: if_icmpge 66
-      40: aload_3
-      41: iload 4
-      43: invokevirtual // Method java/util/ArrayList.get:(I)Ljava/lang/Object;
-      46: checkcast // class java/lang/Integer
-      49: invokevirtual // Method java/lang/Integer.intValue:()I
-      52: istore_2
-      53: iload_1
-      54: iload_2
-      55: iadd
-      56: istore_1
-      57: iload 4
-      59: iconst_1
-      60: iadd
-      61: istore 4
-      63: goto 33
-      66: iload_1
-      67: ireturn
+      2: iload_0
+      3: invokestatic // Method IteratorsShowcase.EvensUpTo:(I)LIteratorsShowcase$Seq;
+      6: invokeinterface // Method IteratorsShowcase$Seq.enumerate:()Ljava/util/ArrayList;
+      11: astore_3
+      12: aload_3
+      13: invokevirtual // Method java/util/ArrayList.size:()I
+      16: istore 5
+      18: iconst_0
+      19: istore 4
+      21: iload 4
+      23: iload 5
+      25: if_icmpge 54
+      28: aload_3
+      29: iload 4
+      31: invokevirtual // Method java/util/ArrayList.get:(I)Ljava/lang/Object;
+      34: checkcast // class java/lang/Integer
+      37: invokevirtual // Method java/lang/Integer.intValue:()I
+      40: istore_2
+      41: iload_1
+      42: iload_2
+      43: iadd
+      44: istore_1
+      45: iload 4
+      47: iconst_1
+      48: iadd
+      49: istore 4
+      51: goto 21
+      54: iload_1
+      55: ireturn
 }
 ```
 
@@ -126041,79 +125885,53 @@ public class LinqShowcase {
       4: return
   public static TopSquaredSum([II)I;
     Code: stack=2, locals=15
-      0: aconst_null
-      1: astore_2
-      2: iconst_0
-      3: istore_3
-      4: iconst_0
-      5: istore 4
+      0: iconst_0
+      1: istore 4
+      3: iload_1
+      4: ifle 82
       7: iconst_0
       8: istore 5
       10: iconst_0
-      11: istore 6
+      11: istore 7
       13: iconst_0
-      14: istore 7
-      16: iconst_0
-      17: istore 8
-      19: iconst_0
-      20: istore 9
-      22: iconst_0
-      23: istore 10
-      25: iconst_0
-      26: istore 11
-      28: iconst_0
-      29: istore 12
-      31: iconst_0
-      32: istore 13
-      34: iconst_0
-      35: istore 14
-      37: iconst_0
-      38: istore 4
-      40: iload_1
-      41: ifle 119
-      44: iconst_0
-      45: istore 5
-      47: iconst_0
-      48: istore 7
-      50: iconst_0
+      14: istore 9
+      16: iload 7
+      18: aload_0
+      19: arraylength
+      20: if_icmpge 82
+      23: aload_0
+      24: iload 7
+      26: iaload
+      27: istore 6
+      29: iload 7
+      31: iconst_1
+      32: iadd
+      33: istore 7
+      35: iload 6
+      37: ifle 71
+      40: iload 6
+      42: iload 6
+      44: imul
+      45: istore 8
+      47: iload 9
+      49: iconst_1
+      50: iadd
       51: istore 9
-      53: iload 7
-      55: aload_0
-      56: arraylength
-      57: if_icmpge 119
-      60: aload_0
-      61: iload 7
-      63: iaload
-      64: istore 6
-      66: iload 7
+      53: iload 4
+      55: iload 8
+      57: invokestatic // Method java/lang/Math.addExact:(II)I
+      60: istore 4
+      62: iload 9
+      64: iload_1
+      65: if_icmplt 71
       68: iconst_1
-      69: iadd
-      70: istore 7
-      72: iload 6
-      74: ifle 108
-      77: iload 6
-      79: iload 6
-      81: imul
-      82: istore 8
-      84: iload 9
-      86: iconst_1
-      87: iadd
-      88: istore 9
-      90: iload 4
-      92: iload 8
-      94: invokestatic // Method java/lang/Math.addExact:(II)I
-      97: istore 4
-      99: iload 9
-      101: iload_1
-      102: if_icmplt 108
-      105: iconst_1
-      106: istore 5
-      108: iload 5
-      110: ifeq 116
-      113: goto 119
-      116: goto 53
-      119: iload 4
-      121: ireturn
+      69: istore 5
+      71: iload 5
+      73: ifeq 79
+      76: goto 82
+      79: goto 16
+      82: iload 4
+      84: ireturn
 }
 ```
 
@@ -135990,103 +135808,85 @@ public class ExceptionsAndUsingShowcase {
       4: return
   public static Evaluate(I)I;
     Code: stack=3, locals=10
-      0: aconst_null
-      1: astore_1
-      2: iconst_0
-      3: istore_2
-      4: aconst_null
-      5: astore_3
-      6: aconst_null
-      7: astore 4
-      9: aconst_null
-      10: astore 5
-      12: aconst_null
-      13: astore 6
-      15: aconst_null
-      16: astore 7
-      18: aconst_null
-      19: astore 8
-      21: aconst_null
-      22: astore 9
-      24: new // class ScopeTracker
-      27: dup
-      28: invokespecial // Method ScopeTracker.<init>:()V
-      31: astore_1
-      32: iconst_0
+      0: new // class ScopeTracker
+      3: dup
+      4: invokespecial // Method ScopeTracker.<init>:()V
+      7: astore_1
+      8: iconst_0
+      9: istore_2
+      10: aload_1
+      11: astore_3
+      12: iload_0
+      13: ifge 30
+      16: ldc "negative"
+      18: astore 5
+      20: new // class DomainException
+      23: dup
+      24: aload 5
+      26: invokespecial // Method DomainException.<init>:(Ljava/lang/String;)V
+      29: athrow
+      30: iload_0
+      31: iconst_2
+      32: imul
       33: istore_2
-      34: aload_1
-      35: astore_3
-      36: iload_0
-      37: ifge 54
-      40: ldc "negative"
-      42: astore 5
-      44: new // class DomainException
-      47: dup
-      48: aload 5
-      50: invokespecial // Method DomainException.<init>:(Ljava/lang/String;)V
-      53: athrow
-      54: iload_0
-      55: iconst_2
-      56: imul
-      57: istore_2
-      58: aload_3
-      59: aconst_null
-      60: if_acmpeq 69
-      63: aload_3
-      64: invokeinterface // Method IDisposable.Dispose:()V
-      69: goto 88
-      72: astore 6
-      74: aload_3
-      75: aconst_null
-      76: if_acmpeq 85
-      79: aload_3
-      80: invokeinterface // Method IDisposable.Dispose:()V
-      85: aload 6
-      87: athrow
-      88: iload_2
-      89: aload_1
-      90: getfield // Field ScopeTracker.Closed:I
-      93: iadd
-      94: istore_2
-      95: goto 163
-      98: astore 7
-      100: aload 7
-      102: instanceof // class DomainException
-      105: ifeq 141
-      108: aload 7
-      110: checkcast // class DomainException
-      113: dup
-      114: astore 8
-      116: astore 4
-      118: aload 4
-      120: invokevirtual // Method java/lang/Throwable.getMessage:()Ljava/lang/String;
-      123: invokevirtual // Method java/lang/String.length:()I
-      126: ifle 141
-      129: iconst_m1
-      130: istore_2
-      131: iload_2
-      132: aload_1
-      133: getfield // Field ScopeTracker.Closed:I
-      136: iadd
-      137: istore_2
-      138: goto 163
-      141: iload_2
-      142: aload_1
-      143: getfield // Field ScopeTracker.Closed:I
-      146: iadd
-      147: istore_2
-      148: aload 7
-      150: athrow
-      151: astore 9
-      153: iload_2
-      154: aload_1
-      155: getfield // Field ScopeTracker.Closed:I
-      158: iadd
-      159: istore_2
-      160: aload 9
-      162: athrow
-      163: iload_2
-      164: ireturn
+      34: aload_3
+      35: aconst_null
+      36: if_acmpeq 45
+      39: aload_3
+      40: invokeinterface // Method IDisposable.Dispose:()V
+      45: goto 64
+      48: astore 6
+      50: aload_3
+      51: aconst_null
+      52: if_acmpeq 61
+      55: aload_3
+      56: invokeinterface // Method IDisposable.Dispose:()V
+      61: aload 6
+      63: athrow
+      64: iload_2
+      65: aload_1
+      66: getfield // Field ScopeTracker.Closed:I
+      69: iadd
+      70: istore_2
+      71: goto 139
+      74: astore 7
+      76: aload 7
+      78: instanceof // class DomainException
+      81: ifeq 117
+      84: aload 7
+      86: checkcast // class DomainException
+      89: dup
+      90: astore 8
+      92: astore 4
+      94: aload 4
+      96: invokevirtual // Method java/lang/Throwable.getMessage:()Ljava/lang/String;
+      99: invokevirtual // Method java/lang/String.length:()I
+      102: ifle 117
+      105: iconst_m1
+      106: istore_2
+      107: iload_2
+      108: aload_1
+      109: getfield // Field ScopeTracker.Closed:I
+      112: iadd
+      113: istore_2
+      114: goto 139
+      117: iload_2
+      118: aload_1
+      119: getfield // Field ScopeTracker.Closed:I
+      122: iadd
+      123: istore_2
+      124: aload 7
+      126: athrow
+      127: astore 9
+      129: iload_2
+      130: aload_1
+      131: getfield // Field ScopeTracker.Closed:I
+      134: iadd
+      135: istore_2
+      136: aload 9
+      138: athrow
+      139: iload_2
+      140: ireturn
 }
 
 // classfile version 65.0
@@ -143530,141 +143330,109 @@ public class TasksShowcase {
       4: return
   static ComputeAsync(I)Ljava/util/concurrent/CompletableFuture;;
     Code: stack=2, locals=5
-      0: aconst_null
-      1: astore_1
-      2: aconst_null
-      3: astore_2
-      4: aconst_null
-      5: astore_3
-      6: aconst_null
-      7: astore 4
-      9: iload_0
-      10: iload_0
-      11: imul
-      12: iconst_1
-      13: iadd
-      14: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      17: invokestatic // Method java/util/concurrent/CompletableFuture.completedFuture:(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
-      20: astore_1
-      21: aload_1
-      22: invokevirtual // Method java/util/concurrent/CompletableFuture.join:()Ljava/lang/Object;
-      25: astore_2
-      26: goto 33
-      29: invokevirtual // Method java/lang/Throwable.getCause:()Ljava/lang/Throwable;
-      32: athrow
-      33: aload_2
-      34: checkcast // class java/lang/Integer
-      37: invokevirtual // Method java/lang/Integer.intValue:()I
-      40: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      43: invokestatic // Method java/util/concurrent/CompletableFuture.completedFuture:(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
-      46: areturn
-      47: astore_3
-      48: new // class java/util/concurrent/CompletableFuture
-      51: dup
-      52: invokespecial // Method java/util/concurrent/CompletableFuture.<init>:()V
-      55: astore 4
-      57: aload 4
-      59: aload_3
-      60: invokevirtual // Method java/util/concurrent/CompletableFuture.completeExceptionally:(Ljava/lang/Throwable;)Z
-      63: pop
-      64: aload 4
-      66: areturn
+      0: iload_0
+      1: iload_0
+      2: imul
+      3: iconst_1
+      4: iadd
+      5: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      8: invokestatic // Method java/util/concurrent/CompletableFuture.completedFuture:(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+      11: astore_1
+      12: aload_1
+      13: invokevirtual // Method java/util/concurrent/CompletableFuture.join:()Ljava/lang/Object;
+      16: astore_2
+      17: goto 24
+      20: invokevirtual // Method java/lang/Throwable.getCause:()Ljava/lang/Throwable;
+      23: athrow
+      24: aload_2
+      25: checkcast // class java/lang/Integer
+      28: invokevirtual // Method java/lang/Integer.intValue:()I
+      31: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      34: invokestatic // Method java/util/concurrent/CompletableFuture.completedFuture:(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+      37: areturn
+      38: astore_3
+      39: new // class java/util/concurrent/CompletableFuture
+      42: dup
+      43: invokespecial // Method java/util/concurrent/CompletableFuture.<init>:()V
+      46: astore 4
+      48: aload 4
+      50: aload_3
+      51: invokevirtual // Method java/util/concurrent/CompletableFuture.completeExceptionally:(Ljava/lang/Throwable;)Z
+      54: pop
+      55: aload 4
+      57: areturn
   public static CombineAsync(II)Ljava/util/concurrent/CompletableFuture;;
     Code: stack=3, locals=14
-      0: aconst_null
-      1: astore_2
-      2: aconst_null
-      3: astore_3
-      4: aconst_null
-      5: astore 4
-      7: aconst_null
-      8: astore 5
-      10: aconst_null
-      11: astore 6
-      13: aconst_null
-      14: astore 7
-      16: aconst_null
-      17: astore 8
-      19: aconst_null
-      20: astore 9
-      22: aconst_null
-      23: astore 10
-      25: aconst_null
-      26: astore 11
-      28: aconst_null
-      29: astore 12
-      31: aconst_null
-      32: astore 13
-      34: iload_0
-      35: invokestatic // Method TasksShowcase.ComputeAsync:(I)Ljava/util/concurrent/CompletableFuture;
-      38: astore_3
-      39: iload_1
-      40: invokestatic // Method TasksShowcase.ComputeAsync:(I)Ljava/util/concurrent/CompletableFuture;
-      43: astore 4
-      45: iconst_2
-      46: newarray int
-      48: astore 5
-      50: aload 5
-      52: iconst_0
-      53: aload_3
-      54: astore 6
-      56: aload 6
-      58: invokevirtual // Method java/util/concurrent/CompletableFuture.join:()Ljava/lang/Object;
-      61: astore 7
-      63: goto 70
-      66: invokevirtual // Method java/lang/Throwable.getCause:()Ljava/lang/Throwable;
-      69: athrow
-      70: aload 7
-      72: checkcast // class java/lang/Integer
-      75: invokevirtual // Method java/lang/Integer.intValue:()I
-      78: iastore
-      79: aload 5
-      81: iconst_1
-      82: aload 4
-      84: astore 8
-      86: aload 8
-      88: invokevirtual // Method java/util/concurrent/CompletableFuture.join:()Ljava/lang/Object;
-      91: astore 9
-      93: goto 100
-      96: invokevirtual // Method java/lang/Throwable.getCause:()Ljava/lang/Throwable;
-      99: athrow
-      100: aload 9
-      102: checkcast // class java/lang/Integer
-      105: invokevirtual // Method java/lang/Integer.intValue:()I
-      108: iastore
-      109: aload 5
-      111: invokestatic // Method java/util/concurrent/CompletableFuture.completedFuture:(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
-      114: astore 10
-      116: aload 10
-      118: invokevirtual // Method java/util/concurrent/CompletableFuture.join:()Ljava/lang/Object;
-      121: astore 11
-      123: goto 130
-      126: invokevirtual // Method java/lang/Throwable.getCause:()Ljava/lang/Throwable;
-      129: athrow
-      130: aload 11
-      132: checkcast // class [I
-      135: astore_2
-      136: aload_2
-      137: iconst_0
-      138: iaload
-      139: aload_2
-      140: iconst_1
-      141: iaload
-      142: iadd
-      143: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
-      146: invokestatic // Method java/util/concurrent/CompletableFuture.completedFuture:(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
-      149: areturn
-      150: astore 12
-      152: new // class java/util/concurrent/CompletableFuture
-      155: dup
-      156: invokespecial // Method java/util/concurrent/CompletableFuture.<init>:()V
-      159: astore 13
-      161: aload 13
-      163: aload 12
-      165: invokevirtual // Method java/util/concurrent/CompletableFuture.completeExceptionally:(Ljava/lang/Throwable;)Z
-      168: pop
-      169: aload 13
-      171: areturn
+      0: iload_0
+      1: invokestatic // Method TasksShowcase.ComputeAsync:(I)Ljava/util/concurrent/CompletableFuture;
+      4: astore_3
+      5: iload_1
+      6: invokestatic // Method TasksShowcase.ComputeAsync:(I)Ljava/util/concurrent/CompletableFuture;
+      9: astore 4
+      11: iconst_2
+      12: newarray int
+      14: astore 5
+      16: aload 5
+      18: iconst_0
+      19: aload_3
+      20: astore 6
+      22: aload 6
+      24: invokevirtual // Method java/util/concurrent/CompletableFuture.join:()Ljava/lang/Object;
+      27: astore 7
+      29: goto 36
+      32: invokevirtual // Method java/lang/Throwable.getCause:()Ljava/lang/Throwable;
+      35: athrow
+      36: aload 7
+      38: checkcast // class java/lang/Integer
+      41: invokevirtual // Method java/lang/Integer.intValue:()I
+      44: iastore
+      45: aload 5
+      47: iconst_1
+      48: aload 4
+      50: astore 8
+      52: aload 8
+      54: invokevirtual // Method java/util/concurrent/CompletableFuture.join:()Ljava/lang/Object;
+      57: astore 9
+      59: goto 66
+      62: invokevirtual // Method java/lang/Throwable.getCause:()Ljava/lang/Throwable;
+      65: athrow
+      66: aload 9
+      68: checkcast // class java/lang/Integer
+      71: invokevirtual // Method java/lang/Integer.intValue:()I
+      74: iastore
+      75: aload 5
+      77: invokestatic // Method java/util/concurrent/CompletableFuture.completedFuture:(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+      80: astore 10
+      82: aload 10
+      84: invokevirtual // Method java/util/concurrent/CompletableFuture.join:()Ljava/lang/Object;
+      87: astore 11
+      89: goto 96
+      92: invokevirtual // Method java/lang/Throwable.getCause:()Ljava/lang/Throwable;
+      95: athrow
+      96: aload 11
+      98: checkcast // class [I
+      101: astore_2
+      102: aload_2
+      103: iconst_0
+      104: iaload
+      105: aload_2
+      106: iconst_1
+      107: iaload
+      108: iadd
+      109: invokestatic // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      112: invokestatic // Method java/util/concurrent/CompletableFuture.completedFuture:(Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
+      115: areturn
+      116: astore 12
+      118: new // class java/util/concurrent/CompletableFuture
+      121: dup
+      122: invokespecial // Method java/util/concurrent/CompletableFuture.<init>:()V
+      125: astore 13
+      127: aload 13
+      129: aload 12
+      131: invokevirtual // Method java/util/concurrent/CompletableFuture.completeExceptionally:(Ljava/lang/Throwable;)Z
+      134: pop
+      135: aload 13
+      137: areturn
 }
 ```
 
@@ -151901,43 +151669,39 @@ public class StdioShowcase {
     Code: stack=3, locals=2
       0: iconst_0
       1: istore_0
-      2: iconst_0
+      2: iconst_1
       3: istore_1
-      4: iconst_0
-      5: istore_0
-      6: iconst_1
-      7: istore_1
-      8: iload_1
-      9: iconst_3
-      10: if_icmpgt 60
-      13: iload_0
-      14: iload_1
-      15: iload_1
-      16: imul
-      17: iadd
-      18: istore_0
-      19: getstatic // Field java/lang/System.out:Ljava/io/PrintStream;
-      22: ldc "step "
-      24: iload_1
-      25: invokestatic // Method java/lang/Integer.toString:(I)Ljava/lang/String;
-      28: invokevirtual // Method java/lang/String.concat:(Ljava/lang/String;)Ljava/lang/String;
-      31: ldc ": sum="
-      33: invokevirtual // Method java/lang/String.concat:(Ljava/lang/String;)Ljava/lang/String;
-      36: iload_0
-      37: invokestatic // Method java/lang/Integer.toString:(I)Ljava/lang/String;
-      40: invokevirtual // Method java/lang/String.concat:(Ljava/lang/String;)Ljava/lang/String;
-      43: dup
-      44: ifnonnull 50
-      47: pop
-      48: ldc ""
-      50: invokevirtual // Method java/io/PrintStream.println:(Ljava/lang/String;)V
-      53: iload_1
-      54: iconst_1
-      55: iadd
-      56: istore_1
-      57: goto 8
-      60: iload_0
-      61: ireturn
+      4: iload_1
+      5: iconst_3
+      6: if_icmpgt 56
+      9: iload_0
+      10: iload_1
+      11: iload_1
+      12: imul
+      13: iadd
+      14: istore_0
+      15: getstatic // Field java/lang/System.out:Ljava/io/PrintStream;
+      18: ldc "step "
+      20: iload_1
+      21: invokestatic // Method java/lang/Integer.toString:(I)Ljava/lang/String;
+      24: invokevirtual // Method java/lang/String.concat:(Ljava/lang/String;)Ljava/lang/String;
+      27: ldc ": sum="
+      29: invokevirtual // Method java/lang/String.concat:(Ljava/lang/String;)Ljava/lang/String;
+      32: iload_0
+      33: invokestatic // Method java/lang/Integer.toString:(I)Ljava/lang/String;
+      36: invokevirtual // Method java/lang/String.concat:(Ljava/lang/String;)Ljava/lang/String;
+      39: dup
+      40: ifnonnull 46
+      43: pop
+      44: ldc ""
+      46: invokevirtual // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      49: iload_1
+      50: iconst_1
+      51: iadd
+      52: istore_1
+      53: goto 4
+      56: iload_0
+      57: ireturn
 }
 ```
 
@@ -173483,9 +173247,9 @@ public class LowLevelShowcase {
       4: return
   public static ExtractBits(II)I;
     Code: stack=3, locals=7
-      0: iconst_0
+      0: iload_0
       1: istore_2
-      2: iconst_0
+      2: iload_1
       3: istore_3
       4: iconst_0
       5: istore 4
@@ -173493,245 +173257,195 @@ public class LowLevelShowcase {
       8: istore 5
       10: iconst_0
       11: istore 6
-      13: iload_0
-      14: istore_2
-      15: iload_1
-      16: istore_3
-      17: iconst_0
-      18: istore 4
-      20: iconst_0
-      21: istore 5
-      23: iconst_0
-      24: istore 6
-      26: iload 5
-      28: bipush 32
-      30: if_icmpge 71
-      33: iload_3
-      34: iload 5
-      36: iushr
-      37: iconst_1
-      38: iand
-      39: ifeq 62
-      42: iload 4
-      44: iload_2
-      45: iload 5
-      47: iushr
-      48: iconst_1
-      49: iand
-      50: iload 6
-      52: ishl
-      53: ior
-      54: istore 4
-      56: iload 6
-      58: iconst_1
-      59: iadd
-      60: istore 6
-      62: iload 5
-      64: iconst_1
-      65: iadd
-      66: istore 5
-      68: goto 26
-      71: iload 4
-      73: ireturn
+      13: iload 5
+      15: bipush 32
+      17: if_icmpge 58
+      20: iload_3
+      21: iload 5
+      23: iushr
+      24: iconst_1
+      25: iand
+      26: ifeq 49
+      29: iload 4
+      31: iload_2
+      32: iload 5
+      34: iushr
+      35: iconst_1
+      36: iand
+      37: iload 6
+      39: ishl
+      40: ior
+      41: istore 4
+      43: iload 6
+      45: iconst_1
+      46: iadd
+      47: istore 6
+      49: iload 5
+      51: iconst_1
+      52: iadd
+      53: istore 5
+      55: goto 13
+      58: iload 4
+      60: ireturn
   public static SumSlice([III)I;
     Code: stack=7, locals=23
-      0: aconst_null
-      1: astore_3
-      2: iconst_0
-      3: istore 4
-      5: aconst_null
-      6: astore 5
-      8: iconst_0
-      9: istore 6
-      11: aconst_null
-      12: astore 7
-      14: iconst_0
-      15: istore 8
-      17: iconst_0
-      18: istore 9
-      20: aconst_null
-      21: astore 10
-      23: aconst_null
-      24: astore 11
-      26: iconst_0
-      27: istore 12
-      29: iconst_0
-      30: istore 13
-      32: iconst_0
-      33: istore 14
-      35: iconst_0
-      36: istore 15
-      38: aconst_null
-      39: astore 16
-      41: iconst_0
-      42: istore 17
-      44: iconst_0
-      45: istore 18
-      47: aconst_null
-      48: astore 19
-      50: aconst_null
-      51: astore 20
-      53: aconst_null
-      54: astore 21
-      56: iconst_0
-      57: istore 22
-      59: aload_0
-      60: astore 11
-      62: iconst_0
-      63: istore 12
-      65: aload 11
-      67: arraylength
-      68: istore 13
-      70: iload_1
-      71: istore 14
-      73: iload_2
-      74: istore 15
-      76: iload 14
-      78: iflt 103
-      81: iload 15
-      83: iflt 103
-      86: iload 14
-      88: i2l
-      89: iload 15
-      91: i2l
-      92: ladd
-      93: iload 13
-      95: i2l
-      96: lcmp
-      97: ifgt 103
-      100: goto 113
-      103: new // class java/lang/IllegalArgumentException
-      106: dup
-      107: ldc "Slice range is out of bounds."
-      109: invokespecial // Method java/lang/IllegalArgumentException.<init>:(Ljava/lang/String;)V
-      112: athrow
-      113: new // class LowLevelShowcase$Span_I
-      116: dup
-      117: aload 11
-      119: iload 12
-      121: iload 14
-      123: iadd
-      124: iload 15
-      126: invokespecial // Method LowLevelShowcase$Span_I.<init>:([III)V
-      129: astore 10
-      131: aload 10
-      133: getfield // Field LowLevelShowcase$Span_I.array:[I
-      136: astore 7
-      138: aload 10
-      140: getfield // Field LowLevelShowcase$Span_I.offset:I
-      143: istore 8
-      145: aload 10
-      147: getfield // Field LowLevelShowcase$Span_I.length:I
-      150: istore 9
-      152: new // class LowLevelShowcase$Span_I
-      155: dup
-      156: aload 7
-      158: iload 8
-      160: iload 9
-      162: invokespecial // Method LowLevelShowcase$Span_I.<init>:([III)V
-      165: astore_3
-      166: iconst_0
-      167: istore 4
-      169: aload_3
-      170: astore 19
-      172: aload 19
-      174: getfield // Field LowLevelShowcase$Span_I.array:[I
-      177: astore 16
-      179: aload 19
-      181: getfield // Field LowLevelShowcase$Span_I.offset:I
-      184: istore 17
-      186: aload 19
-      188: getfield // Field LowLevelShowcase$Span_I.length:I
-      191: istore 18
-      193: iload 18
-      195: ifeq 219
-      198: new // class LowLevelShowcase$Ptr_I
-      201: dup
-      202: aload 16
-      204: iload 17
-      206: iload 17
-      208: iload 17
-      210: iload 18
-      212: iadd
-      213: invokespecial // Method LowLevelShowcase$Ptr_I.<init>:([IIII)V
-      216: goto 220
-      219: aconst_null
-      220: astore 5
-      222: iconst_0
-      223: istore 6
-      225: iload 6
-      227: aload_3
-      228: getfield // Field LowLevelShowcase$Span_I.length:I
-      231: if_icmpge 381
-      234: iload 4
-      236: aload 5
-      238: astore 21
-      240: iload 6
-      242: istore 22
-      244: aload 21
-      246: ifnull 282
-      249: new // class LowLevelShowcase$Ptr_I
-      252: dup
-      253: aload 21
-      255: getfield // Field LowLevelShowcase$Ptr_I.array:[I
-      258: aload 21
-      260: getfield // Field LowLevelShowcase$Ptr_I.offset:I
-      263: iload 22
-      265: iadd
-      266: aload 21
-      268: getfield // Field LowLevelShowcase$Ptr_I.minOffset:I
-      271: aload 21
-      273: getfield // Field LowLevelShowcase$Ptr_I.maxOffset:I
-      276: invokespecial // Method LowLevelShowcase$Ptr_I.<init>:([IIII)V
-      279: goto 294
-      282: new // class LowLevelShowcase$Ptr_I
-      285: dup
-      286: aconst_null
-      287: iload 22
-      289: iconst_0
-      290: iconst_0
-      291: invokespecial // Method LowLevelShowcase$Ptr_I.<init>:([IIII)V
-      294: astore 20
-      296: aload 20
-      298: ifnull 338
-      301: aload 20
-      303: getfield // Field LowLevelShowcase$Ptr_I.array:[I
-      306: ifnull 338
-      309: aload 20
-      311: getfield // Field LowLevelShowcase$Ptr_I.offset:I
-      314: aload 20
-      316: getfield // Field LowLevelShowcase$Ptr_I.minOffset:I
-      319: if_icmplt 348
-      322: aload 20
-      324: getfield // Field LowLevelShowcase$Ptr_I.offset:I
-      327: aload 20
-      329: getfield // Field LowLevelShowcase$Ptr_I.maxOffset:I
-      332: if_icmpge 348
-      335: goto 358
-      338: new // class java/lang/NullPointerException
-      341: dup
-      342: ldc "Null pointer dereference."
-      344: invokespecial // Method java/lang/NullPointerException.<init>:(Ljava/lang/String;)V
-      347: athrow
-      348: new // class java/lang/ArrayIndexOutOfBoundsException
-      351: dup
-      352: ldc "Pointer dereference out of bounds."
-      354: invokespecial // Method java/lang/ArrayIndexOutOfBoundsException.<init>:(Ljava/lang/String;)V
-      357: athrow
-      358: aload 20
-      360: getfield // Field LowLevelShowcase$Ptr_I.array:[I
-      363: aload 20
-      365: getfield // Field LowLevelShowcase$Ptr_I.offset:I
-      368: iaload
-      369: iadd
-      370: istore 4
-      372: iload 6
-      374: iconst_1
-      375: iadd
-      376: istore 6
-      378: goto 225
-      381: iload 4
-      383: ireturn
+      0: aload_0
+      1: astore 11
+      3: iconst_0
+      4: istore 12
+      6: aload 11
+      8: arraylength
+      9: istore 13
+      11: iload_1
+      12: istore 14
+      14: iload_2
+      15: istore 15
+      17: iload 14
+      19: iflt 44
+      22: iload 15
+      24: iflt 44
+      27: iload 14
+      29: i2l
+      30: iload 15
+      32: i2l
+      33: ladd
+      34: iload 13
+      36: i2l
+      37: lcmp
+      38: ifgt 44
+      41: goto 54
+      44: new // class java/lang/IllegalArgumentException
+      47: dup
+      48: ldc "Slice range is out of bounds."
+      50: invokespecial // Method java/lang/IllegalArgumentException.<init>:(Ljava/lang/String;)V
+      53: athrow
+      54: new // class LowLevelShowcase$Span_I
+      57: dup
+      58: aload 11
+      60: iload 12
+      62: iload 14
+      64: iadd
+      65: iload 15
+      67: invokespecial // Method LowLevelShowcase$Span_I.<init>:([III)V
+      70: astore 10
+      72: aload 10
+      74: getfield // Field LowLevelShowcase$Span_I.array:[I
+      77: astore 7
+      79: aload 10
+      81: getfield // Field LowLevelShowcase$Span_I.offset:I
+      84: istore 8
+      86: aload 10
+      88: getfield // Field LowLevelShowcase$Span_I.length:I
+      91: istore 9
+      93: new // class LowLevelShowcase$Span_I
+      96: dup
+      97: aload 7
+      99: iload 8
+      101: iload 9
+      103: invokespecial // Method LowLevelShowcase$Span_I.<init>:([III)V
+      106: astore_3
+      107: iconst_0
+      108: istore 4
+      110: aload_3
+      111: astore 19
+      113: aload 19
+      115: getfield // Field LowLevelShowcase$Span_I.array:[I
+      118: astore 16
+      120: aload 19
+      122: getfield // Field LowLevelShowcase$Span_I.offset:I
+      125: istore 17
+      127: aload 19
+      129: getfield // Field LowLevelShowcase$Span_I.length:I
+      132: istore 18
+      134: iload 18
+      136: ifeq 160
+      139: new // class LowLevelShowcase$Ptr_I
+      142: dup
+      143: aload 16
+      145: iload 17
+      147: iload 17
+      149: iload 17
+      151: iload 18
+      153: iadd
+      154: invokespecial // Method LowLevelShowcase$Ptr_I.<init>:([IIII)V
+      157: goto 161
+      160: aconst_null
+      161: astore 5
+      163: iconst_0
+      164: istore 6
+      166: iload 6
+      168: aload_3
+      169: getfield // Field LowLevelShowcase$Span_I.length:I
+      172: if_icmpge 322
+      175: iload 4
+      177: aload 5
+      179: astore 21
+      181: iload 6
+      183: istore 22
+      185: aload 21
+      187: ifnull 223
+      190: new // class LowLevelShowcase$Ptr_I
+      193: dup
+      194: aload 21
+      196: getfield // Field LowLevelShowcase$Ptr_I.array:[I
+      199: aload 21
+      201: getfield // Field LowLevelShowcase$Ptr_I.offset:I
+      204: iload 22
+      206: iadd
+      207: aload 21
+      209: getfield // Field LowLevelShowcase$Ptr_I.minOffset:I
+      212: aload 21
+      214: getfield // Field LowLevelShowcase$Ptr_I.maxOffset:I
+      217: invokespecial // Method LowLevelShowcase$Ptr_I.<init>:([IIII)V
+      220: goto 235
+      223: new // class LowLevelShowcase$Ptr_I
+      226: dup
+      227: aconst_null
+      228: iload 22
+      230: iconst_0
+      231: iconst_0
+      232: invokespecial // Method LowLevelShowcase$Ptr_I.<init>:([IIII)V
+      235: astore 20
+      237: aload 20
+      239: ifnull 279
+      242: aload 20
+      244: getfield // Field LowLevelShowcase$Ptr_I.array:[I
+      247: ifnull 279
+      250: aload 20
+      252: getfield // Field LowLevelShowcase$Ptr_I.offset:I
+      255: aload 20
+      257: getfield // Field LowLevelShowcase$Ptr_I.minOffset:I
+      260: if_icmplt 289
+      263: aload 20
+      265: getfield // Field LowLevelShowcase$Ptr_I.offset:I
+      268: aload 20
+      270: getfield // Field LowLevelShowcase$Ptr_I.maxOffset:I
+      273: if_icmpge 289
+      276: goto 299
+      279: new // class java/lang/NullPointerException
+      282: dup
+      283: ldc "Null pointer dereference."
+      285: invokespecial // Method java/lang/NullPointerException.<init>:(Ljava/lang/String;)V
+      288: athrow
+      289: new // class java/lang/ArrayIndexOutOfBoundsException
+      292: dup
+      293: ldc "Pointer dereference out of bounds."
+      295: invokespecial // Method java/lang/ArrayIndexOutOfBoundsException.<init>:(Ljava/lang/String;)V
+      298: athrow
+      299: aload 20
+      301: getfield // Field LowLevelShowcase$Ptr_I.array:[I
+      304: aload 20
+      306: getfield // Field LowLevelShowcase$Ptr_I.offset:I
+      309: iaload
+      310: iadd
+      311: istore 4
+      313: iload 6
+      315: iconst_1
+      316: iadd
+      317: istore 6
+      319: goto 166
+      322: iload 4
+      324: ireturn
 }
 ```
 
@@ -174909,21 +174623,17 @@ public class NativeInteropShowcase {
   static geom_norm(LNativePoint;)I;
   public static Measure(II)I;
     Code: stack=4, locals=4
-      0: iconst_0
+      0: iload_0
       1: istore_2
-      2: iconst_0
+      2: iload_1
       3: istore_3
-      4: iload_0
-      5: istore_2
-      6: iload_1
-      7: istore_3
-      8: new // class NativePoint
-      11: dup
-      12: iload_2
-      13: iload_3
-      14: invokespecial // Method NativePoint.<init>:(II)V
-      17: invokestatic // Method NativeInteropShowcase.geom_norm:(LNativePoint;)I
-      20: ireturn
+      4: new // class NativePoint
+      7: dup
+      8: iload_2
+      9: iload_3
+      10: invokespecial // Method NativePoint.<init>:(II)V
+      13: invokestatic // Method NativeInteropShowcase.geom_norm:(LNativePoint;)I
+      16: ireturn
 }
 
 // classfile version 65.0
@@ -174948,22 +174658,20 @@ public final class NativePoint {
       14: return
   public copy()LNativePoint;;
     Code: stack=2, locals=2
-      0: aconst_null
-      1: astore_1
-      2: new // class NativePoint
-      5: dup
-      6: invokespecial // Method NativePoint.<init>:()V
-      9: astore_1
-      10: aload_1
-      11: aload_0
-      12: getfield // Field NativePoint.X:I
-      15: putfield // Field NativePoint.X:I
-      18: aload_1
-      19: aload_0
-      20: getfield // Field NativePoint.Y:I
-      23: putfield // Field NativePoint.Y:I
-      26: aload_1
-      27: areturn
+      0: new // class NativePoint
+      3: dup
+      4: invokespecial // Method NativePoint.<init>:()V
+      7: astore_1
+      8: aload_1
+      9: aload_0
+      10: getfield // Field NativePoint.X:I
+      13: putfield // Field NativePoint.X:I
+      16: aload_1
+      17: aload_0
+      18: getfield // Field NativePoint.Y:I
+      21: putfield // Field NativePoint.Y:I
+      24: aload_1
+      25: areturn
   public static $eq(LNativePoint;LNativePoint;)Z;
     Code: stack=2, locals=2
       0: aload_0
@@ -179187,18 +178895,16 @@ public final class Money {
       9: return
   public copy()LMoney;;
     Code: stack=2, locals=2
-      0: aconst_null
-      1: astore_1
-      2: new // class Money
-      5: dup
-      6: invokespecial // Method Money.<init>:()V
-      9: astore_1
-      10: aload_1
-      11: aload_0
-      12: getfield // Field Money.Cents:I
-      15: putfield // Field Money.Cents:I
-      18: aload_1
-      19: areturn
+      0: new // class Money
+      3: dup
+      4: invokespecial // Method Money.<init>:()V
+      7: astore_1
+      8: aload_1
+      9: aload_0
+      10: getfield // Field Money.Cents:I
+      13: putfield // Field Money.Cents:I
+      16: aload_1
+      17: areturn
   public static $eq(LMoney;LMoney;)Z;
     Code: stack=2, locals=2
       0: aload_0
@@ -179221,40 +178927,34 @@ public class OperatorOverloading {
       4: return
   public static Total(II)I;
     Code: stack=4, locals=4
-      0: iconst_0
+      0: iload_0
       1: istore_2
-      2: iconst_0
-      3: istore_3
-      4: iload_0
-      5: istore_2
-      6: new // class Money
-      9: dup
-      10: iload_2
-      11: invokespecial // Method Money.<init>:(I)V
-      14: iload_1
-      15: istore_3
-      16: new // class Money
-      19: dup
-      20: iload_3
-      21: invokespecial // Method Money.<init>:(I)V
-      24: invokestatic // Method OperatorOverloading.Money_op_Addition0:(LMoney;LMoney;)LMoney;
-      27: getfield // Field Money.Cents:I
-      30: ireturn
-  static Money_op_Addition0(LMoney;LMoney;)LMoney;;
-    Code: stack=3, locals=3
-      0: iconst_0
-      1: istore_2
-      2: aload_0
-      3: getfield // Field Money.Cents:I
-      6: aload_1
-      7: getfield // Field Money.Cents:I
-      10: iadd
-      11: istore_2
+      2: new // class Money
+      5: dup
+      6: iload_2
+      7: invokespecial // Method Money.<init>:(I)V
+      10: iload_1
+      11: istore_3
       12: new // class Money
       15: dup
-      16: iload_2
+      16: iload_3
       17: invokespecial // Method Money.<init>:(I)V
-      20: areturn
+      20: invokestatic // Method OperatorOverloading.Money_op_Addition0:(LMoney;LMoney;)LMoney;
+      23: getfield // Field Money.Cents:I
+      26: ireturn
+  static Money_op_Addition0(LMoney;LMoney;)LMoney;;
+    Code: stack=3, locals=3
+      0: aload_0
+      1: getfield // Field Money.Cents:I
+      4: aload_1
+      5: getfield // Field Money.Cents:I
+      8: iadd
+      9: istore_2
+      10: new // class Money
+      13: dup
+      14: iload_2
+      15: invokespecial // Method Money.<init>:(I)V
+      18: areturn
 }
 ```
 
