@@ -286,3 +286,11 @@ translation fails with a `ClassCastException` does the driver run the vector aga
 with the next box or array the backend uses, at most 256 times. Whatever a translation throws fails its
 vector alone. Each outcome is a line of `results.jsonl`, written when the vector is done: the vectors
 before a hang keep theirs, the others are named as not run.
+
+## `ToInt32` and `ToUint32` in the JVM backend
+
+An `int` holds the bits of `i32` and `u32` alike, so both operations are a call of one static method of the
+module, `$to_int32(D)` ([#3147](https://github.com/Hawkynt/Polypiler/issues/3147)): `d2l` and `l2i` below
+2^63, the remainder by 2^32 first from there on. The remainder of an infinity and of a NaN is a NaN, which
+`d2l` makes 0. `drem` is slow, since HotSpot has no instruction for it, and a word seldom needs it; the method
+has less than the 35 bytes up to which HotSpot inlines every method. `JvmEmitter.EcmaIntegers.cs` writes it.
