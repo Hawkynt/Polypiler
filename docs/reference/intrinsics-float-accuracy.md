@@ -133,4 +133,6 @@ Both are correctly rounded, so `pow(2, y)` and ECMA-262's `2 ** y` give the bits
 power of the constant 2 as `Exp2`, natively where the target has it and as its portable implementation
 otherwise, which needs no logarithm of the base (#3180). Where the exponent is an integer made a float that an int32 holds (i8, i16,
 u8, u16 or i32), the power is `ScaleB(1, n)` instead, which is exact and needs no polynomial at all; a u32
-or a 64-bit exponent stays `Exp2` (#3245).
+or a 64-bit exponent stays `Exp2` (#3245). The JavaScript frontend gives a power of 2 such an exponent where the inference
+proves it a whole double that is never NaN within the int32's range, `Math.pow(2, bitPos % 8)` of packing code: the remainder
+is computed on the double as before, rounded past 2^53 as in JavaScript, and only its result is converted (#3401).

@@ -372,7 +372,8 @@ internal sealed partial class Lowering {
         expression = this.StringComparison(op, left, right);
         break;
       case Plan.Power:
-        expression = new IrIntrinsic(IrIntrinsicOp.PowEcma, IrType.F64, [this.Float(left), this.Float(right)]);
+        var raised = this.Float(left);
+        expression = new IrIntrinsic(IrIntrinsicOp.PowEcma, IrType.F64, [raised, this.Exponent(raised, this.Element(right, Coercion.None) ?? this.Evaluate(right), right)]);
         break;
       case Plan.Compare:
         expression = this.AbsentOperandEquality(op, left, right, operand) ?? new IrBinary(Operation(op), this.To(this.Evaluate(left), operand, left), this.To(this.Evaluate(right), operand, right));
@@ -775,7 +776,7 @@ internal sealed partial class Lowering {
       if (member.Name.StartsWith("Number.is", System.StringComparison.Ordinal) && value.Type.Kind != JsKind.Number && value.Type.IsVariantable)
         return this.NumberTest(member, value, argument);
 
-      arguments.Add(this.Float(value, argument));
+      arguments.Add(member.Name == "Math.pow" && arguments.Count == 1 ? this.Exponent(arguments[0], value, argument) : this.Float(value, argument));
     }
 
     return member.Lower(arguments) ?? throw this.Unsupported(call, $"{member.Name} of anything but a variable or a constant");
@@ -1129,6 +1130,20 @@ internal sealed partial class Lowering {
   }
 
   private IrExpr Float(Node node) => this.Float(this.Element(node, Coercion.None) ?? this.Evaluate(node), node);
+
+  /// <summary>
+  /// The exponent of a power of the constant 2: a whole double that is never NaN and that the int32 holds is computed as a double, as
+  /// before, and only its result is that integer made a float again, so that the legalization makes the power <c>ScaleB(1, n)</c> rather
+  /// than the exponential (#3401). <c>bitPos % 8</c> stays the remainder of the double, rounded as it is past 2^53; its -0 is the 0 that
+  /// gives the same power. Any other exponent, and the exponent of any other base, is the double.
+  /// </summary>
+  private IrExpr Exponent(IrExpr raised, Typed value, Node node) {
+    var exponent = this.Float(value, node);
+    return raised is IrConst { Type: var type } two && type == IrType.F64 && two.Value == IrOperators.Bits(IrType.F64, 2.0)
+      && value.Type is { IsWhole: true, IsAbsent: false, MayBeNaN: false } whole && whole.Within(IrType.I32)
+        ? Convert(new IrConvert(IrType.I32, exponent, IrConversion.Saturate), IrType.F64)
+        : exponent;
+  }
 
   /// <summary>A Number where an integer is required, as a double: itself where it has no fraction, else a <c>RangeError</c>.</summary>
   private IrExpr Integral(Typed value, Node node) => this.Helper(JsHelpers.Integer, IrType.F64, this.Float(value, node));
