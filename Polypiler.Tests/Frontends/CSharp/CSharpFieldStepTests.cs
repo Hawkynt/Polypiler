@@ -91,7 +91,7 @@ public sealed class CSharpFieldStepTests {
   public void SeveralSteps_RunInOrder(string body) => AgreesWithDotNet(Source(G(body)), 0, 1, 2);
 
   /// <summary>Test design 6: a step taken sometimes or again, one behind what it could change or what could trap, and one of another object.</summary>
-  [TestCase("return Q > 0 ? _p++ : 0;"), TestCase("return Q > 0 && this._p++ > 0 ? 1 : 0;"), TestCase("while (this._p++ < 5) Q++; return Q;"), TestCase("do Q++; while (_p++ < 5); return Q;")]
+  [TestCase("var x = Q > 0 ? _p++ : 0; return x;"), TestCase("return Q > 0 && this._p++ > 0 ? 1 : 0;"), TestCase("do Q++; while (_p++ < 5); return Q;")]
   [TestCase("return _d[_p++] | _d[_p++] << 8;"), TestCase("return _p + _p++;"), TestCase("return Peek() + _p++;"), TestCase("return Read() + this._p++;"), TestCase("_p += _p++; return _p;"), TestCase("O[_p] = _d[_p++]; return 1;")]
   [TestCase("var other = new Reader(_d, 2); return other._p++;"), TestCase("return new Reader(_d, 2).Q++;")]
   public void OtherSteps_AreRefusedByName(string body) {

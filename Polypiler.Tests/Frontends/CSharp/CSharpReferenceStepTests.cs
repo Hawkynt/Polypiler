@@ -97,7 +97,7 @@ public sealed class CSharpReferenceStepTests {
   }
 
   /// <summary>Test design 8: a step taken sometimes or again, and one behind what it could change or what could trap.</summary>
-  [TestCase("return q > 0 ? p++ : 0;"), TestCase("return q > 0 && p++ > 0 ? 1 : 0;"), TestCase("while (p++ < 5) q++; return q;"), TestCase("do q++; while (p++ < 5); return q;"), TestCase("for (; p++ < 5;) q++; return q;")]
+  [TestCase("var x = q > 0 ? p++ : 0; return x;"), TestCase("return q > 0 && p++ > 0 ? 1 : 0;"), TestCase("do q++; while (p++ < 5); return q;"), TestCase("for (; p++ < 5;) q++; return q;")]
   [TestCase("return d[p++] | d[p++] << 8;"), TestCase("return p + p++;"), TestCase("return _s + p++;"), TestCase("return Pair(d[0], p++);"), TestCase("p += p++; return p;"), TestCase("o[p & 3] = q++; return 1;"), TestCase("o[p] += d[q++]; return 1;"), TestCase("o[p] = d[q++]; return 1;")]
   [TestCase("Span<int> s = o; s[1] = d[p++]; return 1;"), TestCase("return new Box(3).Add(1, p++);"), TestCase("return q switch { 1 => p++, _ => 0 };"), TestCase("return $\"{p++}\".Length;"), TestCase("return new[] { p++, 2 }.Length;")]
   public void OtherSteps_AreRefusedByName(string body) {

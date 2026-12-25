@@ -15,7 +15,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 internal sealed partial class Lowering {
 
   /// <summary>The value of each step taken, and of each joined collection made, in front of the statement it stands in.</summary>
-  private readonly Dictionary<ExpressionSyntax, IrLocalRef> _stepped = [];
+  private readonly Dictionary<ExpressionSyntax, IrExpr> _stepped = [];
 
   /// <summary>
   /// Takes the steps of parameters passed by reference and of fields of <c>this</c> in an expression, the checks of the capacities of

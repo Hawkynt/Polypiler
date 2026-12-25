@@ -8,7 +8,7 @@ Feature: Steps of fields inside expressions in C# sources
     Then the exit code is 0
 
   Scenario: A step that is taken only sometimes is refused
-    Given the file "Snippet.cs" with content "public static class Snippet { sealed class Reader { readonly byte[] _d; int _p; public Reader(byte[] d) { this._d = d; } public int Next() => this._p < 9 ? this._d[this._p++] : 0; } public static int F(byte[] d) { var r = new Reader(d); return r.Next(); } }"
+    Given the file "Snippet.cs" with content "public static class Snippet { sealed class Reader { readonly byte[] _d; int _p; public Reader(byte[] d) { this._d = d; } public int Next() { var x = this._p < 9 ? this._d[this._p++] : 0; return x; } } public static int F(byte[] d) { var r = new Reader(d); return r.Next(); } }"
     When I run "polypiler translate Snippet.cs --from csharp --to python --output out"
     Then the exit code is 3
     And stderr contains "a step of a field whose value is used"

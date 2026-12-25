@@ -427,10 +427,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
           conditional.Else is null ? null : this.Body(conditional.Else.Statement)));
         break;
       case WhileStatementSyntax loop:
-        into.Add(new IrWhile(this.Value(loop.Condition), this.Body(loop.Statement)));
+        into.Add(this.While(loop));
         break;
       case DoStatementSyntax loop:
-        into.Add(new IrDoWhile(this.Body(loop.Statement), this.Value(loop.Condition)));
+        into.Add(this.DoWhile(loop));
         break;
       case ForStatementSyntax loop:
         into.Add(this.For(loop));

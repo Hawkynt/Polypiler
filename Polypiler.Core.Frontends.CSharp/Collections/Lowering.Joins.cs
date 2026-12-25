@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis.CSharp;
@@ -139,30 +140,46 @@ internal sealed partial class Lowering {
       : new IrArrayLength(source);
 
   /// <summary>
-  /// Returns the value of an expression. <c>c ? x : [.. a, y]</c>, also nested, is an <c>if</c> with a return
-  /// in each branch, as a joined collection is made in front of a statement.
+  /// Returns the value of an expression. <c>c ? x : [.. a, y]</c> and <c>c ? d[p++] : x</c>, also nested, are an <c>if</c>
+  /// with a return in each branch, as a joined collection is made, and a step taken (#3099), in front of a statement.
   /// </summary>
   /// <param name="returned">The expression.</param>
   /// <param name="into">The statements the return is added to.</param>
-  /// <param name="converted">The type the conditional expression around it is converted to as a whole, or <see langword="null"/>.</param>
-  private void Return(ExpressionSyntax returned, List<IrStmt> into, IrType? converted = null) {
-    if (Bare(returned) is ConditionalExpressionSyntax choice && Arms(choice).Any(IsJoined)) {
-      converted ??= this.Map(model.GetTypeInfo(choice).ConvertedType, choice);
+  /// <param name="convert">What the conditional expressions around it are converted to as a whole, one after the other, or <see langword="null"/>.</param>
+  private void Return(ExpressionSyntax returned, List<IrStmt> into, Func<IrExpr, IrExpr>? convert = null) {
+    if (Bare(returned) is ConditionalExpressionSyntax choice && Arms(choice).Any(arm => IsJoined(arm) || this.TakesStep(arm))) {
+      var converted = this.Map(model.GetTypeInfo(returned).ConvertedType, returned);
       this.StepsInFront(choice.Condition, into);
       into.Add(new IrIf(this.Value(choice.Condition), Arm(choice.WhenTrue), Arm(choice.WhenFalse)));
+      return;
+
+      IrBlock Arm(ExpressionSyntax arm) {
+        var statements = new List<IrStmt>();
+        this.Return(arm, statements, Whole);
+        return new IrBlock(statements);
+      }
+
+      IrExpr Whole(IrExpr value) {
+        var whole = converted.IsView ? ToView(value, converted) : this.Converted(value, converted);
+        return convert is null ? whole : convert(whole);
+      }
+    }
+
+    if (Bare(returned) is ThrowExpressionSyntax thrown) {
+      into.Add(new IrThrow(this.Thrown(thrown.Expression)));
       return;
     }
 
     this.StepsInFront(returned, into);
     var value = this.Initialized(returned, into).Value;
-    into.Add(new IrReturn(converted is { IsView: true } ? ToView(value, converted) : value));
-
-    IrBlock Arm(ExpressionSyntax arm) {
-      var statements = new List<IrStmt>();
-      this.Return(arm, statements, converted);
-      return new IrBlock(statements);
-    }
+    into.Add(new IrReturn(convert is null ? value : convert(value)));
   }
+
+  /// <summary>Whether an expression takes a step that is a store of its own.</summary>
+  private bool TakesStep(ExpressionSyntax expression) => expression
+    .DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax)
+    .OfType<ExpressionSyntax>()
+    .Any(node => StepOf(node) is { } operand && this.IsSteppedInFront(operand));
 
   /// <summary>The values a conditional expression chooses from, those of one that is an arm of it among them.</summary>
   private static IEnumerable<ExpressionSyntax> Arms(ConditionalExpressionSyntax choice)

@@ -10,7 +10,7 @@ Feature: Steps of ref parameters inside expressions in C# sources
     And the file "out/Snippet.cs" contains "ref int p"
 
   Scenario: A step that is taken only sometimes is refused
-    Given the file "Snippet.cs" with content "public static class Snippet { static int Next(byte[] d, ref int p) => p < d.Length ? d[p++] : -1; public static int F(byte[] d) { int p = 0; return Next(d, ref p); } }"
+    Given the file "Snippet.cs" with content "public static class Snippet { static int Next(byte[] d, ref int p) { var x = p < d.Length ? d[p++] : -1; return x; } public static int F(byte[] d) { int p = 0; return Next(d, ref p); } }"
     When I run "polypiler translate Snippet.cs --from csharp --to python --output out"
     Then the exit code is 3
     And stderr contains "a step of a parameter passed by reference whose value is used"
