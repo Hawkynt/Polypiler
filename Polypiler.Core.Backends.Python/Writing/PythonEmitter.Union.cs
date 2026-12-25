@@ -18,7 +18,8 @@ public static partial class PythonEmitter {
     private static string? PythonKind(IrType member) => member switch {
       { IsOptional: true } => null,
       { Kind: IrTypeKind.Bool } => "bool",
-      { IsInteger: true } or { IsBigInt: true } => "int",
+      { IsInteger: true } => "int",
+      { IsBigInt: true } => "int",
       { IsFloat: true } => "float",
       { IsString: true } => "str",
       _ => "object"
