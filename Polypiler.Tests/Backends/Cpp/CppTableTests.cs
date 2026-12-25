@@ -50,6 +50,9 @@ public sealed class CppTableTests {
       public static int CopiedTo(int i) { int[] t = { 1, 2, 3 }; var d = new int[4]; Array.Copy(t, 0, d, i, 3); return d[0] + 10 * d[1] + 100 * d[2] + 1000 * d[3]; }
       public static int CopiedLength(int i) { int[] t = { 1, 2, 3 }; var d = new int[4]; Array.Copy(t, 0, d, 0, i); return d[0] + 10 * d[1] + 100 * d[2] + 1000 * d[3]; }
       public static int View(int i) { int[] t = { 1, 2, 3 }; ReadOnlySpan<int> v = t; return v[i] + v.Length; }
+      public static int CopiedView(int i) { int[] t = { 1, 2, 3 }; ReadOnlySpan<int> v = t; var d = v.ToArray(); d[0] = 9; return d[i] + 10 * t[0]; }
+      public static int CopiedSlice(int i) { int[] t = { 1, 2, 3 }; ReadOnlySpan<int> v = t; var d = v.Slice(i).ToArray(); return d.Length + 10 * d[0]; }
+      public static int CopiedConstantView(int i) { var d = new ReadOnlySpan<uint>(Consts).ToArray(); d[0] = 1u; return (int)(d[i] - Consts[0]); }
       public static int InClosure(int i) { Func<int, int> f = x => { int[] t = { 5, 6, 7 }; return t[x]; }; return f(i) + f(0); }
     }
     """;
