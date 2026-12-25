@@ -1,5 +1,5 @@
-// The known-answer tests of one Cipher algorithm file, run on its translation to C#: written by
-// polypiler-tooling cipher kat beside the translated sources. Every vector of kats.json is one test.
+// The known-answer tests of one Cipher algorithm file, run on its translation to C# or Visual Basic .NET:
+// written by polypiler-tooling cipher kat beside the translated sources. Every vector of kats.json is one test.
 // The algorithm comes from the registry of the translation, the instance from its CreateInstance - as does an
 // instance a step is given, the block cipher of a mode, of an algorithm the translation registers as well;
 // the vector's steps set its properties and call its methods by name, as node did, and the result of
@@ -57,9 +57,16 @@ public sealed class KatTests {
       Assert.Fail($"first differing byte at {length}: expected {expected.Length} bytes, got {result.Length}");
   }
 
+  /// <summary>
+  /// The assemblies of the translation: this one, which C# is compiled into, and those the project names in its
+  /// metadata with the value 'translation', which hold another language of .NET.
+  /// </summary>
+  private static IEnumerable<Assembly> Translations()
+    => typeof(KatTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Where(data => data.Value == "translation").Select(data => Assembly.Load(data.Key)).Prepend(typeof(KatTests).Assembly);
+
   /// <summary>The registered algorithm of a name: an element of a static list of the translation whose 'name' is it.</summary>
   private static object Registered(string name) {
-    foreach (var type in typeof(KatTests).Assembly.GetTypes().Where(type => type.Namespace != typeof(KatTests).Namespace && !type.ContainsGenericParameters)) {
+    foreach (var type in Translations().SelectMany(assembly => assembly.GetTypes()).Where(type => type.Namespace != typeof(KatTests).Namespace && !type.ContainsGenericParameters)) {
       var members = type.GetFields(Members).Where(field => field.IsStatic).Select(field => (Func<object?>)(() => field.GetValue(null)))
         .Concat(type.GetProperties(Members).Where(property => property.GetMethod is { IsStatic: true } && property.GetIndexParameters().Length == 0).Select(property => (Func<object?>)(() => property.GetValue(null))));
       foreach (var read in members) {
@@ -175,7 +182,7 @@ public sealed class KatTests {
     if (target == typeof(float))
       return (float)number;
     if (number != Math.Floor(number))
-      Assert.Fail($"the number {number} is given where the translation takes an integer {target.Name}");
+      Assert.Fail(FormattableString.Invariant($"the number {number} is given where the translation takes an integer {target.Name}"));
     return Convert.ChangeType(number, target, CultureInfo.InvariantCulture);
   }
 
@@ -207,7 +214,7 @@ public sealed class KatTests {
     foreach (var item in (IEnumerable)result!) {
       var number = Convert.ToDouble(item, CultureInfo.InvariantCulture);
       if (number != Math.Floor(number) || number < 0 || number > 255)
-        Assert.Fail($"Result gave {number} at {bytes.Count}, which is no byte");
+        Assert.Fail(FormattableString.Invariant($"Result gave {number} at {bytes.Count}, which is no byte"));
       bytes.Add((byte)number);
     }
 
