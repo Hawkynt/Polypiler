@@ -172,13 +172,39 @@ public sealed class ExceptionEmitTests {
     Assert.That(text, Does.Contain(shape));
   }
 
-  [TestCase("public static int F(int a, int b) { try { return a / b; } catch (Exception e) { return e.Message.Length; } }", TestName = "ACatchOfEveryExceptionThatNamesIt_IsRefused")]
   [TestCase("public static int F(int a, int b) { int r = 0; for (int i = 0; i < 3; ++i) { try { if (i == a) break; if (i == b) return 7; r += a / b; } catch (Exception) { r = -1; } } return r; }", TestName = "ACatchOfEveryExceptionAroundABreakAndAReturn_IsRefused")]
   [TestCase("public static int F(int a, int b) { try { System.Func<int, int> g = x => x / b; return g(a); } catch (Exception) { return 0; } }", TestName = "ACatchOfEveryExceptionAroundAClosure_IsRefused")]
   [TestCase("public static int F(int a, int b) { try { try { return a / b; } catch (Exception) { return 0; } } catch (X) { return 1; } }", TestName = "ACatchOfEveryExceptionInsideATry_IsRefused")]
   [TestCase("public static int F(int a, int b) { int r; try { r = a / b; } catch (Exception) { return 0; } return r; }", TestName = "ACatchOfEveryExceptionAroundTheFirstValueOfAVariable_IsRefused")]
   public void ACatchOfEveryException_ThatCannotBeUnwound_IsRefused(string methods)
     => Assert.That(Problems(methods), Has.Some.Contain("'a catch of a class a trap belongs to, around code that may trap'"));
+
+  /// <summary>
+  /// A clause that takes every exception and reads it, or around a body whose exceptions are values, under the trap policy panic
+  /// (#3222, compression/zstd.js): the body is the labelled block of any try, run in <c>catch_unwind</c>, a panic made the exception
+  /// of its trap's class by <c>ply_unwound</c>, with the message the IR gives the trap from <c>PLY_TRAPS</c>.
+  /// </summary>
+  [TestCase("public static int F(int a, int b) { try { return a / b; } catch (Exception e) { return e.Message.Length; } }",
+    new[] { "Ok(returned) => return returned,", "Err(error) => {" }, TestName = "ACatchThatReadsTheExceptionAroundATrap_UnwindsToIt")]
+  [TestCase("public static string F(int[] a, int i) { try { if (i < 0) throw new X(\"negative\"); return \"got\" + a[i]; } catch (Exception e) { return \"caught \" + e.Message; } }",
+    new[] { "Ok(returned) => return returned,", "break 't" }, TestName = "ACatchThatReadsTheExceptionAroundAThrowAndATrap_TakesBoth")]
+  [TestCase("public static int F(int[] a, int i) { try { if (i < 0) throw new X(\"\"); return a[i]; } catch (Exception e) { throw new X(\"failed: \" + e.Message); } }",
+    new[] { "Err(error) => {" }, TestName = "ACatchThatThrowsANewExceptionFromTheMessage_UnwindsToIt")]
+  [TestCase("public static int F(int[] a, int i) { int r = 0; try { if (i < 0) throw new X(\"n\"); r = a[i]; } catch (Exception e) { r = e.Message.Length; } return r; }",
+    new[] { "if let Err(error) = flow" }, TestName = "ACatchThatReadsTheExceptionAroundABodyThatEnds_IsAnIfOverTheFlow")]
+  [TestCase("public static int F(int[] a, int i) { int r = 0; try { if (i == 1) return 7; if (i < 0) throw new X(\"n\"); r = a[i]; } catch (Exception e) { r = e.Message.Length; } return r; }",
+    new[] { "Ok(Some(returned)) => return returned,", "Ok(None) => {}", ".map(|()| None)" }, TestName = "ACatchThatReadsTheExceptionAroundABodyThatReturnsOrEnds_MatchesSomeOfTheValue")]
+  [TestCase("public static int F(int[] a, int i) { try { if (i < 0) throw new X(\"n\"); return a[i]; } catch (Exception e) { return -1; } }",
+    new[] { "Err(_error) => {" }, TestName = "ACatchThatNamesTheExceptionWithoutReadingIt_LeavesItUnnamed")]
+  public void ACatchOfEveryExceptionThatReadsIt_AroundCodeThatMayTrap_IsUnwoundToIt(string methods, string[] shapes) {
+    Assert.That(Problems(methods), Is.Empty);
+    var text = Emitted(methods);
+    Assert.That(text, Does.Contain("std::panic::catch_unwind(std::panic::AssertUnwindSafe(||"));
+    Assert.That(text, Does.Contain(".unwrap_or_else(|payload| Err(ply_unwound(payload)))"));
+    Assert.That(text, Does.Contain("(\"IndexOutOfRange\", 4, \"index out of range\")"));
+    foreach (var shape in shapes)
+      Assert.That(text, Does.Contain(shape), text);
+  }
 
   /// <summary>
   /// A body that breaks or continues the loop around it (#2625): the closure gives back how it ended and the loop does that after

@@ -535,6 +535,13 @@ loop does that after it: `match std::panic::catch_unwind(..) { Ok(1) => break, O
 a labelled jump out of nested loops is a flag and an unlabelled break by then. A body that names the clause's local,
 both jumps out of the loop and returns, stands inside another `try`, makes or calls a closure, throws, yields or
 gives a variable declared outside its first value stays `PLY1560`.
+Such a clause that names its local, `catch (e) { throw new Error('failed: ' + e.message); }` of
+compression/zstd.js, around a body that may trap and throw both (#3222), sees both as the exception: the body
+runs in the closure as a body of a `try` does, giving `Ok(Some(v))` where it returns, `Ok(None)` at its end and
+`Err(error)` where it throws, and a panic it raises becomes the exception of its trap's class with the trap's
+message, `.unwrap_or_else(|payload| Err(ply_unwound(payload)))`: `ply_unwound` reads the panic's text, finds the
+trap of the IR it stands for in the table `PLY_TRAPS` (the class and message the interpreter gives,
+`("IndexOutOfRange", 4, "index out of range")`), and makes an `Exception` with the text of any other.
 
 A `try` with a `finally` (#1414) is a labelled block every way out of which leaves the block first, so
 that the `finally` runs, and is made after it: an exception, a `return`, a `break` or `continue` of a
