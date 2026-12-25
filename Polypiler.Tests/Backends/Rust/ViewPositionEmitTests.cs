@@ -75,13 +75,14 @@ public sealed class ViewPositionEmitTests {
   /// (asymmetric/hawk.js's SHAKE256 flip, which returns its object, #3170): the position is evaluated before the statement
   /// borrows the field's cell, which it reads.
   /// </summary>
-  private static string Flipped(string flip) {
+  private static string Flipped(string flip, string position = "int32", string prelude = "") {
     var module = JavaScriptFrontend.Import("view.mjs", $$"""
+      {{prelude}}
       class Sponge {
         constructor() {
           /** @type {uint8[]} */
           this.buffer = new Uint8Array(8);
-          /** @type {int32} */
+          /** @type {{{position}}} */
           this.position = 0;
         }
         /** @param {int32} n @returns {Sponge} */
@@ -105,6 +106,27 @@ public sealed class ViewPositionEmitTests {
     var flip = text[text.IndexOf("fn flip", System.StringComparison.Ordinal)..];
     Assert.That(flip, Does.Contain("let position1"));
     Assert.That(flip.IndexOf("let position1", System.StringComparison.Ordinal), Is.LessThan(flip.IndexOf("self.buffer.borrow_mut()", System.StringComparison.Ordinal)));
+  }
+
+  [Test]
+  public void AFillFromAPositionOfDoubles_ClampedByACall_EvaluatesThePositionFirst() {
+    // asymmetric/hawk.js: a position of doubles is clamped by a helper function the module holds, which changes nothing.
+    var text = Flipped("this.buffer.fill(0, this.position);", "number");
+    var flip = text[text.IndexOf("fn flip", System.StringComparison.Ordinal)..];
+    Assert.That(flip, Does.Contain("let position1"));
+    Assert.That(flip.IndexOf("let position1", System.StringComparison.Ordinal), Is.LessThan(flip.IndexOf("self.buffer.borrow_mut()", System.StringComparison.Ordinal)));
+  }
+
+  [Test]
+  public void AFillWhosePositionCallsAFunctionThatWrites_KeepsItsPositionInline() {
+    // A function that moves the position, and one that calls it, beside the view: the position may not be read before them.
+    var text = Flipped("const k = outer(this) + this.buffer.subarray(this.position).length; this.buffer[1] = k;", prelude: """
+      /** @param {Sponge} s @returns {int32} */
+      function bump(s) { s.position = s.position + 1; return s.position; }
+      /** @param {Sponge} s @returns {int32} */
+      function outer(s) { return bump(s); }
+      """);
+    Assert.That(text, Does.Not.Contain("let position1"));
   }
 
   [Test]
