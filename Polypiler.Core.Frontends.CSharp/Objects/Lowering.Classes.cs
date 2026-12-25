@@ -477,10 +477,7 @@ internal sealed partial class Lowering {
           throw new UnsupportedException(creation, "an object initializer inside an expression");
 
         var constructor = (IMethodSymbol)model.GetSymbolInfo(creation).Symbol!;
-        // A class that is refused - an instantiation of a generic class among them - has no constructors.
-        return this._creators.TryGetValue(constructor, out var creator)
-          ? new IrNew(type, creator, this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation))
-          : throw new UnsupportedException(creation, $"a new object of {type}, which is refused");
+        return new IrNew(type, this.CreatorOf(constructor, creation), this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation));
       case IsPatternExpressionSyntax { Pattern: ConstantPatternSyntax constant } pattern when IsNull(constant.Expression):
         return this.Identity(pattern.Expression, constant.Expression, pattern);
       case IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax constant } } pattern when IsNull(constant.Expression):
@@ -489,6 +486,11 @@ internal sealed partial class Lowering {
         return this.Conversion(expression, type);
     }
   }
+
+  /// <summary>The lowered constructor; a class that is refused - an instantiation of a generic class among them - has none.</summary>
+  private IrConstructor CreatorOf(IMethodSymbol constructor, SyntaxNode node) => this._creators.TryGetValue(constructor, out var creator)
+    ? creator
+    : throw new UnsupportedException(node, $"a new object of {constructor.ContainingType.Name}, which is refused");
 
   /// <summary>Whether an expression is the literal <c>null</c>.</summary>
   private static bool IsNull(ExpressionSyntax expression) => expression.IsKind(SyntaxKind.NullLiteralExpression);
@@ -568,7 +570,7 @@ internal sealed partial class Lowering {
   /// </summary>
   private (IrExpr Value, List<IrStmt> After) ObjectInitialized(BaseObjectCreationExpressionSyntax creation, InitializerExpressionSyntax initializer, IrType type, List<IrStmt> into, IrLocal? declared) {
     var constructor = (IMethodSymbol)model.GetSymbolInfo(creation).Symbol!;
-    var start = new IrNew(type, this._creators[constructor], this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation));
+    var start = new IrNew(type, this.CreatorOf(constructor, creation), this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation));
     var target = declared ?? this.Local($"$t{this._localBase + this._locals.Count}", type);
     var stores = new List<IrStmt>();
     foreach (var expression in initializer.Expressions) {
@@ -582,7 +584,9 @@ internal sealed partial class Lowering {
           ? new IrExprStmt(new IrMethodCall(IrType.Void, setter, new IrLocalRef(target), [value]))
           : throw new UnsupportedException(expression, $"a write of the property {computed.Name}, which has no setter"));
       else
-        stores.Add(new IrFieldStore(new IrLocalRef(target), this._fields[member], value));
+        stores.Add(this._fields.TryGetValue(member, out var field)
+          ? new IrFieldStore(new IrLocalRef(target), field, value)
+          : throw new UnsupportedException(expression, $"the member {member.Name} of {member.ContainingType.Name}, which is refused"));
     }
 
     if (declared is not null)

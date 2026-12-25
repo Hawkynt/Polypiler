@@ -433,7 +433,7 @@ internal sealed partial class Lowering {
           return new IrNew(type, IrGenerics.Parameterless, []);
 
         if (type.ClassType is not null && model.GetTypeInfo(creation).Type is INamedTypeSymbol created)
-          return new IrNew(type, this._creators[created.InstanceConstructors.First(constructor => constructor.Parameters.IsEmpty)], []);
+          return new IrNew(type, this.CreatorOf(created.InstanceConstructors.First(constructor => constructor.Parameters.IsEmpty), creation), []);
 
         // The compiler admits new T() only of a type with a constructor without parameters: a class, a struct, a number, a truth value.
         return IrGenerics.DefaultOf(type);
