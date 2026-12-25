@@ -150,7 +150,8 @@ internal sealed partial class TypeInference {
             | (argument.Declared is not null && this.Hint(argument, this.Of(flow.Node)))
             | this.Nulled(argument, this.Of(flow.Node))
             | (argument.Declared is { Kind: JsKind.Array, IsStated: false } && this.Listed(argument, this.Of(flow.Node)))
-            | this.Alias(model, flow.Node, argument.Type));
+            | this.Alias(model, flow.Node, argument.Type)
+            | (argument.Type is { IsView: true, IsMemory: true } && this.Kept(model, flow.Node)));
     }
   }
 
