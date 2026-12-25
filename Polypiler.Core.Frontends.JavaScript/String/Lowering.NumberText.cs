@@ -229,18 +229,32 @@ internal sealed partial class Lowering {
     return name;
   }
 
+  /// <summary>
+  /// The receiver of a method that writes a number or a <c>BigInt</c> as text. One that may be null or undefined is unwrapped where the
+  /// method is called (#2996): node throws a TypeError for a method of null or undefined, and the unwrap traps there and nowhere else;
+  /// one a test proved present is unwrapped as tested.
+  /// </summary>
+  private Typed Receiver(Node node) {
+    var value = this.Evaluate(node);
+    if (value is not { Type: { Kind: JsKind.Number or JsKind.BigInt, IsAbsent: true }, Expr.Type.IsOptional: true })
+      return value;
+
+    var tested = value.Expr is IrLocalRef { Local: var local } && this._present.Contains(local);
+    return new Typed(new IrUnwrap(value.Expr) { IsTested = tested }, value.Type.Present);
+  }
+
   /// <summary>A method of a number, a <c>BigInt</c> or a truth value that makes text of it.</summary>
   private IrExpr NumberMethod(CallExpression call, MemberExpression callee, string method) {
     var arguments = call.Arguments;
     var kind = types.Of(callee.Object).Kind;
     switch (method) {
       case "toString" when arguments.Count == 0 || (arguments.Count == 1 && Literal(arguments[0]) == 10):
-        return this.Written(callee.Object, "the receiver of toString");
+        return this.Written(this.Receiver(callee.Object), callee.Object, "the receiver of toString");
       case "toString" when arguments.Count == 1 && kind != JsKind.Boolean:
         if (Literal(arguments[0]) is not { } radix || radix != System.Math.Truncate(radix) || radix is < 2 or > 36)
           throw this.Unsupported(arguments[0], "Number.prototype.toString with a radix that is no integer literal from 2 to 36");
 
-        var value = this.Evaluate(callee.Object);
+        var value = this.Receiver(callee.Object);
         // A literal integer is the integer it is: (255).toString(16).
         if (value.Expr is IrConst { Type.IsFloat: true } constant && IrOperators.Float(constant.Type, constant.Value) is var number
             && number == System.Math.Truncate(number) && System.Math.Abs(number) <= int.MaxValue)

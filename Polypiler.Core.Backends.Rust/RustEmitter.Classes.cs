@@ -444,6 +444,8 @@ public static partial class RustEmitter {
         _ when this.IsSharedCollection(field.Type) => $"RefCell<{this.SharedCollectionType(field.Type)}>",
         { IsFunction: true } => $"RefCell<{this.FunctionType(field.Type)}>",
         { IsBigInt: true } => $"RefCell<{this.BigType()}>",
+        // A BigInt that may be absent is an Option of the crate's BigInt, cloned where it is read (#2996).
+        { IsOptional: true, Underlying.IsBigInt: true } => $"RefCell<Option<{this.BigType()}>>",
         _ => $"RefCell<{((RsPath)this.Refuse($"a field of the type {field.Type}")).Name}>"
       };
     }
