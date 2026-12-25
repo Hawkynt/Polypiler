@@ -1,3 +1,4 @@
+@Layer.core
 Feature: O0062 computes a big integer a conversion cuts in a fixed width
   A conversion that wraps to at most 64 bits asks for the low bits of its operand, as a mask does. A sum of
   two words is then the sum of the target, not one of integers of any size.
