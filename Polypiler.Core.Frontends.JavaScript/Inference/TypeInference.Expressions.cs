@@ -330,6 +330,9 @@ internal sealed partial class TypeInference {
       // Object.freeze yields the Array it is handed; Array.from of an array or a list a new Array of its elements.
       case "Object.freeze" when call.Arguments is [not SpreadElement and var frozen] && this.Of(frozen) is { Kind: JsKind.Array, IsPlain: true } array:
         return array;
+      // So does it the object of a class it is handed (#2879).
+      case "Object.freeze" when call.Arguments is [not SpreadElement and var frozen] && this.Of(frozen) is { Kind: JsKind.Object, Class: not null } instance:
+        return instance;
       case "Array.from" when call.Arguments is [not SpreadElement and var source] && this.Of(source) is { Kind: JsKind.Array } from:
         // The copy of a stated T[] is as stated as it is, as its slice is (#1374).
         return from.IsGrowable ? JsType.ListOf(from.Element!) : from.IsStated ? JsType.ArrayOf(from.Element!, true).AsStated() : JsType.ArrayOf(from.Element!, true);

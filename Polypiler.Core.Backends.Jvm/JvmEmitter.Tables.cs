@@ -60,17 +60,19 @@ public static partial class JvmEmitter {
 
     /// <summary>Whether the table is decoded from string constants rather than stored element by element.</summary>
     private static bool IsDecoded(IrModuleConst table)
-      => UnitsOf(table.Type.Element!) != 0 && table.Values.Count >= DecodedElements;
+      => IsDecoded(table.Type.Element!, table.Values.Count);
+
+    private static bool IsDecoded(IrType element, int count) => UnitsOf(element) != 0 && count >= DecodedElements;
 
     /// <summary>Fills the array on the stack, which stays there, with the elements of the table.</summary>
-    private void EmitDecodedElements(JvmCodeBuilder code, IrModuleConst table) {
-      var element = table.Type.Element!;
-      var descriptor = this._names.Descriptor(table.Type);
+    private void EmitDecodedElements(JvmCodeBuilder code, IrType table, IReadOnlyList<long> values) {
+      var element = table.Element!;
+      var descriptor = this._names.Descriptor(table);
       var helper = this.EnsureTableHelper(element, descriptor);
-      foreach (var (start, text) in TableTexts(element, table.Values)) {
+      foreach (var (start, text) in TableTexts(element, values)) {
         code.EmitConstInt(start);
         code.EmitConstString(text);
-        code.EmitInvoke(JvmOpcode.Invokestatic, this._internalClassName, helper, TableHelperDescriptor(descriptor), 3, this._names.VerificationType(table.Type, this._pool));
+        code.EmitInvoke(JvmOpcode.Invokestatic, this._internalClassName, helper, TableHelperDescriptor(descriptor), 3, this._names.VerificationType(table, this._pool));
       }
     }
 

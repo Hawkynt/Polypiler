@@ -166,3 +166,178 @@ entries:
       - { name: ToRgb, vectors: [] }
       - { name: FromRgb, vectors: [] }
       - { name: ToRgbTriplets, vectors: [] }
+  - id: checksum.fnv
+    fixture: cwb.hashing.fast-hashes
+    type: Fnv
+    methods:
+      - name: Compute1_32
+        vectors:
+          - { arguments: ['666F6F626172', '0x811C9DC5'], expected: '0x31F0B262', source: 'Fowler/Noll/Vo, isthe.com/chongo/tech/comp/fnv, test_fnv.c: "foobar"' }
+      - name: Compute1A_32
+        vectors:
+          - { arguments: ['666F6F626172', '0x811C9DC5'], expected: '0xBF9CF968', source: 'RFC 9923, the test program: "foobar"' }
+          - { arguments: ['61', '0x811C9DC5'], expected: '0xE40C292C', source: 'RFC 9923, the test program: "a"' }
+      - name: Compute1_64
+        vectors:
+          - { arguments: ['666F6F626172', '0xCBF29CE484222325'], expected: '0x340D8765A4DDA9C2', source: 'Fowler/Noll/Vo, isthe.com/chongo/tech/comp/fnv, test_fnv.c: "foobar"' }
+      - name: Compute1A_64
+        vectors:
+          - { arguments: ['666F6F626172', '0xCBF29CE484222325'], expected: '0x85944171F73967E8', source: 'Fowler/Noll/Vo, isthe.com/chongo/tech/comp/fnv, test_fnv.c: "foobar"' }
+  - id: checksum.dms
+    fixture: cwb.archives.dms-records
+    type: DmsCrc
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xBB3D', source: 'CRC-16/ARC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+      - { name: Sum, vectors: [] }
+  - id: checksum.paragon-adler32
+    fixture: cwb.archives.paragon-adler32
+    type: ParagonAdler32
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['57696B697065646961'], expected: '0x11E60398', source: 'Wikipedia, Adler-32, the example "Wikipedia"' }
+  - id: checksum.tta-crc32
+    fixture: cwb.audio.tta-crc
+    type: TtaCrc
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xCBF43926', source: 'CRC-32/ISO-HDLC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+  - id: checksum.firmware-crc32
+    fixture: cwb.filesystems.firmware-crc32
+    type: FirmwareCrc32
+    methods:
+      - name: Update
+        vectors:
+          - { arguments: ['0xFFFFFFFF', '313233343536373839'], expected: '0x340BC6D9', source: 'CRC-32/JAMCRC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+      - name: Compute
+        vectors:
+          - { arguments: ['313233343536373839'], expected: '0xCBF43926', source: 'CRC-32/ISO-HDLC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+  - id: codec.lzf-decompress
+    fixture: cwb.dictionary.lzf-decompressor
+    type: LzfDecompressor
+    methods:
+      - name: Decompress
+        throws: true
+        decodes: LzfCompressor.Compress
+        vectors:
+          - { arguments: ['0074', '1'], expected: '74', source: 'liblzf 3.6, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzfVectors/text-1.lzf' }
+          - { arguments: ['016A75', '2'], expected: '6A75', source: 'liblzf 3.6, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzfVectors/text-2.lzf' }
+          - { arguments: ['020A7468', '3'], expected: '0A7468', source: 'liblzf 3.6, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzfVectors/text-3.lzf' }
+  - id: codec.lzrw1-decompress
+    fixture: cwb.dictionary.lzrw1-decompressor
+    type: Lzrw1Decompressor
+    methods:
+      - name: Decompress
+        throws: true
+        decodes: Lzrw1Compressor.Compress
+        vectors:
+          - { arguments: ['010000006162636465'], expected: '6162636465', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/Lzrw1ReferenceTests.cs' }
+          - { arguments: ['02000000000041'], expected: 'throws', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/Lzrw1ReferenceTests.cs' }
+          - { arguments: ['0000'], expected: 'throws', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/Lzrw1ReferenceTests.cs' }
+          - { arguments: ['0000000001000205'], expected: 'throws', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/Lzrw1ReferenceTests.cs' }
+  - id: codec.lzma-dictionary-size
+    fixture: cwb.dictionary.lzma-dictionary-size
+    type: LzmaDictionarySize
+    methods:
+      - name: Normalize
+        vectors:
+          - { arguments: ['4097'], expected: '6144', source: 'CompressionWorkbench, Compression.Tests/SevenZip/LzmaDictionarySizeTests.cs' }
+          - { arguments: ['5242880'], expected: '6291456', source: 'CompressionWorkbench, Compression.Tests/SevenZip/LzmaDictionarySizeTests.cs' }
+          - { arguments: ['805306369'], expected: '1073741824', source: 'CompressionWorkbench, Compression.Tests/SevenZip/LzmaDictionarySizeTests.cs' }
+  - id: codec.zstd-codes
+    fixture: cwb.streams.zstd-constants
+    type: ZstdConstants
+    methods:
+      - name: GetLitLengthCode
+        vectors:
+          - { arguments: ['65536'], expected: '35', source: 'RFC 8878, table 16: the baseline of literals length code 35' }
+      - name: GetMatchLengthCode
+        vectors:
+          - { arguments: ['65539'], expected: '52', source: 'RFC 8878, table 17: the baseline of match length code 52' }
+      - { name: GetOffsetCode, vectors: [] }
+  - id: entropy.logistic
+    fixture: cwb.entropy.logistic
+    type: Logistic
+    methods:
+      - { name: Squash, vectors: [] }
+      - { name: Stretch, vectors: [] }
+  - id: audio.apu-length-table
+    fixture: cwb.audio.apu-length-table
+    type: ApuLengthTable
+    methods:
+      - name: Lookup
+        vectors:
+          - { arguments: ['1'], expected: '254', source: 'NESdev wiki, APU Length Counter, the length table' }
+          - { arguments: ['31'], expected: '30', source: 'NESdev wiki, APU Length Counter, the length table' }
+  - id: filesystem.littlefs-format
+    fixture: cwb.filesystems.littlefs-format
+    type: LittleFsFormat
+    methods:
+      - { name: MakeTag, vectors: [] }
+      - { name: TagType, vectors: [] }
+      - { name: TagId, vectors: [] }
+      - { name: TagLength, vectors: [] }
+      - name: Crc
+        vectors:
+          - { arguments: ['0xFFFFFFFF', '313233343536373839'], expected: '0x340BC6D9', source: 'CRC-32/JAMCRC, the check value of the CRC catalogue, reveng.sourceforge.io/crc-catalogue' }
+  - id: filesystem.openvms-layout
+    fixture: cwb.filesystems.openvms-layout
+    type: OpenVmsLayout
+    methods:
+      - { name: LbnToByteOffset, vectors: [] }
+      - { name: FileHeaderByteOffset, vectors: [] }
+  - id: filesystem.unixv7-layout
+    fixture: cwb.filesystems.unixv7-layout
+    type: UnixV7Layout
+    methods:
+      - { name: PdpInt32, throws: true, vectors: [] }
+      - { name: Address3, throws: true, vectors: [] }
+      - { name: InodeOffset, vectors: [] }
+  - id: image.channel-scaling
+    fixture: png.core.channel-scaling
+    type: ChannelScaling
+    methods:
+      - { name: Expand2, vectors: [] }
+      - { name: Expand3, vectors: [] }
+      - { name: Expand4, vectors: [] }
+      - { name: Expand5, vectors: [] }
+      - { name: Expand6, vectors: [] }
+      - { name: Reduce16, vectors: [] }
+  - id: image.gray-ramp
+    fixture: png.core.indexed-palette
+    type: IndexedPalette
+    methods:
+      - name: GrayRamp
+        throws: true
+        vectors:
+          - { arguments: ['1'], expected: '000000', source: 'arithmetic: one entry is black' }
+          - { arguments: ['2'], expected: '000000FFFFFF', source: 'arithmetic: the last entry is white' }
+          - { arguments: ['256'], expected: '0000000101010202020303030404040505050606060707070808080909090A0A0A0B0B0B0C0C0C0D0D0D0E0E0E0F0F0F1010101111111212121313131414141515151616161717171818181919191A1A1A1B1B1B1C1C1C1D1D1D1E1E1E1F1F1F2020202121212222222323232424242525252626262727272828282929292A2A2A2B2B2B2C2C2C2D2D2D2E2E2E2F2F2F3030303131313232323333333434343535353636363737373838383939393A3A3A3B3B3B3C3C3C3D3D3D3E3E3E3F3F3F4040404141414242424343434444444545454646464747474848484949494A4A4A4B4B4B4C4C4C4D4D4D4E4E4E4F4F4F5050505151515252525353535454545555555656565757575858585959595A5A5A5B5B5B5C5C5C5D5D5D5E5E5E5F5F5F6060606161616262626363636464646565656666666767676868686969696A6A6A6B6B6B6C6C6C6D6D6D6E6E6E6F6F6F7070707171717272727373737474747575757676767777777878787979797A7A7A7B7B7B7C7C7C7D7D7D7E7E7E7F7F7F8080808181818282828383838484848585858686868787878888888989898A8A8A8B8B8B8C8C8C8D8D8D8E8E8E8F8F8F9090909191919292929393939494949595959696969797979898989999999A9A9A9B9B9B9C9C9C9D9D9D9E9E9E9F9F9FA0A0A0A1A1A1A2A2A2A3A3A3A4A4A4A5A5A5A6A6A6A7A7A7A8A8A8A9A9A9AAAAAAABABABACACACADADADAEAEAEAFAFAFB0B0B0B1B1B1B2B2B2B3B3B3B4B4B4B5B5B5B6B6B6B7B7B7B8B8B8B9B9B9BABABABBBBBBBCBCBCBDBDBDBEBEBEBFBFBFC0C0C0C1C1C1C2C2C2C3C3C3C4C4C4C5C5C5C6C6C6C7C7C7C8C8C8C9C9C9CACACACBCBCBCCCCCCCDCDCDCECECECFCFCFD0D0D0D1D1D1D2D2D2D3D3D3D4D4D4D5D5D5D6D6D6D7D7D7D8D8D8D9D9D9DADADADBDBDBDCDCDCDDDDDDDEDEDEDFDFDFE0E0E0E1E1E1E2E2E2E3E3E3E4E4E4E5E5E5E6E6E6E7E7E7E8E8E8E9E9E9EAEAEAEBEBEBECECECEDEDEDEEEEEEEFEFEFF0F0F0F1F1F1F2F2F2F3F3F3F4F4F4F5F5F5F6F6F6F7F7F7F8F8F8F9F9F9FAFAFAFBFBFBFCFCFCFDFDFDFEFEFEFFFFFF', source: 'arithmetic: entry n of 256 is n' }
+          - { arguments: ['0'], expected: 'throws', source: 'the method''s documented range, 1 to 256' }
+          - { arguments: ['257'], expected: 'throws', source: 'the method''s documented range, 1 to 256' }
+  - id: image.superhires-layout
+    fixture: png.superhires.layout
+    type: SuperHiresLayout
+    methods:
+      - { name: SpriteOffset, vectors: [] }
+      - { name: ColumnSpriteOffset, vectors: [] }
+  - id: image.wsq-marker
+    fixture: png.wsq.marker
+    type: WsqMarker
+    methods:
+      - name: ReadUInt16BE
+        throws: true
+        vectors:
+          - { arguments: ['FFA0', '0'], expected: '0xFFA0', source: 'arithmetic: the bytes FF A0, big-endian' }
+          - { arguments: ['FFA0', '1'], expected: 'throws', source: 'arithmetic: one byte is left' }
+          - { arguments: ['FFA0', '-1'], expected: 'throws', source: 'arithmetic: no index is negative' }
+  - id: video.hap-snappy-encode
+    fixture: png.hap.snappy-encoder
+    type: HapSnappyEncoder
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: [''], expected: '00', source: 'google/snappy, format_description.txt: the preamble of no bytes is the varint 0' }

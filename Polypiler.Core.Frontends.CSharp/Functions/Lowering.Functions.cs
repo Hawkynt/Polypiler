@@ -35,9 +35,9 @@ internal sealed partial class Lowering {
   /// <summary>
   /// The function type of a delegate type: a <c>Func</c> or an <c>Action</c> of any arity, or a delegate
   /// type of the file that is not generic. A parameter passed by reference or a <c>params</c> array has no
-  /// function type; <see langword="null"/> for a type that is no delegate.
+  /// function type, and neither has a span, which only the declaration of a delegate type may name; <see langword="null"/> for a type that is no delegate.
   /// </summary>
-  private IrType? FunctionType(ITypeSymbol? type, SyntaxNode node) {
+  private IrType? FunctionType(ITypeSymbol? type, SyntaxNode node, bool isDeclared = false) {
     if (type is not INamedTypeSymbol { TypeKind: TypeKind.Delegate, DelegateInvokeMethod: { } invoke })
       return null;
 
@@ -47,7 +47,12 @@ internal sealed partial class Lowering {
     if (invoke.ReturnsByRef || invoke.ReturnsByRefReadonly)
       throw new UnsupportedException(node, "a delegate that returns by reference");
 
-    return IrType.Function(new IrFunctionType([.. invoke.Parameters.Select(parameter => this.Map(parameter.Type, node))], this.Map(invoke.ReturnType, node)));
+    var types = invoke.Parameters.Select(parameter => this.Map(parameter.Type, node)).ToList();
+    var result = this.Map(invoke.ReturnType, node);
+    if (!isDeclared && (result.IsView || types.Any(type => type.IsView)))
+      throw new UnsupportedException(node, "a delegate that takes or returns a span");
+
+    return IrType.Function(new IrFunctionType(types, result));
   }
 
   /// <summary>
@@ -58,7 +63,7 @@ internal sealed partial class Lowering {
     if (declaration.TypeParameterList is not null)
       throw new UnsupportedException(declaration, "a generic delegate type");
 
-    this.FunctionType(model.GetDeclaredSymbol(declaration), declaration);
+    this.FunctionType(model.GetDeclaredSymbol(declaration), declaration, true);
   }
 
   /// <summary>
@@ -86,7 +91,7 @@ internal sealed partial class Lowering {
       return null;
 
     if (method.MethodKind == MethodKind.LocalFunction)
-      return new IrLocalRef(this.LocalFunction(method));
+      return this._lifted.TryGetValue(method, out var lifted) ? new IrFunctionRef(type, lifted) : new IrLocalRef(this.LocalFunction(method));
 
     if (this.IsOwn(method))
       return new IrFunctionRef(type, method.IsGenericMethod ? this.Instance(method, expression) : this.NameOf(method));
@@ -113,15 +118,16 @@ internal sealed partial class Lowering {
 
   /// <summary>The closure of a function inside a function: lowered with locals of its own, the outer ones restored after it.</summary>
   private IrLambda Nested(SyntaxNode node, IMethodSymbol symbol, BlockSyntax? block, ExpressionSyntax? expression) {
-    var (locals, outerBase) = (this._locals.ToList(), this._localBase);
+    var (locals, outerBase, outerBound) = (this._locals.ToList(), this._localBase, this._bound.Count);
     this._localBase += this._locals.Count;
     this._locals.Clear();
     try {
       var parameters = new List<IrLocal>();
       for (var index = 0; index < symbol.Parameters.Length; ++index) {
         var parameter = symbol.Parameters[index];
-        if (parameter.RefKind != RefKind.None || parameter.IsParams)
-          throw new UnsupportedException(node, parameter.IsParams ? "a params parameter of a lambda" : $"a {parameter.RefKind.ToString().ToLowerInvariant()} parameter of a lambda");
+        // One passed by reference has been refused with the delegate type, or is one of a function of the module.
+        if (parameter.IsParams)
+          throw new UnsupportedException(node, "a params parameter of a lambda");
 
         // The calls of a local function pass its default; a lambda's belongs to a delegate type the compiler makes.
         if (parameter.IsOptional && symbol.MethodKind != MethodKind.LocalFunction)
@@ -143,8 +149,9 @@ internal sealed partial class Lowering {
       else if (result == IrType.Void)
         this.Effect(expression!, statements);
       else
-        statements.Add(new IrReturn(this.Initialized(expression!, statements).Value));
+        this.Return(expression!, statements);
 
+      this.DeclareBound(statements, node, outerBound);
       var lambda = IrLambda.Of(parameters, result, [.. this._locals], new IrBlock(statements));
       this._nested.AddRange(parameters.Concat(this._locals));
       return lambda;
@@ -178,6 +185,9 @@ internal sealed partial class Lowering {
         throw new UnsupportedException(function, "an attribute on a local function");
 
       var symbol = model.GetDeclaredSymbol(function)!;
+      if (this.IsLifted(function, symbol))
+        continue;
+
       var type = IrType.Function(new IrFunctionType([.. symbol.Parameters.Select(parameter => this.Map(parameter.Type, function))], this.Map(symbol.ReturnType, function)));
       var variable = this.Local(function.Identifier.Text, type);
       this._variables[symbol] = variable;
@@ -211,6 +221,9 @@ internal sealed partial class Lowering {
       return null;
 
     var arguments = invocation.ArgumentList.Arguments;
+    if (this._lifted.TryGetValue(method, out var lifted))
+      return new IrCall(lifted, this.Map(method.ReturnType, invocation), this.Arguments(method, arguments, invocation));
+
     IrExpr callee;
     if (method.MethodKind == MethodKind.LocalFunction)
       callee = new IrLocalRef(this.LocalFunction(method));
