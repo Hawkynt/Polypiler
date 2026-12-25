@@ -74,6 +74,15 @@ public sealed class VbNetCapabilities {
   /// </summary>
   public const string UnionObject = "UnionObject";
 
+  /// <summary>
+  /// <c>Property P As T</c>, whose field the compiler declares (#3202): Visual Basic 10. Below, a
+  /// property with <c>Get</c> and <c>Set</c> over a private field <c>_P</c>.
+  /// </summary>
+  public const string AutoProperty = "AutoProperty";
+
+  /// <summary><c>ReadOnly Property P As T</c> set by a constructor alone (#3202): Visual Basic 14. Below, a property over a <c>ReadOnly</c> field.</summary>
+  public const string ReadOnlyAutoProperty = "ReadOnlyAutoProperty";
+
   /// <summary>The table of the language versions and frameworks as their references state them.</summary>
   public static VbNetCapabilities Standard { get; } = new([
     new(ImplicitLineContinuation, new Version(10, 0), null, "an explicit ' _' continuation"),
@@ -81,7 +90,9 @@ public sealed class VbNetCapabilities {
     new(SignedZeroMinMax, null, VisualBasicFramework.NetCoreApp31, "PlyMin, PlyMax"),
     new(ShortestFloatText, null, VisualBasicFramework.NetCoreApp31),
     new(WhiteSpaceTrim, null, VisualBasicFramework.Net46),
-    new(UnionObject, null, null)
+    new(UnionObject, null, null),
+    new(AutoProperty, new Version(10, 0), null, "Get and Set over a private field"),
+    new(ReadOnlyAutoProperty, new Version(14, 0), null, "Get over a private ReadOnly field")
   ]);
 
   /// <summary>The entries, in the order given.</summary>

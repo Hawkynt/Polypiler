@@ -117,13 +117,16 @@ internal sealed partial class VbNetWriter {
         statements.Add(new VnAssign(new VnName(this.LocalName(assign.Local)), "=", this.Expression(assign.Value)));
         break;
       case IrGlobalAssign assign:
-        statements.Add(new VnAssign(new VnName(this._globals[assign.Global.Name]), "=", this.Expression(assign.Value)));
+        statements.Add(new VnAssign(this.Global(assign.Global), "=", this.Expression(assign.Value)));
         break;
       case IrStore store:
-        statements.Add(new VnAssign(new VnInvoke(this.Expression(store.Array), [this.Index(store.Index)]), "=", this.Expression(store.Value)));
+        statements.Add(new VnAssign(new VnInvoke(this.Place(this.Expression(store.Array), store.Array.Type, statements), [this.Index(store.Index)]), "=", this.Expression(store.Value)));
         break;
       case IrFieldStore store:
-        statements.Add(new VnAssign(new VnMember(this.Expression(store.Target), this.FieldName(store.Field)), "=", this.Expression(store.Value)));
+        statements.Add(new VnAssign(new VnMember(this.Place(this.Expression(store.Target), store.Target.Type, statements), this.MemberOf(store.Target, store.Field)), "=", this.Expression(store.Value)));
+        break;
+      case IrExprStmt { Expression: IrMethodCall call }:
+        this.MethodStatement(call, statements);
         break;
       case IrExprStmt { Expression: var expression }:
         statements.Add(this.Effect(expression));
@@ -244,8 +247,10 @@ internal sealed partial class VbNetWriter {
     return new VnTry(body, catches, attempt.Finally is null ? null : this.Statements(attempt.Finally));
   }
 
-  /// <summary>The .NET name of an exception class; a class of the module's own is refused.</summary>
+  /// <summary>The name of a class: its own for one of the module, .NET's for an exception class of the library, which refuses one .NET lacks.</summary>
   private string ClassName(IrClassType type) {
+    if (this._typeNames.TryGetValue(type, out var own))
+      return own;
     if (type.IsLibrary && ExceptionName(type) is { } name)
       return name;
 

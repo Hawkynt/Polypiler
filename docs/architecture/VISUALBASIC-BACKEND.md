@@ -129,6 +129,8 @@ chooses by language version and framework:
 | Construct | First | Below |
 | --- | --- | --- |
 | implicit line continuation (a long table over several lines) | Visual Basic 10 | ` _` at the end of each line |
+| a property the compiler implements (`Public Property P As T`) | Visual Basic 10 | a private field with `Get` and `Set` |
+| the same without a setter (`Public ReadOnly Property P As T`) | Visual Basic 14 | a private field with `Get` |
 | `BitConverter.SingleToInt32Bits`, `Int32BitsToSingle` | .NET Standard 2.1 | through `BitConverter.GetBytes` |
 | `Math.Min`, `Math.Max` ordering -0 before +0 | .NET Core 3.0 | `PlyMin`, `PlyMax` |
 | the shortest text of a `Double` (`ToString` in the invariant culture) | .NET Core 3.0 | refused, `PLY2657` |
@@ -146,6 +148,13 @@ chooses by language version and framework:
 | a test of an exception's class | `TypeOf e Is T` |
 | closed tagged union `union<…>` (#1604) | `Object` under `Option Strict On`: `IrUnionOf` is `CObj(v)`; the tag `PlyUnionTag<n>(u)`, the first member `TypeOf u Is T`, `Nothing` the member that may be `Nothing`; a tested payload `DirectCast(u, T)`, an untested one `PlyUnionAs<n>_<m>(u)`, which throws an `InvalidCastException` for another member; `=`/`<>` `PlyUnionEquals<n>` (the same member, a number by `=`, a string ordinally, an object by identity) |
 | the record of a shape (#1588, #1604) | `Public NotInheritable Class` with a public field per key, each starting with the default of its type; `IrNew` is `New T()`, the constructor that sets nothing the class's own `New`; a class keeps the source's reference semantics, so a record written through one variable is read through another |
+| class, abstract or not (#3202) | `Class` inside the module, `MustInherit` for an abstract one, `NotInheritable` where nothing derives from it; `Inherits`, `Implements`; `Overridable`, `MustOverride`, `Overrides`, `NotOverridable Overrides` and, beside a method of a base with other parameters, `Overloads`; `Sub New` with `MyBase.New` or `Me.New` first; a base call `MyBase.M` |
+| interface, a method or property that implements one | `Interface`; `Implements I.M` at each member |
+| getter and setter | a `Property`; the setter is the method `set_P` where a property cannot hold it (it takes another type than the getter gives) |
+| shared field | a `Shared` field of its class; a private one is `Friend` where code outside the class names it |
+| cast up or down, a cast that may fail, a test | `DirectCast(e, T)`, `TryCast(e, T)`, `TypeOf e Is T` |
+| a constructor that does not run its base's (#1388) | `MyBase.New` with the empty class `PlyUninitialized`, a constructor of the base that runs no code |
+| equality of a record class | `PlyEquals`, which accepts `Nothing` on either side |
 | two blocks that each declare a variable of one name (#3211) | a declaration per block; the second gets a name of its own where Visual Basic does not let one hide the other |
 | `&&`, `||`, conditional | `AndAlso`, `OrElse`, `If(c, a, b)` |
 | loops, `continue` of a `for` with a step, switch, `break` | `Do … Loop`, a `GoTo` to a label before the step, `Select Case` with `Case Else` last, `Exit Do` / `Exit Select` |
@@ -159,10 +168,13 @@ helpers that cannot overflow: in the next wider type for 32 bits, in 32-bit halv
 conversion that keeps the low bits through `PlyWrap<T>` of the two's complement, the logical right
 shift of a signed value through `PlyShrU`, a step through `PlyStepWrap`.
 
-Refused: classes of the module's own other than the record of a shape, a shape whose constructor sets a field, interfaces, the dynamic type, foreign functions, structs
-without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
+A member whose name differs from another's by case alone, or is a member every object or exception has,
+gets a name of its own; a module function a class member hides is called through the module
+(`M.F(x)`).
+
+Refused: the dynamic type, foreign functions, structs without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
 that may be `Nothing`) (`PLY2656`), `=` of a union with a struct member, as in the C# backend, and
-the string operations of ECMA-262 (split, pad) (`PLY2657`).
+the string operations of ECMA-262 (split, pad) and a conversion of a number to `BigInt` (`PLY2657`).
 
 ### Verification of Visual Basic .NET
 
@@ -171,7 +183,8 @@ the string operations of ECMA-262 (split, pad) (`PLY2657`).
   returns what the IR interpreter returns; `VbNetIntegerChecksTests` calls the wrapping operations at
   the boundaries of each type and SplitMix64 with integer checks on; the first
   fixtures compile without a warning in every language version. `VbNetBackendTests` compiles them
-  against the reference assemblies of all nine frameworks.
+  against the reference assemblies of all nine frameworks. `VbNetClassTests` does the same for
+  hierarchies, interfaces, properties, clashing names and the classes of a script, whose values are node's.
 - `VbNetOracleTests` (layer `visualbasic`): `VbNetRunner` builds the modules with a generated driver by
   `dotnet build` of the pinned SDK, offline, and runs it: the prototype fixtures in every language
   version, the Visual Basic .NET fixtures as written and after the round trip, and the generated project.

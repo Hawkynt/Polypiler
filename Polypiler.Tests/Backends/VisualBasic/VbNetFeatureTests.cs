@@ -44,12 +44,17 @@ public sealed class VbNetFeatureTests {
     Compare(module, StringFixtures.CSharpCalls().Where(call => call.Class == name).Select(call => call.Call), name);
   }
 
-  /// <summary>The string fixtures that split and pad as ECMA-262 does, and the exceptions of classes of their own, are refused.</summary>
+  /// <summary>Every trap under every clause and the exception classes of the module (#3202).</summary>
+  [TestCase("Traps")]
+  [TestCase("Classes")]
+  public void ExceptionFixture_ComputesWhatTheInterpreterComputes(string file)
+    => Compare(ExceptionFixtures.Imported(file), ExceptionFixtures.Calls().Where(call => call.File == file).Select(call => call.Call), file);
+
+  /// <summary>The string fixtures that split and pad as ECMA-262 does are refused.</summary>
   [Test]
   public void FixturesBeyondTheSubset_AreRefused() {
     var tokens = PrototypeFixture.Import("Tokens.cs", System.IO.File.ReadAllText(StringFixtures.PathOf("Tokens.cs")));
     Assert.That(VbNetFixtures.Translate(tokens).Problems, Has.All.Contains("PLY2657").And.Some.Contains("StrSplit"));
-    Assert.That(VbNetFixtures.Translate(ExceptionFixtures.Imported("Traps")).Problems, Has.Some.Contains("PLY2656"));
   }
 
   /// <summary>Snippets of C# whose IR the backend writes with its helpers: steps, assignments as values, throws as values, checked operations.</summary>
