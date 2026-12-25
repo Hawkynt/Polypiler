@@ -141,4 +141,37 @@ public sealed class GivenBackEmitTests {
       }
       """)), Has.Some.Contains("a collection held by two variables"));
 
+  /// <summary>
+  /// A parameter a variable holds with a new array, written and given back, where every caller gives the result back to the variable it
+  /// passes, <c>excluded = exclude(table, excluded)</c> of compression/ppmd.js (#3165): the vector moved in and out. <c>CALLER</c> is the
+  /// body of a second caller beside one that gives each result back.
+  /// </summary>
+  private const string Moved = """
+    public static class S {
+      static int[] Mark(int[] s, int k) { var set = s; if (set.Length < 4) { set = new int[4]; } set[k & 3] = k; return set; }
+      static int[] Exclude(int[] t, int[] e) { var set = e; if (set == null) { set = new int[8]; } for (int i = 0; i < t.Length; i++) set[t[i] & 7] = 1; return set; }
+      public static int G() { var q = new int[2]; q = Mark(q, 1); int[] r = null; r = Exclude(new int[] { 1 }, r); return q[1] + r[1]; }
+      public static int F(int k) { CALLER }
+    }
+    """;
+
+  private static string Caller(string body) => Moved.Replace("CALLER", body, System.StringComparison.Ordinal);
+
+  [TestCase("var x = new int[2]; x = Mark(x, k); x = Mark(x, k + 1); return x[k & 3];", "fn mark(s: Vec<i32>, k: i32) -> Vec<i32>", "x = mark(x, ",
+    TestName = "AParameterGivenBackToTheVariableItCameFrom_IsMovedInAndOut")]
+  [TestCase("int[] e = null; for (int o = 0; o < 3; o++) e = Exclude(new int[] { o, k }, e); return e[k & 7];", "fn exclude(t: &[i32], e: Option<Vec<i32>>) -> Option<Vec<i32>>", "e = exclude(&",
+    TestName = "AParameterThatMayBeNullGivenBack_IsTheOptionOfTheVectorMovedInAndOut")]
+  [TestCase("var x = new int[2]; x[0] = 1; x = Mark(x, x[0] + k); return x[1];", "fn mark(s: Vec<i32>, k: i32) -> Vec<i32>", "x = mark(x, ",
+    TestName = "AnElementOfTheVariableInAnotherArgument_IsReadBeforeItMoves")]
+  public void AParameterEveryCallerTakesBack_IsMovedInAndOut(string body, string signature, string call) {
+    Assert.That(Problems(Caller(body)), Is.Empty);
+    var text = Emitted(Caller(body));
+    Assert.That(text, Does.Contain(signature).And.Contain(call), text);
+  }
+
+  [TestCase("var x = new int[2]; var y = Mark(x, k); return x[1] + y[1];", TestName = "ACallerThatKeepsTheResultApart_IsRefused")]
+  [TestCase("var x = new int[2]; x = Mark(x, k); var y = Mark(x, 1); return y[1];", TestName = "OneCallerOfTwoThatKeepsTheResultApart_IsRefused")]
+  public void AParameterACallerDoesNotTakeBack_IsRefused(string body)
+    => Assert.That(Problems(Caller(body)), Has.Some.Contains("the parameter 's' and a new array in one variable"));
+
 }

@@ -570,4 +570,44 @@ public sealed class RustCipherShapeTests {
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 
+  /// <summary>An array that may be null, moved into a function and given back to the variable it came from (compression/ppmd.js, #3165).</summary>
+  private const string Excluded = """
+    class Model {
+      /** @param {int32[]} symbols @param {boolean[]} excluded @returns {boolean[]} */
+      static exclude(symbols, excluded) {
+        /** @type {boolean[]} */
+        let set = excluded;
+        if (set === null) {
+          set = new Array(8);
+          for (let s = 0; s < 8; ++s) set[s] = false;
+        }
+        for (let k = 0; k < symbols.length; ++k) {
+          if (symbols[k] >= 0) set[symbols[k]] = true;
+        }
+        return set;
+      }
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) {
+      /** @type {boolean[]} */
+      let excluded = null;
+      for (let order = 0; order < 3; ++order) {
+        if (order === 1 && k > 5) continue;
+        excluded = Model.exclude([order + k & 7, -1, order], excluded);
+      }
+      let n = 0;
+      for (let s = 0; s < 8; ++s) if (excluded[s]) n += 1 << s;
+      return n;
+    }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task AnArrayMovedInAndGivenBack_RunsAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("excluded.mjs", Excluded).Module!;
+    PrototypeCall[] calls = [new("run", [0]), new("run", [3]), new("run", [7])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
 }
