@@ -321,6 +321,10 @@ public static partial class VbNetHelpers {
         return [SplitDeclaration()];
       case Pad:
         return [PadDeclaration()];
+      case FindValue or Find:
+        return [FindDeclaration(name)];
+      case TryAdd:
+        return [TryAddDeclaration()];
       case ReplaceFirst:
         return [ReplaceFirstDeclaration()];
       case Fixed:
@@ -431,7 +435,7 @@ public static partial class VbNetHelpers {
   /// <summary>Every fixed helper name, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     .. Integers.Select(Check), .. Integers.Select(Fix), .. Integers.Select(Saturate), Bits, AddBits, MulBits, .. Integers.Select(Wrap),
-    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, Repeat, Split, Pad, ReplaceFirst, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, "PlyToInt32", "PlyToUInt32", Fixed, FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
+    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, Repeat, Split, Pad, ReplaceFirst, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, FindValue, Find, TryAdd, "PlyToInt32", "PlyToUInt32", Fixed, FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
     Slice, SliceFrom, ViewIndex, ViewGet, ViewSet, ViewCopy, ViewTryCopy, ViewFill, ViewEqual, ViewToArray, ViewCast, LoadView, StoreView, .. WordWriters, BigToDouble, Write, RandomNumber, FromCodeUnits, "PlyEquals"
   ];
 

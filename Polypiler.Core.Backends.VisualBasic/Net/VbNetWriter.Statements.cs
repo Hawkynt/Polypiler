@@ -170,6 +170,9 @@ internal sealed partial class VbNetWriter {
       case IrForEachCollection { Collection.Type.IsList: true } loop:
         this.ForEachList(loop, statements);
         break;
+      case IrForEachCollection loop:
+        statements.Add(this.ForEachKeyed(loop));
+        break;
       case IrSwitch choice:
         statements.Add(this.Select(choice));
         break;

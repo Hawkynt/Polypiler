@@ -118,6 +118,17 @@ public sealed class VbNetCapabilities {
   /// <summary><c>System.Func</c> and <c>System.Action</c> of up to sixteen parameters (#3293): .NET Framework 4. Below, such a function type is refused.</summary>
   public const string DelegateOfSixteen = "DelegateOfSixteen";
 
+  /// <summary><c>HashSet(Of T)</c> (#3343): .NET Framework 3.5. Below, a set is refused.</summary>
+  public const string HashSet = "HashSet";
+
+  /// <summary>
+  /// The <c>Dictionary</c> and <c>HashSet</c> of .NET Core 3.0 (#3343): <c>TryAdd</c>, enumerators that
+  /// allow a removal and a replaced value, and a hash under which every NaN is one key and -0 is +0:
+  /// .NET Standard 2.1. Below, <c>PlyTryAdd</c>; a loop that may change what it walks and a
+  /// floating-point key are refused.
+  /// </summary>
+  public const string CoreDictionary = "CoreDictionary";
+
   /// <summary>The table of the language versions and frameworks as their references state them.</summary>
   public static VbNetCapabilities Standard { get; } = new([
     new(ImplicitLineContinuation, new Version(10, 0), null, "an explicit ' _' continuation"),
@@ -134,7 +145,9 @@ public sealed class VbNetCapabilities {
     new(StatementLambda, new Version(10, 0), null),
     new(ForEachVariable, new Version(11, 0), null, "a copy per pass"),
     new(DelegateOfFour, null, VisualBasicFramework.Net35),
-    new(DelegateOfSixteen, null, VisualBasicFramework.Net46)
+    new(DelegateOfSixteen, null, VisualBasicFramework.Net46),
+    new(HashSet, null, VisualBasicFramework.Net35),
+    new(CoreDictionary, null, VisualBasicFramework.NetStandard21, "PlyTryAdd")
   ]);
 
   /// <summary>The entries, in the order given.</summary>

@@ -221,6 +221,8 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
         return VbNetHelpers.SegmentOf(this.TypeName(viewed));
       case { IsList: true, Element: { } item }:
         return VbNetHelpers.ListOf(this.TypeName(item));
+      case { Kind: IrTypeKind.Map or IrTypeKind.Set } when this.KeyedName(type) is { } name:
+        return name;
       case { IsString: true }:
         return "String";
       case { IsOptional: true, Underlying: { IsOptionalReference: true } held }:

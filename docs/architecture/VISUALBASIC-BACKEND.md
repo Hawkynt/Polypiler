@@ -182,6 +182,8 @@ chooses by language version and framework:
 | two blocks that each declare a variable of one name (#3211) | a declaration per block; the second gets a name of its own where Visual Basic does not let one hide the other |
 | `list<T>` (#3220) | `System.Collections.Generic.List(Of T)`: `New`, `Count`, `l(i)`, `Add`, `Insert`, `RemoveAt`, `Clear`, `ToArray`; a literal is the list of an array. The last element taken is `PlyPopValue` (a `T?`) or `PlyPop` (a reference, `Nothing` for none). A search is `Contains` or `IndexOf`; one of a floating-point number by `===` `PlyIndexOfStrict`, one of a structure, or of a record by its fields, `PlyIndexOfEqual` with `PlyEquals`, where the list would use the reflection of `ValueType.Equals` |
 | a loop over a list | `For Each x As T In l`, which throws an `InvalidOperationException` after a change of the list as the IR's checked loop traps; a live loop whose body may change a list or runs other code is an index that reads `l.Count` before each pass; `Exit For`, `Continue For` |
+| `map<K, V>`, `set<T>` (#3343) | `System.Collections.Generic.Dictionary(Of K, V)`, `System.Collections.Generic.HashSet(Of T)`: `New`, `Count`, `m(k)`, `m(k) = v`, `Add`, `TryAdd` (`PlyTryAdd` below .NET Standard 2.1), `ContainsKey`, `Contains`, `Remove`, `Clear`. A key that may be absent is `PlyFindValue(Of K, V)(m, k)` (a `V?`) or `PlyFind(Of K, V)(m, k)` (a reference, `Nothing` for none) |
+| a loop over a map or a set | `For Each entry As System.Collections.Generic.KeyValuePair(Of K, V) In m` with the key and the value declared from the entry, `For Each k As K In m.Keys`, `In m.Values`, `In s`. The framework walks its slots: the order of insertion while nothing was removed, and the order of a source of .NET always |
 | an optional number, truth value or struct (#3221) | `T?`; none is `Nothing` and a value itself where the type is stated (a declaration, an assignment, an argument, a result), else `New T?()` and `New T?(v)`, as `Nothing` in `If(c, Nothing, x)` is 0; `x Is Nothing`, `x.Value`, `If(x, y)`; two fields `System.Nullable.Equals` |
 | a view and a memory of numbers (#3267) | `System.ArraySegment(Of T)`, which shares the array: Visual Basic refuses a variable of a `Span(Of T)` (BC30668) but lets one stand inside an expression. A field, a property or a variable nothing was stored into is the segment of an empty array. `ViewOf` is `New System.ArraySegment(Of T)(a)`, a part of a view `.Slice(s, n)`, the length `v.Count`, a `stackalloc` the segment of a new array |
 | an element of a view | `PlyViewGet(v, i)`, `PlyViewSet(v, i, x)`, and for a step `v.Array(PlyViewIndex(v, i))`: an `IndexOutOfRangeException` outside the view, where the segment's own indexer throws an `ArgumentOutOfRangeException` |
@@ -210,7 +212,10 @@ A member whose name differs from another's by case alone, or is a member every o
 gets a name of its own; a module function a class member hides is called through the module
 (`M.F(x)`).
 
-Refused: maps and sets, the dynamic type, volatile views, foreign functions, structs without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
+Refused: a loop over a type of map or set in JavaScript's order where the module removes from one of that type, and
+a live loop that may change what it walks, itself or in what it calls - below .NET Standard 2.1 a checked one as well -
+(`PLY2657`, #3347); a set for .NET Framework 2.0 and a floating-point key below .NET Standard 2.1, whose hash tells the
+NaNs and the zeros apart (`PLY2656`); the dynamic type, volatile views, foreign functions, structs without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
 that may be `Nothing`) (`PLY2656`), `=` of a union with a struct member, as in the C# backend, and
 code points of a string and every other operation of the host: arguments, environment, files,
 clocks (`PLY2657`).
@@ -236,7 +241,8 @@ clocks (`PLY2657`).
   an expression to node's values. `VbNetHostTests` holds the trims to the white space the standard lists, over every
   code unit, strings of code units and texts in UTF-8 to those written out, and accessors that use their own property.
   `VbNetEcmaTextTests` holds splits, paddings and replacements to the interpreter over pairs of texts, and `toFixed` to
-  its arbitrary precision at ties, beside them and at random numbers.
+  its arbitrary precision at ties, beside them and at random numbers. `VbNetMapTests` holds maps, sets and their loops to
+  the interpreter for keys and values of every kind, and each loop the framework would walk otherwise to its refusal.
 - `VbNetOracleTests` (layer `visualbasic`): `VbNetRunner` builds the modules with a generated driver by
   `dotnet build` of the pinned SDK, offline, and runs it: the prototype fixtures in every language
   version, the Visual Basic .NET fixtures as written and after the round trip, the generated project, and

@@ -98,7 +98,7 @@ public sealed class VbNetFeatureTests {
 
   [TestCase("public static double F(double x) { return x.ToString(System.Globalization.CultureInfo.InvariantCulture).Length; }", "vbnet/vb16.9/net4.8", "PLY2657")]
   [TestCase("public static string F(string s) { return s.Trim(); }", "vbnet/vb16.9/net3.5", "PLY2657")]
-  [TestCase("public static int F(System.Collections.Generic.Dictionary<int, int> l) { return l.Count; }", "vbnet/vb16.9", "PLY2656")]
+  [TestCase("public static int F(System.Collections.Generic.HashSet<int> l) { return l.Count; }", "vbnet/vb9/net2.0", "PLY2656")]
   [TestCase("public static int f(int a) { return a; } public static int F(int a) { return a; }", "vbnet/vb16.9", "PLY2658")]
   public void Construct_TheProfileCannotWrite_IsRefused(string methods, string profile, string code) {
     var translation = VbNetFixtures.Snippet(methods, VisualBasicProfile.Parse(profile));
@@ -107,8 +107,8 @@ public sealed class VbNetFeatureTests {
 
   [Test]
   public void Emit_OfAModuleItCannotWrite_Throws() {
-    var module = PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap("public static int F(System.Collections.Generic.Dictionary<int, int> l) { return l.Count; }"));
-    Assert.That(() => VisualBasicEmitter.EmitNet(module, VisualBasicProfile.VbNetLatest, FloatMode.Accurate, null), Throws.ArgumentException);
+    var module = PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap("public static int F(System.Collections.Generic.HashSet<int> l) { return l.Count; }"));
+    Assert.That(() => VisualBasicEmitter.EmitNet(module, VisualBasicProfile.Parse("vbnet/vb9/net2.0"), FloatMode.Accurate, null), Throws.ArgumentException);
     var broken = new IrModule("M", [new IrFunction("F", true, IrType.I32, [], [], new IrBlock([new IrReturn(new IrConst(IrType.Bool, 1))]))]);
     Assert.That(VisualBasicEmitter.Check(broken, VisualBasicProfile.VbNetLatest), Is.Not.Empty);
     Assert.That(() => VisualBasicEmitter.BuildNet(broken, VisualBasicProfile.VbNetLatest, FloatMode.Accurate, null), Throws.ArgumentException);
