@@ -253,6 +253,8 @@ mapping lives in the lowering's library table, as the `String` members and `Rege
 | `java.nio.ByteBuffer.allocate(n)`, `allocateDirect(n)`, `wrap(a)`, `wrap(a, offset, length)`; `ByteOrder.BIG_ENDIAN`, `LITTLE_ENDIAN`, `nativeOrder()` | an object of the module's class `ByteBuffer` over a `ByteArray` it shares with `wrap` and `array()`, with its position, its limit and its order, big-endian until `order(o)` changes it; `ByteOrder` a class of one flag, `nativeOrder()` little-endian as on x86 and ARM (#2726) | a class of the translation over `byte[]` |
 | `position`, `limit` (both read and set), `capacity`, `remaining`, `hasRemaining`, `rewind`, `flip`, `clear`, `order`, `array`, `arrayOffset`, `hasArray`, `isDirect`, `toString` | field reads and stores; a position or a limit outside throws `IllegalArgumentException` with the JDK's message, and a limit below the position moves the position | - |
 | `get`, `put` of a byte, at the position or at an index, and of a `ByteArray` or a range of one; `getShort` … `getDouble`, `putShort` … `putDouble`, at the position or at an index, and the properties `short` … `double` | functions of the module that assemble the bytes in the buffer's order with shifts, `FloatBits` and `BitsFloat`; past the limit a relative get throws `BufferUnderflowException` and a put `BufferOverflowException`, an index outside `IndexOutOfBoundsException`, a range outside the array `IndexOutOfBoundsException` | - |
+| `java.security.MessageDigest.getInstance(name)` of a constant name: `MD5`, `SHA-1` (`SHA`, `SHA1`), `SHA-256`, `SHA-384`, `SHA-512` (and `SHA256` …), in any case, or their object identifiers | an object of the module's class `MessageDigest` with the name as given (`algorithm`), the length of the hash (`digestLength`) and a digest of the host, `HostDigestNew` (#2993) | `IncrementalHash.CreateHash`, from net4.8 and netstandard2.0 |
+| `update(b)`, `update(b, offset, length)`, `update(byte)`, `digest()`, `digest(b)`, `reset()`, `algorithm`, `digestLength` and their getters | `HostDigestUpdate` and `HostDigestFinish` in functions of the module; a range checked in the JDK's order: `IllegalArgumentException` "Input buffer too short" where fewer bytes follow the offset than the length, nothing for a length of 0, then `ArrayIndexOutOfBoundsException` "Range [o, o + l) out of bounds for length n"; `digest` resets, `digest(b)` hashes `b` after the bytes before | `AppendData`, `GetHashAndReset` |
 
 Every other member of `File` is refused (PLY1630), as is a charset other than UTF-8. So are the views of
 a buffer (`asFloatBuffer`, `slice`, `duplicate`), `mark` and `reset`, `compact`, `getChar` and
@@ -260,6 +262,11 @@ a buffer (`asFloatBuffer`, `slice`, `duplicate`), `mark` and `reset`, `compact`,
 what remains of it. `BufferUnderflowException` and `BufferOverflowException` are thrown as the IR's
 `Exception` of no message, which a catch of `RuntimeException` selects; a catch naming either is refused. A class of the
 program named `File`, or a file that imports no `java.io.File` (nor `java.io.*`), keeps its own meaning.
+
+`MessageDigest` refuses MD2, SHA-224, SHA-512/224, SHA-512/256 and SHA-3, which the BCL lacks before
+.NET 8 or on every platform; a name the JDK has not, which throws `NoSuchAlgorithmException` there; a
+name not known when the program is translated; a provider; `isEqual`, `clone`, `toString` and every
+other member. The other backends refuse a module that hashes.
 
 ## Refusals
 

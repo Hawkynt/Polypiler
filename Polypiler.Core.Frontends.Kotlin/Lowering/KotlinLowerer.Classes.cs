@@ -1254,6 +1254,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsJavaFile(receiver.Type))
       return this.JavaFileProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaFileMemberRefused(member, member.Name);
 
+    if (this.IsMessageDigest(receiver.Type))
+      return this.MessageDigestProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw MessageDigestMemberRefused(member, member.Name);
+
     if (this.IsByteBuffer(receiver.Type) || this.IsByteOrder(receiver.Type))
       return (this.IsByteBuffer(receiver.Type) ? this.ByteBufferProperty(receiver, member) : null) ?? this.ExtensionRead(receiver, member)
         ?? throw JavaNioMemberRefused(member, this.IsByteBuffer(receiver.Type) ? "ByteBuffer" : "ByteOrder", member.Name);
@@ -1403,6 +1406,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsJavaFile(receiver.Type))
       return this.JavaFileCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaFileMemberRefused(call, member.Name);
+
+    if (this.IsMessageDigest(receiver.Type))
+      return this.MessageDigestCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw MessageDigestMemberRefused(call, member.Name);
 
     if (this.IsByteBuffer(receiver.Type))
       return this.ByteBufferCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, "ByteBuffer", member.Name);

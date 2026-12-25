@@ -82,7 +82,8 @@ public sealed class CppHostTests {
 
   [Test]
   public void EveryOperation_IsWrittenOrRefusedByName() {
-    foreach (var op in Enum.GetValues<IrHostOp>().Where(op => op != IrHostOp.Open && !IrHostOperations.OperandsOf(op).Any(type => type == IrHostFiles.TextFileType))) {
+    // A digest (#2993) takes a digest of the host as its operand, and HostDigestBackendTests holds its refusal.
+    foreach (var op in Enum.GetValues<IrHostOp>().Where(op => op != IrHostOp.Open && !IrHostDigests.IsDigest(op) && !IrHostOperations.OperandsOf(op).Any(type => type == IrHostFiles.TextFileType))) {
       var operands = IrHostOperations.OperandsOf(op).Select(type => type.IsString ? (IrExpr)new IrStrConst("p") : C(type, 1));
       var problems = CppEmitter.Check(Statement(IrHost.Of(op, [.. operands])));
       if (_written.Contains(op))

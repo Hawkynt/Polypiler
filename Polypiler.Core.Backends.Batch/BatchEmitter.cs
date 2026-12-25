@@ -129,6 +129,11 @@ public static partial class BatchEmitter {
     if (javaHashed.Count > 0)
       return ([], [.. javaHashed.Select(name => Diagnostic.Create(Unsupported, null, $"a map or a set in the JVM's order in {name}"))]);
 
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return ([], [.. digests.Select(name => Diagnostic.Create(Unsupported, null, $"a digest in {name}"))]);
+
     try {
       var lowered = SequenceFusion.Run(module);
       var emitter = new UnifiedEmitter(lowered);

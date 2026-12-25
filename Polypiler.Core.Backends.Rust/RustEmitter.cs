@@ -215,6 +215,11 @@ public static partial class RustEmitter {
     if (javaHashed.Count > 0)
       return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in Rust profile '{profile.Name}' (in {name})"))];
 
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return [.. digests.Select(name => InexpressibleDescriptor.At($"'a digest' cannot be expressed in Rust profile '{profile.Name}' (in {name})"))];
+
     return Written(module, profile, capabilities ?? RustCapabilities.Default, options ?? RustEmitOptions.Default).Writer.Problems;
   }
 

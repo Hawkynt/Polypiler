@@ -56,6 +56,10 @@ public static partial class IrInterpreter {
       for (var index = 0; index < operands.Length; ++index)
         operands[index] = this.Evaluate(operation.Arguments[index], frame);
 
+      // A digest hashes in the interpreter itself (#2993): it needs no host.
+      if (IrHostDigests.IsDigest(operation.Op))
+        return DigestOperation(operation.Op, operands);
+
       var host = this.Host ?? throw new InvalidOperationException(NoHost);
       if (IrHostOperations.IsFile(operation.Op))
         return FileOperation(operation, operands, host);
@@ -104,6 +108,38 @@ public static partial class IrInterpreter {
           // An operation without an arm is a defect of this switch, never the platform (#2978).
           throw new System.ArgumentException($"The host operation '{IrHostOperations.Name(operation.Op)}' has no meaning in the interpreter.", nameof(operation));
       }
+    }
+
+    /// <summary>
+    /// An operation of a digest (#2993) over .NET's <see cref="System.Security.Cryptography.IncrementalHash"/>:
+    /// a new one of the algorithm, the bytes of a range appended - a range outside the array traps - and the
+    /// hash taken and the digest reset.
+    /// </summary>
+    private static object DigestOperation(IrHostOp op, object[] operands) {
+      if (op == IrHostOp.DigestNew) {
+        var name = (string)operands[0] switch {
+          "MD5" => System.Security.Cryptography.HashAlgorithmName.MD5,
+          "SHA-1" => System.Security.Cryptography.HashAlgorithmName.SHA1,
+          "SHA-256" => System.Security.Cryptography.HashAlgorithmName.SHA256,
+          "SHA-384" => System.Security.Cryptography.HashAlgorithmName.SHA384,
+          _ => System.Security.Cryptography.HashAlgorithmName.SHA512
+        };
+        return System.Security.Cryptography.IncrementalHash.CreateHash(name);
+      }
+
+      var digest = (System.Security.Cryptography.IncrementalHash)operands[0];
+      if (op == IrHostOp.DigestUpdate) {
+        var bytes = (byte[])operands[1];
+        var offset = System.Convert.ToInt64(operands[2], System.Globalization.CultureInfo.InvariantCulture);
+        var length = System.Convert.ToInt64(operands[3], System.Globalization.CultureInfo.InvariantCulture);
+        if (offset < 0 || length < 0 || offset > bytes.Length - length)
+          throw new IrTrapException(IrTrap.IndexOutOfRange);
+
+        digest.AppendData(bytes, (int)offset, (int)length);
+        return NullReference.Value;
+      }
+
+      return digest.GetHashAndReset();
     }
 
     /// <summary>

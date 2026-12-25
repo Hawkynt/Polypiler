@@ -116,6 +116,8 @@ internal sealed partial class KotlinLowerer {
         return this.ScaledDecimal(constructor, scaled, member.Name == "toFloat" ? IrType.F32 : IrType.F64);
       case KMember member when this.JavaNioStatic(member, call) is { } nio:
         return nio;
+      case KMember member when this.JavaSecurityStatic(member, call) is { } security:
+        return security;
       case KMember member when this.JavaStatic(member, call) is { } java:
         return java;
       case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "io" } } member when this.QualifiedJavaIo(member, call) is { } io:

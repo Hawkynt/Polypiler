@@ -106,6 +106,19 @@ the host reach each language's own exceptions?
      `File.Move` or `Directory.Move` and `Directory.GetCurrentDirectory`, on every profile with the row
      `host files`. JavaScript refuses each once: "host operation '<name>' is not written by the
      JavaScript backend: the status of a path (#2720)".
+   - Digests (#2993), for Java's `java.security.MessageDigest`:
+     - `HostDigestNew(algorithm)`: a new digest, an object of the opaque class `Digest`, of a constant
+       name among `MD5` (RFC 1321) and `SHA-1`, `SHA-256`, `SHA-384`, `SHA-512` (FIPS 180-4); the
+       verifier refuses any other name and a name that is no constant.
+     - `HostDigestUpdate(digest, bytes, offset, length)`: the bytes of a range of a `u8[]` hashed; a
+       range outside the array traps with `IndexOutOfRange`.
+     - `HostDigestFinish(digest)`: the hash of what was hashed since the digest was made or last
+       finished, a new `u8[]`, and the digest reset.
+
+     They need no host: the interpreter hashes with .NET's `IncrementalHash`, and so does C# from
+     .NET Framework 4.8 and .NET Standard 2.0 on (the row `IncrementalHash`); net2.0, net3.5 and net4.6
+     refuse each: "host operation '<name>' cannot be expressed in profile '<profile>': it has no
+     digest". Every other backend refuses a module that hashes, naming each function that does.
 
    The verifier checks their operand types. The interpreter runs them against an `IIrHost` the caller
    supplies. The tests give it a fixed host: fixed arguments, environment, platform and clock, and an

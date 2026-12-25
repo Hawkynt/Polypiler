@@ -68,6 +68,27 @@ public static class CSharpHostFiles {
     }
     """;
 
+  /// <summary>The name of <see cref="HostDigest"/>.</summary>
+  public const string HostDigestName = "HostDigest";
+
+  /// <summary>
+  /// The update of a digest (#2993): a range outside the array throws the <c>IndexOutOfRangeException</c> of the IR's
+  /// trap, where <c>IncrementalHash.AppendData</c> would throw an <c>ArgumentOutOfRangeException</c>; the range is then
+  /// appended. C# 2, as the other nested classes; the profiles from .NET Framework 4.8 on have <c>IncrementalHash</c>.
+  /// </summary>
+  public const string HostDigest = """
+    public static class HostDigest {
+
+      public static void Update(global::System.Security.Cryptography.IncrementalHash digest, byte[] bytes, int offset, int length) {
+        if (offset < 0 || length < 0 || offset > bytes.Length - length)
+          throw new global::System.IndexOutOfRangeException();
+
+        digest.AppendData(bytes, offset, length);
+      }
+
+    }
+    """;
+
   /// <summary>
   /// The clock of the host (#2067, #2068) in nanoseconds: the wall clock from <c>DateTime.UtcNow</c>
   /// in ticks of 100 ns since 0001-01-01, less the ticks of 1970-01-01; the offset of the local zone at

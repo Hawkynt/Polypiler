@@ -176,7 +176,7 @@ public static class IrHostFiles {
     _ => "utf-16"
   };
 
-  private static IrClassType Opaque(string name) {
+  internal static IrClassType Opaque(string name) {
     var type = new IrClassType(name) { IsLibrary = true, IsSealed = true };
     type.Inherit(null, []);
     type.Define([]);

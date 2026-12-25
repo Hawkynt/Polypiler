@@ -159,7 +159,28 @@ public enum IrHostOp {
   /// The working directory of the process, the absolute path a relative path is resolved against, a
   /// string (#2720); without operands.
   /// </summary>
-  WorkingDirectory
+  WorkingDirectory,
+
+  /// <summary>
+  /// A new digest (#2993) of the algorithm its one string operand names, a constant of
+  /// <see cref="IrHostDigests.Algorithms"/>: an object of <see cref="IrHostDigests.DigestType"/> that has
+  /// hashed nothing yet.
+  /// </summary>
+  DigestNew,
+
+  /// <summary>
+  /// Hashes a range of bytes (#2993): the digest, a <c>u8[]</c>, the offset and the length of the range,
+  /// both <c>i32</c>; it stands in an <see cref="IrExprStmt"/>, and a range outside the array traps with
+  /// <see cref="IrTrap.IndexOutOfRange"/>.
+  /// </summary>
+  DigestUpdate,
+
+  /// <summary>
+  /// The hash of the bytes its one digest has hashed since it was made or last finished, a new
+  /// <c>u8[]</c> of the algorithm's length (#2993); the digest is reset, as <c>MessageDigest.digest</c> and
+  /// <c>IncrementalHash.GetHashAndReset</c> reset theirs.
+  /// </summary>
+  DigestFinish
 
 }
 
@@ -207,7 +228,8 @@ public static class IrHostOperations {
     IrHostOp.Size or IrHostOp.Random => IrType.F64,
     IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Program or IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.LocalAbbreviation or IrHostOp.WorkingDirectory => IrType.String,
     IrHostOp.Exists or IrHostOp.LocalIsDst or IrHostOp.IsDirectory => IrType.Bool,
-    IrHostOp.SecureRandomBytes => IrType.Array(IrType.U8),
+    IrHostOp.SecureRandomBytes or IrHostOp.DigestFinish => IrType.Array(IrType.U8),
+    IrHostOp.DigestNew => IrHostDigests.DigestType,
     IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock or IrHostOp.Modified => IrType.I64,
     IrHostOp.Open or IrHostOp.Input => IrHostFiles.TextFileType,
     _ => IrType.Void
@@ -252,6 +274,8 @@ public static class IrHostOperations {
     IrHostOp.Exit or IrHostOp.SecureRandomBytes => [IrType.I32],
     IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.Close => [IrHostFiles.TextFileType],
     IrHostOp.WriteFile => [IrHostFiles.TextFileType, IrType.String],
+    IrHostOp.DigestUpdate => [IrHostDigests.DigestType, IrType.Array(IrType.U8), IrType.I32, IrType.I32],
+    IrHostOp.DigestFinish => [IrHostDigests.DigestType],
     _ => [IrType.String]
   };
 
@@ -281,6 +305,9 @@ public static class IrHostOperations {
         ? $"a {(expected[0] == IrHostFiles.BinaryFileType ? "binary" : "text")} write of a {wrong.Given}"
         : $"{Name(operation.Op)} of a {wrong.Given}, expected a {wrong.Wanted}";
 
+    if (operation.Op == IrHostOp.DigestNew && !(operation.Arguments[0] is IrStrConst { Value: var algorithm } && IrHostDigests.Algorithms.Contains(algorithm)))
+      return $"{Name(operation.Op)} of an algorithm but the constants {string.Join(", ", IrHostDigests.Algorithms)}";
+
     var type = operation.File is { } opened ? IrHostFiles.TypeOf(opened.Binary) : TypeOf(operation.Op, operation.Arguments);
     return operation.Type == type ? null : $"{Name(operation.Op)} has the type {operation.Type}, expected {type}";
   }
@@ -294,7 +321,7 @@ public static class IrHostOperations {
   /// <param name="op">The operation.</param>
   /// <param name="profile">The name of the profile.</param>
   /// <returns>The message.</returns>
-  public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no {(IsFile(op) ? "file system" : IsZoneRecord(op) ? "zone record" : IsClock(op) ? "clock" : "process")}";
+  public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no {(IsFile(op) ? "file system" : IsZoneRecord(op) ? "zone record" : IsClock(op) ? "clock" : IrHostDigests.IsDigest(op) ? "digest" : "process")}";
 
   /// <summary>What a backend says of an operation of the status of a path (#2720) that it does not write yet.</summary>
   /// <param name="op">The operation.</param>

@@ -69,11 +69,12 @@ public sealed class HostProgramTests {
       [IrHostOp.MakeDirectory] = "file", [IrHostOp.RemoveDirectory] = "file", [IrHostOp.List] = "file", [IrHostOp.Size] = "file",
       [IrHostOp.IsDirectory] = "file", [IrHostOp.Modified] = "file", [IrHostOp.Rename] = "file", [IrHostOp.WorkingDirectory] = "file",
       [IrHostOp.WallClock] = "clock", [IrHostOp.LocalOffset] = "clock", [IrHostOp.MonotonicClock] = "clock", [IrHostOp.Sleep] = "clock",
-      [IrHostOp.LocalIsDst] = "clock", [IrHostOp.LocalAbbreviation] = "clock"
+      [IrHostOp.LocalIsDst] = "clock", [IrHostOp.LocalAbbreviation] = "clock",
+      [IrHostOp.DigestNew] = "digest", [IrHostOp.DigestUpdate] = "digest", [IrHostOp.DigestFinish] = "digest"
     };
     Assert.That(Enum.GetValues<IrHostOp>(), Is.EquivalentTo(groups.Keys), "an operation without a group");
     foreach (var (op, group) in groups)
-      Assert.That(IrHostOperations.IsFile(op) ? "file" : IrHostOperations.IsClock(op) ? "clock" : "process", Is.EqualTo(group), op.ToString());
+      Assert.That(IrHostOperations.IsFile(op) ? "file" : IrHostOperations.IsClock(op) ? "clock" : IrHostDigests.IsDigest(op) ? "digest" : "process", Is.EqualTo(group), op.ToString());
     Assert.That(groups.Keys.Count(op => IrHostOperations.IsFile(op) && IrHostOperations.IsClock(op)), Is.Zero);
   }
 

@@ -14,6 +14,7 @@ public static class IrHostEffects {
   private static readonly IrPlace _files = IrResources.Of(IrResourceKind.FileSystem);
   private static readonly IrPlace _clock = IrResources.Of(IrResourceKind.Clock);
   private static readonly IrPlace _random = IrResources.Of(IrResourceKind.Random);
+  private static readonly IrPlace _digests = IrResources.Of(IrResourceKind.Digest);
 
   private static readonly IrEffects _environmentRead = Reading(_environment);
   private static readonly IrEffects _filesRead = Reading(_files);
@@ -66,7 +67,11 @@ public static class IrHostEffects {
     [IrHostOp.Modified] = _ => _filesRead with { MayTrap = true },
     [IrHostOp.Rename] = _ => _filesWritten,
     // The working directory is fixed for the run, as no operation of the IR changes it.
-    [IrHostOp.WorkingDirectory] = _ => _environmentRead
+    [IrHostOp.WorkingDirectory] = _ => _environmentRead,
+    // A digest (#2993) is a new object; an update and a finish read and change what it has hashed, and an update of a range outside its array traps.
+    [IrHostOp.DigestNew] = _ => new() { Allocates = true },
+    [IrHostOp.DigestUpdate] = _ => new() { Reads = Set(_digests), Writes = Set(_digests), MayTrap = true },
+    [IrHostOp.DigestFinish] = _ => new() { Reads = Set(_digests), Writes = Set(_digests), Allocates = true }
   };
 
   /// <summary>Whether an operation has its row.</summary>
