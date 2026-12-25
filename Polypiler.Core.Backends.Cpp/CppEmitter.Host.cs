@@ -13,7 +13,7 @@ public static partial class CppEmitter {
       switch (operation.Op) {
         case IrHostOp.WriteOutput or IrHostOp.WriteError:
           this._sourceIncludes.Add("<iostream>");
-          return $"std::{(operation.Op == IrHostOp.WriteOutput ? "cout" : "cerr")} << {this.EmitExpr(operation.Arguments[0])}";
+          return $"std::{(operation.Op == IrHostOp.WriteOutput ? "cout" : "cerr")} << {this.EmitText(operation.Arguments[0])}";
         case IrHostOp.Random:
           return this.CallHost(CppHelpers.HostRandom, operation);
         case IrHostOp.SecureRandomBytes:
