@@ -89,6 +89,10 @@ internal static partial class CppHelpers {
   public const string Pdep = "ply_pdep";
   public const string ListRemoveLastRef = "ply_list_pop_ref";
   public const string UnionAs = "ply_union_as";
+  public const string HostRandom = "ply_random";
+  public const string HostSecureBytes = "ply_secure_bytes";
+  public const string HostWallClock = "ply_wall_clock";
+  public const string HostMonotonicClock = "ply_monotonic_clock";
 
   public sealed record HelperSpec(string Code, string[] Headers);
 
@@ -106,7 +110,8 @@ internal static partial class CppHelpers {
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
     ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListIndexOf,
-    GenericCompare, FormatFloat, ToUtf16
+    GenericCompare, FormatFloat, ToUtf16,
+    HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
 
   private static readonly Dictionary<string, HelperSpec> _specs = new(StringComparer.Ordinal) {
@@ -1526,7 +1531,43 @@ internal static partial class CppHelpers {
         list.pop_back();
         return value;
       }
-      """, ["<utility>", "<vector>"])
+      """, ["<utility>", "<vector>"]),
+
+    [HostRandom] = new("""
+      double ply_random() {
+        thread_local std::mt19937_64 engine = [] {
+          std::random_device source;
+          std::seed_seq seed{source(), source(), source(), source(), source(), source(), source(), source()};
+          return std::mt19937_64(seed);
+        }();
+        return static_cast<double>(engine() >> 11) * 0x1.0p-53;
+      }
+      """, ["<random>"]),
+
+    [HostSecureBytes] = new("""
+      std::vector<std::uint8_t> ply_secure_bytes(std::int32_t count) {
+        if (count < 0)
+          throw std::overflow_error("integer overflow");
+        std::vector<std::uint8_t> bytes(static_cast<std::size_t>(count));
+        std::random_device source;
+        for (std::size_t i = 0; i < bytes.size();)
+          for (std::uint32_t drawn = source(), left = 4; left != 0 && i < bytes.size(); --left, drawn >>= 8)
+            bytes[i++] = static_cast<std::uint8_t>(drawn);
+        return bytes;
+      }
+      """, ["<cstddef>", "<cstdint>", "<random>", "<stdexcept>", "<vector>"]),
+
+    [HostWallClock] = new("""
+      std::int64_t ply_wall_clock() {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+      }
+      """, ["<chrono>", "<cstdint>"]),
+
+    [HostMonotonicClock] = new("""
+      std::int64_t ply_monotonic_clock() {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+      }
+      """, ["<chrono>", "<cstdint>"])
   };
 
   /// <summary>Returns the helper specification for a helper name.</summary>
