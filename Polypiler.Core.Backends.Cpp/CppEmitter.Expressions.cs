@@ -442,6 +442,8 @@ public static partial class CppEmitter {
           return this.EmitStringIntrinsic(intrinsic, args);
         case >= IrIntrinsicOp.EnumToString and <= IrIntrinsicOp.EnumValues:
           return this.EmitEnumIntrinsic(intrinsic, args);
+        case IrIntrinsicOp.RegexTest:
+          return this.EmitRegexTest(intrinsic, args[0]);
         default:
           return this.EmitScalarAndBitIntrinsic(intrinsic, args);
       }

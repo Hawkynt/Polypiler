@@ -92,8 +92,8 @@ public sealed class CppProfileAndApiTests {
   [Test]
   public void CheckAndEmit_UnsupportedIntrinsic_ReportsPLY1452() {
     var s = L("s", IrType.String);
-    var re = new IrIntrinsic(IrIntrinsicOp.RegexTest, IrType.Bool, [R(s), new IrStrConst("a+"), new IrStrConst("")]);
-    var mod = new IrModule("Re", [Function("test", IrType.Bool, [s], new IrReturn(re))]);
+    var real = new IrIntrinsic(IrIntrinsicOp.ParseFloatEcma, IrType.F64, [R(s)]);
+    var mod = new IrModule("Reals", [Function("real", IrType.F64, [s], new IrReturn(real))]);
     var problems = CppEmitter.Check(mod);
     Assert.That(problems.Any(p => p.Code == CppEmitter.UnsupportedIntrinsicCode), Is.True);
     Assert.That(() => CppEmitter.Emit(mod), Throws.ArgumentException);
