@@ -143,7 +143,7 @@ public sealed class KotlinCollectionsTests {
   [TestCase("fun f(): Int { var l = listOf(1); l += 2; return l.size }", "PLY1620")]
   [TestCase("fun f(): Int { val s = setOf(1); s[0] = 1; return 0 }", "PLY1620")]
   [TestCase("fun f(): Int { val m = mutableMapOf(1 to 2); m[1] += 1; return 0 }", "PLY1620")]
-  [TestCase("fun f(): Int = listOf(1).sorted().size", "PLY1620")]
+  [TestCase("fun f(): Int = listOf(1).shuffled().size", "PLY1620")]
   [TestCase("fun f(): Int = setOf(1).get(0)", "PLY1620")]
   [TestCase("fun f(): Int = mapOf(1 to 1).add(0)", "PLY1620")]
   [TestCase("fun f(): Int { val m = mapOf(1 to 1); val k = m.keys; return k.size }", "PLY1620")]
