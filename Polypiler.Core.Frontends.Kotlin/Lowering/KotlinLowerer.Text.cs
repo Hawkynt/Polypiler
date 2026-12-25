@@ -539,12 +539,19 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// <c>String(chars)</c> and <c>String(chars, offset, length)</c> of a <c>CharArray</c>: the string of its
   /// code units, of all of them or of a range (#2703); a range outside the array traps as <c>substring</c>
-  /// does. <c>String</c> of bytes decodes them, which is outside the subset.
+  /// does. <c>String(bytes)</c> and <c>String(bytes, charset)</c> decode all of a <c>ByteArray</c>, in UTF-8 where no charset is named (#2920).
   /// </summary>
   private IrExpr StringOfCodeUnits(IReadOnlyList<KExpression> arguments, KCall call) {
     var units = this.Value(this.Expression(arguments[0], IrType.Array(IrType.U16)));
-    if (units.Type != IrType.Array(IrType.U16))
-      throw Refuse(KotlinFrontend.Function, call, $"String of a {Spelled(units.Type)} is outside the imported subset: a CharArray is in it, bytes to decode are not");
+    if (units.Type == IrType.Array(IrType.I8)) {
+      if (arguments.Count == 3)
+        throw Refuse(KotlinFrontend.Function, call, "String of a range of bytes is outside the imported subset");
+
+      return this.Decoded(units, arguments.Count == 2 ? this.CharsetOf(arguments[1]) : Charset.Utf8);
+    }
+
+    if (units.Type != IrType.Array(IrType.U16) || arguments.Count == 2)
+      throw Refuse(KotlinFrontend.Function, call, $"String of a {Spelled(units.Type)} is outside the imported subset: a CharArray, or a ByteArray with a charset, is in it");
 
     if (arguments.Count == 1)
       return new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [units]);

@@ -186,7 +186,7 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' of kotlin.math or java.lang.Math is outside the imported subset");
 
     switch (name) {
-      case "String" when arguments.Count is 1 or 3 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)) && this.TypeNamed(name) is null:
+      case "String" when arguments.Count is >= 1 and <= 3 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)) && this.TypeNamed(name) is null:
         return this.StringOfCodeUnits(arguments, call);
       case "File" when this.IsJavaFileConstructor(name):
         return this.NewJavaFile(call);
@@ -774,6 +774,10 @@ internal sealed partial class KotlinLowerer {
           : new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]);
         return new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [text, start, new IrBinary(IrBinaryOp.Subtract, end, start)]);
       }
+      case "toByteArray" when arguments.Count <= 1:
+        return this.Encoded(receiver, arguments.Count == 0 ? Charset.Utf8 : this.CharsetOf(arguments[0]));
+      case "encodeToByteArray" when arguments.Count == 0:
+        return this.Encoded(receiver, Charset.Utf8);
       default:
         return this.StringMember(name, receiver, arguments, call)
           ?? throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a String is outside the imported subset");
