@@ -131,4 +131,6 @@ Every transcendental implementation is correctly rounded (converted from CORE-MA
 Both are correctly rounded, so `pow(2, y)` and ECMA-262's `2 ** y` give the bits of `exp2(y)` for every
 `y`, the special values included. Where a target lacks the power, the legalization therefore writes a
 power of the constant 2 as `Exp2`, natively where the target has it and as its portable implementation
-otherwise, which needs no logarithm of the base (#3180).
+otherwise, which needs no logarithm of the base (#3180). Where the exponent is an integer made a float that an int32 holds (i8, i16,
+u8, u16 or i32), the power is `ScaleB(1, n)` instead, which is exact and needs no polynomial at all; a u32
+or a 64-bit exponent stays `Exp2` (#3245).
