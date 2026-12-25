@@ -67,6 +67,8 @@ internal sealed partial class VbNetWriter {
         return Method(arguments[0], "ToString", new VnName(Invariant));
       case IrIntrinsicOp.FormatRadix when NumberTextOperations.RadixOf(intrinsic) is { } form:
         return this.Radix(first, arguments[0], form.Radix, form.MinDigits, form.Upper, form.Mode);
+      case IrIntrinsicOp.RegexTest:
+        return this.RegexTest(intrinsic, arguments[0]);
       case IrIntrinsicOp.ParseIntEcma when this.Has(VbNetCapabilities.ExactFloatParse):
         return new VnInvoke(this.Helper(VbNetHelpers.ParseInt), [arguments[0], arguments.Count > 1 ? arguments[1] : new VnLiteral("0")]);
       default:

@@ -150,6 +150,8 @@ chooses by language version and framework:
 | the text of a number or a truth value of ECMA-262 (#3250) | an integer `x.ToString(CultureInfo.InvariantCulture)`; a `Double` `PlyFormatEcma(x)`, the framework's shortest digits laid out by `Number::toString`; `If(b, "true", "false")` |
 | the digits of an integer in a radix (#3250) | `x.ToString("x8", …)` for hexadecimal bits, `x.ToString("D5", …)` for a padded decimal number, else `PlyRadix(bits, radix, digits, upper)` or, with a minus sign, `PlyRadixSigned` |
 | `parseInt` of ECMA-262 (#3251) | `PlyParseInt(s, radix)`, a radix of 0 for none: radix 10 by `Double.Parse`, a power of two to the nearest `Double` through the leading 59 to 64 bits and a sticky one, any other radix in V8's runs of digits |
+| the test of a regular expression of ECMA-262 (#3270) | `Pattern1.IsMatch(s)`: each pattern with its flags is one `Private ReadOnly` field of the module, `New Regex("…", RegexOptions.CultureInvariant)`, declared before every other field; the pattern is the conversion the interpreter and the C# backend use, `$` as `\z` and every class written out |
+| a repeated code unit, a repeated string (#3271) | `New String(c, n)`; `PlyRepeat(s, n)`, one `StringBuilder.Insert(0, s, n)` into the capacity of the result, an `OverflowException` for a negative count |
 | a step or an assignment as a value, a throw as a value | `PlyStep`, `PlyStepChk`, `PlyBind`, `PlyThrow(Of T)` |
 | a test of an exception's class | `TypeOf e Is T` |
 | closed tagged union `union<…>` (#1604) | `Object` under `Option Strict On`: `IrUnionOf` is `CObj(v)`; the tag `PlyUnionTag<n>(u)`, the first member `TypeOf u Is T`, `Nothing` the member that may be `Nothing`; a tested payload `DirectCast(u, T)`, an untested one `PlyUnionAs<n>_<m>(u)`, which throws an `InvalidCastException` for another member; `=`/`<>` `PlyUnionEquals<n>` (the same member, a number by `=`, a string ordinally, an object by identity) |
@@ -203,7 +205,8 @@ the string operations of ECMA-262 (split, pad) and a conversion of a number to `
   `VbNetNumberTests` holds the words, texts and `parseInt` of ECMA-262 to the interpreter, and the texts of doubles
   to those node wrote for the reference vectors, in every language version and framework.
   `VbNetViewTests` holds the span and memory fixtures to what the C# compiler's build of them computes, in the forms with
-  and without spans and with integer checks on and off.
+  and without spans and with integer checks on and off. `VbNetTextTests` holds the test of a regular expression to
+  node's answers for a table of patterns and subjects, and a repeated string to the texts of ECMA-262.
 - `VbNetOracleTests` (layer `visualbasic`): `VbNetRunner` builds the modules with a generated driver by
   `dotnet build` of the pinned SDK, offline, and runs it: the prototype fixtures in every language
   version, the Visual Basic .NET fixtures as written and after the round trip, and the generated project.

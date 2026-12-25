@@ -75,6 +75,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
       this._globals[global.Name] = this.Take(VbNetNaming.Valid(global.Name, "Global"));
 
     var members = new List<VnDeclaration>(structures);
+    members.AddRange(this.RegexFields(module));
     foreach (var constant in module.Constants)
       members.Add(this.Constant(constant));
     this.BeginFunction("the module", []);
