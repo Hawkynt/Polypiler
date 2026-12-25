@@ -219,7 +219,7 @@ public sealed class ListTests {
     Assert.Multiple(() => {
       Assert.That(BodyOf(Module(new IrCall("give", Ints, []))), Does.Contain("t := give()\nfor t2 := 0; t2 < len(*t); t2++ {"));
       Assert.That(BodyOf(Module(R(made), new IrAssign(made, R(List)))), Does.Contain("t := made\nfor t2 := 0; t2 < len(*t); t2++ {"), "a variable the body gives another list");
-      Assert.That(BodyOf(Module(R(made))), Does.Contain("for t := 0; t < len(*made); t++ {"));
+      Assert.That(BodyOf(Module(R(made), Do(IrCollectionOp.ListAdd, R(List), I(0)))), Does.Contain("for t := 0; t < len(*made); t++ {"));
     });
   }
 

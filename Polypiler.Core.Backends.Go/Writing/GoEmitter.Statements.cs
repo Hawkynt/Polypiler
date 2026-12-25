@@ -18,6 +18,9 @@ public static partial class GoEmitter {
     /// <summary>The variables a closure of the function writes, which any call may change.</summary>
     private readonly HashSet<IrLocal> _shared = [];
 
+    /// <summary>The variables that only ever hold lists made for them.</summary>
+    private readonly HashSet<IrLocal> _made = [];
+
     private IrType _result = IrType.Void;
 
     /// <summary>Starts a function, or the initializers of the package for <see langword="null"/>: no locals yet.</summary>
@@ -27,6 +30,7 @@ public static partial class GoEmitter {
       this._localNames.Clear();
       this._read.Clear();
       this._shared.Clear();
+      this._made.Clear();
       this._scopes.Clear();
       this._prelude = [];
       this._result = function is null ? IrType.Void : this.ResultType(function);
@@ -64,6 +68,8 @@ public static partial class GoEmitter {
       foreach (var statement in IrTreeStatements(function.Body))
         if (statement is IrGlobalAssign assignment)
           this._referenced.Add(this._globals[assignment.Global]);
+
+      this._made.UnionWith(GoNullness.MadeLists(function));
 
       foreach (var node in IrTree.Nodes(function.Body))
         if (node is IrLocalRef reference)
@@ -266,7 +272,7 @@ public static partial class GoEmitter {
         case IrDoWhile loop:
           return this.DoWhile(loop);
         case IrForEachCollection { Collection.Type.IsList: true } loop:
-          return this.ForEachList(loop);
+          return this.AppendAll(loop) is { } append ? [append] : this.ForEachList(loop);
         case IrForEachCollection loop:
           return this.ForEachMap(loop);
         case IrSwitch choice:
@@ -647,6 +653,11 @@ public static partial class GoEmitter {
           break;
         default:
           return false;
+      }
+
+      if (declare && this.AppendAll(local, initializer, condition, body, step) is { } append) {
+        output.Add(append);
+        return true;
       }
 
       // The last statement of a while may read a variable of the body, which the clause of the loop does not see.

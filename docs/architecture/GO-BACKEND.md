@@ -279,6 +279,12 @@ It is known behind a read or write of the element, behind the append itself, and
 compared the index with the length; it is forgotten when a variable, field or global it names is written
 or a list of the type may get shorter, also in a function that is called.
 
+A loop that appends every element of an array or a list and does nothing else is one append (#3103):
+`*l = append(*l, a...)`, of a list `append(*l, *a...)`. A loop without passes never touches the list, so
+the append stands in `if len(a) > 0 { … }` where the list may be `nil`; it does not where the function made
+the list itself, or where the field of the method's object holds nothing but lists made for it. A list
+appended to itself under two names has no end in the source; Go doubles it once.
+
 An index outside the list panics with Go's own message, as that of an array does
 ([exceptions](../reference/exceptions.md#go)). Go leaves open whether `*l` is read before or after a
 call of the same statement, so a value whose evaluation may change the length of a list of the type

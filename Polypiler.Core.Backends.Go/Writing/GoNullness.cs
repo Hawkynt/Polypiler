@@ -20,6 +20,7 @@ internal sealed class GoNullness {
 
   private readonly HashSet<Fact> _facts = [];
   private readonly GoProvenNull _proven = new();
+  private readonly HashSet<Reference> _madeLists = [];
   private readonly Dictionary<string, IrFunction> _byName = new(StringComparer.Ordinal);
 
   /// <summary>The function that stands for the slot of a method, by the function of the method.</summary>
@@ -62,6 +63,43 @@ internal sealed class GoNullness {
 
   /// <summary>Whether a function may give <c>null</c>.</summary>
   public bool GivesNull(string function) => this._facts.Contains(this.ResultOf(function));
+
+  /// <summary>Whether a field holds a list made for it from the end of every constructor on: nothing else is ever stored there.</summary>
+  /// <param name="field">The field of a class.</param>
+  public bool HoldsMadeLists(IrField field) => this._madeLists.Contains(new(field));
+
+  /// <summary>The variables of a function that only ever hold lists made for them.</summary>
+  /// <param name="function">The function.</param>
+  public static IEnumerable<IrLocal> MadeLists(IrFunction function) {
+    var (declared, others) = (new HashSet<IrLocal>(), new HashSet<IrLocal>(function.Parameters));
+    foreach (var statement in GoProvenNull.Statements(function.Body))
+      switch (statement) {
+        case IrDeclare { Local.Type.IsList: true } declaration:
+          (IsMadeList(declaration.Initializer) ? declared : others).Add(declaration.Local);
+          break;
+        case IrAssign { Local.Type.IsList: true } assignment when !IsMadeList(assignment.Value):
+          others.Add(assignment.Local);
+          break;
+        case IrForEachCollection loop:
+          others.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
+          break;
+      }
+
+    if (declared.Count == 0)
+      return declared;
+
+    // What a closure or an expression gives a variable is not among the statements.
+    foreach (var node in IrTree.Nodes(function.Body))
+      if (node is IrLambda lambda)
+        others.UnionWith(lambda.Captures);
+      else if (node is IrBind bind)
+        others.Add(bind.Local);
+
+    declared.ExceptWith(others);
+    return declared;
+  }
+
+  private static bool IsMadeList(IrExpr? value) => value is IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListOf or IrCollectionOp.ListFromArray };
 
   /// <summary>Whether the value of an expression is read from a place that may hold <c>null</c>, or is <c>null</c>.</summary>
   /// <param name="function">The function the expression stands in.</param>
@@ -129,6 +167,12 @@ internal sealed class GoNullness {
         if (type.Constructors.Any(constructor => this._byName.TryGetValue(constructor.Function, out var body) && !this.Sets(type, body, field)))
           this._facts.Add(Of(field));
 
+    var stores = module.Functions.SelectMany(function => AllStatements(function.Body)).OfType<IrFieldStore>().Where(store => !IsMadeList(store.Value)).Select(store => new Reference(store.Field)).ToHashSet();
+    foreach (var type in module.Types.OfType<IrClassType>())
+      foreach (var field in type.Fields.Where(field => field.Type.IsList && !stores.Contains(new(field))))
+        if (type.Constructors.Count > 0 && type.Constructors.All(constructor => this._byName.TryGetValue(constructor.Function, out var body) && this.Sets(type, body, field)))
+          this._madeLists.Add(new(field));
+
     for (var changed = true; changed;) {
       changed = false;
       foreach (var (function, value, place) in given)
@@ -136,6 +180,10 @@ internal sealed class GoNullness {
           changed |= this._facts.Add(place);
     }
   }
+
+  /// <summary>Every statement of a block, those of the closures in it as well.</summary>
+  private static IEnumerable<IrStmt> AllStatements(IrBlock body) => GoProvenNull.Statements(body)
+    .SelectMany(statement => IrTree.Expressions(statement).SelectMany(Shallow).OfType<IrLambda>().SelectMany(lambda => AllStatements(lambda.Body)).Prepend(statement));
 
   /// <summary>Whether a constructor stores a field of its object in every run: itself, or through the constructor of the class it begins with.</summary>
   private bool Sets(IrClassType type, IrFunction constructor, IrField field) => constructor.Body.Statements.Any(statement => statement switch {

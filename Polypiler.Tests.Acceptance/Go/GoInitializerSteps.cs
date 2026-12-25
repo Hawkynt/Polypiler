@@ -13,12 +13,12 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>be-go-module-init.feature</c> (#2888, #3095), <c>be-go-names.feature</c> (#3096) and
-/// <c>be-go-integral-floats.feature</c> (#3097) and <c>be-go-list-stores.feature</c> (#3102) in <c>tests/features/lang/go</c>: the module translated
+/// The steps of <c>be-go-module-init.feature</c> (#2888, #3095), <c>be-go-names.feature</c> (#3096),
+/// <c>be-go-integral-floats.feature</c> (#3097), <c>be-go-list-stores.feature</c> (#3102) and <c>be-go-append-loops.feature</c> (#3103) in <c>tests/features/lang/go</c>: the module translated
 /// as <c>translate</c> does it, vetted, built and run by the pinned go, its values the published or
 /// written-out ones and the interpreter's.
 /// </summary>
-[Binding, Scope(Feature = "Go backend: the module initializer"), Scope(Feature = "Go backend: names of functions"), Scope(Feature = "Go backend: writes inside a list"), Scope(Feature = "Go backend: whole-number arithmetic")]
+[Binding, Scope(Feature = "Go backend: the module initializer"), Scope(Feature = "Go backend: names of functions"), Scope(Feature = "Go backend: writes inside a list"), Scope(Feature = "Go backend: loops that append an array"), Scope(Feature = "Go backend: whole-number arithmetic")]
 public sealed class GoInitializerSteps {
 
   /// <summary>The CRC-32 table of RFC 1952 section 8, computed by a function that takes and gives nothing.</summary>
