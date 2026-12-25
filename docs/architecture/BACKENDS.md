@@ -308,7 +308,7 @@ templates do the rest. What the driver reaches a translation through:
 | makes the instance | `create_instance`, with or without the parameter `is_inverse` |
 | sets a property | `set_x` where the class has `get_x` too or no field `x`, else the public field |
 | calls a method | the public method whose name differs in case and underscores alone |
-| gives a value | the declared type: `bool`, integers with a range check, `float`, `double`, `std::string`, `std::vector`, `std::array`, `std::span`, `std::optional`, `std::shared_ptr`, the first member of a `std::variant` that takes it |
+| gives a value | the declared type: `bool`, integers with a range check, `float`, `double`, `std::string`, `std::vector`, `std::array`, `std::span`, `std::optional`, `std::shared_ptr`, the first member of a `std::variant` that takes it, and for a recorded `bigint` the integer of any size the translation brings along ([#3375](https://github.com/Hawkynt/Polypiler/issues/3375)) |
 | expects bytes | a sequence of whole numbers from 0 to 255 |
 
 An exception fails its vector alone; a signal ends the program, and the vectors after it are named as
