@@ -126,11 +126,16 @@ public sealed class FieldAliasEmitTests {
   public void FunctionValueThatDoesNotTouchTheField_LeavesTheAlias(string members)
     => Assert.That(Emitted(members + Apply), Does.Contain("let mut s = self.s.borrow_mut();"));
 
-  /// <summary>A function value of the module that touches the field, a lambda a field holds or a method group, keeps the refusal.</summary>
+  /// <summary>
+  /// A function value of the module that touches the field, a lambda a field holds or a method group: the variable never
+  /// holds the field's borrow across the call - it is refused, or read as the field where each use stands (#2670).
+  /// </summary>
   [TestCase("private System.Func<int, int> _f; public void Set() { _f = y => _s[y]; } public int G() { var s = this._s; s[0] = 1; return Apply(_f, 2) + s[0]; }")]
   [TestCase("public int G() { var s = this._s; s[0] = 1; return Apply(Peek, 2) + s[0]; } int Peek(int y) => _s[y];")]
-  public void FunctionValueThatTouchesTheField_IsRefused(string members)
-    => Assert.That(Problems(members + Apply), Has.Some.Contain("'a variable that names a field's array where the function touches the field otherwise while it lives'"));
+  public void FunctionValueThatTouchesTheField_HoldsNoBorrowAcrossTheCall(string members) {
+    var refused = Problems(members + Apply).Any(problem => problem.Contains("'a variable that names a field's array where the function touches the field otherwise while it lives'", System.StringComparison.Ordinal));
+    Assert.That(refused || !Emitted(members + Apply).Contains("let mut s = self.s.borrow_mut();", System.StringComparison.Ordinal), Is.True);
+  }
 
   /// <summary>
   /// The field touched otherwise while the alias lives, but never given another array there (#2478): the alias is the field,
