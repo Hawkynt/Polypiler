@@ -9,7 +9,7 @@ namespace Polypiler.Core.IR;
 /// costs more than the operators and hides the expression it stands in from the emitter (a product of
 /// 64-bit words masked to 64 bits). A wrapper returns one expression of its parameters, each read once and in their order,
 /// built only of constants and of operators that cannot trap: the wrapping arithmetic, the bitwise
-/// operators and the shifts of integers, the wrapping conversions between them, and the bitwise
+/// operators and the shifts of integers, their complement and wrapping negation (#3355), the wrapping conversions between them, and the bitwise
 /// operators, the sum, the difference and the product of the arbitrary-precision integer. Its
 /// arguments are then evaluated as the call evaluates them, once each and in the same order; the
 /// emitter writes the operators for the function they now stand in (in Perl under its <c>use integer</c>
@@ -60,6 +60,8 @@ public sealed class IrWrappers {
     IrBinary { Op: IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor or IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply } binary => binary.Type.IsInteger || binary.Type.IsBigInt,
     IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical } binary => binary.Type.IsInteger,
     IrConvert { Contract: IrConversion.Wrap } convert => convert.Type.IsInteger && convert.Operand.Type.IsInteger,
+    // The complement and the wrapping negation (#3355), OpCodes.Not32's (~a) >>> 0; not the negation that traps, nor that of a float.
+    IrUnary { Op: IrUnaryOp.BitNot or IrUnaryOp.Negate } unary => unary.Type.IsInteger || unary.Type.IsBigInt,
     _ => false
   };
 
