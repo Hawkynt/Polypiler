@@ -80,10 +80,10 @@ public sealed class JavaScriptTypeofTests {
 
   /// <summary>
   /// Test design 4: typeof of a function in a place of a variant (typeof of a variant itself is its
-  /// tag, #1989), of both absent values, of a value of no known kind, and of an operand with an effect.
+  /// tag, #1989), of both absent values and of a value of no known kind; an operand with an effect is
+  /// evaluated once (#3033, JavaScriptTypeOfEffectTests).
   /// </summary>
   [TestCase("function g() { return 1; } /** @param {int32} n */ export function f(n) { let x = 1; if (n > 0) x = 'a'; if (n > 1) x = g; return typeof x; }", JavaScriptFrontend.MixedKinds)]
-  [TestCase("function g() { return 1; } export function f() { return typeof g() === 'number' ? 1 : 0; }", JavaScriptFrontend.Unsupported)]
   [TestCase("export function f() { return typeof missing === 'undefined' ? 1 : 0; }", JavaScriptFrontend.Unsupported)]
   public void UnknownKindOrEffect_IsRefused(string source, string code) {
     var result = JavaScriptFrontend.Import("m.mjs", source);
