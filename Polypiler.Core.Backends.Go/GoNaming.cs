@@ -114,6 +114,23 @@ public static class GoNaming {
     return Keywords.Contains(name) || Reserved.Contains(name) ? name + "_" : name;
   }
 
+  /// <summary>
+  /// Whether <c>go vet</c> asks a method of this name for the signature of an interface of the standard library, which
+  /// no method written here has: <c>ReadByte() (byte, error)</c>. The names are those of <c>canonicalMethods</c> of the analyzer
+  /// <c>stdmethods</c> (golang.org/x/tools, go 1.27.4). <c>Format</c>, <c>ReadFrom</c>, <c>Scan</c> and <c>WriteTo</c> are not among
+  /// them: it asks about those only where the first parameter is a type of the library.
+  /// </summary>
+  /// <param name="name">The name of the method in Go.</param>
+  /// <param name="takesInt64">Whether its first parameter is an <c>int64</c>, which makes a <c>Seek</c> that of <c>io.Seeker</c>.</param>
+  /// <param name="isError">Whether its class is an <c>error</c>, whose <c>Is</c>, <c>As</c> and <c>Unwrap</c> the package <c>errors</c> calls.</param>
+  /// <returns>Whether the method needs another name.</returns>
+  public static bool IsStandardMethod(string name, bool takesInt64, bool isError) => name switch {
+    "GobDecode" or "GobEncode" or "MarshalJSON" or "MarshalXML" or "ReadByte" or "ReadRune" or "UnmarshalJSON" or "UnmarshalXML" or "UnreadByte" or "UnreadRune" or "WriteByte" => true,
+    "Seek" => takesInt64,
+    "As" or "Is" or "Unwrap" => isError,
+    _ => false
+  };
+
   /// <summary>The Go name of a function: exported when it is public.</summary>
   /// <param name="name">The name in the IR.</param>
   /// <param name="isPublic">Whether the function is visible outside the module.</param>

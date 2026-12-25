@@ -497,6 +497,18 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.RoundAway:
           this._sourceIncludes.Add("<cmath>");
           return $"std::round({args[0]})";
+        case IrIntrinsicOp.RoundHalfUp:
+          this.UseHelper(CppHelpers.RoundHalfUp);
+          return $"{CppHelpers.RoundHalfUp}({args[0]})";
+        case IrIntrinsicOp.ToInt32:
+          this.UseHelper(CppHelpers.ToInt32);
+          return $"{CppHelpers.ToInt32}({args[0]})";
+        case IrIntrinsicOp.ToUint32:
+          this.UseHelper(CppHelpers.ToInt32);
+          return $"static_cast<std::uint32_t>({CppHelpers.ToInt32}({args[0]}))";
+        case IrIntrinsicOp.ParseIntEcma:
+          this.UseHelper(CppHelpers.ParseIntEcma);
+          return $"{CppHelpers.ParseIntEcma}({args[0]}, {(args.Length > 1 ? args[1] : "0")})";
         case IrIntrinsicOp.CopySign:
           this._sourceIncludes.Add("<cmath>");
           return $"std::copysign({args[0]}, {args[1]})";
