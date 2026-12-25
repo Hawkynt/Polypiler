@@ -192,9 +192,17 @@ w[t] = add32(t6, add32(w[t-7], s1))
 `GoFloatCounters` runs in front of it ([#3121](https://github.com/Hawkynt/Polypiler/issues/3121)) and makes the
 `f64` counters of loops integers, which the webs above give up because their steps grow without end. In the loop,
 up to its step, the condition narrows the interval of the counter; so does the left side of `&&` for the right
-one. The step must be the only write of the counter in the loop: in the step of a `for`, or the last statement of
-a `while`. A counter that may be `-0`, that a closure captures, or whose bound has no interval stays a float. A
+one. The step must be the only write of the counter in the loop: in the step of a `for`, or a statement of the
+body of a `while`, behind which the condition holds no longer. A counter that may be `-0`, that a closure captures, or whose bound has no interval stays a float. A
 comparison the intervals decide is its answer.
+
+A position moved by steps in a loop that bounds another variable is an integer too
+([#3135](https://github.com/Hawkynt/Polypiler/issues/3135)): `keyIndex++` in `for (let round = 0; round < 24; round++)`.
+A loop whose counter goes towards its bound by a constant in every pass, and is written nowhere else in it, runs a
+known number of times at most. Every step counts as often as the product of the passes of the loops between it and
+the declaration of its variable; the sum must stay inside `±2^53`. A `while` with `continue`, a `do`, a counter
+that may wrap around or that a closure sees, and a step in the condition of a loop bound nothing. A position no
+conversion to an integer reads stays a float.
 
 ```go
 // Hex8ToBytes of the Cipher files, before

@@ -9,9 +9,10 @@ namespace Polypiler.Core.Backends.Go.Passes;
 /// The part of O0030 that reads the conditions of loops: an <c>f64</c> variable the step of a loop writes and
 /// its condition bounds, <c>for (let i = 0; i &lt; s.length; i += 2)</c>, holds the whole numbers of an interval and
 /// becomes an <c>i32</c> or <c>i64</c>. <see cref="IrIntegralFloats"/>, which runs behind it, then computes the
-/// trees that read it with integers. An interval is the union of the values written to a variable, found to a
-/// fixed point; in a loop, up to its step, the condition narrows it. Every value inside <c>±2^53</c> is one a
-/// double holds exactly, so no float operation rounded.
+/// trees that read it with integers. So does a position, a variable the passes of loops bounded by something else
+/// move by steps: <c>pos += 4</c> in <c>for (let i = 0; i &lt; blocks; i++)</c>. An interval is the union of the
+/// values written to a variable, found to a fixed point; in a loop, up to its step, the condition narrows it.
+/// Every value inside <c>±2^53</c> is one a double holds exactly, so no float operation rounded.
 /// </summary>
 public static class GoFloatCounters {
 
@@ -65,6 +66,20 @@ public static class GoFloatCounters {
   /// <summary>A value written to a variable, and what holds where it is.</summary>
   private sealed record Write(IrExpr Value, IReadOnlyList<Guard> Guards);
 
+  /// <summary>A comparison that ends a loop: its variable, which nothing but one statement of every pass writes, by a step towards the bound.</summary>
+  private sealed record Course(Guard Guard, IrExpr Start, Int128 By);
+
+  /// <summary>A loop, by the comparisons that end it; none where nothing says how often it runs.</summary>
+  private sealed record Loop(IReadOnlyList<Course> Courses);
+
+  private static readonly IrConst _one = new(IrType.F64, BitConverter.DoubleToInt64Bits(1));
+
+  /// <summary>A loop nothing is known of.</summary>
+  private static readonly Loop _unknown = new([]);
+
+  /// <summary>A step of a variable, the loops that repeat it since the variable was declared, and how far it goes.</summary>
+  private sealed record Stride(IrExpr By, bool Down, IReadOnlyList<Guard> Guards, IReadOnlyList<Loop> Loops);
+
   /// <summary>One function. Its body is walked once to find what is written where, and once more to retype it.</summary>
   private sealed class Counters(IrFunction function) {
 
@@ -76,6 +91,27 @@ public static class GoFloatCounters {
 
     private Dictionary<IrLocal, Interval> _intervals = [];
 
+    /// <summary>The strides of a variable, by the writes they are.</summary>
+    private readonly Dictionary<Write, Stride> _strides = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The variables whose interval comes from how often their steps run.</summary>
+    private readonly HashSet<IrLocal> _positions = [];
+
+    /// <summary>The variables a step inside an expression writes: no comparison bounds them.</summary>
+    private readonly HashSet<IrLocal> _unguarded = [];
+
+    /// <summary>The trees of floats converted to an integer.</summary>
+    private readonly List<IrExpr> _converted = [];
+
+    /// <summary>The loops around the statement being walked, from the outside in.</summary>
+    private readonly List<Loop> _loops = [];
+
+    /// <summary>How many loops were around the declaration of a variable in scope.</summary>
+    private readonly Dictionary<IrLocal, int> _declared = [];
+
+    /// <summary>The block of the statement being walked, and its place there.</summary>
+    private (IrBlock Block, int Index) _at;
+
     private readonly Dictionary<IrLocal, IrLocal> _retyped = [];
 
     public IrFunction Lowered() {
@@ -84,8 +120,9 @@ public static class GoFloatCounters {
 
       this.Block(function.Body, []);
       this.Settle();
-      // The counters, and with them the variables they start from, step by and are compared with.
-      var pending = new Queue<IrLocal>(this._intervals.Keys.Where(local => this._writes[local].Any(write => write.Guards.Any(guard => guard.Local == local) && Leaves(write.Value).Contains(local))));
+      // The counters and the positions read as integers, and with them the variables they start from, step by and are compared with.
+      var indexes = this._converted.Where(tree => this.Of(tree, []) is not null).SelectMany(Leaves).Where(this._positions.Contains).ToHashSet();
+      var pending = new Queue<IrLocal>(this._intervals.Keys.Where(local => indexes.Contains(local) || this._writes[local].Any(write => write.Guards.Any(guard => guard.Local == local) && Leaves(write.Value).Contains(local))));
       while (pending.TryDequeue(out var local)) {
         if (this._retyped.ContainsKey(local) || !this._intervals.TryGetValue(local, out var interval))
           continue;
@@ -105,6 +142,7 @@ public static class GoFloatCounters {
     /// <summary>The variables a tree of floats reads itself.</summary>
     private static IEnumerable<IrLocal> Leaves(IrExpr expression) => expression switch {
       IrLocalRef reference => [reference.Local],
+      IrStep { Target: IrLocalRef stepped } => [stepped.Local],
       IrBinary { Type.Kind: IrTypeKind.F64 } binary => Leaves(binary.Left).Concat(Leaves(binary.Right)),
       _ => []
     };
@@ -129,7 +167,7 @@ public static class GoFloatCounters {
         for (var round = 0; leaving.Count == 0; ++round) {
           var growing = new HashSet<IrLocal>();
           foreach (var local in open)
-            foreach (var write in this._writes[local])
+            foreach (var write in this._writes[local].Where(write => !this._positions.Contains(local) || !this._strides.ContainsKey(write)))
               if (this.Reached(local, write) is not { } interval || this.NegativeZero(write.Value, write.Guards)) {
                 leaving.Add(local);
               } else if (this._intervals[local].With(interval) is var grown && grown != this._intervals[local]) {
@@ -137,13 +175,25 @@ public static class GoFloatCounters {
                 growing.Add(local);
               }
 
+          foreach (var local in open.Where(this._positions.Contains))
+            if (this.Moved(local) is not { } interval) {
+              leaving.Add(local);
+            } else if (interval != this._intervals[local]) {
+              this._intervals[local] = interval;
+              growing.Add(local);
+            }
+
           if (leaving.Count == 0 && growing.Count == 0)
             return;
           if (round == Rounds)
             leaving.UnionWith(growing);
         }
 
-        open.ExceptWith(leaving);
+        // What no condition bounds may still be bounded by how often its steps run.
+        var positions = leaving.Where(local => !this._positions.Contains(local) && this._writes[local].Any(this._strides.ContainsKey)).ToList();
+        this._positions.UnionWith(positions);
+        if (positions.Count == 0)
+          open.ExceptWith(leaving);
       }
 
       this._intervals = [];
@@ -166,11 +216,70 @@ public static class GoFloatCounters {
       return reached.With(next);
     }
 
+    /// <summary>
+    /// The interval of a position: the values written to it otherwise, moved by every step as often as the loops
+    /// since its declaration repeat it. <see langword="null"/> where nothing says how often, or it gets too far.
+    /// </summary>
+    private Interval? Moved(IrLocal local) {
+      var before = this._intervals[local];
+      var from = Interval.None;
+      Int128 down = 0, up = 0;
+      foreach (var write in this._writes[local]) {
+        if (!this._strides.TryGetValue(write, out var stride)) {
+          if (this.Of(write.Value, write.Guards) is not { } first)
+            return null;
+
+          from = from.With(first);
+          continue;
+        }
+
+        if (this.Of(stride.By, stride.Guards) is not { } by)
+          return null;
+
+        Int128 times = 1;
+        foreach (var loop in stride.Loops)
+          if (this.Passes(loop) is not { } passes || (times *= passes) >= (Int128)Limit)
+            return null;
+
+        if (by.IsNone)
+          continue;
+
+        var (low, high) = stride.Down ? (-by.High, -by.Low) : (by.Low, by.High);
+        down += times * Int128.Min(low, 0);
+        up += times * Int128.Max(high, 0);
+      }
+
+      return from.IsNone ? before : from.Low + down > -(Int128)Limit && from.High + up < (Int128)Limit ? before.With(new(from.Low + down, from.High + up)) : null;
+    }
+
+    /// <summary>The most passes a loop makes; <see langword="null"/> where nothing says.</summary>
+    private Int128? Passes(Loop loop) {
+      Int128? least = null;
+      foreach (var (guard, start, by) in loop.Courses) {
+        if (this._pinned.Contains(guard.Local) || this._unguarded.Contains(guard.Local) || this.Of(start, []) is not { } from || this.Of(guard.Bound, []) is not { } bound)
+          continue;
+
+        // Counted down is counted up with the signs turned.
+        var up = guard.Op is IrBinaryOp.Less or IrBinaryOp.LessOrEqual;
+        var last = (up ? bound.High : -bound.Low) - (guard.Op is IrBinaryOp.Less or IrBinaryOp.Greater ? 1 : 0);
+        var passes = from.IsNone || bound.IsNone ? 0 : Int128.Max(0, last - (up ? from.Low : -from.High) + by) / by;
+        // An integer the last step takes out of its type begins again at the other end.
+        if (guard.Local.Type.IsInteger && Values(guard.Local.Type) is var type && last + by > (up ? type.High : -type.Low))
+          continue;
+
+        least = least is { } other ? Int128.Min(other, passes) : passes;
+      }
+
+      return least;
+    }
+
     /// <summary>The interval of a tree of whole numbers, every partial result included; <see langword="null"/> for any other expression.</summary>
     private Interval? Of(IrExpr expression, IReadOnlyList<Guard> guards) => expression switch {
       IrConst { Type.Kind: IrTypeKind.F64 } constant => BitConverter.Int64BitsToDouble(constant.Value) is var value && Math.Abs(value) < Limit && Math.Truncate(value) == value ? new((Int128)value, (Int128)value) : null,
       IrConst { Type: { IsInteger: true, Bits: <= 32 } } constant => new(constant.Value, constant.Value),
       IrLocalRef { Type.Kind: IrTypeKind.F64 } reference => this._intervals.TryGetValue(reference.Local, out var interval) ? this.Guarded(reference.Local, interval, guards) : null,
+      // The value from before a step or behind it, both among those the variable holds.
+      IrStep { Type.Kind: IrTypeKind.F64, Target: IrLocalRef stepped } => this._intervals.TryGetValue(stepped.Local, out var held) ? held : null,
       IrConvert { Type.Kind: IrTypeKind.F64, Operand: { Type: { IsInteger: true, Bits: <= 32 } } operand } => this.Whole(operand, guards),
       IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply, Type.Kind: IrTypeKind.F64 } binary
         => this.Of(binary.Left, guards) is { } left && this.Of(binary.Right, guards) is { } right ? Interval.Of(binary.Op, left, right) : null,
@@ -202,7 +311,7 @@ public static class GoFloatCounters {
 
     /// <summary>An interval without what the comparisons known to hold leave out.</summary>
     private Interval Guarded(IrLocal local, Interval interval, IReadOnlyList<Guard> guards) {
-      foreach (var guard in guards.Where(guard => guard.Local == local))
+      foreach (var guard in guards.Where(guard => guard.Local == local && !this._unguarded.Contains(local)))
         // The bound may be any value it ever has: what holds of it here need not have held where it was compared.
         if (this.Of(guard.Bound, []) is { } bound)
           interval = bound.IsNone ? bound : guard.Op switch {
@@ -232,11 +341,13 @@ public static class GoFloatCounters {
     // ---- What holds where -----------------------------------------------------------------------
 
     /// <summary>The comparisons a condition that holds is made of, of variables of the function with a bound.</summary>
-    private IEnumerable<Guard> Holding(IrExpr condition) {
+    private IEnumerable<Guard> Holding(IrExpr condition) => Holding(condition, this._writes.ContainsKey);
+
+    private static IEnumerable<Guard> Holding(IrExpr condition, Func<IrLocal, bool> of) {
       if (condition is not IrBinary binary)
         return [];
       if (binary.Op == IrBinaryOp.LogicalAnd)
-        return this.Holding(binary.Left).Concat(this.Holding(binary.Right));
+        return Holding(binary.Left, of).Concat(Holding(binary.Right, of));
 
       IrBinaryOp? turned = binary.Op switch {
         IrBinaryOp.Less => IrBinaryOp.Greater,
@@ -249,9 +360,9 @@ public static class GoFloatCounters {
         return [];
 
       var guards = new List<Guard>();
-      if (binary.Left is IrLocalRef left && this._writes.ContainsKey(left.Local))
+      if (binary.Left is IrLocalRef left && of(left.Local))
         guards.Add(new(left.Local, binary.Op, binary.Right));
-      if (binary.Right is IrLocalRef right && this._writes.ContainsKey(right.Local))
+      if (binary.Right is IrLocalRef right && of(right.Local))
         guards.Add(new(right.Local, other, binary.Left));
       return guards;
     }
@@ -266,28 +377,86 @@ public static class GoFloatCounters {
 
     private static IEnumerable<IrLocal> Written(IrExpr expression) => IrTree.Nodes(expression).OfType<IrBlockValue>().SelectMany(value => Written(IrBodies.Statements(value.Body)));
 
-    /// <summary>What holds in a loop up to a write of the variable at its end: that of the step of a <c>for</c>, or the last statement of a <c>while</c>.</summary>
+    /// <summary>What holds in a loop up to the one write of the variable in it: a statement of the step of a <c>for</c>, or of the body of a <c>while</c>.</summary>
     private List<Guard> Inside(IrExpr condition, IrBlock body, IrBlock? step) {
       var written = Written(IrBodies.Statements(body)).Concat(step is null ? [] : Written(IrBodies.Statements(step))).Concat(Written(condition)).ToList();
       // Written itself, not by a statement inside a value: what stands behind that in the same statement would read the new value.
-      var last = (step?.Statements ?? body.Statements.TakeLast(1)).Select(statement => statement switch {
+      var steps = (step ?? body).Statements.Select(statement => statement switch {
         IrAssign assignment => assignment.Local,
         IrExprStmt { Expression: IrStep { Target: IrLocalRef stepped } } => stepped.Local,
         _ => null
       }).ToList();
-      return [.. this.Holding(condition).Where(guard => written.Count(local => local == guard.Local) is var count && (count == 0 || (count == 1 && last.Contains(guard.Local))))];
+      return [.. this.Holding(condition).Where(guard => written.Count(local => local == guard.Local) is var count && (count == 0 || (count == 1 && steps.Contains(guard.Local))))];
     }
+
+    /// <summary>
+    /// The comparisons of a condition with a variable that goes towards the bound by a constant in every pass, and is
+    /// written nowhere else in the loop: by the step of a <c>for</c>, or by a statement of the body of a <c>while</c>
+    /// nothing continues.
+    /// </summary>
+    private Loop Counted(IrExpr condition, IrBlock body, IrBlock? step) {
+      var statements = IrBodies.Statements(body).ToList();
+      if (step is null && statements.Any(statement => statement is IrContinue))
+        return new([]);
+
+      var written = Written(statements).Concat(step is null ? [] : Written(IrBodies.Statements(step))).Concat(Written(condition)).ToList();
+      var courses = new List<Course>();
+      foreach (var guard in Holding(condition, local => local.Type is { IsInteger: true, Bits: <= 32 } or { Kind: IrTypeKind.F64 }))
+        foreach (var statement in (step ?? body).Statements)
+          if (written.Count(local => local == guard.Local) == 1 && Stepped(statement) is var (local, by, down) && local == guard.Local && Constant(by) is { } amount) {
+            var towards = guard.Op is IrBinaryOp.Less or IrBinaryOp.LessOrEqual ? down ? -amount : amount : down ? amount : -amount;
+            if (towards > 0)
+              courses.Add(new(guard, this.Start(guard.Local), towards));
+          }
+
+      return new(courses);
+    }
+
+    /// <summary>What a variable holds where a loop begins: the value the statements in front of it wrote last, or any it may hold.</summary>
+    private IrExpr Start(IrLocal local) => this._at.Block.Statements.Take(this._at.Index).LastOrDefault(statement => Written(IrBodies.Statements(new IrBlock([statement]))).Contains(local)) switch {
+      IrDeclare { Initializer: { } first } => first,
+      IrAssign assignment when assignment.Local == local => assignment.Value,
+      _ => new IrLocalRef(local)
+    };
+
+    /// <summary>The variable a statement moves, by what, and whether down.</summary>
+    private static (IrLocal Local, IrExpr By, bool Down)? Stepped(IrStmt statement) => statement switch {
+      IrAssign { Value: IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Left: IrLocalRef left } value } assignment when left.Local == assignment.Local && value.Type == assignment.Local.Type => (assignment.Local, value.Right, value.Op == IrBinaryOp.Subtract),
+      IrAssign { Value: IrBinary { Op: IrBinaryOp.Add, Right: IrLocalRef right } value } assignment when right.Local == assignment.Local && value.Type == assignment.Local.Type => (assignment.Local, value.Left, false),
+      IrExprStmt { Expression: IrStep { Target: IrLocalRef target } step } => (target.Local, target.Type.Kind == IrTypeKind.F64 ? _one : new IrConst(target.Type, 1), !step.Increment),
+      _ => null
+    };
+
+    /// <summary>The whole number a constant is.</summary>
+    private static Int128? Constant(IrExpr expression) => expression switch {
+      IrConst { Type.IsInteger: true } constant => constant.Value,
+      IrConst { Type.Kind: IrTypeKind.F64 } constant when BitConverter.Int64BitsToDouble(constant.Value) is var value && Math.Abs(value) < Limit && Math.Truncate(value) == value => (Int128)value,
+      _ => null
+    };
 
     // ---- The walk -------------------------------------------------------------------------------
 
     private IrBlock Block(IrBlock block, IReadOnlyList<Guard> guards) {
       var statements = new List<IrStmt>();
-      foreach (var statement in block.Statements) {
+      var outside = new List<(IrLocal Local, int? Depth)>();
+      foreach (var (index, statement) in block.Statements.Index()) {
+        if (statement is IrDeclare { Local: var declared }) {
+          outside.Add((declared, this._declared.TryGetValue(declared, out var depth) ? depth : null));
+          this._declared[declared] = this._loops.Count;
+        }
+
+        this._at = (block, index);
         statements.Add(this.Statement(statement, guards));
         // Behind the write that ends the pass of a loop, its condition holds no longer.
         if (guards.Count > 0 && Written([statement]).ToList() is { Count: > 0 } written)
           guards = [.. guards.Where(guard => !written.Contains(guard.Local))];
       }
+
+      foreach (var (local, depth) in Enumerable.Reverse(outside))
+        if (depth is { } earlier)
+          this._declared[local] = earlier;
+        else
+          this._declared.Remove(local);
 
       return new IrBlock(statements);
     }
@@ -302,10 +471,12 @@ public static class GoFloatCounters {
         case IrDeclare { Initializer: { } first } declaration:
           return new IrDeclare(this._retyped.GetValueOrDefault(declaration.Local, declaration.Local), this.Value(declaration.Local, first, guards));
         case IrAssign assignment:
-          return new IrAssign(this._retyped.GetValueOrDefault(assignment.Local, assignment.Local), this.Value(assignment.Local, assignment.Value, guards));
+          return new IrAssign(this._retyped.GetValueOrDefault(assignment.Local, assignment.Local), this.Value(assignment.Local, assignment.Value, guards, Stepped(statement)));
         case IrExprStmt { Expression: IrStep { Target: IrLocalRef { Local: var stepped } } step } when this._writes.ContainsKey(stepped):
-          var next = this.Value(stepped, new IrBinary(step.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, step.Target, new IrConst(IrType.F64, BitConverter.DoubleToInt64Bits(1))), guards);
+          var next = this.Value(stepped, new IrBinary(step.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, step.Target, _one), guards, Stepped(statement));
           return this._retyped.TryGetValue(stepped, out var counter) ? new IrAssign(counter, next) : statement;
+        case IrExprStmt { Expression: IrStep { Target: IrLocalRef { Type.IsInteger: true } } }:
+          return statement;
         case IrForEachSequence loop:
           this._pinned.Add(loop.Element);
           break;
@@ -313,29 +484,55 @@ public static class GoFloatCounters {
           this._pinned.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
           break;
         case IrWhile loop:
-          return new IrWhile(this.Expression(loop.Condition, guards), this.Block(loop.Body, [.. guards, .. this.Inside(loop.Condition, loop.Body, null)]));
+          var passes = this.Counted(loop.Condition, loop.Body, null);
+          return new IrWhile(this.Condition(loop.Condition, guards), this.Repeated(passes, loop.Body, [.. guards, .. this.Inside(loop.Condition, loop.Body, null)]));
         case IrFor loop:
+          var counted = this.Counted(loop.Condition, loop.Body, loop.Step);
           IReadOnlyList<Guard> inside = [.. guards, .. this.Inside(loop.Condition, loop.Body, loop.Step)];
           return loop with {
-            Condition = this.Expression(loop.Condition, guards),
-            Body = this.Block(loop.Body, inside),
-            Step = this.Block(loop.Step, inside),
+            Condition = this.Condition(loop.Condition, guards),
+            Body = this.Repeated(counted, loop.Body, inside),
+            Step = this.Repeated(counted, loop.Step, inside),
             PerIteration = [.. loop.PerIteration.Select(local => this._retyped.GetValueOrDefault(local, local))]
           };
       }
 
-      return IrTree.With(statement, [.. IrTree.Expressions(statement).Select(expression => this.Expression(expression, guards))], [.. IrTree.Blocks(statement).Select(block => this.Block(block, guards))]);
+      // Any other statement with blocks may be a loop.
+      var once = statement is IrIf or IrSwitch or IrTry || IrTree.Blocks(statement).Count == 0;
+      return IrTree.With(statement, [.. IrTree.Expressions(statement).Select(expression => once ? this.Expression(expression, guards) : this.Condition(expression, guards))],
+        [.. IrTree.Blocks(statement).Select(block => once ? this.Block(block, guards) : this.Repeated(_unknown, block, guards))]);
     }
 
-    /// <summary>Notes a value written to a variable of the function.</summary>
-    private void Writes(IrLocal local, IrExpr value, IReadOnlyList<Guard> guards) {
-      if (this._retyped.Count == 0 && this._writes.TryGetValue(local, out var writes))
-        writes.Add(new(value, guards));
+    /// <summary>A block a loop repeats.</summary>
+    private IrBlock Repeated(Loop loop, IrBlock block, IReadOnlyList<Guard> guards) {
+      this._loops.Add(loop);
+      var walked = this.Block(block, guards);
+      this._loops.RemoveAt(this._loops.Count - 1);
+      return walked;
+    }
+
+    /// <summary>The condition of a loop, which runs once more than its passes: what it writes is written any number of times.</summary>
+    private IrExpr Condition(IrExpr condition, IReadOnlyList<Guard> guards) {
+      this._loops.Add(_unknown);
+      var walked = this.Expression(condition, guards);
+      this._loops.RemoveAt(this._loops.Count - 1);
+      return walked;
+    }
+
+    /// <summary>Notes a value written to a variable of the function, and the step it is.</summary>
+    private void Writes(IrLocal local, IrExpr value, IReadOnlyList<Guard> guards, (IrLocal Local, IrExpr By, bool Down)? step = null) {
+      if (this._retyped.Count > 0 || !this._writes.TryGetValue(local, out var writes))
+        return;
+
+      var write = new Write(value, guards);
+      writes.Add(write);
+      if (step is var (_, by, down))
+        this._strides[write] = new(by, down, guards, [.. this._loops.Skip(this._declared.GetValueOrDefault(local))]);
     }
 
     /// <summary>A value written to a variable, as the integer it is where the variable is one.</summary>
-    private IrExpr Value(IrLocal local, IrExpr value, IReadOnlyList<Guard> guards) {
-      this.Writes(local, value, guards);
+    private IrExpr Value(IrLocal local, IrExpr value, IReadOnlyList<Guard> guards, (IrLocal Local, IrExpr By, bool Down)? step = null) {
+      this.Writes(local, value, guards, step);
       if (!this._retyped.TryGetValue(local, out var counter))
         return this.Expression(value, guards);
 
@@ -345,6 +542,11 @@ public static class GoFloatCounters {
     }
 
     private IrExpr Expression(IrExpr expression, IReadOnlyList<Guard> guards) {
+      if (expression is IrConvert { Type.IsInteger: true, Operand: { Type.Kind: IrTypeKind.F64 } number })
+        this._converted.Add(number);
+      else if (expression is IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32, Arguments: [{ Type.Kind: IrTypeKind.F64 } wrapped] })
+        this._converted.Add(wrapped);
+
       switch (expression) {
         case IrLocalRef reference when this._retyped.TryGetValue(reference.Local, out var local):
           // Where the condition keeps it inside, an i64 is the i32 IrIntegralFloats takes as a leaf.
@@ -352,6 +554,11 @@ public static class GoFloatCounters {
           if (local.Type != IrType.I32 && this.Of(reference, guards) is { Fits: true })
             held = new IrConvert(IrType.I32, held);
           return new IrConvert(IrType.F64, held);
+        case IrStep { Target: IrLocalRef { Local: var stepped } } step when this._writes.ContainsKey(stepped):
+          // What was compared before the step holds no longer behind it.
+          this._unguarded.Add(stepped);
+          this.Writes(stepped, new IrBinary(step.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, step.Target, _one), [], (stepped, _one, !step.Increment));
+          return this._retyped.TryGetValue(stepped, out var whole) ? new IrConvert(IrType.F64, On(step, whole)) : expression;
         case IrStep { Target: IrLocalRef stepped }:
           this._pinned.Add(stepped.Local);
           return expression;
@@ -395,6 +602,9 @@ public static class GoFloatCounters {
       return operands.Count == 0 ? expression : IrTree.With(expression, [.. operands.Select(operand => this.Expression(operand, guards))]);
     }
 
+    /// <summary>A step of the integer a variable became.</summary>
+    private static IrStep On(IrStep step, IrLocal local) => new(new IrLocalRef(local), step.Increment, step.Postfix, step.Trap) { Origins = step.Origins };
+
     /// <summary>Whether a tree reads integers that were floats, and no other variable.</summary>
     private bool Reads(IEnumerable<IrLocal> leaves) => leaves.ToList() is { Count: > 0 } read && read.All(this._retyped.ContainsKey);
 
@@ -429,6 +639,7 @@ public static class GoFloatCounters {
         IrConst constant => new IrConst(type, (long)BitConverter.Int64BitsToDouble(constant.Value)),
         IrConvert conversion => Typed(this.Expression(conversion.Operand, guards)),
         IrLocalRef reference => Typed(new IrLocalRef(this._retyped[reference.Local]) { Origins = reference.Origins }),
+        IrStep step => Typed(On(step, this._retyped[((IrLocalRef)step.Target).Local])),
         _ => new IrBinary(((IrBinary)expression).Op, this.Integer(((IrBinary)expression).Left, type, guards), this.Integer(((IrBinary)expression).Right, type, guards)) { Origins = expression.Origins }
       };
     }

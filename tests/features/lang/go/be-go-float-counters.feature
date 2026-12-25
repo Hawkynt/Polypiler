@@ -1,7 +1,7 @@
 @EndToEnd @Layer.go
 Feature: Go backend: counters of loops
   The part of O0030 that reads the conditions of loops (#3121): a JavaScript number a loop counts with is an
-  integer in Go where the condition bounds it, whatever the step.
+  integer in Go where the condition bounds it, whatever the step; so is a position the passes of a loop step (#3135).
 
   Scenario: A counter that steps by two through a string is an integer
     Given the JavaScript source "export function f(n) { const s = '0a1b2c'; let t = n | 0; for (let i = 0; i < s.length; i += 2) t = (t * 31 + parseInt(s.substr(i, 2), 16)) | 0; return t; }"
@@ -21,3 +21,15 @@ Feature: Go backend: counters of loops
     When it is translated to Go
     Then the package contains "int64"
     And "h" of 2147483647 is 10 and of 0 is 12
+
+  Scenario: A position stepped in a loop another variable bounds is an integer
+    Given the JavaScript source "export function p(n) { const a = [3, 1, 4, 1, 5, 9, 2, 6]; let t = n | 0; let pos = 0; for (let r = 0; r < 4; r++) { t = (t * 7 + a[pos]) | 0; pos++; t = (t * 7 + a[pos]) | 0; pos++; } return t; }"
+    When it is translated to Go
+    Then the package does not contain "pos float64"
+    And "p" of 0 is 2660083 and of 1 is 8424884
+
+  Scenario: A position in a loop a quotient bounds stays a float
+    Given the JavaScript source "export function q(n) { const a = [3, 1, 4, 1]; const m = (n | 0) / 2; let t = 0; let pos = 0; for (let r = 0; r < m; r++) { t = (t * 7 + a[pos]) | 0; pos += 2; } return t; }"
+    When it is translated to Go
+    Then the package contains "pos float64"
+    And "q" of 4 is 25 and of 1 is 3
