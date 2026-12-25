@@ -114,7 +114,7 @@ public static partial class GoEmitter {
       // A local the body reads without declaring it is declared at the top, with its zero value.
       var declared = IrTreeDeclarations(function.Body);
       foreach (var local in function.Locals.Where(local => !declared.Contains(local) && this._read.Contains(local) && !function.Parameters.Contains(local))) {
-        body.Add(new GoVarStmt(new GoValueSpec([this.LocalName(local)], this.TypeOf(this.PlaceType(local)), [])));
+        body.Add(this.Unset(local));
         this._scopes[^1].Add(local);
       }
 
@@ -283,7 +283,7 @@ public static partial class GoEmitter {
       this._scopes[^1].Add(local);
       var name = this.LocalName(local);
       if (declaration.Initializer is not { } given)
-        return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(this.PlaceType(local)), []))];
+        return [this.Unset(local)];
 
       var initializer = this.As(given, this.PlaceType(local));
 
@@ -299,12 +299,21 @@ public static partial class GoEmitter {
       return [new GoAssign([Name(name)], ":=", [value])];
     }
 
+    /// <summary>The declaration of a local without a value: <c>var x T</c>, or its zero where Go would leave <c>nil</c>.</summary>
+    private GoStmt Unset(IrLocal local) {
+      var type = this.PlaceType(local);
+      return type.IsBigInt
+        ? new GoAssign([Name(this.LocalName(local))], ":=", [this.Zero(type)])
+        : new GoVarStmt(new GoValueSpec([this.LocalName(local)], this.TypeOf(type), []));
+    }
+
     private static bool IsZero(IrExpr expression) => expression is IrConst { Value: 0 } constant && !(constant.Type.IsFloat && constant.Value != 0);
 
     /// <summary>The zero value of a type.</summary>
     private GoExpr Zero(IrType type) => type switch {
       { Kind: IrTypeKind.Bool } => Name("false"),
       { IsNumeric: true } => new GoInt(0),
+      { IsBigInt: true } => this.Big(0),
       { IsString: true } => new GoString(""),
       { IsStruct: true } => new GoComposite(this.TypeOf(type), []),
       { UnionType: { } union } when IsTaggedStruct(union) => new GoComposite(this.TypeOf(type), []),

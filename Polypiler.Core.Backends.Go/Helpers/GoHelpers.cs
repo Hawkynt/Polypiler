@@ -141,6 +141,9 @@ internal static partial class GoHelpers {
     if (_views.Value.TryGetValue(name, out var view))
       return view;
 
+    if (BigText(name) is { } big)
+      return big;
+
     foreach (var type in Integers) {
       var t = GoName(type);
       var title = Title(type);
