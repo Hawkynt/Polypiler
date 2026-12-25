@@ -16,6 +16,8 @@ public sealed class SharedRowCopyEmitTests {
   private static string Source(string call) => """
     /** @param {uint8[]} dest @param {uint8[]} src */
     function copyWord(dest, src) { for (let i = 0; i < 4; ++i) dest[i] = src[i]; }
+    /** @param {uint8[]} dest @param {uint8[]} src */
+    function copyOrZero(dest, src) { for (let i = 0; i < 4; ++i) dest[i] = src ? src[i] : 0; }
     /** @param {uint8[]} a @param {uint8[]} b */
     function swapWord(a, b) { for (let i = 0; i < 4; ++i) { const t = a[i]; a[i] = b[i]; b[i] = t; } }
     class Box {
@@ -62,6 +64,13 @@ public sealed class SharedRowCopyEmitTests {
   }
 
   [Test]
+  public void AnotherRowReadByAParameterThatMayBeNull_IsCopiedFirstAsSome() {
+    var module = JavaScriptFrontend.Import("rows.mjs", Source("copyOrZero(T[i], T[i - 1]); copyOrZero(M, null)")).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Match(@"Some\(&row\)"));
+  }
+
+  [Test]
   public void RowsOfTwoConstants_AreCopiedFirst() {
     var module = JavaScriptFrontend.Import("rows.mjs", Source("copyWord(T[1], T[0])")).Module!;
     Assert.That(RustCrates.Check(module), Is.Empty);
@@ -74,6 +83,21 @@ public sealed class SharedRowCopyEmitTests {
   [TestCase("copyWord(T[i], T[0])", Description = "a variable and a constant, which may meet")]
   [TestCase("swapWord(T[i], T[i - 1])", Description = "the second row written too")]
   public void AnotherRowThatMayBeTheSameOrIsWritten_IsRefused(string call)
+    => Assert.That(Problems(call), Has.Some.Contain("an array a shared list holds written in place"));
+
+  [TestCase("T[0].fill(0)", Description = "a row of a constant position")]
+  [TestCase("T[i].fill(7)", Description = "a row of a variable position")]
+  [TestCase("T[i - 1].fill(s)", Description = "a value of a variable")]
+  public void ARowFilled_IsFilledInPlace(string call) {
+    // aead/tiaoxin.js: this.T6[4].fill(0) of a list the object keeps and hands to its rounds.
+    var module = JavaScriptFrontend.Import("rows.mjs", Source(call)).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Match(@"ply_list_row_mut\(&mut t\.borrow_mut\(\), [^;]+\)\s*\.fill\("));
+  }
+
+  [TestCase("T[T[0][0]].fill(0)", Description = "a position that reads the list")]
+  [TestCase("T[0].fill(T[1][0])", Description = "a value that reads the list")]
+  public void ARowFilledFromTheListItself_IsRefused(string call)
     => Assert.That(Problems(call), Has.Some.Contain("an array a shared list holds written in place"));
 
 }
