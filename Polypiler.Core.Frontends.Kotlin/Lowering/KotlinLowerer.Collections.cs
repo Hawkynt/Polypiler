@@ -729,7 +729,7 @@ internal sealed partial class KotlinLowerer {
   private bool ForEach(KFor loop, List<IrStmt> into) {
     var part = loop.Range is KMember { Safe: false, Name: "keys" or "values" } member
       && this.Probe(() => this.Expression(member.Receiver, null).Type).IsMap() ? member : null;
-    var probed = part is null ? this.Probe(() => this.Expression(loop.Range, null).Type) : null;
+    var probed = part is null ? this.Probe(() => this.Value(this.Expression(loop.Range, null)).Type) : null;
     if (probed is { IsCollection: false })
       return false;
 

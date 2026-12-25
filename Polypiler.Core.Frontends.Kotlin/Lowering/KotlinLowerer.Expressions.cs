@@ -88,6 +88,12 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrExpr? Covariant(IrExpr value, IrType type, KNode at) {
     var (from, to) = (value.Type, type);
+    // A nullable one, xs?.map(::f): null stays null, a collection is copied.
+    if (from is { IsOptional: true, Underlying: { } inner } && to is { IsOptional: true, Underlying: { } outer } && CollectionUpcast(inner, outer)) {
+      var held = this.Once(value, "upcast");
+      return new IrConditional(new IrIsNone(held), new IrNone(to), new IrSome(this.Covariant(new IrUnwrap(held), outer, at)!, to.Missing));
+    }
+
     if (!CollectionUpcast(from, to))
       return null;
 

@@ -451,7 +451,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The loops of the library: a pass per element, the lambda inlined into it.</summary>
   private IrExpr Looping(KMember member, KCall call, KLambda lambda, List<KExpression> others, IrType? expected) {
     if (member.Safe)
-      throw Refuse(KotlinFrontend.Function, member, $"?.{member.Name} is outside the imported subset");
+      return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
 
     var name = member.Name;
     var element = this.ElementOf(member.Receiver);
