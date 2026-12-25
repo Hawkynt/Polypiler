@@ -227,7 +227,7 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 | `InvalidCastException` (`InvalidCast`) | Go's own `interface conversion` error of a type assertion, `"invalid cast"` of the checked accessor of a union of scalars ([unions](unions.md)) and of a cast to a derived class ([classes](classes.md)) |
 | a thrown library exception | its message, `panic("…")` |
 | none | `"half of a surrogate pair"`: a string that Go, whose strings hold UTF-8, cannot hold (#2994) |
-| none | `"identity of two empty arrays"`: two arrays without elements that a caller gives, which Go cannot tell apart (#3001) |
+| none | `"identity of two empty arrays"`: two arrays without elements that a caller or a function of Go's library gives, which Go cannot tell apart (#3001) |
 
 A `try` (#3032) runs its body in a function literal and recovers the panic as an `error`, `finally` is a `defer`
 ([Go backend](../architecture/GO-BACKEND.md#exceptions)). A clause takes any exception: one for a class is `PLY2160`,

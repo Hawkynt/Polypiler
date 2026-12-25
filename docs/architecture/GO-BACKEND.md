@@ -174,9 +174,9 @@ Go compares a slice with `nil` alone, so two arrays are one where their first el
 (#3001). Go gives all arrays without elements one address. In a package that compares arrays of a type every
 array of that type it makes therefore has room for one element: `make([]int32, n, max(n, 1))`,
 `make([]int32, 0, 1)` for an empty literal or table, `append(make([]int32, 0, 1), v...)` for a copy. A package
-that compares none is written without that. An array without room comes from a caller: it is none of the
-package's own, and of two of them, neither `nil`, Go cannot tell whether they are one. That panics with
-`identity of two empty arrays`.
+that compares none is written without that. An array without room comes from a caller, from a function of Go's
+library that made it empty, or is one of integers of any size: it is no array with room, and of two without,
+neither `nil`, Go cannot tell whether they are one. That panics with `identity of two empty arrays`.
 
 ## Strings and arrays that may be null
 
