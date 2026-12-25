@@ -48,6 +48,9 @@ public static partial class VbNetHelpers {
   /// <summary><c>PlyPop(list)</c>: the last element of a list of references removed, <c>Nothing</c> for an empty list.</summary>
   public const string Pop = "PlyPop";
 
+  /// <summary><c>PlyRepeat(text, count)</c>: a string the given number of times, an <c>OverflowException</c> for a negative one.</summary>
+  public const string Repeat = "PlyRepeat";
+
   /// <summary>The name of the list of a type of elements.</summary>
   /// <param name="element">The name of the type of the elements.</param>
   /// <returns><c>System.Collections.Generic.List(Of T)</c>.</returns>
@@ -331,6 +334,12 @@ public static partial class VbNetHelpers {
         return [new VnMethod("Private", name, [P("e", "System.Exception")], "T", [new VnThrow(N("e"))]) { TypeParameter = "T" }];
       case Chr:
         return [Function(name, "String", [P("code", "Integer")], new VnReturn(new VnNew("System.String", [Call("System.Convert.ToChar", N("code")), L("1")])))];
+      case Repeat:
+        // The capacity is the length of the result, so the text is written once.
+        return [Function(name, "String", [P("text", "String"), P("count", "Integer")],
+          new VnIf(B(N("count"), "<", L("0")), [Overflow()], null),
+          new VnDim("builder", "System.Text.StringBuilder", new VnNew("System.Text.StringBuilder", [B(new VnMember(N("text"), "Length"), "*", N("count"))])),
+          new VnReturn(new VnInvoke(new VnMember(new VnInvoke(new VnMember(N("builder"), "Insert"), [L("0"), N("text"), N("count")]), "ToString"), [])))];
       case RoundHalfUp:
         return [Function(name, "Double", [P("x", "Double")],
           new VnDim("r", "Double", Call("System.Math.Floor", N("x"))),
@@ -405,7 +414,7 @@ public static partial class VbNetHelpers {
   /// <summary>Every fixed helper name, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     .. Integers.Select(Check), .. Integers.Select(Fix), .. Integers.Select(Saturate), Bits, AddBits, MulBits, .. Integers.Select(Wrap),
-    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, "PlyToInt32", "PlyToUInt32", FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
+    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, Repeat, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, "PlyToInt32", "PlyToUInt32", FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
     Slice, SliceFrom, ViewIndex, ViewGet, ViewSet, ViewCopy, ViewTryCopy, ViewFill, ViewEqual, ViewToArray, ViewCast, LoadView, StoreView, .. WordWriters, "PlyEquals"
   ];
 

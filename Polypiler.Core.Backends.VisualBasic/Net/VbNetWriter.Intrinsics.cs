@@ -153,6 +153,8 @@ internal sealed partial class VbNetWriter {
         return new VnNew("System.String", [Character(arguments[0]), new VnLiteral("1")]);
       case IrIntrinsicOp.StrRepeat when Unit(0):
         return new VnNew("System.String", [Character(arguments[0]), arguments[1]]);
+      case IrIntrinsicOp.StrRepeat:
+        return new VnInvoke(this.Helper(VbNetHelpers.Repeat), arguments);
       case IrIntrinsicOp.StrSubstring:
         return Method(arguments[0], "Substring", [.. arguments.Skip(1)]);
       case IrIntrinsicOp.StrEquals:
