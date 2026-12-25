@@ -70,6 +70,7 @@ public sealed class CSharpCapacityTests {
 
   /// <summary>Test design 4: a capacity that traps, calls or steps is evaluated once and in its place.</summary>
   [TestCase("return new List<int>(d[n]).Count;"), TestCase("return new List<int>(d[n] / 2).Count;"), TestCase("return new List<int>(N(n)).Count;"), TestCase("return new List<int>(N(n) & 7).Count;"), TestCase("var l = new List<int>(n++) { n }; return l[0];")]
+  [TestCase("var c = 3; while (new List<int>(n--).Count < c) c--; return n;")] // #3099: checked in every pass
   [TestCase("var p = n; return Next(ref p) * 10 + p;"), TestCase("var x = 3; return x + Size(new List<int>(N(n)), N(2));"), TestCase("return Size(new List<int>(N(n)), new List<int>(N(1)).Count);")]
   public void Effects_HappenOnce(string body) => AgreesWithDotNet(body, -1, 0, 4, 5);
 
@@ -91,7 +92,7 @@ public sealed class CSharpCapacityTests {
   }
 
   /// <summary>Test design 6: a check .NET makes only sometimes, again, or behind something that could trap or change.</summary>
-  [TestCase("var l = n > 5 ? new List<int>(n * 2) : new List<int>(); return l.Count;"), TestCase("return n > 5 && new List<int>(n).Count == 0 ? 1 : 0;"), TestCase("while (new List<int>(n).Count > 0) n++; return n;"), TestCase("return d[n] + new List<int>(n).Count;")]
+  [TestCase("var l = n > 5 ? new List<int>(n * 2) : new List<int>(); return l.Count;"), TestCase("return n > 5 && new List<int>(n).Count == 0 ? 1 : 0;"), TestCase("for (; new List<int>(n).Count > 0; n++) { } return n;"), TestCase("return d[n] + new List<int>(n).Count;")]
   [TestCase("return N(1) + new List<int>(n).Count;"), TestCase("return n > 5 ? new List<int>(d[n]).Count : 0;"), TestCase("return n > 5 ? new List<int>(d.Length).Count : 0;")]
   public void OtherPlaces_AreRefusedByName(string body) => Refused(body, "with a capacity that may be negative or has an effect");
 

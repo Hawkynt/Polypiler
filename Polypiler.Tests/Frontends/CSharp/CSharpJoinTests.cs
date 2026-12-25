@@ -131,8 +131,12 @@ public sealed class CSharpJoinTests {
     Assert.That(GeneratedCSharp.CompileSource(text).Outcome(call), Is.EqualTo(PrototypeFixture.InterpretedOutcome(module, call)), text);
   }
 
+  /// <summary>#3099: in the condition of a <c>while</c> it is made in every pass.</summary>
+  [TestCase("while (Sum([.. a, n]) < 60) ++n; return [n];")]
+  public void ConditionOfAWhile_JoinsInEveryPass(string body) => AgreesWithDotNet(body, 0, 2, 5);
+
   /// <summary>Test design 7: what C# makes only sometimes, again, or behind something that could trap or change.</summary>
-  [TestCase("while (Sum([.. a, n]) > 9999) ++n; return a;"), TestCase("return [n > 0 && Sum([.. a, 1]) > 2 ? 1 : 2];"), TestCase("var c = n > 0 ? a : [.. a, 1]; return c;"), TestCase("return n switch { 0 => a, _ => [.. a, 1] };"), TestCase("return [Call(1) + Sum([.. a, 1])];"), TestCase("return [Both(Call(1), [.. a, 4], Call(2))];"), TestCase("return [Sum([.. a, 1]), Sum([.. a, 2])];"), TestCase("l.AddRange([.. a, 1]); return a;")]
+  [TestCase("for (; Sum([.. a, n]) > 9999; ++n) { } return a;"), TestCase("return [n > 0 && Sum([.. a, 1]) > 2 ? 1 : 2];"), TestCase("var c = n > 0 ? a : [.. a, 1]; return c;"), TestCase("return n switch { 0 => a, _ => [.. a, 1] };"), TestCase("return [Call(1) + Sum([.. a, 1])];"), TestCase("return [Both(Call(1), [.. a, 4], Call(2))];"), TestCase("return [Sum([.. a, 1]), Sum([.. a, 2])];"), TestCase("l.AddRange([.. a, 1]); return a;")]
   public void OneThatCannotStandInFront_IsRefused(string body) => Refuses(body, "a spread");
 
   /// <summary>Test design 7: parts that are refused by name.</summary>
