@@ -1,6 +1,6 @@
 // A framework of the shape of Cipher's AlgorithmFramework.js, small enough for the subset the
 // translation takes today: the registry the harness of polypiler-tooling cipher kat reads, a base
-// class of the algorithms and one of their instances. Written for the tests of #3375.
+// class of the algorithms and one of their instances. Written for the tests of #3375 and #3385.
 const Algorithms = [];
 
 class Algorithm {

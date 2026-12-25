@@ -307,7 +307,7 @@ templates do the rest. What the driver reaches a translation through:
 | names its algorithm | an element of a sequence of `std::shared_ptr` a variable holds, itself or behind a `std::shared_ptr`, whose field `name`, method `name()` or `get_name()` is the name |
 | makes the instance | `create_instance`, with or without the parameter `is_inverse` |
 | sets a property | `set_x` where the class has `get_x` too or no field `x`, else the public field |
-| calls a method | the public method whose name differs in case and underscores alone |
+| calls a method | the public method whose name differs in case and underscores alone; for `setX` of a class that also has a property `x`, whose setter is `set_x`, the method `set_x_2` ([#3385](https://github.com/Hawkynt/Polypiler/issues/3385)) |
 | gives a value | the declared type: `bool`, integers with a range check, `float`, `double`, `std::string`, `std::vector`, `std::array`, `std::span`, `std::optional`, `std::shared_ptr`, the first member of a `std::variant` that takes it, and for a recorded `bigint` the integer of any size the translation brings along ([#3375](https://github.com/Hawkynt/Polypiler/issues/3375)) |
 | expects bytes | a sequence of whole numbers from 0 to 255 |
 

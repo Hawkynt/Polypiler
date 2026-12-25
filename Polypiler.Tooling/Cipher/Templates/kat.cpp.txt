@@ -462,13 +462,14 @@ struct NoMember {
   static constexpr auto of() { return nullptr; }
 };
 
-/// What a name of the recording may be in the translation.
-template <class Method, class Setter, class Getter, class Field>
+/// What a name of the recording may be in the translation; second is the method where the setter of a property has its name.
+template <class Method, class Setter, class Getter, class Field, class Second>
 struct Named {
   using method = Method;
   using setter = Setter;
   using getter = Getter;
   using field = Field;
+  using second = Second;
 };
 
 /// Calls the function with the members the name has, or with none.
@@ -512,7 +513,10 @@ void call(const Object& object, std::string_view name, const std::vector<Value>&
   visit(object, [&]<class C>(const std::shared_ptr<C>& target) {
     with_members(name, [&]<class Members>(Members) {
       constexpr auto method = Members::method::template of<C>();
-      if constexpr (std::is_member_function_pointer_v<decltype(method)>)
+      constexpr auto second = Members::second::template of<C>();
+      if constexpr (std::is_member_function_pointer_v<decltype(second)>)
+        call(*target, second, name, arguments, function);
+      else if constexpr (std::is_member_function_pointer_v<decltype(method)>)
         call(*target, method, name, arguments, function);
       else
         no_method(class_name(typeid(C)), name, arguments.size());

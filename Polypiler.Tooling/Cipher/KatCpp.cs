@@ -102,12 +102,7 @@ public static partial class KatCpp {
     source.Append("// What of the translation the vectors reach.\nnamespace kat {\n\n");
 
     var declared = new Dictionary<string, string>(StringComparer.Ordinal);
-    string Member(string name) {
-      if (!members.TryGetValue(Key(name), out var spelled))
-        return "NoMember";
-      // The names of two classes may differ in case or underscores alone; the shortest is the plain one, and one
-      // in lower case is a member where the other is a type parameter, as the K of a map beside a field k.
-      var member = spelled.MinBy(candidate => (candidate.Length, candidate.Any(char.IsAsciiLetterUpper)))!;
+    string Declared(string member) {
       if (!declared.TryGetValue(member, out var type)) {
         declared[member] = type = $"Member{declared.Count}";
         source.Append(CultureInfo.InvariantCulture, $"KAT_MEMBER({type}, {member})\n");
@@ -116,13 +111,28 @@ public static partial class KatCpp {
       return type;
     }
 
+    string Member(string name) {
+      if (!members.TryGetValue(Key(name), out var spelled))
+        return "NoMember";
+      // The names of two classes may differ in case or underscores alone; the shortest is the plain one, and one
+      // in lower case is a member where the other is a type parameter, as the K of a map beside a field k.
+      return Declared(spelled.MinBy(candidate => (candidate.Length, candidate.Any(char.IsAsciiLetterUpper)))!);
+    }
+
+    // Where a class has a property key and a method setKey, the setter of the property is set_key and the method set_key_2 (#3385).
+    string Second(string name) {
+      if (!SetterName().IsMatch(name) || !members.ContainsKey(Key("get" + name[3..])) || !members.TryGetValue(Key(name), out var first) || !members.TryGetValue(Key(name) + "2", out var second))
+        return "NoMember";
+      return first.Select(plain => plain + "_2").FirstOrDefault(second.Contains) is { } member ? Declared(member) : "NoMember";
+    }
+
     var cases = new StringBuilder();
     foreach (var name in _called.Concat(names).Distinct(StringComparer.Ordinal)) {
       var member = Member(name);
-      cases.Append(CultureInfo.InvariantCulture, $"  if (name == {Literal(name)})\n    return function(Named<{member}, {Member("set_" + name)}, {Member("get_" + name)}, {member}>{{}});\n");
+      cases.Append(CultureInfo.InvariantCulture, $"  if (name == {Literal(name)})\n    return function(Named<{member}, {Member("set_" + name)}, {Member("get_" + name)}, {member}, {Second(name)}>{{}});\n");
     }
 
-    source.Append("\ntemplate <class F>\nvoid with_members(std::string_view name, F&& function) {\n").Append(cases).Append("  function(Named<NoMember, NoMember, NoMember, NoMember>{});\n}\n\n");
+    source.Append("\ntemplate <class F>\nvoid with_members(std::string_view name, F&& function) {\n").Append(cases).Append("  function(Named<NoMember, NoMember, NoMember, NoMember, NoMember>{});\n}\n\n");
     source.Append("template <class F>\nvoid with_globals(F&& function) {\n").Append(string.Concat(variables.Select(variable => $"  function({variable});\n"))).Append("}\n\n");
     source.Append("using Classes = List<").AppendJoin(", ", classes).Append(">;\n\n");
     source.Append("template <class S>\nObject object_from(const std::shared_ptr<S>& pointer) {\n  return object_among(pointer, Classes{});\n}\n\n");
@@ -168,6 +178,10 @@ public static partial class KatCpp {
 
   /// <summary>A name without case and underscores, by which a JavaScript name and its C++ name meet.</summary>
   private static string Key(string name) => name.Replace("_", "", StringComparison.Ordinal).ToLowerInvariant();
+
+  /// <summary>The name of a method that sets something, as the setter of a property in C++.</summary>
+  [GeneratedRegex("^set[A-Z]")]
+  private static partial Regex SetterName();
 
   private static string Scope(string text) => NamespaceLine().Match(text) is { Success: true } match ? "::" + match.Groups["name"].Value : "";
 

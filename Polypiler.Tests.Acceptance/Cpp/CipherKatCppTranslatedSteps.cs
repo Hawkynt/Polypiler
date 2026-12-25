@@ -13,13 +13,13 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
-/// The steps of <c>tests/features/infra/infra-cipher-kat-cpp-bigint.feature</c> (#3375): polypiler, the
-/// harness and the pinned g++ on <c>tests/fixtures/infra/cipher-bigint</c>, whose answers node gave.
+/// The steps of <c>tests/features/infra/infra-cipher-kat-cpp-translated.feature</c> (#3375, #3385): polypiler, the
+/// harness and the pinned g++ on <c>tests/fixtures/infra/cipher-cpp</c>, whose answers node gave.
 /// </summary>
-[Binding, Scope(Feature = "cipher kat gives a recorded bigint to a translation to C++")]
-public sealed class CipherKatCppBigIntSteps {
+[Binding, Scope(Feature = "cipher kat runs a translation to C++ by polypiler")]
+public sealed class CipherKatCppTranslatedSteps {
 
-  private static readonly string _corpus = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "infra", "cipher-bigint");
+  private static readonly string _corpus = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "infra", "cipher-cpp");
 
   private string _file = "";
   private KatTargetResult? _result;
@@ -32,9 +32,9 @@ public sealed class CipherKatCppBigIntSteps {
 
   [When("^cipher kat checks it against the vectors of \"(.*)\"$")]
   public void Check(string goldens) {
-    var configuration = new DirectoryInfo(Path.GetDirectoryName(typeof(CipherKatCppBigIntSteps).Assembly.Location)!).Parent!.Name;
+    var configuration = new DirectoryInfo(Path.GetDirectoryName(typeof(CipherKatCppTranslatedSteps).Assembly.Location)!).Parent!.Name;
     var polypiler = CipherCommand.Command(Path.Combine(PrototypeFixture.RepositoryRoot, "Polypiler.Cli", "bin", configuration, "net10.0", "polypiler.dll"));
-    var work = Directory.CreateTempSubdirectory("polypiler-cipher-kat-cpp-bigint-").FullName;
+    var work = Directory.CreateTempSubdirectory("polypiler-cipher-kat-cpp-translated-").FullName;
     try {
       this._result = new KatHarness(new ProcessRunner(), polypiler, _corpus, Path.Combine(_corpus, goldens), work).Check(this._file, [KatTarget.Cpp]).Targets[0];
     } finally {
