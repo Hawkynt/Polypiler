@@ -59,6 +59,8 @@ public sealed class CppOperandOrderTests {
       private static int Later(int value) { Func<int> late = () => value * 2; return late(); }
       private static readonly List<int> _kept = new List<int>();
       private static int Twice(int a) { return a * 2; }
+      private static int Seen(ReadOnlySpan<int> view, int more) { var sum = more; for (var i = 0; i < view.Length; i++) sum = sum * 10 + view[i]; return sum; }
+      private static int[] Counted() { return new int[] { Next(), Next(), Next() }; }
       private static int Sum(int[] cells, int more) { return cells[0] + cells[1] + cells[2] + cells[3] + more; }
     """;
 
@@ -116,6 +118,10 @@ public sealed class CppOperandOrderTests {
     ("ArrayBesideWrite", "var c = new Counter(); return Sum(c.Cells, c.Mark(2));"),
     ("RowByIndex", "_at = 0; var rows = new int[][] { new int[4], new int[] { 1, 1, 1, 1 }, new int[] { 9, 9, 9, 9 } }; return Sum(rows[_at + 1], Next());"),
     ("RowOfObject", "var c = new Counter(); c.Inner = new Counter(); c.Inner.Cells[0] = 5; return Sum(c.Self().Inner.Cells, c.Mark(2));"),
+    // A view keeps the array it is made of, also one nobody else holds.
+    ("ViewOfNewArray", "_at = 0; return Seen(Counted().AsSpan(1), Next());"),
+    ("ViewOfVariable", "_at = 0; var cells = new int[] { 1, 2, 3 }; return Seen(cells.AsSpan(_at), Next());"),
+    ("CopyIntoViews", "_at = 0; var cells = new int[4]; var from = new int[] { 7, 8 }; from.AsSpan().CopyTo(cells.AsSpan(Next())); return Sum(cells, cells[1] * 100);"),
     ("InClosure", "_at = 0; Func<int> late = () => Weigh(Next(), Next()); return late();"),
     // A receiver is tested for null before the arguments run, and stays the object it was.
     ("NullReceiver", "_at = 0; var c = new Counter(); try { return c.Inner.Weigh(Next(), Next()); } catch (NullReferenceException) { return _at; }"),
@@ -169,6 +175,7 @@ public sealed class CppOperandOrderTests {
   [TestCase("var cells = new int[2]; return Weigh(Total(Listed(1)), Guarded(cells, Total(Listed(2))));")]
   [TestCase("var cells = new int[] { Next(), Next() }; return cells[0];")]
   [TestCase("var cells = new int[2]; return cells[0] - cells[1];")]
+  [TestCase("var cells = new int[4]; var from = new int[2]; from.AsSpan(1).CopyTo(cells.AsSpan(2)); return cells[2];")]
   public void OperandsThatCommute_StayInPlace(string body)
     => Assert.That(Written(body), Does.Not.Contain("held").And.Not.Contain("[&]"));
 
@@ -195,6 +202,11 @@ public sealed class CppOperandOrderTests {
     Assert.That(Written("var c = new Counter(); return Sum(c.Cells, c.Mark(2));"), Does.Not.Contain("held"));
     Assert.That(Written("var rows = new int[][] { new int[4], new int[4] }; return Sum(rows[_at], Next());"), Does.Contain("std::int32_t held_1 = ").And.Not.Contain("std::vector<std::int32_t> held_"));
   }
+
+  /// <summary>Test design 13: the array of a view is held where nothing else keeps it, as a std::span of a temporary dangles.</summary>
+  [Test]
+  public void AViewOfANewArray_IsHeldWithTheArray()
+    => Assert.That(Written("return Seen(Counted().AsSpan(1), Next());"), Does.Match(@"std::vector<std::int32_t> held_1 = counted\(\);\n  std::span<const std::int32_t> held_2 = .*\(held_1, 1\)"));
 
   /// <summary>Test design 10: braces, whose elements C++ evaluates in order, only where the order matters.</summary>
   [Test]
