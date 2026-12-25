@@ -61427,9 +61427,9 @@ public class StaticsShowcase {
 
 ```cpp
 #include "statics_showcase.hpp"
+#include <array>
 #include <cstddef>
 #include <stdexcept>
-#include <vector>
 
 namespace statics_showcase {
 
@@ -61453,7 +61453,7 @@ auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::s
 namespace {
 
 const std::int32_t ply_c_salt = 7;
-const std::vector<std::int32_t> ply_c_weights = {3, 5, 11, 17};
+constexpr std::array<std::int32_t, 4> ply_c_weights = {3, 5, 11, 17};
 std::int32_t ply_g_counter = 1;
 
 } // namespace
