@@ -159,6 +159,10 @@ chooses by language version and framework:
 | a conversion from or to `bigint` | `CType(x, BigInteger)`, an `OverflowException` for a NaN and an infinity; a trapping one to a fixed width `CInt(x)`; a wrapping one `CInt(CUInt(x And UInteger.MaxValue))`, without the `And` where a mask of the source bounds x already; to `Double` `PlyBigToDouble(x)`, which rounds to nearest where .NET cuts the bits it does not keep |
 | the test of a regular expression of ECMA-262 (#3270) | `Pattern1.IsMatch(s)`: each pattern with its flags is one `Private ReadOnly` field of the module, `New Regex("…", RegexOptions.CultureInvariant)`, declared before every other field; the pattern is the conversion the interpreter and the C# backend use, `$` as `\z` and every class written out |
 | a repeated code unit, a repeated string (#3271) | `New String(c, n)`; `PlyRepeat(s, n)`, one `StringBuilder.Insert(0, s, n)` into the capacity of the result, an `OverflowException` for a negative count |
+| a trim of the white space of ECMA-262 (#3315) | `s.Trim(WhiteSpace)`, `s.TrimStart(WhiteSpace)`, `s.TrimEnd(WhiteSpace)`: the 25 code units of the standard are one `Private ReadOnly` `Char()` of the module; .NET's own white space is `s.Trim()` from .NET Framework 4 on |
+| a string of code units (#3315) | `PlyFromCodeUnits(units)`, `PlyFromCodeUnits(units, start, count)`: the units copied by `Buffer.BlockCopy` into the `Char()` the string is made of, an `IndexOutOfRangeException` for a range outside the array |
+| a text written to standard output or error (#3316) | `PlyWrite(Output, s)`, `PlyWrite(ErrorOutput, s)`: UTF-8 without a mark on every platform, as node writes it, each stream one `Private ReadOnly` field of the module; `Nothing` writes nothing |
+| a random number (#3316) | `PlyRandom(Generator)`: `NextDouble` of one `System.Random` of the module, one thread at a time |
 | a step or an assignment as a value, a throw as a value | `PlyStep`, `PlyStepChk`, `PlyBind`, `PlyThrow(Of T)` |
 | a test of an exception's class | `TypeOf e Is T` |
 | closed tagged union `union<…>` (#1604) | `Object` under `Option Strict On`: `IrUnionOf` is `CObj(v)`; the tag `PlyUnionTag<n>(u)`, the first member `TypeOf u Is T`, `Nothing` the member that may be `Nothing`; a tested payload `DirectCast(u, T)`, an untested one `PlyUnionAs<n>_<m>(u)`, which throws an `InvalidCastException` for another member; `=`/`<>` `PlyUnionEquals<n>` (the same member, a number by `=`, a string ordinally, an object by identity) |
@@ -166,6 +170,7 @@ chooses by language version and framework:
 | class, abstract or not (#3202) | `Class` inside the module, `MustInherit` for an abstract one, `NotInheritable` where nothing derives from it; `Inherits`, `Implements`; `Overridable`, `MustOverride`, `Overrides`, `NotOverridable Overrides` and, beside a method of a base with other parameters, `Overloads`; `Sub New` with `MyBase.New` or `Me.New` first; a base call `MyBase.M` |
 | interface, a method or property that implements one | `Interface`; `Implements I.M` at each member |
 | getter and setter | a `Property`; the setter is the method `set_P` where a property cannot hold it (it takes another type than the getter gives) |
+| an accessor that reads or sets its own property of the same object (#3314) | `DirectCast(Me, C).P`, which dispatches as `Me.P` does: of a bare `Me` the compiler warns that the property calls itself (BC42026), and the project makes a warning an error |
 | shared field | a `Shared` field of its class; a private one is `Friend` where code outside the class names it |
 | cast up or down, a cast that may fail, a test | `DirectCast(e, T)`, `TryCast(e, T)`, `TypeOf e Is T` |
 | a constructor that does not run its base's (#1388) | `MyBase.New` with the empty class `PlyUninitialized`, a constructor of the base that runs no code |
@@ -203,7 +208,8 @@ gets a name of its own; a module function a class member hides is called through
 
 Refused: maps and sets, the dynamic type, volatile views, foreign functions, structs without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
 that may be `Nothing`) (`PLY2656`), `=` of a union with a struct member, as in the C# backend, and
-the string operations of ECMA-262 (split, pad) (`PLY2657`).
+the string operations of ECMA-262 (split, pad) and every other operation of the host: arguments, environment, files,
+clocks (`PLY2657`).
 
 ### Verification of Visual Basic .NET
 
@@ -223,7 +229,9 @@ the string operations of ECMA-262 (split, pad) (`PLY2657`).
   `VbNetBigIntTests` holds every operation on integers of any size to the interpreter at the limits of each width, the
   conversion to `Double` at its ties, and `BigInt` of a script to node's values. `VbNetFunctionTests` holds function
   values to what the C# compiler's build of the function fixtures computes, and closures of loops and statements inside
-  an expression to node's values.
+  an expression to node's values. `VbNetHostTests` holds the trims to the white space the standard lists, over every
+  code unit, strings of code units and texts in UTF-8 to those written out, and accessors that use their own property.
 - `VbNetOracleTests` (layer `visualbasic`): `VbNetRunner` builds the modules with a generated driver by
   `dotnet build` of the pinned SDK, offline, and runs it: the prototype fixtures in every language
-  version, the Visual Basic .NET fixtures as written and after the round trip, and the generated project.
+  version, the Visual Basic .NET fixtures as written and after the round trip, the generated project, and
+  the bytes of `console.log` and `console.error` on their streams.

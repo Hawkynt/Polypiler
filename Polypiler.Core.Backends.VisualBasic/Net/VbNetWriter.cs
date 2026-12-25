@@ -76,6 +76,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
 
     var members = new List<VnDeclaration>(structures);
     members.AddRange(this.RegexFields(module));
+    members.AddRange(this.SharedFields(module));
     members.AddRange(this.BigFields(module));
     foreach (var constant in module.Constants)
       members.Add(this.Constant(constant));

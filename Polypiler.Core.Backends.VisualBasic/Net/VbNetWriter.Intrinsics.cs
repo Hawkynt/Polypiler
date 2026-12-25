@@ -179,9 +179,12 @@ internal sealed partial class VbNetWriter {
         return Method(arguments[0], "Replace", Needle(1), Needle(2));
       case IrIntrinsicOp.StrLastIndexOf when Unit(1):
         return Method(arguments[0], "LastIndexOf", [Needle(1), .. arguments.Skip(2)]);
-      case IrIntrinsicOp.StrTrim or IrIntrinsicOp.StrTrimStart or IrIntrinsicOp.StrTrimEnd
-        when StringOperations.SetOf(intrinsic) == WhitespaceSet.DotNet && this.Has(VbNetCapabilities.WhiteSpaceTrim):
-        return Method(arguments[0], intrinsic.Op == IrIntrinsicOp.StrTrim ? "Trim" : intrinsic.Op == IrIntrinsicOp.StrTrimStart ? "TrimStart" : "TrimEnd");
+      case var trim when IsTrim(intrinsic, WhitespaceSet.Ecma):
+        return Method(arguments[0], trim.ToString()["Str".Length..], this.Outer(this._shared[WhiteSpace]));
+      case var trim when IsTrim(intrinsic, WhitespaceSet.DotNet) && this.Has(VbNetCapabilities.WhiteSpaceTrim):
+        return Method(arguments[0], trim.ToString()["Str".Length..]);
+      case IrIntrinsicOp.StrFromCodeUnits:
+        return new VnInvoke(this.Helper(arguments.Count == 1 ? VbNetHelpers.FromCodeUnits : VbNetHelpers.FromCodeUnitRange), arguments);
       case IrIntrinsicOp.StrJoin:
         return Call("System.String.Join", arguments[0], arguments[1]);
       default:
