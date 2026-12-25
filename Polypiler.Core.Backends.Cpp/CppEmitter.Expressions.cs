@@ -23,6 +23,7 @@ public static partial class CppEmitter {
         IrConditional cond => $"({this.EmitExpr(cond.Condition)} ? {this.EmitExpr(cond.WhenTrue)} : {this.EmitExpr(cond.WhenFalse)})",
         IrCall call => this.EmitCall(call),
         IrStep step => this.EmitStep(step),
+        IrBlockValue { Body: var held } block when held.Statements.All(statement => statement is IrDeclare) => this.EmitHeld(block, held),
         IrBind bind => $"[&]() {{ {this.Assignment(bind.Local, this.EmitExpr(bind.Value))}; return {this.LocalAccess(bind.Local)}; }}()",
         IrArrayLoad load => this.EmitArrayLoad(load),
         IrArrayLength length => this.EmitArrayLength(length),
@@ -148,18 +149,24 @@ public static partial class CppEmitter {
         return $"({left} {tok} {right})";
       }
 
-      if (ContainsMutation(binary.Right)) {
-        var lvar = this.Temp("ply_l");
-        var rvar = this.Temp("ply_r");
-        var expr = this.EmitBinaryOp(binary, lvar, rvar);
-        return $"[&]() {{ const auto {lvar} = {left}; const auto {rvar} = {right}; return {expr}; }}()";
-      }
-
       return this.EmitBinaryOp(binary, left, right);
     }
 
-    private static bool ContainsMutation(IrExpr expr)
-      => IrTree.Nodes(expr).Any(n => n is IrBind or IrStep);
+    /// <summary>
+    /// An expression whose operands are held where it stands (<see cref="CppOperandOrder"/>): a lambda called
+    /// in place, whose variables hold them.
+    /// </summary>
+    private string EmitHeld(IrBlockValue block, IrBlock held) {
+      var text = new System.Text.StringBuilder();
+      text.Append("[&]() -> ").Append(this.CppType(block.Type, inHeader: false)).Append(" { ");
+      foreach (var declare in held.Statements.Cast<IrDeclare>()) {
+        var value = this.EmitExpr(declare.Initializer!);
+        this._locals[declare.Local] = this.Temp("ply_held");
+        text.Append(this.CppType(declare.Local.Type, inHeader: false)).Append(' ').Append(this._locals[declare.Local]).Append(" = ").Append(value).Append("; ");
+      }
+
+      return text.Append("return ").Append(this.EmitExpr(block.Value)).Append("; }()").ToString();
+    }
 
     /// <summary>The tag of a union: the index of the variant's alternative, as the IR's <c>i32</c>.</summary>
     private string EmitUnionTag(IrUnionTagOf tag) {

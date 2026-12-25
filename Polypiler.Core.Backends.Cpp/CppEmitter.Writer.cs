@@ -38,9 +38,13 @@ public static partial class CppEmitter {
     private string? _seqVecName;
     private int _tempCounter;
 
+    /// <summary>The calls of a base or an own constructor whose arguments C++ has to evaluate in order (<see cref="CppOperandOrder"/>).</summary>
+    private IReadOnlySet<IrExpr> _orderedCalls = new HashSet<IrExpr>();
+
     public List<Diagnostic> Problems { get; } = [];
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
+      module = CppOperandOrder.Keep(module, out this._orderedCalls);
       this._module = module;
       this._functionMap.Clear();
       foreach (var fn in module.Functions)
