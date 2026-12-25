@@ -38,13 +38,13 @@ public static partial class CppEmitter {
           this._classFunctionOwners[ctor.Function] = exCls;
 
       var classes = OrderClassesByHierarchy(module.Types.OfType<IrClassType>().Where(IsUserClass).ToList());
-      var members = new Dictionary<IrClassType, HashSet<string>>(ReferenceEqualityComparer.Instance);
+      this._memberNames.Clear();
       foreach (var cls in classes) {
         var clsName = this._typeNames[cls];
         // C++ has one scope for the fields and the methods of a class, and a name in it hides that of a base class: the class's
         // own members give way to the names it inherits and to those its overrides and implementations must have (#3210).
-        var takenMembers = members[cls] = new HashSet<string>(StringComparer.Ordinal) { clsName };
-        if (cls.Base is { } above && members.TryGetValue(above, out var inherited))
+        var takenMembers = this._memberNames[cls] = new HashSet<string>(StringComparer.Ordinal) { clsName };
+        if (cls.Base is { } above && this._memberNames.TryGetValue(above, out var inherited))
           takenMembers.UnionWith(inherited);
         takenMembers.UnionWith(cls.Methods.Where(method => method.Overrides is null && method.Implements.Count > 0).Select(method => this._methodNames[method.Implements[0]]));
 
@@ -274,6 +274,7 @@ public static partial class CppEmitter {
         this._locals[local] = lname;
       }
 
+      this._variableNames = taken;
       var startIndex = 0;
       var initList = this.SkippingInitializer(cls);
       if (fn.Body.Statements.Count > 0 &&
@@ -316,6 +317,7 @@ public static partial class CppEmitter {
       this.EmitBlockStatements(fn.Body, text, 1, startIndex);
       text.Append("}\n\n");
 
+      this._variableNames = [];
       this._currentThis = null;
       this._currentFunction = null;
       this._capturedLocals = [];
@@ -344,6 +346,7 @@ public static partial class CppEmitter {
         this._locals[local] = lname;
       }
 
+      this._variableNames = taken;
       var modes = this._forms.Modes(fn);
       var usedLocals = CollectReferencedLocals(fn.Body);
       var ret = this.CppType(fn.ReturnType, inHeader: false, this._forms.ResultOf(fn));
@@ -360,6 +363,7 @@ public static partial class CppEmitter {
       this.EmitFunctionBodyWithSemantics(fn, [.. fn.Parameters.Skip(skip)], usedLocals, taken, text, 1);
       text.Append("}\n\n");
 
+      this._variableNames = [];
       this._currentThis = null;
       this._currentFunction = null;
       this._capturedLocals = [];

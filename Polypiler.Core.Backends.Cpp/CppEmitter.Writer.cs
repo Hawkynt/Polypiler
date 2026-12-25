@@ -47,7 +47,7 @@ public static partial class CppEmitter {
         this._foreignMap[foreign.Name] = foreign;
 
       var stem = CppNaming.FileStem(module.Name);
-      var ns = CppNaming.Namespace(module.Name, this._options.Namespace);
+      var ns = this._namespace = CppNaming.Namespace(module.Name, this._options.Namespace);
 
       this._forms = CppForms.Of(module);
       this.AssignTypesAndMembers(module);
@@ -420,6 +420,7 @@ public static partial class CppEmitter {
         this._locals[local] = name;
       }
 
+      this._variableNames = taken;
       var modes = this._forms.Modes(fn);
       var ret = this.CppType(fn.ReturnType, inHeader: false, this._forms.ResultOf(fn));
       var usedLocals = CollectReferencedLocals(fn.Body);
@@ -438,6 +439,7 @@ public static partial class CppEmitter {
       this.EmitFunctionBodyWithSemantics(fn, fn.Parameters, usedLocals, taken, text, 1);
       text.Append("}\n");
 
+      this._variableNames = [];
       this._currentFunction = null;
       this._capturedLocals = [];
       this._asyncElementType = null;

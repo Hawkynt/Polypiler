@@ -92,7 +92,7 @@ public static partial class CppEmitter {
     }
 
     private string EmitCall(IrCall call)
-      => this.EmitWithArguments(call.Function, 0, call.Arguments, call.Type, arguments => $"{this._functionNames[call.Function]}({arguments})");
+      => this.EmitWithArguments(call.Function, 0, call.Arguments, call.Type, arguments => $"{this.Reach(this._functionNames[call.Function])}({arguments})");
 
     private string EmitUnary(IrUnary unary) {
       var operand = this.EmitExpr(unary.Operand);
@@ -920,6 +920,7 @@ public static partial class CppEmitter {
       var savedAsync = this._asyncElementType;
       var savedSeq = this._seqVecName;
       var savedLocals = new Dictionary<IrLocal, string>(this._locals);
+      var savedNames = this._variableNames;
       this._asyncElementType = null;
       this._seqVecName = null;
 
@@ -935,6 +936,7 @@ public static partial class CppEmitter {
         this._locals[local] = name;
       }
 
+      this._variableNames = [.. savedNames, .. taken];
       var captures = new List<string>();
       var hasThis = false;
       foreach (var cap in lambda.Captures) {
@@ -973,6 +975,7 @@ public static partial class CppEmitter {
       this._locals.Clear();
       foreach (var pair in savedLocals)
         this._locals[pair.Key] = pair.Value;
+      this._variableNames = savedNames;
       this._asyncElementType = savedAsync;
       this._seqVecName = savedSeq;
 
@@ -1001,7 +1004,7 @@ public static partial class CppEmitter {
     private string EmitFunctionRef(IrFunctionRef funcRef) {
       var form = this.FormOf(funcRef);
       var sig = funcRef.Type.Signature!;
-      var target = this._functionNames[funcRef.Function];
+      var target = this.Reach(this._functionNames[funcRef.Function]);
       var parms = new List<string>(sig.Parameters.Count);
       var argNames = new List<string>(sig.Parameters.Count);
       for (var i = 0; i < sig.Parameters.Count; ++i) {
@@ -1103,7 +1106,7 @@ public static partial class CppEmitter {
         args[i] = this.MarshalForeignArg(param, raw, pre, post);
       }
 
-      var rawCall = $"{fn.Symbol}({string.Join(", ", args)})";
+      var rawCall = $"{this.Reach(fn.Symbol)}({string.Join(", ", args)})";
       var marshalledResult = call.Type.Representation == IrType.Void
         ? rawCall
         : this.MarshalForeignResult(call.Type, fn.Result, rawCall);
