@@ -48,7 +48,9 @@ must reach, through `+`, `-`, `*`, a remainder, a negation or a choice, a conver
 comparison with another integral tree, or the value of a variable of the web. A read as a float would
 gain nothing and cost a conversion; it would also see the sign of a zero, which the integers lose. A
 variable of the web becomes an integer: Python's integer, or with `i64` the `i32` or `i64` holding its
-interval. Each read becomes the integer made a float, each write the integer of its tree, and the trees
+interval, under its own name, or where the function has that integer variable already - Keccak's
+lane index `i = 2 * x` beside the `i32` counter `i` of another loop - under the name with the first number
+from 2 up that the function has nowhere, `i2` ([#3344](https://github.com/Hawkynt/Polypiler/issues/3344)). Each read becomes the integer made a float, each write the integer of its tree, and the trees
 that read it know its interval. A variable stepped, bound, passed by reference, captured by a lambda,
 iterated over, taken the address of or bound anew each iteration stays a float.
 
