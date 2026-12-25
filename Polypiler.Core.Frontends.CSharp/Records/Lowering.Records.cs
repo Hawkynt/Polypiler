@@ -82,6 +82,9 @@ internal sealed partial class Lowering {
     if (type.TypeParameterList is not null)
       throw new UnsupportedException(type.TypeParameterList, "a generic struct");
 
+    if (type is StructDeclarationSyntax { ParameterList: { } primaryParameters })
+      throw new UnsupportedException(primaryParameters, "a primary constructor of a struct");
+
     if (type.BaseList is not null)
       throw new UnsupportedException(type.BaseList, "a struct that implements an interface");
 

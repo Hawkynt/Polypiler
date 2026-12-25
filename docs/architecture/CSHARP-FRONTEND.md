@@ -192,6 +192,15 @@ told apart, since the constant 5 is written alike for both, and `G(int a)` is no
 `G(int a, int b = 5)`, since a call may leave `b` out. Overloads of which one is generic, native or an
 intrinsic are refused.
 
+A primary constructor of a class, `class State(byte[] data, int size)`, is a constructor of that class:
+it calls the constructor of the base class, `: Base(size)`, and runs the initializers. A parameter that a
+method or an accessor uses is kept in a private field of its name - `data2` where a base class or a
+derived class has a member `data` - which is `readonly` unless a member writes it; one that only
+initializers use, or `nameof` names, is no field. Refused by name are a parameter written in an
+initializer or in an argument of the base class, a lambda in an initializer over a parameter that a member
+writes, and a primary constructor of a struct. In a derived class an initializer may read parameters where
+its value cannot trap, because C# runs it before the constructor of the base class and the IR after it.
+
 `ref`, `out` and `in` parameters are imported on methods of the static classes and on
 local functions that use nothing of the function around them only
 ([storage references](../reference/storage-references.md)), `params` nowhere, and a default value not

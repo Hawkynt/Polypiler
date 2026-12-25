@@ -174,13 +174,17 @@ internal sealed class RowFill(SemanticModel model, ISymbol rows, ExpressionSynta
         return this.IsSteady(binary.Left, variables) && this.IsSteady(binary.Right, variables);
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" } length when model.GetTypeInfo(length.Expression).Type is IArrayTypeSymbol or { SpecialType: SpecialType.System_String }:
         return this.IsSteady(length.Expression, variables);
-      case IdentifierNameSyntax when model.GetSymbolInfo(expression).Symbol is ILocalSymbol { RefKind: RefKind.None } or IParameterSymbol { RefKind: RefKind.None }:
+      case IdentifierNameSyntax when model.GetSymbolInfo(expression).Symbol is ILocalSymbol { RefKind: RefKind.None } or IParameterSymbol { RefKind: RefKind.None } && !this.IsKeptByObject(expression):
         variables.Add(model.GetSymbolInfo(expression).Symbol!);
         return true;
       default:
         return false;
     }
   }
+
+  /// <summary>Whether a name is a parameter of a primary constructor, which any member may write between two reads.</summary>
+  private bool IsKeptByObject(ExpressionSyntax name)
+    => model.GetSymbolInfo(name).Symbol is IParameterSymbol parameter && parameter.ContainingSymbol.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() is TypeDeclarationSyntax);
 
   /// <summary>Whether a node uses the array only to measure it or at a row that has its value.</summary>
   private bool ReadsGiven(SyntaxNode node, ISymbol? index = null, int least = 0, bool isGiven = false) => this.Uses(node).All(use => {

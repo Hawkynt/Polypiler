@@ -157,6 +157,9 @@ internal sealed partial class Lowering {
       ], null, null));
     }
 
+    if (type is ClassDeclarationSyntax { ParameterList: { } parameters })
+      this.PrimaryConstructor(type, parameters, declared, fields, initializers, constructors, names);
+
     foreach (var member in type.Members.OfType<FieldDeclarationSyntax>()) {
       foreach (var modifier in member.Modifiers)
         if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ReadOnlyKeyword
@@ -233,7 +236,7 @@ internal sealed partial class Lowering {
       var constructorSymbol = model.GetDeclaredSymbol(constructor)!;
       var creator = this._creators[constructorSymbol];
       this.Body(declared, () => this.Function(creator.Function, false, constructorSymbol, constructor, constructor.ParameterList.Parameters, Receiver(declared),
-        () => this.Chain(constructor) ?? [.. this.BaseCall(symbol, constructor.Initializer, constructor), .. this.Initializers(initializers, declared)],
+        () => this.Chain(constructor) ?? [.. this.BaseCall(symbol, constructor.Initializer, constructor.Initializer?.ArgumentList, constructor), .. this.Initializers(initializers, declared)],
         constructor.Body, constructor.ExpressionBody?.Expression));
     }
 
@@ -243,7 +246,7 @@ internal sealed partial class Lowering {
       constructors.Add(creator);
       this._creators[implicitConstructor] = creator;
       this.Body(declared, () => this.Function(creator.Function, false, implicitConstructor, type, [], Receiver(declared),
-        () => [.. this.BaseCall(symbol, null, type), .. this.Initializers(initializers, declared)], null, null));
+        () => [.. this.BaseCall(symbol, null, null, type), .. this.Initializers(initializers, declared)], null, null));
     }
 
     this._members[declared] = (constructors, methods, properties, statics);
@@ -397,7 +400,7 @@ internal sealed partial class Lowering {
       var statements = new List<IrStmt>();
       var value = Convert(this.CollectionInitialized(entry.Value, statements, null)?.Value ?? this.Value(entry.Value), entry.Field.Type);
       if (owner?.Base is not null && !IrTree.Nodes(value).All(node => node is IrConst or IrStrConst or IrConstRef or IrUnary or IrBinary or IrConvert or IrConditional
-          or IrNewArray or IrNull or IrStructNew or IrStructDefault or IrIntrinsic))
+          or IrNewArray or IrNull or IrStructNew or IrStructDefault or IrIntrinsic) && !this.IsParameterOnly(value))
         throw new UnsupportedException(entry.Value, "an initializer of a field of a derived class that is not a constant");
 
       statements.Add(new IrFieldStore(new IrLocalRef(this._receiver!), entry.Field, value));
@@ -446,7 +449,7 @@ internal sealed partial class Lowering {
       // A reference in parentheses is the reference, not the object the operator around it converts it to.
       case ParenthesizedExpressionSyntax parenthesized when type.IsObject:
         return this.Natural(parenthesized.Expression, type);
-      case IdentifierNameSyntax or MemberAccessExpressionSyntax when model.GetSymbolInfo(expression).Symbol is (IFieldSymbol or IPropertySymbol) and { IsStatic: false } member
+      case IdentifierNameSyntax or MemberAccessExpressionSyntax when this.InstanceMember(expression) is { } member
           && member.ContainingType is { } owner && this.IsFileType(owner):
         if (member is IPropertySymbol property && this._properties.TryGetValue(property, out var computed))
           return computed.Getter is { } getter
@@ -533,7 +536,7 @@ internal sealed partial class Lowering {
   /// reads: the object is evaluated once into a temporary when it is read as well; <see langword="null"/> for any other target.
   /// </summary>
   private (Func<IrExpr> Read, Func<IrExpr, IrStmt> Write)? ObjectTarget(ExpressionSyntax target, List<IrStmt> into, bool alsoRead) {
-    if (target is not (IdentifierNameSyntax or MemberAccessExpressionSyntax) || model.GetSymbolInfo(target).Symbol is not ((IFieldSymbol or IPropertySymbol) and { IsStatic: false } member)
+    if (target is not (IdentifierNameSyntax or MemberAccessExpressionSyntax) || this.InstanceMember(target) is not { } member
         || member.ContainingType is not { } owner || !this.IsFileType(owner))
       return null;
 

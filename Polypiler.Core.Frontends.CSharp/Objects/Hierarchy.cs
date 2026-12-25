@@ -202,7 +202,7 @@ internal sealed partial class Lowering {
   /// one <c>base(…)</c> names, or the base class's constructor without parameters; nothing for a
   /// class without a base class.
   /// </summary>
-  private List<IrStmt> BaseCall(INamedTypeSymbol type, ConstructorInitializerSyntax? initializer, SyntaxNode node) {
+  private List<IrStmt> BaseCall(INamedTypeSymbol type, SyntaxNode? initializer, ArgumentListSyntax? list, SyntaxNode node) {
     if (this.ClassOf(type)?.Base is null)
       return [];
 
@@ -212,10 +212,12 @@ internal sealed partial class Lowering {
       : type.BaseType!.InstanceConstructors.Where(constructor => constructor.Parameters.All(parameter => parameter.IsOptional) && model.Compilation.IsSymbolAccessibleWithin(constructor, type))
         .MinBy(constructor => constructor.Parameters.Length)
         ?? throw new UnsupportedException(node, "a constructor without base(...) in a class whose base class has no constructor without parameters");
-    IReadOnlyList<ArgumentSyntax> given = initializer is null ? [] : initializer.ArgumentList.Arguments;
+    IReadOnlyList<ArgumentSyntax> given = list is null ? [] : list.Arguments;
     var (creator, arguments) = LibraryClass(target.ContainingType) is { } library
       ? this.LibraryCreation(library, target, given, initializer ?? node)
-      : (this._creators[target], this.ByValue(target, given, initializer ?? node));
+      : this._creators.TryGetValue(target, out var made)
+        ? (made, this.ByValue(target, given, initializer ?? node))
+        : throw new UnsupportedException(node, $"deriving from {target.ContainingType.Name}, which is refused");
     return [new IrExprStmt(new IrCall(creator.Function, IrType.Void, [new IrLocalRef(this._receiver!), .. arguments]))];
   }
 

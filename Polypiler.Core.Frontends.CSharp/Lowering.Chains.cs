@@ -184,9 +184,9 @@ internal sealed partial class Lowering {
     bool IsInteger(ExpressionSyntax value) => model.GetTypeInfo(value).Type!.SpecialType is >= SpecialType.System_Char and <= SpecialType.System_UInt64;
   }
 
-  /// <summary>Whether an expression names a static field, or a field or a property without accessors of its own of <c>this</c>.</summary>
+  /// <summary>Whether an expression names a static field, a parameter the object keeps, or a field or a property without accessors of its own of <c>this</c>.</summary>
   private bool IsOwnField(ExpressionSyntax expression, ISymbol? symbol) {
-    if (symbol is not IFieldSymbol && !(symbol is IPropertySymbol && this._fields.ContainsKey(symbol)))
+    if (symbol is not IFieldSymbol && !(symbol is IPropertySymbol or IParameterSymbol && this._fields.ContainsKey(symbol)))
       return false;
 
     return symbol.IsStatic || expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };
