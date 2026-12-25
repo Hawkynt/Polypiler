@@ -92,7 +92,7 @@ public static class RustLintShapes {
   /// the other operand as it is; a literal without a suffix has no type of its own.
   /// </summary>
   private static bool IsTypeBound(string name, RsLiteral bound) {
-    if (Integer(bound.Text) is not ({ } value, var suffix) || suffix.Length == 0)
+    if (Integer(bound.Text) is not ( { } value, var suffix) || suffix.Length == 0)
       return false;
     var bits = suffix[1..] switch { "8" => 8, "16" => 16, "32" => 32, "64" => 64, "128" => 128, _ => 64 };
     var signed = suffix[0] == 'i';
