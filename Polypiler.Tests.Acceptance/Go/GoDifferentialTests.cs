@@ -112,8 +112,14 @@ public sealed class GoDifferentialTests {
       var body = bodies[call.Method];
       var value = Value(body, call.Arguments);
       object result = body.Type.Kind switch {
-        IrTypeKind.I8 => (sbyte)value, IrTypeKind.U8 => (byte)value, IrTypeKind.I16 => (short)value, IrTypeKind.U16 => (ushort)value,
-        IrTypeKind.I32 => (int)value, IrTypeKind.U32 => (uint)value, IrTypeKind.I64 => (long)value, _ => (ulong)value
+        IrTypeKind.I8 => (sbyte)value,
+        IrTypeKind.U8 => (byte)value,
+        IrTypeKind.I16 => (short)value,
+        IrTypeKind.U16 => (ushort)value,
+        IrTypeKind.I32 => (int)value,
+        IrTypeKind.U32 => (uint)value,
+        IrTypeKind.I64 => (long)value,
+        _ => (ulong)value
       };
       return PrototypeFixture.Show(result);
     }

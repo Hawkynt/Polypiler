@@ -113,7 +113,7 @@ public static partial class GoEmitter {
     /// sees that of a private list, nor of values that neither call, read an element nor panic.
     /// </summary>
     private int Joined(IReadOnlyList<IrStmt> statements, int index) {
-      if (GoPrivateLists.Appended(statements[index]) is not ({ } first, _) || first is not IrLocalRef { Local: var list })
+      if (GoPrivateLists.Appended(statements[index]) is not { List: IrLocalRef { Local: var list } first })
         return 1;
 
       var end = index + 1;
