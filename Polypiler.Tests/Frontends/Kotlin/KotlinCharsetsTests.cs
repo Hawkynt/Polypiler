@@ -94,10 +94,9 @@ public sealed class KotlinCharsetsTests {
     Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.EqualTo("68 e9 fffd d83d de00 fffd 41|68 c3 a9 f0 9f 98 80 3f|41 fffd|e9 3f"), text);
   }
 
-  [TestCase("UTF-16", "fun f(): String = b(intArrayOf(0x41)).toString(Charsets.UTF_16)", "a charset other than")]
-  [TestCase("a charset in a variable", "fun f(): String { val c = Charsets.UTF_8; return b(intArrayOf(0x41)).toString(c) }", "PLY1630")]
-  [TestCase("a charset by name", "fun f(): String = String(b(intArrayOf(0x41)), charset(\"UTF-8\"))", "a charset other than")]
-  [TestCase("a range of bytes", "fun f(): String = String(b(intArrayOf(0x41)), 0, 1)", "String of a range of bytes")]
+  [TestCase("a charset by name", "fun f(): String = String(b(intArrayOf(0x41)), charset(\"UTF-8\"))", "charset(name) is outside the imported subset")]
+  [TestCase("UTF-32", "fun f(): String = b(intArrayOf(0x41)).toString(Charsets.UTF_32)", "the charset 'UTF_32' is outside the imported subset")]
+  [TestCase("a number for a charset", "fun f(): String = b(intArrayOf(0x41)).toString(1)", "a charset of a")]
   [TestCase("an int array", "fun f(): String = String(intArrayOf(0x41))", "String of a")]
   [TestCase("chars and a charset", "fun f(): String = String(charArrayOf('a'), Charsets.UTF_8)", "String of a")]
   public void ACharsetOutsideTheSubset_IsRefused(string name, string source, string expected)

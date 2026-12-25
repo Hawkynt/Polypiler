@@ -1424,6 +1424,10 @@ internal sealed partial class KotlinLowerer {
     if (this.IsByteOrder(receiver.Type))
       return this.ByteOrderCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, "ByteOrder", member.Name);
 
+    if (this.IsCharset(receiver.Type))
+      return this.CharsetCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call)
+        ?? throw Refuse(KotlinFrontend.Function, call, $"the member '{member.Name}' of java.nio.charset.Charset is outside the imported subset");
+
     if (container.Nested.TryGetValue(member.Name, out var inner) && this.IsInner(inner) && this.MethodsOf(container, member.Name) is null)
       return this.Construct(inner, call, receiver);
 
