@@ -2,7 +2,7 @@ namespace Polypiler.Core.Backends.VisualBasic.Net;
 
 /// <summary>
 /// The host and the strings it is given (#3315, #3316): a text written in UTF-8, as node writes it, where
-/// <c>Console.Out</c> takes the code page of a Windows console; a random number; a string of code units,
+/// <c>Console.Out</c> takes the code page of a Windows console; a random number, secure random bytes (#3346); a string of code units,
 /// which .NET makes of a <c>Char()</c> alone.
 /// </summary>
 public static partial class VbNetHelpers {
@@ -12,6 +12,9 @@ public static partial class VbNetHelpers {
 
   /// <summary><c>PlyRandom(source)</c>: the next number of [0, 1), one thread at a time.</summary>
   public const string RandomNumber = "PlyRandom";
+
+  /// <summary><c>PlySecureBytes(source, count)</c>: a new array of random bytes, an <c>OverflowException</c> for a negative count, as an array of that length throws.</summary>
+  public const string SecureBytes = "PlySecureBytes";
 
   /// <summary><c>PlyFromCodeUnits(units)</c>: the string of an array of code units.</summary>
   public const string FromCodeUnits = "PlyFromCodeUnits";
@@ -28,6 +31,12 @@ public static partial class VbNetHelpers {
   private static VnMethod RandomDeclaration() => Function(RandomNumber, "Double", [new("source", "System.Random")],
     new VnCallStatement(Call("System.Threading.Monitor.Enter", N("source"))),
     new VnTry([new VnReturn(Of(N("source"), "NextDouble"))], [], [new VnCallStatement(Call("System.Threading.Monitor.Exit", N("source")))]));
+
+  /// <summary>The source is safe for several threads at once.</summary>
+  private static VnMethod SecureBytesDeclaration() => Function(SecureBytes, "Byte()", [new("source", "System.Security.Cryptography.RandomNumberGenerator"), new("count", "Integer")],
+    new VnDim("bytes", "Byte()", new VnNewArray("Byte", B(N("count"), "-", L("1")), [])),
+    new VnCallStatement(Of(N("source"), "GetBytes", N("bytes"))),
+    new VnReturn(N("bytes")));
 
   /// <summary>The code units copied as bytes, two of each, into the array of characters the string is made of.</summary>
   private static VnMethod FromCodeUnitsDeclaration(bool isRange) {

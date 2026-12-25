@@ -11,6 +11,7 @@ internal sealed partial class VbNetWriter {
   private const string Output = "Output";
   private const string ErrorOutput = "ErrorOutput";
   private const string Generator = "Generator";
+  private const string SecureGenerator = "SecureGenerator";
 
   /// <summary>The names of the fields the host operations and the trims of the module share, by what each holds.</summary>
   private readonly Dictionary<string, string> _shared = [];
@@ -24,7 +25,7 @@ internal sealed partial class VbNetWriter {
 
   /// <summary>
   /// The fields the module needs, each made once: the white space of ECMA-262 (#3315), the streams of
-  /// the console and the source of random numbers (#3316). Like the regular expressions they are named
+  /// the console and the sources of random numbers (#3316, #3346). Like the regular expressions they are named
   /// before any procedure is written and declared before the globals, whose initial values may use them.
   /// </summary>
   private List<VnField> SharedFields(IrModule module) {
@@ -44,14 +45,16 @@ internal sealed partial class VbNetWriter {
     Field(operations.Contains(IrHostOp.WriteOutput), Output, "System.IO.Stream", Call("System.Console.OpenStandardOutput"));
     Field(operations.Contains(IrHostOp.WriteError), ErrorOutput, "System.IO.Stream", Call("System.Console.OpenStandardError"));
     Field(operations.Contains(IrHostOp.Random), Generator, "System.Random", new VnNew("System.Random", []));
+    Field(operations.Contains(IrHostOp.SecureRandomBytes), SecureGenerator, "System.Security.Cryptography.RandomNumberGenerator", Call("System.Security.Cryptography.RandomNumberGenerator.Create"));
     return fields;
   }
 
-  /// <summary>An operation of the host (#3316): a write to the console or a random number; any other is refused by its name.</summary>
+  /// <summary>An operation of the host (#3316): a write to the console or a random number, secure random bytes (#3346); any other is refused by its name.</summary>
   private VnExpression Host(IrHost operation) => operation.Op switch {
     IrHostOp.WriteOutput or IrHostOp.WriteError => new VnInvoke(this.Helper(VbNetHelpers.Write),
       [this.Outer(this._shared[operation.Op == IrHostOp.WriteOutput ? Output : ErrorOutput]), this.Expression(operation.Arguments[0])]),
     IrHostOp.Random => new VnInvoke(this.Helper(VbNetHelpers.RandomNumber), [this.Outer(this._shared[Generator])]),
+    IrHostOp.SecureRandomBytes => new VnInvoke(this.Helper(VbNetHelpers.SecureBytes), [this.Outer(this._shared[SecureGenerator]), this.Expression(operation.Arguments[0])]),
     var other => this.Inexpressible(other.ToString())
   };
 

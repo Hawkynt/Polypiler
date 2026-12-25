@@ -166,6 +166,7 @@ chooses by language version and framework:
 | `toFixed` of ECMA-262 (#3330) | `PlyFixed(x, n)`: `x.ToString("F2")` of the framework, whose digits are exact and which takes a tie to the even digit; a tie - `Abs(x) * 2^(n + 1)` is an odd integer - whose last digit is even has it raised by one |
 | a string of code units (#3315) | `PlyFromCodeUnits(units)`, `PlyFromCodeUnits(units, start, count)`: the units copied by `Buffer.BlockCopy` into the `Char()` the string is made of, an `IndexOutOfRangeException` for a range outside the array |
 | a text written to standard output or error (#3316) | `PlyWrite(Output, s)`, `PlyWrite(ErrorOutput, s)`: UTF-8 without a mark on every platform, as node writes it, each stream one `Private ReadOnly` field of the module; `Nothing` writes nothing |
+| secure random bytes (#3346) | `PlySecureBytes(SecureGenerator, n)`: a new `Byte()` filled by the one `RandomNumberGenerator` of the module |
 | a random number (#3316) | `PlyRandom(Generator)`: `NextDouble` of one `System.Random` of the module, one thread at a time |
 | a step or an assignment as a value, a throw as a value | `PlyStep`, `PlyStepChk`, `PlyBind`, `PlyThrow(Of T)` |
 | a test of an exception's class | `TypeOf e Is T` |

@@ -44,7 +44,8 @@ public sealed class VbNetHostTests {
   private static IrModule Hosted { get; } = new("Hosted", [
     Runs("Say", IrHost.Of(IrHostOp.WriteOutput, new IrLocalRef(_text)), _text),
     Runs("Warn", IrHost.Of(IrHostOp.WriteError, new IrLocalRef(_text)), _text),
-    Gives("Draw", IrHost.Of(IrHostOp.Random))
+    Gives("Draw", IrHost.Of(IrHostOp.Random)),
+    new("Bytes", true, IrType.Array(IrType.U8), [_count], [], new IrBlock([new IrReturn(IrHost.Of(IrHostOp.SecureRandomBytes, new IrLocalRef(_count)))]))
   ]);
 
   /// <summary>Setters and getters that use their own property, and ones that use another.</summary>
@@ -226,6 +227,7 @@ public sealed class VbNetHostTests {
       Assert.That(source, Does.Contain("Private ReadOnly Output As System.IO.Stream = System.Console.OpenStandardOutput()\n").And.Contain("PlyWrite(Output, text)"));
       Assert.That(source, Does.Contain("Private ReadOnly ErrorOutput As System.IO.Stream = System.Console.OpenStandardError()\n").And.Contain("PlyWrite(ErrorOutput, text)"));
       Assert.That(source, Does.Contain("Private ReadOnly Generator As System.Random = New System.Random()\n").And.Contain("Return PlyRandom(Generator)"));
+      Assert.That(source, Does.Contain("Private ReadOnly SecureGenerator As System.Security.Cryptography.RandomNumberGenerator = System.Security.Cryptography.RandomNumberGenerator.Create()\n").And.Contain("Return PlySecureBytes(SecureGenerator, count)"));
       Assert.That(Written(new("M", [Hosted.Functions[0]])), Does.Contain("Output As").And.Not.Contain("ErrorOutput").And.Not.Contain("Generator"));
       Assert.That(Written(Texts), Does.Not.Contain("System.Console").And.Contain("text.Trim(WhiteSpace)").And.Contain("text.TrimStart(WhiteSpace)").And.Contain("text.TrimEnd(WhiteSpace)"));
       Assert.That(Regex.Count(Written(Texts), "WhiteSpace As Char\\(\\)"), Is.EqualTo(1));
@@ -240,6 +242,24 @@ public sealed class VbNetHostTests {
     Assert.That(drawn, Has.All.GreaterThanOrEqualTo(0.0).And.All.LessThan(1.0));
     Assert.That(drawn.Distinct().Count(), Is.GreaterThan(990));
   }
+
+  /// <summary>#3346, test design 1 and 2: a new array of as many bytes as asked for.</summary>
+  [TestCase(0)]
+  [TestCase(1)]
+  [TestCase(32)]
+  public void SecureBytes_AreAsManyAsAsked(int count) {
+    var built = Built(Hosted);
+    var (first, second) = ((byte[])Called(built, "Bytes", count)!, (byte[])Called(built, "Bytes", count)!);
+    Assert.That((first.Length, second.Length), Is.EqualTo((count, count)));
+    Assert.That(first, Is.Not.SameAs(second));
+    if (count > 1)
+      Assert.That(first, Is.Not.EqualTo(second));
+  }
+
+  /// <summary>#3346, test design 3.</summary>
+  [Test]
+  public void SecureBytes_OfANegativeCount_Throw([Values(-1, int.MinValue)] int count, [Values] bool removeIntegerChecks)
+    => Assert.That(() => Called(Built(Hosted, removeIntegerChecks), "Bytes", count), Throws.InnerException.TypeOf<OverflowException>());
 
   /// <summary>#3316, test design 5.</summary>
   [TestCase("vbnet/vb16.9")]
