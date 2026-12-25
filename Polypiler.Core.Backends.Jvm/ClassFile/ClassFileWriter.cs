@@ -26,6 +26,9 @@ internal sealed record JvmMethodCode(
 /// <summary>A method declared in a JVMS classfile (<paramref name="Code"/> is <see langword="null"/> for abstract or native methods).</summary>
 internal sealed record JvmMethodDef(ushort AccessFlags, string Name, string Descriptor, JvmMethodCode? Code);
 
+/// <summary>A method has more bytes of code than a class file holds (JVMS §4.7.3); <see cref="Exception.Message"/> names it and its length.</summary>
+internal sealed class JvmMethodTooLongException(string message) : Exception(message);
+
 /// <summary>
 /// Writes a verifier-clean JVMS Chapter 4 <c>.class</c> file with constant pool, class metadata,
 /// super class, implemented interfaces, fields, methods, <c>Code</c> attributes, exception tables,
@@ -44,7 +47,11 @@ internal sealed class ClassFileWriter {
   public const ushort AccAbstract = 0x0400;
   public const ushort AccSynthetic = 0x1000;
 
+  /// <summary>The most bytes of code a method holds: <c>code_length</c> is less than 65536 (JVMS §4.7.3).</summary>
+  private const int MaximumCodeBytes = ushort.MaxValue;
+
   private readonly ConstantPool _pool;
+  private readonly string _internalClassName;
   private readonly ushort _majorVersion;
   private readonly ushort _accessFlags;
   private readonly ushort _thisClassIndex;
@@ -65,6 +72,7 @@ internal sealed class ClassFileWriter {
     string superClassName = "java/lang/Object",
     IReadOnlyList<string>? interfaces = null) {
     this._pool = pool;
+    this._internalClassName = internalClassName;
     this._majorVersion = majorVersion;
     this._accessFlags = accessFlags;
     this._thisClassIndex = pool.AddClass(internalClassName);
@@ -80,7 +88,13 @@ internal sealed class ClassFileWriter {
   public void AddField(JvmFieldDef field) => this._fields.Add(field);
 
   /// <summary>Adds a method definition.</summary>
-  public void AddMethod(JvmMethodDef method) => this._methods.Add(method);
+  /// <exception cref="JvmMethodTooLongException">The code of the method is longer than the JVM takes.</exception>
+  public void AddMethod(JvmMethodDef method) {
+    if (method.Code is { Bytecode.Length: > MaximumCodeBytes and var length })
+      throw new JvmMethodTooLongException($"the code of '{this._internalClassName.Replace('/', '.')}.{method.Name}' has {length} bytes, a method of the JVM holds {MaximumCodeBytes}");
+
+    this._methods.Add(method);
+  }
 
   /// <summary>
   /// Adds the attribute <c>PermittedSubclasses</c> (JVMS §4.7.31, class file 61): the only classes

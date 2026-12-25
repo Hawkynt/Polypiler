@@ -1,0 +1,60 @@
+pack(0) => BIG_ENDIAN 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 0 0 0 0 true 0
+pack(1) => LITTLE_ENDIAN 1,3,0,7,0,0,0,-11,-1,-1,-1,-1,-1,-1,-1,0,0,0,0,0,0,-48,63 1 3 7 -11 true 0
+pack(-1) => LITTLE_ENDIAN -1,-3,-1,-7,-1,-1,-1,11,0,0,0,0,0,0,0,0,0,0,0,0,0,-48,-65 -1 -3 -7 11 true 0
+pack(2) => BIG_ENDIAN 2,0,6,0,0,0,14,-1,-1,-1,-1,-1,-1,-1,-22,63,-32,0,0,0,0,0,0 2 6 14 -22 true 0
+pack(7) => LITTLE_ENDIAN 7,21,0,49,0,0,0,-77,-1,-1,-1,-1,-1,-1,-1,0,0,0,0,0,0,-4,63 7 21 49 -77 true 0
+pack(-7) => LITTLE_ENDIAN -7,-21,-1,-49,-1,-1,-1,77,0,0,0,0,0,0,0,0,0,0,0,0,0,-4,-65 -7 -21 -49 77 true 0
+pack(31) => LITTLE_ENDIAN 31,93,0,-39,0,0,0,-85,-2,-1,-1,-1,-1,-1,-1,0,0,0,0,0,0,31,64 31 93 217 -341 true 0
+pack(32) => BIG_ENDIAN 32,0,96,0,0,0,-32,-1,-1,-1,-1,-1,-1,-2,-96,64,32,0,0,0,0,0,0 32 96 224 -352 true 0
+pack(33) => LITTLE_ENDIAN 33,99,0,-25,0,0,0,-107,-2,-1,-1,-1,-1,-1,-1,0,0,0,0,0,-128,32,64 33 99 231 -363 true 0
+pack(65521) => LITTLE_ENDIAN -15,-45,-1,-105,-1,6,0,-91,0,-11,-1,-1,-1,-1,-1,0,0,0,0,32,-2,-49,64 -15 -45 458647 -720731 true 0
+pack(2147483647) => LITTLE_ENDIAN -1,-3,-1,-7,-1,-1,127,11,0,0,-128,-6,-1,-1,-1,0,0,-64,-1,-1,-1,-65,65 -1 -3 2147483641 -23622320117 true 0
+pack(-2147483648) => BIG_ENDIAN 0,0,0,-128,0,0,0,0,0,0,5,-128,0,0,0,-63,-64,0,0,0,0,0,0 0 0 -2147483648 23622320128 true 0
+absolute(0) => 0 0 0 0 java.nio.HeapByteBuffer[pos=0 lim=8 cap=8]
+absolute(1) => 0 0 0 0 java.nio.HeapByteBuffer[pos=0 lim=8 cap=8]
+absolute(-1) => 65535 -1 -1 0 java.nio.HeapByteBuffer[pos=0 lim=8 cap=8]
+absolute(2) => 0 0 0 0 java.nio.HeapByteBuffer[pos=0 lim=8 cap=8]
+absolute(7) => 0 7 0 0 java.nio.HeapByteBuffer[pos=0 lim=8 cap=8]
+absolute(-7) => -1 0 -1 0 java.nio.HeapByteBuffer[pos=0 lim=8 cap=8]
+absolute(31) => 0 31 0 0 java.nio.HeapByteBuffer[pos=0 lim=8 cap=8]
+absolute(32) => 0 0 0 0 java.nio.HeapByteBuffer[pos=0 lim=8 cap=8]
+absolute(33) => 0 0 0 0 java.nio.HeapByteBuffer[pos=0 lim=8 cap=8]
+absolute(65521) => 255 0 -1 0 java.nio.HeapByteBuffer[pos=0 lim=8 cap=8]
+absolute(2147483647) => 65535 2147483647 -1 0 java.nio.HeapByteBuffer[pos=0 lim=8 cap=8]
+absolute(-2147483648) => -2147483648 0 0 0 java.nio.HeapByteBuffer[pos=0 lim=8 cap=8]
+bounds(0) => iae newPosition < 0: (-1 < 0)
+bounds(1) => 0 2
+bounds(-1) => underflow 6
+bounds(2) => 0 3
+bounds(7) => underflow 6
+bounds(-7) => 0 2
+bounds(31) => underflow 6
+bounds(32) => iae newPosition < 0: (-1 < 0)
+bounds(33) => 0 2
+bounds(65521) => 0 2
+bounds(2147483647) => underflow 6
+bounds(-2147483648) => iae newPosition < 0: (-1 < 0)
+index(0) => 0
+index(1) => 0
+index(-1) => ioobe
+index(2) => 0
+index(7) => 0
+index(-7) => ioobe
+index(31) => 0
+index(32) => 0
+index(33) => ioobe
+index(65521) => 0
+index(2147483647) => 0
+index(-2147483648) => ioobe
+bulk(0) => ioobe
+bulk(1) => 0 0,0,0,0
+bulk(-1) => overflow 0
+bulk(2) => 1 2,0,0,0
+bulk(7) => overflow 0
+bulk(-7) => 0 0,0,0,0
+bulk(31) => overflow 0
+bulk(32) => ioobe
+bulk(33) => 0 0,0,0,0
+bulk(65521) => 0 0,0,0,0
+bulk(2147483647) => overflow 0
+bulk(-2147483648) => ioobe
