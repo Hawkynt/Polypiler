@@ -118,6 +118,7 @@ public sealed class CppLoopTests {
       Assert.That(Step(Below(R(_n)), Up(_i), write), Is.EqualTo("ply_pre_inc(i)"), $"{write}");
 
     Assert.That(Step(Bin(IrBinaryOp.LogicalAnd, Below(R(_n)), Bin(IrBinaryOp.Less, new IrStep(R(_i), true, true, false), I(9))), Up(_i)), Is.EqualTo("ply_pre_inc(i)"));
+    Assert.That(Step(Bin(IrBinaryOp.LogicalAnd, new IrUnary(IrUnaryOp.LogicalNot, Bin(IrBinaryOp.Equal, R(_n), I(3))), Below(R(_n))), Up(_i)), Is.EqualTo("++i"), "an operand that is no comparison");
     Assert.That(Step(Below(R(_n)), Up(_i), new IrExprStmt(new IrStep(R(_s), true, true, false)), new IrAssign(_s, new IrBind(_n, I(1)))), Is.EqualTo("++i"), "other variables are written");
   }
 
@@ -168,6 +169,31 @@ public sealed class CppLoopTests {
     Assert.That(Loop(new IrDeclare(_i, I(1)), new IrWhile(Below(R(_n)), Block(Count(), product))), Does.StartWith("for (std::int32_t i = 1; i < n; i = "));
     // The amount of the smallest number has no number of its type.
     Assert.That(Step(Below(I(0)), Up(_i, Min)), Does.StartWith("i = static_cast<std::int32_t>("));
+  }
+
+  [Test]
+  public void AStepByAnotherOperation_IsNoCounter() {
+    var masked = new IrAssign(_i, Bin(IrBinaryOp.And, R(_i), I(3)));
+    Assert.That(Emitted(Declared(_i), new IrWhile(Below(R(_n)), Block(Count(), masked))), Does.Contain("while ("));
+    Assert.That(Emitted(Declared(_i), For(Below(R(_n)), masked, Count())), Does.Contain("  for (; i < n; i = (i & 3)) {"));
+    Assert.That(Emitted(Declared(_i), For(Below(R(_n)), new IrAssign(_i, I(9)), Count())), Does.Contain("  for (; i < n; i = 9) {"));
+    var flag = L("flag", IrType.Bool);
+    Assert.That(Emitted(new IrDeclare(flag, B(true)), For(R(flag), new IrAssign(flag, B(false)), Count())), Does.Contain("  for (; flag; flag = false) {"));
+  }
+
+  [Test]
+  public void ACounterWithoutAValue_StartsAtZero()
+    => Assert.That(Loop(new IrDeclare(_i, null), For(Below(R(_n)), Up(_i), Count())), Is.EqualTo("for (std::int32_t i = 0; i < n; ++i) {"));
+
+  /// <summary>A bound of 64 bits without a sign is a number above every signed one.</summary>
+  [Test]
+  public void ACheckedStepOfAnUnsignedCounter_IsBoundedByItsType() {
+    var x = L("x", IrType.U64);
+    var step = new IrAssign(x, Bin(IrBinaryOp.AddChecked, R(x), U64(1)));
+    Assert.That(Step(x, Bin(IrBinaryOp.LessOrEqual, R(x), U64(ulong.MaxValue - 1)), step), Is.EqualTo("++x"));
+    Assert.That(Step(x, Bin(IrBinaryOp.LessOrEqual, R(x), U64(ulong.MaxValue)), step), Is.EqualTo("x = ply_checked_add<std::uint64_t>(x, 1ULL)"));
+    var narrow = L("x", IrType.I16);
+    Assert.That(Step(narrow, Bin(IrBinaryOp.Less, new IrConvert(IrType.I32, R(narrow)), I(9)), new IrExprStmt(new IrStep(R(narrow), true, false, true))), Is.EqualTo("(x = ply_checked_add<std::int16_t>(x, 1))"));
   }
 
   /// <summary>A <c>continue</c> of the loop would run the step of a <c>for</c>.</summary>

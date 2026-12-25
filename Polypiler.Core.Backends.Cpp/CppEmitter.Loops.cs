@@ -33,7 +33,7 @@ public static partial class CppEmitter {
       if (loop is null || statements.Skip(index + 2).SelectMany(IrClosures.Named).Contains(counter))
         return false;
 
-      var value = declare.Initializer is { } initializer ? this.HeldValue(counter, initializer) : this.DefaultValue(counter.Type, null);
+      var value = this.HeldValue(counter, declare.Initializer ?? new IrConst(counter.Type, 0));
       return this.TryEmitStepped(loop, $"{this.TypeOf(counter)} {this.LocalName(counter)} = {Unwrapped(value)}", text, indent);
     }
 

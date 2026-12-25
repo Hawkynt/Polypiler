@@ -13,7 +13,7 @@ namespace Polypiler.Core.Backends.Cpp;
 internal sealed record CppStep(IrLocal Counter, IrConst? Amount, bool IsUp, bool Traps) {
 
   /// <summary>Whether the step is one by one.</summary>
-  public bool IsByOne => this.Amount is { } amount && amount.Value == (amount.Type.IsFloat ? IrOperators.Bits(amount.Type, 1.0) : 1);
+  public bool IsByOne => this.Amount is { } amount && amount == CppCounters.One(amount.Type);
 
 }
 
@@ -53,7 +53,9 @@ internal static class CppCounters {
 
   private static bool IsNumber(IrType type) => type.IsInteger || type.IsFloat;
 
-  private static IrConst One(IrType type) => new(type, type.IsFloat ? IrOperators.Bits(type, 1.0) : 1);
+  /// <summary>The number one of a type.</summary>
+  /// <param name="type">The type.</param>
+  public static IrConst One(IrType type) => new(type, type.IsFloat ? IrOperators.Bits(type, 1.0) : 1);
 
   private static CppStep? StepTo(IrLocal local, IrExpr value) {
     // What is narrower than an int is computed in one.
@@ -126,13 +128,12 @@ internal static class CppCounters {
   private static (Int128 Least, Int128 Most) Range(IrType type)
     => type.IsSigned ? (-(Int128.One << (type.Bits - 1)), (Int128.One << (type.Bits - 1)) - 1) : (0, (Int128.One << type.Bits) - 1);
 
-  /// <summary>Whether a statement writes a variable, in a lambda or in the statements of a value too.</summary>
+  /// <summary>Whether a statement writes a variable, in a lambda too. The statements of a value only declare when they are written (<see cref="CppInPlace"/>).</summary>
   private static bool Writes(IrStmt statement, IrLocal local) => Statements(statement).Any(inner => inner is IrAssign assign && assign.Local == local)
     || IrTree.Nodes(statement).Any(node => node switch {
       IrStep { Target: IrLocalRef target } => target.Local == local,
       IrBind bind => bind.Local == local,
       IrLambda lambda => Writes(lambda.Body, local),
-      IrBlockValue block => Writes(block.Body, local),
       _ => false
     });
 
