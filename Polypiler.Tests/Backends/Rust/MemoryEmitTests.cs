@@ -160,8 +160,8 @@ public sealed class MemoryEmitTests {
   public void SecondVariableUsedUpBeforeTheSource_BorrowsTheArray() {
     var text = Emitted("public static int F() { var a = new int[1]; var b = a; b[0] = 1; return a[0]; }");
     Assert.That(text, Does.Contain("let mut a: Vec<i32> = vec![0; 1];\n    let b: &mut [i32] = &mut a;"));
-    // The array is written, so its group is mutable: the borrow is exclusive, which ends before a is read.
-    Assert.That(Emitted("public static int F() { var a = new int[2]; a[1] = 3; var b = a; var s = b[1]; return a[0] + s; }"), Does.Contain("let b: &mut [i32] = &mut a;\n    let s: i32 = b[1];"));
+    // The array is written before, but not through b nor while it lives: the borrow is shared (#3183).
+    Assert.That(Emitted("public static int F() { var a = new int[2]; a[1] = 3; var b = a; var s = b[1]; return a[0] + s; }"), Does.Contain("let b: &[i32] = &a;\n    let s: i32 = b[1];"));
   }
 
   [Test]
