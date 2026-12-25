@@ -34,7 +34,7 @@ internal sealed class CppConfinedWrites {
   public bool Holds(IrExpr node) => node switch {
     IrCall call => !this._constructors.Contains(call.Function) && this.IsConfined(call.Function),
     IrNew { Type.ClassType.IsLibrary: false } creation => this.IsConfined(creation.Constructor.Function),
-    _ => false
+    _ => CppInPlace.Of(node) is { } lambda && this.OnlyWritesItsOwn(lambda.Locals, lambda.Body, null)
   };
 
   private bool IsConfined(string name) {
@@ -43,26 +43,28 @@ internal sealed class CppConfinedWrites {
 
     // A function that calls itself is taken for one that writes: nothing here needs recursion.
     this._known[name] = false;
-    return this._known[name] = this._functions.TryGetValue(name, out var function) && this.OnlyWritesItsOwn(function);
+    return this._known[name] = this._functions.TryGetValue(name, out var function)
+      // The parameter of a constructor that receives the object it makes.
+      && this.OnlyWritesItsOwn(function.Locals, function.Body, this._constructors.Contains(name) ? function.Parameters[0] : null);
   }
 
-  private bool OnlyWritesItsOwn(IrFunction function) {
-    if (IrTree.Nodes(function.Body).Any(node => node is IrLambda))
+  private bool OnlyWritesItsOwn(IReadOnlyList<IrLocal> locals, IrBlock body, IrLocal? self) {
+    if (CppInPlace.Closures(body).Any())
       return false;
 
-    var statements = CppOperandOrder.Statements(function.Body).ToList();
-    var made = function.Locals.ToHashSet();
+    var statements = CppInPlace.Statements(body).ToList();
+    // The lambdas called in place are part of the body, and so are their variables.
+    var made = locals.Concat(IrTree.Nodes(body).Select(CppInPlace.Of).OfType<IrLambda>().SelectMany(lambda => lambda.Locals)).ToHashSet();
     foreach (var (local, value) in Given(statements))
       if (!IsNew(value))
         made.Remove(local);
-    // The parameter of a constructor that receives the object it makes.
-    var self = this._constructors.Contains(function.Name) ? function.Parameters[0] : null;
     if (self is not null)
       made.Add(self);
 
     bool IsMade(IrExpr place) => place is IrLocalRef { Local: var local } && made.Contains(local);
     bool Writes(IrExpr node) => node switch {
-      IrBind => false,
+      IrBind or IrLambda => false,
+      IrInvoke when CppInPlace.Of(node) is not null => false,
       IrStep { Target: IrLocalRef } => false,
       IrStep { Target: IrArrayLoad load } => !IsMade(load.Array),
       IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => !IsMade(copy.Arguments[2]),
@@ -77,7 +79,7 @@ internal sealed class CppConfinedWrites {
       IrFieldStore store => !IsMade(store.Target),
       IrGlobalAssign or IrWriteLine or IrRefStore or IrUsing or IrYield or IrYieldFrom or IrForEachSequence => true,
       _ => false
-    }) && !IrTree.Nodes(function.Body).Any(Writes);
+    }) && !IrTree.Nodes(body).Any(Writes);
   }
 
   /// <summary>What the statements and the expressions of a function give its variables; a loop over a collection gives them elements.</summary>

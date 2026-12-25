@@ -932,7 +932,9 @@ public static partial class CppEmitter {
       }
     }
 
-    private string EmitLambda(IrLambda lambda) {
+    /// <param name="lambda">The lambda.</param>
+    /// <param name="isInPlace">Whether it is called where it is made (<see cref="CppInPlace"/>) and so names every variable around it.</param>
+    private string EmitLambda(IrLambda lambda, bool isInPlace = false) {
       var savedAsync = this._asyncElementType;
       var savedSeq = this._seqVecName;
       var savedLocals = new Dictionary<IrLocal, string>(this._locals);
@@ -953,7 +955,9 @@ public static partial class CppEmitter {
 
       var captures = new List<string>();
       var hasThis = false;
-      foreach (var cap in lambda.Captures) {
+      if (isInPlace)
+        captures.Add("&");
+      foreach (var cap in isInPlace ? [] : lambda.Captures) {
         if (ReferenceEquals(cap, this._currentThis)) {
           if (!hasThis) {
             captures.Add("this");
@@ -984,7 +988,8 @@ public static partial class CppEmitter {
       var retType = this.CppType(lambda.ReturnType, inHeader: false, this.FormOf(lambda)?.Element);
       var body = new System.Text.StringBuilder();
       body.Append(cellBinds);
-      this.EmitBlockStatements(lambda.Body, body, 1);
+      var depth = isInPlace ? this._depth : 0;
+      this.EmitBlockStatements(lambda.Body, body, depth + 1);
 
       this._locals.Clear();
       foreach (var pair in savedLocals)
@@ -992,10 +997,13 @@ public static partial class CppEmitter {
       this._asyncElementType = savedAsync;
       this._seqVecName = savedSeq;
 
-      return $"[{string.Join(", ", captures)}]({string.Join(", ", paramDecls)}) -> {retType} {{\n{body}}}";
+      return $"[{string.Join(", ", captures)}]({string.Join(", ", paramDecls)}) -> {retType} {{\n{body}{Indent(depth)}}}";
     }
 
     private string EmitInvoke(IrInvoke invoke) {
+      if (CppInPlace.Of(invoke) is { } inPlace)
+        return $"{this.EmitLambda(inPlace, true)}()";
+
       this.UseHelper(CppHelpers.NonNullFn);
       var callee = this.EmitExpr(invoke.Callee);
       if (invoke.Arguments.Count == 0)

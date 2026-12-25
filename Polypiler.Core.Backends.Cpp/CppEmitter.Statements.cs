@@ -11,8 +11,11 @@ public static partial class CppEmitter {
   private sealed partial class Writer {
 
     private void EmitBlockStatements(IrBlock block, StringBuilder text, int indent, int startIndex = 0) {
+      var outer = this._depth;
+      this._depth = indent;
       for (var i = startIndex; i < block.Statements.Count; ++i)
         this.EmitStatement(block.Statements[i], text, indent);
+      this._depth = outer;
     }
 
     private void EmitStatement(IrStmt statement, StringBuilder text, int indent) {

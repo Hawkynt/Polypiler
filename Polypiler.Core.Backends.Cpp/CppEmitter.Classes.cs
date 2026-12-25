@@ -256,7 +256,7 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._currentThis = fn.Parameters[0];
       this._locals.Clear();
-      this._capturedLocals = [.. IrClosures.Captured(fn.Body)];
+      this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -327,7 +327,7 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._currentThis = method.IsStatic ? null : fn.Parameters[0];
       this._locals.Clear();
-      this._capturedLocals = [.. IrClosures.Captured(fn.Body)];
+      this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;

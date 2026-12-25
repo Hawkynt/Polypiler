@@ -72,6 +72,9 @@ internal sealed class CppForms {
   private HashSet<IrLocal> _captured = [];
   private HashSet<IrLocal> _parameters = [];
 
+  /// <summary>The variables of the function that the lambda called in place being walked names: they live on after its <c>return</c>.</summary>
+  private HashSet<IrLocal> _outer = [];
+
   /// <summary>Where a <c>return</c> gives its value to: the result of the function or of the lambda being walked.</summary>
   private CppForm? _result;
 
@@ -213,7 +216,7 @@ internal sealed class CppForms {
 
   private void Walk(IrFunction function) {
     this._function = function.Name;
-    this._captured = [.. IrClosures.Captured(function.Body)];
+    this._captured = CppInPlace.Captured(function.Body);
     this._parameters = [.. function.Parameters];
     var result = this.ResultOf(function);
     this._result = function.IsAsync || IrSequences.IsIterator(function) ? result?.Element : result;
@@ -252,7 +255,7 @@ internal sealed class CppForms {
         this.Walk(store);
         break;
       case IrReturn { Value: { } value }:
-        this.Give(value, this._result, isLast: value is IrLocalRef { Local: var returned } && !this._captured.Contains(returned) && !this._parameters.Contains(returned));
+        this.Give(value, this._result, isLast: value is IrLocalRef { Local: var returned } && !this._captured.Contains(returned) && !this._parameters.Contains(returned) && !this._outer.Contains(returned));
         break;
       case IrYield produced:
         this.Give(produced.Value, this._result);
@@ -534,7 +537,7 @@ internal sealed class CppForms {
 
         return CppForm.Of(call.Type);
       case IrInvoke invoke: {
-        var callee = this.Visit(invoke.Callee);
+        var callee = CppInPlace.Of(invoke) is { } inPlace ? this.Enter(inPlace, true) : this.Visit(invoke.Callee);
         for (var index = 0; index < invoke.Arguments.Count; ++index)
           this.Give(invoke.Arguments[index], callee?.Part(index + 1));
         return callee?.Element;
@@ -644,16 +647,19 @@ internal sealed class CppForms {
     return form;
   }
 
-  private CppForm? Enter(IrLambda lambda) {
+  private CppForm? Enter(IrLambda lambda, bool isInPlace = false) {
     var form = CppForm.Of(lambda.Type);
     for (var index = 0; index < lambda.Parameters.Count; ++index)
       Unite(form?.Part(index + 1), this.Local(lambda.Parameters[index]));
 
-    var (result, parameters) = (this._result, this._parameters);
+    var (result, parameters, outer) = (this._result, this._parameters, this._outer);
     this._result = form?.Element;
-    this._parameters = [.. lambda.Parameters];
+    if (isInPlace)
+      this._outer = [.. lambda.Captures];
+    else
+      this._parameters = [.. lambda.Parameters];
     this.Walk(lambda.Body);
-    (this._result, this._parameters) = (result, parameters);
+    (this._result, this._parameters, this._outer) = (result, parameters, outer);
     return form;
   }
 

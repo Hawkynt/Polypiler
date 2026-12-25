@@ -27,6 +27,9 @@ internal sealed class CppOperandOrder {
         && !(this.Storage.MayTrap && other.HasEffect) && !(other.Storage.MayTrap && this.HasEffect)
         && !this.Writes.Overlaps(other.Reads) && !this.Writes.Overlaps(other.Writes) && !other.Writes.Overlaps(this.Reads);
 
+    /// <summary>Whether it may give a variable another value, itself or by a closure that shares it.</summary>
+    public bool Gives(IrLocal local, bool isShared) => this.Writes.Contains(local) || (isShared && this.Storage.WritesAnything);
+
   }
 
   /// <summary>
@@ -85,7 +88,7 @@ internal sealed class CppOperandOrder {
       return function;
 
     var assigned = Assigned(function.Body).ToHashSet();
-    this._shared = [.. IrClosures.Captured(function.Body).Where(assigned.Contains).Select(local => local.Name)];
+    this._shared = [.. CppInPlace.Captured(function.Body).Where(assigned.Contains).Select(local => local.Name)];
     this._held = [];
     this._count = 0;
     this._self = this._constructors.Contains(function.Name) || this._methods.Contains(function.Name) ? function.Parameters[0] : null;
@@ -122,6 +125,13 @@ internal sealed class CppOperandOrder {
       : this.Operands(expressions, front, statement is IrFieldStore { Target.Type.IsObject: false });
     this._held.AddRange(front.OfType<IrDeclare>().Select(declare => declare.Local));
     into.AddRange(front);
+    // x = 2 * ++x is in order, but gcc warns of it (-Wsequence-point).
+    if (statement is IrAssign { Local: var local } && IrTree.Nodes(rewritten[0]).Any(node => node is IrStep { Target: IrLocalRef target } && target.Local == local)) {
+      var value = this.Hold(rewritten[0], into);
+      this._held.Add(value.Local);
+      rewritten = [value];
+    }
+
     into.Add(IrTree.With(statement, rewritten, [.. IrTree.Blocks(statement).Select(this.Block)]));
   }
 
@@ -218,18 +228,24 @@ internal sealed class CppOperandOrder {
     if (isPlace || HoldsContainer(operand.Type)) {
       IrExpr Part(IrExpr part) => later.All(this.Does(part).Commutes) ? this.Expression(part, front) : this.Held(part, later, front, part.Type.IsStruct);
       switch (operand) {
-        case IrLocalRef or IrGlobalRef:
+        // One a later operand gives another container is held, as the call must see the one of its turn.
+        case IrLocalRef { Local: var local } when !later.Any(other => other.Gives(local, this._shared.Contains(local.Name))):
+        case IrGlobalRef:
           return operand;
         case IrFieldLoad or IrArrayLoad or IrUnwrap or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet }:
           return IrTree.With(operand, [.. IrTree.Operands(operand).Select(Part)]);
       }
     }
 
-    var value = this.Expression(operand, front);
+    return this.Hold(this.Expression(operand, front), front);
+  }
+
+  /// <summary>A variable of its own that holds a value.</summary>
+  private IrLocalRef Hold(IrExpr value, List<IrStmt> front) {
     // No name of a source holds a point, so the variable is none of the function's.
-    var held = new IrLocal($"held.{++this._count}", operand.Type);
+    var held = new IrLocal($"held.{++this._count}", value.Type);
     front.Add(new IrDeclare(held, value));
-    return new IrLocalRef(held);
+    return new(held);
   }
 
   private static bool HoldsContainer(IrType type) => type.Kind is IrTypeKind.Array or IrTypeKind.List or IrTypeKind.Map or IrTypeKind.Set
@@ -245,6 +261,12 @@ internal sealed class CppOperandOrder {
         reads.Add(reference.Local);
       if (Written(node) is { } written)
         writes.Add(written);
+      // The body of a lambda called in place runs here; its own variables are nobody else's.
+      if (CppInPlace.Of(node) is { } lambda) {
+        reads.UnionWith(lambda.Captures);
+        writes.UnionWith(Assigned(lambda.Body).Intersect(lambda.Captures));
+      }
+
       foreach (var inner in IrTree.Operands(node))
         pending.Push(inner);
     }
@@ -262,12 +284,8 @@ internal sealed class CppOperandOrder {
   /// <summary>The variables the statements of a function and of its closures assign after their declaration.</summary>
   private static IEnumerable<IrLocal> Assigned(IrBlock block) {
     var inner = IrTree.Nodes(block).OfType<IrLambda>().SelectMany(lambda => Assigned(lambda.Body));
-    return Statements(block).OfType<IrAssign>().Select(assign => assign.Local).Concat(IrTree.Nodes(block).Select(Written).OfType<IrLocal>()).Concat(inner);
+    return CppInPlace.Statements(block).OfType<IrAssign>().Select(assign => assign.Local).Concat(IrTree.Nodes(block).Select(Written).OfType<IrLocal>()).Concat(inner);
   }
-
-  /// <summary>The statements of a block and of the blocks in it, a block itself aside.</summary>
-  internal static IEnumerable<IrStmt> Statements(IrBlock block)
-    => block.Statements.SelectMany(statement => (statement is IrBlock ? [] : new[] { statement }).Concat(IrTree.Blocks(statement).SelectMany(Statements)));
 
   /// <summary>The variable a node of an expression assigns itself.</summary>
   private static IrLocal? Written(IrExpr node) => node switch {
@@ -276,6 +294,6 @@ internal sealed class CppOperandOrder {
     _ => null
   };
 
-  private bool HasEffect(IrExpr node) => Written(node) is not null || this.Effects(node).WritesAnything;
+  private bool HasEffect(IrExpr node) => Written(node) is not null || CppInPlace.Of(node) is not null || this.Effects(node).WritesAnything;
 
 }
