@@ -84,8 +84,7 @@ internal sealed partial class Lowering {
   }
 
   private (BigInteger Least, BigInteger Most)? WrittenInterval(ILocalSymbol local, ExpressionSyntax initial, SyntaxNode declaration, bool isCounting) {
-    // The sections of a switch share their variables.
-    var scope = declaration is ForStatementSyntax ? declaration : declaration.Parent is SwitchSectionSyntax { Parent: { } sections } ? sections : declaration.Parent!;
+    var scope = declaration is ForStatementSyntax ? declaration : ScopeOf(declaration);
     var writes = scope.DescendantNodes().OfType<IdentifierNameSyntax>().Where(use => use.Identifier.Text == local.Name && IsWrite(use)).ToList();
     if (writes.Count == 0)
       return this.KnownInterval(initial);

@@ -26,10 +26,9 @@ internal sealed partial class Lowering {
   private static IrWhile ReferenceLoop(IrExpr condition, IrBlock body, List<IrStmt> step)
     => new(condition, body.Statements is [.., IrContinue] ? body : new IrBlock([.. body.Statements, .. step]));
 
-  /// <summary>Takes the step of the loop a <c>continue</c> goes on with, where that loop keeps it in its body.</summary>
-  private void StepBeforeContinue(ContinueStatementSyntax source, List<IrStmt> into) {
-    var left = source.Ancestors().TakeWhile(node => !IsLoop(node)).ToList();
-    var loop = source.Ancestors().First(IsLoop);
+  /// <summary>Takes the step of the loop a <c>continue</c>, or a <c>goto</c> to the end of its body, goes on with, where that loop keeps it in its body.</summary>
+  private void StepBeforeContinue(StatementSyntax source, SyntaxNode loop, List<IrStmt> into) {
+    var left = source.Ancestors().TakeWhile(node => node != loop).ToList();
     IEnumerable<ExpressionSyntax> steps = loop switch {
       ForStatementSyntax counted when this.StepsReference(counted) => counted.Incrementors,
       DoStatementSyntax repeated when this.StepOfCondition(repeated) is { } step => [step],

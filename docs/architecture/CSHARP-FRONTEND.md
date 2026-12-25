@@ -46,6 +46,7 @@ flowchart LR
 | [Sequences/](../../Polypiler.Core.Frontends.CSharp/Sequences/), [String/](../../Polypiler.Core.Frontends.CSharp/String/) | Iterators, LINQ, strings and number/text conversion |
 | [Globals/Lowering.Properties.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.Properties.cs) | Static properties that are constants, tables among them |
 | [Lowering.Chains.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.Chains.cs) | Assignments whose value is used |
+| [Jumps/](../../Polypiler.Core.Frontends.CSharp/Jumps/) | `goto`, and the `break` and `continue` that leave more than one construct of the IR |
 | [Views/](../../Polypiler.Core.Frontends.CSharp/Views/), [Pointers/](../../Polypiler.Core.Frontends.CSharp/Pointers/) | Bounded views and unsafe source operations |
 
 ## Parsing, binding and the import boundary
@@ -99,6 +100,7 @@ become IR operations instead of imported functions.
 | Nullable values and null-aware operators | Explicit optional operations; [optional values](../reference/optional-values.md) |
 | Enums | Named integer types and their operations; [enums](../reference/enums.md) |
 | `is`, `switch` expressions and pattern labels on scalars | Comparisons in the order of the source; [patterns](#patterns) |
+| `goto` forward, `goto case`, `goto default` | `break`, `continue`, flags and tests of the value; [jumps](#jumps) |
 | Delegates, lambdas and local functions | Function references and closures; [functions and closures](../reference/functions-and-closures.md) |
 | Generic methods and supported generic types | Closed instantiations, not open generic IR; [generics](../reference/generics.md) |
 | `List`, `Dictionary`, `HashSet` operations | Typed collections with their equality and enumeration contracts; [collections](../reference/collections.md) |
@@ -132,6 +134,31 @@ static int Window(int level) => level switch { 1 => 32, 2 or 3 => 64, >= 4 and <
 - Refused by name (`PLY1002`): type, declaration, `var`, property, positional and list patterns inside these forms, a NaN,
   `null` beside other patterns, patterns on a nullable value, an operand with work of its own that no pattern reads, and an
   argument of `base(…)` or `this(…)` that would need a temporary.
+
+## Jumps
+
+The IR has no `goto`. A jump forward and a jump to another section of a `switch` become structured statements (#3234).
+
+```csharp
+switch (tail.Length) {
+  case 3: k = (uint)tail[2] << 16; goto case 2;   // if (v == 3)
+  case 2: k ^= (uint)tail[1] << 8; goto case 1;   // if (v >= 2)
+  case 1: k ^= tail[0]; break;                    // always
+}
+```
+
+- Sections that go to each other are one section of the IR, each part behind a test of the value, which is read once. It is
+  copied to a temporary only where a section may write the variable it is in.
+- A label right behind a loop or a `switch` is reached by leaving it, a label at the end of the body of a loop (`next: ;`) by
+  `continue`. A jump out of several loops sets a flag, tested behind each loop it leaves.
+- For any other label the statements a jump may skip stand in a loop of one pass, `do { … } while (false)`, which the jump
+  leaves; a `break` or `continue` of the source inside it keeps its statement by a flag.
+- A variable that skipped statements declare and that statements behind the label name is declared in front of them. One
+  declared without a value beside a `goto` starts with the default of its type, since a flag hides from the compiler of the
+  target that it is assigned; of a span, a collection or a delegate it is refused.
+- Refused by name (`PLY1002`): a `goto` backwards or to a label in another section of a `switch`, a `goto case` that is not the end of its section, sections that go to each
+  other in a circle, a variable a skipped expression declares (`out var x`, a pattern) that is named behind the label, and a
+  label in a block with a local function that is a closure.
 
 ## Semantic rules
 

@@ -430,7 +430,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     return new IrBlock(statements);
   }
 
-  private void Statement(StatementSyntax statement, List<IrStmt> into) {
+  /// <summary>A statement as it is; a loop or a <c>switch</c> comes here through <see cref="Statement(StatementSyntax, List{IrStmt})"/>, which knows the jumps out of it.</summary>
+  private void Own(StatementSyntax statement, List<IrStmt> into) {
     if (statement switch { IfStatementSyntax { Condition: var condition } => condition, SwitchStatementSyntax { Expression: var selected } => selected, _ => null } is { } first)
       this.StepsInFront(first, into);
 
@@ -484,12 +485,16 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case SwitchStatementSyntax choice:
         this.Switch(choice, into);
         break;
+      case EmptyStatementSyntax:
+        break;
       case BreakStatementSyntax:
-        into.Add(new IrBreak());
+        this.Break(into);
         break;
       case ContinueStatementSyntax next:
-        this.StepBeforeContinue(next, into);
-        into.Add(new IrContinue());
+        this.Continue(next, into);
+        break;
+      case GotoStatementSyntax jump:
+        this.Goto(jump, into);
         break;
       case ReturnStatementSyntax result:
         this.NoSequenceReturn(result);
@@ -570,7 +575,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   private static IrStmt Loop(IrExpr condition, IrBlock body, List<IrStmt> step, StatementSyntax source) {
     var continues = source
       .DescendantNodesAndSelf(node => node is not (WhileStatementSyntax or DoStatementSyntax or ForStatementSyntax or CommonForEachStatementSyntax))
-      .Any(node => node is ContinueStatementSyntax);
+      .Any(node => node is ContinueStatementSyntax) || JumpsToTheEnd(source);
     return continues
       ? new IrFor(condition, body, new IrBlock(step))
       : new IrWhile(condition, new IrBlock([.. body.Statements, .. step]));
@@ -616,16 +621,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         }
 
       var body = new List<IrStmt>();
-      foreach (var statement in section.Statements)
-        if (statement is LocalDeclarationStatementSyntax declaration)
-          this.LocalDeclaration(declaration, body, shared);
-        else
-          this.Statement(statement, body);
-
+      this.Listed(section.Statements, section.Statements.Count, body, shared);
       sections.Add(new IrSwitchSection(labels, isDefault, new IrBlock(body)));
     }
 
-    IrStmt lowered = new IrSwitch(value, sections);
+    IrStmt lowered = this.Chained(choice, value, sections, before);
     into.Add(shared.Count == 0 && before.Count == 0 ? lowered : new IrBlock([.. shared, .. before, lowered]));
   }
 
@@ -659,6 +659,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       var isBuffer = IsMemoryStream(symbol.Type);
       var local = this.Local(symbol.Name, isBuffer ? _bytes : this.Map(symbol.Type, declaration.Type));
       IrExpr? initializer = null;
+      IrExpr? standing = null;
       List<IrStmt> after = [];
       if (isBuffer)
         initializer = this.Buffer(symbol, variable, declaration.Parent is UsingStatementSyntax or LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 }, into);
@@ -667,13 +668,14 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       else if (variable.Initializer is { } given) {
         this.StepsInFront(given.Value, into);
         (initializer, after) = this.Initialized(given.Value, into, local);
-      }
+      } else
+        standing = this.BesideJumps(declaration, local.Type);
 
       this._variables[symbol] = local;
       if (scope is null) {
-        into.Add(new IrDeclare(local, initializer));
+        into.Add(new IrDeclare(local, initializer ?? standing));
       } else {
-        scope.Add(new IrDeclare(local, null));
+        scope.Add(new IrDeclare(local, standing));
         if (initializer is not null)
           into.Add(new IrAssign(local, initializer));
       }
