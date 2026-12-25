@@ -5,12 +5,15 @@ namespace Polypiler.Core.Backends.Cpp;
 
 public static partial class CppEmitter {
 
-  // Random numbers and the clocks of the host (#3244, ADR 0010). The process and the files are refused by name.
+  // The writes, random numbers and the clocks of the host (#3244, ADR 0010). The rest of the process and the files are refused by name.
   private sealed partial class Writer {
 
     /// <summary>A host operation: a helper where the library takes more than one call, the wait as the library has it.</summary>
     private string EmitHost(IrHost operation) {
       switch (operation.Op) {
+        case IrHostOp.WriteOutput or IrHostOp.WriteError:
+          this._sourceIncludes.Add("<iostream>");
+          return $"std::{(operation.Op == IrHostOp.WriteOutput ? "cout" : "cerr")} << {this.EmitExpr(operation.Arguments[0])}";
         case IrHostOp.Random:
           return this.CallHost(CppHelpers.HostRandom, operation);
         case IrHostOp.SecureRandomBytes:

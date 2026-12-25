@@ -8,13 +8,13 @@ using static Polypiler.Tests.Backends.Cpp.CppTestHarness;
 namespace Polypiler.Tests.Backends.Cpp;
 
 /// <summary>
-/// Random numbers and the clocks of the host in C++ (#3244): their forms, and what a program sees that
+/// The writes, random numbers and the clocks of the host in C++ (#3244): their forms, and what a program sees that
 /// reads its own clocks around the calls.
 /// </summary>
 [TestFixture]
 public sealed class CppHostTests {
 
-  private static readonly IrHostOp[] _written = [IrHostOp.Random, IrHostOp.SecureRandomBytes, IrHostOp.WallClock, IrHostOp.MonotonicClock, IrHostOp.Sleep];
+  private static readonly IrHostOp[] _written = [IrHostOp.WriteOutput, IrHostOp.WriteError, IrHostOp.Random, IrHostOp.SecureRandomBytes, IrHostOp.WallClock, IrHostOp.MonotonicClock, IrHostOp.Sleep];
 
   private static readonly IrLocal _n = L("n", IrType.I32), _t = L("t", IrType.I64);
 
@@ -51,6 +51,13 @@ public sealed class CppHostTests {
   public void Sleep_IsThatOfTheThread()
     => Assert.That(Source(Statement(IrHost.Of(IrHostOp.Sleep, R(_t)), _t), CppProfile.Default), Does.Contain("  std::this_thread::sleep_for(std::chrono::nanoseconds(t));\n").And.Contain("#include <chrono>").And.Contain("#include <thread>"));
 
+  [TestCase(IrHostOp.WriteOutput, "  std::cout << s;\n")]
+  [TestCase(IrHostOp.WriteError, "  std::cerr << s;\n")]
+  public void Writes_AreThoseOfTheStreams(IrHostOp op, string statement) {
+    var s = L("s", IrType.String);
+    Assert.That(Source(Statement(IrHost.Of(op, R(s)), s), CppProfile.Default), Does.Contain(statement).And.Contain("#include <iostream>"));
+  }
+
   [Test]
   public void DroppedValue_IsStillAsked()
     => Assert.That(Source(Statement(IrHost.Of(IrHostOp.Random)), CppProfile.Default), Does.Contain("  ply_random();\n"));
@@ -86,6 +93,8 @@ public sealed class CppHostTests {
   }
 
   private static IrModule Program() => new("Host", [
+    Asking("say", IrHostOp.WriteOutput, L("s", IrType.String)), Asking("warn", IrHostOp.WriteError, L("s", IrType.String)),
+    Function("sayNothing", IrType.Void, [], new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, new IrNull(IrType.String))), new IrReturn(null)),
     Asking("draw", IrHostOp.Random), Asking("fill", IrHostOp.SecureRandomBytes, _n), Asking("wall", IrHostOp.WallClock),
     Asking("steady", IrHostOp.MonotonicClock), Asking("rest", IrHostOp.Sleep, _t)
   ]);
@@ -99,6 +108,7 @@ public sealed class CppHostTests {
       #include <cstdint>
       #include <iostream>
       #include <limits>
+      #include <sstream>
       #include <stdexcept>
       #include <string>
 
@@ -141,9 +151,19 @@ public sealed class CppHostTests {
         host::rest(0);
         host::rest(20000000);
         std::cout << (host::steady() - start >= 20000000) << '\n';
+        std::ostringstream output, errors;
+        std::streambuf* const out = std::cout.rdbuf(output.rdbuf());
+        std::streambuf* const err = std::cerr.rdbuf(errors.rdbuf());
+        host::say("");
+        host::say("100 %d");
+        host::say_nothing();
+        host::warn(std::string("a\0b", 3));
+        std::cout.rdbuf(out);
+        std::cerr.rdbuf(err);
+        std::cout << (output.str() == "100 %d") << (errors.str() == std::string("a\0b", 3)) << '\n';
       }
       """);
-    Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo("111\n0 1 3 4 5 64 1\ninteger overflow|integer overflow\n1\n1\n"));
+    Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo("111\n0 1 3 4 5 64 1\ninteger overflow|integer overflow\n1\n1\n11\n"));
   }
 
 }
