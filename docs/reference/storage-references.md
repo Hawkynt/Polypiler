@@ -70,7 +70,8 @@ Both are checked against the interpreter on the same modules, results and traps 
   used (#3041), `data[pos++]`, is taken in front of the statement: `t = *pos`, `*pos = *pos + 1`, then
   `data[t]`. That needs C# to take it always and once, and after nothing but variables, constants and
   other steps; behind `&&`, `||`, `??`, in an arm of `?:`, in the condition of a loop, or behind an
-  element it is refused, as in `data[p++] | data[p++] << 8`. A `for` that steps such a parameter
+  element it is refused, as in `data[p++] | data[p++] << 8`. A step of a field of `this`,
+  `this._data[this._pos++]`, is taken the same way (#3093). A `for` that steps such a parameter
   (#3056), `for (…; ++i, ++p)`, is a `while` with the step at the end of the body and in front of every
   `continue`; a `continue` out of a `try` or `using` in it is refused. A parameter of a struct type passed
   by reference, `ref` locals, `ref` returns and the

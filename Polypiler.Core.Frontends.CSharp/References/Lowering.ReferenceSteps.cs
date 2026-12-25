@@ -8,8 +8,8 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
-/// Steps of parameters passed by reference whose value is used (#3041), as in <c>data[pos++]</c>. The step is
-/// a store through the reference, which no expression of the IR is, so it runs in front of the statement:
+/// Steps of parameters passed by reference (#3041) and of fields of <c>this</c> (#3093) whose value is used, as in
+/// <c>data[pos++]</c>. The step is a store no expression of the IR is, so it runs in front of the statement:
 /// only where C# takes it always and once, and where nothing C# evaluates before it could trap or change.
 /// </summary>
 internal sealed partial class Lowering {
@@ -18,7 +18,7 @@ internal sealed partial class Lowering {
   private readonly Dictionary<ExpressionSyntax, IrLocalRef> _stepped = [];
 
   /// <summary>
-  /// Takes the steps of parameters passed by reference in an expression, the checks of the capacities of
+  /// Takes the steps of parameters passed by reference and of fields of <c>this</c> in an expression, the checks of the capacities of
   /// collections and the collections joined of spreads and elements in front of the statement that begins with it. The first step that cannot be moved ends this, and is refused where its value is read.
   /// </summary>
   private void StepsInFront(ExpressionSyntax root, List<IrStmt> into) {
@@ -31,7 +31,7 @@ internal sealed partial class Lowering {
       else if (step is CollectionExpressionSyntax collection)
         this.JoinInFront(collection, root, into);
 
-      if (StepOf(step) is not { } operand || this.VariableOf(operand) is not { IsReference: true, Type: { IsInteger: true } or { IsFloat: true } } reference)
+      if (StepOf(step) is not { } operand || !this.IsSteppedInFront(operand))
         continue;
 
       if (!this.RunsFirst(step, root, this.EffectsOf(step)))
@@ -41,13 +41,27 @@ internal sealed partial class Lowering {
       if (step is PrefixUnaryExpressionSyntax)
         this.Step(operand, increment, into);
 
-      var value = (IrLocalRef)this.Once(new IrRefLoad(reference), into);
+      var value = (IrLocalRef)this.Once(this.Value(operand), into);
       if (step is PostfixUnaryExpressionSyntax)
         this.Step(operand, increment, into);
 
       this._stepped[step] = value;
     }
   }
+
+  /// <summary>Whether a step of an operand is a store of its own: a number behind a reference, or in a field of <c>this</c>.</summary>
+  private bool IsSteppedInFront(ExpressionSyntax operand) {
+    if (this.VariableOf(operand) is { } variable)
+      return variable.IsReference && IsNumber(variable.Type);
+
+    return this.IsFieldOfThis(operand) && IsNumber(this.Map(model.GetTypeInfo(operand).Type, operand));
+
+    static bool IsNumber(IrType type) => type.IsInteger || type.IsFloat;
+  }
+
+  /// <summary>Whether an expression names a field, or a property without accessors of its own, of <c>this</c>.</summary>
+  private bool IsFieldOfThis(ExpressionSyntax expression)
+    => expression is IdentifierNameSyntax or MemberAccessExpressionSyntax && model.GetSymbolInfo(expression).Symbol is { IsStatic: false } symbol && this.IsOwnField(expression, symbol);
 
   /// <summary>What a <c>++</c> or <c>--</c> steps, or <see langword="null"/> for any other expression.</summary>
   private static ExpressionSyntax? StepOf(ExpressionSyntax expression) => expression switch {

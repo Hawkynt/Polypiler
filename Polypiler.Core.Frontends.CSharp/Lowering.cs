@@ -645,9 +645,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step or a call.</summary>
   private void Effect(ExpressionSyntax expression, List<IrStmt> into) {
-    // A step that is the whole statement has no value to keep.
-    if (StepOf(expression) is not IdentifierNameSyntax)
-      this.StepsInFront(expression, into);
+    // A step that is the whole statement has no value to keep, but what it steps may hold others.
+    this.StepsInFront(StepOf(expression) ?? expression, into);
 
     switch (expression) {
       case AssignmentExpressionSyntax when this.Paired(expression, into):
@@ -1012,6 +1011,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return Str(IrIntrinsicOp.StrLength, IrType.I32, this.Value(member.Expression));
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Empty" } member when model.GetSymbolInfo(member).Symbol is IFieldSymbol { ContainingType.SpecialType: SpecialType.System_String }:
         return new IrStrConst("");
+      case MemberAccessExpressionSyntax { Name.Identifier.Text: "MaxLength" } member when model.GetSymbolInfo(member).Symbol is IPropertySymbol { ContainingType.SpecialType: SpecialType.System_Array }:
+        return new IrConst(IrType.I32, Carried(System.Array.MaxLength));
       case BaseObjectCreationExpressionSyntax creation when type.IsString:
         return this.StringCreation(creation);
       case InterpolatedStringExpressionSyntax interpolated:
@@ -1076,6 +1077,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         => throw new UnsupportedException(operand, "a step of a list element whose value is used"),
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element
         => new IrArrayLoad(this.Written(element.Expression), this.Index(element.ArgumentList.Arguments[0].Expression)),
+      IdentifierNameSyntax or MemberAccessExpressionSyntax when !this.IsComputed(operand) => throw new UnsupportedException(operand, "a step of a field whose value is used"),
       _ => throw new UnsupportedException(operand, operand.Kind().ToString())
     };
     if (target.Type.IsOptional)
