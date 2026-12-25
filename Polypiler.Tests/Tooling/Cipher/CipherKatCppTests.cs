@@ -112,6 +112,13 @@ public sealed class CipherKatCppTests {
     Assert.That(text.Split("if (name == \"key\")"), Has.Length.EqualTo(2));
   }
 
+  /// <summary>The members of a translation are in lower case: a type parameter of a helper is no member of its classes.</summary>
+  [Test]
+  public void Driver_PrefersTheMemberInLowerCase_ToATypeParameter() {
+    var text = KatCpp.DriverSource(new Dictionary<string, string> { ["a.hpp"] = "template <typename K, typename V>\nstruct PlyMap {\n  K key{};\n  void clear() { this->key = K{}; }\n};\n\nclass A {\npublic:\n  std::int32_t k{};\n};\n" }, ["k"]);
+    Assert.That(text, Does.Contain(", k)\n").And.Not.Contain(", K)\n"));
+  }
+
   [Test]
   public void Driver_OfNoTranslation_HasEmptyLists() {
     var text = KatCpp.DriverSource(new Dictionary<string, string> { ["a.hpp"] = "class A {\n};\n" }, []);
