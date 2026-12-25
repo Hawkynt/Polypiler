@@ -20,7 +20,8 @@ namespace Polypiler.Core.Recognize.Rules;
 /// the combined store traps before writing anything. Those partial writes are visible to whoever
 /// catches the trap, so the combined store runs only where every element lies inside the array -
 /// <c>if (i &gt;= 0 &amp;&amp; i &lt;= b.Length - n) StoreLittle(b, i, v); else { the byte stores }</c> - and
-/// the original stores keep the trap and the partial writes everywhere else.
+/// the original stores keep the trap and the partial writes everywhere else. The array may be a view of
+/// bytes; the bound is then the length of the view.
 /// </para>
 /// <para>
 /// A byte store JavaScript's frontend guards (<see cref="Guards"/>) is made only inside a typed array,
@@ -88,7 +89,7 @@ public sealed class O0141EndianStore : IrRule {
     var start = Offset.At(first.Index.Base, lowest);
     var inside = new IrBinary(IrBinaryOp.LogicalAnd,
       new IrBinary(IrBinaryOp.GreaterOrEqual, start, Images.Constant(IrType.I32, 0)),
-      new IrBinary(IrBinaryOp.LessOrEqual, start, new IrBinary(IrBinaryOp.Subtract, new IrArrayLength(array!), Images.Constant(IrType.I32, count))));
+      new IrBinary(IrBinaryOp.LessOrEqual, start, new IrBinary(IrBinaryOp.Subtract, Images.Length(array!), Images.Constant(IrType.I32, count))));
     var combined = Images.Call(little ? IrIntrinsicOp.StoreLittle : IrIntrinsicOp.StoreBig, IrType.Void, array!, start, Images.Fit(source, type));
     return new IrIf(inside, new IrBlock([new IrExprStmt(combined)]), new IrBlock(stores));
   }

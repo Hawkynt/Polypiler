@@ -21,6 +21,9 @@
   declaration, read or not.
 - A function legalization copied in from the libraries that nothing calls any more - everything it did
   was inlined - goes, and with it its entry in `IrModule.Implementations`; its licence notice stays.
+- The Go backend decides choices, `&&`, `||`, `!` and comparisons on constants, and loops that are false from the start, in
+  every function of the program, not only where a helper was inlined
+  ([#3113](https://github.com/Hawkynt/Polypiler/issues/3113)).
 
 ## Example
 
@@ -87,6 +90,6 @@ After [O0001](O0001-constant-folding.md), whose folded conditions it decides; th
 `IrPassTests` checks the branch of a constant choice with and without a declaration, a false loop, the
 statements after a return, an unread variable with a value that may trap and one without, a store
 nothing reads before its block ends and the stores that may be read, and the library function nothing
-calls; `EffectPassTests` the unused calls of a function that reads, that is pure, that traps, that
+calls; `DecidedConditionTests` the conditions of the Go backend; `EffectPassTests` the unused calls of a function that reads, that is pure, that traps, that
 recurses and that writes, and the variable a binding keeps; `HelperEquivalenceTests` checks every
 helper after all passes.

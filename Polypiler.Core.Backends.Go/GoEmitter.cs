@@ -6,6 +6,7 @@ using Polypiler.Core.Backends.Go.Printing;
 using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Go;
@@ -173,7 +174,7 @@ public static partial class GoEmitter {
   /// <returns>Both files, each importing what it uses.</returns>
   public static (GoFile Source, GoFile? Runtime) Split(GoFile tree) {
     ArgumentNullException.ThrowIfNull(tree);
-    var own = tree.Declarations.Where(declaration => declaration is not GoFuncDecl { IsHelper: true }).ToList();
+    var own = tree.Declarations.Where(declaration => !declaration.IsHelper).ToList();
     var helpers = tree.Declarations.Except(own).ToList();
     static bool Licence(string line) => line.StartsWith("Helpers added by", StringComparison.Ordinal);
     var source = tree with { Header = [.. tree.Header.Where(line => !Licence(line))], Declarations = own };
@@ -189,6 +190,10 @@ public static partial class GoEmitter {
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
     module = SequenceFusion.Run(module);
+    // Once more: the passes over the legalized module put constants where a function is only ever called with one.
+    if (Runs(DecidedConditions, passes))
+      module = GoDecidedConditions.Run(module);
+
     var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options));
     var tree = problems.Count > 0 ? null : writer.Module(module);
@@ -206,7 +211,7 @@ public static partial class GoEmitter {
 
   /// <summary>The helpers of the file of helpers, measured in its text; a helper the passes removed is left out.</summary>
   private static IReadOnlyList<EmittedHelper> Measured(GoFile runtime, IReadOnlyList<HelperText> helpers, string helperText, string source) {
-    var texts = runtime.Declarations.OfType<GoFuncDecl>().ToDictionary(function => function.Name, GoPrinter.Print, StringComparer.Ordinal);
+    var texts = runtime.Declarations.GroupBy(GoHelpers.Owner).Where(group => group.Key is not null).ToDictionary(group => group.Key!, group => string.Join("\n", group.Select(GoPrinter.Print)), StringComparer.Ordinal);
     var kept = helpers.Where(helper => texts.ContainsKey(helper.Name)).Select(helper => helper with { Text = texts[helper.Name].TrimEnd('\n') }).ToList();
     return EmittedHelper.Measure(kept, helperText + source);
   }
@@ -273,6 +278,18 @@ public static partial class GoEmitter {
   }
 
   /// <summary>
+  /// O0030 as Go's legalization runs it (#3097): the expressions of integral floats converted to an
+  /// integer or compared, the <c>float64</c> variables they write and the functions of their results,
+  /// computed with <c>int32</c> and <c>int64</c> (<see cref="IrIntegralFloats"/>).
+  /// </summary>
+  public static PassEntry IntegralFloats { get; } = new("O0030", "integral float narrowing", PassStage.Target, PassKind.Optional);
+
+  /// <summary>The part of O0005 Go's legalization runs over every function (#3113): conditions that are constants (<see cref="GoDecidedConditions"/>).</summary>
+  public static PassEntry DecidedConditions { get; } = new("O0005", "dead-code removal", PassStage.Target, PassKind.Optional);
+
+  private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
+
+  /// <summary>
   /// The module with every floating-point operation the backend does not write replaced by its
   /// portable implementation and every integer operation Go has no form of replaced by the call of its
   /// helper of the library (<see cref="GoLibrary"/>), each copied into the module.
@@ -282,14 +299,29 @@ public static partial class GoEmitter {
   /// <param name="profile">The profile.</param>
   /// <param name="mode">The floating-point mode; Go writes the same in both.</param>
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
+  /// <param name="passes">Whether <see cref="DecidedConditions"/> and <see cref="IntegralFloats"/> run; they do by default.</param>
   /// <returns>The module to emit.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, GoProfile profile, FloatMode mode, GoCapabilities? capabilities = null) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, GoProfile profile, FloatMode mode, GoCapabilities? capabilities = null, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
+    // O0030 before the floats are legalized, and again over the helpers of the library the legalization
+    // adds, so that a second legalization finds nothing to do.
+    passes ??= TargetPassOptions.Default;
+    var narrows = Runs(IntegralFloats, passes);
+    // In front of the conditions: an interval decides some of them.
+    if (narrows)
+      module = GoFloatCounters.Run(module);
+    if (Runs(DecidedConditions, passes))
+      module = GoDecidedConditions.Run(module);
+
+    if (narrows)
+      module = IrIntegralFloats.Lower(module, IrType.I64);
+
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = GoLibrary.Rewrite();
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return narrows ? IrIntegralFloats.Lower(legalized, IrType.I64) : legalized;
   }
 
   /// <summary>

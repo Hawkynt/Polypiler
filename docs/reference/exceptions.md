@@ -212,8 +212,7 @@ it, with CPython's message:
 
 ### Go
 
-Go has no exception classes: a failure is a run-time panic, recovered by nothing in the generated
-code, or an `error` value. The **backend** writes every trap as a panic and leaves the ones Go raises
+Go has no exception classes: a failure is a run-time panic or an `error` value. The **backend** writes every trap as a panic and leaves the ones Go raises
 itself to Go; a panic is compared by its message, without the `runtime error: ` of Go's own:
 
 | IR class (trap) | Go panics with |
@@ -227,9 +226,14 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 | `NullReferenceException` (`NullReference`) | Go's own `invalid memory address or nil pointer dereference`; `"null reference"` of the length or a view of a `null` array, `index out of range` of an element of one |
 | `InvalidCastException` (`InvalidCast`) | Go's own `interface conversion` error of a type assertion, `"invalid cast"` of the checked accessor of a union of scalars ([unions](unions.md)) and of a cast to a derived class ([classes](classes.md)) |
 | a thrown library exception | its message, `panic("…")` |
+| a thrown exception of a class the module declares | the object, `panic(NewCoded("…"))`, whose method `Error` gives the message (#2960) |
 | none | `"half of a surrogate pair"`: a string that Go, whose strings hold UTF-8, cannot hold (#2994) |
+| none | `"identity of two empty arrays"`: two arrays without elements that a caller or a function of Go's library gives, which Go cannot tell apart (#3001) |
 
-Handlers (`IrTry`) are not written yet (`PLY2160`); error results are #693.
+A `try` (#3032) runs its body in a function literal and recovers the panic as an `error`, `finally` is a `defer`
+([Go backend](../architecture/GO-BACKEND.md#exceptions)). A clause takes any exception, or those of a class
+the module declares (#2960), which is an error type of its own, `err.(*Coded)`; one for another class of the library is
+`PLY2160`, since the texts above do not tell every class. Error results are #693.
 
 The **frontend** imports `panic(s)` of a string as the throw of an `Exception` with the message `s`,
 Go's `integer divide by zero` as `DivideByZero`, an index outside a slice as `IndexOutOfRange`, the

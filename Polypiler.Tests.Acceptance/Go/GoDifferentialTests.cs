@@ -50,6 +50,88 @@ public sealed class GoDifferentialTests {
     Compare("integer operations", translated, [.. cases.Keys], call => IntegerCases.Expected(cases[call], call), call => PrototypeFixture.InterpretedOutcome(module, call));
   }
 
+  /// <summary>
+  /// Computations that wrap to an integer type (#3106), 400 random ones (seed 3106) of three levels over every
+  /// integer type, on the boundaries of their arguments, against the arithmetic on 128 bits.
+  /// </summary>
+  [Test]
+  [RequiresToolchain("go")]
+  public void WrappedComputations_AgreeWithTheArithmeticOn128Bits() {
+    IrType[] types = [IrType.I8, IrType.U8, IrType.I16, IrType.U16, IrType.I32, IrType.U32, IrType.I64, IrType.U64];
+    IrBinaryOp[] operators = [IrBinaryOp.Add, IrBinaryOp.Subtract, IrBinaryOp.Multiply, IrBinaryOp.And, IrBinaryOp.Or, IrBinaryOp.Xor, IrBinaryOp.ShiftLeft, IrBinaryOp.ShiftRight, IrBinaryOp.ShiftRightLogical];
+    long[] masks = [0, 1, 0x7F, 0xFF, 0x1FE, 0x1FF, 0xFFFF, int.MaxValue, uint.MaxValue, int.MinValue, -1];
+    var generator = new Random(3106);
+    T Any<T>(T[] of) => of[generator.Next(of.Length)];
+    IrLocal[] parameters = [new("a", IrType.U32), new("b", IrType.I32), new("c", IrType.U8), new("d", IrType.U64)];
+
+    IrExpr Computed(IrType type, int depth) {
+      if (depth == 0)
+        return generator.Next(4) == 0 ? new IrConst(type, IrOperators.Wrap(type, Any(masks))) : new IrConvert(type, new IrLocalRef(Any(parameters)));
+
+      if (generator.Next(3) == 0)
+        return new IrConvert(type, Computed(Any(types), depth - 1));
+
+      // The IR computes on 32 and 64 bits.
+      if (type.Bits < 32)
+        return new IrConvert(type, Computed(Any([IrType.I32, IrType.U32, IrType.I64]), depth));
+
+      var op = Any(operators);
+      return generator.Next(8) == 0 ? new IrUnary(IrUnaryOp.BitNot, Computed(type, depth - 1))
+        : new IrBinary(op, Computed(type, depth - 1), op is IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical ? new IrConst(IrType.I32, generator.Next(type.Bits)) : Computed(type, depth - 1));
+    }
+
+    var functions = Enumerable.Range(0, 400).Select(index => {
+      var type = types[index % types.Length];
+      return new IrFunction($"W{index}", true, type, parameters, [], new IrBlock([new IrReturn(new IrConvert(type, Computed(Any(types), 3)))]));
+    }).ToList();
+    object[][] arguments = [[0u, 0, (byte)0, 0UL], [1u, -1, (byte)255, ulong.MaxValue], [uint.MaxValue, int.MinValue, (byte)128, 1UL << 63], [0x80000000u, int.MaxValue, (byte)127, 0xFFFFFFFFUL], [0xDEADBEEFu, -559038737, (byte)0x5A, 0x0123456789ABCDEFUL]];
+    var calls = functions.SelectMany(function => arguments.Select(given => new PrototypeCall(function.Name, given))).ToList();
+    var bodies = functions.ToDictionary(function => function.Name, function => ((IrReturn)function.Body.Statements[0]).Value!);
+
+    static Int128 Wrapped(IrType type, Int128 value) => IrOperators.Number(type, IrOperators.Wrap(type, unchecked((long)value)));
+    Int128 Value(IrExpr expression, object[] given) => expression switch {
+      IrConst constant => IrOperators.Number(constant.Type, constant.Value),
+      IrLocalRef reference => given[Array.IndexOf(parameters, reference.Local)] switch { uint a => a, int b => b, byte c => c, var d => (ulong)d },
+      IrConvert conversion => Wrapped(conversion.Type, Value(conversion.Operand, given)),
+      IrUnary complement => Wrapped(complement.Type, ~Value(complement.Operand, given)),
+      IrBinary binary => Wrapped(binary.Type, (binary.Op, Value(binary.Left, given), Value(binary.Right, given)) switch {
+        (IrBinaryOp.Add, var x, var y) => x + y,
+        (IrBinaryOp.Subtract, var x, var y) => x - y,
+        // The low 64 bits of a product need the low 64 bits of its factors alone.
+        (IrBinaryOp.Multiply, var x, var y) => unchecked((long)x * (long)y),
+        (IrBinaryOp.And, var x, var y) => x & y,
+        (IrBinaryOp.Or, var x, var y) => x | y,
+        (IrBinaryOp.Xor, var x, var y) => x ^ y,
+        (IrBinaryOp.ShiftLeft, var x, var y) => x << (int)y,
+        (IrBinaryOp.ShiftRight, var x, var y) => x >> (int)y,
+        var (_, x, y) => (x & IrOperators.Maximum(binary.Type.Bits == 64 ? IrType.U64 : IrType.U32)) >> (int)y
+      }),
+      _ => throw IrTree.Unknown(expression)
+    };
+    string Expected(PrototypeCall call) {
+      var body = bodies[call.Method];
+      var value = Value(body, call.Arguments);
+      object result = body.Type.Kind switch {
+        IrTypeKind.I8 => (sbyte)value,
+        IrTypeKind.U8 => (byte)value,
+        IrTypeKind.I16 => (short)value,
+        IrTypeKind.U16 => (ushort)value,
+        IrTypeKind.I32 => (int)value,
+        IrTypeKind.U32 => (uint)value,
+        IrTypeKind.I64 => (long)value,
+        _ => (ulong)value
+      };
+      return PrototypeFixture.Show(result);
+    }
+
+    var module = new IrModule("Wrapped", functions);
+    string Shown(string outcome) => outcome.Split(" |")[0];
+    var translated = GoFixtures.Translate(module);
+    Assert.That(translated.Problems, Is.Empty);
+    var outcomes = GoDriver.Outcomes(translated.Files!, translated.Names!, calls);
+    Assert.That(calls.Select((call, index) => (Call: call.ToString(), Go: Shown(outcomes[index]), Expected: Expected(call))).Where(row => row.Go != row.Expected).Take(20), Is.Empty);
+  }
+
   /// <summary>The checksums of the Go frontend's fixture, imported by the frontend and written back by the backend, with the published vectors.</summary>
   [Test]
   [RequiresToolchain("go")]
