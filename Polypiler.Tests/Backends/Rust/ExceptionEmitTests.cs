@@ -185,17 +185,17 @@ public sealed class ExceptionEmitTests {
   /// of its trap's class by <c>ply_unwound</c>, with the message the IR gives the trap from <c>PLY_TRAPS</c>.
   /// </summary>
   [TestCase("public static int F(int a, int b) { try { return a / b; } catch (Exception e) { return e.Message.Length; } }",
-    new[] { "Ok(returned) => return returned,", "Err(error) => {" }, TestName = "ACatchThatReadsTheExceptionAroundATrap_UnwindsToIt")]
+    new[] { "Ok(returned) => returned,", "Err(error) => " }, TestName = "ACatchThatReadsTheExceptionAroundATrap_UnwindsToIt")]
   [TestCase("public static string F(int[] a, int i) { try { if (i < 0) throw new X(\"negative\"); return \"got\" + a[i]; } catch (Exception e) { return \"caught \" + e.Message; } }",
-    new[] { "Ok(returned) => return returned,", "break 't" }, TestName = "ACatchThatReadsTheExceptionAroundAThrowAndATrap_TakesBoth")]
+    new[] { "Ok(returned) => returned,", "break 't" }, TestName = "ACatchThatReadsTheExceptionAroundAThrowAndATrap_TakesBoth")]
   [TestCase("public static int F(int[] a, int i) { try { if (i < 0) throw new X(\"\"); return a[i]; } catch (Exception e) { throw new X(\"failed: \" + e.Message); } }",
     new[] { "Err(error) => {" }, TestName = "ACatchThatThrowsANewExceptionFromTheMessage_UnwindsToIt")]
   [TestCase("public static int F(int[] a, int i) { int r = 0; try { if (i < 0) throw new X(\"n\"); r = a[i]; } catch (Exception e) { r = e.Message.Length; } return r; }",
     new[] { "if let Err(error) = flow" }, TestName = "ACatchThatReadsTheExceptionAroundABodyThatEnds_IsAnIfOverTheFlow")]
   [TestCase("public static int F(int[] a, int i) { int r = 0; try { if (i == 1) return 7; if (i < 0) throw new X(\"n\"); r = a[i]; } catch (Exception e) { r = e.Message.Length; } return r; }",
-    new[] { "Ok(Some(returned)) => return returned,", "Ok(None) => {}", ".map(|()| None)" }, TestName = "ACatchThatReadsTheExceptionAroundABodyThatReturnsOrEnds_MatchesSomeOfTheValue")]
+    new[] { "Ok(Some(returned)) => {", "return returned;", "Ok(None) => {}", ".map(|()| None)" }, TestName = "ACatchThatReadsTheExceptionAroundABodyThatReturnsOrEnds_MatchesSomeOfTheValue")]
   [TestCase("public static int F(int[] a, int i) { try { if (i < 0) throw new X(\"n\"); return a[i]; } catch (Exception e) { return -1; } }",
-    new[] { "Err(_error) => {" }, TestName = "ACatchThatNamesTheExceptionWithoutReadingIt_LeavesItUnnamed")]
+    new[] { "Err(_error) => " }, TestName = "ACatchThatNamesTheExceptionWithoutReadingIt_LeavesItUnnamed")]
   public void ACatchOfEveryExceptionThatReadsIt_AroundCodeThatMayTrap_IsUnwoundToIt(string methods, string[] shapes) {
     Assert.That(Problems(methods), Is.Empty);
     var text = Emitted(methods);
