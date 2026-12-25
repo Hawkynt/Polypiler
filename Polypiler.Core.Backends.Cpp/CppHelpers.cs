@@ -71,6 +71,7 @@ internal static partial class CppHelpers {
   public const string GenericCompare = "ply_compare";
   public const string FormatFloat = "ply_format_float";
   public const string ToFixed = "ply_to_fixed";
+  public const string FixedNet = "ply_fixed_net";
   public const string ToRadix = "ply_to_radix";
   public const string ToUtf16 = "ply_to_u16";
   public const string PlyTask = "PlyTask";
@@ -117,7 +118,7 @@ internal static partial class CppHelpers {
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
     ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListIndexOf,
-    GenericCompare, FormatFloat, ToFixed, ToRadix, ToUtf16,
+    GenericCompare, FormatFloat, ToFixed, FixedNet, ToRadix, ToUtf16,
     HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
 
@@ -1098,6 +1099,18 @@ internal static partial class CppHelpers {
         if (std::fmod(std::ldexp(std::abs(value), digits + 1), 4.0) == 1.0)
           ++end[-1];
         return std::string(text, end);
+      }
+      """, ["<charconv>", "<cmath>", "<string>"]),
+
+    [FixedNet] = new("""
+      std::string ply_fixed_net(double value, int digits) {
+        if (std::isnan(value))
+          return "NaN";
+        if (std::isinf(value))
+          return value < 0 ? "-Infinity" : "Infinity";
+        // A sign, the 309 digits of the largest double, the point and 15 digits.
+        char text[326];
+        return std::string(text, std::to_chars(text, text + sizeof(text), value, std::chars_format::fixed, digits).ptr);
       }
       """, ["<charconv>", "<cmath>", "<string>"]),
 

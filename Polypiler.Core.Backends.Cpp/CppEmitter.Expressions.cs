@@ -522,6 +522,10 @@ public static partial class CppEmitter {
           this.UseHelper(CppHelpers.ToFixed);
           return $"{CppHelpers.ToFixed}({args[0]}, {args[1]})";
 
+        case IrIntrinsicOp.FixedDotNet:
+          this.UseHelper(CppHelpers.FixedNet);
+          return $"{CppHelpers.FixedNet}({args[0]}, {args[1]})";
+
         case IrIntrinsicOp.FormatRadix: {
           var (radix, digits, upper, mode) = NumberTextOperations.RadixOf(intrinsic)!.Value;
           var integer = intrinsic.Arguments[0].Type.Integral;

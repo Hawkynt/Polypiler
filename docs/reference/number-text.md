@@ -161,9 +161,10 @@ Refused (`PLY3152`): `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseD
 | `FormatEcma` of `f64`, `FormatDotNet` of `f64`, `f32` | helper `ply_format_float<T, DotNet>` (#3309): the shortest digits of `std::to_chars` in scientific notation, laid out as the language does |
 | `FormatEcma`, `FormatDotNet` of an integer | `std::to_string(x)` |
 | `FixedEcma` | helper `ply_to_fixed(x, d)` (#3283): `std::to_chars` rounds the exact value and takes the even digit in a tie; where \|x\| · 2^(d+1) leaves 1 in the division by 4 that is the smaller magnitude, and the last digit goes up |
+| `FixedDotNet` | helper `ply_fixed_net(x, d)` (#3409): `std::to_chars` in fixed notation, which rounds as .NET does and keeps the sign of -0; NaN and the infinities by name |
 | `FormatRadix` | helper `ply_to_radix<Radix, Digits, Upper>` (#3266): `std::to_chars` into a buffer on the stack, of the unsigned type of the same width for two's complement; the zeros behind the sign and the upper-case letters without a locale |
 
-Refused (`PLY1452`): `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseDotNet` and `FormatVisualBasic`.
+Refused (`PLY1452`): `ParseNumberEcma`, `ParseFloatEcma`, `ParseDotNet` and `FormatVisualBasic`.
 
 ## Checks
 
