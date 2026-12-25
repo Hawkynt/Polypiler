@@ -30,7 +30,7 @@ public static class GoNaming {
     "any", "bool", "byte", "comparable", "complex64", "complex128", "error", "float32", "float64", "int", "int8", "int16", "int32",
     "int64", "rune", "string", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "true", "false", "iota", "nil",
     "append", "cap", "clear", "close", "complex", "copy", "delete", "imag", "len", "make", "max", "min", "new", "panic", "print",
-    "println", "real", "recover", "big", "binary", "math", "bits", "fmt", "regexp", "strconv", "strings", "slices", "testing", "errors", "utf16", "unicode", "_"
+    "println", "real", "recover", "big", "binary", "math", "bits", "fmt", "regexp", "strconv", "strings", "slices", "testing", "errors", "utf16", "utf8", "unicode", "os", "rand", "runtime", "time", "_"
   };
 
   /// <summary>The initialisms written in one case (Go code review comments, "Initialisms").</summary>
@@ -150,7 +150,8 @@ public static class GoNaming {
     if (name.Length == 0 || char.IsAsciiDigit(name[0]))
       name = "p" + name;
 
-    return Usable(name);
+    // The path of a module without one of its own is this name, and a module "encoding" would hide encoding/binary.
+    return elements.Length <= 1 && name is ("encoding" or "crypto") ? name + "_" : Usable(name);
   }
 
   /// <summary>The name of the file of a module: the module's name in snake_case, <c>.go</c>.</summary>
@@ -170,10 +171,15 @@ public static class GoNaming {
 
   private static readonly char[] Digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
+  /// <summary>
+  /// The names of systems and processors Go knows, past, present and future (<c>KnownOS</c> and <c>KnownArch</c> of
+  /// <c>internal/syslist</c>, go 1.27.4): also those it has no port for keep a file out of the build (#3061).
+  /// </summary>
   private static readonly string[] _buildSuffixes = [
-    "aix", "android", "darwin", "dragonfly", "freebsd", "illumos", "ios", "js", "linux", "netbsd", "openbsd", "plan9", "solaris",
-    "wasip1", "windows", "386", "amd64", "arm", "arm64", "loong64", "mips", "mipsle", "mips64", "mips64le", "ppc64", "ppc64le",
-    "riscv64", "s390x", "wasm"
+    "aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios", "js", "linux", "nacl", "netbsd", "openbsd", "plan9",
+    "solaris", "wasip1", "windows", "zos",
+    "386", "amd64", "amd64p32", "arm", "armbe", "arm64", "arm64be", "loong64", "mips", "mipsle", "mips64", "mips64le", "mips64p32",
+    "mips64p32le", "ppc", "ppc64", "ppc64le", "riscv", "riscv64", "s390", "s390x", "sparc", "sparc64", "wasm"
   ];
 
   /// <summary>
