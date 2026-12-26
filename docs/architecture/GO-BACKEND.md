@@ -400,6 +400,14 @@ after it. A loop that stores every element of an array or a list into the array 
 front of it is Go's copy: `t := make([]T, len(a))` and `copy(t, a)`. Neither touches an array that may be
 `null` before its length was asked.
 
+Any other loop from 0 up to the length of an array or a list, one a step, is a range (#3430): `for i, x := range a`,
+without the part nobody reads. The compiler proves its index to be inside, which it does not of an `int32`. A
+body that starts with `b := a[i]` gives the element its name; other reads of `a[i]` are the element where the
+body writes no element of the type. The loop stays a counted one where the body may give the place another
+array, change the length of the list or write the counter, where the array may be `null`, and where the index, an
+`int` now, could be another number than the `int32`: it may be an index, also plus a literal, the operand of a
+conversion, and compared with a literal, in front of these less a literal, or divided, masked or shifted by one.
+
 Appends directly behind each other on one variable are one (#3107): `*l = append(*l, b[0], b[1], b[2], b[3])`.
 The values behind the first are then evaluated before it is in the list, and where one of them panics none
 is. Nobody can tell where the list is private (`GoPrivateLists`): made by the declaration of the variable,

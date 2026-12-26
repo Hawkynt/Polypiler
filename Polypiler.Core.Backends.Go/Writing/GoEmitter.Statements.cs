@@ -738,7 +738,7 @@ public static partial class GoEmitter {
         this.Within(statements[index + 1], -1);
         this._scopes.RemoveAt(this._scopes.Count - 1);
         var always = condition is IrConst { Value: not 0 };
-        output.Add(new GoFor(init, always ? null : test, post[0], new GoBlock(written)));
+        output.Add(declare && this.Ranged(local, initializer, condition, body, step, written) is { } ranged ? ranged : new GoFor(init, always ? null : test, post[0], new GoBlock(written)));
         return true;
       } finally {
         this._prelude = saved;
