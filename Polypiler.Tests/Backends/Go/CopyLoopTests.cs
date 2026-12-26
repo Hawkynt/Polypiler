@@ -80,7 +80,7 @@ public sealed class CopyLoopTests {
     Assert.That(After(Loop(R(A), R(B), Part)), Is.EqualTo("if a < b {\n\t*l = append(*l, d[a:b:len(d)]...)\n}"));
     Assert.That(After(Loop(R(A), R(B), Add(List, Get(S, R(I))))), Is.EqualTo("if a < b {\n\t*l = append(*l, (*s)[a:b:len(*s)]...)\n}"));
     Assert.That(After(Loop(GoIr.I(0), R(B), Part)), Is.EqualTo("if b > 0 {\n\t*l = append(*l, d[:b:len(d)]...)\n}"));
-    Assert.That(After(Loop(GoIr.I(2), Length(E), Part)), Is.EqualTo("if int32(len(e)) > 2 {\n\t*l = append(*l, d[2:len(e):len(d)]...)\n}"));
+    Assert.That(After(Loop(GoIr.I(2), Length(E), Part)), Is.EqualTo("if len(e) > 2 {\n\t*l = append(*l, d[2:len(e):len(d)]...)\n}"));
     Assert.That(After(Loop(R(A), Length(D), Part)), Is.EqualTo("if a < int32(len(d)) {\n\t*l = append(*l, d[a:]...)\n}"));
     Assert.That(After(Loop(R(A), R(B), new IrDeclare(Element, At(D)), Add(List, R(Element)))), Does.Contain("d[a:b:len(d)]..."));
   });
