@@ -394,7 +394,7 @@ public sealed class WordNumberTests {
     for (var number = 0; number < 12; ++number) {
       var count = random.Next(1, 5);
       IrExpr Index() => Bin(IrBinaryOp.And, R(_n), I(random.Next(3)));
-      IrExpr Number(int self, int depth) => random.Next(depth == 0 ? 7 : 13) switch {
+      IrExpr Number(int self, int depth) => random.Next(depth == 0 ? 7 : 14) switch {
         0 => F64(new[] { 0.0, -0.0, 0.5, 7, -3, 3e9, 1e10, double.NaN }[random.Next(random.Next(3) == 0 ? 8 : 1)]),
         1 => Float(R(_n)),
         2 => Float(Unsigned(Word(R(_x)))),
@@ -406,6 +406,7 @@ public sealed class WordNumberTests {
         8 => new IrConditional(Bin(IrBinaryOp.Less, Integer(self, depth - 1), I(2)), Number(self, depth - 1), Number(self, depth - 1)),
         9 => new IrBind(_v, Number(self, depth - 1)),
         10 when self + 1 < count => Call($"g{random.Next(self + 1, count)}", IrType.F64, Integer(self, depth - 1), Number(self, depth - 1), Array(self, depth - 1)),
+        13 => new IrConditional(Bin(IrBinaryOp.Greater, Unsigned(new IrArrayLength(R(_a))), Unsigned(R(_n))), At(_a, R(_n)), F64(double.NaN)),
         11 when random.Next(6) == 0 => Half(Number(self, depth - 1)),
         _ => Float(Unsigned(Integer(self, depth - 1)))
       };
@@ -452,6 +453,15 @@ public sealed class WordNumberTests {
     Assert.That(Shapes(module), Is.EqualTo($"C.one():{number}; C.many():{array}; C.few():u32; C.ctor():void"));
     Assert.That(Locals(module), Is.EqualTo(locals));
   }
+
+  /// <summary>Only a comparison of numbers becomes one of integers: the test of an index stays unsigned when the elements of its array are words, a negative index is outside.</summary>
+  [Test]
+  public void TheTestOfAnIndex_StaysUnsigned() => Assert.Multiple(() => {
+    IrStmt[] Reading(IrExpr inside) => [new IrDeclare(_a, ArrayOf(R(_y), F64(-3), F64(4294967301))), new IrReturn(new IrConditional(inside, Xor(Word(At(_a, R(_n))), Bin(IrBinaryOp.Multiply, Word(At(_a, R(_n))), I(3))), I(0)))];
+    var length = Unsigned(new IrArrayLength(R(_a)));
+    Assert.That(Locals(Reading(Bin(IrBinaryOp.Greater, length, Unsigned(R(_n))))), Is.EqualTo("a:i32[]"));
+    Assert.That(Locals(Reading(Bin(IrBinaryOp.LogicalAnd, Bin(IrBinaryOp.Equal, length, C(IrType.U32, 3)), Bin(IrBinaryOp.Less, Unsigned(R(_n)), C(IrType.U32, 3))))), Is.EqualTo("a:i32[]"));
+  });
 
   /// <summary>The library has no body to look into: what is given to a constructor of its classes stays as it is.</summary>
   [Test]

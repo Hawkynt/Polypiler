@@ -493,6 +493,10 @@ public static partial class GoWordNumbers {
 
     /// <summary>The type two numbers can be compared in, one of them an integer of 32 bits and the other one of the same type or a constant of it; <see langword="null"/> for others.</summary>
     private static IrType? Common(IrExpr left, IrExpr right) {
+      // A comparison of integers has its type already: `uint32(len(a)) > uint32(i)` is not one of `int32`.
+      if (left.Type != IrType.F64)
+        return null;
+
       return Of(left) is { } first && Of(right) is { } second && first == second ? first : Of(left) is { } type && Fits(right, type) ? type : Of(right) is { } other && Fits(left, other) ? other : null;
 
       static IrType? Of(IrExpr side) => side is IrConvert { Operand: { Type: { IsInteger: true, Bits: 32 } type } } ? type : null;
