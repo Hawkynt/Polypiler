@@ -18,10 +18,11 @@ internal sealed partial class FunctionCollector {
   /// Gives each field of a class that code its constructor runs may read before the constructor definitely assigns it
   /// <c>undefined</c> as the value it starts with.
   /// </summary>
-  private void Early() {
+  private void Early(Program program) {
     var reach = new Reach(this._candidates, this._classes);
+    var arrays = new Arrays(program);
     foreach (var owner in this._classes.Where(owner => owner is { Problem: null, IsSynthesized: false, IsValue: false, Constructor: not null })) {
-      var construction = new Construction(owner, reach);
+      var construction = new Construction(owner, reach, arrays);
       construction.Run(owner.Constructor!.Function.Body, []);
       construction.Finish(owner.Constructor.Function.Body);
       foreach (var field in owner.Fields.Where(field => !field.IsDeclared && field.Undefined is null && construction.Early.Contains(field.Key)))
@@ -38,7 +39,7 @@ internal sealed partial class FunctionCollector {
   /// value, to a method, an accessor or an arrow - where a function the statement may call, or one inside it, reads a property of its
   /// key, whatever the object is: the order of the calls and which object is read are not followed.
   /// </summary>
-  private sealed class Construction(ClassModel owner, Reach reach) {
+  private sealed class Construction(ClassModel owner, Reach reach, Arrays arrays) {
 
     private HashSet<string> _assigned = [.. owner.Fields.Where(field => field.IsDeclared).Select(field => field.Key)];
 
@@ -154,7 +155,7 @@ internal sealed partial class FunctionCollector {
     /// neither throw nor call anything; outside any function inside it.
     /// </summary>
     private bool MayThrow(Statement statement)
-      => Throws(statement) || Running(statement).Any(node => node is CallExpression or NewExpression && !reach.IsSafe(node, owner));
+      => Throws(statement) || Running(statement).Any(node => node is CallExpression or NewExpression && !reach.IsSafe(node, owner, receiver => arrays.IsOrdinary(receiver, owner)));
 
     /// <summary>The nodes a node runs itself, the node first: not those of a function inside it.</summary>
     private static IEnumerable<Node> Running(Node node)
@@ -214,11 +215,8 @@ internal sealed partial class FunctionCollector {
   /// </summary>
   private sealed class Reach {
 
-    /// <summary>The methods of Arrays, typed arrays and strings that throw on no value of their own: an Array that is not frozen grows by a push.</summary>
-    private static readonly HashSet<string> Library = [
-      "push", "pop", "shift", "unshift", "slice", "concat", "indexOf", "lastIndexOf", "includes", "join", "fill", "subarray",
-      "charAt", "charCodeAt", "codePointAt", "substring", "toString"
-    ];
+    /// <summary>The methods of Arrays that throw on no value of their own where the Array is neither frozen, sealed nor kept from growing.</summary>
+    private static readonly HashSet<string> Library = ["push", "pop", "shift", "unshift", "slice", "concat", "indexOf", "lastIndexOf", "includes", "join", "fill"];
 
     private readonly ILookup<string, Candidate> _named;
 
@@ -254,15 +252,16 @@ internal sealed partial class FunctionCollector {
     }
 
     /// <summary>
-    /// Whether a call is known not to throw: of <c>Math</c>, of a method of <see cref="Library"/>, or of functions of the file each of
-    /// which neither throws nor calls or makes anything.
+    /// Whether a call is known not to throw: of <c>Math</c>, of a method of <see cref="Library"/> on an Array
+    /// <paramref name="ordinary"/> tells is one, or of functions of the file each of which neither throws nor calls or makes anything.
     /// </summary>
-    public bool IsSafe(Node call, ClassModel owner) {
+    public bool IsSafe(Node call, ClassModel owner, System.Func<Expression, bool> ordinary) {
       if (call is CallExpression { Callee: MemberExpression { Object: Identifier { Name: "Math" } } })
         return true;
 
-      // A method of Arrays, typed arrays and strings that throws on none of its own, where no member of the file has its key.
-      if (call is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var library } } } && Library.Contains(library) && !this._keyed.Contains(library))
+      // A method of Arrays that throws on none of its own, on an Array that is neither frozen nor sealed, where no member of the file has its key.
+      if (call is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var library }, Object: var receiver } }
+          && Library.Contains(library) && !this._keyed.Contains(library) && ordinary(receiver))
         return true;
 
       List<Candidate> callees = (call is CallExpression invoked ? invoked.Callee : ((NewExpression)call).Callee) switch {
@@ -311,6 +310,81 @@ internal sealed partial class FunctionCollector {
       foreach (var child in node.ChildNodes.Where(child => functions || child is not (FunctionExpression or FunctionDeclaration)))
         foreach (var inner in Descendants(child, functions))
           yield return inner;
+    }
+
+  }
+
+  /// <summary>
+  /// The Arrays a constructor holds that are ordinary: made in the module by an Array literal or <c>new Array(…)</c> and reaching no
+  /// code but member reads and calls on them, so that nothing freezes, seals or keeps them from growing. A name of the constructor
+  /// holds one where it declares it so; a parameter where the class is not visible outside, nothing but <c>new</c> names the class, and
+  /// each <c>new</c> passes there a name its function declares so. Anything else - a field, a global, a parameter of an exported
+  /// function, a value from outside - is no such Array. Whether a value reaches <c>Object.freeze</c> is otherwise known only once the
+  /// types are, and the fields' first values are settled before.
+  /// </summary>
+  private sealed class Arrays(Program program) {
+
+    private List<(Node Node, Node? Parent, Node? Function)>? _nodes;
+
+    private Dictionary<Node, Node?>? _enclosing;
+
+    /// <summary>Every node of the file with its parent and the function it is in.</summary>
+    private List<(Node Node, Node? Parent, Node? Function)> Nodes => this._nodes ??= [.. Walk(program, null, null)];
+
+    /// <summary>The function each node of the file is in; <see langword="null"/> at the top level.</summary>
+    private Dictionary<Node, Node?> Enclosing => this._enclosing ??= this.Nodes.ToDictionary<(Node Node, Node? Parent, Node? Function), Node, Node?>(item => item.Node, item => item.Function, ReferenceEqualityComparer.Instance);
+
+    private static IEnumerable<(Node Node, Node? Parent, Node? Function)> Walk(Node node, Node? parent, Node? function) {
+      yield return (node, parent, function);
+      foreach (var child in node.ChildNodes)
+        foreach (var inner in Walk(child, node, node is IFunction ? node : function))
+          yield return inner;
+    }
+
+    /// <summary>Whether a receiver in the constructor of a class is an ordinary Array.</summary>
+    public bool IsOrdinary(Expression receiver, ClassModel owner) {
+      if (receiver is not Identifier { Name: var name } || owner.Constructor?.Function is not { } constructor)
+        return false;
+
+      var parameter = constructor.Params.ToList().FindIndex(item => item is Identifier { Name: var named } && named == name);
+      if (parameter < 0)
+        return this.IsMade((Node)constructor, name) && this.OnlyMembers((Node)constructor, name, null);
+
+      if (owner.IsPublic || !this.OnlyMembers((Node)constructor, name, null))
+        return false;
+
+      var uses = this.Nodes.Where(item => item.Node is Identifier { Name: var used } && used == owner.Name && !(item.Parent is ClassDeclaration { Id: var type } && type == item.Node || item.Parent is FunctionDeclaration { Id: var function } && function == item.Node)).ToList();
+      return uses.Count > 0 && uses.All(use => use.Parent is NewExpression made && made.Callee == use.Node && made.Arguments.Count > parameter
+        && made.Arguments[parameter] is Identifier { Name: var passed } && use.Function is { } caller
+        && this.IsMade(caller, passed) && this.OnlyMembers(caller, passed, owner.Name));
+    }
+
+    /// <summary>Whether a function declares a name with an Array literal or <c>new Array(…)</c>, and no other way.</summary>
+    private bool IsMade(Node function, string name) {
+      var declarations = this.Nodes.Where(item => item.Function == function && item.Node is VariableDeclarator { Id: Identifier { Name: var declared } } && declared == name)
+        .Select(item => ((VariableDeclarator)item.Node).Init).ToList();
+      return declarations.Count == 1 && declarations[0] is ArrayExpression or NewExpression { Callee: Identifier { Name: "Array" } };
+    }
+
+    /// <summary>
+    /// Whether every use of a name in a function, also in a function inside it, is the object of a member read or call, or an argument
+    /// of <c>new</c> of the class <paramref name="made"/> names; the declaration and the parameter aside.
+    /// </summary>
+    private bool OnlyMembers(Node function, string name, string? made)
+      => this.Nodes.Where(item => item.Node is Identifier { Name: var used } && used == name && Inside(item, function)).All(item => item.Parent switch {
+        MemberExpression member => member.Object == item.Node,
+        VariableDeclarator declarator => declarator.Id == item.Node,
+        NewExpression { Callee: Identifier { Name: var type } } creation => made is not null && type == made && creation.Callee != item.Node,
+        IFunction parent => parent.Params.Contains(item.Node),
+        _ => false
+      });
+
+    private bool Inside((Node Node, Node? Parent, Node? Function) item, Node function) {
+      for (var at = item.Function; at is not null; at = this.Enclosing[at])
+        if (at == function)
+          return true;
+
+      return false;
     }
 
   }

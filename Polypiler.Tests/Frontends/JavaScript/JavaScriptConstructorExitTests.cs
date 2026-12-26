@@ -103,6 +103,75 @@ public sealed class JavaScriptConstructorExitTests {
       try { const made = new Listed(n, list); list.push(made); } catch (e) { }
       return list[0].n + list[0].k + list[0].m;
     }
+    class Frozen {
+      /** @param {int32} n @param {Frozen[]} other @param {int32[]} list */
+      constructor(n, other, list) {
+        other.push(this);
+        list.push(n);
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    export function frozen(n) {
+      /** @type {Frozen[]} */
+      const other = [];
+      /** @type {int32[]} */
+      const list = [];
+      if (n < 0) Object.freeze(list);
+      try { const made = new Frozen(n, other, list); other.push(made); } catch (e) { }
+      return other[0].n + 1;
+    }
+    class Open {
+      /** @param {int32} n @param {Open[]} other @param {int32[]} list */
+      constructor(n, other, list) {
+        other.push(this);
+        list.push(n);
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    export function open(n) {
+      /** @type {Open[]} */
+      const other = [];
+      /** @type {int32[]} */
+      const list = [];
+      try { const made = new Open(n, other, list); other.push(made); } catch (e) { }
+      return other[0].n + 1;
+    }
+    class LocalList {
+      /** @param {int32} n @param {LocalList[]} other */
+      constructor(n, other) {
+        other.push(this);
+        /** @type {int32[]} */
+        const parts = [];
+        parts.push(n);
+        /** @type {int32} */
+        this.n = parts[0];
+      }
+    }
+    export function localList(n) {
+      /** @type {LocalList[]} */
+      const other = [];
+      const made = new LocalList(n, other);
+      return made.n + other.length;
+    }
+    class FieldList {
+      /** @param {int32} n @param {FieldList[]} other */
+      constructor(n, other) {
+        /** @type {int32[]} */
+        this.items = [];
+        other.push(this);
+        this.items.push(n);
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    export function fieldList(n) {
+      /** @type {FieldList[]} */
+      const other = [];
+      const made = new FieldList(n, other);
+      return made.n + made.items.length;
+    }
     """;
 
   private static readonly System.Lazy<IrModule> _module = new(() => {
@@ -129,6 +198,11 @@ public sealed class JavaScriptConstructorExitTests {
   [TestCase("branch", -1, double.NaN)]
   [TestCase("listed", 4, 13d)]
   [TestCase("listed", -1, double.NaN)]
+  [TestCase("frozen", 4, 5d)]
+  [TestCase("open", 4, 5d)]
+  [TestCase("open", -1, 0d)]
+  [TestCase("localList", 4, 5d)]
+  [TestCase("fieldList", 4, 5d)]
   public void AnObjectReadAfterItsConstructorEnded_GivesTheValueNodeGives(string function, int n, double expected)
     => Assert.That(Call(function, n), Is.EqualTo(expected));
 
@@ -143,10 +217,23 @@ public sealed class JavaScriptConstructorExitTests {
   [TestCase("Listed", "n", true)]
   [TestCase("Listed", "k", false)]
   [TestCase("Listed", "m", false)]
+  [TestCase("Frozen", "n", true)]
+  [TestCase("Open", "n", false)]
+  [TestCase("LocalList", "n", false)]
+  [TestCase("FieldList", "n", true)]
   [TestCase("Guarded", "n", false)]
   [TestCase("After", "n", false)]
   [TestCase("Both", "n", false)]
   public void AFieldIsTheTypeOrUndefinedExactlyWhereTheObjectMayLeaveTheConstructorWithoutIt(string type, string name, bool optional)
     => Assert.That(Field(type, name).IsOptional, Is.EqualTo(optional));
+
+  /// <summary>
+  /// A push on an Array that reaches <c>Object.freeze</c> may throw: node gives NaN for <c>frozen(-1)</c>, as the push throws once
+  /// <c>other</c> holds the object, so the field is the type or undefined. The import makes a write to a frozen Array (js-frozen),
+  /// so its push does not throw there; the type is what this checks. The same push on an Array nothing freezes throws on nothing.
+  /// </summary>
+  [Test]
+  public void APushOnAnArrayThatMayBeFrozen_MayThrowAndAnOrdinaryOneNot()
+    => Assert.That((Field("Frozen", "n").IsOptional, Field("Open", "n").IsOptional), Is.EqualTo((true, false)));
 
 }
