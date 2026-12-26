@@ -377,6 +377,9 @@ resource implements it and that nothing assigns the resource.
 No JavaScript level a profile targets has Explicit Resource Management, so `try`/`finally`
 (ECMAScript 3) is the only form; the `const`/`var` choice is the row `const`.
 
+Go writes a scope as a deferred call, `r := NewReader(n)` and `defer r.Dispose()`, of the function where nothing
+follows the scope, otherwise of a function literal ([Go backend](../architecture/GO-BACKEND.md#exceptions), #3653).
+
 - **C# frontend:** `using (T r = e) S`, `using (T a = e1, b = e2) S`, `using (e) S` (the value held in
   a hidden local, so assigning the variable `e` names inside `S` changes nothing), stacked statements,
   `using var r = e;` and `using T r = e;` (the scope is the rest of the block), over classes of the

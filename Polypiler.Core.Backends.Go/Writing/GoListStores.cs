@@ -191,7 +191,7 @@ internal sealed class GoListStores(IReadOnlyDictionary<string, IrFunction> funct
         break;
       }
       case IrConst or IrBigConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrFunctionRef or IrLambda or IrNone or IrNull or IrStructDefault
-        or IrUnary or IrBinary or IrConvert or IrConditional or IrArrayLoad or IrArrayLength or IrNewArray or IrIntrinsic or IrStructNew or IrFieldLoad or IrStructEquals
+        or IrUnary or IrBinary or IrConvert or IrConditional or IrArrayLoad or IrArrayLength or IrNewArray or IrIntrinsic or IrStructNew or IrFieldLoad or IrStructEquals or IrGenericEquals or IrGenericCompare
         or IrReferenceEquals or IrTypeTest or IrCast or IrAsCast or IrSome or IrIsNone or IrUnwrap or IrCoalesce or IrIsNull or IrThrowExpression or IrBlockValue
         or IrBoundMethod or IrRef or IrRefLoad or IrVariantOf or IrVariantTagOf or IrVariantValue or IrUnionOf or IrUnionTagOf or IrUnionValue:
         break;
