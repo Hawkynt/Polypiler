@@ -254,15 +254,16 @@ public static partial class GoEmitter {
     if (references.Count > 0)
       return references;
 
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return [.. overlays.Select(name => InexpressibleDescriptor.At($"'bit cast or overlay union' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
     // What is left of the pointers has no form (docs/reference/pointers.md).
     var pointers = GoPointers.Refusals(module);
     if (pointers.Count > 0)
       return [.. pointers.Select(refusal => InexpressibleDescriptor.At($"'{refusal.Problem}' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"function {refusal.Function}" })];
 
-    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
-    var overlays = IrOverlays.Of(module);
-    if (overlays.Count > 0)
-      return [.. overlays.Select(name => InexpressibleDescriptor.At($"'bit cast or overlay union' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"in {name}" })];
     // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
     var packed = IrPackedFields.Of(module);
     if (packed.Count > 0)
