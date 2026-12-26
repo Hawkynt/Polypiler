@@ -1,0 +1,1 @@
+- tests/fixtures/cpp/golden/trees/infra_cipher-mini_cpp_xorsum.cpp.tree.golden: the same bytes as on main; the branch of #3332 contains the commit that recorded it, which #3272 landed as part of a squash (source: the generated CppGrammarParser of cpp.pgram, recorded for #3203, see 3203-cipher-kat-cpp.md)
