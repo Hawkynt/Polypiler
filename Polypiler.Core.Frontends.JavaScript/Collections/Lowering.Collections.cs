@@ -103,11 +103,11 @@ internal sealed partial class Lowering {
   /// <summary>
   /// An element of a list of objects at an index nothing proves inside it (#3372): JavaScript reads <c>undefined</c> outside, which
   /// the import reads as the null reference the type of the elements holds. Where the module tells the two apart at the value
-  /// (<see cref="TypeInference.Told"/>), the read is refused.
+  /// (<see cref="TypeInference.Told"/>), the read stays the element itself, which traps outside as a list of numbers does.
   /// </summary>
   private IrExpr Absent(MemberExpression element, IrType list, IrExpr items, IrExpr index) {
     if (types.Told(element))
-      throw this.Unsupported(element, "an element of a list of objects outside it or in a hole, which is undefined, where the module tells undefined from null");
+      return ListOp(IrCollectionOp.ListGet, list, items, index);
 
     var (inside, read) = this.ListGuard(list, items, index);
     return new IrConditional(inside, read, new IrNull(list.Element!));

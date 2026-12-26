@@ -13,7 +13,7 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// <summary>
 /// The absent elements of a list of objects (#3372): JavaScript reads <c>undefined</c> outside an Array and in its holes, and a store
 /// past the end grows it. The import reads the null reference there where the module never tells null from undefined at the value,
-/// grows the list with null references, and refuses the read where it does. The expected values are node's.
+/// grows the list with null references, and keeps the trap of the read where it does. The expected values are node's.
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptObjectListAbsentTests {
@@ -40,12 +40,6 @@ public sealed class JavaScriptObjectListAbsentTests {
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
     Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
     return result.Module!;
-  }
-
-  private static string Refusal(string source) {
-    var result = JavaScriptFrontend.Import("absent.mjs", source);
-    Assert.That(result.Module, Is.Null);
-    return string.Join("; ", result.Diagnostics.Select(diagnostic => diagnostic.Message));
   }
 
   /// <summary>
@@ -77,14 +71,26 @@ public sealed class JavaScriptObjectListAbsentTests {
     Assert.That(IrTree.Nodes(counted.Body).OfType<IrConditional>(), Is.Empty);
   }
 
-  /// <summary>Error path: a strict comparison with null, typeof, and a strict comparison with undefined of elements that may be null tell the two apart.</summary>
-  [TestCase("export function f() { const a = [new Box(1)]; const x = a[2]; return x === null; }")]
-  [TestCase("export function f() { const a = [new Box(1)]; return a[2] !== null; }")]
-  [TestCase("export function f() { const a = [new Box(1)]; const x = a[2]; return typeof x; }")]
-  [TestCase("export function f() { const a = [new Box(1)]; a[0] = null; let x; x = a[2]; return x === undefined; }")]
-  public void AReadThatTellsUndefinedFromNull_IsRefused(string function) {
-    var message = Refusal("class Box { constructor(v) { /** @type {int32} */ this.v = v; } }\n" + function);
-    Assert.That(message, Does.Contain("where the module tells undefined from null"));
+  /// <summary>
+  /// Error path: a strict comparison with null, typeof, and a strict comparison with undefined of elements that may be null tell the
+  /// two apart; such a read keeps the trap outside the list, and inside it reads the element.
+  /// </summary>
+  [TestCase("const x = a[2]; return x === null;")]
+  [TestCase("return a[2] !== null;")]
+  [TestCase("const x = a[2]; return typeof x;")]
+  [TestCase("a[0] = null; let x; x = a[2]; return x === undefined;")]
+  public void AReadThatTellsUndefinedFromNull_KeepsTheTrap(string body) {
+    var module = Imported("class Box { constructor(v) { /** @type {int32} */ this.v = v; } }\nexport function f() { const a = [new Box(1)]; " + body + " }");
+    Assert.That(IrTree.Nodes(module.Functions.Single(function => function.Name == "f").Body).OfType<IrConditional>(), Is.Empty);
+    Assert.That(() => IrInterpreter.Call(module, "f", []), Throws.Exception);
+  }
+
+  /// <summary>Boundary: a told read inside the list reads the element (node: false, then true).</summary>
+  [TestCase("const x = a[0]; return x === null;", false)]
+  [TestCase("a[0] = null; const x = a[0]; return x === null;", true)]
+  public void AToldReadInsideTheList_ReadsTheElement(string body, bool expected) {
+    var module = Imported("class Box { constructor(v) { /** @type {int32} */ this.v = v; } }\nexport function f() { const a = [new Box(1)]; " + body + " }");
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(expected));
   }
 
   /// <summary>Boundary of the holes: a store past the end of a list whose elements the module tells from null keeps the trap.</summary>
