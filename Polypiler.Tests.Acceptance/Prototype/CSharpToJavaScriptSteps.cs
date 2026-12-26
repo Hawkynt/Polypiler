@@ -12,7 +12,7 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 
 /// <summary>
 /// The steps of <c>tests/features/prototype/csharp-to-javascript.feature</c> and
-/// <c>csharp-to-javascript-wide.feature</c>, and the calls of <c>fe-cs-unsafe-members.feature</c>: the
+/// <c>csharp-to-javascript-wide.feature</c>, and the calls of <c>fe-cs-unsafe-members.feature</c> and <c>fe-cs-pointer-steps.feature</c>: the
 /// generated module is run by <c>node</c>, and the expected outcome of a call is never computed here but is what the fixture does after the C#
 /// compiler built it into this assembly, or what the interpreter does with the imported IR.
 /// </summary>
@@ -20,6 +20,7 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 [Scope(Feature = "Translate a small C# algorithm to JavaScript")]
 [Scope(Feature = "Translate wider C# to JavaScript")]
 [Scope(Feature = "Unsafe members of classes in C# sources")]
+[Scope(Feature = "Steps of pointers as values in C# sources")]
 public sealed class CSharpToJavaScriptSteps(PrototypeScenario scenario) {
 
   private PrototypeCall? _call;

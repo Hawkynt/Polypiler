@@ -10,7 +10,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <summary>
 /// The unsafe subset of C# as bounded pointers (#1331): <c>unsafe</c> methods, classes and blocks, pointers to the
 /// number types and <c>void*</c>, <c>fixed</c> over an array, an element of one or a span, <c>&amp;</c> of a
-/// local, <c>*p</c>, <c>p[i]</c>, the arithmetic and comparisons of pointers, casts between pointer types and
+/// local, <c>*p</c>, <c>p[i]</c>, the arithmetic, steps and comparisons of pointers, casts between pointer types and
 /// <c>stackalloc</c> into a pointer. Whatever reads a machine address - a cast between a pointer and an integer -
 /// and whatever would let a pointer outlive its region is refused by name; <c>docs/reference/pointers.md</c>.
 /// </summary>
@@ -76,7 +76,7 @@ internal sealed partial class Lowering {
       case ElementAccessExpressionSyntax { ArgumentList.Arguments: [var argument] } element when this.IsPointer(element.Expression):
         return Load(Moved(this.Value(element.Expression), this.Count(argument.Expression)));
       case PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax when type.IsPointer:
-        throw new UnsupportedException(expression, "a step of a pointer whose value is used");
+        return this._stepped.TryGetValue(expression, out var stepped) ? stepped : throw new UnsupportedException(expression, "a step of a pointer whose value is used");
       case ConditionalExpressionSyntax when type.IsPointer:
         throw new UnsupportedException(expression, "a conditional expression of pointers");
       case CastExpressionSyntax cast when type.IsPointer || this.IsPointer(cast.Expression):

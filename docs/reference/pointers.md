@@ -72,6 +72,7 @@ Related: [repository README](../../README.md) · [views](views.md) · [exception
 | `&p[i]`, `&*p` of a pointer | `PointerAdd`, and `p` itself: nothing is read |
 | `*p`, `p[i]` as a value and as the target of `=`, `+=`, … | `PointerLoad`, `PointerStore` of `PointerAdd` |
 | `p + n`, `n + p`, `p - n`, `p++`, `p--`, `p += n`, `p -= n` as statements | `PointerAdd` |
+| `*p++ = v`, `x = *p++`, `f(*p++, *q++)`: a step whose value is used | the access through `p`, then the step as a statement; in front of the statement, the old pointer in a variable where it is needed, when the expression names `p` again or is a condition or returned |
 | `p - q` | `PointerDifference` |
 | `==`, `!=`, `<`, `<=`, `>`, `>=`, `p == null` | the comparisons; the compiler's `void*` conversion of both sides is left out |
 | `(U*)p`, the conversion to `void*` | `PointerCast` |
@@ -84,7 +85,9 @@ with pointers); `delegate*`; `char*`, `bool*` and a pointer to a struct; a point
 or a local function, returned, or as a parameter of a member another module can call - a public or protected method
 or constructor - or of a primary constructor; a pointer kept after its `fixed` block or the
 local it points into; a pointer in an iterator method, even in an `unsafe` block between two `yield`s; a step of a
-pointer whose value is used (`*p++`); a conditional of pointers;
+pointer whose value is used where C# takes it only sometimes (`c && *p++ == 0`), in the condition of a `for`, in the
+length of an array, behind something that reads the same pointer (`p[0] + *p++`) or, in a `try`, behind something
+that may trap; a conditional of pointers;
 `[SkipLocalsInit]`, which would leave `stackalloc` unspecified; `Unsafe`, `GCHandle` and `Marshal` members as
 members of the library. `->` and `fixed` buffers wait for layouts (#1332), `fixed (char* p = s)` for strings as
 memory (#123).

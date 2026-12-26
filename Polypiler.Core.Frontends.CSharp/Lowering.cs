@@ -267,6 +267,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   private void Begin(string name, IrLocal? receiver) {
     this._variables.Clear();
     this._locals.Clear();
+    this._stepped.Clear();
     this._read.Clear();
     this._nested.Clear();
     this._localBase = 0;
@@ -677,12 +678,13 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       IrExpr? initializer = null;
       IrExpr? standing = null;
       List<IrStmt> after = [];
+      List<ExpressionSyntax> behind = [];
       if (isBuffer)
         initializer = this.Buffer(symbol, variable, declaration.Parent is UsingStatementSyntax or LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 }, into);
       else if (variable.Initializer?.Value is InitializerExpressionSyntax list)
         initializer = this.ArrayOf(local.Type, list);
       else if (variable.Initializer is { } given) {
-        this.StepsInFront(given.Value, into);
+        this.StepsInFront(given.Value, into, behind);
         (initializer, after) = this.Initialized(given.Value, into, local);
       } else
         standing = this.BesideJumps(declaration, local.Type) ?? (local.Type.IsStruct && this.IsFilledByFields(variable, symbol) ? this.Defaulted(local.Type, declaration) : null);
@@ -697,6 +699,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
 
       into.AddRange(after);
+      this.StepsBehind(behind, into);
     }
   }
 
@@ -709,8 +712,14 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step or a call.</summary>
   private void Effect(ExpressionSyntax expression, List<IrStmt> into) {
     // A step that is the whole statement has no value to keep, but what it steps may hold others.
-    this.StepsInFront(StepOf(expression) ?? expression, into);
+    var behind = new List<ExpressionSyntax>();
+    this.StepsInFront(StepOf(expression) ?? expression, into, behind);
+    this.OwnEffect(expression, into);
+    this.StepsBehind(behind, into);
+  }
 
+  /// <summary>Lowers such an expression without the steps that stand in front of it and behind it.</summary>
+  private void OwnEffect(ExpressionSyntax expression, List<IrStmt> into) {
     switch (expression) {
       case AssignmentExpressionSyntax when this.Paired(expression, into):
         break;
