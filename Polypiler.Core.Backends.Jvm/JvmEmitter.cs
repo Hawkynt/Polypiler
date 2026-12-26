@@ -61,7 +61,7 @@ public static partial class JvmEmitter {
   /// <param name="implementations">Supplies the precomputed float and integer helper library module.</param>
   /// <param name="profile">The target JVM profile, or <see langword="null"/> for default.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="IntegralFloats"/> runs; it does by default.</param>
+  /// <param name="passes">Whether <see cref="IntegralFloats"/> and <see cref="OperatorCalls"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, JvmProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -85,7 +85,8 @@ public static partial class JvmEmitter {
     var integers = JvmLibrary.IntegerRewrite();
     var legalized = LibraryLegalization.Lower(SequenceFusion.Run(LowerBlockValues(module)), implementations,
       (expression, calls) => floats(expression, calls) ?? ecma(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
-    return IntegralFloatNarrowing.Run(legalized, IrType.I64, passes);
+    // Last: O0030 knows the functions of its results by their calls.
+    return OperatorCalls.Run(IntegralFloatNarrowing.Run(legalized, IrType.I64, passes), passes);
   }
 
   /// <summary>The classfile version of Java 9, the first with <c>java.lang.invoke.VarHandle</c> (#2049).</summary>
