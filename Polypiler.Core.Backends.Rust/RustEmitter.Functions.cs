@@ -95,6 +95,7 @@ public static partial class RustEmitter {
       var returns = this.ResultType(function);
       if (this._throwing.Contains(function.Name))
         returns = Fallible(returns, this.FailureType);
+      this._returns = returns;
       var statements = new List<RsStatement>(this.Load());
       foreach (var parameter in function.Parameters.Where(this._reassigned.Contains)) {
         // A parameter given a string or a new array of its own holds a copy it owns from the start.

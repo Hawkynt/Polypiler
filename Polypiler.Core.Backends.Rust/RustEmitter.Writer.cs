@@ -137,6 +137,8 @@ public static partial class RustEmitter {
         this._uses.Add("crate::" + TrapErrorType);
       if (this.Results && this.PlyErrors)
         items.AddRange(this.ErrorDisplay());
+      if (this._spellings.ContainsKey("ply_unwound"))
+        items.Add(this.TrapTable());
       items.InsertRange(0, this._uses.Select(path => new RsUse(path)));
       items.AddRange(this._enumTableItems);
       items.AddRange(this._whitespace.Values);
