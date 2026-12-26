@@ -47,3 +47,23 @@ Feature: Go backend: counters of loops
     When it is translated to Go
     Then the package contains "float64(int32(x)) == x"
     And "g" of 0 is 62235 and of 1 is 121284
+
+  Scenario: The start a loop has tested is not clamped again
+    Given the JavaScript source "export function h(n) { n = n | 0; const s = n > 0 ? '0aff' : '10'; const b = []; for (let i = 0; i < s.length; i += 2) b.push(parseInt(s.substr(i, 2), 16)); let t = 0; for (const x of b) t += x; return t | 0; }"
+    When it is translated to Go
+    Then the package contains "length := plyUTF16Len(s)"
+    And the package does not contain "int64(plyUTF16Len(s))"
+    And the package contains "plySubstring(s, int32(i), min(int32(2), length-int32(i)))"
+    And "h" of 1 is 265 and of 0 is 16
+
+  Scenario: A start nothing has tested is still clamped
+    Given the JavaScript source "export function g(n) { n = n | 0; const s = n > 5 ? 'abcdef' : 'abc'; return s.substr(n, 2).length; }"
+    When it is translated to Go
+    Then the package contains "min("
+    And "g" of 2 is 1 and of 9 is 0
+
+  Scenario: The length of a string the loop writes is asked every time
+    Given the JavaScript source "export function k(n) { let s = 'ab'; let c = 0; for (let i = 0; i < s.length; i++) { if (i < (n | 0)) s += 'x'; c++; } return c; }"
+    When it is translated to Go
+    Then the package does not contain "length :="
+    And "k" of 0 is 2 and of 3 is 5

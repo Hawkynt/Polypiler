@@ -37,7 +37,7 @@ public static partial class CSharpEmitter {
     /// The members of the value of a class of the source language (<see cref="IrClassType.Equality"/>,
     /// <see cref="IrClassType.Text"/>, #2599): <c>Equals(T)</c>, which calls the equality once the other
     /// is no <c>null</c>, <c>Equals(object)</c> and <c>GetHashCode()</c> of the fields the equality
-    /// compares; <c>ToString()</c>, which calls the text. There are no operators: <c>==</c> stays identity,
+    /// compares, or which calls the hash where the class has one; <c>ToString()</c>, which calls the text. There are no operators: <c>==</c> stays identity,
     /// as Kotlin's <c>===</c>.
     /// </summary>
     private IEnumerable<CsMember> ValueMembers(IrClassType type, string name) {
@@ -48,8 +48,12 @@ public static partial class CSharpEmitter {
           new CsReturn(new CsBinary(other, "&&", Calling(equality, new CsName("this"), new CsName("other")))));
         yield return Method(["public", "override"], "bool", "Equals", [new CsParameter(new CsType("object"), "obj")], new CsReturn(new CsBinary(
           new CsIsType(new CsName("obj"), new CsType(name)), "&&", new CsInvocation(Of("this", "Equals"), [new CsCast(new CsType(name), new CsName("obj"))]))));
-        yield return Method(["public", "override"], "int", "GetHashCode", [], [.. this.HashCode([.. type.EqualityFields.Select(field => (this.TypeName(field.Type), this.MemberNames(type)[field]))])]);
+        if (type.Hash is null)
+          yield return Method(["public", "override"], "int", "GetHashCode", [], [.. this.HashCode([.. type.EqualityFields.Select(field => (this.TypeName(field.Type), this.MemberNames(type)[field]))])]);
       }
+
+      if (type.Hash is { } hash)
+        yield return Method(["public", "override"], "int", "GetHashCode", [], new CsReturn(Calling(hash, new CsName("this"))));
 
       if (type.Text is { } text)
         yield return Method(["public", "override"], "string", "ToString", [], new CsReturn(Calling(text, new CsName("this"))));

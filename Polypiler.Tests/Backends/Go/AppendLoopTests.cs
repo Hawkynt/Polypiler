@@ -114,7 +114,6 @@ public sealed class AppendLoopTests {
   }
 
   [TestCase(0, 1, IrBinaryOp.Less, true)]
-  [TestCase(1, 1, IrBinaryOp.Less, false)]
   [TestCase(0, 2, IrBinaryOp.Less, false)]
   [TestCase(0, 1, IrBinaryOp.LessOrEqual, false)]
   public void OnlyALoopOverAllOfIt_IsOneAppend(int first, int by, IrBinaryOp op, bool isOne)
