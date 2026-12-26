@@ -200,22 +200,27 @@ public static partial class GoEmitter {
 
     /// <summary>
     /// A search: <c>slices.Contains</c> and <c>slices.Index</c>, which compare with <c>==</c>; below Go
-    /// 1.21, and where a NaN is found among floating-point elements, a loop that stops at the element.
+    /// 1.21, and where <c>==</c> does not compare the elements as the search does (#3646), a loop that stops at the element.
     /// </summary>
     private GoExpr Search(IrCollection operation) {
       var type = operation.Arguments[0].Type;
       var element = type.Element!;
-      var byEquals = operation.Op is IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals;
-      var comparable = (element.IsNumeric && !element.IsBigInt) || element.Representation == IrType.Bool || element.IsString || element.IsList
-        || (element.IsObject && !(byEquals && this.MayBeRecord(element)));
-      if (!comparable)
+      var sought = operation.Arguments[1];
+      var isNull = sought is IrNull or IrNone;
+      var byEquals = ComparesByEquals(operation);
+      var isStrict = operation.Op == IrCollectionOp.ListIndexOfStrict;
+      if (!this.IsSearched(element, byEquals))
         return this.Inexpressible($"{operation.Op} of {type}");
 
-      var sought = operation.Arguments[1];
-      var findsNaN = element.IsFloat && operation.Op != IrCollectionOp.ListIndexOfStrict && !(sought is IrConst { Value: var bits } && !double.IsNaN(IrOperators.Float(element, bits)));
+      // Whether `==` finds the element: `null`, what has an identity, a number that is no NaN or equals none.
+      var isPlain = element.IsArray ? false
+        : isNull || element.IsList ? true
+        : element.IsObject ? !(byEquals && element.ClassType is { IsRecord: true })
+        : element.IsFloat ? isStrict || (sought is IrConst { Value: var bits } && !double.IsNaN(IrOperators.Float(element, bits)))
+        : this.IsComparable(element);
       var operands = this.ListOperands(operation.Arguments);
       var asks = operation.Type.Representation == IrType.Bool;
-      if (this.Has(GoCapabilities.Slices) && !findsNaN) {
+      if (this.Has(GoCapabilities.Slices) && isPlain) {
         var found = Call(Member("slices", asks ? "Contains" : "Index"), Items(operands[0]), this.AsElement(operands[1], sought, element));
         return asks ? found : this.Conversion(IrType.I32, found);
       }
@@ -224,9 +229,10 @@ public static partial class GoEmitter {
       var value = this.Settled(operands[1], element);
       var result = Name(this.Temporary());
       var (index, item) = (Name(asks ? "_" : this.Fresh("i")), Name(this.Fresh("x")));
-      GoExpr same = new GoBinary(item, "==", value);
-      if (findsNaN)
-        same = new GoBinary(same, "||", new GoBinary(new GoBinary(item, "!=", item), "&&", new GoBinary(value, "!=", value)));
+      // JavaScript's `===` finds no NaN among optional numbers either, not even by the same pointer.
+      var same = isPlain || isNull ? Same(item, value)
+        : isStrict && element is { IsOptional: true, Underlying.IsFloat: true } ? SameOptional(new GoBinary(Same(item, Name("nil")), "&&", Same(value, Name("nil"))), item, value, Same(new GoStar(item), new GoStar(value)))
+        : this.ValueEquals(element, item, value)!;
 
       GoExpr Position(GoExpr position) => this.Conversion(IrType.I32, position);
       this._prelude.Add(new GoAssign([result], ":=", [asks ? Name("false") : Position(new GoUnary("-", new GoInt(1)))]));
@@ -235,6 +241,15 @@ public static partial class GoEmitter {
       ])));
       return result;
     }
+
+    /// <summary>Whether Go can compare the elements of a list as a search does.</summary>
+    private bool IsSearched(IrType element, bool byEquals) => element.IsObject ? !byEquals || element.ClassType is { IsRecord: true } || !this.MayBeRecord(element)
+      : element.IsArray ? !HasNoAddress(element.Element!)
+      : element.IsOptional ? IsScalar(element.Underlying!)
+      : element.IsStruct || element.IsString || element.IsList || IsScalar(element);
+
+    /// <summary>Whether a search compares as .NET's <c>Equals</c> does, a record by its fields; JavaScript's compare objects by identity.</summary>
+    private static bool ComparesByEquals(IrCollection search) => search.Op is IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals;
 
     /// <summary>
     /// A loop over a list. <c>range</c> reads the length once, so it is the loop where nothing the body

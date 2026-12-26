@@ -24,3 +24,19 @@ Feature: Go backend: equality of records
     Given a record with a field that is an exception
     When it is checked for Go
     Then it is refused with "PLY2151"
+
+  Scenario Outline: A list is searched by the equality of its elements
+    Given the C# lists and functions that search them
+    When they are translated to Go for "<profile>"
+    Then the package contains "if plyEqualStep(x, "
+    And every call gives what .NET gives
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A search among records with a field that is an exception is refused
+    Given a list of records with a field that is an exception
+    When it is checked for Go
+    Then it is refused with "PLY2151"

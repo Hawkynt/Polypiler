@@ -22,13 +22,19 @@ public static partial class GoEmitter {
       if (!(type.IsStruct || type.ClassType is { IsRecord: true }) || !this._comparedFields.Add(type.Declaration!))
         return;
 
-      foreach (var field in type.Declaration!.Fields) {
-        if (field.Type.IsArray)
-          this._comparedArrays.Add(field.Type);
+      foreach (var field in type.Declaration!.Fields)
+        this.FindCompared(field.Type, true);
+    }
 
-        this._comparesObjects |= field.Type is { IsObject: true, ClassType: not { IsRecord: true } };
-        this.FindComparedFields(field.Type);
-      }
+    /// <summary>Finds what the comparison of two values of a type compares by identity: themselves, or what they hold.</summary>
+    private void FindCompared(IrType type, bool byEquals) {
+      if (type.IsArray)
+        this._comparedArrays.Add(type);
+
+      var isIdentity = type.IsObject && !(byEquals && type.ClassType is { IsRecord: true });
+      this._comparesObjects |= isIdentity;
+      if (!isIdentity)
+        this.FindComparedFields(type);
     }
 
     /// <summary>The equality of two structs, Go's <c>==</c> where it compares as the IR does, or of two records, which tests them for <c>nil</c> first.</summary>
@@ -84,25 +90,26 @@ public static partial class GoEmitter {
     }
 
     /// <summary>The comparison of one field of two structs.</summary>
-    private GoExpr FieldEquals(IrField field, GoExpr left, GoExpr right) {
-      if (this.IsComparable(field.Type))
+    private GoExpr FieldEquals(IrField field, GoExpr left, GoExpr right)
+      => this.ValueEquals(field.Type, left, right) ?? this.Inexpressible($"StructEquals of the field '{field.Name}' of the type {field.Type}");
+
+    /// <summary>The equality of two values, each written as often as it takes: names, or fields of names; <see langword="null"/> for a type that has none in Go.</summary>
+    private GoExpr? ValueEquals(IrType type, GoExpr left, GoExpr right) {
+      if (this.IsComparable(type))
         return Same(left, right);
 
-      if (field.Type.IsFloat)
+      if (type.IsFloat)
         return SameNumber(left, right);
 
-      if (field.Type.IsArray)
-        return Call(Name(this.ArrayIdentityOf(field.Type)), left, right);
+      if (type.IsArray)
+        return Call(Name(this.ArrayIdentityOf(type)), left, right);
 
-      if (field.Type is { IsOptional: true, Underlying: { } held } && IsScalar(held)) {
+      if (type is { IsOptional: true, Underlying: { } held } && IsScalar(held)) {
         var (some, other) = (new GoStar(left), new GoStar(right));
-        var values = held.IsFloat ? SameNumber(some, other) : Same(some, other);
-        return new GoBinary(Same(left, right), "||", new GoBinary(new GoBinary(Differs(left, Name("nil")), "&&", Differs(right, Name("nil"))), "&&", values));
+        return SameOptional(Same(left, right), left, right, held.IsFloat ? SameNumber(some, other) : Same(some, other));
       }
 
-      return field.Type.IsStruct || field.Type.ClassType is { IsRecord: true }
-        ? Call(Name(this.Equality(field.Type)), left, right)
-        : this.Inexpressible($"StructEquals of the field '{field.Name}' of the type {field.Type}");
+      return type.IsStruct || type.ClassType is { IsRecord: true } ? Call(Name(this.Equality(type)), left, right) : null;
     }
 
     /// <summary>Every field of a struct and of the structs it holds, depth first.</summary>
@@ -112,6 +119,10 @@ public static partial class GoEmitter {
     private static GoBinary Same(GoExpr left, GoExpr right) => new(left, "==", right);
 
     private static GoBinary Differs(GoExpr left, GoExpr right) => new(left, "!=", right);
+
+    /// <summary>The equality of two optional values, which are pointers: what tells that without reading them, or two values that are equal.</summary>
+    private static GoBinary SameOptional(GoExpr alike, GoExpr left, GoExpr right, GoExpr values)
+      => new(alike, "||", new GoBinary(new GoBinary(Differs(left, Name("nil")), "&&", Differs(right, Name("nil"))), "&&", values));
 
     /// <summary>The equality of two floating-point numbers, where a NaN equals a NaN and the zeros are one.</summary>
     private static GoBinary SameNumber(GoExpr left, GoExpr right) => new(Same(left, right), "||", new GoBinary(Differs(left, left), "&&", Differs(right, right)));

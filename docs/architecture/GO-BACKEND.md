@@ -417,7 +417,7 @@ typed ones of the slice, none boxed; the operations are Go's own on the slice, w
 | insert | `*l = slices.Insert(*l, int(i), v)`, before 1.21 `*l = append((*l)[:i], append([]T{v}, (*l)[i:]...)...)` |
 | remove at | `*l = append((*l)[:i], (*l)[i+1:]...)`; the first element `*l = (*l)[1:]`, which moves nothing |
 | remove the last | `if n := len(*l); n > 0 { … *l = (*l)[:n-1] }`, none or `nil` of an empty list |
-| searches | `slices.Contains(*l, v)`, `int32(slices.Index(*l, v))`; before 1.21, and where a NaN is to be found, a loop |
+| searches | `slices.Contains(*l, v)`, `int32(slices.Index(*l, v))`; before 1.21, and where `==` does not compare the elements as the search does, a loop |
 | loop | `for _, x := range *l` where the body changes no list of the type; otherwise, for JavaScript's live iteration, `for t := 0; t < len(*l); t++` |
 
 A write of JavaScript at the length of a list appends, so the frontend gives a test of the index with an
@@ -455,8 +455,24 @@ call of the same statement, so a value whose evaluation may change the length of
 is taken into a temporary first. What a call may change is read off the functions it reaches; a call of
 a function value may change every list, a virtual call what any override of the method changes. .NET's
 checked loop traps when its body changes the list, by a count of the changes a slice does not have: such
-a loop is `PLY2160` where the body may change a list of the type. A search by equality among arrays,
-structs, optionals or records is `PLY2151`.
+a loop is `PLY2160` where the body may change a list of the type.
+
+A search compares two elements as the [equality by value](#equality-by-value) does two fields (#3646): records
+by `plyEqualStep(x, v)`, arrays by their identity, optional numbers by what they point to, and a NaN is found:
+
+```go
+t := int32(-1)
+for i, x := range *l {
+	if plyEqualStep(x, v) {
+		t = int32(i)
+		break
+	}
+}
+```
+
+A struct Go's `==` compares so is left to `slices`, and so is the literal `null`, which among arrays needs the loop,
+since Go compares no slices. JavaScript's `indexOf` finds no NaN among numbers, and neither it nor `includes` compares the fields of a record. A search among elements of `bigint`, among
+arrays of a struct without fields, or by `Equals` among those of an interface some record implements is `PLY2151`.
 
 ## Maps and sets
 

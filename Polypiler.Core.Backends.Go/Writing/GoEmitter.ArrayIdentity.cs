@@ -25,7 +25,12 @@ public static partial class GoEmitter {
           this._comparedArrays.Add(type);
         else if (node is IrStructEquals { Left: not IrNull, Right: not IrNull } equality)
           this.FindComparedFields(equality.Left.Type);
+        else if (node is IrCollection { Op: IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict or IrCollectionOp.ListIncludesSameValueZero, Arguments: [{ Type.Element: { } element }, not IrNull] } search)
+          this.FindCompared(element, ComparesByEquals(search));
     }
+
+    /// <summary>Whether a value of a type has no address of its own: a struct that holds no field but such structs.</summary>
+    private static bool HasNoAddress(IrType type) => type.Declaration is IrStructType structure && !Fields(structure).Any(field => field.Type.Declaration is not IrStructType);
 
     /// <summary>
     /// The identity of two arrays: Go compares a slice with <c>nil</c> alone, but two arrays are one where
@@ -33,7 +38,7 @@ public static partial class GoEmitter {
     /// </summary>
     private GoExpr ArrayIdentity(IrReferenceEquals identity) {
       var type = identity.Left.Type;
-      if (type.Element is { Declaration: IrStructType structure } && !Fields(structure).Any(field => field.Type.Declaration is not IrStructType))
+      if (HasNoAddress(type.Element!))
         return this.Inexpressible($"identity of two {type}");
 
       return new GoCall(Name(this.ArrayIdentityOf(type)), this.Operands(identity.Left, identity.Right)) { Type = IrType.Bool };
