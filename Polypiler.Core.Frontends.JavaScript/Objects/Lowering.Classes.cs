@@ -222,8 +222,11 @@ internal sealed partial class Lowering {
     if (owner.Field(key) is { Getter: { } virtualGetter } read)
       return this.Site(new IrMethodCall(read.Ir!.Type, virtualGetter, (held ?? this.Expression(member.Object)), []) { Kind = IrMethodCallKind.Virtual }, member);
 
-    if (owner.Field(key) is { } field)
-      return Read(new IrFieldLoad((held ?? this.Expression(member.Object)), field.Ir!));
+    if (owner.Field(key) is { } field) {
+      var load = Read(new IrFieldLoad((held ?? this.Expression(member.Object)), field.Ir!));
+      // A field of this a test proved present is that value behind the test (#2995).
+      return held is null && member.Object is ThisExpression && load.Type.IsOptional && types.IsPresentRead(member) ? new IrUnwrap(load) { IsTested = true } : load;
+    }
 
     if (owner.Member(MemberKind.Getter, key) is { } getter)
       return this.Site(new IrMethodCall(types.ModelOf(getter).ReturnType, ClassModel.MethodOf(getter), (held ?? this.Expression(member.Object)), []) { Kind = Dispatch(ClassModel.MethodOf(getter)) }, member);
