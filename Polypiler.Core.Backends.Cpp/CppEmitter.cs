@@ -70,7 +70,7 @@ public static partial class CppEmitter {
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     _ = floatMode;
-    module = CppListStores.Settle(CppReturnedChoices.Split(module));
+    module = CppListStores.Settle(CppReturnedChoices.Split(ReferenceLegalization.PlaceForm(module)));
     var floats = FloatLegalization.Rewrite(WritesFloat);
     LibraryRewrite integers = static (expression, calls) =>
       expression is IrIntrinsic intrinsic && NeedsIntegerLibrary(intrinsic)
@@ -109,11 +109,6 @@ public static partial class CppEmitter {
     if (problems.Count > 0)
       return problems;
 
-    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
-    var references = IrReferences.Of(module);
-    if (references.Count > 0)
-      return [.. references.Select(function => Diagnostic.Create(UnsupportedConstruct, null, "reference to storage") with { Cause = $"function {function}" })];
-
     // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
     var overlays = IrOverlays.Of(module);
     if (overlays.Count > 0)
@@ -134,7 +129,7 @@ public static partial class CppEmitter {
       return [.. javaHashed.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "a map or a set in the JVM's order") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile ?? CppProfile.Default, CppEmitOptions.Default);
-    writer.EmitModule(module);
+    writer.EmitModule(ReferenceLegalization.PlaceForm(module));
     return writer.Problems;
   }
 
@@ -160,7 +155,7 @@ public static partial class CppEmitter {
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 
     var writer = new Writer(profile ?? CppProfile.Default, options ?? CppEmitOptions.Default);
-    var files = writer.EmitModule(module);
+    var files = writer.EmitModule(ReferenceLegalization.PlaceForm(module));
     if (writer.Problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {writer.Problems[0].Message}.", nameof(module));
 

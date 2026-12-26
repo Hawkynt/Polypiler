@@ -44,13 +44,7 @@ public static partial class CppEmitter {
     };
 
     /// <summary>Whether an expression is a place of C++ a reference may name, not a value that ends with the expression.</summary>
-    private bool IsPlace(IrExpr expression) => expression switch {
-      IrLocalRef or IrGlobalRef => true,
-      IrFieldLoad load => load.Target.Type.IsObject || this.IsPlace(load.Target),
-      IrArrayLoad load => this.IsPlace(load.Array),
-      IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } load => this.IsPlace(load.Arguments[0]),
-      _ => false
-    };
+    private bool IsPlace(IrExpr expression) => CppForms.IsLasting(expression);
 
     /// <summary>A new container in the form of the place it goes to.</summary>
     private string Shared(IrExpr made, string code) {
@@ -176,8 +170,9 @@ public static partial class CppEmitter {
       var kept = new System.Text.StringBuilder();
       var passed = new string[arguments.Count];
       for (var index = 0; index < passed.Length; ++index) {
-        var isKept = index + first < modes.Length && modes[index + first] == ParamMode.MutRef && !this.IsPlace(arguments[index]);
-        passed[index] = isMade || isKept ? this.EmitAlone(arguments[index]) : this.EmitGiven(arguments[index]);
+        var isReference = index + first < modes.Length && target!.Parameters[index + first].IsReference;
+        var isKept = index + first < modes.Length && modes[index + first] == ParamMode.MutRef && (isReference ? arguments[index] is not IrRef : !this.IsPlace(arguments[index]));
+        passed[index] = isReference && !isKept ? this.EmitReference(arguments[index], function) : isMade || isKept ? this.EmitAlone(arguments[index]) : this.EmitGiven(arguments[index]);
         if (!isKept)
           continue;
 

@@ -17,13 +17,27 @@ internal sealed class CppLentPlaces {
   private readonly HashSet<(string Function, IrLocal Local)> _variables = [];
   private readonly HashSet<string> _slots;
   private readonly IrEffectTable _effects;
+  private readonly IReadOnlyDictionary<string, IrFunction> _functions;
+
+  /// <summary>The types of the fields and the globals of a name, which the effects of a function name them by.</summary>
+  private readonly ILookup<IrPlace, IrType> _types;
+
+  /// <summary>The names of the types whose values hold places of other types.</summary>
+  private readonly HashSet<string> _structs;
 
   /// <summary>Asks about the calls of a module.</summary>
   /// <param name="module">The module.</param>
+  /// <param name="functions">Its functions by their names.</param>
   /// <param name="slots">The methods a call may reach another one by, or be reached by from another one.</param>
-  public CppLentPlaces(IrModule module, IEnumerable<string> slots) {
+  public CppLentPlaces(IrModule module, IReadOnlyDictionary<string, IrFunction> functions, IEnumerable<string> slots) {
     this._effects = IrEffectQuery.Of(module);
+    this._functions = functions;
+    this._structs = [.. module.Types.OfType<IrStructType>().Select(type => IrType.Struct(type).ToString())];
     this._slots = [.. slots];
+    this._types = module.Types.SelectMany(type => (type as IrStructType)?.Fields ?? (type as IrClassType)?.Fields ?? [])
+      .Select(field => (Place: new IrPlace(IrPlaceKind.Field, field.Name), field.Type))
+      .Concat(module.Globals.Select(global => (Place: new IrPlace(IrPlaceKind.Global, global.Name), global.Type)))
+      .ToLookup(entry => entry.Place, entry => entry.Type);
   }
 
   /// <summary>Records that a field is given a value after the constructor of its object did.</summary>
@@ -32,7 +46,7 @@ internal sealed class CppLentPlaces {
   /// <summary>Records that a global is given another value.</summary>
   public void Replace(IrGlobal global) => this._replaced.Add(global);
 
-  /// <summary>Records that a variable a closure captures is given another value.</summary>
+  /// <summary>Records that a variable a closure captures, or a function takes by reference, is given another value.</summary>
   public void Replace(string function, IrLocal local) => this._variables.Add((function, local));
 
   /// <summary>Whether a call may give a place on the way to an argument another value while the parameter reads it.</summary>
@@ -47,23 +61,40 @@ internal sealed class CppLentPlaces {
 
     // A call of a virtual slot may run a method below it.
     var effects = called is null || this._slots.Contains(called) ? IrEffects.Unknown : this._effects.Function(called);
-    return effects.WritesEverything || way.Any(step => effects.Writes.Contains(step.Place));
+    return effects.WritesEverything || way.Any(step => effects.Writes.Contains(step.Place) || (step.IsReplaced && effects.Writes.Any(written => this.MayName(written, step.Place, step.Type, called!))));
+  }
+
+  /// <summary>
+  /// Whether a write of a function may be one of a place under another name (#3518): one of the two is what a
+  /// parameter passed by reference names, which is any place of its type, or a struct that has one.
+  /// </summary>
+  private bool MayName(IrPlace written, IrPlace place, IrType type, string called) {
+    bool Has(IrType other) => other.IsStruct || other == type;
+    if (written.Kind == IrPlaceKind.Referent)
+      return Has(this._functions[called].Parameters.First(parameter => parameter.Name == written.Name).Type);
+
+    return place.Kind == IrPlaceKind.Referent && written.Kind switch {
+      IrPlaceKind.Local => true,
+      IrPlaceKind.Elements => written.Name == type.ToString() || this._structs.Contains(written.Name),
+      _ => this._types[written].Any(Has)
+    };
   }
 
   /// <summary>
   /// The places on the way to a value, from the value outwards. What a call gives is held by the statement,
   /// and an object a variable names by the variable: the way ends there.
   /// </summary>
-  private IEnumerable<(IrPlace Place, bool IsReplaced)> Way(string function, IrExpr value, Func<IrExpr, bool> isWritten) {
-    IEnumerable<(IrPlace, bool)> On(IrExpr next) => this.Way(function, next, isWritten);
-    IEnumerable<(IrPlace, bool)> Element(IrExpr container)
-      => On(container).Prepend((new(IrPlaceKind.Elements, container.Type.Element!.ToString()), isWritten(container)));
+  private IEnumerable<(IrPlace Place, bool IsReplaced, IrType Type)> Way(string function, IrExpr value, Func<IrExpr, bool> isWritten) {
+    IEnumerable<(IrPlace, bool, IrType)> On(IrExpr next) => this.Way(function, next, isWritten);
+    IEnumerable<(IrPlace, bool, IrType)> Element(IrExpr container)
+      => On(container).Prepend((new(IrPlaceKind.Elements, container.Type.Element!.ToString()), isWritten(container), container.Type.Element!));
 
     return value switch {
-      IrLocalRef { Local: var local } => [(new(IrPlaceKind.Local, local.Name), this._variables.Contains((function, local)))],
-      IrBind { Local: var local } => [(new(IrPlaceKind.Local, local.Name), this._variables.Contains((function, local)))],
-      IrGlobalRef { Global: var global } => [(new(IrPlaceKind.Global, global.Name), this._replaced.Contains(global))],
-      IrFieldLoad load => On(load.Target).Prepend((new(IrPlaceKind.Field, load.Field.Name), this._replaced.Contains(load.Field))),
+      IrLocalRef { Local: var local } => [(new(IrPlaceKind.Local, local.Name), this._variables.Contains((function, local)), local.Type)],
+      IrRefLoad { Reference: var reference } => [(new(IrPlaceKind.Referent, reference.Name), true, reference.Type)],
+      IrBind { Local: var local } => [(new(IrPlaceKind.Local, local.Name), this._variables.Contains((function, local)), local.Type)],
+      IrGlobalRef { Global: var global } => [(new(IrPlaceKind.Global, global.Name), this._replaced.Contains(global), global.Type)],
+      IrFieldLoad load => On(load.Target).Prepend((new(IrPlaceKind.Field, load.Field.Name), this._replaced.Contains(load.Field), load.Field.Type)),
       IrArrayLoad load => Element(load.Array),
       IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } load => Element(load.Arguments[0]),
       IrConditional choice => On(choice.WhenTrue).Concat(On(choice.WhenFalse)),

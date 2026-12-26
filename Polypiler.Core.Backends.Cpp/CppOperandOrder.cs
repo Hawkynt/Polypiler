@@ -49,6 +49,9 @@ internal sealed class CppOperandOrder {
   /// <summary>The functions of instance methods, whose first parameter is an object.</summary>
   private readonly HashSet<string> _methods;
 
+  /// <summary>The variables of the function that a call may give another value through a reference.</summary>
+  private HashSet<IrLocal> _bound = [];
+
   private readonly HashSet<IrLocal> _receivers = [];
   private readonly HashSet<IrExpr> _chained = new(ReferenceEqualityComparer.Instance);
 
@@ -92,6 +95,7 @@ internal sealed class CppOperandOrder {
 
     var assigned = Assigned(function.Body).ToHashSet();
     this._shared = [.. CppInPlace.Captured(function.Body).Where(assigned.Contains).Select(local => local.Name)];
+    this._bound = IrReferences.Bound(function);
     this._held = [];
     this._count = 0;
     this._self = this._constructors.Contains(function.Name) || this._methods.Contains(function.Name) ? function.Parameters[0] : null;
@@ -228,19 +232,52 @@ internal sealed class CppOperandOrder {
   /// names the place is evaluated in front.
   /// </summary>
   private IrExpr Held(IrExpr operand, List<Doing> later, List<IrStmt> front, bool isPlace) {
+    if (operand is IrRef reference)
+      return this.HeldReference(reference, later, front);
+
     if (isPlace || HoldsContainer(operand.Type)) {
       IrExpr Part(IrExpr part) => later.All(this.Does(part).Commutes) ? this.Expression(part, front) : this.Held(part, later, front, part.Type.IsStruct);
       switch (operand) {
         // One a later operand gives another container is held, as the call must see the one of its turn.
         case IrLocalRef { Local: var local } when !later.Any(other => other.Gives(local, this._shared.Contains(local.Name))):
-        case IrGlobalRef:
+        case IrGlobalRef when isPlace || !this.IsReplaced(operand, later):
+        // A write of numbers leaves the container a reference names where it is.
+        case IrRefLoad when !later.Any(other => other.Storage.WritesEverything || other.Storage.Writes.Any(place => place.Kind != IrPlaceKind.Elements || place.Name == operand.Type.ToString())):
           return operand;
-        case IrFieldLoad or IrArrayLoad or IrUnwrap or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet }:
+        case IrFieldLoad or IrArrayLoad or IrUnwrap or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } when isPlace || !this.IsReplaced(operand, later):
           return IrTree.With(operand, [.. IrTree.Operands(operand).Select(Part)]);
       }
     }
 
     return this.Hold(this.Expression(operand, front), front);
+  }
+
+  /// <summary>Whether a later operand gives the field, the global or the element a container is read from another one, by its name or through a reference of the function (#3527).</summary>
+  private bool IsReplaced(IrExpr container, List<Doing> later) {
+    IrPlace? named = container switch {
+      IrFieldLoad load => new(IrPlaceKind.Field, load.Field.Name),
+      IrGlobalRef { Global: var global } => new(IrPlaceKind.Global, global.Name),
+      IrArrayLoad load => new(IrPlaceKind.Elements, load.Type.ToString()),
+      _ => null
+    };
+    return named is not null && later.SelectMany(other => other.Storage.Writes).Any(written => written == named
+      || (written.Kind == IrPlaceKind.Referent && this._bound.Any(reference => reference.Name == written.Name && reference.Type == container.Type)));
+  }
+
+  /// <summary>
+  /// A reference bound in front of the statement (#3518): the index and the object are evaluated and checked there.
+  /// What a call may take away from its place is held as well, so that the reference does not outlive it.
+  /// </summary>
+  private IrRef HeldReference(IrRef reference, List<Doing> later, List<IrStmt> front) {
+    var parts = CppReferences.Parts(reference.Place);
+    if (parts is not [var holder, ..])
+      return reference;
+
+    var lasts = holder is IrLocalRef { Local: var local } && !this._bound.Contains(local) && !later.Any(other => other.Gives(local, this._shared.Contains(local.Name)));
+    var place = CppReferences.With(reference.Place, [lasts ? holder : this.Hold(this.Expression(holder, front), front), .. parts.Skip(1).Select(part => this.Expression(part, front))]);
+    var held = new IrLocal($"held.{++this._count}", place.Type) { Mode = IrLocalMode.Ref };
+    front.Add(new IrDeclare(held, new IrRef(place)));
+    return new(new IrRefLoad(held));
   }
 
   /// <summary>A variable of its own that holds a value.</summary>
@@ -261,7 +298,7 @@ internal sealed class CppOperandOrder {
   private static bool IsWindow(IrType type) => type.IsView || type.IsMemory || type.IsPointer;
 
   /// <summary>Whether an expression names a container that a variable, a field or an element keeps.</summary>
-  private static bool IsPlace(IrExpr container) => container is IrLocalRef or IrGlobalRef or IrConstRef or IrFieldLoad or IrArrayLoad
+  private static bool IsPlace(IrExpr container) => container is IrLocalRef or IrGlobalRef or IrRefLoad or IrConstRef or IrFieldLoad or IrArrayLoad
     or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } || (container is IrUnwrap unwrap && IsPlace(unwrap.Value));
 
   private static bool HoldsContainer(IrType type) => type.Kind is IrTypeKind.Array or IrTypeKind.List or IrTypeKind.Map or IrTypeKind.Set
@@ -277,13 +314,18 @@ internal sealed class CppOperandOrder {
         reads.Add(reference.Local);
       if (Written(node) is { } written)
         writes.Add(written);
+      foreach (var passed in CppReferences.PassedBy(node)) {
+        reads.Add(passed);
+        writes.Add(passed);
+      }
+
       // The body of a lambda called in place runs here; its own variables are nobody else's.
       if (CppInPlace.Of(node) is { } lambda) {
         reads.UnionWith(lambda.Captures);
         writes.UnionWith(Assigned(lambda.Body).Intersect(lambda.Captures));
       }
 
-      foreach (var inner in IrTree.Operands(node))
+      foreach (var inner in node is IrRef { Place: var place } ? CppReferences.Parts(place) : IrTree.Operands(node))
         pending.Push(inner);
     }
 
@@ -301,7 +343,7 @@ internal sealed class CppOperandOrder {
   /// <summary>The variables the statements of a function and of its closures assign after their declaration.</summary>
   private static IEnumerable<IrLocal> Assigned(IrBlock block) {
     var inner = IrTree.Nodes(block).OfType<IrLambda>().SelectMany(lambda => Assigned(lambda.Body));
-    return CppInPlace.Statements(block).OfType<IrAssign>().Select(assign => assign.Local).Concat(IrTree.Nodes(block).Select(Written).OfType<IrLocal>()).Concat(inner);
+    return CppInPlace.Statements(block).OfType<IrAssign>().Select(assign => assign.Local).Concat(IrTree.Nodes(block).Select(Written).OfType<IrLocal>()).Concat(IrTree.Nodes(block).SelectMany(CppReferences.PassedBy)).Concat(inner);
   }
 
   /// <summary>Whether an expression assigns a variable itself, not by a closure or a lambda.</summary>

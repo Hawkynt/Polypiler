@@ -90,7 +90,7 @@ internal sealed class CppPresence {
 
   private void Walk(IrFunction function) {
     var written = Written(function.Body).ToHashSet();
-    this._shared = [.. CppInPlace.Captured(function.Body).Where(written.Contains)];
+    this._shared = [.. CppInPlace.Captured(function.Body).Where(written.Contains), .. IrReferences.Bound(function)];
     var state = new State([], false);
     if (this._instances.Contains(function.Name))
       state.Places.Add(new(function.Parameters[0], null, null));
@@ -141,6 +141,12 @@ internal sealed class CppPresence {
   /// <summary>Forgets what a call may write: the fields and the globals its effects name, or all of them.</summary>
   private void ForgetCalled(IrExpr call, State state) {
     var effects = this._effects.Node(call);
+    // What a reference of the function names may be any field and any global.
+    if (effects.Writes.Any(place => place.Kind == IrPlaceKind.Referent)) {
+      ForgetStorage(state);
+      return;
+    }
+
     state.Places.RemoveWhere(place => place.Field is { } field
       ? effects.WritesEverything || effects.Writes.Contains(new(IrPlaceKind.Field, field.Name))
       : place.Global is { } global && (effects.WritesEverything || effects.Writes.Contains(new(IrPlaceKind.Global, global))));
@@ -180,6 +186,9 @@ internal sealed class CppPresence {
           break;
         case IrGlobalAssign assignment:
           state.Places.RemoveWhere(place => place.Global == assignment.Global.Name);
+          break;
+        case IrRefStore:
+          ForgetStorage(state);
           break;
         case IrForEachCollection loop:
           foreach (var variable in new[] { loop.Element, loop.Value }.OfType<IrLocal>())
@@ -380,6 +389,10 @@ internal sealed class CppPresence {
           this.Know(new IrGlobalRef(assignment.Global), state);
         return state;
       }
+      case IrRefStore store:
+        this.Expression(store.Value, state);
+        ForgetStorage(state);
+        return state;
       case IrFieldStore store: {
         this.Operands([store.Target, store.Value], store.Target.Type.IsObject ? store.Target : null, state);
         var isPresent = this.IsPresent(store.Value, state);

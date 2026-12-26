@@ -44,7 +44,7 @@ public static partial class CppEmitter {
     private static bool IsExact(IrExpr value) => value switch {
       IrConst => value.Type.Integral.Bits != 64,
       IrConditional choice => IsExact(choice.WhenTrue) && IsExact(choice.WhenFalse),
-      IrLocalRef or IrGlobalRef or IrConstRef or IrFieldLoad or IrArrayLoad or IrCall or IrMethodCall or IrStep or IrConvert or IrBinary or IrUnary => true,
+      IrLocalRef or IrGlobalRef or IrRefLoad or IrConstRef or IrFieldLoad or IrArrayLoad or IrCall or IrMethodCall or IrStep or IrConvert or IrBinary or IrUnary => true,
       _ => false
     };
 
