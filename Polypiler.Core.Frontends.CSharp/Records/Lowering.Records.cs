@@ -75,7 +75,7 @@ internal sealed partial class Lowering {
   private void Struct(TypeDeclarationSyntax type, IrStructType declared) {
     foreach (var modifier in type.Modifiers)
       if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ReadOnlyKeyword))
-        throw new UnsupportedException(type, modifier.IsKind(SyntaxKind.RefKeyword) ? "ref struct" : $"a {modifier.Text} struct");
+        throw new UnsupportedException(type, $"a {modifier.Text} struct");
 
     if (type.AttributeLists.SelectMany(list => list.Attributes).FirstOrDefault(attribute => !IsLayoutAttribute(attribute)) is { } attribute)
       throw new UnsupportedException(attribute, $"the attribute {attribute.Name}");
@@ -86,8 +86,7 @@ internal sealed partial class Lowering {
     if (type is StructDeclarationSyntax { ParameterList: { } primaryParameters })
       throw new UnsupportedException(primaryParameters, "a primary constructor of a struct");
 
-    if (type.BaseList is not null)
-      throw new UnsupportedException(type.BaseList, "a struct that implements an interface");
+    this.StructInterfaces(type);
 
     var readOnly = type.Modifiers.Any(SyntaxKind.ReadOnlyKeyword);
     var fields = new List<IrField>();

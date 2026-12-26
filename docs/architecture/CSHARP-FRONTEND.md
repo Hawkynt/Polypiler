@@ -39,6 +39,7 @@ flowchart LR
 | [CSharpFrontend.cs](../../Polypiler.Core.Frontends.CSharp/CSharpFrontend.cs) | `Import`, Roslyn references, compiler diagnostics and the source list |
 | [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The module, declarations, method bodies, expressions and type mapping |
 | [Lowering.StaticClasses.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.StaticClasses.cs) | The static classes of the files, the host among them and the names of the others' members |
+| [Lowering.TypeModules.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.TypeModules.cs) | Files that declare types and no static class: the name of the module and what of it is public |
 | [Integer/](../../Polypiler.Core.Frontends.CSharp/Integer/) | Symbol-based mapping of integer and bit APIs |
 | [Records/](../../Polypiler.Core.Frontends.CSharp/Records/), [Objects/](../../Polypiler.Core.Frontends.CSharp/Objects/) | Value records, classes and their declarations and bodies |
 | [Functions/](../../Polypiler.Core.Frontends.CSharp/Functions/), [Generics/](../../Polypiler.Core.Frontends.CSharp/Generics/) | Function values, captures and generic specialization |
@@ -52,9 +53,8 @@ flowchart LR
 ## Parsing, binding and the import boundary
 
 `CSharpFrontend.Import(path, source)` imports one file; the overload taking an ordered list of
-`CSharpSource` compiles several together. They hold one or more static classes, each in one part or
-several, beside or nested in one another, and supporting types beside or inside them; a file may
-declare supporting types alone. Namespaces and `using` directives are resolved by Roslyn.
+`CSharpSource` compiles several together. They hold static classes, each in one part or several,
+beside or nested in one another, and supporting types beside or inside them, or types alone. Namespaces and `using` directives are resolved by Roslyn.
 
 The host class is the first static class that is public, with every class around it, or the first
 where none is. The module is named after it and its members keep their names. A field or method of
@@ -62,6 +62,15 @@ any other static class is named after its class as well, `Tables_Crc`, with `_2`
 the source has that name, and is public in the module where it and its class are public. The fields
 of the other classes are initialised before the host's, in source order; an initializer that reads a
 field initialised after it is refused, as is a native function outside the host.
+
+Files without a static class make a module of their classes, records, structs, interfaces and enums.
+It is named after the first public type, or the first where none is public, followed by `Module`:
+`Rc4.cs` with the class `Rc4` makes `Rc4Module`, with `_2`, `_3` and so on where the source has that
+name. The name of the type alone would make the C# output rename the type, as its functions stand in
+a static class of the module's name. Where the source has every type `internal`, they are public in
+the module, as nothing could be reached from outside otherwise; their members keep their visibility.
+Files that declare no such type are refused, and so are files that hold nothing but types whose form
+a use decides, such as a generic class: `a file of types that take their form from a use`.
 
 Parsing uses `LanguageVersion.Latest` of the Roslyn package shipped with the frontend. The
 documented source dialect is C# 14 on .NET 10; the target's `--profile` does not select the source
@@ -85,6 +94,7 @@ become IR operations instead of imported functions.
 | `a[i]` and `new T[n]` with a `long` or `ulong` | The index or length as an `int`. Where the form of the expression shows that it fits, it is converted; any other index is held at 2147483647, which no array reaches, so that it traps with `IndexOutOfRangeException` as in .NET (a `ulong` from 2^63 with `OverflowException`), and any other length is a checked conversion. In a table of several dimensions and behind `&` they are refused |
 | `x[^n]` of an array, a view, a list or a string | The element at the length less `n` (`Sequences/Lowering.FromEnd.cs`, #3143), read or written. `x` is a variable, or a field or an element reached from one; where the element is written, anything else is evaluated in front of the statement. A read from what a call returns, `F()[^1]`, and an `n` that may change `x` are refused by name |
 | `Array.Copy(s, t, n)`, `Array.Clear(a, i, n)`, `Array.Fill(a, v, i, n)`, `Buffer.BlockCopy` | `ArrayCopy` from index 0, and `ViewFill` of the view of the part (`Collections/Lowering.ArrayParts.cs`, #3144). `Buffer.BlockCopy` counts bytes: it is an `ArrayCopy` between two `byte[]` or two `sbyte[]` and refused for any other pair. 64-bit lengths, copies that convert and whole rows are refused |
+| `Array.Resize(ref a, n)` | Where the length differs, a new array, an `ArrayCopy` of the elements kept and a store into the place (`Collections/Lowering.ArrayResize.cs`, #3591); the same length keeps the array. `a` is a variable, a parameter passed by reference, a field or a row, of numbers or `char`. `null` becomes a new array: the test for it is left out where the source shows that the array is there (`Collections/ArrayPresence.cs`), as its length is read before on every way to the call or every write of the variable, or of the field no other code can write, makes an array. A size that may be negative is checked. Arrays of anything else, static fields, named arguments, the step of a `for`, and a size that calls or assigns behind the field of another object are refused by name |
 | `bool[]` | An array of truth values wherever an array of numbers may stand (#3194). `Array.Fill(a, v)` and `Array.Clear(a)` are a loop of stores (`Collections/Lowering.TruthArrays.cs`), as the IR fills and copies numbers only; `Array.Copy`, `CopyTo`, `Buffer.BlockCopy`, a fill or a clear of a part, and `Span<bool>` are refused |
 | `a & b`, `a \| b`, `a ^ b` of truth values, `ok &= x == y` | Both operands are evaluated (`Lowering.TruthOperators.cs`, #3195). `^` is `!=`. `&` and `\|` are `&&` and `\|\|` where the right operand neither traps nor does anything, or with the operands exchanged where that holds of the left one and the right one cannot change it; otherwise the operation on 1 and 0. Operands of the type `bool?` are refused |
 | `T[][]` of any depth over numbers, truth values or strings | Arrays whose elements are references to rows. An array is made with its rows, or `new T[n][]` is given all of them before one can be read: by a `for` over all rows or stores at the constant indices 0, 1, 2 … behind it, for a field in every constructor (`Collections/RowFill.cs`, #3122). Any other `new T[n][]`, whose missing rows .NET fills with `null`, and `Array.Fill`, `Array.Clear` and `Array.Copy` on whole rows are refused |

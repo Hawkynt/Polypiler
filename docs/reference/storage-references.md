@@ -75,7 +75,8 @@ Both are checked against the interpreter on the same modules, results and traps 
   the start of every pass, and `do … while (--n != 0)` takes its one prefix step at the end of the body and in
   front of every `continue`; `return c ? data[p++] : x` is an `if` with two returns (#3099). A `for` that steps such a parameter
   (#3056), `for (…; ++i, ++p)`, is a `while` with the step at the end of the body and in front of every
-  `continue`; a `continue` out of a `try` or `using` in it is refused. A parameter of a struct type passed
+  `continue`; a `continue` out of a `try` or `using` in it is refused. A method of a `ref struct` takes the
+  fields it writes by reference ([cursors on the stack](records.md#cursors-on-the-stack), #3552). A parameter of a struct type passed
   by reference, `ref` locals, `ref` returns and the
   parameters of the methods of an object and of constructors ([#2150](https://github.com/Hawkynt/Polypiler/issues/2150))
   and of native calls ([#2151](https://github.com/Hawkynt/Polypiler/issues/2151)) are still refused by name.

@@ -23,18 +23,22 @@ internal sealed partial class Lowering {
 
   /// <summary>Makes an automatic property a field, which nothing writes after it is made where it has no <c>set</c> or <c>init</c>.</summary>
   private void AutomaticProperty(PropertyDeclarationSyntax property, List<IrField> fields, bool readOnly) {
+    RefuseExtras(property);
+    if (property.Initializer is { } initializer && property.Parent is not RecordDeclarationSyntax { ParameterList: not null })
+      throw new UnsupportedException(initializer, "a property initializer of a struct");
+
+    var symbol = model.GetDeclaredSymbol(property)!;
+    this.AddField(fields, symbol, symbol.Type, property.Type, readOnly || property.AccessorList!.Accessors.Count == 1);
+  }
+
+  /// <summary>Refuses a modifier or an attribute of an automatic property that would mean something more than a field.</summary>
+  private static void RefuseExtras(PropertyDeclarationSyntax property) {
     foreach (var modifier in property.Modifiers)
       if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ReadOnlyKeyword or SyntaxKind.RequiredKeyword))
         throw new UnsupportedException(property, $"the modifier {modifier.Text} on a property");
 
     if (property.AttributeLists.SelectMany(list => list.Attributes).FirstOrDefault() is { } attribute)
       throw new UnsupportedException(attribute, $"the attribute [{attribute.Name}] on a property");
-
-    if (property.Initializer is { } initializer && property.Parent is not RecordDeclarationSyntax { ParameterList: not null })
-      throw new UnsupportedException(initializer, "a property initializer of a struct");
-
-    var symbol = model.GetDeclaredSymbol(property)!;
-    this.AddField(fields, symbol, symbol.Type, property.Type, readOnly || property.AccessorList!.Accessors.Count == 1);
   }
 
   /// <summary>

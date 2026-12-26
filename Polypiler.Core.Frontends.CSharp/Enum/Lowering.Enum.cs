@@ -45,7 +45,7 @@ internal sealed partial class Lowering {
         var underlying = this.Map(symbol.EnumUnderlyingType, declaration);
         var members = symbol.GetMembers().OfType<IFieldSymbol>().Where(field => field.HasConstantValue)
           .Select(field => new IrEnumMember(field.Name, Carried(field.ConstantValue!))).ToList();
-        var declared = new IrEnumType(symbol.Name, underlying, members, flags) { IsPublic = IsVisible(symbol) };
+        var declared = new IrEnumType(symbol.Name, underlying, members, flags) { IsPublic = this.IsShown(symbol) };
         this._enums[symbol] = declared;
         this._types.Add(declared);
       } catch (UnsupportedException unsupported) {
