@@ -261,6 +261,8 @@ public static partial class CppEmitter {
     private string EmitConvert(IrConvert convert) {
       if (convert.Type.IsBigInt || convert.Operand.Type.IsBigInt)
         return this.EmitBigConvert(convert);
+      if (this._proven.Fits(convert))
+        return this.EmitLossless(convert);
       if (IsWrapping(convert))
         return this.EmitIntegerConvert(convert);
 

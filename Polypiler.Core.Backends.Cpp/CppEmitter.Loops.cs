@@ -86,7 +86,7 @@ public static partial class CppEmitter {
         var type = step.Counter.Type;
         // Overflow is undefined for a signed type as wide as an int, and what is narrower is computed in one.
         var wraps = !step.Traps && !(type.IsInteger && type.IsSigned && type.Bits >= 32);
-        if (wraps || (type.IsWideInteger && CppCounters.Fits(step, loop.Condition, loop.Body.Statements)))
+        if (wraps || (statement is IrAssign { Value: var next } && this._proven.Fits(next)) || (type.IsWideInteger && CppCounters.Fits(step, loop.Condition, loop.Body.Statements)))
           return step.IsByOne ? $"{(step.IsUp ? "++" : "--")}{name}" : $"{name} {(step.IsUp ? "+=" : "-=")} {this.FormatScalarConstant(amount.Type, amount.Value)}";
 
         if (step is { IsByOne: true, Traps: false }) {

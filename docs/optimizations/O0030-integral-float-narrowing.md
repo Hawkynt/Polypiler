@@ -334,6 +334,24 @@ In front of it runs `FloatCounters` ([#3492](https://github.com/Hawkynt/Polypile
 or `i += 2LL` where the condition leaves room for it: the bound is a constant, a sum of 64 bits of known range, or any
 number of its type. Any other step wraps around as before (`ply_pre_inc(i)`).
 
+What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
+`CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,
+a difference or a product of 32 bits has the operator of `std::int32_t`, a conversion from 64 bits loses its test and is
+computed in 32 where every partial result fits, and a shift count below the width loses its mask. Conditions of loops,
+lambdas and functions that hand out a reference to an integer variable stay as they were.
+
+```cpp
+// ascon.js and gascon.js, two indexes, before
+ply_at(*bytes, static_cast<std::int32_t>(static_cast<std::uint32_t>(base) + 1u))
+ply_at(this->perm->b, static_cast<std::int32_t>(24LL + i))
+// after
+ply_at(*bytes, base + 1)
+ply_at(this->perm->b, 24 + i)
+```
+
+This is for the reader: g++ drops such casts and tests itself, and the vectors of six Cipher files take the same number of
+instructions before and after, within 0.03 % (callgrind, g++ 16, `-O2`).
+
 ```cpp
 // speck.js, the key schedule, before
 for (double i = 0.0; i < (static_cast<double>(this->rounds) - 1.0); ++i) {

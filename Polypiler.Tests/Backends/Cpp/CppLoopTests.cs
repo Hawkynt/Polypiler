@@ -131,7 +131,7 @@ public sealed class CppLoopTests {
     var lambda = new IrLambda(IrType.Function(IrType.I32), [_i, _n], [], [], Block(new IrAssign(_i, R(_n)), new IrReturn(R(_i))));
     IrStmt[] writes = [
       new IrAssign(_i, R(_n)),
-      new IrIf(Bin(IrBinaryOp.Equal, R(_n), I(3)), Block(new IrAssign(_i, R(_n))), null),
+      new IrIf(Bin(IrBinaryOp.Greater, R(_n), I(3)), Block(new IrAssign(_i, R(_n))), null),
       new IrExprStmt(new IrStep(R(_i), true, true, false)),
       new IrAssign(_s, new IrBind(_i, R(_n))),
       new IrAssign(_s, new IrInvoke(IrType.I32, lambda, []))
@@ -142,6 +142,8 @@ public sealed class CppLoopTests {
     Assert.That(Step(Bin(IrBinaryOp.LogicalAnd, Below(R(_n)), Bin(IrBinaryOp.Less, new IrStep(R(_i), true, true, false), I(9))), Up(_i)), Is.EqualTo("ply_pre_inc(i)"));
     Assert.That(Step(Bin(IrBinaryOp.LogicalAnd, new IrUnary(IrUnaryOp.LogicalNot, Bin(IrBinaryOp.Equal, R(_n), I(3))), Below(R(_n))), Up(_i)), Is.EqualTo("++i"), "an operand that is no comparison");
     Assert.That(Step(Below(R(_n)), Up(_i), new IrExprStmt(new IrStep(R(_s), true, true, false)), new IrAssign(_s, new IrBind(_n, I(1)))), Is.EqualTo("++i"), "other variables are written");
+    // Where n is 3 the counter is, too: the ranges show what the condition alone does not (#3612).
+    Assert.That(Step(Below(R(_n)), Up(_i), new IrIf(Bin(IrBinaryOp.Equal, R(_n), I(3)), Block(new IrAssign(_i, R(_n))), null)), Is.EqualTo("++i"), "what is written is bounded");
   }
 
   [Test]
@@ -236,7 +238,7 @@ public sealed class CppLoopTests {
 
     var inner = new IrWhile(Bin(IrBinaryOp.Less, R(_s), I(3)), Block(Count(), new IrIf(Bin(IrBinaryOp.Equal, R(_n), I(3)), Block(new IrContinue()), null), Count()));
     Assert.That(Emitted(Declared(_i), new IrWhile(Below(R(_n)), Block(inner, Up(_i)))), Does.Contain("for (std::int32_t i = 0; i < n; ++i) {").And.Contain("while ("));
-    Assert.That(Loop(Declared(_i), For(Below(R(_n)), Up(_i), skip)), Is.EqualTo("for (std::int32_t i = 0; i < n; ply_pre_inc(i)) {"));
+    Assert.That(Loop(Declared(_i), For(Below(R(_n)), Up(_i), skip)), Is.EqualTo("for (std::int32_t i = 0; i < n; ++i) {"), "3 and 2 are no more than an int holds (#3612)");
   }
 
   [Test]
