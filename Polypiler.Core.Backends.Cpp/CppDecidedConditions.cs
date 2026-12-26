@@ -29,22 +29,8 @@ internal static class CppDecidedConditions {
   /// that still holds a block value keeps them: O0005 does not see what such a value assigns.
   /// </summary>
   /// <param name="module">The module.</param>
-  public static IrModule Tidy(IrModule module) {
-    var tidied = new O0005DeadCode().Run(module, function => !IrBlockValues.Holds(function), (_, _) => { });
-    var constructors = module.Types.OfType<IrClassType>().SelectMany(type => type.Constructors).Select(constructor => constructor.Function).ToHashSet(StringComparer.Ordinal);
-    var chained = module.Functions.Where(function => constructors.Contains(function.Name)).ToDictionary(function => function.Name, function => Chain(function, constructors), StringComparer.Ordinal);
-    var functions = tidied.Functions.Select(function => chained.GetValueOrDefault(function.Name) is { } chain && Chain(function, constructors) is null
-      ? function with { Body = new IrBlock([chain, .. function.Body.Statements]) }
-      : function).ToList();
-    return tidied with { Functions = functions };
-  }
-
-  /// <summary>
-  /// The call of another constructor a constructor begins with, or <see langword="null"/>. It says how the object is
-  /// made, and stays where that constructor does nothing, which makes it dead code for O0005.
-  /// </summary>
-  private static IrStmt? Chain(IrFunction constructor, HashSet<string> constructors)
-    => constructor.Body.Statements is [IrExprStmt { Expression: IrCall call } first, ..] && (constructors.Contains(call.Function) || IrExceptionClass.ConstructorOf(call.Function) is not null) ? first : null;
+  public static IrModule Tidy(IrModule module)
+    => new O0005DeadCode().Run(module, function => !IrBlockValues.Holds(function), (_, _) => { });
 
   private static bool Same<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : class
     => left.Count == right.Count && left.Zip(right).All(pair => ReferenceEquals(pair.First, pair.Second));
