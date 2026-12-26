@@ -564,6 +564,8 @@ public static partial class VBScriptEmitter {
         var frame = this._tryFrames.Peek();
         if (value is not null && frame.ReturnValue is not null)
           text.Append(this.ReturnStore(ret.Value!.Type, frame.ReturnValue, value, pad));
+        // A value that raised returns nothing: the body is left for its catch (#3442).
+        this.LeaveOnRaise(text, pad);
         text.Append(pad).Append(frame.ReturnFlag).Append(" = True\n");
         text.Append(pad).Append("Exit Do\n");
         return;
@@ -601,6 +603,7 @@ public static partial class VBScriptEmitter {
 
       if (value is not null && valueType is not null) {
         text.Append(this.ReturnStore(valueType, this._currentFunctionVbsName, value, pad));
+        this.LeaveOnRaise(text, pad);
         this.EmitArrayParamSyncs(text, indent);
         text.Append(pad).Append("Exit Function\n");
       } else {

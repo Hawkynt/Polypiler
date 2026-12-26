@@ -200,6 +200,11 @@ computes, one that stores into nothing but its own locals and calls only such fu
 nothing. An operand nothing disturbs is written where it stands. An array is held only where a call
 gives it, as a copy of a variable's array would take the stores into it.
 
+A `try` body runs under `On Error Resume Next`, so every statement of it is followed by
+`If Err.Number <> 0 Then Exit Do`. A `return` has the check between the store of its value and the
+`Exit Function` ([#3442](https://github.com/Hawkynt/Polypiler/issues/3442)), so a value that raises
+reaches the `catch`.
+
 ## Names that differ by case alone
 
 VBScript ignores case, so `limit` and `LIMIT` are one name
