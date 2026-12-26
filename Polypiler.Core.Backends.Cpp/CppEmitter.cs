@@ -3,6 +3,7 @@ using System.Linq;
 using System.Collections.Generic;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Cpp;
@@ -40,6 +41,18 @@ public static partial class CppEmitter {
   /// <summary>The runtime key in <c>tooling/toolchains.lock</c>.</summary>
   public const string Runtime = "gcc";
 
+  /// <summary>The part of O0005 the legalization runs over every function: conditions that are constants, and what they leave without a use (<see cref="CppDecidedConditions"/>).</summary>
+  public static PassEntry DecidedConditions { get; } = new("O0005", "dead-code removal", PassStage.Target, PassKind.Optional);
+
+  /// <summary>
+  /// O0030 as the legalization runs it (#3480): the expressions of integral floats converted to an integer
+  /// or compared, the <c>double</c> variables they write and the functions of their results, computed with
+  /// <c>std::int32_t</c> and <c>std::int64_t</c>.
+  /// </summary>
+  public static PassEntry IntegralFloats => IntegralFloatNarrowing.Entry;
+
+  private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
+
   /// <summary>
   /// Replaces floating-point, integer, and sequence intrinsics that C++ does not emit natively
   /// with calls to Polypiler's verified IR libraries.
@@ -48,21 +61,32 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
+  /// <param name="passes">Whether <see cref="DecidedConditions"/> and <see cref="IntegralFloats"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     _ = floatMode;
+    module = CppListStores.Settle(CppReturnedChoices.Split(ReferenceLegalization.PlaceForm(module)));
     var floats = FloatLegalization.Rewrite(WritesFloat);
     LibraryRewrite integers = static (expression, calls) =>
       expression is IrIntrinsic intrinsic && NeedsIntegerLibrary(intrinsic)
         ? IntegerLibrary.Call(intrinsic, calls)
         : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(CppInPlace.Lower(IrMissingSets.ToStructs(module))), implementations,
+    // The conditions first, so that fewer statements stand inside an expression; what they leave without a use once none does.
+    var decides = Runs(DecidedConditions, passes ?? TargetPassOptions.Default);
+    module = decides ? CppDecidedConditions.Decide(module) : module;
+    // Integers have ranges that decide what the floats they were did not.
+    if (IntegralFloatNarrowing.Run(module, IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
+      module = decides ? CppDecidedConditions.Decide(narrowed) : narrowed;
+    module = CppInPlace.Lower(IrMissingSets.ToStructs(module));
+    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(decides ? CppDecidedConditions.Tidy(module) : module), implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    // Again over the helpers of the library the legalization adds, so that a second legalization finds nothing to do.
+    return IntegralFloatNarrowing.Run(legalized, IrType.I64, passes);
   }
 
   private static bool WritesFloat(IrIntrinsic intrinsic) => intrinsic.Op switch {
@@ -85,11 +109,6 @@ public static partial class CppEmitter {
     if (problems.Count > 0)
       return problems;
 
-    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
-    var references = IrReferences.Of(module);
-    if (references.Count > 0)
-      return [.. references.Select(function => Diagnostic.Create(UnsupportedConstruct, null, "reference to storage") with { Cause = $"function {function}" })];
-
     // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
     var overlays = IrOverlays.Of(module);
     if (overlays.Count > 0)
@@ -110,7 +129,7 @@ public static partial class CppEmitter {
       return [.. javaHashed.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "a map or a set in the JVM's order") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile ?? CppProfile.Default, CppEmitOptions.Default);
-    writer.EmitModule(module);
+    writer.EmitModule(ReferenceLegalization.PlaceForm(module));
     return writer.Problems;
   }
 
@@ -136,7 +155,7 @@ public static partial class CppEmitter {
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 
     var writer = new Writer(profile ?? CppProfile.Default, options ?? CppEmitOptions.Default);
-    var files = writer.EmitModule(module);
+    var files = writer.EmitModule(ReferenceLegalization.PlaceForm(module));
     if (writer.Problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {writer.Problems[0].Message}.", nameof(module));
 

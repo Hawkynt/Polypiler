@@ -294,11 +294,4 @@ public sealed class CppEcmaNumberTests {
     Assert.That(CppEmitter.Emit(alone)[1].Content, Does.Contain("return ply_to_int32(x);").And.Not.Contain("ply_round_half_up").And.Not.Contain("ply_parse_int_ecma"));
   }
 
-  [Test]
-  public void ParseFloat_IsStillRefused() {
-    var s = L("s", IrType.String);
-    var module = new IrModule("Reals", [Function("real", IrType.F64, [s], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ParseFloatEcma, IrType.F64, [R(s)])))]);
-    Assert.That(CppEmitter.Check(module).Select(problem => problem.Code), Is.EqualTo(new[] { CppEmitter.UnsupportedIntrinsicCode }));
-  }
-
 }

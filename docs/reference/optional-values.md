@@ -208,6 +208,20 @@ by the same rule, the call holds the object in a `std::shared_ptr` of its own un
 `ply_nonnull(std::shared_ptr<Tree>(this->tree))->drop(…)`. A function value called through a place the module
 gives another value is held alike, as it may do anything (#3297).
 
+A reference is tested once (#3471). Behind a test for `null`, behind a use that threw if it was, and behind an
+assignment of something new, the place - a variable, a field of the object a variable holds, or a global - is
+written `p->m` or `*p`, without `ply_nonnull` or `ply_deref`:
+
+```cpp
+ply_nonnull(cell)->value = 1;
+return cell->value;
+```
+
+It is tested again behind an assignment, behind a store into that field of any object, and behind a call whose
+effect summary names the field or the global. A loop starts without what its passes write. C++ leaves the
+order of operands open, so both sides of `a->x + a->y` are tested; the next statement is not. A variable that a
+closure shares and something assigns is tested at every use.
+
 **The Perl frontend.** A sub without a result contract whose every return gives one reference
 type, beside a bare `return`, returns that reference. A map has no `null`, so a hash reference and
 `undef` make the result an optional map: `sub f { return if $n < 0; return \%m; }` is `f(n: i32) ->
