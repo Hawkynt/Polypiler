@@ -867,6 +867,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
             || parent is CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" }, Property: Identifier { Name: "from" } }, Arguments: [var from] } && from == node)
           return true;
 
+        // slice reads the length and the elements and writes only the new Array (ECMA-262 §23.1.3.28, #3542); its arguments are read on.
+        if (parent is MemberExpression { Computed: false, Property: Identifier { Name: "slice" } } sliced && sliced.Object == node && above is CallExpression slicing && slicing.Callee == parent)
+          return true;
+
         return parent is MemberExpression { Object: var held } read && held == node && (read.Computed || read.Property is Identifier { Name: "length" })
           && above switch {
             AssignmentExpression assignment => assignment.Left != parent,
