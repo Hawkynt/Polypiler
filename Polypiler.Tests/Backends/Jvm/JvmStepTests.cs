@@ -422,6 +422,20 @@ public sealed class JvmStepTests {
     Assert.That(Run(module, JvmProfile.Default, "int", ["-1", "0", "1", "2"]), Is.EqualTo(new[] { "900", "110", "101", "900" }));
   }
 
+  /// <summary>#3530, test design 5: an index that throws leaves the array, and nothing is written behind it.</summary>
+  [Test]
+  public void AnIndexThatThrows_StepsNothing() {
+    var a = L("a", IrType.Array(IrType.I32));
+    var thrown = new IrThrowExpression(IrType.I32, new IrNew(IrType.Object(IrExceptionClass.Exception), IrExceptionClass.Constructor(IrExceptionClass.Exception, 1), [new IrStrConst("x")]));
+    var module = new IrModule("Steps", [Function("F0", IrType.I32, [_x],
+      new IrDeclare(a, new IrNewArray(a.Type, I(1))),
+      new IrStore(R(a), I(0), R(_x)),
+      new IrTry(Block(new IrReturn(new IrStep(new IrArrayLoad(R(a), thrown), true, true, false))), [new IrCatch(IrExceptionClass.Exception, null, null, Block(new IrReturn(new IrArrayLoad(R(a), I(0)))))], null),
+      new IrReturn(I(-1)))]);
+    Assert.That(Run(module, JvmProfile.Default, "int", ["5"]), Is.EqualTo(new[] { "5" }));
+    Assert.That(JvmMethodLengths.Instructions(module).Values.SelectMany(code => code), Has.No.Member("dup2"));
+  }
+
   /// <summary>#3530, test design 6 and 7: the array and the index run once, the array first, and what the stack holds already stays there.</summary>
   [Test]
   public void AnArrayAndAnIndexWithEffects_RunOnce() {
