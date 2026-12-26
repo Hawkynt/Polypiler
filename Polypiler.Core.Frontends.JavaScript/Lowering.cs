@@ -862,7 +862,9 @@ internal sealed partial class Lowering(TypeInference types) {
       }
 
       var value = links[^1].Right;
-      var held = this.Once(this.Expression(value), into);
+      // null takes the type of each place it goes to, as x = null does, so it is not held in a temporary of its own (#3711).
+      var lowered = this.Expression(value);
+      var held = lowered is IrNull ? lowered : this.Once(lowered, into);
       Hold(value, held);
       for (var at = links.Count - 1; at >= 0; --at) {
         if (!this.ListEffect(links[at], into))
