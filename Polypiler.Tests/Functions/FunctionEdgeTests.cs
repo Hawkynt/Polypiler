@@ -176,7 +176,7 @@ internal sealed class FunctionEdgeTests {
   }
 
   /// <summary>Test design 10: what the JavaScript frontend refuses at its edges, by name.</summary>
-  [TestCase("export function f(a) { const g = (b) => { if (b > 0) return 1; }; return g(a); }", "'a function that can end without returning its value' is not supported yet")]
+  [TestCase("/** @param {int32} a */ export function f(a) { const g = (b) => { switch (b) { case 1: return 1; default: } }; return g(a); }", "'a function that can end without returning its value' is not supported yet")]
   [TestCase("export function f() { function g() { return 1; } function g() { return 2; } return g(); }", "'a second declaration of g' is not supported yet")]
   public void JavaScript_RefusesByName(string source, string message) {
     var result = JavaScriptFrontend.Import("snippet.js", source);
