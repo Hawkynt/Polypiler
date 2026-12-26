@@ -225,7 +225,7 @@ public static partial class IrInterpreter {
 
   /// <summary>An element of an array or of a view, read after its index is checked.</summary>
   private static object LoadElement(object sequence, long index)
-    => NotNull(sequence) is View view ? view.Get(Checked(view, index)) : Internal(((Array)sequence).GetValue(CheckedIndex((Array)sequence, index))!);
+    => NotNull(sequence) is View view ? view.Get(Checked(view, index)) : FromElement(((Array)sequence).GetValue(CheckedIndex((Array)sequence, index)));
 
   /// <summary>An element of an array or of a view, written after its index is checked.</summary>
   private static void StoreElement(object sequence, long index, object value) {
@@ -235,7 +235,7 @@ public static partial class IrInterpreter {
     }
 
     var array = (Array)sequence;
-    array.SetValue(External(array.GetType().GetElementType()!, value), CheckedIndex(array, index));
+    array.SetValue(ToElement(array.GetType().GetElementType()!, value), CheckedIndex(array, index));
   }
 
   private static int CheckedIndex(Array array, long index) {

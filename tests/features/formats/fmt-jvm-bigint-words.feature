@@ -164,3 +164,39 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 9
     Then java prints 2391648949513064776873
     And the class "Generator" has the field "_state" of the type "java.math.BigInteger"
+
+  Scenario Outline: A state that goes over 64 bits unseen is long fields
+    Given the JavaScript module of a xoshiro256+ generator that cuts its state only where it reads it
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the class "Generator" has the field "_s0" of the type "long"
+    And the class "Generator" has the field "_s3" of the type "long"
+
+    Examples:
+      | seed                 | word                 |
+      | 1                    | 17697592215156206031 |
+      | 18446744073709551615 | 7322471092352267626  |
+
+  Scenario: A state that is read whole stays BigInteger
+    Given the JavaScript module of a xoshiro256+ generator that also compares its state with a number
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 35395184430312412063
+    And the class "Generator" has the field "_s0" of the type "java.math.BigInteger"
+
+  Scenario Outline: Both halves of a product of words are computed in long
+    Given the JavaScript module of a mixer that folds the 128 bits of a product to 64
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the functions of the module never multiply "java.math.BigInteger"
+
+    Examples:
+      | seed                 | word                |
+      | 0                    | 2026858450920244745 |
+      | 1                    | 3964211563076477804 |
+      | 18446744073709551615 | 1724227232997081252 |
+
+  Scenario: A product that is also read whole stays a BigInteger
+    Given the JavaScript module of a mixer that keeps the 128 bits of a folded product
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 44634990610540963195007643207544300396
+    And the functions of the module multiply "java.math.BigInteger"

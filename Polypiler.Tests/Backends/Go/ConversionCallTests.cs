@@ -141,8 +141,8 @@ public sealed class ConversionCallTests {
     Assert.That(Stays(Module(Converting(IrType.I32, ToInt32(Bin(IrBinaryOp.Divide, R(_v), F64(3)))), sum)), Is.True, "divides first");
     Assert.That(Stays(Module(Converting(IrType.F64, new IrIntrinsic(IrIntrinsicOp.Floor, IrType.F64, [R(_v)])), sum)), Is.True, "gives a float");
     Assert.That(Stays(Module(Converting(IrType.I32, Bin(IrBinaryOp.Add, ToInt32(R(_v)), I(1))), sum)), Is.True, "adds");
-    Assert.That(Stays(Module(Function("conv", IrType.U32, [_v], new IrAssign(_v, F64(1)), new IrReturn(Unsigned(ToInt32(R(_v))))), sum)), Is.True, "writes it");
-    Assert.That(Stays(Module(Function("conv", IrType.I32, [_v, _w], new IrReturn(ToInt32(R(_v)))), sum, sum)), Is.True, "takes two");
+    Assert.That(Stays(Module(Function("conv", IrType.U32, [_v], new IrAssign(_v, F64(1)), new IrReturn(Unsigned(ToInt32(R(_v))))) with { IsPublic = false }, sum)), Is.True, "writes it");
+    Assert.That(Stays(Module(Function("conv", IrType.I32, [_v, _w], new IrReturn(ToInt32(R(_v)))) with { IsPublic = false }, sum, sum)), Is.True, "takes two");
     Assert.That(Stays(Module(Function("conv", IrType.I32, [_i], new IrReturn(R(_i))), R(_i))), Is.True, "takes an integer");
   });
 

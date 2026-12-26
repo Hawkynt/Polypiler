@@ -3,6 +3,8 @@
 <!-- status: planned -->
 > **Status: planned.** Not implemented yet — tracked in [#273](https://github.com/Hawkynt/Polypiler/issues/273). Once implemented it is switched off with `--disable-opt O0143`.
 >
+> The C++ backend writes a loop that only appends consecutive elements to a list as one `insert`, at every `--opt` level ([#3435](https://github.com/Hawkynt/Polypiler/issues/3435)).
+>
 > The Go backend writes two of these loops as Go does, at every `--opt` level ([#3378](https://github.com/Hawkynt/Polypiler/issues/3378)): one that fills a new array with all elements of its source is `copy(t, a)`, and one that appends consecutive elements to a list nobody else can reach yet is `append(*l, a[i:j:len(a)]...)`.
 
 ## What it does

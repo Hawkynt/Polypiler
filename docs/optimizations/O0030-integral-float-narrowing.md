@@ -257,9 +257,11 @@ w[t] = add32(t6, add32(w[t-7], s1))
 `GoFloatCounters` runs in front of it ([#3121](https://github.com/Hawkynt/Polypiler/issues/3121)) and makes the
 `f64` counters of loops integers, which the webs above give up because their steps grow without end. In the loop,
 up to its step, the condition narrows the interval of the counter; so does the left side of `&&` for the right
-one. The step must be the only write of the counter in the loop: in the step of a `for`, or a statement of the
-body of a `while`, behind which the condition holds no longer. A counter that may be `-0`, that a closure captures, or whose bound has no interval stays a float. A
-comparison the intervals decide is its answer.
+one. A step by a constant moves what the condition says ([#3538](https://github.com/Hawkynt/Polypiler/issues/3538)):
+behind `n++`, `n <= 7` is `n <= 8`, and in a statement whose expressions step `n` twice it is `n <= 9`. Any other write
+ends it, as do a write in a block or a block value of the statement and a step in the condition of an inner loop. A
+counter that may be `-0`, that a closure captures, or whose bound has no interval stays a float. A comparison the
+intervals decide is its answer.
 
 A position moved by steps in a loop that bounds another variable is an integer too
 ([#3135](https://github.com/Hawkynt/Polypiler/issues/3135)): `keyIndex++` in `for (let round = 0; round < 24; round++)`.
@@ -267,7 +269,69 @@ A loop whose counter goes towards its bound by a constant in every pass, and is 
 known number of times at most. Every step counts as often as the product of the passes of the loops between it and
 the declaration of its variable; the sum must stay inside `±2^53`. A `while` with `continue`, a `do`, a counter
 that may wrap around or that a closure sees, and a step in the condition of a loop bound nothing. A position no
-conversion to an integer reads stays a float.
+conversion to an integer reads stays a float. One that is read through a copy is an integer, and so is the copy
+([#3538](https://github.com/Hawkynt/Polypiler/issues/3538)): `t = p; p++; a[t]`, also where an expression makes it,
+`a[t = p++]`.
+
+It may begin at a constant of the module, or at a global that no function writes, steps or refers to and no caller of
+the package can write: that is its number, computed from its initializer (numbers, other such globals, `+ - * / %`,
+`Math.floor`, `Math.trunc`). A tree of such numbers converted to an integer is written as the integer.
+
+```go
+// twofish.js, before
+k := rOUNDSUBKEYS // float64
+t5 := k
+k++
+x2 = x2 ^ (t0 + t1 + t.GSubKeys[plyFloatToInt32Checked(t5)])
+// after
+var k int32 = 8
+t3 := k
+k++
+x2 = x2 ^ (t0 + t1 + t.GSubKeys[t3])
+```
+
+A remainder of whole numbers whose divisor lies above zero is a whole number as well
+([#3539](https://github.com/Hawkynt/Polypiler/issues/3539)), `(num + 2) % 4` for `math.Mod(num+2.0, 4.0)`. Its interval
+is `[0, divisor - 1]`, or less where the dividend is, so that an index that goes round, `p = (p + 1) % 72`, settles. The
+remainder of a dividend that may be negative may be `-0`: a variable written with it stays a float.
+
+An `f64` parameter is such a variable too, which the calls of the module write
+([#3519](https://github.com/Hawkynt/Polypiler/issues/3519)). Its interval is the union of those of its arguments, found
+to a fixed point over the calls; one that still grows after 16 rounds is given up. It becomes an integer where the
+function converts it, itself or in a tree of whole numbers, passes it to a parameter that becomes one, or bounds a counter with it.
+
+```go
+// before
+func ReadWord(b []uint8, off float64) uint32 { … b[plyFloatToInt32Checked(off+1.0)] … }
+// after: beside it, called with every offset that is a whole number
+func readWordWhole(b []uint8, off int64) uint32 { … b[off+1] … }
+```
+
+A public function keeps its signature and gains a copy; a private one gives way to the copy where every call passes
+whole numbers. A private method is changed itself, and only where nothing but direct calls with whole numbers name it.
+A call that passes a fraction, a number of unknown range or what may be `-0` calls the function as it was, and so does
+one inside a closure. Virtual methods, accessors, constructors, helpers of the libraries and functions that may return a
+fraction, which the calls above have, are left alone.
+
+An `f64` result is followed the same way ([#3560](https://github.com/Hawkynt/Polypiler/issues/3560)): its interval is the
+union of those of the values the function returns, to the same fixed point. It becomes an integer where a call of the
+function is converted to an integer, itself or in a tree of whole numbers, or is written to a variable that is one. One
+`return` of a fraction, of `NaN`, of what may be `-0` or of a number of unknown range keeps the `f64`. A result that stands
+on a parameter, `x % 8`, holds for the calls that pass a whole number; any other call is one of the function as it was.
+
+```go
+// darkcrypt-ixchel.js, before
+func Sbox(idx uint32) float64 { return float64((*sBOX)[int32(idx)&8191]) }
+ebp = Sbox(esi + uint32(plyToInt32(ebp)))
+ebp = float64(uint32(plyToInt32(ebp)) << 16)
+// after: Sbox stays beside the copy
+func sboxWhole(idx uint32) int32 { return int32((*sBOX)[int32(idx)&8191]) }
+ebp = int64(sboxWhole(esi + uint32(ebp)))
+ebp = int64(uint32(ebp) << 16)
+```
+
+With that a variable needs no loop to be an integer: one whose values are all whole numbers is one where a conversion to
+an integer reads it. A mask with a constant that is not negative bounds its value, `x & 255` is in `[0, 255]`.
 
 JavaScript reads `undefined` outside an array, so the frontend writes a test in front of a read that may be:
 `length > u32(sat(i)) && f64(sat(i)) == i`. Of whole numbers that is `i < length && i >= 0`
@@ -322,6 +386,44 @@ t[t2] = data[plyFloatToInt32Checked(offset+i)]
 ```
 
 A million blocks of `hash/sha256.js` take 0.60 s of CPU time after and 1.12 s before (go1.27.4, the best of 7 runs).
+
+JavaScript reads `undefined` outside an array: a NaN as a number, 0 as a word. `GoMissingWords` puts the test of the index in
+front of the sum the element is added in ([#3579](https://github.com/Hawkynt/Polypiler/issues/3579)). A NaN goes through
+`+ - * / %`, negation, floor and truncation, so the word is 0 wherever the element is missing, and what is left behind the test
+is a sum of integers. What stands beside the element must be free of traps and effects, since it no longer runs where the element
+is missing.
+
+```go
+// encryptBlock in darkcrypt-newtea.js, before
+var t float64 = math.Float64frombits(0xFFF8000000000000)
+if len(k) > 0 {
+	t = float64(k[0])
+}
+v0 = v0 + (toUint32(float64(v1<<6)+t) ^ (v2 + sum) ^ toUint32(float64(v3>>9)+t2))
+// after
+var t uint32
+if len(k) > 0 {
+	t = v1<<6 + k[0]
+}
+v0 = v0 + (t ^ (v2 + sum) ^ t2)
+```
+
+What is left is asked from the other side ([#3605](https://github.com/Hawkynt/Polypiler/issues/3605)): `ToInt32` and `ToUint32` read
+a number modulo 2^32, so `ToInt32(ToUint32(x)) = ToInt32(x)` for every `x`, NaN and the infinities included. `GoWordNumbers`
+holds a number in a 32-bit integer where every read of it is a word, whatever is written to it, or where every value written is
+an integer of one type, whatever reads it. It takes variables, parameters and results, and the elements of arrays and lists; all
+that may be one array is one. It begins with all of them and gives up what does not hold until the rest holds together.
+
+```go
+// encryptBlock in darkcrypt-rc2.js, before
+r := []float64{float64(pack16LE(…)), …}
+mixWhole(r, k, j) // t = uint32(plyToInt32(r[0])); …; r[0] = float64(Rotl16(…))
+Mash(r, k)
+// after
+r := []int32{pack16LE(…), …}
+mixWhole(r, k, j) // t = uint32(r[0]); …; r[0] = int32(Rotl16(…))
+mashWords(r, k)
+```
 
 ## When it applies
 

@@ -6,7 +6,7 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Cpp;
 
 /// <summary>
-/// The places a string or a container is lent from (#3226), and an object or a function value called through (#3297). C++ passes both by reference, and a reference to
+/// The places a string, a container or an integer of any size (#3350) is lent from (#3226), and an object or a function value called through (#3297). C++ passes both by reference, and a reference to
 /// a field, a global, an element or a variable a closure captures reads the new value once the place is given
 /// one, and reads freed storage once the object or the list that holds the place is let go. A call is safe
 /// where the module gives none of the places on the way another value, or where the function called writes none.

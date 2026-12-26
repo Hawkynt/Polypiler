@@ -19,9 +19,11 @@ namespace Polypiler.Core.Backends.Jvm;
 /// <item>A function that others than the module can call too has a copy for the calls inside the module (#3400), and so has a method for the calls of its class (#3558).</item>
 /// </list>
 /// Arrays and lists that never leave the module hold words (<see cref="JvmWordArrays"/>, #3420), and so do the internal
-/// fields of a class (<see cref="JvmWordFields"/>, #3577), also those of arrays (#3588). Other ones keep their <c>BigInteger</c>: they are part of the
-/// interface of the generated classes. That what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so that
-/// another number, which only a caller can have put there, is an <c>ArithmeticException</c> and no wrong result.
+/// fields of a class (<see cref="JvmWordFields"/>, #3577), also those of arrays (#3588) and those of which only the low
+/// 64 bits are read (#3611). A number of which the 64 bits above are wanted too, as those of a product of two words, is two
+/// words (#3629). Other ones keep their <c>BigInteger</c>: they are part of the interface of the generated
+/// classes. That what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so
+/// that another number, which only a caller can have put there, is an <c>ArithmeticException</c> and no wrong result.
 /// </summary>
 internal static partial class JvmWords {
 
@@ -60,7 +62,10 @@ internal static partial class JvmWords {
       ? this.Block(block)
       : IrTree.With(statement, [.. IrTree.Expressions(statement).Select(this.Value)], [.. IrTree.Blocks(statement).Select(this.Block)]);
 
-    protected IrBlock Block(IrBlock block) => new([.. block.Statements.Select(this.Statement)]) { Origins = block.Origins };
+    protected IrBlock Block(IrBlock block) => new([.. block.Statements.SelectMany(this.Statements)]) { Origins = block.Origins };
+
+    /// <summary>What stands in place of a statement of a block.</summary>
+    protected virtual IEnumerable<IrStmt> Statements(IrStmt statement) => [this.Statement(statement)];
 
     /// <summary>The expression with its operands and the statements inside it rebuilt.</summary>
     protected virtual IrExpr Inside(IrExpr expression) => expression switch {
@@ -126,7 +131,7 @@ internal static partial class JvmWords {
   }
 
   /// <summary>Rebuilds the functions with the words the facts prove.</summary>
-  private sealed class Rewriter(JvmWordFacts facts) : Mapper {
+  private sealed partial class Rewriter(JvmWordFacts facts) : Mapper {
 
     private JvmWordWalk? _walk;
     private Dictionary<IrLocal, IrLocal> _words = [];
@@ -161,11 +166,13 @@ internal static partial class JvmWords {
       this._words = facts.WordsOf(function.Name).ToDictionary(local => local, local => local with { Type = IrType.U64 });
       this._arrays = function.Parameters.Concat(function.Locals).Where(local => facts.Arrays.IsHeld(function.Name, local)).Distinct().ToDictionary(local => local, local => local with { Type = JvmWordArrays.Narrow(local.Type) });
       this._returnsWord = facts.ReturnsWord(function.Name);
+      this.FindPairs(function);
+      var body = this.Block(function.Body);
       return function with {
         ReturnType = this._returnsWord ? IrType.U64 : facts.Arrays.ReturnsHeld(function.Name) ? JvmWordArrays.Narrow(function.ReturnType) : function.ReturnType,
         Parameters = [.. function.Parameters.Select(this.Local)],
-        Locals = [.. function.Locals.Select(this.Local)],
-        Body = this.Block(function.Body)
+        Locals = [.. function.Locals.Where(local => !this._pairs.ContainsKey(local)).Select(this.Local), .. this._made],
+        Body = body
       };
     }
 
@@ -193,7 +200,7 @@ internal static partial class JvmWords {
       // The last element of a list, taken off and not used.
       IrExprStmt { Expression: var expression } evaluated when this.IsHeldLoad(expression) => evaluated with { Expression = this.Low(expression) },
       // The emitter writes a field as a long whose every store is a word made whole.
-      IrFieldStore store when facts.IsWordField(store.Field) => store with { Target = this.Value(store.Target), Value = this.Whole(store.Value) },
+      IrFieldStore store when facts.IsHeldField(store.Field) => store with { Target = this.Value(store.Target), Value = this.Made(store.Value) },
       IrFieldStore store when facts.Arrays.IsHeld(store.Field) => new IrFieldStore(this.Value(store.Target), this.Field(store.Field), this.Value(store.Value)),
       IrReturn { Value: { } value } result when this._returnsWord => result with { Value = this.Low(value) },
       _ => base.Statement(statement)
@@ -206,10 +213,10 @@ internal static partial class JvmWords {
 
     /// <summary>Whether an arbitrary-precision integer is computed as a word.</summary>
     private bool IsComputed(IrExpr expression) => expression switch {
-      IrLocalRef reference => this._words.ContainsKey(reference.Local),
+      IrLocalRef reference => this._words.ContainsKey(reference.Local) || this._pairs.ContainsKey(reference.Local),
       IrBind bind => this._words.ContainsKey(bind.Local),
       IrCall call => facts.ReturnsWord(call.Function),
-      IrFieldLoad load => facts.IsWordField(load.Field),
+      IrFieldLoad load => facts.IsHeldField(load.Field),
       IrBinary or IrUnary or IrConditional => this.IsWord(expression),
       _ => this.IsHeldLoad(expression)
     };
@@ -224,10 +231,24 @@ internal static partial class JvmWords {
 
     /// <summary>The arbitrary-precision integer of what is computed as a word, for a place that needs all of it.</summary>
     private IrConvert Whole(IrExpr expression) {
-      if (expression switch { IrLocalRef reference => reference.Local, IrBind bind => bind.Local, _ => null } is { } local && !this.IsWord(expression))
-        this._widened |= facts.Widen(this._name, local);
-      return new(IrType.BigInt, this.Low(expression)) { Origins = expression.Origins };
+      if (!this.IsWord(expression))
+        switch (expression) {
+          case IrLocalRef reference:
+            this.TakeBack(reference.Local);
+            break;
+          case IrBind bind:
+            this.TakeBack(bind.Local);
+            break;
+          case IrFieldLoad load:
+            this._widened |= facts.Widen(load.Field);
+            break;
+        }
+
+      return this.Made(expression);
     }
+
+    /// <summary>The arbitrary-precision integer made of the low 64 bits of an expression.</summary>
+    private IrConvert Made(IrExpr expression) => new(IrType.BigInt, this.Low(expression)) { Origins = expression.Origins };
 
     protected override IrExpr Inside(IrExpr expression) {
       switch (expression) {
@@ -253,7 +274,9 @@ internal static partial class JvmWords {
         case IrLambda: {
           var returns = this._returnsWord;
           this._returnsWord = false;
+          ++this._closures;
           var rebuilt = base.Inside(expression);
+          --this._closures;
           this._returnsWord = returns;
           return rebuilt;
         }
@@ -291,6 +314,8 @@ internal static partial class JvmWords {
           return new IrConst(IrType.U64, IrBigInts.Wrap(IrType.U64, constant.Value));
         case IrLocalRef reference when this._words.TryGetValue(reference.Local, out var word):
           return new IrLocalRef(word) { Origins = expression.Origins };
+        case IrLocalRef reference when this._pairs.TryGetValue(reference.Local, out var pair):
+          return new IrLocalRef(pair.Low) { Origins = expression.Origins };
         case IrBind bind when this._words.TryGetValue(bind.Local, out var word):
           return new IrBind(word, this.Low(bind.Value)) { Origins = expression.Origins };
         case IrCall call when facts.ReturnsWord(call.Function):
@@ -310,6 +335,8 @@ internal static partial class JvmWords {
           return new IrBinary(IrBinaryOp.Subtract, new IrConst(IrType.U64, 0), this.Low(negation.Operand)) { Origins = expression.Origins };
         case IrBinary binary when this.IsLow(binary):
           return new IrBinary(binary.Op, this.Low(binary.Left), binary.Op is IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight ? this.Value(binary.Right) : this.Low(binary.Right)) { Origins = expression.Origins };
+        case IrBinary { Op: IrBinaryOp.ShiftRight } shift when this.CountOf(shift.Right) is >= 1 and var count && this.IsPairToShift(shift.Left, count):
+          return this.LowOfShifted(shift, count);
         default:
           return new IrConvert(IrType.U64, this.Inside(expression), facts.IsWordLoad(this._name, expression) ? IrConversion.Trap : IrConversion.Wrap);
       }

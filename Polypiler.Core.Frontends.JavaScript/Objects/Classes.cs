@@ -38,6 +38,12 @@ internal static class Classes {
         // A field derived classes declare accessors over is a virtual property, backed by a private field of a name no key spells (#1402).
         field.Ir = new IrField(ClassModel.IrName(field.Key) + (field.IsVirtual ? "$" : ""), ir, owner.IsValue) { Visibility = field.IsPrivate || field.IsVirtual ? IrVisibility.Private : IrVisibility.Public };
         fields.Add(field.Ir);
+        // A field of Arrays and typed arrays that Array.isArray tells apart carries the kind of its value beside it (#2792).
+        if (inference.Kinds.IsTagged(field)) {
+          field.Kind = new IrField(field.Ir.Name + "$isArray", IrType.Bool, owner.IsValue) { Visibility = IrVisibility.Public };
+          fields.Add(field.Kind);
+        }
+
         if (field.IsVirtual) {
           field.Getter = new IrMethod(ClassModel.IrName(field.Key), $"{owner.Name}.get_{ClassModel.IrName(field.Key)}", false) { Kind = IrMethodKind.Getter, Dispatch = IrDispatch.Virtual };
           field.Setter = new IrMethod(ClassModel.IrName(field.Key), $"{owner.Name}.set_{ClassModel.IrName(field.Key)}", false) { Kind = IrMethodKind.Setter, Dispatch = IrDispatch.Virtual };

@@ -110,6 +110,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private const string Opt = "--opt";
   private const string DisableOpt = "--disable-opt";
   private const string ExplainOpt = "--explain-opt";
+  private const string DumpIr = "--dump-ir";
   private const string Compat = "--compat";
   private const string TypeReportOption = "--type-report";
   private const string RemarksOption = "--remarks";
@@ -149,6 +150,9 @@ public sealed partial class TranslateCommand : ICliCommand {
 
   private static readonly string[] _required = [From, To, Output];
 
+  // --to may be left out with --dump-ir alone, which writes the IR after the shared passes (#3429).
+  private static readonly string[] _declaredRequired = [From, Output];
+
   /// <summary>The name of the operand.</summary>
   private const string Operand = "file";
 
@@ -160,6 +164,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     [Opt] = "the optimization level",
     [DisableOpt] = "optimizations not to apply",
     [ExplainOpt] = "write every optimization applied to standard error",
+    [DumpIr] = "write the IR the backend receives as text to <output>/<file>.ir.txt; without --to, the IR after the shared passes",
     [Compat] = "the compatibility contract: semantic (the default) keeps what the source language defines, hardware also the width of every memory access (ADR 0014)",
     [RemarksOption] = "write every rewrite the rules applied or refused, with its proof or its reason code, as JSON, to a file or to standard output for -",
     [TypeReportOption] = "write how statically typed the translation is, as JSON, to a file or to standard output for -",
@@ -216,7 +221,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   public string Description => "translate a source file into another language; a prototype for small subsets of its languages, see the README for the planned interface";
 
   /// <summary>The options of the pass pipeline, which every pair of languages takes.</summary>
-  private static readonly OptionSpec[] _pipeline = [new(Opt, "<none|default>"), new(DisableOpt, "<O####>[,<O####>...]"), new(ExplainOpt, null), new(Compat, "<semantic|hardware>"), new(TypeReportOption, "<path|->"), new(RemarksOption, "<path|->")];
+  private static readonly OptionSpec[] _pipeline = [new(Opt, "<none|default>"), new(DisableOpt, "<O####>[,<O####>...]"), new(ExplainOpt, null), new(DumpIr, null), new(Compat, "<semantic|hardware>"), new(TypeReportOption, "<path|->"), new(RemarksOption, "<path|->")];
 
   /// <summary>The source languages; another one is another entry.</summary>
   private static readonly Frontend[] _frontends = [
@@ -276,6 +281,8 @@ public sealed partial class TranslateCommand : ICliCommand {
       .DistinctBy(option => option.Name);
     foreach (var option in options)
       command.Options.Add(Declared(option));
+
+    OptionRules.RequiredUnless(command, command.Options.First(option => option.Name == To), command.Options.First(option => option.Name == DumpIr));
   }
 
   /// <summary>The option of the command line for an option of the command: a flag, a list or a single value.</summary>
@@ -287,7 +294,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     var helpName = option.Value[1..option.Value.IndexOf('>')];
     return option.Name is DisableOpt or Export or Instantiate or Bind or PerlContractOption or VBScriptContractOption or KotlinWithOption
       ? new Option<string[]>(option.Name) { Description = description, HelpName = helpName }
-      : new Option<string>(option.Name) { Description = description, HelpName = helpName, Required = _required.Contains(option.Name) };
+      : new Option<string>(option.Name) { Description = description, HelpName = helpName, Required = _declaredRequired.Contains(option.Name) };
   }
 
   /// <summary>Runs the command with the standard languages.</summary>
@@ -347,14 +354,16 @@ public sealed partial class TranslateCommand : ICliCommand {
       return Refuse(context, $"unknown source language '{options[From]}'; the prototype reads {Listed(_frontends.Select(candidate => candidate.Name))}");
 
     var backends = this._backendsOfThis;
-    var backend = backends.FirstOrDefault(candidate => candidate.Name == options[To]);
-    if (backend is null)
-      return Refuse(context, $"unknown target language '{options[To]}'; the prototype writes {Listed(backends.Select(candidate => candidate.Name))}");
+    // Without --to (only with --dump-ir, which the grammar checks) no backend reads the module.
+    Backend? backend = null;
+    if (options.TryGetValue(To, out var target) && (backend = backends.FirstOrDefault(candidate => candidate.Name == target)) is null)
+      return Refuse(context, $"unknown target language '{target}'; the prototype writes {Listed(backends.Select(candidate => candidate.Name))}");
 
     // An option that is not required belongs to a source or to a target language, and only to the chosen one.
-    var foreign = options.Keys.FirstOrDefault(option => !_required.Contains(option) && _pipeline.All(pipeline => pipeline.Name != option) && !frontend.Has(option) && !backend.Has(option));
-    var misuse = foreign is null ? PipelineMisuse(options) ?? frontend.Misuse(options) ?? backend.Misuse(options)
+    var foreign = options.Keys.FirstOrDefault(option => !_required.Contains(option) && _pipeline.All(pipeline => pipeline.Name != option) && !frontend.Has(option) && backend?.Has(option) != true);
+    var misuse = foreign is null ? PipelineMisuse(options) ?? frontend.Misuse(options) ?? backend?.Misuse(options)
       : _frontends.Any(candidate => candidate.Has(foreign)) ? $"the option '{foreign}' does not apply to the source language '{frontend.Name}'"
+      : backend is null ? $"the option '{foreign}' applies to a target language, and --to names none"
       : $"the option '{foreign}' does not apply to the target language '{backend.Name}'";
     if (misuse is not null)
       return Refuse(context, misuse);
@@ -380,6 +389,9 @@ public sealed partial class TranslateCommand : ICliCommand {
       return (int)ExitCode.EnvironmentError;
     if (options.TryGetValue(RemarksOption, out var path) && !WriteReport(path, RemarkReport.Json(remarks), context))
       return (int)ExitCode.EnvironmentError;
+    if (backend is null)
+      return Dumped(optimized, file, options, context) ? (int)ExitCode.Success : (int)ExitCode.EnvironmentError;
+
     return Emit(optimized, options, context, backend, new Record(file, bytes, frontend.Name, caveats, applications, frontend.ImportBytes is not null, frontend.Recovers));
   }
 
@@ -471,17 +483,18 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// Runs the pass pipeline on an imported module with the options of the command line; with
   /// <c>--explain-opt</c> every rule application is written to the error stream as a note.
   /// </summary>
-  private static (IrModule Module, IReadOnlyList<RuleApplication> Applications, IReadOnlyList<RewriteRemark> Remarks) Optimized(string file, IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend) {
+  private static (IrModule Module, IReadOnlyList<RuleApplication> Applications, IReadOnlyList<RewriteRemark> Remarks) Optimized(string file, IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend? backend) {
     var disabled = options.TryGetValue(DisableOpt, out var list) ? list.Split(',').ToHashSet() : [];
     // The specialization of the arbitrary-precision integer is required: it runs at every level, --opt none too.
     var specialized = Registry.Runs(PyIntSpecialization.Id, LevelOf(options)!.Value, disabled) ? PyIntSpecialization.Run(module) : new OptimizationResult(module, []);
     // So is the de-dynamicization (ADR 0300), for a module whose variants a semantics table types.
     if (specialized.Module.DynamicSemantics is { } language && _semantics.TryGetValue(language, out var table))
-      specialized = specialized with { Module = DeDynamicize.Run(specialized.Module, table, new DeDynamicizeOptions { Unions = backend.WritesUnions }) };
+      specialized = specialized with { Module = DeDynamicize.Run(specialized.Module, table, new DeDynamicizeOptions { Unions = backend?.WritesUnions ?? false }) };
     var result = Optimizer.Run(specialized.Module, new OptimizerOptions {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
-      Target = backend.Target with { Native = CapabilityQuery(backend, options).Native },
+      // Without a backend the rules see the neutral target, which no target's capabilities narrow.
+      Target = backend is null ? RuleTarget.Neutral : backend.Target with { Native = CapabilityQuery(backend, options).Native },
       Contract = ContractOf(options),
       Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver(),
       // A function a rule changed is checked again (#157); a module the frontend left invalid is the backend's to refuse, not a rule's fault.
@@ -661,6 +674,9 @@ public sealed partial class TranslateCommand : ICliCommand {
     try {
       var full = context.Resolve(directory);
       Directory.CreateDirectory(full);
+      if (options.ContainsKey(DumpIr))
+        WriteIr(module, record?.File ?? module.Name, full, directory, context);
+
       var emission = backend.Emit(module, options, PassesOf(options), context.Layout);
       if (record is not null && options.ContainsKey(ExplainOpt))
         foreach (var application in emission.Applications)
@@ -1439,6 +1455,28 @@ public sealed partial class TranslateCommand : ICliCommand {
   }
 
   /// <summary>Reports a command line the command cannot carry out as <c>PLY0003</c>.</summary>
+  /// <summary>Writes the IR of a module that no backend reads, below the output directory (#3429).</summary>
+  /// <returns><see langword="false"/> when the directory or the file cannot be written.</returns>
+  private static bool Dumped(IrModule module, string file, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var directory = options[Output];
+    try {
+      var full = context.Resolve(directory);
+      Directory.CreateDirectory(full);
+      WriteIr(module, file, full, directory, context);
+      return true;
+    } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException) {
+      CliPaths.NotCreatable(directory, exception.Message, context);
+      return false;
+    }
+  }
+
+  /// <summary>The IR as <see cref="IrPrinter"/> writes it, as <c>&lt;stem&gt;.ir.txt</c> in the directory, named on standard output as typed.</summary>
+  private static void WriteIr(IrModule module, string file, string full, string directory, CliContext context) {
+    var name = Path.GetFileNameWithoutExtension(file) + ".ir.txt";
+    File.WriteAllText(Path.Combine(full, name), IrPrinter.Print(module), new UTF8Encoding(false));
+    context.Output.WriteLine(Path.Combine(directory, name));
+  }
+
   private static int Refuse(CliContext context, string message) {
     context.Report(Diagnostic.Create(CliDiagnostics.CommandLine, null, message));
     return (int)ExitCode.UsageError;
