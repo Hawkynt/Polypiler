@@ -793,13 +793,21 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     var reads = parameter.IsParameter
       && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter)
-      && this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(owner.Parameters.IndexOf(parameter)) is { } overriding && this.OnlyReads(overriding));
+      && this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(owner.Parameters.IndexOf(parameter)) is { } overriding && this.OnlyReads(overriding))
+      && !this.IsOpen(owner);
     this._reading.Remove(parameter);
     if (!reads || this._reading.Count == 0)
       this._readOnly[parameter] = reads;
 
     return reads;
   }
+
+  /// <summary>
+  /// Whether a method is one outside code is meant to implement (#2849): of a public class, its body only throws, and no override of
+  /// the file implements it. What an implementation from outside does with an array is not known, so it reads none.
+  /// </summary>
+  private bool IsOpen(FunctionModel model)
+    => model.Candidate.Class is { IsPublic: true } && model.Candidate.Function.Body is FunctionBody { Body: [ThrowStatement] } && this.OverridesOf(model).Count == 0;
 
   /// <summary>
   /// The functions of the methods that override the method of a function, directly or further down: a call of the method may reach any
@@ -833,11 +841,18 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (index < 0 || call.Arguments.Take(index + 1).Any(item => item is SpreadElement))
       return null;
 
-    if (this.Names.Callee(call.Callee) is { } callee)
-      return this.ModelOf(callee).Parameters.ElementAtOrDefault(index);
+    // The callee is named and its receiver typed in the function that hands the argument on, whichever function asks (#2849).
+    var asking = this._scope;
+    this.Enter(scope);
+    try {
+      if (this.Names.Callee(call.Callee) is { } callee)
+        return this.ModelOf(callee).Parameters.ElementAtOrDefault(index);
 
-    return call.Callee is MemberExpression { Computed: false } member && this.Of(member.Object).Class is { } type && Binder.KeyOf(member) is { } name
-      && this.MethodOf(type, name) is { } method ? this.ModelOf(method).Parameters.ElementAtOrDefault(index) : null;
+      return call.Callee is MemberExpression { Computed: false } member && this.Of(member.Object).Class is { } type && Binder.KeyOf(member) is { } name
+        && this.MethodOf(type, name) is { } method ? this.ModelOf(method).Parameters.ElementAtOrDefault(index) : null;
+    } finally {
+      this._scope = asking;
+    }
   }
 
   /// <summary>
@@ -858,6 +873,14 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         // Handed on to a function or a method of the file that only reads it there, it is read (#2756).
         if (parent is CallExpression handing && handing.Callee != node && this.HandedTo(scope, handing, node) is { } handed)
           return this.OnlyReads(handed);
+
+        // Its elements appended to a list, l.push(...a) or l.push.apply(l, a), are read (#2849): the list holds the elements, not a.
+        // Elements that are references stay shared, and a write through the list's reaches the caller's: those are kept, not read.
+        if ((parameter.Declared ?? parameter.Entry) is { Kind: JsKind.Array, Element.Kind: JsKind.Number or JsKind.BigInt or JsKind.Boolean or JsKind.String }
+          && (parent is SpreadElement && above is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "push" or "unshift" } } }
+            || parent is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "apply" }, Object: MemberExpression { Computed: false, Property: Identifier { Name: "push" or "unshift" } } }, Arguments: [_, var appended] }
+              && appended == node))
+          return true;
 
         // A test of the reference, !a or a == null, and a typed array or an Array made of its elements read it as well (#2611).
         if (parent is UnaryExpression { Operator: Acornima.Operator.LogicalNot }

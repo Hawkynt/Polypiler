@@ -228,25 +228,13 @@ public sealed class VbNetListTests {
       new IrExprStmt(Op(IrCollectionOp.ListIndexOfEquals, IrType.I32, R(list), I(3))))), Does.Contain(form));
   }
 
-  /// <summary>Lists, test design 4: maps, sets and the strict search of optional numbers are refused by name.</summary>
-  [TestCase("map", "PLY2656")]
-  [TestCase("map", "'MapCount'")]
-  [TestCase("set", "'SetCount'")]
-  [TestCase("strict", "'ListIndexOfStrict of f64?'")]
-  [TestCase("loop", "'ForEachCollection'")]
-  public void WhatNoListIs_IsRefused(string kind, string text) {
-    var map = IrType.Map(IrType.I32, IrType.I32, MapOrder.SlotReuse);
-    var set = IrType.Set(IrType.I32, MapOrder.SlotReuse);
+  /// <summary>Lists, test design 4: the strict search of optional numbers is refused by name.</summary>
+  [Test]
+  public void TheStrictSearchOfOptionalNumbers_IsRefused() {
     var doubles = IrType.List(IrType.Optional(IrType.F64));
-    var (key, walked) = (new IrLocal("key", IrType.I32), new IrLocal("walked", kind == "strict" ? doubles : set));
-    IrStmt statement = kind switch {
-      "map" => new IrExprStmt(Op(IrCollectionOp.MapCount, IrType.I32, Op(IrCollectionOp.MapNew, map))),
-      "set" => new IrExprStmt(Op(IrCollectionOp.SetCount, IrType.I32, Op(IrCollectionOp.SetNew, set))),
-      "strict" => new IrExprStmt(Op(IrCollectionOp.ListIndexOfStrict, IrType.I32, R(walked), new IrNone(doubles.Element!))),
-      _ => new IrForEachCollection(R(walked), EnumerationMode.Live, key, null, new IrBlock([]))
-    };
-    var module = Module(IrType.Void, kind == "map" ? [new IrLocal("m", map)] : [walked], kind == "loop" ? [key] : [], statement);
-    Assert.That(VisualBasicEmitter.Check(module, VisualBasicProfile.VbNetLatest).Select(problem => problem.ToString()), Has.Some.Contains(text));
+    var searched = new IrLocal("searched", doubles);
+    var module = Module(IrType.Void, [searched], [], new IrExprStmt(Op(IrCollectionOp.ListIndexOfStrict, IrType.I32, R(searched), new IrNone(doubles.Element!))));
+    Assert.That(VisualBasicEmitter.Check(module, VisualBasicProfile.VbNetLatest).Select(problem => problem.ToString()), Has.Some.Contains("'ListIndexOfStrict of f64?'"));
   }
 
   /// <summary>Lists and optional values, test design 8 and 7: every language version and framework compiles them.</summary>

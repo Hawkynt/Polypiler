@@ -23,16 +23,11 @@ public static partial class GoEmitter {
     /// <param name="step">The step.</param>
     /// <returns>The statement, or <see langword="null"/> for any other loop.</returns>
     private GoStmt? AppendAll(IrLocal counter, IrExpr first, IrExpr condition, IReadOnlyList<IrStmt> body, IrStmt step) {
-      if (first is not IrConst { Value: 0 } || !IsNext(step, counter) || condition is not IrBinary { Op: IrBinaryOp.Less, Left: IrLocalRef { Local: var tested } } test || tested != counter)
+      if (first is not IrConst { Value: 0 } || Limit(counter, condition, step) is not { } limit)
         return null;
 
-      var source = Whole(test.Right) switch {
-        IrArrayLength { Array: var array } when IsSlice(array.Type) => array,
-        IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var list] } => list,
-        _ => null
-      };
-      return source is not null && IsPath(source) && Appended(body) is var (target, value) && Element(value) is var (from, index) && from == source
-        && Whole(index) is IrLocalRef { Local: var read } && read == counter
+      return Measured(limit) is { } source && IsPath(source) && Appended(body) is var (target, value) && Element(value) is var (from, index) && from == source
+        && IsCounter(index, counter)
         ? this.AppendAll(target, source)
         : null;
     }

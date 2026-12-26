@@ -14,7 +14,7 @@ namespace Polypiler.Core.Backends.Jvm;
 internal sealed class JvmWordFacts {
 
   /// <summary>The most expressions the search visits in a module.</summary>
-  public const int Budget = 1_500_000;
+  public const int Budget = 2_500_000;
 
   /// <summary>After so many rounds the facts grow in large steps.</summary>
   private const int Patience = 6;
@@ -40,9 +40,20 @@ internal sealed class JvmWordFacts {
   private readonly Dictionary<string, JvmWholeRange?> _results = new(StringComparer.Ordinal);
   private readonly Dictionary<string, JvmWordWalk> _walks = new(StringComparer.Ordinal);
   private readonly Dictionary<string, HashSet<IrLocal>> _words = new(StringComparer.Ordinal);
+  private readonly Dictionary<IrModuleConst, JvmWholeRange?> _constants = new(ReferenceEqualityComparer.Instance);
   private int _visits;
   private int _round;
-  private bool _changed;
+
+  /// <summary>How many facts have changed, and the number of the last change of each: of a result, of arguments, of what is stored.</summary>
+  private int _version;
+
+  private readonly Dictionary<object, int> _changes = [];
+
+  /// <summary>The facts each function read when it was walked last, and how many had changed before that.</summary>
+  private readonly Dictionary<string, (int Version, HashSet<object> Facts)> _reads = new(StringComparer.Ordinal);
+
+  /// <summary>The facts the function that is walked has read.</summary>
+  private HashSet<object> _read = [];
 
   public JvmWordFacts(IrModule module, int budget) {
     this._budget = budget;
@@ -57,13 +68,18 @@ internal sealed class JvmWordFacts {
     }).OfType<string>().ToHashSet(StringComparer.Ordinal);
     var called = nodes.OfType<IrCall>().Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
     this._members = module.Types.OfType<IrClassType>().SelectMany(type => type.Methods.Select(method => method.Function).Concat(type.Constructors.Select(constructor => constructor.Function))).ToHashSet(StringComparer.Ordinal);
-    this._own = module.Functions.Where(function => !function.IsPublic && function.Defaults.Count == 0 && called.Contains(function.Name)).Select(function => function.Name).Except(this._values).Except(this._members).Except(initial.OfType<IrCall>().Select(call => call.Function)).ToHashSet(StringComparer.Ordinal);
+    var first = initial.OfType<IrCall>().Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
+    this._own = module.Functions.Where(function => !function.IsPublic && function.Defaults.Count == 0 && called.Contains(function.Name)).Select(function => function.Name).Except(this._values).Except(this._members).Except(first).ToHashSet(StringComparer.Ordinal);
+    this.Arrays = new(module, this._own, first.Union(this._values).Union(this._members).ToHashSet(StringComparer.Ordinal));
     this._small = module.Functions.Where(function => IrTree.Nodes(function.Body).Take(Small + 1).Count() <= Small).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
-    // A caller of an exported function may give it an array of any numbers; an element an address leads to may get any.
-    this.HoldsWords = !module.Functions.Any(function => function.IsPublic && function.Parameters.Any(parameter => Holds(parameter.Type))) && !nodes.Any(node => node is IrRef { Type.IsBigInt: true });
+    // A caller of an exported function may give it arrays of any numbers; an element an address leads to may get any.
+    this.HoldsWords = !this.Arrays.IsMixed && !module.Functions.Any(function => function.IsPublic && function.Parameters.Any(parameter => Holds(parameter.Type) && !JvmWordArrays.IsArray(parameter.Type))) && !nodes.Any(node => node is IrRef { Type.IsBigInt: true });
   }
 
-  /// <summary>Whether every arbitrary-precision integer the module puts into an array, a list, a field or a global is a word.</summary>
+  /// <summary>The arrays and lists, the fields and the globals; what one that is known holds does not count for <see cref="HoldsWords"/>.</summary>
+  public JvmWordArrays Arrays { get; }
+
+  /// <summary>Whether every arbitrary-precision integer the module puts where <see cref="Arrays"/> does not follow it is a word.</summary>
   public bool HoldsWords { get; private set; }
 
   /// <summary>Whether only calls in functions of the module reach a function, so that its parameters and its result can change.</summary>
@@ -99,23 +115,36 @@ internal sealed class JvmWordFacts {
   /// <summary>Looks for the facts.</summary>
   /// <returns>Whether they were found within the budget.</returns>
   public bool Find() {
+    int before;
     do {
-      this._changed = false;
+      before = this._version;
       ++this._round;
       foreach (var global in this._module.Globals)
         if (global.Initializer is { } initializer)
-          new JvmWordWalk(this, null).Initialize(initializer);
+          new JvmWordWalk(this, null).Initialize(global, initializer);
       foreach (var function in this._module.Functions)
-        if (!this._own.Contains(function.Name) || this._arguments.ContainsKey(function.Name))
+        if ((!this._own.Contains(function.Name) || this._arguments.ContainsKey(function.Name)) && this.IsStale(function.Name))
           this.Walk(function);
-    } while (this._changed && this._visits <= this._budget);
+    } while (this._version != before && this._visits <= this._budget);
 
     foreach (var (name, walk) in this._walks)
       this._words[name] = [.. walk.Private().Where(local => this._own.Contains(name) || !this._functions[name].Parameters.Contains(local))];
     return this._visits <= this._budget;
   }
 
+  private void Changed(object fact) => this._changes[fact] = ++this._version;
+
+  /// <summary>Whether a function was not walked yet, or a fact it read has changed since.</summary>
+  private bool IsStale(string function)
+    => !this._reads.TryGetValue(function, out var last) || last.Facts.Any(fact => this._changes.GetValueOrDefault(fact) > last.Version);
+
+  private static (string Function, bool IsResult) ResultOf(string function) => (function, true);
+
+  private static (string Function, bool IsResult) ArgumentsOf(string function) => (function, false);
+
   private void Walk(IrFunction function) {
+    this._read = [ArgumentsOf(function.Name)];
+    this._reads[function.Name] = (this._version, this._read);
     var walk = this._walks[function.Name] = new JvmWordWalk(this, function);
     walk.Run(this._arguments.GetValueOrDefault(function.Name));
     if (!walk.Returns)
@@ -127,13 +156,22 @@ internal sealed class JvmWordFacts {
       return;
 
     this._results[function.Name] = after;
-    this._changed = true;
+    this.Changed(ResultOf(function.Name));
     if (function.ReturnType.IsBigInt && this._values.Contains(function.Name))
       this.Store(after);
   }
 
   private JvmWholeRange? Joined(JvmWholeRange? before, JvmWholeRange? more)
     => before is not { } a || more is not { } b ? null : this._round > Patience ? a.Widened(b) : a.With(b);
+
+  /// <summary>The integers a constant of the module holds, as a value or in its table; <see langword="null"/> for one of another type.</summary>
+  public JvmWholeRange? Constant(IrModuleConst constant) {
+    if (!this._constants.TryGetValue(constant, out var range))
+      this._constants[constant] = range = (constant.Type.Element ?? constant.Type).Integral is { IsInteger: true } type && constant.Values.Count > 0
+        ? constant.Values.Select(value => JvmWholeRange.Of(IrOperators.Number(type, value))).Aggregate((all, value) => all.With(value))
+        : null;
+    return range;
+  }
 
   /// <summary>Counts an expression visited; <see langword="false"/> when there were too many.</summary>
   public bool Visit() => ++this._visits <= this._budget;
@@ -144,7 +182,32 @@ internal sealed class JvmWordFacts {
       return;
 
     this.HoldsWords = false;
-    this._changed = true;
+    this.Changed(nameof(this.HoldsWords));
+  }
+
+  /// <summary>Whether what an expression reads is taken as a word: every number the module puts there is one.</summary>
+  /// <param name="function">The function; empty for the first value of a global.</param>
+  /// <param name="expression">The expression.</param>
+  public bool IsWordLoad(string function, IrExpr expression) {
+    if (!IsLoad(expression))
+      return false;
+    var holder = JvmWordArrays.Holder(expression);
+    var isKnown = this.Arrays.IsKnown(function, holder);
+    this._read.Add(isKnown ? this.Arrays.KeyOf(function, holder) : nameof(this.HoldsWords));
+    return isKnown ? this.Arrays.HasWords(function, holder) : this.HoldsWords;
+  }
+
+  /// <summary>Takes a number an array, a field or a global gets that may be one of <see cref="Arrays"/>.</summary>
+  /// <param name="function">The function that writes it.</param>
+  /// <param name="array">The expression that gives the array, or reads the field or global.</param>
+  /// <param name="range">The number.</param>
+  public void Store(string function, IrExpr array, JvmWholeRange? range) {
+    var isKnown = this.Arrays.IsKnown(function, array);
+    if (isKnown && (range is not { } number || !number.IsIn(JvmWholeRange.Word)))
+      if (this.Arrays.Widen(function, array))
+        this.Changed(this.Arrays.KeyOf(function, array));
+    if (!isKnown || this.Arrays.IsShared(function, array))
+      this.Store(range);
   }
 
   /// <summary>Takes the arguments of a call.</summary>
@@ -154,14 +217,14 @@ internal sealed class JvmWordFacts {
 
     if (!this._arguments.TryGetValue(function, out var known)) {
       this._arguments[function] = [.. arguments];
-      this._changed = true;
+      this.Changed(ArgumentsOf(function));
       return;
     }
 
     for (var index = 0; index < known.Length; ++index)
       if (this.Joined(known[index], arguments[index]) is var joined && joined != known[index]) {
         known[index] = joined;
-        this._changed = true;
+        this.Changed(ArgumentsOf(function));
       }
   }
 
@@ -179,6 +242,7 @@ internal sealed class JvmWordFacts {
       return (walk.Returns, walk.Result);
     }
 
+    this._read.Add(ResultOf(function));
     return (this._results.TryGetValue(function, out var result), result);
   }
 
