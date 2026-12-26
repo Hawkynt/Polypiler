@@ -236,4 +236,114 @@ public sealed class JavaScriptConstructorExitTests {
   public void APushOnAnArrayThatMayBeFrozen_MayThrowAndAnOrdinaryOneNot()
     => Assert.That((Field("Frozen", "n").IsOptional, Field("Open", "n").IsOptional), Is.EqualTo((true, false)));
 
+  /// <summary>
+  /// What holds <c>this</c> past a failed construction (#3449): the base constructor, a setter it runs and a method of the class
+  /// hold nothing where their bodies store <c>this</c> nowhere, so a setter that may throw from the base constructor marks none of
+  /// the fields the derived one assigns after it; an Array of the module that <c>this</c> is pushed onto does. A throw a
+  /// <c>catch</c> of the constructor catches is no exit, and what the <c>try</c> assigned is undefined after it. A method of the
+  /// function the base constructor hands <c>this</c> to reads the derived field before it is assigned, as node does.
+  /// </summary>
+  private const string Holding = """
+    class Instance {
+      constructor() {
+        /** @type {int32} */
+        this.tagSize = 0;
+      }
+    }
+    class Sized extends Instance {
+      /** @param {int32} least */
+      constructor(least) {
+        super();
+        /** @type {int32} */
+        this.least = least;
+        /** @type {int32} */
+        this.KEY_SIZE = 32;
+        /** @type {int32} */
+        this._tag = 16;
+      }
+      /** @param {int32} size */
+      set tagSize(size) {
+        if (size !== 0) {
+          if (size < this.least)
+            throw new Error("too small");
+        }
+        this._tag = size ? size : 16;
+      }
+      /** @returns {int32} */
+      get tagSize() { return this._tag; }
+    }
+    export function sized(n) { const s = new Sized(n); return s.KEY_SIZE + s.least + s.tagSize; }
+    /** @type {Registered[]} */
+    const registry = [];
+    class Registered {
+      /** @param {int32} n */
+      constructor(n) {
+        registry.push(this);
+        this.check(n);
+        /** @type {int32} */
+        this.n = n;
+      }
+      /** @param {int32} n */
+      check(n) { if (n < 0) throw new Error("negative"); }
+    }
+    export function registered(n) { registry.length = 0; try { const made = new Registered(n); made.check(n); } catch (e) { } return registry[0].n + 1; }
+    class Tried {
+      /** @param {int32} n */
+      constructor(n) {
+        try {
+          /** @type {int32} */
+          this.v = parse(n);
+        } catch (e) {
+        }
+        /** @type {int32} */
+        this.w = this.v === undefined ? -1 : this.v;
+      }
+    }
+    /** @param {int32} n @returns {int32} */
+    function parse(n) { if (n < 0) throw new Error("negative"); return n * 2; }
+    export function tried(n) { return new Tried(n).w; }
+    class Base {
+      constructor() {
+        /** @type {number} */
+        this.first = describe(this);
+      }
+    }
+    /** @param {Peeking} made @returns {number} */
+    function describe(made) { return made.n + 1; }
+    class Peeking extends Base {
+      /** @param {int32} n */
+      constructor(n) {
+        super();
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    export function peeking(n) { return new Peeking(n).first; }
+    """;
+
+  private static readonly System.Lazy<IrModule> _holding = new(() => {
+    var imported = JavaScriptFrontend.Import("holding.mjs", Holding);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    return imported.Module!;
+  });
+
+  [TestCase("Sized", "KEY_SIZE", false)]
+  [TestCase("Sized", "_tag", false)]
+  [TestCase("Sized", "least", true)]
+  [TestCase("Registered", "n", true)]
+  [TestCase("Tried", "v", true)]
+  [TestCase("Tried", "w", false)]
+  [TestCase("Peeking", "n", true)]
+  public void OnlyAnObjectSomethingOutsideHolds_LeavesAFailedConstructionWithoutItsFields(string type, string name, bool optional)
+    => Assert.That(_holding.Value.Types.OfType<IrClassType>().Single(candidate => candidate.Name == type).Fields.Single(candidate => candidate.Name == name).Type.IsOptional, Is.EqualTo(optional));
+
+  [TestCase("sized", 4, 52d)]
+  [TestCase("registered", 4, 5d)]
+  [TestCase("registered", -1, double.NaN)]
+  [TestCase("tried", 4, 8d)]
+  [TestCase("tried", -1, -1d)]
+  [TestCase("peeking", 4, double.NaN)]
+  public void TheHoldingCases_GiveTheValuesNodeGives(string function, int n, double expected)
+    => Assert.That(System.Convert.ToDouble(IrInterpreter.Call(_holding.Value, function, [(double)n])), Is.EqualTo(expected));
+
 }

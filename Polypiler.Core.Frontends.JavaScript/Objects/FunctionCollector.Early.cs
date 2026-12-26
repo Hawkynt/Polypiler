@@ -47,6 +47,12 @@ internal sealed partial class FunctionCollector {
 
     private bool _escaped;
 
+    /// <summary>Whether something outside the object may hold <c>this</c>, so that a failed construction leaves it reachable (#3449).</summary>
+    private bool _held;
+
+    /// <summary>How many <c>try</c> blocks with a <c>catch</c> the walk is in: a throw there is caught, no exit.</summary>
+    private int _catching;
+
     /// <summary>The keys of the fields read before they are assigned.</summary>
     public HashSet<string> Early { get; } = [];
 
@@ -59,17 +65,17 @@ internal sealed partial class FunctionCollector {
       IEnumerable<Statement> statements = body switch { FunctionBody function => function.Body, BlockStatement block => block.Body, _ => [(Statement)body] };
       foreach (var statement in statements) {
         // A statement of the constructor itself, not of a method it runs, that may return lets the object go without what is not assigned yet (#3449).
-        var leaves = inlining.Count == 0 && statement is not (IfStatement or BlockStatement);
+        var leaves = inlining.Count == 0 && statement is not (IfStatement or BlockStatement or TryStatement);
         if (Stops(statement)) {
           exit ??= [.. this._assigned];
           if (leaves)
             this.Leave(this._assigned);
         }
 
-        HashSet<string>? throwing = leaves && this.MayThrow(statement) ? [.. this._assigned] : null;
+        HashSet<string>? throwing = leaves && this._catching == 0 && this.MayThrow(statement) ? [.. this._assigned] : null;
         this.Step(statement, inlining);
-        // A throw out of the constructor, by a throw or by a call, lets the object go only where something holds it already.
-        if (throwing is not null && this._escaped)
+        // A throw out of the constructor, by a throw or by a call, lets the object go only where something outside holds it.
+        if (throwing is not null && this._held)
           this.Leave(throwing);
       }
 
@@ -113,6 +119,9 @@ internal sealed partial class FunctionCollector {
         case BlockStatement block:
           this.Run(block, inlining);
           break;
+        case TryStatement attempt:
+          this.Try(attempt, inlining);
+          break;
         case IfStatement branch:
           this.Scan(branch.Test);
           var before = this._assigned;
@@ -140,6 +149,31 @@ internal sealed partial class FunctionCollector {
           this.Scan(statement);
           break;
       }
+    }
+
+    /// <summary>
+    /// Runs a <c>try</c>: a throw its <c>catch</c> catches is no exit, and the <c>catch</c> and what follows see only what was assigned
+    /// before the <c>try</c> or in both; a <c>try</c> without a <c>catch</c> lets a throw out as before.
+    /// </summary>
+    private void Try(TryStatement attempt, HashSet<Candidate> inlining) {
+      var before = this._assigned;
+      this._assigned = [.. before];
+      if (attempt.Handler is not null)
+        ++this._catching;
+
+      this.Run(attempt.Block, inlining);
+      if (attempt.Handler is not null)
+        --this._catching;
+
+      var tried = this._assigned;
+      if (attempt.Handler is { } handler) {
+        this._assigned = [.. before];
+        this.Run(handler.Body, inlining);
+        this._assigned = Ends(attempt.Block) ? this._assigned : Ends(handler.Body) ? tried : [.. tried.Intersect(this._assigned)];
+      }
+
+      if (attempt.Finalizer is { } finalizer)
+        this.Run(finalizer, inlining);
     }
 
     /// <summary>Whether a statement always ends the function: a return or a throw, a block that ends with one, or an if both of whose branches do.</summary>
@@ -172,6 +206,7 @@ internal sealed partial class FunctionCollector {
       var reads = Reach.Reads(node, false);
       this.Take(reads.Where(member => member.Object is ThisExpression || member.Object is Identifier { Name: var name } && this._aliases.Contains(name)));
       this._escaped |= this.Hands(node, null);
+      this._held |= this.Holds(node, null, null, owner, []);
       if (!this._escaped)
         return;
 
@@ -186,6 +221,79 @@ internal sealed partial class FunctionCollector {
       foreach (var key in reads.Select(Binder.KeyOf).OfType<string>())
         if (!this._assigned.Contains(key))
           this.Early.Add(key);
+    }
+
+    /// <summary>
+    /// Whether a node stores <c>this</c> where it outlives a failed construction (#3449). A read or a store of a field through it does
+    /// not; nor does a call of a method, an accessor or the base constructor whose body this follows by name and finds holding nothing.
+    /// Anything else counts: <c>this</c> or a name of it as a value - passed to any other function, stored, returned or thrown - and a
+    /// function or arrow that captures it, unless it is called where it stands. <paramref name="type"/> is the class whose code the node
+    /// is, which <c>super</c> names the base of; <paramref name="following"/> the bodies followed already.
+    /// </summary>
+    private bool Holds(Node node, Node? parent, Node? grandparent, ClassModel type, HashSet<Node> following) {
+      switch (node) {
+        case ThisExpression or Super when parent is MemberExpression { Computed: false } member && member.Object == node && Binder.KeyOf(member) is { } key:
+          return this.Through(member, key, grandparent, node is Super ? type.Base : null, following);
+        case Super when parent is CallExpression:
+          return this.Constructs(type, following);
+        case ThisExpression or Super:
+          return true;
+        case Identifier { Name: var name } when this._aliases.Contains(name) && ReferenceEquals(type, owner):
+          return parent is not MemberExpression { Computed: false } held || held.Object != node || Binder.KeyOf(held) is not { } aliased
+            || this.Through(held, aliased, grandparent, null, following);
+        case ArrowFunctionExpression or FunctionExpression when Reach.Descendants(node, node is ArrowFunctionExpression).Skip(1).Any(inner => inner is ThisExpression or Super)
+            && !(parent is CallExpression call && call.Callee == node):
+          return true;
+        case FunctionExpression or FunctionDeclaration or ClassDeclaration or ClassExpression:
+          return false;
+      }
+
+      foreach (var child in node.ChildNodes)
+        if (this.Holds(child, node, parent, type, following))
+          return true;
+
+      return false;
+    }
+
+    /// <summary>
+    /// Whether an access of a key through <c>this</c> holds it: a field does not; a method called, a getter read or a setter stored runs
+    /// its body, which may; a method read without a call hands it on bound. <paramref name="from"/> is the class <c>super.key</c> looks in.
+    /// </summary>
+    private bool Through(MemberExpression member, string key, Node? grandparent, ClassModel? from, HashSet<Node> following) {
+      var type = from ?? owner;
+      var stored = grandparent is AssignmentExpression assignment && assignment.Left == member;
+      var updated = stored && ((AssignmentExpression)grandparent!).Operator != Operator.Assignment || grandparent is UpdateExpression;
+      if (grandparent is CallExpression call && call.Callee == member)
+        return type.Member(MemberKind.Method, key) is not { } method || this.Follows(method, following);
+
+      var getter = type.Member(MemberKind.Getter, key);
+      var setter = type.Member(MemberKind.Setter, key);
+      if (getter is null && setter is null)
+        return type.Member(MemberKind.Method, key) is not null;
+
+      return (!stored || updated) && getter is not null && this.Follows(getter, following) || (stored && setter is not null && this.Follows(setter, following));
+    }
+
+    /// <summary>Whether a call of the base constructor of a class holds <c>this</c>: the base's own constructor, or the one it inherits; an outside base may.</summary>
+    private bool Constructs(ClassModel type, HashSet<Node> following) {
+      for (var current = type; ;) {
+        if (current.Base is null)
+          return current.BaseName is not null;
+
+        current = current.Base;
+        if (current.Constructor is { } constructor)
+          return this.Follows(constructor, following);
+      }
+    }
+
+    /// <summary>Whether the body of a member holds <c>this</c>; a body met again holds nothing more.</summary>
+    private bool Follows(Candidate member, HashSet<Node> following) {
+      var body = (Node)member.Function;
+      if (!following.Add(body))
+        return false;
+
+      return member.Function.Params.Any(parameter => this.Holds(parameter, body, null, member.Class ?? owner, following))
+        || this.Holds(((IFunction)body).Body, body, null, member.Class ?? owner, following);
     }
 
     /// <summary>
