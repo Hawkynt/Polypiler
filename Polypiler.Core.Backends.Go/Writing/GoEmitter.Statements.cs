@@ -49,7 +49,6 @@ public static partial class GoEmitter {
       this._enclosed = null;
       this._caught = null;
       this._body = function?.Body ?? new([]);
-      this._last = function?.Body.Statements.LastOrDefault();
       this._referenced.Clear();
       this._referenced.UnionWith(this._types.Values);
       if (function is null) {
@@ -150,7 +149,7 @@ public static partial class GoEmitter {
         this._scopes[^1].Add(local);
       }
 
-      body.AddRange(this.Statements(function.Body.Statements));
+      body.AddRange(this.Statements(function.Body.Statements, ends: true));
       this._scopes.Clear();
       if (function.ReturnType.Representation == IrType.Void && body.Count > 0 && body[^1] is GoReturn { Results.Count: 0 })
         body.RemoveAt(body.Count - 1);
@@ -223,7 +222,8 @@ public static partial class GoEmitter {
     /// <summary>The statements of a block in a scope of their own.</summary>
     /// <param name="statements">The statements.</param>
     /// <param name="ahead">The statement directly in front of a block that stands among others.</param>
-    private List<GoStmt> Statements(IReadOnlyList<IrStmt> statements, IrStmt? ahead = null) {
+    /// <param name="ends">Whether nothing of the Go function or function literal around the block follows it.</param>
+    private List<GoStmt> Statements(IReadOnlyList<IrStmt> statements, IrStmt? ahead = null, bool ends = false) {
       this._scopes.Add([]);
       var output = new List<GoStmt>();
       for (var index = 0; index < statements.Count; ++index) {
@@ -239,7 +239,7 @@ public static partial class GoEmitter {
           continue;
         }
 
-        this.Statement(statements[index], output);
+        this.Statement(statements[index], output, ends && index + 1 == statements.Count);
       }
 
       this._scopes.RemoveAt(this._scopes.Count - 1);
@@ -247,12 +247,12 @@ public static partial class GoEmitter {
     }
 
     /// <summary>Writes one statement with the prelude its expressions need in front of it.</summary>
-    private void Statement(IrStmt statement, List<GoStmt> output) {
+    private void Statement(IrStmt statement, List<GoStmt> output, bool ends) {
       var saved = this._prelude;
       this._prelude = [];
       this.Within(statement, 1);
       try {
-        var written = this.Produce(statement).ToList();
+        var written = this.Produce(statement, ends).ToList();
         output.AddRange(this._prelude);
         output.AddRange(written);
       } finally {
@@ -263,11 +263,17 @@ public static partial class GoEmitter {
 
     private bool IsDeclared(IrLocal local) => this._scopes.Any(scope => scope.Contains(local));
 
-    private IEnumerable<GoStmt> Produce(IrStmt statement) {
+    /// <summary>The Go of a statement.</summary>
+    /// <param name="statement">The statement.</param>
+    /// <param name="ends">Whether nothing of the Go function or function literal around it follows, so that it may defer.</param>
+    private IEnumerable<GoStmt> Produce(IrStmt statement, bool ends) {
       switch (statement) {
+        case IrBlock block when GoResourceScopes.ScopeOf(block) is { } attempt:
+          // A name is one local's in the whole function, so the resource needs no block of its own.
+          return ends ? this.Statements(block.Statements, this._ahead, true) : this.InLiteral(attempt, block.Statements);
         case IrBlock block: {
           // A block that declares nothing is no scope Go needs: its statements stand in the enclosing one.
-          var inner = this.Statements(block.Statements, this._ahead);
+          var inner = this.Statements(block.Statements, this._ahead, ends);
           return Declares(inner) ? [new GoBlockStmt(new GoBlock(inner))] : inner;
         }
         case IrDeclare declaration:
@@ -290,7 +296,7 @@ public static partial class GoEmitter {
         case IrWriteLine line:
           return [new GoExprStmt(Call(Member("fmt", "Println"), this.Expression(this.MayBeNull(line.Value) ? new IrCoalesce(this.Nullable(line.Value), new IrStrConst("")) : line.Value)))];
         case IrIf conditional:
-          return this.If(conditional);
+          return this.If(conditional, ends);
         case IrWhile or IrFor when this.AppendRange(statement) is { } range:
           return [range];
         case IrWhile loop:
@@ -323,7 +329,7 @@ public static partial class GoEmitter {
         case IrRethrow:
           return [new GoExprStmt(Call(Name("panic"), Name(this._caught!)))];
         case IrTry attempt:
-          return this.Try(attempt);
+          return this.Try(attempt, ends);
         default:
           this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct '{KindOf(statement)}' cannot be emitted as Go");
           return [];
@@ -550,14 +556,14 @@ public static partial class GoEmitter {
     /// needs no statements; where the then branch cannot fall through, the else branch follows the
     /// <c>if</c> outdented, as Go is written, unless it declares a name the enclosing block could have.
     /// </summary>
-    private IEnumerable<GoStmt> If(IrIf conditional) {
+    private IEnumerable<GoStmt> If(IrIf conditional, bool ends) {
       var condition = this.Expression(conditional.Condition);
-      var then = this.Statements(conditional.Then.Statements);
+      var then = this.Statements(conditional.Then.Statements, ends: ends);
       if (conditional.Else is not { } otherwise)
         return [new GoIf(null, condition, new GoBlock(then), null)];
 
       if (Terminates(then)) {
-        var outdented = this.Statements(otherwise.Statements);
+        var outdented = this.Statements(otherwise.Statements, ends: ends);
         if (!Declares(outdented))
           return [new GoIf(null, condition, new GoBlock(then), null), .. outdented];
       }
@@ -566,14 +572,14 @@ public static partial class GoEmitter {
         var (_, prelude) = this.Capture(chained.Condition);
         if (prelude.Count == 0) {
           this._scopes.Add([]);
-          var inner = this.If(chained).ToList();
+          var inner = this.If(chained, ends).ToList();
           this._scopes.RemoveAt(this._scopes.Count - 1);
           if (inner is [GoIf elseIf])
             return [new GoIf(null, condition, new GoBlock(then), elseIf)];
         }
       }
 
-      var elseStatements = this.Statements(otherwise.Statements);
+      var elseStatements = this.Statements(otherwise.Statements, ends: ends);
       return [new GoIf(null, condition, new GoBlock(then), elseStatements.Count == 0 ? null : new GoBlockStmt(new GoBlock(elseStatements)))];
     }
 

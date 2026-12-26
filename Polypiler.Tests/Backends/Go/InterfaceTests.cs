@@ -197,16 +197,18 @@ public sealed class InterfaceTests {
 
   /// <summary>What the IR allows and the C# frontend writes with a cast or not at all.</summary>
   [Test]
-  public void ACallOnAClass_GoesThroughTheInterface_AndAClassWithoutObjectsGivesNil() {
+  public void ACallOnAClass_IsThatOfItsMethod_AndAClassWithoutObjectsGivesNil() {
     var module = PrototypeFixture.Import("S.cs", $"{Types}public static class S {{ public static int G(I i) => i.M(); }}");
     var method = module.Types.OfType<IrInterfaceType>().First().Methods[0];
-    IrFunction Calling(string name, string type) {
-      var o = new IrLocal("o", IrType.Object(module.Types.OfType<IrClassType>().Single(declared => declared.Name == type)));
-      return GoIr.Function(name, IrType.I32, [o], new IrReturn(new IrMethodCall(IrType.I32, method, GoIr.R(o), []) { Kind = IrMethodCallKind.Interface }));
-    }
-
-    var text = GoIr.Emit(module with { Functions = [.. module.Functions, Calling("first", "A"), Calling("second", "None")] });
-    Assert.That(text, Does.Contain("return plyAAsI(o).M()\n").And.Contain("func plyNoneAsI(o *None) I {\n\tif o == nil {\n\t\treturn nil\n\t}\n\treturn nil\n}"));
+    var contract = IrType.Object(module.Types.OfType<IrInterfaceType>().First());
+    IrLocal Of(string type) => new("o", IrType.Object(module.Types.OfType<IrClassType>().Single(declared => declared.Name == type)));
+    var (a, none) = (Of("A"), Of("None"));
+    var text = GoIr.Emit(module with {
+      Functions = [.. module.Functions,
+      GoIr.Function("first", IrType.I32, [a], new IrReturn(new IrMethodCall(IrType.I32, method, GoIr.R(a), []) { Kind = IrMethodCallKind.Interface })),
+      GoIr.Function("second", contract, [none], new IrReturn(new IrCast(contract, GoIr.R(none))))]
+    });
+    Assert.That(text, Does.Contain("return plyNotNilA(o).M()\n").And.Contain("func plyNoneAsI(o *None) I {\n\tif o == nil {\n\t\treturn nil\n\t}\n\treturn nil\n}"));
   }
 
   /// <summary>Array elements, a choice and a cast as the IR has them, which the C# frontend writes otherwise.</summary>

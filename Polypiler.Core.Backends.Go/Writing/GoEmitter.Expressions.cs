@@ -633,7 +633,7 @@ public static partial class GoEmitter {
       this._result = signature.Result;
       var enclosed = this._enclosed;
       this._enclosed = null;
-      var body = this.Statements(lambda.Body.Statements);
+      var body = this.Statements(lambda.Body.Statements, ends: true);
       this._enclosed = enclosed;
       this._result = result;
       this._prelude = saved;

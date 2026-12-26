@@ -60,7 +60,7 @@ public sealed class ExceptionTests {
     var text = Emit(PrototypeFixture.Import("S.cs", GoExceptionCases.Source));
     var deeper = text.Split("func Deeper(")[1].Split("\n}\n")[0];
     Assert.That(deeper.Split("result = ").Length - 1, Is.EqualTo(1));
-    Assert.That(deeper, Does.Contain("if way3 == 1 {\n\t\t\t\t\t\tway2 = 1\n\t\t\t\t\t\treturn\n").And.Contain("if way2 == 2 {\n\t\t\t\tway = 2\n\t\t\t\treturn\n").And.Contain("\t\tif way == 2 {\n\t\t\tbreak\n\t\t}\n"));
+    Assert.That(deeper, Does.Contain("if way3 == 1 {\n\t\t\t\t\tway2 = 1\n\t\t\t\t\treturn\n").And.Contain("if way2 == 2 {\n\t\t\t\tway = 2\n\t\t\t\treturn\n").And.Contain("\t\tif way == 2 {\n\t\t\tbreak\n\t\t}\n"));
     Assert.That(text.Split("func LeftSwitch(")[1], Does.Contain("\t\t\tif broke {\n\t\t\t\tbreak\n\t\t\t}\n"), "a break of the switch around the try");
     Assert.That(text.Split("func Closed(")[1], Does.Contain("f := func(x int32) int32 {\n\t\tvar result int32"), "a lambda has its own");
   }

@@ -434,7 +434,9 @@ public static partial class GoEmitter {
     /// </summary>
     private GoExpr MethodCall(IrMethodCall call) {
       if (this._contractMethods.TryGetValue(call.Method.Function, out var shared))
-        return this.InterfaceCall(call, shared);
+        return call.Target!.Type.ClassType?.Implementation(call.Method) is { } method
+          ? this.MethodCall(call with { Method = method, Kind = IrMethodCallKind.Virtual })
+          : this.InterfaceCall(call, shared);
 
       if (!this._members.TryGetValue(call.Method.Function, out var member))
         return this.Inexpressible($"call of the method '{call.Method.Name}'");
