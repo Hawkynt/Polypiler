@@ -44,7 +44,7 @@ public sealed class JvmWorkerTests {
   }
 
   /// <summary>Test design 1: classes of the same name, one process, statics that start over.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void EveryHarness_GetsItsOwnClasses() {
     using var worker = JvmWorker.Start();
     var runs = new[] { "first", "second" }.Select(name => this.Run(worker, $"System.out.print(\"{name} \" + ++runs + \" \" + ProcessHandle.current().pid());", "static int runs;")).ToList();
@@ -54,7 +54,7 @@ public sealed class JvmWorkerTests {
   }
 
   /// <summary>Test design 2: without a main class the sources are compiled and nothing runs.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void WithoutAMainClass_OnlyCompiles() {
     var (directory, javac) = this.Harness("System.out.print(1);", "static class Inner { }");
     using var worker = JvmWorker.Start();
@@ -63,7 +63,7 @@ public sealed class JvmWorkerTests {
   }
 
   /// <summary>Test design 3: what a harness changes in the process is back for the next one.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void WhatAHarnessChanges_IsBackForTheNext() {
     const string Show = """
       System.out.print(System.getProperty("os.name") + "|" + System.getProperty("added") + "|" + java.util.Locale.getDefault() + "|"
@@ -86,7 +86,7 @@ public sealed class JvmWorkerTests {
   }
 
   /// <summary>Test design 4: nothing, more than a pipe holds on both streams, and text outside of ASCII.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void Outputs_AreComplete() {
     using var worker = JvmWorker.Start();
     Assert.That(this.Run(worker, ""), Is.EqualTo(new JvmRun(0, "", "")));
@@ -96,7 +96,7 @@ public sealed class JvmWorkerTests {
   }
 
   /// <summary>Test design 5: the classes are verified, also one of a type error no compiler writes.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void AClassTheVerifierRefuses_Fails() {
     var x = L("x", IrType.I32);
     var file = JvmEmitter.Emit(new("Broken", [Function("Same", IrType.I32, [x], new IrReturn(R(x)))]), null, new JvmEmitOptions { PackageFormat = JvmPackageFormat.Class }).Single();
@@ -117,7 +117,7 @@ public sealed class JvmWorkerTests {
   }
 
   /// <summary>Test design 6 and 7: an exception out of main, and a source that does not compile and therefore does not run.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void AFailure_HasTheTextOfTheJdk() {
     using var worker = JvmWorker.Start();
     var thrown = this.Run(worker, "System.out.print(1); if (args.length == 0) throw new IllegalStateException(\"wrong\");");
@@ -134,6 +134,7 @@ public sealed class JvmWorkerTests {
   [TestCase("System.err.println(\"bye\"); Runtime.getRuntime().halt(3);", "ended with exit code 3")]
   [TestCase("System.exit(3);", "ended with exit code 3")]
   [TestCase("new java.io.FileOutputStream(java.io.FileDescriptor.out).write(\"stray\".getBytes());", "wrote past System.out: stray")]
+  [Category("Slow")]
   public void AHarnessThatBreaksTheWorker_FailsAlone(string body, string message) {
     var (directory, javac) = this.Harness(body);
     Assert.That(() => JvmWorker.Run("Harness", directory, javac), Throws.TypeOf<JvmWorkerFailure>().With.Message.EndsWith(message).Or.Message.Contains(message + ":"));
@@ -147,7 +148,7 @@ public sealed class JvmWorkerTests {
   }
 
   /// <summary>Test design 9: a harness without an end is stopped at the limit.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void AnEndlessHarness_IsStoppedAtTheLimit() {
     using var worker = JvmWorker.Start(timeout: TimeSpan.FromSeconds(2));
     Assert.That(() => this.Run(worker, "while (args.length == 0) Thread.onSpinWait();"), Throws.TypeOf<JvmWorkerFailure>().With.Message.Contains("did not end within 2 s"));
@@ -171,7 +172,7 @@ public sealed class JvmWorkerTests {
   }
 
   /// <summary>Test design 12: requests at the same time do not mix.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void RequestsAtTheSameTime_KeepTheirOutputs() {
     var harnesses = Enumerable.Range(0, 8).Select(index => this.Harness($"for (int i = 0; i < 200; i++) {{ System.out.print({index}); Thread.yield(); }}")).ToList();
     var outputs = new string[harnesses.Count];
