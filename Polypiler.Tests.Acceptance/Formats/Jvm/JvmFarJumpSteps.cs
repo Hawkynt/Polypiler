@@ -7,7 +7,7 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -47,17 +47,10 @@ public sealed class JvmFarJumpSteps {
         File.WriteAllBytes(Path.Combine(work, file.Path), file.BinaryContent!);
 
       File.WriteAllText(Path.Combine(work, "Harness.java"), "public class Harness { public static void main(String[] args) { System.out.print(Far.Loop(5)); } }\n");
-      Succeeds("javac", ["-cp", ".", "Harness.java"], work);
-      this._printed = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness"], work).Trim();
+      this._printed = JvmTools.Harness(work);
     } finally {
       Directory.Delete(work, true);
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output;
   }
 
   [Then("^java prints what the interpreter gives$")]

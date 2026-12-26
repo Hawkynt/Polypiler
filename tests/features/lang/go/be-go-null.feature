@@ -27,7 +27,7 @@ Feature: Go backend: strings and arrays that may be null
   Scenario: A tested array is measured without a check
     Given the C# source "public static class S { public static int F(byte[] d) { if (d == null || d.Length == 0) return -1; return d.Length; } }"
     When it is translated to Go for "go1.27"
-    Then the package contains "if d == nil || int32(len(d)) == 0 {"
+    Then the package contains "if len(d) == 0 {"
     And the package contains "return int32(len(d))"
 
   Scenario Outline: A table of strings with free places gives what node gives

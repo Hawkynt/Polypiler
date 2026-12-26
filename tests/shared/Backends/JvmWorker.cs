@@ -1,0 +1,343 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+
+namespace Polypiler.Backends.Testing;
+
+/// <summary>What <c>javac</c>, or <c>java</c> where it compiled, gave: the exit code and both outputs.</summary>
+internal sealed record JvmRun(int ExitCode, string Output, string Errors);
+
+/// <summary>A <see cref="JvmWorker"/> could not answer; the message says why.</summary>
+internal sealed class JvmWorkerFailure(string message) : Exception(message);
+
+/// <summary>
+/// One <c>java -Xverify:all</c> that stays alive, compiles source after source with the <c>javac</c> of its
+/// own JDK and runs each, so that a test pays for its harness and not for starting two JVMs (#3450).
+/// <para>
+/// Each harness has a class loader of its own below that of the platform: it sees neither the worker nor
+/// an earlier harness. The system properties, the default locale and time zone and the standard streams are
+/// those of the start again after it. A worker runs one harness at a time, because all of these belong to
+/// the whole process.
+/// </para>
+/// <para>
+/// A request on standard input is the main class, empty to compile only, the class path, and the number
+/// and the texts of the arguments of <c>javac</c>; the answer on standard output is <see cref="Marker"/>, the exit
+/// code and both outputs. A text is its length in bytes, a big-endian <c>int</c>, and its UTF-8. A worker that
+/// ends, answers outside of this protocol or takes longer than its limit fails the request and is stopped. It
+/// ends when its standard input does.
+/// </para>
+/// </summary>
+internal sealed class JvmWorker : IDisposable {
+
+  /// <summary>What precedes every answer on standard output.</summary>
+  private const string Marker = "\u0001polypiler-jvm\u0001";
+
+  private const string FileName = "JvmWorker.java";
+
+  private const string Source = """
+    import java.io.*;
+    import java.lang.reflect.*;
+    import java.net.*;
+    import java.nio.charset.StandardCharsets;
+    import java.nio.file.Path;
+    import java.util.*;
+    import java.util.spi.ToolProvider;
+
+    public class JvmWorker {
+      public static void main(String[] args) throws Exception {
+        DataInputStream requests = new DataInputStream(new BufferedInputStream(System.in));
+        DataOutputStream answers = new DataOutputStream(new BufferedOutputStream(System.out));
+        ToolProvider javac = ToolProvider.findFirst("javac").orElseThrow(() -> new IllegalStateException("this JDK has no javac"));
+        PrintStream out = System.out;
+        PrintStream err = System.err;
+        Properties properties = (Properties)System.getProperties().clone();
+        Locale locale = Locale.getDefault();
+        Locale display = Locale.getDefault(Locale.Category.DISPLAY);
+        Locale format = Locale.getDefault(Locale.Category.FORMAT);
+        TimeZone zone = TimeZone.getDefault();
+        answer(answers, 0, new byte[0], new byte[0]);
+        while (true) {
+          String type;
+          try {
+            type = text(requests);
+          } catch (EOFException end) {
+            return;
+          }
+          String classpath = text(requests);
+          String[] arguments = new String[requests.readInt()];
+          for (int i = 0; i < arguments.length; i++) arguments[i] = text(requests);
+          ByteArrayOutputStream output = new ByteArrayOutputStream();
+          ByteArrayOutputStream errors = new ByteArrayOutputStream();
+          PrintStream outputText = new PrintStream(output, true, "UTF-8");
+          PrintStream errorText = new PrintStream(errors, true, "UTF-8");
+          int[] exit = { javac.run(outputText, errorText, arguments) };
+          if (exit[0] == 0 && !type.isEmpty()) {
+            System.setIn(new ByteArrayInputStream(new byte[0]));
+            System.setOut(outputText);
+            System.setErr(errorText);
+            System.setProperty("java.class.path", classpath);
+            Thread main = new Thread(() -> exit[0] = run(type, classpath, errorText), "main");
+            main.start();
+            main.join();
+            System.setOut(out);
+            System.setErr(err);
+            System.setProperties((Properties)properties.clone());
+            Locale.setDefault(locale);
+            Locale.setDefault(Locale.Category.DISPLAY, display);
+            Locale.setDefault(Locale.Category.FORMAT, format);
+            TimeZone.setDefault(zone);
+          }
+          outputText.flush();
+          errorText.flush();
+          answer(answers, exit[0], output.toByteArray(), errors.toByteArray());
+        }
+      }
+
+      private static int run(String type, String classpath, PrintStream errors) {
+        try {
+          List<URL> urls = new ArrayList<>();
+          for (String entry : classpath.split(File.pathSeparator)) urls.add(Path.of(entry).toUri().toURL());
+          try (URLClassLoader loader = new URLClassLoader(urls.toArray(new URL[0]), ClassLoader.getPlatformClassLoader())) {
+            Thread.currentThread().setContextClassLoader(loader);
+            Method main = loader.loadClass(type).getMethod("main", String[].class);
+            main.setAccessible(true);
+            main.invoke(null, (Object)new String[0]);
+          }
+          return 0;
+        } catch (InvocationTargetException problem) {
+          problem.getCause().printStackTrace(errors);
+        } catch (Throwable problem) {
+          problem.printStackTrace(errors);
+        }
+        return 1;
+      }
+
+      private static String text(DataInputStream requests) throws IOException {
+        byte[] bytes = new byte[requests.readInt()];
+        requests.readFully(bytes);
+        return new String(bytes, StandardCharsets.UTF_8);
+      }
+
+      private static void answer(DataOutputStream answers, int exit, byte[] output, byte[] errors) throws IOException {
+        answers.write("\u0001polypiler-jvm\u0001".getBytes(StandardCharsets.UTF_8));
+        answers.writeInt(exit);
+        answers.writeInt(output.length);
+        answers.write(output);
+        answers.writeInt(errors.length);
+        answers.write(errors);
+        answers.flush();
+      }
+    }
+    """;
+
+  /// <summary>How long a request may take on a machine that does much else.</summary>
+  private static readonly TimeSpan _limit = TimeSpan.FromMinutes(5);
+
+  /// <summary>The workers no test uses now, by the <c>java</c> they were started with.</summary>
+  private static readonly ConcurrentDictionary<string, ConcurrentStack<JvmWorker>> _idle = new(StringComparer.Ordinal);
+
+  private readonly Process _process;
+  private readonly Stream _answers;
+  private readonly TimeSpan _timeout;
+  private readonly StringBuilder _errors = new();
+  private readonly Thread _errorReader;
+  private bool _isStopped;
+
+  private JvmWorker(Process process, TimeSpan timeout) {
+    this._process = process;
+    this._answers = new BufferedStream(process.StandardOutput.BaseStream);
+    this._timeout = timeout;
+    this._errorReader = new(() => {
+      while (process.StandardError.ReadLine() is { } line)
+        lock (this._errors)
+          this._errors.AppendLine(line);
+    }) { IsBackground = true, Name = "jvm-worker-err" };
+    this._errorReader.Start();
+  }
+
+  /// <summary>Whether the worker takes another request.</summary>
+  public bool IsAlive => !this._isStopped && !this._process.HasExited;
+
+  /// <summary>The tool of the JDK the unit tests use: the one the runner names, else the one on the path.</summary>
+  public static string FindTool(string tool) {
+    var file = OperatingSystem.IsWindows() ? tool + ".exe" : tool;
+    return new[] { "JAVA_HOME_21_X64", "JAVA_HOME_21_ARM64", "JAVA_HOME_25_X64", "JAVA_HOME" }
+      .Select(Environment.GetEnvironmentVariable)
+      .Where(home => !string.IsNullOrWhiteSpace(home))
+      .Select(home => Path.Combine(home!, "bin", file))
+      .FirstOrDefault(File.Exists) ?? tool;
+  }
+
+  /// <summary>Compiles and runs in an idle worker, or in a new one where every other is in use.</summary>
+  /// <inheritdoc cref="Request"/>
+  public static JvmRun Run(string? mainClass, string classPath, params IReadOnlyList<string> javac) => RunOn(FindTool("java"), mainClass, classPath, javac);
+
+  /// <summary>As <see cref="Run"/>, in the JDK of a given <c>java</c>; workers of another one are never used.</summary>
+  /// <param name="java">The <c>java</c> of the JDK that compiles and runs.</param>
+  /// <inheritdoc cref="Request"/>
+  public static JvmRun RunOn(string java, string? mainClass, string classPath, params IReadOnlyList<string> javac) {
+    var idle = _idle.GetOrAdd(java, _ => new());
+    JvmWorker? worker;
+    while (idle.TryPop(out worker) && !worker.IsAlive)
+      worker.Dispose();
+
+    worker ??= Start(java);
+    try {
+      var run = worker.Request(mainClass, classPath, javac);
+      idle.Push(worker);
+      return run;
+    } catch {
+      worker.Dispose();
+      throw;
+    }
+  }
+
+  /// <summary>Starts a worker of the caller's own.</summary>
+  /// <param name="java">The <c>java</c> to start; that of <see cref="FindTool"/> when not given.</param>
+  /// <param name="timeout">How long a request may take; five minutes when not given.</param>
+  /// <exception cref="JvmWorkerFailure">There is no such <c>java</c>, or it has no compiler.</exception>
+  public static JvmWorker Start(string? java = null, TimeSpan? timeout = null) {
+    java ??= FindTool("java");
+    var directory = Path.Combine(Path.GetTempPath(), "polypiler-jvm-worker-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(directory);
+    try {
+      var source = Path.Combine(directory, FileName);
+      File.WriteAllText(source, Source);
+      // No performance data in /tmp/hsperfdata_*: where that file cannot be used the JVM warns on its
+      // standard output (#1815). No harness runs long enough to earn the second compiler.
+      var start = new ProcessStartInfo(java, ["-Xverify:all", "-XX:-UsePerfData", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", source]) {
+        RedirectStandardInput = true,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+        UseShellExecute = false
+      };
+      Process process;
+      try {
+        process = Process.Start(start)!;
+      } catch (Win32Exception exception) {
+        throw new JvmWorkerFailure($"'{java}' is required to run the generated classes but could not be started: {exception.Message}");
+      }
+
+      var worker = new JvmWorker(process, timeout ?? _limit);
+      try {
+        // The first answer says that the source is compiled and its file no longer needed.
+        worker.Answer(_limit);
+        return worker;
+      } catch {
+        worker.Dispose();
+        throw;
+      }
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  /// <summary>Compiles sources and, where that succeeds and a main class is given, runs it without arguments.</summary>
+  /// <param name="mainClass">The class whose <c>main</c> runs, or <c>null</c> to compile only.</param>
+  /// <param name="classPath">The directories and archives the run takes classes from.</param>
+  /// <param name="javac">The arguments of <c>javac</c>, its own class path among them.</param>
+  /// <exception cref="JvmWorkerFailure">The worker ended, answered outside of the protocol or not in time; it is stopped.</exception>
+  public JvmRun Request(string? mainClass, string classPath, params IReadOnlyList<string> javac) {
+    if (!this.IsAlive)
+      throw new JvmWorkerFailure("the JVM worker has stopped");
+
+    using var request = new MemoryStream();
+    Write(request, mainClass ?? "");
+    Write(request, classPath);
+    Write(request, javac.Count);
+    foreach (var argument in javac)
+      Write(request, argument);
+    try {
+      this._process.StandardInput.BaseStream.Write(request.ToArray());
+      this._process.StandardInput.BaseStream.Flush();
+    } catch (IOException) {
+      throw this.Ended();
+    }
+
+    return this.Answer(this._timeout);
+  }
+
+  /// <summary>Stops the worker.</summary>
+  public void Dispose() {
+    this.Stop();
+    this._errorReader.Join();
+    this._process.Dispose();
+  }
+
+  /// <summary>Reads one answer on the thread of the caller; the limit stops the worker, which ends the read.</summary>
+  private JvmRun Answer(TimeSpan limit) {
+    var isLate = false;
+    using var timer = new Timer(_ => {
+      isLate = true;
+      this.Stop();
+    }, null, limit, Timeout.InfiniteTimeSpan);
+    try {
+      var marker = Encoding.UTF8.GetBytes(Marker);
+      var start = new byte[marker.Length];
+      this._answers.ReadExactly(start, 0, 1);
+      if (start[0] == marker[0])
+        this._answers.ReadExactly(start, 1, start.Length - 1);
+      if (!start.AsSpan().SequenceEqual(marker)) {
+        this.Stop();
+        using var rest = new MemoryStream();
+        rest.Write(start[0] == marker[0] ? start : start.AsSpan(0, 1));
+        this._answers.CopyTo(rest);
+        throw new JvmWorkerFailure($"the harness wrote past System.out: {Encoding.UTF8.GetString(rest.ToArray()).Split(Marker)[0]}");
+      }
+
+      return new(this.ReadInt(), this.ReadText(), this.ReadText());
+    } catch (EndOfStreamException) {
+      throw isLate ? new JvmWorkerFailure($"the harness did not end within {limit.TotalSeconds:0.###} s; the JVM worker was stopped") : this.Ended();
+    }
+  }
+
+  private static void Write(Stream request, int value) {
+    Span<byte> bytes = stackalloc byte[4];
+    BinaryPrimitives.WriteInt32BigEndian(bytes, value);
+    request.Write(bytes);
+  }
+
+  private static void Write(Stream request, string text) {
+    var bytes = Encoding.UTF8.GetBytes(text);
+    Write(request, bytes.Length);
+    request.Write(bytes);
+  }
+
+  private int ReadInt() {
+    Span<byte> bytes = stackalloc byte[4];
+    this._answers.ReadExactly(bytes);
+    return BinaryPrimitives.ReadInt32BigEndian(bytes);
+  }
+
+  private string ReadText() {
+    var bytes = new byte[this.ReadInt()];
+    this._answers.ReadExactly(bytes);
+    return Encoding.UTF8.GetString(bytes);
+  }
+
+  /// <summary>The failure of a worker that ended by itself, with what it said last.</summary>
+  private JvmWorkerFailure Ended() {
+    this._process.WaitForExit();
+    this._errorReader.Join();
+    lock (this._errors)
+      return new($"the JVM worker ended with exit code {this._process.ExitCode}: {this._errors.ToString().Trim()}");
+  }
+
+  private void Stop() {
+    this._isStopped = true;
+    try {
+      this._process.Kill(true);
+      this._process.WaitForExit();
+    } catch (InvalidOperationException) {
+      // It ended by itself, or was disposed of.
+    }
+  }
+
+}
