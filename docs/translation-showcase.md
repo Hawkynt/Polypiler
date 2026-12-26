@@ -35542,15 +35542,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -35598,15 +35594,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -35654,15 +35646,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -35710,15 +35698,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -35766,15 +35750,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
