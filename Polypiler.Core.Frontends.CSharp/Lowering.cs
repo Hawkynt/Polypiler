@@ -725,7 +725,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.TruthFill(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.TruthFill(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
         break;
       // The body of what returns nothing, "=> throw e".
       case ThrowExpressionSyntax thrown:
