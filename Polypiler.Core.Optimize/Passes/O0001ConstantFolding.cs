@@ -99,6 +99,13 @@ public sealed class O0001ConstantFolding : IIrPass {
       case IrConvert { Contract: IrConversion.Wrap, Operand: IrConvert { Contract: IrConversion.Wrap, Operand: var wide } widened } narrowed
         when Plain(wide.Type) && Plain(widened.Type) && Plain(narrowed.Type) && widened.Type.Bits >= narrowed.Type.Bits:
         return narrowed with { Operand = wide };
+      // & | ^ work bit by bit: the wrap of their result to as many bits or fewer is the operator on the operands wrapped
+      // alone, which drops the wraps of operands of that type (#3648): u32(xor_i32(i32(a), i32(b))) of u32 a, b is xor_u32(a, b).
+      // Only to a type the IR has the operator on: a byte or a short has none.
+      case IrConvert { Contract: IrConversion.Wrap, Operand: IrBinary { Op: IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } bitwise } wrapped
+        when Plain(wrapped.Type) && Plain(bitwise.Type) && bitwise.Type.Bits >= wrapped.Type.Bits && IrOperators.Accepts(bitwise.Op, wrapped.Type, wrapped.Type)
+          && Unwrapped(bitwise.Left, wrapped.Type) is { } left && Unwrapped(bitwise.Right, wrapped.Type) is { } right:
+        return new IrBinary(bitwise.Op, left, right);
       // x == x of an integer read twice, or of its double, is true: the NaN test of an index that is an integer after all (#3526).
       case IrBinary { Op: IrBinaryOp.Equal } same when NeverNan(same.Left) && same.Left.Type == same.Right.Type && SameRead(same.Left, same.Right):
         return new IrConst(same.Type, 1);
@@ -118,6 +125,16 @@ public sealed class O0001ConstantFolding : IIrPass {
 
     return node is IrBinary binary ? Neutral(binary) : null;
   }
+
+  /// <summary>
+  /// An operand of a bitwise operator as a value of the type its result is wrapped to, without a conversion: the value a
+  /// wrap was given, which has that type, or a constant wrapped to it; <see langword="null"/> for any other operand.
+  /// </summary>
+  private static IrExpr? Unwrapped(IrExpr operand, IrType type) => operand switch {
+    IrConvert { Contract: IrConversion.Wrap, Operand: var value } when value.Type == type => value,
+    IrConst { Type.IsInteger: true } constant => IrPassSupport.Evaluate(new IrConvert(type, constant)),
+    _ => null
+  };
 
   /// <summary>Whether a type is an integer and no enum: an enum converts only from and to its underlying type.</summary>
   private static bool Plain(IrType type) => type.IsInteger && !type.IsEnum;

@@ -23,6 +23,11 @@ operators and removes
 
 Nested constant masks `(x & c1) & c2` fold to `x & (c1 & c2)` first.
 
+A signed conversion `(v ^ 2^(w-1)) - 2^(w-1)` of a value `v` that a chain of constant masks keeps below
+`2^(w-1)` is `v` itself: it has no sign bit to read. The bit lzma's decoder takes as `(d >>> s) & 1`
+stays `(d >> s) & 1` ([#3648](https://github.com/Hawkynt/Polypiler/issues/3648)); a mask that reaches
+the sign bit, a value that is no mask and a sign that is no power of two stay.
+
 ## Example
 
 ```javascript

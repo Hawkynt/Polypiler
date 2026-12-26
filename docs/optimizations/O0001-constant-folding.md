@@ -16,6 +16,11 @@ can set. A wrap under a narrower wrap goes - `(int)(uint)x` of a `long x` is `(i
 of an integer read twice, or of its double, is true: it is the NaN test of a value that cannot be NaN.
 The Perl backend runs the pass once more after its legalization, where the float narrowing (O0030)
 leaves such wraps and tests behind ([#3526](https://github.com/Hawkynt/Polypiler/issues/3526)).
+`&`, `|` and `^` work bit by bit, so the wrap of their result to as many bits or fewer goes through to
+operands that are wraps of values of the target type, or constants: `(uint)((int)a ^ (int)b)` of two
+`uint` is `a ^ b`, which `(a ^ b) >>> 0` of two `Uint32Array` elements imports as
+([#3648](https://github.com/Hawkynt/Polypiler/issues/3648)). An operand of another type, a shift,
+arithmetic, an enum and a target the IR has no bitwise operator on (a byte, a short) stay.
 
 ## Example
 
