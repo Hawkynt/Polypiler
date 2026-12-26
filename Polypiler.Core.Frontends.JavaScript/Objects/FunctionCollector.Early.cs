@@ -211,7 +211,7 @@ internal sealed partial class FunctionCollector {
   /// <summary>
   /// What the functions a node may call read, as the names of the source tell them: a call of a name reaches the function or the
   /// constructor of the class of the name, as does a name passed as a value; a property of a key reaches every member and every
-  /// function of an object of that key, whatever the object is.
+  /// function of an object of that key, whatever the object is - a store of it only the setters, a read all but the setters.
   /// </summary>
   private sealed class Reach {
 
@@ -277,7 +277,11 @@ internal sealed partial class FunctionCollector {
     /// <summary>The functions a node may call itself; <paramref name="owner"/> is the class whose member the node is, which <c>super(…)</c> reaches the base of.</summary>
     private List<Candidate> Callees(Node node, ClassModel? owner) {
       var found = new List<Candidate>();
-      foreach (var inner in Descendants(node, true)) {
+      var nodes = Descendants(node, true).ToList();
+      var stored = nodes.OfType<AssignmentExpression>().Where(assignment => assignment.Operator == Operator.Assignment).Select(assignment => assignment.Left).ToHashSet();
+      var updated = nodes.OfType<AssignmentExpression>().Where(assignment => assignment.Operator != Operator.Assignment).Select(assignment => assignment.Left)
+        .Concat(nodes.OfType<UpdateExpression>().Select(step => step.Argument)).ToHashSet();
+      foreach (var inner in nodes) {
         switch (inner) {
           case CallExpression { Callee: Super } when owner?.Base?.Initial is { } initial:
             found.Add(initial);
@@ -288,8 +292,10 @@ internal sealed partial class FunctionCollector {
           case NewExpression made:
             found.AddRange(made.Arguments.Prepend(made.Callee).OfType<Identifier>().SelectMany(named => this._named[named.Name]));
             break;
+          // A store runs the setter of the key only, a read anything but the setter, a compound assignment both (#3432).
           case MemberExpression member when Binder.KeyOf(member) is { } key:
-            found.AddRange(this._keyed[key]);
+            found.AddRange(this._keyed[key].Where(candidate => updated.Contains(member)
+              || (stored.Contains(member) ? candidate.Member == MemberKind.Setter : candidate.Member != MemberKind.Setter)));
             break;
         }
       }
