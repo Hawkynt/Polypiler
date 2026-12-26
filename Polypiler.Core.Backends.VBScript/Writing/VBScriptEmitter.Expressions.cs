@@ -796,6 +796,12 @@ public static partial class VBScriptEmitter {
         case IrIntrinsicOp.IsNegative:
           return $"{this.Use(VBScriptHelpers.IsNegative)}({args[0]})";
 
+        case IrIntrinsicOp.FloatBits:
+          return $"{this.Use(intrinsic.Type.IsLong ? VBScriptFloatBitHelpers.Bits64 : VBScriptFloatBitHelpers.Bits32)}({args[0]})";
+
+        case IrIntrinsicOp.BitsFloat:
+          return $"{this.Use(intrinsic.Arguments[0].Type.IsLong ? VBScriptFloatBitHelpers.Number64 : VBScriptFloatBitHelpers.Number32)}({args[0]})";
+
         case IrIntrinsicOp.ToInt32:
           return $"{this.Use(VBScriptHelpers.I32)}(Fix(CDbl({args[0]})))";
 

@@ -155,7 +155,7 @@ internal static class VBScriptHelpers {
     StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, Space, StrTrim, StrPad, NaN,
     CheckNull, VariantLet, VariantTag, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum, ParseInt, Regex,
     Cell, SharedArray, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport,
-    .. VBScriptBigHelpers.Order
+    .. VBScriptBigHelpers.Order, .. VBScriptFloatBitHelpers.Order
   ];
 
   private static readonly Dictionary<string, string> _bodies = new(StringComparer.Ordinal) {
@@ -2284,14 +2284,14 @@ internal static class VBScriptHelpers {
     var queue = new Queue<string>(requested);
     while (queue.Count > 0) {
       var current = queue.Dequeue();
-      if (!_dependencies.TryGetValue(current, out var deps) && !VBScriptBigHelpers.Dependencies.TryGetValue(current, out deps))
+      if (!_dependencies.TryGetValue(current, out var deps) && !VBScriptBigHelpers.Dependencies.TryGetValue(current, out deps) && !VBScriptFloatBitHelpers.Dependencies.TryGetValue(current, out deps))
         continue;
       foreach (var dep in deps)
         if (needed.Add(dep))
           queue.Enqueue(dep);
     }
 
-    return [.. _order.Where(needed.Contains).Select(name => _bodies.TryGetValue(name, out var body) ? body : VBScriptBigHelpers.Bodies[name])];
+    return [.. _order.Where(needed.Contains).Select(name => _bodies.TryGetValue(name, out var body) || VBScriptBigHelpers.Bodies.TryGetValue(name, out body) ? body : VBScriptFloatBitHelpers.Bodies[name])];
   }
 
 }
