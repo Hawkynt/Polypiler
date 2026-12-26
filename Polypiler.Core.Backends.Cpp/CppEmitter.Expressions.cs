@@ -995,26 +995,20 @@ public static partial class CppEmitter {
       return $"[{string.Join(", ", captures)}]({string.Join(", ", paramDecls)}) -> {retType} {{\n{body}{Indent(depth)}}}";
     }
 
+    /// <summary>
+    /// A call of a function value, whose operands stand in the order of the source (<see cref="CppOperandOrder"/>): C++
+    /// evaluates the function before the arguments. One made where it is called is never <c>null</c>.
+    /// </summary>
     private string EmitInvoke(IrInvoke invoke) {
       if (CppInPlace.Of(invoke) is { } inPlace)
         return $"{this.EmitLambda(inPlace, true)}()";
 
-      this.UseHelper(CppHelpers.NonNullFn);
-      if (invoke.Arguments.Count == 0)
-        return $"{CppHelpers.NonNullFn}({this.EmitCallee(invoke.Callee, null)})()";
+      var arguments = string.Join(", ", invoke.Arguments.Select(this.EmitGiven));
+      if (CppOperandOrder.IsMade(invoke.Callee))
+        return $"{this.EmitExpr(invoke.Callee)}({arguments})";
 
-      var callee = this.EmitAlone(invoke.Callee);
-      var fnVar = this.Temp("ply_fn");
-      var binds = new System.Text.StringBuilder();
-      binds.Append("auto ").Append(fnVar).Append(" = ").Append(callee).Append("; ");
-      var argVars = new string[invoke.Arguments.Count];
-      for (var i = 0; i < invoke.Arguments.Count; ++i) {
-        var aVar = this.Temp("ply_a");
-        binds.Append("auto ").Append(aVar).Append(" = ").Append(this.EmitAlone(invoke.Arguments[i])).Append("; ");
-        argVars[i] = aVar;
-      }
-      var retPrefix = invoke.Type.Representation == IrType.Void ? "" : "return ";
-      return $"[&]() {{ {binds}{retPrefix}{CppHelpers.NonNullFn}({fnVar})({string.Join(", ", argVars)}); }}()";
+      this.UseHelper(CppHelpers.NonNullFn);
+      return $"{CppHelpers.NonNullFn}({this.EmitCallee(invoke.Callee, null)})({arguments})";
     }
 
     private string EmitFunctionRef(IrFunctionRef funcRef) {

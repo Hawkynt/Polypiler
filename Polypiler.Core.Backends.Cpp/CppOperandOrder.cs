@@ -38,6 +38,9 @@ internal sealed class CppOperandOrder {
   /// </summary>
   private static readonly IrEffects _read = new() { ReadsEverything = true, Allocates = true, MayTrap = true };
 
+  /// <summary>The test of a function value for <c>null</c>.</summary>
+  private static readonly Doing _test = new(new() { MayTrap = true }, [], []);
+
   private readonly IrEffectTable _effects;
   private readonly CppConfinedWrites _confined;
   private readonly HashSet<string> _constructors;
@@ -163,13 +166,15 @@ internal sealed class CppOperandOrder {
         var operands = IrTree.Operands(expression);
         return IrTree.With(expression, [this.Expression(operands[0], front), .. operands.Skip(1).Select(this.InPlace)]);
       }
-      // C++ evaluates what stands in braces left to right, and the writer the callee and the arguments of a
-      // function value: nothing is held, but what an operand holds must not overtake one in front of it.
-      case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } or IrCollection { Op: IrCollectionOp.ListOf } or IrStructNew or IrInvoke: {
+      // C++ evaluates what stands in braces left to right: nothing is held, but what an operand holds must not
+      // overtake one in front of it.
+      case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } or IrCollection { Op: IrCollectionOp.ListOf } or IrStructNew: {
         var operands = IrTree.Operands(expression);
         var isPassed = this.Passed(operands);
         return IrTree.With(expression, [.. operands.Select((operand, index) => isPassed[index] ? this.InPlace(operand) : this.Expression(operand, front))]);
       }
+      case IrInvoke call:
+        return IrTree.With(call, this.Operands(IrTree.Operands(call), front, isTested: !IsMade(call.Callee)));
       case IrMethodCall { Target: { } target } call when target is not IrLocalRef { Local: var local } || local != this._self:
         return this.Called(call, target, front);
       default: {
@@ -202,15 +207,24 @@ internal sealed class CppOperandOrder {
 
   /// <summary>
   /// The operands of an expression or a store, those that do not commute with a later one read from the
-  /// variables that hold them; <paramref name="intoFirst"/> for a store into the value the first one names.
+  /// variables that hold them; <paramref name="intoFirst"/> for a store into the value the first one names,
+  /// <paramref name="isTested"/> for a call of the first one, which is tested for <c>null</c> behind the arguments:
+  /// one with an effect must not come after that test, which C++ makes in front of them.
   /// </summary>
-  private List<IrExpr> Operands(IReadOnlyList<IrExpr> operands, List<IrStmt> front, bool intoFirst = false) {
+  private List<IrExpr> Operands(IReadOnlyList<IrExpr> operands, List<IrStmt> front, bool intoFirst = false, bool isTested = false) {
     var conflicts = this.Conflicts(operands);
+    Doing[] last = isTested ? [_test] : [];
+    for (var index = 1; isTested && index < operands.Count; ++index)
+      conflicts[index] |= !last.All(this.Does(operands[index]).Commutes);
     var result = new List<IrExpr>(operands.Count);
     for (var index = 0; index < operands.Count; ++index)
-      result.Add(conflicts[index] ? this.Held(operands[index], operands.Skip(index + 1).Select(this.Does).ToList(), front, intoFirst && index == 0) : this.Expression(operands[index], front));
+      result.Add(conflicts[index] ? this.Held(operands[index], [.. operands.Skip(index + 1).Select(this.Does), .. last], front, intoFirst && index == 0) : this.Expression(operands[index], front));
     return result;
   }
+
+  /// <summary>Whether a function value is made where it stands, so that it is never <c>null</c>.</summary>
+  /// <param name="function">The function value.</param>
+  public static bool IsMade(IrExpr function) => function is IrLambda or IrFunctionRef or IrBoundMethod;
 
   /// <summary>For each operand whether it does not commute with a later one.</summary>
   private bool[] Conflicts(IReadOnlyList<IrExpr> operands) => this.Compared(operands, static (does, index) => does.Skip(index + 1));
