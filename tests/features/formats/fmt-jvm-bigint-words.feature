@@ -70,3 +70,97 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 12
     Then java prints 26623333280885243904
     And no method of the class takes or gives "long"
+
+  Scenario Outline: The rounds of a hash that is a class take words
+    Given the JavaScript module of a hash whose rounds are methods over an array of BigInt
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the module calls "absorb$word", which takes "Hash, long[], long"
+
+    Examples:
+      | seed                 | word                 |
+      | 1                    | 15882047359672069248 |
+      | 18446744073709551615 | 4072478495459529399  |
+
+  Scenario: A method that needs whole numbers has no copy
+    Given the JavaScript module of a factorial whose product is a method
+    When it is translated to JVM bytecode and run by java with 25
+    Then java prints 15511210043330985984000000
+    And no method of the class takes or gives "long"
+
+  Scenario: What an exported function gives is cut to 64 bits
+    Given the JavaScript module of a power of BigInt that is cut to 64 bits and added to another one
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 1942668892225729070919461906823518906642406839052139521251812409738904403952464298065
+
+  Scenario Outline: The state of a generator is long fields
+    Given the JavaScript module of a generator that keeps words of BigInt in the fields "_a" and "_b"
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the class "Generator" has the field "_a" of the type "long"
+    And the class "Generator" has the field "_b" of the type "long"
+
+    Examples:
+      | seed                 | word                 |
+      | 1                    | 49422568765363935    |
+      | 18446744073709551615 | 10257702370576209795 |
+
+  Scenario: State of more than 64 bits stays a BigInteger
+    Given the JavaScript module of a generator that keeps 128 bits of BigInt in the field "_state"
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 7429705955789131097
+    And the class "Generator" has the field "_state" of the type "java.math.BigInteger"
+
+  Scenario Outline: The state array of a generator is an array of long
+    Given the JavaScript module of a generator that keeps words of BigInt in an array in the field "_state"
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the class "Generator" has the field "_state" of the type "long[]"
+
+    Examples:
+      | seed                 | word                 |
+      | 1                    | 14319646468029417066 |
+      | 18446744073709551615 | 13466857152552247765 |
+
+  Scenario: A state array that a method gives away stays one of BigInteger
+    Given the JavaScript module of a generator whose method gives the array in the field "_state" to its caller
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 14319646468029417066
+    And the class "Generator" has the field "_state" of the type "java.math.BigInteger[]"
+
+  Scenario Outline: A seed of at most eight bytes is a word
+    Given the JavaScript module of a function that reads at most 8 bytes of a seed as a BigInt
+    When it is translated to JVM bytecode and run by java with <length>
+    Then java prints <word>
+    And no method of the class takes or gives "java.math.BigInteger"
+
+    Examples:
+      | length | word                 |
+      | 0      | 0                    |
+      | 3      | 13346433             |
+      | 8      | 9538406401702602369  |
+      | 40     | 9538406401702602369  |
+
+  Scenario: A seed of at most nine bytes is none
+    Given the JavaScript module of a function that reads at most 9 bytes of a seed as a BigInt
+    When it is translated to JVM bytecode and run by java with 9
+    Then java prints 3127038154858616825473
+
+  Scenario Outline: A state gathered from at most eight bytes in its field is a long
+    Given the JavaScript module of a generator that gathers at most 8 bytes of a seed in the field "_state"
+    When it is translated to JVM bytecode and run by java with <length>
+    Then java prints <word>
+    And the class "Generator" has the field "_state" of the type "long"
+
+    Examples:
+      | length | word                |
+      | 0      | 0                   |
+      | 3      | 8496843             |
+      | 8      | 9342378709035409284 |
+      | 40     | 9342378709035409284 |
+
+  Scenario: A state gathered from nine bytes stays a BigInteger
+    Given the JavaScript module of a generator that gathers at most 9 bytes of a seed in the field "_state"
+    When it is translated to JVM bytecode and run by java with 9
+    Then java prints 2391648949513064776873
+    And the class "Generator" has the field "_state" of the type "java.math.BigInteger"

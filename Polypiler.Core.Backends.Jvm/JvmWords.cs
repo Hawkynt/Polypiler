@@ -16,11 +16,11 @@ namespace Polypiler.Core.Backends.Jvm;
 /// <item>A result whose every value is in <c>[0, 2^64)</c> is a <c>u64</c>, and so is the arithmetic whose result is, or
 /// of which a mask or a conversion keeps the low bits alone.</item>
 /// <item>A variable or a parameter is a <c>u64</c> where every read of it gives a word or needs its low bits alone.</item>
-/// <item>A function that others than the module can call too has a copy for the calls inside the module (#3400).</item>
+/// <item>A function that others than the module can call too has a copy for the calls inside the module (#3400), and so has a method for the calls of its class (#3558).</item>
 /// </list>
-/// Arrays and lists that never leave the module hold words (<see cref="JvmWordArrays"/>, #3420). Other ones, and fields,
-/// keep their <c>BigInteger</c>: they are part of the interface of the generated classes. That
-/// what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so that
+/// Arrays and lists that never leave the module hold words (<see cref="JvmWordArrays"/>, #3420), and so do the internal
+/// fields of a class (<see cref="JvmWordFields"/>, #3577), also those of arrays (#3588). Other ones keep their <c>BigInteger</c>: they are part of the
+/// interface of the generated classes. That what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so that
 /// another number, which only a caller can have put there, is an <c>ArithmeticException</c> and no wrong result.
 /// </summary>
 internal static partial class JvmWords {
@@ -52,7 +52,7 @@ internal static partial class JvmWords {
   }
 
   /// <summary>A walk that rebuilds the functions of a module from the inside out.</summary>
-  private abstract class Mapper {
+  internal abstract class Mapper {
 
     protected abstract IrExpr Value(IrExpr expression);
 
@@ -136,6 +136,9 @@ internal static partial class JvmWords {
     private bool _returnsWord;
     private string _name = "";
 
+    /// <summary>The fields that hold an array of words, each with the one in its place (#3588).</summary>
+    private readonly Dictionary<IrField, IrField> _fields = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Whether a variable that was held in a <c>long</c> turned out to be read whole.</summary>
     private bool _widened;
 
@@ -148,7 +151,7 @@ internal static partial class JvmWords {
         this._widened = false;
         var rebuilt = module with { Functions = [.. module.Functions.Select(this.Function)] };
         if (!this._widened)
-          return rebuilt;
+          return Classes.Run(rebuilt, this._fields);
       }
     }
 
@@ -168,6 +171,13 @@ internal static partial class JvmWords {
 
     private IrLocal Local(IrLocal local) => this._arrays.GetValueOrDefault(local) ?? this._words.GetValueOrDefault(local, local);
 
+    /// <summary>The field in place of one that holds an array or a list of words.</summary>
+    private IrField Field(IrField field) {
+      if (!this._fields.TryGetValue(field, out var made))
+        this._fields[field] = made = field with { Type = JvmWordArrays.Narrow(field.Type) };
+      return made;
+    }
+
     /// <summary>Whether an expression gives an array or a list of words.</summary>
     private bool IsHeld(IrExpr array) => facts.Arrays.IsHeld(this._name, array);
 
@@ -182,6 +192,9 @@ internal static partial class JvmWords {
       IrStore store when this.IsHeld(store.Array) => store with { Array = this.Value(store.Array), Index = this.Value(store.Index), Value = this.Low(store.Value) },
       // The last element of a list, taken off and not used.
       IrExprStmt { Expression: var expression } evaluated when this.IsHeldLoad(expression) => evaluated with { Expression = this.Low(expression) },
+      // The emitter writes a field as a long whose every store is a word made whole.
+      IrFieldStore store when facts.IsWordField(store.Field) => store with { Target = this.Value(store.Target), Value = this.Whole(store.Value) },
+      IrFieldStore store when facts.Arrays.IsHeld(store.Field) => new IrFieldStore(this.Value(store.Target), this.Field(store.Field), this.Value(store.Value)),
       IrReturn { Value: { } value } result when this._returnsWord => result with { Value = this.Low(value) },
       _ => base.Statement(statement)
     };
@@ -196,6 +209,7 @@ internal static partial class JvmWords {
       IrLocalRef reference => this._words.ContainsKey(reference.Local),
       IrBind bind => this._words.ContainsKey(bind.Local),
       IrCall call => facts.ReturnsWord(call.Function),
+      IrFieldLoad load => facts.IsWordField(load.Field),
       IrBinary or IrUnary or IrConditional => this.IsWord(expression),
       _ => this.IsHeldLoad(expression)
     };
@@ -226,6 +240,10 @@ internal static partial class JvmWords {
           return new IrLocalRef(this.Local(local)) { Origins = reference.Origins };
         case IrBind { Local: var local } bind when this.IsHeld(bind):
           return new IrBind(this.Local(local), this.Value(bind.Value)) { Origins = bind.Origins };
+        case IrFieldLoad load when this.IsHeld(load):
+          return new IrFieldLoad(this.Value(load.Target), this.Field(load.Field)) { Origins = load.Origins };
+        case IrNull nothing when this.IsHeld(nothing):
+          return nothing with { Type = JvmWordArrays.Narrow(nothing.Type) };
         case IrNewArray creation when this.IsHeld(creation):
           return creation with { Type = JvmWordArrays.Narrow(creation.Type), Length = this.Value(creation.Length) };
         case IrIntrinsic intrinsic when this.IsHeld(JvmWordArrays.Holder(intrinsic)):
