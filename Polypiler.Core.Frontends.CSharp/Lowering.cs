@@ -35,7 +35,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   public ImportResult Run(CompilationUnitSyntax root) => this.Run([(path, model, root)]);
 
   /// <summary>
-  /// Lowers the static classes the files declare, whole or in <c>partial</c> parts, to one module: the
+  /// Lowers the static classes the files declare, whole or in <c>partial</c> parts, or their types alone, to one module: the
   /// constants of every part first, so that a method may read a constant of another file, then the
   /// methods in file order. Each part is read with the semantic model of its own tree, and a
   /// diagnostic names the file it stands in.
@@ -62,13 +62,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
-    if (classes.Count == 0 && this._diagnostics.Count == 0) {
-      (path, model) = (parts[0].Path, parts[0].Model);
-      this.Report(objects.Count > 0 ? new(objects[0].Type, "a class that is not static") : new UnsupportedException(parts[0].Root, "a file that is not exactly one static class"));
-    }
-
+    var alone = classes.Count == 0 && this._diagnostics.Count == 0 ? this.TypeModule(parts) : "";
     classes = this.HostLast(classes);
-    var name = this._class?.Name ?? "";
+    var name = this._class?.Name ?? alone;
     this.FindTuples(parts);
     this.DeclareEnums(enums);
     this.DeclareStructs(structs);
@@ -149,6 +145,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     functions.AddRange(this.DisposableSignature());
     functions.AddRange(this._added.Values);
     functions = this.Instantiations(functions);
+    if (this._diagnostics.Count == 0)
+      this.RequireTypes(parts);
     if (this._diagnostics.Count == 0)
       this.CheckInitializers(name, functions);
     if (this._diagnostics.Count == 0)

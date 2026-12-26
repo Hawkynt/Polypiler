@@ -34,7 +34,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether code outside the module sees a method of a static class: a public one of the host, or of a class that is public itself.</summary>
   private bool IsPublic(IMethodSymbol method)
-    => method.DeclaredAccessibility == Accessibility.Public && (!this._qualified.ContainsKey(method.OriginalDefinition) || IsVisible(method.ContainingType));
+    => method.DeclaredAccessibility == Accessibility.Public && (!this._qualified.ContainsKey(method.OriginalDefinition) || this.IsShown(method.ContainingType));
 
   /// <summary>
   /// The static classes a file declares, at its top and nested in one another, with the other types beside
