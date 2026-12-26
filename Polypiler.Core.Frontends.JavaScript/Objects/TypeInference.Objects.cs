@@ -234,6 +234,17 @@ internal sealed partial class TypeInference {
   }
 
   /// <summary>
+  /// Every class below a class that declares a property the class itself lacks, nearest first (#3556): those no other declaring
+  /// class is above, in the order the file declares them - deoxys-ii's two algorithm classes, which each declare
+  /// <c>SupportedKeySizes</c> below the framework's <c>AeadAlgorithm</c>. Empty where none does.
+  /// </summary>
+  public List<ClassModel> Declarings(ClassModel owner, string key) {
+    var declaring = this.Classes.Values.Where(type => type != owner && type.Lineage.Contains(owner)
+      && (type.Field(key) is not null || type.Member(MemberKind.Getter, key) is not null)).ToList();
+    return [.. declaring.Where(type => !declaring.Exists(other => other != type && type.Lineage.Contains(other)))];
+  }
+
+  /// <summary>
   /// Whether an object of a class has a method of a key, as <c>if (cipherInstance.Dispose)</c> asks (#2823): true where the class
   /// has the method, own or inherited, and neither it nor a class below has a field or an accessor of the key, which could make
   /// the property something else; false where no class from it down has anything of the key; <see langword="null"/> where only
@@ -265,12 +276,14 @@ internal sealed partial class TypeInference {
     if (key == "name" && owner.Lineage.Any(ancestor => ancestor.IsLibrary))
       return JsType.String;
 
-    if (this.Declaring(owner, key) is not { } below)
-      return JsType.Unknown;
+    if (this.Declaring(owner, key) is { } below) {
+      // An object of a class above the one that declares the property reads it as undefined, as JavaScript does (#2931).
+      var type = this.MemberType(below, member);
+      return this.MadeAbove(owner, below) ? JsType.Join(type, JsType.UndefinedValue) : type;
+    }
 
-    // An object of a class above the one that declares the property reads it as undefined, as JavaScript does (#2931).
-    var type = this.MemberType(below, member);
-    return this.MadeAbove(owner, below) ? JsType.Join(type, JsType.UndefinedValue) : type;
+    // One that unrelated classes below declare is what they declare, joined: the lowering reads it as the class the object is (#3556).
+    return this.Declarings(owner, key) is { Count: > 1 } siblings ? siblings.Select(type => this.MemberType(type, member)).Aggregate(JsType.Join) : JsType.Unknown;
   }
 
   /// <summary>
