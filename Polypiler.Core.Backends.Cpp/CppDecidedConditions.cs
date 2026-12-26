@@ -120,6 +120,7 @@ internal static class CppDecidedConditions {
     private static IrExpr? Decided(IrExpr expression) => expression switch {
       // Whatever x does: x && true and x || false are x, which O0001 says of an x without an effect.
       IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr, Right: IrConst right } logical when (right.Value != 0) == (logical.Op == IrBinaryOp.LogicalAnd) => logical.Left,
+      IrBinary comparison when CppWideRanges.Answer(comparison) is { } answer && IrPurity.IsPure(comparison) => new IrConst(IrType.Bool, answer ? 1 : 0),
       IrUnary { Op: IrUnaryOp.LogicalNot } or IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual or IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } or IrConditional => O0001ConstantFolding.Fold(expression),
       _ => null
     };

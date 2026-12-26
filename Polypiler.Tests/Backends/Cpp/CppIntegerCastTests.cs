@@ -220,7 +220,7 @@ public sealed class CppIntegerCastTests {
   private static string Text(IrModule module, CppProfile profile) => CppEmitter.Emit(module, profile).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
 
   /// <summary>Functions of one expression, called with every combination of the values of their parameters.</summary>
-  private sealed class Cases {
+  internal sealed class Cases {
 
     private readonly List<IrFunction> _functions = [];
 

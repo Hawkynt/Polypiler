@@ -130,8 +130,10 @@ public static partial class CppEmitter {
       if (binary.Op == IrBinaryOp.ShiftRight && binary.Type.IsInteger)
         return this.EmitArithmeticShift(binary);
 
-      var left = this.EmitCompared(binary.Left);
-      var right = this.EmitCompared(binary.Right);
+      if (this.EmitAnswer(binary) is { } answer)
+        return answer;
+
+      var (left, right) = this.EmitPair(binary);
 
       if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr) {
         var tok = binary.Op == IrBinaryOp.LogicalAnd ? "&&" : "||";
@@ -235,7 +237,7 @@ public static partial class CppEmitter {
       if (IsWrapping(convert))
         return this.EmitIntegerConvert(convert);
 
-      var operand = this.EmitExpr(convert.Operand);
+      var operand = this.EmitConverted(convert.Operand);
       var dstRaw = convert.Type;
       var srcRaw = convert.Operand.Type;
       if (dstRaw == srcRaw)

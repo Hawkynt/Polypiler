@@ -231,10 +231,11 @@ internal static class CppTestHarness {
       psi.ArgumentList.Add(arg);
 
     using var proc = Process.Start(psi)!;
+    // Both at once: a compiler that fills the pipe of its errors waits for a reader.
+    var stderr = proc.StandardError.ReadToEndAsync();
     var stdout = proc.StandardOutput.ReadToEnd();
-    var stderr = proc.StandardError.ReadToEnd();
     proc.WaitForExit();
-    return (proc.ExitCode, stdout, stderr);
+    return (proc.ExitCode, stdout, stderr.GetAwaiter().GetResult());
   }
 
 }
