@@ -44778,13 +44778,13 @@ std::int32_t dot(Vec2 a, Vec2 b) {
 }
 
 bool are_equal(std::int32_t x, std::int32_t y) {
-  Vec2 left = Vec2{x, y};
-  Vec2 right = Vec2{x, y};
+  Vec2 left = {x, y};
+  Vec2 right = {x, y};
   return left == right;
 }
 
 std::int32_t copy_value(std::int32_t x) {
-  MutablePair original = MutablePair{};
+  MutablePair original = {};
   original.first = x;
   original.second = 10;
   MutablePair copy = original;
@@ -85776,7 +85776,7 @@ const F& ply_nonnull_fn(const F& fn) {
 } // namespace
 
 std::int32_t run(std::int32_t start, std::int32_t step) {
-  std::function<std::int32_t()> double_acc = std::function<std::int32_t()>{};
+  std::function<std::int32_t()> double_acc = {};
   auto acc = std::make_shared<std::int32_t>(start);
   double_acc = [acc]() -> std::int32_t {
   (*acc) *= 2u;
@@ -110549,9 +110549,9 @@ struct PlySet {
 } // namespace
 
 std::int32_t run(const std::vector<std::int32_t>& values) {
-  std::vector<std::int32_t> list = std::vector<std::int32_t>{};
-  PlySet<std::int32_t, true> seen = PlySet<std::int32_t, true>{};
-  PlyMap<std::string, std::int32_t, true> counts = PlyMap<std::string, std::int32_t, true>{};
+  std::vector<std::int32_t> list = {};
+  PlySet<std::int32_t, true> seen = {};
+  PlyMap<std::string, std::int32_t, true> counts = {};
   for (std::int32_t v : values) {
     if (seen.add(v)) {
       list.push_back(v);
@@ -179911,7 +179911,7 @@ namespace operator_overloading {
 static Money money_op_addition0(Money, Money);
 
 static Money money_op_addition0(Money a, Money b) {
-  return Money{static_cast<std::int32_t>(static_cast<std::uint32_t>(a.cents) + static_cast<std::uint32_t>(b.cents))};
+  return {static_cast<std::int32_t>(static_cast<std::uint32_t>(a.cents) + static_cast<std::uint32_t>(b.cents))};
 }
 
 std::int32_t total(std::int32_t a, std::int32_t b) {
