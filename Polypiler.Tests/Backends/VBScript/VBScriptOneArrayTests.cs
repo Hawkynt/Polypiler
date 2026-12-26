@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Backends.VBScript;
@@ -104,8 +105,11 @@ public sealed class VBScriptOneArrayTests {
   /// <summary>The holder of a shared array is the buffer of its views; a script without such a view keeps the holder it had.</summary>
   [Test]
   public void AViewOfASharedArray_IsOneOfItsHolder() {
-    Assert.That(Script("static int[] G = new int[3]; public static int F() { var s = G.AsSpan(); s[1] = 7; return G[1]; }"),
-      Does.Contain("Set s = ply_span_from_buf(ply_share_buf(G, 5, 4), 0, -1)").And.Contain("Public Sub SetElem"));
+    var script = Script("static int[] G = new int[3]; public static int F() { var s = G.AsSpan(); s[1] = 7; return G[1]; }");
+    var holder = script[script.IndexOf("Class ply_Arr", StringComparison.Ordinal)..];
+    Assert.That(script, Does.Contain("Set s = ply_span_from_buf(ply_share_buf(G, 5, 4), 0, -1)"));
+    // The buffer class has these members too, so only the holder's own text counts.
+    Assert.That(holder[..holder.IndexOf("End Class", StringComparison.Ordinal)], Does.Contain("Public ElemKind").And.Contain("Public ElemSize").And.Contain("Public Sub SetElem"));
     Assert.That(Script("static int[] G = new int[3]; public static int F() { var s = G; s[1] = 7; return G[1]; }"),
       Does.Contain("Class ply_Arr").And.Not.Contain("SetElem"));
   }

@@ -153,14 +153,15 @@ internal static class VBScriptHelpers {
     [SharedBuffer] = [SharedArray, SpanSupport]
   };
 
-  /// <summary>The field of <c>ply_Arr</c> that holds the array.</summary>
-  private const string SharedArrayField = "  Public a\n";
+  /// <summary>The field of <c>ply_Arr</c> that holds the array, without its line ending, which is the one of the checkout.</summary>
+  private const string SharedArrayField = "  Public a";
 
   /// <summary>
   /// What <c>ply_Arr</c> has besides in a script with views of shared arrays: the members of <c>ply_Buf</c>
   /// that a view and a pointer use. The bytes of an element are those of a buffer of that element alone.
   /// </summary>
   private static readonly string SharedBufferMembers = """
+
       Public ElemKind
       Public ElemSize
       Public Property Get IsNullArr
@@ -184,7 +185,6 @@ internal static class VBScriptHelpers {
         Call one.SetByte(bytePos - i * ElemSize, bVal)
         a(i) = one.GetElem(0)
       End Sub
-
     """.Replace("\r\n", "\n", StringComparison.Ordinal);
 
   private static readonly string[] _order = [
