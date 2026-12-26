@@ -110,9 +110,9 @@ internal sealed partial class Lowering {
   private readonly HashSet<Variable> _buffers = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>
-  /// Whether a <c>const</c> declared as <c>new ArrayBuffer(n)</c> is read nowhere but as the one argument of <c>new DataView</c>,
-  /// also not by a nested function (#2530): then it is the bytes, and the views of it read and write them. Any other read - an
-  /// element, which an ArrayBuffer does not have, a typed array over it that shares the bytes - is refused.
+  /// Whether a <c>const</c> declared as <c>new ArrayBuffer(n)</c> is read nowhere but as the one argument of <c>new DataView</c>
+  /// or of a typed array, also not by a nested function (#2530, #2926): then it is the bytes, and the views of it read and write
+  /// them. Any other read - an element, which an ArrayBuffer does not have, a typed array over a part of it - is refused.
   /// </summary>
   private bool ViewedBuffer(Identifier id, Node? init, Variable variable) {
     if (init is not NewExpression { Callee: Identifier { Name: "ArrayBuffer" } constructor } creation || this._model.Bindings.ContainsKey(constructor) || !variable.IsConstant)
@@ -120,7 +120,8 @@ internal sealed partial class Lowering {
 
     var (named, viewed) = (0, 0);
     void Count(Node node) {
-      if (node is NewExpression { Callee: Identifier { Name: "DataView" }, Arguments: [Identifier { Name: var argument }] } && argument == id.Name)
+      if (node is NewExpression { Callee: Identifier { Name: var made }, Arguments: [Identifier { Name: var argument }] } && argument == id.Name
+          && (made == "DataView" || TypeInference.TypedArrays.ContainsKey(made)))
         ++viewed;
       else if (node is Identifier { Name: var name } && name == id.Name && node != id)
         ++named;
@@ -171,5 +172,63 @@ internal sealed partial class Lowering {
     this._views[variable] = new IrLocalRef(held);
     return true;
   }
+
+  /// <summary>
+  /// The typed arrays of the function over a buffer of its own that are no <c>Uint8Array</c> (#2926), by their variable: the bytes
+  /// of the buffer and the type of an element, which a read loads and a write stores in little-endian order.
+  /// </summary>
+  private readonly Dictionary<Variable, (IrExpr Bytes, IrType Element)> _typedViews = [];
+
+  /// <summary>
+  /// The bytes of the buffer of the function a <c>new</c> of a typed array is made over and the type of its elements (#2926), or
+  /// <see langword="null"/> for any other expression.
+  /// </summary>
+  private (IrExpr Bytes, IrType Element)? BufferView(Node? node) {
+    if (node is not NewExpression { Callee: Identifier { Name: var name } constructor, Arguments: [Identifier buffer] } || this._model.Bindings.ContainsKey(constructor)
+        || !TypeInference.TypedArrays.TryGetValue(name, out var element) || this._model.Bindings.GetValueOrDefault(buffer) is not Variable { Local: { } bytes } owner
+        || !this._buffers.Contains(owner))
+      return null;
+
+    return (new IrLocalRef(bytes), element);
+  }
+
+  /// <summary>
+  /// The typed array, other than a <c>Uint8Array</c>, over a buffer of the function that the elements of an expression are read
+  /// and written through (#2926): a <c>const</c> declared so, or a <c>new</c> of one; <see langword="null"/> for anything else.
+  /// </summary>
+  private (IrExpr Bytes, IrType Element)? ElementsOver(Node node)
+    => node is Identifier view && this._model.Bindings.GetValueOrDefault(view) is Variable variable && this._typedViews.TryGetValue(variable, out var held) ? held
+      : this.BufferView(node) is { Element: var element } made && element != IrType.U8 ? made : null;
+
+  /// <summary>
+  /// A <c>const</c> declared as a typed array over a buffer of the function (#2926). A <c>Uint8Array</c> is the bytes themselves
+  /// and declared as any array is; any other is no variable of the IR, and its elements are the loads and stores of the bytes.
+  /// </summary>
+  private bool TypedView(VariableDeclarator declarator, Variable variable) {
+    if (this.BufferView(declarator.Init) is not { } view || view.Element == IrType.U8)
+      return false;
+
+    if (!variable.IsConstant)
+      throw this.Unsupported(declarator, $"a typed array over an ArrayBuffer in a variable that is not const");
+
+    this._typedViews[variable] = view;
+    return true;
+  }
+
+  /// <summary>The byte position of an element wider than a byte of a typed array over a buffer: its index times the width.</summary>
+  private static IrExpr BytePosition(IrExpr index, IrType element) => new IrBinary(IrBinaryOp.Multiply, Convert(index, IrType.I32), I32(element.Size));
+
+  /// <summary>
+  /// An element of a typed array over a buffer (#2926), as ECMA-262 §25.1.3.15 GetValueFromBuffer reads it in the byte order of
+  /// the platform, which is little-endian on every host of the targets: one byte as it is, a wider element as the load of its width.
+  /// </summary>
+  private static IrExpr LoadOver((IrExpr Bytes, IrType Element) view, IrExpr index)
+    => view.Element.Size == 1 ? Convert(new IrArrayLoad(view.Bytes, index), view.Element)
+      : new IrIntrinsic(IrIntrinsicOp.LoadLittle, view.Element, [view.Bytes, BytePosition(index, view.Element)]);
+
+  /// <summary>The store of an element of a typed array over a buffer (#2926), SetValueInBuffer in little-endian order.</summary>
+  private static IrStmt StoreOver((IrExpr Bytes, IrType Element) view, IrExpr index, IrExpr value)
+    => view.Element.Size == 1 ? new IrStore(view.Bytes, index, Convert(value, IrType.U8))
+      : new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.StoreLittle, IrType.Void, [view.Bytes, BytePosition(index, view.Element), value]));
 
 }

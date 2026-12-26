@@ -105,6 +105,7 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | the undefined of a string from a collection (`pop`, `Map.get`, `find`), `obj?.[key]`, `f?.()`, an object literal that may be absent | - | `PLY1102` naming it |
 | a string both absent values reach (#2029) | `variant`: a reference has one `null`, the variant a tag for each | supported |
 | `a ?? b` of a variant | `b` where its tag is `null` or `undefined` | supported |
+| a `const` of `a && b` or `a \|\| b` read only as a condition - `const useHmac = salt && salt.length > 0; if (useHmac)` (#2930) | `bool`, the truth of its value, which an array or `null` beside a boolean has no other place for | supported; a `let` and a const whose value is read keep the value |
 
 A parameter the function compares with `null` or `undefined` is one a caller may pass them as. A
 test proves a variable present in its branch, its `else`, and behind `&&` and `||`, unless the

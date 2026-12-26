@@ -674,7 +674,7 @@ internal sealed partial class Lowering(TypeInference types) {
     if (init is ObjectExpression && types.IsTable(id))
       return;
 
-    if (declarator is not null && this.View(declarator, variable, into))
+    if (declarator is not null && (this.View(declarator, variable, into) || this.TypedView(declarator, variable)))
       return;
 
     this.ViewedBuffer(id, init, variable);
@@ -686,7 +686,8 @@ internal sealed partial class Lowering(TypeInference types) {
       return;
     }
 
-    var value = init is null ? null : this.Value(init, local.Type);
+    // A const read only as a condition is the truth of its value (#2930).
+    var value = init is null ? null : types.IsTruth(variable) ? this.Condition(init) : this.Value(init, local.Type);
     variable.Local = local;
     this._locals.Add(local);
     if (value is null && (local.Type.IsArray || local.Type.IsObject))
@@ -854,6 +855,15 @@ internal sealed partial class Lowering(TypeInference types) {
         throw this.Unsupported(assignment, $"an assignment to the constant {name}");
       case MemberExpression { Computed: false } member when types.Of(member.Object).Shape is { } shape:
         throw this.Written(member, shape, assignment);
+      case MemberExpression { Computed: true } element when this.ElementsOver(element.Object) is { } over:
+        // An element of a typed array over a buffer of the function is the store of its bytes (#2926).
+        if (compound is not null)
+          throw this.Unsupported(assignment, $"{types.Text(assignment)}, a compound assignment of an element of a typed array over an ArrayBuffer");
+
+        var position = this.Once(this.Index(element.Property), into);
+        var written = this.Stored(this.Element(assignment.Right, Coercion.None) ?? this.Evaluate(assignment.Right), over.Element, false, assignment.Right);
+        into.Add(StoreOver(over, position, written));
+        break;
       case MemberExpression { Computed: true } element:
         var holder = types.Of(element.Object);
         var array = this.Array(element.Object);
