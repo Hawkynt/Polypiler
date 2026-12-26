@@ -1489,6 +1489,11 @@ internal sealed partial class Lowering {
       return into.Count == 0 ? made : new IrBlockValue(new IrBlock(into), made);
     }
 
+    // A new list of arrays a slice or a concat makes where a variable of lists is declared, or of lists where one of arrays is, is a
+    // new one of copies of its rows where nobody writes the rows of the one or the other: nobody sees they are copies (#2810).
+    if (Renests(from, type) && types.OnlyReadsRowsOf(node, this._model))
+      return this.Renested(value.Expr, type);
+
     // Every BigInt is an arbitrary-precision integer.
     if (type.IsBigInt && value.Type.Kind == JsKind.BigInt)
       return Convert(value.Expr, type);
