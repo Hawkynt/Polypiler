@@ -35,8 +35,8 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   public string? Stated { get; init; }
 
   /// <summary>
-  /// <c>undefined</c>, which a field declaration without a value gives the field when the constructor starts (#2375),
-  /// or <see langword="null"/> for a field with a value or none declared.
+  /// <c>undefined</c>, which a field declaration without a value gives the field when the constructor starts (#2375), as does a
+  /// field that code the constructor runs may read before the constructor assigns it (#3432); <see langword="null"/> for any other field.
   /// </summary>
   public Node? Undefined { get; set; }
 
