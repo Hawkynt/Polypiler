@@ -189,7 +189,7 @@ public static partial class GoEmitter {
   private static (TargetPipelineResult<GoFile> Result, IReadOnlyList<HelperText> Helpers) Built(IrModule module, GoProfile profile, FloatMode mode, GoCapabilities? capabilities, TargetPassOptions passes, GoEmitOptions? options) {
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
-    module = ReferenceLegalization.PlaceForm(SequenceFusion.Run(module));
+    module = ReferenceLegalization.PlaceForm(SequenceFusion.Run(GoResourceScopes.Lower(module)));
     // Once more: the passes over the legalized module put constants where a function is only ever called with one.
     if (Runs(DecidedConditions, passes))
       module = GoDecidedConditions.Run(module);
@@ -198,7 +198,7 @@ public static partial class GoEmitter {
     if (Runs(LoopLengths, passes))
       module = GoLoopLengths.Run(module);
     if (Runs(KnownBounds, passes))
-      module = GoKnownBounds.Run(module);
+      module = GoKnownBounds.Run(GoSaturatedClamps.Run(module));
 
     var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options)) { ReadsWords = Runs(WordCalls, passes) };
@@ -243,7 +243,7 @@ public static partial class GoEmitter {
 
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
-    module = SequenceFusion.Run(module);
+    module = SequenceFusion.Run(GoResourceScopes.Lower(module));
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
@@ -304,7 +304,7 @@ public static partial class GoEmitter {
   /// <summary>The part of O0012 that runs in front of the writer (#3335): lengths of strings a loop asks for (<see cref="GoLoopLengths"/>).</summary>
   public static PassEntry LoopLengths { get; } = new("O0012", "loop-invariant code motion", PassStage.Target, PassKind.Optional);
 
-  /// <summary>The part of O0008 that runs in front of the writer (#3334): minima and maxima whose answer is known (<see cref="GoKnownBounds"/>).</summary>
+  /// <summary>The part of O0008 that runs in front of the writer (#3334): minima and maxima whose answer is known (<see cref="GoKnownBounds"/>), and clamps a saturating conversion makes idle (#3670, <see cref="GoSaturatedClamps"/>).</summary>
   public static PassEntry KnownBounds { get; } = new("O0008", "range and known-bits simplification", PassStage.Target, PassKind.Optional);
 
   /// <summary>
@@ -336,7 +336,7 @@ public static partial class GoEmitter {
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, GoProfile profile, FloatMode mode, GoCapabilities? capabilities = null, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
-    module = AlternativeSelection.Select(module);
+    module = GoResourceScopes.Lower(AlternativeSelection.Select(module));
     ArgumentNullException.ThrowIfNull(profile);
     // O0030 before the floats are legalized, and again over the helpers of the library the legalization
     // adds, so that a second legalization finds nothing to do.

@@ -144,7 +144,7 @@ public static partial class GoEmitter {
         }
         case IrCollectionOp.ListInsert when this.Has(GoCapabilities.Slices): {
           var position = IsUntyped(operands[1]) ? operands[1] : Call(Name("int"), operands[1]);
-          return [Become(list, Call(Member("slices", "Insert"), Items(list), position, operands[2]))];
+          return [Become(list, Call(Member("slices", "Insert"), Items(list), position, this.AsElement(operands[2], operation.Arguments[2], type.Element!)))];
         }
         case IrCollectionOp.ListInsert: {
           var position = this.Settled(operands[1], IrType.I32);
@@ -200,23 +200,28 @@ public static partial class GoEmitter {
 
     /// <summary>
     /// A search: <c>slices.Contains</c> and <c>slices.Index</c>, which compare with <c>==</c>; below Go
-    /// 1.21, and where a NaN is found among floating-point elements, a loop that stops at the element.
+    /// 1.21, and where <c>==</c> does not compare the elements as the search does (#3646), a loop that stops at the element.
     /// </summary>
     private GoExpr Search(IrCollection operation) {
       var type = operation.Arguments[0].Type;
       var element = type.Element!;
-      var byEquals = operation.Op is IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals;
-      var comparable = (element.IsNumeric && !element.IsBigInt) || element.Representation == IrType.Bool || element.IsString || element.IsList
-        || (element.IsObject && !(byEquals && element.ClassType is { IsRecord: true }));
-      if (!comparable)
+      var sought = operation.Arguments[1];
+      var isNull = sought is IrNull or IrNone;
+      var byEquals = ComparesByEquals(operation);
+      var isStrict = operation.Op == IrCollectionOp.ListIndexOfStrict;
+      if (!this.IsSearched(element, byEquals))
         return this.Inexpressible($"{operation.Op} of {type}");
 
-      var sought = operation.Arguments[1];
-      var findsNaN = element.IsFloat && operation.Op != IrCollectionOp.ListIndexOfStrict && !(sought is IrConst { Value: var bits } && !double.IsNaN(IrOperators.Float(element, bits)));
+      // Whether `==` finds the element: `null`, what has an identity, a number that is no NaN or equals none.
+      var isPlain = element.IsArray ? false
+        : isNull || element.IsList ? true
+        : element.IsObject ? !(byEquals && element.ClassType is { IsRecord: true })
+        : element.IsFloat ? isStrict || (sought is IrConst { Value: var bits } && !double.IsNaN(IrOperators.Float(element, bits)))
+        : this.IsComparable(element);
       var operands = this.ListOperands(operation.Arguments);
       var asks = operation.Type.Representation == IrType.Bool;
-      if (this.Has(GoCapabilities.Slices) && !findsNaN) {
-        var found = Call(Member("slices", asks ? "Contains" : "Index"), Items(operands[0]), operands[1]);
+      if (this.Has(GoCapabilities.Slices) && isPlain) {
+        var found = Call(Member("slices", asks ? "Contains" : "Index"), Items(operands[0]), this.AsElement(operands[1], sought, element));
         return asks ? found : this.Conversion(IrType.I32, found);
       }
 
@@ -224,9 +229,10 @@ public static partial class GoEmitter {
       var value = this.Settled(operands[1], element);
       var result = Name(this.Temporary());
       var (index, item) = (Name(asks ? "_" : this.Fresh("i")), Name(this.Fresh("x")));
-      GoExpr same = new GoBinary(item, "==", value);
-      if (findsNaN)
-        same = new GoBinary(same, "||", new GoBinary(new GoBinary(item, "!=", item), "&&", new GoBinary(value, "!=", value)));
+      // JavaScript's `===` finds no NaN among optional numbers either, not even by the same pointer.
+      var same = isPlain || isNull ? Same(item, value)
+        : isStrict && element is { IsOptional: true, Underlying.IsFloat: true } ? SameOptional(new GoBinary(Same(item, Name("nil")), "&&", Same(value, Name("nil"))), item, value, Same(new GoStar(item), new GoStar(value)))
+        : this.ValueEquals(element, item, value)!;
 
       GoExpr Position(GoExpr position) => this.Conversion(IrType.I32, position);
       this._prelude.Add(new GoAssign([result], ":=", [asks ? Name("false") : Position(new GoUnary("-", new GoInt(1)))]));
@@ -235,6 +241,15 @@ public static partial class GoEmitter {
       ])));
       return result;
     }
+
+    /// <summary>Whether Go can compare the elements of a list as a search does.</summary>
+    private bool IsSearched(IrType element, bool byEquals) => element.IsObject ? !byEquals || element.ClassType is { IsRecord: true } || !this.MayBeRecord(element)
+      : element.IsArray ? !HasNoAddress(element.Element!)
+      : element.IsOptional ? IsScalar(element.Underlying!)
+      : element.IsStruct || element.IsString || element.IsList || IsScalar(element);
+
+    /// <summary>Whether a search compares as .NET's <c>Equals</c> does, a record by its fields; JavaScript's compare objects by identity.</summary>
+    private static bool ComparesByEquals(IrCollection search) => search.Op is IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals;
 
     /// <summary>
     /// A loop over a list. <c>range</c> reads the length once, so it is the loop where nothing the body
@@ -283,18 +298,19 @@ public static partial class GoEmitter {
     /// <summary>
     /// Whether expressions may change a list of a type, themselves or through a function they call: its
     /// length, or an element as well where <paramref name="elements"/> counts one. A list of another
-    /// type is another list; of a function value or a method of an interface nothing is known.
+    /// type is another list; of a function value or a method of an interface no class implements nothing is known.
     /// </summary>
     private bool MayChange(IEnumerable<IrExpr> nodes, IrType list, bool elements) => nodes.Any(node => node is IrCollection operation
       ? IrCollections.Invalidates(operation.Op) && operation.Arguments[0].Type == list && (elements || operation.Op != IrCollectionOp.ListSet)
-      : node is IrInvoke or IrMethodCall { Kind: IrMethodCallKind.Interface } || this.Reached(node).Any(function => this.MayChange(function, list, elements)));
+      : node is IrInvoke || (node is IrMethodCall { Kind: IrMethodCallKind.Interface } && !this.Reached(node).Any()) || this.Reached(node).Any(function => this.MayChange(function, list, elements)));
 
-    /// <summary>The functions of the module an expression itself may run: the one it calls, the constructor, or every body a virtual call may select. The constructor of a library class is none of them.</summary>
+    /// <summary>The functions of the module an expression itself may run: the one it calls, the constructor, or every body a virtual call or one through an interface may select. The constructor of a library class is none of them.</summary>
     private IEnumerable<string> Reached(IrExpr node) => node switch {
       IrCall call => IrExceptionClass.ConstructorOf(call.Function) is null ? [call.Function] : [],
       IrNew created when !IrExceptionClass.IsLibrary(created.Constructor) => [created.Constructor.Function],
       IrMethodCall { Kind: IrMethodCallKind.Virtual } call => this._classes.SelectMany(type => type.Methods).Where(method => ReferenceEquals(method.Root, call.Method.Root)).Select(method => method.Function),
-      IrMethodCall { Kind: not IrMethodCallKind.Interface } call => [call.Method.Function],
+      IrMethodCall { Kind: IrMethodCallKind.Interface } call => this._classes.SelectMany(type => type.Methods).Select(method => method.Function).Where(function => this._slots[function] == this._slots[call.Method.Function]),
+      IrMethodCall call => [call.Method.Function],
       _ => []
     };
 
