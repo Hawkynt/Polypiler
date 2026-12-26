@@ -443,6 +443,37 @@ public sealed class IrPassTests {
     Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.U8, Op(IrBinaryOp.And, X, Int(0x7F)))), Is.Null, "a mask that clears a kept bit stays");
   }
 
+  /// <summary>A wrap to as many bits or more under a narrower wrap goes, and x == x of an integer read twice is true (#3526).</summary>
+  [Test]
+  public void Folding_DropsAWideWrapUnderANarrowOne_AndTheNanTestOfAnInteger() {
+    var wide = new IrLocal("w", IrType.I64);
+    var w = new IrLocalRef(wide);
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.I32, new IrConvert(IrType.U32, w))), Is.EqualTo(new IrConvert(IrType.I32, w)));
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.I16, new IrConvert(IrType.U32, w))), Is.EqualTo(new IrConvert(IrType.I16, w)));
+    // A narrower wrap first loses bits the outer one keeps; a saturation or a float in between is no wrap.
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.I32, new IrConvert(IrType.U16, w))), Is.Null);
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.I32, new IrConvert(IrType.U32, w, IrConversion.Saturate))), Is.Null);
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.I32, new IrConvert(IrType.F64, w))), Is.Null);
+    // An enum converts from and to its underlying type only.
+    var big = new IrEnumType("Big", IrType.I64, [new IrEnumMember("One", 1)]);
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.I32, new IrConvert(big.Type, w))), Is.Null);
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(big.Type, new IrConvert(IrType.I64, new IrLocalRef(new IrLocal("e", IrType.U64))))), Is.Null);
+    var real = new IrLocal("d", IrType.F64);
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.I32, new IrConvert(IrType.I64, new IrLocalRef(real)))), Is.Null);
+    var other = new IrLocal("v", IrType.I64);
+    var wide64 = new IrConvert(IrType.F64, w);
+    Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, w, w)), Is.EqualTo(new IrConst(IrType.Bool, 1)));
+    Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.I32, w), new IrConvert(IrType.I32, w))), Is.EqualTo(new IrConst(IrType.Bool, 1)));
+    // Two locals, two different conversions, or a float that may be NaN stay.
+    Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, w, new IrLocalRef(other))), Is.Null);
+    Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.I32, w), new IrConvert(IrType.I32, w, IrConversion.Saturate))), Is.Null);
+    Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.I32, w), new IrConvert(IrType.I32, new IrConvert(IrType.I16, w)))), Is.Null);
+    Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, wide64, wide64)), Is.EqualTo(new IrConst(IrType.Bool, 1)));
+    Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.F32, new IrLocalRef(real)), new IrConvert(IrType.F32, new IrLocalRef(real)))), Is.Null);
+    Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(real), new IrLocalRef(real))), Is.Null);
+    Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, new IrConst(IrType.I64, 3), w)), Is.Null);
+  }
+
   /// <summary>
   /// The limbs of a 64-bit integer made of two (O0075, #1358): the high limb of the joining is its high
   /// operand, its low 32 bits are its low operand, and the other limb goes only when it has no effect.

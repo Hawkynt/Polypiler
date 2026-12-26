@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize.Passes;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Perl;
@@ -131,8 +132,11 @@ public static partial class PerlEmitter {
     var wrappers = IrWrappers.Of(module);
     // A statement inside an expression is the call of a closure made where it stands: perl's closures
     // share the variables they capture with the sub around them (#1994).
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations,
+    var lowered = LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations,
       (expression, calls) => wrappers.Rewrite(expression) ?? floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    // O0001 once more over what the narrowing and the copied-in helpers leave (#3526): the wrap of a wrap, i32(u32(x)) of an i32 x, and
+    // the test x == x of an index that is an integer now.
+    return new O0001ConstantFolding().Run(lowered, _ => true, (_, _) => { });
   }
 
   /// <summary>Checks whether a module can be emitted for the chosen Perl profile.</summary>

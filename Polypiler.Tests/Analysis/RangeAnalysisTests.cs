@@ -28,6 +28,13 @@ public sealed class RangeAnalysisTests {
   [TestCase("7 & x", 0, 7)]
   [TestCase("(x & 7) & (x & 3)", 0, 3)]
   [TestCase("i & -1", -2147483648, 2147483647)]
+  [TestCase("i ^ -1", -2147483648, 2147483647)]
+  [TestCase("(i & 7) | (i & 3)", 0, 7)]
+  [TestCase("(i & 7) ^ 8", 0, 15)]
+  [TestCase("(i & 7) ^ -8", -8, 7)]
+  [TestCase("(i64) i ^ (i64) i", -2147483648, 2147483647)]
+  [TestCase("x | big", 0, 4294967295L)]
+  [TestCase("length", 0, 2147483647)]
   [TestCase("(x & 7) + 1", 1, 8)]
   [TestCase("(x & 7) - 1", 0, 4294967295L)]
   [TestCase("(x & 7) * 3", 0, 21)]
@@ -52,6 +59,13 @@ public sealed class RangeAnalysisTests {
       "7 & x" => Op(IrBinaryOp.And, K(7), R(X)),
       "(x & 7) & (x & 3)" => Op(IrBinaryOp.And, Mask(7), Mask(3)),
       "i & -1" => Op(IrBinaryOp.And, R(_i), I(-1)),
+      "i ^ -1" => Op(IrBinaryOp.Xor, R(_i), I(-1)),
+      "(i & 7) | (i & 3)" => Op(IrBinaryOp.Or, Op(IrBinaryOp.And, R(_i), I(7)), Op(IrBinaryOp.And, R(_i), I(3))),
+      "(i & 7) ^ 8" => Op(IrBinaryOp.Xor, Op(IrBinaryOp.And, R(_i), I(7)), I(8)),
+      "(i & 7) ^ -8" => Op(IrBinaryOp.Xor, Op(IrBinaryOp.And, R(_i), I(7)), I(-8)),
+      "(i64) i ^ (i64) i" => Op(IrBinaryOp.Xor, new IrConvert(IrType.I64, R(_i)), new IrConvert(IrType.I64, R(_i))),
+      "x | big" => Op(IrBinaryOp.Or, R(X), new IrConst(IrType.U32, 4294967295L)),
+      "length" => new IrArrayLength(new IrNewArray(IrType.Array(IrType.I32), I(3))),
       "(x & 7) + 1" => Op(IrBinaryOp.Add, Mask(7), K(1)),
       "(x & 7) - 1" => Op(IrBinaryOp.Subtract, Mask(7), K(1)),
       "(x & 7) * 3" => Op(IrBinaryOp.Multiply, Mask(7), K(3)),
@@ -83,6 +97,8 @@ public sealed class RangeAnalysisTests {
     Assert.That(analysis.At(Op(IrBinaryOp.Multiply, Op(IrBinaryOp.Multiply, R(big), R(big)), R(big)), entry), Is.EqualTo(ValueRange.Of(IrType.U64)));
     Assert.That(analysis.At(Op(IrBinaryOp.MultiplyChecked, R(big), Op(IrBinaryOp.Multiply, R(big), R(big))), entry), Is.EqualTo(ValueRange.Of(IrType.U64)));
     Assert.That(analysis.At(Op(IrBinaryOp.Subtract, R(big), R(big)), entry), Is.EqualTo(ValueRange.Of(IrType.U64)));
+    // Beyond 2^62 the bitwise operations claim the type only.
+    Assert.That(analysis.At(Op(IrBinaryOp.Or, R(big), R(big)), entry), Is.EqualTo(ValueRange.Of(IrType.U64)));
   }
 
   /// <summary>Comparisons narrow their variables on both edges, from either side; equal ranges decide; contradictions make no value.</summary>
