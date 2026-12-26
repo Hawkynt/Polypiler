@@ -192,6 +192,8 @@ public static partial class VBScriptEmitter {
 
       foreach (var constant in module.Constants) {
         var name = this._constNames[constant];
+        if (constant.Values.Any(value => IsNaN(constant.Type.Element ?? constant.Type, value)))
+          this.ReportConstruct($"NaN in the constant {constant.Name}");
         if (constant.Type.IsArray) {
           dims.Append("Dim ").Append(name).Append('\n');
           var elem = constant.Type.Element!;
@@ -591,13 +593,8 @@ public static partial class VBScriptEmitter {
       => type.IsLong ? VBScriptNaming.StringLiteral(LongValue(type, value).ToString(CultureInfo.InvariantCulture)) : FormatIntLiteral(type, value);
 
     private static string FormatFloatLiteral(double value) {
-      if (double.IsNaN(value))
-        return "0.0";
-      if (double.IsPositiveInfinity(value))
-        return "1.79769313486231E+308";
-      if (double.IsNegativeInfinity(value))
-        return "-1.79769313486231E+308";
-      var text = value.ToString("R", CultureInfo.InvariantCulture);
+      // VBScript has no infinity: the largest Double of its sign compares as it does with every other number (#3389).
+      var text = Math.Clamp(value, double.MinValue, double.MaxValue).ToString("R", CultureInfo.InvariantCulture);
       if (!text.Contains('.') && !text.Contains('E') && !text.Contains('e'))
         text += ".0";
       return text;
