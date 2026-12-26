@@ -192,23 +192,12 @@ internal sealed partial class KotlinLowerer {
       for (var index = 0; index < properties.Count; ++index) {
         var property = data.Members[properties[index].Name];
         text = Concat(text, new IrStrConst((index == 0 ? "" : entry ? "=" : ", ") + (tuple ? "" : property.Name + "=")));
-        text = Concat(text, this.PropertyText(new IrFieldLoad(new IrLocalRef(parameters[0]), property.Field!), at));
+        text = Concat(text, this.Text(new IrFieldLoad(new IrLocalRef(parameters[0]), property.Field!), at));
       }
 
       return [new IrReturn(entry ? text : Concat(text, new IrStrConst(")")))];
     });
   }
-
-  /// <summary>
-  /// The text of a property of a data class: a floating-point number, also a nullable one, as the JVM
-  /// writes it (#2599), which the text of a value elsewhere still refuses; anything else as <see cref="Text"/> writes it.
-  /// </summary>
-  private IrExpr PropertyText(IrFieldLoad value, KNode at) => value.Type switch {
-    { IsFloat: true } => new IrCall(this.FloatText(value.Type), IrType.String, [value]),
-    { IsOptional: true, Underlying.IsFloat: true } => new IrConditional(new IrIsNone(value), new IrStrConst("null"),
-      new IrCall(this.FloatText(value.Type.Underlying!), IrType.String, [new IrUnwrap(value) { IsTested = true }])),
-    _ => this.Text(value, at)
-  };
 
   #endregion
 
