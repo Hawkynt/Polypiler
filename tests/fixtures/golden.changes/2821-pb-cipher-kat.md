@@ -1,0 +1,1 @@
+- tests/fixtures/javascript/golden/trees/infra_cipher-mini_AlgorithmFramework.js.tree.golden: the mini corpus framework gains Find(name), as Cipher's own has, which the PowerBASIC KAT driver calls (#2821) (source: Acornima, the parser of the JavaScript frontend on this branch, run on the file as it is now)
