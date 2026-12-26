@@ -173,6 +173,10 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr ConditionalAccess(ConditionalAccessExpressionSyntax access, IrType type) {
     var receiver = this.Read(access.Expression);
+    // The null it may give is one no string field of this frontend is; an element of a missing table may be null.
+    if (type.IsString && access.WhenNotNull is not ElementBindingExpressionSyntax)
+      throw new UnsupportedException(access, $"?. of the type {type}");
+
     if (!receiver.Type.IsNullable)
       throw new UnsupportedException(access, $"?. on the type {receiver.Type}");
 
@@ -180,7 +184,7 @@ internal sealed partial class Lowering {
     IrExpr member = access.WhenNotNull switch {
       MemberBindingExpressionSyntax { Name.Identifier.Text: "Length" } when receiver.Type.IsArray => new IrArrayLength(again),
       ElementBindingExpressionSyntax { ArgumentList.Arguments: [var index] } when receiver.Type.IsArray => new IrArrayLoad(again, this.ArrayIndex(index.Expression)),
-      MemberBindingExpressionSyntax binding when receiver.Type.IsObject && model.GetSymbolInfo(binding).Symbol is { } symbol && this._fields.TryGetValue(symbol, out var field)
+      MemberBindingExpressionSyntax binding when receiver.Type.IsObject && model.GetSymbolInfo(binding).Symbol is { } symbol && this.AccessedField(symbol, binding) is { } field
         => new IrFieldLoad(again, field),
       _ => throw new UnsupportedException(access.WhenNotNull, "a null-conditional access of anything but a length, an element or a field")
     };

@@ -123,7 +123,7 @@ public sealed class CSharpPrimaryConstructorTests {
   public void Refused_ByName(string types, string reason) => IsRefused($"public {types}", "var a = new A(n); return a.G();", reason);
 
   /// <summary>Test design 6: parameters no field can hold, or no constructor can take.</summary>
-  [TestCase("class A(string x) { public int G() => x.Length; }", "var a = new A(\"b\"); return a.G();", "a field of the type str")]
+  [TestCase("class A(System.Collections.Generic.List<string> x) { public int G() => x.Count; }", "var a = new A(new()); return a.G();", "a field of the type list<str>")]
   [TestCase("class A(ref int x) { readonly int _y = x; public int G() => _y; }", "var a = new A(ref n); return a.G();", "ref")]
   public void Refused_ByTheParameter(string types, string body, string reason) => IsRefused($"public {types}", body, reason);
 

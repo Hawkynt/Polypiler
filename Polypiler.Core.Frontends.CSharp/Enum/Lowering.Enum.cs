@@ -39,13 +39,14 @@ internal sealed partial class Lowering {
           else
             throw new UnsupportedException(attribute, $"the attribute [{attribute.Name}] on an enum");
 
-        if (this._types.Exists(type => type.Name == symbol.Name))
-          throw new UnsupportedException(declaration, $"a second type named {symbol.Name}");
+        var name = this.TypeName(symbol);
+        if (this._types.Exists(type => type.Name == name))
+          throw new UnsupportedException(declaration, $"a second type named {name}");
 
         var underlying = this.Map(symbol.EnumUnderlyingType, declaration);
         var members = symbol.GetMembers().OfType<IFieldSymbol>().Where(field => field.HasConstantValue)
           .Select(field => new IrEnumMember(field.Name, Carried(field.ConstantValue!))).ToList();
-        var declared = new IrEnumType(symbol.Name, underlying, members, flags) { IsPublic = IsVisible(symbol) };
+        var declared = new IrEnumType(name, underlying, members, flags) { IsPublic = this.IsShown(symbol) };
         this._enums[symbol] = declared;
         this._types.Add(declared);
       } catch (UnsupportedException unsupported) {

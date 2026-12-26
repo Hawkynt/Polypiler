@@ -123,7 +123,7 @@ internal sealed partial class Lowering {
     var nodes = expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>().ToList();
     var runs = nodes.Any(node => node is InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax or AwaitExpressionSyntax
       || this.IsComputed(node)
-      || this.VariableOf(node) is { IsReference: true }
+      || this.VariableOf(node) is { IsReference: true } && !this.IsFieldOfCursor(node)
       || model.GetTypeInfo(node).Type is IPointerTypeSymbol
       || model.GetSymbolInfo(node).Symbol is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator });
     var flow = model.Inner.AnalyzeDataFlow(expression)!;
@@ -135,10 +135,13 @@ internal sealed partial class Lowering {
       _ => null
     }).OfType<ExpressionSyntax>().Select(target => model.GetSymbolInfo(target).Symbol).OfType<ISymbol>();
     return new(
-      [.. written.Select(symbol => this._variables.GetValueOrDefault(model.Close(symbol)!)).OfType<IrLocal>()],
+      [.. written.Select(symbol => this._variables.GetValueOrDefault(model.Close(symbol)!)).OfType<IrLocal>(), .. nodes.OfType<IdentifierNameSyntax>().SelectMany(this.VariablesOfCursor)],
       new(fields, SymbolEqualityComparer.Default),
       runs);
   }
+
+  /// <summary>The variables of the cursor a name is, all of which a member called on it may write.</summary>
+  private IEnumerable<IrLocal> VariablesOfCursor(IdentifierNameSyntax name) => this.CursorVariables(name) is { } fields ? fields.Values : [];
 
   /// <summary>The expressions a target evaluates before it is written: an object, an array and an index, a pointer.</summary>
   private static IEnumerable<ExpressionSyntax> Parts(ExpressionSyntax target) => target switch {
@@ -169,10 +172,12 @@ internal sealed partial class Lowering {
       case BinaryExpressionSyntax binary when IsWrapping(binary.Kind()):
         return IsInteger(binary) && !this.IsChecked(binary) && this.IsStill(binary.Left, effects) && this.IsStill(binary.Right, effects);
       case IdentifierNameSyntax or MemberAccessExpressionSyntax:
-        if (this.VariableOf(expression) is { } variable)
-          return !variable.IsReference && !effects.Variables.Contains(variable);
-
         var symbol = model.GetSymbolInfo(expression).Symbol;
+        if (this.VariableOf(expression) is { } variable)
+          return variable.IsReference
+            ? this.IsFieldOfCursor(expression) && !effects.AnyField && !effects.Fields.Contains(symbol!)
+            : !effects.Variables.Contains(variable);
+
         return symbol is INamespaceOrTypeSymbol || (this.IsOwnField(expression, symbol) && !effects.AnyField && !effects.Fields.Contains(symbol!));
       default:
         return false;
@@ -186,7 +191,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether an expression names a static field, a parameter the object keeps, or a field or a property without accessors of its own of <c>this</c>.</summary>
   private bool IsOwnField(ExpressionSyntax expression, ISymbol? symbol) {
-    if (symbol is not IFieldSymbol && !(symbol is IPropertySymbol or IParameterSymbol && this._fields.ContainsKey(symbol)))
+    if (symbol is not IFieldSymbol && !(symbol is IPropertySymbol or IParameterSymbol && this.AccessedField(symbol, expression) is not null))
       return false;
 
     return symbol.IsStatic || expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };
@@ -209,12 +214,15 @@ internal sealed partial class Lowering {
 
   private bool IsStructValue(ExpressionSyntax expression) => model.GetTypeInfo(expression).Type!.IsValueType;
 
-  /// <summary>The variable or parameter an expression names, or <see langword="null"/>.</summary>
-  private IrLocal? VariableOf(ExpressionSyntax expression)
-    => expression is IdentifierNameSyntax && model.GetSymbolInfo(expression).Symbol is { } symbol ? this._variables.GetValueOrDefault(symbol) : null;
+  /// <summary>The variable or parameter an expression names, that of a field of a cursor among them, or <see langword="null"/>.</summary>
+  private IrLocal? VariableOf(ExpressionSyntax expression) => expression switch {
+    IdentifierNameSyntax when model.GetSymbolInfo(expression).Symbol is { } symbol => this._variables.GetValueOrDefault(symbol),
+    MemberAccessExpressionSyntax member => this.CursorVariable(member),
+    _ => null
+  };
 
   /// <summary>Whether an expression names a property with accessors of its own.</summary>
   private bool IsComputed(ExpressionSyntax expression)
-    => expression is IdentifierNameSyntax or MemberAccessExpressionSyntax && model.GetSymbolInfo(expression).Symbol is IPropertySymbol property && (this._properties.ContainsKey(property) || this.IsGetter(property));
+    => expression is IdentifierNameSyntax or MemberAccessExpressionSyntax && model.GetSymbolInfo(expression).Symbol is IPropertySymbol property && (this.AccessedProperty(property, expression) is not null || this.IsGetter(property));
 
 }

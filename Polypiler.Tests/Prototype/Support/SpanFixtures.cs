@@ -92,6 +92,8 @@ internal static class SpanFixtures {
     yield return Call("Same", new[] { 1.0, 2.0 }, new[] { 1.0, 2.5 });
     yield return Call("Same", new[] { 1.0 }, new[] { 1.0, 2.0 });
     yield return Call("Same", Array.Empty<double>(), Array.Empty<double>());
+    foreach (var (at, run) in new (int, byte[])[] { (4, [4, 5]), (4, [2, 3]), (4, []), (15, [15]), (15, [15, 16]), (1, [0]), (1, [0, 1]), (17, [1]) })
+      yield return Call("Ends", D, at, run);
     yield return Call("ReadFrom", D);
     yield return Call("WriteAt", D, 3, 0x11223344u);
     yield return Call("WriteAt", D, 10, 0xA1B2C3D4u);

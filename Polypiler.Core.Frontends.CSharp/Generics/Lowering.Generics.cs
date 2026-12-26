@@ -22,7 +22,10 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>How many instantiations one generic method may have before its instantiations are taken not to end.</summary>
+  /// <summary>
+  /// How many instantiations one generic method or class may have, and how many names a type argument of a
+  /// class, before the instantiations are taken not to end.
+  /// </summary>
   private const int InstantiationLimit = 64;
 
   /// <summary>The generic methods of the static class, by their definitions, with where they are declared.</summary>
@@ -102,15 +105,27 @@ internal sealed partial class Lowering {
         if (type.BaseList is not null || type.Modifiers.Any(SyntaxKind.AbstractKeyword))
           throw new UnsupportedException(type, "a generic class in a hierarchy");
 
-        var symbol = semantics.GetDeclaredSymbol(type)!;
-        this.Constraints(symbol.TypeParameters, type.TypeParameterList);
-        this._genericClasses[symbol.OriginalDefinition] = (file, semantics, type);
+        this._genericClasses[semantics.GetDeclaredSymbol(type)!.OriginalDefinition] = (file, semantics, type);
       } catch (UnsupportedException unsupported) {
         this.Report(unsupported);
       }
     }
 
     return others;
+  }
+
+  /// <summary>Refuses the generic classes with a constraint outside the subset, once the interfaces a constraint may name are declared.</summary>
+  private void RequireClassConstraints() {
+    foreach (var (definition, (file, semantics, type)) in this._genericClasses.ToList()) {
+      path = file;
+      model = semantics;
+      try {
+        this.Constraints(definition.TypeParameters, type.TypeParameterList!);
+      } catch (UnsupportedException unsupported) {
+        this.Report(unsupported);
+        this._genericClasses.Remove(definition);
+      }
+    }
   }
 
   /// <summary>The constraints of type parameters as the IR keeps them; a constraint outside the subset is refused.</summary>
@@ -137,7 +152,7 @@ internal sealed partial class Lowering {
           Add(IrGenericConstraintKind.Equatable);
         else if (generic == "System.IComparable<T>")
           Add(IrGenericConstraintKind.Comparable);
-        else if (IsMathInterface(type))
+        else if (IsMathInterface(type) || IsLeftOut(type as INamedTypeSymbol))
           // What it brings is the type argument's own; the origin needs no note of it, since such a definition has no template.
           continue;
         else if (type is INamedTypeSymbol { TypeKind: TypeKind.Interface } contract && this._interfaces.TryGetValue(contract, out var declared))
@@ -168,7 +183,7 @@ internal sealed partial class Lowering {
     if (model.Inner.GetSymbolInfo(site).Symbol is IMethodSymbol { IsGenericMethod: true } written
         && SymbolEqualityComparer.Default.Equals(written.OriginalDefinition, this._definition)
         && written.TypeArguments.Any(argument => argument is not ITypeParameterSymbol && Mentions(argument, definition.TypeParameters)))
-      throw new UnsupportedException(site, $"the instantiations of '{Display(definition)}' do not end");
+      throw new UnsupportedException(site, $"the instantiations of '{Display(definition, definition.TypeParameters)}' do not end");
 
     var name = IrGenerics.Mangle(this.BaseName(method), method.TypeArguments.Select(argument => this.Map(argument, site)));
     if (this._standIns is not null) {
@@ -184,7 +199,7 @@ internal sealed partial class Lowering {
     RequireIntegers(definition.TypeParameters, method.TypeArguments, site);
 
     if (this._instances.Values.Count(instance => SymbolEqualityComparer.Default.Equals(instance.OriginalDefinition, definition)) >= InstantiationLimit)
-      throw new UnsupportedException(site, $"the instantiations of '{Display(definition)}' do not end");
+      throw new UnsupportedException(site, $"the instantiations of '{Display(definition, definition.TypeParameters)}' do not end");
 
     this._instances[name] = method;
     this._pending.Enqueue(name);
@@ -207,8 +222,24 @@ internal sealed partial class Lowering {
     _ => false
   };
 
+  /// <summary>
+  /// How many names and array brackets a type is written with, counted no further than just beyond a limit:
+  /// a class that names itself with <c>Pair&lt;T, T&gt;</c> doubles them each time.
+  /// </summary>
+  private static int Names(ITypeSymbol type, int limit) {
+    var count = 0;
+    var open = new Stack<ITypeSymbol>([type]);
+    while (count <= limit && open.TryPop(out var next)) {
+      ++count;
+      foreach (var part in next switch { IArrayTypeSymbol array => [array.ElementType], INamedTypeSymbol named => named.TypeArguments, _ => [] })
+        open.Push(part);
+    }
+
+    return count;
+  }
+
   /// <summary>A generic definition as the source names it, with its type parameters: <c>Depth&lt;T&gt;</c>.</summary>
-  private static string Display(IMethodSymbol definition) => $"{definition.Name}<{string.Join(", ", definition.TypeParameters.Select(parameter => parameter.Name))}>";
+  private static string Display(ISymbol definition, IEnumerable<ITypeParameterSymbol> parameters) => $"{definition.Name}<{string.Join(", ", parameters.Select(parameter => parameter.Name))}>";
 
   /// <summary>
   /// Lowers the instantiations the module reaches, those <c>--instantiate</c> names first, and the
@@ -274,7 +305,7 @@ internal sealed partial class Lowering {
   /// of its parameters keeps its template undefined, and only its instantiations.
   /// </summary>
   private void ClassTemplate(INamedTypeSymbol definition, IrGenericClassTemplate template) {
-    if (definition.TypeParameters.Any(HasMath))
+    if (DependsOnArguments(definition.TypeParameters, this._classes.Keys.Where(type => SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, definition)).Select(type => type.TypeArguments)))
       return;
 
     var (file, semantics, syntax) = this._genericClasses[definition];
@@ -288,8 +319,8 @@ internal sealed partial class Lowering {
     }
 
     var parameters = definition.TypeParameters.Select(parameter => this._standIns[parameter]).ToList();
-    var declared = new IrClassType(IrGenerics.Mangle(definition.Name, parameters)) {
-      Visibility = this.VisibilityOf(definition), IsSealed = true, Origin = this.Origin(definition.Name, definition.TypeParameters, definition.TypeParameters, syntax)
+    var declared = new IrClassType(IrGenerics.Mangle(this.TypeName(definition), parameters)) {
+      Visibility = this.VisibilityOf(definition), IsSealed = true, Origin = this.Origin(this.TypeName(definition), definition.TypeParameters, definition.TypeParameters, syntax)
     };
     declared.Inherit(null, []);
     var first = this._bodies.Count;
@@ -345,7 +376,7 @@ internal sealed partial class Lowering {
   /// it has no form in terms of its parameters, such as an instantiation of a generic class.
   /// </summary>
   private IrGenericTemplate? Template(IMethodSymbol definition) {
-    if (definition.TypeParameters.Any(HasMath))
+    if (DependsOnArguments(definition.TypeParameters, this._instances.Values.Where(method => SymbolEqualityComparer.Default.Equals(method.OriginalDefinition, definition)).Select(method => method.TypeArguments)))
       return null;
 
     var (file, semantics, syntax) = this._genericMethods[definition];
@@ -386,11 +417,15 @@ internal sealed partial class Lowering {
     var (file, semantics, syntax) = source;
     var definition = type.OriginalDefinition;
     RequireIntegers(definition.TypeParameters, type.TypeArguments, syntax);
+    if (type.TypeArguments.Any(argument => Names(argument, InstantiationLimit) > InstantiationLimit)
+        || this._classes.Keys.Count(known => SymbolEqualityComparer.Default.Equals(known.OriginalDefinition, definition)) >= InstantiationLimit)
+      throw new UnsupportedException(syntax, $"the instantiations of '{Display(definition, definition.TypeParameters)}' do not end");
+
     if (!this._classTemplates.TryGetValue(definition, out var template))
       this._classTemplates[definition] = template = new IrGenericClassTemplate();
 
-    var origin = this.Origin(definition.Name, definition.TypeParameters, type.TypeArguments, syntax) with { ClassTemplate = template };
-    var declared = new IrClassType(IrGenerics.Mangle(definition.Name, origin.TypeArguments)) {
+    var origin = this.Origin(this.TypeName(definition), definition.TypeParameters, type.TypeArguments, syntax) with { ClassTemplate = template };
+    var declared = new IrClassType(IrGenerics.Mangle(this.TypeName(definition), origin.TypeArguments)) {
       Visibility = this.VisibilityOf(definition), IsSealed = true, Origin = origin
     };
     this._classes[type] = declared;
@@ -456,8 +491,9 @@ internal sealed partial class Lowering {
     }
   }
 
-  /// <summary>Refuses what asks a type parameter for its type at run time: <c>typeof(T)</c>, <c>is T</c> and <c>as T</c>.</summary>
+  /// <summary>Refuses what asks a type parameter for its type at run time, <c>typeof(T)</c>, <c>is T</c> and <c>as T</c>, and a struct that would be boxed.</summary>
   private void RefuseOpen(ExpressionSyntax expression) {
+    this.RefuseBoxed(expression);
     switch (expression) {
       case TypeOfExpressionSyntax typeOf when model.IsTypeParameter(typeOf.Type):
         throw new UnsupportedException(expression, "typeof(T)");

@@ -13,6 +13,18 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering {
 
+  /// <summary>The type a collection expression is made as: the one it is converted to, which under a cast (#3403) the cast alone names.</summary>
+  private ITypeSymbol? CollectionType(CollectionExpressionSyntax collection) {
+    if (model.GetTypeInfo(collection).ConvertedType is { } converted)
+      return converted;
+
+    var outer = collection.Parent;
+    while (outer is ParenthesizedExpressionSyntax)
+      outer = outer.Parent;
+
+    return outer is CastExpressionSyntax cast ? model.GetTypeInfo(cast.Type).Type : null;
+  }
+
   /// <summary>What a collection expression spreads, or <see langword="null"/> where it spreads nothing.</summary>
   private static ExpressionSyntax? SpreadOf(CollectionExpressionSyntax collection) {
     var spread = collection.Elements.OfType<SpreadElementSyntax>().FirstOrDefault();
@@ -75,7 +87,7 @@ internal sealed partial class Lowering {
   }
 
   private UnsupportedException NotSpread(CollectionExpressionSyntax collection, ExpressionSyntax spread, string where)
-    => new(spread, $"a spread of {Named(model.GetTypeInfo(spread).Type)} in {Named(model.GetTypeInfo(collection).ConvertedType)}{where}");
+    => new(spread, $"a spread of {Named(model.GetTypeInfo(spread).Type)} in {Named(this.CollectionType(collection))}{where}");
 
   private static string Named(ITypeSymbol? type) => type!.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
 

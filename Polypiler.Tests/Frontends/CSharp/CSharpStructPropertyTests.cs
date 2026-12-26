@@ -85,7 +85,8 @@ public sealed class CSharpStructPropertyTests {
 
   /// <summary>Test design 6: what stays refused, by name.</summary>
   [TestCase("public record struct S(int A) { public int B { get; init; } = A * 2; }", "a property initializer of a struct that is neither a parameter nor a constant")]
-  [TestCase("public record struct S(int A) { public string B { get; init; } }", "a member of the type str of a record struct without a value")]
+  [TestCase("public record struct S(int A) { public string B { get; init; } }", "a field of the type string of a struct")]
+  [TestCase("public record struct S(int A) { public byte[] B { get; init; } }", "a member of the type u8[] of a record struct without a value")]
   [TestCase("public record struct S(int A) { public int A => 5; }", "the property A of a struct in place of a parameter")]
   [TestCase("public struct S { public int A { get; } = 1; public S(int a) { } }", "a property initializer of a struct")]
   [TestCase("public struct S { public int A; public S(int a) { A = a; } public S(long a) : this(1) { A = 2; } }", "a constructor that calls another and does more")]

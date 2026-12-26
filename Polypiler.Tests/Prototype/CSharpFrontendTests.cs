@@ -208,12 +208,10 @@ public sealed class CSharpFrontendTests {
   }
 
   /// <summary>What a source file may consist of.</summary>
-  [TestCase("public class C { public static int F() => 1; }", "a class that is not static", 1, 1)]
   [TestCase("public static class C<T> { public static int F() => 1; }", "a generic class", 1, 22)]
-  [TestCase("public struct S { }", "a file that is not exactly one static class", 1, 1)]
   [TestCase("public static class A { }\npublic static class B<T> { }", "a generic class", 2, 22)]
-  [TestCase("", "a file that is not exactly one static class", 1, 1)]
-  [TestCase("namespace N;\n", "a file that is not exactly one static class", 1, 1)]
+  [TestCase("", "a file that declares no class, struct, interface or enum", 1, 1)]
+  [TestCase("namespace N;\n", "a file that declares no class, struct, interface or enum", 1, 1)]
   [TestCase("public static class C {\n  public static event System.Action E;\n}", "a class member other than a static method or a constant", 2, 3)]
   public void FileShape_IsRefusedWithItsPosition(string source, string what, int line, int column)
     => Assert.That(Refusal(source), Is.EqualTo(CSharpFrontend.UnsupportedDescriptor.At(

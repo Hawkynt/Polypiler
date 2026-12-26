@@ -51,7 +51,8 @@ type by the declaration it names.
 
 | Construct | IR | Status |
 | --- | --- | --- |
-| `struct` / `readonly struct` with fields, at the top of the file or nested in the static class | `IrStructType` | supported |
+| `struct` / `readonly struct` with fields, at the top of the file or nested in a class | `IrStructType` | supported |
+| `P p; p.X = v;`, a struct declared without a value and filled field by field (#3668) | the declaration has the default value, `IrStructDefault`; a struct with a field of an array type has none and is refused by name | supported |
 | `record struct R(T a, …)` positional, `readonly record struct` | `IrStructType` with `IsEquatable` | supported |
 | constructor that gives every field a parameter or a constant; `new T()`, `new()`; `default(T)`, `default` | `IrStructNew`, `IrStructDefault` | supported |
 | `{ get; }`, `{ get; init; }`, `{ get; set; }`, `{ get; private set; }`, also in place of a positional parameter, with a parameter or a constant as its value | a field of the struct | supported |
@@ -67,7 +68,11 @@ type by the declaration it names.
 | `Equals(object)`, `GetHashCode`, a `ToString` the struct does not override, `with`, `ref`/`in`/`out` | — | `PLY1002` naming it |
 | `==` on a plain struct, `ValueType.Equals` | — | `PLY1000` from Roslyn / `PLY1002` |
 | a constructor with any other statement, field initializers, a constructor that calls another and does more | — | `PLY1002` |
-| `ref struct`, `partial`, generic structs, interfaces, attributes other than `StructLayout`, types nested in a struct | — | `PLY1002` |
+| a struct that implements interfaces of the file | the struct alone; its members are reached directly and as a [type argument](generics.md#strategies) | supported |
+| a struct converted to an interface, an explicit implementation, an interface that is generic or that the file does not declare (`IComparable<T>`) | — | `PLY1002` naming it |
+| `ref struct` that stays in the variable it is made in, `var bits = new BitReader(data)`, its primary constructor included | a variable per field; its methods and computed properties are functions that take the fields they use ([below](#cursors-on-the-stack)) | supported |
+| a field, property or positional parameter of another type than a truth value, a number, either of them with `?`, a struct or an array of numbers: `string`, `ReadOnlyMemory<T>`, an optional struct or tuple, `bool[]` (#3669) | — | `PLY1002`: "a field of the type string of a struct" |
+| `partial`, generic structs, attributes other than `StructLayout`, types nested in a struct | — | `PLY1002` |
 
 A constructor is inlined into the value it builds. Where it takes its parameters in another order
 than the fields, or does not use one, the arguments must be free of effects; an object initializer
@@ -79,6 +84,38 @@ as long as the place the struct is in keeps it, so a call on a variable, a field
 where an argument may change that place, `c.Plus(c.N = 9)`, or where the method may reach it by another
 name: it, or something of the source it calls, writes a struct outside its own variables, calls a delegate
 or a method another class may override, or makes an object of a class of the source.
+
+### Cursors on the stack
+
+A `ref struct` never leaves the stack, and one the import takes never leaves the variable it is made in
+(#3552). So it is no type of the IR: `var bits = new BitReader(data)` declares a variable per field,
+`bits_data` and `bits_position`, and a method is a function of the module that takes the fields that it and
+the methods it calls use, those they write by [reference](storage-references.md):
+
+```csharp
+private ref struct BitReader(ReadOnlySpan<byte> data) {          // the source
+  private readonly ReadOnlySpan<byte> _data = data;
+  private int _position;
+  public int Bit() { var bit = this._data[this._position >> 3] >> (this._position & 7) & 1; ++this._position; return bit; }
+}
+
+private static int BitReader_Bit(ReadOnlySpan<byte> data, ref int position)   // what C# output has
+```
+
+- The fields stand after the arguments of the method, `BitReader_Peek(BitReader_Read(3, …), …)`: C# hands
+  the cursor over by reference, so the method sees what its arguments did to it.
+- The arguments of the constructor run first, then the initializers in the order they are written, then the
+  assignments of its body. A parameter of the primary constructor that a member uses is a field. A field
+  nothing gives a value is zero, an empty view or `null`; `new T()` without a constructor of its own runs no
+  initializer, as in C#.
+- Two fields of a cursor are never one place, so `held |= data[position++] << left` takes its step in front of
+  the statement also in a method that has both by reference.
+- Refused with `PLY1002`: a cursor that is an argument, a result, copied, assigned again or in no variable at
+  all; one that is generic, implements an interface, has a `ref` field, or whose constructor does more than
+  assign fields or calls another; a method that writes a field of a view or a struct type; a `readonly` method
+  that calls one that writes, which C# lets write a copy; a field handed by reference to a method of its own
+  cursor.
+- A target without references to storage (Rust, C++, Perl, Visual Basic) refuses the functions that take one.
 
 ### Value tuples of C#
 
