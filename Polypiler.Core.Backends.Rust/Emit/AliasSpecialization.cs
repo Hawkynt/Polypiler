@@ -7,8 +7,9 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Rust.Emit;
 
 /// <summary>
-/// Calls that pass one array variable, or one field of one object, to two parameters, as an operation in place does
-/// (<c>Multiply(p, p, z)</c>): safe Rust cannot borrow one buffer twice where one borrow writes it.
+/// Calls that pass one array to two parameters, as an operation in place does (<c>Multiply(p, p, z)</c>),
+/// the array a variable or a field of one (<c>Mix(this.state, this.state)</c>, #2630): safe Rust cannot
+/// borrow one buffer twice where one borrow writes it.
 /// The call goes to a copy of the callee whose second parameter is the first one, every use of it
 /// named by the first: the same array under one name, which is what the call meant. A callee that
 /// assigns either parameter keeps both; the call is then left to the aliasing refusal. A callee no
@@ -51,7 +52,7 @@ internal static class AliasSpecialization {
 
       // The object whose field a call passes twice is dropped where the callee never names it: Rust would borrow the object
       // and its field at once (mac/pelican.js, this.aesEncrypt(this.state, this.state)).
-      var unused = merged.Select(pair => call.Arguments[pair.Dropped]).OfType<IrFieldLoad>().Select(load => ((IrLocalRef)load.Target).Local)
+      var unused = merged.Select(pair => call.Arguments[pair.Dropped]).OfType<IrFieldLoad>().Select(Root)
         .SelectMany(owner => call.Arguments.Select((argument, index) => (argument, index)).Where(pair => pair.argument is IrLocalRef reference && reference.Local == owner).Select(pair => pair.index))
         .Where(index => !IrTree.Nodes(callee.Body).Any(node => node is IrLocalRef reference && reference.Local == callee.Parameters[index])).ToHashSet();
       var name = $"{callee.Name}Aliased{string.Concat(merged.Select(pair => pair.Kept.ToString(CultureInfo.InvariantCulture) + pair.Dropped.ToString(CultureInfo.InvariantCulture)))}{string.Concat(unused.Order().Select(index => "Without" + index.ToString(CultureInfo.InvariantCulture)))}";
@@ -73,11 +74,11 @@ internal static class AliasSpecialization {
     var dropped = new HashSet<int>();
     for (var later = 1; later < call.Arguments.Count; ++later) {
       var second = call.Arguments[later];
-      if (!second.Type.IsArray || second is not (IrLocalRef or IrFieldLoad { Target: IrLocalRef }))
+      if (!second.Type.IsArray || !IsPlace(second))
         continue;
 
       for (var earlier = 0; earlier < later; ++earlier) {
-        if (dropped.Contains(earlier) || !Same(call.Arguments[earlier], second)
+        if (dropped.Contains(earlier) || !SamePlace(call.Arguments[earlier], second)
           || !facts.MutableParameters.Contains(earlier) && !facts.MutableParameters.Contains(later))
           continue;
 
@@ -96,10 +97,20 @@ internal static class AliasSpecialization {
     return pairs;
   }
 
-  /// <summary>Whether two arguments name one array: one variable, or one field of one variable's object (<c>this.state</c> twice, mac/pelican.js).</summary>
-  private static bool Same(IrExpr first, IrExpr second) => (first, second) switch {
+  /// <summary>Whether an expression names a place without evaluating anything: a variable, or a field of such a place.</summary>
+  private static bool IsPlace(IrExpr expression) => expression switch {
+    IrLocalRef => true,
+    IrFieldLoad load => IsPlace(load.Target),
+    _ => false
+  };
+
+  /// <summary>The variable a place starts from: <c>self</c> of <c>self.inner.state</c>.</summary>
+  private static IrLocal Root(IrExpr place) => place is IrFieldLoad load ? Root(load.Target) : ((IrLocalRef)place).Local;
+
+  /// <summary>Whether two places are one: the same variable, or the same field of one place.</summary>
+  private static bool SamePlace(IrExpr first, IrExpr second) => (first, second) switch {
     (IrLocalRef one, IrLocalRef other) => one.Local == other.Local,
-    (IrFieldLoad { Target: IrLocalRef one } load, IrFieldLoad { Target: IrLocalRef other } again) => one.Local == other.Local && load.Field == again.Field,
+    (IrFieldLoad one, IrFieldLoad other) => one.Field == other.Field && SamePlace(one.Target, other.Target),
     _ => false
   };
 
