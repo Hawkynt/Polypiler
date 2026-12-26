@@ -74,12 +74,12 @@ public sealed class KotlinLaterDeclarationsTests {
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
   // The result of a method of the class itself is needed before it is declared: inferred from a body the frontend does not
-  // read for it, generic, or two overloads of the arguments' count with different results; no method of the name or of the
-  // count at all.
+  // read for it, generic, or two overloads of the arguments' count with different results; a generic method of another class
+  // with a vararg parameter, refused by name; no method of the name or of the count at all.
   [TestCase("class G(private val c: Int) {\n  val s = size()\n  fun size() = c + 1\n}", "the result of the function 'size' is needed before it is declared")]
   [TestCase("class G {\n  val s = g(1)\n  fun g(a: Int): Int = a\n  fun g(a: String): String = a\n}", "the result of the function 'g' is needed before it is declared")]
   [TestCase("class G {\n  val s = g(1)\n  fun <T> g(a: T): T = a\n}", "the result of the function 'g' is needed before it is declared")]
-  [TestCase("class F { fun <T> g(a: T): T = a }\nclass G(f: F) { val s = f.g(1) }", "the generic function 'g' of 'F' is outside the imported subset")]
+  [TestCase("class F { fun <T> g(vararg a: T): Int = a.size }\nclass G(f: F) { val s = f.g(1) }", "generic function 'g'")]
   [TestCase("class F { fun g(a: Int): Int = a }\nclass G(f: F) { val s = f.g() }", "no function 'g' takes these 0 arguments")]
   [TestCase("class G { val s = nothing() }", "the function 'nothing' is not declared")]
   public void AMethodWhoseResultIsNotKnownYet_IsRefused(string source, string message)
