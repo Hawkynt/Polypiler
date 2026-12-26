@@ -99,7 +99,7 @@ public sealed class CppProfileAndApiTests {
     Assert.That(() => CppEmitter.Emit(mod), Throws.ArgumentException);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void NamingAndOptions_ReservedWordsCollisionsAndCustomNamespace() {
     // Module name with punctuation, reserved names, digit-prefixed names, custom namespace override
     var pClass = L("class", IrType.I32);

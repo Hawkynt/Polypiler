@@ -152,13 +152,13 @@ public sealed class CppLentTests {
       """, output => Assert.That(output, Is.EqualTo(string.Join(' ', expected))));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsWhatItWasPassed() => Runs(Import(Script), _script, _expected);
 
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsWhatItWasPassed_AcrossSlotsAndClosures() => Runs(Import(Indirect), ["slots", "closures"], [33, 31]);
 
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsTheValueOfAMap() => Runs(ImportCSharp(Maps), ["Maps"], [41]);
 
   /// <summary>Test design 8 and 9: no copy is made that nobody could see.</summary>
