@@ -161,7 +161,7 @@ public sealed class CppNumberTextTests {
   }
 
   /// <summary>The texts <c>ToString("F2")</c> and its kind of .NET 10 give (#3409): a tie to the even digit, the sign of every negative number.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void TheFixedNotationOfDotNet_IsDotNets()
     => Writes(new[] {
       (0.5, 0, "0"), (1.5, 0, "2"), (2.5, 0, "2"), (-2.5, 0, "-2"), (0.125, 2, "0.12"), (0.375, 2, "0.38"), (-0.125, 2, "-0.12"), (99.5, 0, "100"),
@@ -171,7 +171,7 @@ public sealed class CppNumberTextTests {
     }.Select(row => ($"net_fixed{row.Item2}", row.Item1, row.Item3)));
 
   /// <summary>Every multiple of 1/64 up to 4, the neighbours of ties, and the largest magnitudes, whose text is 326 characters long.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void TheFixedNotationOfDotNet_TakesATieToTheEvenDigit()
     => Writes([
       .. from value in Enumerable.Range(-256, 513).Select(step => step / 64.0)

@@ -244,7 +244,7 @@ public sealed class CppLentTests {
   }
 
   /// <summary>#3350: a parameter of an integer of any size keeps its value whatever the call replaces.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void ABigIntParameter_KeepsWhatItWasPassed() {
     var module = Import(BigInts);
     Assert.Multiple(() => {
