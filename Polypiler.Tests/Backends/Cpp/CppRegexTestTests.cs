@@ -76,11 +76,11 @@ public sealed class CppRegexTestTests {
   }
 
   /// <summary>Test design 1: the table node answered for #1399, the patterns of the Cipher corpus first.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void Program_MatchesWhatNodeMatches_InEveryStandard() => AssertMatches(RegularExpressionTestTests.NodeTable, RegularExpressionTestTests.NodeSubjects);
 
   /// <summary>Test design 4 to 7: the lengths, the units and the sets at their ends, and repetitions of nothing.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void Boundaries_MatchWhatNodeMatches_InEveryStandard() => AssertMatches(_boundaries, _subjects);
 
   [TestCase("^[0-9A-Fa-f]*$", "return ply_all_units(s, 0, ply_units1);")]
@@ -127,7 +127,7 @@ public sealed class CppRegexTestTests {
   }
 
   /// <summary>Test design 8: a global's initializer runs a test, so its tables stand before it.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void InitializerOfAGlobal_TestsAPattern() {
     var one = new IrGlobal("one", IrType.Bool, RegexOperations.Test(new IrStrConst("0f"), "^[0-9a-f]+$", ""));
     var two = new IrGlobal("two", IrType.Bool, RegexOperations.Test(new IrStrConst("ba"), "ab", ""));
@@ -136,7 +136,7 @@ public sealed class CppRegexTestTests {
   }
 
   /// <summary>Test design 2 and 3: the last program that fits, and the first that does not.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void TooManyStates_AreRefused() {
     CompileAndRunAllStandards(Module(("a{4095}", "")), """
       #include "patterns.hpp"

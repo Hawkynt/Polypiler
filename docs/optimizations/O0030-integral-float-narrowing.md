@@ -1,7 +1,7 @@
 # O0030 — Narrow f64 values proven integral to integer types
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) and the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)), all four with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust and the JVM once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
+> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)) and C++ ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)), all five with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust, the JVM and C++ once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
 
 ## What runs today
 
@@ -322,6 +322,28 @@ t[t2] = data[plyFloatToInt32Checked(offset+i)]
 ```
 
 A million blocks of `hash/sha256.js` take 0.60 s of CPU time after and 1.12 s before (go1.27.4, the best of 7 runs).
+
+### In C++
+
+`CppEmitter.Legalize` runs the pass with `i64` behind the conditions that are constants, and once more over the helpers
+of the library ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)). C++ leaves the overflow of a signed integer
+undefined, so `CppWideRanges` takes the range of a sum, a difference or a product of 64 bits from the types of its leaves
+and its constants. Where every partial result fits, it has the operators of the signed type; where a leaf is itself of 64
+bits it is computed in `std::uint64_t`, as before. A sum of `std::uint32_t` cut to 32 bits is one of
+`std::uint32_t`. Two integers of at most 32 bits compare without a detour through 64, and a comparison the ranges decide
+is its answer.
+
+```cpp
+// sha256.js, the message schedule, before
+ply_at(w, ply_float_to_int<std::int32_t, true>(static_cast<double>(t) - 7.0))
+// after
+ply_at(w, static_cast<std::int32_t>(t - 7LL))
+```
+
+The block function of `hash/sha256.js` does 68 MB/s of CPU time after and 37 MB/s before (g++ 16, `-O2`, the best of three
+runs of 25 rounds of 40,000 blocks, on a machine with other work).
+
+A counter whose steps grow without end, `for (let i = 0; i < s.length; i += 2)`, stays a `double` in C++.
 
 ## When it applies
 

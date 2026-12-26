@@ -91,15 +91,14 @@ public sealed class CppProfileAndApiTests {
 
   [Test]
   public void CheckAndEmit_UnsupportedIntrinsic_ReportsPLY1452() {
-    var s = L("s", IrType.String);
-    var real = new IrIntrinsic(IrIntrinsicOp.ParseFloatEcma, IrType.F64, [R(s)]);
-    var mod = new IrModule("Reals", [Function("real", IrType.F64, [s], new IrReturn(real))]);
+    var x = L("x", IrType.F64);
+    var mod = new IrModule("Texts", [Function("text", IrType.String, [x], new IrReturn(NumberTextOperations.VisualBasic(R(x), '.')))]);
     var problems = CppEmitter.Check(mod);
     Assert.That(problems.Any(p => p.Code == CppEmitter.UnsupportedIntrinsicCode), Is.True);
     Assert.That(() => CppEmitter.Emit(mod), Throws.ArgumentException);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void NamingAndOptions_ReservedWordsCollisionsAndCustomNamespace() {
     // Module name with punctuation, reserved names, digit-prefixed names, custom namespace override
     var pClass = L("class", IrType.I32);

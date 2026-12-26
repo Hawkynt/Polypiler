@@ -14,7 +14,7 @@ namespace Polypiler.Tests.Backends.Cpp;
 [TestFixture]
 public sealed class CppScalarAndBitOpsTests {
 
-  [Test]
+  [Test, Category("Slow")]
   public void SignedAndUnsignedArithmetic_WrappingCheckedDivAndShifts_ParityAcrossAllStandards() {
     var a = L("a", IrType.I32);
     var b = L("b", IrType.I32);
@@ -130,7 +130,7 @@ public sealed class CppScalarAndBitOpsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void FloatingPointConversionsIntrinsicsAndBitOps_ParityAcrossAllStandards() {
     var x = L("x", IrType.F64);
     var y = L("y", IrType.F64);
@@ -303,7 +303,7 @@ public sealed class CppScalarAndBitOpsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void StepAndBindExpressions_ParityAcrossAllStandards() {
     var x = L("x", IrType.I32);
     var fx = L("fx", IrType.F64);
