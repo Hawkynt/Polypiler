@@ -67,12 +67,18 @@ public static partial class JavaScriptFrontend {
       }
     }
 
+    // A constructor that hands its object on - passes this, or calls a method of it - may have it read before it stores the fields,
+    // where JavaScript reads undefined: its class's fields are not bounded.
+    var handed = models.Where(maker => maker.Candidate is { Member: MemberKind.Constructor, Class: not null } && Hands(maker.Candidate.Function.Body))
+      .Select(maker => maker.Candidate.Class!).ToHashSet();
+
     inference.Enter(model);
     foreach (var read in Descendants(model.Candidate.Function.Body).OfType<MemberExpression>()) {
       if (read is not { Computed: false, Object: Identifier held, Property: Identifier { Name: var key } } || model.Bindings.GetValueOrDefault(held) is not Variable { IsParameter: true } parameter
           || parameter.Declared is not { Kind: JsKind.Object, Class: { } owner } || owner.Field(key) is not { IsVirtual: false } field
           || field.Variable.Type is not { Kind: JsKind.Number, IsAbsent: false } type || type.Ir != IrType.I32
           || written.Any(entry => entry.Key == key && (entry.Owner.Lineage.Contains(owner) || owner.Lineage.Contains(entry.Owner)))
+          || handed.Any(made => made.Lineage.Contains(owner) || owner.Lineage.Contains(made))
           || model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step))
         continue;
 
@@ -80,6 +86,15 @@ public static partial class JavaScriptFrontend {
     }
 
     return bounded;
+  }
+
+  /// <summary>Whether a constructor hands its object on: <c>this</c> anywhere but as the object of a member it reads or stores, or as the receiver of a call.</summary>
+  private static bool Hands(Node body) {
+    var nodes = Descendants(body).ToList();
+    var members = nodes.OfType<MemberExpression>().Where(member => member.Object is ThisExpression).ToList();
+    var called = nodes.OfType<CallExpression>().Select(call => call.Callee).OfType<MemberExpression>().Where(callee => callee.Object is ThisExpression).ToHashSet();
+    var held = members.Where(member => !called.Contains(member)).Select(member => member.Object).ToHashSet();
+    return nodes.OfType<ThisExpression>().Any(self => !held.Contains(self));
   }
 
   /// <summary>Every node below a node, the nested functions' included.</summary>

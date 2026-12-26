@@ -18,7 +18,7 @@ through the guards of the functions they call.
 
 The copy also reads the int32 fields of an object parameter as integers of [0, 2^15 - 1] where the
 function only reads them, the parameter is never assigned, nothing in the file writes them but a
-constructor of their class, and the function calls no function value (#3405). The guard tests that the
+constructor of their class, no constructor of the class hands its object on (`this` passed to a call or a method of it called, where JavaScript would read the field undefined, #3432), and the function calls no function value (#3405). The guard tests that the
 parameter holds an object and each such field such an integer. `p.n - p.k` of cross.js's
 `FpVecByMatrix` is then an int32, the counters it bounds are int32, and no index converts a double.
 

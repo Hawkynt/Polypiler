@@ -51,6 +51,18 @@ public sealed class JavaScriptBoundedFieldTests {
       return mul(p, [3, 5, 7]);
     }
     export function step(n) { const m = new Moving(4); if (n > 0) m.grow(); return moved(m, [2, 9]); }
+    class Early {
+      /** @param {int32} n */
+      constructor(n) {
+        /** @type {number} */
+        this.first = early(this, [3, 5, 7, 9]);
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    /** @param {Early} p @param {int32[]} t @returns {number} */
+    function early(p, t) { const half = p.n - 1; let s = 0; for (let j = 0; j < half; ++j) s += t[j & 3]; return s; }
+    export function made(n) { const p = new Early(n); return early(p, [3, 5, 7, 9]); }
     """;
 
   private static readonly System.Lazy<IrModule> _module = new(() => {
@@ -79,6 +91,16 @@ public sealed class JavaScriptBoundedFieldTests {
   public void AFieldAMethodWrites_IsNotBounded() {
     Assert.That(Named("moved<int32>"), Is.Null);
     Assert.That(Named("moved<guarded>"), Is.Null);
+  }
+
+  /// <summary>
+  /// A constructor that hands its object to a call before it stores the field: JavaScript reads undefined there, which no int32 holds
+  /// and the guard could not tell from 0, so the field is not bounded and the function gets no copy.
+  /// </summary>
+  [Test]
+  public void AFieldOfAnObjectItsConstructorHandsOn_IsNotBounded() {
+    Assert.That(Named("early<int32>"), Is.Null);
+    Assert.That(Named("early<guarded>"), Is.Null);
   }
 
   // The copy: small, n at 2^15 - 1, no iteration; the function itself: n at 2^15 and past it.
