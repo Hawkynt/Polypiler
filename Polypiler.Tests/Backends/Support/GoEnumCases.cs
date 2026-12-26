@@ -6,7 +6,7 @@ using Polypiler.Prototype.Testing;
 namespace Polypiler.Backends.Testing;
 
 /// <summary>
-/// The operations on enums for the Go backend (#3728): the text, the members, the flags, the names and the values of
+/// The operations on enums for the Go backend (#3728, #3735): the text, the members, the flags, the names and the values of
 /// enums over the eight integers, with gaps and without, with negative members, none, one, and overlapping flags.
 /// </summary>
 internal static class GoEnumCases {
@@ -33,6 +33,10 @@ internal static class GoEnumCases {
       [Flags] public enum Negative { All = -1, One = 1, Top = int.MinValue }
       [Flags] public enum Bare { }
       [Flags] public enum OnlyNone { None }
+      public enum Int { Zero, One }
+      public enum Units : ushort { Metre = 1, metre = 2, METRE = 4, Mile = 8 }
+      public enum Twice { A = 1, B = 1, C = 4 }
+      public enum Dotted { I = 1, S = 2, K = 4, ſ = 8, ı = 16, µ = 32, ß = 64 }
 
       private static int _trace;
       private static Perm Traced(int v, int digit) { _trace = _trace * 10 + digit; return (Perm)v; }
@@ -77,11 +81,37 @@ internal static class GoEnumCases {
       public static int HasInOrder(int v, int flag) { _trace = 0; bool has = Traced(v, 1).HasFlag(Traced(flag, 2)); return has ? _trace : -_trace; }
       public static bool HasElement(int[] a, int i, int j) { var p = new Perm[a.Length]; for (int k = 0; k < a.Length; ++k) p[k] = (Perm)a[k]; return p[i].HasFlag(p[j]); }
 
+      public static int ParseColor(string s) => (int)(Color)Enum.Parse(typeof(Color), s);
+      public static int ParseColorFold(string s) => (int)(Color)Enum.Parse(typeof(Color), s, true);
+      public static int ParseColorCase(string s, bool fold) => (int)Enum.Parse<Color>(s, fold);
+      public static int ParseSigned(string s) => (int)(Signed)Enum.Parse(typeof(Signed), s);
+      public static long ParseLong(string s) => (long)(Long)Enum.Parse(typeof(Long), s);
+      public static ulong ParseHuge(string s) => (ulong)(Huge)Enum.Parse(typeof(Huge), s);
+      public static int ParseNothing(string s) => (int)(Nothing)Enum.Parse(typeof(Nothing), s);
+      public static int ParseText(string s) => (int)(Text)Enum.Parse(typeof(Text), s, true);
+      public static string ParsePerm(string s) => ((Perm)Enum.Parse(typeof(Perm), s)).ToString();
+      public static string ParseGaps(string s) => Enum.Parse<Gaps>(s, true).ToString();
+      public static int ParseInt(string s) => (int)(Int)Enum.Parse(typeof(Int), s);
+      public static int ParseUnits(string s) => (int)(Units)Enum.Parse(typeof(Units), s);
+      public static int ParseUnitsFold(string s) => (int)(Units)Enum.Parse(typeof(Units), s, true);
+      public static int ParseTwice(string s) => (int)(Twice)Enum.Parse(typeof(Twice), s);
+      public static string UnitsText(int v) => ((Units)v).ToString() + new string(new[] { (char)(v + 48), 'x' });
+      public static int ParseDotted(string s) => (int)(Dotted)Enum.Parse(typeof(Dotted), s);
+      public static int ParseDottedFold(string s) => (int)(Dotted)Enum.Parse(typeof(Dotted), s, true);
+      public static string CaughtName(string s) { try { return Enum.Parse<Color>(s).ToString(); } catch (ArgumentException) { return "argument"; } catch (OverflowException) { return "overflow"; } }
+
       public static string Names() => string.Join(",", Enum.GetNames(typeof(Signed))) + ";" + string.Join(",", Enum.GetNames(typeof(Perm))) + ";" + Enum.GetNames(typeof(Nothing)).Length;
       public static string Fresh() { var names = Enum.GetNames(typeof(Color)); names[0] = "changed"; var values = Enum.GetValues<Color>(); values[0] = Color.Blue; return names[0] + Enum.GetNames(typeof(Color))[0] + values[0] + Enum.GetValues<Color>()[0]; }
       public static string Values() { string all = ""; foreach (var value in Enum.GetValues<Signed>()) all += (int)value + ";"; foreach (var value in Enum.GetValues<Huge>()) all += (ulong)value + ";"; return all + Enum.GetValues<Nothing>().Length; }
     }
     """;
+
+  /// <summary>Texts of every class <c>Enum.Parse</c> tells apart: names, lists of them, white space, numbers at the ends of the types.</summary>
+  private static readonly string[] _texts = [
+    "Red", "red", "GREEN", "Green", " Blue\t", "\u00A0Green\u2003", "Red,Green", "Green , Blue", "Blue,Blue", "Red,", ",Red", ",", "", " ", "\u0085", "Purple", "Red Green", "Red,5", "5,Red",
+    "0", "5", " +5 ", "-0", "-1", "9", "127", "128", "-128", "-129", "255", "256", "-256", "2147483648", "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809", "18446744073709551615", "18446744073709551616",
+    "5x", "+", "-", "- 5", "5\0", "\u00A05", "5\u00A0", "99999999999999999999x", "Low", "Minus", "High", "Low,High", "Most", "None", "Half", "Whole", "Read", "Read, Exec", "ReadWrite,Top", "a", "bc,sign", "CD", "One", "Zero"
+  ];
 
   /// <summary>The calls: every method with the members, the values beside them and the ends of the underlying type.</summary>
   public static IReadOnlyList<PrototypeCall> Calls { get; } = [
@@ -95,6 +125,10 @@ internal static class GoEnumCases {
     .. Of("HasWrite", 0, 2, 7), .. Of("HasBoth", 1, 2, 3, 7), .. Of("HasNone", 0, 4), .. Of("HasTop", int.MinValue, -1, 1), .. Of("HasSign", -128, 5), .. Of("HasHigh", 1UL, ulong.MaxValue),
     .. new[] { (3, 1), (3, 5), (0, 0), (4, 0) }.SelectMany(pair => new[] { "Has", "HasInOrder" }.Select(method => new PrototypeCall(method, [pair.Item1, pair.Item2]))),
     new("HasElement", [new[] { 7, 5, 8 }, 0, 1]), new("HasElement", [new[] { 7, 5, 8 }, 0, 2]), new("HasElement", [new[] { 7, 5, 8 }, 3, 0]), new("HasElement", [new[] { 7, 5, 8 }, 0, 3]),
+    .. new[] { "ParseColor", "ParseColorFold", "ParseSigned", "ParseLong", "ParseHuge", "ParseNothing", "ParsePerm", "ParseGaps", "ParseInt", "CaughtName" }.SelectMany(method => Of(method, _texts)),
+    .. _texts.SelectMany(text => new[] { true, false }.Select(fold => new PrototypeCall("ParseColorCase", [text, fold]))),
+    .. Of("ParseText", "größe", "GRÖSSE", "GRÖßE", "TEXTOFCOLOR", "Rest,V"), .. new[] { "ParseUnits", "ParseUnitsFold" }.SelectMany(method => Of(method, "Metre", "metre", "METRE", "mETRE", "mile", "Mile,metre")),
+    .. new[] { "ParseDotted", "ParseDottedFold" }.SelectMany(method => Of(method, "I", "i", "\u0130", "\u0131", "S", "s", "\u017F", "K", "k", "\u212A", "\u00B5", "\u039C", "\u03BC", "ß", "\u1E9E")), .. Of("UnitsText", 0, 1, 2, 4), .. Of("ParseTwice", "A", "B", "C,B", "a", "1"),
     new("Names", []), new("Fresh", []), new("Values", [])
   ];
 

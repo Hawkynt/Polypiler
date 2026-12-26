@@ -5,7 +5,7 @@ using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Backends.Go;
 
-/// <summary>Operations on enums in Go (#3728).</summary>
+/// <summary>Operations on enums in Go (#3728, #3735).</summary>
 [TestFixture]
 public sealed class EnumTests {
 
@@ -65,9 +65,29 @@ public sealed class EnumTests {
     Assert.That((text.Split("func plyTextOfColor(").Length, text.Split("func plyIsColor(").Length), Is.EqualTo((2, 2)));
   }
 
+  [TestCase("public static Color F(string s) => (Color)Enum.Parse(typeof(Color), s);", "return plyParseColor(s)")]
+  [TestCase("public static Color F(string s) => (Color)Enum.Parse(typeof(Color), s);", "\tif plyDigits(s) != \"\" {\n\t\treturn uint8(plyParseUint(s, 8))\n\t}")]
+  [TestCase("public static Color F(string s) => (Color)Enum.Parse(typeof(Color), s);", "\t\tswitch strings.TrimSpace(name) {\n\t\tcase \"Red\":\n\t\tcase \"Green\":\n\t\t\tv |= 5\n")]
+  [TestCase("public static Color F(string s) => (Color)Enum.Parse(typeof(Color), s, true);", "return plyParseColorFold(s)")]
+  [TestCase("public static Color F(string s) => (Color)Enum.Parse(typeof(Color), s, true);", "switch strings.Map(plyUpperRune, strings.TrimSpace(name)) {\n\t\tcase \"RED\":")]
+  [TestCase("public static Color F(string s, bool fold) => Enum.Parse<Color>(s, fold);", "return plyParseColorCase(s, fold)")]
+  [TestCase("public static Color F(string s, bool fold) => Enum.Parse<Color>(s, fold);", "\tif fold {\n\t\treturn plyParseColorFold(s)\n\t}\n\treturn plyParseColor(s)\n")]
+  [TestCase("public static Twice F(string s) => Enum.Parse<Twice>(s);", "case \"A\", \"B\":\n\t\t\tv |= 1\n")]
+  [TestCase("public static Top F(string s) => Enum.Parse<Top>(s);", "v |= -128")]
+  [TestCase("public static Nothing F(string s) => Enum.Parse<Nothing>(s);", "\t\treturn int32(plyParseInt(s, 32))\n\t}\n\tpanic(\"unknown name\")\n}")]
+  [TestCase("private enum Int { One = 1 } public static int F(string s) => (int)Enum.Parse<Int>(s);", "func plyParseInt2(s string) int32 {")]
+  [TestCase("private enum Mixed { a = 1, A = 2, \u017F = 4 } public static int F(string s) => (int)Enum.Parse<Mixed>(s, true);", "case \"A\":\n\t\t\tv |= 1\n\t\tcase \"\u017F\":")]
+  public void AText_IsReadByASwitchOverTheNames(string member, string expected) => Assert.That(Emitted(member), Does.Contain(expected));
+
+  /// <summary>A clause for the class of an unknown name asks for its text.</summary>
   [Test]
-  public void Parsing_IsRefused()
-    => Assert.That(GoIr.Problems(PrototypeFixture.Import("S.cs", $"{Types} public static class T {{ public static Color F(string s) => (Color)Enum.Parse(typeof(Color), s); }}")), Is.Not.Empty.And.All.Contain("PLY2151").And.All.Contain("EnumParse"));
+  public void AClause_AsksForAnUnknownName()
+    => Assert.That(Emitted("public static int F(string s) { try { return (int)Enum.Parse<Color>(s); } catch (ArgumentException) { return -1; } }"), Does.Contain("[]string{\"duplicate key\", \"unknown name\", \"argument out of range\"}"));
+
+  /// <summary>One function serves every parse of an enum.</summary>
+  [Test]
+  public void TwoParses_ShareOneFunction()
+    => Assert.That(Emitted("public static bool F(string a, string b) => Enum.Parse<Color>(a) == Enum.Parse<Color>(b);").Split("func plyParseColor(").Length, Is.EqualTo(2));
 
   [TestCase("go1.18"), TestCase("go1.27")]
   public void TheCases_AreWritten(string profile) {

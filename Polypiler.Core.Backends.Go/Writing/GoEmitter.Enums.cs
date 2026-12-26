@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Text;
 using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.IR;
 
@@ -17,10 +18,20 @@ public static partial class GoEmitter {
     /// <summary>The generated functions that tell whether a member of an enum has a value, by enum.</summary>
     private readonly Dictionary<IrEnumType, string> _enumTests = [];
 
+    /// <summary>The generated functions that read a value of an enum from a text, by enum and by how they take the case of a name.</summary>
+    private readonly Dictionary<(IrEnumType Type, NameCase Case), string> _enumParses = [];
+
+    /// <summary>How a function that reads an enum takes the case of a name: as it is, not at all, or as its caller says.</summary>
+    private enum NameCase {
+      Kept,
+      Fold,
+      Asked
+    }
+
     /// <summary>
     /// An operation on an enum (#3728), whose values are integers of the underlying type: its text and whether
     /// a value is a member by a function made for the enum, a flag by <c>&amp;</c>, the names and the values as new
-    /// slices in .NET's order; <see langword="null"/> for any other operation and for <c>Enum.Parse</c>.
+    /// slices in .NET's order, the member a text names by a function as well (#3735); <see langword="null"/> for any other operation.
     /// </summary>
     private GoExpr? EnumOperation(IrIntrinsic operation) {
       switch (operation) {
@@ -30,6 +41,10 @@ public static partial class GoEmitter {
           return new GoCall(Name(this.EnumText(EnumOperations.Of(operation))), [this.Expression(value)]) { Type = IrType.String };
         case { Op: IrIntrinsicOp.EnumIsDefined, Arguments: [var value] }:
           return new GoCall(Name(this.EnumTest(EnumOperations.Of(operation))), [this.Expression(value)]) { Type = IrType.Bool };
+        case { Op: IrIntrinsicOp.EnumParse, Arguments: [var text, IrConst ignored] }:
+          return new GoCall(Name(this.EnumParse(EnumOperations.Of(operation), ignored.Value != 0 ? NameCase.Fold : NameCase.Kept)), [this.Expression(text)]) { Type = operation.Type };
+        case { Op: IrIntrinsicOp.EnumParse }:
+          return new GoCall(Name(this.EnumParse(EnumOperations.Of(operation), NameCase.Asked)), this.Operands(operation.Arguments)) { Type = operation.Type };
         case { Op: IrIntrinsicOp.EnumHasFlag, Arguments: [var value, IrConst flag] }:
           return this.HasBits(EnumOperations.Of(operation), this.Expression(value), flag.Value);
         case { Op: IrIntrinsicOp.EnumHasFlag }: {
@@ -91,6 +106,57 @@ public static partial class GoEmitter {
       body.Add(digits);
       this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["v"], this.TypeOf(type.Underlying))], [new GoField([], Name("string"))]), new GoBlock(body)) { IsHelper = true });
       return name;
+    }
+
+    /// <summary>
+    /// The function that reads a value of an enum from a text (#3735), made the first time it is needed: a number
+    /// where the text is one, else the bits of the members whose names stand between commas, by a <c>switch</c>.
+    /// </summary>
+    private string EnumParse(IrEnumType type, NameCase nameCase) {
+      if (this._enumParses.TryGetValue((type, nameCase), out var name))
+        return name;
+
+      name = this.TakeHelper("plyParse" + this._types[type] + (nameCase switch { NameCase.Fold => "Fold", NameCase.Asked => "Case", _ => "" }));
+      this._enumParses[(type, nameCase)] = name;
+      var (text, value, part, fold) = (Name("s"), Name("v"), Name("name"), Name("fold"));
+      var parameters = new List<GoField> { new([text.Name], Name("string")) };
+      List<GoStmt> body;
+      if (nameCase == NameCase.Asked) {
+        parameters.Add(new([fold.Name], Name("bool")));
+        GoStmt Read(NameCase read) => new GoReturn([Call(Name(this.EnumParse(type, read)), text)]);
+        body = [new GoIf(null, fold, new GoBlock([Read(NameCase.Fold)]), null), Read(NameCase.Kept)];
+      } else {
+        this.Helper(GoHelpers.NumberTrimmed);
+        GoStmt unknown = new GoExprStmt(Call(Name("panic"), new GoString(GoHelpers.UnknownName)));
+        body = [
+          new GoAssign([text], "=", [Call(Member("strings", "TrimLeftFunc"), text, Member("unicode", "IsSpace"))]),
+          new GoIf(null, new GoBinary(Call(this.Helper(GoHelpers.Digits), text), "!=", new GoString("")), new GoBlock([new GoReturn([this.Parsed(type.Underlying, text)])]), null)
+        ];
+        if (type.Members.Count == 0) {
+          body.Add(unknown);
+        } else {
+          GoExpr named = Call(Member("strings", "TrimSpace"), part);
+          if (nameCase == NameCase.Fold)
+            named = Call(Member("strings", "Map"), this.Helper(GoHelpers.UpperRune), named);
+
+          // Of names that differ in case alone the first one counts; members of one value share a clause.
+          string Compared(IrEnumMember member) => nameCase == NameCase.Fold ? Upper(member.Name) : member.Name;
+          var clauses = type.Ordered.DistinctBy(Compared)
+            .GroupBy(member => member.Value, member => this.Text(Compared(member)))
+            .Select(names => new GoCaseClause([.. names], names.Key == 0 ? [] : [new GoAssign([value], "|=", [this.Literal(type.Underlying, names.Key)])]));
+          body.AddRange([
+            new GoVarStmt(new GoValueSpec([value.Name], this.TypeOf(type.Underlying), [])),
+            new GoRange(Name("_"), part, true, Call(Member("strings", "Split"), text, new GoString(",")), new GoBlock([new GoSwitch(null, named, [.. clauses, new GoCaseClause(null, [unknown])])])),
+            new GoReturn([value])
+          ]);
+        }
+      }
+
+      this._generated.Add(new GoFuncDecl(name, new GoFuncType(parameters, [new GoField([], this.TypeOf(type.Underlying))]), new GoBlock(body)) { IsHelper = true });
+      return name;
+
+      // What GoHelpers.UpperRune gives of a name: .NET's OrdinalIgnoreCase keeps U+017F, which ToUpperInvariant makes an S.
+      static string Upper(string named) => string.Concat(named.EnumerateRunes().Select(rune => rune.Value == 0x17F ? rune : Rune.ToUpperInvariant(rune)));
     }
 
     /// <summary>The function that tells whether a member of an enum has a value: a comparison with the ends of members without a gap, else a <c>switch</c>.</summary>

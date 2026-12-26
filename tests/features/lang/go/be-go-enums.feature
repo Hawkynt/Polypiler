@@ -24,7 +24,13 @@ Feature: Go backend: operations on enums
     When it is translated to Go for "go1.27"
     Then the package contains "return m&2 != 0"
 
-  Scenario: Parsing an enum is refused
-    Given the C# source "public static class S { public enum Color : byte { Red, Green = 5 } public static Color F(string s) => (Color)System.Enum.Parse(typeof(Color), s); }"
-    When it is checked for Go
-    Then it is refused with "PLY2151"
+  Scenario: The member a text names is found by a switch
+    Given the C# source "public static class S { public enum Color : byte { Red, Green = 5 } public static Color F(string text) => (Color)System.Enum.Parse(typeof(Color), text); }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "return plyParseColor(text)"
+    And the package does not contain "map["
+
+  Scenario: A name no member has is refused at run time
+    Given the C# enums
+    When they are translated to Go for "go1.27"
+    Then the call of "ParseColor" with "Purple" ends with "unknown name"

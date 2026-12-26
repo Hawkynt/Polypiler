@@ -13,7 +13,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-enums.feature</c> (#3728): the operations on enums,
+/// The steps of <c>tests/features/lang/go/be-go-enums.feature</c> (#3728, #3735): the operations on enums,
 /// vetted, built and run by the pinned go, and compared with the C# compiler's build of the same source.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: operations on enums")]
@@ -21,7 +21,6 @@ public sealed class GoEnumSteps {
 
   private IrModule? _module;
   private GoTranslation? _translation;
-  private IReadOnlyList<string> _problems = [];
 
   private string Text => string.Join("\n", this._translation!.Files!.Select(file => file.Content));
 
@@ -36,9 +35,6 @@ public sealed class GoEnumSteps {
     this._translation = GoFixtures.Translate(this._module!, GoProfile.Parse(profile));
     Assert.That(this._translation.Problems, Is.Empty);
   }
-
-  [When("^it is checked for Go$")]
-  public void Check() => this._problems = GoFixtures.Translate(this._module!).Problems;
 
   [Then("^the package contains \"(.*)\"$")]
   public void Contains(string text) => Assert.That(this.Text, Does.Contain(text));
@@ -56,7 +52,10 @@ public sealed class GoEnumSteps {
     Assert.That(outcomes.Zip(calls, (outcome, call) => $"{call}: {outcome}"), Is.EqualTo(expected), this.Text);
   }
 
-  [Then("^it is refused with \"(.*)\"$")]
-  public void Refused(string code) => Assert.That(this._problems, Has.Some.Contains(code));
+  [Then("^the call of \"(.*)\" with \"(.*)\" ends with \"(.*)\"$")]
+  public void EndsWith(string method, string argument, string trap) {
+    new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, [new(method, [argument])]), Is.EqualTo(new[] { "trap: " + trap }));
+  }
 
 }
