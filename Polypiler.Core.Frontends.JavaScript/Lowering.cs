@@ -346,6 +346,10 @@ internal sealed partial class Lowering(TypeInference types) {
     // The branch a specialisation's test of its own parameter rules out is not lowered, nor the test (#2744).
     if (this._model.Taken.TryGetValue(conditional, out var decided))
       return this.Taken(decided ? conditional.Consequent : conditional.Alternate);
+    // A test of whether an array has a method is decided by its type: only the branch taken is lowered (#3019).
+    if (this.TakenBranch(conditional.Test, has => (has ? conditional.Consequent : conditional.Alternate) is { } branch ? this.Body(branch) : new IrBlock([]),
+        (isNull, thrown, taken) => new IrBlock([new IrIf(isNull, new IrBlock([new IrThrow(thrown)]), null), .. taken.Statements])) is { } feature)
+      return feature;
 
     var condition = this.Condition(conditional.Test);
     // A test of the key of a key loop is decided as the loop is written out (#1373): only the branch taken is lowered.
