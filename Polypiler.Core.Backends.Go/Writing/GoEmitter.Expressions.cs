@@ -420,13 +420,20 @@ public static partial class GoEmitter {
     private GoExpr Division(IrBinary binary) {
       var type = binary.Left.Type;
       var operands = this.Operands(binary.Left, binary.Right);
-      var native = binary.Right is IrConst { Value: var divisor } && divisor != 0 && (!type.IsSigned || divisor != -1)
-        || (!type.IsSigned && binary.Right is not IrConst);
+      var native = Constant(binary.Right) is { } divisor ? divisor != 0 && (!type.IsSigned || divisor != -1) : !type.IsSigned;
       if (native)
         return new GoBinary(operands[0], binary.Op == IrBinaryOp.Divide ? "/" : "%", operands[1]) { Type = type };
 
       return this.CallHelper(GoHelpers.Divided(binary.Op, type), type, operands);
     }
+
+    /// <summary>The value of a constant or of one of the module, widened or not; <see langword="null"/> for any other expression.</summary>
+    private static long? Constant(IrExpr expression) => expression switch {
+      IrConst constant => constant.Value,
+      IrConstRef { Constant.Values: [var value], Type.IsInteger: true } => value,
+      IrConvert { Type.IsInteger: true, Operand: IrConstRef { Type.IsInteger: true } operand } conversion when conversion.Type.Bits > operand.Type.Bits && conversion.Type.IsSigned => Constant(operand),
+      _ => null
+    };
 
     /// <summary>
     /// A shift by the IR's masked count: a constant count is masked here, any other by <c>&amp; 31</c>

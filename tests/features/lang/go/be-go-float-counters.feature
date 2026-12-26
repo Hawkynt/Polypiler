@@ -97,3 +97,36 @@ Feature: Go backend: counters of loops
     And the package contains "off int64)"
     And "f" of 0 is 1090 and of 1 is 90
     And "f" of 2 is 2090 and of 3 is 90
+
+  Scenario: A position stepped in every read, from a constant of the module on, is an integer
+    Given the JavaScript source "const HALF = 9; const START = Math.floor(HALF / 4); /** @param {uint8[]} ek */ function g(ek) { let t = 0; let k = START; for (let r = 0; r < HALF / 3; r++) { t = (t * 3 + ek[k++]) | 0; t = (t * 5 + ek[k++]) | 0; } return t; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, 60, 70, n])); }"
+    When it is translated to Go
+    Then the package does not contain "float64(int32("
+    And the package contains "ek[t3]"
+    And "f" of 1 is 9276 and of 9 is 9284
+
+  Scenario: A position that begins at a variable of the module something writes stays a float's
+    Given the JavaScript source "let start = 2; /** @param {uint8[]} ek */ function g(ek) { let t = 0; let k = start; for (let r = 0; r < 2; r++) { t = (t * 3 + (ek[k++] | 0)) | 0; } return t; } /** @param {int32} n */ export function f(n) { if (n > 2) start = n / 2; else start = 2; return g(new Uint8Array([1, 2, 3, 4, 50, 60])); }"
+    When it is translated to Go
+    Then the package contains "float64(int32("
+    And "f" of 0 is 13 and of 3 is 0
+
+  Scenario: A counter stepped twice under its condition is an integer
+    Given the JavaScript source "/** @param {uint8[]} b */ function g(b) { let t = 0; let n = 0; while (n <= 5) { t = (t * 3 + b[n++]) | 0; t = (t * 5 + b[n++]) | 0; } return t; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, n])); }"
+    When it is translated to Go
+    Then the package does not contain "float64(int32("
+    And the package contains "for n <= 5 {"
+    And "f" of 1 is 2111 and of 9 is 2119
+
+  Scenario: The remainder of a position is Go's
+    Given the JavaScript source "const SIZE = 5; /** @param {uint8[]} b @param {int32} n */ function g(b, n) { let t = 0; let p = 0; for (let i = 0; i < n; i++) { t = (t * 3 + b[(p + 1) % SIZE]) | 0; p = (p + 3) % SIZE; } return t; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50]), n); }"
+    When it is translated to Go
+    Then the package does not contain "math.Mod(p"
+    And the package contains "p = (p + 3) % sIZE"
+    And "f" of 1 is 2 and of 7 is 13970
+
+  Scenario: The remainder by a fraction stays a float's
+    Given the JavaScript source "/** @param {uint8[]} b @param {int32} n */ function g(b, n) { let t = 0; for (let i = 0; i < n; i++) t = (t * 3 + (b[(i + 1) % 2.5] | 0)) | 0; return t; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50]), n); }"
+    When it is translated to Go
+    Then the package contains "math.Mod("
+    And "f" of 1 is 2 and of 5 is 244

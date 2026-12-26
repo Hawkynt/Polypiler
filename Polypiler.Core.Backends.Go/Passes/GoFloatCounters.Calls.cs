@@ -73,16 +73,39 @@ public static partial class GoFloatCounters {
       var methods = classes.SelectMany(type => type.Methods).GroupBy(method => method.Function, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
       // The code of a library stays what its notices name, and a constructor is called by what makes an object.
       var left = module.Implementations.Select(pair => pair.Function).Concat(classes.SelectMany(type => type.Constructors).Select(constructor => constructor.Function)).ToHashSet(StringComparer.Ordinal);
+      var constants = Constants(module, classes);
       foreach (var function in module.Functions) {
         var method = methods.GetValueOrDefault(function.Name);
         IReadOnlyList<IrLocal> own = [.. function.Parameters.Skip(method is { IsStatic: false } ? 1 : 0)];
         IReadOnlyList<IrLocal> floats = left.Contains(function.Name) || function.ReturnType.Kind == IrTypeKind.F64 || (method is not null && !IsOwn(function, method)) ? []
           : [.. own.Where(parameter => parameter is { Type.Kind: IrTypeKind.F64, IsReference: false })];
-        var body = new Counters(function, method is null ? [] : floats);
+        var body = new Counters(function, method is null ? [] : floats, constants);
         this._originals.Add((function, body));
         if (floats.Count > 0)
-          this._followed[function.Name] = new(function, own, method is null ? new Counters(function, floats) : body, method is not null);
+          this._followed[function.Name] = new(function, own, method is null ? new Counters(function, floats, constants) : body, method is not null);
       }
+    }
+
+    /// <summary>The numbers of the globals no function writes and no caller of the package can, by name.</summary>
+    private static Dictionary<string, double> Constants(IrModule module, IEnumerable<IrClassType> classes) {
+      var constants = new Dictionary<string, double>(StringComparer.Ordinal);
+      if (module.Globals.Count == 0)
+        return constants;
+
+      var written = module.Functions.SelectMany(function => WrittenGlobals(function.Body)).Concat(classes.SelectMany(type => type.StaticFields).Where(field => field is { Mutability: IrGlobalMutability.Mutable, Visibility: IrVisibility.Public }).Select(field => field.Name)).ToHashSet(StringComparer.Ordinal);
+      foreach (var global in module.Globals)
+        if (!written.Contains(global.Name) && global is { Type: { Kind: IrTypeKind.F64 } or { IsInteger: true, Bits: <= 32 }, Initializer: { } first } && Number(first, constants) is { } number)
+          constants.Add(global.Name, number);
+
+      return constants;
+    }
+
+    /// <summary>The globals a body writes, steps or refers to, in the closures and the block values in it as well.</summary>
+    private static IEnumerable<string> WrittenGlobals(IrBlock body) {
+      var nodes = IrTree.Nodes(body).ToList();
+      var inner = nodes.Select(node => node switch { IrLambda lambda => lambda.Body, IrBlockValue value => value.Body, _ => null }).OfType<IrBlock>();
+      return inner.Prepend(body).SelectMany(IrBodies.Statements).OfType<IrGlobalAssign>().Select(assignment => assignment.Global.Name)
+        .Concat(nodes.Select(node => node switch { IrStep step => step.Target, IrRef reference => reference.Place, _ => null }).OfType<IrGlobalRef>().Select(global => global.Global.Name));
     }
 
     /// <summary>Whether nothing but the calls of its name in the module may reach a method.</summary>

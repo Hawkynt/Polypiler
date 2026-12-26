@@ -229,9 +229,11 @@ w[t] = add32(t6, add32(w[t-7], s1))
 `GoFloatCounters` runs in front of it ([#3121](https://github.com/Hawkynt/Polypiler/issues/3121)) and makes the
 `f64` counters of loops integers, which the webs above give up because their steps grow without end. In the loop,
 up to its step, the condition narrows the interval of the counter; so does the left side of `&&` for the right
-one. The step must be the only write of the counter in the loop: in the step of a `for`, or a statement of the
-body of a `while`, behind which the condition holds no longer. A counter that may be `-0`, that a closure captures, or whose bound has no interval stays a float. A
-comparison the intervals decide is its answer.
+one. A step by a constant moves what the condition says ([#3538](https://github.com/Hawkynt/Polypiler/issues/3538)):
+behind `n++`, `n <= 7` is `n <= 8`, and in a statement whose expressions step `n` twice it is `n <= 9`. Any other write
+ends it, as do a write in a block or a block value of the statement and a step in the condition of an inner loop. A
+counter that may be `-0`, that a closure captures, or whose bound has no interval stays a float. A comparison the
+intervals decide is its answer.
 
 A position moved by steps in a loop that bounds another variable is an integer too
 ([#3135](https://github.com/Hawkynt/Polypiler/issues/3135)): `keyIndex++` in `for (let round = 0; round < 24; round++)`.
@@ -239,7 +241,31 @@ A loop whose counter goes towards its bound by a constant in every pass, and is 
 known number of times at most. Every step counts as often as the product of the passes of the loops between it and
 the declaration of its variable; the sum must stay inside `±2^53`. A `while` with `continue`, a `do`, a counter
 that may wrap around or that a closure sees, and a step in the condition of a loop bound nothing. A position no
-conversion to an integer reads stays a float.
+conversion to an integer reads stays a float. One that is read through a copy is an integer, and so is the copy
+([#3538](https://github.com/Hawkynt/Polypiler/issues/3538)): `t = p; p++; a[t]`, also where an expression makes it,
+`a[t = p++]`.
+
+It may begin at a constant of the module, or at a global that no function writes, steps or refers to and no caller of
+the package can write: that is its number, computed from its initializer (numbers, other such globals, `+ - * / %`,
+`Math.floor`, `Math.trunc`). A tree of such numbers converted to an integer is written as the integer.
+
+```go
+// twofish.js, before
+k := rOUNDSUBKEYS // float64
+t5 := k
+k++
+x2 = x2 ^ (t0 + t1 + t.GSubKeys[plyFloatToInt32Checked(t5)])
+// after
+var k int32 = 8
+t3 := k
+k++
+x2 = x2 ^ (t0 + t1 + t.GSubKeys[t3])
+```
+
+A remainder of whole numbers whose divisor lies above zero is a whole number as well
+([#3539](https://github.com/Hawkynt/Polypiler/issues/3539)), `(num + 2) % 4` for `math.Mod(num+2.0, 4.0)`. Its interval
+is `[0, divisor - 1]`, or less where the dividend is, so that an index that goes round, `p = (p + 1) % 72`, settles. The
+remainder of a dividend that may be negative may be `-0`: a variable written with it stays a float.
 
 An `f64` parameter is such a variable too, which the calls of the module write
 ([#3519](https://github.com/Hawkynt/Polypiler/issues/3519)). Its interval is the union of those of its arguments, found
