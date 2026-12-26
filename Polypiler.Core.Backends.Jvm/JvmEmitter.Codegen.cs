@@ -753,6 +753,12 @@ public static partial class JvmEmitter {
       }
 
       private void EmitIf(IrIf conditional) {
+        if (Decided(conditional.Condition) is { } known) {
+          if ((known ? conditional.Then : conditional.Else) is { } taken)
+            this.EmitStmt(taken);
+          return;
+        }
+
         var elseLabel = this.Code.DefineLabel();
         this.EmitJump(conditional.Condition, false, elseLabel);
         this.EmitStmt(conditional.Then);
@@ -768,10 +774,13 @@ public static partial class JvmEmitter {
       }
 
       private void EmitWhile(IrWhile loop) {
+        if (Decided(loop.Condition) == false)
+          return;
+
         var condLabel = this.Code.DefineLabel();
         var breakLabel = this.Code.DefineLabel();
         this.Code.MarkLabel(condLabel);
-        this.EmitLoopTest(loop.Condition, false, breakLabel);
+        this.EmitJump(loop.Condition, false, breakLabel);
         this._controls.Push((breakLabel, condLabel, this._finallyBlocks.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
@@ -788,31 +797,20 @@ public static partial class JvmEmitter {
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.MarkLabel(condLabel);
-        this.EmitLoopTest(loop.Condition, true, bodyLabel);
+        this.EmitJump(loop.Condition, true, bodyLabel);
         this.Code.MarkLabel(breakLabel);
       }
 
-      /// <summary>
-      /// Jumps to <paramref name="target"/> where the condition is <paramref name="when"/>. The constant true
-      /// is not tested: a jump behind the loop, which nothing takes, may have no instruction to go to.
-      /// </summary>
-      private void EmitLoopTest(IrExpr condition, bool when, JvmLabel target) {
-        if (condition is IrConst { Value: 1 }) {
-          if (when)
-            this.Code.EmitGoto(target);
-          return;
-        }
-
-        this.EmitJump(condition, when, target);
-      }
-
       private void EmitFor(IrFor loop) {
+        if (Decided(loop.Condition) == false)
+          return;
+
         var condLabel = this.Code.DefineLabel();
         var stepLabel = this.Code.DefineLabel();
         var breakLabel = this.Code.DefineLabel();
         this.EmitClonePerIterationCells(loop.PerIteration);
         this.Code.MarkLabel(condLabel);
-        this.EmitLoopTest(loop.Condition, false, breakLabel);
+        this.EmitJump(loop.Condition, false, breakLabel);
         this._controls.Push((breakLabel, stepLabel, this._finallyBlocks.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
@@ -1159,6 +1157,10 @@ public static partial class JvmEmitter {
             break;
           case IrConvert conv:
             this.EmitConvert(conv);
+            break;
+          case IrConditional choice when Decided(choice.Condition) is { } known:
+            this.EmitExpr(known ? choice.WhenTrue : choice.WhenFalse);
+            this.Code.CoerceStackTop(this.VTypeOf(choice.Type));
             break;
           case IrConditional choice: {
             var falseLabel = this.Code.DefineLabel();
@@ -1516,6 +1518,11 @@ public static partial class JvmEmitter {
           return;
         }
 
+        if (unary.Op == IrUnaryOp.LogicalNot && Decided(unary) is { } known) {
+          this.Code.EmitConstInt(known ? 1 : 0);
+          return;
+        }
+
         this.EmitExpr(unary.Operand);
         var kind = unary.Operand.Type.Integral.Kind;
         switch (unary.Op) {
@@ -1823,6 +1830,11 @@ public static partial class JvmEmitter {
       }
 
       private void EmitShortCircuit(IrBinary binary) {
+        if (Decided(binary.Left) is not null || Decided(binary.Right) is not null) {
+          this.EmitPartlyDecided(binary);
+          return;
+        }
+
         var shortLabel = this.Code.DefineLabel();
         var endLabel = this.Code.DefineLabel();
         var decides = binary.Op == IrBinaryOp.LogicalOr;
@@ -1832,6 +1844,23 @@ public static partial class JvmEmitter {
         this.Code.MarkLabel(shortLabel);
         this.Code.EmitConstInt(decides ? 1 : 0);
         this.Code.MarkLabel(endLabel);
+      }
+
+      /// <summary>The value of an and or an or with a constant operand (#3517): the other operand, or what the constant decides.</summary>
+      private void EmitPartlyDecided(IrBinary binary) {
+        var decides = binary.Op == IrBinaryOp.LogicalOr;
+        if (Decided(binary) is { } known) {
+          this.Code.EmitConstInt(known ? 1 : 0);
+        } else if (Decided(binary.Left) is not null) {
+          this.EmitExpr(binary.Right);
+        } else {
+          this.EmitExpr(binary.Left);
+          if (Decided(binary.Right) != decides)
+            return;
+
+          this.Code.EmitPop();
+          this.Code.EmitConstInt(decides ? 1 : 0);
+        }
       }
 
       private void EmitConvert(IrConvert conv) {

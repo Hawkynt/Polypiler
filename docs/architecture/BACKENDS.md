@@ -323,6 +323,23 @@ A step that traps is computed and checked first and stored behind the check, so 
 as it was. A variable a closure shares or a reference leads to, a global and an element are no slot: they
 are read, stepped and written.
 
+## Decided conditions in the JVM backend
+
+A frontend gives a constant for a test the types decide, `if (data == null)` of a list that is always there.
+The JVM backend neither loads nor tests it and writes only the side that runs
+([#3517](https://github.com/Hawkynt/Polypiler/issues/3517), `Decided` in `JvmEmitter.Conditions.cs`), because
+HotSpot counts the bytes of a method, dead ones too, when it decides what to inline:
+
+| Condition | Code |
+| --- | --- |
+| a constant, `!`, `&&` and `\|\|` of constants | none |
+| `x && true`, `x \|\| false` | that of `x` |
+| `x && false`, `x \|\| true`, `x` pure | none |
+| `x() && false`, `x() \|\| true` | `x()` runs and its value is dropped |
+
+It holds for `if`, `?:`, the loops, the filter of a handler and a condition kept as a value. A comparison of two
+constants is left to O0001.
+
 ## Views in the JVM backend
 
 A view is an object of the class `<Module>$Span_<E>`, an array, the first element and a length, one class for
