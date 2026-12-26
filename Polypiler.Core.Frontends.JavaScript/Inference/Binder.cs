@@ -608,6 +608,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         foreach (var argument in creation.Arguments)
           this.Expression(argument);
 
+        model.Made.Add(created);
+
         if (created.Initial is { } constructor) {
           if (!model.Callees.Contains(constructor))
             model.Callees.Add(constructor);

@@ -258,8 +258,20 @@ internal sealed partial class TypeInference {
     if (owner.Member(MemberKind.Getter, key) is { } getter)
       return this.ResultOf(this.ModelOf(getter));
 
-    return this.Declaring(owner, key) is { } below ? this.MemberType(below, member) : JsType.Unknown;
+    if (this.Declaring(owner, key) is not { } below)
+      return JsType.Unknown;
+
+    // An object of a class above the one that declares the property reads it as undefined, as JavaScript does (#2931).
+    var type = this.MemberType(below, member);
+    return this.MadeAbove(owner, below) ? JsType.Join(type, JsType.UndefinedValue) : type;
   }
+
+  /// <summary>
+  /// Whether the file makes an object of a class that is the class or derives from it but not from the class below (#2931): such an
+  /// object may be where a property only the class below has is read, and JavaScript reads undefined of it.
+  /// </summary>
+  public bool MadeAbove(ClassModel owner, ClassModel below)
+    => this._models.Values.Append(this.Initializers).Any(model => model?.Made.Any(made => made.Lineage.Contains(owner) && !made.Lineage.Contains(below)) == true);
 
   /// <summary>
   /// The type of a call of a constructor or a method of a base class - nothing, or the method's
