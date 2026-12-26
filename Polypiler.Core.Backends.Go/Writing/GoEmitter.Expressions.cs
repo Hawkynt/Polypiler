@@ -216,8 +216,9 @@ public static partial class GoEmitter {
     /// The operands of a node, left to right, in the order the IR evaluates them: Go evaluates the
     /// calls of an expression in lexical order, but not the reads of an element, a field or a global
     /// around them, nor the statements an operand needs. Where a later operand calls or needs
-    /// statements, an earlier one that reads what that could change is taken into a temporary first; a
-    /// variable that none of them writes is read where it stands.
+    /// statements, an earlier one that reads what that could change, or may panic in front of what it does, is taken
+    /// into a temporary first (<see cref="IsSeenBy"/>, <see cref="IsOrdered"/>); a variable that none of them writes is
+    /// read where it stands.
     /// </summary>
     private GoExpr[] Operands(params IReadOnlyList<IrExpr> operands) {
       var written = operands.Select(this.Capture).ToArray();
@@ -229,7 +230,7 @@ public static partial class GoEmitter {
         var hoist = !IsConstant(value) && operands[index] is not IrConst and not IrConstRef && !this.IsFixed(operands[index])
           && (IsPassed(operands, index) || (value is GoIdent && operands[index] is IrLocalRef { Local: { Type.IsStruct: false } local }
             ? later.Any(next => this.MayWrite(operands[next], local))
-            : later.Any(next => written[next].Prelude.Count > 0) || (later.Any(next => this.Calls(operands[next])) && ReadsState(operands[index]))));
+            : later.Any(next => written[next].Prelude.Count > 0 && this.IsOrdered(operands[index], operands[next])) || (ReadsState(operands[index]) && later.Any(next => this.Calls(operands[next]) && this.IsSeenBy(operands[index], operands[next])))));
         results[index] = hoist ? this.Hoist(value, operands[index].Type) : value;
       }
 

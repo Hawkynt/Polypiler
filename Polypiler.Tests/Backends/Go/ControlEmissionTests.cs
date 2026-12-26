@@ -142,7 +142,7 @@ public sealed class ControlEmissionTests {
   [Test]
   public void OperandsBeforeACall_ThatReadState_AreEvaluatedFirst() {
     var log = L("log", IrType.Array(IrType.I32));
-    var callee = Function("g", IrType.I32, [log], new IrReturn(I(1)));
+    var callee = Function("g", IrType.I32, [log], new IrStore(R(log), I(0), I(2)), new IrReturn(I(1)));
     var call = new IrCall("g", IrType.I32, [R(log)]);
     var module = new IrModule("M", [Function("f", IrType.I32, [log], new IrReturn(Bin(IrBinaryOp.Add, new IrArrayLoad(R(log), I(0)), call))), callee]);
     Assert.That(Emit(module), Does.Contain("\tt := log[0]\n\treturn t + G(log)\n"));

@@ -132,7 +132,11 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 Operands are evaluated in the IR's order: Go fixes the order of calls but not of the reads of an
 element, a field or a global around them, nor of statements an operand needs, so an earlier operand
 that could see a later one's effect is taken into a temporary first; a variable that no later operand
-writes, itself or through a closure, stands where it is read. `x op= y` is written where `y` does not
+writes, itself or through a closure, stands where it is read. What a later operand may do comes from the
+effect summaries of the module (#3414): `(*s.h)[4] = add32((*s.h)[4], e)` needs no temporary, as `add32`
+writes nothing, `t + next()` does where `next` writes what `t` was read from. So does an operand that may
+panic in front of one that writes, panics or may never end, except where both can only panic for an index
+outside an array, which is one trap: `t[2] = xor32(t[2], add32(t[1], t[0]))`. `x op= y` is written where `y` does not
 write `x`, `a[i] op= y` where `y` writes nothing (#3044). A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
