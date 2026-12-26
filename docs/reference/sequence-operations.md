@@ -183,6 +183,19 @@ A place that an Array and a typed array of one array type of the IR reach (#2344
 of values its elements hold are the same for both, and a store of a value they do not hold widens the
 Array's element type, which makes the place a conflict (`PLY1105`) rather than wrap.
 
+A field of both that `Array.isArray` asks of (#2792), as the Cipher framework's `_processTestVector` asks of
+`TestCase.input`, carries the kind of its value: beside the field, a Boolean field `F$isArray` says whether
+the value stored was an Array, and `Array.isArray(o.F)` reads it. Every store sets it - a value of one kind
+its kind, the value of another such field that field's kind, `null` and `undefined` false. A constructor
+that stores a parameter it never assigns into the field, as a statement of its body (`this.input = input`),
+leaves it to each `new` of its class, which sets it from the argument once the object is made; a literal of
+a class made for its keys (#1388) sets it from its value. The value itself is the list it is without the
+tag, so every other read of the field is unchanged; a field that no `Array.isArray` asks of carries no tag.
+Refused by name: `Array.isArray` of a variable that holds such a value, or of the field in a constructor
+(which the `new` has not tagged yet); a store of a value that may be either kind and is no such field, or
+that may be absent; a call of the base class's constructor that passes the field's value other than as a
+parameter.
+
 `new Array(n)` is an Array of elements no value has reached yet, which take the element type of the
 place it is stored into (#1406): a field JSDoc states `T[]` of (`/** @type {uint32[]} */ this.state =
 new Array(16)`) is an array of `T` - a list where it grows - and a local the join of what the program
