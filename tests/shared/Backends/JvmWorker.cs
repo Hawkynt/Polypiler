@@ -140,8 +140,8 @@ internal sealed class JvmWorker : IDisposable {
   /// <summary>How long a request may take on a machine that does much else.</summary>
   private static readonly TimeSpan _limit = TimeSpan.FromMinutes(5);
 
-  /// <summary>The workers no test uses now.</summary>
-  private static readonly ConcurrentStack<JvmWorker> _idle = new();
+  /// <summary>The workers no test uses now, by the <c>java</c> they were started with.</summary>
+  private static readonly ConcurrentDictionary<string, ConcurrentStack<JvmWorker>> _idle = new(StringComparer.Ordinal);
 
   private readonly Process _process;
   private readonly Stream _answers;
@@ -177,15 +177,21 @@ internal sealed class JvmWorker : IDisposable {
 
   /// <summary>Compiles and runs in an idle worker, or in a new one where every other is in use.</summary>
   /// <inheritdoc cref="Request"/>
-  public static JvmRun Run(string? mainClass, string classPath, params IReadOnlyList<string> javac) {
+  public static JvmRun Run(string? mainClass, string classPath, params IReadOnlyList<string> javac) => RunOn(FindTool("java"), mainClass, classPath, javac);
+
+  /// <summary>As <see cref="Run"/>, in the JDK of a given <c>java</c>; workers of another one are never used.</summary>
+  /// <param name="java">The <c>java</c> of the JDK that compiles and runs.</param>
+  /// <inheritdoc cref="Request"/>
+  public static JvmRun RunOn(string java, string? mainClass, string classPath, params IReadOnlyList<string> javac) {
+    var idle = _idle.GetOrAdd(java, _ => new());
     JvmWorker? worker;
-    while (_idle.TryPop(out worker) && !worker.IsAlive)
+    while (idle.TryPop(out worker) && !worker.IsAlive)
       worker.Dispose();
 
-    worker ??= Start();
+    worker ??= Start(java);
     try {
       var run = worker.Request(mainClass, classPath, javac);
-      _idle.Push(worker);
+      idle.Push(worker);
       return run;
     } catch {
       worker.Dispose();

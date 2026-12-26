@@ -8,7 +8,7 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -77,17 +77,10 @@ public sealed class JvmBigIntSteps {
           }
         }
         """);
-      Succeeds("javac", ["-cp", ".", "Harness.java"], work);
-      this._output = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness"], work).Trim();
+      this._output = JvmTools.Harness(work);
     } finally {
       Directory.Delete(work, true);
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output;
   }
 
   [Then("^java printed \"(.*)\"$")]

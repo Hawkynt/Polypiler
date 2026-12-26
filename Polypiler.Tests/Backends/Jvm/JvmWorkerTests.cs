@@ -161,6 +161,15 @@ public sealed class JvmWorkerTests {
     Assert.That(() => JvmWorker.Start(java), Throws.TypeOf<JvmWorkerFailure>().With.Message.Contains($"'{java}' is required"));
   }
 
+  /// <summary>A request for the JDK of one java never gets a worker of another, idle ones included.</summary>
+  [Test]
+  public void AWorkerOfAnotherJava_IsNotTaken() {
+    var java = Path.Combine(this._directory, "no-java");
+    var (directory, javac) = this.Harness("System.out.print(1);");
+    Assert.That(JvmWorker.Run("Harness", directory, javac).Output, Is.EqualTo("1"));
+    Assert.That(() => JvmWorker.RunOn(java, "Harness", directory, javac), Throws.TypeOf<JvmWorkerFailure>().With.Message.Contains($"'{java}' is required"));
+  }
+
   /// <summary>Test design 12: requests at the same time do not mix.</summary>
   [Test]
   public void RequestsAtTheSameTime_KeepTheirOutputs() {

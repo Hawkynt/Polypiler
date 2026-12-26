@@ -6,6 +6,8 @@ using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -18,11 +20,13 @@ public sealed class JvmWorkerSteps : IDisposable {
   private readonly string _directory = Path.Combine(Path.GetTempPath(), "polypiler-jvm-worker-steps-" + Guid.NewGuid().ToString("N"));
   private readonly List<JvmRun> _runs = [];
   private JvmWorker? _worker;
+  private string _version = "";
+  private string _listing = "";
 
   [Given("^a JVM worker$")]
   public void AWorker() {
     new RequiresToolchainAttribute("jdk").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
-    this._worker = JvmWorker.Start();
+    this._worker = JvmWorker.Start("java");
   }
 
   [When("^it runs a harness that prints \"(.*)\" and counts its runs in a static field$")]
@@ -55,6 +59,29 @@ public sealed class JvmWorkerSteps : IDisposable {
 
   [Then("^the output of the second is \"(.*)\"$")]
   public void TheSecond(string output) => Assert.That(Printed(this._runs[1]), Is.EqualTo(output));
+
+  [Given("^the pinned JDK on the path$")]
+  public void ThePinnedJdk() => new RequiresToolchainAttribute("jdk").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+
+  [When("^a scenario runs a harness that prints the version of its JVM$")]
+  public void AVersion() {
+    Directory.CreateDirectory(this._directory);
+    File.WriteAllText(Path.Combine(this._directory, "Harness.java"), "public class Harness { public static void main(String[] args) { System.out.println(System.getProperty(\"java.version\")); } }\n");
+    this._version = JvmTools.Harness(this._directory);
+  }
+
+  [When("^a scenario lists that harness$")]
+  public void AListing() => this._listing = JvmTools.Listing(this._directory, "-p", "Harness.class");
+
+  /// <summary>The runner images name a JDK 21 in <c>JAVA_HOME_21_X64</c>, which the unit tests take and the scenarios must not.</summary>
+  [Then("^the version is the one the lock pins$")]
+  public void ThePinnedVersion() {
+    var pinned = ToolchainLock.Load(Path.Combine(PrototypeFixture.RepositoryRoot, ToolchainLock.RepositoryPath))["jdk"].Version;
+    Assert.That(this._version.Split('.')[0], Is.EqualTo(pinned.Split('.')[0]));
+  }
+
+  [Then("^the listing declares its main method$")]
+  public void TheMainMethod() => Assert.That(this._listing, Does.Contain("public static void main(java.lang.String[]);"));
 
   public void Dispose() {
     this._worker?.Dispose();

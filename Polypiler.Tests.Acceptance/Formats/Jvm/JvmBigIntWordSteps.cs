@@ -7,7 +7,7 @@ using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -150,20 +150,13 @@ public sealed class JvmBigIntWordSteps {
 
       File.WriteAllText(Path.Combine(work, "Harness.java"),
         $"public class Harness {{ public static void main(String[] args) {{ System.out.println(Words.run(\"{argument}\")); }} }}\n");
-      Succeeds("javac", ["-cp", ".", "Harness.java"], work);
-      this._printed = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness"], work).Trim();
+      this._printed = JvmTools.Harness(work);
       // The methods of the module, without the helpers of the backend.
-      this._code = Succeeds("javap", ["-p", "-c", "Words.class"], work);
-      this._methods = [.. Succeeds("javap", ["-p", "Words.class"], work).Split('\n').Select(line => line.Trim()).Where(line => line.Contains('(', StringComparison.Ordinal) && !line.Contains('$', StringComparison.Ordinal))];
+      this._code = JvmTools.Listing(work, ["-p", "-c", "Words.class"]);
+      this._methods = [.. JvmTools.Listing(work, ["-p", "Words.class"]).Split('\n').Select(line => line.Trim()).Where(line => line.Contains('(', StringComparison.Ordinal) && !line.Contains('$', StringComparison.Ordinal))];
     } finally {
       Directory.Delete(work, true);
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output;
   }
 
   [Then("^java prints ([0-9]+)$")]

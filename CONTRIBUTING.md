@@ -250,7 +250,9 @@ own JDK and runs it in a class loader of its own, one at a time; properties, loc
 standard streams are those of the start again after it. There are as many workers as tests that need
 one at the same time. A harness that ends the JVM, writes past `System.out` or runs longer than five
 minutes fails alone. A test about exit codes or the start of a jar uses `JvmTestRunner.RunJar`, which
-starts a `java` of its own.
+starts a `java` of its own. The unit tests take the JDK 21 a runner image names; the scenarios of
+`Polypiler.Tests.Acceptance/Formats/Jvm` go through `JvmTools`, whose workers, for the harness and for
+`javap`, are of the pinned JDK on the path.
 
 VBScript runs under `cscript.exe` on Windows and Wine's cscript elsewhere, always through
 `CScriptHost`. Wine keeps the user locale in its prefix and takes it from the process that starts it,
