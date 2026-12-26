@@ -131,12 +131,13 @@ public static partial class VBScriptEmitter {
 
     /// <summary>
     /// The array parameters whose function works on a buffer or a cell of its own and changes it: the
-    /// caller, another parameter or a closure that runs later would see the array as it was. A function
+    /// caller, another parameter or a closure that runs later would see the array as it was. An iterator runs later
+    /// as a whole. A function
     /// only other scripts call takes their VBScript array and gives it back when it ends.
     /// </summary>
     private IEnumerable<object> KeptParameters(IrFunction function, HashSet<object> changed)
       => function.Parameters.Where(parameter => this._passedParameters.Contains(parameter)
-        && (this._capturedLocals.Contains(parameter) || this._viewedLocals.Contains(parameter) && changed.Contains(parameter)));
+        && (IrSequences.IsIterator(function) || this._capturedLocals.Contains(parameter) || this._viewedLocals.Contains(parameter) && changed.Contains(parameter)));
 
     /// <summary>Whether a call sees an array both as its argument and through a view, a closure or a second name.</summary>
     private bool IsSeenTwice(IrExpr source, IReadOnlyList<IrExpr> arguments, IrLocal parameter, bool onlyRead) {

@@ -29,6 +29,7 @@ public sealed class VBScriptOneArrayTests {
       static int Two(int[] a, int[] b) { var s = a.AsSpan(); s[0] = 7; return b[0]; }
       static int Call(int[] a, Action f) { f(); return a[0]; }
       static int[] Kept(H h) { var a = new int[2]; h.M = a.AsMemory(); return a; }
+      static IEnumerable<int> Items(int[] a) { yield return a[0]; a[1] = 5; yield return a[1]; }
       static int Replace(int[] a) { Func<int> f = () => a[0]; a[0] = 7; a = new int[] { 3 }; return f(); }
       static int Sum(S s) { s.A[0] = 5; s.N = 9; return s.A[0] + s.N; }
       static S Make(int n) { var a = new int[2]; a[0] = n; return new S(a, n); }
@@ -48,6 +49,7 @@ public sealed class VBScriptOneArrayTests {
       public static int OneArrayTwice() { var a = new int[] { 1, 2 }; return Two(a, a); }
       public static int After() { var a = new int[] { 1, 2 }; var f = Later(a); f(); return a[0]; }
       public static int ArrayAndClosure() { var a = new int[] { 1, 2 }; return Call(a, () => a[0] = 7); }
+      public static int IteratorLater() { var a = new int[2]; var q = Items(a); a[0] = 7; var n = 0; foreach (var x in q) n = n * 10 + x; return n * 10 + a[1]; }
       public static int CapturedReplaced() { var a = new int[] { 1 }; return Replace(a) * 10 + a[0]; }
       public static int CapturedEachPass() { var l = new List<Func<int>>(); for (var i = 0; i < 2; ++i) { var a = new int[1]; l.Add(() => a[0]); var b = a; b[0] = i + 3; } return l[0]() * 10 + l[1](); }
       public static int InAStructure() { var a = new int[2]; var s = new S(a, 1); a[0] = 7; return s.A[0]; }
@@ -65,7 +67,7 @@ public sealed class VBScriptOneArrayTests {
 
   private static readonly (string Function, int Value)[] _values = [
     ("KeptField", 7), ("KeptGlobal", 7), ("KeptElement", 7), ("CopyIntoField", 4), ("FieldSeenByView", 73), ("ChosenView", 70), ("CapturedView", 7), ("ViewThenAlias", 7), ("ReturnedBesideItsMemory", 7),
-    ("ArrayAndView", 8778), ("ReadArrayAndView", 8), ("RaisedWithAView", 7), ("GlobalAndParameter", 7), ("OneArrayTwice", 7), ("After", 7), ("ArrayAndClosure", 7), ("CapturedReplaced", 37), ("CapturedEachPass", 34),
+    ("ArrayAndView", 8778), ("ReadArrayAndView", 8), ("RaisedWithAView", 7), ("GlobalAndParameter", 7), ("OneArrayTwice", 7), ("After", 7), ("ArrayAndClosure", 7), ("IteratorLater", 755), ("CapturedReplaced", 37), ("CapturedEachPass", 34),
     ("InAStructure", 7), ("CopiedStructure", 71), ("PassedStructure", 1451), ("OutOfAStructure", 7), ("ViewOfAStructure", 7), ("CapturedAlias", 7), ("CapturedLater", 1), ("CapturedOptional", 7), ("BytesOfAField", 1799), ("MovedIntoAStructure", 66)
   ];
 
@@ -84,7 +86,7 @@ public sealed class VBScriptOneArrayTests {
     => Assert.That(Script(members), Does.Not.Contain("ply_Arr").And.Not.Contain("ply_share"));
 
   /// <summary>An iterator keeps arrays of its own form: one that changes after it is yielded, or in the loop, is refused (#3441).</summary>
-  [TestCase("static IEnumerable<int[]> S(int[] a) { yield return a; a[0] = 7; yield return a; } public static int F() { var n = 0; foreach (var x in S(new int[1])) n += x[0]; return n; }", "the array a assigned to the sequence")]
+  [TestCase("static IEnumerable<int[]> S(int[] a) { yield return a; a[0] = 7; yield return a; } public static int F() { var n = 0; foreach (var x in S(new int[1])) n += x[0]; return n; }", "the shared array a assigned to the sequence")]
   [TestCase("static int[] G = new int[1]; static IEnumerable<int[]> S() { yield return G; } public static int F() { foreach (var x in S()) x[0] = 7; return G[0]; }", "the array G assigned to the sequence")]
   public void AnArrayYieldedAndChanged_IsRefusedByName(string members, string copy)
     => Assert.That(VBScriptEmitter.Check(ImportCSharpRaw($"using System; using System.Collections.Generic; public static class T {{ {members} }}")).Select(problem => problem.ToString()),

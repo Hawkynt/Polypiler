@@ -117,7 +117,7 @@ changes is the same array to every run, and one that is changed but never aliase
 goldens translate as before.
 
 Some places keep a form of their own and join no class: a parameter of a lambda or of a function used
-as a value, the parameters and locals of an iterator, the element of a loop over a set or a sequence,
+as a value, a local of an iterator, the element of a loop over a set or a sequence,
 the result of a lambda, of an iterator, of an async function or of a task, an element of a set. A shared array
 copied into one of them is refused with `PLY2650`, for example `the shared array b passed to a
 function value`. A list or a map of a shared class stores the holder itself, so `l(0)` is the array
@@ -150,7 +150,8 @@ Call s.SetAt(0, 7)
 KeptField = h.A.At(0)
 ```
 
-An iterator hands out VBScript arrays. A `yield` of an array another holder keeps is refused with
+An iterator runs when a loop asks for its elements, so an array it is given is shared where it changes.
+It hands out VBScript arrays. A `yield` of an array another holder keeps is refused with
 `PLY2650` where the array changes, or where a loop over a sequence changes the arrays it is given:
 `the array a assigned to the sequence`.
 

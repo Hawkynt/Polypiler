@@ -85,7 +85,6 @@ public static partial class VBScriptEmitter {
     private void PinSlots(IrFunction function) {
       if (IrSequences.IsIterator(function)) {
         this._pinnedSlots.Add(function);
-        this._pinnedSlots.UnionWith(function.Parameters);
         this._pinnedSlots.UnionWith(function.Locals);
       }
 

@@ -422,7 +422,7 @@ public static partial class VBScriptEmitter {
 
       var fnName = this._functionNames[function.Name];
       var fnHeader = new StringBuilder();
-      var fnParams = function.Parameters.Select((p, i) => $"{(p.Type.IsArray ? "ByRef" : "ByVal")} a_{i.ToString(CultureInfo.InvariantCulture)}").ToList();
+      var fnParams = function.Parameters.Select((p, i) => $"{(p.Type.IsArray && !this.IsShared(p) ? "ByRef" : "ByVal")} a_{i.ToString(CultureInfo.InvariantCulture)}").ToList();
       fnHeader.Append("Function ").Append(fnName).Append('(').AppendJoin(", ", fnParams).Append(")\n");
       fnHeader.Append("  Dim ply_seq\n");
       fnHeader.Append("  Set ply_seq = New ").Append(seqClassName).Append('\n');
@@ -430,7 +430,7 @@ public static partial class VBScriptEmitter {
         var p = function.Parameters[i];
         var aRef = "a_" + i.ToString(CultureInfo.InvariantCulture);
         var copied = p.Type.IsStruct ? $"{aRef}.ply_clone()" : aRef;
-        fnHeader.Append("  ").Append(AssignPrefix(p.Type)).Append("ply_seq.p_").Append(i.ToString(CultureInfo.InvariantCulture))
+        fnHeader.Append("  ").Append(this.IsShared(p) ? "Set " : AssignPrefix(p.Type)).Append("ply_seq.p_").Append(i.ToString(CultureInfo.InvariantCulture))
           .Append(" = ").Append(copied).Append('\n');
       }
       fnHeader.Append("  Set ").Append(fnName).Append(" = ply_seq\n");
