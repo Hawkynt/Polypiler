@@ -5,7 +5,7 @@ using NUnit.Framework;
 using Polypiler.Core.Frontends.Jvm;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -42,8 +42,7 @@ public sealed class JvmTryInLoopSteps {
           public static void main(String[] args) { for (int n = 0; n <= {{last}}; n++) try { System.out.println(Sum.of(n)); } catch (ArithmeticException e) { System.out.println("{{Thrown}}"); } }
         }
         """);
-      Succeeds("javac", ["Sum.java", "Harness.java"], work);
-      this._java = Succeeds("java", ["-XX:-UsePerfData", "-cp", ".", "Harness"], work).Replace("\r\n", "\n").Trim().Split('\n');
+      this._java = JvmTools.Harness(work).Split('\n');
       var imported = JvmFrontend.Import("Sum.class", File.ReadAllBytes(Path.Combine(work, "Sum.class")));
       Assert.That(imported.Diagnostics, Is.Empty);
       this._read = [.. Enumerable.Range(0, last + 1).Select(n => Call(imported.Module!, n))];
@@ -58,12 +57,6 @@ public sealed class JvmTryInLoopSteps {
     } catch (IrException thrown) when (thrown.Class == IrExceptionClass.DivideByZeroException || thrown.Class == IrExceptionClass.ArithmeticException) {
       return Thrown;
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output;
   }
 
   [Then("^every result is the one java gives$")]

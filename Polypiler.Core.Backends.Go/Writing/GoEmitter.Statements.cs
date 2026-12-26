@@ -29,6 +29,9 @@ public static partial class GoEmitter {
 
     private IrType _result = IrType.Void;
 
+    /// <summary>The body of the function being written; empty for the initializers of the package.</summary>
+    private IrBlock _body = new([]);
+
     /// <summary>Starts a function, or the initializers of the package for <see langword="null"/>: no locals yet.</summary>
     private void BeginFunction(IrFunction? function) {
       this._function = function?.Name ?? "the package";
@@ -45,6 +48,7 @@ public static partial class GoEmitter {
       this._receiver = null;
       this._enclosed = null;
       this._caught = null;
+      this._body = function?.Body ?? new([]);
       this._last = function?.Body.Statements.LastOrDefault();
       this._referenced.Clear();
       this._referenced.UnionWith(this._types.Values);
@@ -213,11 +217,17 @@ public static partial class GoEmitter {
       return declared;
     }
 
+    /// <summary>The statement that runs directly in front of the one being written; <see langword="null"/> where that is not known.</summary>
+    private IrStmt? _ahead;
+
     /// <summary>The statements of a block in a scope of their own.</summary>
-    private List<GoStmt> Statements(IReadOnlyList<IrStmt> statements) {
+    /// <param name="statements">The statements.</param>
+    /// <param name="ahead">The statement directly in front of a block that stands among others.</param>
+    private List<GoStmt> Statements(IReadOnlyList<IrStmt> statements, IrStmt? ahead = null) {
       this._scopes.Add([]);
       var output = new List<GoStmt>();
       for (var index = 0; index < statements.Count; ++index) {
+        this._ahead = index > 0 ? statements[index - 1] : ahead;
         if (index + 1 < statements.Count && this.Counted(statements, index, output)) {
           ++index;
           continue;
@@ -257,7 +267,7 @@ public static partial class GoEmitter {
       switch (statement) {
         case IrBlock block: {
           // A block that declares nothing is no scope Go needs: its statements stand in the enclosing one.
-          var inner = this.Statements(block.Statements);
+          var inner = this.Statements(block.Statements, this._ahead);
           return Declares(inner) ? [new GoBlockStmt(new GoBlock(inner))] : inner;
         }
         case IrDeclare declaration:
@@ -281,6 +291,8 @@ public static partial class GoEmitter {
           return [new GoExprStmt(Call(Member("fmt", "Println"), this.Expression(this.MayBeNull(line.Value) ? new IrCoalesce(this.Nullable(line.Value), new IrStrConst("")) : line.Value)))];
         case IrIf conditional:
           return this.If(conditional);
+        case IrWhile or IrFor when this.AppendRange(statement) is { } range:
+          return [range];
         case IrWhile loop:
           return this.While(loop.Condition, loop.Body, null);
         case IrFor loop:
@@ -680,10 +692,15 @@ public static partial class GoEmitter {
           return false;
       }
 
-      if (declare && this.AppendAll(local, initializer, condition, body, step) is { } append) {
-        output.Add(append);
+      if (declare && (this.AppendAll(local, initializer, condition, body, step) ?? this.AppendRange(local, initializer, condition, body, step)
+        ?? this.CopyAll(local, initializer, condition, body, step)) is { } whole) {
+        output.Add(whole);
         return true;
       }
+
+      // The assignment stays, and the loop is written on its own.
+      if (!declare && this.AppendRange(statements[index + 1]) is not null)
+        return false;
 
       // The last statement of a while may read a variable of the body, which the clause of the loop does not see.
       var declared = IrTreeDeclarations(new IrBlock(body));

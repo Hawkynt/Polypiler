@@ -150,6 +150,7 @@ public sealed class CppHeldReceiverTests {
   [TestCase(Places, 728394655)]
   [TestCase(Ways, 756)]
   [TestCase(Getter, 81)]
+  [Category("Slow")]
   public void AMethod_RunsOnItsObjectToTheEnd(string source, int expected) {
     var module = Import(source);
     var function = module.Functions.Single(candidate => candidate.IsPublic && candidate.Parameters.Count == 0 && candidate.Name.Split('.')[^1] is "run" or "Run" && !candidate.Name.Contains("Holder", StringComparison.Ordinal)).Name;
@@ -182,7 +183,7 @@ public sealed class CppHeldReceiverTests {
     => Assert.That(Source(Import(Kept)), Does.Contain(call).And.Not.Contain("ply_nonnull(std::shared_ptr").And.Not.Contain("ply_nonnull_fn(std::function"));
 
   /// <summary>Test design 8: the null reference is still found, before the method runs.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void AHeldObject_IsStillTestedForNull() {
     var module = Import(Getter.Replace("shelf.First = new Part(8, shelf); ", "", StringComparison.Ordinal));
     CompileAndRunAllStandards(module, """

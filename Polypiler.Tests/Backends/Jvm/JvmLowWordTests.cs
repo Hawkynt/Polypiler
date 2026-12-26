@@ -46,6 +46,7 @@ public sealed class JvmLowWordTests {
     IrConvert convert => Wrap(convert.Type, Value(convert.Operand, locals)),
     IrUnary { Op: IrUnaryOp.Negate } unary => Wrap(unary.Type, unchecked(-Value(unary.Operand, locals))),
     IrUnary unary => Wrap(unary.Type, ~Value(unary.Operand, locals)),
+    IrConditional choice => Value(Value(choice.Condition, locals) != 0 ? choice.WhenTrue : choice.WhenFalse, locals),
     IrBinary binary => Wrap(binary.Type, Value(binary, Value(binary.Left, locals), Value(binary.Right, locals))),
     _ => throw new NotSupportedException(expression.GetType().Name)
   };
@@ -60,6 +61,7 @@ public sealed class JvmLowWordTests {
     IrBinaryOp.ShiftLeft => left << (int)right,
     IrBinaryOp.ShiftRight when binary.Type.Integral == IrType.U64 => (long)((ulong)left >> (int)right),
     IrBinaryOp.ShiftRight => left >> (int)right,
+    IrBinaryOp.Less => left < right ? 1 : 0,
     _ => throw new NotSupportedException(binary.Op.ToString())
   });
 
@@ -133,6 +135,18 @@ public sealed class JvmLowWordTests {
     var code = Code(Bin(IrBinaryOp.ShiftLeft, Long(_i), I(count)));
     Assert.That(code.Contains("ishl"), Is.EqualTo(onInt));
     Assert.That(code.Contains("lshl"), Is.EqualTo(!onInt));
+  }
+
+  /// <summary>A choice of two integers that need no conversion is one of <c>int</c> (#3463); one of a <c>long</c> stays one, cut once.</summary>
+  [Test]
+  public void AChoice_IsOfIntsWhereNeitherSideIsCut() {
+    var less = Bin(IrBinaryOp.Less, R(_x), R(_y));
+    var ints = Bin(IrBinaryOp.Add, new IrConditional(less, Long(_i), Long(_u)), I64(1));
+    var longs = new[] { new IrConditional(less, R(_x), Long(_i)), new IrConditional(less, Long(_i), R(_x)) };
+    Assert.That(Code(new IrConditional(less, Long(_i), I64(1))), Does.Not.Contain("i2l").And.Not.Contain("l2i"));
+    foreach (var choice in longs)
+      Assert.That(Code(choice).Count(instruction => instruction == "l2i"), Is.EqualTo(1));
+    AgreesWithDotNet([To(IrType.I32, ints), .. longs.Select(value => To(IrType.I32, value))], JvmProfile.Default);
   }
 
   /// <summary>Test design 3: a count that is no constant may be 32 or more.</summary>
