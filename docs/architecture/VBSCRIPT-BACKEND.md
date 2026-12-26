@@ -244,8 +244,19 @@ more than a constant or a variable, `ply_part_len` checks it first.
 | `RegexTest(s, p, f)` ([#3379](https://github.com/Hawkynt/Polypiler/issues/3379)) | `ply_rx1.Test(s)`, one `RegExp` of the script for each pattern and flags, made at the start of `ply_init`. The pattern is .NET's form of it, which writes every set of characters out, with `$` for `\z`; so nothing depends on VBScript's `\s`, `.` or `IgnoreCase`, and without `MultiLine` its `$` is the end of the text alone |
 | `ParseIntEcma(s, r)` ([#3380](https://github.com/Hawkynt/Polypiler/issues/3380)) | `ply_parse_int(s, r, False)`, the radix 0 for none. Digits are summed in a `Double` up to 2^53; past it the radixes 2, 4, 8, 10, 16 and 32 give the nearest `Double` from an exact integer in limbs of 24 bits, and any other sums runs of digits as V8 does (BSD-3-Clause, `NumberTextOperations`) |
 | `ToInt32` or `ToUint32` of it | the same with `True`: a NaN is 0 there |
+| `StrTrim`, `StrTrimStart`, `StrTrimEnd` of `(s, set)` ([#3388](https://github.com/Hawkynt/Polypiler/issues/3388)) | `ply_str_trim(s, 0, ecma)`, with 1 for the start and 2 for the end alone; `ecma` is `True` for the white space of ECMA-262, which holds U+FEFF, and `False` for .NET's, which holds U+0085. VBScript's own `Trim` takes off U+0020 alone |
 
 VBScript has no NaN. Where `parseInt` gives one - no digit, or a radix outside 2 to 36 - the script
 raises `OverflowException`, as a checked conversion of the NaN to an integer does, and never goes on
 with a wrong number: `isNaN(parseInt(s))` stops there. A number past the largest `Double` is
 VBScript's own overflow, error 6.
+
+A NaN written in the source is `ply_nan()`, which raises the same error where it is reached
+([#3389](https://github.com/Hawkynt/Polypiler/issues/3389)); one in a constant of the module is refused
+with `PLY2650`, since the script would stop before it began. JavaScript reads a NaN where an array has
+no element, `c ? a[i] : NaN` in the IR, and mostly turns it into an ordinary value at once; the script
+writes that value: 0 under `ToInt32` and `ToUint32`, and for a comparison with a constant or a variable
+`c ? a[i] < b : False`, with `True` for `<>`. An infinity is the largest `Double` of its
+sign, `1.7976931348623157E+308`: every other number compares with it as with the infinity, which is
+what a search for a minimum needs. Arithmetic on it and its text are those of that number
+([#3557](https://github.com/Hawkynt/Polypiler/issues/3557)).

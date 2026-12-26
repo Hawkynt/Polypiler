@@ -82,6 +82,8 @@ internal static class VBScriptHelpers {
   public const string StrReplace = "ply_str_repl";
   public const string StrReplaceFirst = "ply_str_repl1";
   public const string StrSplit = "ply_str_split";
+  public const string NaN = "ply_nan";
+  public const string Space = "ply_space";
   public const string StrTrim = "ply_str_trim";
   public const string StrPad = "ply_str_pad";
   public const string CheckNull = "ply_chk_null";
@@ -140,6 +142,8 @@ internal static class VBScriptHelpers {
     [LoadEndian] = [CheckIdx, I16, I32],
     [StoreEndian] = [CheckIdx, U32],
     [ArrFillPart] = [PartLength],
+    [StrTrim] = [Space],
+    [ParseInt] = [Space],
     [CollectionSupport] = [CheckNull],
     [ArrSeq] = [CollectionSupport],
     [TaskSupport] = [ErrSupport],
@@ -155,7 +159,7 @@ internal static class VBScriptHelpers {
     Rotl32, Rotr32, PopCnt32, Clz32, Ctz32, Pext32, Pdep32, Pext64, Pdep64,
     NewArr, CheckIdx, ArrCopy, ArrFill, PartLength, ArrFillPart, ArrEq, LoadEndian, StoreEndian,
     StrUnit, StrFromUnits, StrToUnits, StrRepeat, StrSub, StrIndexOf, StrLastIndexOf,
-    StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, StrTrim, StrPad,
+    StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, Space, StrTrim, StrPad, NaN,
     CheckNull, VariantLet, VariantTag, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum, ParseInt, Regex,
     Cell, SharedArray, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport
   ];
@@ -807,32 +811,43 @@ internal static class VBScriptHelpers {
         ply_str_split = res
       End Function
       """,
+    [NaN] = """
+      Function ply_nan()
+        Err.Raise vbObjectError + 1002, "OverflowException", "VBScript has no NaN."
+      End Function
+      """,
+    [Space] = """
+      Function ply_space(ByVal c, ByVal ecma)
+        Select Case AscW(c) And &HFFFF&
+          Case 9, 10, 11, 12, 13, 32, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288
+            ply_space = True
+          Case 133
+            ply_space = Not ecma
+          Case 65279
+            ply_space = ecma
+          Case Else
+            ply_space = False
+        End Select
+      End Function
+      """,
     [StrTrim] = """
-      Function ply_str_trim(ByVal s, ByVal mode)
-        Dim st, en, c
+      Function ply_str_trim(ByVal s, ByVal mode, ByVal ecma)
+        Dim st, en
         st = 1
         en = Len(s)
-        If mode = 0 Or mode = 1 Then
+        If mode <> 2 Then
           Do While st <= en
-            c = AscW(Mid(s, st, 1)) And &HFFFF&
-            If c = 32 Or c = 9 Or c = 10 Or c = 11 Or c = 12 Or c = 13 Or c = 160 Or c = 133 Or c = 65279 Then
-              st = st + 1
-            Else
-              Exit Do
-            End If
+            If Not ply_space(Mid(s, st, 1), ecma) Then Exit Do
+            st = st + 1
           Loop
         End If
-        If mode = 0 Or mode = 2 Then
+        If mode <> 1 Then
           Do While en >= st
-            c = AscW(Mid(s, en, 1)) And &HFFFF&
-            If c = 32 Or c = 9 Or c = 10 Or c = 11 Or c = 12 Or c = 13 Or c = 160 Or c = 133 Or c = 65279 Then
-              en = en - 1
-            Else
-              Exit Do
-            End If
+            If Not ply_space(Mid(s, en, 1), ecma) Then Exit Do
+            en = en - 1
           Loop
         End If
-        If en < st Then ply_str_trim = "" Else ply_str_trim = Mid(s, st, en - st + 1)
+        ply_str_trim = Mid(s, st, en - st + 1)
       End Function
       """,
     [StrPad] = """
@@ -1037,15 +1052,6 @@ internal static class VBScriptHelpers {
         If ply_digit > 35 Then ply_digit = ply_digit - 36
       End Function
 
-      Function ply_ecma_space(ByVal c)
-        Select Case AscW(c) And &HFFFF&
-          Case 9, 10, 11, 12, 13, 32, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288, 65279
-            ply_ecma_space = True
-          Case Else
-            ply_ecma_space = False
-        End Select
-      End Function
-
       Function ply_parse_big(ByVal digits, ByVal radix)
         Dim limbs(), top, i, j, carry, x, p, bit, v, kept, dropped, half, sticky, part, factor
         v = 0.0
@@ -1113,7 +1119,7 @@ internal static class VBScriptHelpers {
         n = Len(s)
         i = 1
         Do While i <= n
-          If Not ply_ecma_space(Mid(s, i, 1)) Then Exit Do
+          If Not ply_space(Mid(s, i, 1), True) Then Exit Do
           i = i + 1
         Loop
         negative = (Mid(s, i, 1) = "-")

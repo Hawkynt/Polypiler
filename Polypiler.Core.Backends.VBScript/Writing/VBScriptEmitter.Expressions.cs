@@ -21,9 +21,9 @@ public static partial class VBScriptEmitter {
 
     /// <summary>An expression as its own form: a shared array as its <c>ply_Arr</c>.</summary>
     private string EmitExprCore(IrExpr expression, StringBuilder pre, int indent) {
-      expression = this.Ordered(expression, pre, indent);
+      expression = this.Ordered(this.WithoutNaN(expression), pre, indent);
       return expression switch {
-        IrConst c => FormatScalarLiteral(c.Type, c.Value),
+        IrConst c => IsNaN(c.Type, c.Value) ? $"{this.Use(VBScriptHelpers.NaN)}()" : FormatScalarLiteral(c.Type, c.Value),
         IrStrConst s => VBScriptNaming.StringLiteral(s.Value),
         IrConstRef cr => this._constNames[cr.Constant],
         IrLocalRef lr => this.EmitLocalRead(lr.Local),
@@ -893,6 +893,7 @@ public static partial class VBScriptEmitter {
 
     private string EmitStringIntrinsic(IrIntrinsic intrinsic, string[] args) {
       string Needle(int index) => intrinsic.Arguments[index].Type.Representation == IrType.String ? args[index] : $"ChrW({args[index]})";
+      string Trim(int mode) => $"{this.Use(VBScriptHelpers.StrTrim)}({args[0]}, {mode}, {(StringOperations.SetOf(intrinsic) == WhitespaceSet.Ecma ? "True" : "False")})";
       return intrinsic.Op switch {
         IrIntrinsicOp.StrLength => $"Len({args[0]})",
         IrIntrinsicOp.StrCodeUnitAt => $"{this.Use(VBScriptHelpers.StrUnit)}({args[0]}, {args[1]})",
@@ -917,9 +918,9 @@ public static partial class VBScriptEmitter {
         IrIntrinsicOp.StrReplaceFirst => $"{this.Use(VBScriptHelpers.StrReplaceFirst)}({args[0]}, {args[1]}, {args[2]})",
         IrIntrinsicOp.StrSplit => $"{this.Use(VBScriptHelpers.StrSplit)}({args[0]}, {Needle(1)}, {args[2]})",
         IrIntrinsicOp.StrJoin => $"Join({args[1]}, {args[0]})",
-        IrIntrinsicOp.StrTrim => $"{this.Use(VBScriptHelpers.StrTrim)}({args[0]}, 0)",
-        IrIntrinsicOp.StrTrimStart => $"{this.Use(VBScriptHelpers.StrTrim)}({args[0]}, 1)",
-        IrIntrinsicOp.StrTrimEnd => $"{this.Use(VBScriptHelpers.StrTrim)}({args[0]}, 2)",
+        IrIntrinsicOp.StrTrim => Trim(0),
+        IrIntrinsicOp.StrTrimStart => Trim(1),
+        IrIntrinsicOp.StrTrimEnd => Trim(2),
         IrIntrinsicOp.StrPadStart => $"{this.Use(VBScriptHelpers.StrPad)}({args[0]}, {args[1]}, {args[2]}, True)",
         _ => $"{this.Use(VBScriptHelpers.StrPad)}({args[0]}, {args[1]}, {args[2]}, False)"
       };
