@@ -117,7 +117,7 @@ internal static partial class CppHelpers {
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
-    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy, TableCopy,
+    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy, TableCopy, Append, AppendAll,
     Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
@@ -137,6 +137,8 @@ internal static partial class CppHelpers {
     [PostDecrement] = StepOf(PostDecrement, '-', isPostfix: true),
     [PreIncrement] = StepOf(PreIncrement, '+', isPostfix: false),
     [PreDecrement] = StepOf(PreDecrement, '-', isPostfix: false),
+    [Append] = AppendSpec,
+    [AppendAll] = AppendAllSpec,
 
     [CheckedAdd] = new("""
       template <typename T>
