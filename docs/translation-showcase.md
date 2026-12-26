@@ -21,7 +21,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Classes, Properties & Reference Records](#classes-properties--reference-records) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1682` | `PLY1250` |
 | [Statics & Module State](#statics--module-state) | Core Language | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1682` | ✅ |
-| [Generics](#generics) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2657` | `PLY2151` | `PLY1682` | `PLY1251` |
+| [Generics](#generics) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2657` | ✅ | `PLY1682` | `PLY1251` |
 | [Lambdas & Closures](#lambdas--closures) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 9/14 | ✅ | `PLY1650` | `PLY1251` |
 | [Callbacks & Delegates](#callbacks--delegates) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | `PLY2151` | `PLY1650` | `PLY1250` |
@@ -362,7 +362,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Classes, Properties & Reference Records](#classes-properties--reference-records) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Statics & Module State](#statics--module-state) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Generics](#generics) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
+| [Generics](#generics) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Lambdas & Closures](#lambdas--closures) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
@@ -79615,7 +79615,362 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'Clamp<i32>'); `vbnet/vb10`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'Clamp<i32>'); `vbnet/vb11`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'Clamp<i32>'); `vbnet/vb12`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'Clamp<i32>'); `vbnet/vb14`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'Clamp<i32>'); `vbnet/vb15`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'Clamp<i32>'); `vbnet/vb15.3`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'Clamp<i32>'); `vbnet/vb15.5`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'Clamp<i32>'); `vbnet/vb16`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'Clamp<i32>'); `vbnet/vb16.9`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'Clamp<i32>')); `go` (`go1.18`: `PLY2151`: operation 'GenericCompare' cannot be emitted as Go in profile 'go1.18' (function 'Clamp<i32>'); `go1.21`: `PLY2151`: operation 'GenericCompare' cannot be emitted as Go in profile 'go1.21' (function 'Clamp<i32>'); `go1.22`: `PLY2151`: operation 'GenericCompare' cannot be emitted as Go in profile 'go1.22' (function 'Clamp<i32>'); `go1.23`: `PLY2151`: operation 'GenericCompare' cannot be emitted as Go in profile 'go1.23' (function 'Clamp<i32>'); `go1.27`: `PLY2151`: operation 'GenericCompare' cannot be emitted as Go in profile 'go1.27' (function 'Clamp<i32>')); `kotlin` (`PLY1682`: the class 'Box<i32>' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'GenericCompare' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Clamp<i32>'); `powerbasic/pb36`: `PLY1251`: 'GenericCompare' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Clamp<i32>'))
+<details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`generics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// GenericsShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package genericsshowcase
+
+type BoxI32 struct {
+	Value int32
+}
+
+type BoxI64 struct {
+	Value int64
+}
+
+func Run(a int32, b int64) int64 {
+	intBox := NewBoxI32(clampOfI32(a, 0, 100))
+	longBox := NewBoxI64(clampOfI64(b, -50, 50))
+	return int64(intBox.Value) + longBox.Value
+}
+
+func NewBoxI32(initial int32) *BoxI32 {
+	b := &BoxI32{}
+	b.Value = initial
+	return b
+}
+
+func NewBoxI64(initial int64) *BoxI64 {
+	b := &BoxI64{}
+	b.Value = initial
+	return b
+}
+
+func clampOfI32(value, min_, max_ int32) int32 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+
+func clampOfI64(value, min_, max_ int64) int64 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+```
+
+**`go.mod`**
+
+```text
+module genericsshowcase
+
+go 1.18
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`generics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// GenericsShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package genericsshowcase
+
+type BoxI32 struct {
+	Value int32
+}
+
+type BoxI64 struct {
+	Value int64
+}
+
+func Run(a int32, b int64) int64 {
+	intBox := NewBoxI32(clampOfI32(a, 0, 100))
+	longBox := NewBoxI64(clampOfI64(b, -50, 50))
+	return int64(intBox.Value) + longBox.Value
+}
+
+func NewBoxI32(initial int32) *BoxI32 {
+	b := &BoxI32{}
+	b.Value = initial
+	return b
+}
+
+func NewBoxI64(initial int64) *BoxI64 {
+	b := &BoxI64{}
+	b.Value = initial
+	return b
+}
+
+func clampOfI32(value, min_, max_ int32) int32 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+
+func clampOfI64(value, min_, max_ int64) int64 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+```
+
+**`go.mod`**
+
+```text
+module genericsshowcase
+
+go 1.21
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`generics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// GenericsShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package genericsshowcase
+
+type BoxI32 struct {
+	Value int32
+}
+
+type BoxI64 struct {
+	Value int64
+}
+
+func Run(a int32, b int64) int64 {
+	intBox := NewBoxI32(clampOfI32(a, 0, 100))
+	longBox := NewBoxI64(clampOfI64(b, -50, 50))
+	return int64(intBox.Value) + longBox.Value
+}
+
+func NewBoxI32(initial int32) *BoxI32 {
+	b := &BoxI32{}
+	b.Value = initial
+	return b
+}
+
+func NewBoxI64(initial int64) *BoxI64 {
+	b := &BoxI64{}
+	b.Value = initial
+	return b
+}
+
+func clampOfI32(value, min_, max_ int32) int32 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+
+func clampOfI64(value, min_, max_ int64) int64 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+```
+
+**`go.mod`**
+
+```text
+module genericsshowcase
+
+go 1.22
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`generics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// GenericsShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package genericsshowcase
+
+type BoxI32 struct {
+	Value int32
+}
+
+type BoxI64 struct {
+	Value int64
+}
+
+func Run(a int32, b int64) int64 {
+	intBox := NewBoxI32(clampOfI32(a, 0, 100))
+	longBox := NewBoxI64(clampOfI64(b, -50, 50))
+	return int64(intBox.Value) + longBox.Value
+}
+
+func NewBoxI32(initial int32) *BoxI32 {
+	b := &BoxI32{}
+	b.Value = initial
+	return b
+}
+
+func NewBoxI64(initial int64) *BoxI64 {
+	b := &BoxI64{}
+	b.Value = initial
+	return b
+}
+
+func clampOfI32(value, min_, max_ int32) int32 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+
+func clampOfI64(value, min_, max_ int64) int64 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+```
+
+**`go.mod`**
+
+```text
+module genericsshowcase
+
+go 1.23
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`generics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// GenericsShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package genericsshowcase
+
+type BoxI32 struct {
+	Value int32
+}
+
+type BoxI64 struct {
+	Value int64
+}
+
+func Run(a int32, b int64) int64 {
+	intBox := NewBoxI32(clampOfI32(a, 0, 100))
+	longBox := NewBoxI64(clampOfI64(b, -50, 50))
+	return int64(intBox.Value) + longBox.Value
+}
+
+func NewBoxI32(initial int32) *BoxI32 {
+	b := &BoxI32{}
+	b.Value = initial
+	return b
+}
+
+func NewBoxI64(initial int64) *BoxI64 {
+	b := &BoxI64{}
+	b.Value = initial
+	return b
+}
+
+func clampOfI32(value, min_, max_ int32) int32 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+
+func clampOfI64(value, min_, max_ int64) int64 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+```
+
+**`go.mod`**
+
+```text
+module genericsshowcase
+
+go 1.27
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'Clamp<i32>'); `vbnet/vb10`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'Clamp<i32>'); `vbnet/vb11`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'Clamp<i32>'); `vbnet/vb12`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'Clamp<i32>'); `vbnet/vb14`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'Clamp<i32>'); `vbnet/vb15`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'Clamp<i32>'); `vbnet/vb15.3`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'Clamp<i32>'); `vbnet/vb15.5`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'Clamp<i32>'); `vbnet/vb16`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'Clamp<i32>'); `vbnet/vb16.9`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'Clamp<i32>')); `kotlin` (`PLY1682`: the class 'Box<i32>' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'GenericCompare' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Clamp<i32>'); `powerbasic/pb36`: `PLY1251`: 'GenericCompare' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Clamp<i32>'))
 
 ## Lambdas & Closures
 
