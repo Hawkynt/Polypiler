@@ -334,4 +334,87 @@ public sealed class JavaScriptEarlyFieldTests {
   public void AFieldIsTheTypeOrUndefinedExactlyWhereSomethingMayReadItEarly(string type, bool optional)
     => Assert.That(Field(type, "n").IsOptional, Is.EqualTo(optional));
 
+  /// <summary>
+  /// A store of a property runs its setter and no getter, a read its getter and no setter, a compound assignment both (#3432): the
+  /// getter of <c>tagSize</c> the base constructor's store never runs leaves <c>_tagSize</c> its type, so the base constructor's
+  /// call of the overridden setter, which renews it, is admitted as before.
+  /// </summary>
+  private const string Accessors = """
+    class Base {
+      constructor() {
+        /** @type {int32} */
+        this.tagSize = 0;
+      }
+    }
+    class Derived extends Base {
+      /** @param {int32} least */
+      constructor(least) {
+        super();
+        /** @type {int32} */
+        this.least = least;
+        /** @type {int32} */
+        this._tagSize = 16;
+      }
+      /** @param {int32} size */
+      set tagSize(size) {
+        if (size !== 0) {
+          if (size < this.least)
+            throw new Error("too small");
+        }
+        this._tagSize = size ? size : 16;
+      }
+      /** @returns {int32} */
+      get tagSize() { return this._tagSize; }
+    }
+    export function tag(size) { const d = new Derived(4); if (size !== 0) d.tagSize = size; return d.tagSize; }
+    class Box {
+      /** @param {int32} n */
+      constructor(n) {
+        /** @type {number} */
+        this.size = grow(this) + look(this);
+        /** @type {int32} */
+        this.n = n;
+        /** @type {int32} */
+        this.n2 = n + 1;
+        /** @type {int32} */
+        this.w = n + 2;
+        /** @type {number} */
+        this.m = 0;
+      }
+      /** @returns {number} */
+      get k() { return this.n; }
+      /** @param {number} v */
+      set k(v) { this.m = v + this.n2; }
+      /** @returns {int32} */
+      get j() { return 1; }
+      /** @param {int32} v */
+      set j(v) { this.m = this.w; }
+    }
+    /** @param {Box} b */
+    function grow(b) { b.k += 1; return 3; }
+    /** @param {Box} b */
+    function look(b) { return b.j; }
+    export function box(n) { const b = new Box(n); return b.size + b.m + b.k; }
+    """;
+
+  private static readonly System.Lazy<IrModule> _accessors = new(() => {
+    var imported = JavaScriptFrontend.Import("accessors.mjs", Accessors);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    return imported.Module!;
+  });
+
+  [TestCase("Derived", "_tagSize", false)]
+  [TestCase("Derived", "least", true)]
+  [TestCase("Box", "n", true)]
+  [TestCase("Box", "n2", true)]
+  [TestCase("Box", "w", false)]
+  public void AnAccessorRunsOnlyForTheAccessItServes(string type, string name, bool optional)
+    => Assert.That(_accessors.Value.Types.OfType<IrClassType>().Single(candidate => candidate.Name == type).Fields.Single(candidate => candidate.Name == name).Type.IsOptional, Is.EqualTo(optional));
+
+  [TestCase("tag", 0, 16d)]
+  [TestCase("tag", 8, 8d)]
+  [TestCase("box", 4, 8d)]
+  public void TheAccessorsGiveTheValuesNodeGives(string function, int argument, double expected)
+    => Assert.That(System.Convert.ToDouble(IrInterpreter.Call(_accessors.Value, function, [(double)argument])), Is.EqualTo(expected));
+
 }
