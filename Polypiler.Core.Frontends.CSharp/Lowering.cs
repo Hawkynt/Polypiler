@@ -679,7 +679,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         this.StepsInFront(given.Value, into);
         (initializer, after) = this.Initialized(given.Value, into, local);
       } else
-        standing = this.BesideJumps(declaration, local.Type);
+        standing = this.BesideJumps(declaration, local.Type) ?? (local.Type.IsStruct && this.IsFilledByFields(variable, symbol) ? this.Defaulted(local.Type, declaration) : null);
 
       this._variables[symbol] = local;
       if (scope is null) {

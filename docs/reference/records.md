@@ -51,7 +51,8 @@ type by the declaration it names.
 
 | Construct | IR | Status |
 | --- | --- | --- |
-| `struct` / `readonly struct` with fields, at the top of the file or nested in the static class | `IrStructType` | supported |
+| `struct` / `readonly struct` with fields, at the top of the file or nested in a class | `IrStructType` | supported |
+| `P p; p.X = v;`, a struct declared without a value and filled field by field (#3668) | the declaration has the default value, `IrStructDefault`; a struct with a field of an array type has none and is refused by name | supported |
 | `record struct R(T a, …)` positional, `readonly record struct` | `IrStructType` with `IsEquatable` | supported |
 | constructor that gives every field a parameter or a constant; `new T()`, `new()`; `default(T)`, `default` | `IrStructNew`, `IrStructDefault` | supported |
 | `{ get; }`, `{ get; init; }`, `{ get; set; }`, `{ get; private set; }`, also in place of a positional parameter, with a parameter or a constant as its value | a field of the struct | supported |

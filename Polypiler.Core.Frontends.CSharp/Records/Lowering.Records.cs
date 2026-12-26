@@ -390,4 +390,17 @@ internal sealed partial class Lowering {
     return op == IrBinaryOp.Equal ? equal : new IrUnary(IrUnaryOp.LogicalNot, equal);
   }
 
+  /// <summary>
+  /// Whether a struct declared without a value is given one field after the other (#3668): C# has the variable from its
+  /// declaration on, a target that makes an object for it needs that object first.
+  /// </summary>
+  private bool IsFilledByFields(VariableDeclaratorSyntax variable, ILocalSymbol symbol)
+    => ScopeOf(variable.Parent!.Parent!).DescendantNodes().OfType<AssignmentExpressionSyntax>().Any(assignment => {
+      var place = assignment.Left;
+      while (place is MemberAccessExpressionSyntax { Expression: var outer })
+        place = outer;
+
+      return place != assignment.Left && place is IdentifierNameSyntax name && name.Identifier.ValueText == symbol.Name && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(name).Symbol, symbol);
+    });
+
 }
