@@ -94880,13 +94880,11 @@ Function Run(ByRef values, ByVal seed)
   Dim value, applyTwice_Bound, values2, sum, i, mapSum_Bound, x, run_Lambda
   applyTwice_Bound = Square(Square(seed))
   sum = 0
-  i = 0
-  Do While ((i) < ((UBound(values) + 1)))
+  For i = 0 To UBound(values)
     Call ply_chk_idx(values, i)
     x = values(i)
     sum = ply_i32(CDbl(sum) + CDbl(ply_i32(CDbl(x) + CDbl(1))))
-    i = ply_i32(CDbl(i) + CDbl(1))
-  Loop
+  Next
   Run = ply_i32(CDbl(applyTwice_Bound) + CDbl(sum))
   Exit Function
 End Function
@@ -111346,8 +111344,7 @@ Function Run(ByRef values)
   Set list = ply_new_list()
   Set seen = ply_new_set(1)
   Set counts = ply_new_map(1)
-  v__t3 = 0
-  Do While ((v__t3) < ((UBound(values) + 1)))
+  For v__t3 = 0 To UBound(values)
     Call ply_chk_idx(values, v__t3)
     v = values(v__t3)
     Set ply_col1 = ply_chk_null(seen)
@@ -111373,8 +111370,7 @@ Function Run(ByRef values)
       Set ply_col7 = ply_chk_null(counts)
       Call ply_col7.AddEntry(bucket, 1)
     End If
-    v__t3 = ply_i32(CDbl(v__t3) + CDbl(1))
-  Loop
+  Next
   pos = 0
   v__t8 = "pos"
   p = 0
@@ -153005,12 +153001,10 @@ End Function
 Function Run()
   Dim sum, i
   sum = 0
-  i = 1
-  Do While ((i) <= (3))
+  For i = 1 To 3
     sum = ply_i32(CDbl(sum) + CDbl(ply_mul32(i, i)))
     WScript.Echo ("step " & CStr(i) & ": sum=" & CStr(sum))
-    i = ply_i32(CDbl(i) + CDbl(1))
-  Loop
+  Next
   Run = sum
   Exit Function
 End Function
@@ -175501,11 +175495,9 @@ Function SumSlice(ByRef ply_p_data, ByVal offset, ByVal length)
   Set view = ply_span_from_buf(data, offset, length)
   total = 0
   Set ptr = ply_ptr_pin_span(view, False, 0)
-  i = 0
-  Do While ((i) < (view.Length))
+  For i = 0 To view.Length - 1
     total = ply_i32(CDbl(total) + CDbl(ply_ptr_load(ply_ptr_add(ptr, i, 4), 5, 4)))
-    i = ply_i32(CDbl(i) + CDbl(1))
-  Loop
+  Next
   SumSlice = total
   If Not data.IsNullArr Then ply_p_data = data.Data
   Exit Function

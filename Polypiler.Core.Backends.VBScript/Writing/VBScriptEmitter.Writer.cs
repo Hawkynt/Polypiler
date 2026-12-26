@@ -70,6 +70,7 @@ public static partial class VBScriptEmitter {
 
       this._functionMap = module.Functions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this.AnalyzeSharedArrays(module);
+      this.FindFixedLocals(module);
       var classBlocks = this.EmitTypeDeclarations(module, this._functionMap);
       var functionBlocks = new List<string>(module.Functions.Count);
       foreach (var function in module.Functions)
