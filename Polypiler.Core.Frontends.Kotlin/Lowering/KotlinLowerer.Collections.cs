@@ -856,6 +856,9 @@ internal sealed partial class KotlinLowerer {
     var key = type.Key ?? element;
     IrExpr Argument(int index, IrType wanted) => this.Coerce(this.Value(this.Expression(arguments[index], wanted)), wanted, arguments[index]);
     IrExpr Op(IrCollectionOp op, IrType result, params IrExpr[] operands) => new IrCollection(op, result, [receiver, .. operands]);
+    if (this.NaturalOrder(name, receiver, arguments, call) is { } natural)
+      return natural;
+
     switch (name, arguments.Count) {
       case ("isEmpty", 0):
         return new IrBinary(IrBinaryOp.Equal, Count(receiver), Integer(0));
