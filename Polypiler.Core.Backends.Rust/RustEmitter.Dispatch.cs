@@ -41,18 +41,15 @@ public static partial class RustEmitter {
     /// Finds the functions of a hierarchy that pass their object on and the slots they make take an
     /// <c>Rc</c>, a fixed point: a call of a method through such a slot passes the object on too. A
     /// function of a class something derives from that passes its object on and that a function calls directly is
-    /// refused where it is written.
+    /// refused where it is written, unless every such call gives it the Rc of a type of its own (<see cref="SizedSelves"/>).
     /// </summary>
     private void SharedObjects(IrModule module) {
       var functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
-      // A function of a class something derives from takes the Rc of a type of its own, which only the methods of the
-      // types call, each with its own Rc: one called directly may be given any object of the trait, which is no Rc of a type.
-      var called = module.Functions.SelectMany(function => IrClosures.Within(function.Body)).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
-        .OfType<IrCall>().Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
+      var sized = this.SizedSelves(module);
       for (var changed = true; changed;) {
         changed = false;
         foreach (var (name, owner) in this._free) {
-          if (this._rcFree.Contains(name) || this._traits.Contains(owner) && called.Contains(name) || !functions.TryGetValue(name, out var function) || function.Parameters.Count == 0 || !this.PassesOnFree(function))
+          if (this._rcFree.Contains(name) || !sized.Contains(name) || !functions.TryGetValue(name, out var function) || function.Parameters.Count == 0 || !this.PassesOnFree(function))
             continue;
 
           changed |= this._rcFree.Add(name);
@@ -60,6 +57,30 @@ public static partial class RustEmitter {
             this._rcSlots.Add(method.Root);
         }
       }
+    }
+
+    /// <summary>
+    /// The functions of the hierarchies that may take the Rc of a type of their own, a fixed point. A function of a class
+    /// something derives from is called by the methods of the types, each with its own Rc; one a function calls directly may be
+    /// given any object of the trait, which is no Rc of a type - unless every such call is a maker's, which gives the object it
+    /// makes, or gives the caller's own object where the caller may take such an Rc itself: a method of an algorithm its
+    /// constructor calls, which makes an instance of it, <c>_computeTestVector</c> of <c>permutation/simpira-v2.js</c> (#3167).
+    /// The functions of a class nothing derives from take their struct's Rc wherever they are called from.
+    /// </summary>
+    private HashSet<string> SizedSelves(IrModule module) {
+      var calls = module.Functions.SelectMany(function => IrClosures.Within(function.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
+        .OfType<IrCall>().Select(call => (Caller: function, Call: call))).ToLookup(pair => pair.Call.Function, StringComparer.Ordinal);
+      var sized = this._free.Where(pair => !this._traits.Contains(pair.Value) || !calls.Contains(pair.Key)).Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+      bool Gives((IrFunction Caller, IrCall Call) pair)
+        => pair.Caller.Name.StartsWith(ObjectLowering.NewPrefix, StringComparison.Ordinal)
+          || pair.Call.Arguments is [IrLocalRef { Local: var given }, ..] && pair.Caller.Parameters is [var own, ..] && ReferenceEquals(given, own) && sized.Contains(pair.Caller.Name);
+      for (var changed = true; changed;) {
+        changed = false;
+        foreach (var name in this._free.Keys.Where(name => !sized.Contains(name) && calls[name].All(Gives)).ToList())
+          changed |= sized.Add(name);
+      }
+
+      return sized;
     }
 
     /// <summary>Whether a function of a hierarchy uses its object otherwise than through a field, or as the object of a call that needs no <c>Rc</c>.</summary>

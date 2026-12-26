@@ -410,7 +410,10 @@ A method of a class something derives from that passes its object on, and that o
 types reach (#2475), takes the `Rc` of a type of its own, `this: &Rc<T>` with `T: Base + 'static`, and hands it on
 as `Rc::<T>::clone(this)`, which the `Rc<dyn Base>` of the place takes. Its slot is required of the trait, whose
 `Self` may be unsized, and every struct's implementation calls it with its own `Rc`, `base_make(&self)`. One that a
-function calls directly (`super.make()`) is still refused: the object it is given may be any of the trait's.
+function calls directly takes the `Rc` too where every such call is a maker's or gives the caller's own object from a
+function that takes such an `Rc` itself (#3167): `super.make()`, or the constructor of `permutation/simpira-v2.js`'s
+algorithm that computes its test vectors through `CreateInstance(this)`, `alg_ctor(&this, size)` from the maker.
+One called directly with another object is still refused: that object may be any of the trait's.
 
 ## Function values
 
