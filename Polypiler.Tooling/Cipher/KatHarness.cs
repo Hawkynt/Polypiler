@@ -29,7 +29,7 @@ public enum KatStage {
 }
 
 /// <summary>What one target made of one file.</summary>
-/// <param name="Target">The target, <c>csharp</c>, <c>rust</c>, <c>python</c>, <c>perl</c>, <c>powerbasic</c>, <c>go</c>, <c>cpp</c> or <c>jvm</c>.</param>
+/// <param name="Target">The target, <c>csharp</c>, <c>rust</c>, <c>python</c>, <c>perl</c>, <c>powerbasic</c>, <c>go</c>, <c>cpp</c>, <c>jvm</c>, <c>visualbasic</c> or <c>vbscript</c>.</param>
 /// <param name="Stage">How far it got.</param>
 /// <param name="Reason">The first diagnostic of a refusal, the first error of a build, why nothing ran; <see langword="null"/> after a run.</param>
 /// <param name="Passed">The vectors that passed.</param>
@@ -85,6 +85,12 @@ public sealed record KatTarget(string Name, string Language, string? Profile) {
   /// <summary>JVM bytecode, the default profile.</summary>
   public static KatTarget Jvm { get; } = new("jvm", "jvm", null);
 
+  /// <summary>Visual Basic .NET, the last version of the language, on .NET 10.</summary>
+  public static KatTarget VisualBasic { get; } = new("visualbasic", "visualbasic", "vbnet/vb16.9");
+
+  /// <summary>VBScript, the default profile: translated, its vectors not run yet.</summary>
+  public static KatTarget VBScript { get; } = new("vbscript", "vbscript", null);
+
   /// <summary>The targets the command knows, by name.</summary>
   public static IReadOnlyDictionary<string, KatTarget> Known { get; } = new Dictionary<string, KatTarget>(StringComparer.Ordinal) {
     [CSharp.Name] = CSharp,
@@ -94,7 +100,9 @@ public sealed record KatTarget(string Name, string Language, string? Profile) {
     [PowerBasic.Name] = PowerBasic,
     [Go.Name] = Go,
     [Cpp.Name] = Cpp,
-    [Jvm.Name] = Jvm
+    [Jvm.Name] = Jvm,
+    [VisualBasic.Name] = VisualBasic,
+    [VBScript.Name] = VBScript
   };
 
 }
@@ -175,6 +183,8 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
       "go" => this.RunGo(folder, target, checkable),
       "cpp" => this.RunCpp(folder, target, checkable),
       "jvm" => this.RunJvm(folder, target, checkable),
+      "visualbasic" => this.RunVisualBasic(folder, target, checkable),
+      "vbscript" => this.RunVBScript(folder, target, checkable),
       _ => new(target.Name, KatStage.Translated, $"no test project for {target.Name} yet", 0, [])
     };
   }
@@ -200,8 +210,11 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
   }
 
   /// <summary>Writes the C# test project around the translation, runs <c>dotnet test</c> on it and reads its results.</summary>
-  private KatTargetResult RunCSharp(string folder, KatTarget target, IReadOnlyList<(KatAlgorithm Algorithm, KatVector Vector)> checkable) {
-    var ids = WriteCSharpProject(folder, checkable);
+  private KatTargetResult RunCSharp(string folder, KatTarget target, IReadOnlyList<(KatAlgorithm Algorithm, KatVector Vector)> checkable)
+    => this.RunDotnetTest(folder, target, WriteCSharpProject(folder, checkable));
+
+  /// <summary>Runs <c>dotnet test</c> on the test project of a folder and reads the outcome of every test, by its name.</summary>
+  private KatTargetResult RunDotnetTest(string folder, KatTarget target, IReadOnlyList<string> ids) {
     var results = Path.Combine(folder, "results");
     var run = runner.Run([
       "dotnet", "test", Path.Combine(folder, "Kat.Tests.csproj"), "-c", "Release", "--nologo",
@@ -230,12 +243,15 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
   /// Writes the test project: the project file, the tests, the vectors as <c>kats.json</c> and a
   /// <c>Directory.Build.props</c> that keeps the repository's own settings out.
   /// </summary>
+  /// <param name="folder">The folder of the project; the translation is in its <c>src</c>.</param>
+  /// <param name="checkable">The vectors.</param>
+  /// <param name="project">The template of the project file: how the tests reach the translation.</param>
   /// <returns>The name of every test, in the order of the vectors.</returns>
-  public static IReadOnlyList<string> WriteCSharpProject(string folder, IReadOnlyList<(KatAlgorithm Algorithm, KatVector Vector)> checkable) {
+  public static IReadOnlyList<string> WriteCSharpProject(string folder, IReadOnlyList<(KatAlgorithm Algorithm, KatVector Vector)> checkable, string project = "Kat.Tests.csproj.txt") {
     Directory.CreateDirectory(folder);
     File.WriteAllText(Path.Combine(folder, "Directory.Build.props"), "<Project />\n");
     File.WriteAllText(Path.Combine(folder, "Directory.Build.targets"), "<Project />\n");
-    File.WriteAllText(Path.Combine(folder, "Kat.Tests.csproj"), Template("Kat.Tests.csproj.txt"));
+    File.WriteAllText(Path.Combine(folder, "Kat.Tests.csproj"), Template(project));
     File.WriteAllText(Path.Combine(folder, "KatTests.cs"), Template("KatTests.cs.txt"));
     var ids = new List<string>();
     var vectors = new JsonArray();
