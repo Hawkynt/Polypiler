@@ -120,6 +120,14 @@ public sealed class PowerBasicSyntaxTests {
     Assert.That(PbPrinter.Print(PbSyntaxReader.Module("M", text)), Is.EqualTo(text));
   }
 
+  /// <summary>A <c>$SEGMENT</c> stays where it stands, between procedures, where the other metastatements go to the top (#3707).</summary>
+  [Test]
+  public void Segment_ReadsBackInPlace() {
+    const string text = "$ERROR BOUNDS ON\n\nDECLARE SUB S()\nDECLARE SUB T()\n\nSUB S()\nEND SUB\n\n$SEGMENT\n\nSUB T()\nEND SUB\n";
+    var module = PbSyntaxReader.Module("M", text);
+    Assert.That((module.Declarations[2] is PbSegment, module.Declarations[2].Leading.BlankLines, PbPrinter.Print(module)), Is.EqualTo((true, 1, text)));
+  }
+
   [TestCase("FUNCTION F?()\nEND FUNCTION\n", "BYTE")]
   [TestCase("FUNCTION F??()\nEND FUNCTION\n", "WORD")]
   [TestCase("FUNCTION F???()\nEND FUNCTION\n", "DWORD")]

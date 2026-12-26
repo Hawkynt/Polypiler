@@ -121,7 +121,9 @@ public static partial class PowerBasicEmitter {
 
     var writer = new Writer(profile);
     var tree = writer.Module(SequenceFusion.Run(module));
-    return (PowerBasicTargetPasses.Pipeline.Run(tree, profile, passes), writer.Helpers);
+    // The code segments come last: they follow what the passes left, and no option turns them off (#3707).
+    var result = PowerBasicTargetPasses.Pipeline.Run(tree, profile, passes);
+    return (result with { Tree = PowerBasicCodeSegments.Place(result.Tree) }, writer.Helpers);
   }
 
   /// <summary>Says why a module cannot be emitted for a profile.</summary>

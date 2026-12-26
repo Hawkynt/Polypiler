@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using Polypiler.Core;
 using Polypiler.Core.Backends.PowerBasic;
+using Polypiler.Core.Backends.PowerBasic.Printing;
 using Polypiler.Core.IR;
 using Polypiler.Core.Optimize.Target;
 using Polypiler.Core.Verification.Images;
@@ -122,6 +123,7 @@ internal static class PowerBasicDriver {
   /// <summary>
   /// The largest program the driver runs: PB-Compiler's executables above 64 KiB printed nothing or hung
   /// (Hawkynt/PB-Compiler#918), which it now refuses to build; one of 64,015 bytes still ran.
+  /// A program split into code segments is exempt.
   /// </summary>
   public const int LargestProgram = 64_000;
 
@@ -148,7 +150,7 @@ internal static class PowerBasicDriver {
       return null;
     if (built.Outcome != RunOutcome.Completed)
       throw new InvalidOperationException($"the driver did not build: {built.Outcome}\n{string.Join("\n", built.Diagnostics.Select(diagnostic => $"{diagnostic}: {diagnostic.Cause}"))}\n{source}");
-    if (procedures.Count > 1 && new FileInfo(Path.Combine(built.Directory, Path.ChangeExtension(Program, ".EXE"))).Length > LargestProgram)
+    if (procedures.Count > 1 && !Segmented(source) && new FileInfo(Path.Combine(built.Directory, Path.ChangeExtension(Program, ".EXE"))).Length > LargestProgram)
       return null;
 
     var run = runner.Execute(built, []);
@@ -158,6 +160,9 @@ internal static class PowerBasicDriver {
 
     return lines;
   }
+
+  /// <summary>Whether a program is split into code segments: its executable is past 64 KiB by its layout, the main segment's full 64 KiB in front (#3707).</summary>
+  private static bool Segmented(string source) => source.Split("\r\n").Contains(PbPrinter.SegmentText);
 
   /// <summary>An argument as lines: the number of its bytes, then their hex digits in lines of at most <see cref="LineDigits"/>, because <c>LINE INPUT</c> reads at most 255 characters.</summary>
   private static void Argument(StringBuilder input, string hex) {

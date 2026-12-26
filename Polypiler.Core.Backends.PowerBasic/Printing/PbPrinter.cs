@@ -124,6 +124,9 @@ public static class PbPrinter {
       text.Append(Pad(depth)).Append('\'').Append(comment.Length == 0 ? "" : " " + comment).Append('\n');
   }
 
+  /// <summary>The text of a <see cref="PbSegment"/>.</summary>
+  public const string SegmentText = "$SEGMENT";
+
   private static string Pad(int depth) => string.Concat(Enumerable.Repeat(Indent, depth));
 
   private static string Kind(PbProcedure procedure) => procedure.IsFunction ? "FUNCTION" : "SUB";
@@ -136,6 +139,9 @@ public static class PbPrinter {
     switch (declaration) {
       case PbMeta meta:
         text.Append(meta.Text).Append('\n');
+        break;
+      case PbSegment:
+        text.Append(SegmentText).Append('\n');
         break;
       case PbData data:
         text.Append("DATA ").Append(string.Join(", ", data.Items)).Append('\n');

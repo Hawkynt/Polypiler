@@ -252,6 +252,12 @@ public abstract record PbDeclaration : PbNode {
 /// <param name="Text">Its text, with the dollar sign.</param>
 public sealed record PbMeta(string Text) : PbDeclaration;
 
+/// <summary>
+/// <c>$SEGMENT</c>: the procedures after it go into a code segment of their own. Unlike the other
+/// metastatements it stands where it is, between procedures.
+/// </summary>
+public sealed record PbSegment : PbDeclaration;
+
 /// <summary><c>DATA item, item, ...</c>: numbers a <c>READ</c> takes in order, each as PowerBASIC reads it.</summary>
 /// <param name="Items">The items, each a decimal number.</param>
 public sealed record PbData(IReadOnlyList<string> Items) : PbDeclaration;

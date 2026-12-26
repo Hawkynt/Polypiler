@@ -67,7 +67,10 @@ public static class PbSyntaxReader {
 
       var leading = blanks == 0 ? PbTrivia.None : new PbTrivia(blanks, []);
       blanks = 0;
-      if (line.StartsWith('$')) {
+      if (line == PbPrinter.SegmentText) {
+        declarations.Add(new PbSegment { Leading = leading });
+        ++position;
+      } else if (line.StartsWith('$')) {
         declarations.Add(new PbMeta(line) { Leading = leading });
         ++position;
       } else if (Starts(line, "DECLARE")) {
