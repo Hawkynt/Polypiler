@@ -35262,12 +35262,12 @@ Accumulator::Accumulator(std::int32_t seed) {
 }
 
 std::int32_t Accumulator::add(std::int32_t value) {
-  this->total = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->total) + static_cast<std::uint32_t>(value));
+  this->total += static_cast<std::uint32_t>(value);
   return this->total;
 }
 
 std::int32_t Accumulator::add_2(std::int32_t a, std::int32_t b) {
-  this->total = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->total) + (static_cast<std::uint32_t>(a) + static_cast<std::uint32_t>(b)));
+  this->total += static_cast<std::uint32_t>(a) + static_cast<std::uint32_t>(b);
   return this->total;
 }
 
@@ -53881,7 +53881,7 @@ std::int32_t Meter::get_total() {
 }
 
 void Meter::increment(std::int32_t by) {
-  this->count = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->count) + static_cast<std::uint32_t>(by));
+  this->count += static_cast<std::uint32_t>(by);
 }
 
 PointRecord::PointRecord(std::int32_t x, std::int32_t y) {
@@ -61390,7 +61390,7 @@ std::int32_t ply_g_counter = 1;
 std::int32_t next_weighted(std::int32_t index) {
   std::int32_t slot = index & 3;
   std::int32_t value = static_cast<std::int32_t>((static_cast<std::uint32_t>(ply_g_counter) * static_cast<std::uint32_t>(ply_at(ply_c_weights, slot))) + 7u);
-  ply_g_counter = static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_g_counter) + 1u);
+  ply_g_counter += 1u;
   return value;
 }
 
@@ -85779,11 +85779,11 @@ std::int32_t run(std::int32_t start, std::int32_t step) {
   std::function<std::int32_t()> double_acc = std::function<std::int32_t()>{};
   auto acc = std::make_shared<std::int32_t>(start);
   double_acc = [acc]() -> std::int32_t {
-  (*acc) = static_cast<std::int32_t>(static_cast<std::uint32_t>(*acc) * 2u);
+  (*acc) *= 2u;
   return *acc;
 };
   std::function<std::int32_t(std::int32_t)> bump = [acc](std::int32_t delta) -> std::int32_t {
-  (*acc) = static_cast<std::int32_t>(static_cast<std::uint32_t>(*acc) + static_cast<std::uint32_t>(delta));
+  (*acc) += static_cast<std::uint32_t>(delta);
   return *acc;
 };
   std::int32_t first = [&]() { auto ply_fn1 = bump; auto ply_a2 = step; return ply_nonnull_fn(ply_fn1)(ply_a2); }();
@@ -94580,7 +94580,7 @@ std::int32_t run(const std::vector<std::int32_t>& values, std::int32_t seed) {
   std::int32_t apply_twice_bound = square(square(seed));
   std::int32_t sum = 0;
   for (std::int32_t x : values) {
-    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(x) + 1u));
+    sum += static_cast<std::uint32_t>(x) + 1u;
   }
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(apply_twice_bound) + static_cast<std::uint32_t>(sum));
 }
@@ -117307,7 +117307,7 @@ static std::function<std::vector<std::int32_t>()> evens_up_to(std::int32_t limit
   return [ply_cap2 = limit]() -> std::vector<std::int32_t> {
     auto limit = ply_cap2;
     std::vector<std::int32_t> ply_seq1{};
-    for (std::int32_t i = 0; i <= limit; i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 2u)) {
+    for (std::int32_t i = 0; i <= limit; i += 2u) {
       if (i > 100) {
         return ply_seq1;
       }
@@ -117320,7 +117320,7 @@ static std::function<std::vector<std::int32_t>()> evens_up_to(std::int32_t limit
 std::int32_t sum_evens(std::int32_t limit) {
   std::int32_t sum = 0;
   for (std::int32_t value : evens_up_to(limit)()) {
-    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + static_cast<std::uint32_t>(value));
+    sum += static_cast<std::uint32_t>(value);
   }
   return sum;
 }
@@ -126971,10 +126971,10 @@ std::int32_t top_squared_sum(const std::vector<std::int32_t>& values, std::int32
     std::int32_t n = 0;
     while (i < static_cast<std::int32_t>(values.size())) {
       std::int32_t x = ply_at(values, i);
-      i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 1u);
+      i += 1u;
       if (x > 0) {
         std::int32_t y = static_cast<std::int32_t>(static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x));
-        n = static_cast<std::int32_t>(static_cast<std::uint32_t>(n) + 1u);
+        n += 1u;
         sum = ply_checked_add<std::int32_t>(sum, y);
         if (n >= count) {
           stop = true;
@@ -136925,7 +136925,7 @@ ScopeTracker::ScopeTracker() {
 }
 
 void ScopeTracker::dispose() {
-  this->closed = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->closed) + 1u);
+  this->closed += 1u;
 }
 
 std::int32_t evaluate(std::int32_t value) {
@@ -136933,7 +136933,7 @@ std::int32_t evaluate(std::int32_t value) {
   std::int32_t result = 0;
   {
     auto ply_guard1 = ply_finally([&]() {
-      result = static_cast<std::int32_t>(static_cast<std::uint32_t>(result) + static_cast<std::uint32_t>(tracker->closed));
+      result += static_cast<std::uint32_t>(tracker->closed);
     });
     try {
       {
@@ -152701,7 +152701,7 @@ namespace stdio_showcase {
 std::int32_t run() {
   std::int32_t sum = 0;
   for (std::int32_t i = 1; i <= 3; ++i) {
-    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(i)));
+    sum += static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(i);
     std::cout << ("step " + std::to_string(i) + ": sum=" + std::to_string(sum)) << '\n';
   }
   return sum;
@@ -174511,7 +174511,7 @@ std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offse
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
     for (std::int32_t i = 0; i < static_cast<std::int32_t>(view.size()); ++i) {
-      total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
+      total += static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i)));
     }
   }
   return total;
@@ -174627,7 +174627,7 @@ std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offse
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
     for (std::int32_t i = 0; i < static_cast<std::int32_t>(view.size()); ++i) {
-      total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
+      total += static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i)));
     }
   }
   return total;
