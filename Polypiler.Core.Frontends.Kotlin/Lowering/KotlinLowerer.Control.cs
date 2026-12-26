@@ -494,7 +494,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (condition is KWhenIs typed)
-      return this.TypeTest(subject, typed.Type, typed.Negated, typed);
+      return this.DomTypeTest(subject, typed.Type, typed.Negated, typed) ?? this.TypeTest(subject, typed.Type, typed.Negated, typed);
 
     return this.Operator(subject, "==", this.Expression(condition, subject.Type), condition);
   }

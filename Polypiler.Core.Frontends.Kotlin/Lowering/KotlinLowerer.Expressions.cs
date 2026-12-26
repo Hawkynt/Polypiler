@@ -198,9 +198,9 @@ internal sealed partial class KotlinLowerer {
       case KReference reference:
         return this.ReferenceValue(reference, expected);
       case KIs test:
-        return this.TypeTest(this.Expression(test.Value, null), test.Type, test.Negated, test);
+        return this.DomTypeTest(test) ?? this.TypeTest(this.Expression(test.Value, null), test.Type, test.Negated, test);
       case KAs cast:
-        return this.Cast(cast);
+        return this.DomCast(cast) ?? this.Cast(cast);
       case KSuper super:
         throw Refuse(KotlinFrontend.Function, super, "super is no value: it reaches a member of a supertype");
       case KNamedArgument named:
@@ -296,11 +296,17 @@ internal sealed partial class KotlinLowerer {
     if (this.JavaNioConstant(member) is { } nio)
       return nio;
 
+    if (this.JavaXmlConstant(member) is { } xmlConstant)
+      return xmlConstant;
+
     var raw = this.Expression(member.Receiver, null);
     if (raw.Type.IsOptional && this.ExtensionRead(raw, member) is { } nullableRead)
       return nullableRead;
 
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
+    if (this.JavaXmlRead(receiver, member) is { } xml)
+      return xml;
+
     if (this.InstanceMemberRead(receiver, member) is { } read)
       return read;
 

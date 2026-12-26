@@ -261,6 +261,8 @@ mapping lives in the lowering's library table, as the `String` members and `Rege
 | `java.nio.ByteBuffer.allocate(n)`, `allocateDirect(n)`, `wrap(a)`, `wrap(a, offset, length)`; `ByteOrder.BIG_ENDIAN`, `LITTLE_ENDIAN`, `nativeOrder()` | an object of the module's class `ByteBuffer` over a `ByteArray` it shares with `wrap` and `array()`, with its position, its limit and its order, big-endian until `order(o)` changes it; `ByteOrder` a class of one flag, `nativeOrder()` little-endian as on x86 and ARM (#2726) | a class of the translation over `byte[]` |
 | `position`, `limit` (both read and set), `capacity`, `remaining`, `hasRemaining`, `rewind`, `flip`, `clear`, `order`, `array`, `arrayOffset`, `hasArray`, `isDirect`, `toString` | field reads and stores; a position or a limit outside throws `IllegalArgumentException` with the JDK's message, and a limit below the position moves the position | - |
 | `get`, `put` of a byte, at the position or at an index, and of a `ByteArray` or a range of one; `getShort` … `getDouble`, `putShort` … `putDouble`, at the position or at an index, and the properties `short` … `double` | functions of the module that assemble the bytes in the buffer's order with shifts, `FloatBits` and `BitsFloat`; past the limit a relative get throws `BufferUnderflowException` and a put `BufferOverflowException`, an index outside `IndexOutOfBoundsException`, a range outside the array `IndexOutOfBoundsException` | - |
+| `javax.xml.parsers.DocumentBuilderFactory.newInstance()`, `newDefaultInstance()`, `newNSInstance()`; `setNamespaceAware`, `isNamespaceAware` (also assigned and in `apply { … }`), `setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, b)`, `setFeature("http://apache.org/xml/features/disallow-doctype-decl", b)`, `newDocumentBuilder()`; `DocumentBuilder.setEntityResolver { _, _ -> InputSource(StringReader("")) }`, `setErrorHandler(null)`, `parse(InputSource(StringReader(text)))`, `parse(text.byteInputStream(charset))` of no charset or US-ASCII, ISO-8859-1, UTF-8, UTF-16, UTF-16BE, UTF-16LE | classes of the module holding the options of `XmlParse` and `XmlParseEncoded` ([XML](../reference/xml.md)), which read bytes as the JDK does: the mark, the declared encoding, the errors; the parse a function of the module that throws the module's `SAXParseException`, a `SAXException`, on a malformed text, and an `IOException` named by the encoding where the bytes declare one outside the six (#2746) | `System.Xml` read into the nested `XmlTree`, from .NET Framework 4.6 on |
+| `org.w3c.dom.Node`, `Element`, `Document`, `Text`, `CDATASection`, `Comment`, `CharacterData`, `ProcessingInstruction`, `DocumentType`: `nodeType`, `nodeName`, `tagName`, `nodeValue`, `textContent`, `data`, `target`, `childNodes`, `parentNode`, `ownerDocument`, `documentElement`, `doctype`, the siblings and the first and last child, `getAttribute` (empty when absent), `hasAttribute`, `getElementsByTagName`, `normalize()`; `NodeList.length`, `item(i)`; `is`/`as` of a node type; `Node.ELEMENT_NODE` … | `xml.node` read by `XmlKind`, `XmlName`, `XmlValue`, `XmlParent`, `XmlChild` and the attribute operations; a `NodeList` a list of nodes, null outside it; a test of a node type a test of the kind | - |
 
 Every other member of `File` is refused (PLY1630), as is a charset other than UTF-8. So are the other members of the streams (`mark`, `reset`, `markSupported`, `transferTo`, a channel's `size`), the appending `FileOutputStream(f, true)`, the readers and writers (`BufferedReader`, `DataInputStream`, `ObjectInputStream`, `RandomAccessFile`); a class of the program that extends a stream is refused with PLY1640. So are the views of
 a buffer (`asFloatBuffer`, `slice`, `duplicate`), `mark` and `reset`, `compact`, `getChar` and
@@ -268,6 +270,17 @@ a buffer (`asFloatBuffer`, `slice`, `duplicate`), `mark` and `reset`, `compact`,
 what remains of it. `BufferUnderflowException` and `BufferOverflowException` are thrown as the IR's
 `Exception` of no message, which a catch of `RuntimeException` selects; a catch naming either is refused. A class of the
 program named `File`, or a file that imports no `java.io.File` (nor `java.io.*`), keeps its own meaning.
+Of the DOM every change to a document is refused by name, as are `attributes` and the attributes as
+nodes, the names of namespaces (`localName`, `namespaceURI`, `prefix`, the `…NS` functions), `parse` of a
+file, a stream or a URI, whose bytes the module does not hold, the bytes of a charset outside the six
+every JDK has, `run` and any other `apply`, any other entity resolver or feature, and the position and
+the message of a `SAXException`, which are the JDK parser's own. A document whose bytes declare an
+encoding outside the six throws an `IOException` whose message is the name: the JDK's
+`UnsupportedEncodingException` for a name it does not know, a deviation for one it decodes
+(`windows-1252`, …), which here is never read by another charset. A malformed text throws without the
+line `[Fatal Error] :line:column: message` the JDK's default error handler writes to standard error
+first. The differences that remain are listed
+in [XML](../reference/xml.md#known-differences-from-the-jdk).
 
 ## Refusals
 

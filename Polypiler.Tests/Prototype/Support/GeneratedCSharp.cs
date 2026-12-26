@@ -90,11 +90,14 @@ internal sealed class GeneratedCSharp {
     var compilation = CSharpCompilation.Create(
       "Generated" + Guid.NewGuid().ToString("N"),
       [tree],
-      // The BCL, the console, and the assemblies for arbitrary-precision integers and regular expressions.
+      // The BCL, the console, and the assemblies for arbitrary-precision integers, regular expressions and XML.
       [MetadataReference.CreateFromFile(typeof(object).Assembly.Location), MetadataReference.CreateFromFile(typeof(System.Numerics.BigInteger).Assembly.Location),
         MetadataReference.CreateFromFile(typeof(Console).Assembly.Location),
         MetadataReference.CreateFromFile(typeof(System.Text.RegularExpressions.Regex).Assembly.Location),
         MetadataReference.CreateFromFile(typeof(System.Security.Cryptography.RandomNumberGenerator).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(System.Xml.XmlDocument).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(System.Net.ICredentials).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(Uri).Assembly.Location),
         MetadataReference.CreateFromFile(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(object).Assembly.Location)!, "System.Runtime.dll")), .. libraries ?? []],
       new CSharpCompilationOptions(
         OutputKind.DynamicallyLinkedLibrary,

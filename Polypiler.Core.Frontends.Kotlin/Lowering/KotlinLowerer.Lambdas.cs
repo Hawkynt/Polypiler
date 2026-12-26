@@ -859,6 +859,9 @@ internal sealed partial class KotlinLowerer {
   /// refuses), the result the lambda's or the receiver.
   /// </summary>
   private IrExpr Scoping(KMember member, KLambda lambda, IrType? expected) {
+    if (member.Name == "apply" && !member.Safe && this.ProbedType(member.Receiver) is { } probed && (this.IsFactory(probed) || this.IsBuilder(probed)))
+      return this.ParserApplied(member, lambda);
+
     if (member.Name is "run" or "apply")
       throw Refuse(KotlinFrontend.Function, member, $"{member.Name}, whose lambda sees its receiver as this, is outside the imported subset");
 

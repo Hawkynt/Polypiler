@@ -778,7 +778,8 @@ public sealed class IrEffectTable {
       foreach (var argument in intrinsic.Arguments.Where(argument => argument.Type.IsArray))
         this._reads.Add(Elements(argument.Type));
 
-      this._allocates |= intrinsic.Type.IsArray || intrinsic.Type.IsView || intrinsic.Type.IsMemory;
+      // A parse of XML reads nothing but its text, and makes a document of its own (#2746).
+      this._allocates |= intrinsic.Type.IsArray || intrinsic.Type.IsView || intrinsic.Type.IsMemory || intrinsic.Op is IrIntrinsicOp.XmlParse or IrIntrinsicOp.XmlParseEncoded;
     }
 
   }
