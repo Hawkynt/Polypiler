@@ -287,7 +287,7 @@ public sealed class ScalarEmissionTests {
     var value = Bin(IrBinaryOp.Xor, Wide(new IrArrayLoad(R(bytes), I(0))), Wide(new IrConditional(R(flag), new IrArrayLoad(R(bytes), I(1)), C(IrType.U8, 0))));
     var body = Body(IrType.U8, [bytes, flag], new IrConvert(IrType.U8, value));
     Assert.That(body.Split("a[0]").Length - 1, Is.EqualTo(1), "a value computed twice leaves a variable nothing reads, which Go refuses");
-    Assert.That(body, Does.Contain("t2 := a[0]").Or.Contain("t := a[0]"));
+    Assert.That(body, Does.Contain("return a[0] ^ t"));
   }
 
   [Test]

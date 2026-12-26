@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Backends.Go.Passes;
 using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.IR;
 
@@ -31,6 +32,9 @@ public static partial class GoEmitter {
 
     /// <summary>What the profile cannot express of the module written; empty when it can express all of it.</summary>
     public IReadOnlyList<Diagnostic> Problems => this._problems;
+
+    /// <summary>Whether a call that makes a word of consecutive bytes is written as the load of the word (<see cref="GoWordCalls"/>).</summary>
+    public bool ReadsWords { get; init; }
 
     /// <summary>The helpers and library functions the package carries, their texts still empty; none before <see cref="Module"/> ran.</summary>
     public IReadOnlyList<HelperText> HelperTexts { get; private set; } = [];
@@ -72,6 +76,10 @@ public static partial class GoEmitter {
       this.FindClasses(module);
       var stores = new GoListStores(this._byName, this.Reached);
       module = module with { Functions = [.. module.Functions.Select(stores.Settle)] };
+      // Behind the stores, which learn from the read of a byte that its index is inside.
+      if (this.ReadsWords)
+        module = module with { Functions = GoWordCalls.Run(module) };
+
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 
