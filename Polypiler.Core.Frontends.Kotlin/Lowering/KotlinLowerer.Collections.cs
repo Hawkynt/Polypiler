@@ -769,6 +769,7 @@ internal sealed partial class KotlinLowerer {
     "size" => Count(receiver),
     "lastIndex" when receiver.Type.IsList => new IrBinary(IrBinaryOp.Subtract, Count(receiver), Integer(1)),
     "keys" or "values" when receiver.Type.Kind == IrTypeKind.Map && this._readViews.Contains(member) => this.MapPart(member.Name, receiver),
+    "indices" when receiver.Type.Kind is IrTypeKind.List or IrTypeKind.Set => this.Indices(Count(receiver), member),
     "keys" or "values" or "entries" when receiver.Type.Kind == IrTypeKind.Map
       => throw Refuse(KotlinFrontend.Memory, member, $"the {member.Name} of a map outside a for loop over them and outside a call that reads them are outside the imported subset"),
     _ => null

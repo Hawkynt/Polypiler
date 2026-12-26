@@ -325,7 +325,10 @@ internal sealed partial class KotlinLowerer {
       case "size" when receiver.Type.IsArray:
         return new IrArrayLength(receiver);
       case "length" when receiver.Type.IsString:
+      case "size" when receiver.Type.IsString && this._indexEnds.Contains(member):
         return new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [receiver]);
+      case "indices" when receiver.Type.IsArray || receiver.Type.IsString:
+        return this.Indices(receiver.Type.IsArray ? new IrArrayLength(receiver) : new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [receiver]), member);
       case "lastIndex" when receiver.Type.IsArray || receiver.Type.IsString:
         return new IrBinary(IrBinaryOp.Subtract, receiver.Type.IsArray ? new IrArrayLength(receiver) : new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [receiver]), new IrConst(IrType.I32, 1));
       case "code" when this.IsChar(receiver):
