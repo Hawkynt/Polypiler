@@ -62,8 +62,12 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
-    var alone = classes.Count == 0 && this._diagnostics.Count == 0 ? this.TypeModule(parts) : "";
     classes = this.HostLast(classes);
+    var alone = this._class is null && this._diagnostics.Count == 0 ? this.TypeModule(parts) : "";
+    this.NameNestedTypes([
+      .. structs.Concat(objects).Select(part => part.Model.GetDeclaredSymbol(part.Type)!), .. enums.Select(part => part.Model.GetDeclaredSymbol(part.Type)!)
+    ]);
+    this.FindShared(parts);
     var name = this._class?.Name ?? alone;
     this.FindTuples(parts);
     this.DeclareEnums(enums);

@@ -22,7 +22,8 @@ internal sealed partial class Lowering {
   private readonly HashSet<string> _alone = [];
 
   /// <summary>Whether code outside the module can name a type.</summary>
-  private bool IsShown(INamedTypeSymbol type) => this._showsInternals || IsVisible(type);
+  private bool IsShown(INamedTypeSymbol type) => IsVisible(type)
+    || this._showsInternals && type.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal && (type.ContainingType is not { } outer || this.IsShown(outer));
 
   /// <summary>The name of a module without a static class; files that declare no type make none and are refused.</summary>
   private string TypeModule(IReadOnlyList<(string Path, BoundModel Model, CompilationUnitSyntax Root)> parts) {

@@ -95,6 +95,10 @@ holds an object.
 | --- | --- | --- |
 | `sealed class`, a class nothing in the file derives from, `record` / `record class` | `IrClassType` (sealed) | supported |
 | files of such types without a static class | a module named after the first public type, `Rc4Module` ([rules](../architecture/CSHARP-FRONTEND.md#parsing-binding-and-the-import-boundary)) | supported |
+| a class, a record, an interface or an enum in a class, to any depth (#3667) | a type of the module with its `Nesting`, under its own name or, where another type has that too, with the class around it in front, `Tree_Node` | supported |
+| a struct, a `ref struct`, a delegate, a static class or a generic class in a class (#3667) | as beside it, without `Nesting`; the static class is never the one the module is named after | supported |
+| a private or `protected` member of a class around used by a type nested in it (#3667) | the member is `Internal`, and so are the private types its signature shows, as few targets let a nested type reach it; a virtual member keeps its visibility | supported |
+| a type nested in a generic class, in an interface or in a struct; a `protected` type | - | `PLY1002`: "a type nested in a generic class", "a type nested in an interface", "a type nested in a struct", "a protected class" |
 | instance, static and `readonly` fields, field initializers, `{ 1, 2 }` without `new int[]` among them; `const` | fields, owned globals; a constant is folded into every use | supported |
 | constructors, overloads, `this(…)` | `IrConstructor`s; the chained call first | supported |
 | `record R { … }` and `record R;` without a parameter list, a copy constructor `R(R other)` (#3608) | the `IrConstructor` without parameters, which stays beside a copy constructor; the copy constructor runs its body and no initializers, as in C# | supported |

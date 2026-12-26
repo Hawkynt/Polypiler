@@ -59,7 +59,13 @@ internal sealed partial class Lowering {
       if (member is EnumDeclarationSyntax named) {
         enums.Add(named);
       } else if (IsStruct(member) || IsClass(member)) {
-        types.Add((TypeDeclarationSyntax)member);
+        var type = (TypeDeclarationSyntax)member;
+        types.Add(type);
+        // The types of a struct, of an interface and of a generic class are refused with it.
+        if (!IsStruct(type) && type is not InterfaceDeclarationSyntax && type.TypeParameterList is null) {
+          this._delegates.AddRange(type.Members.OfType<DelegateDeclarationSyntax>().Select(declared => (path, model, declared)));
+          this.Collect(type.Members, classes, types, enums);
+        }
       } else if (IsStaticClass(member)) {
         var type = (ClassDeclarationSyntax)member;
         if (type.TypeParameterList is not null)
@@ -77,7 +83,9 @@ internal sealed partial class Lowering {
   private List<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> HostLast(IReadOnlyList<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> classes) {
     var symbols = classes.Select(part => part.Model.GetDeclaredSymbol(part.Type)!).ToList();
     this._staticClasses.UnionWith(symbols);
-    this._class = symbols.FirstOrDefault(IsVisible) ?? symbols.FirstOrDefault();
+    // One inside a class that holds objects is a part of that class.
+    var hosts = symbols.Where(symbol => !IsInObject(symbol)).ToList();
+    this._class = hosts.Find(IsVisible) ?? hosts.FirstOrDefault();
     foreach (var symbol in this._staticClasses.Where(symbol => !this.IsHost(symbol)))
       foreach (var group in symbol.GetMembers().Where(member => member is IFieldSymbol or IPropertySymbol or IMethodSymbol { MethodKind: MethodKind.Ordinary }).GroupBy(member => member.Name)) {
         var name = this.Unused($"{symbol.Name}_{group.Key}");

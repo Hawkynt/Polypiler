@@ -19,7 +19,7 @@ internal sealed partial class Lowering {
   private IrProperty ContractedProperty(IPropertySymbol symbol, IrType type, IrVisibility visibility, IrClassType owner, List<IrField> fields, List<IrMethod> methods, MemberNames names) {
     var name = MemberNames.Of(symbol);
     var field = new IrField(this.KeptName(symbol.ContainingType, $"_{char.ToLowerInvariant(name[0])}{name[1..]}", fields.Select(other => other.Name)), type, symbol.SetMethod is null) {
-      Visibility = IrVisibility.Private
+      Visibility = this._shared.Contains(symbol) ? IrVisibility.Internal : IrVisibility.Private
     };
     this._fields[symbol] = field;
     fields.Add(field);
@@ -59,8 +59,8 @@ internal sealed partial class Lowering {
   /// <summary>The field a use of a member reads or writes, or <see langword="null"/> where there is none or an accessor is called.</summary>
   private IrField? AccessedField(ISymbol member, SyntaxNode use) => this.AccessedProperty(member, use) is null ? this._fields.GetValueOrDefault(member) : null;
 
-  /// <summary>Whether a use stands in the class that declares a property.</summary>
+  /// <summary>Whether a use stands in the class that declares a property, in a type nested in it included.</summary>
   private static bool IsInClassOf(IPropertySymbol property, SyntaxNode use)
-    => property.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax().Parent == use.FirstAncestorOrSelf<TypeDeclarationSyntax>());
+    => property.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax().Parent!.Contains(use));
 
 }

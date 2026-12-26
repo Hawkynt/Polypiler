@@ -48,12 +48,12 @@ internal sealed partial class Lowering {
         this.Report(unsupported);
       }
 
-      var declared = new IrStructType(symbol.Name) { IsEquatable = type is RecordDeclarationSyntax, Layout = layout };
+      var declared = new IrStructType(this.TypeName(symbol)) { IsEquatable = type is RecordDeclarationSyntax, Layout = layout };
       this._structs[symbol] = declared;
       this._types.Add(declared);
-      if (!names.Add(symbol.Name))
+      if (!names.Add(declared.Name))
         this.Report(new UnsupportedException(type, $"a second struct named {symbol.Name}"));
-      else if (this._enums.Values.Any(named => named.Name == symbol.Name))
+      else if (this._enums.Values.Any(named => named.Name == declared.Name))
         this.Report(new UnsupportedException(type, $"a second type named {symbol.Name}"));
     }
 

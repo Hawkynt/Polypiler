@@ -49,15 +49,16 @@ internal sealed partial class Lowering {
       model = semantics;
       var symbol = semantics.GetDeclaredSymbol(type)!;
       IrTypeDeclaration made = type is InterfaceDeclarationSyntax
-        ? this._interfaces[symbol] = new IrInterfaceType(symbol.Name) { Visibility = this.VisibilityOf(symbol) }
-        : this._classes[symbol] = new IrClassType(symbol.Name) {
+        ? this._interfaces[symbol] = new IrInterfaceType(this.TypeName(symbol)) { Visibility = this.VisibilityOf(symbol) }
+        : this._classes[symbol] = new IrClassType(this.TypeName(symbol)) {
           IsRecord = type is RecordDeclarationSyntax, Visibility = this.VisibilityOf(symbol), IsAbstract = symbol.IsAbstract, IsSealed = symbol.IsSealed
         };
       this._types.Add(made);
-      if (!names.Add(symbol.Name))
+      if (!names.Add(made.Name))
         this.Report(new UnsupportedException(type, $"a second type named {symbol.Name}"));
     }
 
+    this.NestTypes();
     this.RequireClassConstraints();
     var hierarchy = this.Hierarchy(classes);
     foreach (var (file, semantics, type) in hierarchy.OfType<InterfaceDeclarationSyntax>().Select(Find)) {
@@ -87,8 +88,8 @@ internal sealed partial class Lowering {
     }
   }
 
-  private IrVisibility VisibilityOf(ISymbol symbol) => this._namedByInitializers.Contains(symbol) ? IrVisibility.Internal : symbol.DeclaredAccessibility switch {
-    _ when this._showsInternals && symbol is INamedTypeSymbol => IrVisibility.Public,
+  private IrVisibility VisibilityOf(ISymbol symbol) => this.IsWidened(symbol) ? IrVisibility.Internal : symbol.DeclaredAccessibility switch {
+    _ when symbol is INamedTypeSymbol type && this._showsInternals && this.IsShown(type) => IrVisibility.Public,
     Accessibility.Public => IrVisibility.Public,
     Accessibility.Private => IrVisibility.Private,
     Accessibility.Protected or Accessibility.ProtectedOrInternal or Accessibility.ProtectedAndInternal => IrVisibility.Protected,
@@ -102,7 +103,7 @@ internal sealed partial class Lowering {
     OperatorDeclarationSyntax or ConversionOperatorDeclarationSyntax => "an operator",
     DestructorDeclarationSyntax => "a finalizer",
     ConstructorDeclarationSyntax constructor when constructor.Modifiers.Any(SyntaxKind.StaticKeyword) => "a static constructor",
-    BaseTypeDeclarationSyntax or DelegateDeclarationSyntax => "a type nested in a class",
+    BaseTypeDeclarationSyntax or DelegateDeclarationSyntax => member.Parent is InterfaceDeclarationSyntax ? "a type nested in an interface" : "a type nested in a generic class",
     FieldDeclarationSyntax or ConstructorDeclarationSyntax or MethodDeclarationSyntax or PropertyDeclarationSyntax => null,
     _ => member.Kind().ToString()
   };
@@ -123,7 +124,7 @@ internal sealed partial class Lowering {
         => SymbolEqualityComparer.Default.Equals(model.Compilation.GetSemanticModel(other.SyntaxTree).GetTypeInfo(@base.Type).Type, symbol)))))
       throw new UnsupportedException(type, "a record in a hierarchy");
 
-    if (type.Members.FirstOrDefault(member => Refused(member) is not null) is { } refused)
+    if (type.Members.FirstOrDefault(member => Refused(member) is not null && !(declared.Origin is null && IsType(member))) is { } refused)
       throw new UnsupportedException(refused, Refused(refused)!);
 
     var fields = new List<IrField>();

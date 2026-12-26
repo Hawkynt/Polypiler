@@ -39,6 +39,7 @@ flowchart LR
 | [CSharpFrontend.cs](../../Polypiler.Core.Frontends.CSharp/CSharpFrontend.cs) | `Import`, Roslyn references, compiler diagnostics and the source list |
 | [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The module, declarations, method bodies, expressions and type mapping |
 | [Lowering.StaticClasses.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.StaticClasses.cs) | The static classes of the files, the host among them and the names of the others' members |
+| [Lowering.NestedTypes.cs](../../Polypiler.Core.Frontends.CSharp/Objects/Lowering.NestedTypes.cs) | Types nested in a class: their names, where they stand and what they use of the classes around them |
 | [Lowering.TypeModules.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.TypeModules.cs) | Files that declare types and no static class: the name of the module and what of it is public |
 | [Integer/](../../Polypiler.Core.Frontends.CSharp/Integer/) | Symbol-based mapping of integer and bit APIs |
 | [Records/](../../Polypiler.Core.Frontends.CSharp/Records/), [Objects/](../../Polypiler.Core.Frontends.CSharp/Objects/) | Value records, classes and their declarations and bodies |
@@ -54,12 +55,13 @@ flowchart LR
 
 `CSharpFrontend.Import(path, source)` imports one file; the overload taking an ordered list of
 `CSharpSource` compiles several together. They hold static classes, each in one part or several,
-beside or nested in one another, and supporting types beside or inside them, or types alone. Namespaces and `using` directives are resolved by Roslyn.
+beside or nested in one another, and supporting types beside or inside them and one another, or types alone. Namespaces and `using` directives are resolved by Roslyn.
 
 The host class is the first static class that is public, with every class around it, or the first
 where none is. The module is named after it and its members keep their names. A field or method of
 any other static class is named after its class as well, `Tables_Crc`, with `_2`, `_3` and so on where
-the source has that name, and is public in the module where it and its class are public. The fields
+the source has that name, and is public in the module where it and its class are public. A static class
+inside a class that holds objects is named so too and is never the host. The fields
 of the other classes are initialised before the host's, in source order; an initializer that reads a
 field initialised after it is refused, as is a native function outside the host.
 
@@ -68,7 +70,7 @@ It is named after the first public type, or the first where none is public, foll
 `Rc4.cs` with the class `Rc4` makes `Rc4Module`, with `_2`, `_3` and so on where the source has that
 name. The name of the type alone would make the C# output rename the type, as its functions stand in
 a static class of the module's name. Where the source has every type `internal`, they are public in
-the module, as nothing could be reached from outside otherwise; their members keep their visibility.
+the module, but for private ones inside others, as nothing could be reached from outside otherwise; their members keep their visibility.
 Files that declare no such type are refused, and so are files that hold nothing but types whose form
 a use decides, such as a generic class: `a file of types that take their form from a use`.
 

@@ -178,7 +178,7 @@ public sealed class CSharpClassImportTests {
   [TestCase("public sealed class D { public string S; }", "a string field that may be null, S")]
   [TestCase("public sealed record D { public string S = \"\"; }", "a field of the type str")]
   [TestCase("public sealed class D { public int M<T>() => 1; }", "a generic method")]
-  [TestCase("public sealed class D { public class N { } }", "a type nested in a class")]
+  [TestCase("public interface D { class N { } }", "a type nested in an interface")]
   [TestCase("public sealed record D(int A) { } public static class X { public static int F() => (new D(1) with { A = 2 }).A; }", "a with expression")]
   public void Construct_IsRefusedByName(string declaration, string what) {
     var source = declaration.Contains("static class X") ? declaration : declaration + " public static class C { public static int F() => 0; }";
