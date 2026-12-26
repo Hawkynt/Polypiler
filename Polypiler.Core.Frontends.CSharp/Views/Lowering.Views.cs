@@ -55,6 +55,14 @@ internal sealed partial class Lowering {
   private static IrExpr ToView(IrExpr value, IrType view)
     => value.Type == view ? value : new IrIntrinsic(IrIntrinsicOp.ViewOf, view, [value]);
 
+  /// <summary>
+  /// <c>(ReadOnlySpan&lt;T&gt;)x</c> and the casts to the other view types (#3403): the view that <c>x</c> converted
+  /// without a cast is. A table of the module stays a constant under a read-only one.
+  /// </summary>
+  private IrExpr ViewCast(ExpressionSyntax source, IrType view)
+    => this.LiteralView(source, view)
+       ?? ToView(view.Kind is IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory && this.TableOf(source) is { } table ? table : this.Value(source), view);
+
   /// <summary>An expression as a view of its elements: a view, an array as a writable view of the whole of it, or a table of the module as a read-only one.</summary>
   private IrExpr AsView(ExpressionSyntax expression) {
     if (model.GetTypeInfo(expression).ConvertedType is IArrayTypeSymbol && this.TableOf(expression) is { } table)

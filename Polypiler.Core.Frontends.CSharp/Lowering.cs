@@ -942,7 +942,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       throw new UnsupportedException(expression, "null of the type string");
 
     if (expression is CollectionExpressionSyntax collection) {
-      var type = this.Map(info.ConvertedType, expression);
+      var type = this.Map(this.CollectionType(collection), expression);
       return this.Spread(collection, type) ?? (type.IsCollection ? EmptyCollection(collection, type) : type.IsView ? ToView(this.ArrayOf(IrType.Array(type.Element!), expression), type) : this.ArrayOf(type, expression));
     }
 
@@ -1054,6 +1054,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return listed;
       case CastExpressionSyntax cast when type.IsStruct && Bare(cast.Expression) is TupleExpressionSyntax literal:
         return this.TupleCast(literal, type, this.IsChecked(cast));
+      case CastExpressionSyntax cast when type.IsView || type.IsMemory:
+        return this.ViewCast(Bare(cast.Expression), type);
       case CastExpressionSyntax cast:
         return this.Converted(this.Value(cast.Expression), type, this.IsChecked(cast));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax }] } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:

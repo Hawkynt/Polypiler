@@ -93,6 +93,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | --- | --- |
 | `Span<T>`, `ReadOnlySpan<T>` of `sbyte` … `double` | the view types (`char` waits for strings, #1314) |
 | an array converted to a span, a span to a read-only span | `ViewOf` |
+| a cast to a span or a memory, `(ReadOnlySpan<T>)array`, `(ReadOnlySpan<T>)[a, b]`, `(ReadOnlySpan<T>)Table` (#3403) | what the conversion without the cast is |
 | a `static readonly` table of constants converted to a read-only span or memory, `Table.AsSpan(…)` where one is expected, `Table.CopyTo(span)`, `Table.ToArray()`, `BinaryPrimitives.Read…(Table)` (#3080) | `ViewOf` of the constant table: it stays a constant, and no array is made for it |
 | `default`, `default(T)`, `null`, `new()`, `T.Empty` as a span or a memory (#3128) | `ViewOf` of an array of no elements, as `[]` |
 | `"RIFF"u8`, also joined with `+`, as a value (#3128) | `ViewOf` of a constant table, one per text: `Utf8_RIFF`, or `Utf8_2`, the number of the table, for more than 16 bytes, for other characters than ASCII letters and digits and for a text that differs from another in case alone |
@@ -111,7 +112,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 
 The frontend refuses each of these with `PLY1002`, naming it: `MemoryMarshal.GetReference`,
 `CreateSpan` and `CreateReadOnlySpan`; a `ref` local; `==` and `!=` of two spans, which compare addresses; a span of anything but a number; `stackalloc`
-with an initializer; a cast into a writable span; and any member of the span types the table does not
+with an initializer; `MemoryMarshal.Cast` and `AsBytes` into a writable span; a cast to a span by an operator the source declares; and any member of the span types the table does not
 list, such as `MemoryExtensions.Reverse`; a member of the memory types the table does not list, such as
 `Memory<T>.CopyTo`; a memory field of a record and a static memory field. A `[SkipLocalsInit]` method needs unsafe code, which the
 compiler refuses (`PLY1000`).
