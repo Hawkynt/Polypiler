@@ -106,8 +106,18 @@ internal sealed partial class Lowering {
     return count.Type == IrType.I32 ? count : Convert(count, IrType.I32);
   }
 
-  /// <summary><c>&amp;x</c> of a local of a number type, which then lives in a region of one element.</summary>
+  /// <summary>
+  /// <c>&amp;x</c> of a local of a number type, which then lives in a region of one element, or the pointer
+  /// <c>&amp;p[i]</c> and <c>&amp;*p</c> name (#3722), <c>p</c> moved by <c>i</c> or as it is, which reads nothing.
+  /// </summary>
   private IrExpr AddressOf(PrefixUnaryExpressionSyntax address) {
+    switch (Bare(address.Operand)) {
+      case ElementAccessExpressionSyntax { ArgumentList.Arguments: [var argument] } element when this.IsPointer(element.Expression):
+        return Moved(this.Value(element.Expression), this.Count(argument.Expression));
+      case PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PointerIndirectionExpression } indirection:
+        return this.Value(indirection.Operand);
+    }
+
     if (address.Operand is not IdentifierNameSyntax || this.Value(address.Operand) is not IrLocalRef { Type.IsNumeric: true } local)
       throw new UnsupportedException(address, $"the address of {address.Operand}");
 
@@ -278,10 +288,10 @@ internal sealed partial class Lowering {
   /// </summary>
   private static void RefuseSkipLocalsInit(SyntaxNode node) {
     var attributes = node.AncestorsAndSelf().SelectMany(outer => outer switch {
-        MemberDeclarationSyntax member => member.AttributeLists,
-        AccessorDeclarationSyntax accessor => accessor.AttributeLists,
-        _ => []
-      })
+      MemberDeclarationSyntax member => member.AttributeLists,
+      AccessorDeclarationSyntax accessor => accessor.AttributeLists,
+      _ => []
+    })
       .Concat(node.SyntaxTree.GetCompilationUnitRoot().AttributeLists)
       .SelectMany(list => list.Attributes);
     if (attributes.FirstOrDefault(attribute => attribute.Name.ToString().Split('.')[^1] is "SkipLocalsInit" or "SkipLocalsInitAttribute") is { } skipped)

@@ -10,6 +10,18 @@ Feature: Unsafe members of classes in C# sources
     When it is translated and node calls F(4)
     Then the result is 32
 
+  @EndToEnd
+  Scenario: The address of an element of a pointer is the pointer moved
+    Given the C# method "private static unsafe int Sum(int* p, int n) { int t = 0; for (int i = 0; i < n; i++) t += p[i]; return t; } public static unsafe int F(int at) { int[] a = { 1, 2, 3, 5, 6 }; fixed (int* p = a) return Sum(&p[at], 2); }"
+    When it is translated and node calls F(3)
+    Then the result is 11
+
+  Scenario: The address of a field is refused
+    Given the file "C.cs" with content "public class C { private int _x; public unsafe int F() { fixed (int* p = &this._x) { return *p; } } }"
+    When I run "polypiler translate C.cs --from csharp --to javascript --output out"
+    Then the exit code is 3
+    And stderr contains "PLY1002"
+
   Scenario: A public method with a pointer parameter is refused
     Given the file "C.cs" with content "public class C { public unsafe int F(int* p) { return *p; } }"
     When I run "polypiler translate C.cs --from csharp --to javascript --output out"

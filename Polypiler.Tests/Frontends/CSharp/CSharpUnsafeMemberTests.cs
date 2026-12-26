@@ -79,6 +79,17 @@ public sealed class CSharpUnsafeMemberTests {
   [TestCase("public class A { unsafe class N<T> { T _v; internal N(T v) { _v = v; } internal T M(int* p) { ++*p; return _v; } } public unsafe int G(int n) { var m = new N<int>(5).M(&n); return m * 10 + n; } }", TestName = "a generic class")]
   public void ClassAndOverload_DoNotMatter(string types) => AgreesWithDotNet(types);
 
+  /// <summary>The address of an element of a pointer (#3722): the pointer moved, which reads nothing.</summary>
+  [TestCase("public unsafe int G(int n) { int[] a = { 1, 2, 3, 4, 5, 6 }; fixed (int* p = a) { return Sum(&p[n], 2); } }", TestName = "the address as an argument")]
+  [TestCase("public unsafe int G(int n) { int[] a = { 1, 2, 3, 4, 5, 6 }; fixed (int* p = a) { int* q = &p[n]; q[1] = 9; *q += 4; return Sum(p, 5); } }", TestName = "the address in a variable, written through")]
+  [TestCase("public unsafe int G(int n) { int[] a = { 1, 2, 3, 4, 5, 6 }; fixed (int* p = a) { int* q = &p[3]; return Sum(&q[-n], 2); } }", TestName = "a negative index")]
+  [TestCase("public unsafe int G(int n) { int[] a = { 1, 2, 3, 4, 5, 6 }; fixed (int* p = a) { int* end = &p[6]; int t = 0; for (int* q = &p[0]; q < end; q++) t += *q; return t + n; } }", TestName = "one past the end, not read")]
+  [TestCase("public unsafe int G(int n) { int[] a = { 1, 2, 3, 4, 5, 6 }; fixed (int* p = a) { return Sum(&*p, 3) + n; } }", TestName = "the address of what a pointer points to")]
+  [TestCase("public unsafe int G(int n) { int[] a = { 1, 2, 3, 4, 5, 6 }; fixed (int* p = a) { long l = n; byte b = 1; return *&p[l] * 100 + *&p[b] + *&(&p[1])[1]; } }", TestName = "an index of long and of byte, and an address of an address")]
+  [TestCase("public unsafe int G(int n) { int[] a = { 1, 2, 3, 4, 5, 6 }; fixed (int* p = a) { return (int)(&p[n + 1] - p); } }", TestName = "the distance to an address")]
+  [TestCase("public unsafe int G(int n) { int[] a = { 1, 2, 3, 4, 5, 6 }; fixed (int* p = a) { short* s = (short*)p; return *&s[n * 2] + (&s[2] == (short*)&p[1] ? 10 : 0); } }", TestName = "a pointer of two bytes")]
+  public void AddressOfAnElement_IsThePointerMoved(string members) => AgreesWithDotNet($"public class A {{ unsafe int Sum(int* p, int n) {{ int t = 0; for (int i = 0; i < n; i++) t = t * 10 + p[i]; return t; }} {members} }}");
+
   /// <summary>A pointer parameter stays one of the method in the IR.</summary>
   [Test]
   public void Shape_KeepsThePointer() {
@@ -110,6 +121,7 @@ public sealed class CSharpUnsafeMemberTests {
   [TestCase("public class A { [SkipLocalsInit] unsafe int P { get { int* p = stackalloc int[2]; return p[1]; } } public int G(int n) => P; }", "[SkipLocalsInit]")]
   [TestCase("public class A { unsafe int P { [SkipLocalsInit] get { int* p = stackalloc int[2]; return p[1]; } } public int G(int n) => P; }", "[SkipLocalsInit]")]
   [TestCase("public class A { int _x; public unsafe int G(int n) { fixed (int* p = &_x) { return *p; } } }", "fixed of int*")]
+  [TestCase("public class A { public unsafe int G(int n) { int[] a = { 1, 2 }; int* q = null; fixed (int* p = a) { q = &p[1]; } return *q; } }", "a pointer outlives the block of its region")]
   public void Unsupported_IsRefusedByName(string types, string named) {
     var result = CSharpFrontend.Import("Snippet.cs", Snippet(types));
     Assert.That(result.Module, Is.Null);

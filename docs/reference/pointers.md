@@ -69,6 +69,7 @@ Related: [repository README](../../README.md) · [views](views.md) · [exception
 | `byte*` … `double*`, `void*` | the pointer types |
 | `fixed (T* p = a)`, `fixed (T* p = &a[i])`, `fixed (T* p = span)`, several declarators, `fixed (void* v = a)` | a block that declares `p` with `Pin` and holds the body |
 | `&x` of a local or a parameter | `AddressOf` |
+| `&p[i]`, `&*p` of a pointer | `PointerAdd`, and `p` itself: nothing is read |
 | `*p`, `p[i]` as a value and as the target of `=`, `+=`, … | `PointerLoad`, `PointerStore` of `PointerAdd` |
 | `p + n`, `n + p`, `p - n`, `p++`, `p--`, `p += n`, `p -= n` as statements | `PointerAdd` |
 | `p - q` | `PointerDifference` |
