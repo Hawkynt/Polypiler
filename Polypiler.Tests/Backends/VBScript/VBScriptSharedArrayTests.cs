@@ -10,7 +10,7 @@ namespace Polypiler.Tests.Backends.VBScript;
 /// Arrays two holders share and one of them changes (#1785). The places an array moves between form a
 /// class; a class with a copy a run could tell from sharing and a stored element holds its arrays in a
 /// <c>ply_Arr</c>, given on with <c>Set</c>, and every other array stays a VBScript array. A shared
-/// array copied where it cannot stay shared - a function value, a collection - is refused with
+/// array copied where it cannot stay shared - a function of another script, a sequence - is refused with
 /// <c>PLY2650</c>. The interpreter is the oracle, and cscript runs what is written.
 /// </summary>
 [TestFixture]
@@ -195,11 +195,7 @@ public sealed class VBScriptSharedArrayTests {
 
   /// <summary>Test design 2: shared arrays copied where they cannot stay shared, and the copy each names.</summary>
   private static readonly object[] _refused = [
-    new object[] { "public static class T { public static int F() { var a = new int[2]; var b = a; System.Action<int[]> w = p => { p[0] = 7; }; w(b); return a[0]; } }", "the shared array b passed to a function value" },
-    new object[] { "public static class T { public static int F() { var a = new int[2]; var b = a; b[0] = 1; System.Func<int[]> g = () => a; return g()[0]; } }", "the shared array a assigned to the result" },
-    new object[] { "public static class T { public static int F() { System.Func<int[]> g = () => { var x = new int[1]; var y = x; y[0] = 3; return x; }; return g()[0]; } }", "the shared array x assigned to the result" },
-    new object[] { "public static class T { static int[] _g = new int[2]; static int[] G() { return _g; } public static int F() { var b = _g; b[0] = 7; foreach (var x in S()) return x[0]; return 0; } static System.Collections.Generic.IEnumerable<int[]> S() { yield return G(); } }", "the shared array the result of G assigned to the sequence" },
-    new object[] { "public static class T { public static int F(bool c) { var a = new int[2]; var b = a; b[0] = 1; System.Func<int[], int> g = k => { (c ? a : k)[0] = 5; return k[0]; }; return g(new int[1]); } }", "the array k changed where a shared array may be" }
+    new object[] { "public static class T { static int[] _g = new int[2]; static int[] G() { return _g; } public static int F() { var b = _g; b[0] = 7; foreach (var x in S()) return x[0]; return 0; } static System.Collections.Generic.IEnumerable<int[]> S() { yield return G(); } }", "the shared array the result of G assigned to the sequence" }
   ];
 
   [TestCaseSource(nameof(_refused))]

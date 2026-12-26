@@ -30,9 +30,7 @@ public static partial class VBScriptEmitter {
         : this.CopyIfStruct(argument.Type, this.EmitExpr(argument, pre, indent), pre, indent)).ToList();
       // Taken after every argument has been evaluated; one variable for an array passed twice, which is one array to the callee.
       foreach (var local in this.ChangedByCall(arguments, callees, offset)) {
-        var (place, copy, pad) = (this.EmitLocalRead(local), this.NewTemp("ply_a"), Indent(indent));
-        pre.Append(pad).Append(copy).Append(" = ").Append(place).Append('\n');
-        back.Add($"{pad}{place} = {copy}\n");
+        var copy = this.EmitCopyToWriteBack(local, back, pre, indent);
         for (var index = 0; index < texts.Count; ++index)
           if (ReferenceEquals(this.HeldInProperty(arguments[index]), local))
             texts[index] = copy;
@@ -46,22 +44,16 @@ public static partial class VBScriptEmitter {
       => parameter.Type.IsArray && Blocks(body).SelectMany(block => block.Statements).SelectMany(Assigned).Contains(parameter);
 
     /// <summary>
-    /// How an array parameter that joins no class is passed: <c>ByRef</c>, so that a change reaches the
-    /// caller, or <c>ByVal</c> where the body only gives it another array. One it changes as well has no form.
+    /// How a parameter that holds a VBScript array is passed: <c>ByRef</c>, so that a change reaches the caller, or
+    /// <c>ByVal</c> where the body only gives it another array. One it changes as well is shared.
     /// </summary>
-    private string ArrayPassing(IrBlock body, IrLocal parameter) {
-      if (!IsReplaced(body, parameter))
-        return "ByRef";
-      if (this.IsChanged(parameter))
-        this.ReportConstruct($"the parameter {parameter.Name}, changed and given another array, which VBScript would give the caller");
-      return "ByVal";
-    }
+    private static string ArrayPassing(IrBlock body, IrLocal parameter) => IsReplaced(body, parameter) ? "ByVal" : "ByRef";
 
     /// <summary>The parameter of an array a closure captures, whose cell gives the caller what the body changed when it ends.</summary>
     private string CellParameter(IrBlock body, IrLocal parameter, string rawName, string name) {
       if (!parameter.Type.IsArray || this.IsShared(parameter))
         return "ByVal " + rawName;
-      var passing = this.ArrayPassing(body, parameter);
+      var passing = ArrayPassing(body, parameter);
       if (passing == "ByRef" && this.IsChanged(parameter))
         this._arrayParamSyncs.Add($"{rawName} = {name}.Val\n");
       return $"{passing} {rawName}";
@@ -70,6 +62,14 @@ public static partial class VBScriptEmitter {
     /// <summary>The variable of an array VBScript reads from the property of its buffer or its cell, or <see langword="null"/>.</summary>
     private IrLocal? HeldInProperty(IrExpr argument)
       => argument is IrLocalRef { Local: var local } && local.Type.IsArray && !this.IsShared(local) && (this._arrayBoxedLocals.Contains(local) || this._boxedLocals.Contains(local)) ? local : null;
+
+    /// <summary>A variable that holds the array of a local during a call and is written back after it.</summary>
+    private string EmitCopyToWriteBack(IrLocal local, List<string> back, StringBuilder pre, int indent) {
+      var (place, copy, pad) = (this.EmitLocalRead(local), this.NewTemp("ply_a"), Indent(indent));
+      pre.Append(pad).Append(copy).Append(" = ").Append(place).Append('\n');
+      back.Add($"{pad}{place} = {copy}\n");
+      return copy;
+    }
 
     /// <summary>The arrays held in a property that a function a call may run changes through its parameter.</summary>
     private HashSet<IrLocal> ChangedByCall(IReadOnlyList<IrExpr> arguments, IReadOnlyList<IrFunction> callees, int offset)

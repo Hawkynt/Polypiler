@@ -51,7 +51,7 @@ parameter, that no lambda captures and none of whose views is kept, if the copy 
   source until the block gives the source another array. So neither the target nor the source changes
   the array while the copy is read.
 
-A return hands over a local of the function that no lambda captures, because nothing reaches that
+A return hands over a local of the function or the lambda that no other lambda captures, because nothing reaches that
 local after the return. A return of a parameter, a field, a global or a captured local shares the array
 where it changes: the caller would get a copy that the other holder does not see.
 
@@ -77,9 +77,9 @@ the elements of each type of list and map form one place, joined with every plac
 or from. A field passed to a parameter of a function of the module is shared the same way (#1785).
 
 What cannot share stays refused with `PLY2650`: a set, which keeps its arrays as keys; an array of a
-collection that reaches a function value or another place that keeps a form of its own; and a field
-passed to a function value, which VBScript passes as a temporary (`the array the field Items passed
-to the parameter p of W` where the callee is not known).
+collection that reaches a place that keeps a form of its own; and a field passed to a function another
+script gives, which VBScript passes as a temporary (`the array the field Items passed to a function
+value`).
 
 ## Shared arrays
 
@@ -95,7 +95,7 @@ may run. The elements of each type of list and map are one more place: an array 
   parameter the callee changes, an array a local keeps put into a collection, an array a collection
   lends changed or given on;
 - **an element of one of its arrays is stored**: `b[0] = 7`, `b[i]++`, `Array.Fill`, `Array.Copy`
-  into it, or a pass to a function value or a parameter outside the class, which VBScript passes
+  into it, or a pass to a function of another script or a parameter outside the class, which VBScript passes
   `ByRef`.
 
 Every place of a shared class holds a `ply_Arr`, whose field `a` is the VBScript array, and is given
@@ -116,12 +116,31 @@ Every other array stays a VBScript array: one that is aliased but never changed,
 changes is the same array to every run, and one that is changed but never aliased. The fixtures and
 goldens translate as before.
 
-Some places keep a form of their own and join no class: a parameter of a lambda or of a function used
-as a value, a local of an iterator, the element of a loop over a set or a sequence,
-the result of a lambda, of an iterator, of an async function or of a task, an element of a set. A shared array
-copied into one of them is refused with `PLY2650`, for example `the shared array b passed to a
-function value`. A list or a map of a shared class stores the holder itself, so `l(0)` is the array
+Some places keep a form of their own and join no class: the element of a loop over a set, the result of an
+iterator, of an async function or of a task, an element of a set, a function type nothing in the module
+makes. A shared array copied into one of them is refused with `PLY2650`, for example `the shared array b
+passed to a function value`. The arrays a sequence hands out have no other holder, so a loop over it wraps
+each in a `ply_Arr` of its own where its element is shared. A list or a map of a shared class stores the holder itself, so `l(0)` is the array
 every place of the class sees.
+
+### An array a function value is given or gives back
+
+A call of a function value does not name the function it runs, so a function type has one place for each
+parameter that holds an array and one for such a result
+([#3606](https://github.com/Hawkynt/Polypiler/issues/3606), `Writing/VBScriptEmitter.FunctionValues.cs`).
+The parameters and results of every lambda, function reference and bound method of the type join them,
+and so do the arguments and the result of every call. The rules above then decide: a callback that only
+reads, or that changes a variable without another holder, keeps VBScript arrays.
+
+```vb
+Set ply_cfn1 = ply_chk_null(self.block)
+Set ply_ca2 = self.held
+If Not (ply_cfn1 Is Nothing) Then Call ply_cfn1.Invoke(ply_ca2)
+```
+
+A function type nothing in the module makes comes from another script, which knows no `ply_Arr`: a shared
+array passed to it is refused. Where a public function takes a function of a type the module makes too, the
+arrays of that type count as changed, and the other script's function is given the `ply_Arr` of a shared one.
 
 ### A view, a closure or a structure beside the variable
 
@@ -143,9 +162,7 @@ These hold the same array as the variable (`Writing/VBScriptEmitter.ArrayViews.c
 - **A sequence** ([#3490](https://github.com/Hawkynt/Polypiler/issues/3490)).
   An array read as an `IEnumerable<T>` is `ply_arr_seq(h)`, which keeps the `ply_Arr` and copies nothing.
   A loop reads each element when it reaches it, so it sees what was stored since the sequence was made and
-  what its own body stores. `yield*` and a `yield` of every element take the array as it is there. An array
-  of a lambda's parameter or an iterator's local that changes is refused with `PLY2650`:
-  `the array a read as a sequence`.
+  what its own body stores. `yield*` and a `yield` of every element take the array as it is there.
 
 A view counts as a store into its array unless it is only read: a `ReadOnlySpan`, the source of a copy,
 an operand that is measured, compared or indexed. A module that stores through no view or pointer at
@@ -180,9 +197,8 @@ for a plain array above (#1798), and an array that is aliased and changed is sha
   test for none is `o.IsNone`, which copies no array.
 - An optional parameter is `ByVal`, and an argument that is no variable - `Some(a)`, `o!`, `p ?? a`, a
   conditional - is a temporary. Where the callee changes such an array, the array is shared.
-- A place with a form of its own is refused as for a plain array: `o = Some(a)` for an `o` a lambda
-  is a lambda's parameter as `the array a assigned to o`, `o!` passed to a function value as `the array
-  o passed to a function value`.
+- A place with a form of its own is refused as for a plain array: `o!` passed to a function of another
+  script as `the array o passed to a function value`.
 
 ```vb
 Set ply_o1.Items = a
@@ -283,12 +299,11 @@ An array parameter is `ByRef`, so the callee's stores reach the caller's variabl
   passes a property as a temporary. A callee of the module that changes it, or that also gets a view, shares
   the array ([#3474](https://github.com/Hawkynt/Polypiler/issues/3474)), as does
   a callee that makes a view or a closure of its parameter and changes it. A callee that only reads takes the
-  property. A function value gets a variable that is written back after the call
+  property. A function of another script gets a variable that is written back after the call
   ([#3468](https://github.com/Hawkynt/Polypiler/issues/3468)).
 - **A parameter given another array.** `a = new int[2]` in the callee is not the caller's array, so the
   parameter is `ByVal` ([#3469](https://github.com/Hawkynt/Polypiler/issues/3469)). A parameter that is
-  changed as well shares its array through a holder. One that belongs to a lambda has no holder and is
-  refused with `PLY2650`: `the parameter a, changed and given another array`.
+  changed as well shares its array through a holder.
 - **A function only other scripts call.** Its parameters stay VBScript arrays: the caller's variable gets
   what a view or a closure changed when the function ends.
 

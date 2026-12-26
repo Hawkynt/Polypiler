@@ -31,15 +31,22 @@ Feature: VBScript keeps an array shared by two variables
       | var a = new int[2]; System.Collections.Generic.IEnumerable<int> q = a; a[0] = 7; var n = 0; foreach (var x in q) n += x; return n;                                                      | 7     |
       | var a = new int[] { 1, 2 }; System.Collections.Generic.IEnumerable<int> q = a; var n = 0; foreach (var x in q) { a[1] = 9; n = n * 10 + x; } return n;                                  | 19    |
 
-  Scenario: A sequence of an array a lambda is given and changes is refused
-    Given the C# method body "System.Func<int[], int> g = a => { System.Collections.Generic.IEnumerable<int> q = a; a[0] = 7; var n = 0; foreach (var x in q) n += x; return n; }; return g(new int[2]);"
-    When it is translated to VBScript
-    Then the translation is refused with PLY2650 naming "the array a read as a sequence"
+  Scenario Outline: A function value changes the array it is given
+    Given the C# method body "<body>"
+    When it is translated to VBScript and run by cscript
+    Then it prints 7 and no diagnostic is reported
 
-  Scenario: A copy of the array a lambda is given is refused
-    Given the C# method body "System.Func<int[], int> g = a => { var b = a; b[0] = 7; return a[0]; }; return g(new int[2]);"
+    Examples:
+      | body                                                                                                                                                                                                              |
+      | var a = new int[2]; var b = a; System.Action<int[]> w = p => { p[0] = 7; }; w(b); return a[0];                                                                                                                    |
+      | System.Func<int[], int> g = a => { var b = a; b[0] = 7; return a[0]; }; return g(new int[2]);                                                                                                                     |
+      | var a = new int[2]; System.Func<int[]> g = () => a; g()[0] = 7; return a[0];                                                                                                                                      |
+      | System.Func<int[], int> g = a => { System.Collections.Generic.IEnumerable<int> q = a; a[0] = 7; var n = 0; foreach (var x in q) n += x; return n; }; return g(new int[2]);                                        |
+
+  Scenario: A shared array given to a function of another script is refused
+    Given the C# class body "public static int F(System.Action<int[]> w) { var a = new int[2]; var b = a; b[0] = 1; w(b); return a[0]; }"
     When it is translated to VBScript
-    Then the translation is refused with PLY2650 naming "the array a assigned to b"
+    Then the translation is refused with PLY2650 naming "the shared array b passed to a function value"
 
   Scenario: An array made by an expression is assigned as it is
     Given the C# method body "var a = new int[2]; a[0] = 7; return a[0];"

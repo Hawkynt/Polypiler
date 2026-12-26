@@ -58,26 +58,22 @@ public static class OptionalArrayModules {
     var refused = new Dictionary<string, (IrModule, string)>();
     var change = IrType.Function(IrType.Void, Ints);
 
-    // W(p) { p[0] = 7 }; F: o = Some(new int[2]); g = W; g(o!); return o![0]
+    // F(g): o = Some(new int[2]); g(o!); return o![0] - g is a function of another script
     {
-      var p = new IrLocal("p", Ints);
       var o = new IrLocal("o", Optional);
       var g = new IrLocal("g", change);
       refused["an unwrap for a function value"] = (Module(
-        Function("W", IrType.Void, [p], [], Put(R(p), 7)),
-        Function("F", IrType.I32, [], [o, g], new IrDeclare(o, new IrSome(New(2))), new IrDeclare(g, new IrFunctionRef(change, "W")),
+        Function("F", IrType.I32, [g], [o], new IrDeclare(o, new IrSome(New(2))),
           new IrExprStmt(new IrInvoke(IrType.Void, R(g), [new IrUnwrap(R(o))])), new IrReturn(First(new IrUnwrap(R(o)))))), "the array o passed to a function value");
     }
 
-    // F: a = new int[2]; o = Some(a); a[0] = 1; g(p) { p[0] = 7 }; g(o ?? a); return a[0] - the array is shared, the parameter is not
+    // F(g): a = new int[2]; o = Some(a); a[0] = 1; g(o ?? a); return a[0]
     {
-      var p = new IrLocal("p", Ints);
       var a = new IrLocal("a", Ints);
       var o = new IrLocal("o", Optional);
       var g = new IrLocal("g", change);
       refused["a shared optional for a function value"] = (Module(
-        Function("W", IrType.Void, [p], [], Put(R(p), 7)),
-        Function("F", IrType.I32, [], [a, o, g], new IrDeclare(a, New(2)), new IrDeclare(o, new IrSome(R(a))), Put(R(a), 1), new IrDeclare(g, new IrFunctionRef(change, "W")),
+        Function("F", IrType.I32, [g], [a, o], new IrDeclare(a, New(2)), new IrDeclare(o, new IrSome(R(a))), Put(R(a), 1),
           new IrExprStmt(new IrInvoke(IrType.Void, R(g), [new IrCoalesce(R(o), R(a))])), new IrReturn(First(R(a))))), "the shared array o passed to a function value");
     }
 
@@ -95,6 +91,40 @@ public static class OptionalArrayModules {
 
   private static Dictionary<string, (IrModule, int)> BuildShared() {
     var shared = new Dictionary<string, (IrModule, int)>();
+
+    // W(p) { p[0] = 7 }; F: o = Some(new int[2]); g = W; g(o!); return o![0]
+    {
+      var p = new IrLocal("p", Ints);
+      var o = new IrLocal("o", Optional);
+      var g = new IrLocal("g", IrType.Function(IrType.Void, Ints));
+      shared["an unwrap for a function value of the module"] = (Module(
+        Function("W", IrType.Void, [p], [], Put(R(p), 7)),
+        Function("F", IrType.I32, [], [o, g], new IrDeclare(o, new IrSome(New(2))), new IrDeclare(g, new IrFunctionRef(g.Type, "W")),
+          new IrExprStmt(new IrInvoke(IrType.Void, R(g), [new IrUnwrap(R(o))])), new IrReturn(First(new IrUnwrap(R(o)))))), 7);
+    }
+
+    // W(p) { p[0] = 7 }; F: a = new int[2]; o = Some(a); a[0] = 1; g = W; g(o ?? a); return a[0]
+    {
+      var p = new IrLocal("p", Ints);
+      var a = new IrLocal("a", Ints);
+      var o = new IrLocal("o", Optional);
+      var g = new IrLocal("g", IrType.Function(IrType.Void, Ints));
+      shared["?? for a function value of the module"] = (Module(
+        Function("W", IrType.Void, [p], [], Put(R(p), 7)),
+        Function("F", IrType.I32, [], [a, o, g], new IrDeclare(a, New(2)), new IrDeclare(o, new IrSome(R(a))), Put(R(a), 1), new IrDeclare(g, new IrFunctionRef(g.Type, "W")),
+          new IrExprStmt(new IrInvoke(IrType.Void, R(g), [new IrCoalesce(R(o), R(a))])), new IrReturn(First(R(a))))), 7);
+    }
+
+    // W(p) { p![0] = 7 }; F: o = Some(new int[2]); g = W; g(o); return o![0] - the parameter is optional
+    {
+      var p = new IrLocal("p", Optional);
+      var o = new IrLocal("o", Optional);
+      var g = new IrLocal("g", IrType.Function(IrType.Void, Optional));
+      shared["an optional parameter of a function value"] = (Module(
+        Function("W", IrType.Void, [p], [], Put(new IrUnwrap(R(p)), 7)),
+        Function("F", IrType.I32, [], [o, g], new IrDeclare(o, new IrSome(New(2))), new IrDeclare(g, new IrFunctionRef(g.Type, "W")),
+          new IrExprStmt(new IrInvoke(IrType.Void, R(g), [R(o)])), new IrReturn(First(new IrUnwrap(R(o)))))), 7);
+    }
 
     // a = new int[2]; o = Some(a); g = () => o!.Length; a[0] = 7; return o![0] + g()
     {

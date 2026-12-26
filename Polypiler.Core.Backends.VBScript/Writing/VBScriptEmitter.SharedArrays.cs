@@ -24,7 +24,7 @@ public static partial class VBScriptEmitter {
     /// <summary>The place of the elements of each type of list and map that holds arrays (#1799).</summary>
     private readonly Dictionary<IrType, object> _elementSlots = [];
 
-    /// <summary>The place the function being written returns into, or <see langword="null"/> in a lambda.</summary>
+    /// <summary>The place the function or the lambda being written returns into; <see langword="null"/> in an iterator.</summary>
     private object? _resultSlot;
 
     /// <summary>
@@ -37,9 +37,7 @@ public static partial class VBScriptEmitter {
     /// an array a collection lends, and an element of an array of the class is stored: each place of it
     /// then holds a <c>ply_Arr</c>, given on with <c>Set</c>. Every other array stays a VBScript array,
     /// since a copy that is never changed is the same array to every run. A place the writer gives a
-    /// form of its own - a local a lambda captures, a parameter of a lambda or of a function used as a
-    /// value, a field of a structure, the key of a loop over a map, the element of a loop over a set or
-    /// a sequence, the result of an iterator or of an async function - is pinned: it never joins a
+    /// form of its own - the key of a loop over a map, the element of a loop over a set, the result of an iterator or of an async function - is pinned: it never joins a
     /// class, and a shared array copied into it is refused.
     /// </summary>
     private void AnalyzeSharedArrays(IrModule module) {
@@ -47,6 +45,7 @@ public static partial class VBScriptEmitter {
       this.AnalyzeKeptArrays(module);
       foreach (var function in module.Functions)
         this.PinSlots(function);
+      this.JoinFunctionValues(module);
 
       var observed = new List<object>();
       var changed = new List<object>();
@@ -54,10 +53,11 @@ public static partial class VBScriptEmitter {
         this.AnalyzeArrayCopies(function);
         // The array a parameter is given in place of the caller's is not the caller's (#3469).
         observed.AddRange(function.Parameters.Where(parameter => IsReplaced(function.Body, parameter)));
-        var lambdas = IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => Blocks(lambda.Body)).ToHashSet(ReferenceEqualityComparer.Instance);
+        observed.AddRange(IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => lambda.Parameters.Where(parameter => IsReplaced(lambda.Body, parameter))));
+        var lambdas = LambdaBlocks(function.Body);
         foreach (var block in Blocks(function.Body))
           foreach (var statement in block.Statements)
-            this.Join(statement, lambdas.Contains(block) ? null : function, observed, changed);
+            this.Join(statement, lambdas.TryGetValue(block, out var lambda) ? this.ResultSlot(lambda) : function, observed, changed);
       }
 
       foreach (var global in module.Globals.Where(global => global.Initializer is not null)) {
@@ -83,42 +83,16 @@ public static partial class VBScriptEmitter {
 
     /// <summary>Pins the places of a function that the writer gives a form of their own.</summary>
     private void PinSlots(IrFunction function) {
-      if (IrSequences.IsIterator(function)) {
+      if (IrSequences.IsIterator(function) || function.IsAsync)
         this._pinnedSlots.Add(function);
-        this._pinnedSlots.UnionWith(function.Locals);
-      }
-
-      if (function.IsAsync)
-        this._pinnedSlots.Add(function);
-      foreach (var node in IrTree.Nodes(function.Body))
-        switch (node) {
-          case IrLambda lambda:
-            this._pinnedSlots.UnionWith(lambda.Parameters);
-            break;
-          case IrFunctionRef reference when this._functionMap.GetValueOrDefault(reference.Function) is { } referenced:
-            this.PinFunction(referenced);
-            break;
-          case IrBoundMethod bound:
-            foreach (var method in this.Implementations(bound.Method))
-              this.PinFunction(method);
-            break;
-        }
-
       foreach (var block in Blocks(function.Body))
         foreach (var statement in block.Statements)
           if (statement is IrForEachCollection loop)
             this._pinnedSlots.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>().Where(local => !ReferenceEquals(local, LoopElement(loop))));
-          else if (statement is IrForEachSequence sequence)
-            this._pinnedSlots.Add(sequence.Element);
-    }
-
-    private void PinFunction(IrFunction function) {
-      this._pinnedSlots.Add(function);
-      this._pinnedSlots.UnionWith(function.Parameters);
     }
 
     /// <summary>Joins the places a statement moves an array between, and notes the copies a run could tell and the arrays changed.</summary>
-    private void Join(IrStmt statement, IrFunction? function, List<object> observed, List<object> changed) {
+    private void Join(IrStmt statement, object? result, List<object> observed, List<object> changed) {
       switch (statement) {
         case IrDeclare { Initializer: { } value } declare:
           this.JoinCopy(declare, value, declare.Local, observed);
@@ -134,8 +108,8 @@ public static partial class VBScriptEmitter {
           break;
         case IrReturn { Value: { } value }:
           foreach (var source in Sources(value))
-            if (this.JoinSlots(this.Slot(source), function) && !(source is IrLocalRef { Local: var local } && this._ownedLocals.Contains(local)) && IsHolder(source))
-              observed.Add(function!);
+            if (this.JoinSlots(this.Slot(source), result) && !(source is IrLocalRef { Local: var local } && this._ownedLocals.Contains(local)) && IsHolder(source))
+              observed.Add(result!);
           break;
         case IrStore store:
           this.Changed(store.Array, observed, changed);
@@ -182,7 +156,7 @@ public static partial class VBScriptEmitter {
           this.JoinArguments(call.Arguments, family, call.Target is null ? 0 : 1, observed, changed);
           break;
         case IrInvoke invoke:
-          this.JoinArguments(invoke.Arguments, [], 0, observed, changed);
+          this.JoinInvocation(invoke, observed, changed);
           break;
         case IrStep { Target: IrArrayLoad load }:
           this.Changed(load.Array, observed, changed);
@@ -224,7 +198,7 @@ public static partial class VBScriptEmitter {
     /// Joins the arguments of a call with the parameters of every function it may run; an array another
     /// place keeps, passed by value to a parameter the callee changes (<see cref="IsPassedByValue"/>), is
     /// noted. An array passed where it joins no parameter - to a
-    /// function value, to a function not of the module, to a pinned parameter - may be changed there,
+    /// function not of the module, to a pinned parameter - may be changed there,
     /// as VBScript passes the variable itself, unless the callee only reads it.
     /// </summary>
     private void JoinArguments(IReadOnlyList<IrExpr> arguments, IReadOnlyList<IrFunction> callees, int offset, List<object> observed, List<object> changed) {
@@ -347,6 +321,7 @@ public static partial class VBScriptEmitter {
       IrFieldLoad field => field.Field,
       IrCall call => this._functionMap.GetValueOrDefault(call.Function),
       IrMethodCall call => this.Family(call).FirstOrDefault(),
+      IrInvoke invoke => this.SignatureSlot(invoke.Callee.Type.Signature!, -1),
       IrCollection collection when LendsArray(collection) => this.ElementSlot(collection.Arguments[0].Type),
       _ => null
     };
@@ -472,13 +447,14 @@ public static partial class VBScriptEmitter {
       IrFieldLoad field => $"the field {field.Field.Name}",
       IrCall call => $"the result of {call.Function}",
       IrMethodCall call => $"the result of {call.Method.Name}",
+      IrInvoke => "the result of a function value",
       IrCollection => "of a collection",
       _ => "of the expression"
     };
 
     /// <summary>
     /// Refuses a shared array copied into a place that holds an array of its own (#1785): a pinned
-    /// place, a collection or a parameter of a function value. VBScript would copy the array, and a
+    /// place, a collection or a parameter of a function of another script. VBScript would copy the array, and a
     /// change through one holder would not reach the other.
     /// </summary>
     private void RefuseSharedCopy(IrExpr value, string target, object? targetSlot) {

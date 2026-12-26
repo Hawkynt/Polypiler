@@ -11,7 +11,7 @@ namespace Polypiler.Tests.Backends.VBScript;
 /// when a list or a map stores it and again when one gives it back. It also passes a field to a
 /// <c>ByRef</c> parameter as a temporary. Where the IR shares the array and a run could tell, the array
 /// is shared through a holder (#1785, #1799, <see cref="VBScriptSharedArrayTests"/>); where it would
-/// reach a function value or another place that cannot share it, the copy is refused with
+/// reach a function of another script or another place that cannot share it, the copy is refused with
 /// <c>PLY2650</c>, naming it. An array the collection only lends to be indexed or measured is
 /// translated as a VBScript array, and so is a field passed to a parameter the callee only reads. The
 /// interpreter is the oracle, and cscript runs what is written.
@@ -21,20 +21,9 @@ public sealed class VBScriptCollectionArrayTests {
 
   private const string Box = "public sealed class Box { public int[] Items = new int[2]; }";
 
-  /// <summary>A field passed through a delegate: the callee is unknown, so it may write.</summary>
-  [Test]
-  public void AFieldPassedThroughADelegate_IsRefusedByName() {
-    var module = ImportCSharpRaw(Box + """
-      public static class T {
-        public static int F() { var box = new Box(); System.Action<int[]> w = p => { p[0] = 7; }; w(box.Items); return box.Items[0]; }
-      }
-      """);
-    Assert.That(VBScriptEmitter.Check(module).Select(problem => problem.Message), Has.Some.Contains("the array the field Items passed to a function value"));
-  }
-
   /// <summary>Classes whose copy of an array any run could tell, through a method, a constructor or another holder.</summary>
   private static readonly object[] _refusedRaw = [
-    new object[] { "public static class T { public static int F() { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); System.Func<int[]> g = () => l[0]; g()[0] = 7; return l[0][0]; } }", "an array of a collection assigned to the result" }
+    new object[] { "public static class T { public static int F(System.Action<int[]> w) { var l = new System.Collections.Generic.List<int[]>(); l.Add(new int[2]); w(l[0]); return l[0][0]; } }", "an array of a collection passed to a function value" }
   ];
 
   [TestCaseSource(nameof(_refusedRaw))]

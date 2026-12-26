@@ -81,10 +81,9 @@ public sealed class VBScriptArrayArgumentTests {
     Assert.That(script, Does.Contain("F = Read(a.Data)").And.Not.Contain("a.Data = "));
   }
 
-  /// <summary>A lambda's parameter has no form that changes the caller's array and is then given another: refused, never wrong.</summary>
+  /// <summary>A lambda's parameter that changes the caller's array and is then given another is shared (#3606).</summary>
   [TestCase("public static int F() { Func<int[], int> f = a => { a[0] = 7; a = new int[] { 3 }; return a[0]; }; return f(new int[] { 1 }); }")]
-  public void AParameterOfItsOwnForm_ChangedAndReplaced_IsRefused(string methods)
-    => Assert.That(VBScriptEmitter.Check(ImportCSharpRaw($"using System; public static class T {{ {methods} }}")).Select(problem => problem.ToString()),
-      Has.Some.Contains("PLY2650").And.Contains("the parameter a, changed and given another array"));
+  public void ALambdasParameter_ChangedAndReplaced_IsShared(string methods)
+    => Assert.That(LegalizedEmit(ImportCSharpRaw($"using System; public static class T {{ {methods} }}")), Does.Contain("Class ply_Arr").And.Contain("Public Function Invoke(ByVal a)"));
 
 }

@@ -21,7 +21,7 @@ public sealed class VBScriptArrayAliasTests {
 
   /// <summary>Methods whose copy of an array any run could tell from sharing, and the copy each names.</summary>
   private static readonly object[] _refused = [
-    new object[] { "public static int F() { System.Func<int[], int> g = a => { var b = a; b[0] = 7; return a[0]; }; return g(new int[2]); }", "the array a assigned to b" }
+    new object[] { "static System.Collections.Generic.IEnumerable<int[]> S() { var a = new int[2]; yield return a; a[0] = 7; yield return a; } public static int F() { var n = 0; foreach (var x in S()) n += x[0]; return n; }", "the array a assigned to the sequence" }
   ];
 
   [TestCaseSource(nameof(_refused))]

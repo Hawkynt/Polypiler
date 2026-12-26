@@ -140,7 +140,7 @@ public static partial class VBScriptEmitter {
       this._arrayParamSyncs = [];
       this._currentFunctionVbsName = "Invoke";
       this._currentReturnType = lambda.ReturnType;
-      this._resultSlot = null;
+      this._resultSlot = this.ResultSlot(lambda);
       this._inAsyncFunction = false;
       this._iteratorResultListVar = null;
       this._tempCounter = 0;
@@ -162,21 +162,8 @@ public static partial class VBScriptEmitter {
 
       this.AnalyzeBodyStorage(lambda.Parameters, lambda.Locals, lambda.Body);
 
-      var paramDecls = new List<string>(lambda.Parameters.Count);
       var prologue = new StringBuilder();
-      foreach (var p in lambda.Parameters) {
-        var pname = VBScriptNaming.Free(VBScriptNaming.Identifier(p.Name), this._localTaken);
-        this._locals[p] = pname;
-        if (this._boxedLocals.Contains(p)) {
-          var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);
-          paramDecls.Add(this.CellParameter(lambda.Body, p, rawName, pname));
-          this._declaredDims.Add(pname);
-          prologue.Append("    Set ").Append(pname).Append(" = New ply_Cell\n");
-          prologue.Append(this.Store(p.Type, pname + ".Val", rawName, "    ", true));
-        } else {
-          paramDecls.Add($"{(p.Type.IsArray ? this.ArrayPassing(lambda.Body, p) : "ByVal")} {pname}");
-        }
-      }
+      var paramDecls = this.EmitParameters(lambda.Parameters, lambda.Body, p => p.Type.IsArray && !this.IsShared(p) ? ArrayPassing(lambda.Body, p) : "ByVal", prologue, "    ");
       foreach (var l in lambda.Locals) {
         var lname = VBScriptNaming.Free(VBScriptNaming.Identifier(l.Name), this._localTaken);
         this._locals[l] = lname;
@@ -252,7 +239,7 @@ public static partial class VBScriptEmitter {
           cls.Append("  End Sub\n");
         } else {
           cls.Append("  Public Function Invoke(").AppendJoin(", ", pDecls).Append(")\n");
-          cls.Append("    ").Append(AssignPrefix(sig.Result)).Append("Invoke = ").Append(targetFn).Append('(').AppendJoin(", ", pArgs).Append(")\n");
+          cls.Append("    ").Append(this.ResultPrefix(sig.Result, this.SignatureSlot(sig, -1))).Append("Invoke = ").Append(targetFn).Append('(').AppendJoin(", ", pArgs).Append(")\n");
           cls.Append("  End Function\n");
         }
         cls.Append("End Class\n");
@@ -285,7 +272,7 @@ public static partial class VBScriptEmitter {
           cls.Append("  End Sub\n");
         } else {
           cls.Append("  Public Function Invoke(").AppendJoin(", ", pDecls).Append(")\n");
-          cls.Append("    ").Append(AssignPrefix(sig.Result)).Append("Invoke = ").Append(callTarget).Append('\n');
+          cls.Append("    ").Append(this.ResultPrefix(sig.Result, this.SignatureSlot(sig, -1))).Append("Invoke = ").Append(callTarget).Append('\n');
           cls.Append("  End Function\n");
         }
         cls.Append("End Class\n");
@@ -306,10 +293,27 @@ public static partial class VBScriptEmitter {
       var fnTmp = this.NewTemp("ply_cfn");
       pre.Append(pad).Append("Set ").Append(fnTmp).Append(" = ").Append(callee).Append('\n');
       var args = new List<string>(invoke.Arguments.Count);
-      var back = new StringBuilder();
+      var back = new List<string>();
       this.RefuseReplaced(invoke.Arguments);
-      foreach (var arg in invoke.Arguments) {
-        if (arg is IrLocalRef or IrGlobalRef && arg.Type.IsArray && this.HeldInProperty(arg) is null && !this.IsSharedArray(arg)) {
+      var type = invoke.Callee.Type.Signature!;
+      var copies = new Dictionary<IrLocal, string>(ReferenceEqualityComparer.Instance);
+      for (var index = 0; index < invoke.Arguments.Count; ++index) {
+        var arg = invoke.Arguments[index];
+        var place = this.SignatureSlot(type, index);
+        if (this.HeldInProperty(arg) is { } copied) {
+          // One variable for an array passed twice, which is one array to the function.
+          if (!copies.TryGetValue(copied, out var copy))
+            copies[copied] = copy = this.EmitCopyToWriteBack(copied, back, pre, indent);
+          args.Add(copy);
+          continue;
+        }
+
+        if (this.IsShared(place)) {
+          args.Add(this.EmitInvokedHolder(arg, pre, indent));
+          continue;
+        }
+
+        if (arg is IrLocalRef or IrGlobalRef && arg.Type.IsArray) {
           // The variable itself: the function may change its array.
           args.Add(this.EmitExpr(arg, pre, indent));
           continue;
@@ -319,17 +323,16 @@ public static partial class VBScriptEmitter {
         var aTmp = this.NewTemp("ply_ca");
         pre.Append(this.Store(arg.Type, aTmp, val, pad));
         args.Add(aTmp);
-        if (this.HeldInProperty(arg) is not null)
-          back.Append(pad).Append(val).Append(" = ").Append(aTmp).Append('\n');
       }
       pre.Append(pad).Append("Set ").Append(fnTmp).Append(" = ").Append(this.Use(VBScriptHelpers.CheckNull)).Append('(').Append(fnTmp).Append(")\n");
       var callText = $"{fnTmp}.Invoke({string.Join(", ", args)})";
       if (isStatement) {
-        pre.Append(pad).Append("If Not (").Append(fnTmp).Append(" Is Nothing) Then Call ").Append(callText).Append('\n').Append(back);
+        pre.Append(pad).Append("If Not (").Append(fnTmp).Append(" Is Nothing) Then Call ").Append(callText).Append('\n').AppendJoin("", back);
         return "";
       }
       var resTmp = this.NewTemp("ply_ir");
-      pre.Append(this.Store(invoke.Type, resTmp, callText, pad + "If Not (" + fnTmp + " Is Nothing) Then ")).Append(back);
+      var guard = pad + "If Not (" + fnTmp + " Is Nothing) Then ";
+      pre.Append(this.IsSharedArray(invoke) ? SetHolder(resTmp, callText, guard) : this.Store(invoke.Type, resTmp, callText, guard)).AppendJoin("", back);
       return resTmp;
     }
 
@@ -486,7 +489,8 @@ public static partial class VBScriptEmitter {
 
       var innerPad = Indent(indent + 1);
       var elemVal = this.CopyIfStruct(loop.Element.Type, $"{listTmp}.GetAt({idxTmp})", text, indent + 1);
-      this.EmitLocalInit(loop.Element, elemVal, text, indent + 1);
+      // A sequence hands out arrays nothing else holds, or none that changes: each pass wraps its own.
+      this.EmitLocalInit(loop.Element, this.IsShared(loop.Element) ? $"{this.Use(VBScriptHelpers.SharedArray)}({elemVal})" : elemVal, text, indent + 1);
 
       this.EmitLoopBody(loop.Body, null, hasBreak, hasContinue, text, indent + 1);
       text.Append(innerPad).Append(idxTmp).Append(" = ").Append(idxTmp).Append(" + 1\n");

@@ -143,27 +143,16 @@ public sealed class VBScriptInPlaceTests {
     Assert.That(Answers(script, [new("kept", [5]), new("kept", [1])]), Is.EqualTo(new[] { "kept(5) 14", "kept(1) 3" }), "node 22");
   }
 
-  /// <summary>Test design 9: a local of a name the function has keeps the closure, as does an array an operation changes.</summary>
+  /// <summary>Test design 9: a local's array given to an operation that changes it is changed where the statements hand it over.</summary>
   [Test, Category("EndToEnd")]
-  public void WhatHasNoFormInPlace_StaysAClosure() {
-    var own = L("x", IrType.I32);
-    var module = new IrModule("M", [
-      Function("Named", IrType.I32, [], new IrDeclare(_x, I(1)), new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, R(_x), I(10)), In(R(own), new IrDeclare(own, I(5)))))),
-      Function("Filled", IrType.I32, [], new IrDeclare(_x, I(1)), new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [In(Of(1, 2), new IrAssign(_x, I(3))), R(_x)])), new IrReturn(R(_x)))
-    ]);
-    foreach (var function in module.Functions)
-      Assert.That(HoldsClosure(Emit(new IrModule("M", [function]))), function.Name);
-    AssertInterpreted(module, "Named", "Filled");
-  }
-
-  /// <summary>Test design 9: a local's array given to an operation that changes it would be changed as a copy: refused.</summary>
-  [Test]
-  public void ALocalsArrayChangedInPlace_IsRefused() {
+  public void ALocalsArrayChangedInPlace_IsChangedAfterItsStatements() {
     var a = L("a", _array);
-    IrModule Changing(IrStmt statement) => new("M", [Function("F", IrType.Void, [], new IrDeclare(_x, I(1)), statement)]);
     var made = In(R(a), new IrDeclare(a, Of(4, 5)), new IrAssign(_x, I(3)));
-    foreach (var module in new[] { Changing(new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [made, R(_x)]))), Changing(new IrExprStmt(new IrStep(new IrArrayLoad(made, In(R(_x), new IrAssign(_x, I(0)))), true, false, false))) })
-      Assert.That(VBScriptEmitter.Check(module).Select(problem => problem.ToString()), Has.Some.Contains("PLY2650").And.Contains("the array a assigned to the result"));
+    var module = new IrModule("M", [
+      Function("Filled", IrType.I32, [], new IrDeclare(_x, I(1)), new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [made, R(_x)])), new IrReturn(R(_x))),
+      Function("Stepped", IrType.I32, [], new IrDeclare(_x, I(1)), new IrReturn(new IrStep(new IrArrayLoad(made, In(R(_x), new IrAssign(_x, I(0)))), true, false, true)))
+    ]);
+    AssertInterpreted(module, "Filled", "Stepped");
   }
 
   /// <summary>An array the statements give, read, passed to a function that changes it, moved, returned and shared.</summary>

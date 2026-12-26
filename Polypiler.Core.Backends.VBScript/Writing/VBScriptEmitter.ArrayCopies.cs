@@ -36,8 +36,8 @@ public static partial class VBScriptEmitter {
       this._unobservableCopies.Clear();
       this._ownedLocals.Clear();
       var captured = IrClosures.Captured(function.Body);
-      foreach (var local in function.Locals)
-        if (!captured.Contains(local) && !(this._viewsEscape && this._keptViews.Contains(local)))
+      foreach (var local in AllLocals(function))
+        if (!captured.Contains(local) && !this._capturedLocals.Contains(local) && !(this._viewsEscape && this._keptViews.Contains(local)))
           this._ownedLocals.Add(local);
 
       var total = Uses(function.Body);
@@ -184,7 +184,7 @@ public static partial class VBScriptEmitter {
       public sealed record Local(IrLocal Target) : ArrayUse;
 
       /// <summary>Passed to a parameter, whether the callee only indexes and measures it, and the parameter where the callee is of the module.</summary>
-      public sealed record Parameter(string Description, bool OnlyRead, IrLocal? Slot = null) : ArrayUse;
+      public sealed record Parameter(string Description, bool OnlyRead, object? Slot = null) : ArrayUse;
 
       /// <summary>Kept by another holder.</summary>
       public sealed record Held(string Target, object? Slot = null) : ArrayUse;
@@ -204,15 +204,15 @@ public static partial class VBScriptEmitter {
     /// </summary>
     private void RefuseCollectionArrayCopies(IrFunction function) {
       var total = Uses(function.Body);
-      var lambdas = IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => Blocks(lambda.Body)).ToHashSet(ReferenceEqualityComparer.Instance);
+      var lambdas = LambdaBlocks(function.Body);
       foreach (var block in Blocks(function.Body))
         foreach (var statement in block.Statements)
-          foreach (var (expression, use) in this.StatementUses(statement, total, lambdas.Contains(block) ? null : function))
+          foreach (var (expression, use) in this.StatementUses(statement, total, lambdas.TryGetValue(block, out var lambda) ? this.ResultSlot(lambda) : function))
             this.Visit(expression, use, statement, total);
     }
 
     /// <summary>The expressions of a statement, each with what the statement uses its value for.</summary>
-    private IEnumerable<(IrExpr Expression, ArrayUse Use)> StatementUses(IrStmt statement, Dictionary<IrLocal, (int All, int Reads)> total, IrFunction? result) {
+    private IEnumerable<(IrExpr Expression, ArrayUse Use)> StatementUses(IrStmt statement, Dictionary<IrLocal, (int All, int Reads)> total, object? result) {
       switch (statement) {
         case IrDeclare { Initializer: { } value } declare:
           return [(value, new ArrayUse.Local(declare.Local))];
@@ -269,10 +269,6 @@ public static partial class VBScriptEmitter {
         case { Type.IsArray: true } when use is ArrayUse.Parameter { OnlyRead: false } parameter && this.IsSharedArray(expression) && !this.IsShared(parameter.Slot):
           this.ReportConstruct($"the shared array {SourceName(expression)} passed to {parameter.Description}, which VBScript would copy where the IR shares it");
           break;
-        case IrArraySequence sequence when !IsHandedOn(statement, sequence):
-          foreach (var source in Sources(sequence.Array).Where(source => !this.IsSharedArray(source) && this.Slot(source) is { } slot && this.IsChanged(slot) && IsHolder(source)))
-            this.ReportConstruct($"the array {SourceName(source)} read as a sequence, which VBScript would copy where the IR shares it");
-          break;
         case IrCollection collection:
           var direct = statement is IrExprStmt { Expression: var whole } && ReferenceEquals(whole, collection) ? statement : null;
           foreach (var value in Stored(collection))
@@ -300,7 +296,7 @@ public static partial class VBScriptEmitter {
       IrCall call => this.Parameter(call.Function, index, call.Function),
       IrMethodCall method when !ReferenceEquals(method.Target, operand) => this.MethodParameter(method, method.Target is null ? index : index - 1),
       IrNew created => this.Parameter(created.Constructor.Function, index + 1, created.Constructor.Function),
-      IrInvoke invoke when !ReferenceEquals(invoke.Callee, operand) => new ArrayUse.Parameter("a function value", false),
+      IrInvoke invoke when !ReferenceEquals(invoke.Callee, operand) => new ArrayUse.Parameter("a function value", false, this.SignatureSlot(invoke.Callee.Type.Signature!, index - 1)),
       IrCollection collection when Stored(collection).Any(value => ReferenceEquals(value, operand)) => new ArrayUse.Read(),
       _ => new ArrayUse.Held("another holder")
     };

@@ -404,44 +404,8 @@ public static partial class VBScriptEmitter {
       this.RefuseCollectionArrayCopies(function);
       this._resultSlot = function;
 
-      var paramDecls = new List<string>(function.Parameters.Count);
       var prologue = new StringBuilder();
-      foreach (var p in function.Parameters) {
-        var pname = VBScriptNaming.Free(VBScriptNaming.Identifier(p.Name), this._localTaken);
-        this._locals[p] = pname;
-        if (this._boxedLocals.Contains(p)) {
-          this.Use(VBScriptHelpers.Cell);
-          var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);
-          paramDecls.Add(this.CellParameter(function.Body, p, rawName, pname));
-          this._declaredDims.Add(pname);
-          prologue.Append("  Set ").Append(pname).Append(" = New ply_Cell\n");
-          prologue.Append(this.IsShared(p) ? SetHolder(pname + ".Val", rawName, "  ") : this.Store(p.Type, pname + ".Val", rawName, "  ", true));
-        } else if (this._addrBoxedLocals.Contains(p)) {
-          this.Use(VBScriptHelpers.SpanSupport);
-          var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);
-          paramDecls.Add($"ByVal {rawName}");
-          this._declaredDims.Add(pname);
-          prologue.Append("  Set ").Append(pname).Append(" = ply_buf_single(").Append(rawName).Append(", ")
-            .Append(ElemKindCode(p.Type)).Append(", ").Append(p.Type.Size.ToString(CultureInfo.InvariantCulture)).Append(")\n");
-        } else if (this._arrayBoxedLocals.Contains(p)) {
-          this.Use(VBScriptHelpers.SpanSupport);
-          var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);
-          paramDecls.Add($"ByRef {rawName}");
-          this._declaredDims.Add(pname);
-          var original = pname;
-          if (IsReplaced(function.Body, p))
-            this._declaredDims.Add(original = VBScriptNaming.Free("ply_o_" + pname, this._localTaken));
-          this._arrayParamSyncs.Add($"If Not {original}.IsNullArr Then {rawName} = {original}.Data\n");
-          var elem = p.Type.Element!;
-          prologue.Append("  Set ").Append(pname).Append(" = ply_buf_wrap(").Append(rawName).Append(", ")
-            .Append(ElemKindCode(elem)).Append(", ").Append(elem.Size.ToString(CultureInfo.InvariantCulture)).Append(")\n");
-          // The caller gets the buffer of its own array back, not of one the parameter is given later.
-          if (original != pname)
-            prologue.Append(SetHolder(original, pname, "  "));
-        } else {
-          paramDecls.Add($"{(p.Type.IsArray && !this.IsShared(p) ? this.ArrayPassing(function.Body, p) : this._sequenceVariants && StoresIntoItsArray(function, p) ? "ByRef" : "ByVal")} {pname}");
-        }
-      }
+      var paramDecls = this.EmitParameters(function.Parameters, function.Body, p => p.Type.IsArray && !this.IsShared(p) ? ArrayPassing(function.Body, p) : this._sequenceVariants && StoresIntoItsArray(function, p) ? "ByRef" : "ByVal", prologue, "  ");
 
       foreach (var l in function.Locals) {
         var lname = VBScriptNaming.Free(VBScriptNaming.Identifier(l.Name), this._localTaken);

@@ -136,7 +136,7 @@ public static partial class VBScriptEmitter {
     /// only other scripts call takes their VBScript array and gives it back when it ends.
     /// </summary>
     private IEnumerable<object> KeptParameters(IrFunction function, HashSet<object> changed)
-      => function.Parameters.Where(parameter => this._passedParameters.Contains(parameter)
+      => function.Parameters.Concat(IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => lambda.Parameters)).Where(parameter => this._passedParameters.Contains(parameter)
         && (IrSequences.IsIterator(function) || this._capturedLocals.Contains(parameter) || this._viewedLocals.Contains(parameter) && changed.Contains(parameter)));
 
     /// <summary>Whether a call sees an array both as its argument and through a view, a closure or a second name.</summary>

@@ -22,8 +22,10 @@ Feature: Optional arrays in VBScript
       | ?? into a second local, changed, naming its fallback |
       | an optional field given an array and returned        |
       | an array wrapped into a captured optional            |
+      | an unwrap for a function value of the module         |
+      | an optional parameter of a function value            |
 
-  Scenario: An optional unwrapped for a function value is refused
+  Scenario: An optional unwrapped for a function of another script is refused
     Given the optional array program "an unwrap for a function value"
     When it is translated to VBScript
     Then the translation is refused with PLY2650 naming "the array o passed to a function value"

@@ -70,14 +70,7 @@ public sealed class VBScriptArraySequenceTests {
   public void AnArrayNothingChanges_StaysAVBScriptArray(string members, string written)
     => Assert.That(LegalizedEmit(Module(members)), Does.Contain(written).And.Contain("n = a("));
 
-  /// <summary>An iterator and a lambda keep arrays of a form of their own: a sequence of one that changes is refused.</summary>
-  [TestCase("static IEnumerable<int> S() { var a = new int[2]; IEnumerable<int> q = a; a[0] = 7; foreach (var x in q) yield return x; } public static int F() { var n = 0; foreach (var x in S()) n += x; return n; }")]
-  [TestCase("public static int F() { Func<int[], int> g = a => { IEnumerable<int> q = a; a[0] = 7; var n = 0; foreach (var x in q) n += x; return n; }; return g(new int[2]); }")]
-  public void ASequenceOfAnArrayThatStaysACopy_IsRefusedByName(string members)
-    => Assert.That(VBScriptEmitter.Check(Module(members)).Select(problem => problem.ToString()),
-      Has.Some.Contains("PLY2650").And.Contains("the array a read as a sequence"));
-
-  /// <summary>The same places are written while the array does not change.</summary>
+  /// <summary>The array of an iterator's local or a lambda's parameter that does not change.</summary>
   [Test, Category("EndToEnd")]
   public void ASequenceOfSuchAnArrayThatStaysAsItIs_Runs() {
     var module = Module("""
