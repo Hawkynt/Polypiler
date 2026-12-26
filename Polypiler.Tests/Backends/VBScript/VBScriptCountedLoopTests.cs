@@ -41,9 +41,11 @@ public sealed class VBScriptCountedLoopTests {
     new("Twice", "for (var i = 0; i < a.Length * 2; ++i) s = s * 3 + i;", "For i = 0 To "),
     new("OfText", "var t = \"abc\"; for (var i = 0; i < t.Length; ++i) s = s * 3 + t[i];", "For i = 0 To Len(t) - 1"),
     new("OfView", "Span<int> v = a; for (var i = 0; i < v.Length; ++i) s = s * 3 + v[i];", "For i = 0 To v.Length - 1"),
+    new("OfViewed", "Span<int> v = a; for (var i = 0; i < a.Length; ++i) { v[i] = i; s = s * 3 + a[i]; }", "For i = 0 To a.Length - 1"),
     // Test design 2: the types of the counter.
     new("Unsigned", "for (var i = 3u; i < 9u; ++i) s = s * 3 + (int)i;", "For i = 3 To 8"),
     new("UnsignedDown", "for (var i = 9u; i > 3u; --i) s = s * 3 + (int)i;", "For i = 9 To 4 Step -1"),
+    new("UnsignedFar", "for (var i = 2999999998u; i < 3000000000u; ++i) s = s * 3 + (int)(i & 7);", "For i = CDbl(2999999998.0) To 2999999999.0"),
     new("Real", "for (var i = 0.25; i <= 3.5; i += 0.5) s = s * 3 + (int)(i * 4);", "For i = 0.25 To 3.5 Step 0.5"),
     new("RealWhole", "for (var i = 0.0; i < a.Length; ++i) s = s * 3 + (int)i;", "For i = 0.0 To UBound(a)"),
     new("RealSum", "double m = a.Length; for (var i = m - 1; i > 0.0; --i) s = s * 3 + (int)i;", "To 1 Step -1"),
@@ -75,6 +77,8 @@ public sealed class VBScriptCountedLoopTests {
     new("NearTheEnd", "for (var i = 2147483640; i <= 2147483646; ++i) s = s * 3 + i;", "For i = 2147483640 To 2147483646"),
     new("AtTheEnd", "for (var i = 2147483645; i <= n; ++i) { if (++s == 9) break; }", null),
     new("OverTheEnd", "for (var i = 2147483645; i < 2147483647; i += 5) { if (++s == 9) break; }", null),
+    new("UnderTheEnd", "for (var i = -2147483645; i > -2147483648; i -= 5) { if (++s == 9) break; }", null),
+    new("DownToTheEnd", "for (var i = -2147483645; i >= -2147483647; --i) s = s * 3 + (i & 7);", "For i = -2147483645 To -2147483647 Step -1"),
     new("ByFour", "for (var i = 0; i < n; i += 4) { if (++s == 9) break; }", null),
     // Test design 6: a bound or a variable that something else changes.
     new("BoundWritten", "var m = a.Length; for (var i = 0; i < m; ++i) { m -= 1; ++s; }", null),
@@ -168,6 +172,18 @@ public sealed class VBScriptCountedLoopTests {
 
   private static string Written(params IrStmt[] body) => Emit(new IrModule("M", [Function("f", IrType.I32, [_n], [new IrDeclare(_s, I(0)), .. body, new IrReturn(R(_s))])]));
 
+  /// <summary>A write inside a block value of the body changes the bound: a backend that writes the block value keeps the Do While, one that does not refuses the module.</summary>
+  [Test]
+  public void AWriteInABlockValue_ChangesTheBound() {
+    var lowered = new IrBlockValue(new IrBlock([new IrAssign(_k, Bin(IrBinaryOp.Subtract, R(_k), I(1)))]), R(_k));
+    var module = new IrModule("M", [Function("f", IrType.I32, [_n], [new IrDeclare(_s, I(0)), new IrDeclare(_k, I(6)), new IrDeclare(_i, I(0)), Loop(R(_k), new IrAssign(_s, Plus(R(_s), lowered))), new IrReturn(R(_s))])]);
+    try {
+      Assert.That(Emit(module), Does.Contain("Do While").And.Not.Contain("For i"));
+    } catch (ArgumentException refused) {
+      Assert.That(refused.Message, Does.Contain("IrBlockValue"));
+    }
+  }
+
   /// <summary>Declarations between the variable and its loop stand before the For, where the first value is a constant.</summary>
   [Test]
   public void DeclarationsBetween_StandBeforeTheFor() {
@@ -188,6 +204,8 @@ public sealed class VBScriptCountedLoopTests {
     Assert.That(Written(new IrDeclare(_i, I(0)), stepped), Does.Contain("For i = 0 To 4\n"));
     Assert.That(Written(new IrDeclare(_i, I(0)), stepped with { Step = new IrBlock([new IrExprStmt(new IrStep(R(_i), true, false, true))]) }), Does.Contain("Do While"));
     Assert.That(Written(new IrDeclare(_i, I(0)), Loop(I(4), add) with { Step = new IrBlock([new IrAssign(_i, Plus(R(_i), I(0)))]) }), Does.Contain("Do While"));
+    foreach (var other in new IrStmt[] { new IrExprStmt(new IrStep(R(_n), true, false, false)), new IrAssign(_i, Plus(R(_n), I(1))), new IrAssign(_n, Plus(R(_i), I(1))) })
+      Assert.That(Written(new IrDeclare(_i, I(0)), Loop(I(4), add) with { Step = new IrBlock([other]) }), Does.Contain("Do While"));
   }
 
 }
