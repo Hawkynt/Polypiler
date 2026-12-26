@@ -423,6 +423,17 @@ internal sealed partial class Lowering {
   /// <summary>The class a type symbol names, or <see langword="null"/>.</summary>
   private IrClassType? ClassOf(ITypeSymbol? type) => type is INamedTypeSymbol named ? this._classes.GetValueOrDefault(named) ?? this.Instantiated(named) ?? LibraryClass(named) ?? this.DeclaredException(named) : null;
 
+  /// <summary>
+  /// The lowered method of a class, or <see langword="null"/>. The method may be the first thing that names an
+  /// instantiation of a generic class, which has methods only once its class was asked for.
+  /// </summary>
+  private IrMethod? MethodOf(IMethodSymbol method) {
+    if (!this._methods.ContainsKey(method))
+      this.ClassOf(method.ContainingType);
+
+    return this._methods.GetValueOrDefault(method);
+  }
+
   /// <summary>The reference type of a class or an interface of the file a type symbol names, or <see langword="null"/>.</summary>
   private IrType? ReferenceOf(ITypeSymbol? type)
     => this.ClassOf(type) is { } owner ? IrType.Object(owner)
@@ -465,7 +476,7 @@ internal sealed partial class Lowering {
             && SymbolEqualityComparer.Default.Equals(other, method.ContainingType) && invocation.Expression is MemberAccessExpressionSyntax receiver2)
           return new IrStructEquals(this.Value(receiver2.Expression), this.Value(invocation.ArgumentList.Arguments[0].Expression));
 
-        if (!this._methods.TryGetValue(method, out var called))
+        if (this.MethodOf(method) is not { } called)
           return this.ClassOf(method.ContainingType) is null ? null : throw new UnsupportedException(invocation, $"{method.ContainingType.Name}.{method.Name}");
 
         var target = called.IsStatic ? null : this.Owner(invocation.Expression, invocation);
