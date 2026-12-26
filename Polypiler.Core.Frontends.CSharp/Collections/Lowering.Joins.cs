@@ -28,7 +28,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Makes a collection of spreads and elements in front of the statement that begins with <paramref name="root"/>, where C# always makes it.</summary>
   private void JoinInFront(CollectionExpressionSyntax collection, ExpressionSyntax root, List<IrStmt> into) {
-    var type = this.Map(model.GetTypeInfo(collection).ConvertedType, collection);
+    var type = this.Map(this.CollectionType(collection), collection);
     if ((type.IsArray || type.IsView || type.IsList) && this.RunsFirst(collection, root, this.EffectsOf(collection)))
       this._stepped[collection] = this.Join(collection, type, into);
   }
