@@ -102,11 +102,22 @@ public sealed class CSharpPointerStepTests {
     Assert.That(copy.OfType<IrAssign>().Select(assign => assign.Local.Name), Is.EqualTo(new[] { "d", "s", "s" }));
   }
 
+  /// <summary>Specification: a generic method, which is lowered once for each type, has its steps in the same places every time.</summary>
+  [Test]
+  public void GenericMethod_StepsAlikeForEveryType() {
+    var module = AgreesWithDotNet(Walk("r = G(q, 1) + G(q, 2L);", "static int G<T>(int* p, T x) { *p++ = 3; int t = *p++; *p = t + 1; return t; }"));
+    var steps = module.Functions.Where(function => function.Name != "F").Select(function => function.Body.Statements.Select(statement => statement.GetType()).ToList()).ToList();
+    Assert.That(steps, Has.Count.EqualTo(2));
+    Assert.That(steps[1], Is.EqualTo(steps[0]));
+    Assert.That(steps[0].Count(type => type == typeof(IrDeclare)), Is.EqualTo(1), "the variable t");
+  }
+
   /// <summary>Test design 4: a step that cannot stand in front of or behind its statement.</summary>
   [TestCase("if (n > 1 && *q++ == 1) r = 1;", TestName = "taken only sometimes")]
   [TestCase("r = n > 1 ? *q++ : 0;", TestName = "an arm of a conditional expression")]
   [TestCase("for (; *q++ != 8;) ++r;", TestName = "the condition of a for")]
   [TestCase("do { ++r; } while (*q++ != 8);", TestName = "a postfix step in the condition of a do")]
+  [TestCase("var b = new int[*q++]; r = b.Length;", TestName = "the length of an array")]
   [TestCase("r = q[0] + *q++;", TestName = "behind a read of the pointer")]
   [TestCase("q[1] = *q++;", TestName = "behind a target that names the pointer")]
   [TestCase("r = Math.Max(*q, *++q);", TestName = "behind an argument that reads the pointer")]
