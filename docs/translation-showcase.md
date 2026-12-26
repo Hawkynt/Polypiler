@@ -54368,16 +54368,11 @@ func (m *Meter) Increment(by int32) {
 }
 
 func NewMeter(scale int32) *Meter {
-	m := &Meter{}
-	m.Scale = scale
-	return m
+	return &Meter{Scale: scale}
 }
 
 func NewPointRecord(x, y int32) *PointRecord {
-	p := &PointRecord{}
-	p.X = x
-	p.Y = y
-	return p
+	return &PointRecord{X: x, Y: y}
 }
 ```
 
@@ -54448,16 +54443,11 @@ func (m *Meter) Increment(by int32) {
 }
 
 func NewMeter(scale int32) *Meter {
-	m := &Meter{}
-	m.Scale = scale
-	return m
+	return &Meter{Scale: scale}
 }
 
 func NewPointRecord(x, y int32) *PointRecord {
-	p := &PointRecord{}
-	p.X = x
-	p.Y = y
-	return p
+	return &PointRecord{X: x, Y: y}
 }
 ```
 
@@ -54528,16 +54518,11 @@ func (m *Meter) Increment(by int32) {
 }
 
 func NewMeter(scale int32) *Meter {
-	m := &Meter{}
-	m.Scale = scale
-	return m
+	return &Meter{Scale: scale}
 }
 
 func NewPointRecord(x, y int32) *PointRecord {
-	p := &PointRecord{}
-	p.X = x
-	p.Y = y
-	return p
+	return &PointRecord{X: x, Y: y}
 }
 ```
 
@@ -54608,16 +54593,11 @@ func (m *Meter) Increment(by int32) {
 }
 
 func NewMeter(scale int32) *Meter {
-	m := &Meter{}
-	m.Scale = scale
-	return m
+	return &Meter{Scale: scale}
 }
 
 func NewPointRecord(x, y int32) *PointRecord {
-	p := &PointRecord{}
-	p.X = x
-	p.Y = y
-	return p
+	return &PointRecord{X: x, Y: y}
 }
 ```
 
@@ -54688,16 +54668,11 @@ func (m *Meter) Increment(by int32) {
 }
 
 func NewMeter(scale int32) *Meter {
-	m := &Meter{}
-	m.Scale = scale
-	return m
+	return &Meter{Scale: scale}
 }
 
 func NewPointRecord(x, y int32) *PointRecord {
-	p := &PointRecord{}
-	p.X = x
-	p.Y = y
-	return p
+	return &PointRecord{X: x, Y: y}
 }
 ```
 
@@ -71370,8 +71345,6 @@ func Measure(rect bool, a, b int32) int32 {
 	var bonus int32
 	if plyIScalableAsSquare(item) != nil {
 		bonus = 1
-	} else {
-		bonus = 0
 	}
 	return item.Area() + bonus
 }
@@ -71488,8 +71461,6 @@ func Measure(rect bool, a, b int32) int32 {
 	var bonus int32
 	if plyIScalableAsSquare(item) != nil {
 		bonus = 1
-	} else {
-		bonus = 0
 	}
 	return item.Area() + bonus
 }
@@ -71606,8 +71577,6 @@ func Measure(rect bool, a, b int32) int32 {
 	var bonus int32
 	if plyIScalableAsSquare(item) != nil {
 		bonus = 1
-	} else {
-		bonus = 0
 	}
 	return item.Area() + bonus
 }
@@ -71724,8 +71693,6 @@ func Measure(rect bool, a, b int32) int32 {
 	var bonus int32
 	if plyIScalableAsSquare(item) != nil {
 		bonus = 1
-	} else {
-		bonus = 0
 	}
 	return item.Area() + bonus
 }
@@ -71842,8 +71809,6 @@ func Measure(rect bool, a, b int32) int32 {
 	var bonus int32
 	if plyIScalableAsSquare(item) != nil {
 		bonus = 1
-	} else {
-		bonus = 0
 	}
 	return item.Area() + bonus
 }
@@ -79626,15 +79591,11 @@ func Run(a int32, b int64) int64 {
 }
 
 func NewBoxI32(initial int32) *BoxI32 {
-	b := &BoxI32{}
-	b.Value = initial
-	return b
+	return &BoxI32{Value: initial}
 }
 
 func NewBoxI64(initial int64) *BoxI64 {
-	b := &BoxI64{}
-	b.Value = initial
-	return b
+	return &BoxI64{Value: initial}
 }
 
 func clampOfI32(value, min_, max_ int32) int32 {
@@ -79696,15 +79657,11 @@ func Run(a int32, b int64) int64 {
 }
 
 func NewBoxI32(initial int32) *BoxI32 {
-	b := &BoxI32{}
-	b.Value = initial
-	return b
+	return &BoxI32{Value: initial}
 }
 
 func NewBoxI64(initial int64) *BoxI64 {
-	b := &BoxI64{}
-	b.Value = initial
-	return b
+	return &BoxI64{Value: initial}
 }
 
 func clampOfI32(value, min_, max_ int32) int32 {
@@ -79766,15 +79723,11 @@ func Run(a int32, b int64) int64 {
 }
 
 func NewBoxI32(initial int32) *BoxI32 {
-	b := &BoxI32{}
-	b.Value = initial
-	return b
+	return &BoxI32{Value: initial}
 }
 
 func NewBoxI64(initial int64) *BoxI64 {
-	b := &BoxI64{}
-	b.Value = initial
-	return b
+	return &BoxI64{Value: initial}
 }
 
 func clampOfI32(value, min_, max_ int32) int32 {
@@ -79836,15 +79789,11 @@ func Run(a int32, b int64) int64 {
 }
 
 func NewBoxI32(initial int32) *BoxI32 {
-	b := &BoxI32{}
-	b.Value = initial
-	return b
+	return &BoxI32{Value: initial}
 }
 
 func NewBoxI64(initial int64) *BoxI64 {
-	b := &BoxI64{}
-	b.Value = initial
-	return b
+	return &BoxI64{Value: initial}
 }
 
 func clampOfI32(value, min_, max_ int32) int32 {
@@ -79906,15 +79855,11 @@ func Run(a int32, b int64) int64 {
 }
 
 func NewBoxI32(initial int32) *BoxI32 {
-	b := &BoxI32{}
-	b.Value = initial
-	return b
+	return &BoxI32{Value: initial}
 }
 
 func NewBoxI64(initial int64) *BoxI64 {
-	b := &BoxI64{}
-	b.Value = initial
-	return b
+	return &BoxI64{Value: initial}
 }
 
 func clampOfI32(value, min_, max_ int32) int32 {
