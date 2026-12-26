@@ -153,7 +153,7 @@ public sealed class CppLiteralTests {
       #include "c.hpp"
       #include <iostream>
       int main() { std::cout << c::f(0) << '\n' << c::f(1) << '\n' << c::f(2); }
-      """, output => Assert.That(output, Is.EqualTo("""
+      """, output => Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo("""
       <0123456789abcde>storedsecondxyy241othersamenoneargument"\
       <0123456789abcdef>storedsecondxyy241sameothersomeinvalid"\
       <0123456789abcdef>storedsecondxyy241sameothersome"\
