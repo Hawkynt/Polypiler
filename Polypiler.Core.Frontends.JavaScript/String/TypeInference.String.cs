@@ -48,7 +48,7 @@ internal sealed partial class TypeInference {
   /// <summary>The type of what a method of a string returns; nothing for a method the lowering refuses.</summary>
   private static JsType StringResult(string method) => method switch {
     "charCodeAt" => JsType.F64,
-    "codePointAt" or "indexOf" or "lastIndexOf" => JsType.I32,
+    "codePointAt" or "indexOf" or "lastIndexOf" or "localeCompare" => JsType.I32,
     "includes" or "startsWith" or "endsWith" => JsType.Boolean,
     "split" => JsType.ArrayOf(JsType.String, true),
     "charAt" or "at" or "substring" or "substr" or "slice" or "concat" or "replace" or "replaceAll" or "trim" or "trimStart" or "trimEnd"

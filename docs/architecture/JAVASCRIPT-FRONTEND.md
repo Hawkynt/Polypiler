@@ -126,6 +126,7 @@ claim that every JavaScript input has the same behavior after translation.
 | `js-param-array-inferred` | An unannotated array parameter takes the element/type contract of the arrays its calls supply |
 | `js-sort-order` | An inconsistent double comparator, including NaN cases, is given the translation's stable-sort order |
 | `js-throw-string` | Text thrown out of a function becomes an `Error` carrying that message |
+| `js-locale-compare` | `localeCompare` is ICU's root collation of ASCII strings: a string with a code unit beyond U+007F raises a `NotSupportedException` where JavaScript returns its order, and a default locale that orders ASCII otherwise than root (`da`, `lt`) gives JavaScript another order (#3007) |
 
 ## Refusals and diagnostics
 

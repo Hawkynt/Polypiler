@@ -55,6 +55,7 @@ public sealed class JavaScriptStringImportTests {
     ("s.padStart(n[, f])", "/** @param {string} s */ export function f(s) { return s.padStart(5, \"ab\"); }", [(new object[] { "x" }, "ababx"), (new object[] { "abcdef" }, "abcdef")]),
     ("s.padEnd(n[, f])", "/** @param {string} s */ export function f(s) { return s.padEnd(4) + \"|\"; }", [(new object[] { "x" }, "x   |")]),
     ("s.repeat(n)", "/** @param {string} s @param {int32} i */ export function f(s, i) { return s.repeat(i); }", [(new object[] { "ab", 3 }, "ababab"), (new object[] { "ab", 0 }, "")]),
+    ("s.localeCompare(t) on ASCII", "/** @param {string} s @param {string} t */ export function f(s, t) { return s.localeCompare(t); }", [(new object[] { "a", "B" }, "-1"), (new object[] { "a", "A" }, "-1"), (new object[] { "ab", "Aa" }, "1"), (new object[] { "x", "x" }, "0")]),
     ("s.toUpperCase()", "export function f(s) { return s.toUpperCase(); }", [(new object[] { "Straße" }, "STRASSE"), (new object[] { "" }, "")]),
     ("s.toLowerCase()", "export function f(s) { return s.toLowerCase(); }", [(new object[] { "ΣΑΣ" }, "σας"), (new object[] { "A" }, "a")]),
     ("s.replace(/class/g, r), s.replaceAll(/class/g, r)", "export function f(s) { return s.replace(/[^A-Z]+/g, '-') + s.replaceAll(/a/g, 'b'); }", [(new object[] { "aBCa1D" }, "-BC-D" + "bBCb1D")]),
@@ -104,7 +105,7 @@ public sealed class JavaScriptStringImportTests {
   /// <summary>Test design 9: every refused construct, by name, with its reason; nothing is written.</summary>
   [TestCase("/** @param {string} s */ export function f(s) { return s.toLocaleUpperCase(); }", "toLocaleUpperCase, which depends on the locale")]
   [TestCase("/** @param {string} s */ export function f(s) { return s.toUpperCase(1); }", "toUpperCase with 1 arguments")]
-  [TestCase("/** @param {string} s */ export function f(s) { return s.localeCompare(\"a\"); }", "localeCompare, which depends on the locale")]
+  [TestCase("/** @param {string} s */ export function f(s) { return s.localeCompare(\"a\", \"de\"); }", "localeCompare with locales or options, which depend on the locale")]
   [TestCase("/** @param {string} s */ export function f(s) { return s.normalize(); }", "normalize")]
   [TestCase("/** @param {string} s */ export function f(s) { return String.raw`a${s}`; }", "the tagged template String.raw")]
   [TestCase("/** @param {string} s */ export function f(s) { return s.replace(/bc/g, \"x\"); }", "replace with a regular expression that matches more than one class of code units")]

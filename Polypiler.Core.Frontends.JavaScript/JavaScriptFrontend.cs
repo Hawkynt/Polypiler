@@ -206,6 +206,18 @@ public static partial class JavaScriptFrontend {
     + "than the Array: the imported code copies it into the list or the wider array, so a write through one is not seen through the "
     + "other, where JavaScript has the one Array");
 
+  /// <summary>
+  /// The caveat of a module that calls <c>localeCompare</c> (#3007): the translation has the collation of ASCII only, so a string
+  /// beyond it raises a <c>NotSupportedException</c> where JavaScript returns its order.
+  /// </summary>
+  public const string LocaleCompareCaveat = "js-locale-compare";
+
+  private static readonly ImportCaveat _localeCompare = new(
+    LocaleCompareCaveat,
+    "localeCompare is ICU's root collation of ASCII strings: where either string holds a code unit beyond U+007F JavaScript returns "
+    + "its order, the imported code raises a NotSupportedException; a default locale that orders ASCII otherwise than root, such as "
+    + "da or lt, gives JavaScript another order");
+
   private static readonly ImportCaveat _frozen = new(
     Frozen,
     "an Array is handed to Object.freeze, which the imported code takes as the array itself: a later write to one of its "
@@ -456,7 +468,8 @@ public static partial class JavaScriptFrontend {
     var module = new IrModule(
       Path.GetFileNameWithoutExtension(path),
       lowered,
-      [.. constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal))]) {
+      [.. constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal)),
+      .. Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Constants(lowered.Select(function => function.Name))]) {
       Types = [.. enums.Select(named => named.Type).OfType<IrEnumType>(), .. lowering.Structs(lowered, inference.Shapes), .. classes.Select(owner => owner.Ir)],
       Globals = [.. state.Select(global => global.Global!)],
       Initializer = assigning?.Name ?? initializer?.Name,
@@ -502,6 +515,9 @@ public static partial class JavaScriptFrontend {
 
     if (lowering.CopiesArray)
       caveats.Add(_arrayCopy);
+
+    if (lowering.Helpers.Contains(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.LocaleCompare))
+      caveats.Add(_localeCompare);
 
     var ordered = models.Where(model => !model.Candidate.IsNested).OrderBy(model => model.Candidate.Anchor.Start).ToList();
     var integers = Signatures(ordered, parameter => parameter.IsIntegerByUse && parameter.Parameter!.Type.IsWord);
