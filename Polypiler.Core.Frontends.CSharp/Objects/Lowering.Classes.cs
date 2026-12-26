@@ -231,6 +231,7 @@ internal sealed partial class Lowering {
         method.IsStatic ? null : Receiver(declared), null, member.Body, member.ExpressionBody?.Expression));
     }
 
+    this.BorrowedMembers(symbol, type, declared, methods, properties, names);
     var explicitConstructors = type.Members.OfType<ConstructorDeclarationSyntax>().ToList();
     foreach (var constructor in explicitConstructors) {
       var constructorSymbol = model.GetDeclaredSymbol(constructor)!;
@@ -396,10 +397,13 @@ internal sealed partial class Lowering {
         return null;
 
       var method = new IrMethod(name, names.Next((kind == IrMethodKind.Getter ? "get_" : "set_") + name), false) {
-        Kind = kind, Visibility = visibility, Implements = this.InterfaceMembers(accessorSymbol)
+        Kind = kind, Visibility = visibility, Dispatch = this.DispatchOf(accessorSymbol), Implements = this.InterfaceMembers(accessorSymbol)
       };
       methods.Add(method);
       this._methods[accessorSymbol] = method;
+      if (this._lent.Contains(accessorSymbol))
+        this._lentAccessors[accessorSymbol] = (path, model, node, body, expression);
+
       this.Body(owner, () => this.Function(method.Function, false, accessorSymbol, node, [], Receiver(owner), null, body, expression));
       return method;
     }
@@ -628,7 +632,7 @@ internal sealed partial class Lowering {
       var value = this.Value(entry.Right);
       if (this.AccessedProperty(member, name) is { } computed)
         stores.Add(computed.Setter is { } setter
-          ? new IrExprStmt(new IrMethodCall(IrType.Void, setter, new IrLocalRef(target), [value]))
+          ? new IrExprStmt(new IrMethodCall(IrType.Void, setter, new IrLocalRef(target), [value]) { Kind = setter.IsVirtual ? IrMethodCallKind.Virtual : IrMethodCallKind.Direct })
           : throw new UnsupportedException(expression, $"a write of the property {computed.Name}, which has no setter"));
       else
         stores.Add(this.AccessedField(member, name) is { } field

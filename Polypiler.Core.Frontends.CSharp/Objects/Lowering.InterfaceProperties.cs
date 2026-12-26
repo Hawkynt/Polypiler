@@ -12,8 +12,8 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>Whether a property implements a property of an interface of the file.</summary>
-  private bool IsContracted(IPropertySymbol property) => this.InterfaceMembers(property.GetMethod).Count > 0 || this.InterfaceMembers(property.SetMethod).Count > 0;
+  /// <summary>Whether a property implements a property of an interface of the file, for its own class or for one derived from it.</summary>
+  private bool IsContracted(IPropertySymbol property) => this._lent.Contains(property.GetMethod!) || this.InterfaceMembers(property.GetMethod).Count > 0 || this.InterfaceMembers(property.SetMethod).Count > 0;
 
   /// <summary>Declares the field and the accessors of an automatic property that implements one of an interface.</summary>
   private IrProperty ContractedProperty(IPropertySymbol symbol, IrType type, IrVisibility visibility, IrClassType owner, List<IrField> fields, List<IrMethod> methods, MemberNames names) {
@@ -26,19 +26,11 @@ internal sealed partial class Lowering {
 
     IrMethod Accessor(IMethodSymbol accessor, IrMethodKind kind) {
       var method = new IrMethod(name, names.Next((kind == IrMethodKind.Getter ? "get_" : "set_") + name), false) {
-        Kind = kind, Visibility = visibility, Implements = this.InterfaceMembers(accessor)
+        Kind = kind, Visibility = visibility, Dispatch = this.DispatchOf(accessor), Implements = this.InterfaceMembers(accessor)
       };
       methods.Add(method);
       this._methods[accessor] = method;
-      this.Body(owner, () => {
-        var receiver = Receiver(owner);
-        var self = new IrLocalRef(receiver);
-        if (kind == IrMethodKind.Getter)
-          return new IrFunction(method.Function, false, type, [receiver], [], new IrBlock([new IrReturn(new IrFieldLoad(self, field))]));
-
-        var value = new IrLocal("value", type);
-        return new IrFunction(method.Function, false, IrType.Void, [receiver, value], [], new IrBlock([new IrFieldStore(self, field, new IrLocalRef(value))]));
-      });
+      this.Body(owner, () => FieldAccessor(method, field, owner));
       return method;
     }
 
@@ -50,6 +42,17 @@ internal sealed partial class Lowering {
     };
     this._properties[symbol] = property;
     return property;
+  }
+
+  /// <summary>An accessor of a class that returns or writes a field, its own or one of a base class.</summary>
+  private static IrFunction FieldAccessor(IrMethod method, IrField field, IrClassType owner) {
+    var receiver = Receiver(owner);
+    var self = new IrLocalRef(receiver);
+    if (method.Kind == IrMethodKind.Getter)
+      return new IrFunction(method.Function, false, field.Type, [receiver], [], new IrBlock([new IrReturn(new IrFieldLoad(self, field))]));
+
+    var value = new IrLocal("value", field.Type);
+    return new IrFunction(method.Function, false, IrType.Void, [receiver, value], [], new IrBlock([new IrFieldStore(self, field, new IrLocalRef(value))]));
   }
 
   /// <summary>The property whose accessors a use of a member calls, or <see langword="null"/> where it is a field there.</summary>

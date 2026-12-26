@@ -66,6 +66,7 @@ internal sealed partial class Lowering {
       }
 
       declared.Inherit(@base, interfaces);
+      this.FindLent(symbol);
     }
 
     return [.. declarations.Select(entry => entry.Type).OrderBy(type => depths[type])];
@@ -147,7 +148,7 @@ internal sealed partial class Lowering {
   /// A method with the dispatch its modifiers give it - abstract, virtual, an override of the method
   /// of a base class it replaces, or a sealed override - and the methods of interfaces it implements.
   /// </summary>
-  private IrMethod Dispatched(IMethodSymbol symbol, SyntaxNode node, IrMethod method) {
+  private IrMethod Dispatched(IMethodSymbol symbol, MethodDeclarationSyntax node, IrMethod method) {
     this.NotHiding(symbol, node);
     if (symbol.IsStatic)
       return method;
@@ -163,7 +164,12 @@ internal sealed partial class Lowering {
       method = method with { Dispatch = IrDispatch.Abstract };
     } else if (symbol.IsVirtual) {
       method = method with { Dispatch = IrDispatch.Virtual };
+    } else {
+      method = method with { Dispatch = this.DispatchOf(symbol) };
     }
+
+    if (this._lent.Contains(symbol))
+      this._lentMethods[symbol] = (path, model, node);
 
     return method with { Implements = this.InterfaceMembers(symbol) };
   }
@@ -192,14 +198,15 @@ internal sealed partial class Lowering {
     => first is IMethodSymbol { Parameters: var some } && second is IMethodSymbol { Parameters: var others }
       && !some.Select(parameter => parameter.Type).SequenceEqual(others.Select(parameter => parameter.Type), SymbolEqualityComparer.Default);
 
-  /// <summary>The methods of the interfaces of the file that a method of a class implements, implicitly or explicitly.</summary>
+  /// <summary>The methods of the interfaces of the file that a method of a class implements, implicitly or explicitly, or by an override of the abstract method that does.</summary>
   private List<IrMethod> InterfaceMembers(IMethodSymbol? symbol) {
     if (symbol is null)
       return [];
 
     var owner = symbol.ContainingType;
     return [.. owner.AllInterfaces.Where(this._interfaces.ContainsKey).SelectMany(contract => contract.GetMembers().OfType<IMethodSymbol>())
-      .Where(member => SymbolEqualityComparer.Default.Equals(owner.FindImplementationForInterfaceMember(member), symbol))
+      .Where(member => owner.FindImplementationForInterfaceMember(member) is { } made
+        && (SymbolEqualityComparer.Default.Equals(made, symbol) || made.IsAbstract && SymbolEqualityComparer.Default.Equals(made, symbol.OverriddenMethod)))
       .Select(member => this._methods.GetValueOrDefault(member)).OfType<IrMethod>()];
   }
 
@@ -315,6 +322,9 @@ internal sealed partial class Lowering {
   private void Constructed(IrModule module) {
     // A field initializer of C# runs before the base constructor: no call an override implements is the same in its order (#1402).
     foreach (var (_, call) in IrConstruction.VirtualCalls(module, strict: true)) {
+      if (this.IsLentSlot(call.Method))
+        continue;
+
       var (file, node) = this._sites[call];
       path = file;
       this.Report(new UnsupportedException(node, "a virtual call on 'this' during construction"));
