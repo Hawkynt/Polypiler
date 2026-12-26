@@ -204,7 +204,7 @@ public sealed class VBScriptInPlaceTests {
       new IrDeclare(i, I(0)), new IrFor(Bin(IrBinaryOp.Less, R(i), bound), Block(new IrAssign(_y, Bin(IrBinaryOp.Add, R(_y), I(1)))), Block(new IrExprStmt(new IrStep(R(i), true, false, false))))]), new IrReturn(R(_y)));
     var module = new IrModule("M", [Counted("Shrinking", In(R(_x), new IrAssign(_x, Bin(IrBinaryOp.Subtract, R(_x), I(2))))), Counted("Fixed", R(_x))]);
     Assert.That((int)IrInterpreter.Call(module, "Shrinking", [])!, Is.EqualTo(3));
-    Assert.That(AssertInterpreted(module, "Shrinking", "Fixed"), Does.Contain("For i = 0 To (x) - 1"));
+    Assert.That(AssertInterpreted(module, "Shrinking", "Fixed"), Does.Contain("For i = 0 To x - 1"));
   }
 
   /// <summary>Test design 8: no lambda may await, so an await in such a statement is refused; one that runs first is written.</summary>
