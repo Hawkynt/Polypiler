@@ -9,11 +9,13 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.VisualBasic;
 
 /// <summary>
-/// The steps of <c>be-vb-counted-loops.feature</c> (#3536), <c>be-vb-steps.feature</c> (#3537) and
-/// <c>be-vb-elements.feature</c> (#3551) in <c>tests/features/lang/vb</c>: a C# function through the Visual Basic .NET backend, compiled by Roslyn's
-/// Visual Basic compiler and called with an array.
+/// The steps of <c>be-vb-counted-loops.feature</c> (#3536), <c>be-vb-steps.feature</c> (#3537),
+/// <c>be-vb-elements.feature</c> (#3551), <c>be-vb-text-constants.feature</c> (#3631) and <c>be-vb-bindings.feature</c> (#3632)
+/// in <c>tests/features/lang/vb</c>: a C# function through the Visual Basic .NET backend, compiled by Roslyn's Visual Basic
+/// compiler and called with an array.
 /// </summary>
-[Binding, Scope(Feature = "Counted loops in Visual Basic .NET"), Scope(Feature = "Steps inside a statement in Visual Basic .NET"), Scope(Feature = "Elements and comparisons in Visual Basic .NET")]
+[Binding, Scope(Feature = "Counted loops in Visual Basic .NET"), Scope(Feature = "Steps inside a statement in Visual Basic .NET"), Scope(Feature = "Elements and comparisons in Visual Basic .NET"),
+  Scope(Feature = "Text constants in Visual Basic .NET"), Scope(Feature = "Assignments inside a statement in Visual Basic .NET")]
 public sealed class VisualBasicLoopSteps {
 
   private string _function = "";
