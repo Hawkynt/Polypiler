@@ -133,11 +133,10 @@ public sealed class UnionAndShapeTests {
   }
 
   [Test]
-  public void AClassOfFieldsWithAConstructor_RunsTheConstructorOnTheNewObject() {
+  public void AClassOfFieldsWithAConstructor_IsAStructLiteral() {
     var text = Emit(UnionCases.Module());
     Assert.That(text, Does.Contain("type Box struct {\n\tValue int32\n}"));
-    Assert.That(text, Does.Contain("func boxCtor(this *Box) {\n\tthis.Value = 4\n}"));
-    Assert.That(text, Does.Contain("t := &Box{}\n\t\tboxCtor(t)"));
+    Assert.That(text, Does.Contain("&Box{Value: 4}").And.Not.Contain("boxCtor"));
   }
 
   [Test]

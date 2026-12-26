@@ -13,6 +13,24 @@ Feature: Go backend: strings made of code units and regular-expression tests
       | go1.18  |
       | go1.27  |
 
+  Scenario Outline: Texts tested to be ASCII are cut by bytes and give what node gives
+    Given the JavaScript functions that cut texts they have tested
+    When they are translated to Go for "<profile>"
+    Then every call gives what node gives
+    And the package contains "length := int32(len(hex))"
+    And the package contains "hex[i:"
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A text no pattern has tested is cut by code units
+    Given the C# source "public static class Texts { public static string F(string s, int i) => s.Substring(0, i); }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "plySubstring(s, 0, i)"
+    And the package does not contain "s[:i]"
+
   Scenario: A hexadecimal text is tested with one compiled pattern
     Given a function that tests its parameter with the pattern "^[0-9A-Fa-f]*$"
     When it is translated to Go for "go1.27"

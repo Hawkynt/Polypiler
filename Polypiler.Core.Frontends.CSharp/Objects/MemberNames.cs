@@ -11,12 +11,19 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed class MemberNames(string owner, INamedTypeSymbol type) {
 
-  private readonly HashSet<string> _declared = [.. type.GetMembers().Select(member => member is IMethodSymbol method ? Of(method) : member.Name)];
+  private readonly HashSet<string> _declared = [.. type.GetMembers().Select(Of)];
 
   private readonly HashSet<string> _given = [.. type.GetMembers().OfType<IFieldSymbol>().Where(field => field.IsStatic).Select(field => field.Name)];
 
-  /// <summary>The name of a method in the IR: an explicit implementation is named as the method of the interface it implements.</summary>
-  public static string Of(IMethodSymbol symbol) => symbol.ExplicitInterfaceImplementations is [var implemented, ..] ? implemented.Name : symbol.Name;
+  /// <summary>The name of a member in the IR: an explicit implementation is named as the member of the interface it implements.</summary>
+  public static string Of(ISymbol symbol) => Implemented(symbol)?.Name ?? symbol.Name;
+
+  /// <summary>The member of an interface a method or a property implements explicitly, or <see langword="null"/>.</summary>
+  public static ISymbol? Implemented(ISymbol symbol) => symbol switch {
+    IMethodSymbol { ExplicitInterfaceImplementations: [var method, ..] } => method,
+    IPropertySymbol { ExplicitInterfaceImplementations: [var property, ..] } => property,
+    _ => null
+  };
 
   /// <summary>The name of the next function of a member.</summary>
   public string Next(string name) {

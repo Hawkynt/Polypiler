@@ -18,7 +18,7 @@ namespace Polypiler.Tests.Acceptance.Go;
 /// and the forms of the Cipher files in JavaScript, vetted, built and run by the pinned go, and compared with the
 /// C# compiler's build, with what node gives and with the interpreter; and of <c>be-go-exception-classes.feature</c>
 /// (#2960), the same for exception classes the module declares, for clauses of classes of the library (#3212) and for
-/// filters that test the class of the exception (#3231).
+/// filters that test the class of the exception (#3231); and for the panics of indexes checked to be an int (#3461).
 /// </summary>
 [Binding, Scope(Feature = "Go backend: handlers of exceptions"), Scope(Feature = "Go backend: exception classes of the module")]
 public sealed class GoExceptionSteps {
@@ -44,6 +44,9 @@ public sealed class GoExceptionSteps {
 
   [Given("^the C# filters that test the class of the exception$")]
   public void TheFilters() => this.Compile(GoExceptionFilterCases.Source, GoExceptionFilterCases.Calls);
+
+  [Given("^the C# indexes checked to be an int$")]
+  public void TheIndexes() => this.Compile(GoIndexCases.Source, GoIndexCases.Calls);
 
   private void Compile(string source, IReadOnlyList<PrototypeCall> calls) {
     this._module = PrototypeFixture.Import("Handlers.cs", source);

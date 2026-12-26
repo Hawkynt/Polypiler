@@ -43,7 +43,7 @@ public sealed class ExceptionClassTests {
   [Test]
   public void AClassWithAField_StoresItBehindTheMessage() {
     var text = Text(Coded, "public static void F(int k) { throw new Coded(\"a\", k); }");
-    Assert.That(text, Does.Contain("type Coded struct {\n\tmessage string\n\tCode    int32\n}").And.Contain("\tcoded := &Coded{}\n\tcoded.message = m\n\tcoded.Code = c\n\treturn coded\n"));
+    Assert.That(text, Does.Contain("type Coded struct {\n\tmessage string\n\tCode    int32\n}").And.Contain("\treturn &Coded{message: m, Code: c}\n"));
   }
 
   // .NET words the message of an exception made without one: Exception with the class of the object, any other class of the library with its own text.

@@ -21,6 +21,14 @@ internal static partial class CppHelpers {
   public const string ToInt32 = "ply_to_int32";
   public const string RoundHalfUp = "ply_round_half_up";
   public const string ParseIntEcma = "ply_parse_int_ecma";
+  public const string DecimalEnd = "ply_decimal_end";
+  public const string DecimalValue = "ply_decimal_value";
+  public const string ParseRealEcma = "ply_parse_real_ecma";
+  public const string ParseNumberEcma = "ply_parse_number_ecma";
+  public const string ParseFloatEcma = "ply_parse_float_ecma";
+  public const string NetNumber = "ply_net_number";
+  public const string ParseNet = "ply_parse_net";
+  public const string ParseRealNet = "ply_parse_real_net";
   public const string FloatMin = "ply_fmin";
   public const string FloatMax = "ply_fmax";
   public const string IntAbs = "ply_abs";
@@ -71,6 +79,7 @@ internal static partial class CppHelpers {
   public const string GenericCompare = "ply_compare";
   public const string FormatFloat = "ply_format_float";
   public const string ToFixed = "ply_to_fixed";
+  public const string FixedNet = "ply_fixed_net";
   public const string ToRadix = "ply_to_radix";
   public const string ToUtf16 = "ply_to_u16";
   public const string PlyTask = "PlyTask";
@@ -106,9 +115,9 @@ internal static partial class CppHelpers {
     PlyBigInt, PlyTask, PlySpan, PlyMap, PlySet,
     CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight,
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
-    CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
+    CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
-    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy, TableCopy,
+    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy, TableCopy, Append, AppendAll,
     Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
@@ -117,7 +126,7 @@ internal static partial class CppHelpers {
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
     ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListIndexOf,
-    GenericCompare, FormatFloat, ToFixed, ToRadix, ToUtf16,
+    GenericCompare, FormatFloat, ToFixed, FixedNet, ToRadix, ToUtf16,
     HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
 
@@ -128,6 +137,8 @@ internal static partial class CppHelpers {
     [PostDecrement] = StepOf(PostDecrement, '-', isPostfix: true),
     [PreIncrement] = StepOf(PreIncrement, '+', isPostfix: false),
     [PreDecrement] = StepOf(PreDecrement, '-', isPostfix: false),
+    [Append] = AppendSpec,
+    [AppendAll] = AppendAllSpec,
 
     [CheckedAdd] = new("""
       template <typename T>
@@ -379,6 +390,187 @@ internal static partial class CppHelpers {
         return negative ? -value : value;
       }
       """, ["<cmath>", "<cstddef>", "<cstdint>", "<cstdlib>", "<limits>", "<string>"]),
+
+    // Behind the longest decimal literal without a sign from a position on, or the position itself without one: ECMA-262's
+    // StrUnsignedDecimalLiteral without Infinity, and with Groups the one of .NET, whose digits in front of the point take commas.
+    [DecimalEnd] = new("""
+      template <bool Groups>
+      std::size_t ply_decimal_end(std::string_view text, std::size_t at) {
+        const auto digits = [text](std::size_t from) {
+          while (from < text.size() && text[from] >= '0' && text[from] <= '9')
+            ++from;
+          return from;
+        };
+        const std::size_t whole = digits(at);
+        std::size_t end = whole;
+        if constexpr (Groups)
+          while (end > at && end < text.size() && text[end] == ',')
+            end = digits(end + 1);
+        if (end < text.size() && text[end] == '.') {
+          const std::size_t fraction = digits(end + 1);
+          if (whole == at && fraction == end + 1)
+            return at;
+          end = fraction;
+        }
+        if (end > at && end < text.size() && (text[end] == 'e' || text[end] == 'E')) {
+          std::size_t mark = end + 1;
+          if (mark < text.size() && (text[mark] == '+' || text[mark] == '-'))
+            ++mark;
+          const std::size_t exponent = digits(mark);
+          if (exponent > mark)
+            end = exponent;
+        }
+        return end;
+      }
+      """, ["<cstddef>", "<string_view>"]),
+
+    // The number nearest to a decimal literal with an optional sign. Without its point it reads the same in every locale;
+    // std::from_chars would need none of this, but libc++ has it for floating-point types from LLVM 20 on.
+    [DecimalValue] = new("""
+      template <typename T>
+      T ply_decimal_value(std::string_view literal) {
+        std::string digits;
+        std::int64_t exponent = 0;
+        bool fraction = false;
+        std::size_t at = 0;
+        for (; at < literal.size() && literal[at] != 'e' && literal[at] != 'E'; ++at) {
+          if (literal[at] == '.') {
+            fraction = true;
+          } else if (literal[at] != ',') {
+            digits += literal[at];
+            if (fraction)
+              --exponent;
+          }
+        }
+        if (at < literal.size()) {
+          ++at;
+          const bool negative = literal[at] == '-';
+          if (negative || literal[at] == '+')
+            ++at;
+          std::int64_t written = 0;
+          for (; at < literal.size(); ++at)
+            if (written < 1000000000000)
+              written = written * 10 + (literal[at] - '0');
+          exponent += negative ? -written : written;
+        }
+        digits.append(1, 'e').append(std::to_string(exponent));
+        if constexpr (std::is_same_v<T, float>)
+          return std::strtof(digits.c_str(), nullptr);
+        else
+          return std::strtod(digits.c_str(), nullptr);
+      }
+      """, ["<cstddef>", "<cstdint>", "<cstdlib>", "<string>", "<string_view>", "<type_traits>"]),
+
+    // The longest prefix that is a number of ECMA-262 without a radix, and its length; a NaN and 0 without one.
+    [ParseRealEcma] = new("""
+      std::pair<double, std::size_t> ply_parse_real_ecma(std::string_view text) {
+        const std::size_t start = !text.empty() && (text[0] == '+' || text[0] == '-') ? 1 : 0;
+        if (text.substr(start, 8) == "Infinity")
+          return {text[0] == '-' ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity(), start + 8};
+        const std::size_t end = ply_decimal_end<false>(text, start);
+        if (end == start)
+          return {std::numeric_limits<double>::quiet_NaN(), 0};
+        return {ply_decimal_value<double>(text.substr(0, end)), end};
+      }
+      """, ["<cstddef>", "<limits>", "<string_view>", "<utility>"]),
+
+    // ECMA-262's StringToNumber: Number(s) and +s.
+    [ParseNumberEcma] = new("""
+      double ply_parse_number_ecma(std::string_view text) {
+        constexpr std::string_view space = "\t\n\v\f\r \xA0";
+        const std::size_t first = text.find_first_not_of(space);
+        if (first == std::string_view::npos)
+          return 0.0;
+        text = text.substr(first, text.find_last_not_of(space) + 1 - first);
+        if (text.size() > 2 && text[0] == '0') {
+          const char mark = static_cast<char>(text[1] | 0x20);
+          const std::int32_t radix = mark == 'x' ? 16 : mark == 'o' ? 8 : mark == 'b' ? 2 : 0;
+          if (radix != 0) {
+            constexpr std::string_view digits = "0123456789abcdefABCDEF";
+            text.remove_prefix(2);
+            if (text.find_first_not_of(radix == 16 ? digits : digits.substr(0, static_cast<std::size_t>(radix))) != std::string_view::npos)
+              return std::numeric_limits<double>::quiet_NaN();
+            return ply_parse_int_ecma(std::string(text), radix);
+          }
+        }
+        const auto [value, length] = ply_parse_real_ecma(text);
+        return length == text.size() ? value : std::numeric_limits<double>::quiet_NaN();
+      }
+      """, ["<cstddef>", "<cstdint>", "<limits>", "<string>", "<string_view>"]),
+
+    // ECMA-262's parseFloat.
+    [ParseFloatEcma] = new("""
+      double ply_parse_float_ecma(std::string_view text) {
+        text.remove_prefix(std::min(text.size(), text.find_first_not_of("\t\n\v\f\r \xA0")));
+        return ply_parse_real_ecma(text).first;
+      }
+      """, ["<algorithm>", "<string_view>"]),
+
+    // The sign and the digits of a text .NET parses with the invariant culture, by NumberStyles.Integer or by Float and
+    // AllowThousands, whose end digits_end finds: without the white space around them and the NUL units at the end; empty for a text of another form.
+    [NetNumber] = new("""
+      template <typename End>
+      std::string_view ply_net_number(std::string_view text, End digits_end) {
+        const auto space = [](char c) { return c == ' ' || (c >= '\t' && c <= '\r'); };
+        std::size_t first = 0;
+        while (first < text.size() && space(text[first]))
+          ++first;
+        const std::size_t digits = first < text.size() && (text[first] == '-' || text[first] == '+') ? first + 1 : first;
+        const std::size_t last = digits_end(text, digits);
+        std::size_t end = last;
+        while (end < text.size() && space(text[end]))
+          ++end;
+        while (end < text.size() && text[end] == '\0')
+          ++end;
+        return last > digits && end == text.size() ? text.substr(first, last - first) : std::string_view{};
+      }
+      """, ["<cstddef>", "<string_view>"]),
+
+    // .NET's Parse of an integer: the form of the text is checked before the range of the type.
+    [ParseNet] = new("""
+      template <typename T>
+      T ply_parse_net(std::string_view text) {
+        std::string_view number = ply_net_number(text, [](std::string_view all, std::size_t at) {
+          while (at < all.size() && all[at] >= '0' && all[at] <= '9')
+            ++at;
+          return at;
+        });
+        if (number.empty())
+          throw std::invalid_argument("invalid format");
+        const bool negative = number[0] == '-';
+        if (number[0] == '+' || (std::is_unsigned_v<T> && negative))
+          number.remove_prefix(1);
+        T value{};
+        const bool inside = std::from_chars(number.data(), number.data() + number.size(), value).ec == std::errc{};
+        if (!inside || (std::is_unsigned_v<T> && negative && value != 0))
+          throw std::overflow_error("integer overflow");
+        return value;
+      }
+      """, ["<charconv>", "<cstddef>", "<stdexcept>", "<string_view>", "<system_error>", "<type_traits>"]),
+
+    // .NET's Parse of a floating-point number: digits, or a name in any case between the white space of Unicode.
+    [ParseRealNet] = new("""
+      template <typename T>
+      T ply_parse_real_net(std::string_view text) {
+        const std::string_view number = ply_net_number(text, ply_decimal_end<true>);
+        if (!number.empty())
+          return ply_decimal_value<T>(number);
+        constexpr std::string_view space = "\t\n\v\f\r \x85\xA0";
+        text.remove_prefix(std::min(text.size(), text.find_first_not_of(space)));
+        text = text.substr(0, text.find_last_not_of(space) + 1);
+        const bool negative = !text.empty() && text[0] == '-';
+        if (negative || (!text.empty() && text[0] == '+'))
+          text.remove_prefix(1);
+        const auto is = [text](std::string_view name) {
+          return std::equal(text.begin(), text.end(), name.begin(), name.end(), [](char unit, char letter) { return (unit | 0x20) == letter; });
+        };
+        if (is("infinity"))
+          return negative ? -std::numeric_limits<T>::infinity() : std::numeric_limits<T>::infinity();
+        if (is("nan"))
+          return std::numeric_limits<T>::quiet_NaN();
+        throw std::invalid_argument("invalid format");
+      }
+      """, ["<algorithm>", "<limits>", "<stdexcept>", "<string_view>"]),
 
     [FloatMin] = new("""
       template <typename T>
@@ -1098,6 +1290,18 @@ internal static partial class CppHelpers {
         if (std::fmod(std::ldexp(std::abs(value), digits + 1), 4.0) == 1.0)
           ++end[-1];
         return std::string(text, end);
+      }
+      """, ["<charconv>", "<cmath>", "<string>"]),
+
+    [FixedNet] = new("""
+      std::string ply_fixed_net(double value, int digits) {
+        if (std::isnan(value))
+          return "NaN";
+        if (std::isinf(value))
+          return value < 0 ? "-Infinity" : "Infinity";
+        // A sign, the 309 digits of the largest double, the point and 15 digits.
+        char text[326];
+        return std::string(text, std::to_chars(text, text + sizeof(text), value, std::chars_format::fixed, digits).ptr);
       }
       """, ["<charconv>", "<cmath>", "<string>"]),
 

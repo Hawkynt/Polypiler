@@ -196,7 +196,7 @@ public sealed class CppOperandOrderTests {
   [Test]
   public void AConditionalOperand_IsALambdaInPlace()
     => Assert.That(Written("return Above(5) && Weigh(Next(), Next()) > 0 ? 1 : 0;"),
-      Does.Contain("(above(5) && [&]() -> bool { std::int32_t ply_held1 = next(); return (weigh(ply_held1, next()) > 0); }())"));
+      Does.Contain("(above(5) && [&]() -> bool { std::int32_t ply_held1 = next(); return weigh(ply_held1, next()) > 0; }())"));
 
   /// <summary>Test design 8 and 9: an array is not copied, only the index it is read by is held.</summary>
   [Test]
