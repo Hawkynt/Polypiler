@@ -168,6 +168,13 @@ one of the type or a key may be a NaN, a map of entries linked in the order of i
 ([Go backend](../architecture/GO-BACKEND.md#maps-and-sets), #3088). A loop in .NET's order over a map the
 module removes from, and a checked loop whose body may insert, are `PLY2160`.
 
+## Visual Basic .NET backend
+
+A list is a `List(Of T)` (#3220), a map a `Dictionary(Of K, V)`, a set a `HashSet(Of T)` (#3343); a loop over them is
+`For Each` ([Visual Basic backend](../architecture/VISUALBASIC-BACKEND.md#visual-basic-net)). A loop in JavaScript's
+order over a map or a set of a type the module removes from, and a live loop that may change what it walks, are
+`PLY2657` (#3347).
+
 ## JVM backend
 
 A list whose elements are numbers, booleans or enums is an object of a class of the translation that
