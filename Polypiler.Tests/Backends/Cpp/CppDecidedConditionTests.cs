@@ -148,6 +148,7 @@ public sealed class CppDecidedConditionTests {
     IrStmt[] others = [
       new IrForEachCollection(R(items), EnumerationMode.Live, _y, null, Block(Set(3))),
       new IrForEachSequence(_y, R(sequence), Block(Set(3))),
+      new IrUsing(_y, I(0), new IrMethod("Dispose", "Dispose", false), Block(Set(3))),
       new IrExprStmt(new IrInvoke(IrType.I32, IrLambda.Of([], IrType.I32, [_y], Block(new IrDeclare(_y, I(2)), new IrReturn(R(_y)))), []))
     ];
     IrBlock Body(IrLocal[] parameters, params IrStmt[] body)

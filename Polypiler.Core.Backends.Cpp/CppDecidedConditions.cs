@@ -33,9 +33,10 @@ internal static class CppDecidedConditions {
     var tidied = new O0005DeadCode().Run(module, function => !IrBlockValues.Holds(function), (_, _) => { });
     var constructors = module.Types.OfType<IrClassType>().SelectMany(type => type.Constructors).Select(constructor => constructor.Function).ToHashSet(StringComparer.Ordinal);
     var chained = module.Functions.Where(function => constructors.Contains(function.Name)).ToDictionary(function => function.Name, function => Chain(function, constructors), StringComparer.Ordinal);
-    return tidied with { Functions = [.. tidied.Functions.Select(function => chained.GetValueOrDefault(function.Name) is { } chain && Chain(function, constructors) is null
+    var functions = tidied.Functions.Select(function => chained.GetValueOrDefault(function.Name) is { } chain && Chain(function, constructors) is null
       ? function with { Body = new IrBlock([chain, .. function.Body.Statements]) }
-      : function)] };
+      : function).ToList();
+    return tidied with { Functions = functions };
   }
 
   /// <summary>

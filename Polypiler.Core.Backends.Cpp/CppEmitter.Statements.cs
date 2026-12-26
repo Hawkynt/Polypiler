@@ -211,8 +211,9 @@ public static partial class CppEmitter {
     /// <summary>Writes a choice; a branch that is empty is not written where the test of the other one says as much (#3451).</summary>
     private void EmitIf(IrIf @if, StringBuilder text, int indent) {
       var pad = Indent(indent);
+      var current = @if;
       text.Append(pad);
-      for (var current = @if; ; ) {
+      while (true) {
         var isElseAlone = current is { Then.Statements: [], Else.Statements: not ([] or [IrIf]) };
         text.Append("if (").Append(isElseAlone ? CppText.Condition(CppText.Not(this.EmitExpr(current.Condition))) : this.EmitCondition(current.Condition)).Append(") {\n");
         this.EmitBlockStatements(isElseAlone ? current.Else! : current.Then, text, indent + 1);
