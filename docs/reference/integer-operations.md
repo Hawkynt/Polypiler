@@ -382,6 +382,19 @@ it overrides has no copy, and neither has a constructor.
   its seed one after the other, is a word after each of the eight. It is forgotten where other code may write a field of
   that name: at a store into it through another object, at a call that writes it or of which nobody knows what it does,
   in a handler and behind a `finally`, and around each element of a collection.
+- Such a field that also gets numbers which are no words is a `long` too when no read can tell, as a variable is
+  ([#3611](https://github.com/Hawkynt/Polypiler/issues/3611)): the state of `random/xoshiro256plus`, which shifts `_s1`
+  to the left without a mask, stores the low 64 bits. One read of the whole number, in whatever class, takes the field
+  back, and with it those it is assigned from. Java code that reads the field gets the low 64 bits; one that the module
+  writes and never reads stays a `BigInteger`.
+- A number of which more than the low 64 bits are wanted, but no more than 128, is two `long`
+  ([#3629](https://github.com/Hawkynt/Polypiler/issues/3629)): in `cut(a * b >> 64n)` the high half of the product of two
+  words is `MulHighUnsigned64`, and `const p = a * b`, read as `cut(p)` and `cut(p >> 64n)`, is the variables `p$low` and
+  `p$high`. `+`, `-`, `*`, `&`, `|`, `^`, the complement, the negation and `<<` are computed modulo 2^128, which the low 64
+  bits of `x >> k` for `k` up to 64 are a part of whatever `x` is; for a larger `k`, and for a `>>` inside of `x`, the number
+  shifted must be known to lie in `[0, 2^128)`. Every part has to be a word, a signed `long`, a constant or such a variable.
+  One read of the whole number takes the variable back. Fields, arrays, parameters, results and what a closure computes
+  are never two `long`: the 128 bits of `_state` of `random/pcg` are a `BigInteger`.
 - An array or a list of BigInt in such a field is a place of a group as one in a variable is
   ([#3588](https://github.com/Hawkynt/Polypiler/issues/3588)): `_state` of `random/xorshift1024star` is a `long[]`, and
   Java code that reads it gets the array itself. A method without a copy that gives the array away, a closure that uses
@@ -397,6 +410,6 @@ it overrides has no copy, and neither has a constructor.
   a caller has put there and that is no word gives an `ArithmeticException`, not a wrong result. What a caller gives an
   exported function in an array is taken as any number, and gives the result it always gave.
 
-`JvmWords.cs` rewrites the module, `JvmWords.Copies.cs` makes the copies, `JvmWordFields.cs` finds the fields that are a
-`long`, `JvmWords.Classes.cs` declares the classes anew whose fields hold arrays of `long`, `JvmWordFacts.cs` holds what
-is known of the module, and `JvmWordWalk.cs` walks over a function.
+`JvmWords.cs` rewrites the module, `JvmWords.Pairs.cs` computes in two `long`, `JvmWords.Copies.cs` makes the copies,
+`JvmWordFields.cs` finds the fields that are a `long`, `JvmWords.Classes.cs` declares the classes anew whose fields hold
+arrays of `long`, `JvmWordFacts.cs` holds what is known of the module, and `JvmWordWalk.cs` walks over a function.

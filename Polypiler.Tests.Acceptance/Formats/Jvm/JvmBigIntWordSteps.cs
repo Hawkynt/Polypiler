@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -338,6 +339,61 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  [Given("^the JavaScript module of a xoshiro256\\+ generator that cuts its state only where it reads it$")]
+  public void GivenAStateReadLow() => this.ImportXoshiro("", "word");
+
+  [Given("^the JavaScript module of a xoshiro256\\+ generator that also compares its state with a number$")]
+  public void GivenAStateReadWhole() => this.ImportXoshiro("/** @returns {bigint} */ size() { return this._s0 > M ? 1n : 0n; }", "(word * 2n + generator.size())");
+
+  /// <summary>The step of xoshiro256+ as Cipher writes it: no mask where the state is shifted and stored.</summary>
+  private void ImportXoshiro(string member, string result) => this.Import($$"""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} v @returns {bigint} */
+    function cut(v) { return v & M; }
+    /** @param {bigint} v @param {bigint} n @returns {bigint} */
+    function rotate(v, n) { const word = v & M; return ((word << n) | (word >> (64n - n))) & M; }
+    export class Generator {
+      /** @param {bigint} seed */
+      constructor(seed) { this._s0 = seed; this._s1 = seed * 0x9E3779B97F4A7C15n; this._s2 = 3n; this._s3 = 4n; }
+      /** @returns {bigint} */
+      next() {
+        const result = cut(this._s0 + this._s3);
+        const t = this._s1 << 17n;
+        this._s2 = this._s2 ^ this._s0;
+        this._s3 = this._s3 ^ this._s1;
+        this._s1 = this._s1 ^ this._s2;
+        this._s0 = this._s0 ^ this._s3;
+        this._s2 = this._s2 ^ t;
+        this._s3 = rotate(this._s3, 45n);
+        return result;
+      }
+      {{member}}
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const generator = new Generator(BigInt(text));
+      let word = 0n;
+      for (let i = 0; i < 10; i++) word = generator.next();
+      return {{result}}.toString();
+    }
+    """);
+
+  // The words are two of the secret of wyhash by Wang Yi (public domain); the values of the scenarios are those of node.
+  [Given("^the JavaScript module of a mixer that (folds the 128 bits of a product to 64|keeps the 128 bits of a folded product)$")]
+  public void GivenAFoldedProduct(string what) => this.Import($$"""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} v @returns {bigint} */
+    function cut(v) { let word = v; word = word & M; return word; }
+    /** @param {bigint} a @param {bigint} b @returns {bigint} */
+    function fold(a, b) { const product = cut(a) * cut(b); return {{(what.StartsWith("folds", StringComparison.Ordinal) ? "cut(product ^ (product >> 64n))" : "product ^ (product >> 64n)")}}; }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      let z = BigInt(text);
+      for (let i = 0; i < 4; i++) z = fold(z ^ 0xa0761d6478bd642fn, z + 0xe7037ed1a0b428dbn);
+      return z.toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);
@@ -390,5 +446,22 @@ public sealed class JvmBigIntWordSteps {
 
   [Then("^no method of the class takes or gives \"(.+)\"$")]
   public void TakesNone(string type) => Assert.That(this._methods, Is.Not.Empty.And.None.Contains(type));
+
+  /// <summary>Looks at the methods written in the module; the helpers, whose names begin with $, may multiply, the one that reads a text does.</summary>
+  [Then("^the functions of the module (multiply|never multiply) \"(.+)\"$")]
+  public void Multiplies(string how, string type) {
+    var own = new List<string>();
+    var helper = false;
+    foreach (var line in this._code.Split('\n')) {
+      if (line.StartsWith("  ", StringComparison.Ordinal) && !line.StartsWith("   ", StringComparison.Ordinal) && line.Contains('('))
+        helper = line.Contains(" $", StringComparison.Ordinal);
+      if (!helper)
+        own.Add(line);
+    }
+
+    Assert.That(own, Has.Some.Contains(" fold"));
+    var product = own.Where(line => line.Contains(type.Replace('.', '/') + ".multiply:", StringComparison.Ordinal));
+    Assert.That(product, how == "multiply" ? Is.Not.Empty : Is.Empty);
+  }
 
 }
