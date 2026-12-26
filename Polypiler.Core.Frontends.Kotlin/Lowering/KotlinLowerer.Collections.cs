@@ -805,6 +805,76 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(name, result, [left, operand]);
   }
 
+  /// <summary>
+  /// The type of the right side of <c>xs += ys</c>, <c>xs -= ys</c>, <c>addAll</c> or <c>removeAll</c> where
+  /// it is many elements (#3417): a list, a set, an array or a progression; <see langword="null"/> where it is
+  /// one element, of the element type, or no value the lowering knows. <c>emptyList()</c> takes the type of the
+  /// collection's list.
+  /// </summary>
+  private IrType? ManyType(KExpression value, IrType collection) {
+    var element = collection.Element!;
+    IrType? probed;
+    try {
+      probed = this.Probe(() => this.Expression(value, null)).Type;
+    } catch (KotlinRefusal) {
+      try {
+        probed = this.Probe(() => this.Expression(value, IrType.List(element))).Type;
+      } catch (KotlinRefusal) {
+        return null;
+      }
+    }
+
+    return probed != element && (probed.IsList || probed.Kind is IrTypeKind.Set or IrTypeKind.Array || this.IsProgression(probed)) ? probed : null;
+  }
+
+  /// <summary>
+  /// <c>xs.addAll(ys)</c> and <c>xs.removeAll(ys)</c> of a mutable list or set, which <c>+=</c> and <c>-=</c> of
+  /// many elements are (#3417): the elements on the right are read into a new list first, as the JDK's
+  /// <c>ArrayList.addAll</c> reads <c>toArray()</c>, so that <c>xs += xs</c> doubles the list; a set drops
+  /// what it holds already, and <c>removeAll</c> of a list removes every element equal to one on the right.
+  /// Whether the collection changed. Elements of another type are refused, as Kotlin would make a
+  /// collection of their common supertype.
+  /// </summary>
+  private IrExpr AllOf(IrExpr collection, IrExpr value, bool add, KNode at) {
+    var (type, element) = (collection.Type, collection.Type.Element!);
+    var given = this.IsProgression(value.Type) ? IrType.I32 : value.Type.Element!;
+    if (given != element)
+      throw Refuse(KotlinFrontend.Type, at, $"'{(add ? "addAll" : "removeAll")}' of a {Spelled(value.Type)} to a {Spelled(type)}, whose elements are of another type, is outside the imported subset");
+
+    var list = IrType.List(element);
+    var elements = value.Type.IsList || value.Type.Kind == IrTypeKind.Set ? this.Copy(value, list)
+      : value.Type.Kind == IrTypeKind.Array ? new IrCollection(IrCollectionOp.ListFromArray, list, [value])
+      : this.ProgressionList(value);
+    var name = this.Helper($"{(add ? "addAll" : "removeAll")} {type}", IrType.Bool, [new IrLocal("collection", type), new IrLocal("elements", list)], parameters => {
+      var (target, items) = (Local(parameters[0]), Local(parameters[1]));
+      var changed = new IrLocal("changed", IrType.Bool);
+      var item = new IrLocal("item", element);
+      List<IrStmt> body = [new IrDeclare(changed, new IrConst(IrType.Bool, 0))];
+      if (type.IsList && add) {
+        body.Add(new IrForEachCollection(items, EnumerationMode.Checked, item, null, new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [target, Local(item)]))])));
+        body.Add(new IrAssign(changed, new IrBinary(IrBinaryOp.NotEqual, Count(items), Integer(0))));
+      } else if (type.IsList) {
+        var index = new IrLocal("index", IrType.I32);
+        body.Add(new IrDeclare(index, new IrBinary(IrBinaryOp.Subtract, Count(target), Integer(1))));
+        body.Add(new IrFor(new IrBinary(IrBinaryOp.GreaterOrEqual, Local(index), Integer(0)), new IrBlock([
+          new IrIf(this.CollectionContains(items, Get(target, Local(index)), at), new IrBlock([
+            new IrExprStmt(new IrCollection(IrCollectionOp.ListRemoveAt, IrType.Void, [target, Local(index)])),
+            new IrAssign(changed, new IrConst(IrType.Bool, 1))
+          ]), null)
+        ]), new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Subtract, Local(index), Integer(1)))])));
+      } else {
+        var op = add ? IrCollectionOp.SetAdd : IrCollectionOp.SetRemove;
+        body.Add(new IrForEachCollection(items, EnumerationMode.Checked, item, null, new IrBlock([
+          new IrIf(new IrCollection(op, IrType.Bool, [target, Local(item)]), new IrBlock([new IrAssign(changed, new IrConst(IrType.Bool, 1))]), null)
+        ])));
+      }
+
+      body.Add(new IrReturn(Local(changed)));
+      return body;
+    });
+    return new IrCall(name, IrType.Bool, [collection, elements]);
+  }
+
   /// <summary>The keys or the values of a map as a new list, in the map's order.</summary>
   private IrExpr MapPart(string part, IrExpr map) {
     var type = map.Type;
@@ -858,6 +928,11 @@ internal sealed partial class KotlinLowerer {
     IrExpr Op(IrCollectionOp op, IrType result, params IrExpr[] operands) => new IrCollection(op, result, [receiver, .. operands]);
     if (this.NaturalOrder(name, receiver, arguments, call) is { } natural)
       return natural;
+
+    if (name is "addAll" or "removeAll" && arguments.Count == 1 && call.Trailing is null && !type.IsMap()) {
+      var many = this.ManyType(arguments[0], type) ?? throw Refuse(KotlinFrontend.Type, arguments[0], $"'{name}' of a {Spelled(type)} takes a collection, an array or a progression of its elements");
+      return this.AllOf(receiver, this.Expression(arguments[0], many), name == "addAll", arguments[0]);
+    }
 
     switch (name, arguments.Count) {
       case ("isEmpty", 0):
@@ -1054,6 +1129,13 @@ internal sealed partial class KotlinLowerer {
 
     var collection = this.Expression(assignment.Target, null);
     var element = collection.Type.Element!;
+    if (this.ManyType(assignment.Value, collection.Type) is { } many) {
+      var all = this.AllOf(collection, this.Expression(assignment.Value, many), assignment.Operator == "+=", assignment.Value);
+      this.Flush(into);
+      into.Add(new IrExprStmt(all));
+      return true;
+    }
+
     IrExpr Added() => this.Coerce(this.Value(this.Expression(assignment.Value, element)), element, assignment.Value);
     var change = (assignment.Operator, collection.Type.IsList) switch {
       ("+=", true) => new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [collection, Added()]),
