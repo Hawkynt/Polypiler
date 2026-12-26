@@ -805,6 +805,84 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(name, result, [left, operand]);
   }
 
+  /// <summary>The <c>toXArray()</c> of a collection (#3424), by the element of the array they make.</summary>
+  private static readonly Dictionary<string, IrType> _toArrays = new(StringComparer.Ordinal) {
+    ["toByteArray"] = IrType.I8,
+    ["toShortArray"] = IrType.I16,
+    ["toIntArray"] = IrType.I32,
+    ["toLongArray"] = IrType.I64,
+    ["toFloatArray"] = IrType.F32,
+    ["toDoubleArray"] = IrType.F64,
+    ["toBooleanArray"] = IrType.Bool
+  };
+
+  /// <summary>Whether the elements of an array are those of a primitive array (#3424): Kotlin's signed numbers, truth values and characters, which are <c>u16</c>; not references.</summary>
+  private static bool IsPrimitiveElement(IrType element) => element == IrType.U16 || _toArrays.ContainsValue(element);
+
+  /// <summary><c>c.toIntArray()</c> and the others of a list or a set (#3424): a new array of its elements in its order.</summary>
+  private IrExpr ToArray(IrExpr collection) {
+    var (type, element) = (collection.Type, collection.Type.Element!);
+    var array = IrType.Array(element);
+    var name = this.Helper($"toArray {type}", array, [new IrLocal("collection", type)], parameters => {
+      var made = new IrLocal("made", array);
+      var index = new IrLocal("index", IrType.I32);
+      var item = new IrLocal("item", element);
+      return [
+        new IrDeclare(made, new IrNewArray(array, Count(Local(parameters[0])))),
+        new IrDeclare(index, Integer(0)),
+        new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, item, null, new IrBlock([
+          new IrStore(Local(made), Local(index), Local(item)),
+          new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))
+        ])),
+        new IrReturn(Local(made))
+      ];
+    });
+    return new IrCall(name, array, [collection]);
+  }
+
+  /// <summary>
+  /// <c>a + b</c> of a primitive array, <c>CharArray</c> included (#3424): a new array of the left's elements and then those of an
+  /// array of its type, of a list or a set of its elements, or the one element, as Kotlin's <c>plus</c>
+  /// overloads choose; another right side is refused.
+  /// </summary>
+  private IrExpr ArrayPlus(IrExpr left, IrExpr right, KNode at) {
+    var (type, element) = (left.Type, left.Type.Element!);
+    if (right.Type.Kind == IrTypeKind.Array || right.Type.IsList || right.Type.Kind == IrTypeKind.Set) {
+      if (right.Type.Element != element)
+        throw Refuse(KotlinFrontend.Type, at, $"the operator '+' of a {Spelled(type)} and a {Spelled(right.Type)}, whose elements are of another type, is outside the imported subset");
+
+      if (right.Type.Kind != IrTypeKind.Array)
+        right = this.ToArray(right);
+    } else {
+      right = this.Coerce(this.Value(right), element, at);
+    }
+
+    var many = right.Type.Kind == IrTypeKind.Array;
+    var name = this.Helper($"plus {type} {right.Type}", type, [new IrLocal("left", type), new IrLocal("right", right.Type)], parameters => {
+      var (first, second) = (Local(parameters[0]), Local(parameters[1]));
+      var made = new IrLocal("made", type);
+      var size = new IrArrayLength(first);
+      var index = new IrLocal("index", IrType.I32);
+      // ArrayCopy copies numbers; the elements of a BooleanArray are copied one by one.
+      IrStmt Copied(IrExpr source, IrExpr offset) => element.IsNumeric
+        ? new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [source, Integer(0), Local(made), offset, new IrArrayLength(source)]))
+        : new IrBlock([
+          new IrAssign(index, Integer(0)),
+          new IrFor(new IrBinary(IrBinaryOp.Less, Local(index), new IrArrayLength(source)),
+            new IrBlock([new IrStore(Local(made), new IrBinary(IrBinaryOp.Add, offset, Local(index)), new IrArrayLoad(source, Local(index)))]),
+            new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))]))
+        ]);
+      return [
+        new IrDeclare(made, new IrNewArray(type, new IrBinary(IrBinaryOp.Add, size, many ? new IrArrayLength(second) : Integer(1)))),
+        .. element.IsNumeric ? (IrStmt[])[] : [new IrDeclare(index, Integer(0))],
+        Copied(first, Integer(0)),
+        many ? Copied(second, size) : new IrStore(Local(made), size, second),
+        new IrReturn(Local(made))
+      ];
+    });
+    return new IrCall(name, type, [left, right]);
+  }
+
   /// <summary>
   /// The type of the right side of <c>xs += ys</c>, <c>xs -= ys</c>, <c>addAll</c> or <c>removeAll</c> where
   /// it is many elements (#3417): a list, a set, an array or a progression; <see langword="null"/> where it is
@@ -928,6 +1006,10 @@ internal sealed partial class KotlinLowerer {
     IrExpr Op(IrCollectionOp op, IrType result, params IrExpr[] operands) => new IrCollection(op, result, [receiver, .. operands]);
     if (this.NaturalOrder(name, receiver, arguments, call) is { } natural)
       return natural;
+
+    if (_toArrays.TryGetValue(name, out var arrayElement) && arguments.Count == 0 && call.Trailing is null && !type.IsMap())
+      return element == arrayElement ? this.ToArray(receiver)
+        : throw Refuse(KotlinFrontend.Type, call, $"'{name}' of a {Spelled(type)}, whose elements are no {Spelled(arrayElement)}, is outside the imported subset");
 
     if (name is "addAll" or "removeAll" && arguments.Count == 1 && call.Trailing is null && !type.IsMap()) {
       var many = this.ManyType(arguments[0], type) ?? throw Refuse(KotlinFrontend.Type, arguments[0], $"'{name}' of a {Spelled(type)} takes a collection, an array or a progression of its elements");

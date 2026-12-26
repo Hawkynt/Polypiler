@@ -523,6 +523,9 @@ internal sealed partial class KotlinLowerer {
     if (op == "+" && (left.Type.IsList || left.Type.Kind == IrTypeKind.Set))
       return this.CollectionPlus(left, right, at);
 
+    if (op == "+" && left.Type.Kind == IrTypeKind.Array && IsPrimitiveElement(left.Type.Element!))
+      return this.ArrayPlus(left, right, at);
+
     if (left.Type.IsCollection && op is "==" or "!=" or "===" or "!==") {
       if (left.Type != right.Type)
         throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {Spelled(left.Type)} and a {Spelled(right.Type)}, which are never equal");
