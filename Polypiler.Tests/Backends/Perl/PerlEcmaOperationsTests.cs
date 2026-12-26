@@ -91,6 +91,44 @@ public sealed class PerlEcmaOperationsTests {
     }
   }
 
+  /// <summary>
+  /// parseInt at radix 16 (#3197): 1 to 13 hex digits and nothing else take hex(), which gives them exactly below 2^52; the
+  /// boundaries - 13 digits, 14 and 2^53 - 1, mixed case, leading zeros - and the other classes - a 0x prefix, a sign, white space
+  /// on either side, a trailing non-digit, the empty string, no digit, radix 10 - give what node gives (node 22 on the same
+  /// strings, parseInt(s, 16) and parseInt(s, 10)).
+  /// </summary>
+  [Test]
+  public void HexDigits_TakeHex_EverythingElseTheGeneralParser() {
+    var module = Conversions();
+    var source = Emit(module, PerlProfile.Default);
+    Assert.That(source, Does.Contain("if (defined $radix && $radix == 16 && $s =~ /\\A[0-9A-Fa-f]{1,13}\\z/) {"));
+    foreach (var profile in _profiles)
+      RunPerl(Emit(module, profile), "EcmaOps", """
+        sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless $got == $want; }
+        sub nan { my ($got, $what) = @_; die "$what: got $got, want NaN\n" unless $got != $got; }
+        is(EcmaOps::parse_int_radix('ff', 16), 255, 'lower case');
+        is(EcmaOps::parse_int_radix('FF', 16), 255, 'upper case');
+        is(EcmaOps::parse_int_radix('aB', 16), 171, 'mixed case');
+        is(EcmaOps::parse_int_radix('0', 16), 0, 'one digit');
+        is(EcmaOps::parse_int_radix('00000000000ff', 16), 255, 'leading zeros');
+        is(EcmaOps::parse_int_radix('1a2B3c4D5e6F7', 16), 460367961908983, '13 digits, mixed case');
+        is(EcmaOps::parse_int_radix('fffffffffffff', 16), 4503599627370495, '13 digits, the largest');
+        is(EcmaOps::parse_int_radix('10000000000000', 16), 4503599627370496, '14 digits');
+        is(EcmaOps::parse_int_radix('1fffffffffffff', 16), 9007199254740991, '2^53 - 1');
+        is(EcmaOps::parse_int_radix('0xff', 16), 255, 'a 0x prefix');
+        is(EcmaOps::parse_int_radix('0Xff', 16), 255, 'a 0X prefix');
+        is(EcmaOps::parse_int_radix('ff ', 16), 255, 'trailing space');
+        is(EcmaOps::parse_int_radix('ffg', 16), 255, 'a trailing non-digit');
+        is(EcmaOps::parse_int_radix(' ff', 16), 255, 'leading space');
+        is(EcmaOps::parse_int_radix('+ff', 16), 255, 'plus');
+        is(EcmaOps::parse_int_radix('-ff', 16), -255, 'minus');
+        is(EcmaOps::parse_int_radix('12ff', 10), 12, 'radix 10');
+        nan(EcmaOps::parse_int_radix('ff', 10), 'hex digits at radix 10');
+        nan(EcmaOps::parse_int_radix('', 16), 'empty');
+        nan(EcmaOps::parse_int_radix('g', 16), 'no digit');
+        """);
+  }
+
   [Test]
   public void Radix_WritesTwoComplementAndSignMagnitude() {
     var i = L("i", IrType.I32);
