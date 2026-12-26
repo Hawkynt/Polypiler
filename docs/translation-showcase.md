@@ -17443,7 +17443,7 @@ T ply_rotl(T value, std::int32_t count) {
 
 std::uint32_t mix(std::uint32_t value, std::int32_t shift) {
   std::uint32_t rotated = ply_rotl<std::uint32_t>(value, shift);
-  return static_cast<std::uint32_t>(static_cast<std::uint32_t>(static_cast<std::uint32_t>(static_cast<std::uint32_t>(rotated) ^ static_cast<std::uint32_t>(2654435769u))) * static_cast<std::uint32_t>(2246822507u));
+  return ((rotated ^ 2654435769u) * 2246822507u);
 }
 
 std::int32_t safe_add(std::int32_t a, std::int32_t b) {
@@ -17504,8 +17504,8 @@ T ply_checked_add(T a, T b) {
 } // namespace
 
 std::uint32_t mix(std::uint32_t value, std::int32_t shift) {
-  std::uint32_t rotated = static_cast<std::uint32_t>(std::rotl(static_cast<std::uint32_t>(value), static_cast<int>(shift)));
-  return static_cast<std::uint32_t>(static_cast<std::uint32_t>(static_cast<std::uint32_t>(static_cast<std::uint32_t>(rotated) ^ static_cast<std::uint32_t>(2654435769u))) * static_cast<std::uint32_t>(2246822507u));
+  std::uint32_t rotated = std::rotl(value, shift);
+  return ((rotated ^ 2654435769u) * 2246822507u);
 }
 
 std::int32_t safe_add(std::int32_t a, std::int32_t b) {
@@ -29584,7 +29584,7 @@ T ply_rem(T a, T b) {
 
 std::int32_t gcd(std::int32_t a, std::int32_t b) {
   if ((b == 0)) {
-    return ((a < 0) ? static_cast<std::int32_t>(static_cast<std::uint32_t>(0) - static_cast<std::uint32_t>(a)) : a);
+    return ((a < 0) ? static_cast<std::int32_t>(0u - static_cast<std::uint32_t>(a)) : a);
   }
   return gcd(b, ply_rem<std::int32_t>(a, b));
 }
@@ -29593,7 +29593,7 @@ std::int32_t fib(std::int32_t n) {
   if ((n <= 1)) {
     return n;
   }
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(fib(static_cast<std::int32_t>(static_cast<std::uint32_t>(n) - static_cast<std::uint32_t>(1)))) + static_cast<std::uint32_t>(fib(static_cast<std::int32_t>(static_cast<std::uint32_t>(n) - static_cast<std::uint32_t>(2)))));
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(fib(static_cast<std::int32_t>(static_cast<std::uint32_t>(n) - 1u))) + static_cast<std::uint32_t>(fib(static_cast<std::int32_t>(static_cast<std::uint32_t>(n) - 2u))));
 }
 
 } // namespace recursion_showcase
@@ -35279,7 +35279,7 @@ std::int32_t Accumulator::add(std::int32_t value) {
 }
 
 std::int32_t Accumulator::add_2(std::int32_t a, std::int32_t b) {
-  this->total = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->total) + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(a) + static_cast<std::uint32_t>(b))));
+  this->total = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->total) + (static_cast<std::uint32_t>(a) + static_cast<std::uint32_t>(b)));
   return this->total;
 }
 
@@ -44786,7 +44786,7 @@ public final class Vec2 {
 namespace structs_and_records_showcase {
 
 std::int32_t dot(Vec2 a, Vec2 b) {
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>((a).x) * static_cast<std::uint32_t>((b).x))) + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>((a).y) * static_cast<std::uint32_t>((b).y))));
+  return static_cast<std::int32_t>((static_cast<std::uint32_t>((a).x) * static_cast<std::uint32_t>((b).x)) + (static_cast<std::uint32_t>((a).y) * static_cast<std::uint32_t>((b).y)));
 }
 
 bool are_equal(std::int32_t x, std::int32_t y) {
@@ -44800,8 +44800,8 @@ std::int32_t copy_value(std::int32_t x) {
   original.first = x;
   original.second = 10;
   MutablePair copy = original;
-  copy.first = static_cast<std::int32_t>(static_cast<std::uint32_t>(x) + static_cast<std::uint32_t>(1));
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>((original).first) * static_cast<std::uint32_t>(100))) + static_cast<std::uint32_t>((copy).first));
+  copy.first = static_cast<std::int32_t>(static_cast<std::uint32_t>(x) + 1u);
+  return static_cast<std::int32_t>((static_cast<std::uint32_t>((original).first) * 100u) + static_cast<std::uint32_t>((copy).first));
 }
 
 } // namespace structs_and_records_showcase
@@ -54064,32 +54064,34 @@ End Function
 
 
 Function Measure(ByVal scale, ByVal steps)
-  Dim meter, p1, p2, ply_r1, ply_o2, ply_r3, ply_o4, ply_r5, ply_l6, ply_r7, ply_eq8, ply_c9, ply_r10
+  Dim meter, p1, p2, ply_r1, ply_o2, ply_e3, ply_r4, ply_o5, ply_e6, ply_r7, ply_l8, ply_r9, ply_eq10, ply_c11, ply_r12
   Set meter = new_Meter_0(scale)
   Set ply_r1 = ply_chk_null(meter)
   Call ply_r1.Increment(steps)
   Set ply_o2 = ply_chk_null(meter)
-  Set ply_r3 = ply_chk_null(meter)
-  Set p1 = new_PointRecord_0(ply_o2.Count, ply_r3.Total())
-  Set ply_o4 = ply_chk_null(meter)
-  Set ply_r5 = ply_chk_null(meter)
-  Set p2 = new_PointRecord_0(ply_o4.Count, ply_r5.Total())
-  Set ply_l6 = p1
-  Set ply_r7 = p2
-  If ply_l6 Is Nothing And ply_r7 Is Nothing Then
-    ply_eq8 = True
-  ElseIf ply_l6 Is Nothing Or ply_r7 Is Nothing Then
-    ply_eq8 = False
+  ply_e3 = ply_o2.Count
+  Set ply_r4 = ply_chk_null(meter)
+  Set p1 = new_PointRecord_0(ply_e3, ply_r4.Total())
+  Set ply_o5 = ply_chk_null(meter)
+  ply_e6 = ply_o5.Count
+  Set ply_r7 = ply_chk_null(meter)
+  Set p2 = new_PointRecord_0(ply_e6, ply_r7.Total())
+  Set ply_l8 = p1
+  Set ply_r9 = p2
+  If ply_l8 Is Nothing And ply_r9 Is Nothing Then
+    ply_eq10 = True
+  ElseIf ply_l8 Is Nothing Or ply_r9 Is Nothing Then
+    ply_eq10 = False
   Else
-    ply_eq8 = ply_l6.ply_equals(ply_r7)
+    ply_eq10 = ply_l8.ply_equals(ply_r9)
   End If
-  If ply_eq8 Then
-    Set ply_r10 = ply_chk_null(meter)
-    ply_c9 = ply_r10.Total()
+  If ply_eq10 Then
+    Set ply_r12 = ply_chk_null(meter)
+    ply_c11 = ply_r12.Total()
   Else
-    ply_c9 = -1
+    ply_c11 = -1
   End If
-  Measure = ply_c9
+  Measure = ply_c11
   Exit Function
 End Function
 
@@ -61375,9 +61377,9 @@ public class StaticsShowcase {
 
 ```cpp
 #include "statics_showcase.hpp"
+#include <array>
 #include <cstddef>
 #include <stdexcept>
-#include <vector>
 
 namespace statics_showcase {
 
@@ -61401,15 +61403,15 @@ auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::s
 namespace {
 
 const std::int32_t ply_c_salt = 7;
-const std::vector<std::int32_t> ply_c_weights = {3, 5, 11, 17};
+constexpr std::array<std::int32_t, 4> ply_c_weights = {3, 5, 11, 17};
 std::int32_t ply_g_counter = 1;
 
 } // namespace
 
 std::int32_t next_weighted(std::int32_t index) {
-  std::int32_t slot = static_cast<std::int32_t>(static_cast<std::uint32_t>(index) & static_cast<std::uint32_t>(3));
-  std::int32_t value = static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_g_counter) * static_cast<std::uint32_t>(ply_at(ply_c_weights, slot)))) + static_cast<std::uint32_t>(7));
-  ply_g_counter = static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_g_counter) + static_cast<std::uint32_t>(1));
+  std::int32_t slot = (index & 3);
+  std::int32_t value = static_cast<std::int32_t>((static_cast<std::uint32_t>(ply_g_counter) * static_cast<std::uint32_t>(ply_at(ply_c_weights, slot))) + 7u);
+  ply_g_counter = static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_g_counter) + 1u);
   return value;
 }
 
@@ -70442,7 +70444,7 @@ Rect::Rect(std::int32_t w, std::int32_t h, std::int32_t factor) : Shape(factor) 
 }
 
 std::int32_t Rect::area() {
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(this->w) * static_cast<std::uint32_t>(this->h))) * static_cast<std::uint32_t>(this->factor));
+  return static_cast<std::int32_t>((static_cast<std::uint32_t>(this->w) * static_cast<std::uint32_t>(this->h)) * static_cast<std::uint32_t>(this->factor));
 }
 
 Square::Square(std::int32_t side) : Shape(1) {
@@ -78425,7 +78427,7 @@ static std::int64_t clamp_of_i64(std::int64_t value, std::int64_t min, std::int6
 std::int64_t run(std::int32_t a, std::int64_t b) {
   std::shared_ptr<BoxI32> int_box = std::make_shared<BoxI32>(clamp_of_i32(a, 0, 100));
   std::shared_ptr<BoxI64> long_box = std::make_shared<BoxI64>(clamp_of_i64(b, -50LL, 50LL));
-  return static_cast<std::int64_t>(static_cast<std::uint64_t>(static_cast<std::int64_t>(static_cast<std::uint64_t>(ply_nonnull(int_box)->value))) + static_cast<std::uint64_t>(ply_nonnull(long_box)->value));
+  return static_cast<std::int64_t>(static_cast<std::uint64_t>(ply_nonnull(int_box)->value) + static_cast<std::uint64_t>(ply_nonnull(long_box)->value));
 }
 
 } // namespace generics_showcase
@@ -85818,11 +85820,11 @@ std::int32_t run(std::int32_t start, std::int32_t step) {
   std::function<std::int32_t()> double_acc = std::function<std::int32_t()>{};
   auto acc = std::make_shared<std::int32_t>(start);
   double_acc = [acc]() -> std::int32_t {
-  (*acc) = static_cast<std::int32_t>(static_cast<std::uint32_t>((*acc)) * static_cast<std::uint32_t>(2));
+  (*acc) = static_cast<std::int32_t>(static_cast<std::uint32_t>(*acc) * 2u);
   return (*acc);
 };
   std::function<std::int32_t(std::int32_t)> bump = [acc](std::int32_t delta) -> std::int32_t {
-  (*acc) = static_cast<std::int32_t>(static_cast<std::uint32_t>((*acc)) + static_cast<std::uint32_t>(delta));
+  (*acc) = static_cast<std::int32_t>(static_cast<std::uint32_t>(*acc) + static_cast<std::uint32_t>(delta));
   return (*acc);
 };
   std::int32_t first = [&]() { auto ply_fn1 = bump; auto ply_a2 = step; return ply_nonnull_fn(ply_fn1)(ply_a2); }();
@@ -94637,13 +94639,9 @@ static std::int32_t square(std::int32_t x) {
 std::int32_t run(const std::vector<std::int32_t>& values, std::int32_t seed) {
   std::int32_t apply_twice_bound = square(square(seed));
   std::int32_t sum = 0;
-  {
-    std::int32_t i = 0;
-    while ((i < static_cast<std::int32_t>((values).size()))) {
-      std::int32_t x = ply_at(values, i);
-      sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(x) + static_cast<std::uint32_t>(1))));
-      i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + static_cast<std::uint32_t>(1));
-    }
+  for (std::int32_t i = 0; i < static_cast<std::int32_t>((values).size()); ++i) {
+    std::int32_t x = ply_at(values, i);
+    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(x) + 1u));
   }
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(apply_twice_bound) + static_cast<std::uint32_t>(sum));
 }
@@ -99363,7 +99361,7 @@ namespace enums_and_optionals_showcase {
 
 std::int32_t resolve(Permissions flags, std::optional<std::int32_t> override_value) {
   std::int32_t base_score = (((static_cast<std::int32_t>(flags) & static_cast<std::int32_t>(Permissions::Write)) == static_cast<std::int32_t>(Permissions::Write)) ? 10 : 1);
-  std::optional<std::int32_t> adjusted = ((!(override_value).has_value()) ? std::optional<std::int32_t>{} : std::optional<std::int32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>((*(override_value))) + static_cast<std::uint32_t>(base_score))));
+  std::optional<std::int32_t> adjusted = ((!(override_value).has_value()) ? std::optional<std::int32_t>{} : std::optional<std::int32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(*(override_value)) + static_cast<std::uint32_t>(base_score))));
   return [&]() { auto ply_opt = adjusted; return ply_opt.has_value() ? *ply_opt : (base_score); }();
 }
 
@@ -110628,23 +110626,19 @@ std::int32_t run(const std::vector<std::int32_t>& values) {
   std::vector<std::int32_t> list = std::vector<std::int32_t>{};
   PlySet<std::int32_t, true> seen = PlySet<std::int32_t, true>{};
   PlyMap<std::string, std::int32_t, true> counts = PlyMap<std::string, std::int32_t, true>{};
-  {
-    std::int32_t t3 = 0;
-    while ((t3 < static_cast<std::int32_t>((values).size()))) {
-      std::int32_t v = ply_at(values, t3);
-      if ((seen).add(v)) {
-        (list).push_back(v);
-      }
-      std::string bucket = ((v >= 0) ? std::string("pos") : std::string("neg"));
-      std::int32_t current = static_cast<std::int32_t>(0);
-      if ((counts).contains_key(bucket)) {
-        current = (counts).get(bucket);
-        (counts).put(bucket, static_cast<std::int32_t>(static_cast<std::uint32_t>(current) + static_cast<std::uint32_t>(1)));
-      } else {
-        current = 0;
-        (counts).add(bucket, 1);
-      }
-      t3 = static_cast<std::int32_t>(static_cast<std::uint32_t>(t3) + static_cast<std::uint32_t>(1));
+  for (std::int32_t t3 = 0; t3 < static_cast<std::int32_t>((values).size()); ++t3) {
+    std::int32_t v = ply_at(values, t3);
+    if ((seen).add(v)) {
+      (list).push_back(v);
+    }
+    std::string bucket = ((v >= 0) ? std::string("pos") : std::string("neg"));
+    std::int32_t current = static_cast<std::int32_t>(0);
+    if ((counts).contains_key(bucket)) {
+      current = (counts).get(bucket);
+      (counts).put(bucket, static_cast<std::int32_t>(static_cast<std::uint32_t>(current) + 1u));
+    } else {
+      current = 0;
+      (counts).add(bucket, 1);
     }
   }
   std::int32_t pos = 0;
@@ -110656,7 +110650,7 @@ std::int32_t run(const std::vector<std::int32_t>& values) {
   } else {
     p = 0;
   }
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::int32_t>((list).size())) * static_cast<std::uint32_t>(10))) + static_cast<std::uint32_t>(pos));
+  return static_cast<std::int32_t>((static_cast<std::uint32_t>(static_cast<std::int32_t>((list).size())) * 10u) + static_cast<std::uint32_t>(pos));
 }
 
 } // namespace collections_showcase
@@ -117388,15 +117382,11 @@ static std::function<std::vector<std::int32_t>()> evens_up_to(std::int32_t limit
   return [ply_cap2 = limit]() -> std::vector<std::int32_t> {
     auto limit = ply_cap2;
     std::vector<std::int32_t> ply_seq1{};
-    {
-      std::int32_t i = 0;
-      while ((i <= limit)) {
-        if ((i > 100)) {
-          return ply_seq1;
-        }
-        ply_seq1.push_back(i);
-        i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + static_cast<std::uint32_t>(2));
+    for (std::int32_t i = 0; i <= limit; i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 2u)) {
+      if ((i > 100)) {
+        return ply_seq1;
       }
+      ply_seq1.push_back(i);
     }
     return ply_seq1;
   };
@@ -127053,10 +127043,10 @@ std::int32_t top_squared_sum(const std::vector<std::int32_t>& values, std::int32
     std::int32_t n = 0;
     while ((i < static_cast<std::int32_t>((values).size()))) {
       std::int32_t x = ply_at(values, i);
-      i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + static_cast<std::uint32_t>(1));
+      i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 1u);
       if ((x > 0)) {
         std::int32_t y = static_cast<std::int32_t>(static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x));
-        n = static_cast<std::int32_t>(static_cast<std::uint32_t>(n) + static_cast<std::uint32_t>(1));
+        n = static_cast<std::int32_t>(static_cast<std::uint32_t>(n) + 1u);
         sum = ply_checked_add<std::int32_t>(sum, y);
         if ((n >= count)) {
           stop = true;
@@ -137014,7 +137004,7 @@ ScopeTracker::ScopeTracker() {
 }
 
 void ScopeTracker::dispose() {
-  this->closed = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->closed) + static_cast<std::uint32_t>(1));
+  this->closed = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->closed) + 1u);
 }
 
 std::int32_t evaluate(std::int32_t value) {
@@ -137031,7 +137021,7 @@ std::int32_t evaluate(std::int32_t value) {
         if ((value < 0)) {
           throw DomainException(std::string("negative"));
         }
-        result = static_cast<std::int32_t>(static_cast<std::uint32_t>(value) * static_cast<std::uint32_t>(2));
+        result = static_cast<std::int32_t>(static_cast<std::uint32_t>(value) * 2u);
       }
     } catch (const DomainException& e) {
       if (!((static_cast<std::int32_t>((std::string((e).what())).size()) > 0))) throw;
@@ -144559,7 +144549,7 @@ static PlyTask<std::int32_t> compute_async(std::int32_t);
 
 static PlyTask<std::int32_t> compute_async(std::int32_t x) {
   try {
-    return PlyTask<std::int32_t>::from_result((PlyTask<std::int32_t>::from_result(static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x))) + static_cast<std::uint32_t>(1)))).await());
+    return PlyTask<std::int32_t>::from_result((PlyTask<std::int32_t>::from_result(static_cast<std::int32_t>((static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x)) + 1u))).await());
   } catch (...) {
     return PlyTask<std::int32_t>::from_exception(std::current_exception());
   }
@@ -144839,6 +144829,7 @@ Function CombineAsync(ByVal a, ByVal b)
     If Err.Number <> 0 Then Exit Do
     Call ply_chk_idx(parts, 0)
     ply_l6 = parts(0)
+    If Err.Number <> 0 Then Exit Do
     Call ply_chk_idx(parts, 1)
     ply_ar7 = ply_i32(CDbl(ply_l6) + CDbl(parts(1)))
     If Err.Number <> 0 Then Exit Do
@@ -152785,13 +152776,9 @@ namespace stdio_showcase {
 
 std::int32_t run() {
   std::int32_t sum = 0;
-  {
-    std::int32_t i = 1;
-    while ((i <= 3)) {
-      sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(i))));
-      std::cout << (std::string("step ") + std::to_string(i) + std::string(": sum=") + std::to_string(sum)) << '\n';
-      i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + static_cast<std::uint32_t>(1));
-    }
+  for (std::int32_t i = 1; i <= 3; ++i) {
+    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(i)));
+    std::cout << (std::string("step ") + std::to_string(i) + std::string(": sum=") + std::to_string(sum)) << '\n';
   }
   return sum;
 }
@@ -174599,12 +174586,8 @@ std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offse
   std::int32_t total = 0;
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
-    {
-      std::int32_t i = 0;
-      while ((i < static_cast<std::int32_t>((view).size()))) {
-        total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
-        i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + static_cast<std::uint32_t>(1));
-      }
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>((view).size()); ++i) {
+      total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
     }
   }
   return total;
@@ -174719,12 +174702,8 @@ std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offse
   std::int32_t total = 0;
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
-    {
-      std::int32_t i = 0;
-      while ((i < static_cast<std::int32_t>((view).size()))) {
-        total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
-        i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + static_cast<std::uint32_t>(1));
-      }
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>((view).size()); ++i) {
+      total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
     }
   }
   return total;

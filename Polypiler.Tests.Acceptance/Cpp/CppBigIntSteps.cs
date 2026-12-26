@@ -86,6 +86,106 @@ public sealed partial class CppBigIntSteps : IDisposable {
     this.AssertInterpreted([.. new[] { "Divide", "Remainder" }.SelectMany(name => Numbers(4).SelectMany(a => divisors.Select(b => new PrototypeCall(name, [a, b]))))]);
   }
 
+  [Then("^the operations on values of 64, 256 and 288 bits are those of the interpreter$")]
+  public void ComputesAtTheLimits() {
+    var values = new[] { 32, 64, 96, 256, 288, 320 }.SelectMany(bits => new[] { -1, 0, 1 }.Select(offset => (BigInteger.One << bits) + offset)).SelectMany(value => new[] { value, -value }).ToList();
+    var binary = BigIntCases.Binary.SelectMany(op => values.SelectMany(a => values.Select(b => new PrototypeCall(op.ToString(), [a, b]))));
+    var shifts = new[] { "ShiftLeft", "ShiftRight" }.SelectMany(name => values.SelectMany(a => new[] { 0, 1, 31, 32, 63, 64, 256, 288 }.Select(count => new PrototypeCall(name, [a, count]))));
+    this.AssertInterpreted([.. binary, .. shifts]);
+  }
+
+  // 3^161 has 256 bits and 3^162 has 257, so that the product with three needs room for 288 and for 320 bits.
+  [Then("^the power 162 of three and the operations on 128 bits allocate nothing$")]
+  public void AllocatesNothing() => Assert.That(this.Counted("""
+      const PlyBigInt a(~std::uint64_t{0});
+      const PlyBigInt b = -((a << 64) + a);
+      allocations = 0;
+      power_of_three(162);
+      for (const PlyBigInt& left : {a, b}) {
+        for (const PlyBigInt& right : {a, b}) {
+          PlyBigInt value = add(left, right);
+          value = subtract(value, multiply(left, right));
+          value = divide(value, right);
+          value = remainder(value, left);
+          value = and_(or_(value, left), xor_(value, right));
+          value = shift_left(shift_right(value, 65), 65);
+          value = negate(complement(value));
+        }
+      }
+      """), Is.Zero);
+
+  [Then("^the power 163 of three allocates$")]
+  public void Allocates() => Assert.That(this.Counted("power_of_three(163);"), Is.Positive);
+
+  [Then("^a value whose digits were moved away is zero or a copy$")]
+  public void StaysANumber() => Assert.That(this.Counted("""
+      for (const int count : {0, 1, 181, 182, 400}) {
+        const PlyBigInt value = power_of_three(count);
+        PlyBigInt from = value;
+        const PlyBigInt to = std::move(from);
+        if (to != value || (!from.magnitude.empty() && from != value))
+          return 1;
+        from = value;
+        if (from != value)
+          return 1;
+      }
+      allocations = 0;
+      """), Is.Zero);
+
+  /// <summary>How often the statements allocate, in a program that counts the calls of <c>operator new</c>.</summary>
+  private int Counted(string statements) {
+    var compiler = CppAcceptanceTests.FindCppCompiler();
+    if (compiler is null)
+      Assert.Ignore("No g++/clang++ compiler on PATH.");
+
+    var files = CppEmitter.Emit(this._legalized!, this._profile);
+    foreach (var file in files)
+      File.WriteAllText(Path.Combine(this._folder, file.Path), file.Content);
+
+    var header = files.Single(file => file.Path.EndsWith(".hpp", StringComparison.Ordinal));
+    var calls = CalledPattern().Replace(statements, call => Callee(header.Content, "", call.Groups[1].Value)[2..] + "(");
+    var driver = Path.Combine(this._folder, "counted.cpp");
+    File.WriteAllText(driver, $$"""
+      #include "{{header.Path}}"
+      #include <cstdio>
+      #include <cstdlib>
+      #include <new>
+      #include <utility>
+
+      static int allocations = 0;
+
+      void* operator new(std::size_t size) {
+        ++allocations;
+        if (void* memory = std::malloc(size))
+          return memory;
+        throw std::bad_alloc();
+      }
+
+      void operator delete(void* memory) noexcept { std::free(memory); }
+
+      void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
+
+      using namespace {{NamespacePattern().Match(header.Content).Groups[1].Value}};
+
+      static int run() {
+      {{calls}}
+        return 0;
+      }
+
+      int main() {
+        const int failed = run();
+        std::printf("%d", failed != 0 ? -1 : allocations);
+      }
+      """);
+    var program = Path.Combine(this._folder, OperatingSystem.IsWindows() ? "counted.exe" : "counted");
+    var built = CppAcceptanceTests.RunProcess(compiler!, this._folder, ["-std=" + this._profile.Name["cpp/".Length..].Replace("cpp", "c++", StringComparison.Ordinal), "-Wall", "-Wextra", "-Werror", "-O1",
+      driver, Path.Combine(this._folder, files.Single(file => file != header).Path), "-o", program]);
+    Assert.That(built.ExitCode, Is.Zero, built.Stderr);
+    var run = CppAcceptanceTests.RunProcess(program, this._folder);
+    Assert.That(run.ExitCode, Is.Zero, run.Stderr);
+    return int.Parse(run.Stdout, CultureInfo.InvariantCulture);
+  }
+
   [Then("^\"(.*)\" of (\\d+) and (\\d+) throws \"(.*)\"$")]
   public void Throws(string function, int left, int right, string message)
     => Assert.That(this.Outcomes([new(function, [(BigInteger)left, (BigInteger)right])]), Is.EqualTo(new[] { "trap: " + message }));
@@ -282,6 +382,10 @@ public sealed partial class CppBigIntSteps : IDisposable {
 
   [GeneratedRegex("^namespace ([\\w:]+) \\{", RegexOptions.Multiline)]
   private static partial Regex NamespacePattern();
+
+  /// <summary>A call of a function of the module in the statements of <see cref="Counted"/>.</summary>
+  [GeneratedRegex("\\b(power_of_three|add|subtract|multiply|divide|remainder|and|or|xor|shift_left|shift_right|negate|complement)_?\\(")]
+  private static partial Regex CalledPattern();
 
   [GeneratedRegex("(?<=[a-z0-9])[A-Z]|[A-Z](?=[a-z])")]
   private static partial Regex WordPattern();

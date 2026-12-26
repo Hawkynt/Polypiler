@@ -38,6 +38,7 @@ internal static partial class CppHelpers {
   public const string NewArray = "ply_new_array";
   public const string ArrayAt = "ply_at";
   public const string ArrayCopy = "ply_array_copy";
+  public const string TableCopy = "ply_table_copy";
   public const string Unwrap = "ply_unwrap";
   public const string NonNull = "ply_nonnull";
   public const string Deref = "ply_deref";
@@ -45,6 +46,7 @@ internal static partial class CppHelpers {
   public const string ScopeGuard = "ply_finally";
   public const string StrCodeUnitAt = "ply_str_at";
   public const string StrFromCodeUnits = "ply_str_from_units";
+  public const string StrOfCodeUnits = "ply_str_of_units";
   public const string StrToCodeUnits = "ply_str_to_units";
   public const string StrRepeat = "ply_str_repeat";
   public const string StrSubstring = "ply_str_sub";
@@ -83,6 +85,8 @@ internal static partial class CppHelpers {
   public const string ViewTryCopy = "ply_view_try_copy";
   public const string ViewEqual = "ply_view_equal";
   public const string ViewReinterpret = "ply_view_reinterpret";
+  public const string ToVector = "ply_to_vector";
+  public const string Fill = "ply_fill";
   public const string Pin = "ply_pin";
   public const string PtrLoad = "ply_ptr_load";
   public const string PtrStore = "ply_ptr_store";
@@ -101,13 +105,14 @@ internal static partial class CppHelpers {
   public static IReadOnlyList<string> Order { get; } = [
     PlyBigInt, PlyTask, PlySpan, PlyMap, PlySet,
     CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight,
+    PostIncrement, PostDecrement, PreIncrement, PreDecrement,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
-    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy,
+    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy, TableCopy,
     Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
-    ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret,
+    ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
-    StrCodeUnitAt, StrFromCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
+    StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
     StrCompare, StrIndexOf, StrLastIndexOf, StrStartsWith, StrEndsWith,
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
@@ -117,7 +122,12 @@ internal static partial class CppHelpers {
   ];
 
   private static readonly Dictionary<string, HelperSpec> _specs = new(StringComparer.Ordinal) {
-    [PlyBigInt] = new(BigIntSource, ["<cmath>", "<cstddef>", "<cstdint>", "<stdexcept>", "<type_traits>", "<utility>", "<vector>"]),
+    [PlyBigInt] = new(BigIntSource, ["<algorithm>", "<cmath>", "<cstddef>", "<cstdint>", "<initializer_list>", "<stdexcept>", "<type_traits>", "<utility>", "<vector>"]),
+
+    [PostIncrement] = StepOf(PostIncrement, '+', isPostfix: true),
+    [PostDecrement] = StepOf(PostDecrement, '-', isPostfix: true),
+    [PreIncrement] = StepOf(PreIncrement, '+', isPostfix: false),
+    [PreDecrement] = StepOf(PreDecrement, '-', isPostfix: false),
 
     [CheckedAdd] = new("""
       template <typename T>
@@ -597,6 +607,17 @@ internal static partial class CppHelpers {
       }
       """, ["<algorithm>", "<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
 
+    [TableCopy] = new("""
+      template <typename T, std::size_t N>
+      void ply_table_copy(const std::array<T, N>& src, std::int32_t src_idx, std::vector<T>& dst, std::int32_t dst_idx, std::int32_t length) {
+        if (length < 0 || src_idx < 0 || dst_idx < 0 ||
+            static_cast<std::size_t>(src_idx) + static_cast<std::size_t>(length) > N ||
+            static_cast<std::size_t>(dst_idx) + static_cast<std::size_t>(length) > dst.size())
+          throw std::out_of_range("index out of range");
+        std::copy_n(src.begin() + src_idx, length, dst.begin() + dst_idx);
+      }
+      """, ["<algorithm>", "<array>", "<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
+
     [Unwrap] = new("""
       template <typename T>
       T ply_unwrap(const std::optional<T>& opt) {
@@ -696,6 +717,16 @@ internal static partial class CppHelpers {
         return out;
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<string>", "<vector>"]),
+
+    [StrOfCodeUnits] = new("""
+      std::string ply_str_of_units(const std::vector<std::uint16_t>& units) {
+        std::string out;
+        out.reserve(units.size());
+        for (const std::uint16_t unit : units)
+          out.push_back(static_cast<char>(unit & 0xFFu));
+        return out;
+      }
+      """, ["<cstdint>", "<string>", "<vector>"]),
 
     [StrToCodeUnits] = new("""
       std::vector<std::uint16_t> ply_str_to_units(const std::string& s) {
@@ -1450,6 +1481,20 @@ internal static partial class CppHelpers {
         return view.subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(length));
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>"]),
+
+    [ToVector] = new("""
+      template <typename T, typename View>
+      std::vector<T> ply_to_vector(const View& view) {
+        return std::vector<T>(view.begin(), view.end());
+      }
+      """, ["<vector>"]),
+
+    [Fill] = new("""
+      template <typename Range, typename T>
+      void ply_fill(Range&& range, const T& value) {
+        std::fill(range.begin(), range.end(), value);
+      }
+      """, ["<algorithm>"]),
 
     [ViewCopy] = new("""
       template <typename SrcSpan, typename DstSpan>
