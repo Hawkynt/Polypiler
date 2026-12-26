@@ -99,6 +99,17 @@ public sealed class UnionAndShapeTests {
     }
   }
 
+  /// <summary>A new array of a union of an integer, a double or a truth value first holds that member's zero in every element (#3015).</summary>
+  [Test, Category("Slow")]
+  public void TheFreshUnionArrays_ComputeWhatTheInterpreterComputes() {
+    var module = FreshUnionCases.Module();
+    var build = GeneratedCSharp.Compile(Emit(module, CSharpProfile.Default), false);
+    foreach (var (function, arguments) in FreshUnionCases.Calls()) {
+      var call = new PrototypeCall(function, [.. arguments.Cast<object>()]);
+      Assert.That(build.Outcome(call), Is.EqualTo(PrototypeFixture.InterpretedOutcome(module, call)), $"{function}({string.Join(", ", arguments)})");
+    }
+  }
+
   private static IEnumerable<CSharpProfile> Profiles() => CSharpProfile.All;
 
   [TestCaseSource(nameof(Profiles)), Category("Slow")]

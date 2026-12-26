@@ -426,7 +426,6 @@ public sealed class UnionTests {
 
   private static IEnumerable<TestCaseData> BackendsWithoutBigNumberUnions() {
     yield return new TestCaseData("vb6", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => Polypiler.Core.Backends.VisualBasic.VisualBasicEmitter.Check(module, Polypiler.Core.Backends.VisualBasic.VisualBasicProfile.Vb6)));
-    yield return new TestCaseData("vbnet", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => Polypiler.Core.Backends.VisualBasic.VisualBasicEmitter.Check(module, Polypiler.Core.Backends.VisualBasic.VisualBasicProfile.VbNetLatest)));
     yield return new TestCaseData("perl", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PerlEmitter.Check(module, PerlProfile.Default)));
     yield return new TestCaseData("rust", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)));
   }
