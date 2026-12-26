@@ -24,7 +24,7 @@ internal static class CppText {
 
   /// <summary>An expression in front of something that binds as tight as a call does.</summary>
   /// <param name="text">The expression.</param>
-  public static string Operand(string text) => IsWrapped(text) || IsPrimary(text) ? text : $"({text})";
+  public static string Operand(string text) => IsPrimary(text) ? text : $"({text})";
 
   /// <summary>A side of a comparison: compilers take a <c>!</c> there for one meant for the whole.</summary>
   /// <param name="text">The expression.</param>
@@ -35,7 +35,7 @@ internal static class CppText {
   /// <param name="member">The member, with its arguments where it is called.</param>
   public static string Member(string text, string member) {
     var inner = Alone(text);
-    if (inner[0] == '*' && inner[1..] is var pointer && (IsWrapped(pointer) || IsPrimary(pointer)))
+    if (inner[0] == '*' && inner[1..] is var pointer && IsPrimary(pointer))
       return $"{pointer}->{member}";
 
     return $"{Operand(text)}.{member}";
@@ -54,7 +54,7 @@ internal static class CppText {
 
   /// <summary>A test of one value for <c>null</c> as the other one, or nothing where the text is no such test.</summary>
   private static string? Turned(string text, string test, string other)
-    => text.EndsWith(test + ")", StringComparison.Ordinal) && text[1..^(test.Length + 1)] is var value && (IsWrapped(value) || IsPrimary(value))
+    => text.EndsWith(test + ")", StringComparison.Ordinal) && text[1..^(test.Length + 1)] is var value && IsPrimary(value)
       ? $"({value}{other})"
       : null;
 
@@ -75,11 +75,11 @@ internal static class CppText {
   }
 
   /// <summary>
-  /// Whether a text is a name, a call, an element or a member: it begins with a name, and no space stands in it
-  /// but between brackets. An operator has spaces around it, one in front of its operand is no part of a name.
+  /// Whether a text binds as tight as a call does: a name, a pair of parentheses, or a call, an element or a member
+  /// of one. No space stands in it but between brackets; an operator has spaces around it or begins the text.
   /// </summary>
   private static bool IsPrimary(string text) {
-    if (!char.IsAsciiLetter(text[0]) && text[0] is not ('_' or ':'))
+    if (!char.IsAsciiLetter(text[0]) && text[0] is not ('_' or ':' or '('))
       return false;
 
     var (brackets, angles) = (0, 0);

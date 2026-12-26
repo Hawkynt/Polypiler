@@ -695,43 +695,45 @@ public static partial class CppEmitter {
       }
 
       var args = this.EmitCollectionArguments(collection);
+      // The collection as an argument; a member is taken from args[0].
+      var held = args.Length == 0 ? "" : CppText.Alone(args[0]);
       switch (collection.Op) {
         case IrCollectionOp.ListNew:
           return $"{this.HeldTypeOf(collection)}{{}}";
         case IrCollectionOp.ListFromArray or IrCollectionOp.ListCopyToArray:
-          return $"{this.HeldTypeOf(collection)}({args[0]})";
+          return $"{this.HeldTypeOf(collection)}({held})";
         case IrCollectionOp.ListCount:
           this._sourceIncludes.Add("<cstdint>");
           return $"static_cast<std::int32_t>({CppText.Member(args[0], "size()")})";
         case IrCollectionOp.ListGet:
           this.UseHelper(CppHelpers.ArrayAt);
-          return $"{CppHelpers.ArrayAt}({args[0]}, {args[1]})";
+          return $"{CppHelpers.ArrayAt}({held}, {args[1]})";
         case IrCollectionOp.ListSet:
           this.UseHelper(CppHelpers.ArrayAt);
-          return $"({CppHelpers.ArrayAt}({args[0]}, {args[1]}) = {args[2]})";
+          return $"({CppHelpers.ArrayAt}({held}, {args[1]}) = {args[2]})";
         case IrCollectionOp.ListAdd:
           return CppText.Member(args[0], $"push_back({args[1]})");
         case IrCollectionOp.ListInsert:
           this.UseHelper(CppHelpers.ListInsert);
-          return $"{CppHelpers.ListInsert}({args[0]}, {args[1]}, {args[2]})";
+          return $"{CppHelpers.ListInsert}({held}, {args[1]}, {args[2]})";
         case IrCollectionOp.ListRemoveAt:
           this.UseHelper(CppHelpers.ListRemoveAt);
-          return $"{CppHelpers.ListRemoveAt}({args[0]}, {args[1]})";
+          return $"{CppHelpers.ListRemoveAt}({held}, {args[1]})";
         case IrCollectionOp.ListRemoveLast:
           if (collection.Type.IsObject) {
             this.UseHelper(CppHelpers.ListRemoveLastRef);
-            return $"{CppHelpers.ListRemoveLastRef}({args[0]})";
+            return $"{CppHelpers.ListRemoveLastRef}({held})";
           }
           this.UseHelper(CppHelpers.ListRemoveLast);
-          return $"{CppHelpers.ListRemoveLast}({args[0]})";
+          return $"{CppHelpers.ListRemoveLast}({held})";
         case IrCollectionOp.ListClear:
           return CppText.Member(args[0], "clear()");
         case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero:
           this.UseHelper(CppHelpers.ListIndexOf);
-          return $"({CppHelpers.ListIndexOf}({args[0]}, {args[1]}) >= 0)";
+          return $"({CppHelpers.ListIndexOf}({held}, {args[1]}) >= 0)";
         case IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict:
           this.UseHelper(CppHelpers.ListIndexOf);
-          return $"{CppHelpers.ListIndexOf}({args[0]}, {args[1]})";
+          return $"{CppHelpers.ListIndexOf}({held}, {args[1]})";
         case IrCollectionOp.MapNew or IrCollectionOp.SetNew:
           return $"{this.HeldTypeOf(collection)}{{}}";
         case IrCollectionOp.MapCount or IrCollectionOp.SetCount:
