@@ -262,6 +262,28 @@ internal sealed partial class JvmCodeBuilder {
     this.Push(top);
   }
 
+  /// <summary>Emits <c>dup2</c> for the two values on top, each of one slot, such as an array and an index (#3530).</summary>
+  public void EmitDupPair() {
+    if (!this._reachable)
+      return;
+
+    var (below, top) = (this._stack[^2], this._stack[^1]);
+    this.Append(Instruction.Op(JvmOpcode.Dup2));
+    this.Push(below);
+    this.Push(top);
+  }
+
+  /// <summary>Copies the top value below the two one-slot values under it (#3530): <c>dup_x2</c>, or <c>dup2_x2</c> where it has two slots.</summary>
+  public void EmitDupBelowPair() {
+    if (!this._reachable)
+      return;
+
+    var top = this._stack[^1];
+    this.Append(Instruction.Op(top.Slots == 2 ? JvmOpcode.Dup2X2 : JvmOpcode.DupX2));
+    this._stack.Insert(this._stack.Count - 3, top);
+    this.UpdateMaxStack();
+  }
+
   /// <summary>Emits <c>pop</c> (1-slot top value) or <c>pop2</c> (2-slot top value).</summary>
   public void EmitPop() {
     if (!this._reachable)

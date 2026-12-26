@@ -307,4 +307,144 @@ public sealed class JvmStepTests {
       ]]),
       Is.EqualTo(_values.Select(_ => "221012")));
 
+  /// <summary>The element of an array, the global and the element of a view a step of a type has, with the statement that writes a value there first.</summary>
+  private static (IrExpr Place, IrStmt[] Before)[] Places(IrType type, IrGlobal global) {
+    var a = L("a", IrType.Array(type));
+    var view = L("view", IrType.Span(type));
+    return [
+      (new IrArrayLoad(R(a), I(1)), [new IrDeclare(a, new IrNewArray(a.Type, I(3))), new IrStore(R(a), I(1), To(type, R(_p)))]),
+      (new IrGlobalRef(global), [new IrGlobalAssign(global, To(type, R(_p)))]),
+      (new IrArrayLoad(R(view), I(1)), [new IrDeclare(view, new IrIntrinsic(IrIntrinsicOp.StackAlloc, view.Type, [I(3)])), new IrStore(R(view), I(1), To(type, R(_p)))])
+    ];
+  }
+
+  /// <summary>#3530, test design 1 and 2: an element and a global step on the operand stack, their array and index loaded once.</summary>
+  [TestCase("i32", true, true, "aload_0 iconst_1 dup2 iaload dup_x2 iconst_1 iadd iastore ireturn", "getstatic dup iconst_1 iadd putstatic ireturn")]
+  [TestCase("i32", false, true, "aload_0 iconst_1 dup2 iaload iconst_1 iadd dup_x2 iastore ireturn", "getstatic iconst_1 iadd dup putstatic ireturn")]
+  [TestCase("i32", true, false, "aload_0 iconst_1 dup2 iaload iconst_1 iadd iastore return", "getstatic iconst_1 iadd putstatic return")]
+  [TestCase("i64", true, true, "aload_0 iconst_1 dup2 laload dup2_x2 lconst_1 ladd lastore lreturn", "getstatic dup2 lconst_1 ladd putstatic lreturn")]
+  [TestCase("i64", false, true, "aload_0 iconst_1 dup2 laload lconst_1 ladd dup2_x2 lastore lreturn", "getstatic lconst_1 ladd dup2 putstatic lreturn")]
+  [TestCase("f64", false, false, "aload_0 iconst_1 dup2 daload dconst_1 dadd dastore return", "getstatic dconst_1 dadd putstatic return")]
+  [TestCase("u8", true, true, "aload_0 iconst_1 dup2 baload sipush iand dup_x2 iconst_1 iadd sipush iand bastore ireturn", "getstatic sipush iand dup iconst_1 iadd sipush iand putstatic ireturn")]
+  public void AnElementAndAGlobal_StepOnTheStack(string name, bool postfix, bool isRead, string element, string ofGlobal) {
+    var type = name switch { "i32" => IrType.I32, "i64" => IrType.I64, "u8" => IrType.U8, _ => IrType.F64 };
+    var a = L("a", IrType.Array(type));
+    var global = new IrGlobal("total", type, new IrConst(type, 0));
+    IrFunction Of(string function, IrExpr place) {
+      var step = new IrStep(place, true, postfix, false);
+      return isRead ? Function(function, type, [a], new IrReturn(step)) : Function(function, IrType.Void, [a], new IrExprStmt(step));
+    }
+
+    var listed = JvmMethodLengths.Instructions(new("Steps", [Of("Element", new IrArrayLoad(R(a), I(1))), Of("Global", new IrGlobalRef(global))]) { Globals = [global] });
+    Assert.That(string.Join(' ', listed.Single(method => method.Key.StartsWith("Element(", StringComparison.Ordinal)).Value), Is.EqualTo(element));
+    Assert.That(string.Join(' ', listed.Single(method => method.Key.StartsWith("Global(", StringComparison.Ordinal)).Value), Is.EqualTo(ofGlobal));
+  }
+
+  /// <summary>#3530, test design 2 to 4: value and place of every step of an element, a global and an element of a view (#3535), at the limits of every integer type, wrapping and trapping.</summary>
+  [TestCaseSource(typeof(JvmProfile), nameof(JvmProfile.Names))]
+  public void EveryStepOfAnotherPlace_IsThatOfDotNet(string profile) {
+    const long Mark = 0x5A5A_0000_0000;
+    var globals = _integers.ToDictionary(type => type, type => new IrGlobal("g" + type, type, new IrConst(type, 0)));
+    var cases = _integers.SelectMany(type => _forms.SelectMany(form => new[] { true, false }.SelectMany(trap => new[] { 0, 1, 2 }.SelectMany(place => new[] { true, false }.Select(givesValue => (Type: type, Form: form, Trap: trap, Place: place, GivesValue: givesValue))))))
+      .Where(one => one.Form.IsRead || !one.GivesValue).ToList();
+    var module = new IrModule("Steps", [.. cases.Select((one, index) => {
+      var (place, before) = Places(one.Type, globals[one.Type])[one.Place];
+      var r = L("r", one.Type);
+      var step = new IrStep(place, one.Form.Increment, one.Form.Postfix, one.Trap);
+      return Function("F" + index, IrType.I64, [_p], [.. before,
+        new IrTry(Block(one.Form.IsRead ? new IrDeclare(r, step) : new IrExprStmt(step), new IrReturn(To(IrType.I64, one.GivesValue ? R(r) : place))),
+          [new IrCatch(IrExceptionClass.OverflowException, null, null, Block(new IrReturn(Bin(IrBinaryOp.Xor, To(IrType.I64, place), I64(Mark)))))], null),
+        new IrReturn(I64(0))]);
+    })]) { Globals = [.. globals.Values] };
+    var printed = Run(module, JvmProfile.Parse(profile), "long", _values.Select(value => Text(value) + "L"));
+    var expected = cases.SelectMany(one => _values.Select(value => {
+      var before = Wrap(one.Type, value);
+      return Text(one.Trap && Overflows(one.Type, before, one.Form.Increment) ? before ^ Mark
+        : one.GivesValue && one.Form.Postfix ? before
+        : Wrap(one.Type, unchecked(before + (one.Form.Increment ? 1 : -1))));
+    }));
+    Assert.That(printed, Is.EqualTo(expected));
+  }
+
+  /// <summary>#3530, test design 2: the same of the floats.</summary>
+  [Test]
+  public void EveryFloatStepOfAnotherPlace_IsThatOfDotNet() {
+    double[] values = [0, -0.0, 0.5, -1, 16_777_216, 9_007_199_254_740_992, double.PositiveInfinity, double.NaN];
+    var cases = new[] { IrType.F32, IrType.F64 }.SelectMany(type => _forms.SelectMany(form => new[] { 0, 1, 2 }.SelectMany(place => new[] { true, false }.Select(givesValue => (Type: type, Form: form, Place: place, GivesValue: givesValue))))).Where(one => one.Form.IsRead || !one.GivesValue).ToList();
+    var globals = new[] { IrType.F32, IrType.F64 }.ToDictionary(type => type, type => new IrGlobal("g" + type, type, new IrConst(type, 0)));
+    var module = new IrModule("Steps", [.. cases.Select((one, index) => {
+      var a = L("a", IrType.Array(one.Type));
+      var r = L("r", one.Type);
+      var first = new IrConvert(one.Type, R(_d));
+      var view = L("view", IrType.Span(one.Type));
+      IrExpr place = one.Place == 1 ? new IrGlobalRef(globals[one.Type]) : new IrArrayLoad(R(one.Place == 0 ? a : view), I(1));
+      var step = new IrStep(place, one.Form.Increment, one.Form.Postfix, false);
+      return Function("F" + index, IrType.F64, [_d],
+        new IrDeclare(a, new IrNewArray(a.Type, I(3))),
+        new IrDeclare(view, new IrIntrinsic(IrIntrinsicOp.ViewOf, view.Type, [R(a)])),
+        one.Place == 1 ? new IrGlobalAssign(globals[one.Type], first) : new IrStore(R(a), I(1), first),
+        one.Form.IsRead ? new IrDeclare(r, step) : new IrExprStmt(step),
+        new IrReturn(new IrConvert(IrType.F64, one.GivesValue ? R(r) : place)));
+    })]) { Globals = [.. globals.Values] };
+    var printed = Run(module, JvmProfile.Default, "double", values.Select(value => $"Double.longBitsToDouble({Text(BitConverter.DoubleToInt64Bits(value))}L)"));
+    var expected = cases.SelectMany(one => values.Select(value => {
+      var before = one.Type == IrType.F32 ? (float)value : value;
+      var by = one.Form.Increment ? 1 : -1;
+      var after = one.Type == IrType.F32 ? (float)before + by : before + by;
+      return one.GivesValue && one.Form.Postfix ? before : after;
+    }));
+    Assert.That(printed.Select(text => double.Parse(text, CultureInfo.InvariantCulture)), Is.EqualTo(expected));
+  }
+
+  /// <summary>#3535, test design 4: a step behind a view traps, although the array under it goes on.</summary>
+  [Test]
+  public void AnIndexBehindAView_Traps() {
+    var a = L("a", IrType.Array(IrType.I32));
+    var view = L("view", IrType.Span(IrType.I32));
+    var module = new IrModule("Steps", [Function("F0", IrType.I32, [_x],
+      new IrDeclare(a, new IrNewArray(a.Type, I(2))),
+      new IrDeclare(view, new IrIntrinsic(IrIntrinsicOp.ViewOf, view.Type, [R(a), I(0), I(1)])),
+      new IrTry(Block(new IrExprStmt(new IrStep(new IrArrayLoad(R(view), R(_x)), true, true, false))), [new IrCatch(IrExceptionClass.IndexOutOfRangeException, null, null, Block(new IrReturn(I(-1))))], null),
+      new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, new IrArrayLoad(R(a), I(0)), I(10)), new IrArrayLoad(R(a), I(1)))))]);
+    Assert.That(Run(module, JvmProfile.Default, "int", ["-1", "0", "1"]), Is.EqualTo(new[] { "-1", "10", "-1" }));
+  }
+
+  /// <summary>#3530, test design 5: a step outside the array traps and stores nothing; the ends of the array step.</summary>
+  [Test]
+  public void AnIndexOutsideTheArray_TrapsAndStoresNothing() {
+    var a = L("a", IrType.Array(IrType.I32));
+    IrExpr Element(int index) => new IrArrayLoad(R(a), I(index));
+    var module = new IrModule("Steps", [Function("F0", IrType.I32, [_x],
+      new IrDeclare(a, new IrNewArray(a.Type, I(2))),
+      new IrDeclare(_y, I(0)),
+      new IrTry(Block(new IrAssign(_y, new IrStep(new IrArrayLoad(R(a), R(_x)), true, false, false))), [new IrCatch(IrExceptionClass.IndexOutOfRangeException, null, null, Block(new IrAssign(_y, I(9))))], null),
+      new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, R(_y), I(100)), Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, Element(0), I(10)), Element(1)))))]);
+    Assert.That(Run(module, JvmProfile.Default, "int", ["-1", "0", "1", "2"]), Is.EqualTo(new[] { "900", "110", "101", "900" }));
+  }
+
+  /// <summary>#3530, test design 6 and 7: the array and the index run once, the array first, and what the stack holds already stays there.</summary>
+  [Test]
+  public void AnArrayAndAnIndexWithEffects_RunOnce() {
+    var trace = new IrGlobal("trace", IrType.I32, I(0));
+    var a = L("a", IrType.Array(IrType.I32));
+    IrStmt Traced(int digit) => new IrGlobalAssign(trace, Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, new IrGlobalRef(trace), I(10)), I(digit)));
+    var step = new IrStep(new IrArrayLoad(new IrCall("Array", a.Type, [R(a)]), new IrCall("Index", IrType.I32, [])), true, true, false);
+    var module = new IrModule("Steps", [
+      Function("F0", IrType.I32, [_x],
+        new IrGlobalAssign(trace, I(0)),
+        new IrDeclare(a, new IrNewArray(a.Type, I(2))),
+        new IrStore(R(a), I(1), R(_x)),
+        // x + a[1]++ * a[1], then the trace behind it.
+        new IrDeclare(_y, Bin(IrBinaryOp.Add, R(_x), Bin(IrBinaryOp.Multiply, step, new IrArrayLoad(R(a), I(1))))),
+        new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, R(_y), I(100)), new IrGlobalRef(trace)))),
+      Function("Array", false, a.Type, [a], Traced(1), new IrReturn(R(a))),
+      Function("Index", false, IrType.I32, [], Traced(2), new IrReturn(I(1)))
+    ]) { Globals = [trace] };
+    Assert.That(RunHarness(JvmEmitter.Emit(module), """
+      public class Harness {
+        public static void main(String[] args) { System.out.println(Steps.F0(5) + " " + Steps.F0(-1)); }
+      }
+      """), Is.EqualTo("3512 -88"));
+  }
+
 }

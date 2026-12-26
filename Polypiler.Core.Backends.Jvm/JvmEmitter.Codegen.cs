@@ -1340,16 +1340,15 @@ public static partial class JvmEmitter {
       }
 
       private void EmitNewArray(IrNewArray create) {
-        var lenSlot = this.Code.AllocateLocal(VType.Int);
-        this.EmitExpr(create.Length);
-        this.Code.EmitStore(lenSlot, VType.Int);
-        this.Code.EmitLoad(lenSlot, VType.Int);
-        var okLabel = this.Code.DefineLabel();
-        this.Code.EmitBranch(JvmOpcode.Ifge, okLabel);
-        this.EmitThrowOverflow("Array length must not be negative.");
-        this.Code.MarkLabel(okLabel);
-        this.Code.EmitLoad(lenSlot, VType.Int);
+        this.EmitArrayLength(create.Length, "Array length must not be negative.");
         var elem = create.Type.Element!;
+        var lenSlot = (ushort)0;
+        if (elem.StructType is { HasDefault: true }) {
+          lenSlot = this.Code.AllocateLocal(VType.Int);
+          this.Code.EmitDup();
+          this.Code.EmitStore(lenSlot, VType.Int);
+        }
+
         this._owner.EmitArrayAlloc(this.Code, elem, this.Names.Descriptor(create.Type));
         if (elem.IsBigInt) {
           this.Code.EmitDup();
@@ -1380,6 +1379,22 @@ public static partial class JvmEmitter {
           this.Code.MarkLabel(loopEnd);
           this.Code.EmitLoad(arrSlot, arrVType);
         }
+      }
+
+      /// <summary>
+      /// The length of a new array on the stack. A negative one traps with the text; <see cref="JvmValueBounds"/> tells
+      /// where it cannot be negative and needs no test (#3529).
+      /// </summary>
+      private void EmitArrayLength(IrExpr length, string text) {
+        this.EmitExpr(length);
+        if (this._bounds.IsNeverNegative(length))
+          return;
+
+        var okLabel = this.Code.DefineLabel();
+        this.Code.EmitDup();
+        this.Code.EmitBranch(JvmOpcode.Ifge, okLabel);
+        this.EmitThrowOverflow(text);
+        this.Code.MarkLabel(okLabel);
       }
 
       private void EmitCall(IrCall call) {
@@ -1646,6 +1661,11 @@ public static partial class JvmEmitter {
       private void EmitCheckedArithmetic(IrBinaryOp op, IrType type, IrExpr left, IrExpr right) {
         this.EmitExpr(left);
         this.EmitExpr(right);
+        this.EmitCheckedOperation(op, type);
+      }
+
+      /// <summary>The checked operation of the two values on the stack.</summary>
+      private void EmitCheckedOperation(IrBinaryOp op, IrType type) {
         if (type.IsSigned) {
           var method = op switch {
             IrBinaryOp.AddChecked => "addExact",

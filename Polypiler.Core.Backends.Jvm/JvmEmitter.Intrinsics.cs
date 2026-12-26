@@ -463,14 +463,9 @@ public static partial class JvmEmitter {
         var arrVType = this.VTypeOf(arrType);
         var arrSlot = this.Code.AllocateLocal(arrVType);
 
-        this.EmitExpr(intrinsic.Arguments[0]);
+        this.EmitArrayLength(intrinsic.Arguments[0], "Stackalloc length must not be negative.");
+        this.Code.EmitDup();
         this.Code.EmitStore(lenSlot, VType.Int);
-        var okLabel = this.Code.DefineLabel();
-        this.Code.EmitLoad(lenSlot, VType.Int);
-        this.Code.EmitBranch(JvmOpcode.Ifge, okLabel);
-        this.EmitThrowOverflow("Stackalloc length must not be negative.");
-        this.Code.MarkLabel(okLabel);
-        this.Code.EmitLoad(lenSlot, VType.Int);
         this._owner.EmitArrayAlloc(this.Code, elem, arrDesc);
         this.Code.EmitStore(arrSlot, arrVType);
 
