@@ -250,7 +250,7 @@ public sealed class VBScriptCoverageTests {
 
     var vbs = Emit(mod);
     Assert.That(vbs, Does.Contain("Loop While "));
-    Assert.That(vbs, Does.Contain("1.79769313486231E+308"));
+    Assert.That(vbs, Does.Contain("1.7976931348623157E+308"));
 
     var lines = RunLines(vbs, """
       Call voidTry(1)

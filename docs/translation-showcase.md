@@ -78475,17 +78475,201 @@ std::int64_t run(std::int32_t a, std::int64_t b);
 ```vbscript
 Option Explicit
 
-Function ply_i64(ByVal x)
-  Dim m
-  m = Fix(CDbl(x))
-  If m >= 9223372036854775808.0 Then m = m - 18446744073709551616.0
-  If m < -9223372036854775808.0 Then m = m + 18446744073709551616.0
-  ply_i64 = m
+Function ply_lo32(ByRef x)
+  Dim v
+  If IsArray(x) Then
+    v = x(1) + (x(2) - Int(x(2) / 256.0) * 256.0) * 16777216.0
+    If x(0) < 0 And v > 0 Then v = 4294967296.0 - v
+  Else
+    v = CDbl(x) - Int(x / 4294967296.0) * 4294967296.0
+  End If
+  ply_lo32 = v
+End Function
+
+Function ply_hi32(ByRef x)
+  Dim v
+  If IsArray(x) Then
+    v = Int(x(2) / 256.0) + (x(3) - Int(x(3) / 65536.0) * 65536.0) * 65536.0
+    If x(0) < 0 Then
+      v = 4294967295.0 - v
+      If x(1) = 0 And x(2) - Int(x(2) / 256.0) * 256.0 = 0 Then v = v + 1
+      If v = 4294967296.0 Then v = 0.0
+    End If
+  Else
+    v = Int(x / 4294967296.0)
+    v = v - Int(v / 4294967296.0) * 4294967296.0
+  End If
+  ply_hi32 = v
+End Function
+
+Function ply_join64(ByVal hi, ByVal lo, ByVal signed)
+  Dim s, k
+  s = 1
+  If signed And hi >= 2147483648.0 Then
+    s = -1
+    hi = 4294967295.0 - hi
+    lo = 4294967296.0 - lo
+    If lo = 4294967296.0 Then
+      lo = 0.0
+      hi = hi + 1
+    End If
+  End If
+  If hi < 2097152.0 Then
+    ply_join64 = s * (hi * 4294967296.0 + lo)
+  Else
+    k = Int(lo / 16777216.0)
+    ply_join64 = Array(s, lo - k * 16777216.0, k + (hi - Int(hi / 65536.0) * 65536.0) * 256.0, Int(hi / 65536.0))
+  End If
+End Function
+
+Function ply_i64(ByRef x)
+  If IsArray(x) Then ply_i64 = ply_join64(ply_hi32(x), ply_lo32(x), True) Else ply_i64 = x
 End Function
 
 Function ply_chk_null(ByVal o)
   If o Is Nothing Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
   Set ply_chk_null = o
+End Function
+
+Function ply_big_limbs(ByVal x)
+  Dim s, h
+  If IsArray(x) Then
+    ply_big_limbs = x
+    Exit Function
+  End If
+  s = 1
+  x = CDbl(x)
+  If x < 0 Then
+    s = -1
+    x = -x
+  End If
+  If x = 0 Then
+    ply_big_limbs = Array(1)
+  ElseIf x < 16777216.0 Then
+    ply_big_limbs = Array(s, x)
+  Else
+    h = Int(x / 16777216.0)
+    x = x - h * 16777216.0
+    If h < 16777216.0 Then
+      ply_big_limbs = Array(s, x, h)
+    Else
+      ply_big_limbs = Array(s, x, h - Int(h / 16777216.0) * 16777216.0, Int(h / 16777216.0))
+    End If
+  End If
+End Function
+
+Function ply_big_norm(ByRef r, ByVal s)
+  Dim n
+  n = UBound(r)
+  Do While n > 0
+    If r(n) <> 0 Then Exit Do
+    n = n - 1
+  Loop
+  If n = 0 Then
+    ply_big_norm = 0
+  ElseIf n = 1 Then
+    ply_big_norm = s * CDbl(r(1))
+  ElseIf n = 2 Then
+    ply_big_norm = s * (r(2) * 16777216.0 + r(1))
+  ElseIf n = 3 And r(3) < 32 Then
+    ply_big_norm = s * ((r(3) * 16777216.0 + r(2)) * 16777216.0 + r(1))
+  Else
+    If n < UBound(r) Then ReDim Preserve r(n)
+    r(0) = s
+    ply_big_norm = r
+  End If
+End Function
+
+Function ply_big_ucmp(ByRef a, ByRef b)
+  Dim i
+  ply_big_ucmp = 0
+  If UBound(a) <> UBound(b) Then
+    ply_big_ucmp = Sgn(UBound(a) - UBound(b))
+    Exit Function
+  End If
+  For i = UBound(a) To 1 Step -1
+    If a(i) <> b(i) Then
+      ply_big_ucmp = Sgn(a(i) - b(i))
+      Exit Function
+    End If
+  Next
+End Function
+
+Function ply_big_cmp(ByRef a, ByRef b)
+  If Not IsArray(a) Then
+    If IsArray(b) Then ply_big_cmp = -b(0) Else ply_big_cmp = Sgn(CDbl(a) - b)
+  ElseIf Not IsArray(b) Then
+    ply_big_cmp = a(0)
+  ElseIf a(0) <> b(0) Then
+    ply_big_cmp = a(0)
+  Else
+    ply_big_cmp = a(0) * ply_big_ucmp(a, b)
+  End If
+End Function
+
+Function ply_big_sum(ByRef a, ByRef b)
+  Dim r, i, n, m, t, c
+  n = UBound(a)
+  m = UBound(b)
+  If a(0) <> b(0) Then
+    t = ply_big_ucmp(a, b)
+    If t = 0 Then
+      ply_big_sum = 0
+      Exit Function
+    End If
+    If t < 0 Then
+      ply_big_sum = ply_big_sum(b, a)
+      Exit Function
+    End If
+  End If
+  If n < m Then
+    ply_big_sum = ply_big_sum(b, a)
+    Exit Function
+  End If
+  ReDim r(n + 1)
+  c = 0
+  If a(0) = b(0) Then
+    For i = 1 To n
+      t = a(i) + c
+      If i <= m Then t = t + b(i)
+      c = 0
+      If t >= 16777216.0 Then
+        t = t - 16777216.0
+        c = 1
+      End If
+      r(i) = t
+    Next
+  Else
+    For i = 1 To n
+      t = a(i) - c
+      If i <= m Then t = t - b(i)
+      c = 0
+      If t < 0 Then
+        t = t + 16777216.0
+        c = 1
+      End If
+      r(i) = t
+    Next
+    c = 0
+  End If
+  r(n + 1) = c
+  ply_big_sum = ply_big_norm(r, a(0))
+End Function
+
+Function ply_big_add(ByRef a, ByRef b)
+  Dim r, x, y
+  If Not IsArray(a) Then
+    If Not IsArray(b) Then
+      r = CDbl(a) + b
+      If Abs(r) <= 9007199254740991.0 Then
+        ply_big_add = r
+        Exit Function
+      End If
+    End If
+  End If
+  x = ply_big_limbs(a)
+  y = ply_big_limbs(b)
+  ply_big_add = ply_big_sum(x, y)
 End Function
 
 
@@ -78529,9 +78713,9 @@ Function Run(ByVal a, ByVal b)
   Set intBox = new_Box_i32__0(Clamp_i32_(a, 0, 100))
   Set longBox = new_Box_i64__0(Clamp_i64_(b, -50, 50))
   Set ply_o1 = ply_chk_null(intBox)
-  ply_l3 = ply_i64(ply_o1.Value)
+  ply_l3 = ply_o1.Value
   Set ply_o2 = ply_chk_null(longBox)
-  Run = ply_i64(CDbl(ply_l3) + CDbl(ply_o2.Value))
+  Run = ply_i64(ply_big_add(ply_l3, ply_o2.Value))
   Exit Function
 End Function
 
@@ -78580,30 +78764,11 @@ Function Clamp_i32_(ByVal value, ByVal min, ByVal max)
 End Function
 
 Function Clamp_i64_(ByVal value, ByVal min, ByVal max)
-  Dim ply_cl1, ply_cr2, ply_cm3, ply_cl4, ply_cr5, ply_cm6
-  ply_cl1 = value
-  ply_cr2 = min
-  If ply_cl1 < ply_cr2 Then
-    ply_cm3 = -1
-  ElseIf ply_cl1 > ply_cr2 Then
-    ply_cm3 = 1
-  Else
-    ply_cm3 = 0
-  End If
-  If ((ply_cm3) < (0)) Then
+  If ((CLng(ply_big_cmp(value, min))) < (0)) Then
     Clamp_i64_ = min
     Exit Function
   End If
-  ply_cl4 = value
-  ply_cr5 = max
-  If ply_cl4 < ply_cr5 Then
-    ply_cm6 = -1
-  ElseIf ply_cl4 > ply_cr5 Then
-    ply_cm6 = 1
-  Else
-    ply_cm6 = 0
-  End If
-  If ((ply_cm6) > (0)) Then
+  If ((CLng(ply_big_cmp(value, max))) > (0)) Then
     Clamp_i64_ = max
     Exit Function
   End If
@@ -174780,20 +174945,51 @@ Function ply_u32(ByVal x)
   ply_u32 = m - Int(m / 4294967296.0) * 4294967296.0
 End Function
 
-Function ply_i64(ByVal x)
-  Dim m
-  m = Fix(CDbl(x))
-  If m >= 9223372036854775808.0 Then m = m - 18446744073709551616.0
-  If m < -9223372036854775808.0 Then m = m + 18446744073709551616.0
-  ply_i64 = m
+Function ply_lo32(ByRef x)
+  Dim v
+  If IsArray(x) Then
+    v = x(1) + (x(2) - Int(x(2) / 256.0) * 256.0) * 16777216.0
+    If x(0) < 0 And v > 0 Then v = 4294967296.0 - v
+  Else
+    v = CDbl(x) - Int(x / 4294967296.0) * 4294967296.0
+  End If
+  ply_lo32 = v
 End Function
 
-Function ply_u64(ByVal x)
-  Dim m
-  m = Fix(CDbl(x))
-  If m < 0 Then m = m + 18446744073709551616.0
-  If m >= 18446744073709551616.0 Then m = m - 18446744073709551616.0
-  ply_u64 = m
+Function ply_hi32(ByRef x)
+  Dim v
+  If IsArray(x) Then
+    v = Int(x(2) / 256.0) + (x(3) - Int(x(3) / 65536.0) * 65536.0) * 65536.0
+    If x(0) < 0 Then
+      v = 4294967295.0 - v
+      If x(1) = 0 And x(2) - Int(x(2) / 256.0) * 256.0 = 0 Then v = v + 1
+      If v = 4294967296.0 Then v = 0.0
+    End If
+  Else
+    v = Int(x / 4294967296.0)
+    v = v - Int(v / 4294967296.0) * 4294967296.0
+  End If
+  ply_hi32 = v
+End Function
+
+Function ply_join64(ByVal hi, ByVal lo, ByVal signed)
+  Dim s, k
+  s = 1
+  If signed And hi >= 2147483648.0 Then
+    s = -1
+    hi = 4294967295.0 - hi
+    lo = 4294967296.0 - lo
+    If lo = 4294967296.0 Then
+      lo = 0.0
+      hi = hi + 1
+    End If
+  End If
+  If hi < 2097152.0 Then
+    ply_join64 = s * (hi * 4294967296.0 + lo)
+  Else
+    k = Int(lo / 16777216.0)
+    ply_join64 = Array(s, lo - k * 16777216.0, k + (hi - Int(hi / 65536.0) * 65536.0) * 256.0, Int(hi / 65536.0))
+  End If
 End Function
 
 Function ply_pext_u32(ByVal val, ByVal mask, ByVal bits)
@@ -174840,8 +175036,8 @@ Function ply_wrap_kind(ByVal kind, ByVal lo, ByVal hi)
     Case 4 : ply_wrap_kind = ply_u16(lo)
     Case 5 : ply_wrap_kind = ply_i32(lo)
     Case 6 : ply_wrap_kind = ply_u32(lo)
-    Case 7 : ply_wrap_kind = ply_i64(hi * 4294967296.0 + lo)
-    Case Else : ply_wrap_kind = ply_u64(hi * 4294967296.0 + lo)
+    Case 7 : ply_wrap_kind = ply_join64(hi, lo, True)
+    Case Else : ply_wrap_kind = ply_join64(hi, lo, False)
   End Select
 End Function
 
@@ -174886,11 +175082,10 @@ Class ply_Buf
     subIdx = bytePos - idx * ElemSize
     v = Data(idx)
     If ElemSize = 8 Then
-      u = ply_u64(v)
       If subIdx < 4 Then
-        u = ply_u32(u)
+        u = ply_lo32(v)
       Else
-        u = ply_u32(Int(u / 4294967296.0))
+        u = ply_hi32(v)
         subIdx = subIdx - 4
       End If
     Else
@@ -174907,8 +175102,8 @@ Class ply_Buf
     v = Data(idx)
     nb = ply_u8(bVal)
     If ElemSize = 8 Then
-      lo = ply_u32(v)
-      hi = ply_u32(Int(ply_u64(v) / 4294967296.0))
+      lo = ply_lo32(v)
+      hi = ply_hi32(v)
       If subIdx < 4 Then
         scale = 256.0 ^ subIdx
         oldB = Int(lo / scale)
@@ -174986,8 +175181,8 @@ Sub ply_raw_write(ByVal buf, ByVal bytePos, ByVal v, ByVal elemKind, ByVal elemS
     Exit Sub
   End If
   If elemSize = 8 Then
-    lo = ply_u32(v)
-    hi = ply_u32(Int(ply_u64(v) / 4294967296.0))
+    lo = ply_lo32(v)
+    hi = ply_hi32(v)
   Else
     lo = ply_u32(v)
     hi = 0.0
@@ -175091,10 +175286,12 @@ Class ply_Span
       Exit Function
     End If
     For i = 0 To Length - 1
-      If GetAt(i) <> other.GetAt(i) Then
-        SeqEqual = False
-        Exit Function
+      If ElemKind = 7 Or ElemKind = 8 Then
+        SeqEqual = (ply_lo32(GetAt(i)) = ply_lo32(other.GetAt(i)) And ply_hi32(GetAt(i)) = ply_hi32(other.GetAt(i)))
+      Else
+        SeqEqual = (GetAt(i) = other.GetAt(i))
       End If
+      If Not SeqEqual Then Exit Function
     Next
     SeqEqual = True
   End Function

@@ -325,6 +325,60 @@ A view made only to be copied out, `a.AsSpan(1, 2).ToArray()` or `a.slice(1, 3)`
 JavaScript, is `ply_arr_part(a, 1, 2)` ([#3438](https://github.com/Hawkynt/Polypiler/issues/3438)): one
 assignment for the whole array, a loop for a part. It only reads the array, which may be shared.
 
+## Integers past 2^53
+
+VBScript has no integer of 64 bits: its `Long` has 32 and a `Double` holds integers up to 2^53 exactly.
+`bigint` ([#3499](https://github.com/Hawkynt/Polypiler/issues/3499)), `i64` and `u64`
+([#3504](https://github.com/Hawkynt/Polypiler/issues/3504)) therefore share one form
+(`VBScriptEmitter.BigIntegers.cs`, `VBScriptBigHelpers.cs`):
+
+| Magnitude | Form |
+| --- | --- |
+| at most 2^53 - 1 | a number |
+| beyond it | an array: the sign 1 or -1, then limbs of 24 bits from the lowest, the last not 0; 2^64 - 1 is `Array(1, 16777215, 16777215, 65535)` |
+
+One value has one form, and `IsArray` tells the two apart. VBScript copies an array on assignment, so a
+value needs no `Set` and no copy rule. The product of two limbs and their carries fits a `Double`.
+
+| IR | VBScript |
+| --- | --- |
+| a constant past 2^53 - 1 | a variable of the script, set once at the start of `ply_init` |
+| `+`, `-`, `*` | `ply_big_add`, `ply_big_sub`, `ply_big_mul`: the operator of `Double` where its result is exact, else limbs |
+| `Divide`, `Remainder` | `ply_big_div`, `ply_big_rem`, truncating (Knuth, algorithm D) |
+| `And`, `Or`, `Xor`, `Not` | `ply_big_and`, `ply_big_or`, `ply_big_xor` on the infinite two's complement; `-1 - x` |
+| `<<`, `>>` | `ply_big_shl`, `ply_big_shr`; the count of a 64-bit shift `And 63` |
+| comparisons | `ply_big_cmp(a, b) < 0` |
+| wrapping to 64 bits | `ply_i64`, `ply_u64` around the operation |
+| the checked operators and trapping conversions | `ply_big_fit64` for 64 bits, `OverflowException` outside the type |
+| rotations of 64 bits | `ply_big_rotl64` on the halves of 32 bits |
+| to `f64` | `ply_big_dbl`, to nearest, ties to even; past the largest `Double` VBScript's own overflow, error 6 |
+| from floating point to 64 bits | `ply_big_f2l`, saturating or trapping |
+| text | `ply_big_text(x, 10)`, every digit; `CStr` writes an exponent from 10^15 on |
+| `switch` on 64 bits | `Select Case` on the digits |
+| a search in a list | `ply_big_index`, which compares values |
+
+A load or store of 8 bytes at once (`LoadLittle` of `u64`) is refused with `PLY2652`. A map or a set keyed
+by 64-bit integers takes keys up to 2^53 - 1; a larger one raises cscript's type mismatch, error 13.
+
+## The bits of a floating-point number
+
+VBScript has no cast between a number and its bits
+([#3550](https://github.com/Hawkynt/Polypiler/issues/3550)), which the portable logarithms,
+exponentials and powers of the IR library need. `VBScriptFloatBitHelpers.cs` takes the exponent and the
+significand apart. `Log` only estimates the exponent, and the significand corrects it; every other step
+is a product or a quotient with a power of two, and exact.
+
+| IR | VBScript |
+| --- | --- |
+| `FloatBits` of `f64`, of `f32` | `ply_f64_bits(x)`, a 64-bit integer in the form above; `ply_f32_bits(x)`, a `Long` |
+| `BitsFloat` to `f64`, to `f32` | `ply_bits_f64(b)`, `ply_bits_f32(b)` |
+
+| Number | What the script does |
+| --- | --- |
+| a NaN pattern | raises `OverflowException`, as every NaN does |
+| an infinity | its number is the largest `Double` of its sign. The 64 bits of that are the largest `Double`'s; the 32 bits are the infinity's, since every number from 2^128 on is one |
+| -0 | keeps its sign bit under Microsoft's cscript, which writes it `-0`; Wine's does not tell it from 0 |
+
 ## Text
 
 | IR | VBScript |
@@ -332,8 +386,19 @@ assignment for the whole array, a loop for a part. It only reads the array, whic
 | `RegexTest(s, p, f)` ([#3379](https://github.com/Hawkynt/Polypiler/issues/3379)) | `ply_rx1.Test(s)`, one `RegExp` of the script for each pattern and flags, made at the start of `ply_init`. The pattern is .NET's form of it, which writes every set of characters out, with `$` for `\z`; so nothing depends on VBScript's `\s`, `.` or `IgnoreCase`, and without `MultiLine` its `$` is the end of the text alone |
 | `ParseIntEcma(s, r)` ([#3380](https://github.com/Hawkynt/Polypiler/issues/3380)) | `ply_parse_int(s, r, False)`, the radix 0 for none. Digits are summed in a `Double` up to 2^53; past it the radixes 2, 4, 8, 10, 16 and 32 give the nearest `Double` from an exact integer in limbs of 24 bits, and any other sums runs of digits as V8 does (BSD-3-Clause, `NumberTextOperations`) |
 | `ToInt32` or `ToUint32` of it | the same with `True`: a NaN is 0 there |
+| `StrTrim`, `StrTrimStart`, `StrTrimEnd` of `(s, set)` ([#3388](https://github.com/Hawkynt/Polypiler/issues/3388)) | `ply_str_trim(s, 0, ecma)`, with 1 for the start and 2 for the end alone; `ecma` is `True` for the white space of ECMA-262, which holds U+FEFF, and `False` for .NET's, which holds U+0085. VBScript's own `Trim` takes off U+0020 alone |
 
 VBScript has no NaN. Where `parseInt` gives one - no digit, or a radix outside 2 to 36 - the script
 raises `OverflowException`, as a checked conversion of the NaN to an integer does, and never goes on
 with a wrong number: `isNaN(parseInt(s))` stops there. A number past the largest `Double` is
 VBScript's own overflow, error 6.
+
+A NaN written in the source is `ply_nan()`, which raises the same error where it is reached
+([#3389](https://github.com/Hawkynt/Polypiler/issues/3389)); one in a constant of the module is refused
+with `PLY2650`, since the script would stop before it began. JavaScript reads a NaN where an array has
+no element, `c ? a[i] : NaN` in the IR, and mostly turns it into an ordinary value at once; the script
+writes that value: 0 under `ToInt32` and `ToUint32`, and for a comparison with a constant or a variable
+`c ? a[i] < b : False`, with `True` for `<>`. An infinity is the largest `Double` of its
+sign, `1.7976931348623157E+308`: every other number compares with it as with the infinity, which is
+what a search for a minimum needs. Arithmetic on it and its text are those of that number
+([#3557](https://github.com/Hawkynt/Polypiler/issues/3557)).

@@ -33,7 +33,8 @@ internal static class VBScriptLibrary {
   public static bool LowersInteger(IrIntrinsic intrinsic)
     => intrinsic.Arguments.Count > 0
        && IntegerLibrary.Operand(intrinsic).IsInteger
-       && !_nativeInteger.Contains(intrinsic.Op);
+       && (!_nativeInteger.Contains(intrinsic.Op)
+         || IntegerLibrary.Operand(intrinsic).IsLong && intrinsic.Op is IrIntrinsicOp.PopCount or IrIntrinsicOp.LeadingZeroCount or IrIntrinsicOp.TrailingZeroCount);
 
   /// <summary>The legalization rewrite for VBScript integer intrinsics.</summary>
   public static LibraryRewrite Rewrite()

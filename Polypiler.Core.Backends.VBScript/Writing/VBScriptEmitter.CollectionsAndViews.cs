@@ -121,6 +121,10 @@ public static partial class VBScriptEmitter {
           var isObj = NeedsSet(col.Type) ? "True" : "False";
           return $"{colTmp}.RemoveLast({isObj})";
         }
+        case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero or IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict when IsWide(colType.Element!): {
+          var index = $"{this.Use(VBScriptBigHelpers.IndexOf)}({colTmp}, {this.EmitExpr(col.Arguments[1], pre, indent)})";
+          return col.Op is IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero ? $"({index} >= 0)" : index;
+        }
         case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero: {
           var v = this.EmitExpr(col.Arguments[1], pre, indent);
           var eqMode = ListEqualityMode(col.Op, colType.Element!);
