@@ -185,6 +185,8 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   [TestCase("\"use strict\"; const T = [1, 2]; Object.freeze(T); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } exports.T = T; exports.bump = bump;")]
   [TestCase("\"use strict\"; /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } exports.T = Object.freeze([1, 2]); exports.bump = bump;")]
   [TestCase("\"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } globalThis.T = T;")]
+  [TestCase("\"use strict\"; const T = [1, 2]; Object.freeze(T); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } globalThis.L = [0, ...[T]];")]
+  [TestCase("\"use strict\"; const T = [1, 2]; /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } globalThis.T = Object.freeze(T);")]
   [TestCase("(function (root, factory) { if (typeof module === \"object\" && module.exports) { module.exports = factory(); } else { root.R = factory(); } })(this, function () { \"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } return { T, bump }; });")]
   public void AFrozenArrayAScriptExports_MakesPublicParametersPossiblyFrozen(string source) {
     var result = Linked(source);
