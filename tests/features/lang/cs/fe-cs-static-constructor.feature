@@ -20,3 +20,9 @@ Feature: Static constructors in C# sources
     When I run "polypiler translate Snippet.cs --from csharp --to javascript --output out"
     Then the exit code is 3
     And stderr contains "a static constructor that reads or writes the static field A_N of another class"
+
+  Scenario: An initializer that reaches a later field through an override is refused
+    Given the file "Snippet.cs" with content "internal class B { internal virtual int M() => 1; } internal sealed class C : B { internal override int M() => Snippet.N; } public static class Snippet { private static readonly int X = Make(new C()); internal static int N = 4; private static int Make(B b) => b.M(); public static int F(int i) { N = i; return X; } }"
+    When I run "polypiler translate Snippet.cs --from csharp --to javascript --output out"
+    Then the exit code is 3
+    And stderr contains "reads or writes a static field"

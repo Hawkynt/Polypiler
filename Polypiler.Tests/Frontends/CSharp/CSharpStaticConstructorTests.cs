@@ -20,7 +20,7 @@ public sealed class CSharpStaticConstructorTests {
   private static string Held(string members, string kind = "sealed class") => $"internal {kind} C {{ {members} }} " + Module("public static int F(int i) => C.Get(i);");
 
   private static IrModule AgreesWithDotNet(string types) {
-    var source = "using System; using System.Collections.Generic; " + types;
+    var source = "using System; using System.Collections.Generic; using System.Linq; " + types;
     var module = PrototypeFixture.Import("Snippet.cs", source);
     Assert.That(IrVerifier.Verify(module), Is.Empty);
     var built = GeneratedCSharp.CompileSource(source);
@@ -158,6 +158,32 @@ public sealed class CSharpStaticConstructorTests {
     var result = CSharpFrontend.Import("Snippet.cs", "using System; " + types);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains($"'{what}'"));
   }
+
+  /// <summary>An initializer of a field sees every field after it unset, whichever method a virtual call, an interface or a library call runs.</summary>
+  [TestCase("internal class B { internal virtual int M() => 1; } internal sealed class C : B { internal override int M() => Snippet.N; } public static class Snippet { private static readonly int X = Make(new C()); internal static int N = 4; private static int Make(B b) => b.M(); public static int F(int i) => X + (N++); }")]
+  [TestCase("internal class B { internal virtual int M() => 1; } internal class C : B { internal override int M() => 2; } internal sealed class D : C { internal override int M() => Snippet.N; } public static class Snippet { private static readonly int X = Make(new D()); internal static int N = 4; private static int Make(C b) => b.M(); public static int F(int i) => X + (N++); }")]
+  [TestCase("internal interface I { int M(); } internal sealed class C : I { public int M() => Snippet.N; } public static class Snippet { private static readonly int X = Make(new C()); internal static int N = 4; private static int Make(I b) => b.M(); public static int F(int i) => X + (N++); }")]
+  [TestCase("internal interface I { int M(); } internal sealed class C : I { int I.M() => Snippet.N; } public static class Snippet { private static readonly int X = Make(new C()); internal static int N = 4; private static int Make(I b) => b.M(); public static int F(int i) => X + (N++); }")]
+  [TestCase("internal interface I { int M(); } internal class A { internal virtual int M() => 1; public virtual int K() => 1; } internal interface J { int K(); } internal class B : A, J { } internal sealed class C : B { public override int K() => Snippet.N; } public static class Snippet { private static readonly int X = Make(new C()); internal static int N = 4; private static int Make(J b) => b.K(); public static int F(int i) => X + (N++); }")]
+  [TestCase("internal interface I { int M { get; } } internal sealed class C : I { public int M => Snippet.N; } public static class Snippet { private static readonly int X = Make(new C()); internal static int N = 4; private static int Make(I b) => b.M; public static int F(int i) => X + (N++); }")]
+  [TestCase("internal sealed class C : IDisposable { public void Dispose() => Snippet.N = 9; } public static class Snippet { private static readonly int X = Make(); internal static int N = 4; private static int Make() { using (new C()) return 3; } public static int F(int i) => X + (N++); }")]
+  [TestCase("public static class Snippet { private static readonly int X = Make(); private static int _n = 2; private static int By(int a) => a + _n; private static int Make() => new int[] { 1, 3 }.Select(By).Sum(); public static int F(int i) => X + (_n++); }")]
+  [TestCase("internal class B { internal virtual int M() => 1; } internal sealed class C : B { internal override int M() => Snippet.N; } public static class Snippet { private static readonly int X = Make(new C()); internal static int N = 4; private static int Make(B b) { Func<int> f = b.M; return f(); } public static int F(int i) => X + (N++); }")]
+  public void AnInitializerThatMayReachALaterField_IsRefusedByName(string types) {
+    var result = CSharpFrontend.Import("Snippet.cs", "using System; using System.Linq; " + types);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("initializer").And.Some.Contains("reads or writes a static field"));
+  }
+
+  /// <summary>Methods that touch a static field and that the initializer cannot run: of another slot, of a base class, or not called.</summary>
+  [TestCase("internal class B { internal virtual int M() => 1; } internal sealed class C : B { internal override int M() => 2; } public static class Snippet { private static readonly int X = Make(new C()); internal static int N = 4; private static int Make(B b) => b.M(); public static int F(int i) { N = i; return X + N; } }")]
+  [TestCase("internal class B { internal virtual int M() => 1; } internal sealed class C : B { internal override int M() => 2; } internal class O { internal virtual int M() => ++Snippet.N; } public static class Snippet { private static readonly int X = Make(new C()); internal static int N = 4; private static int Make(B b) => b.M(); public static int F(int i) { N = i; return X + new O().M(); } }")]
+  [TestCase("internal class B { internal virtual int M() => ++Snippet.N; } internal class C : B { internal override int M() => 2; internal int K() => this.M(); } public static class Snippet { private static readonly int X = new C().K(); internal static int N = 4; public static int F(int i) { N = i; return X + new B().M(); } }")]
+  [TestCase("internal class B { internal virtual int M() => 1; } internal sealed class C : B { internal override int M() => ++Snippet.N; internal int K() => base.M(); } public static class Snippet { private static readonly int X = new C().K(); internal static int N = 4; public static int F(int i) { N = i; return X + new C().M(); } }")]
+  [TestCase("internal interface I { int M(); } internal sealed class C : I { public int M() => 3; } internal interface J { int M(); } internal sealed class D : J { public int M() => ++Snippet.N; } public static class Snippet { private static readonly int X = Make(new C()); internal static int N = 4; private static int Make(I b) => b.M(); private static int Late(J j) => j.M(); public static int F(int i) { N = i; return X + Late(new D()); } }")]
+  [TestCase("public static class Snippet { private static readonly int X = Make(); private static int _n = 2; private static int By(int a) => a + 1; private static int Make() => new int[] { 1, 3 }.Select(By).Sum(); public static int F(int i) { _n = i; return X + _n; } }")]
+  [TestCase("internal class B { internal virtual int M() => 1; } internal static class A { internal static int N; } internal class O { internal virtual int M() => A.N; } public static class Snippet { private static int _n; static Snippet() { _n = new B().M(); } public static int F(int i) { A.N = i; return _n + new O().M(); } }")]
+  [TestCase("internal class B { internal virtual int M() => 1; } internal class C : B { internal override int M() => Snippet.N; internal int K() { Func<int> f = this.L; return f(); } private int L() => 3; } public static class Snippet { private static readonly int X = new C().K(); internal static int N = 4; public static int F(int i) { N = i; return X + new C().M(); } }")]
+  public void AnInitializerThatCannotReachALaterField_AgreesWithDotNet(string types) => AgreesWithDotNet(types);
 
   /// <summary>Test design 4: a property that the constructor gives a value is no constant.</summary>
   [TestCase("private static int P { get; } = 3; static Snippet() { P = 4; } public static int F(int i) => P;")]

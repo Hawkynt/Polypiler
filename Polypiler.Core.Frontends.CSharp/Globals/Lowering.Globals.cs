@@ -170,13 +170,14 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// Refuses an initializer that calls a method that reads or writes a static field, directly or
-  /// through the methods it calls or hands to one that runs them: what it saw would depend on the order of initialisation.
+  /// through the methods it calls - of a virtual call every override of it - or hands to one that runs
+  /// them: what it saw would depend on the order of initialisation.
   /// </summary>
   private void CheckInitializers(string name, IReadOnlyList<IrFunction> functions) {
     var impure = IrVerifier.Impure(new IrModule(name, functions));
-    var runsValues = functions.Any(RunsValue);
+    var selects = functions.Any(function => RunsValue(function) || CallsSlot(function));
     foreach (var (global, file, value) in this._initialized) {
-      if (global.Initializer is null || IrTree.Nodes(global.Initializer).OfType<IrCall>().FirstOrDefault(call => impure.Contains(call.Function) || runsValues && this.RunsImpure(name, functions, call)) is not { } call)
+      if (global.Initializer is null || IrTree.Nodes(global.Initializer).OfType<IrCall>().FirstOrDefault(call => impure.Contains(call.Function) || selects && this.MayTouch(impure, functions, call)) is not { } call)
         continue;
 
       path = file;
@@ -186,18 +187,19 @@ internal sealed partial class Lowering {
     }
   }
 
-  /// <summary>Whether a call may run a function value that reads or writes a static field; one that is only kept is harmless.</summary>
-  private bool RunsImpure(string name, IReadOnlyList<IrFunction> functions, IrCall call) {
-    var reached = this.Reached(functions, new IrBlock([new IrExprStmt(call)]));
-    if (!reached.Any(RunsValue))
-      return false;
-
-    var values = reached.SelectMany(function => IrTree.Nodes(function.Body)).Select(node => node is IrBoundMethod bound ? bound with { Receiver = null } : node).Where(node => node is IrFunctionRef or IrBoundMethod);
-    return this.Touched(name, functions, new IrBlock([.. values.Select(value => new IrExprStmt(value))])).Count > 0;
+  /// <summary>Whether a call may read or write a static field; a function value that is only kept is harmless.</summary>
+  private bool MayTouch(HashSet<string> impure, IReadOnlyList<IrFunction> functions, IrCall call) {
+    var block = new IrBlock([new IrExprStmt(call)]);
+    return this.Reached(functions, block, this.Reached(functions, block).Any(RunsValue)).Any(function => impure.Contains(function.Name));
   }
 
-  /// <summary>Whether a function runs a function value.</summary>
-  private static bool RunsValue(IrFunction function) => IrTree.Nodes(function.Body).Any(node => node is IrInvoke);
+  /// <summary>Whether a function runs a function value: it calls one, or hands one to an operation on a sequence.</summary>
+  private static bool RunsValue(IrFunction function)
+    => IrTree.Nodes(function.Body).Any(node => node is IrInvoke || node is IrSequence sequence && sequence.Arguments.Any(argument => argument.Type.Signature is not null));
+
+  /// <summary>Whether a function calls a method that the object selects, the <c>Dispose</c> of a resource among them.</summary>
+  private static bool CallsSlot(IrFunction function)
+    => IrTree.Nodes(function.Body).Any(node => node is IrMethodCall { Kind: IrMethodCallKind.Virtual or IrMethodCallKind.Interface }) || Disposed(function.Body).Any();
 
   /// <summary>
   /// The global a name or a member access reads, <c>field</c> or <c>Class.field</c>, or

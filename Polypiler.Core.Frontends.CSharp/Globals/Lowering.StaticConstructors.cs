@@ -173,28 +173,59 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// The functions a block may run, a function without a name around the block first: of a virtual call every
-  /// method of that name, of a function value the function wherever it is called.
+  /// The functions a block may run, a function without a name around the block first: of a virtual or an
+  /// interface call every method of the slot, of a function value the function wherever it is called,
+  /// unless <paramref name="runsValues"/> says that none is.
   /// </summary>
-  private List<IrFunction> Reached(IReadOnlyList<IrFunction> functions, IrBlock block) {
+  private List<IrFunction> Reached(IReadOnlyList<IrFunction> functions, IrBlock block, bool runsValues = true) {
     var bodies = functions.DistinctBy(function => function.Name).ToDictionary(function => function.Name);
-    var methods = this._types.OfType<IrClassType>().SelectMany(type => type.Methods).ToLookup(method => method.Name, method => method.Function);
+    var methods = this._types.OfType<IrClassType>().SelectMany(type => type.Methods).ToList();
+    var slots = new Dictionary<string, List<string>>();
     var seen = new HashSet<string>();
     var reached = new List<IrFunction> { new("", false, IrType.Void, [], [], block) };
     for (var index = 0; index < reached.Count; ++index)
       foreach (var called in IrTree.Nodes(reached[index].Body).SelectMany(node => node switch {
         IrCall call => [call.Function],
         IrNew creation => [creation.Constructor.Function],
-        IrFunctionRef value => [value.Function],
-        IrMethodCall { Kind: IrMethodCallKind.Direct } call => [call.Method.Function],
-        IrMethodCall call => methods[call.Method.Name],
-        IrBoundMethod bound => methods[bound.Method.Name],
-        _ => (IEnumerable<string>)[]
-      }))
+        IrMethodCall call => Selected(call.Method, call.Kind),
+        IrFunctionRef value when runsValues => [value.Function],
+        IrBoundMethod bound when runsValues => Selected(bound.Method, bound.Kind),
+        _ => []
+      }).Concat(Disposed(reached[index].Body).SelectMany(dispose => Selected(dispose, IrMethodCallKind.Interface))))
         if (bodies.TryGetValue(called, out var function) && seen.Add(called))
           reached.Add(function);
 
     return reached;
+
+    IEnumerable<string> Selected(IrMethod named, IrMethodCallKind kind) {
+      if (kind is IrMethodCallKind.Direct or IrMethodCallKind.Base)
+        return [named.Function];
+
+      if (!slots.TryGetValue(named.Function, out var slot))
+        slots[named.Function] = slot = [.. Slot(methods, named.Function, kind).Select(method => method.Function)];
+
+      return slot;
+    }
   }
+
+  /// <summary>
+  /// The methods a call that names a method may run: for a virtual call that one and its overrides, for a
+  /// call of an interface its implementations and every method that shares a slot with one, since a class
+  /// may override the method of a base class that a class between them implements the interface with.
+  /// </summary>
+  private static IEnumerable<IrMethod> Slot(List<IrMethod> methods, string named, IrMethodCallKind kind) {
+    if (kind == IrMethodCallKind.Virtual)
+      return methods.Where(method => Replaces(method, named));
+
+    var roots = methods.Where(method => method.Implements.Any(member => member.Function == named)).Select(method => method.Root.Function).ToHashSet();
+    return methods.Where(method => roots.Contains(method.Root.Function));
+  }
+
+  /// <summary>Whether a method is the one named or an override of it, at any depth.</summary>
+  private static bool Replaces(IrMethod method, string named)
+    => method.Function == named || method.Overrides is { } overridden && Replaces(overridden, named);
+
+  /// <summary>The <c>Dispose</c> of every scope of a resource in a block: a statement runs it, no expression calls it.</summary>
+  private static IEnumerable<IrMethod> Disposed(IrBlock block) => IrClosures.Within(block).OfType<IrUsing>().Select(scope => scope.Dispose);
 
 }
