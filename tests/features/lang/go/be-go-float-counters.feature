@@ -74,3 +74,10 @@ Feature: Go backend: counters of loops
     Then the package does not contain "plyConvInt64ToInt32("
     And the package contains "[int64(i)*4+1]"
     And "f" of 0 is 6 and of 1 is 10
+
+  Scenario: A whole number held on 64 bits is an index without a float
+    Given the JavaScript source "function pack(a, b, c, d) { return ((d << 24) | (c << 16) | (b << 8) | a) >>> 0; } /** @param {uint8[]} b @param {int32} n */ function g(b, n) { let t = 0; for (let i = 0; i < n; i++) { const o = i * 4; t = (t ^ pack(b[o], b[o + 1], b[o + 2], b[o + 3])) >>> 0; t = (t + b[o]) >>> 0; } return t; } export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, 60, 70, 80]), n | 0) % 65537; }"
+    When it is translated to Go
+    Then the package does not contain "plyFloatToInt32Checked("
+    And the package contains "binary.LittleEndian.Uint32(b[o:])"
+    And "f" of 1 is 65024 and of 2 is 59934

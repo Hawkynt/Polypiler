@@ -36,6 +36,8 @@ public sealed class IndexTests {
 
   private static readonly IrLocal W = L("w", IrType.I64);
 
+  private static readonly IrLocal X = L("x", IrType.F64);
+
   private static readonly IrGlobal G = new("held", IrType.I32, I(5));
 
   private static readonly IrFunction[] Callees = [
@@ -60,7 +62,7 @@ public sealed class IndexTests {
   private static IrIntrinsic Load(IrExpr index) => new(IrIntrinsicOp.LoadBig, IrType.U32, [R(B), index]);
 
   private static string BodyOf(IrType result, params IrStmt[] body) {
-    var text = Emit(new IrModule("M", [Function("f", result, [A, B, E, S, V, N, W], body), .. Callees]) { Globals = [G], Types = [Pair] });
+    var text = Emit(new IrModule("M", [Function("f", result, [A, B, E, S, V, N, W, X], body), .. Callees]) { Globals = [G], Types = [Pair] });
     var start = text.IndexOf('\n', text.IndexOf("func F(", StringComparison.Ordinal)) + 1;
     return text[start..text.IndexOf("\n}\n", start, StringComparison.Ordinal)].Replace("\n\t", "\n", StringComparison.Ordinal)[1..];
   }
@@ -114,9 +116,43 @@ public sealed class IndexTests {
   [Test]
   public void AnotherConversion_StaysOne() => Assert.Multiple(() => {
     Assert.That(Value(At(A, new IrConvert(IrType.I32, R(W)))), Is.EqualTo("return a[int32(w)]"), "it wraps into the array");
-    Assert.That(Value(At(A, Checked(new IrConvert(IrType.F64, R(N))))), Does.Contain("plyFloatToInt32Checked("), "a float is no index");
+    Assert.That(Value(At(A, Checked(R(X)))), Is.EqualTo("return a[plyFloatToInt32Checked(x)]"), "a float is no index");
     Assert.That(Value(At(A, Checked(new IrConvert(IrType.BigInt, R(N))))), Does.Contain("plyBigToInt32("), "nor is a big integer");
     Assert.That(Value(At(A, Checked(Sum, IrType.I32) is var held ? Bin(IrBinaryOp.And, held, I(7)) : I(0))), Is.EqualTo($"return a[{_CHECK}int64(n)*4+1)&7]"), "part of an index");
+  });
+
+  /// <summary>An integer as the double it is made: whole, and what an integer type of 32 bits holds unchanged (#3507).</summary>
+  private static IrConvert Float(IrExpr number) => new(IrType.F64, number);
+
+  [Test]
+  public void AnIntegerMadeAFloat_IsTheIndexItWas() => Assert.Multiple(() => {
+    Assert.That(Value(At(A, Checked(Float(R(W))))), Is.EqualTo("return a[w]"));
+    Assert.That(Value(At(V, Checked(Float(R(W))))), Is.EqualTo("return v[w]"));
+    Assert.That(Value(Get(Checked(Float(R(W))))), Is.EqualTo("return (*s)[w]"));
+    Assert.That(Value(At(A, Checked(Float(R(N))))), Is.EqualTo("return a[n]"));
+    Assert.That(Value(At(A, Checked(Float(new IrConvert(IrType.U32, R(N)))))), Is.EqualTo("return a[uint32(n)]"));
+    Assert.That(Value(At(A, Checked(Float(new IrConvert(IrType.U64, R(W)))))), Is.EqualTo("return a[uint64(w)]"));
+    Assert.That(Value(At(A, Checked(Float(At(B, R(N)))))), Is.EqualTo("return a[b[n]]").Or.EqualTo("return a[int32(b[n])]"), "a byte needs no check");
+    Assert.That(Done(new IrStore(R(A), Checked(Float(R(W))), Bin(IrBinaryOp.Xor, At(A, Checked(Float(R(W)))), R(N)))), Is.EqualTo("a[w] ^= n"));
+  });
+
+  private static IEnumerable<TestCaseData> NarrowTypes => [
+    new(IrType.I32, "Int32"), new(IrType.U32, "Uint32"), new(IrType.I16, "Int16"), new(IrType.U16, "Uint16"), new(IrType.I8, "Int8"), new(IrType.U8, "Uint8")
+  ];
+
+  [TestCaseSource(nameof(NarrowTypes))]
+  public void AnIntegerMadeAFloat_IsCheckedAsTheIntegerItIs(IrType type, string name)
+    => Assert.That(Value(Checked(Float(R(W)), type)), Is.EqualTo($"return plyConvInt64To{name}(w)"));
+
+  /// <summary>A double rounds beyond 2^53, a float beyond 2^24; what saturates or wraps has other values outside.</summary>
+  [Test]
+  public void AFloatThatMayHaveRounded_StaysOne() => Assert.Multiple(() => {
+    Assert.That(Value(Checked(Float(new IrConvert(IrType.U64, R(W))), IrType.I64)), Is.EqualTo("return plyFloatToInt64Checked(float64(uint64(w)))"));
+    Assert.That(Value(Checked(Float(R(W)), IrType.U64)), Is.EqualTo("return plyFloatToUint64Checked(float64(w))"));
+    Assert.That(Value(Checked(new IrConvert(IrType.F32, R(W)))), Does.Contain("plyFloatToInt32Checked("));
+    Assert.That(Value(Checked(Float(new IrConvert(IrType.F32, R(W))))), Does.Contain("plyFloatToInt32Checked("));
+    Assert.That(Value(Checked(Float(new IrConvert(IrType.BigInt, R(W))))), Does.Contain("plyFloatToInt32Checked("));
+    Assert.That(Value(new IrConvert(IrType.I32, Float(R(W)), IrConversion.Saturate)), Is.EqualTo("return plyFloatToInt32Sat(float64(w))"));
   });
 
   [Test]
@@ -182,10 +218,11 @@ public sealed class IndexTests {
 
   [Test]
   public void AModuleThatTellsTheTrapsApart_KeepsTheCheck() {
-    IrModule Of(IrClassType caught) => new("M", [Function("f", IrType.I32, [A, N], new IrTry(Block(new IrReturn(At(A, Checked(Sum)))), [new IrCatch(caught, null, null, Block(new IrReturn(I(-1))))], null))]);
+    IrModule Of(IrClassType caught, IrExpr? number = null) => new("M", [Function("f", IrType.I32, [A, N], new IrTry(Block(new IrReturn(At(A, Checked(number ?? Sum)))), [new IrCatch(caught, null, null, Block(new IrReturn(I(-1))))], null))]);
     Assert.Multiple(() => {
       Assert.That(Emit(Of(IrExceptionClass.OverflowException)), Does.Contain($"a[{_CHECK}int64(n)*4+1)]"));
       Assert.That(Emit(Of(IrExceptionClass.Exception)), Does.Contain("a[int64(n)*4+1]"));
+      Assert.That(Emit(Of(IrExceptionClass.OverflowException, Float(Sum))), Does.Contain($"a[{_CHECK}int64(n)*4+1)]"), "of an integer all the same");
     });
   }
 

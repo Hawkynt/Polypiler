@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.IR;
+using Polypiler.Core.Legalize;
 
 namespace Polypiler.Core.Backends.Go;
 
@@ -10,6 +11,17 @@ public static partial class GoEmitter {
   // Indexes as Go takes them (#3461): of any integer type, with a panic for every value outside the slice. An array of
   // the IR has at most 2147483647 elements, so a number outside an i32 is outside every one of them.
   private sealed partial class Writer {
+
+    /// <summary>
+    /// The functions of a module with every integer that is made an <c>f64</c> and checked back to be one of at most 32
+    /// bits left the integer it is (#3507). A double holds each value of such a type, and rounding brings none from
+    /// outside in, so the check answers the same.
+    /// </summary>
+    private static IReadOnlyList<IrFunction> WithoutFloats(IrModule module)
+      => LibraryLegalization.Lower(module with { Globals = [] }, () => module, (expression, _) => expression is IrConvert {
+        Contract: IrConversion.Trap, Type: { IsInteger: true, IsBigInt: false, Bits: <= 32 },
+        Operand: IrConvert { Type.Kind: IrTypeKind.F64, Operand: { Type: { IsInteger: true, IsBigInt: false } } number }
+      } conversion ? conversion with { Operand = number } : null).Functions;
 
     /// <summary>
     /// The checked conversions of the function being written that are an index and nothing else: Go's own test of the

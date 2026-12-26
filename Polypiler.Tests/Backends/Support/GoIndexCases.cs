@@ -6,7 +6,7 @@ namespace Polypiler.Backends.Testing;
 
 /// <summary>
 /// Indexes computed on 64 bits and checked to be an <c>int</c> (#3461): inside, at both ends, one outside, and outside
-/// an <c>int</c>, where they would be inside once cut to 32 bits; with values to store that write, panic or only read.
+/// an <c>int</c>, where they would be inside once cut to 32 bits; made a <c>double</c> on the way (#3507); with values to store that write, panic or only read.
 /// </summary>
 internal static class GoIndexCases {
 
@@ -25,6 +25,8 @@ internal static class GoIndexCases {
       static int Read(int[] a, List<int> l, long at) => a[checked((int)at)] * 100 + l[checked((int)at)];
 
       static int Unsigned(int[] a, long at) => a[checked((int)(uint)at)] + a[checked((int)(ulong)at)];
+
+      static int Float(int[] a, List<int> l, long at) => a[checked((int)(double)at)] * 10 + l[checked((int)(double)at)] + checked((byte)(double)at);
 
       static int Write(int[] a, List<int> l, long at, int k) {
         a[checked((int)at)] = Same(k);
@@ -56,6 +58,7 @@ internal static class GoIndexCases {
             case 3: got = Called(a, at, 5); break;
             case 4: got = Listed(l, at, 5); break;
             case 5: got = Divided(a, at, low); break;
+            case 6: got = Float(a, l, at); break;
             default: got = Ends(a, l); break;
           }
         } catch (Exception) {
@@ -69,7 +72,9 @@ internal static class GoIndexCases {
 
   /// <summary>The calls of <see cref="Source"/>, whose outcomes are .NET's: every way with every index.</summary>
   public static IReadOnlyList<PrototypeCall> Calls { get; } = [
-    .. from way in Enumerable.Range(0, 7) from high in new[] { -2, -1, 0, 1, 2 } from low in new[] { -1, 0, 1, 3, 4 } select new PrototypeCall("Run", [way, high, low])
+    .. from way in Enumerable.Range(0, 8) from high in new[] { -2, -1, 0, 1, 2 } from low in new[] { -1, 0, 1, 3, 4 } select new PrototypeCall("Run", [way, high, low]),
+    // 2^53 and the number behind it, which a double does not hold.
+    .. from low in new[] { -1, 0, 1 } select new PrototypeCall("Run", [6, 4194304, low])
   ];
 
 }

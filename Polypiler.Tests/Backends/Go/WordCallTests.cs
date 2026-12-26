@@ -81,6 +81,16 @@ public sealed class WordCallTests {
     Assert.That(Of(Big(), From(R(_l), R(_i))), Does.EndWith("\treturn binary.BigEndian.Uint32((*l)[i:])"));
   });
 
+  /// <summary>The first byte is at the variable itself, made a float and checked back, the others at sums, which are integers already (#3507).</summary>
+  [Test]
+  public void BytesFromAnIntegerMadeAFloatOn_AreOneLoad() {
+    IrExpr[] Bytes(IrExpr array) => [.. Enumerable.Range(0, 4).Select(offset => Byte(array, new IrConvert(IrType.I32, offset == 0 ? As(IrType.F64, R(_w)) : Plus(R(_w), offset), IrConversion.Trap)))];
+    Assert.Multiple(() => {
+      Assert.That(Of(Little(), Bytes(R(_b))), Does.EndWith("\treturn binary.LittleEndian.Uint32(b[w:])"));
+      Assert.That(Of(Big(), Bytes(R(_l))), Does.EndWith("\treturn binary.BigEndian.Uint32((*l)[w:])"));
+    });
+  }
+
   [TestCase(2, "Uint16")]
   [TestCase(4, "Uint32")]
   [TestCase(8, "Uint64")]

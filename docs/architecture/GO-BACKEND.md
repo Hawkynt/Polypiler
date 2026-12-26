@@ -458,6 +458,11 @@ Go's panic is then `index out of range` for `integer overflow`. The conversion s
   and for the one a field of which is written;
 - where it is more than an index, also a variable of the source that holds one.
 
+An integer made an `f64` and checked back to be one of at most 32 bits is left the integer it is (#3507), so
+`a[plyFloatToInt32Checked(float64(o))]` of an `int64` is `a[o]` and the bytes at `o`, `o+1`, … are seen to be one word.
+A double holds every integer up to 2^53, and rounding brings none from outside the type into it. The conversion
+stays where its type has 64 bits and where the number was made an `f32`.
+
 A length in an index is Go's `int`, `a[len(a)-1]`, with a literal added or subtracted. A negative constant, which Go
 refuses as an index, waits in a variable.
 
