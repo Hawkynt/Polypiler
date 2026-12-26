@@ -353,7 +353,7 @@ public static partial class GoEmitter {
       }
 
       var value = this.Expression(initializer);
-      if (IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst || NeedsDeclaredType(local.Type))
+      if (IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst || (NeedsDeclaredType(local.Type) && !this.IsWrittenAs(initializer, local.Type)))
         return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(this.PlaceType(local)), IsZero(initializer) || initializer is IrNull or IrNone ? [] : [value]))];
 
       return [new GoAssign([Name(name)], ":=", [value])];

@@ -295,8 +295,8 @@ class, is the `bool` the base states rather than a double no call decides (#2757
 
 **Go.** A class is a struct held through a pointer that embeds the struct of its base class, a method some
 class overrides is reached through an interface the object holds of itself, and `New…` makes an object
-(#2898). A type test and a cast to a derived class are a type switch on the object (#2914). Interfaces are
-refused still. See
+(#2898). A type test and a cast to a derived class are a type switch on the object (#2914). An
+interface is one of Go, whose value is the object itself or `nil` (#3628). See
 [Go backend](../architecture/GO-BACKEND.md#lowering).
 
 **C++.** A constructor of the source is a C++ constructor, and `new Tree(…)` is `std::make_shared<Tree>(…)`.

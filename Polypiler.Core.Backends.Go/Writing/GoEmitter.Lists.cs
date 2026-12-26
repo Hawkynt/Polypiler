@@ -144,7 +144,7 @@ public static partial class GoEmitter {
         }
         case IrCollectionOp.ListInsert when this.Has(GoCapabilities.Slices): {
           var position = IsUntyped(operands[1]) ? operands[1] : Call(Name("int"), operands[1]);
-          return [Become(list, Call(Member("slices", "Insert"), Items(list), position, operands[2]))];
+          return [Become(list, Call(Member("slices", "Insert"), Items(list), position, this.AsElement(operands[2], operation.Arguments[2], type.Element!)))];
         }
         case IrCollectionOp.ListInsert: {
           var position = this.Settled(operands[1], IrType.I32);
@@ -207,7 +207,7 @@ public static partial class GoEmitter {
       var element = type.Element!;
       var byEquals = operation.Op is IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals;
       var comparable = (element.IsNumeric && !element.IsBigInt) || element.Representation == IrType.Bool || element.IsString || element.IsList
-        || (element.IsObject && !(byEquals && element.ClassType is { IsRecord: true }));
+        || (element.IsObject && !(byEquals && this.MayBeRecord(element)));
       if (!comparable)
         return this.Inexpressible($"{operation.Op} of {type}");
 
@@ -216,7 +216,7 @@ public static partial class GoEmitter {
       var operands = this.ListOperands(operation.Arguments);
       var asks = operation.Type.Representation == IrType.Bool;
       if (this.Has(GoCapabilities.Slices) && !findsNaN) {
-        var found = Call(Member("slices", asks ? "Contains" : "Index"), Items(operands[0]), operands[1]);
+        var found = Call(Member("slices", asks ? "Contains" : "Index"), Items(operands[0]), this.AsElement(operands[1], sought, element));
         return asks ? found : this.Conversion(IrType.I32, found);
       }
 
@@ -283,18 +283,19 @@ public static partial class GoEmitter {
     /// <summary>
     /// Whether expressions may change a list of a type, themselves or through a function they call: its
     /// length, or an element as well where <paramref name="elements"/> counts one. A list of another
-    /// type is another list; of a function value or a method of an interface nothing is known.
+    /// type is another list; of a function value or a method of an interface no class implements nothing is known.
     /// </summary>
     private bool MayChange(IEnumerable<IrExpr> nodes, IrType list, bool elements) => nodes.Any(node => node is IrCollection operation
       ? IrCollections.Invalidates(operation.Op) && operation.Arguments[0].Type == list && (elements || operation.Op != IrCollectionOp.ListSet)
-      : node is IrInvoke or IrMethodCall { Kind: IrMethodCallKind.Interface } || this.Reached(node).Any(function => this.MayChange(function, list, elements)));
+      : node is IrInvoke || (node is IrMethodCall { Kind: IrMethodCallKind.Interface } && !this.Reached(node).Any()) || this.Reached(node).Any(function => this.MayChange(function, list, elements)));
 
-    /// <summary>The functions of the module an expression itself may run: the one it calls, the constructor, or every body a virtual call may select. The constructor of a library class is none of them.</summary>
+    /// <summary>The functions of the module an expression itself may run: the one it calls, the constructor, or every body a virtual call or one through an interface may select. The constructor of a library class is none of them.</summary>
     private IEnumerable<string> Reached(IrExpr node) => node switch {
       IrCall call => IrExceptionClass.ConstructorOf(call.Function) is null ? [call.Function] : [],
       IrNew created when !IrExceptionClass.IsLibrary(created.Constructor) => [created.Constructor.Function],
       IrMethodCall { Kind: IrMethodCallKind.Virtual } call => this._classes.SelectMany(type => type.Methods).Where(method => ReferenceEquals(method.Root, call.Method.Root)).Select(method => method.Function),
-      IrMethodCall { Kind: not IrMethodCallKind.Interface } call => [call.Method.Function],
+      IrMethodCall { Kind: IrMethodCallKind.Interface } call => this._classes.SelectMany(type => type.Methods).Select(method => method.Function).Where(function => this._slots[function] == this._slots[call.Method.Function]),
+      IrMethodCall call => [call.Method.Function],
       _ => []
     };
 

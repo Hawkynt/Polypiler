@@ -45,8 +45,8 @@ public static partial class GoEmitter {
     /// <summary>An expression with the Go type of its IR type also where Go would give a constant another: an untyped literal is converted.</summary>
     private GoExpr Typed(GoExpr expression, IrType type) => IsUntyped(expression) ? this.Conversion(type, expression) : expression;
 
-    /// <summary>Whether a variable of a type is declared with the type: a union written as an interface, whose value would give <c>:=</c> the type of a member.</summary>
-    private static bool NeedsDeclaredType(IrType type) => type.UnionType is { } union && !IsTaggedStruct(union);
+    /// <summary>Whether a variable of a type is declared with the type: a union written as an interface, whose value would give <c>:=</c> the type of a member, or an interface, whose value may be written as the pointer to a class.</summary>
+    private static bool NeedsDeclaredType(IrType type) => type.InterfaceType is not null || (type.UnionType is { } union && !IsTaggedStruct(union));
 
     /// <summary>A temporary of the function, declared with its value in the prelude.</summary>
     private GoIdent Hoist(GoExpr value, IrType type) {
@@ -266,7 +266,7 @@ public static partial class GoEmitter {
       IrConvert { Contract: not IrConversion.Wrap } => !this._exact.ContainsKey(node),
       IrIntrinsic operation => ChangesElements(operation) || MayLeaveView(operation) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
       IrArrayLength length => this.MayBeNull(length.Array),
-      IrCast { Type.ClassType: { } type } cast => cast.Value.Type.ClassType?.DerivesFrom(type) != true,
+      IrCast { Type.IsObject: true } cast => !cast.Value.Type.IsAssignableTo(cast.Type),
       _ => false
     });
 

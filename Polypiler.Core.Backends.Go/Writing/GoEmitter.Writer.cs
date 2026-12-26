@@ -108,7 +108,7 @@ public static partial class GoEmitter {
       declarations.AddRange(module.Globals.Select(this.Global));
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
       var helpers = new List<GoDecl>();
-      foreach (var function in module.Functions) {
+      foreach (var function in module.Functions.Where(function => !this._contractMethods.ContainsKey(function.Name))) {
         if (this._members.TryGetValue(function.Name, out var member)) {
           declarations.AddRange(this.MemberDeclarations(function, member));
           continue;
@@ -212,7 +212,7 @@ public static partial class GoEmitter {
     /// </summary>
     private void NameFunctions(IrModule module) {
       var numbered = new List<(IrFunction Function, string Wanted)>();
-      foreach (var group in module.Functions.Where(function => function.IsPublic && !(this._members.TryGetValue(function.Name, out var member) && member.Method is { IsStatic: false })).GroupBy(function => GoNaming.Function(function.Name, true), StringComparer.Ordinal)) {
+      foreach (var group in module.Functions.Where(function => function.IsPublic && !this.IsMethod(function)).GroupBy(function => GoNaming.Function(function.Name, true), StringComparer.Ordinal)) {
         var functions = group.ToList();
         var first = functions.Find(function => function.Name == group.Key) ?? functions[0];
         if (functions.Count > 1 && first.Name != group.Key)
@@ -227,9 +227,12 @@ public static partial class GoEmitter {
       foreach (var (function, wanted) in numbered)
         this._functions[function.Name] = this.Take(wanted);
 
-      foreach (var function in module.Functions.Where(function => !function.IsPublic && !(this._members.TryGetValue(function.Name, out var member) && member.Method is { IsStatic: false })))
+      foreach (var function in module.Functions.Where(function => !function.IsPublic && !this.IsMethod(function)))
         this._functions[function.Name] = function.Name == module.Initializer ? Initializer : this.Take(GoNaming.Function(function.Name, false));
     }
+
+    /// <summary>Whether a function is the body of a method with a receiver or the signature of one of an interface, which are named with the members of their types.</summary>
+    private bool IsMethod(IrFunction function) => this._contractMethods.ContainsKey(function.Name) || (this._members.TryGetValue(function.Name, out var member) && member.Method is { IsStatic: false });
 
     /// <summary>The names of the struct types and their fields: exported, as a caller builds and reads the values.</summary>
     private void NameTypes(IrModule module) {
@@ -259,18 +262,18 @@ public static partial class GoEmitter {
       this.NameMembers();
     }
 
-    /// <summary>Refuses what the package has outside the subset: foreign functions, classes that implement an interface or derive from one of the library, interfaces, generic and enum declarations of their own.</summary>
+    /// <summary>Refuses what the package has outside the subset: foreign functions, classes that derive from one of the library that is no exception, generic declarations.</summary>
     private void Unsupported(IrModule module) {
       if (module.ForeignFunctions.Count > 0)
         this.Refuse(FunctionUnsupportedDescriptor, $"function feature 'foreign function {module.ForeignFunctions[0].Name}' cannot be emitted as Go");
 
-      foreach (var declaration in module.Types.Where(declaration => declaration is not IrStructType and not IrEnumType && !IsClass(declaration)))
+      foreach (var declaration in module.Types.Where(declaration => declaration is not IrStructType and not IrEnumType and not IrInterfaceType && !IsClass(declaration)))
         this.Refuse(TypeUnsupportedDescriptor, $"type '{declaration.Name}' ({KindOf(declaration)}) has no Go representation in profile '{profile.Name}'");
     }
 
     /// <summary>
     /// The type declarations: a struct for every struct type and every class, whose
-    /// objects are pointers to it, with the methods that select an override; nothing for an enum, whose values are those of its underlying type.
+    /// objects are pointers to it, with the methods that select an override; an interface for an interface; nothing for an enum, whose values are those of its underlying type.
     /// </summary>
     private IEnumerable<GoDecl> TypeDeclarations(IrModule module) {
       foreach (var declaration in module.Types) {
@@ -285,6 +288,8 @@ public static partial class GoEmitter {
         else if (declaration is IrClassType type && this._classes.Contains(type))
           foreach (var written in this.ClassDeclarations(type))
             yield return written;
+        else if (declaration is IrInterfaceType contract)
+          yield return this.InterfaceDeclaration(contract);
       }
 
       this._function = "";
@@ -318,6 +323,8 @@ public static partial class GoEmitter {
           return new GoIdent("error");
         case { IsObject: true, Declaration: { } declaration } when IsClass(declaration) && this._types.TryGetValue(declaration, out var name):
           return new GoStar(new GoIdent(name));
+        case { InterfaceType: { } contract }:
+          return new GoIdent(this._types[contract]);
         case { UnionType: { } union }:
           return this.UnionTypeOf(union);
         default:

@@ -468,7 +468,7 @@ public static class GoSyntaxReader {
         }
 
         var name = this.Identifier();
-        methods.Add(new GoField([name], this.Signature()));
+        methods.Add(this.Peek.Is("(") ? new GoField([name], this.Signature()) : new GoField([], new GoIdent(name)));
       }
 
       return methods;

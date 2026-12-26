@@ -129,6 +129,10 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | virtual call (#2898) | the body itself where every object the receiver may be selects one of its class or a base class, otherwise the method above; `base.M()` is `s.Account.m()` |
 | value of a class where its base class is expected (#2898) | `&s.Account` of a value known to be an object, otherwise `plySavingsAsAccount(s)`, which keeps `nil` |
 | type test, `as` and cast to a derived class (#2914) | `plyShapeAsSquare(s)`, a type switch on `s.Object()` with one case per class with objects that is the target or derives from it, `nil` for any other object and for `nil`; a test is `plyShapeAsSquare(s) != nil`, a cast `plyShapeToSquare(s)`, which panics with `invalid cast` where the object is of another class. A test of the same or a base class is `s != nil` |
+| interface (#3628) | `type IBlock interface { … }`, the interfaces it extends embedded, the accessors of a property `Id()` and `SetId(v)`; one without methods is `interface{}`. A value is the pointer to the object's own class, or `nil`; [below](#interfaces) |
+| call through an interface (#3628) | `b.Pack(x)`, which panics for `nil` as the IR traps; `plyNotNilIBlock(b).Pack(next())` where an argument calls something, since Go evaluates it first |
+| object where an interface is expected (#3628) | the object itself, `x.Object().(IBlock)` of a class others derive from; through `plyLzAsIBlock(x)` where the value may be `nil`, whose pointer in an interface would not equal `nil` |
+| type test, `as` and cast to or from an interface (#3628) | as between classes: `plyIBlockAsLz(b)`, `d, _ := o.(*Lz)` or a type switch with the classes of the module that are the target |
 | class of fields alone: a [shape](../reference/records.md) (#1588) or a class like it, without base, interface, method, property or static field, that nothing derives from (#1601) | a struct with exported fields, held through a pointer `*T`, so that two variables share one object; `new` is `&T{}`, then the constructor's function on it, `boxCtor(t)`, unless its body is empty; `null` is `nil`, identity `==` |
 | [closed union](../reference/unions.md) of numbers and truth values (#1601) | a struct `{Tag uint8; Value0 …; Value1 …}`; made `T{Tag: 1, Value1: v}`, tag `int32(u.Tag)`, a tested payload `u.Value1`, an untested one `u.As1()`, which panics with `invalid cast`; `==` is Go's |
 | any other closed union (#1601) | an interface with the unexported method `int32OrStringTag() int32`, which marks the members' types and gives the tag, and per member a struct `{Value T}` with that method; made `Int32OrStringString{Value: v}`, a payload `u.(Int32OrStringString).Value`, whose type assertion panics with Go's `interface conversion` error for another member; `==` is Go's, or `plyEqual<U>` where a member is an optional held through a pointer |
@@ -178,9 +182,29 @@ Text the process is given, an argument or a variable of the environment, may hol
 UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of `math/rand`: before Go 1.20 its
 source starts every run of a program with the same seed.
 
-Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; interfaces, classes that implement one, type tests and casts between a class and an interface,
-a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
+Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; two methods of one hierarchy for one method of an interface, the identity of an interface and a class that does not implement it, a test or cast of an interface for an exception of the library,
+a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
+
+## Interfaces
+
+A Go interface that holds a `nil` pointer is not `nil`, and one that holds the pointer to an embedded struct
+is neither equal to one that holds the object nor of its class. So a value of an interface is always the
+pointer to the object's own class, or `nil` (#3628), and Go's `==`, type switches and calls mean what they mean
+in the source. Two interfaces neither of which extends the other are compared as `any(a) == b`.
+
+Go finds the method of a class by its name. A method of an interface therefore has one name in the interface
+and in every class that implements it, and so do two methods of interfaces that one method implements. These
+names are given before a class names anything else, methods before accessors: a public `Size` beside an
+explicit `ISized.Size` becomes `Size2`. They share their parameters and result as well: a string that may be
+`null` in one of the classes is a `*string` in all of them.
+
+A class is one of an interface because it declares it. Go's assertion `x.(IFast)` would take any type with the
+methods, so a test lists the classes; `Object().(IFast)` stands only where the class is known to implement it.
+A local that starts with a value of another type names its own: `var b IBlock = NewLz()`.
+
+What a call through an interface may change is what the methods of the module behind it change, as for a
+virtual call; of an interface no class implements nothing is known.
 
 ## Regular expressions
 

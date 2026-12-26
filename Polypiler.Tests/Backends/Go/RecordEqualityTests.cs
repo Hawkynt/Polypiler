@@ -140,7 +140,7 @@ public sealed class RecordEqualityTests {
     Assert.Multiple(() => {
       Assert.That(GoIr.Problems(GoRecordCases.Comparing(IrType.Object(IrExceptionClass.Exception))), Has.Some.Contains("StructEquals of the field 'Value'"));
       Assert.That(GoIr.Problems(GoRecordCases.Comparing(IrType.I32, plain)), Has.Some.Contains("a record in a hierarchy"));
-      Assert.That(GoIr.Problems(new IrModule("M", [Compares(IrType.Object(implementing))]) { Types = [shown, implementing] }), Has.Some.Contains("PLY2150: type 'Shown'"));
+      Assert.That(GoIr.Problems(new IrModule("M", [Compares(IrType.Object(implementing))]) { Types = [shown, implementing] }), Is.Empty, "one that implements an interface is a record like any other");
     });
     var based = GoRecordCases.Comparing(IrType.I32, plain);
     Assert.That(GoIr.Problems(based with { Functions = [Compares(IrType.Object(plain))] }), Has.Some.Contains("a record in a hierarchy"), "the base is one of it");

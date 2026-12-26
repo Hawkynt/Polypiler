@@ -41,16 +41,16 @@ public static partial class GoEmitter {
 
       var type = equality.Left.Type;
       var operands = this.Operands(equality.Left, equality.Right);
-      return type.IsStruct && IsComparable(type)
+      return type.IsStruct && this.IsComparable(type)
         ? new GoBinary(operands[0], "==", operands[1]) { Type = IrType.Bool }
         : new GoCall(Name(this.Equality(type)), operands) { Type = IrType.Bool };
     }
 
     /// <summary>Whether Go's <c>==</c> compares two values of the type of a field as the IR does.</summary>
-    private static bool IsComparable(IrType type) => type.IsStruct
-      ? type.Declaration!.Fields.All(field => IsComparable(field.Type))
+    private bool IsComparable(IrType type) => type.IsStruct
+      ? type.Declaration!.Fields.All(field => this.IsComparable(field.Type))
       : type.IsObject
-        ? type.ClassType is not { IsRecord: true } && !IsError(type)
+        ? !this.MayBeRecord(type) && !IsError(type)
         : !(type.IsFloat || type.IsArray || type.IsOptional);
 
     /// <summary>The name of the generated equality of a struct or a record, made the first time it is needed.</summary>
@@ -72,7 +72,7 @@ public static partial class GoEmitter {
         tests.AddRange([Differs(a, Name("nil")), Differs(b, Name("nil"))]);
       }
 
-      if (type.IsObject && type.Declaration!.Fields.All(field => IsComparable(field.Type)))
+      if (type.IsObject && type.Declaration!.Fields.All(field => this.IsComparable(field.Type)))
         tests.Add(Same(new GoStar(a), new GoStar(b)));
       else
         tests.AddRange(type.Declaration!.Fields.Select(field => this.FieldEquals(field, new GoSelector(a, this._fields[field]), new GoSelector(b, this._fields[field]))));
@@ -85,7 +85,7 @@ public static partial class GoEmitter {
 
     /// <summary>The comparison of one field of two structs.</summary>
     private GoExpr FieldEquals(IrField field, GoExpr left, GoExpr right) {
-      if (IsComparable(field.Type))
+      if (this.IsComparable(field.Type))
         return Same(left, right);
 
       if (field.Type.IsFloat)
