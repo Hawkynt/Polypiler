@@ -148,8 +148,11 @@ public sealed class JvmStepSteps {
     return output;
   }
 
-  [Then("^java prints (-?[0-9]+)$")]
+  [Then("^java prints ([0-9]+)$")]
   public void Prints(string expected) => Assert.That(this._printed, Is.EqualTo(expected));
+
+  [Then("^java prints (-[0-9]+)$")]
+  public void PrintsANegativeNumber(string expected) => this.Prints(expected);
 
   [Then("^the class has ([0-9]+) of \"([a-z0-9_]+)\" and ([0-9]+) of \"([a-z0-9_]+)\"$")]
   public void Has(int count, string instruction, int otherCount, string other) {
