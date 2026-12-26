@@ -206,7 +206,13 @@ public static partial class GoEmitter {
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
 
-    return (GoTargetPasses.Pipeline.Run(tree!, profile, passes), writer.HelperTexts);
+    // Not of the pipeline: its number is a rule's as well, and the registry of the passes takes one stage for each.
+    var appended = new List<TargetPassApplication>();
+    if (Runs(WordAppends, passes))
+      tree = GoWordAppends.Run(tree!, profile, detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
+
+    var result = GoTargetPasses.Pipeline.Run(tree!, profile, passes);
+    return (result with { Applications = [.. appended, .. result.Applications] }, writer.HelperTexts);
   }
 
   /// <summary>What is wrong with the settings of the layout: a module path the <c>go</c> command would refuse.</summary>
@@ -278,6 +284,9 @@ public static partial class GoEmitter {
 
   /// <summary>The part of O0140 the writer runs (#3360): calls that make a word of consecutive bytes (<see cref="GoWordCalls"/>).</summary>
   public static PassEntry WordCalls { get; } = new("O0140", "endian load from byte loads", PassStage.Target, PassKind.Optional);
+
+  /// <summary>The part of O0141 that runs over the tree (#3453): bytes of a word a function gives and a caller appends (<see cref="GoWordAppends"/>).</summary>
+  public static PassEntry WordAppends { get; } = new("O0141", "endian store from byte stores", PassStage.Target, PassKind.Optional);
 
   /// <summary>
   /// Whether the backend writes a floating-point operation of the table itself: only those that have
