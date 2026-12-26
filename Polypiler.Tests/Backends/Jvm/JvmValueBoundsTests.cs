@@ -173,6 +173,89 @@ public sealed class JvmValueBoundsTests {
     Assert.That(new[] { bounds.Of(R(_v)), bounds.Of(R(_u)), bounds.Of(R(real)) }, Is.EqualTo(new ulong?[] { null, Word, null }));
   }
 
+  private static IEnumerable<TestCaseData> Counters() {
+    IrStmt add(int by) => new IrAssign(_v, Plus(R(_v), I(by)));
+    IrStmt start = Let(_v, I(0));
+    IrExpr compare(IrBinaryOp op, IrExpr limit) => Bin(op, R(_v), limit);
+    var below = compare(IrBinaryOp.Less, I(8));
+    var other = Bin(IrBinaryOp.Less, R(_i), I(3));
+    IrStmt loop(IrExpr condition, params IrStmt[] body) => new IrFor(condition, Block(body), Block(add(1)));
+    IrStmt pass(IrExpr condition, params IrStmt[] body) => new IrWhile(condition, Block([.. body, add(1)]));
+    IrStmt call(params IrStmt[] body) => new IrExprStmt(new IrInvoke(IrType.Void, IrLambda.Of([], IrType.Void, [], Block(body)), []));
+    IrStmt step(bool isUp) => new IrExprStmt(new IrStep(R(_v), isUp, true, false));
+    IEnumerable<(string Name, IrStmt[] Body, ulong? Bound)> cases = [
+      ("for", [start, loop(below)], 127),
+      ("while", [start, pass(below)], 127),
+      ("by 4", [start, new IrFor(below, Block(), Block(add(4)))], 127),
+      ("a step", [start, new IrFor(below, Block(), Block(step(true)))], 127),
+      ("a step down", [start, new IrFor(below, Block(), Block(step(false)))], null),
+      ("at most", [start, loop(compare(IrBinaryOp.LessOrEqual, I(8)))], 127),
+      ("the limit first", [start, loop(Bin(IrBinaryOp.Greater, I(8), R(_v)))], 127),
+      ("the limit first, at most", [start, loop(Bin(IrBinaryOp.GreaterOrEqual, I(8), R(_v)))], 127),
+      ("and", [start, loop(Bin(IrBinaryOp.LogicalAnd, other, below))], 127),
+      ("and, both computed", [start, loop(Bin(IrBinaryOp.And, below, other))], 127),
+      ("if", [start, new IrWhile(B(true), Block(new IrIf(below, Block(add(1)), null)))], 127),
+      ("the smaller of two limits", [start, loop(below, new IrIf(compare(IrBinaryOp.Less, I(1000)), Block(new IrExprStmt(R(_v))), null))], 127),
+      ("widened", [start, loop(Bin(IrBinaryOp.Less, To(IrType.I64, R(_v)), I64(8)))], 127),
+      ("two locals that limit each other", [start, Let(_x, I(0)), loop(Bin(IrBinaryOp.LogicalAnd, compare(IrBinaryOp.LessOrEqual, R(_x)), Bin(IrBinaryOp.LessOrEqual, R(_x), R(_v))))], 1),
+      ("above", [start, loop(compare(IrBinaryOp.Greater, I(8)))], null),
+      ("equal", [start, loop(compare(IrBinaryOp.Equal, I(8)))], null),
+      ("or", [start, loop(Bin(IrBinaryOp.LogicalOr, other, below))], null),
+      ("two constants", [start, loop(Bin(IrBinaryOp.Less, I(1), I(8)))], null),
+      ("floats", [start, loop(Bin(IrBinaryOp.Less, F64(1), F64(8)))], null),
+      ("cut", [start, loop(Bin(IrBinaryOp.Less, To(IrType.U8, R(_v)), C(IrType.U8, 8)))], null),
+      ("at most 126", [start, loop(compare(IrBinaryOp.LessOrEqual, I(126)))], 127),
+      ("at most 127", [start, loop(compare(IrBinaryOp.LessOrEqual, I(127)))], 255),
+      ("below 127", [start, loop(compare(IrBinaryOp.Less, I(127)))], 127),
+      ("below 128", [start, loop(compare(IrBinaryOp.Less, I(128)))], 255),
+      ("below 0", [start, loop(compare(IrBinaryOp.Less, I(0)))], 1),
+      ("below any", [start, loop(compare(IrBinaryOp.Less, R(_i)))], Int),
+      ("below any, by 2", [start, new IrFor(compare(IrBinaryOp.Less, R(_i)), Block(), Block(add(2)))], null),
+      ("at most any", [start, loop(compare(IrBinaryOp.LessOrEqual, R(_i)))], null),
+      ("below a length", [start, loop(compare(IrBinaryOp.Less, new IrArrayLength(R(_bytes))))], Int),
+      ("below any, widened", [start, loop(Bin(IrBinaryOp.Less, To(IrType.I64, R(_v)), To(IrType.I64, R(_i))))], Int),
+      ("below any long", [start, loop(Bin(IrBinaryOp.Less, To(IrType.I64, R(_v)), R(_l)))], null),
+      ("written in the body", [start, loop(below, add(1))], null),
+      ("set in the body", [start, new IrWhile(below, Block(new IrAssign(_v, Plus(Bin(IrBinaryOp.Multiply, R(_v), I(2)), I(1)))))], 127),
+      ("written in the body before a step", [start, pass(below, add(1))], null),
+      ("written in a branch", [start, pass(below, new IrIf(other, Block(add(1)), null))], null),
+      ("written by a step", [start, pass(below, step(true))], null),
+      ("written by a binding", [start, pass(below, new IrExprStmt(new IrBind(_v, R(_v))))], null),
+      ("written by a lambda in place", [start, pass(below, call(add(1)))], null),
+      ("written by the element of a list", [start, loop(below, new IrForEachCollection(new IrCollection(IrCollectionOp.ListNew, IrType.List(IrType.I32), []), EnumerationMode.Live, _v, null, Block()))], null),
+      ("written by the condition", [start, pass(Bin(IrBinaryOp.LogicalAnd, below, Bin(IrBinaryOp.Less, new IrStep(R(_v), true, true, false), I(9))))], null),
+      ("written in its own value", [start, new IrWhile(below, Block(new IrAssign(_v, Plus(new IrStep(R(_v), true, true, false), R(_v)))))], null),
+      ("before an inner loop", [start, new IrWhile(below, Block(add(1), new IrWhile(other, Block(new IrExprStmt(R(_i))))))], 127),
+      ("behind an inner loop", [start, pass(below, new IrWhile(other, Block(new IrExprStmt(R(_i)))))], 127),
+      ("behind an inner loop that writes it", [start, pass(below, new IrWhile(other, Block(new IrAssign(_v, I(0)))))], null),
+      ("in an inner loop", [start, new IrWhile(below, Block(new IrWhile(other, Block(add(1)))))], null),
+      ("in an inner loop with the limit", [start, new IrWhile(below, Block(new IrWhile(below, Block(add(1)))))], 127),
+      ("in the step of an inner loop", [start, new IrWhile(below, Block(loop(other)))], null),
+      ("from a negative", [Let(_v, I(-1)), loop(below)], null),
+      ("a parameter", [loop(below)], null),
+      ("from another local", [Let(_v, I(0)), Let(_x, I(0)), new IrFor(Bin(IrBinaryOp.Less, R(_x), I(8)), Block(new IrAssign(_v, Bin(IrBinaryOp.Multiply, R(_x), I(4)))), Block(new IrAssign(_x, Plus(R(_x), I(1)))))], 127),
+      ("do", [start, new IrDoWhile(Block(add(1)), below)], null),
+      ("the else", [start, new IrWhile(B(true), Block(new IrIf(below, Block(), Block(add(1)))))], null),
+      ("behind the if", [start, new IrWhile(B(true), Block(new IrIf(below, Block(), null), add(1)))], null),
+      ("in a switch", [start, new IrWhile(below, Block(new IrSwitch(R(_i), [new IrSwitchSection([1], false, Block(add(1)))])))], null),
+      ("behind a switch", [start, pass(below, new IrSwitch(R(_i), [new IrSwitchSection([1], false, Block(new IrExprStmt(R(_i))))]))], 127),
+      ("in a try", [start, new IrWhile(below, Block(new IrTry(Block(add(1)), [], Block())))], null)
+    ];
+    return cases.Select(entry => new TestCaseData(entry.Body, entry.Bound).SetArgDisplayNames(entry.Name));
+  }
+
+  /// <summary>Test design of #3687: a value written under a condition of its loop or <c>if</c> is bounded by it, up to the next write.</summary>
+  [TestCaseSource(nameof(Counters))]
+  public void Bound_OfACounter(object body, object? bound)
+    => Assert.That(new JvmValueBounds(Block((IrStmt[])body), _ => true).Of(R(_v)), Is.EqualTo((ulong?)bound));
+
+  /// <summary>Test design of #3687: a counter other code writes too has no limit.</summary>
+  [Test]
+  public void Bound_OfACounterThatIsShared_IsTheOneOfItsType() {
+    var body = Block(Let(_v, I(0)), new IrFor(Bin(IrBinaryOp.Less, R(_v), I(8)), Block(), Block(new IrAssign(_v, Plus(R(_v), I(1))))));
+    Assert.That(new JvmValueBounds(body, _ => false).Of(R(_v)), Is.Null);
+  }
+
   private static IEnumerable<TestCaseData> Shapes() {
     var u32 = To(IrType.U32, R(_b));
     IrExpr less(IrExpr left, IrExpr right) => Bin(IrBinaryOp.Less, left, right);
@@ -466,6 +549,137 @@ public sealed class JvmValueBoundsTests {
       }
     }
 
+  }
+
+  /// <summary>Random counters: loops and branches, one in another, whose conditions, steps and bodies read and write the same few locals.</summary>
+  private sealed class RandomCounters(int seed) {
+
+    private static readonly IrType[] _all = [IrType.I32, IrType.U32, IrType.I64, IrType.U8, IrType.I32, IrType.U64];
+
+    private readonly IrLocal _broken = L("broken", IrType.I64);
+    private Random _random = new(seed);
+    private JvmValueBounds? _claimed;
+    private IrLocal? _counter;
+    private readonly IrLocal[] _locals = [.. Enumerable.Range(0, 4).Select(index => L($"c{index}", _all[(index + seed) % _all.Length]))];
+    private readonly IrLocal _hash = L("hash", IrType.I64);
+    private readonly IrLocal _fuel = L("fuel", IrType.I32);
+
+    public IrFunction Make() {
+      IrStmt[] body = [
+        Let(this._hash, I64(17)), Let(this._fuel, I(40)),
+        .. this._locals.Select(local => Let(local, this._random.Next(6) switch { 0 => To(local.Type, R(_i)), 1 or 2 => this.Limit(local.Type), _ => new IrConst(local.Type, this._random.Next(3)) })),
+        .. this.Statements(2), Give(R(this._hash))
+      ];
+      return Function($"P{seed}", IrType.I64, [_i, _l], body);
+    }
+
+    /// <summary>How many locals that could be negative have a bound.</summary>
+    public int Claims { get; private set; }
+
+    /// <summary>The same program, which counts how often a local is outside of the bound the backend takes it to have.</summary>
+    public IrFunction Checked() {
+      this._claimed = new(this.Make().Body, _ => true);
+      this.Claims = this._locals.Count(local => local.Type.IsSigned && this._claimed.Of(R(local)) is not null);
+      (this._random, this._counter) = (new(seed), null);
+      var made = this.Make().Body.Statements;
+      return Function($"P{seed}", IrType.I64, [_i, _l], [Let(this._broken, I64(0)), .. made.SkipLast(1), Give(R(this._broken))]);
+    }
+
+    private IEnumerable<IrStmt> Checks() => this._locals
+      .Where(local => this._claimed?.Of(R(local)) is not null)
+      .Select(local => {
+        var bound = this._claimed!.Of(R(local))!.Value;
+        // Read as an unsigned number, a negative one is above every bound of a signed type.
+        return new IrIf(Bin(IrBinaryOp.Greater, To(IrType.U64, R(local)), U64(bound)), Block(new IrAssign(this._broken, Plus(R(this._broken), I64(1)))), null);
+      });
+
+    private IrLocal Any() => this._locals[this._random.Next(this._locals.Length)];
+
+    private IrConst Limit(IrType type) {
+      Int128[] ends = [125, 126, 127, 128, IrOperators.Maximum(type), IrOperators.Maximum(type) - 1];
+      return new(type, unchecked((long)ends[this._random.Next(ends.Length)]));
+    }
+
+    private IrExpr Condition() {
+      var local = this._counter = this.Any();
+      var limit = this._random.Next(3) switch { 0 => To(local.Type, R(this.Any())), 1 => To(local.Type, R(_l)), _ => (IrExpr)this.Limit(local.Type) };
+      IrExpr counter = R(local);
+      if (!local.Type.IsWideInteger)
+        (counter, limit) = (To(IrType.I32, counter), To(IrType.I32, limit));
+
+      var comparison = this._random.Next(4) switch {
+        0 => Bin(IrBinaryOp.LessOrEqual, counter, limit),
+        1 => Bin(IrBinaryOp.Greater, limit, counter),
+        2 => Bin(IrBinaryOp.GreaterOrEqual, limit, counter),
+        _ => Bin(IrBinaryOp.Less, counter, limit)
+      };
+      return this._random.Next(4) == 0 ? Bin(IrBinaryOp.LogicalAnd, comparison, this.Condition()) : comparison;
+    }
+
+    /// <summary>A write, mostly of the local compared last: one no condition limits leaves nothing known of a local.</summary>
+    private IrStmt Write() {
+      var local = this._counter is { } counter && this._random.Next(8) > 0 ? counter : this.Any();
+      return this._random.Next(6) switch {
+        0 when local.Type.IsWideInteger => new IrExprStmt(new IrStep(R(local), this._random.Next(3) > 0, true, false)),
+        1 => new IrAssign(local, Computed(IrBinaryOp.Multiply, local.Type, this.Any(), 3)),
+        _ => new IrAssign(local, Computed(this._random.Next(6) == 0 ? IrBinaryOp.Subtract : IrBinaryOp.Add, local.Type, local, this._random.Next(1, 3)))
+      };
+    }
+
+    /// <summary>A narrow integer is computed as an <c>i32</c> and cut.</summary>
+    private static IrExpr Computed(IrBinaryOp op, IrType type, IrLocal local, int constant) {
+      var wide = type.IsWideInteger ? type : IrType.I32;
+      var value = Bin(op, local.Type == wide ? R(local) : To(wide, R(local)), new IrConst(wide, constant));
+      return wide == type ? value : To(type, value);
+    }
+
+    /// <summary>What tells a wrong bound: the sign, the high bits and an unsigned comparison of a local.</summary>
+    private IrStmt Mix(IrLocal local) => new IrAssign(this._hash, Plus(Bin(IrBinaryOp.Multiply, R(this._hash), I64(31)),
+      new IrConditional(Bin(IrBinaryOp.Less, To(IrType.U32, R(local)), U32(1u << 31)), To(IrType.I64, Bin(IrBinaryOp.Remainder, To(IrType.U64, R(local)), U64(1_000_003))), To(IrType.I64, R(local)))));
+
+    private IrStmt[] Statements(int depth) => [.. Enumerable.Range(0, this._random.Next(1, 3)).SelectMany(_ => this.Next(depth).Concat(this.Checks())), this.Mix(this.Any())];
+
+    private IEnumerable<IrStmt> Next(int depth) {
+      // Every pass takes from the fuel, so that every program ends.
+      IrStmt burn = new IrAssign(this._fuel, Bin(IrBinaryOp.Subtract, R(this._fuel), I(1)));
+      IrExpr lit(IrExpr condition) => Bin(IrBinaryOp.LogicalAnd, Bin(IrBinaryOp.Greater, R(this._fuel), I(0)), condition);
+      return depth == 0 ? [this.Write()] : this._random.Next(5) switch {
+        0 => [new IrFor(lit(this.Condition()), Block([burn, .. this.Statements(depth - 1)]), Block(this.Write()))],
+        1 => [new IrWhile(lit(this.Condition()), Block([burn, .. this.Statements(depth - 1), this.Write()]))],
+        2 => [new IrIf(this.Condition(), Block(this.Statements(depth - 1)), this._random.Next(2) == 0 ? Block(this.Write()) : null)],
+        3 => [new IrFor(lit(this.Condition()), Block(burn, new IrIf(this.Condition(), Block(new IrContinue()), null), this.Write()), Block(this.Write(), this.Write()))],
+        _ => [this.Write()]
+      };
+    }
+
+  }
+
+  /// <summary>Test design of #3687: no local of the counters is ever outside of its bound; the interpreter, which knows no bounds, looks.</summary>
+  [Test, Category("Slow")]
+  public void RandomCounters_StayWithinTheirBounds() {
+    (int I, long L)[] arguments = [(0, 3), (-1, -1), (int.MaxValue - 1, long.MaxValue), (100, 1L << 31)];
+    var claims = 0;
+    Assert.Multiple(() => {
+      for (var seed = 0; seed < 1500; ++seed) {
+        var program = new RandomCounters(seed);
+        var module = new IrModule("Bounds", [program.Checked()]);
+        claims += program.Claims;
+        Assert.That(IrVerifier.Verify(module), Is.Empty);
+        foreach (var (i, l) in arguments)
+          Assert.That(Interpreted(module, $"P{seed}", i, l), Is.EqualTo("0"), $"program {seed} of {i} and {l}");
+      }
+    });
+    Assert.That(claims, Is.GreaterThan(1000));
+  }
+
+  /// <summary>Test design of #3687: what the counters give is what the interpreter gives.</summary>
+  [TestCase("jvm/8"), TestCase("jvm/21"), Category("Slow")]
+  public void RandomCounters_GiveWhatTheInterpreterGives(string profile) {
+    var module = new IrModule("Bounds", [.. Enumerable.Range(0, 300).Select(seed => new RandomCounters(seed).Make())]);
+    (int I, long L)[] arguments = [(0, 3), (-1, -1), (int.MaxValue - 1, long.MaxValue), (100, 1L << 31)];
+    var expected = module.Functions.SelectMany(function => arguments.Select(pair => Interpreted(module, function.Name, pair.I, pair.L))).ToList();
+    Assert.That(expected.Distinct().Count(), Is.GreaterThan(300));
+    Assert.That(Printed(module, profile, module.Functions.SelectMany(function => arguments.Select(pair => $"Bounds.{function.Name}({pair.I}, {pair.L}L)"))), Is.EqualTo(expected));
   }
 
   /// <summary>Test design 11: what the programs give, or that they stop at a division, is what the interpreter gives.</summary>

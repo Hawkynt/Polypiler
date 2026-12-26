@@ -29,7 +29,42 @@ public sealed class JvmBoundsSteps {
   [Given("^a module whose function divides the smallest int by n$")]
   public void AQuotient() => this.Returns(IrBinaryOp.Divide, new IrConst(IrType.I32, int.MinValue), new IrLocalRef(_n));
 
-  [When("^it is translated to JVM bytecode and run by java with (-[0-9]+) and ([0-9]+)$")]
+  private static IrExpr Wide(IrLocal local, long factor) => new IrBinary(IrBinaryOp.Multiply, new IrConvert(IrType.I64, new IrLocalRef(local), IrConversion.Wrap), new IrConst(IrType.I64, factor));
+
+  private static IrAssign Add(IrLocal local, IrExpr value) => new(local, new IrBinary(IrBinaryOp.Add, new IrLocalRef(local), value));
+
+  /// <summary>A loop that counts from 0 up to one below the limit.</summary>
+  private static IrStmt[] Count(IrLocal counter, IrExpr limit, params IrStmt[] body) => [
+    new IrDeclare(counter, new IrConst(IrType.I32, 0)),
+    new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(counter), limit), new IrBlock(body), new IrBlock([Add(counter, new IrConst(IrType.I32, 1))]))
+  ];
+
+  private void Runs(IrLocal[] locals, params IrStmt[] body) => this._module = new("Bounds", [new IrFunction("Run", true, IrType.I32, [_n], locals, new IrBlock(body))]);
+
+  [Given(@"^a module whose function adds n to the 32 numbers of an array at r \* 8 \+ c, r below 4 and c below 8$")]
+  public void TwoCounters() {
+    var (row, column, fill, sum, data) = (new IrLocal("r", IrType.I32), new IrLocal("c", IrType.I32), new IrLocal("fill", IrType.I32), new IrLocal("sum", IrType.I32), new IrLocal("data", IrType.Array(IrType.I32)));
+    var index = new IrConvert(IrType.I32, new IrBinary(IrBinaryOp.Add, Wide(row, 8), Wide(column, 1)), IrConversion.Trap);
+    this.Runs([row, column, fill, sum, data], [
+      new IrDeclare(sum, new IrLocalRef(_n)),
+      new IrDeclare(data, new IrNewArray(data.Type, new IrConst(IrType.I32, 32))),
+      .. Count(fill, new IrConst(IrType.I32, 32), new IrStore(new IrLocalRef(data), new IrLocalRef(fill), new IrLocalRef(fill))),
+      .. Count(row, new IrConst(IrType.I32, 4), Count(column, new IrConst(IrType.I32, 8), Add(sum, new IrArrayLoad(new IrLocalRef(data), index)))),
+      new IrReturn(new IrLocalRef(sum))
+    ]);
+  }
+
+  [Given("^a module whose function converts 65536 times each number below n to int$")]
+  public void ACounterWithoutALimit() {
+    var (counter, last) = (new IrLocal("i", IrType.I32), new IrLocal("last", IrType.I32));
+    this.Runs([counter, last], [
+      new IrDeclare(last, new IrConst(IrType.I32, 0)),
+      .. Count(counter, new IrLocalRef(_n), new IrAssign(last, new IrConvert(IrType.I32, Wide(counter, 65_536), IrConversion.Trap))),
+      new IrReturn(new IrLocalRef(last))
+    ]);
+  }
+
+  [When("^it is translated to JVM bytecode and run by java with (-?[0-9]+) and ([0-9]+)$")]
   public void Run(int first, int second) {
     new RequiresToolchainAttribute("jdk").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
     var work = Directory.CreateTempSubdirectory("polypiler-jvm-bounds-").FullName;
@@ -61,6 +96,12 @@ public sealed class JvmBoundsSteps {
 
   [Then("^the function has no \"([a-z]+)\" and no \"([a-z]+)\"$")]
   public void HasNeither(string first, string second) => Assert.That(this._listing, Does.Not.Contain(first).And.Not.Contain(second));
+
+  [Then("^the function never calls \"([A-Za-z]+)\"$")]
+  public void NeverCalls(string name) => Assert.That(this._listing, Does.Not.Contain(name));
+
+  [Then("^the function calls \"([A-Za-z]+)\"$")]
+  public void Calls(string name) => Assert.That(this._listing, Does.Contain(name));
 
   [Then("^the function has an \"([a-z]+)\"$")]
   public void Has(string instruction) => Assert.That(this._listing, Does.Contain(instruction));
