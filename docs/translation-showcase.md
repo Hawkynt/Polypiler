@@ -85786,7 +85786,7 @@ std::int32_t run(std::int32_t start, std::int32_t step) {
   (*acc) += static_cast<std::uint32_t>(delta);
   return *acc;
 };
-  std::int32_t first = [&]() { auto ply_fn1 = bump; auto ply_a2 = step; return ply_nonnull_fn(ply_fn1)(ply_a2); }();
+  std::int32_t first = ply_nonnull_fn(bump)(step);
   std::int32_t second = ply_nonnull_fn(double_acc)();
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(first) + static_cast<std::uint32_t>(second));
 }
@@ -99301,7 +99301,7 @@ namespace enums_and_optionals_showcase {
 std::int32_t resolve(Permissions flags, std::optional<std::int32_t> override_value) {
   std::int32_t base_score = ((static_cast<std::int32_t>(flags) & static_cast<std::int32_t>(Permissions::Write)) == static_cast<std::int32_t>(Permissions::Write)) ? 10 : 1;
   std::optional<std::int32_t> adjusted = !override_value.has_value() ? std::optional<std::int32_t>{} : std::optional<std::int32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(*override_value) + static_cast<std::uint32_t>(base_score)));
-  return [&]() { auto ply_opt = adjusted; return ply_opt.has_value() ? *ply_opt : base_score; }();
+  return adjusted.value_or(base_score);
 }
 
 } // namespace enums_and_optionals_showcase
