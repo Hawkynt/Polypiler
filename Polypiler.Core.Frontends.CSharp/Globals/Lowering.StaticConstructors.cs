@@ -165,22 +165,24 @@ internal sealed partial class Lowering {
   /// <summary>Whether a statement gives a global to itself, which marks where a field gets its first value and does nothing.</summary>
   private static bool IsMark(IrStmt statement) => statement is IrGlobalAssign { Value: IrGlobalRef value } assignment && value.Global == assignment.Global;
 
-  /// <summary>
-  /// The names of the globals a block reads or writes, directly or through any function it may run: of a
-  /// virtual call every method of that name, of a function value the function wherever it is called.
-  /// </summary>
+  /// <summary>The names of the globals a block reads or writes, directly or through any function it may run.</summary>
   private HashSet<string> Touched(string name, IReadOnlyList<IrFunction> functions, IrBlock block) {
-    const string Start = "";
-    var all = functions.Append(new IrFunction(Start, false, IrType.Void, [], [], block)).ToList();
-    var direct = IrVerifier.GlobalsReached(new IrModule(name, all));
-    var bodies = all.DistinctBy(function => function.Name).ToDictionary(function => function.Name);
+    var reached = this.Reached(functions, block);
+    var direct = IrVerifier.GlobalsReached(new IrModule(name, [.. functions, reached[0]]));
+    return [.. reached.SelectMany(function => direct[function.Name])];
+  }
+
+  /// <summary>
+  /// The functions a block may run, a function without a name around the block first: of a virtual call every
+  /// method of that name, of a function value the function wherever it is called.
+  /// </summary>
+  private List<IrFunction> Reached(IReadOnlyList<IrFunction> functions, IrBlock block) {
+    var bodies = functions.DistinctBy(function => function.Name).ToDictionary(function => function.Name);
     var methods = this._types.OfType<IrClassType>().SelectMany(type => type.Methods).ToLookup(method => method.Name, method => method.Function);
-    var seen = new HashSet<string> { Start };
-    var pending = new Queue<string>(seen);
-    var touched = new HashSet<string>();
-    while (pending.TryDequeue(out var function)) {
-      touched.UnionWith(direct[function]);
-      foreach (var called in IrTree.Nodes(bodies[function].Body).SelectMany(node => node switch {
+    var seen = new HashSet<string>();
+    var reached = new List<IrFunction> { new("", false, IrType.Void, [], [], block) };
+    for (var index = 0; index < reached.Count; ++index)
+      foreach (var called in IrTree.Nodes(reached[index].Body).SelectMany(node => node switch {
         IrCall call => [call.Function],
         IrNew creation => [creation.Constructor.Function],
         IrFunctionRef value => [value.Function],
@@ -189,11 +191,10 @@ internal sealed partial class Lowering {
         IrBoundMethod bound => methods[bound.Method.Name],
         _ => (IEnumerable<string>)[]
       }))
-        if (bodies.ContainsKey(called) && seen.Add(called))
-          pending.Enqueue(called);
-    }
+        if (bodies.TryGetValue(called, out var function) && seen.Add(called))
+          reached.Add(function);
 
-    return touched;
+    return reached;
   }
 
 }

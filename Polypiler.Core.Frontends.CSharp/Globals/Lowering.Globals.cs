@@ -170,12 +170,13 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// Refuses an initializer that calls a method that reads or writes a static field, directly or
-  /// through the methods it calls: what it saw would depend on the order of initialisation.
+  /// through the methods it calls or hands to one that runs them: what it saw would depend on the order of initialisation.
   /// </summary>
   private void CheckInitializers(string name, IReadOnlyList<IrFunction> functions) {
     var impure = IrVerifier.Impure(new IrModule(name, functions));
+    var runsValues = functions.Any(RunsValue);
     foreach (var (global, file, value) in this._initialized) {
-      if (global.Initializer is null || IrTree.Nodes(global.Initializer).OfType<IrCall>().FirstOrDefault(call => impure.Contains(call.Function)) is not { } call)
+      if (global.Initializer is null || IrTree.Nodes(global.Initializer).OfType<IrCall>().FirstOrDefault(call => impure.Contains(call.Function) || runsValues && this.RunsImpure(name, functions, call)) is not { } call)
         continue;
 
       path = file;
@@ -184,6 +185,19 @@ internal sealed partial class Lowering {
         : $"an initializer that calls {call.Function}, which reads or writes a static field"));
     }
   }
+
+  /// <summary>Whether a call may run a function value that reads or writes a static field; one that is only kept is harmless.</summary>
+  private bool RunsImpure(string name, IReadOnlyList<IrFunction> functions, IrCall call) {
+    var reached = this.Reached(functions, new IrBlock([new IrExprStmt(call)]));
+    if (!reached.Any(RunsValue))
+      return false;
+
+    var values = reached.SelectMany(function => IrTree.Nodes(function.Body)).Select(node => node is IrBoundMethod bound ? bound with { Receiver = null } : node).Where(node => node is IrFunctionRef or IrBoundMethod);
+    return this.Touched(name, functions, new IrBlock([.. values.Select(value => new IrExprStmt(value))])).Count > 0;
+  }
+
+  /// <summary>Whether a function runs a function value.</summary>
+  private static bool RunsValue(IrFunction function) => IrTree.Nodes(function.Body).Any(node => node is IrInvoke);
 
   /// <summary>
   /// The global a name or a member access reads, <c>field</c> or <c>Class.field</c>, or
