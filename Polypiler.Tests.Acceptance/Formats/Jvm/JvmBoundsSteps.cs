@@ -64,6 +64,23 @@ public sealed class JvmBoundsSteps {
     ]);
   }
 
+  /// <summary>The remainder by 5 of a sum in 64 bits, cut to an <c>i32</c>.</summary>
+  private static IrConvert RemainderBy5(IrLocal local, long added)
+    => new(IrType.I32, new IrBinary(IrBinaryOp.Remainder, new IrBinary(IrBinaryOp.Add, new IrConvert(IrType.I64, new IrLocalRef(local), IrConversion.Wrap), new IrConst(IrType.I64, added)), new IrConst(IrType.I64, 5)), IrConversion.Wrap);
+
+  [Given(@"^a module whose function adds up n times the remainder of x \+ 4 by 5 in 64 bits, x below 5$")]
+  public void TheRemainderOfACounter() {
+    var (counter, sum) = (new IrLocal("x", IrType.I32), new IrLocal("sum", IrType.I32));
+    this.Runs([counter, sum], [
+      new IrDeclare(sum, new IrConst(IrType.I32, 0)),
+      .. Count(counter, new IrConst(IrType.I32, 5), Add(sum, new IrBinary(IrBinaryOp.Multiply, new IrLocalRef(_n), RemainderBy5(counter, 4)))),
+      new IrReturn(new IrLocalRef(sum))
+    ]);
+  }
+
+  [Given(@"^a module whose function gives the remainder of n \+ 1 by 5 in 64 bits$")]
+  public void TheRemainderOfASum() => this.Runs([], new IrReturn(RemainderBy5(_n, 1)));
+
   [When("^it is translated to JVM bytecode and run by java with (-?[0-9]+) and ([0-9]+)$")]
   public void Run(int first, int second) {
     new RequiresToolchainAttribute("jdk").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));

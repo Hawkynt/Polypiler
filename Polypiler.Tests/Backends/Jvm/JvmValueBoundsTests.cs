@@ -128,6 +128,37 @@ public sealed class JvmValueBoundsTests {
     Assert.That((bounds.Of((IrExpr)value), bounds.Of((IrExpr)value)), Is.EqualTo(((ulong?)bound, (ulong?)bound)));
   }
 
+  private static IEnumerable<TestCaseData> Ranges() {
+    IrExpr small = Bin(IrBinaryOp.And, R(_i), I(100)), octet = To(IrType.I32, R(_b)), around = Bin(IrBinaryOp.Subtract, small, I(50));
+    var (any, longest) = ((int.MinValue, int.MaxValue), (long.MinValue, long.MaxValue));
+    IEnumerable<(string Name, IrExpr Value, (Int128 Min, Int128 Max) Range)> cases = [
+      ("a bound", small, (0, 100)), ("negative constant", I(-7), (-7, -7)), ("positive constant", I(7), (7, 7)), ("largest u64", U64(ulong.MaxValue), (ulong.MaxValue, ulong.MaxValue)),
+      ("i8", R(L("s", IrType.I8)), (sbyte.MinValue, sbyte.MaxValue)), ("i32", R(_i), any), ("i64", R(_l), longest), ("u32", R(_u), (0, uint.MaxValue)),
+      ("widened", To(IrType.I64, R(_i)), any), ("widened to unsigned", To(IrType.U64, R(_i)), (0, ulong.MaxValue)), ("cut", To(IrType.I8, R(_i)), (sbyte.MinValue, sbyte.MaxValue)),
+      ("cut where it fits", To(IrType.I8, around), (-50, 50)), ("from a real number", To(IrType.I32, F64(1), IrConversion.Saturate), any),
+      ("sum", Plus(around, small), (-50, 150)), ("checked sum", Bin(IrBinaryOp.AddChecked, around, I(-1)), (-51, 49)), ("sum above int", Plus(around, I(int.MaxValue)), any),
+      ("sum of longs", Plus(To(IrType.I64, R(_i)), I64(1)), (int.MinValue + 1L, 1L << 31)),
+      ("difference", around, (-50, 50)), ("checked difference", Bin(IrBinaryOp.SubtractChecked, octet, octet), (-255, 255)), ("difference of u32", Bin(IrBinaryOp.Subtract, To(IrType.U32, R(_b)), U32(1)), (0, uint.MaxValue)),
+      ("difference down to the smallest", Bin(IrBinaryOp.Subtract, I(-101), Plus(I(int.MaxValue - 200), small)), (int.MinValue, -101)),
+      ("product", Bin(IrBinaryOp.Multiply, around, I(-3)), (-150, 150)), ("product of two", Bin(IrBinaryOp.Multiply, around, Plus(around, I(10))), (-3000, 3000)), ("checked product", Bin(IrBinaryOp.MultiplyChecked, around, I(2)), (-100, 100)),
+      ("negation", new IrUnary(IrUnaryOp.Negate, octet), (-255, 0)), ("negation of any", new IrUnary(IrUnaryOp.Negate, R(_i)), any), ("complement", new IrUnary(IrUnaryOp.BitNot, octet), any),
+      ("quotient", Bin(IrBinaryOp.Divide, around, I(7)), (-7, 7)), ("quotient by a negative", Bin(IrBinaryOp.Divide, octet, I(-2)), (-127, 0)), ("quotient by 0", Bin(IrBinaryOp.Divide, around, I(0)), any),
+      ("quotient by a variable", Bin(IrBinaryOp.Divide, around, small), any), ("quotient by -1", Bin(IrBinaryOp.Divide, R(_i), I(-1)), any),
+      ("remainder", Bin(IrBinaryOp.Remainder, R(_i), I(5)), (-4, 4)), ("remainder of less", Bin(IrBinaryOp.Remainder, around, I(1000)), (-50, 50)), ("remainder by a negative", Bin(IrBinaryOp.Remainder, R(_l), I64(-5)), (-4, 4)),
+      ("remainder of negatives", Bin(IrBinaryOp.Remainder, Bin(IrBinaryOp.Subtract, small, I(200)), I(7)), (-6, 0)), ("remainder by a variable", Bin(IrBinaryOp.Remainder, R(_i), small), (-99, 99)),
+      ("remainder by the smallest", Bin(IrBinaryOp.Remainder, R(_i), I(int.MinValue)), (-int.MaxValue, int.MaxValue)), ("remainder by 0", Bin(IrBinaryOp.Remainder, around, I(0)), (0, 0)),
+      ("shift", Bin(IrBinaryOp.ShiftRight, around, I(1)), (-25, 25)), ("shift by 33", Bin(IrBinaryOp.ShiftRight, R(_i), I(33)), (int.MinValue >> 1, int.MaxValue >> 1)), ("shift by a variable", Bin(IrBinaryOp.ShiftRight, around, R(_i)), any),
+      ("logical shift", Bin(IrBinaryOp.ShiftRightLogical, around, I(0)), any), ("and of negatives", Bin(IrBinaryOp.And, around, I(-2)), any),
+      ("choice", new IrConditional(B(true), around, octet), (-50, 255)), ("choice, the smaller last", new IrConditional(B(true), octet, around), (-50, 255))
+    ];
+    return cases.Select(entry => new TestCaseData(entry.Value, entry.Range).SetArgDisplayNames(entry.Name));
+  }
+
+  /// <summary>Test design 3 of #3731: the smallest and the largest value of every operator with a rule, negative ones too.</summary>
+  [TestCaseSource(nameof(Ranges))]
+  public void Range_OfAnExpression(object value, object range)
+    => Assert.That(new JvmValueBounds().Range((IrExpr)value), Is.EqualTo(((Int128, Int128))range));
+
   /// <summary>A constant of the module is as good as the number itself; an array is no number.</summary>
   [TestCase(5, 5ul)]
   [TestCase(-5, null)]

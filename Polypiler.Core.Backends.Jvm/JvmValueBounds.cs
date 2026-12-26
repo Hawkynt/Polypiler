@@ -76,6 +76,76 @@ internal sealed class JvmValueBounds {
   /// <returns><see langword="true"/> when it is an integer that reads the same signed and unsigned.</returns>
   public bool IsNeverNegative(IrExpr expression) => this.Of(expression) <= (expression.Type.Integral.IsLong ? long.MaxValue : (ulong)int.MaxValue);
 
+  /// <summary>
+  /// The smallest and the largest value of an integer, which may be negative (#3731): 0 and <see cref="Of"/> where that
+  /// knows a bound, else what follows from the operands, else the ends of the type.
+  /// </summary>
+  /// <param name="expression">An integer expression of the method.</param>
+  /// <returns>Both values, which the expression never leaves.</returns>
+  public (Int128 Min, Int128 Max) Range(IrExpr expression) {
+    if (this.Of(expression) is { } bound)
+      return (expression is IrConst ? bound : 0, bound);
+
+    var type = expression.Type.Integral;
+    (Int128 Min, Int128 Max) ends = (IrOperators.Minimum(type), IrOperators.Maximum(type));
+    (Int128 Min, Int128 Max) range = expression switch {
+      IrConst constant => (constant.Value, constant.Value),
+      IrConvert { Operand.Type.Integral.IsInteger: true } convert => this.Range(convert.Operand),
+      IrUnary { Op: IrUnaryOp.Negate } negation when this.Range(negation.Operand) is var (min, max) => (-max, -min),
+      IrConditional choice when (this.Range(choice.WhenTrue), this.Range(choice.WhenFalse)) is var (yes, no) => (Int128.Min(yes.Min, no.Min), Int128.Max(yes.Max, no.Max)),
+      IrBinary binary => this.Range(binary) ?? ends,
+      _ => ends
+    };
+    // What may leave the type wraps around to any of its values.
+    return range.Min >= ends.Min && range.Max <= ends.Max ? range : ends;
+  }
+
+  /// <summary>What an operator gives before it wraps around; <see langword="null"/> where no rule says so.</summary>
+  private (Int128 Min, Int128 Max)? Range(IrBinary binary) {
+    if (binary is { Op: IrBinaryOp.ShiftRight, Right: IrConst { Value: var amount } }) {
+      var (low, high) = this.Range(binary.Left);
+      var count = (int)amount & (binary.Type.Integral.Bits - 1);
+      return (low >> count, high >> count);
+    }
+
+    if (binary.Op is not (IrBinaryOp.Add or IrBinaryOp.AddChecked or IrBinaryOp.Subtract or IrBinaryOp.SubtractChecked
+      or IrBinaryOp.Multiply or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder))
+      return null;
+
+    var (left, right) = (this.Range(binary.Left), this.Range(binary.Right));
+    switch (binary.Op) {
+      case IrBinaryOp.Add or IrBinaryOp.AddChecked:
+        return (left.Min + right.Min, left.Max + right.Max);
+      case IrBinaryOp.Subtract or IrBinaryOp.SubtractChecked:
+        return (left.Min - right.Max, left.Max - right.Min);
+      case IrBinaryOp.Multiply or IrBinaryOp.MultiplyChecked:
+        return Around(left.Min * right.Min, left.Min * right.Max, left.Max * right.Min, left.Max * right.Max);
+      case IrBinaryOp.Divide:
+        return right.Min == right.Max && right.Min != 0 ? Around(left.Min / right.Min, left.Max / right.Min) : null;
+      default:
+        // The remainder has the sign of the dividend and is smaller than the divisor; one by 0 has no value.
+        var largest = Int128.Max(Int128.Max(Int128.Abs(right.Min), Int128.Abs(right.Max)) - 1, 0);
+        return (Int128.Clamp(left.Min, -largest, 0), Int128.Clamp(left.Max, 0, largest));
+    }
+  }
+
+  private static (Int128 Min, Int128 Max) Around(params ReadOnlySpan<Int128> values) {
+    var (min, max) = (values[0], values[0]);
+    foreach (var value in values)
+      (min, max) = (Int128.Min(min, value), Int128.Max(max, value));
+
+    return (min, max);
+  }
+
+  /// <summary>Whether a type holds every value an integer can have.</summary>
+  /// <param name="expression">An integer expression of the method.</param>
+  /// <param name="type">An integer type.</param>
+  /// <returns><see langword="true"/> when a conversion to the type keeps the value.</returns>
+  public bool Fits(IrExpr expression, IrType type) {
+    var (min, max) = this.Range(expression);
+    return min >= IrOperators.Minimum(type) && max <= IrOperators.Maximum(type);
+  }
+
   /// <summary>The bound of a type: its maximum when it is unsigned, none when it is signed or no integer.</summary>
   private static ulong? OfType(IrType type) => type.Integral switch {
     { IsInteger: true, IsSigned: false } integer => (ulong)IrOperators.Maximum(integer),

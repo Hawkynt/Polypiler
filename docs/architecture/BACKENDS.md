@@ -308,15 +308,25 @@ limit nothing is known of, `i < n`, `i + 1` does not wrap around, but `i * 4L` m
 check. A local has one bound for the whole method. A counter that runs down, one written before its step, and
 what an `else`, a `do` or a condition with `||` says have none of this.
 
+`Range` gives the smallest value too, for what may be negative
+([#3731](https://github.com/Hawkynt/Polypiler/issues/3731)): from the operands of `+`, `-`, `*`, a negation, `%`, a
+quotient and a right shift by a constant, a conversion and a choice. `(i & 15) - 8` is -8 to 7, `x % 5` is -4 to 4. The
+check for overflow of a signed quotient and the one of a conversion that traps are left out where the range excludes
+them.
+
 ## Low words of 64-bit arithmetic in the JVM backend
 
 An index of JavaScript is computed as an `i64` and cut to 32 bits for the access. The low word of a sum, a
 difference, a product, a bit operation, a negation and a left shift by less than 32 depends on the low
 words of the operands only, so `JvmEmitter.LowWords.cs` computes `(int) (i * 4L + 1L)` as `i * 4 + 1`
 ([#3259](https://github.com/Hawkynt/Polypiler/issues/3259)). That needs a conversion that wraps, or an
-operand the bounds above prove to fit. A quotient, a remainder, a right shift and whatever may trap stay on
-`long` and are cut by `l2i`, as is an operation of two such values: one `ladd` and one `l2i` are fewer than
-two `l2i` and an `iadd`.
+operand the bounds above prove to fit. A quotient, a remainder and a right shift depend on the high words too: they are
+computed on `int` where the range of each operand is within `int`
+([#3731](https://github.com/Hawkynt/Polypiler/issues/3731)). `(int) ((x + 4L) % 5L)` of a counter `x` below 5 is
+`(x + 4) % 5`; `(n + 1L) % 5L` of any `n` stays on `long`, as `n + 1` may leave `int`, and so does a quotient that may be
+the smallest `int` by -1. Whatever may trap stays on `long` and is cut by `l2i`, as is an operation of two such values:
+one `ladd` and one `l2i` are fewer than two `l2i` and an `iadd`. Two 64-bit integers that fit an `int`, and that no
+`l2i` is needed for, are compared as `int`s: `(i + 1L) % 4L == 0L` is `irem` and `ifne`.
 
 ## Steps of a variable in the JVM backend
 
