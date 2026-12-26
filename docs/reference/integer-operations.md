@@ -366,6 +366,11 @@ it overrides has no copy, and neither has a constructor.
   most 16 bytes is at its end then.
 - `+`, `-`, `*`, `&`, `|`, `^`, the complement, the negation and `<<` by 0 to 63 are computed modulo 2^64 where
   a mask or a conversion keeps the low bits alone. `>>`, `/`, `%` and comparisons need operands that are words.
+- `x >> k` needs the low 64 bits of `x` alone where nothing above them is wanted
+  ([#3713](https://github.com/Hawkynt/Polypiler/issues/3713)): in `(x >> k) & 0xffn` for `k` up to 56, in a conversion to
+  32 bits for `k` up to 32. The count must be known to stay below that, as `8 * (7 - i)` in a loop over 8 bytes does. The
+  arithmetic, the shifts and the choices between the shift and the mask hand on how many bits are wanted. `S64$word` of
+  `block/darkcrypt-e2`, which takes its argument apart into bytes, is called with a `long`.
 - A variable that is read by one of those, by a conversion to text or to a `double`, or by a place outside of the
   function, and that may be no word there, stays a `BigInteger`, and so does what is assigned to it.
 - An array or a list of which every element is a word is a `long[]`, or a list of `long`, when only variables of the

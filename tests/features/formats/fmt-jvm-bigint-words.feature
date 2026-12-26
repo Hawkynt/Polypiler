@@ -35,6 +35,24 @@ Feature: BigInt words in a long on the JVM
     Then java prints 9227663877100385701
     And the method "half" of the class takes "java.math.BigInteger"
 
+  Scenario Outline: The low bytes of a number are taken from a long
+    Given the JavaScript module of a helper that adds 8 bytes of a number of BigInt from bit 0 on
+    When it is translated to JVM bytecode and run by java with <number>
+    Then java prints <sum>
+    And the method "bytes" of the class takes "long"
+
+    Examples:
+      | number               | sum  |
+      | 18446744073709551615 | 2040 |
+      | 18446744073709551616 | 0    |
+      | -1                   | 2040 |
+
+  Scenario: Bytes that reach above bit 64 are taken from the whole number
+    Given the JavaScript module of a helper that adds 8 bytes of a number of BigInt from bit 8 on
+    When it is translated to JVM bytecode and run by java with 18446744073709551616
+    Then java prints 1
+    And the method "bytes" of the class takes "java.math.BigInteger"
+
   Scenario Outline: An exported mixer is called with words inside of the module
     Given the JavaScript module of a mixer that is exported and called by the module itself
     When it is translated to JVM bytecode and run by java with <seed>
