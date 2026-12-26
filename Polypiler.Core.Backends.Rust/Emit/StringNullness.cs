@@ -10,7 +10,8 @@ namespace Polypiler.Core.Backends.Rust.Emit;
 /// that may is an <c>Option&lt;Vec&lt;u16&gt;&gt;</c> in Rust, every other one the code units it always
 /// was. A string may be null where it is given <c>null</c> or a value that may be null, or where the
 /// module tests it for null - a field the module tests holds null until a constructor writes it, as
-/// .NET's does. The facts are computed to their fixed point over the module, starting from none. Like an
+/// .NET's does. The elements of an array of strings may be null where the module stores null in an array of its
+/// type or tests an element of one for it (#3317). The facts are computed to their fixed point over the module, starting from none. Like an
 /// array, an exported string parameter is not taken to be nullable unless the module tests it.
 /// </summary>
 internal sealed class StringNullness {
@@ -18,6 +19,7 @@ internal sealed class StringNullness {
   private readonly HashSet<(string Function, IrLocal Local)> _variables = [];
   private readonly HashSet<string> _results = new(StringComparer.Ordinal);
   private readonly HashSet<IrField> _fields = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<IrType> _arrays = [];
 
   /// <summary>Whether a string variable or parameter of a function may hold null.</summary>
   public bool MayBeNull(string function, IrLocal local) => local.Type.IsString && this._variables.Contains((function, local));
@@ -28,8 +30,11 @@ internal sealed class StringNullness {
   /// <summary>Whether a string field may hold null.</summary>
   public bool MayBeNull(IrField field) => field.Type.IsString && this._fields.Contains(field);
 
+  /// <summary>Whether the elements of an array of strings may be null: the module stores null in one of its type, or tests one of its elements for it (#3317).</summary>
+  public bool ElementsMayBeNull(IrType array) => array is { IsArray: true, Element.IsString: true } && this._arrays.Contains(array);
+
   /// <summary>Whether any string of the module may be null.</summary>
-  public bool Any => this._variables.Count > 0 || this._results.Count > 0 || this._fields.Count > 0;
+  public bool Any => this._variables.Count > 0 || this._results.Count > 0 || this._fields.Count > 0 || this._arrays.Count > 0;
 
   /// <summary>Whether a string value in a function may be null.</summary>
   public bool MayBeNull(string function, IrExpr value) => value.Type.IsString && value switch {
@@ -37,6 +42,7 @@ internal sealed class StringNullness {
     IrLocalRef reference => this._variables.Contains((function, reference.Local)),
     IrBind bind => this._variables.Contains((function, bind.Local)),
     IrFieldLoad load => this._fields.Contains(load.Field),
+    IrArrayLoad { Array: not IrConstRef } load => this.ElementsMayBeNull(load.Array.Type),
     IrCall call => this._results.Contains(call.Function),
     IrAwait { Operand: IrCall call } => this._results.Contains(call.Function),
     IrAwait { Operand: IrAsync { Op: IrAsyncOp.FromResult } result } => this.MayBeNull(function, result.Arguments[0]),
@@ -85,6 +91,9 @@ internal sealed class StringNullness {
             case IrFieldStore { Field.Type.IsString: true } store when Nullable(store.Value):
               changed |= facts._fields.Add(store.Field);
               break;
+            case IrStore { Array.Type: { IsArray: true, Element.IsString: true } array } store when Nullable(store.Value):
+              changed |= facts._arrays.Add(array);
+              break;
           }
 
           foreach (var node in IrTree.Expressions(statement).SelectMany(IrTree.Nodes)) {
@@ -97,6 +106,9 @@ internal sealed class StringNullness {
                 break;
               case IrFieldLoad load:
                 changed |= facts._fields.Add(load.Field);
+                break;
+              case IrArrayLoad { Array: not IrConstRef, Array.Type: { IsArray: true } array }:
+                changed |= facts._arrays.Add(array);
                 break;
             }
 

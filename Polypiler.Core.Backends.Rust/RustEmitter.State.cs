@@ -273,7 +273,7 @@ public static partial class RustEmitter {
     /// <summary>An element of a global array written: the index, then the value, then <c>ply_with(&amp;TABLE, |table| table[i] = v)</c>.</summary>
     private void LockedStore(IrStore store, IrGlobal global, List<RsStatement> into) {
       var at = this.Settled(store.Index, "index", into, this.Index);
-      var value = this.Settled(store.Value, "value", into, this.ElementValue);
+      var value = this.Settled(store.Value, "value", into, value => this.ElementValue(value, store.Array.Type));
       if (this.Results) {
         var element = this.Fresh("element");
         into.Add(new RsExpressionStatement(this.Checked(this.WithLocked(global, place => new RsMethodCall(new RsMethodCall(place, "get_mut", [at]), "map", [
