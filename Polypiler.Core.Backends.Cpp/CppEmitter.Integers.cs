@@ -83,7 +83,7 @@ public static partial class CppEmitter {
 
     /// <summary>Whether the bits a conversion takes from a signed operation on bits need fewer casts in the unsigned type.</summary>
     private static bool TakesUnsignedBits(IrType type, IrExpr source) {
-      if (source is not (IrBinary or IrUnary { Op: IrUnaryOp.BitNot }) || source is IrBinary binary && !IsBitwise(binary.Op))
+      if (source.Type.IsEnum || source is not (IrBinary or IrUnary { Op: IrUnaryOp.BitNot }) || source is IrBinary binary && !IsBitwise(binary.Op))
         return false;
 
       var (signed, unsigned, _) = CountCasts(source);
@@ -266,7 +266,7 @@ public static partial class CppEmitter {
       if (type.Bits <= 32 && CppWideRanges.Low(source) is { } low)
         return this.InType(type, this.EmitWrapping(low, 32), 32);
 
-      return from.Bits >= type.Bits && !source.Type.IsEnum && (IsComputedUnsigned(source) || TakesUnsignedBits(type, source))
+      return from.Bits >= type.Bits && (IsComputedUnsigned(source) || TakesUnsignedBits(type, source))
         ? this.InType(type, this.EmitBits(source, from.Bits), from.Bits)
         : this.EmitCast(type, source);
     }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Interprocedural;
 using Polypiler.Core.Optimize.Passes;
 using Polypiler.Core.Recognize;
 
@@ -54,7 +55,18 @@ internal sealed class CppOperatorCalls {
       var body = calls.Block(function.Body);
       return ReferenceEquals(body, function.Body) ? function : function with { Body = body };
     }).ToList();
-    return Same(functions, module.Functions) && Same(globals, module.Globals) ? module : module with { Functions = functions, Globals = globals };
+    return Same(functions, module.Functions) && Same(globals, module.Globals) ? module : WithoutEmptied(module, module with { Functions = functions, Globals = globals });
+  }
+
+  /// <summary>
+  /// The module without the functions the operators took the last call of: g++ reports one that is left, and O0381 may be off.
+  /// What nothing reached before stays with what it calls, as a test does whose module this is.
+  /// </summary>
+  private static IrModule WithoutEmptied(IrModule before, IrModule after) {
+    var reached = ModuleReachability.Compute(before).LiveFunctions;
+    var roots = before.Functions.Where(function => !reached.Contains(function)).Select(function => function.Name);
+    var kept = ModuleReachability.Compute(after, roots).LiveFunctions;
+    return kept.Count == after.Functions.Count ? after : after with { Functions = [.. after.Functions.Where(kept.Contains)] };
   }
 
   private static bool IsCandidate(IrFunction function)

@@ -305,6 +305,24 @@ public sealed class CppOperatorCallTests {
     Assert.That(CppOperatorCalls.Run(module), Is.SameAs(module));
   }
 
+  /// <summary>g++ reports a function with internal linkage that nothing calls.</summary>
+  [Test]
+  public void AFunctionThatLosesItsLastCall_Goes_AnyOtherStays() {
+    string[] Names(IrModule module) => [.. CppOperatorCalls.Run(module).Functions.Select(function => function.Name)];
+    var add = Op("g", IrBinaryOp.Add);
+    var chain = new[] { Private("g", [_a], Call("h", R(_a), U(1))), Op("h", IrBinaryOp.Xor) };
+    var idle = Private("idle", [_a, _b], Call("k", Trap(_a), Trap(_b)));
+    var swapped = Private("k", [_a, _b], Bin(IrBinaryOp.Subtract, R(_b), R(_a)));
+    var taken = new IrFunctionRef(IrType.Function(IrType.U32, IrType.U32, IrType.U32), "g");
+    Assert.Multiple(() => {
+      Assert.That(Names(Module(Call("g", R(_x), R(_y)), add)), Is.EqualTo(new[] { "f" }));
+      Assert.That(Names(Module(Call("g", R(_x)), chain)), Is.EqualTo(new[] { "f" }), "a chain");
+      Assert.That(Names(Module(Call("g", R(_x), R(_y)), add with { IsPublic = true })), Is.EqualTo(new[] { "f", "g" }), "public");
+      Assert.That(Names(Module(Call("k", R(_x), R(_y)), idle, swapped)), Is.EqualTo(new[] { "f", "idle", "k" }), "still called by what nothing called before");
+      Assert.That(Names(new("M", [Function("f", taken.Type, [_x], new IrExprStmt(Call("g", R(_x), R(_x))), new IrReturn(taken)), Function("e", IrType.U32, [_x], new IrReturn(Call("g", R(_x), R(_x)))), add])), Is.EqualTo(new[] { "f", "e", "g" }), "taken as a value");
+    });
+  }
+
   [Test]
   public void TheOptions_SwitchItOff() {
     var module = Module(Call("g", R(_x), R(_y)), Op("g", IrBinaryOp.Add));
