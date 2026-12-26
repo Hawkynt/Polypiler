@@ -174506,7 +174506,7 @@ std::uint32_t extract_bits(std::uint32_t source, std::uint32_t mask) {
 }
 
 std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offset, std::int32_t length) {
-  PlySpan<const std::int32_t> view = ply_view_of<PlySpan<const std::int32_t>>(ply_view_of<PlySpan<std::int32_t>>(data, offset, length));
+  PlySpan<const std::int32_t> view = ply_view_of<PlySpan<const std::int32_t>>(data, offset, length);
   std::int32_t total = 0;
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
@@ -174622,7 +174622,7 @@ std::uint32_t extract_bits(std::uint32_t source, std::uint32_t mask) {
 }
 
 std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offset, std::int32_t length) {
-  std::span<const std::int32_t> view = ply_view_of<std::span<const std::int32_t>>(ply_view_of<std::span<std::int32_t>>(data, offset, length));
+  std::span<const std::int32_t> view = ply_view_of<std::span<const std::int32_t>>(data, offset, length);
   std::int32_t total = 0;
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
