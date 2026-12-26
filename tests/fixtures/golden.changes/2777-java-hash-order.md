@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_JavaHashOrder.kt.tree.golden: the tree of the new fixture JavaHashOrder.kt with HashMap and HashSet in the JVM's order (#2777) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)

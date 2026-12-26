@@ -155,6 +155,11 @@ public static partial class PowerBasicEmitter {
     if (streams.Count > 0)
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
     var writer = new Writer(profile);
     writer.Module(module);
     return writer.Problems;

@@ -54064,32 +54064,34 @@ End Function
 
 
 Function Measure(ByVal scale, ByVal steps)
-  Dim meter, p1, p2, ply_r1, ply_o2, ply_r3, ply_o4, ply_r5, ply_l6, ply_r7, ply_eq8, ply_c9, ply_r10
+  Dim meter, p1, p2, ply_r1, ply_o2, ply_e3, ply_r4, ply_o5, ply_e6, ply_r7, ply_l8, ply_r9, ply_eq10, ply_c11, ply_r12
   Set meter = new_Meter_0(scale)
   Set ply_r1 = ply_chk_null(meter)
   Call ply_r1.Increment(steps)
   Set ply_o2 = ply_chk_null(meter)
-  Set ply_r3 = ply_chk_null(meter)
-  Set p1 = new_PointRecord_0(ply_o2.Count, ply_r3.Total())
-  Set ply_o4 = ply_chk_null(meter)
-  Set ply_r5 = ply_chk_null(meter)
-  Set p2 = new_PointRecord_0(ply_o4.Count, ply_r5.Total())
-  Set ply_l6 = p1
-  Set ply_r7 = p2
-  If ply_l6 Is Nothing And ply_r7 Is Nothing Then
-    ply_eq8 = True
-  ElseIf ply_l6 Is Nothing Or ply_r7 Is Nothing Then
-    ply_eq8 = False
+  ply_e3 = ply_o2.Count
+  Set ply_r4 = ply_chk_null(meter)
+  Set p1 = new_PointRecord_0(ply_e3, ply_r4.Total())
+  Set ply_o5 = ply_chk_null(meter)
+  ply_e6 = ply_o5.Count
+  Set ply_r7 = ply_chk_null(meter)
+  Set p2 = new_PointRecord_0(ply_e6, ply_r7.Total())
+  Set ply_l8 = p1
+  Set ply_r9 = p2
+  If ply_l8 Is Nothing And ply_r9 Is Nothing Then
+    ply_eq10 = True
+  ElseIf ply_l8 Is Nothing Or ply_r9 Is Nothing Then
+    ply_eq10 = False
   Else
-    ply_eq8 = ply_l6.ply_equals(ply_r7)
+    ply_eq10 = ply_l8.ply_equals(ply_r9)
   End If
-  If ply_eq8 Then
-    Set ply_r10 = ply_chk_null(meter)
-    ply_c9 = ply_r10.Total()
+  If ply_eq10 Then
+    Set ply_r12 = ply_chk_null(meter)
+    ply_c11 = ply_r12.Total()
   Else
-    ply_c9 = -1
+    ply_c11 = -1
   End If
-  Measure = ply_c9
+  Measure = ply_c11
   Exit Function
 End Function
 
@@ -144793,6 +144795,7 @@ Function CombineAsync(ByVal a, ByVal b)
     If Err.Number <> 0 Then Exit Do
     Call ply_chk_idx(parts, 0)
     ply_l6 = parts(0)
+    If Err.Number <> 0 Then Exit Do
     Call ply_chk_idx(parts, 1)
     ply_ar7 = ply_i32(CDbl(ply_l6) + CDbl(parts(1)))
     If Err.Number <> 0 Then Exit Do

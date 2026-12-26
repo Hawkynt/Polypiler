@@ -1986,7 +1986,7 @@ def _float_is_negative_f(x: float) -> bool:
 
 def _float_is_negative(x: float) -> bool:
     return struct.unpack("<q", struct.pack("<d", x))[0] < 0
-#### vbscript Classes.vbs 27509
+#### vbscript Classes.vbs 27587
 Option Explicit
 
 Function ply_u8(ByVal x)
@@ -2221,15 +2221,18 @@ Function Counter_get_Value(ByVal Me_v)
 End Function
 
 Function Counter_Describe(ByVal Me_v)
-  Dim Describe, ply_o1, ply_r2, ply_o3, ply_o4
+  Dim Describe, ply_o1, ply_e2, ply_r3, ply_e4, ply_o5, ply_e6, ply_o7
   Describe = ""
   Set ply_o1 = ply_chk_null(Me_v)
-  Set ply_r2 = ply_chk_null(Me_v)
-  Set ply_o3 = ply_chk_null(Me_v)
-  Call ply_chk_idx(ply_o3.m_items, ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0)))
-  Set ply_o4 = ply_chk_null(Me_v)
-  Call ply_chk_idx(ply_o4.m_items, ply_i32(ply_chk_range(1, -2147483648.0, 2147483647.0)))
-  Describe = ((PlyVarText(PlyVarLet(ply_o1.Label)) & ":") & PlyVarCStr(PlyVarArith(0, PlyVarArith(0, PlyVarLet(ply_r2.Value()), PlyVarLet(ply_o3.m_items(ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0))))), PlyVarLet(ply_o4.m_items(ply_i32(ply_chk_range(1, -2147483648.0, 2147483647.0)))))))
+  ply_e2 = (PlyVarText(PlyVarLet(ply_o1.Label)) & ":")
+  Set ply_r3 = ply_chk_null(Me_v)
+  ply_e4 = PlyVarLet(ply_r3.Value())
+  Set ply_o5 = ply_chk_null(Me_v)
+  Call ply_chk_idx(ply_o5.m_items, ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0)))
+  ply_e6 = PlyVarArith(0, ply_e4, PlyVarLet(ply_o5.m_items(ply_i32(ply_chk_range(0, -2147483648.0, 2147483647.0)))))
+  Set ply_o7 = ply_chk_null(Me_v)
+  Call ply_chk_idx(ply_o7.m_items, ply_i32(ply_chk_range(1, -2147483648.0, 2147483647.0)))
+  Describe = (ply_e2 & PlyVarCStr(PlyVarArith(0, ply_e6, PlyVarLet(ply_o7.m_items(ply_i32(ply_chk_range(1, -2147483648.0, 2147483647.0)))))))
   Counter_Describe = Describe
   Exit Function
 End Function
