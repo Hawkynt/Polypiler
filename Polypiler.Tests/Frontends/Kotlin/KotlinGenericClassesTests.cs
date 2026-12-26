@@ -116,4 +116,27 @@ public sealed class KotlinGenericClassesTests {
     });
   }
 
+  private const string Tally = "class Tally<T>(val first: T) {\n  val m: MutableMap<String, T> = HashMap()\n  fun keys(): String { var t = \"\"; for (k in m.keys) t += \"$k,\"; return t }\n}\n";
+
+  private const string BoxedKeys = "fun f(a: Int): String {\n  val m: MutableMap<String, Int> = HashMap()\n  for (i in 0 until 12 + Box(a).get()) m[\"k$i\"] = Box(i).get()\n  var t = \"\"\n  for (k in m.keys) t += \"$k,\"\n  return t\n}";
+
+  private const string TalliedKeys = "fun f(a: Int): String {\n  val c = Tally(a)\n  for (i in 0 until 12 + a) c.m[\"k$i\"] = i + c.first\n  return c.keys()\n}";
+
+  // A file that needs a round for the instantiations it meets and one for the declared maps a HashMap
+  // reaches, in a function and in a field of the instantiated class: the keys come in the JVM's order,
+  // across the resize from 16 to 32 (kotlinc 2.4.21 on Temurin 27).
+  [TestCase(Box + BoxedKeys, 0, "k0,k1,k2,k3,k4,k5,k11,k6,k10,k7,k8,k9,")]
+  [TestCase(Box + BoxedKeys, 1, "k0,k1,k2,k3,k4,k5,k11,k6,k10,k7,k8,k12,k9,")]
+  [TestCase(Box + BoxedKeys, 3, "k0,k1,k2,k3,k4,k5,k11,k6,k10,k7,k13,k8,k12,k9,k14,")]
+  [TestCase(Tally + TalliedKeys, 0, "k0,k1,k2,k3,k4,k5,k11,k6,k10,k7,k8,k9,")]
+  [TestCase(Tally + TalliedKeys, 1, "k0,k1,k2,k3,k4,k5,k11,k6,k10,k7,k8,k12,k9,")]
+  [TestCase(Tally + TalliedKeys, 3, "k0,k1,k2,k3,k4,k5,k11,k6,k10,k7,k13,k8,k12,k9,k14,")]
+  public void InstancesAndTheJvmsOrder_TakeBothRounds(string source, int a, string expected) {
+    var module = Import(source);
+    Assert.Multiple(() => {
+      Assert.That(IrCollections.JavaHashed(module), Is.Not.Empty);
+      Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [a])), Is.EqualTo(expected));
+    });
+  }
+
 }
