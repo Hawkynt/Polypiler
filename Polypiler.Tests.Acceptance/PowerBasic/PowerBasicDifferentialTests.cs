@@ -295,6 +295,45 @@ public sealed class PowerBasicDifferentialTests {
     Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
   }
 
+  /// <summary>
+  /// #3587: a copy between views, a fill of a part and an array of a part, in range, at the ends and outside
+  /// them, which throws an argument out of range before anything is written, agree with the interpreter's.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void Views_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    var bytes = IrType.Array(IrType.U8);
+    var (a, b, s, l) = (new IrLocal("a", bytes), new IrLocal("b", bytes), new IrLocal("s", IrType.I32), new IrLocal("l", IrType.I32));
+    IrExpr View(IrLocal array, params IrExpr[] bounds) => new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(IrType.U8), [new IrLocalRef(array), .. bounds]);
+    var module = new IrModule("Views", [
+      new IrFunction("CopyInto", true, IrType.Void, [a, b, s], [], new IrBlock([
+        new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [View(a), View(b, new IrLocalRef(s))]))])),
+      new IrFunction("FillPart", true, IrType.Void, [a, s, l], [], new IrBlock([
+        new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [View(a, new IrLocalRef(s), new IrLocalRef(l)), new IrConst(IrType.U8, 9)]))])),
+      new IrFunction("PartOf", true, bytes, [a, s], [], new IrBlock([
+        new IrReturn(new IrIntrinsic(IrIntrinsicOp.ViewToArray, bytes, [View(a, new IrLocalRef(s))]))]))]);
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    byte[] Four() => [1, 2, 3, 4];
+    List<PrototypeCall> calls = [
+      new("CopyInto", [new byte[] { 7, 8 }, Four(), 0]), new("CopyInto", [new byte[] { 7, 8 }, Four(), 2]), new("CopyInto", [new byte[] { 7, 8 }, Four(), 3]),
+      new("CopyInto", [new byte[] { 7, 8 }, Four(), 5]), new("CopyInto", [new byte[] { 7, 8 }, Four(), -1]), new("CopyInto", [Array.Empty<byte>(), Four(), 4]),
+      new("FillPart", [Four(), 1, 2]), new("FillPart", [Four(), 0, 4]), new("FillPart", [Four(), 4, 0]), new("FillPart", [Four(), 3, 2]), new("FillPart", [Four(), -1, 1]), new("FillPart", [Four(), 1, -1]),
+      new("PartOf", [Four(), 0]), new("PartOf", [Four(), 3]), new("PartOf", [Four(), 4]), new("PartOf", [Four(), 5])
+    ];
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != reference)
+        mismatches.Add($"{calls[index]}: interpreter {reference}, powerbasic {outcomes[index]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
   [TestCase("pb35")]
   [TestCase("pb36")]
   public void ListFixture_Interpreter_AndCompiledFixture_Agree(string dialect) {
