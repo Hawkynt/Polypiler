@@ -95,6 +95,13 @@ public sealed class O0001ConstantFolding : IIrPass {
       case IrConvert { Contract: IrConversion.Wrap, Operand: IrConvert { Contract: IrConversion.Wrap, Operand: var inner } widened } narrowed
         when inner.Type == narrowed.Type && inner.Type.IsInteger && widened.Type.IsInteger && widened.Type.Bits >= inner.Type.Bits:
         return inner;
+      // A wrap to as many bits or more keeps every bit a narrower wrap after it keeps (#3526): i32(u32(x)) of an i64 x is i32(x).
+      case IrConvert { Contract: IrConversion.Wrap, Operand: IrConvert { Contract: IrConversion.Wrap, Operand: var wide } widened } narrowed
+        when Plain(wide.Type) && Plain(widened.Type) && Plain(narrowed.Type) && widened.Type.Bits >= narrowed.Type.Bits:
+        return narrowed with { Operand = wide };
+      // x == x of an integer read twice, or of its double, is true: the NaN test of an index that is an integer after all (#3526).
+      case IrBinary { Op: IrBinaryOp.Equal } same when NeverNan(same.Left) && same.Left.Type == same.Right.Type && SameRead(same.Left, same.Right):
+        return new IrConst(same.Type, 1);
       case IrConvert { Contract: IrConversion.Wrap, Operand: IrBinary { Op: IrBinaryOp.And } mask } conversion
         when conversion.Type.IsInteger && mask.Type.IsInteger && Keeps(mask, conversion.Type) is { } kept:
         return conversion with { Operand = kept };
@@ -111,6 +118,19 @@ public sealed class O0001ConstantFolding : IIrPass {
 
     return node is IrBinary binary ? Neutral(binary) : null;
   }
+
+  /// <summary>Whether a type is an integer and no enum: an enum converts only from and to its underlying type.</summary>
+  private static bool Plain(IrType type) => type.IsInteger && !type.IsEnum;
+
+  /// <summary>Whether a value is an integer, or an integer converted to a float: never NaN.</summary>
+  private static bool NeverNan(IrExpr value) => value.Type.IsInteger || value is IrConvert { Type.IsFloat: true, Operand.Type.IsInteger: true };
+
+  /// <summary>Whether two expressions read the same variable, through the same conversions: the one value twice, without an effect.</summary>
+  private static bool SameRead(IrExpr left, IrExpr right) => (left, right) switch {
+    (IrLocalRef first, IrLocalRef second) => ReferenceEquals(first.Local, second.Local),
+    (IrConvert first, IrConvert second) => first.Type == second.Type && first.Contract == second.Contract && SameRead(first.Operand, second.Operand),
+    _ => false
+  };
 
   /// <summary>The joining of two limbs an expression is, through conversions that keep the 64 bits; <see langword="null"/> for any other.</summary>
   private static IrIntrinsic? Joined(IrExpr expression) => expression switch {

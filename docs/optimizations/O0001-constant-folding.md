@@ -12,7 +12,10 @@ neutral operand becomes the other operand: `x + 0`, `x - 0`, `x | 0`, `x ^ 0`, s
 `x & ~0` in the width of the type; `x & 0` and `x * 0` become 0 where `x` may go unevaluated. A
 conversion back to the type a value had before it was widened is the value; a mask that keeps every bit
 a wrapping conversion keeps goes, and so does one that keeps every bit a widening from an unsigned type
-can set.
+can set. A wrap under a narrower wrap goes - `(int)(uint)x` of a `long x` is `(int)x` - and `x == x`
+of an integer read twice, or of its double, is true: it is the NaN test of a value that cannot be NaN.
+The Perl backend runs the pass once more after its legalization, where the float narrowing (O0030)
+leaves such wraps and tests behind ([#3526](https://github.com/Hawkynt/Polypiler/issues/3526)).
 
 ## Example
 
@@ -47,6 +50,9 @@ return (ushort)((value << 3) | (value >> 13));
 - `1 / 0`, `checked(int.MaxValue + 1)`: the operation traps; folding would remove the trap.
 - `f() & 0`: the operand has an effect and must still run.
 - A floating-point result: the prototype leaves rounding to the backend's own forms.
+- `(int)(ushort)x`: the inner wrap is narrower and drops bits the outer one keeps; a saturating or
+  trapping conversion in between is no wrap either.
+- `d == d` of a `double d`, or of a `float` made from one: it is false for NaN.
 
 ## Switching it off
 
