@@ -21,7 +21,7 @@ public sealed class CppParseSteps : IDisposable {
 
   public void Dispose() => Directory.Delete(this._folder, true);
 
-  [Given("^the C# method \"(.*)\"$")]
+  [Given("^the reading C# method \"(.*)\"$")]
   public void TheMethod(string method) => File.WriteAllText(Path.Combine(this._folder, "Texts.cs"),
     $"using System.Globalization;\npublic static class Texts {{\n  {method.Replace("(s)", "(s, CultureInfo.InvariantCulture)", StringComparison.Ordinal).Replace("ToString()", "ToString(CultureInfo.InvariantCulture)", StringComparison.Ordinal)}\n}}\n");
 

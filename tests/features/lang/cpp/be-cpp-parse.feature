@@ -4,7 +4,7 @@ Feature: C++ reads a number from a text as the source does
   before it looks at the range of the type.
 
   Scenario Outline: A text of .NET
-    Given the C# method "public static string Of(string s) => (int.Parse(s) + 1).ToString();"
+    Given the reading C# method "public static string Of(string s) => (int.Parse(s) + 1).ToString();"
     When it is translated to C++ for "<profile>" and compiled with g++
     Then the program prints "-41" for " -42 "
     And the program prints "invalid format" for "4x"
@@ -17,7 +17,7 @@ Feature: C++ reads a number from a text as the source does
       | cpp/cpp23 |
 
   Scenario: A malformed text of a floating-point number is refused by the program
-    Given the C# method "public static string Of(string s) => double.Parse(s).ToString();"
+    Given the reading C# method "public static string Of(string s) => double.Parse(s).ToString();"
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the program prints "1000.5" for "1,000.5"
     And the program prints "invalid format" for "0x10"
