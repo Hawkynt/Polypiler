@@ -320,10 +320,7 @@ public static partial class GoEmitter {
         case IrWhile loop:
           return this.While(loop.Condition, loop.Body, null);
         case IrFor loop:
-          if (loop.PerIteration.FirstOrDefault(local => Captured(loop.Body.Statements, local)) is { } own)
-            this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'per-iteration loop variable {own.Name} captured by a closure' cannot be emitted as Go in profile '{profile.Name}'");
-
-          return this.While(loop.Condition, loop.Body, loop.Step);
+          return this.While(loop.Condition, loop.Body, loop.Step, this.Copies(loop));
         case IrDoWhile loop:
           return this.DoWhile(loop);
         case IrForEachCollection { Collection.Type.IsList: true } loop:
@@ -649,10 +646,10 @@ public static partial class GoEmitter {
     /// Beside a step, or with a step that is no simple statement while a <c>continue</c> would skip it, the loop is <c>for first := true; ; first = false</c>
     /// with the step and the test at its top.
     /// </summary>
-    private IEnumerable<GoStmt> While(IrExpr conditionIr, IrBlock bodyIr, IrBlock? stepIr) {
+    private IEnumerable<GoStmt> While(IrExpr conditionIr, IrBlock bodyIr, IrBlock? stepIr, IReadOnlyList<GoStmt>? copies = null) {
       var (condition, prelude) = this.Capture(conditionIr);
       var always = conditionIr is IrConst { Value: not 0 };
-      var body = this.Statements(bodyIr.Statements);
+      List<GoStmt> body = [.. copies ?? [], .. this.Statements(bodyIr.Statements)];
       var step = stepIr is null ? [] : this.Statements(stepIr.Statements);
       var continues = Continues(bodyIr);
       if (prelude.Count == 0) {
@@ -664,7 +661,8 @@ public static partial class GoEmitter {
           return [new GoFor(null, test, step[0], new GoBlock(body))];
 
         if (!continues)
-          return [new GoFor(null, test, null, new GoBlock([.. body, .. step]))];
+          // The step writes the variables of the loop, not their copies of the pass.
+          return [new GoFor(null, test, null, new GoBlock(copies is { Count: > 0 } ? [new GoBlockStmt(new GoBlock(body)), .. step] : [.. body, .. step]))];
       }
 
       if (step.Count == 0)
@@ -759,7 +757,10 @@ public static partial class GoEmitter {
 
       // A closure of the body that captures the counter sees one variable for every pass in the IR unless
       // the loop lists it as a variable of its own per pass: Go's for clause gives every pass its own from 1.22.
-      if (Captured(body, local) && !(statements[index + 1] is IrFor { PerIteration: var own } && own.Contains(local) && this.Has(GoCapabilities.PerIterationLoopVariables)))
+      // Before, and for a variable of the pass beside the counter, the body makes a copy (#3729).
+      var isOfTheClause = declare && this.Has(GoCapabilities.PerIterationLoopVariables);
+      var counted = statements[index + 1] as IrFor;
+      if (Captured(body, local) && counted?.PerIteration.Contains(local) != true)
         return false;
 
       if (IrTree.Nodes(condition).Any(node => node is IrConditional or IrStep or IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr }))
@@ -784,7 +785,7 @@ public static partial class GoEmitter {
         var init = declare ? new GoAssign([name], ":=", [this.Typed(value, local.Type)]) : Assigned(name, value).SingleOrDefault();
         var test = this.Expression(condition);
         this.Within(statements[index + 1], 1);
-        var written = this.Statements(body);
+        List<GoStmt> written = [.. counted is null ? [] : this.Copies(counted, isOfTheClause ? local : null), .. this.Statements(body)];
         this.Within(statements[index + 1], -1);
         this._scopes.RemoveAt(this._scopes.Count - 1);
         var always = condition is IrConst { Value: not 0 };
@@ -793,6 +794,25 @@ public static partial class GoEmitter {
       } finally {
         this._prelude = saved;
       }
+    }
+
+    /// <summary>
+    /// <c>i := i</c> at the top of the body for every variable of the pass (<see cref="IrFor.PerIteration"/>) that a
+    /// closure captures and that is not of the clause Go gives every pass itself (#3729). The copy stands for the
+    /// variable only as long as nothing in the pass writes it and the condition and the step make no closure of it.
+    /// </summary>
+    private IReadOnlyList<GoStmt> Copies(IrFor loop, IrLocal? ofTheClause = null) {
+      var copies = new List<GoStmt>();
+      IReadOnlyList<IrStmt> around = [new IrExprStmt(loop.Condition), .. loop.Step.Statements];
+      foreach (var local in loop.PerIteration.Where(local => local != ofTheClause)) {
+        var isCaptured = Captured(loop.Body.Statements, local);
+        if (Captured(around, local) || (isCaptured && (Writes(loop.Body, local) || this._shared.Contains(local))))
+          this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'per-iteration loop variable {local.Name} captured by a closure' cannot be emitted as Go in profile '{profile.Name}'");
+        else if (isCaptured)
+          copies.Add(new GoAssign([Name(this.LocalName(local))], ":=", [Name(this.LocalName(local))]));
+      }
+
+      return copies;
     }
 
     /// <summary>Whether a closure of some statements captures a local.</summary>
