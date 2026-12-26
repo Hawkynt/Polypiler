@@ -733,6 +733,14 @@ public static partial class CppEmitter {
         this._sourceIncludes.Add(header);
     }
 
+    /// <summary>Uses the last of the helpers, with the ones it calls in front of it.</summary>
+    private string Helper(params ReadOnlySpan<string> names) {
+      foreach (var name in names)
+        this.UseHelper(name);
+
+      return names[^1];
+    }
+
     private string Temp(string prefix = "ply_t")
       => prefix + (++this._tempCounter).ToString(CultureInfo.InvariantCulture);
 

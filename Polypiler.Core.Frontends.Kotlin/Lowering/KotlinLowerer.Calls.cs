@@ -108,6 +108,12 @@ internal sealed partial class KotlinLowerer {
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
+      case KMember { Name: "startsWith", Receiver: KCall { Callee: KMember { Receiver: KName { Name: "System" }, Name: "getProperty" }, Arguments: [KString { Value: "os.name" }] } }
+        when call.Arguments.Count == 1 && call.Trailing is null && this.Scope.Find("System") is null && this.TypeNamed("System") is null:
+        return this.OperatingSystemStarts(call.Arguments[0]);
+      case KMember { Name: "toFloat" or "toDouble" } member when member.Receiver is KCall { Callee: KMember { Name: "setScale", Receiver: KCall { Callee: KName { Name: "BigDecimal" } } constructor } } scaled
+        && call.Arguments.Count == 0 && call.Trailing is null && this.Scope.Find("BigDecimal") is null && this.TypeNamed("BigDecimal") is null:
+        return this.ScaledDecimal(constructor, scaled, member.Name == "toFloat" ? IrType.F32 : IrType.F64);
       case KMember member when this.JavaNioStatic(member, call) is { } nio:
         return nio;
       case KMember member when this.JavaStatic(member, call) is { } java:
@@ -203,6 +209,14 @@ internal sealed partial class KotlinLowerer {
         return this.Char(new IrConvert(IrType.U16, this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])));
       case "require" or "check" when arguments.Count == 1:
         throw Refuse(KotlinFrontend.Function, call, $"{name} is a statement, not a value");
+      case "ProcessBuilder" when this.TypeNamed(name) is null:
+        throw Refuse(KotlinFrontend.Function, call, "java.lang.ProcessBuilder and Process are outside the imported subset: the host of the IR starts no processes");
+      case "BigDecimal" when this.TypeNamed(name) is null:
+        throw Refuse(KotlinFrontend.Function, call, "java.math.BigDecimal but as BigDecimal(d).setScale(n, RoundingMode.HALF_EVEN).toFloat() or toDouble() is outside the imported subset");
+      case "exitProcess" when arguments.Count == 1 && call.Trailing is null && arguments[0] is not (KNamedArgument or KSpread):
+        return this.ExitProcess(call, expected);
+      case "synchronized" when arguments.Count == 1 && call.Trailing is { } block && arguments[0] is not (KNamedArgument or KSpread):
+        return this.Synchronized(arguments[0], block);
       case "error" when arguments.Count == 1:
         return new IrThrowExpression(expected ?? IrType.Void, this.NewException(IrExceptionClass.InvalidOperationException, this.Text(this.Expression(arguments[0], null), arguments[0])));
     }
@@ -478,6 +492,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>A call of a member: a conversion, a bit function, a function of a string or an array.</summary>
   private IrExpr Method(KMember member, KCall call, IrType? expected) {
+    this.NoteReadView(member);
     if (this.GeneratedSequence(member, call) is { } sequence)
       return sequence;
 
@@ -744,7 +759,9 @@ internal sealed partial class KotlinLowerer {
         return new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.Greater, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]), Integer(0)),
           new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.I32, new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [text, at])), new IrConvert(IrType.I32, unit)));
       }
-      case "equals" or "startsWith" or "endsWith" when arguments.Count == 2:
+      case "contains" when arguments.Count == 1 && this.ProbedType(arguments[0]) == IrType.U16:
+        return this.StringContains(receiver, this.CharArgument(arguments[0], name), call);
+      case "equals" or "startsWith" or "endsWith" or "contains" when arguments.Count == 2:
         return this.Compared(name, receiver, arguments, call);
       case "startsWith" or "endsWith" or "contains" when arguments.Count == 1:
         return new IrIntrinsic(name switch { "startsWith" => IrIntrinsicOp.StrStartsWith, "endsWith" => IrIntrinsicOp.StrEndsWith, _ => IrIntrinsicOp.StrContains }, IrType.Bool, [receiver, Text(0)]);

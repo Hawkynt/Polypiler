@@ -82,6 +82,7 @@ public static partial class VBScriptEmitter {
         this._pinnedSlots.Add(function);
       this._pinnedSlots.UnionWith(function.Parameters.Concat(function.Locals).Where(local => IsOptionalArray(local.Type)));
       this._pinnedSlots.UnionWith(IrClosures.Captured(function.Body));
+      var filled = IrTree.Nodes(function.Body).Select(FilledOnTheSpot).OfType<IrExpr>().ToHashSet(ReferenceEqualityComparer.Instance);
       foreach (var node in IrTree.Nodes(function.Body))
         switch (node) {
           case IrLambda lambda:
@@ -95,7 +96,7 @@ public static partial class VBScriptEmitter {
             foreach (var method in this.Implementations(bound.Method))
               this.PinFunction(method);
             break;
-          case IrIntrinsic { Op: IrIntrinsicOp.AddressOf or IrIntrinsicOp.ViewOf or IrIntrinsicOp.Pin, Arguments: [var held, ..] } when this.Slot(held) is { } slot:
+          case IrIntrinsic { Op: IrIntrinsicOp.AddressOf or IrIntrinsicOp.ViewOf or IrIntrinsicOp.Pin, Arguments: [var held, ..] } when !filled.Contains(node) && this.Slot(held) is { } slot:
             this._pinnedSlots.Add(slot);
             break;
         }
@@ -179,6 +180,9 @@ public static partial class VBScriptEmitter {
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } filled:
           this.Changed(filled.Arguments[0], observed, changed);
           break;
+        case IrIntrinsic when FilledOnTheSpot(node) is { } view:
+          this.Changed(view.Arguments[0], observed, changed);
+          break;
       }
     }
 
@@ -220,13 +224,16 @@ public static partial class VBScriptEmitter {
 
     /// <summary>
     /// Notes the places whose array an element is stored into; the places one store may change are
-    /// joined. A store into the array a collection lends is a store into a copy, which a run can tell.
+    /// joined. A store into the array a collection lends, or into the one a conditional chooses, is a
+    /// store into a copy, which a run can tell.
     /// </summary>
     private void Changed(IrExpr array, List<object> observed, List<object> changed) {
       var slots = Sources(array).Select(source => this.Slot(source)).OfType<object>().ToList();
       foreach (var other in slots.Skip(1))
         this.JoinSlots(slots[0], other);
       changed.AddRange(slots);
+      if (array is IrConditional)
+        observed.AddRange(slots);
       observed.AddRange(Sources(array).Where(source => source is IrCollection).Select(source => this.Slot(source)).OfType<object>());
     }
 

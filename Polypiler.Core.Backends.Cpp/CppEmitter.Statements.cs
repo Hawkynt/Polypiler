@@ -16,7 +16,7 @@ public static partial class CppEmitter {
       for (var i = startIndex; i < block.Statements.Count; ++i)
         if (this.TryEmitCounted(block.Statements, i, text, indent))
           ++i;
-        else
+        else if (!this.TryEmitAppend(block.Statements, i, text, indent))
           this.EmitStatement(block.Statements[i], text, indent);
       this._depth = outer;
     }

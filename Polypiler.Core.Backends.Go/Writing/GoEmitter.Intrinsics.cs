@@ -104,7 +104,8 @@ public static partial class GoEmitter {
         }
         case IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight when type.IsInteger: {
           var operands = this.Operands(intrinsic.Arguments);
-          GoExpr count = new GoCall(Name("int"), [operands[1]]);
+          // A constant is an int as it stands.
+          var count = operands[1] is GoInt { Value.Sign: > 0 } ? operands[1] : new GoCall(Name("int"), [operands[1]]);
           if (intrinsic.Op == IrIntrinsicOp.RotateRight)
             count = new GoUnary("-", count);
 

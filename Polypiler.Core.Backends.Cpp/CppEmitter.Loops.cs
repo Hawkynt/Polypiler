@@ -24,18 +24,16 @@ public static partial class CppEmitter {
       if (index + 1 >= statements.Count || statements[index] is not IrDeclare { Local: var counter } declare || this._capturedLocals.Contains(counter))
         return false;
 
-      var loop = statements[index + 1] switch {
-        IrFor { Step.Statements: [var step] } stepped when CppCounters.StepOf(step)?.Counter == counter => stepped,
-        IrWhile tested when CppCounters.EndsWithStep(tested, counter)
-          => new IrFor(tested.Condition, new IrBlock([.. tested.Body.Statements.SkipLast(1)]), new IrBlock([tested.Body.Statements[^1]])),
-        _ => null
-      };
+      var loop = CppCounters.LoopOf(statements[index + 1], counter);
       if (loop is null || statements.Skip(index + 2).SelectMany(IrClosures.Named).Contains(counter))
         return false;
+      var first = declare.Initializer ?? new IrConst(counter.Type, 0);
+      if (IrPurity.IsPure(first) && this.TryEmitAppend(statements, index + 1, counter, first, loop, text, indent))
+        return true;
       if (CppElementLoops.Of(declare, loop) is { } each && this.TryEmitElements(each, text, indent))
         return true;
 
-      var value = this.HeldValue(counter, declare.Initializer ?? new IrConst(counter.Type, 0));
+      var value = this.HeldValue(counter, first);
       return this.TryEmitStepped(loop, $"{this.TypeOf(counter)} {this.LocalName(counter)} = {CppText.Alone(value)}", text, indent);
     }
 
