@@ -15,22 +15,80 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// signature for a caller from outside. The value decides which runs, so JSDoc only says which copy is worth making. A copy is kept
 /// only where it lowers to less - fewer conversions of doubles to integers, fewer powers of a double exponent - and never copied
 /// again; its calls go through the guards of the functions they call.
+/// <para>
+/// The copy also reads the int32 fields of an object parameter as integers of [0, 2^15 - 1] where nothing writes them but the constructors
+/// of their class (#3405): <c>p.n - p.k</c> of cross.js's FpVecByMatrix is then an int32, and so are <c>i * nk</c> and <c>row + j</c> of the
+/// loops it bounds. The guard tests that each such field holds such an integer; a caller passes an object no other code runs on
+/// while the copy runs, so the fields keep their values.
+/// </para>
 /// </summary>
 public static partial class JavaScriptFrontend {
+
+  /// <summary>The largest value a bounded field holds in an int32 copy (#3405): the product of two and a sum with a third stay int32.</summary>
+  internal const int Bound = (1 << 15) - 1;
 
   /// <summary>
   /// The functions that get an int32 copy: of the module, no member, not nested and holding no nested function, not called from the
   /// module's initializer, every parameter stated, some stated int32 and widened by the calls to a double that is present, and none of
   /// those written.
   /// </summary>
-  private static HashSet<IFunction> Guards(TypeInference inference, List<FunctionModel> models, IReadOnlySet<IFunction> copied) {
+  private static Dictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>> Guards(TypeInference inference, List<FunctionModel> models, IReadOnlySet<IFunction> copied) {
     var initialized = inference.Initializers.Flows.Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
-    return [.. models
-      .Where(model => model.Candidate is { Class: null, IsNested: false, IsProperty: false } && model.Nested.Count == 0
+    var guards = new Dictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>>();
+    foreach (var model in models.Where(model => model.Candidate is { Class: null, IsNested: false, IsProperty: false } && model.Nested.Count == 0
         && !initialized.Contains(model.Candidate) && !copied.Contains(model.Candidate.Function) && !model.Candidate.Function.Async && !model.Candidate.Function.Generator
-        && model.Parameters.TrueForAll(parameter => parameter.Declared is not null && parameter.Default is null)
-        && model.Parameters.Exists(parameter => Widened(model, parameter)))
-      .Select(model => model.Candidate.Function)];
+        && model.Parameters.TrueForAll(parameter => parameter.Declared is not null && parameter.Default is null))) {
+      var bounded = Bounded(inference, models, model);
+      if (bounded.Count > 0 || model.Parameters.Exists(parameter => Widened(model, parameter)))
+        guards[model.Candidate.Function] = bounded;
+    }
+
+    return guards;
+  }
+
+  /// <summary>
+  /// The int32 fields of the object parameters of a function that its copy reads bounded (#3405): fields JSDoc states int32, of a class
+  /// of the file, no virtual property, that the function reads and never writes, of a parameter it never assigns, and that nothing in
+  /// the file writes but a constructor of their class. A function that calls a function value gets none: it might run code that does.
+  /// </summary>
+  private static HashSet<(int Parameter, string Key)> Bounded(TypeInference inference, List<FunctionModel> models, FunctionModel model) {
+    var bounded = new HashSet<(int Parameter, string Key)>();
+    if (model.Flows.Exists(flow => flow.Kind == FlowKind.Invoke))
+      return bounded;
+
+    var written = new HashSet<(ClassModel Owner, string Key)>();
+    foreach (var writer in models) {
+      inference.Enter(writer);
+      foreach (var flow in writer.Flows.Where(flow => flow.Kind is FlowKind.FieldStore or FlowKind.FieldStep)) {
+        var target = flow.Node switch { AssignmentExpression { Left: MemberExpression stored } => stored, UpdateExpression { Argument: MemberExpression stepped } => stepped, _ => null };
+        if (target is not null && Binder.KeyOf(target) is { } key && inference.Of(target.Object).Class is { } owner
+            && !(writer.Candidate is { Member: MemberKind.Constructor, Class: { } made } && made.Lineage.Contains(owner)))
+          written.Add((owner, key));
+      }
+    }
+
+    inference.Enter(model);
+    foreach (var read in Descendants(model.Candidate.Function.Body).OfType<MemberExpression>()) {
+      if (read is not { Computed: false, Object: Identifier held, Property: Identifier { Name: var key } } || model.Bindings.GetValueOrDefault(held) is not Variable { IsParameter: true } parameter
+          || parameter.Declared is not { Kind: JsKind.Object, Class: { } owner } || owner.Field(key) is not { IsVirtual: false } field
+          || field.Variable.Type is not { Kind: JsKind.Number, IsAbsent: false } type || type.Ir != IrType.I32
+          || written.Any(entry => entry.Key == key && (entry.Owner.Lineage.Contains(owner) || owner.Lineage.Contains(entry.Owner)))
+          || model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step))
+        continue;
+
+      bounded.Add((model.Parameters.IndexOf(parameter), key));
+    }
+
+    return bounded;
+  }
+
+  /// <summary>Every node below a node, the nested functions' included.</summary>
+  private static IEnumerable<Node> Descendants(Node node) {
+    foreach (var child in node.ChildNodes) {
+      yield return child;
+      foreach (var below in Descendants(child))
+        yield return below;
+    }
   }
 
   /// <summary>Whether JSDoc states a parameter int32 that the calls widen to a present double, and the function never writes it.</summary>
@@ -40,10 +98,12 @@ public static partial class JavaScriptFrontend {
       && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step);
 
   /// <summary>Adds the int32 copy of every guarded function after it: <c>f&lt;int32&gt;</c>, which no call of the file names.</summary>
-  private static Dictionary<Candidate, Candidate> GuardedCopies(List<Candidate> candidates, IReadOnlySet<IFunction> guarded) {
+  private static Dictionary<Candidate, Candidate> GuardedCopies(List<Candidate> candidates, IReadOnlyDictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>> guarded) {
     var copies = new Dictionary<Candidate, Candidate>();
-    foreach (var original in candidates.Where(candidate => guarded.Contains(candidate.Function) && candidate is { Class: null, IsNested: false }).ToList()) {
-      var copy = new Candidate($"{original.Name}<int32>", original.Anchor, original.Function) { Documentation = original.Documentation, Problem = original.Problem };
+    foreach (var original in candidates.Where(candidate => guarded.ContainsKey(candidate.Function) && candidate is { Class: null, IsNested: false }).ToList()) {
+      var copy = new Candidate($"{original.Name}<int32>", original.Anchor, original.Function) {
+        Documentation = original.Documentation, Problem = original.Problem, Bounded = guarded[original.Function]
+      };
       candidates.Insert(candidates.IndexOf(original) + 1, copy);
       copies[copy] = original;
     }
@@ -66,7 +126,11 @@ public static partial class JavaScriptFrontend {
       else if (copy.Parameters[index].Type != original.Parameters[index].Type)
         return null;
 
-    if (widened.Count == 0)
+    // The fields the copy reads bounded, as it loads them, by parameter: each is tested where the parameter holds an object.
+    var bounded = IrTree.Nodes(copy.Body).OfType<IrConvert>()
+      .Select(convert => convert is { Type: var narrow, Operand: IrFieldLoad { Target: IrLocalRef { Local: var held } } load } && narrow == IrType.U16 && copy.Parameters.Contains(held) ? load : null)
+      .OfType<IrFieldLoad>().Distinct().ToList();
+    if (widened.Count == 0 && bounded.Count == 0)
       return null;
 
     var parameters = original.Parameters.Select(parameter => new IrLocal(parameter.Name, parameter.Type)).ToList();
@@ -77,7 +141,9 @@ public static partial class JavaScriptFrontend {
       called = new IrConvert(original.ReturnType, called, IrConversion.Wrap);
 
     IrExpr itself = new IrCall(original.Name, original.ReturnType, [.. parameters.Select(parameter => new IrLocalRef(parameter))]);
-    var condition = widened.Select(index => Int32(parameters[index])).Aggregate((left, right) => new IrBinary(IrBinaryOp.LogicalAnd, left, right));
+    var condition = widened.Select(index => Int32(parameters[index]))
+      .Concat(bounded.GroupBy(load => ((IrLocalRef)load.Target).Local).Select(group => Within(group.Key, group)))
+      .Aggregate((left, right) => new IrBinary(IrBinaryOp.LogicalAnd, left, right));
     IrBlock Returning(IrExpr call) => original.ReturnType == IrType.Void ? new([new IrExprStmt(call), new IrReturn(null)]) : new([new IrReturn(call)]);
     var guard = new IrFunction(name, false, original.ReturnType, parameters, [], new([new IrIf(condition, Returning(called), null), .. Returning(itself).Statements])) {
       SpecialisedFrom = original.Name
@@ -104,6 +170,16 @@ public static partial class JavaScriptFrontend {
     var zero = new IrBinary(IrBinaryOp.NotEqual, value, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 0.0)));
     return new IrBinary(IrBinaryOp.LogicalAnd, integer, new IrBinary(IrBinaryOp.LogicalOr, zero, new IrUnary(IrUnaryOp.LogicalNot, new IrIntrinsic(IrIntrinsicOp.IsNegative, IrType.Bool, [value]))));
   }
+
+  /// <summary>
+  /// Whether an object parameter holds an object whose bounded fields hold integers of [0, <see cref="Bound"/>]: a field of an object
+  /// of a class of the file is read without an effect, after the test that the parameter holds one (#3405).
+  /// </summary>
+  private static IrExpr Within(IrLocal parameter, IEnumerable<IrFieldLoad> loads)
+    => loads.Select(load => (IrExpr)new IrBinary(IrBinaryOp.LogicalAnd,
+        new IrBinary(IrBinaryOp.GreaterOrEqual, load, new IrConst(IrType.I32, 0)), new IrBinary(IrBinaryOp.LessOrEqual, load, new IrConst(IrType.I32, Bound))))
+      .Prepend(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNull(new IrLocalRef(parameter))))
+      .Aggregate((left, right) => new IrBinary(IrBinaryOp.LogicalAnd, left, right));
 
   /// <summary>
   /// What a function costs that an int32 copy may save: each conversion of a double to an integer, each ToInt32 or ToUint32 of a double,
