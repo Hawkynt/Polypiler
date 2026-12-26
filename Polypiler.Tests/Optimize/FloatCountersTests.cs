@@ -28,7 +28,7 @@ public sealed class FloatCountersTests {
   private static readonly IrLocal _q = L("q", IrType.F64);
   private static readonly IrLocal _t = L("t", IrType.I32);
 
-  private static readonly int[] _arguments = [0, 1, 2, 3, 7, -1, -5, 40];
+  internal static readonly int[] Arguments = [0, 1, 2, 3, 7, -1, -5, 40];
 
   private static IrConvert F(IrExpr value) => new(IrType.F64, value);
 
@@ -56,7 +56,8 @@ public sealed class FloatCountersTests {
     return lowered.Functions.SelectMany(function => function.Locals).First(declared => declared.Name == local).Type.ToString().ToLowerInvariant();
   }
 
-  private static string Called(IrModule module, string function, params object[] arguments) {
+  /// <summary>What a function gives in the interpreter: its result, or the name and the message of what it throws behind a colon.</summary>
+  internal static string Called(IrModule module, string function, params object[] arguments) {
     try {
       return Convert.ToString(IrInterpreter.Call(module, function, arguments, 2_000_000), CultureInfo.InvariantCulture)!;
     } catch (Exception thrown) when (thrown is not AssertionException) {
@@ -68,7 +69,7 @@ public sealed class FloatCountersTests {
   private static void Same(IrModule module) {
     var lowered = FloatCounters.Run(module);
     Assert.That(IrVerifier.Verify(lowered), Is.Empty);
-    foreach (var n in _arguments)
+    foreach (var n in Arguments)
       Assert.That(Called(lowered, "f", n, n / 2.0), Is.EqualTo(Called(module, "f", n, n / 2.0)), $"n = {n}");
   }
 
@@ -386,7 +387,7 @@ public sealed class FloatCountersTests {
   /// A function of three doubles in random loops, choices and handlers. Every loop also ends after a few passes, and
   /// the doubles are seen as integers, compared, and by the sign of their reciprocal, which tells -0 from 0.
   /// </summary>
-  private sealed class Drawn(Random random) {
+  internal sealed class Drawn(Random random) {
 
     private static readonly IrLocal[] _doubles = [_p, _q, L("r", IrType.F64)];
 
