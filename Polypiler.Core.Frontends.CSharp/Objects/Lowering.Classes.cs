@@ -188,7 +188,7 @@ internal sealed partial class Lowering {
           continue;
         }
 
-        var fieldType = this.ClassFieldType(fieldSymbol.Type, member.Declaration.Type);
+        var fieldType = fieldSymbol.Type is IArrayTypeSymbol { Rank: > 1 } grid ? this.GridPlace(fieldSymbol, grid, variable, member.Declaration.Type) : this.ClassFieldType(fieldSymbol.Type, member.Declaration.Type);
         if (fieldSymbol.IsStatic && declared.Origin is not null)
           throw new UnsupportedException(variable, "a static field of a generic class");
 

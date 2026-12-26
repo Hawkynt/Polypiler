@@ -674,7 +674,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
 
       var isBuffer = IsMemoryStream(symbol.Type);
-      var local = this.Local(symbol.Name, isBuffer ? _bytes : this.Map(symbol.Type, declaration.Type));
+      var local = this.Local(symbol.Name, isBuffer ? _bytes : IsGrid(symbol.Type) ? this.GridPlace(symbol, (IArrayTypeSymbol)symbol.Type, variable, declaration.Type) : this.Map(symbol.Type, declaration.Type));
       IrExpr? initializer = null;
       IrExpr? standing = null;
       List<IrStmt> after = [];
@@ -786,6 +786,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     }
 
     if (assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)) {
+      this.RefuseSecondName(assignment);
       if (this.Chain(assignment, into))
         return;
 
@@ -908,6 +909,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return (() => variable, value => new IrAssign(variable.Local, value));
       case IdentifierNameSyntax when this.Value(target) is IrRefLoad through:
         return (() => through, value => new IrRefStore(through.Reference, value));
+      case ElementAccessExpressionSyntax element when IsGrid(model.GetTypeInfo(element.Expression).Type):
+        return this.GridTarget(element, into, alsoRead);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
         var (array, index) = this.Written(this.Written(element.Expression), element, into, alsoRead);
         return (() => new IrArrayLoad(array, index), value => new IrStore(array, index, value));
@@ -948,6 +951,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var info = model.GetTypeInfo(expression);
     if (expression is TupleExpressionSyntax literal)
       return this.TupleValue(literal, info.ConvertedType ?? info.Type);
+
+    if (info.Type is IArrayTypeSymbol { Rank: > 1 } grid)
+      return this.NewGrid(expression, grid);
 
     if (this.Defaulted(expression, info) is { } defaulted)
       return defaulted;
@@ -993,7 +999,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// compiler converts it to for a parameter of the type <c>Array</c>; a table of the module may stand here.
   /// </summary>
   private IrExpr Read(ExpressionSyntax expression)
-    => IsGrid(model.GetTypeInfo(expression).Type) ? this.Grid(expression).Table : this.Natural(expression, this.Map(model.GetTypeInfo(expression).Type, expression));
+    => IsGrid(model.GetTypeInfo(expression).Type) ? this.Grid(expression).Array : this.Natural(expression, this.Map(model.GetTypeInfo(expression).Type, expression));
 
   /// <summary>An array whose elements are written, which a table of the module never is.</summary>
   private IrExpr Written(ExpressionSyntax expression) {
@@ -1171,6 +1177,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       IdentifierNameSyntax when this.Value(operand) is IrRefLoad => throw new UnsupportedException(operand, "a step of a parameter passed by reference whose value is used"),
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when this.CollectionOf(element.Expression) is not null
         => throw new UnsupportedException(operand, "a step of a list element whose value is used"),
+      ElementAccessExpressionSyntax element when IsGrid(model.GetTypeInfo(element.Expression).Type) => this.GridElement(element),
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element
         => this.ElementIn(this.Written(element.Expression), element),
       IdentifierNameSyntax or MemberAccessExpressionSyntax when !this.IsComputed(operand) => throw new UnsupportedException(operand, "a step of a field whose value is used"),
