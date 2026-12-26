@@ -53,16 +53,21 @@ public sealed class ConversionCallTests {
     return $"{ran.Outcome} {ran.Value} {ran.Trap}";
   }
 
-  /// <summary>Whether the call is still there after the legalization, the module well typed and its results those of before.</summary>
+  /// <summary>
+  /// Whether the call is still there after the legalization, the module well typed and its results those of before, with
+  /// O0006 and without: O0006 writes a function that is one operator as that operator (#3282), so only without it is a call this pass left seen.
+  /// </summary>
   private static bool Stays(IrModule module) {
-    var legal = Legal(module);
-    Assert.That(IrVerifier.Verify(legal), Is.Empty);
-    foreach (var a in _edges)
-      foreach (var b in _edges)
-        foreach (var i in new[] { int.MinValue, -1, 0, 7, int.MaxValue })
-          Assert.That(Ran(legal, a, b, i), Is.EqualTo(Ran(module, a, b, i)), $"f({a}, {b}, {i})");
+    var (all, alone) = (Legal(module), Legal(module, new TargetPassOptions { Disabled = new HashSet<string> { "O0006" } }));
+    foreach (var legal in new[] { all, alone }) {
+      Assert.That(IrVerifier.Verify(legal), Is.Empty);
+      foreach (var a in _edges)
+        foreach (var b in _edges)
+          foreach (var i in new[] { int.MinValue, -1, 0, 7, int.MaxValue })
+            Assert.That(Ran(legal, a, b, i), Is.EqualTo(Ran(module, a, b, i)), $"f({a}, {b}, {i})");
+    }
 
-    return Calls(legal);
+    return Calls(alone);
   }
 
   private static string Text(IrModule module) => string.Join("\n", Legalized(module).Where(file => file.Path == "m.go").Select(file => file.Content));

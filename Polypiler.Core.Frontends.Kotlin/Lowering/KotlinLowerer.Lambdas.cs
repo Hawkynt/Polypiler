@@ -200,6 +200,9 @@ internal sealed partial class KotlinLowerer {
       return lambda.Body.LastOrDefault() switch {
         KExpressionStatement { Expression: KIf { Else: not null } or KWhen or KTry } branching => this.BranchType(((KExpressionStatement)branching).Expression) ?? IrType.Void,
         KExpressionStatement { Expression: KThrowExpression or KJumpExpression or KIf { Else: null } or KCall { Callee: KName { Name: "println" or "print" } } } => IrType.Void,
+        // A safe call stays nullable: { x?.let(::C) } gives a C? (#2740); any other value is the one
+        // kotlinc proved it holds, a smart cast of a nullable variable included.
+        KExpressionStatement { Expression: var last } when IsSafeAccess(last) => this.Expression(last, null).Type,
         KExpressionStatement { Expression: var last } => this.Value(this.Expression(last, null)).Type,
         _ => IrType.Void
       };
@@ -209,6 +212,9 @@ internal sealed partial class KotlinLowerer {
       this._flags.RemoveRange(flags, this._flags.Count - flags);
     }
   }));
+
+  /// <summary>Whether an expression is a safe call or a safe read of a member, <c>x?.f()</c> or <c>x?.p</c>, whose value is nullable by its form.</summary>
+  private static bool IsSafeAccess(KExpression expression) => expression is KMember { Safe: true } or KCall { Callee: KMember { Safe: true } };
 
   /// <summary>The statements of a lambda's body, the last expression handed to <paramref name="last"/>.</summary>
   private void LambdaBody(KLambda lambda, LambdaFrame frame, List<IrStmt> into, Action<KExpression> last) {
@@ -419,9 +425,13 @@ internal sealed partial class KotlinLowerer {
         return this.Scoping(member, lambda, expected);
       case "use" when others.Count == 0:
         return this.Used(member, lambda);
+      // A safe call is the call of the map its receiver holds, which the safe call lowers (#2798).
+      case "mapValues" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } probed && (probed.IsOptional ? probed.Underlying! : probed).Kind == IrTypeKind.Map:
+        return this.MapValues(member, call, lambda);
       case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
         or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
-        or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending":
+        or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
+        or "flatMap":
         return this.Looping(member, call, lambda, others, expected);
       default:
         return null;
@@ -432,8 +442,36 @@ internal sealed partial class KotlinLowerer {
   private static readonly HashSet<string> _higherOrder = new(StringComparer.Ordinal) {
     "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
     "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "fold", "joinToString",
-    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending"
+    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap"
   };
+
+  /// <summary>
+  /// <c>m.mapValues { … }</c> (#2798): a new map in the order of insertion, each key of the map in the map's
+  /// order with the lambda's value of its entry, an instance of the module's entry class (<see cref="Entry"/>),
+  /// as the library fills a <c>LinkedHashMap</c> in the source's order.
+  /// </summary>
+  private IrExpr MapValues(KMember member, KCall call, KLambda lambda) {
+    var statements = new List<IrStmt>();
+    var saved = this._pending.ToList();
+    this._pending.Clear();
+    var map = this.Value(this.Expression(member.Receiver, null));
+    var entry = this.Entry(map.Type.Key!, map.Type.Element!, call);
+    var entryType = IrType.Object(entry.Type!);
+    var produced = this.InferResult(lambda, [entryType], "mapValues");
+    var type = this.Checked(IrType.Map(map.Type.Key!, produced, MapOrder.Insertion), call);
+    var source = this.NewLocal("source", map.Type);
+    var made = this.NewLocal("mapped", type);
+    var key = this.NewLocal("key", map.Type.Key!);
+    var value = this.NewLocal("value", map.Type.Element!);
+    statements.Add(new IrDeclare(source, map));
+    statements.Add(new IrDeclare(made, new IrCollection(IrCollectionOp.MapNew, type, [])));
+    var body = new List<IrStmt>();
+    var target = this.Inline(lambda, "mapValues", [new IrNew(entryType, entry.Type!.Constructors[0], [new IrLocalRef(key), new IrLocalRef(value)])], produced, body)!;
+    body.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [new IrLocalRef(made), new IrLocalRef(key), new IrLocalRef(target)])));
+    statements.Add(new IrForEachCollection(new IrLocalRef(source), EnumerationMode.Checked, key, value, new IrBlock(body)));
+    this.Restore(saved, statements);
+    return new IrLocalRef(made);
+  }
 
   /// <summary>The type of the elements a loop of the library runs over: found by a probe of the source.</summary>
   private IrType ElementOf(KExpression source) {
@@ -506,6 +544,25 @@ internal sealed partial class KotlinLowerer {
               new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrUnwrap(new IrLocalRef(target)) { IsTested = true }]))]), null));
           else
             body.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrLocalRef(target)])));
+          Step(body);
+        });
+        result = new IrLocalRef(list);
+        break;
+      }
+      // flatMap { … } (#2842): a new list of the elements of each collection the lambda gives, in order.
+      case "flatMap": {
+        var produced = Result([element]);
+        if (!produced.IsList && produced.Kind != IrTypeKind.Set)
+          throw Refuse(KotlinFrontend.Function, lambda, $"flatMap of a lambda that gives a {Spelled(produced)}, not a list or a set, is outside the imported subset");
+
+        var type = this.Checked(IrType.List(produced.Element!), call);
+        var list = this.NewLocal("flattened", type);
+        statements.Add(new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, type, [])));
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var part = this.Inline(lambda, name, Arguments(this.Held(value, isChar)), produced, body)!;
+          var item = this.NewLocal("item", produced.Element!);
+          body.Add(new IrForEachCollection(new IrLocalRef(part), EnumerationMode.Checked, item, null,
+            new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrLocalRef(item)]))])));
           Step(body);
         });
         result = new IrLocalRef(list);
@@ -649,6 +706,33 @@ internal sealed partial class KotlinLowerer {
         result = new IrLocalRef(best);
         break;
       }
+      case "sortedBy" or "sortedByDescending": {
+        // The elements and their keys gathered in order, then sorted stably by the keys (#2816).
+        var type = Result([element]);
+        if (!type.IsInteger && !type.IsFloat && !type.IsString)
+          throw Refuse(KotlinFrontend.Function, lambda, $"{name} by {Spelled(type)} values is outside the imported subset");
+
+        if (isChar)
+          throw Refuse(KotlinFrontend.Type, lambda, "a list of Char elements is outside the imported subset: the IR's list holds their codes");
+
+        var order = type.IsFloat ? (type == IrType.F64 ? IrType.I64 : IrType.I32) : type;
+        var listType = this.Checked(IrType.List(element), call);
+        var keyType = IrType.List(order);
+        var items = this.NewLocal("sorted", listType);
+        var keys = this.NewLocal("keys", keyType);
+        statements.Add(new IrDeclare(items, new IrCollection(IrCollectionOp.ListNew, listType, [])));
+        statements.Add(new IrDeclare(keys, new IrCollection(IrCollectionOp.ListNew, keyType, [])));
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var held = this.Held(value, isChar);
+          var key = this.Inline(lambda, name, [held], type, body)!;
+          IrExpr ordered = type.IsFloat ? new IrCall(this.FloatOrder(type), order, [new IrLocalRef(key)]) : new IrLocalRef(key);
+          body.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(items), held])));
+          body.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(keys), ordered])));
+        });
+        statements.Add(new IrExprStmt(new IrCall(this.StableSort(listType, keyType, name == "sortedByDescending"), IrType.Void, [new IrLocalRef(items), new IrLocalRef(keys)])));
+        result = new IrLocalRef(items);
+        break;
+      }
       case "fold": {
         if (others.Count != 1)
           throw Refuse(KotlinFrontend.Function, call, "fold takes the initial value and the lambda");
@@ -693,6 +777,64 @@ internal sealed partial class KotlinLowerer {
 
     this.Restore(saved, statements);
     return result;
+  }
+
+  /// <summary>
+  /// A floating-point number as an integer of its width that orders as <c>Double.compareTo</c> and
+  /// <c>Float.compareTo</c> do (#2816): -0.0 below 0.0 and NaN above every other value - the canonical bits,
+  /// their magnitude flipped where the sign is set.
+  /// </summary>
+  private string FloatOrder(IrType type) {
+    var bits = type == IrType.F64 ? IrType.I64 : IrType.I32;
+    var width = bits == IrType.I64 ? 63 : 31;
+    return this.Helper($"order {type}", bits, [new IrLocal("value", type)], parameters => {
+      var raw = new IrLocal("bits", bits);
+      IrExpr Number(long value) => new IrConst(bits, value);
+      return [
+        new IrDeclare(raw, new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [new IrLocalRef(parameters[0])]),
+          Number(bits == IrType.I64 ? JavaDoubleNaN : JavaFloatNaN), new IrIntrinsic(IrIntrinsicOp.FloatBits, bits, [new IrLocalRef(parameters[0])]))),
+        new IrReturn(new IrBinary(IrBinaryOp.Xor, new IrLocalRef(raw),
+          new IrBinary(IrBinaryOp.And, new IrBinary(IrBinaryOp.ShiftRight, new IrLocalRef(raw), new IrConst(IrType.I32, width)), Number(bits == IrType.I64 ? long.MaxValue : int.MaxValue))))
+      ];
+    });
+  }
+
+  /// <summary>
+  /// A stable insertion sort of a list by a list of keys of the same length, ascending or descending, as
+  /// <c>sortedBy</c> sorts (#2816): an element moves only past keys that are strictly out of order.
+  /// </summary>
+  private string StableSort(IrType listType, IrType keyType, bool descending) {
+    var key = keyType.Element!;
+    return this.Helper($"sort {listType} {keyType} {(descending ? "descending" : "ascending")}", IrType.Void, [new IrLocal("items", listType), new IrLocal("keys", keyType)], parameters => {
+      var (items, keys) = (parameters[0], parameters[1]);
+      var i = new IrLocal("i", IrType.I32);
+      var j = new IrLocal("j", IrType.I32);
+      var item = new IrLocal("item", listType.Element!);
+      var held = new IrLocal("held", key);
+      IrExpr At(IrLocal list, IrExpr index, IrType type) => new IrCollection(IrCollectionOp.ListGet, type, [new IrLocalRef(list), index]);
+      IrExpr Before() => new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(j), new IrConst(IrType.I32, 1));
+      IrExpr previous = At(keys, Before(), key);
+      IrExpr OutOfOrder(IrExpr left, IrExpr right) => key.IsString
+        ? new IrBinary(descending ? IrBinaryOp.Less : IrBinaryOp.Greater, new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [left, right]), new IrConst(IrType.I32, 0))
+        : new IrBinary(descending ? IrBinaryOp.Less : IrBinaryOp.Greater, left, right);
+      IrStmt Set(IrLocal list, IrExpr index, IrExpr value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListSet, IrType.Void, [new IrLocalRef(list), index, value]));
+      return [
+        new IrDeclare(i, new IrConst(IrType.I32, 1)),
+        new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(i), new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(items)])), new IrBlock([
+          new IrDeclare(item, At(items, new IrLocalRef(i), listType.Element!)),
+          new IrDeclare(held, At(keys, new IrLocalRef(i), key)),
+          new IrDeclare(j, new IrLocalRef(i)),
+          new IrWhile(new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.Greater, new IrLocalRef(j), new IrConst(IrType.I32, 0)), OutOfOrder(previous, new IrLocalRef(held))), new IrBlock([
+            Set(items, new IrLocalRef(j), At(items, Before(), listType.Element!)),
+            Set(keys, new IrLocalRef(j), At(keys, Before(), key)),
+            new IrAssign(j, Before())
+          ])),
+          Set(items, new IrLocalRef(j), new IrLocalRef(item)),
+          Set(keys, new IrLocalRef(j), new IrLocalRef(held)),
+          new IrAssign(i, new IrBinary(IrBinaryOp.Add, new IrLocalRef(i), new IrConst(IrType.I32, 1)))
+        ]))
+      ];
+    });
   }
 
   /// <summary>An element as the lambda sees it: a character stays a character.</summary>
