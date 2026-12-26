@@ -1408,6 +1408,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsProgression(receiver.Type) && member.Name == "isEmpty" && call is { Arguments.Count: 0, Trailing: null })
       return this.ProgressionEmpty(receiver);
 
+    if (this.IsProgression(receiver.Type) && this.ProgressionCall(receiver, member, call) is { } progressed)
+      return progressed;
+
     if (this.IsRegex(receiver.Type))
       return this.RegexCall(receiver, member, call);
 
