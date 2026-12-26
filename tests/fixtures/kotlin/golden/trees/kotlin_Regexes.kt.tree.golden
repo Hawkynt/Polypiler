@@ -15,7 +15,7 @@ KFile(At: 0:0, Declarations: [
     KString(At: 12:77, Value: "x\n")
     KTemplate(At: 12:84, Parts: [
       KString(At: 12:84, Value: "a")
-      KName(At: 1:1, Name: "cr")
+      KName(At: 12:88, Name: "cr")
       KString(At: 12:84, Value: "\n")])
     KTemplate(At: 12:96, Parts: [
       KString(At: 12:96, Value: "a")
