@@ -13,7 +13,7 @@ internal static class CppWideRanges {
 
   /// <summary>Whether an operation is a sum, a difference or a product of <c>i64</c> that cannot overflow, nor any part of it.</summary>
   /// <param name="value">The expression.</param>
-  public static bool Fits(IrExpr value) => value is IrBinary && Of(value) is not null;
+  public static bool Fits(IrExpr value) => value is IrBinary && RangeOf(value) is not null;
 
   /// <summary>The value of at most 32 bits an <c>i64</c> is made of, or <see langword="null"/>.</summary>
   /// <param name="value">The expression.</param>
@@ -30,7 +30,7 @@ internal static class CppWideRanges {
   /// <summary>The answer of a comparison of two <c>i64</c> their types decide, <c>b &gt; 255</c> of a byte: g++ warns of one written; <see langword="null"/> where it depends on the values.</summary>
   /// <param name="comparison">The comparison.</param>
   public static bool? Answer(IrBinary comparison) {
-    if (Of(comparison.Left) is not var (a, b) || Of(comparison.Right) is not var (c, d))
+    if (RangeOf(comparison.Left) is not var (a, b) || RangeOf(comparison.Right) is not var (c, d))
       return null;
 
     return comparison.Op switch {
@@ -58,14 +58,16 @@ internal static class CppWideRanges {
   /// <summary>The type C++ computes a value of at most 32 bits in.</summary>
   private static IrType Promoted(IrType type) => type.Kind == IrTypeKind.U32 ? IrType.U32 : IrType.I32;
 
-  private static (Int128 Least, Int128 Most)? Of(IrExpr value) {
+  /// <summary>The numbers an <c>i64</c> can be: a constant, a value of at most 32 bits, and what is computed of them without overflow; <see langword="null"/> for any other.</summary>
+  /// <param name="value">The expression.</param>
+  public static (Int128 Least, Int128 Most)? RangeOf(IrExpr value) {
     if (value.Type.Kind != IrTypeKind.I64)
       return null;
     if (Leaf(value) is { } leaf)
       return Range(leaf.Type);
     if (value is IrConst constant)
       return (constant.Value, constant.Value);
-    if (value is not IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply } binary || Of(binary.Left) is not var (a, b) || Of(binary.Right) is not var (c, d))
+    if (value is not IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply } binary || RangeOf(binary.Left) is not var (a, b) || RangeOf(binary.Right) is not var (c, d))
       return null;
 
     // Two numbers of 64 bits have a product of at most 127.

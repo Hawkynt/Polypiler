@@ -46,8 +46,8 @@ public static partial class CppEmitter {
 
   /// <summary>
   /// O0030 as the legalization runs it (#3480): the expressions of integral floats converted to an integer
-  /// or compared, the <c>double</c> variables they write and the functions of their results, computed with
-  /// <c>std::int32_t</c> and <c>std::int64_t</c>.
+  /// or compared, the <c>double</c> variables they write or a condition bounds (#3492) and the functions of
+  /// their results, computed with <c>std::int32_t</c> and <c>std::int64_t</c>.
   /// </summary>
   public static PassEntry IntegralFloats => IntegralFloatNarrowing.Entry;
 
@@ -83,7 +83,7 @@ public static partial class CppEmitter {
     var decides = Runs(DecidedConditions, passes ?? TargetPassOptions.Default);
     module = decides ? CppDecidedConditions.Decide(module) : module;
     // Integers have ranges that decide what the floats they were did not.
-    if (IntegralFloatNarrowing.Run(module, IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
+    if (IntegralFloatNarrowing.Run(FloatCounters.Run(module, passes), IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
       module = decides ? CppDecidedConditions.Decide(narrowed) : narrowed;
     module = CppInPlace.Lower(IrMissingSets.ToStructs(module));
     var legalized = LibraryLegalization.Lower(SequenceFusion.Run(decides ? CppDecidedConditions.Tidy(module) : module), implementations,

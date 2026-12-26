@@ -77,6 +77,25 @@ public sealed class CppWholeNumberTests {
     Assert.That(Text(Legalized(legalized)), Is.EqualTo(Text(legalized)));
   }
 
+  /// <summary>The counters a condition bounds (#3492): every form of loop, its indexes without a conversion of a <c>double</c>.</summary>
+  [TestCase("for (let p = 0; p < T.length; p += 2) t = (t * 7 + T[p]) | 0;", "for (std::int64_t p = 0LL; p < static_cast<std::int32_t>(ply_c_t.size()); p += 2LL) {", TestName = "Steps of two")]
+  [TestCase("for (let p = n - 1; p >= 0; p--) t = (t * 7 + T[p]) | 0;", "for (std::int64_t p = static_cast<std::int64_t>(n - 1LL); p >= 0LL; --p) {", TestName = "Down from a parameter")]
+  [TestCase("for (let p = 0; p < n - 1; p++) t = (t * 7 + T[p % 3]) | 0;", "for (std::int32_t p = 0; p < (n - 1LL); ++p) {", TestName = "Below a difference")]
+  [TestCase("let p = 0; while (p < 9) { t = (t * 7 + T[p]) | 0; p += 4; }", "for (std::int32_t p = 0; p < 9; p += 4) {", TestName = "A while")]
+  public void ACounterAConditionBounds_IsAnInteger(string loop, string text) {
+    var module = JavaScriptFrontend.Import("Counted.mjs", $"const T = [3, 1, 4, 1, 5, 9, 2, 6, 5]; export function f(n) {{ n = n | 0; let t = 0; {loop} return t; }}").Module! with { Name = "Counted" };
+    Assert.That(Text(Legalized(module)), Does.Contain(text).And.Not.Contain("double p").And.Not.Contain("ply_float_to_int").And.Not.Contain("ply_pre_"));
+    Assert.That(Text(Legalized(module, new TargetPassOptions { Disabled = new HashSet<string> { "O0030" } })), Does.Contain("double p"));
+  }
+
+  /// <summary>A counter whose bound is no whole number stays a <c>double</c>, and so does one that may pass 2^53.</summary>
+  [TestCase("let t = 0; for (let p = 0.5; p < 9; p += 2) t += p; return t;")]
+  [TestCase("let t = 1; for (let p = 1; p < x; p *= 3) t = (t + (p % 7)) | 0; return t;")]
+  public void ACounterOfOtherNumbers_StaysADouble(string body) {
+    var module = JavaScriptFrontend.Import("Counted.mjs", $"export function f(x) {{ x = +x; {body} }}").Module! with { Name = "Counted" };
+    Assert.That(Text(Legalized(module)), Does.Contain("double p"));
+  }
+
   private static IEnumerable<TestCaseData> Texts() {
     static TestCaseData Row(string name, IrExpr value, string text) => new TestCaseData(value, text).SetArgDisplayNames(name);
     static IrExpr To(IrType type, IrExpr value) => new IrConvert(type, value);

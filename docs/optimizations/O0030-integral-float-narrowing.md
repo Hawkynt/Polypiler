@@ -315,7 +315,20 @@ ply_at(w, static_cast<std::int32_t>(t - 7LL))
 The block function of `hash/sha256.js` does 68 MB/s of CPU time after and 37 MB/s before (g++ 16, `-O2`, the best of three
 runs of 25 rounds of 40,000 blocks, on a machine with other work).
 
-A counter whose steps grow without end, `for (let i = 0; i < s.length; i += 2)`, stays a `double` in C++.
+In front of it runs `FloatCounters` ([#3492](https://github.com/Hawkynt/Polypiler/issues/3492)). A signed step is `++i`
+or `i += 2LL` where the condition leaves room for it: the bound is a constant, a sum of 64 bits of known range, or any
+number of its type. Any other step wraps around as before (`ply_pre_inc(i)`).
+
+```cpp
+// speck.js, the key schedule, before
+for (double i = 0.0; i < (static_cast<double>(this->rounds) - 1.0); ++i) {
+  double idx = std::fmod(i, 3.0);
+  ply_at(l, ply_float_to_int<std::int32_t, true>(idx)) = std::rotr(ply_at(l, ply_float_to_int<std::int32_t, true>(idx)), this->alpha & 31);
+// after
+for (std::int32_t i = 0; i < (this->rounds - 1LL); ++i) {
+  std::int32_t idx = ply_rem<std::int32_t>(i, 3);
+  ply_at(l, idx) = std::rotr(ply_at(l, idx), this->alpha & 31);
+```
 
 ## When it applies
 
