@@ -96,6 +96,10 @@ holds an object.
 | `sealed class`, a class nothing in the file derives from, `record` / `record class` | `IrClassType` (sealed) | supported |
 | instance, static and `readonly` fields, field initializers; `const` | fields, owned globals; a constant is folded into every use | supported |
 | constructors, overloads, `this(…)` | `IrConstructor`s; the chained call first | supported |
+| `record R { … }` and `record R;` without a parameter list, a copy constructor `R(R other)` (#3608) | the `IrConstructor` without parameters, which stays beside a copy constructor; the copy constructor runs its body and no initializers, as in C# | supported |
+| `record R(int A, int B = 3)` (#3608) | the constant at every `new` that leaves the argument out | supported |
+| `record R(int A) { public int A { get; init; } = A & 7; }`, a member written out in place of a positional parameter (#3608) | a member like any other, whose initializer reads the parameter | supported |
+| `required` properties and fields (#3608) | members as without it: the C# compiler has checked every `new`, and the C# that is written does not repeat the modifier | supported |
 | instance and static methods, overloads | `IrMethod`s (overloads share the name); the function of each further one is `Class.Get2`, with the first number that names no other member of the class (#3070) | supported |
 | auto-properties (`get`/`set`/`init`, initializers), computed properties (blocks, `=>`) | `IrProperty` with a backing field, or accessor methods | supported |
 | `this`, `null`, `==`/`!=`/`is null`/`is not null`/`ReferenceEquals` on references | `IrLocalRef` of the receiver, `IrNull`, `IrReferenceEquals` | supported |

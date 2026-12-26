@@ -47,7 +47,7 @@ public sealed class ClassEdgeTests {
   /// <summary>Test design 10: the C# refusals the construct table names, one each.</summary>
   [TestCase("public sealed class D { } public static class C { public struct D { public int X; } public static int F() => 0; }", "a second type named D")]
   [TestCase("[System.Serializable] public sealed class D { } public static class C { public static int F() => 0; }", "the attribute System.Serializable")]
-  [TestCase("public sealed record D(int A = 1); public static class C { public static int F() => 0; }", "a positional parameter with a modifier, an attribute or a default value")]
+  [TestCase("public sealed record D([property: System.Obsolete] int A = 1); public static class C { public static int F() => 0; }", "a positional parameter with a modifier or an attribute")]
   [TestCase("public sealed class D { public volatile int V; } public static class C { public static int F() => 0; }", "a volatile field")]
   [TestCase("public sealed class D { public int P { get; set { field = value; } } } public static class C { public static int F() => 0; }", "a property with an automatic and a written accessor")]
   [TestCase("public sealed class D { public int P { get => 1; init { } } } public static class C { public static int F() => 0; }", "an init accessor that is not automatic")]

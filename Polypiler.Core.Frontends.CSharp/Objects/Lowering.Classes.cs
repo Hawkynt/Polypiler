@@ -134,10 +134,13 @@ internal sealed partial class Lowering {
     this.FindNamedByInitializers(type);
     if (type is RecordDeclarationSyntax { ParameterList: { } positional } record) {
       foreach (var parameter in positional.Parameters) {
-        if (parameter.Modifiers.Count > 0 || parameter.Default is not null || parameter.AttributeLists.Count > 0)
-          throw new UnsupportedException(parameter, "a positional parameter with a modifier, an attribute or a default value");
+        if (parameter.Modifiers.Count > 0 || parameter.AttributeLists.Count > 0)
+          throw new UnsupportedException(parameter, "a positional parameter with a modifier or an attribute");
 
-        var property = symbol.GetMembers(parameter.Identifier.Text).OfType<IPropertySymbol>().Single();
+        // A member written out in place of the parameter takes its value from its own initializer.
+        if (symbol.GetMembers(parameter.Identifier.ValueText).OfType<IPropertySymbol>().FirstOrDefault(made => made.DeclaringSyntaxReferences[0].GetSyntax() == parameter) is not { } property)
+          continue;
+
         var field = new IrField(property.Name, this.ClassFieldType(property.Type, parameter), false);
         this._fields[property] = field;
         fields.Add(field);
@@ -153,7 +156,7 @@ internal sealed partial class Lowering {
       var components = fields.ToList();
       this.Body(declared, () => this.Function(function, false, primary, record, positional.Parameters, Receiver(owner), () => [
         .. this.Initializers(initializers),
-        .. components.Select((field, index) => (IrStmt)new IrFieldStore(new IrLocalRef(this._receiver!), field, new IrLocalRef(this._variables[primary.Parameters[index]])))
+        .. components.Select(field => (IrStmt)new IrFieldStore(new IrLocalRef(this._receiver!), field, new IrLocalRef(this._variables[primary.Parameters.First(parameter => parameter.Name == field.Name)])))
       ], null, null));
     }
 
@@ -163,7 +166,7 @@ internal sealed partial class Lowering {
     foreach (var member in type.Members.OfType<FieldDeclarationSyntax>()) {
       foreach (var modifier in member.Modifiers)
         if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ReadOnlyKeyword
-            or SyntaxKind.StaticKeyword or SyntaxKind.ConstKeyword))
+            or SyntaxKind.StaticKeyword or SyntaxKind.ConstKeyword or SyntaxKind.RequiredKeyword))
           throw new UnsupportedException(member, $"a {modifier.Text} field");
 
       // A constant has been folded into every use of it by the compiler.
@@ -236,12 +239,15 @@ internal sealed partial class Lowering {
       var constructorSymbol = model.GetDeclaredSymbol(constructor)!;
       var creator = this._creators[constructorSymbol];
       this.Body(declared, () => this.Function(creator.Function, false, constructorSymbol, constructor, constructor.ParameterList.Parameters, Receiver(declared),
-        () => this.Chain(constructor) ?? [.. this.BaseCall(symbol, constructor.Initializer, constructor.Initializer?.ArgumentList, constructor), .. this.Initializers(initializers, declared)],
+        () => this.Chain(constructor) ?? [
+          .. this.BaseCall(symbol, constructor.Initializer, constructor.Initializer?.ArgumentList, constructor),
+          .. IsCopyConstructor(constructorSymbol) ? [] : this.Initializers(initializers, declared)
+        ],
         constructor.Body, constructor.ExpressionBody?.Expression));
     }
 
-    if (constructors.Count == 0) {
-      var implicitConstructor = symbol.InstanceConstructors.Single();
+    // A record has it beside a copy constructor too, written or not.
+    if (symbol.InstanceConstructors.FirstOrDefault(constructor => constructor is { IsImplicitlyDeclared: true, Parameters.IsEmpty: true }) is { } implicitConstructor) {
       var creator = new IrConstructor(names.Next("ctor")) { Visibility = this.VisibilityOf(implicitConstructor) };
       constructors.Add(creator);
       this._creators[implicitConstructor] = creator;
@@ -251,6 +257,10 @@ internal sealed partial class Lowering {
 
     this._members[declared] = (constructors, methods, properties, statics);
   }
+
+  /// <summary>Whether a constructor makes a copy of a record: C# runs no initializers in it, the fields it does not assign are zero.</summary>
+  private static bool IsCopyConstructor(IMethodSymbol constructor)
+    => constructor.ContainingType.IsRecord && constructor.Parameters is [{ RefKind: RefKind.None } other] && SymbolEqualityComparer.Default.Equals(other.Type, constructor.ContainingType);
 
   /// <summary>The members of each class, until the globals its static fields are have been made.</summary>
   private readonly Dictionary<IrClassType, (List<IrConstructor>, List<IrMethod>, List<IrProperty>, List<IFieldSymbol>)> _members = [];
@@ -318,7 +328,7 @@ internal sealed partial class Lowering {
       List<IrMethod> methods, MemberNames names) {
     var symbol = model.GetDeclaredSymbol(member)!;
     foreach (var modifier in member.Modifiers)
-      if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ProtectedKeyword))
+      if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ProtectedKeyword or SyntaxKind.RequiredKeyword))
         throw new UnsupportedException(member, modifier.Kind() switch {
           SyntaxKind.StaticKeyword => "a static property",
           SyntaxKind.NewKeyword => "new member hiding",
