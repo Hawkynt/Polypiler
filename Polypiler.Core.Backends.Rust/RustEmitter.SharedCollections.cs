@@ -168,7 +168,7 @@ public static partial class RustEmitter {
     /// </summary>
     private bool IsSharedRowPath(IrExpr collection)
       => collection is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var outer, IrConst or IrLocalRef or IrConstRef] }
-        && IsFieldPath(outer) && this.IsSharedCollection(collection.Type) && !this.IsNullableCollection(collection.Type);
+        && IsFieldPath(outer) && this.IsSharedCollection(collection.Type);
 
     /// <summary>Whether a value is a variable or a field reached from one through fields, <c>this.perm.S</c>: read twice, it is the same.</summary>
     private static bool IsFieldPath(IrExpr value) => value is IrLocalRef or IrGlobalRef || value is IrFieldLoad { Target: var target } && IsFieldPath(target);

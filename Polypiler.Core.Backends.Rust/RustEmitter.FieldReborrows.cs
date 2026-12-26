@@ -153,7 +153,9 @@ public static partial class RustEmitter {
         if (declare is not { Local: { Type.IsArray: true } local, Initializer: IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var index] } element }
             || assigned.Contains(local) || captured.Contains(local) || function.Parameters.Contains(local)
             || binds.Any(bind => ReferenceEquals(bind.Local, local)) || statements.OfType<IrDeclare>().Count(other => ReferenceEquals(other.Local, local)) != 1
-            || list is not (IrLocalRef or IrGlobalRef or IrFieldLoad { Target: IrLocalRef { Type.IsObject: true } }))
+            || list is not (IrLocalRef or IrGlobalRef or IrFieldLoad { Target: IrLocalRef { Type.IsObject: true } }
+              // A row of a list a list of a variable holds, `roundKeys[round][0]` of block/unicorn-a.js (#2852).
+              or IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef, _], Type.IsList: true }))
           continue;
 
         // What follows the declaration up to the last statement that names the variable: what comes after it cannot change what it names.
@@ -195,11 +197,12 @@ public static partial class RustEmitter {
                 && intrinsic.Op is not (IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig))
             && calls.All(call => effects.Value.Expression(call) is { WritesEverything: false } effect
               && !effect.Writes.Contains(new IrPlace(IrPlaceKind.Elements, element.ToString()))),
-          // An element of a list of numbers that nothing there changes, and no call that may change a collection.
-          IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var items, var at], Type.IsNumeric: true } => Stable(items) && Stable(at)
+          // An element of a list of numbers, or a list a list holds, that nothing there changes, and no call that may change a collection.
+          IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var items, var at] } got when got.Type.IsNumeric || got.Type.IsList => Stable(items) && Stable(at)
             && !nodes.Any(node => node is IrCollection { Op: not (IrCollectionOp.ListGet or IrCollectionOp.ListCount) } other && other.Arguments.Count > 0
               && other.Arguments[0].Type == items.Type)
-            && calls.All(call => effects.Value.Expression(call) is { WritesEverything: false }),
+            // What each call does itself: its operands are nodes of the scope, looked at on their own (#2852).
+            && calls.All(call => effects.Value.Node(call) is { WritesEverything: false }),
           _ => false
         };
         // A position that cannot change the list: no step, no bind, no call of a function value or a method, and no call that may store a field.
