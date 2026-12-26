@@ -60,6 +60,11 @@ export function low(b, i) { return b[i] | 0; }
 public static int low(byte[] b, int i) => ((uint)b.Length > (uint)i) ? b[i] : (byte)0;
 ```
 
+Perl writes a store under that test as a plain element store, `$b->[$i] = $v if …;`, without the
+check of its own a store makes (#3650): the unsigned test admits no negative index, whether it wraps
+the index itself or tests the unsigned index `t[i >>> 0] = v` computes once, and neither does a signed
+one of an index the range analysis proves never negative, such as a counter from 0.
+
 ## JavaScript: integer division by zero
 
 `(a / b) | 0` divides doubles: by zero it is an infinity or a NaN, which the coercion makes 0, and
