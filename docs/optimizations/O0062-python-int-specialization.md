@@ -86,6 +86,35 @@ FNV-1a 64 and 32, SplitMix64, xorshift64 and xorshift32 written the idiomatic wa
 the emitted Python and the C# compiler's build, on arguments from 0 to beyond 2^70 and negative; node agrees
 with the interpreter on the emitted JavaScript. No solver, no timeout path.
 
+## Words across functions, in C++
+
+The pass sees one function at a time. The C++ backend goes on over the whole module (`CppWords`,
+[#3626](https://github.com/Hawkynt/Polypiler/issues/3626)). It first writes the functions of `bigint` that
+are one operator where they are called, `AndN(a, b)` as `a & b`, by the rules of
+[O0006](O0006-inlining.md#functions-that-are-one-operator-in-go-and-c). Then a variable, a parameter or
+result of a function only the module calls, and an array a function makes for itself hold `std::uint64_t`
+where either
+
+- every value they are given is in `[0, 2^64)`: masks, types without a sign, `|`, `^`, shifts, sums, products
+  and quotients of such, and what a counted loop gathers, eight times `value = value << 8 | next`; or
+- every read needs their low 64 bits alone, the closure of the mask form, also through another such place.
+
+A shift to the right needs the whole number, so its operand is a word or stays `PlyBigInt`. The round of
+SHA-512 as Cipher writes it, before and after:
+
+```cpp
+PlyBigInt s1 = xor_n(xor_n(rot_r64n(e, 14), rot_r64n(e, 18)), rot_r64n(e, 41));
+PlyBigInt temp2 = and_n(s0 + maj, ply_big_mask64);
+```
+
+```cpp
+std::uint64_t s1 = (rot_r64n(e, 14) ^ rot_r64n(e, 18)) ^ rot_r64n(e, 41);
+std::uint64_t temp2 = s0 + maj;
+```
+
+`x >> n | x << 64 - n` in `rot_r64n` is `std::rotr(x, n)`. Fields, globals, lists, methods and exported
+functions keep `PlyBigInt`. `--opt none` and `--disable-opt O0062` switch it off.
+
 ## When it must not fire
 
 - `2 ** n` for an unbounded `n` stays exact: `2 ** 64` is 18446744073709551616, not 0.

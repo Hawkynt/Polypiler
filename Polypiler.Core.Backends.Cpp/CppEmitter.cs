@@ -54,6 +54,9 @@ public static partial class CppEmitter {
   /// <summary>The part of O0006 the legalization runs over the functions of the program (#3510): calls of functions that are one operator (<see cref="CppOperatorCalls"/>).</summary>
   public static PassEntry OperatorCalls { get; } = new("O0006", "inlining", PassStage.Target, PassKind.Optional);
 
+  /// <summary>The part of O0062 the legalization runs over a whole module (#3626): integers of any size that are words of 64 bits (<see cref="CppWords"/>).</summary>
+  public static PassEntry Words { get; } = new("O0062", "Python int specialization", PassStage.Target, PassKind.Optional);
+
   private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
 
   /// <summary>
@@ -64,7 +67,7 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/> and <see cref="OperatorCalls"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/> and <see cref="Words"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -73,6 +76,9 @@ public static partial class CppEmitter {
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     _ = floatMode;
+    if (Runs(Words, passes ?? TargetPassOptions.Default)) {
+      module = CppWords.Run(Runs(OperatorCalls, passes ?? TargetPassOptions.Default) ? CppOperatorCalls.RunOfAnySize(module) : module);
+    }
     module = CppListStores.Settle(CppReturnedChoices.Split(ReferenceLegalization.PlaceForm(module)));
     var floats = FloatLegalization.Rewrite(WritesFloat);
     LibraryRewrite integers = static (expression, calls) =>
