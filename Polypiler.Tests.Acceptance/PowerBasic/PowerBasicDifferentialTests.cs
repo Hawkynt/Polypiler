@@ -334,6 +334,46 @@ public sealed class PowerBasicDifferentialTests {
     Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
   }
 
+  /// <summary>
+  /// #3623: the texts of doubles that are integers by their form - an index plus one up to and past a
+  /// <c>LONG</c>, a negated product that is a <c>QUAD</c> and a negative zero, and 2^53, the largest double
+  /// whose neighbours are integers too - agree with the interpreter's, and the program has no double formatter.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void EcmaTextOfIntegralDoubles_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    IrConst Double(double value) => new(IrType.F64, IrOperators.Bits(IrType.F64, value));
+    IrExpr Text(IrExpr value) => new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [value]);
+    IrExpr Made(IrLocal local) => new IrConvert(IrType.F64, new IrLocalRef(local));
+    var (index, wide, small) = (new IrLocal("index", IrType.I32), new IrLocal("wide", IrType.U32), new IrLocal("small", IrType.U8));
+    var module = new IrModule("Texts", [
+      new IrFunction("Next", true, IrType.String, [index], [], new IrBlock([new IrReturn(Text(new IrBinary(IrBinaryOp.Add, Made(index), Double(1))))])),
+      new IrFunction("Scaled", true, IrType.String, [wide], [], new IrBlock([
+        new IrReturn(Text(new IrUnary(IrUnaryOp.Negate, new IrBinary(IrBinaryOp.Multiply, Made(wide), Double(2097152)))))])),
+      new IrFunction("Edge", true, IrType.String, [small], [], new IrBlock([new IrReturn(Text(new IrBinary(IrBinaryOp.Subtract, Double(9007199254740992), Made(small))))]))]);
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    Assert.That(translated.Files!.Single().Content, Does.Not.Contain("PlyFmtD$"));
+    List<PrototypeCall> calls = [
+      new("Next", [0]), new("Next", [-1]), new("Next", [-2]), new("Next", [int.MaxValue]), new("Next", [int.MinValue]),
+      new("Scaled", [0u]), new("Scaled", [1u]), new("Scaled", [uint.MaxValue]),
+      new("Edge", [(byte)0]), new("Edge", [(byte)1]), new("Edge", [(byte)255])
+    ];
+    // What node's String(x) prints for each of them.
+    string[] node = ["1", "0", "-1", "2147483648", "-2147483647", "0", "-2097152", "-9007199252643840", "9007199254740992", "9007199254740991", "9007199254740737"];
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var position = 0; position < calls.Count; ++position) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[position]);
+      if (outcomes[position] != reference || reference != PrototypeFixture.Outcome(node[position], []))
+        mismatches.Add($"{calls[position]}: node {node[position]}, interpreter {reference}, powerbasic {outcomes[position]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
   [TestCase("pb35")]
   [TestCase("pb36")]
   public void ListFixture_Interpreter_AndCompiledFixture_Agree(string dialect) {
