@@ -70,6 +70,7 @@ public static partial class CppEmitter {
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     _ = floatMode;
+    module = CppListStores.Settle(module);
     var floats = FloatLegalization.Rewrite(WritesFloat);
     LibraryRewrite integers = static (expression, calls) =>
       expression is IrIntrinsic intrinsic && NeedsIntegerLibrary(intrinsic)
