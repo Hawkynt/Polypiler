@@ -263,7 +263,7 @@ public static partial class GoEmitter {
       IrCollection operation => IrCollections.Kind(operation.Op) != IrTypeKind.List && IrCollections.Mutates(operation.Op),
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt,
       IrUnary { Op: IrUnaryOp.NegateChecked } => true,
-      IrConvert { Contract: not IrConversion.Wrap } => !this._exact.ContainsKey(node),
+      IrConvert { Contract: not IrConversion.Wrap } => !this._exact.ContainsKey(node) && !this._indexes.Contains(node),
       IrIntrinsic operation => ChangesElements(operation) || MayLeaveView(operation) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
       IrArrayLength length => this.MayBeNull(length.Array),
       IrCast { Type.ClassType: { } type } cast => cast.Value.Type.ClassType?.DerivesFrom(type) != true,
@@ -496,20 +496,9 @@ public static partial class GoEmitter {
       if (!IsSlice(load.Array.Type))
         return this.Inexpressible($"ArrayLoad of {load.Array.Type}");
 
-      var operands = this.Operands(load.Array, Unclamped(load.Index));
-      return new GoIndex(operands[0], operands[1]) { Type = load.Type };
+      var operands = this.Operands(load.Array, this.Unclamped(load.Index));
+      return this.ElementAt(operands[0], operands[1]) with { Type = load.Type };
     }
-
-    /// <summary>
-    /// An index as Go takes it: a 64-bit or unsigned index that the IR clamps into 32 bits - so that
-    /// a value outside them is out of range rather than wrapped into it - is Go's index as it is, since
-    /// Go indexes with any integer type and panics on every value outside the slice.
-    /// </summary>
-    private static IrExpr Unclamped(IrExpr index) => index switch {
-      IrConvert { Type.Kind: IrTypeKind.I32, Contract: IrConversion.Wrap, Operand: IrIntrinsic { Op: IrIntrinsicOp.Clamp, Arguments: [var value, IrConst { Value: -1 }, IrConst { Value: int.MaxValue }] } } => value,
-      IrConvert { Type.Kind: IrTypeKind.I32, Contract: IrConversion.Wrap, Operand: IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [var value, IrConst { Value: int.MaxValue }] } } when !value.Type.IsSigned => value,
-      _ => index
-    };
 
     private GoExpr CallOf(IrCall call) {
       if (!this._functions.TryGetValue(call.Function, out var name))
@@ -530,10 +519,11 @@ public static partial class GoEmitter {
           target = this.Expression(step.Target);
           break;
         case IrArrayLoad element when IsSlice(element.Array.Type): {
-          var operands = this.Operands(element.Array, element.Index);
+          var position = this.Unclamped(element.Index);
+          var operands = this.Operands(element.Array, position);
           var array = operands[0] is GoIdent ? operands[0] : this.Hoist(operands[0], element.Array.Type);
-          var index = operands[1] is GoIdent || IsUntyped(operands[1]) ? operands[1] : this.Hoist(operands[1], element.Index.Type);
-          target = new GoIndex(array, index) { Type = step.Type };
+          var index = operands[1] is GoIdent || IsUntyped(operands[1]) ? operands[1] : this.Hoist(operands[1], position.Type);
+          target = this.ElementAt(array, index) with { Type = step.Type };
           break;
         }
         default:

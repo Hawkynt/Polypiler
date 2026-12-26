@@ -67,3 +67,10 @@ Feature: Go backend: counters of loops
     When it is translated to Go
     Then the package does not contain "length :="
     And "k" of 0 is 2 and of 3 is 5
+
+  Scenario: An index computed on 64 bits is Go's index
+    Given the JavaScript source "/** @param {uint8[]} a @param {int32} i */ function g(a, i) { return a[i * 4 + 1]; } export function f(n) { return g(new Uint8Array([5, 6, 7, 8, 9, 10]), n | 0); }"
+    When it is translated to Go
+    Then the package does not contain "plyConvInt64ToInt32("
+    And the package contains "[int64(i)*4+1]"
+    And "f" of 0 is 6 and of 1 is 10

@@ -114,7 +114,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | random number, secure random bytes (#3059) | `rand.Float64()` of `math/rand/v2`; `plySecureBytes(n)` of `crypto/rand`, `integer overflow` for a negative count |
 | clocks and the zone of the host (#3059) | `time.Now().UnixNano()`; `int64(time.Since(plyStart))` with `var plyStart = time.Now()`; `plyLocalOffset(t)`, `plyLocalAbbreviation(t)`, `time.Unix(0, t).IsDST()` |
 | the first value of a global | `var x int32 = 5`; one that needs statements is the result of a function literal called there, `var x int32 = func() int32 { …; return t }()`, whose names Go counts for the order of the variables (#3095) |
-| whole-number arithmetic on `f64` (#3097) | `GoEmitter.Legalize` runs [O0030](../optimizations/O0030-integral-float-narrowing.md) with `i64`: `block[t*4+1]`. Sums, differences, products and bitwise operators of 64 bits wrapped to 32 are written on 32; an index of unknown range is checked by `plyConvInt64ToInt32`. Off by `--opt none` and `--disable-opt O0030` |
+| whole-number arithmetic on `f64` (#3097) | `GoEmitter.Legalize` runs [O0030](../optimizations/O0030-integral-float-narrowing.md) with `i64`: `block[t*4+1]`. Sums, differences, products and bitwise operators of 64 bits wrapped to 32 are written on 32; an index of unknown range stays on 64 bits ([below](#indexes)). Off by `--opt none` and `--disable-opt O0030` |
 | sum a function converts, `ToUint32(a + b)` (#3242) | `a + b`: a call of a function that only converts its number is the conversion itself where the argument is made of whole numbers below `2^53`. `GoConversionCalls` runs in front of `GoFloatCounters` and is part of O0030. The function stays in the package |
 | number a function leaves as it is, `byte(data[i])` (#3260) | `data[i]`: a call of a function of one number that returns its argument for every whole number the type of the argument holds is the argument. `GoUnchangedCalls` runs with `GoConversionCalls` and is part of O0030 |
 | counter of a loop on `f64` (#3121) | an integer where the condition of the loop bounds it: `for i := int64(0); i < int64(len(s)); i += 2`. `GoFloatCounters` runs in front of O0030 and is part of it. `int32` where every value fits, `int64` where the last step may pass it; the variables it starts from, steps by or is compared with become integers with it. A counter stays a `float64` where its bound is a parameter, a field or a result of type `f64`, or a closure captures it. A comparison in the function that the intervals decide, `i < 0`, is not written. So is a position other loops step through the data (#3135), `pos += 4` in `for i := int32(0); i < blocks; i++`: the condition and the step of the loop say how often it runs at most, and with that how far the position gets. The test of an index the JavaScript frontend writes in front of a read that may be outside compares integers (#3142): `if i+2 < int64(int32(len(data))) { t = data[i+2] }`, with `i+2 >= 0` where it may be below; what the condition of `if` or `? :` says of a variable holds in its branch, up to a write of the variable |
@@ -425,6 +425,22 @@ a function value may change every list, a virtual call what any override of the 
 checked loop traps when its body changes the list, by a count of the changes a slice does not have: such
 a loop is `PLY2160` where the body may change a list of the type. A search by equality among arrays,
 structs, optionals or records is `PLY2151`.
+
+## Indexes
+
+Go indexes with an integer of any type and panics on every value outside the slice. An array of the IR has at most
+2147483647 elements, so an index the IR checks to be an `i32` is Go's index as it is computed (#3461), without
+`plyConvInt64ToInt32`: `x[int64(i)*4+1]`, also of a list, a view, a step, a write and the word at `b[int64(i)*4:]`.
+Go's panic is then `index out of range` for `integer overflow`. The conversion stays
+
+- in a module that asks for a class of the library ([exceptions](#exceptions)), which can tell the two;
+- where a write stores a value that writes something, may never end or may panic for anything but an index: the check
+  panics in front of the value, Go's test of the index behind it. So it does for the element a reference is bound to
+  and for the one a field of which is written;
+- where it is more than an index, also a variable of the source that holds one.
+
+A length in an index is Go's `int`, `a[len(a)-1]`, with a literal added or subtracted. A negative constant, which Go
+refuses as an index, waits in a variable.
 
 ## Maps and sets
 

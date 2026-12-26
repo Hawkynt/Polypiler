@@ -94,7 +94,7 @@ public static partial class GoEmitter {
     /// byte (#3081), or of a list, <c>(*l)[i:]</c> (#3360); of a view a helper, since leaving one is another trap.
     /// </summary>
     private GoExpr EndianAccess(IrIntrinsic access) {
-      var operands = this.Operands(access.Arguments);
+      var operands = this.Operands([.. access.Arguments.Select((argument, index) => index == 1 ? this.Unclamped(argument) : argument)]);
       var little = access.Op is IrIntrinsicOp.LoadLittle or IrIntrinsicOp.StoreLittle;
       var load = access.Op is IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig;
       var type = load ? access.Type : access.Arguments[2].Type;

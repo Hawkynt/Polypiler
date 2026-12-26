@@ -42,6 +42,7 @@ public static partial class GoEmitter {
       this._made.Clear();
       this._private.Clear();
       this._exact.Clear();
+      this._indexes.Clear();
       this._scopes.Clear();
       this._prelude = [];
       this._result = function is null ? IrType.Void : this.ResultType(function);
@@ -85,6 +86,8 @@ public static partial class GoEmitter {
       this._private.UnionWith(GoPrivateLists.Appends(function));
       foreach (var (conversion, number) in GoExactIndexes.Conversions(function))
         this._exact[conversion] = number;
+
+      this.FindIndexes(function.Body);
 
       foreach (var node in IrTree.Nodes(function.Body))
         if (node is IrLocalRef reference)
@@ -469,8 +472,8 @@ public static partial class GoEmitter {
           return (operands[0], operands[1]);
         }
         case IrArrayLoad element when IsSlice(element.Array.Type): {
-          var operands = this.Operands(element.Array, Unclamped(element.Index), value);
-          return (new GoIndex(operands[0], operands[1]) { Type = element.Type }, operands[2]);
+          var operands = this.Operands(element.Array, this.Unclamped(element.Index), value);
+          return (this.ElementAt(operands[0], operands[1]) with { Type = element.Type }, operands[2]);
         }
         case IrFieldLoad load: {
           var (holder, written) = this.Holder(load.Target, value);
@@ -496,7 +499,7 @@ public static partial class GoEmitter {
       }
 
       if (store.Value is IrBinary { Left: IrArrayLoad element } binary && element.Array is IrLocalRef or IrConstRef or IrGlobalRef
-        && Unclamped(element.Index) is IrLocalRef or IrConst && element.Array == store.Array && Unclamped(element.Index) == Unclamped(store.Index) && Compound(binary) is { } op && this.WritesNothing(binary.Right)
+        && element.Array == store.Array && this.Unclamped(element.Index) is var index && IsPlain(index) && index == this.Unclamped(store.Index) && Compound(binary) is { } op && this.WritesNothing(binary.Right)
         && binary.Op is not IrBinaryOp.ShiftLeft and not IrBinaryOp.ShiftRight and not IrBinaryOp.ShiftRightLogical) {
         var place = (GoIndex)this.Load(element);
         if (op is "+" or "-" && binary.Right is IrConst { Value: 1 } && !binary.Type.IsFloat)
@@ -505,8 +508,8 @@ public static partial class GoEmitter {
         return [new GoAssign([place], op + "=", [this.Expression(binary.Right)])];
       }
 
-      var operands = this.Operands(store.Array, Unclamped(store.Index), this.As(store.Value, this.ArrayType(store.Array).Element!));
-      return [new GoAssign([new GoIndex(operands[0], operands[1])], "=", [operands[2]])];
+      var operands = this.Operands(store.Array, this.Unclamped(store.Index), this.As(store.Value, this.ArrayType(store.Array).Element!));
+      return [new GoAssign([this.ElementAt(operands[0], operands[1])], "=", [operands[2]])];
     }
 
     /// <summary>
