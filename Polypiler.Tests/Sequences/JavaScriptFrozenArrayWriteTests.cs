@@ -200,6 +200,13 @@ public sealed class JavaScriptFrozenArrayWriteTests {
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'an export computed with Object.freeze' is not supported yet"), string.Join("; ", result.Diagnostics));
   }
 
+  /// <summary>Boundary: an export computed by freezing an object literal, as argon2.js exports its Argon2Type, freezes no Array.</summary>
+  [Test]
+  public void AnExportThatFreezesAnObject_IsNoFrozenArray() {
+    var result = Linked("\"use strict\"; /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } module.exports = { bump, Kind: Object.freeze({ A: 1 }) };");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+  }
+
   /// <summary>Boundary: a script that exports its function and keeps its frozen table leaves the parameter writable.</summary>
   [TestCase("\"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } /** @returns {number} */ function first() { return T[0]; } module.exports = { bump, first };")]
   [TestCase("(function (root, factory) { if (typeof module === \"object\" && module.exports) { module.exports = factory(); } else { root.R = factory(); } })(this, function () { \"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } return { bump }; });")]
@@ -256,10 +263,12 @@ public sealed class JavaScriptFrozenArrayWriteTests {
 
   /// <summary>
   /// Boundary: a helper that makes a new Array on each call, as OpCodes.Hex32ToDWords does, returns one no other call holds - a frozen
-  /// table made by one call leaves the Arrays of the others, the helper's own and the fields of an exported class writable.
+  /// table made by one call leaves the Arrays of the others, the helper's own and the fields of an exported class writable; so does a
+  /// helper that fills and returns what such a helper made, as lucifer.js builds its tables from OpCodes.CreateArray.
   /// </summary>
   [TestCase("const O = { /** @param {number} n */ words(n) { const w = []; for (let i = 0; i < n; i++) w.push(i); return w; } }; const K = Object.freeze(O.words(2)); export class H { constructor() { this.s = O.words(3); } run() { this.s[0] = 7; this.s.push(1); return this.s[0] + K[1] + this.s.length; } } export function f() { return new H().run(); }", 12.0)]
   [TestCase("/** @param {number} n */ function made(n) { return new Array(n).fill(0); } /** @param {number} n */ function lit(n) { return [n, n]; } const K = Object.freeze(lit(1)); export function f() { const a = lit(2); a[0] = 5; return a[0] + K[0] + made(1).length; }", 7.0)]
+  [TestCase("/** @param {number} n */ function make(n) { const a = new Array(n); for (let i = 0; i < n; i++) a[i] = 0; return a; } /** @param {number} k */ function build(k) { const t = make(3); for (let x = 0; x < 3; x++) t[x] = x * k; return t; } const T = build(2); Object.freeze(T); export function f() { return T[2] + build(5)[1]; }", 9.0)]
   public void AFreshArrayOfEachCall_IsWritten(string source, double expected) {
     var result = Translate(source);
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
@@ -311,6 +320,49 @@ public sealed class JavaScriptFrozenArrayWriteTests {
     """.ReplaceLineEndings("\n"), read: path => path.EndsWith("ops.js", StringComparison.Ordinal) || path.EndsWith("ops", StringComparison.Ordinal) ? Ops : null);
 
   /// <summary>
+  /// A bcrypt-pbkdf-shaped entry: an exported class with a frozen table, an internal class <c>Box</c> whose method writes its parameter,
+  /// and an exported <c>f</c> with the body given.
+  /// </summary>
+  private static ImportResult Boxed(string box, string body) => JavaScriptFrontend.Import("m.js", $$"""
+    (function (root, factory) { if (typeof module === "object" && module.exports) { module.exports = factory(); } else { root.M = factory(); } })(this, function () {
+      "use strict";
+      class Algo { constructor() { /** @type {number[]} */ this.TABLE = Object.freeze([1, 2]); } }
+      class Box {
+        /** @param {number[]} data */
+        put(data) { data[0] = 5; return data[0] + data[1]; }
+        {{box}}
+      }
+      function f() { {{body}} }
+      return { Algo, f };
+    });
+    """.ReplaceLineEndings("\n"), read: _ => null);
+
+  /// <summary>
+  /// Boundary, the shape of kdf/bcrypt-pbkdf.js's EksBlowfish: a class no export names and whose objects never leave the file is internal,
+  /// so outside code calls none of its methods, and the Array its method writes is the one the file hands it (7, as node gives).
+  /// </summary>
+  [Test]
+  public void AClassWhoseObjectsStayInside_WritesItsParameters() {
+    var result = Boxed("", "const box = new Box(); return box.put([0, 2]);");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(7.0));
+  }
+
+  /// <summary>
+  /// Error paths, one per route an object of the class leaves by: returned from an exported function, kept in an Array that is, the class
+  /// itself handed on as a value, and a method handing on <c>this</c> - outside code may then call the method with the exported frozen
+  /// table, and the write is refused by name.
+  /// </summary>
+  [TestCase("", "const box = new Box(); box.put([0, 2]); return box;")]
+  [TestCase("", "const box = new Box(); box.put([0, 2]); return [box];")]
+  [TestCase("", "const kind = Box; return new kind().put([0, 2]);")]
+  [TestCase("self() { return this; }", "const box = new Box(); return box.put([0, 2]);")]
+  public void AClassWhoseObjectsMayLeave_IsRefused(string box, string body) {
+    var result = Boxed(box, body);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'a store into an element of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>
   /// Boundary, the shape of hash/sha512.js: an exported class holds a frozen table, which outside code may hand to any public parameter.
   /// What it hands flows into the helpers the parameter is passed to, and the internal buffers the same helpers take keep their own class:
   /// their writes are made as node makes them (290), and only a write a public parameter may reach is refused by name (#3477).
@@ -339,10 +391,12 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   /// Boundary: an exported frozen table makes the public parameter possibly frozen, and a local that held it and has just been given a new
   /// Array - <c>s = []</c>, as hkdf.js gives an empty salt - writes the new one, as node does; a helper whose parameter meets a frozen
   /// literal of its own, as ecdsa.js's helpers do, leaves the Array a caller hands it writable, and so does an Array literal that holds a
-  /// pad beside the parameter, as ecdsa.js's hmac joins them.
+  /// pad beside the parameter, as ecdsa.js's hmac joins them; a row a loop body declares, fills and then freezes is a new one each time,
+  /// as lucifer.js builds its diffusion rows.
   /// </summary>
   [TestCase("export const T = Object.freeze([1]); /** @param {number[]} salt */ export function f(salt) { let s = salt; if (salt.length === 0) { s = []; for (let i = 0; i < 2; i++) s.push(0); } return s.length; } export function run() { return f([]); }", 2.0)]
   [TestCase("export const T = Object.freeze([1]); const EMPTY = Object.freeze([0]); /** @param {number[]} d */ function pick(d) { const x = d.length > 1 ? d : EMPTY; return x.length; } /** @param {number[]} salt */ export function f(salt) { const pad = new Array(2); pad[0] = pick(pad); return pad[0] + salt.length; } export function run() { return f([]); }", 2.0)]
+  [TestCase("export function f() { const rows = []; for (let r = 0; r < 2; r++) { const p = []; for (let m = 0; m < 3; m++) p.push(m + r); rows.push(Object.freeze(p)); } return rows.length * 10 + rows[1][2]; } export function run() { return f(); }", 23.0)]
   [TestCase("export const T = Object.freeze([1]); /** @param {number[]} message */ export function f(message) { const pad = new Array(2); for (let i = 0; i < 2; i++) pad[i] = i + 1; const parts = [pad, message]; pad.push(3); return parts.length + pad[1] + message.length; } export function run() { return f([5]); }", 5.0)]
   public void AnArrayJustMadeOrOnlyMetByANewFreeze_IsWritten(string source, double expected) {
     var result = Translate(source);
