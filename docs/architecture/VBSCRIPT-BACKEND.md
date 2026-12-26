@@ -221,10 +221,10 @@ branches of a conditional are ([#3465](https://github.com/Hawkynt/Polypiler/issu
 function's.
 
 ```vb
-ply_c1 = (k > 2)
-If ply_c1 Then
+ply_b1 = (k > 2)
+If ply_b1 Then
   y = k * 2
-  ply_c1 = (y > 7)
+  ply_b1 = (y > 7)
 End If
 ```
 
@@ -256,7 +256,7 @@ Call Set_v(ply_a1)
 a.Data = ply_a1
 ```
 
-Not covered: a callee that gets an array and a view of it at once and stores through both, and a closure
+Not covered ([#3474](https://github.com/Hawkynt/Polypiler/issues/3474)): a callee that gets an array and a view of it at once and stores through both, and a closure
 that changes a captured array parameter after its function has returned. Both lose a store.
 
 ## Names that differ by case alone
