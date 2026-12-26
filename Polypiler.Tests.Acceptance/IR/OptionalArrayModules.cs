@@ -58,17 +58,6 @@ public static class OptionalArrayModules {
     var refused = new Dictionary<string, (IrModule, string)>();
     var change = IrType.Function(IrType.Void, Ints);
 
-    // a = new int[2]; o = Some(a); g = () => o!.Length; a[0] = 7; return o![0] + g()
-    {
-      var a = new IrLocal("a", Ints);
-      var o = new IrLocal("o", Optional);
-      var g = new IrLocal("g", IrType.Function(IrType.I32));
-      refused["an array wrapped into a captured optional"] = (Module(Function("F", IrType.I32, [], [a, o, g],
-        new IrDeclare(a, New(2)), new IrDeclare(o, new IrSome(R(a))),
-        new IrDeclare(g, new IrLambda(g.Type, [o], [], [], new IrBlock([new IrReturn(new IrArrayLength(new IrUnwrap(R(o))))]))),
-        Put(R(a), 7), new IrReturn(new IrBinary(IrBinaryOp.Add, First(new IrUnwrap(R(o))), new IrInvoke(IrType.I32, R(g), []))))), "the array a assigned to o");
-    }
-
     // W(p) { p[0] = 7 }; F: o = Some(new int[2]); g = W; g(o!); return o![0]
     {
       var p = new IrLocal("p", Ints);
@@ -106,6 +95,17 @@ public static class OptionalArrayModules {
 
   private static Dictionary<string, (IrModule, int)> BuildShared() {
     var shared = new Dictionary<string, (IrModule, int)>();
+
+    // a = new int[2]; o = Some(a); g = () => o!.Length; a[0] = 7; return o![0] + g()
+    {
+      var a = new IrLocal("a", Ints);
+      var o = new IrLocal("o", Optional);
+      var g = new IrLocal("g", IrType.Function(IrType.I32));
+      shared["an array wrapped into a captured optional"] = (Module(Function("F", IrType.I32, [], [a, o, g],
+        new IrDeclare(a, New(2)), new IrDeclare(o, new IrSome(R(a))),
+        new IrDeclare(g, new IrLambda(g.Type, [o], [], [], new IrBlock([new IrReturn(new IrArrayLength(new IrUnwrap(R(o))))]))),
+        Put(R(a), 7), new IrReturn(new IrBinary(IrBinaryOp.Add, First(new IrUnwrap(R(o))), new IrInvoke(IrType.I32, R(g), []))))), 9);
+    }
 
     // H(p): o = Some(p); o![0] = 7; return p[0]
     {

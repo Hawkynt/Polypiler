@@ -81,8 +81,7 @@ public sealed class VBScriptArrayArgumentTests {
     Assert.That(script, Does.Contain("F = Read(a.Data)").And.Not.Contain("a.Data = "));
   }
 
-  /// <summary>A parameter a closure captures has no form that changes the caller's array and is then given another: refused, never wrong.</summary>
-  [TestCase("static int G(int[] a) { Func<int> f = () => a[0]; a[0] = 7; a = new int[] { 3 }; return f(); } public static int F() { return G(new int[] { 1 }); }")]
+  /// <summary>A lambda's parameter has no form that changes the caller's array and is then given another: refused, never wrong.</summary>
   [TestCase("public static int F() { Func<int[], int> f = a => { a[0] = 7; a = new int[] { 3 }; return a[0]; }; return f(new int[] { 1 }); }")]
   public void AParameterOfItsOwnForm_ChangedAndReplaced_IsRefused(string methods)
     => Assert.That(VBScriptEmitter.Check(ImportCSharpRaw($"using System; public static class T {{ {methods} }}")).Select(problem => problem.ToString()),

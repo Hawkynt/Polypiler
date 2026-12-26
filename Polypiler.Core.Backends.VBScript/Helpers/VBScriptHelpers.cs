@@ -101,6 +101,9 @@ internal static class VBScriptHelpers {
   public const string ParseNum = "ply_parse_num";
   public const string Cell = "ply_cell";
   public const string SharedArray = "ply_share";
+
+  /// <summary>The <c>ply_Arr</c> of a shared array as the buffer of its views (#3386): a class of its own members, <see cref="SharedBufferMembers"/>.</summary>
+  public const string SharedBuffer = "ply_share_buf";
   public const string CollectionSupport = "ply_collections";
   public const string ArrSeq = "ply_arr_seq";
   public const string TaskSupport = "ply_task_support";
@@ -146,8 +149,43 @@ internal static class VBScriptHelpers {
     [ArrSeq] = [CollectionSupport],
     [TaskSupport] = [ErrSupport],
     [SpanSupport] = [I8, U8, I16, U16, I32, U32, I64, U64, NewArr],
-    [PtrSupport] = [SpanSupport]
+    [PtrSupport] = [SpanSupport],
+    [SharedBuffer] = [SharedArray, SpanSupport]
   };
+
+  /// <summary>The field of <c>ply_Arr</c> that holds the array.</summary>
+  private const string SharedArrayField = "  Public a\n";
+
+  /// <summary>
+  /// What <c>ply_Arr</c> has besides in a script with views of shared arrays: the members of <c>ply_Buf</c>
+  /// that a view and a pointer use. The bytes of an element are those of a buffer of that element alone.
+  /// </summary>
+  private static readonly string SharedBufferMembers = """
+      Public ElemKind
+      Public ElemSize
+      Public Property Get IsNullArr
+        IsNullArr = IsNull(a)
+      End Property
+      Public Function GetElem(ByVal i)
+        GetElem = a(i)
+      End Function
+      Public Sub SetElem(ByVal i, ByVal v)
+        a(i) = v
+      End Sub
+      Public Function GetByte(ByVal bytePos)
+        Dim i
+        i = Int(bytePos / ElemSize)
+        GetByte = ply_buf_single(a(i), ElemKind, ElemSize).GetByte(bytePos - i * ElemSize)
+      End Function
+      Public Sub SetByte(ByVal bytePos, ByVal bVal)
+        Dim i, one
+        i = Int(bytePos / ElemSize)
+        Set one = ply_buf_single(a(i), ElemKind, ElemSize)
+        Call one.SetByte(bytePos - i * ElemSize, bVal)
+        a(i) = one.GetElem(0)
+      End Sub
+
+    """.Replace("\r\n", "\n", StringComparison.Ordinal);
 
   private static readonly string[] _order = [
     I8, U8, I16, U16, I32, U32, Mul32, And32, Or32, Xor32, Not32, Shl32, Shr32, UShr32,
@@ -159,7 +197,7 @@ internal static class VBScriptHelpers {
     StrUnit, StrFromUnits, StrToUnits, StrRepeat, StrSub, StrIndexOf, StrLastIndexOf,
     StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, StrTrim, StrPad,
     CheckNull, VariantLet, VariantTag, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum, ParseInt, Regex,
-    Cell, SharedArray, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport
+    Cell, SharedArray, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, SharedBuffer, PtrSupport
   ];
 
   private static readonly Dictionary<string, string> _bodies = new(StringComparer.Ordinal) {
@@ -2214,6 +2252,13 @@ internal static class VBScriptHelpers {
         Next
       End Sub
       """,
+    [SharedBuffer] = """
+      Function ply_share_buf(ByVal h, ByVal elemKind, ByVal elemSize)
+        h.ElemKind = elemKind
+        h.ElemSize = elemSize
+        Set ply_share_buf = h
+      End Function
+      """,
     [PtrSupport] = """
       Class ply_Ptr
         Public Buf
@@ -2349,7 +2394,9 @@ internal static class VBScriptHelpers {
           queue.Enqueue(dep);
     }
 
-    return [.. _order.Where(needed.Contains).Select(name => _bodies[name])];
+    return [.. _order.Where(needed.Contains).Select(name => name == SharedArray && needed.Contains(SharedBuffer)
+      ? _bodies[name].Replace(SharedArrayField, SharedArrayField + SharedBufferMembers, StringComparison.Ordinal)
+      : _bodies[name])];
   }
 
 }

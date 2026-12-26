@@ -237,7 +237,7 @@ insertion-ordered map and an exception object are refused by their type.
 itself, so wrapping it, unwrapping it and `??` are checked by the copy rules of a plain array (#1772,
 #1798). A move, a copy that is only read and the return of an owned local are written. An array a run
 could tell from its copy is shared through a holder, which holds `Null` for none (#1785, #3434). A
-place that cannot hold one, such as a local a lambda captures, is refused (`PLY2650`), naming the
+place that cannot hold one, such as a lambda's parameter, is refused (`PLY2650`), naming the
 copy, for example `the array a assigned to o`. An array made by an expression, a string and every
 `Set` reference are written.
 

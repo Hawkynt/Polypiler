@@ -59,7 +59,7 @@ public static partial class VBScriptEmitter {
 
     /// <summary>The parameter of an array a closure captures, whose cell gives the caller what the body changed when it ends.</summary>
     private string CellParameter(IrBlock body, IrLocal parameter, string rawName, string name) {
-      if (!parameter.Type.IsArray)
+      if (!parameter.Type.IsArray || this.IsShared(parameter))
         return "ByVal " + rawName;
       var passing = this.ArrayPassing(body, parameter);
       if (passing == "ByRef" && this.IsChanged(parameter))
@@ -69,7 +69,7 @@ public static partial class VBScriptEmitter {
 
     /// <summary>The variable of an array VBScript reads from the property of its buffer or its cell, or <see langword="null"/>.</summary>
     private IrLocal? HeldInProperty(IrExpr argument)
-      => argument is IrLocalRef { Local: var local } && local.Type.IsArray && (this._arrayBoxedLocals.Contains(local) || this._boxedLocals.Contains(local)) ? local : null;
+      => argument is IrLocalRef { Local: var local } && local.Type.IsArray && !this.IsShared(local) && (this._arrayBoxedLocals.Contains(local) || this._boxedLocals.Contains(local)) ? local : null;
 
     /// <summary>The arrays held in a property that a function a call may run changes through its parameter.</summary>
     private HashSet<IrLocal> ChangedByCall(IReadOnlyList<IrExpr> arguments, IReadOnlyList<IrFunction> callees, int offset)

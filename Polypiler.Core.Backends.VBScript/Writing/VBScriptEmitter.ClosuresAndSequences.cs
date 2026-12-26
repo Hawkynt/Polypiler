@@ -25,7 +25,8 @@ public static partial class VBScriptEmitter {
             && own.Contains(arrTarget.Local)
             && arrTarget.Local.Type.IsArray
             && arrTarget.Local.Type.Element!.IsNumeric
-            && !this._boxedLocals.Contains(arrTarget.Local))
+            && !this._boxedLocals.Contains(arrTarget.Local)
+            && !this.IsShared(arrTarget.Local))
           this._arrayBoxedLocals.Add(arrTarget.Local);
       }
     }
@@ -65,7 +66,9 @@ public static partial class VBScriptEmitter {
       var pad = Indent(indent);
       var name = this.LocalName(local);
       if (this.IsShared(local)) {
-        text.Append(SetHolder(name, value, pad));
+        if (this._boxedLocals.Contains(local))
+          text.Append(pad).Append("Set ").Append(name).Append(" = New ").Append(this.Use(VBScriptHelpers.Cell)).Append('\n');
+        text.Append(SetHolder(this.EmitLocalRead(local), value, pad));
       } else if (this._boxedLocals.Contains(local)) {
         this.Use(VBScriptHelpers.Cell);
         text.Append(pad).Append("Set ").Append(name).Append(" = New ply_Cell\n");
@@ -88,7 +91,7 @@ public static partial class VBScriptEmitter {
       var pad = Indent(indent);
       var name = this.LocalName(local);
       if (this.IsShared(local)) {
-        text.Append(SetHolder(name, value, pad));
+        text.Append(SetHolder(this.EmitLocalRead(local), value, pad));
       } else if (this._boxedLocals.Contains(local)) {
         text.Append(this.Store(local.Type, name + ".Val", value, pad, true));
       } else if (this._addrBoxedLocals.Contains(local)) {
@@ -440,6 +443,9 @@ public static partial class VBScriptEmitter {
 
     private void EmitYield(IrYield yieldStmt, StringBuilder text, int indent) {
       this.RefuseSharedCopy(yieldStmt.Value, "the sequence", null);
+      // An array that never changes is the same to every run, however often it is copied.
+      if (this._sequenceArraysChange || Sources(yieldStmt.Value).Select(this.Slot).OfType<object>().Any(this.IsChanged))
+        this.RefuseArrayCopy(yieldStmt, yieldStmt.Value, "the sequence", null);
       var pad = Indent(indent);
       var val = this.CopyIfStruct(yieldStmt.Value.Type, this.EmitExpr(yieldStmt.Value, text, indent), text, indent);
       text.Append(pad).Append("Call ").Append(this._iteratorResultListVar).Append(".AddItem(").Append(val).Append(")\n");

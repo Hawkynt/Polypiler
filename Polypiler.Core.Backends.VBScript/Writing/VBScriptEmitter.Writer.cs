@@ -254,7 +254,7 @@ public static partial class VBScriptEmitter {
 
         text.Append("  Private Sub Class_Initialize()\n");
         foreach (var field in st.Fields)
-          text.Append(this.Store(field.Type, fields[field], this.DefaultValue(field.Type), "    "));
+          text.Append(this.IsShared(field) ? SetHolder(fields[field], this.EmptyHolder(), "    ") : this.Store(field.Type, fields[field], this.DefaultValue(field.Type), "    "));
         text.Append("  End Sub\n");
 
         text.Append("  Public Function ply_clone()\n");
@@ -264,7 +264,7 @@ public static partial class VBScriptEmitter {
           if (field.Type.IsStruct)
             text.Append("    Set c.").Append(fname).Append(" = ").Append(fname).Append(".ply_clone()\n");
           else
-            text.Append("    ").Append(AssignPrefix(field.Type)).Append("c.").Append(fname).Append(" = ").Append(fname).Append('\n');
+            text.Append("    ").Append(this.IsShared(field) ? "Set " : AssignPrefix(field.Type)).Append("c.").Append(fname).Append(" = ").Append(fname).Append('\n');
         }
         text.Append("    Set ply_clone = c\n  End Function\n");
 
@@ -419,7 +419,7 @@ public static partial class VBScriptEmitter {
           paramDecls.Add(this.CellParameter(function.Body, p, rawName, pname));
           this._declaredDims.Add(pname);
           prologue.Append("  Set ").Append(pname).Append(" = New ply_Cell\n");
-          prologue.Append(this.Store(p.Type, pname + ".Val", rawName, "  ", true));
+          prologue.Append(this.IsShared(p) ? SetHolder(pname + ".Val", rawName, "  ") : this.Store(p.Type, pname + ".Val", rawName, "  ", true));
         } else if (this._addrBoxedLocals.Contains(p)) {
           this.Use(VBScriptHelpers.SpanSupport);
           var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);

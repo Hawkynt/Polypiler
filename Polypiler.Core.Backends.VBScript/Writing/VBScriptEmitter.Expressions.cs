@@ -383,7 +383,12 @@ public static partial class VBScriptEmitter {
       pre.Append(pad).Append("Set ").Append(tmp).Append(" = New ").Append(this._typeNames[st]).Append('\n');
       for (var i = 0; i < st.Fields.Count; ++i) {
         var field = st.Fields[i];
-        this.RefuseSharedCopy(sn.Arguments[i], $"the field {field.Name}", field);
+        if (HoldsArray(field.Type) && !this._movedIntoStructures.Contains(sn.Arguments[i]))
+          this.RefuseArrayCopy(null, sn.Arguments[i], $"the field {field.Name}", field);
+        if (this.IsShared(field)) {
+          pre.Append(SetHolder(tmp + "." + fields[field], this.EmitHolder(sn.Arguments[i], pre, indent), pad));
+          continue;
+        }
         var val = this.CopyIfStruct(field.Type, this.EmitExpr(sn.Arguments[i], pre, indent), pre, indent);
         pre.Append(this.Store(field.Type, tmp + "." + fields[field], val, pad, true));
       }

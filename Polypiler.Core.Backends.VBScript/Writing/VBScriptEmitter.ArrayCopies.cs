@@ -14,6 +14,9 @@ public static partial class VBScriptEmitter {
     /// <summary>The locals of the function being written that a return may hand over as they are.</summary>
     private readonly HashSet<IrLocal> _ownedLocals = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The arguments of new structures that hand over an array nothing else reaches afterwards (#3441).</summary>
+    private readonly HashSet<IrExpr> _movedIntoStructures = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// Finds the copies of an array that VBScript may make although the IR shares the array (#1772),
     /// because no run can tell the two apart. The source is a local of the function that no lambda
@@ -34,7 +37,7 @@ public static partial class VBScriptEmitter {
       this._ownedLocals.Clear();
       var captured = IrClosures.Captured(function.Body);
       foreach (var local in function.Locals)
-        if (!captured.Contains(local))
+        if (!captured.Contains(local) && !(this._viewsEscape && this._keptViews.Contains(local)))
           this._ownedLocals.Add(local);
 
       var total = Uses(function.Body);
@@ -42,15 +45,24 @@ public static partial class VBScriptEmitter {
         var uses = block.Statements.Select(Uses).ToList();
         for (var index = 0; index < block.Statements.Count; ++index) {
           var statement = block.Statements[index];
+          // A move: the block wrote the source, and reads it only between that write and this statement.
+          bool IsMoved(IrLocal moving) {
+            var write = Enumerable.Range(0, index).LastOrDefault(earlier => ReferenceEquals(Written(block.Statements[earlier]), moving), -1);
+            return write >= 0 && !this._keptViews.Contains(moving)
+              && Enumerable.Range(write + 1, index - write).Sum(at => uses[at].GetValueOrDefault(moving).All) == total.GetValueOrDefault(moving).All;
+          }
+
+          foreach (var argument in IrTree.Expressions(statement).SelectMany(DirectExprNodes).OfType<IrStructNew>().SelectMany(made => made.Arguments))
+            if (ArrayOf(argument) is IrLocalRef { Local: var given } && this._ownedLocals.Contains(given) && uses[index].GetValueOrDefault(given).All == 1 && (statement is IrReturn || IsMoved(given)))
+              this._movedIntoStructures.Add(argument);
+
           if (CopiedFrom(statement) is not IrLocalRef { Local: var source } || !this._ownedLocals.Contains(source))
             continue;
 
-          var written = Enumerable.Range(0, index).LastOrDefault(earlier => ReferenceEquals(Written(block.Statements[earlier]), source), -1);
-          var moved = written >= 0
-            && Enumerable.Range(written + 1, index - written).Sum(at => uses[at].GetValueOrDefault(source).All) == total.GetValueOrDefault(source).All;
+          var moved = IsMoved(source);
           var later = Enumerable.Range(index + 1, block.Statements.Count - index - 1).ToList();
           var rebound = later.FirstOrDefault(at => ReferenceEquals(Written(block.Statements[at]), source), block.Statements.Count - 1);
-          var read = Written(statement) is { } target
+          var read = !this._keptViews.Contains(source) && Written(statement) is { } target
             && this._ownedLocals.Contains(target)
             && later.Sum(at => uses[at].GetValueOrDefault(target).Reads) == total.GetValueOrDefault(target).All
             && later.TakeWhile(at => at <= rebound).All(at => uses[at].GetValueOrDefault(source) is var held && held.All == held.Reads);
@@ -118,6 +130,7 @@ public static partial class VBScriptEmitter {
       IrAssign assign => ArrayOf(assign.Value),
       IrFieldStore store => ArrayOf(store.Value),
       IrGlobalAssign assign => ArrayOf(assign.Value),
+      IrYield yielded => ArrayOf(yielded.Value),
       IrExprStmt { Expression: IrCollection collection } when Stored(collection) is [var value] => ArrayOf(value),
       _ => null
     };
@@ -278,6 +291,8 @@ public static partial class VBScriptEmitter {
     private ArrayUse UseOf(IrExpr parent, int index, IrExpr operand) => parent switch {
       IrArrayLoad load when ReferenceEquals(load.Array, operand) => new ArrayUse.Read(),
       IrArrayLength => new ArrayUse.Read(),
+      // The view of an array that changes is one of its holder (#3386).
+      _ when ReferenceEquals(ViewedArray(parent), operand) => new ArrayUse.Read(),
       IrCall call => this.Parameter(call.Function, index, call.Function),
       IrMethodCall method when !ReferenceEquals(method.Target, operand) => this.MethodParameter(method, method.Target is null ? index : index - 1),
       IrNew created => this.Parameter(created.Constructor.Function, index + 1, created.Constructor.Function),

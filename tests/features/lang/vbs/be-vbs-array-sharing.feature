@@ -10,8 +10,19 @@ Feature: VBScript keeps an array shared by two variables
     When it is translated to VBScript and run by cscript
     Then it prints 7 and no diagnostic is reported
 
-  Scenario: A copy of an array a lambda captures is refused
-    Given the C# method body "var a = new int[2]; System.Func<int> g = () => a[0]; var b = a; b[0] = 7; return g();"
+  Scenario Outline: A closure, a view and a structure see the change too
+    Given the C# method body "<body>"
+    When it is translated to VBScript and run by cscript
+    Then it prints 7 and no diagnostic is reported
+
+    Examples:
+      | body                                                                                                 |
+      | var a = new int[2]; System.Func<int> g = () => a[0]; var b = a; b[0] = 7; return g();                |
+      | var a = new int[2]; var b = a; var s = System.MemoryExtensions.AsSpan(b); s[0] = 7; return a[0];     |
+      | var a = new int[2]; var t = (a, 1); a[0] = 7; return t.Item1[0];                                     |
+
+  Scenario: A copy of the array a lambda is given is refused
+    Given the C# method body "System.Func<int[], int> g = a => { var b = a; b[0] = 7; return a[0]; }; return g(new int[2]);"
     When it is translated to VBScript
     Then the translation is refused with PLY2650 naming "the array a assigned to b"
 

@@ -255,6 +255,8 @@ public static partial class VBScriptEmitter {
           }
           if (srcArg is IrLocalRef boxArr && this._arrayBoxedLocals.Contains(boxArr.Local))
             return $"ply_span_from_buf({this.LocalName(boxArr.Local)}, {start}, {count})";
+          if (this.MayBeShared(srcArg))
+            return $"ply_span_from_buf({this.EmitSharedBuffer(srcArg, pre, indent)}, {start}, {count})";
           var arr = this.EmitExpr(srcArg, pre, indent);
           var elem = srcArg.Type.Element!;
           return $"ply_span_from_arr({arr}, {ElemKindCode(elem)}, {elem.Size.ToString(CultureInfo.InvariantCulture)}, {start}, {count})";
@@ -319,6 +321,8 @@ public static partial class VBScriptEmitter {
           }
           if (srcArg is IrLocalRef boxArr && this._arrayBoxedLocals.Contains(boxArr.Local))
             return $"ply_ptr_pin_buf({this.LocalName(boxArr.Local)}, {hasIdx}, {idx})";
+          if (this.MayBeShared(srcArg))
+            return $"ply_ptr_pin_buf({this.EmitSharedBuffer(srcArg, pre, indent)}, {hasIdx}, {idx})";
           var arr = this.EmitExpr(srcArg, pre, indent);
           var elem = srcArg.Type.Element!;
           return $"ply_ptr_pin_arr({arr}, {ElemKindCode(elem)}, {elem.Size.ToString(CultureInfo.InvariantCulture)}, {hasIdx}, {idx})";

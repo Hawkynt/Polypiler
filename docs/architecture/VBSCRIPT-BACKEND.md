@@ -41,7 +41,7 @@ constant table is never a value, and of the globals only an optional array is as
 
 An array that an expression makes (`ply_new_arr`, `Array(...)`, a call's result) has one owner, so it
 is assigned as it is. The same holds for a copy whose source is a local of the function that is no
-parameter and that no lambda captures, if the copy is either:
+parameter, that no lambda captures and none of whose views is kept, if the copy is either:
 
 - **a move.** The block wrote the source earlier and reads it only between that write and the copy.
   After the copy, nothing reaches the array through the source. In a loop, each pass copies an array
@@ -52,8 +52,8 @@ parameter and that no lambda captures, if the copy is either:
   the array while the copy is read.
 
 A return hands over a local of the function that no lambda captures, because nothing reaches that
-local after the return. A return of a parameter, a field, a global or a captured local is refused:
-the caller would get a copy that the other holder does not see.
+local after the return. A return of a parameter, a field, a global or a captured local shares the array
+where it changes: the caller would get a copy that the other holder does not see.
 
 These rules are deliberately narrow and refuse some copies that no run could observe. They let
 through the temporaries that the frontends and the legalization make, such as the array a `ReDim
@@ -116,12 +116,43 @@ Every other array stays a VBScript array: one that is aliased but never changed,
 changes is the same array to every run, and one that is changed but never aliased. The fixtures and
 goldens translate as before.
 
-Some places keep a form of their own and join no class: a local a lambda captures, a parameter of a
-lambda or of a function used as a value, a field of a structure, the element of a loop over a set or a
-sequence, the result of an iterator, of an async function or of a task, an element of a set. A shared array
+Some places keep a form of their own and join no class: a parameter of a lambda or of a function used
+as a value, the parameters and locals of an iterator, the element of a loop over a set or a sequence,
+the result of a lambda, of an iterator, of an async function or of a task, an element of a set. A shared array
 copied into one of them is refused with `PLY2650`, for example `the shared array b passed to a
 function value`. A list or a map of a shared class stores the holder itself, so `l(0)` is the array
 every place of the class sees.
+
+### A view, a closure or a structure beside the variable
+
+These hold the same array as the variable (`Writing/VBScriptEmitter.ArrayViews.cs`):
+
+- **A view or a pinned pointer** ([#3386](https://github.com/Hawkynt/Polypiler/issues/3386)).
+  A variable whose array has no other holder keeps a buffer of its own (`ply_buf_wrap`). A view of any
+  other array - of a field, a global, an element of a list, a conditional, a captured variable - is a
+  second holder. Of a shared array the `ply_Arr` itself is the buffer: `ply_share_buf` gives it the kind
+  of its elements, and in a script with such a view the class has the members of a buffer too.
+- **A closure** ([#3474](https://github.com/Hawkynt/Polypiler/issues/3474)).
+  A captured variable has a cell, which holds the `ply_Arr` where the array is shared, so a closure that
+  runs after its function has returned still changes the caller's array.
+- **A structure** ([#3441](https://github.com/Hawkynt/Polypiler/issues/3441)).
+  A copy of a structure holds the array of the original: a store through a field of a structure shares
+  the array, and `ply_clone` gives the holder on. An array nothing else reaches once the structure is
+  made is moved into it and stays a VBScript array.
+
+A view counts as a store into its array unless it is only read: a `ReadOnlySpan`, the source of a copy,
+an operand that is measured, compared or indexed. A module that stores through no view or pointer at
+all has no such store. An array the module never changes stays a VBScript array under all its names.
+
+```vb
+Set s = ply_span_from_buf(ply_share_buf(h.A, 5, 4), 0, -1)
+Call s.SetAt(0, 7)
+KeptField = h.A.At(0)
+```
+
+An iterator hands out VBScript arrays. A `yield` of an array another holder keeps is refused with
+`PLY2650` where the array changes, or where a loop over a sequence changes the arrays it is given:
+`the array a assigned to the sequence`.
 
 ## An optional of an array
 
@@ -142,8 +173,8 @@ for a plain array above (#1798), and an array that is aliased and changed is sha
 - An optional parameter is `ByVal`, and an argument that is no variable - `Some(a)`, `o!`, `p ?? a`, a
   conditional - is a temporary. Where the callee changes such an array, the array is shared.
 - A place with a form of its own is refused as for a plain array: `o = Some(a)` for an `o` a lambda
-  captures as `the array a assigned to o`, `o!` passed to a function value as `the array o passed to
-  a function value`.
+  is a lambda's parameter as `the array a assigned to o`, `o!` passed to a function value as `the array
+  o passed to a function value`.
 
 ```vb
 Set ply_o1.Items = a
@@ -237,27 +268,21 @@ End If
 
 ## Arrays passed to a function
 
-An array parameter is `ByRef`, so the callee's stores reach the caller's variable. Two cases differ
+An array parameter is `ByRef`, so the callee's stores reach the caller's variable. Three cases differ
 (`Writing/VBScriptEmitter.Arguments.cs`):
 
-- **An array read from an object.** An array with a view lives in a buffer (`a.Data`), a captured one in a
-  cell (`a.Val`), and VBScript passes a property as a temporary. Where the callee changes its parameter,
-  the array goes through a variable that is written back after the call, also where the call raises inside a
-  `try` ([#3468](https://github.com/Hawkynt/Polypiler/issues/3468)). A callee that only reads takes the
-  property. The callee is a function of the module, a constructor, a method or a function value.
+- **An array with a view or a closure.** It lives in a buffer (`a.Data`) or a cell (`a.Val`), and VBScript
+  passes a property as a temporary. A callee of the module that changes it, or that also gets a view, shares
+  the array ([#3474](https://github.com/Hawkynt/Polypiler/issues/3474)), as does
+  a callee that makes a view or a closure of its parameter and changes it. A callee that only reads takes the
+  property. A function value gets a variable that is written back after the call
+  ([#3468](https://github.com/Hawkynt/Polypiler/issues/3468)).
 - **A parameter given another array.** `a = new int[2]` in the callee is not the caller's array, so the
   parameter is `ByVal` ([#3469](https://github.com/Hawkynt/Polypiler/issues/3469)). A parameter that is
-  changed as well shares its array through a holder. One that a closure captures, or that belongs to a
-  lambda, has no holder and is refused with `PLY2650`: `the parameter a, changed and given another array`.
-
-```vb
-ply_a1 = a.Data
-Call Set_v(ply_a1)
-a.Data = ply_a1
-```
-
-Not covered ([#3474](https://github.com/Hawkynt/Polypiler/issues/3474)): a callee that gets an array and a view of it at once and stores through both, and a closure
-that changes a captured array parameter after its function has returned. Both lose a store.
+  changed as well shares its array through a holder. One that belongs to a lambda has no holder and is
+  refused with `PLY2650`: `the parameter a, changed and given another array`.
+- **A function only other scripts call.** Its parameters stay VBScript arrays: the caller's variable gets
+  what a view or a closure changed when the function ends.
 
 ## Names that differ by case alone
 
@@ -289,8 +314,7 @@ ply_o1.Items = ply_a1
 The array of a conditional, `Array.Fill(c ? a : b, v)`, is a copy too, so the arrays it chooses
 between are shared.
 
-A view of an array gives the array a buffer of its own (`ply_buf_wrap`), and the variable joins no
-class of shared arrays. A view made only to be filled, `a.AsSpan(1, 2).Fill(v)` or `a.fill(v)` of
+A view of an array gives the array a buffer. A view made only to be filled, `a.AsSpan(1, 2).Fill(v)` or `a.fill(v)` of
 JavaScript, needs neither: `Call ply_arr_fill_part(a, 1, 2, v)` checks the part and fills the array in
 place, and the fill counts as a store, so an array filled and held twice is shared. A count of `Null`
 is the rest of the array. The IR checks the part before it evaluates the value, so where the value is

@@ -442,7 +442,7 @@ public static partial class VBScriptEmitter {
       var cell = this.LocalName(local);
       var tmp = this.NewTemp("ply_nc");
       text.Append(pad).Append("Set ").Append(tmp).Append(" = New ply_Cell\n");
-      text.Append(pad).Append(AssignPrefix(local.Type)).Append(tmp).Append(".Val = ").Append(cell).Append(".Val\n");
+      text.Append(pad).Append(this.IsShared(local) ? "Set " : AssignPrefix(local.Type)).Append(tmp).Append(".Val = ").Append(cell).Append(".Val\n");
       text.Append(pad).Append("Set ").Append(cell).Append(" = ").Append(tmp).Append('\n');
     }
 

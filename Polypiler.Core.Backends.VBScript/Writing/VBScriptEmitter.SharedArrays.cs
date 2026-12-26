@@ -43,8 +43,8 @@ public static partial class VBScriptEmitter {
     /// class, and a shared array copied into it is refused.
     /// </summary>
     private void AnalyzeSharedArrays(IrModule module) {
-      foreach (var field in module.Types.OfType<IrStructType>().SelectMany(type => type.Fields))
-        this._pinnedSlots.Add(field);
+      this._structFields.UnionWith(module.Types.OfType<IrStructType>().SelectMany(type => type.Fields));
+      this.AnalyzeKeptArrays(module);
       foreach (var function in module.Functions)
         this.PinSlots(function);
 
@@ -66,12 +66,20 @@ public static partial class VBScriptEmitter {
           this.JoinExpression(null, node, observed, changed);
       }
 
+      var stored = new HashSet<object>(changed, ReferenceEqualityComparer.Instance);
+      observed.AddRange(module.Functions.SelectMany(function => this.KeptParameters(function, stored)));
       this._changedSlots.UnionWith(changed.Select(this.Find));
       foreach (var slot in observed.Select(this.Find).Where(this._changedSlots.Contains))
         this._sharedSlots.Add(slot);
+      this._sequenceArraysChange = module.Functions.Any(function => Uses(function.Body) is var uses
+        && Blocks(function.Body).SelectMany(block => block.Statements).OfType<IrForEachSequence>()
+          .Any(loop => loop.Element.Type.IsArray && uses.GetValueOrDefault(loop.Element) is var held && held.All != held.Reads));
       this._unobservableCopies.Clear();
       this._ownedLocals.Clear();
     }
+
+    /// <summary>Whether a loop over a sequence does more with an array it is given than read it.</summary>
+    private bool _sequenceArraysChange;
 
     /// <summary>Pins the places of a function that the writer gives a form of their own.</summary>
     private void PinSlots(IrFunction function) {
@@ -83,13 +91,10 @@ public static partial class VBScriptEmitter {
 
       if (function.IsAsync)
         this._pinnedSlots.Add(function);
-      this._pinnedSlots.UnionWith(IrClosures.Captured(function.Body));
-      var dropped = IrTree.Nodes(function.Body).Select(ViewedOnTheSpot).OfType<IrExpr>().ToHashSet(ReferenceEqualityComparer.Instance);
       foreach (var node in IrTree.Nodes(function.Body))
         switch (node) {
           case IrLambda lambda:
             this._pinnedSlots.UnionWith(lambda.Parameters);
-            this._pinnedSlots.UnionWith(lambda.Captures);
             break;
           case IrFunctionRef reference when this._functionMap.GetValueOrDefault(reference.Function) is { } referenced:
             this.PinFunction(referenced);
@@ -97,9 +102,6 @@ public static partial class VBScriptEmitter {
           case IrBoundMethod bound:
             foreach (var method in this.Implementations(bound.Method))
               this.PinFunction(method);
-            break;
-          case IrIntrinsic { Op: IrIntrinsicOp.AddressOf or IrIntrinsicOp.ViewOf or IrIntrinsicOp.Pin, Arguments: [var held, ..] } when !dropped.Contains(node) && this.Slot(held) is { } slot:
-            this._pinnedSlots.Add(slot);
             break;
         }
 
@@ -150,6 +152,9 @@ public static partial class VBScriptEmitter {
           this.JoinExpression(statement, node, observed, changed);
     }
 
+    /// <summary>The fields of the structures, whose copies hold the same arrays.</summary>
+    private readonly HashSet<IrField> _structFields = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Joins the places an expression passes an array to, and notes the arrays it changes.</summary>
     private void JoinExpression(IrStmt? statement, IrExpr node, List<object> observed, List<object> changed) {
       switch (node) {
@@ -160,6 +165,10 @@ public static partial class VBScriptEmitter {
           break;
         case IrBind bind:
           this.JoinCopy(null, bind.Value, bind.Local, observed);
+          break;
+        case IrStructNew made:
+          foreach (var (value, field) in made.Arguments.Zip(made.Type.StructType!.Fields))
+            this.JoinCopy(null, value, field, this._movedIntoStructures.Contains(value) ? [] : observed);
           break;
         case IrCall call:
           this.JoinArguments(call.Arguments, this._functionMap.GetValueOrDefault(call.Function) is { } callee ? [callee] : [], 0, observed, changed);
@@ -188,6 +197,9 @@ public static partial class VBScriptEmitter {
         case IrIntrinsic when FilledOnTheSpot(node) is { } view:
           this.Changed(view.Arguments[0], observed, changed);
           break;
+        case IrIntrinsic when ViewedArray(node) is { } viewed && !this._droppedViews.Contains(node):
+          this.JoinView(node, viewed, observed, changed);
+          break;
       }
     }
 
@@ -211,6 +223,7 @@ public static partial class VBScriptEmitter {
         if (!HoldsArray(arguments[index].Type))
           continue;
         var parameters = callees.Where(callee => index + offset < callee.Parameters.Count).Select(callee => (Callee: callee, Parameter: callee.Parameters[index + offset])).ToList();
+        this._passedParameters.UnionWith(parameters.Select(pair => pair.Parameter));
         foreach (var source in Sources(arguments[index])) {
           var slot = this.Slot(source);
           if (parameters.Count == 0 && slot is not null)
@@ -220,7 +233,7 @@ public static partial class VBScriptEmitter {
             if (!this.JoinSlots(slot, parameter)) {
               if (slot is not null && !onlyRead)
                 changed.Add(slot);
-            } else if (!onlyRead && IsHolder(source) && IsPassedByValue(arguments[index], parameter)) {
+            } else if (!onlyRead && IsHolder(source) && IsPassedByValue(arguments[index], parameter) || this.IsSeenTwice(source, arguments, parameter, onlyRead)) {
               observed.Add(parameter);
             }
           }
@@ -241,7 +254,8 @@ public static partial class VBScriptEmitter {
       changed.AddRange(slots);
       if (array is IrConditional or IrCoalesce or IrBlockValue or IrUnwrap { Value: not (IrLocalRef or IrGlobalRef) })
         observed.AddRange(slots);
-      observed.AddRange(Sources(array).Where(source => source is IrCollection).Select(source => this.Slot(source)).OfType<object>());
+      // A structure and its copies hold one array.
+      observed.AddRange(Sources(array).Where(source => source is IrCollection || source is IrFieldLoad load && this._structFields.Contains(load.Field)).Select(source => this.Slot(source)).OfType<object>());
     }
 
     /// <summary>The place of the elements of a list or a map of arrays, or <see langword="null"/>: a set keeps its arrays as keys, which stay refused.</summary>
