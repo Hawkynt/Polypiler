@@ -27,7 +27,7 @@ public static class PowerBasicViews {
         return function;
 
       changed = true;
-      return function with { Locals = [.. function.Locals, .. rewriting.Temporaries], Body = body };
+      return function with { Locals = function.Locals.Concat(rewriting.Temporaries).ToList(), Body = body };
     }).ToList();
     return changed ? module with { Functions = functions } : module;
   }
