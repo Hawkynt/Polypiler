@@ -22,7 +22,10 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>How many instantiations one generic method may have before its instantiations are taken not to end.</summary>
+  /// <summary>
+  /// How many instantiations one generic method or class may have, and how many names a type argument of a
+  /// class, before the instantiations are taken not to end.
+  /// </summary>
   private const int InstantiationLimit = 64;
 
   /// <summary>The generic methods of the static class, by their definitions, with where they are declared.</summary>
@@ -207,6 +210,22 @@ internal sealed partial class Lowering {
     _ => false
   };
 
+  /// <summary>
+  /// How many names and array brackets a type is written with, counted no further than just beyond a limit:
+  /// a class that names itself with <c>Pair&lt;T, T&gt;</c> doubles them each time.
+  /// </summary>
+  private static int Names(ITypeSymbol type, int limit) {
+    var count = 0;
+    var open = new Stack<ITypeSymbol>([type]);
+    while (count <= limit && open.TryPop(out var next)) {
+      ++count;
+      foreach (var part in next switch { IArrayTypeSymbol array => [array.ElementType], INamedTypeSymbol named => named.TypeArguments, _ => [] })
+        open.Push(part);
+    }
+
+    return count;
+  }
+
   /// <summary>A generic definition as the source names it, with its type parameters: <c>Depth&lt;T&gt;</c>.</summary>
   private static string Display(ISymbol definition, IEnumerable<ITypeParameterSymbol> parameters) => $"{definition.Name}<{string.Join(", ", parameters.Select(parameter => parameter.Name))}>";
 
@@ -386,7 +405,8 @@ internal sealed partial class Lowering {
     var (file, semantics, syntax) = source;
     var definition = type.OriginalDefinition;
     RequireIntegers(definition.TypeParameters, type.TypeArguments, syntax);
-    if (this._classes.Keys.Count(known => SymbolEqualityComparer.Default.Equals(known.OriginalDefinition, definition)) >= InstantiationLimit)
+    if (type.TypeArguments.Any(argument => Names(argument, InstantiationLimit) > InstantiationLimit)
+        || this._classes.Keys.Count(known => SymbolEqualityComparer.Default.Equals(known.OriginalDefinition, definition)) >= InstantiationLimit)
       throw new UnsupportedException(syntax, $"the instantiations of '{Display(definition, definition.TypeParameters)}' do not end");
 
     if (!this._classTemplates.TryGetValue(definition, out var template))

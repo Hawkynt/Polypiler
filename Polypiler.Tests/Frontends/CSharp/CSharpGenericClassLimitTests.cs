@@ -35,9 +35,9 @@ public sealed class CSharpGenericClassLimitTests {
     });
   }
 
-  /// <summary>A class used with <c>int</c> and arrays of it, one dimension deeper each time.</summary>
-  private static string Uses(int count) {
-    var calls = string.Join(" + ", Enumerable.Range(0, count).Select(depth => $"new Tag<int{string.Concat(Enumerable.Repeat("[]", depth))}>().Of(n)"));
+  /// <summary>A class used with arrays of <c>int</c>, one dimension deeper each time, the first of them as deep as asked.</summary>
+  private static string Uses(int count, int first = 0) {
+    var calls = string.Join(" + ", Enumerable.Range(first, count).Select(depth => $"new Tag<int{string.Concat(Enumerable.Repeat("[]", depth))}>().Of(n)"));
     return $"public sealed class Tag<T> {{ public int Of(int n) => n + 1; }} public static class Snippet {{ public static int F(int n) => {calls}; }}";
   }
 
@@ -54,12 +54,21 @@ public sealed class CSharpGenericClassLimitTests {
   [Test]
   public void SixtyFiveInstantiations_AreRefused() => IsRefused(Uses(65), "the instantiations of 'Tag<T>' do not end");
 
-  /// <summary>Test design 3 and 4: growth in a body, in the type of a field and over two classes, by an array and by the class.</summary>
+  /// <summary>Test design 2: a type argument of 64 names, and of one more.</summary>
+  [Test]
+  public void TypeArgumentOfSixtyFourNames_IsAccepted() => AgreesWithDotNet(Uses(1, 63), 1);
+
+  /// <summary>Test design 2: a type argument of 65 names, whatever the number of instantiations.</summary>
+  [Test]
+  public void TypeArgumentOfSixtyFiveNames_IsRefused() => IsRefused(Uses(1, 64), "the instantiations of 'Tag<T>' do not end");
+
+  /// <summary>Test design 3 and 4: growth in a body, in the type of a field and over two classes, by an array, by the class and by a pair that doubles it.</summary>
   [TestCase("public sealed class Depth<T> { public int Go(int n) => n < 1 ? 0 : new Depth<T[]>().Go(n - 1); }")]
   [TestCase("public sealed class Depth<T> { public int Go(int n) { if (n < 1) return 0; var d = new Depth<Depth<T>>(); return d.Go(n - 1); } }")]
   [TestCase("public sealed class Depth<T> { private Depth<T[]> _next; public int Go(int n) => n; }")]
-  [TestCase("public sealed class Depth<T> { public int Go(int n) => n < 1 ? 0 : new Other<T[]>().Go(n - 1); } public sealed class Other<T> { public int Go(int n) => new Depth<T>().Go(n); }")]
-  public void InstantiationsThatDoNotEnd_AreRefused(string types)
-    => IsRefused($"{types} public static class Snippet {{ public static int F(int n) => new Depth<int>().Go(n); }}", "the instantiations of 'Depth<T>' do not end");
+  [TestCase("public sealed class Depth<T> { public int Go(int n) => n < 1 ? 0 : new Other<T[]>().Go(n - 1); } public sealed class Other<T> { public int Go(int n) => new Depth<T>().Go(n); }", "Other")]
+  [TestCase("public sealed class Pair<A, B> { public int V; } public sealed class Depth<T> { public int Go(int n) => n < 1 ? 0 : new Depth<Pair<T, T>>().Go(n - 1); }")]
+  public void InstantiationsThatDoNotEnd_AreRefused(string types, string named = "Depth")
+    => IsRefused($"{types} public static class Snippet {{ public static int F(int n) => new Depth<int>().Go(n); }}", $"the instantiations of '{named}<T>' do not end");
 
 }
