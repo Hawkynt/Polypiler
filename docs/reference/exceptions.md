@@ -293,7 +293,9 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   and any other member of an exception are refused by name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
   `super(m)` and `super(m, { cause })` (their `this.name = '…'` is dropped: every backend names the
-  class it writes), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`
+  class it writes), such a class without a constructor down to `Error`, whose implicit
+  `constructor(...args) { super(...args); }` hands `new E()`, `new E(m)` and `new E(m, { cause })` on as
+  `super` would, through every class between (#3677), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`
   of the same arguments, each the library exception its class stands for (#2499), `e.message`,
   `e.cause`, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
   arithmetic family: besides one the source throws, only a `BigInt` division by zero and an invalid

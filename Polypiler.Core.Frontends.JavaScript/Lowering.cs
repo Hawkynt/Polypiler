@@ -139,7 +139,7 @@ internal sealed partial class Lowering(TypeInference types) {
       var inherited = model.Candidate is { Member: MemberKind.Constructor, Class.Base: { } @base } ? @base : null;
       // A constructor of a derived class calls that of its base class first; the fields of its own class get their values after it.
       if (inherited is not null && !(statements is [IrExprStmt { Expression: IrCall { Function: var first } }, ..]
-          && (inherited.IsLibrary ? IrExceptionClass.ConstructorOf(first) is { } library && inherited.Ir.Constructors.Contains(library) : first == inherited.Creator!.Function)))
+          && (inherited.IsLibrary ? IrExceptionClass.ConstructorOf(first) is { } library && inherited.Ir.Constructors.Contains(library) : first == inherited.Creator!.Function || inherited.Forwarding.Values.Any(forwarded => forwarded.Function == first))))
         throw this.Unsupported(model.Candidate.Anchor, "a constructor of a derived class that does not begin with the call of the constructor of its base class");
 
       var bound = this.TakeBound();
