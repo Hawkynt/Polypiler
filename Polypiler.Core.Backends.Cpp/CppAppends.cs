@@ -75,7 +75,8 @@ internal static class CppAppends {
   private static bool IsCount(IrType type) => type == IrType.I32 || type == IrType.F64;
 
   /// <summary>Whether an expression is a variable, a global or a field of one: no append gives it another value.</summary>
-  private static bool IsPath(IrExpr expression) => expression switch {
+  /// <param name="expression">The expression.</param>
+  public static bool IsPath(IrExpr expression) => expression switch {
     IrLocalRef or IrGlobalRef => true,
     IrFieldLoad load => IsPath(load.Target),
     _ => false

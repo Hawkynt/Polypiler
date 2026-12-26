@@ -166,6 +166,13 @@ A list is a `std::vector`, by value where it has one name and as a `std::shared_
 `std::out_of_range` outside the list; its test is inlined and throws in a function of its own, so a loop holds a comparison
 and no call (#3502). A length compared with zero is `empty()`.
 
+A new list that a counted loop appends to is given its capacity in front of the loop (#3604):
+`list.reserve(data.size())`, `list.reserve((data.size() + 3) / 4)` for a step of 4. `CppReserves` asks for the
+number of elements only where the counter ends at the length of an array, a view, a list or a string, at a
+constant up to 65536 or at the smaller of two such, and where nothing leaves the loop early. A number the
+program is only given is not reserved: a loop up to `int.MaxValue` that throws in its third pass must not ask
+for all of that memory.
+
 A write of JavaScript at the length of a list appends, so the frontend gives a test of the index with an
 append on one side. Where the index is known to be inside, `CppListStores` leaves the write alone, and what
 only the test and the two writes shared is written in its place (#3495): `ply_at(x, a) = ply_at(x, a) ^ t`.

@@ -30,11 +30,14 @@ public static partial class CppEmitter {
       var first = declare.Initializer ?? new IrConst(counter.Type, 0);
       if (IrPurity.IsPure(first) && this.TryEmitAppend(statements, index + 1, counter, first, loop, text, indent))
         return true;
-      if (CppElementLoops.Of(declare, loop) is { } each && this.TryEmitElements(each, text, indent))
-        return true;
 
-      var value = this.HeldValue(counter, first);
-      return this.TryEmitStepped(loop, $"{this.TypeOf(counter)} {this.LocalName(counter)} = {CppText.Alone(value)}", text, indent);
+      var (start, reserves) = (text.Length, this.Reserves(counter, first, loop, indent));
+      if (!(CppElementLoops.Of(declare, loop) is { } each && this.TryEmitElements(each, text, indent))
+        && !this.TryEmitStepped(loop, $"{this.TypeOf(counter)} {this.LocalName(counter)} = {CppText.Alone(this.HeldValue(counter, first))}", text, indent))
+        return false;
+
+      text.Insert(start, reserves);
+      return true;
     }
 
     /// <summary>

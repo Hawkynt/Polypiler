@@ -11,14 +11,18 @@ public static partial class CppEmitter {
   private sealed partial class Writer {
 
     private void EmitBlockStatements(IrBlock block, StringBuilder text, int indent, int startIndex = 0) {
-      var outer = this._depth;
+      var (outer, before) = (this._depth, this._before);
       this._depth = indent;
-      for (var i = startIndex; i < block.Statements.Count; ++i)
+      var statements = block.Statements.ToArray();
+      for (var i = startIndex; i < statements.Length; ++i) {
+        this._before = new ArraySegment<IrStmt>(statements, 0, i);
         if (this.TryEmitCounted(block.Statements, i, text, indent))
           ++i;
         else if (!this.TryEmitAppend(block.Statements, i, text, indent))
           this.EmitStatement(block.Statements[i], text, indent);
-      this._depth = outer;
+      }
+
+      (this._depth, this._before) = (outer, before);
     }
 
     private void EmitStatement(IrStmt statement, StringBuilder text, int indent) {
