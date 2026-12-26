@@ -121,6 +121,19 @@ public sealed class CppLiteralTests {
     => Assert.That(Emitted("public static class C { public static int F(int n) { System.Func<string, int> g = s => s.Length + n; return g(\"abc\"); } }"), Does.Contain(" = std::string(\"abc\");"));
 
   [Test]
+  public void TheOutputOfAProgram_HasTheLineEndsOfEveryPlatform()
+    => Assert.That(CompileAndRun(Legalize(ImportCSharp("public static class C { public static int F() { return 1; } }"), CppProfile.Cpp20), CppProfile.Cpp20, """
+      #include "c.hpp"
+      #include <iostream>
+      #ifdef _WIN32
+      #define LINE_END "\n"
+      #else
+      #define LINE_END "\r\n"
+      #endif
+      int main() { std::cout << c::f() << LINE_END << 2 << LINE_END; }
+      """), Is.EqualTo("1\n2\n"));
+
+  [Test]
   public void TheProgram_GivesWhatDotNetGives() {
     var module = ImportCSharp("""
       using System;
