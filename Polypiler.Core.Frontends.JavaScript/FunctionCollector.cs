@@ -226,6 +226,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     }
 
     this.Initialize(program);
+    this.Early();
     return this._candidates.OrderBy(candidate => candidate.Anchor.Start).ToList();
   }
 
