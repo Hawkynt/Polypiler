@@ -254,6 +254,11 @@ public static partial class GoEmitter {
     if (references.Count > 0)
       return references;
 
+    // What is left of the pointers has no form (docs/reference/pointers.md).
+    var pointers = GoPointers.Refusals(module);
+    if (pointers.Count > 0)
+      return [.. pointers.Select(refusal => InexpressibleDescriptor.At($"'{refusal.Problem}' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"function {refusal.Function}" })];
+
     // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
     var overlays = IrOverlays.Of(module);
     if (overlays.Count > 0)
@@ -338,6 +343,8 @@ public static partial class GoEmitter {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
+    // In front of all else, which then sees arrays and integers only.
+    module = GoPointers.Run(module);
     // O0030 before the floats are legalized, and again over the helpers of the library the legalization
     // adds, so that a second legalization finds nothing to do.
     passes ??= TargetPassOptions.Default;
