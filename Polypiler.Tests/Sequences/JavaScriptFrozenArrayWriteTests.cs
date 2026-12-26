@@ -1,0 +1,203 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core;
+using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+
+namespace Polypiler.Tests.Sequences;
+
+/// <summary>
+/// A write to an Array <c>Object.freeze</c> may have frozen (#3477): where the freeze is known it throws node's <c>TypeError</c>, with
+/// node's message, after the operands are evaluated; where it is only possible it is refused by name; an Array no freeze reaches keeps
+/// its code. The expected values are node's on the same source.
+/// </summary>
+[TestFixture]
+public sealed class JavaScriptFrozenArrayWriteTests {
+
+  private const string Source = """
+    const TABLE = Object.freeze([4, 5]);
+    export function stored(i) { const a = Object.freeze([1, 2, 3]); try { a[i] = 9; return 'stored'; } catch (e) { return e.message; } }
+    export function stepped(i) { const a = Object.freeze([1, 2, 3]); try { a[i]++; return 'stepped'; } catch (e) { return e.message; } }
+    export function added(i) { const a = Object.freeze([1, 2, 3]); try { a[i] += 5; return 'added'; } catch (e) { return e.message; } }
+    export function measured(n) { const a = Object.freeze([1, 2, 3]); try { a.length = n; return 'measured'; } catch (e) { return e.message; } }
+    export function pushed(n) { const a = [1, 2]; Object.freeze(a); try { a.push(n); return 'pushed'; } catch (e) { return e.message; } }
+    export function unshifted(n) { const a = [1, 2]; Object.freeze(a); try { a.unshift(n); return 'unshifted'; } catch (e) { return e.message; } }
+    export function popped(n) { const a = n > 0 ? [1, 2, 3] : []; Object.freeze(a); try { a.pop(); return 'popped'; } catch (e) { return e.message; } }
+    export function shifted(n) { const a = n === 0 ? [] : n === 1 ? [7] : [7, 8]; Object.freeze(a); try { a.shift(); return 'shifted'; } catch (e) { return e.message; } }
+    export function before(n) { const a = [1, 2, 3]; a[0] = n; a.push(4); Object.freeze(a); try { a[1] = n; return 'after'; } catch (e) { return e.message + ' ' + a[0] + ' ' + a.length; } }
+    export function never(n) { const a = [1, 2, 3]; a[0] = n; a.push(n); return a[0] + a[3]; }
+    export function order(n) { const a = Object.freeze([1, 2, 3]); let log = 0; try { a[(log = log * 10 + 1, 0)] = (log = log * 10 + 2, n); } catch (e) { log = log * 10 + 3; } return log; }
+    export function pushOrder(n) { const a = Object.freeze([1]); let log = 0; try { a.push((log = 7, n)); } catch (e) { log = log * 10 + 3; } return log; }
+    export function global(i) { try { TABLE[i] = 1; return 'stored'; } catch (e) { return e.message; } }
+    export function read(i) { return TABLE[i] * 10 + TABLE.length; }
+    """;
+
+  private const string Assigned = "Cannot assign to read only property '{0}' of object '[object Array]'";
+  private const string Added = "Cannot add property {0}, object is not extensible";
+  private const string Deleted = "Cannot delete property '{0}' of [object Array]";
+
+  private static ImportResult _imported = null!;
+  private static GeneratedCSharp _compiled = null!;
+
+  private static ImportResult Translate(string source, string path = "m.mjs") => JavaScriptFrontend.Import(path, source);
+
+  [OneTimeSetUp]
+  public static void Import() {
+    _imported = Translate(Source);
+    Assert.That(_imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", _imported.Diagnostics));
+    Assert.That(IrVerifier.Verify(_imported.Module!), Is.Empty);
+    _compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(_imported.Module!, CSharpProfile.Default)[0].Content, false);
+  }
+
+  private static object? Run(string function, double argument) {
+    var interpreted = IrInterpreter.Call(_imported.Module!, function, [argument]);
+    Assert.That(_compiled.Method(function).Invoke(null, [argument]), Is.EqualTo(interpreted));
+    return interpreted;
+  }
+
+  /// <summary>
+  /// Happy path and error paths: each write to an Array its declaration or an earlier statement freezes throws node's TypeError, whose
+  /// message tells an element that exists from one that would be added, and an empty Array from a full one.
+  /// </summary>
+  [TestCase("stored", 0.0, Assigned, "0")]
+  [TestCase("stored", 2.0, Assigned, "2")]
+  [TestCase("stored", 3.0, Added, "3")]
+  [TestCase("stored", -1.0, Added, "-1")]
+  [TestCase("stepped", 1.0, Assigned, "1")]
+  [TestCase("stepped", 5.0, Added, "5")]
+  [TestCase("added", 0.0, Assigned, "0")]
+  [TestCase("added", 3.0, Added, "3")]
+  [TestCase("measured", 0.0, Assigned, "length")]
+  [TestCase("measured", 3.0, Assigned, "length")]
+  [TestCase("pushed", 5.0, Added, "2")]
+  [TestCase("unshifted", 5.0, Added, "2")]
+  [TestCase("popped", 1.0, Deleted, "2")]
+  [TestCase("popped", 0.0, Assigned, "length")]
+  [TestCase("shifted", 0.0, Assigned, "length")]
+  [TestCase("shifted", 1.0, Deleted, "0")]
+  [TestCase("shifted", 2.0, Assigned, "0")]
+  [TestCase("global", 0.0, Assigned, "0")]
+  [TestCase("global", 2.0, Added, "2")]
+  public void AWriteToAFrozenArray_ThrowsNodesTypeError(string function, double argument, string message, string property)
+    => Assert.That(Run(function, argument), Is.EqualTo(string.Format(System.Globalization.CultureInfo.InvariantCulture, message, property)));
+
+  /// <summary>
+  /// Boundaries and equivalence classes: the writes before the freeze are made and the first after it throws; the operands are evaluated
+  /// in order before the throw; an Array no freeze reaches keeps its writes, and a frozen one its reads.
+  /// </summary>
+  [TestCase("before", 6.0, "Cannot assign to read only property '1' of object '[object Array]' 6 4")]
+  [TestCase("never", 6.0, 12.0)]
+  [TestCase("order", 6.0, 123.0)]
+  [TestCase("pushOrder", 6.0, 73.0)]
+  [TestCase("read", 1.0, 52.0)]
+  public void AWriteBeforeTheFreeze_IsMade(string function, double argument, object expected)
+    => Assert.That(expected is string ? Run(function, argument) : Convert.ToDouble(Run(function, argument)), Is.EqualTo(expected));
+
+  /// <summary>A frozen Array is no deviation any more: the import names no caveat for it.</summary>
+  [Test]
+  public void AFrozenArray_CarriesNoCaveat()
+    => Assert.That(_imported.Caveats.Select(caveat => caveat.Id), Does.Not.Contain("js-frozen"));
+
+  /// <summary>
+  /// Error paths and equivalence classes: an Array frozen on one path only, through an alias, in another function or in a loop is only
+  /// possibly frozen there, as node throws on the path that froze it; the issue's constructor that pushes onto a list one caller may have
+  /// frozen; the writes to a frozen Array whose throw depends on its length or range; a store outside strict code, which JavaScript ignores.
+  /// </summary>
+  [TestCase("export function f(n) { const a = [1]; if (n < 0) Object.freeze(a); a.push(2); return a.length; }", "push of an Array that may be frozen")]
+  [TestCase("export function f() { const a = [1]; const b = a; Object.freeze(b); a.push(2); return a.length; }", "push of an Array that may be frozen")]
+  [TestCase("function freeze(x) { Object.freeze(x); } export function f() { const a = [1]; freeze(a); a[0] = 2; return a[0]; }", "a store into an element of an Array that may be frozen")]
+  [TestCase("export function f() { const a = []; for (let i = 0; i < 2; i++) { a.push(i); Object.freeze(a); } return a.length; }", "push of an Array that may be frozen")]
+  [TestCase("export function f(n) { const a = [1]; if (n < 0) Object.freeze(a); a.length = 0; return a.length; }", "a store of length of an Array that may be frozen")]
+  [TestCase("export function f(n) { const a = [1]; if (n < 0) Object.freeze(a); a[0]++; return a[0]; }", "a step of an element of an Array that may be frozen")]
+  [TestCase("""
+    class Frozen {
+      /** @param {int32} n @param {Frozen[]} other @param {int32[]} list */
+      constructor(n, other, list) { other.push(this); list.push(n); /** @type {int32} */ this.n = n; }
+    }
+    export function frozen(n) {
+      /** @type {Frozen[]} */ const other = [];
+      /** @type {int32[]} */ const list = [];
+      if (n < 0) Object.freeze(list);
+      try { const made = new Frozen(n, other, list); other.push(made); } catch (e) { }
+      return other[0].n + 1;
+    }
+    """, "push of an Array that may be frozen")]
+  [TestCase("export function f() { const a = Object.freeze([3, 1]); a.splice(0, 1); return a.length; }", "splice of a frozen Array")]
+  [TestCase("export function f() { const a = Object.freeze([3, 1]); a.fill(0); return a[0]; }", "fill of a frozen Array")]
+  [TestCase("export function f() { const a = Object.freeze([3, 1]); a.sort(); return a[0]; }", "sort of a frozen Array")]
+  [TestCase("export function f() { const a = Object.freeze([3, 1]); a.reverse(); return a[0]; }", "reverse of a frozen Array")]
+  [TestCase("export function f() { const a = Object.freeze([3, 1]); a.copyWithin(0, 1); return a[0]; }", "copyWithin of a frozen Array")]
+  public void APossibleFreeze_IsRefused(string source, string message) {
+    var result = Translate(source);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains($"'{message}' is not supported yet"), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>
+  /// Equivalence classes of the ways a frozen Array reaches a write: a field, a result, an element of an array, a loop over one, the
+  /// parameter of a callback of forEach and of reduce, the result of map, a destructuring, a choice, a getter, a
+  /// constructor's super call and a static field. Each write may meet the frozen Array, which node throws on, and is refused by name.
+  /// </summary>
+  [TestCase("class H { constructor(t) { this.t = t; } bump() { this.t[0] = 1; } } export function f() { const h = new H(Object.freeze([1])); h.bump(); return 1; }", "a store into an element")]
+  [TestCase("function g() { return Object.freeze([1]); } export function f() { const a = g(); a.push(1); return a.length; }", "push")]
+  [TestCase("const T = Object.freeze([Object.freeze([1]), [2]]); export function f() { const r = T[1]; r.push(3); return r.length; }", "push")]
+  [TestCase("const T = [Object.freeze([1])]; export function f() { let n = 0; for (const r of T) { r.push(1); n++; } return n; }", "push")]
+  [TestCase("export function f() { const T = [Object.freeze([1])]; T.forEach(r => { r.push(2); }); return T.length; }", "push")]
+  [TestCase("export function f() { const T = [Object.freeze([1])]; return T.reduce((s, r) => { r.push(1); return s + 1; }, 0); }", "push")]
+  [TestCase("export function f() { const T = [1]; const U = T.map(() => Object.freeze([1])); U[0][0] = 2; return U.length; }", "a store into an element")]
+  [TestCase("export function f() { const [r] = [Object.freeze([1])]; r.push(2); return r.length; }", "push")]
+  [TestCase("export function f(n) { const a = n > 0 ? Object.freeze([1]) : [2]; a.push(3); return a.length; }", "push")]
+  [TestCase("class H { constructor() { this._t = Object.freeze([1]); } get t() { return this._t; } } export function f() { const h = new H(); h.t.push(1); return 1; }", "push")]
+  [TestCase("class B { constructor(t) { this.t = t; } } class D extends B { constructor() { super(Object.freeze([1])); } } export function f() { const d = new D(); d.t.push(1); return 1; }", "push")]
+  [TestCase("class S { static T = Object.freeze([1]); } export function f() { S.T.push(1); return S.T.length; }", "push")]
+  public void AFreezeThatReachesAWrite_IsRefused(string source, string write) {
+    var result = Translate(source);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains($"'{write} of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>
+  /// Error paths: a frozen Array that leaves the file - the result of an exported function, an exported variable, a field of an exported
+  /// class - may come back to an exported function from outside, as <c>bump(table())</c> throws in node: its write to its parameter is
+  /// refused by name.
+  /// </summary>
+  [TestCase("const T = Object.freeze([1, 2]); export function table() { return T; } /** @param {number[]} a */ export function bump(a) { a[0] = 5; return a[0]; }", "a store into an element")]
+  [TestCase("export const T = Object.freeze([1, 2]); /** @param {number[]} a */ export function bump(a) { a[0] = 5; return a[0]; }", "a store into an element")]
+  [TestCase("export class H { constructor() { this.t = Object.freeze([1]); } } /** @param {number[]} a */ export function bump(a) { a[0] = 5; return a[0]; }", "a store into an element")]
+  public void AFrozenArrayThatLeavesTheFile_MakesExportedParametersPossiblyFrozen(string source, string write) {
+    var result = Translate(source);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains($"'{write} of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>Boundary: a frozen Array the file keeps to itself never reaches an exported parameter, whose writes are made as node makes them.</summary>
+  [Test]
+  public void AFrozenArrayKeptInTheFile_LeavesExportedParametersWritable() {
+    var result = Translate("const T = Object.freeze([1, 2]); export function first() { return T[0]; } /** @param {number[]} a */ export function bump(a) { a[0] = 5; return a[0]; }");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "bump", [new double[] { 1.0 }])), Is.EqualTo(5.0));
+  }
+
+  /// <summary>
+  /// Equivalence classes: a spread, a slice, Array.from and map of a frozen Array are new Arrays, which the writes change as node does;
+  /// a frozen object freezes no Array.
+  /// </summary>
+  [TestCase("export function f() { const a = Object.freeze([1]); const b = [...a]; b.push(2); return b.length * 10 + a.length; }", 21.0)]
+  [TestCase("export function f() { const a = Object.freeze([1]); const b = a.slice(); b.push(2); return b.length * 10 + a.length; }", 21.0)]
+  [TestCase("export function f() { const a = Object.freeze([1]); const b = Array.from(a); b[1] = 2; return b.length * 10 + a.length; }", 21.0)]
+  [TestCase("export function f() { const a = Object.freeze([1, 2]); const b = a.map(x => x * 2); b[0] = 7; return b[0] * 10 + a[0]; }", 71.0)]
+  [TestCase("const E = Object.freeze({ A: 4 }); export function f() { const a = [1]; a[0] = E.A; a.push(2); return a[0] * 10 + a.length; }", 42.0)]
+  public void ACopyOfAFrozenArray_IsWritten(string source, double expected) {
+    var result = Translate(source);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(expected));
+  }
+
+  /// <summary>Outside strict code JavaScript ignores a store into a frozen Array, where a method still throws: the store is refused by name.</summary>
+  [Test]
+  public void AStoreOutsideStrictCode_IsRefused() {
+    var result = Translate("function f() { var a = Object.freeze([1]); a[0] = 2; return a[0]; }", "m.js");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'a store into an element of a frozen Array outside strict code' is not supported yet"), string.Join("; ", result.Diagnostics));
+  }
+}

@@ -43,8 +43,6 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>Whether a lowered function stores a Number that may have a fraction where JSDoc states an integer type, which is checked there.</summary>
   public bool TrapsFraction { get; private set; }
 
-  /// <summary>Whether an array is handed to <c>Object.freeze</c>, which the translation takes as the array itself (#2343).</summary>
-  public bool Freezes { get; private set; }
 
   /// <summary>Whether an Array another place may hold is copied into a list where a list is expected (#2571).</summary>
   public bool CopiesArray { get; private set; }
@@ -700,6 +698,15 @@ internal sealed partial class Lowering(TypeInference types) {
 
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step, a call, or several separated by commas.</summary>
   private void Effect(Expression expression, List<IrStmt> into) {
+    // A write to an Array that may be frozen throws, or is refused (#3477).
+    if (this.FrozenWrite(expression) is { } frozen) {
+      into.Add(new IrExprStmt(frozen));
+      return;
+    }
+
+    if (expression is AssignmentExpression { Right: AssignmentExpression } chained)
+      this.FrozenChain(chained);
+
     if (expression is AssignmentExpression { Operator: Operator.Assignment, Right: AssignmentExpression { Operator: Operator.Assignment } } chain) {
       this.Chain(chain, into);
       return;
