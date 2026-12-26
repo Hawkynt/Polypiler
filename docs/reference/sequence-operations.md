@@ -251,6 +251,10 @@ is an Array: its stated elements are the hint, and the parameter holds the eleme
 of wider numbers (#2428, #3540). So an exported function still takes what its JSDoc states. An argument whose elements the
 stated ones hold changes nothing.
 
+A function that only reads a parameter - its elements, its length, a test for null, a copy by `new Uint8Array(a)`,
+`Array.from(a)` or `a.slice(…)` (ECMA-262 §23.1.3.28, #3542) - takes an Array of narrower numbers where it reads one of
+wider numbers as a copy, each element converted (#2519): nobody writes the copy, so nobody sees it is one.
+
 `sort()` of a typed array without a comparator orders by number, as TypedArraySortCompare (ECMA-262
 23.2.4.7) does: -0 before +0 and every NaN after every number, by the same stable sort with that
 comparator; an integer narrower than 32 bits compares as an `int32` (#2760).
