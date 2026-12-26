@@ -2,6 +2,8 @@
 
 <!-- status: planned -->
 > **Status: planned.** Not implemented yet — tracked in [#273](https://github.com/Hawkynt/Polypiler/issues/273). Once implemented it is switched off with `--disable-opt O0143`.
+>
+> The C++ backend writes a loop that only appends consecutive elements to a list as one `insert`, at every `--opt` level ([#3435](https://github.com/Hawkynt/Polypiler/issues/3435)).
 
 ## What it does
 

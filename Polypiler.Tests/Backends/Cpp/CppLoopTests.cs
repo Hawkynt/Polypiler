@@ -39,7 +39,7 @@ public sealed class CppLoopTests {
   [Test]
   public void AWhileThatEndsWithItsStep_IsAForLoop() {
     var source = Emitted(Declared(_i), new IrWhile(Below(R(_n)), Block(Count(), Up(_i))));
-    Assert.That(source, Does.Contain("  for (std::int32_t i = 0; i < n; ++i) {\n    s = "));
+    Assert.That(source, Does.Contain("  for (std::int32_t i = 0; i < n; ++i) {\n    s "));
     Assert.That(source, Does.Not.Contain("while").And.Not.Contain("static_cast<std::uint32_t>(i)"));
   }
 
@@ -58,7 +58,7 @@ public sealed class CppLoopTests {
   [TestCase(IrBinaryOp.LessOrEqual, Max - 1, 1, "++i")]
   [TestCase(IrBinaryOp.LessOrEqual, Max, 1, "ply_pre_inc(i)")]
   [TestCase(IrBinaryOp.Less, Max - 3, 4, "i += 4")]
-  [TestCase(IrBinaryOp.Less, Max - 2, 4, "i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 4u)")]
+  [TestCase(IrBinaryOp.Less, Max - 2, 4, "i += 4u")]
   [TestCase(IrBinaryOp.Equal, Max - 1, 1, "++i")]
   [TestCase(IrBinaryOp.Equal, Max, 1, "ply_pre_inc(i)")]
   [TestCase(IrBinaryOp.NotEqual, 9, 1, "ply_pre_inc(i)")]
@@ -67,7 +67,7 @@ public sealed class CppLoopTests {
   [TestCase(IrBinaryOp.GreaterOrEqual, Min + 1, -1, "--i")]
   [TestCase(IrBinaryOp.GreaterOrEqual, Min, -1, "ply_pre_dec(i)")]
   [TestCase(IrBinaryOp.Greater, Min + 3, -4, "i -= 4")]
-  [TestCase(IrBinaryOp.Greater, Min + 2, -4, "i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) - 4u)")]
+  [TestCase(IrBinaryOp.Greater, Min + 2, -4, "i -= 4u")]
   [TestCase(IrBinaryOp.Equal, Min + 1, -1, "--i")]
   [TestCase(IrBinaryOp.Less, 9, -1, "ply_pre_dec(i)")]
   public void AStepOfASignedCounter_IsTheOperatorWhereTheConditionLeavesRoom(IrBinaryOp op, long bound, long amount, string step) {
@@ -89,7 +89,7 @@ public sealed class CppLoopTests {
   [Test]
   public void ABoundThatIsNoConstant_LeavesRoomForOne() {
     Assert.That(Step(Below(R(_n)), Up(_i)), Is.EqualTo("++i"));
-    Assert.That(Step(Below(R(_n)), Up(_i, 2)), Is.EqualTo("i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 2u)"));
+    Assert.That(Step(Below(R(_n)), Up(_i, 2)), Is.EqualTo("i += 2u"));
     Assert.That(Step(Bin(IrBinaryOp.LessOrEqual, R(_i), R(_n)), Up(_i)), Is.EqualTo("ply_pre_inc(i)"));
     Assert.That(Step(Bin(IrBinaryOp.Greater, R(_i), R(_n)), Down(_i)), Is.EqualTo("--i"));
     Assert.That(Step(Bin(IrBinaryOp.Less, R(_n), I(9)), Up(_i)), Is.EqualTo("ply_pre_inc(i)"), "another variable is bounded");
@@ -166,24 +166,24 @@ public sealed class CppLoopTests {
     Assert.That(Step(Bin(IrBinaryOp.NotEqual, R(_i), R(_n)), step), Is.EqualTo("i = ply_checked_add<std::int32_t>(i, 1)"));
     Assert.That(Step(word, Bin(IrBinaryOp.LessOrEqual, R(word), U(uint.MaxValue)), new IrAssign(word, Bin(IrBinaryOp.AddChecked, R(word), U(1)))), Is.EqualTo("x = ply_checked_add<std::uint32_t>(x, 1u)"));
     Assert.That(Step(word, Bin(IrBinaryOp.Greater, R(word), U(0)), new IrAssign(word, Bin(IrBinaryOp.SubtractChecked, R(word), U(1)))), Is.EqualTo("--x"));
-    Assert.That(Step(Bin(IrBinaryOp.NotEqual, R(_i), R(_n)), new IrExprStmt(new IrStep(R(_i), true, false, true))), Is.EqualTo("(i = ply_checked_add<std::int32_t>(i, 1))"));
+    Assert.That(Step(Bin(IrBinaryOp.NotEqual, R(_i), R(_n)), new IrExprStmt(new IrStep(R(_i), true, false, true))), Is.EqualTo("i = ply_checked_add<std::int32_t>(i, 1)"));
   }
 
   [Test]
-  public void AStepByAShiftOrAProduct_IsWrittenAsBefore() {
+  public void AStepByAShiftOrAProduct_IsTheOperator() {
     var shift = new IrAssign(_i, Bin(IrBinaryOp.ShiftRight, R(_i), I(1)));
-    Assert.That(Loop(new IrDeclare(_i, I(256)), new IrWhile(Bin(IrBinaryOp.Greater, R(_i), I(0)), Block(Count(), shift))), Is.EqualTo("for (std::int32_t i = 256; i > 0; i = (i >> 1)) {"));
+    Assert.That(Loop(new IrDeclare(_i, I(256)), new IrWhile(Bin(IrBinaryOp.Greater, R(_i), I(0)), Block(Count(), shift))), Is.EqualTo("for (std::int32_t i = 256; i > 0; i >>= 1) {"));
     var product = new IrAssign(_i, Bin(IrBinaryOp.Multiply, R(_i), I(3)));
-    Assert.That(Loop(new IrDeclare(_i, I(1)), new IrWhile(Below(R(_n)), Block(Count(), product))), Does.StartWith("for (std::int32_t i = 1; i < n; i = "));
+    Assert.That(Loop(new IrDeclare(_i, I(1)), new IrWhile(Below(R(_n)), Block(Count(), product))), Does.StartWith("for (std::int32_t i = 1; i < n; i *= 3u) {"));
     // The amount of the smallest number has no number of its type.
-    Assert.That(Step(Below(I(0)), Up(_i, Min)), Does.StartWith("i = static_cast<std::int32_t>("));
+    Assert.That(Step(Below(I(0)), Up(_i, Min)), Is.EqualTo("i -= 2147483648u"));
   }
 
   [Test]
   public void AStepByAnotherOperation_IsNoCounter() {
     var masked = new IrAssign(_i, Bin(IrBinaryOp.And, R(_i), I(3)));
     Assert.That(Emitted(Declared(_i), new IrWhile(Below(R(_n)), Block(Count(), masked))), Does.Contain("while ("));
-    Assert.That(Emitted(Declared(_i), For(Below(R(_n)), masked, Count())), Does.Contain("  for (; i < n; i = (i & 3)) {"));
+    Assert.That(Emitted(Declared(_i), For(Below(R(_n)), masked, Count())), Does.Contain("  for (; i < n; i &= 3) {"));
     Assert.That(Emitted(Declared(_i), For(Below(R(_n)), new IrAssign(_i, I(9)), Count())), Does.Contain("  for (; i < n; i = 9) {"));
     var flag = L("flag", IrType.Bool);
     Assert.That(Emitted(new IrDeclare(flag, B(true)), For(R(flag), new IrAssign(flag, B(false)), Count())), Does.Contain("  for (; flag; flag = false) {"));
@@ -201,7 +201,7 @@ public sealed class CppLoopTests {
     Assert.That(Step(x, Bin(IrBinaryOp.LessOrEqual, R(x), U64(ulong.MaxValue - 1)), step), Is.EqualTo("++x"));
     Assert.That(Step(x, Bin(IrBinaryOp.LessOrEqual, R(x), U64(ulong.MaxValue)), step), Is.EqualTo("x = ply_checked_add<std::uint64_t>(x, 1ULL)"));
     var narrow = L("x", IrType.I16);
-    Assert.That(Step(narrow, Bin(IrBinaryOp.Less, new IrConvert(IrType.I32, R(narrow)), I(9)), new IrExprStmt(new IrStep(R(narrow), true, false, true))), Is.EqualTo("(x = ply_checked_add<std::int16_t>(x, 1))"));
+    Assert.That(Step(narrow, Bin(IrBinaryOp.Less, new IrConvert(IrType.I32, R(narrow)), I(9)), new IrExprStmt(new IrStep(R(narrow), true, false, true))), Is.EqualTo("x = ply_checked_add<std::int16_t>(x, 1)"));
   }
 
   /// <summary>A <c>continue</c> of the loop would run the step of a <c>for</c>.</summary>
@@ -236,7 +236,7 @@ public sealed class CppLoopTests {
     Assert.That(Emitted(Declared(_i), new IrWhile(Bin(IrBinaryOp.Less, R(_s), R(_n)), Block(Count(), Up(_i)))), Does.Contain("while ("), "the condition does not name it");
     Assert.That(Emitted(Declared(_i), Count(), new IrWhile(Below(R(_n)), Block(Count(), Up(_i)))), Does.Contain("while ("), "a statement between the two");
     Assert.That(Emitted(Declared(_i), new IrFor(Below(R(_n)), Block(Count()), Block())), Does.Contain("while ("), "no step");
-    Assert.That(Emitted(Declared(_i), new IrFor(Below(R(_n)), Block(Count()), Block(Up(_i), Down(_n)))), Does.Contain("for (; (i < n); [&]() {"), "two steps");
+    Assert.That(Emitted(Declared(_i), new IrFor(Below(R(_n)), Block(Count()), Block(Up(_i), Down(_n)))), Does.Contain("for (; i < n; [&]() {"), "two steps");
   }
 
   [Test]

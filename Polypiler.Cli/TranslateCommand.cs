@@ -1232,7 +1232,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     RuleTarget.Neutral,
     [new(Profile, Choice(CppProfile.Names)), new(Namespace, "<name>"), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? CppProfileOf(options).Error,
-    (module, options) => CppEmitter.Legalize(module, implementations, CppProfileOf(options).Profile!, FloatModeOf(options)),
+    (module, options) => CppEmitter.Legalize(module, implementations, CppProfileOf(options).Profile!, FloatModeOf(options), PassesOf(options)),
     (module, options) => CppEmitter.Check(module, CppProfileOf(options).Profile!),
     (module, options, _, _) => CppEmitter.EmitTarget(module, CppProfileOf(options).Profile!, new CppEmitOptions {
       Namespace = options.GetValueOrDefault(Namespace)
