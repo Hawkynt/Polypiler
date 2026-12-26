@@ -55,6 +55,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>Makes a function the one whose expressions are typed.</summary>
   public void Enter(FunctionModel model) => this._scope = model;
 
+  /// <summary>Whether a function is an int32 copy that reads a member as a field of one of its parameters it bounds (#3405).</summary>
+  internal static bool IsBounded(FunctionModel model, MemberExpression member)
+    => model.Candidate.Bounded.Count > 0 && member is { Computed: false, Object: Identifier held, Property: Identifier { Name: var key } }
+      && model.Bindings.GetValueOrDefault(held) is Variable { IsParameter: true } parameter && model.Candidate.Bounded.Contains((model.Parameters.IndexOf(parameter), key));
+
   /// <summary>The names of the function whose expressions are typed.</summary>
   public Binder Names => this._binders[this._scope!];
 
