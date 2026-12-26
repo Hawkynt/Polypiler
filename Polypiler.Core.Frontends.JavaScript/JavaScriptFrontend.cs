@@ -189,12 +189,6 @@ public static partial class JavaScriptFrontend {
   public const string StatedFraction = "js-stated-fraction";
 
   /// <summary>
-  /// The caveat of an Array handed to <c>Object.freeze</c>, which the translation takes as the array
-  /// itself: a write to it afterwards is made, where JavaScript ignores it or throws a TypeError.
-  /// </summary>
-  public const string Frozen = "js-frozen";
-
-  /// <summary>
   /// The caveat of an Array another place may hold that reaches a list (#2571): the translation copies it into the list, so a
   /// write through the list is not seen through the Array, and the other way round, where JavaScript has the one object.
   /// </summary>
@@ -205,11 +199,6 @@ public static partial class JavaScriptFrontend {
     "an Array another place may hold reaches a variable, a parameter or a field that grows as a list, or one that holds wider numbers "
     + "than the Array: the imported code copies it into the list or the wider array, so a write through one is not seen through the "
     + "other, where JavaScript has the one Array");
-
-  private static readonly ImportCaveat _frozen = new(
-    Frozen,
-    "an Array is handed to Object.freeze, which the imported code takes as the array itself: a later write to one of its "
-    + "elements is made, where JavaScript leaves the frozen Array as it is and throws a TypeError in strict code");
 
   private static readonly ImportCaveat _statedFraction = new(
     StatedFraction,
@@ -497,8 +486,6 @@ public static partial class JavaScriptFrontend {
     if (lowering.TrapsFraction)
       caveats.Add(_statedFraction);
 
-    if (lowering.Freezes)
-      caveats.Add(_frozen);
 
     if (lowering.CopiesArray)
       caveats.Add(_arrayCopy);
