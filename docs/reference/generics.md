@@ -59,12 +59,14 @@ is -1: neither `===` alone nor `indexOf`/`includes` is ever written for it.
 | [generic math](#generic-math) of the eight integer types: a constraint of `System.Numerics` such as `IBinaryInteger<T>` | the operations of the type argument; the definition has no template | supported |
 | generic math on another type (`double`, `char`) | - | `PLY1002`: "generic math on double" |
 | a public generic method that nothing in the module instantiates | - | `PLY1002`: "'IndexOf' has no instantiation; name one with --instantiate" |
-| polymorphic recursion (`Depth<T>` calls `Depth<T[]>`), instantiations that do not end | - | `PLY1002`: "the instantiations of 'Depth<T>' do not end" |
+| polymorphic recursion (`Depth<T>` calls `Depth<T[]>`, or a class `Depth<T>` names `Depth<T[]>`), instantiations that do not end: more than 64 of one definition, or a type argument of a class of more than 64 names | - | `PLY1002`: "the instantiations of 'Depth<T>' do not end" |
 | `typeof(T)`, `is T`, `as T`, variance, another constraint, a generic method of a class, a static field of a generic class, a generic class in a hierarchy | - | `PLY1002` naming it |
 
 Instantiations are collected from the module's own code: from every method that is not generic, from
-the bodies of the instantiations, and from `--instantiate`. A private generic method nothing calls is
-dropped. `--instantiate "<Method>[<type>,…]"` (repeatable, or several separated by commas) names an
+the bodies of the instantiations, and from `--instantiate`. A private generic method nothing calls
+is dropped. An instantiation of a class is declared at its first use, which may be any member: a
+call on a new object or on the class itself, a method group, a property, a field.
+`--instantiate "<Method>[<type>,…]"` (repeatable, or several separated by commas) names an
 instantiation of a public generic method the class itself does not use; the types are C# types - a
 keyword, a type of the file, an array of either. A malformed instantiation, a method that is no
 generic method of the class, a type that is none and another number of type arguments are mistakes

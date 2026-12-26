@@ -22,7 +22,10 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>How many instantiations one generic method may have before its instantiations are taken not to end.</summary>
+  /// <summary>
+  /// How many instantiations one generic method or class may have, and how many names a type argument of a
+  /// class, before the instantiations are taken not to end.
+  /// </summary>
   private const int InstantiationLimit = 64;
 
   /// <summary>The generic methods of the static class, by their definitions, with where they are declared.</summary>
@@ -180,7 +183,7 @@ internal sealed partial class Lowering {
     if (model.Inner.GetSymbolInfo(site).Symbol is IMethodSymbol { IsGenericMethod: true } written
         && SymbolEqualityComparer.Default.Equals(written.OriginalDefinition, this._definition)
         && written.TypeArguments.Any(argument => argument is not ITypeParameterSymbol && Mentions(argument, definition.TypeParameters)))
-      throw new UnsupportedException(site, $"the instantiations of '{Display(definition)}' do not end");
+      throw new UnsupportedException(site, $"the instantiations of '{Display(definition, definition.TypeParameters)}' do not end");
 
     var name = IrGenerics.Mangle(this.BaseName(method), method.TypeArguments.Select(argument => this.Map(argument, site)));
     if (this._standIns is not null) {
@@ -196,7 +199,7 @@ internal sealed partial class Lowering {
     RequireIntegers(definition.TypeParameters, method.TypeArguments, site);
 
     if (this._instances.Values.Count(instance => SymbolEqualityComparer.Default.Equals(instance.OriginalDefinition, definition)) >= InstantiationLimit)
-      throw new UnsupportedException(site, $"the instantiations of '{Display(definition)}' do not end");
+      throw new UnsupportedException(site, $"the instantiations of '{Display(definition, definition.TypeParameters)}' do not end");
 
     this._instances[name] = method;
     this._pending.Enqueue(name);
@@ -219,8 +222,24 @@ internal sealed partial class Lowering {
     _ => false
   };
 
+  /// <summary>
+  /// How many names and array brackets a type is written with, counted no further than just beyond a limit:
+  /// a class that names itself with <c>Pair&lt;T, T&gt;</c> doubles them each time.
+  /// </summary>
+  private static int Names(ITypeSymbol type, int limit) {
+    var count = 0;
+    var open = new Stack<ITypeSymbol>([type]);
+    while (count <= limit && open.TryPop(out var next)) {
+      ++count;
+      foreach (var part in next switch { IArrayTypeSymbol array => [array.ElementType], INamedTypeSymbol named => named.TypeArguments, _ => [] })
+        open.Push(part);
+    }
+
+    return count;
+  }
+
   /// <summary>A generic definition as the source names it, with its type parameters: <c>Depth&lt;T&gt;</c>.</summary>
-  private static string Display(IMethodSymbol definition) => $"{definition.Name}<{string.Join(", ", definition.TypeParameters.Select(parameter => parameter.Name))}>";
+  private static string Display(ISymbol definition, IEnumerable<ITypeParameterSymbol> parameters) => $"{definition.Name}<{string.Join(", ", parameters.Select(parameter => parameter.Name))}>";
 
   /// <summary>
   /// Lowers the instantiations the module reaches, those <c>--instantiate</c> names first, and the
@@ -398,6 +417,10 @@ internal sealed partial class Lowering {
     var (file, semantics, syntax) = source;
     var definition = type.OriginalDefinition;
     RequireIntegers(definition.TypeParameters, type.TypeArguments, syntax);
+    if (type.TypeArguments.Any(argument => Names(argument, InstantiationLimit) > InstantiationLimit)
+        || this._classes.Keys.Count(known => SymbolEqualityComparer.Default.Equals(known.OriginalDefinition, definition)) >= InstantiationLimit)
+      throw new UnsupportedException(syntax, $"the instantiations of '{Display(definition, definition.TypeParameters)}' do not end");
+
     if (!this._classTemplates.TryGetValue(definition, out var template))
       this._classTemplates[definition] = template = new IrGenericClassTemplate();
 
