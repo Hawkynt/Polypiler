@@ -45,6 +45,9 @@ public sealed class JavaScriptFrozenArrayWriteTests {
 
   private static ImportResult Translate(string source, string path = "m.mjs") => JavaScriptFrontend.Import(path, source);
 
+  /// <summary>A script imported as the command line imports it: linked as a module graph, its wrapper and its exports read and blanked.</summary>
+  private static ImportResult Linked(string source) => JavaScriptFrontend.Import("m.js", source, read: _ => null);
+
   [OneTimeSetUp]
   public static void Import() {
     _imported = Translate(Source);
@@ -166,9 +169,42 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   [TestCase("const T = Object.freeze([1, 2]); export function table() { return T; } /** @param {number[]} a */ export function bump(a) { a[0] = 5; return a[0]; }", "a store into an element")]
   [TestCase("export const T = Object.freeze([1, 2]); /** @param {number[]} a */ export function bump(a) { a[0] = 5; return a[0]; }", "a store into an element")]
   [TestCase("export class H { constructor() { this.t = Object.freeze([1]); } } /** @param {number[]} a */ export function bump(a) { a[0] = 5; return a[0]; }", "a store into an element")]
+  [TestCase("export class S { static T = Object.freeze([1]); } /** @param {number[]} a */ export function bump(a) { a[0] = 5; return a[0]; }", "a store into an element")]
+  [TestCase("const T = Object.freeze([1, 2]); /** @param {function(number[]): number} f */ export function give(f) { return f(T); } export function run() { return give(a => a.length); } /** @param {number[]} a */ export function bump(a) { a[0] = 5; return a[0]; }", "a store into an element")]
   public void AFrozenArrayThatLeavesTheFile_MakesExportedParametersPossiblyFrozen(string source, string write) {
     var result = Translate(source);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains($"'{write} of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>
+  /// Error paths: a frozen Array a script exports - a property of module.exports or of exports, one the global object or the root of an UMD
+  /// wrapper is given (the factory's result) - may come back to a public function from outside: its write to its parameter is refused.
+  /// </summary>
+  [TestCase("\"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } module.exports = { T, bump };")]
+  [TestCase("\"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } module.exports.T = T; module.exports.bump = bump;")]
+  [TestCase("\"use strict\"; const T = [1, 2]; Object.freeze(T); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } exports.T = T; exports.bump = bump;")]
+  [TestCase("\"use strict\"; /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } exports.T = Object.freeze([1, 2]); exports.bump = bump;")]
+  [TestCase("\"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } globalThis.T = T;")]
+  [TestCase("(function (root, factory) { if (typeof module === \"object\" && module.exports) { module.exports = factory(); } else { root.R = factory(); } })(this, function () { \"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } return { T, bump }; });")]
+  public void AFrozenArrayAScriptExports_MakesPublicParametersPossiblyFrozen(string source) {
+    var result = Linked(source);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'a store into an element of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>Error path: an export the script computes with Object.freeze, which the link blanks with the rest, is refused by name.</summary>
+  [Test]
+  public void AnExportComputedWithAFreeze_IsRefused() {
+    var result = Linked("\"use strict\"; /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } module.exports = { T: Object.freeze([1, 2]), bump };");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'an export computed with Object.freeze' is not supported yet"), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>Boundary: a script that exports its function and keeps its frozen table leaves the parameter writable.</summary>
+  [TestCase("\"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } /** @returns {number} */ function first() { return T[0]; } module.exports = { bump, first };")]
+  [TestCase("(function (root, factory) { if (typeof module === \"object\" && module.exports) { module.exports = factory(); } else { root.R = factory(); } })(this, function () { \"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } return { bump }; });")]
+  public void AFrozenTableAScriptKeeps_LeavesPublicParametersWritable(string source) {
+    var result = Linked(source);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "bump", [new double[] { 1.0 }])), Is.EqualTo(5.0));
   }
 
   /// <summary>Boundary: a frozen Array the file keeps to itself never reaches an exported parameter, whose writes are made as node makes them.</summary>
