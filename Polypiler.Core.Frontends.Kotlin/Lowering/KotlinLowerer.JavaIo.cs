@@ -31,7 +31,7 @@ internal sealed partial class KotlinLowerer {
   private IrType? JavaIoTypeNamed(KTypeRef type) => type.Arguments.Count > 0 ? null : type.Name switch {
     "java.io.File" => this.JavaFileType(type),
     "File" when this.ImportsJavaIo("File") => this.JavaFileType(type),
-    _ => null
+    _ => this.JavaStreamTypeNamed(type)
   };
 
   /// <summary>The class of the files: the normalised path.</summary>
@@ -207,6 +207,8 @@ internal sealed partial class KotlinLowerer {
 
         return new IrCall(this.FileWriteBytes(), IrType.Void, [Path(), bytes]);
       }
+      case ("inputStream" or "outputStream", 0):
+        return this.FileStreamCall(Path(), member.Name, call);
       case ("toString", 0):
         return Path();
       case ("hashCode", 0):
@@ -245,7 +247,7 @@ internal sealed partial class KotlinLowerer {
       "IOException" when call.Trailing is null && call.Arguments.Count <= 1 => call.Arguments is [var message]
         ? this.NewException(IrExceptionClass.IoError, this.Text(this.Expression(message, IrType.String), message))
         : new IrNew(IrType.Object(IrExceptionClass.IoError), IrExceptionClass.Constructor(IrExceptionClass.IoError, 0), []),
-      _ => this.JavaIoException(member.Name, call)
+      _ => this.NewJavaStream(member.Name, call) ?? this.JavaIoException(member.Name, call)
     };
   }
 
@@ -574,18 +576,22 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary><c>hashCode()</c> of a file on Unix: the path's <c>String.hashCode</c> xor 1234321.</summary>
-  private string FileHash() => this.Helper("java file hash", IrType.I32, [new IrLocal("path", IrType.String)], parameters => {
-    var path = Local(parameters[0]);
+  private string FileHash() => this.Helper("java file hash", IrType.I32, [new IrLocal("path", IrType.String)], parameters =>
+    [new IrReturn(Binary(IrBinaryOp.Xor, new IrCall(this.StringHash(), IrType.I32, [Local(parameters[0])]), Integer(1234321)))]);
+
+  /// <summary><c>String.hashCode()</c> as the JDK specifies it: <c>s[0]*31^(n-1) + … + s[n-1]</c> over the UTF-16 code units, wrapping at 32 bits; 0 for the empty string.</summary>
+  private string StringHash() => this.Helper("java string hash", IrType.I32, [new IrLocal("text", IrType.String)], parameters => {
+    var text = Local(parameters[0]);
     var hash = new IrLocal("hash", IrType.I32);
     var index = new IrLocal("index", IrType.I32);
     return [
       new IrDeclare(hash, Integer(0)),
       new IrDeclare(index, Integer(0)),
-      new IrWhile(Binary(IrBinaryOp.Less, Local(index), TextLength(path)), new IrBlock([
-        new IrAssign(hash, Binary(IrBinaryOp.Add, Binary(IrBinaryOp.Multiply, Local(hash), Integer(31)), CodeAt(path, Local(index)))),
+      new IrWhile(Binary(IrBinaryOp.Less, Local(index), TextLength(text)), new IrBlock([
+        new IrAssign(hash, Binary(IrBinaryOp.Add, Binary(IrBinaryOp.Multiply, Local(hash), Integer(31)), CodeAt(text, Local(index)))),
         Increment(index)
       ])),
-      new IrReturn(Binary(IrBinaryOp.Xor, Local(hash), Integer(1234321)))
+      new IrReturn(Local(hash))
     ];
   });
 

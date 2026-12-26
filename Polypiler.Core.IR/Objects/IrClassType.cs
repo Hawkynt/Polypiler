@@ -343,21 +343,31 @@ public sealed class IrClassType : IrTypeDeclaration {
   /// </summary>
   public string? Text { get; private set; }
 
+  /// <summary>
+  /// The hash code of an object as the source language computes it, as a Kotlin class's own
+  /// <c>hashCode</c> (#2834): the function of the module, <c>T → i32</c>, that gives it; <see langword="null"/>
+  /// for none, where a target computes it from <see cref="EqualityFields"/>. A target may make it the
+  /// object's own hash code for its callers, as C#'s <c>GetHashCode</c>.
+  /// </summary>
+  public string? Hash { get; private set; }
+
   /// <summary>Whether <see cref="DefineValue"/> has been called.</summary>
   public bool HasValue { get; private set; }
 
-  /// <summary>Gives the class its value equality and its text (see <see cref="Equality"/>, <see cref="Text"/>), once its members are defined.</summary>
+  /// <summary>Gives the class its value equality, its text and its hash code (see <see cref="Equality"/>, <see cref="Text"/>, <see cref="Hash"/>), once its members are defined.</summary>
   /// <param name="equality">The function of the equality, or <see langword="null"/>.</param>
   /// <param name="fields">The fields the equality compares; none without one.</param>
   /// <param name="text">The function of the text, or <see langword="null"/>.</param>
+  /// <param name="hash">The function of the hash code, or <see langword="null"/>.</param>
   /// <exception cref="InvalidOperationException">The members are not defined yet, or the value has been given before.</exception>
-  public void DefineValue(string? equality, IReadOnlyList<IrField> fields, string? text) {
+  public void DefineValue(string? equality, IReadOnlyList<IrField> fields, string? text, string? hash = null) {
     if (!this.HasMembers || this.HasValue)
       throw new InvalidOperationException($"The class '{this.Name}' has no members yet or a value already.");
 
     this.Equality = equality;
     this.EqualityFields = [.. fields];
     this.Text = text;
+    this.Hash = hash;
     this.HasValue = true;
   }
 
