@@ -145,8 +145,8 @@ public sealed record GoFuncType(IReadOnlyList<GoField> Parameters, IReadOnlyList
 /// <param name="Fields">The fields, in declaration order.</param>
 public sealed record GoStructType(IReadOnlyList<GoField> Fields) : GoExpr;
 
-/// <summary><c>interface { method(parameters) results; … }</c>: an interface type of methods alone.</summary>
-/// <param name="Methods">The methods, each a field of one name whose type is its signature.</param>
+/// <summary><c>interface { Base; method(parameters) results; … }</c>: an interface type of methods and embedded interfaces.</summary>
+/// <param name="Methods">The methods, each a field of one name whose type is its signature, and the interfaces embedded, each a field without a name.</param>
 public sealed record GoInterfaceType(IReadOnlyList<GoField> Methods) : GoExpr;
 
 /// <summary><c>x.(T)</c>: the type assertion, which panics when the interface holds another type.</summary>

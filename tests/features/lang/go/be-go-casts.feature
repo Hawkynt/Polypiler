@@ -19,7 +19,7 @@ Feature: Go backend: type tests and casts
     When it is translated to Go for "go1.27"
     Then the package contains "return plyAAsB(make_()) != nil"
 
-  Scenario: A test of an interface is refused
-    Given the C# source "public interface I { int M(); } public class A { public int X; } public class B : A, I { public int M() => 1; } public static class S { public static bool F(A a) => a is I; }"
+  Scenario: A test of an interface for an exception of the library is refused
+    Given the C# source "public interface I { int M(); } public static class S { public static bool F(I i) => i is System.Exception; }"
     When it is checked for Go
-    Then it is refused with "PLY2150"
+    Then it is refused with "PLY2151"

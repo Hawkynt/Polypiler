@@ -53,9 +53,6 @@ public static partial class GoEmitter {
     /// <summary>The variable of the exception the clause being written caught.</summary>
     private string? _caught;
 
-    /// <summary>The last statement of the function being written, whose <c>finally</c> block the function itself may defer.</summary>
-    private IrStmt? _last;
-
     /// <summary>The method of Go's <c>error</c>, which gives the message.</summary>
     private const string ErrorMethod = "Error";
 
@@ -234,27 +231,60 @@ public static partial class GoEmitter {
       return enclosed.Flag is null ? [.. enclosed.Ways.SelectMany(Go)] : [.. enclosed.Ways.Select(way => new GoIf(null, enclosed.Took(way), new GoBlock([.. Go(way)]), null))];
     }
 
-    /// <summary>A <c>try</c>: its <c>finally</c> block deferred by the function where nothing of the function follows, otherwise by a literal around it; its body run by <c>plyTry</c>.</summary>
-    private IEnumerable<GoStmt> Try(IrTry attempt) {
+    /// <summary>A <c>try</c>: its <c>finally</c> block deferred by the function or literal around it where nothing of that follows, otherwise by a literal of its own; its body run by <c>plyTry</c>.</summary>
+    private IEnumerable<GoStmt> Try(IrTry attempt, bool ends) {
       if (attempt.Finally is not { Statements.Count: > 0 } final)
-        return attempt.Catches.Count > 0 ? this.Handled(attempt) : this.Produce(attempt.Body);
+        return attempt.Catches.Count > 0 ? this.Handled(attempt) : this.Produce(attempt.Body, ends);
 
-      var handled = attempt with { Finally = null };
-      var deferred = new GoDefer(new GoCall(this.Literal(null, () => this.Statements(final.Statements)), []));
-      if (this._enclosed is null && ReferenceEquals(attempt, this._last))
-        return [deferred, .. attempt.Catches.Count > 0 ? this.Handled(handled) : this.Statements(attempt.Body.Statements)];
+      if (!ends)
+        return this.InLiteral(attempt, [attempt]);
 
+      var deferred = this.Deferred(attempt, final);
+      return [deferred, .. attempt.Catches.Count > 0 ? this.Handled(attempt with { Finally = null }) : this.Statements(attempt.Body.Statements, ends: true)];
+    }
+
+    /// <summary>Statements in a function literal called at once, which defers the <c>finally</c> block of the <c>try</c> they end with.</summary>
+    private List<GoStmt> InLiteral(IrTry attempt, IReadOnlyList<IrStmt> statements) {
       var output = new List<GoStmt>();
-      var enclosed = this.Enclose(WaysOut([attempt.Body, .. attempt.Catches.Select(clause => clause.Body)]), Ends(handled), output);
-      output.Add(new GoExprStmt(new GoCall(this.Literal(enclosed, () => [deferred, .. this.Try(handled)]), [])));
+      var enclosed = this.Enclose(WaysOut([attempt.Body, .. attempt.Catches.Select(clause => clause.Body)]), Ends(attempt with { Finally = null }), output);
+      output.Add(new GoExprStmt(new GoCall(this.Literal(enclosed, () => this.Statements(statements, ends: true)), [])));
       return [.. output, .. this.Behind(enclosed)];
     }
+
+    /// <summary>
+    /// The <c>defer</c> of a <c>finally</c> block: <c>defer r.Close()</c> where it only calls a method of a local
+    /// nothing in the <c>try</c> assigns (#3653), behind <c>if r != nil</c> where it tests one that may be <c>nil</c>;
+    /// a function literal for any other. Go evaluates the receiver at the <c>defer</c>, so an untested <c>nil</c> would panic there.
+    /// </summary>
+    private GoStmt Deferred(IrTry attempt, IrBlock final) {
+      if (GoResourceScopes.CleanupOf(final) is { } cleanup && !this.IsWrittenIn(attempt, cleanup.Resource)) {
+        var isObject = this.IsObject(cleanup.Call.Target!);
+        if (isObject || cleanup.Held is not null) {
+          var held = isObject ? null : this.Expression(cleanup.Held!);
+          if (!isObject)
+            this._objects.Add(cleanup.Resource);
+
+          var direct = new GoDefer(this.MethodCall(cleanup.Call));
+          if (!isObject)
+            this._objects.Remove(cleanup.Resource);
+
+          return held is null ? direct : new GoIf(null, held, new GoBlock([direct]), null);
+        }
+      }
+
+      return new GoDefer(new GoCall(this.Literal(null, () => this.Statements(final.Statements, ends: true)), []));
+    }
+
+    /// <summary>Whether something in a <c>try</c> or its clauses may write a local: an assignment, a closure or what has its address.</summary>
+    private bool IsWrittenIn(IrTry attempt, IrLocal local)
+      => local.IsReference || this._shared.Contains(local) || this._body.Statements.SelectMany(IrTree.Nodes).SelectMany(IrReferences.Passed).Contains(local)
+        || attempt.Catches.Select(clause => clause.Body).Prepend(attempt.Body).Any(body => Reassigns(body, local));
 
     /// <summary>A <c>try</c> with clauses and no <c>finally</c> block: <c>if err := plyTry(func() { … }); err != nil { … }</c>.</summary>
     private IEnumerable<GoStmt> Handled(IrTry attempt) {
       var output = new List<GoStmt>();
       var enclosed = this.Enclose(WaysOut(attempt.Body), Ends(attempt.Body), output);
-      var body = this.Literal(enclosed, () => this.Statements(attempt.Body.Statements));
+      var body = this.Literal(enclosed, () => this.Statements(attempt.Body.Statements, ends: true));
       foreach (var clause in attempt.Catches) {
         if (!ReferenceEquals(clause.Class, IrExceptionClass.Exception) && !this.IsWritten(clause.Class) && !IsAskedFor(clause.Class))
           this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'catch of {clause.Class.Name}' cannot be emitted as Go");
