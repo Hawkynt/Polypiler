@@ -87,6 +87,16 @@ holds both of, such as a number and an array, are still `PLY1105`. A `++` of a v
 expression and the `undefined` of a call of a function that returns nothing inside an expression are
 refused by name (`PLY1102`): the IR has no expression that both runs the effect and yields the value.
 
+A translated class is closed (#2849). A concrete class the file defines, and every method of it the
+file does not override itself, is no extension point of the translated API: code outside cannot
+subclass it to change what its methods do. The C# backend seals a class nothing in the file derives
+from and keeps a method no override reaches non-virtual, and a JVM backend makes them final. So
+a call of such a method reaches only the overrides the file defines, and an array handed to it is
+only read when every one of them only reads it (#2756); the copy of narrower numbers a caller takes
+for it (#2519) is decided in the function that hands the array on, whichever function asks. Dispatch
+stays open, and the call is no read, only through an interface or an abstract base class that is
+public and that the file never fully implements itself: one outside code is meant to implement.
+
 The distinction between a number and its integer coercion matters. A double addition is not
 silently changed to wrapping `i32` arithmetic. An inferred integer parameter also narrows the
 caller contract: JavaScript could coerce a fractional or non-finite number at its use, while the

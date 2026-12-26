@@ -31,7 +31,7 @@ public static partial class CppEmitter {
         IrCall call => this.EmitCall(call),
         IrStep step => this.EmitStep(step),
         IrBlockValue { Body: var held } block when held.Statements.All(statement => statement is IrDeclare) => this.EmitHeld(block, held),
-        IrBind bind => $"[&]() {{ {this.LocalAccess(bind.Local)} = {this.EmitExpr(bind.Value)}; return {this.LocalAccess(bind.Local)}; }}()",
+        IrBind bind => this.EmitBind(bind),
         IrArrayLoad load => this.EmitArrayLoad(load),
         IrArrayLength length => this.EmitArrayLength(length),
         IrNewArray newArray => this.EmitNewArray(newArray),
@@ -103,40 +103,31 @@ public static partial class CppEmitter {
     }
 
     private string EmitUnary(IrUnary unary) {
-      var operand = this.EmitExpr(unary.Operand);
-      var rawType = unary.Type;
-      var type = rawType.Integral;
-      var cppType = this.CppType(type, inHeader: false);
+      if (unary.Op is IrUnaryOp.Negate or IrUnaryOp.BitNot && unary.Type.Integral.IsInteger)
+        return this.EmitIntegerUnary(unary);
 
-      string result;
+      var operand = this.EmitExpr(unary.Operand);
       switch (unary.Op) {
         case IrUnaryOp.LogicalNot:
           return $"(!({operand}))";
-        case var op when type.IsBigInt:
-          return op == IrUnaryOp.BitNot ? $"(~{operand})" : $"(-{operand})";
         case IrUnaryOp.BitNot:
-          result = $"static_cast<{cppType}>(~static_cast<{this.UnsignedCppType(type)}>({this.UnwrapEnum(rawType, operand)}))";
-          break;
-        case IrUnaryOp.Negate when type.IsFloat:
-          return $"(-({operand}))";
-        case IrUnaryOp.Negate: {
-          var utype = this.UnsignedCppType(type);
-          result = $"static_cast<{cppType}>(static_cast<{utype}>(0) - static_cast<{utype}>({this.UnwrapEnum(rawType, operand)}))";
-          break;
-        }
-        default: {
+          return $"(~{operand})";
+        case IrUnaryOp.Negate:
+          return unary.Type.IsFloat ? $"(-({operand}))" : $"(-{operand})";
+        default:
           this.UseHelper(CppHelpers.CheckedNeg);
-          result = $"{CppHelpers.CheckedNeg}<{cppType}>({this.UnwrapEnum(rawType, operand)})";
-          break;
-        }
+          return $"{CppHelpers.CheckedNeg}<{this.CppType(unary.Type, inHeader: false)}>({operand})";
       }
-
-      return this.WrapEnum(rawType, result);
     }
 
     private string EmitBinary(IrBinary binary) {
-      var left = this.EmitExpr(binary.Left);
-      var right = this.EmitExpr(binary.Right);
+      if (WrapsAround(binary))
+        return this.EmitIntegerBinary(binary);
+      if (binary.Op == IrBinaryOp.ShiftRight && binary.Type.IsInteger)
+        return this.EmitArithmeticShift(binary);
+
+      var left = this.EmitCompared(binary.Left);
+      var right = this.EmitCompared(binary.Right);
 
       if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr) {
         var tok = binary.Op == IrBinaryOp.LogicalAnd ? "&&" : "||";
@@ -202,81 +193,21 @@ public static partial class CppEmitter {
       if (TryComparisonOperator(binary.Op, out var cmp))
         return $"({left} {cmp} {right})";
 
-      var rawType = binary.Type;
-      var type = rawType.Integral;
+      var type = binary.Type;
       if (type.IsFloat)
         return this.EmitFloatBinary(binary.Op, left, right);
       if (type.IsBigInt)
         return EmitBigBinary(binary.Op, left, right);
 
-      var cppType = this.CppType(type, inHeader: false);
-      var utype = this.UnsignedCppType(type);
-      var l = this.UnwrapEnum(rawType, left);
-      var r = this.UnwrapEnum(binary.Right.Type, right);
-
-      string result;
-      switch (binary.Op) {
-        case IrBinaryOp.Add:
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) + static_cast<{utype}>({r}))";
-          break;
-        case IrBinaryOp.Subtract:
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) - static_cast<{utype}>({r}))";
-          break;
-        case IrBinaryOp.Multiply:
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) * static_cast<{utype}>({r}))";
-          break;
-        case IrBinaryOp.AddChecked:
-          this.UseHelper(CppHelpers.CheckedAdd);
-          result = $"{CppHelpers.CheckedAdd}<{cppType}>({l}, {r})";
-          break;
-        case IrBinaryOp.SubtractChecked:
-          this.UseHelper(CppHelpers.CheckedSub);
-          result = $"{CppHelpers.CheckedSub}<{cppType}>({l}, {r})";
-          break;
-        case IrBinaryOp.MultiplyChecked:
-          this.UseHelper(CppHelpers.CheckedMul);
-          result = $"{CppHelpers.CheckedMul}<{cppType}>({l}, {r})";
-          break;
-        case IrBinaryOp.Divide:
-          this.UseHelper(CppHelpers.IntDiv);
-          result = $"{CppHelpers.IntDiv}<{cppType}>({l}, {r})";
-          break;
-        case IrBinaryOp.Remainder:
-          this.UseHelper(CppHelpers.IntRem);
-          result = $"{CppHelpers.IntRem}<{cppType}>({l}, {r})";
-          break;
-        case IrBinaryOp.And:
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) & static_cast<{utype}>({r}))";
-          break;
-        case IrBinaryOp.Or:
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) | static_cast<{utype}>({r}))";
-          break;
-        case IrBinaryOp.Xor:
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) ^ static_cast<{utype}>({r}))";
-          break;
-        case IrBinaryOp.ShiftLeft: {
-          var mask = (type.Bits - 1).ToString(CultureInfo.InvariantCulture);
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) << (static_cast<unsigned>({r}) & {mask}u))";
-          break;
-        }
-        case IrBinaryOp.ShiftRight when type.IsSigned: {
-          if (this._profile.Standard >= CppStandard.Cpp20) {
-            var mask = (type.Bits - 1).ToString(CultureInfo.InvariantCulture);
-            result = $"static_cast<{cppType}>(({l}) >> (static_cast<unsigned>({r}) & {mask}u))";
-          } else {
-            this.UseHelper(CppHelpers.ArithShiftRight);
-            result = $"{CppHelpers.ArithShiftRight}<{cppType}>({l}, {r})";
-          }
-          break;
-        }
-        default: {
-          var mask = (type.Bits - 1).ToString(CultureInfo.InvariantCulture);
-          result = $"static_cast<{cppType}>(static_cast<{utype}>({l}) >> (static_cast<unsigned>({r}) & {mask}u))";
-          break;
-        }
-      }
-
-      return this.WrapEnum(rawType, result);
+      var helper = binary.Op switch {
+        IrBinaryOp.AddChecked => CppHelpers.CheckedAdd,
+        IrBinaryOp.SubtractChecked => CppHelpers.CheckedSub,
+        IrBinaryOp.MultiplyChecked => CppHelpers.CheckedMul,
+        IrBinaryOp.Divide => CppHelpers.IntDiv,
+        _ => CppHelpers.IntRem
+      };
+      this.UseHelper(helper);
+      return $"{helper}<{this.CppType(type, inHeader: false)}>({left}, {right})";
     }
 
     private string EmitFloatBinary(IrBinaryOp op, string left, string right) {
@@ -297,6 +228,8 @@ public static partial class CppEmitter {
     private string EmitConvert(IrConvert convert) {
       if (convert.Type.IsBigInt || convert.Operand.Type.IsBigInt)
         return this.EmitBigConvert(convert);
+      if (IsWrapping(convert))
+        return this.EmitIntegerConvert(convert);
 
       var operand = this.EmitExpr(convert.Operand);
       var dstRaw = convert.Type;
@@ -324,51 +257,10 @@ public static partial class CppEmitter {
         this.UseHelper(CppHelpers.CheckedConv);
         converted = $"{CppHelpers.CheckedConv}<{dstCpp}>({unwrapped})";
       } else {
-        converted = dst.IsSigned
-          ? $"static_cast<{dstCpp}>(static_cast<{this.UnsignedCppType(dst)}>({unwrapped}))"
-          : $"static_cast<{dstCpp}>({unwrapped})";
+        converted = $"static_cast<{dstCpp}>({unwrapped})";
       }
 
       return this.WrapEnum(dstRaw, converted);
-    }
-
-    private string EmitStep(IrStep step) {
-      var rawType = step.Type;
-      var type = rawType.Integral;
-      var cppType = this.CppType(type, inHeader: false);
-      var utype = type.IsFloat ? "" : this.UnsignedCppType(type);
-
-      string NextExpr(string cur) {
-        if (type.IsFloat)
-          return step.Increment ? $"({cur} + {(type.Representation == IrType.F32 ? "1.0f" : "1.0")})" : $"({cur} - {(type.Representation == IrType.F32 ? "1.0f" : "1.0")})";
-        var unwrapped = this.UnwrapEnum(rawType, cur);
-        string computed;
-        if (step.Trap) {
-          var helper = step.Increment ? CppHelpers.CheckedAdd : CppHelpers.CheckedSub;
-          this.UseHelper(helper);
-          computed = $"{helper}<{cppType}>({unwrapped}, static_cast<{cppType}>(1))";
-        } else {
-          var op = step.Increment ? "+" : "-";
-          computed = $"static_cast<{cppType}>(static_cast<{utype}>({unwrapped}) {op} static_cast<{utype}>(1))";
-        }
-        return this.WrapEnum(rawType, computed);
-      }
-
-      if (step.Target is IrLocalRef localRef) {
-        var name = this.LocalAccess(localRef.Local);
-        return step.Postfix
-          ? $"[&]() {{ auto ply_old = {name}; {name} = {NextExpr("ply_old")}; return ply_old; }}()"
-          : $"({name} = {NextExpr(name)})";
-      }
-
-      var load = (IrArrayLoad)step.Target;
-      this.UseHelper(CppHelpers.ArrayAt);
-      // The element of an array nothing else holds is stepped before the array ends with the expression.
-      var (keep, arr) = this.Kept(load.Array);
-      var idx = this.EmitExpr(load.Index);
-      return step.Postfix
-        ? $"[&]() {{ {keep}auto& ply_el = {CppHelpers.ArrayAt}({arr}, {idx}); auto ply_old = ply_el; ply_el = {NextExpr("ply_old")}; return ply_old; }}()"
-        : $"[&]() {{ {keep}auto& ply_el = {CppHelpers.ArrayAt}({arr}, {idx}); ply_el = {NextExpr("ply_el")}; return ply_el; }}()";
     }
 
     /// <summary>A container kept in a variable where it would end with the expression that makes it, and the container itself.</summary>
@@ -425,19 +317,19 @@ public static partial class CppEmitter {
       if (intrinsic.Op == IrIntrinsicOp.StrConcat)
         return "(" + string.Join(" + ", intrinsic.Arguments.Select(this.EmitText)) + ")";
 
-      var args = intrinsic.Arguments.Select(this.EmitHeld).ToArray();
+      if (this.BitFunction(intrinsic.Op) is { } function)
+        return this.EmitBitCall(function, intrinsic, intrinsic.Arguments.Count > 1 ? $", {this.EmitExpr(intrinsic.Arguments[1])}" : "");
+
+      var args = (intrinsic.Op is IrIntrinsicOp.ViewFill or IrIntrinsicOp.ViewToArray ? intrinsic.Arguments.Select(Whole) : intrinsic.Arguments).Select(this.EmitHeld).ToArray();
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayCopy:
-          this.UseHelper(CppHelpers.ArrayCopy);
-          return $"{CppHelpers.ArrayCopy}({args[0]}, {args[1]}, {args[2]}, {args[3]}, {args[4]})";
+          var copy = this._tables.Holds(this.FunctionName, intrinsic.Arguments[0]) ? CppHelpers.TableCopy : CppHelpers.ArrayCopy;
+          this.UseHelper(copy);
+          return $"{copy}({args[0]}, {args[1]}, {args[2]}, {args[3]}, {args[4]})";
         case IrIntrinsicOp.ArrayFill:
-          this._sourceIncludes.Add("<algorithm>");
-          return $"std::fill(({args[0]}).begin(), ({args[0]}).end(), {args[1]})";
-        case IrIntrinsicOp.ArrayClear: {
-          this._sourceIncludes.Add("<algorithm>");
-          var def = this.DefaultValue(intrinsic.Arguments[0].Type.Element!, null);
-          return $"std::fill(({args[0]}).begin(), ({args[0]}).end(), {def})";
-        }
+          return this.EmitFill(intrinsic.Arguments[0], args[0], args[1]);
+        case IrIntrinsicOp.ArrayClear:
+          return this.EmitFill(intrinsic.Arguments[0], args[0], this.DefaultValue(intrinsic.Arguments[0].Type.Element!, null));
         case IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig: {
           this.UseHelper(CppHelpers.LoadEndian);
           var little = intrinsic.Op == IrIntrinsicOp.LoadLittle ? "true" : "false";
@@ -464,6 +356,17 @@ public static partial class CppEmitter {
           return this.EmitScalarAndBitIntrinsic(intrinsic, args);
       }
     }
+
+    /// <summary>The function of the header <c>bit</c> for an operation; <see langword="null"/> where the profile has none.</summary>
+    private string? BitFunction(IrIntrinsicOp op) => op switch {
+      IrIntrinsicOp.RotateLeft when this._profile.HasBitHeader => "std::rotl",
+      IrIntrinsicOp.RotateRight when this._profile.HasBitHeader => "std::rotr",
+      IrIntrinsicOp.LeadingZeroCount when this._profile.HasBitHeader => "std::countl_zero",
+      IrIntrinsicOp.TrailingZeroCount when this._profile.HasBitHeader => "std::countr_zero",
+      IrIntrinsicOp.PopCount when this._profile.HasBitHeader => "std::popcount",
+      IrIntrinsicOp.ByteSwap when this._profile.HasByteSwap => "std::byteswap",
+      _ => null
+    };
 
     private string EmitScalarAndBitIntrinsic(IrIntrinsic intrinsic, string[] args) {
       var type = intrinsic.Type.Integral;
@@ -565,51 +468,27 @@ public static partial class CppEmitter {
         }
 
         case IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight: {
-          var cppType = this.CppType(type, inHeader: false);
-          var utype = this.UnsignedCppType(type);
-          if (this._profile.HasBitHeader) {
-            this._sourceIncludes.Add("<bit>");
-            var fn = intrinsic.Op == IrIntrinsicOp.RotateLeft ? "std::rotl" : "std::rotr";
-            return $"static_cast<{cppType}>({fn}(static_cast<{utype}>({args[0]}), static_cast<int>({args[1]})))";
-          }
           var helper = intrinsic.Op == IrIntrinsicOp.RotateLeft ? CppHelpers.Rotl17 : CppHelpers.Rotr17;
           this.UseHelper(helper);
-          return $"{helper}<{cppType}>({args[0]}, {args[1]})";
+          return $"{helper}<{this.CppType(type, inHeader: false)}>({args[0]}, {args[1]})";
         }
 
         case IrIntrinsicOp.LeadingZeroCount or IrIntrinsicOp.TrailingZeroCount or IrIntrinsicOp.PopCount: {
-          var opType = intrinsic.Arguments[0].Type.Integral;
-          var utype = this.UnsignedCppType(opType);
-          if (this._profile.HasBitHeader) {
-            this._sourceIncludes.Add("<bit>");
-            var fn = intrinsic.Op switch {
-              IrIntrinsicOp.LeadingZeroCount => "std::countl_zero",
-              IrIntrinsicOp.TrailingZeroCount => "std::countr_zero",
-              _ => "std::popcount"
-            };
-            return $"static_cast<std::int32_t>({fn}(static_cast<{utype}>({args[0]})))";
-          }
+          var utype = this.UnsignedCppType(intrinsic.Arguments[0].Type.Integral);
           var helper = intrinsic.Op switch {
             IrIntrinsicOp.LeadingZeroCount => CppHelpers.Clz17,
             IrIntrinsicOp.TrailingZeroCount => CppHelpers.Ctz17,
             _ => CppHelpers.PopCount17
           };
           this.UseHelper(helper);
-          return $"{helper}<{utype}>(static_cast<{utype}>({args[0]}))";
+          return $"{helper}<{utype}>({args[0]})";
         }
 
-        case IrIntrinsicOp.ByteSwap: {
+        case IrIntrinsicOp.ByteSwap:
           if (type.Bits == 8)
             return args[0];
-          var cppType = this.CppType(type, inHeader: false);
-          var utype = this.UnsignedCppType(type);
-          if (this._profile.HasByteSwap) {
-            this._sourceIncludes.Add("<bit>");
-            return $"static_cast<{cppType}>(std::byteswap(static_cast<{utype}>({args[0]})))";
-          }
           this.UseHelper(CppHelpers.ByteSwap);
-          return $"{CppHelpers.ByteSwap}<{cppType}>({args[0]})";
-        }
+          return $"{CppHelpers.ByteSwap}<{this.CppType(type, inHeader: false)}>({args[0]})";
 
         case IrIntrinsicOp.ParallelBitExtract:
           this.UseHelper(CppHelpers.Pext);
@@ -686,11 +565,12 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.StrFromCodeUnit:
           this._sourceIncludes.Add("<string>");
           return $"std::string(1, static_cast<char>({args[0]}))";
+        case IrIntrinsicOp.StrFromCodeUnits when args.Length == 1:
+          this.UseHelper(CppHelpers.StrOfCodeUnits);
+          return $"{CppHelpers.StrOfCodeUnits}({args[0]})";
         case IrIntrinsicOp.StrFromCodeUnits:
           this.UseHelper(CppHelpers.StrFromCodeUnits);
-          return args.Length == 1
-            ? $"{CppHelpers.StrFromCodeUnits}({args[0]}, 0, static_cast<std::int32_t>(({args[0]}).size()))"
-            : $"{CppHelpers.StrFromCodeUnits}({args[0]}, {args[1]}, {args[2]})";
+          return $"{CppHelpers.StrFromCodeUnits}({args[0]}, {args[1]}, {args[2]})";
         case IrIntrinsicOp.StrToCodeUnits:
           this.UseHelper(CppHelpers.StrToCodeUnits);
           return $"{CppHelpers.StrToCodeUnits}({args[0]})";
@@ -765,8 +645,11 @@ public static partial class CppEmitter {
       var memberNames = this._enumMembers[enumType];
 
       switch (intrinsic.Op) {
-        case IrIntrinsicOp.EnumHasFlag:
-          return $"((static_cast<{underlyingCpp}>({args[0]}) & static_cast<{underlyingCpp}>({args[1]})) == static_cast<{underlyingCpp}>({args[1]}))";
+        case IrIntrinsicOp.EnumHasFlag: {
+          var (value, flag) = ($"static_cast<{underlyingCpp}>({args[0]})", $"static_cast<{underlyingCpp}>({args[1]})");
+          // No bit of the flag is missing in the value: that names the flag once.
+          return IsNamed(intrinsic.Arguments[1]) ? $"(({value} & {flag}) == {flag})" : $"((~{value} & {flag}) == 0)";
+        }
         case IrIntrinsicOp.EnumIsDefined: {
           var checks = enumType.Members.Select(m => $"ply_e == {enumName}::{memberNames[m]}");
           return $"[&]() {{ auto ply_e = {args[0]}; return {string.Join(" || ", checks)}; }}()";
@@ -878,6 +761,44 @@ public static partial class CppEmitter {
       }
     }
 
+    /// <summary>
+    /// Whether an expression may be written twice (#3382): it names a value that is there already, so that it has no
+    /// effect, computes nothing and is the same value both times.
+    /// </summary>
+    private static bool IsNamed(IrExpr expression) => expression switch {
+      IrConst or IrLocalRef or IrGlobalRef or IrConstRef => true,
+      IrFieldLoad load => IsNamed(load.Target),
+      _ => false
+    };
+
+    /// <summary>What a copy or a fill goes over: the container where the range is the view of all of it, else the range itself.</summary>
+    private static IrExpr Whole(IrExpr range)
+      => range is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [{ Type.Kind: IrTypeKind.Array or IrTypeKind.List } container] } ? container : range;
+
+    /// <summary>Fills a container or a view; the algorithm of the library takes its two ends, which only a name has twice.</summary>
+    private string EmitFill(IrExpr range, string code, string value) {
+      if (!IsNamed(range)) {
+        this.UseHelper(CppHelpers.Fill);
+        return $"{CppHelpers.Fill}({code}, {value})";
+      }
+
+      this._sourceIncludes.Add("<algorithm>");
+      return $"std::fill(({code}).begin(), ({code}).end(), {value})";
+    }
+
+    /// <summary>The elements of a range as a new array; of a container a call has just made C++ takes that one.</summary>
+    private string EmitCopy(IrIntrinsic copy, IrExpr range, string code) {
+      var element = this.ElementTypeOf(copy);
+      this._sourceIncludes.Add("<vector>");
+      if (IsNamed(range))
+        return $"std::vector<{element}>(({code}).begin(), ({code}).end())";
+      if (CppForm.IsContainer(range.Type))
+        return $"std::vector<{element}>({code})";
+
+      this.UseHelper(CppHelpers.ToVector);
+      return $"{CppHelpers.ToVector}<{element}>({code})";
+    }
+
     private string EmitViewIntrinsic(IrIntrinsic intrinsic, string[] args) {
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ViewOf: {
@@ -898,16 +819,12 @@ public static partial class CppEmitter {
           this.UseHelper(CppHelpers.ViewTryCopy);
           return $"{CppHelpers.ViewTryCopy}({args[0]}, {args[1]})";
         case IrIntrinsicOp.ViewFill:
-          this._sourceIncludes.Add("<algorithm>");
-          return $"std::fill(({args[0]}).begin(), ({args[0]}).end(), {args[1]})";
+          return this.EmitFill(Whole(intrinsic.Arguments[0]), args[0], args[1]);
         case IrIntrinsicOp.ViewEqual:
           this.UseHelper(CppHelpers.ViewEqual);
           return $"{CppHelpers.ViewEqual}({args[0]}, {args[1]})";
-        case IrIntrinsicOp.ViewToArray: {
-          var elemCpp = this.ElementTypeOf(intrinsic);
-          this._sourceIncludes.Add("<vector>");
-          return $"std::vector<{elemCpp}>(({args[0]}).begin(), ({args[0]}).end())";
-        }
+        case IrIntrinsicOp.ViewToArray:
+          return this.EmitCopy(intrinsic, Whole(intrinsic.Arguments[0]), args[0]);
         default: {
           // Reinterpret
           this.UseHelper(CppHelpers.ViewReinterpret);

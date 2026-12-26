@@ -115,8 +115,8 @@ public static class ModuleReachability {
         if (owner.Instance is { } instance)
           MarkGlobal(instance, "type " + owner.Name);
 
-        // A target may make the value functions the class's own equality and text, which callers outside the module reach.
-        foreach (var function in new[] { owner.Equality, owner.Text }.OfType<string>())
+        // A target may make the value functions the class's own equality, text and hash code, which callers outside the module reach.
+        foreach (var function in new[] { owner.Equality, owner.Text, owner.Hash }.OfType<string>())
           Mark(function, "type " + owner.Name);
       }
     }

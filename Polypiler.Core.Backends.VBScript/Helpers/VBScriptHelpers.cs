@@ -64,6 +64,8 @@ internal static class VBScriptHelpers {
   public const string CheckIdx = "ply_chk_idx";
   public const string ArrCopy = "ply_arr_copy";
   public const string ArrFill = "ply_arr_fill";
+  public const string PartLength = "ply_part_len";
+  public const string ArrFillPart = "ply_arr_fill_part";
   public const string ArrEq = "ply_arr_eq";
   public const string LoadEndian = "ply_load_e";
   public const string StoreEndian = "ply_store_e";
@@ -93,6 +95,8 @@ internal static class VBScriptHelpers {
   public const string FmtBool = "ply_fmt_bool";
   public const string FmtVb = "ply_fmt_vb";
   public const string FmtRadix = "ply_fmt_radix";
+  public const string ParseInt = "ply_parse_int";
+  public const string Regex = "ply_regex";
   public const string ParseNum = "ply_parse_num";
   public const string Cell = "ply_cell";
   public const string SharedArray = "ply_share";
@@ -135,6 +139,7 @@ internal static class VBScriptHelpers {
     [Pdep64] = [U32, U64],
     [LoadEndian] = [CheckIdx, I16, I32],
     [StoreEndian] = [CheckIdx, U32],
+    [ArrFillPart] = [PartLength],
     [CollectionSupport] = [CheckNull],
     [ArrSeq] = [CollectionSupport],
     [TaskSupport] = [ErrSupport],
@@ -148,10 +153,10 @@ internal static class VBScriptHelpers {
     I64, U64, Div64, Rem64, And64, Or64, Xor64, Not64, Shl64, Shr64, UShr64,
     CheckRange, FloatRem, FloatToInt, Min, Max, AbsSigned, RoundAway, RoundHalfUp, CopySign, IsNegative,
     Rotl32, Rotr32, PopCnt32, Clz32, Ctz32, Pext32, Pdep32, Pext64, Pdep64,
-    NewArr, CheckIdx, ArrCopy, ArrFill, ArrEq, LoadEndian, StoreEndian,
+    NewArr, CheckIdx, ArrCopy, ArrFill, PartLength, ArrFillPart, ArrEq, LoadEndian, StoreEndian,
     StrUnit, StrFromUnits, StrToUnits, StrRepeat, StrSub, StrIndexOf, StrLastIndexOf,
     StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, StrTrim, StrPad,
-    CheckNull, VariantLet, VariantTag, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum,
+    CheckNull, VariantLet, VariantTag, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum, ParseInt, Regex,
     Cell, SharedArray, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport
   ];
 
@@ -592,6 +597,22 @@ internal static class VBScriptHelpers {
         Next
       End Sub
       """,
+    [PartLength] = """
+      Function ply_part_len(ByRef a, ByVal start, ByVal count)
+        Dim n
+        If IsNull(a) Then n = 0 Else n = UBound(a) + 1
+        If IsNull(count) Then ply_part_len = n - start Else ply_part_len = count
+        If start < 0 Or ply_part_len < 0 Or CDbl(start) + ply_part_len > n Then Err.Raise vbObjectError + 1003, "ArgumentOutOfRangeException", "Span range was out of bounds."
+      End Function
+      """,
+    [ArrFillPart] = """
+      Sub ply_arr_fill_part(ByRef a, ByVal start, ByVal count, ByVal v)
+        Dim i
+        For i = start To start + ply_part_len(a, start, count) - 1
+          a(i) = v
+        Next
+      End Sub
+      """,
     [LoadEndian] = """
       Function ply_load_e(ByRef buf, ByVal idx, ByVal width, ByVal isLittle, ByVal isSigned)
         Dim i, bi, acc
@@ -1008,6 +1029,126 @@ internal static class VBScriptHelpers {
         Dim half
         half = CStr(0.5)
         ply_parse_num = CDbl(Replace(s, ".", Mid(half, 2, Len(half) - 2)))
+      End Function
+      """,
+    [ParseInt] = """
+      Function ply_digit(ByVal c)
+        ply_digit = InStr(1, "0123456789abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", c, 0) - 1
+        If ply_digit > 35 Then ply_digit = ply_digit - 36
+      End Function
+
+      Function ply_ecma_space(ByVal c)
+        Select Case AscW(c) And &HFFFF&
+          Case 9, 10, 11, 12, 13, 32, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288, 65279
+            ply_ecma_space = True
+          Case Else
+            ply_ecma_space = False
+        End Select
+      End Function
+
+      Function ply_parse_big(ByVal digits, ByVal radix)
+        Dim limbs(), top, i, j, carry, x, p, bit, v, kept, dropped, half, sticky, part, factor
+        v = 0.0
+        Select Case radix
+          Case 2, 4, 8, 10, 16, 32
+            ReDim limbs(Len(digits) * 5 \ 24 + 1)
+            limbs(0) = 0.0
+            top = 0
+            For i = 1 To Len(digits)
+              carry = ply_digit(Mid(digits, i, 1))
+              For j = 0 To top
+                x = limbs(j) * radix + carry
+                carry = Int(x / 16777216.0)
+                limbs(j) = x - carry * 16777216.0
+              Next
+              If carry > 0 Then
+                top = top + 1
+                limbs(top) = carry
+              End If
+            Next
+            kept = 0
+            dropped = 0
+            half = 0
+            sticky = False
+            For j = top To 0 Step -1
+              p = 8388608.0
+              Do While p >= 1
+                bit = Int(limbs(j) / p)
+                limbs(j) = limbs(j) - bit * p
+                If kept < 53 Then
+                  v = v * 2.0 + bit
+                  If v > 0 Then kept = kept + 1
+                Else
+                  dropped = dropped + 1
+                  If dropped = 1 Then half = bit Else sticky = sticky Or bit = 1
+                End If
+                p = p / 2.0
+              Loop
+            Next
+            If half = 1 And (sticky Or v - Int(v / 2.0) * 2.0 = 1) Then v = v + 1.0
+            ply_parse_big = v * 2.0 ^ dropped
+          Case Else
+            ' As V8 sums them. Copyright 2011 the V8 project authors, under the BSD-3-Clause licence of V8.
+            i = 1
+            Do While Mid(digits, i, 1) = "0"
+              i = i + 1
+            Loop
+            Do While i <= Len(digits)
+              part = 0.0
+              factor = 1.0
+              Do While i <= Len(digits)
+                If factor * radix > 119304647.0 Then Exit Do
+                part = part * radix + ply_digit(Mid(digits, i, 1))
+                factor = factor * radix
+                i = i + 1
+              Loop
+              v = v * factor + part
+            Loop
+            ply_parse_big = v
+        End Select
+      End Function
+
+      Function ply_parse_int(ByVal s, ByVal radix, ByVal zeroForNaN)
+        Dim i, n, first, negative, d, v
+        n = Len(s)
+        i = 1
+        Do While i <= n
+          If Not ply_ecma_space(Mid(s, i, 1)) Then Exit Do
+          i = i + 1
+        Loop
+        negative = (Mid(s, i, 1) = "-")
+        If negative Or Mid(s, i, 1) = "+" Then i = i + 1
+        If (radix = 0 Or radix = 16) And (Mid(s, i, 2) = "0x" Or Mid(s, i, 2) = "0X") Then
+          i = i + 2
+          radix = 16
+        End If
+        If radix = 0 Then radix = 10
+        first = i
+        v = 0.0
+        If radix >= 2 And radix <= 36 Then
+          Do While i <= n
+            d = ply_digit(Mid(s, i, 1))
+            If d < 0 Or d >= radix Then Exit Do
+            v = v * radix + d
+            i = i + 1
+          Loop
+        End If
+        If i = first Then
+          If Not zeroForNaN Then Err.Raise vbObjectError + 1002, "OverflowException", "parseInt gives NaN, which VBScript has no value for."
+          ply_parse_int = 0.0
+          Exit Function
+        End If
+        If v >= 9007199254740992.0 Then v = ply_parse_big(Mid(s, first, i - first), radix)
+        If negative Then v = -v
+        ply_parse_int = v
+      End Function
+      """,
+    [Regex] = """
+      Function ply_regex(ByVal pattern)
+        Dim r
+        Set r = New RegExp
+        r.Pattern = pattern
+        Set ply_regex = r
       End Function
       """,
     [Pext32] = """
