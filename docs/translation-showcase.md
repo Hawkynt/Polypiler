@@ -29593,7 +29593,7 @@ std::int32_t fib(std::int32_t n) {
   if (n <= 1) {
     return n;
   }
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(fib(static_cast<std::int32_t>(static_cast<std::uint32_t>(n) - 1u))) + static_cast<std::uint32_t>(fib(static_cast<std::int32_t>(static_cast<std::uint32_t>(n) - 2u))));
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(fib(n - 1)) + static_cast<std::uint32_t>(fib(n - 2)));
 }
 
 } // namespace recursion_showcase
@@ -117307,7 +117307,7 @@ static std::function<std::vector<std::int32_t>()> evens_up_to(std::int32_t limit
   return [ply_cap2 = limit]() -> std::vector<std::int32_t> {
     auto limit = ply_cap2;
     std::vector<std::int32_t> ply_seq1{};
-    for (std::int32_t i = 0; i <= limit; i += 2u) {
+    for (std::int32_t i = 0; i <= limit; i += 2) {
       if (i > 100) {
         return ply_seq1;
       }
@@ -126971,7 +126971,7 @@ std::int32_t top_squared_sum(const std::vector<std::int32_t>& values, std::int32
     std::int32_t n = 0;
     while (i < static_cast<std::int32_t>(values.size())) {
       std::int32_t x = ply_at(values, i);
-      i += 1u;
+      ++i;
       if (x > 0) {
         std::int32_t y = static_cast<std::int32_t>(static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x));
         n += 1u;
@@ -152701,7 +152701,7 @@ namespace stdio_showcase {
 std::int32_t run() {
   std::int32_t sum = 0;
   for (std::int32_t i = 1; i <= 3; ++i) {
-    sum += static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(i);
+    sum += static_cast<std::uint32_t>(i * i);
     std::cout << ("step " + std::to_string(i) + ": sum=" + std::to_string(sum)) << '\n';
   }
   return sum;
