@@ -218,6 +218,10 @@ no delegate type for is refused by name (`PLY2656`), as is a lambda of statement
   or a parameter of the function until the block ends (#2374); the import gives it a local of its own,
   renamed in the target. `var` declared twice, or a name declared twice in one block, stays refused
   ("a second declaration of x").
+- A counter a `for (var …)` header declares is one variable of the function, so the block around the
+  loop reads and writes it after the loop, where it holds what the loop left (#3685): the import declares
+  it in front of the loop. Of several such loops of one name the latest is the one named; a read behind a
+  loop of an inner block, which may not have run, or in a function nested after the loop stays refused.
 - A lambda of a C# 8 or later source may hide a variable of the function around it; the C# backend
   renames the inner one where a C# 7.3 target would refuse the shadowing.
 - In ES5 the environments of the loops of a lambda body are variables of the function the lambda

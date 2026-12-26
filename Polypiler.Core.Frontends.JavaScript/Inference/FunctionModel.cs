@@ -57,6 +57,9 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public int Shadow { get; init; }
 
+  /// <summary>Whether the variable is one a <c>for (var …)</c> header declares that the block around the loop names after it (#3685).</summary>
+  public bool Outlives { get; set; }
+
   /// <summary>The spelling of the type a <c>@type</c> tag states before the declaration of a local, or <see langword="null"/> (#1416).</summary>
   public string? Spelling { get; set; }
 
