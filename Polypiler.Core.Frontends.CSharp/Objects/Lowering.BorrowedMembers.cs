@@ -92,7 +92,9 @@ internal sealed partial class Lowering {
 
         var method = replaced with {
           Function = names.Next(replaced.Kind switch { IrMethodKind.Getter => "get_", IrMethodKind.Setter => "set_", _ => "" } + replaced.Name),
-          Visibility = IrVisibility.Public, Dispatch = IrDispatch.Override, Overrides = replaced,
+          Visibility = IrVisibility.Public,
+          Dispatch = IrDispatch.Override,
+          Overrides = replaced,
           Implements = [.. borrowed.Where(pair => SymbolEqualityComparer.Default.Equals(pair.Implementation, symbol)).Select(pair => this._methods.GetValueOrDefault(pair.Member)).OfType<IrMethod>()]
         };
         methods.Add(method);
