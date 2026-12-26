@@ -325,7 +325,8 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// A property: an auto-property is a field of the class, written by its initializer at the start of
-  /// every constructor that does not chain; a computed property is a pair of accessor methods.
+  /// every constructor that does not chain; a computed property is a pair of accessor methods. An explicit
+  /// implementation is a public one with the name of the property of the interface, as an explicit method is.
   /// </summary>
   private IrProperty Property(PropertyDeclarationSyntax member, IrClassType owner, List<IrField> fields, List<(IrField Field, ExpressionSyntax Value)> initializers,
       List<IrMethod> methods, MemberNames names) {
@@ -339,13 +340,11 @@ internal sealed partial class Lowering {
           _ => $"a {modifier.Text} property"
         });
 
-    if (member.ExplicitInterfaceSpecifier is not null)
-      throw new UnsupportedException(member, "an explicit implementation of a property");
-
     this.NotHiding(symbol, member);
 
     var type = this.ClassFieldType(symbol.Type, member.Type);
-    var visibility = this.VisibilityOf(symbol);
+    var name = MemberNames.Of(symbol);
+    var visibility = MemberNames.Implemented(symbol) is null ? this.VisibilityOf(symbol) : IrVisibility.Public;
     var accessors = member.AccessorList?.Accessors ?? [];
     if (accessors.FirstOrDefault(accessor => accessor.Body is null && accessor.ExpressionBody is null) is not null) {
       if (accessors.FirstOrDefault(accessor => accessor.Body is not null || accessor.ExpressionBody is not null) is { } mixed)
@@ -373,7 +372,7 @@ internal sealed partial class Lowering {
       if (accessorSymbol is null)
         return null;
 
-      var method = new IrMethod(symbol.Name, names.Next((kind == IrMethodKind.Getter ? "get_" : "set_") + symbol.Name), false) {
+      var method = new IrMethod(name, names.Next((kind == IrMethodKind.Getter ? "get_" : "set_") + name), false) {
         Kind = kind, Visibility = visibility, Implements = this.InterfaceMembers(accessorSymbol)
       };
       methods.Add(method);
@@ -398,7 +397,7 @@ internal sealed partial class Lowering {
       written = set is null ? null : Accessor(symbol.SetMethod, IrMethodKind.Setter, set, set.Body, set.ExpressionBody?.Expression);
     }
 
-    var property = new IrProperty(symbol.Name, type) { Getter = getter, Setter = written, Visibility = visibility };
+    var property = new IrProperty(name, type) { Getter = getter, Setter = written, Visibility = visibility };
     this._properties[symbol] = property;
     return property;
   }
