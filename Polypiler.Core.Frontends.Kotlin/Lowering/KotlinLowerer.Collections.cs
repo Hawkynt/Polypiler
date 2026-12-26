@@ -51,6 +51,9 @@ internal sealed partial class KotlinLowerer {
     var name = Unqualified(type.Name);
     IrType Argument(int index) {
       var argument = type.Arguments[index];
+      if (Unqualified(argument.Name) == "Result")
+        throw Refuse(KotlinFrontend.Type, argument, $"a Result as a type argument of {name} is outside the imported subset");
+
       return Unqualified(argument.Name) == "Char" && !argument.Nullable
         ? throw Refuse(KotlinFrontend.Type, argument, "a collection of Char is outside the imported subset: its elements would be numbers")
         : this.TypeOf(argument);
@@ -63,6 +66,7 @@ internal sealed partial class KotlinLowerer {
       ("Map" or "MutableMap", 2) when this.JavaOrdered.Contains(type.At) && IrCollections.HasJavaHash(Argument(0)) => IrType.Map(Argument(0), Argument(1), MapOrder.JavaHash),
       ("Set" or "MutableSet" or "LinkedHashSet", 1) => IrType.Set(Argument(0), MapOrder.Insertion),
       ("Map" or "MutableMap" or "LinkedHashMap", 2) => IrType.Map(Argument(0), Argument(1), MapOrder.Insertion),
+      ("Result", 1) when this.TypeNamed("Result") is null => this.ResultTypeOf(type),
       ("Pair", 2) => IrType.Object(this.Tuple([Argument(0), Argument(1)], type).Type!),
       ("Triple", 3) => IrType.Object(this.Tuple([Argument(0), Argument(1), Argument(2)], type).Type!),
       ("HashMap", 2) when this._unorderedHashes.Contains(type) => IrType.Map(Argument(0), Argument(1), MapOrder.Insertion),
