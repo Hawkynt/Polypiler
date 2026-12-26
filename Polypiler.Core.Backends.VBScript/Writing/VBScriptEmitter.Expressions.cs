@@ -44,16 +44,15 @@ public static partial class VBScriptEmitter {
         IrStructEquals se => this.EmitStructEquals(se, pre, indent),
         IrNew objNew => this.EmitObjectNew(objNew, pre, indent),
         IrNull n => NeedsSet(n.Type) ? "Nothing" : "Null",
-        IrMethodCall mc => this.EmitMethodCallCore(mc, pre, indent, isStatement: false),
+        IrMethodCall mc => this.EmitMethodCallCore(mc, pre, indent),
         IrReferenceEquals re => this.EmitReferenceEquals(re, pre, indent),
         IrNone none => NeedsSet(none.Type) ? "Nothing" : "Null",
-        IrSome some when this.MayBeShared(some.Value)
-          => this.ReportConstruct("the optional of a shared array, which VBScript would copy where the IR shares it"),
         IrSome some => this.EmitExpr(some.Value, pre, indent),
         IrIsNone isNone => this.EmitIsAbsent(isNone.Value, pre, indent),
         IrIsNull isNull => this.EmitIsAbsent(isNull.Value, pre, indent),
         IrUnwrap unwrap => this.EmitUnwrap(unwrap, pre, indent),
         IrCoalesce coalesce => this.EmitCoalesce(coalesce, pre, indent),
+        IrBlockValue block => this.EmitBlockValue(block, pre, indent),
         IrThrowExpression te => this.EmitThrowExpr(te, pre, indent),
         IrTypeTest tt => this.EmitTypeTest(tt, pre, indent),
         IrCast cast => this.EmitCast(cast, pre, indent),
@@ -233,15 +232,10 @@ public static partial class VBScriptEmitter {
     };
 
     private string EmitCall(IrCall call, StringBuilder pre, int indent) {
-      var args = this.EmitCallArguments(call.Arguments, this.ParameterSlots(this._functionMap.GetValueOrDefault(call.Function), call.Arguments.Count, 0), pre, indent);
-      return $"{this.ResolveFunctionName(call.Function)}({args})";
+      var back = new List<string>();
+      var args = this.EmitCallArguments(call.Arguments, Callees(this._functionMap.GetValueOrDefault(call.Function)), 0, back, pre, indent);
+      return this.WrittenBack(call, $"{this.ResolveFunctionName(call.Function)}({string.Join(", ", args)})", back, pre, indent);
     }
-
-    /// <summary>The arguments of a call, a shared array as its holder where the parameter shares it.</summary>
-    private string EmitCallArguments(IReadOnlyList<IrExpr> arguments, IReadOnlyList<object?> parameters, StringBuilder pre, int indent)
-      => string.Join(", ", arguments.Select((a, index) => this.IsShared(parameters[index])
-        ? this.EmitHolder(a, pre, indent)
-        : this.CopyIfStruct(a.Type, this.EmitExpr(a, pre, indent), pre, indent)));
 
     private string ResolveFunctionName(string irName) => this._functionNames[irName];
 
@@ -389,6 +383,12 @@ public static partial class VBScriptEmitter {
       pre.Append(pad).Append("Set ").Append(tmp).Append(" = New ").Append(this._typeNames[st]).Append('\n');
       for (var i = 0; i < st.Fields.Count; ++i) {
         var field = st.Fields[i];
+        if (HoldsArray(field.Type) && !this._movedIntoStructures.Contains(sn.Arguments[i]))
+          this.RefuseArrayCopy(null, sn.Arguments[i], $"the field {field.Name}", field);
+        if (this.IsShared(field)) {
+          pre.Append(SetHolder(tmp + "." + fields[field], this.EmitHolder(sn.Arguments[i], pre, indent), pad));
+          continue;
+        }
         var val = this.CopyIfStruct(field.Type, this.EmitExpr(sn.Arguments[i], pre, indent), pre, indent);
         pre.Append(this.Store(field.Type, tmp + "." + fields[field], val, pad, true));
       }
@@ -458,17 +458,17 @@ public static partial class VBScriptEmitter {
       }
 
       var factory = this._ctorFactories[objNew.Constructor];
-      var args = this.EmitCallArguments(objNew.Arguments, this.ParameterSlots(this._functionMap.GetValueOrDefault(objNew.Constructor.Function), objNew.Arguments.Count, 1), pre, indent);
-      return $"{factory}({args})";
+      var back = new List<string>();
+      var args = this.EmitCallArguments(objNew.Arguments, Callees(this._functionMap.GetValueOrDefault(objNew.Constructor.Function)), 1, back, pre, indent);
+      return this.WrittenBack(objNew, $"{factory}({string.Join(", ", args)})", back, pre, indent);
     }
 
-    private string EmitMethodCallCore(IrMethodCall call, StringBuilder pre, int indent, bool isStatement) {
-      var parameters = this.ParameterSlots(this.Family(call).FirstOrDefault(), call.Arguments.Count, call.Target is null ? 0 : 1);
-      var evalArgs = call.Arguments.Select((a, index) => this.IsShared(parameters[index])
-        ? this.EmitHolder(a, pre, indent)
-        : this.CopyIfStruct(a.Type, this.EmitExpr(a, pre, indent), pre, indent)).ToList();
+    private string EmitMethodCallCore(IrMethodCall call, StringBuilder pre, int indent) {
+      var back = new List<string>();
+      var evalArgs = this.EmitCallArguments(call.Arguments, this.Family(call), call.Target is null ? 0 : 1, back, pre, indent);
+      string Called(string text) => this.WrittenBack(call, text, back, pre, indent);
       if (call.Target is null)
-        return $"{this.ResolveFunctionName(call.Method.Function)}({string.Join(", ", evalArgs)})";
+        return Called($"{this.ResolveFunctionName(call.Method.Function)}({string.Join(", ", evalArgs)})");
 
       var recv = this.EmitExpr(call.Target, pre, indent);
       var tmp = this.NewTemp("ply_r");
@@ -476,12 +476,11 @@ public static partial class VBScriptEmitter {
 
       if (call.Kind == IrMethodCallKind.Base) {
         var all = string.Join(", ", evalArgs.Prepend(tmp));
-        return $"{this.ResolveFunctionName(call.Method.Function)}({all})";
+        return Called($"{this.ResolveFunctionName(call.Method.Function)}({all})");
       }
 
       var slot = this._methodSlotNames[call.Method.Root];
-      _ = isStatement;
-      return $"{tmp}.{slot}({string.Join(", ", evalArgs)})";
+      return Called($"{tmp}.{slot}({string.Join(", ", evalArgs)})");
     }
 
     private string EmitReferenceEquals(IrReferenceEquals refEq, StringBuilder pre, int indent) {
@@ -507,6 +506,8 @@ public static partial class VBScriptEmitter {
     }
 
     private string EmitIsAbsent(IrExpr value, StringBuilder pre, int indent) {
+      if (this.IsSharedArray(value))
+        return this.EmitHolder(value, pre, indent) + ".IsNone";
       var expr = this.EmitExpr(value, pre, indent);
       return NeedsSet(value.Type) ? $"(({expr}) Is Nothing)" : $"IsNull({expr})";
     }

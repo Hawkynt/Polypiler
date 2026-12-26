@@ -73,7 +73,7 @@ public static partial class VBScriptEmitter {
     var floats = FloatLegalization.Rewrite(VBScriptLibrary.WritesFloat);
     var integers = VBScriptLibrary.Rewrite();
     return LibraryLegalization.Lower(
-      SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)),
+      SequenceFusion.Run(LowerBlockValues(module)),
       implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }

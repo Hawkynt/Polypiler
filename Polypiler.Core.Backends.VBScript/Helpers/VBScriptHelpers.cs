@@ -66,6 +66,7 @@ internal static class VBScriptHelpers {
   public const string ArrFill = "ply_arr_fill";
   public const string PartLength = "ply_part_len";
   public const string ArrFillPart = "ply_arr_fill_part";
+  public const string ArrPart = "ply_arr_part";
   public const string ArrEq = "ply_arr_eq";
   public const string LoadEndian = "ply_load_e";
   public const string StoreEndian = "ply_store_e";
@@ -100,6 +101,9 @@ internal static class VBScriptHelpers {
   public const string ParseNum = "ply_parse_num";
   public const string Cell = "ply_cell";
   public const string SharedArray = "ply_share";
+
+  /// <summary>The <c>ply_Arr</c> of a shared array as the buffer of its views (#3386): a class of its own members, <see cref="SharedBufferMembers"/>.</summary>
+  public const string SharedBuffer = "ply_share_buf";
   public const string CollectionSupport = "ply_collections";
   public const string ArrSeq = "ply_arr_seq";
   public const string TaskSupport = "ply_task_support";
@@ -140,12 +144,48 @@ internal static class VBScriptHelpers {
     [LoadEndian] = [CheckIdx, I16, I32],
     [StoreEndian] = [CheckIdx, U32],
     [ArrFillPart] = [PartLength],
+    [ArrPart] = [PartLength],
     [CollectionSupport] = [CheckNull],
     [ArrSeq] = [CollectionSupport],
     [TaskSupport] = [ErrSupport],
     [SpanSupport] = [I8, U8, I16, U16, I32, U32, I64, U64, NewArr],
-    [PtrSupport] = [SpanSupport]
+    [PtrSupport] = [SpanSupport],
+    [SharedBuffer] = [SharedArray, SpanSupport]
   };
+
+  /// <summary>The field of <c>ply_Arr</c> that holds the array, without its line ending, which is the one of the checkout.</summary>
+  private const string SharedArrayField = "  Public a";
+
+  /// <summary>
+  /// What <c>ply_Arr</c> has besides in a script with views of shared arrays: the members of <c>ply_Buf</c>
+  /// that a view and a pointer use. The bytes of an element are those of a buffer of that element alone.
+  /// </summary>
+  private static readonly string SharedBufferMembers = """
+
+      Public ElemKind
+      Public ElemSize
+      Public Property Get IsNullArr
+        IsNullArr = IsNull(a)
+      End Property
+      Public Function GetElem(ByVal i)
+        GetElem = a(i)
+      End Function
+      Public Sub SetElem(ByVal i, ByVal v)
+        a(i) = v
+      End Sub
+      Public Function GetByte(ByVal bytePos)
+        Dim i
+        i = Int(bytePos / ElemSize)
+        GetByte = ply_buf_single(a(i), ElemKind, ElemSize).GetByte(bytePos - i * ElemSize)
+      End Function
+      Public Sub SetByte(ByVal bytePos, ByVal bVal)
+        Dim i, one
+        i = Int(bytePos / ElemSize)
+        Set one = ply_buf_single(a(i), ElemKind, ElemSize)
+        Call one.SetByte(bytePos - i * ElemSize, bVal)
+        a(i) = one.GetElem(0)
+      End Sub
+    """.Replace("\r\n", "\n", StringComparison.Ordinal);
 
   private static readonly string[] _order = [
     I8, U8, I16, U16, I32, U32, Mul32, And32, Or32, Xor32, Not32, Shl32, Shr32, UShr32,
@@ -153,11 +193,11 @@ internal static class VBScriptHelpers {
     I64, U64, Div64, Rem64, And64, Or64, Xor64, Not64, Shl64, Shr64, UShr64,
     CheckRange, FloatRem, FloatToInt, Min, Max, AbsSigned, RoundAway, RoundHalfUp, CopySign, IsNegative,
     Rotl32, Rotr32, PopCnt32, Clz32, Ctz32, Pext32, Pdep32, Pext64, Pdep64,
-    NewArr, CheckIdx, ArrCopy, ArrFill, PartLength, ArrFillPart, ArrEq, LoadEndian, StoreEndian,
+    NewArr, CheckIdx, ArrCopy, ArrFill, PartLength, ArrFillPart, ArrPart, ArrEq, LoadEndian, StoreEndian,
     StrUnit, StrFromUnits, StrToUnits, StrRepeat, StrSub, StrIndexOf, StrLastIndexOf,
     StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, StrTrim, StrPad,
     CheckNull, VariantLet, VariantTag, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum, ParseInt, Regex,
-    Cell, SharedArray, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport
+    Cell, SharedArray, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, SharedBuffer, PtrSupport
   ];
 
   private static readonly Dictionary<string, string> _bodies = new(StringComparer.Ordinal) {
@@ -612,6 +652,23 @@ internal static class VBScriptHelpers {
           a(i) = v
         Next
       End Sub
+      """,
+    [ArrPart] = """
+      Function ply_arr_part(ByRef a, ByVal start, ByVal count)
+        Dim i, n, r()
+        n = ply_part_len(a, start, count)
+        If n = 0 Then
+          ply_arr_part = Array()
+        ElseIf n = UBound(a) + 1 Then
+          ply_arr_part = a
+        Else
+          ReDim r(n - 1)
+          For i = 0 To n - 1
+            r(i) = a(start + i)
+          Next
+          ply_arr_part = r
+        End If
+      End Function
       """,
     [LoadEndian] = """
       Function ply_load_e(ByRef buf, ByVal idx, ByVal width, ByVal isLittle, ByVal isSigned)
@@ -1292,6 +1349,13 @@ internal static class VBScriptHelpers {
           If IsNull(a) Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
           Length = UBound(a) + 1
         End Property
+        Public Property Get IsNone
+          IsNone = IsNull(a)
+        End Property
+        Public Function Held()
+          If IsNull(a) Then Err.Raise vbObjectError + 1005, "InvalidOperationException", "Operation is not valid due to the current state of the object."
+          Set Held = Me
+        End Function
       End Class
 
       Function ply_share(ByVal a)
@@ -2188,6 +2252,13 @@ internal static class VBScriptHelpers {
         Next
       End Sub
       """,
+    [SharedBuffer] = """
+      Function ply_share_buf(ByVal h, ByVal elemKind, ByVal elemSize)
+        h.ElemKind = elemKind
+        h.ElemSize = elemSize
+        Set ply_share_buf = h
+      End Function
+      """,
     [PtrSupport] = """
       Class ply_Ptr
         Public Buf
@@ -2323,7 +2394,9 @@ internal static class VBScriptHelpers {
           queue.Enqueue(dep);
     }
 
-    return [.. _order.Where(needed.Contains).Select(name => _bodies[name])];
+    return [.. _order.Where(needed.Contains).Select(name => name == SharedArray && needed.Contains(SharedBuffer)
+      ? _bodies[name].Replace(SharedArrayField, SharedArrayField + SharedBufferMembers, StringComparison.Ordinal)
+      : _bodies[name])];
   }
 
 }

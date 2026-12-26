@@ -69,6 +69,14 @@ public sealed class VBScriptProfileAndNamingTests {
     Assert.That(lines, Is.EqualTo(new[] { "15", "7", "9" }));
   }
 
+  /// <summary>Reserved words of VBScript that no other keyword covers (#3440): a function of such a name is loaded and called under another.</summary>
+  [Test]
+  public void ReservedWordsOfVBScript_AreNoNames() {
+    string[] words = ["Boolean", "Byte", "EndIf", "Shared"];
+    var vbs = Emit(new IrModule("Names", [.. words.Select((word, index) => Function(word, IrType.I32, [], new IrReturn(I(index))))]));
+    Assert.That(RunLines(vbs, string.Join('\n', words.Select(word => $"WScript.Echo {word}_v()"))), Is.EqualTo(new[] { "0", "1", "2", "3" }));
+  }
+
   [Test]
   public void StringLiterals_EscapeQuotesControlCharsAndUnicode() {
     var fn = Function("getStr", IrType.String, [],

@@ -10,7 +10,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.VBScript;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/vbs/be-vbs-text-and-fills.feature</c> (#3379, #3380, #3381): a
+/// The steps of <c>tests/features/lang/vbs/be-vbs-text-and-fills.feature</c> (#3379, #3380, #3381, #3438): a
 /// function <c>F</c> of a text through the VBScript backend, run by cscript.
 /// </summary>
 [Binding, Scope(Feature = "Regular expressions, parseInt and fills in VBScript")]
@@ -41,6 +41,12 @@ public sealed class VBScriptTextAndFillSteps(ScenarioWorkspace workspace) {
 
   [Given("^a fill of 3 elements from index 2 of an array of 4 that returns the array's sum after the error$")]
   public void AFillOutside() => this._module = Imported("public static int F(string s) { var a = new int[4]; try { a.AsSpan(2, 3).Fill(1); a[0] = 9; } catch (Exception) { return a[0] + a[1] + a[2] + a[3]; } return -1; }");
+
+  [Given("^a function that copies 2 elements from index 1 of the array 1, 2, 3, 4, stores 9 into the copy and returns the digits of both$")]
+  public void ACopy() => this._module = Imported("public static int F(string s) { var a = new int[] { 1, 2, 3, 4 }; var b = a.AsSpan(1, 2).ToArray(); b[0] = 9; return ((a[0] * 10 + a[1]) * 10 + a[2]) * 1000 + a[3] * 100 + b[0] * 10 + b[1]; }");
+
+  [Given("^a function that copies 2 elements from index 3 of an array of 4$")]
+  public void ACopyOutside() => this._module = Imported("public static int F(string s) { var a = new int[4]; return a.AsSpan(3, 2).ToArray().Length; }");
 
   [When("^it is translated to VBScript and run by cscript on (.*)$")]
   public void Run(string argument) {

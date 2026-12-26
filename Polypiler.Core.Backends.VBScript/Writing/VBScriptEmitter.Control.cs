@@ -64,6 +64,11 @@ public static partial class VBScriptEmitter {
         }
 
         case IrGlobalAssign globalAssign: {
+          this.RefuseArrayCopy(globalAssign, globalAssign.Value, globalAssign.Global.Name, globalAssign.Global);
+          if (this.IsShared(globalAssign.Global)) {
+            text.Append(SetHolder(this._globalNames[globalAssign.Global], this.EmitHolder(globalAssign.Value, text, indent), pad));
+            break;
+          }
           var value = this.CopyIfStruct(globalAssign.Global.Type, this.EmitExpr(globalAssign.Value, text, indent), text, indent);
           text.Append(this.Store(globalAssign.Global.Type, this._globalNames[globalAssign.Global], value, pad));
           break;
@@ -231,7 +236,7 @@ public static partial class VBScriptEmitter {
     /// the unwrap of anything else is refused.
     /// </summary>
     private IrExpr StoredInto(IrExpr array, StringBuilder text, int indent) {
-      if (array is not IrUnwrap unwrap)
+      if (array is not IrUnwrap unwrap || this.MayBeShared(array))
         return array;
       if (unwrap.Value is not (IrLocalRef or IrGlobalRef)) {
         this.ReportConstruct("an element stored through the unwrap of an optional that is no variable, which VBScript would store into a copy");
@@ -269,13 +274,12 @@ public static partial class VBScriptEmitter {
           return;
         }
 
-        var args = this.EmitCallArguments(call.Arguments, this.ParameterSlots(this._functionMap.GetValueOrDefault(call.Function), call.Arguments.Count, 0), text, indent);
-        text.Append(pad).Append("Call ").Append(this.ResolveFunctionName(call.Function)).Append('(').Append(args).Append(")\n");
+        this.EmitCallStatement(this.EmitCall(call, text, indent), text, pad);
         return;
       }
       if (expr is IrMethodCall methodCall) {
-        var callText = this.EmitMethodCallCore(methodCall, text, indent, isStatement: true);
-        text.Append(pad).Append("Call ").Append(callText).Append('\n');
+        var callText = this.EmitMethodCallCore(methodCall, text, indent);
+        this.EmitCallStatement(callText, text, pad);
         return;
       }
       if (expr is IrInvoke invoke) {
@@ -383,7 +387,8 @@ public static partial class VBScriptEmitter {
         return false;
       if (@for.Condition is not IrBinary { Left: IrLocalRef { Local: var condLocal } } cmp || condLocal != iv)
         return false;
-      if (cmp.Op is not (IrBinaryOp.Less or IrBinaryOp.LessOrEqual))
+      // A For evaluates its bound once.
+      if (cmp.Op is not (IrBinaryOp.Less or IrBinaryOp.LessOrEqual) || this.HasEffect(cmp.Right))
         return false;
 
       var isPlusOne = @for.Step.Statements switch {
@@ -437,7 +442,7 @@ public static partial class VBScriptEmitter {
       var cell = this.LocalName(local);
       var tmp = this.NewTemp("ply_nc");
       text.Append(pad).Append("Set ").Append(tmp).Append(" = New ply_Cell\n");
-      text.Append(pad).Append(AssignPrefix(local.Type)).Append(tmp).Append(".Val = ").Append(cell).Append(".Val\n");
+      text.Append(pad).Append(this.IsShared(local) ? "Set " : AssignPrefix(local.Type)).Append(tmp).Append(".Val = ").Append(cell).Append(".Val\n");
       text.Append(pad).Append("Set ").Append(cell).Append(" = ").Append(tmp).Append('\n');
     }
 
@@ -564,6 +569,8 @@ public static partial class VBScriptEmitter {
         var frame = this._tryFrames.Peek();
         if (value is not null && frame.ReturnValue is not null)
           text.Append(this.ReturnStore(ret.Value!.Type, frame.ReturnValue, value, pad));
+        // A value that raised returns nothing: the body is left for its catch (#3442).
+        this.LeaveOnRaise(text, pad);
         text.Append(pad).Append(frame.ReturnFlag).Append(" = True\n");
         text.Append(pad).Append("Exit Do\n");
         return;
@@ -601,6 +608,7 @@ public static partial class VBScriptEmitter {
 
       if (value is not null && valueType is not null) {
         text.Append(this.ReturnStore(valueType, this._currentFunctionVbsName, value, pad));
+        this.LeaveOnRaise(text, pad);
         this.EmitArrayParamSyncs(text, indent);
         text.Append(pad).Append("Exit Function\n");
       } else {
@@ -778,20 +786,17 @@ public static partial class VBScriptEmitter {
 
     private static bool IsLocalModified(IrBlock block, IrLocal local) {
       foreach (var stmt in AllStatements(block)) {
-        if (stmt is IrAssign a && a.Local == local)
-          return true;
-        if (IrTree.Expressions(stmt).OfType<IrStep>().Any(s => s.Target is IrLocalRef r && r.Local == local))
-          return true;
-        if (IrTree.Expressions(stmt).OfType<IrBind>().Any(b => b.Local == local))
+        if (Assigned(stmt).Contains(local))
           return true;
       }
       return false;
     }
 
+    /// <summary>The statements of a block, those of its nested blocks and of its block values included, not those of its lambdas.</summary>
     private static IEnumerable<IrStmt> AllStatements(IrBlock block) {
       foreach (var stmt in block.Statements) {
         yield return stmt;
-        foreach (var child in IrTree.Blocks(stmt))
+        foreach (var child in InPlaceBodies(stmt).Concat(IrTree.Blocks(stmt)))
           foreach (var nested in AllStatements(child))
             yield return nested;
       }
