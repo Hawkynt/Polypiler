@@ -100,16 +100,16 @@ public static partial class CppEmitter {
       var operand = this.EmitExpr(convert.Operand);
       if (convert.Type.IsBigInt) {
         this.UseTypeHelper(CppHelpers.PlyBigInt, inHeader: false);
-        return convert.Operand.Type.IsFloat ? $"{CppHelpers.PlyBigInt}::of_double({operand})" : $"{CppHelpers.PlyBigInt}({operand})";
+        return convert.Operand.Type.IsFloat ? $"{CppHelpers.PlyBigInt}::of_double({CppText.Alone(operand)})" : $"{CppHelpers.PlyBigInt}({CppText.Alone(operand)})";
       }
 
       if (convert.Type.IsFloat)
-        return $"({operand}).to_double()";
+        return CppText.Member(operand, "to_double()");
 
       var target = this.CppType(convert.Type, inHeader: false);
-      return convert.Contract == IrConversion.Trap ? $"({operand}).fit<{target}>()"
-        : convert.Type.Representation == IrType.U64 ? $"({operand}).low()"
-        : $"static_cast<{target}>(({operand}).low())";
+      return convert.Contract == IrConversion.Trap ? CppText.Member(operand, $"fit<{target}>()")
+        : convert.Type.Representation == IrType.U64 ? CppText.Member(operand, "low()")
+        : $"static_cast<{target}>({CppText.Member(operand, "low()")})";
     }
 
   }

@@ -29,3 +29,14 @@ Feature: Functions confined to a scope are classified and optimised by their eff
     Given "public static int W() { int n = 0; Func<int> inc = () => ++n; inc(); inc(); return n; }"
     When it is translated to every profile
     Then W() returns 2 and both calls remain
+
+  Scenario: A constructor keeps the call of a base constructor that does nothing
+    Given "public class Reader { } public class Word : Reader { public uint Value; public Word(byte[] data) { this.Value = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data); } } public static uint F(byte[] data) => new Word(data).Value;"
+    When it is translated to every profile of both backends
+    Then F([1, 2, 3, 4]) returns 16909060 everywhere
+
+  Scenario: An unused call behind the call of the base constructor is removed
+    Given "static uint Sq(uint x) => x * x; public class Reader { } public class Word : Reader { public uint Value; public Word(byte[] data) { Sq(3); this.Value = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data); } } public static uint F(byte[] data) => new Word(data).Value;"
+    When it is translated to every profile of both backends
+    Then F([1, 2, 3, 4]) returns 16909060 everywhere
+    And for net2.0 the constructor of Word does not call Sq

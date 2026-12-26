@@ -24,7 +24,7 @@ public static partial class CppEmitter {
           return this.CallHost(CppHelpers.HostMonotonicClock, operation);
         case IrHostOp.Sleep:
           this._sourceIncludes.UnionWith(["<chrono>", "<thread>"]);
-          return $"std::this_thread::sleep_for(std::chrono::nanoseconds({this.EmitExpr(operation.Arguments[0])}))";
+          return $"std::this_thread::sleep_for(std::chrono::nanoseconds({this.EmitAlone(operation.Arguments[0])}))";
         default:
           return this.ReportUnsupportedConstruct($"host operation '{IrHostOperations.Name(operation.Op)}'");
       }
@@ -32,7 +32,7 @@ public static partial class CppEmitter {
 
     private string CallHost(string helper, IrHost operation) {
       this.UseHelper(helper);
-      return $"{helper}({string.Join(", ", operation.Arguments.Select(this.EmitExpr))})";
+      return $"{helper}({string.Join(", ", operation.Arguments.Select(this.EmitAlone))})";
     }
 
   }
