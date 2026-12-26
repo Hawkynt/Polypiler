@@ -215,11 +215,13 @@ public sealed class InterfaceTests {
     var module = PrototypeFixture.Import("S.cs", $"{Types}public static class S {{ public static bool G(A a) => a == null; }}");
     var (contract, type) = (IrType.Object(module.Types.OfType<IrInterfaceType>().First()), IrType.Object(module.Types.OfType<IrClassType>().First()));
     var (a, q, all, at) = (new IrLocal("a", type), new IrLocal("q", IrType.Bool), new IrLocal("all", IrType.Array(contract)), new IrLocal("at", contract));
-    var text = GoIr.Emit(module with { Functions = [.. module.Functions,
+    var text = GoIr.Emit(module with {
+      Functions = [.. module.Functions,
       GoIr.Function("store", IrType.Void, [all, a], new IrStore(GoIr.R(all), GoIr.I(0), GoIr.R(a))),
       GoIr.Function("choose", contract, [q, a], new IrReturn(new IrConditional(GoIr.R(q), new IrCast(contract, GoIr.R(a)), new IrNull(contract)))),
       GoIr.Function("cast", IrType.Bool, [a, q], new IrDeclare(at, new IrCast(contract, GoIr.R(a))), new IrReturn(new IrIsNull(GoIr.R(at))))
-    ] });
+    ]
+    });
     Assert.Multiple(() => {
       Assert.That(text, Does.Contain("all[0] = plyAAsI(a)\n"));
       Assert.That(text, Does.Contain("\tif q {\n\t\treturn plyAAsI(a)\n\t}\n\treturn nil\n"));
