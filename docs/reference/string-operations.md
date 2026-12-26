@@ -255,6 +255,8 @@ The C++ backend (#3207) writes a pattern that is a run of one class as a loop ov
 Any other pattern is its program in `constexpr` tables, `ply_regexN` and `ply_regexN_units`, walked by
 `ply_regex_test` without heap and without backtracking. A pattern of more than 4096 instructions is refused
 (`PLY1452`). A `std::string` holds one code unit per byte there, so a class matches its units up to U+00FF.
+The VBScript backend (#3379) makes one `RegExp` of the script engine per pattern and flags,
+`Set ply_rx1 = ply_regex("…")`, from .NET's form of the pattern with `$` for `\z`, and tests with `ply_rx1.Test(s)`.
 
 ### A pattern made when the program runs
 

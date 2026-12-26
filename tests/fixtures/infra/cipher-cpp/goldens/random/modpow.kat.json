@@ -1,0 +1,86 @@
+{
+ "schema": 1,
+ "file": "algorithms/random/modpow.js",
+ "algorithms": [
+  {
+   "name": "ModPow",
+   "vectors": [
+    {
+     "text": "integers of one word",
+     "inverse": false,
+     "steps": [
+      {"set":"base","value":{"t":"bigint","v":"5"}},
+      {"call":"setModulus","args":[{"t":"bigint","v":"23"}]},
+      {"set":"exponent","value":{"t":"number","v":3}}
+     ],
+     "input": {"t":"bytes","v":"00"},
+     "expected": {"t":"bytes","v":"000a"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a base of 0 and a sum that is not",
+     "inverse": false,
+     "steps": [
+      {"set":"base","value":{"t":"bigint","v":"0"}},
+      {"call":"setModulus","args":[{"t":"bigint","v":"1000003"}]},
+      {"set":"exponent","value":{"t":"number","v":2}}
+     ],
+     "input": {"t":"bytes","v":"0102"},
+     "expected": {"t":"bytes","v":"0009"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "the largest integer of one word and the first of two",
+     "inverse": false,
+     "steps": [
+      {"set":"base","value":{"t":"bigint","v":"18446744073709551615"}},
+      {"call":"setModulus","args":[{"t":"bigint","v":"18446744073709551616"}]},
+      {"set":"exponent","value":{"t":"number","v":3}}
+     ],
+     "input": {"t":"bytes","v":""},
+     "expected": {"t":"bytes","v":"00ffffffffffffffff"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "integers of 521 bits",
+     "inverse": false,
+     "steps": [
+      {"set":"base","value":{"t":"bigint","v":"6864797660130609714981900799081393217269435300143305409394463459185543183397656052122559640661454554977296299045801956802554097876259854800228349389880489261"}},
+      {"call":"setModulus","args":[{"t":"bigint","v":"6864797660130609714981900799081393217269435300143305409394463459185543183397656052122559640661454554977296311391480858037121987999716643812574028291115057151"}]},
+      {"set":"exponent","value":{"t":"number","v":5}}
+     ],
+     "input": {"t":"bytes","v":"ff"},
+     "expected": {"t":"bytes","v":"00ab8b996fd93181fad3c78ef0800e7da6c1457637ecd9183db1aef14a275501e18531da162cdc979864e4a4d7016ec71849fae8ee455ec1a88f0e9cbfd1b48c2a9201"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a base below 0",
+     "inverse": false,
+     "steps": [
+      {"set":"base","value":{"t":"bigint","v":"-1000000000000000000000000000000000000000000007"}},
+      {"call":"setModulus","args":[{"t":"bigint","v":"170141183460469231731687303715884105727"}]},
+      {"set":"exponent","value":{"t":"number","v":3}}
+     ],
+     "input": {"t":"bytes","v":""},
+     "expected": {"t":"bytes","v":"01fa25718e66f32ca0087c4d319f1f3d59"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -2385,7 +2385,7 @@ def _float_is_negative_f(x: float) -> bool:
 
 def _float_is_negative(x: float) -> bool:
     return struct.unpack("<q", struct.pack("<d", x))[0] < 0
-#### vbscript Arrays.vbs 36956
+#### vbscript Arrays.vbs 36912
 Option Explicit
 
 Function ply_u8(ByVal x)
@@ -2587,7 +2587,7 @@ End Function
 
 
 Function NumericReDim()
-  Dim NumericReDim_2, a, i, sum, plyaAllocated, ply1, ply2, ply3, ply4, ply5, ply6, ply7, ply8, ply9, ply10, ply11, ply12, ply13, ply14, ply_c1, ply_c2
+  Dim NumericReDim_2, a, i, sum, plyaAllocated, ply1, ply2, ply3, ply4, ply5, ply6, ply7, ply8, ply9, ply10, ply11, ply12, ply13, ply14, ply_c1, ply_c2, ply_e3
   NumericReDim_2 = Empty
   a = ply_new_arr(0, Empty)
   i = Empty
@@ -2665,8 +2665,9 @@ Function NumericReDim()
     If (Not (plyaAllocated)) Then
       Call ply_throw(ply_make_err("IndexOutOfRangeException", "Index was outside the bounds of the array.", Nothing))
     End If
-    Call ply_chk_idx(a, ply_i32(ply_f2i(Round(CDbl(PlyVarDbl(i))), -2147483648.0, 2147483647.0, True)))
-    ply9 = a(ply_i32(ply_f2i(Round(CDbl(PlyVarDbl(i))), -2147483648.0, 2147483647.0, True)))
+    ply_e3 = ply_i32(ply_f2i(Round(CDbl(PlyVarDbl(i))), -2147483648.0, 2147483647.0, True))
+    Call ply_chk_idx(a, ply_e3)
+    ply9 = a(ply_e3)
     If ((VarType(ply9)) = (257)) Then
       Call ply_throw(ply_make_err("InvalidCastException", "Specified cast is not valid.", Nothing))
     End If
