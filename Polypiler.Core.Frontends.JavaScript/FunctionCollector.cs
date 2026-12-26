@@ -50,6 +50,12 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
   public Candidate? Overrides { get; set; }
 
   /// <summary>
+  /// Of an int32 copy (#3410, #3405), the fields of its parameters that it reads as integers of [0, <see cref="JavaScriptFrontend.Bound"/>]:
+  /// its guard tests that they hold such integers, which nothing in the copy can change. Each is the index of the parameter and the key.
+  /// </summary>
+  public IReadOnlySet<(int Parameter, string Key)> Bounded { get; init; } = new HashSet<(int, string)>();
+
+  /// <summary>
   /// The method of a base class of the same key this method hides, as it takes another number of parameters
   /// (#2371): a call that may reach it through the base class is refused where it is lowered, or <see langword="null"/>.
   /// </summary>

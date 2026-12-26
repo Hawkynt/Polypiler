@@ -284,7 +284,7 @@ public static partial class JavaScriptFrontend {
     // The values of the variables of the module a call computes when it loads, which an import folds, are constants of the next (#2754).
     var folded = new Dictionary<string, object>();
     // The functions whose JSDoc int32 parameters the calls widen are imported once more with an int32 copy each (#3410).
-    var guarded = new HashSet<IFunction>();
+    var guarded = new Dictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>>();
     ImportResult Run(Dictionary<Node, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
       var run = Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, guarded, out wanted, out var computed, out var guards);
       if (guards.Count > 0) {
@@ -316,8 +316,8 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, IReadOnlySet<IFunction> guarded,
-      out Dictionary<Node, (IFunction Function, int Copy)> wanted, out Dictionary<string, object> computed, out HashSet<IFunction> guards) {
+      Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, IReadOnlyDictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>> guarded,
+      out Dictionary<Node, (IFunction Function, int Copy)> wanted, out Dictionary<string, object> computed, out Dictionary<IFunction, IReadOnlySet<(int Parameter, string Key)>> guards) {
     wanted = [];
     computed = [];
     guards = [];

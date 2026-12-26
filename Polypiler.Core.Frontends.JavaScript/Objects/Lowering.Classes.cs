@@ -222,8 +222,11 @@ internal sealed partial class Lowering {
     if (owner.Field(key) is { Getter: { } virtualGetter } read)
       return this.Site(new IrMethodCall(read.Ir!.Type, virtualGetter, (held ?? this.Expression(member.Object)), []) { Kind = IrMethodCallKind.Virtual }, member);
 
+    // A field an int32 copy reads bounded is the integer of [0, 2^15 - 1] its guard tested (#3405).
     if (owner.Field(key) is { } field)
-      return Read(new IrFieldLoad((held ?? this.Expression(member.Object)), field.Ir!));
+      return TypeInference.IsBounded(this._model, member) && held is null
+        ? new IrConvert(IrType.U16, new IrFieldLoad(this.Expression(member.Object), field.Ir!), IrConversion.Wrap)
+        : Read(new IrFieldLoad((held ?? this.Expression(member.Object)), field.Ir!));
 
     if (owner.Member(MemberKind.Getter, key) is { } getter)
       return this.Site(new IrMethodCall(types.ModelOf(getter).ReturnType, ClassModel.MethodOf(getter), (held ?? this.Expression(member.Object)), []) { Kind = Dispatch(ClassModel.MethodOf(getter)) }, member);

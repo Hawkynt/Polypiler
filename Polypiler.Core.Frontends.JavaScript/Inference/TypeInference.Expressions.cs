@@ -212,6 +212,9 @@ internal sealed partial class TypeInference {
         return this.ModelOf(getter).Result;
       case MemberExpression held when this._scope!.FunctionValues.TryGetValue(held, out var property):
         return JsType.Function(property.Shape);
+      // A field an int32 copy reads bounded, which its guard tests (#3405).
+      case MemberExpression bounded when IsBounded(this._scope!, bounded):
+        return JsType.Integer(0, JavaScriptFrontend.Bound);
       case MemberExpression { Computed: false } member when this.Of(member.Object).Class is { } holder:
         return this.MemberType(holder, member);
       case MemberExpression member when this.Names.Library(member) is { } library:
