@@ -3,6 +3,7 @@ using System.Linq;
 using System.Collections.Generic;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Cpp;
@@ -40,6 +41,11 @@ public static partial class CppEmitter {
   /// <summary>The runtime key in <c>tooling/toolchains.lock</c>.</summary>
   public const string Runtime = "gcc";
 
+  /// <summary>The part of O0005 the legalization runs over every function: conditions that are constants, and what they leave without a use (<see cref="CppDecidedConditions"/>).</summary>
+  public static PassEntry DecidedConditions { get; } = new("O0005", "dead-code removal", PassStage.Target, PassKind.Optional);
+
+  private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
+
   /// <summary>
   /// Replaces floating-point, integer, and sequence intrinsics that C++ does not emit natively
   /// with calls to Polypiler's verified IR libraries.
@@ -48,8 +54,9 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
+  /// <param name="passes">Whether <see cref="DecidedConditions"/> runs; it does by default.</param>
   /// <returns>The legalized IR module.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
@@ -61,7 +68,10 @@ public static partial class CppEmitter {
       expression is IrIntrinsic intrinsic && NeedsIntegerLibrary(intrinsic)
         ? IntegerLibrary.Call(intrinsic, calls)
         : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(CppInPlace.Lower(IrMissingSets.ToStructs(module))), implementations,
+    // The conditions first, so that fewer statements stand inside an expression; what they leave without a use once none does.
+    var decides = Runs(DecidedConditions, passes ?? TargetPassOptions.Default);
+    module = CppInPlace.Lower(IrMissingSets.ToStructs(decides ? CppDecidedConditions.Decide(module) : module));
+    return LibraryLegalization.Lower(SequenceFusion.Run(decides ? CppDecidedConditions.Tidy(module) : module), implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 

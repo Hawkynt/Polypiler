@@ -291,7 +291,7 @@ public sealed class CppLentTests {
     IrExpr argument = way switch {
       "global" => new IrGlobalRef(title),
       "other" => new IrGlobalRef(other),
-      "choice" => new IrConditional(B(true), new IrGlobalRef(other), new IrGlobalRef(title)),
+      "choice" => new IrConditional(new IrIsNone(new IrGlobalRef(maybe)), new IrGlobalRef(other), new IrGlobalRef(title)),
       "coalesce" => new IrCoalesce(new IrGlobalRef(maybe), new IrStrConst("d")),
       "unwrap" => new IrUnwrap(new IrGlobalRef(maybe)),
       "union" => new IrUnionValue(new IrGlobalRef(either), 1),

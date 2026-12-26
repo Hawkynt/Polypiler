@@ -208,21 +208,31 @@ public static partial class CppEmitter {
         .Append(" = ").Append(this.EmitAlone(store.Value)).Append(";\n");
     }
 
+    /// <summary>Writes a choice; a branch that is empty is not written where the test of the other one says as much (#3451).</summary>
     private void EmitIf(IrIf @if, StringBuilder text, int indent) {
       var pad = Indent(indent);
-      text.Append(pad).Append("if (").Append(this.EmitCondition(@if.Condition)).Append(") {\n");
-      this.EmitBlockStatements(@if.Then, text, indent + 1);
-      var currentElse = @if.Else;
-      while (currentElse is { Statements: [IrIf nested] }) {
-        text.Append(pad).Append("} else if (").Append(this.EmitCondition(nested.Condition)).Append(") {\n");
-        this.EmitBlockStatements(nested.Then, text, indent + 1);
-        currentElse = nested.Else;
+      text.Append(pad);
+      for (var current = @if; ; ) {
+        var isElseAlone = current is { Then.Statements: [], Else.Statements: not ([] or [IrIf]) };
+        text.Append("if (").Append(isElseAlone ? CppText.Condition(CppText.Not(this.EmitExpr(current.Condition))) : this.EmitCondition(current.Condition)).Append(") {\n");
+        this.EmitBlockStatements(isElseAlone ? current.Else! : current.Then, text, indent + 1);
+        text.Append(pad).Append('}');
+        if (isElseAlone || current.Else is not { Statements: [_, ..] } otherwise)
+          break;
+
+        text.Append(" else ");
+        if (otherwise.Statements is [IrIf nested]) {
+          current = nested;
+          continue;
+        }
+
+        text.Append("{\n");
+        this.EmitBlockStatements(otherwise, text, indent + 1);
+        text.Append(pad).Append('}');
+        break;
       }
-      if (currentElse is not null) {
-        text.Append(pad).Append("} else {\n");
-        this.EmitBlockStatements(currentElse, text, indent + 1);
-      }
-      text.Append(pad).Append("}\n");
+
+      text.Append('\n');
     }
 
     private void EmitFor(IrFor @for, StringBuilder text, int indent) {
