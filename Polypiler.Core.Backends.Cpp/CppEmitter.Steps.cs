@@ -46,10 +46,13 @@ public static partial class CppEmitter {
     /// value that assigns the variable itself is held first.
     /// </summary>
     private string EmitBind(IrBind bind) {
-      var (name, value) = (this.LocalAccess(bind.Local), this.EmitAlone(bind.Value));
-      if (!CppOperandOrder.Assigns(bind.Value, bind.Local))
-        return this._capturedLocals.Contains(bind.Local) ? $"[&]() {{ {name} = {value}; return {name}; }}()" : $"({name} = {value})";
+      var name = this.LocalAccess(bind.Local);
+      if (!CppOperandOrder.Assigns(bind.Value, bind.Local)) {
+        var assignment = this.EmitAssignment(name, new IrLocalRef(bind.Local), bind.Value);
+        return this._capturedLocals.Contains(bind.Local) ? $"[&]() {{ {assignment}; return {name}; }}()" : $"({assignment})";
+      }
 
+      var value = this.EmitAlone(bind.Value);
       var held = this.Temp("ply_held");
       return $"[&]() {{ auto {held} = {value}; {name} = {held}; return {name}; }}()";
     }

@@ -96,7 +96,7 @@ public static partial class CppEmitter {
         }
       }
 
-      return statement is IrAssign assign ? $"{this.LocalAccess(assign.Local)} = {this.EmitAlone(assign.Value)}" : this.EmitAlone(((IrExprStmt)statement).Expression);
+      return statement is IrAssign assign ? this.EmitAssignment(this.LocalAccess(assign.Local), new IrLocalRef(assign.Local), assign.Value) : this.EmitAlone(((IrExprStmt)statement).Expression);
     }
 
   }

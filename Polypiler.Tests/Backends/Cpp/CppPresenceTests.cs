@@ -91,14 +91,14 @@ public sealed class CppPresenceTests {
   // Test design 4: operands C++ takes in any order.
   [TestCase("return c.V + c.V;", 2)]
   [TestCase("int a = c.V + c.V; return a + c.V;", 2)]
-  [TestCase("c.V = c.V + 1; return c.V;", 2)]
+  [TestCase("c.V = c.V + 1; return c.V;", 1)]
   [TestCase("c.V = 1; return c.V + c.V;", 1)]
   // Test design 5: loops.
   [TestCase("while (c.V > 0) c.V = c.V - 1; return c.V;", 1)]
   [TestCase("for (int i = 0; i < n; ++i) c.V = i; return c.V;", 2)]
   [TestCase("while (true) { c.V = 1; if (c.V > n) break; } return c.V;", 2)]
   [TestCase("for (int i = 0; i < c.V; ++i) { if (i == 3) continue; d.V = i; } return c.V;", 2)]
-  [TestCase("do { c.V = c.V - 1; } while (c.V > 0); return n;", 3)]
+  [TestCase("do { c.V = c.V - 1; } while (c.V > 0); return n;", 2)]
   [TestCase("c.V = 1; do { c.V = c.V - 1; } while (c.V > 0); return c.V;", 1)]
   [TestCase("c.V = n; while (n > 0) { n = n - c.V; c = c.Next; } return n;", 2)]
   [TestCase("var l = new List<Cell>(); l.Add(c); c.V = 1; foreach (var e in l) n = n + c.V + e.V; return n;", 2)]

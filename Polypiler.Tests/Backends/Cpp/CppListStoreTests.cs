@@ -64,7 +64,7 @@ public sealed class CppListStoreTests {
   [Test]
   public void AnElementTheValueReads_IsAssignedInPlace() {
     var text = Text(new IrDeclare(T, Bin(IrBinaryOp.Multiply, Get(R(X), R(I)), Get(R(X), R(K)))), Write(R(X), R(I), R(T)));
-    Assert.That(text, Is.EqualTo("ply_at(x, i) = static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_at(x, i)) * static_cast<std::uint32_t>(ply_at(x, k)));\nreturn k;"));
+    Assert.That(text, Is.EqualTo("ply_at(x, i) *= static_cast<std::uint32_t>(ply_at(x, k));\nreturn k;"));
   }
 
   [Test]
@@ -72,7 +72,7 @@ public sealed class CppListStoreTests {
     var (list, index) = (L("t1", Ints), L("t2", IrType.I32));
     var next = Bin(IrBinaryOp.And, R(I), Num(3));
     var text = Text(new IrDeclare(list, R(X)), new IrDeclare(index, next), new IrDeclare(T, Bin(IrBinaryOp.Or, R(N), Get(R(X), next))), Write(R(list), R(index), R(T)));
-    Assert.That(text, Is.EqualTo("ply_at(x, i & 3) = n | ply_at(x, i & 3);\nreturn k;"));
+    Assert.That(text, Is.EqualTo("ply_at(x, i & 3) |= n;\nreturn k;"));
   }
 
   [Test]

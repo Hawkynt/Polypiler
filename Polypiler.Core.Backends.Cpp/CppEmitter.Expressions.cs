@@ -739,6 +739,12 @@ public static partial class CppEmitter {
         return $"std::vector<{this.ElementTypeOf(collection)}>{{{this.EmitElements(collection.Arguments, collection)}}}";
       }
 
+      if (collection is { Op: IrCollectionOp.ListSet, Arguments: [var list, var index, var given] }) {
+        var element = new IrCollection(IrCollectionOp.ListGet, list.Type.Element!, [list, index]);
+        var place = this.EmitCollection(element);
+        return $"({this.EmitCompound(place, element, given) ?? $"{place} = {CppText.Alone(this.EmitTyped(given, given.Type, this.FormOf(list)?.Element))}"})";
+      }
+
       var args = this.EmitCollectionArguments(collection);
       // The collection as an argument; a member is taken from args[0].
       var held = args.Length == 0 ? "" : CppText.Alone(args[0]);
@@ -753,9 +759,6 @@ public static partial class CppEmitter {
         case IrCollectionOp.ListGet:
           this.UseHelper(CppHelpers.ArrayAt);
           return $"{CppHelpers.ArrayAt}({held}, {args[1]})";
-        case IrCollectionOp.ListSet:
-          this.UseHelper(CppHelpers.ArrayAt);
-          return $"({CppHelpers.ArrayAt}({held}, {args[1]}) = {args[2]})";
         case IrCollectionOp.ListAdd:
           return CppText.Member(args[0], $"push_back({args[1]})");
         case IrCollectionOp.ListInsert:

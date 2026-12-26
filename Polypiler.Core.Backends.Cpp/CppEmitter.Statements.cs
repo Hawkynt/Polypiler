@@ -78,21 +78,20 @@ public static partial class CppEmitter {
         }
 
         case IrAssign assign:
-          text.Append(pad).Append($"{this.LocalAccess(assign.Local)} = {this.EmitGiven(assign.Value)}").Append(";\n");
+          text.Append(pad).Append(this.EmitAssignment(this.LocalAccess(assign.Local), new IrLocalRef(assign.Local), assign.Value)).Append(";\n");
           break;
 
         case IrRefStore store:
-          text.Append(pad).Append(this.LocalName(store.Reference)).Append(" = ").Append(this.EmitGiven(store.Value)).Append(";\n");
+          text.Append(pad).Append(this.EmitAssignment(this.LocalName(store.Reference), new IrRefLoad(store.Reference), store.Value)).Append(";\n");
           break;
 
         case IrGlobalAssign globalAssign:
-          text.Append(pad).Append(this._globalNames[globalAssign.Global]).Append(" = ").Append(this.EmitGiven(globalAssign.Value)).Append(";\n");
+          text.Append(pad).Append(this.EmitAssignment(this._globalNames[globalAssign.Global], new IrGlobalRef(globalAssign.Global), globalAssign.Value)).Append(";\n");
           break;
 
         case IrStore store:
-          this.UseHelper(CppHelpers.ArrayAt);
-          text.Append(pad).Append(CppHelpers.ArrayAt).Append('(').Append(CppText.Alone(this.EmitHeld(store.Array)))
-            .Append(", ").Append(this.EmitAlone(store.Index)).Append(") = ").Append(this.EmitGiven(store.Value)).Append(";\n");
+          var element = new IrArrayLoad(store.Array, store.Index);
+          text.Append(pad).Append(this.EmitAssignment(this.EmitArrayLoad(element), element, store.Value)).Append(";\n");
           break;
 
         case IrFieldStore fieldStore:
@@ -212,8 +211,7 @@ public static partial class CppEmitter {
         this.EmitClassFieldStore(store, text, indent);
         return;
       }
-      text.Append(pad).Append(CppText.Member(this.EmitExpr(store.Target), this._fieldNames[store.Field]))
-        .Append(" = ").Append(this.EmitGiven(store.Value)).Append(";\n");
+      text.Append(pad).Append(this.EmitAssignment(CppText.Member(this.EmitExpr(store.Target), this._fieldNames[store.Field]), new IrFieldLoad(store.Target, store.Field), store.Value)).Append(";\n");
     }
 
     /// <summary>Writes a choice; a branch that is empty is not written where the test of the other one says as much (#3451).</summary>

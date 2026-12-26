@@ -422,15 +422,8 @@ public static partial class CppEmitter {
     }
 
     private void EmitClassFieldStore(IrFieldStore store, StringBuilder text, int indent) {
-      var pad = Indent(indent);
-      var fname = this._fieldNames[store.Field];
-      var val = this.EmitGiven(store.Value);
-      if (store.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis)) {
-        text.Append(pad).Append("this->").Append(fname).Append(" = ").Append(val).Append(";\n");
-        return;
-      }
-
-      text.Append(pad).Append(this.EmitPresent(store.Target, this.EmitAlone(store.Target))).Append("->").Append(fname).Append(" = ").Append(val).Append(";\n");
+      var target = store.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis) ? "this" : this.EmitPresent(store.Target, this.EmitAlone(store.Target));
+      text.Append(Indent(indent)).Append(this.EmitAssignment($"{target}->{this._fieldNames[store.Field]}", new IrFieldLoad(store.Target, store.Field), store.Value)).Append(";\n");
     }
 
     private string EmitObjectNew(IrNew objNew) {

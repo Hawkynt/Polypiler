@@ -133,8 +133,8 @@ public sealed class CppDecidedConditionTests {
   public void AVariableOfTheBranch_IsDeclaredAroundIt_WhereNoOtherHasItsName() {
     IrIf Declares(long value) => new(_yes, Block(new IrDeclare(_y, I(value)), new IrAssign(_x, Bin(IrBinaryOp.Xor, R(_x), R(_y)))), null);
     Assert.Multiple(() => {
-      Assert.That(Text(Declares(1), _end), Is.EqualTo("  std::int32_t y = 1;\n  x = x ^ y;\n  return x;"));
-      Assert.That(Text(Declares(1), Declares(2), _end), Is.EqualTo("  {\n    std::int32_t y = 1;\n    x = x ^ y;\n  }\n  {\n    std::int32_t y = 2;\n    x = x ^ y;\n  }\n  return x;"));
+      Assert.That(Text(Declares(1), _end), Is.EqualTo("  std::int32_t y = 1;\n  x ^= y;\n  return x;"));
+      Assert.That(Text(Declares(1), Declares(2), _end), Is.EqualTo("  {\n    std::int32_t y = 1;\n    x ^= y;\n  }\n  {\n    std::int32_t y = 2;\n    x ^= y;\n  }\n  return x;"));
     });
   }
 
