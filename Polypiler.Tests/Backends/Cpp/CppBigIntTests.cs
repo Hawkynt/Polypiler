@@ -40,7 +40,7 @@ public sealed class CppBigIntTests {
   [TestCase(IrBinaryOp.Or, "|")]
   [TestCase(IrBinaryOp.Xor, "^")]
   public void Operator_IsTheOneOfTheType(IrBinaryOp op, string token)
-    => Assert.That(Source(IrType.BigInt, [_a, _b], Bin(op, R(_a), R(_b))), Does.Contain($"PlyBigInt f(PlyBigInt a, PlyBigInt b) {{\n  return (a {token} b);\n}}"));
+    => Assert.That(Source(IrType.BigInt, [_a, _b], Bin(op, R(_a), R(_b))), Does.Contain($"PlyBigInt f(const PlyBigInt& a, const PlyBigInt& b) {{\n  return (a {token} b);\n}}"));
 
   [TestCase(IrBinaryOp.Equal, "==")]
   [TestCase(IrBinaryOp.NotEqual, "!=")]

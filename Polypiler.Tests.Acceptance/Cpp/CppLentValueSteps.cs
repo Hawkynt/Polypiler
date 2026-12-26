@@ -9,13 +9,13 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/cpp/be-cpp-lent-values.feature</c> (#3226): <c>polypiler translate</c>, then the
+/// The steps of <c>tests/features/lang/cpp/be-cpp-lent-values.feature</c> (#3226, #3350): <c>polypiler translate</c>, then the
 /// pinned g++ with every warning an error - on Linux with the sanitizers, which end a program that reads freed storage.
 /// </summary>
 [Binding, Scope(Feature = "A C++ parameter keeps what it was passed")]
 public sealed class CppLentValueSteps : IDisposable {
 
-  /// <summary>node v22 gives 3, 41, 11 and 45 for the four functions.</summary>
+  /// <summary>node v22 gives 3, 41, 11, 45, 1024 and 7 for the six functions.</summary>
   private const string Script = """
     export class Node {
       /** @param {string} name */
@@ -48,6 +48,14 @@ public sealed class CppLentValueSteps : IDisposable {
     export function array() { return new Tree().data(); }
     /** @returns {int32} */
     export function element() { const list = ['an element longer than the buffer of a string']; return grow(list, list[0]); }
+    /** @param {bigint[]} words @param {bigint} seen @returns {bigint} */
+    function clearFirst(words, seen) { words[0] = 0n; return seen; }
+    /** @param {bigint} a @param {bigint} b @returns {bigint} */
+    function addWords(a, b) { return a + b; }
+    /** @returns {int32} */
+    export function digits() { const words = [1n << 700n]; return Number(clearFirst(words, words[0]) >> 690n); }
+    /** @returns {int32} */
+    export function word() { const words = [5n, 2n]; return Number(addWords(clearFirst(words, words[0]), words[0] + words[1])); }
     """;
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-lent-").FullName;
@@ -77,5 +85,8 @@ public sealed class CppLentValueSteps : IDisposable {
 
   [Then("^the header declares \"(.*)\"$")]
   public void Declares(string declaration) => Assert.That(File.ReadAllText(Path.Combine(this._folder, "out", "lent.hpp")), Does.Contain(declaration));
+
+  [Then("^the source contains \"(.*)\"$")]
+  public void Contains(string definition) => Assert.That(File.ReadAllText(Path.Combine(this._folder, "out", "lent.cpp")), Does.Contain(definition));
 
 }
