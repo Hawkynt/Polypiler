@@ -130,6 +130,7 @@ holds an object.
 | `new C(…)`, `this.f`, `this.m(…)`, `C.s(…)`, `o.p = v` through a setter | `IrNew`, field and method nodes | supported |
 | `null`; `===`/`!==` between objects or with `null` | `IrNull`, `IrReferenceEquals` | supported |
 | `class B extends A`, `super(…)` as the first statement, `super.m(…)`, `super.p` of a getter | hierarchy, `Base` calls | supported |
+| `super.m(…)` as a statement where no class of the file above has `m` (#3691) | the arguments, then a call of `$notFunction_m`, which throws node's TypeError `(intermediate value).m is not a function`; a getter or setter of the key or a library class above is refused | supported |
 | `B.prototype = Object.create(A.prototype)`, `B.prototype.constructor = B`, `A.call(this, …)` first, `A.prototype.m.call(this, …)` | hierarchy, `Base` calls | supported |
 | `x instanceof C` with a class of the file | `IrTypeTest` | supported |
 | a variable reached by objects of several classes with a common base class | that base class | supported |

@@ -718,6 +718,8 @@ internal sealed partial class Lowering(TypeInference types) {
       case CallExpression call when this.ByteStore(call) is { } store:
         into.Add(store);
         break;
+      case CallExpression missing when this.MissingSuper(missing, into):
+        break;
       // Object.freeze(a) as a statement changes nothing the translation keeps: a name it hands over is not even read.
       case CallExpression freeze when types.Names.Builtin(freeze) == "Object.freeze":
         if (this.Frozen(freeze) is not (Identifier or ThisExpression))

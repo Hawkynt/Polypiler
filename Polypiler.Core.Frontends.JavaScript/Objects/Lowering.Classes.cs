@@ -326,6 +326,35 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
+  /// <c>super.m(…)</c> as a statement where no class of the file above has <c>m</c> (#3691): <c>super.m</c> is <c>undefined</c>, so
+  /// the call evaluates its arguments, in order, and then throws node's TypeError (ECMA-262 §13.3.7.1, §13.3.6.2). The throw is
+  /// a call of a function of the module, as no target sees a statement behind it it would call unreachable. A class of the
+  /// library above may have the method, and a getter or a setter of the key gives a value: either is refused as before.
+  /// </summary>
+  private bool MissingSuper(CallExpression call, List<IrStmt> into) {
+    if (call.Callee is not MemberExpression { Object: Super, Computed: false }
+        || Inheritance.Of(call, this._model.Candidate.Class, types.Names.ClassNamed) is not { Member: null, IsConstructor: false, Receiver: null } reference
+        || reference.Owner.Lineage.Any(type => type.IsLibrary || type.Members.Any(member => member.Key == reference.Key && !member.IsStatic)))
+      return false;
+
+    // An argument that does nothing - a constant, a variable read - is not written as a statement of its own.
+    foreach (var effect in call.Arguments.Select(argument => this.Expression(argument)).Where(effect => effect is not (IrConst or IrBigConst or IrStrConst or IrLocalRef)))
+      into.Add(new IrExprStmt(effect));
+
+    var name = $"$notFunction_{reference.Key}";
+    if (this._notFunctions.Add(name))
+      this.Callbacks.Add(new IrFunction(name, false, IrType.Void, [], [], new IrBlock([
+        new IrThrow(new IrNew(IrType.Object(IrExceptionClass.NullReferenceException), IrExceptionClass.Constructor(IrExceptionClass.NullReferenceException, 1),
+          [new IrStrConst($"(intermediate value).{reference.Key} is not a function")]))])));
+
+    into.Add(new IrExprStmt(new IrCall(name, IrType.Void, [])));
+    return true;
+  }
+
+  /// <summary>The functions that throw the TypeError of a call of a method no class above has, by name (#3691).</summary>
+  private readonly HashSet<string> _notFunctions = [];
+
+  /// <summary>
   /// <c>C.prototype.m.call(o, …)</c> (#2616): the method of C itself, not an override, runs on an object of C or of a class below it.
   /// That is the call of the method of the object where every class the object may be of has C's method - the object is made there
   /// by <c>new C(…)</c>, or no class below its own replaces the method - and is refused elsewhere, as is an object of another class.
