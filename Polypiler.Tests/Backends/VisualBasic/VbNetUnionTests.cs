@@ -47,6 +47,33 @@ public sealed class VbNetUnionTests {
     }
   }
 
+  /// <summary>The union of a BigInt and a Number, and lists and arrays of it, which Visual Basic .NET writes since it has a BigInteger (#3015).</summary>
+  [Test, Category("Slow")]
+  public void TheBigNumberCases_ComputeWhatTheInterpreterComputes() {
+    var module = BigNumberUnionCases.Module();
+    Assert.That(VisualBasicEmitter.Check(module, VisualBasicProfile.VbNetLatest), Is.Empty);
+    var source = Emitted(module);
+    var assembly = VbNetFixtures.Load(source);
+    foreach (var (function, arguments) in BigNumberUnionCases.Calls()) {
+      var call = new PrototypeCall(function, [.. arguments.Cast<object>()]);
+      Assert.That(PrototypeFixture.InvokedOutcome(VbNetFixtures.Procedure(assembly, function), call), Is.EqualTo(PrototypeFixture.InterpretedOutcome(module, call)),
+        $"{function}({string.Join(", ", arguments)})\n{source}");
+    }
+  }
+
+  /// <summary>A new array of a union of an integer, a double or a truth value first holds that member's zero in every element (#3015).</summary>
+  [Test, Category("Slow")]
+  public void TheFreshUnionArrays_ComputeWhatTheInterpreterComputes() {
+    var module = FreshUnionCases.Module();
+    var source = Emitted(module);
+    var assembly = VbNetFixtures.Load(source);
+    foreach (var (function, arguments) in FreshUnionCases.Calls()) {
+      var call = new PrototypeCall(function, [.. arguments.Cast<object>()]);
+      Assert.That(PrototypeFixture.InvokedOutcome(VbNetFixtures.Procedure(assembly, function), call), Is.EqualTo(PrototypeFixture.InterpretedOutcome(module, call)),
+        $"{function}({string.Join(", ", arguments)})\n{source}");
+    }
+  }
+
   [TestCaseSource(typeof(VisualBasicProfile), nameof(VisualBasicProfile.NetAll)), Category("Slow")]
   public void TheCases_CompileForEveryProfile(VisualBasicProfile profile)
     => Assert.That(VbNetFixtures.Complaints(Emitted(Module(), profile), profile), Is.Empty);

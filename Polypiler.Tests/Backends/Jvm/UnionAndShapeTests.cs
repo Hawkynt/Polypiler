@@ -217,6 +217,17 @@ public sealed class UnionAndShapeTests {
       Assert.That(Run(module, "BigUnions", profile, calls, "System.out.println(true);").Skip(1), Is.EqualTo(expected), profile.Name);
   }
 
+  /// <summary>A new array of a union of an integer, a double or a truth value first holds that member's zero in every element (#3015).</summary>
+  [Test, Category("Slow")]
+  public void TheFreshUnionArrays_ComputeWhatTheInterpreterComputes_OnEveryProfile() {
+    var module = FreshUnionCases.Module();
+    var calls = FreshUnionCases.Calls().ToList();
+    var expected = calls.Select(call => UnionCases.Expected(module, call.Function, call.Arguments)).ToList();
+    Assert.That(JvmEmitter.Check(module), Is.Empty);
+    foreach (var profile in Profiles)
+      Assert.That(Run(module, "FreshUnions", profile, calls, "System.out.println(true);").Skip(1), Is.EqualTo(expected), profile.Name);
+  }
+
   [Test]
   public void AUnionOfAFloatAndALong_IsAccepted() => Assert.That(JvmEmitter.Check(WideModule()), Is.Empty);
 

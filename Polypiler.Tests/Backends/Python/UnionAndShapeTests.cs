@@ -64,6 +64,11 @@ public sealed class UnionAndShapeTests {
   public void TheBigNumberCases_ComputeWhatTheInterpreterComputes()
     => Run(BigNumberUnionCases.Module(), BigNumberUnionCases.Calls());
 
+  /// <summary>A new array of a union of an integer, a double or a truth value first holds that member's zero in every element (#3015).</summary>
+  [Test, Category("EndToEnd")]
+  public void TheFreshUnionArrays_ComputeWhatTheInterpreterComputes()
+    => Run(FreshUnionCases.Module(), FreshUnionCases.Calls());
+
   /// <summary>Runs every call of a module's cases on CPython and compares what it prints with the interpreter's answers.</summary>
   private static void Run(IrModule module, System.Collections.Generic.IReadOnlyList<(string Function, int[] Arguments)> calls) {
     var text = Emit(module);

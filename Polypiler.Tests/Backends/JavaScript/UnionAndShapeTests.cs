@@ -88,6 +88,11 @@ public sealed class UnionAndShapeTests {
   public void TheBigNumberCases_ComputeWhatTheInterpreterComputes()
     => Run(BigNumberUnionCases.Module(), BigNumberUnionCases.Calls(), JavaScriptProfile.Default, "b.mjs");
 
+  /// <summary>A new array of a union of an integer, a double or a truth value first holds that member's zero in every element (#3015).</summary>
+  [Test, Category("EndToEnd")]
+  public void TheFreshUnionArrays_ComputeWhatTheInterpreterComputes()
+    => Run(FreshUnionCases.Module(), FreshUnionCases.Calls(), JavaScriptProfile.Default, "f.mjs");
+
   /// <summary>Runs every call of a module's cases on node and compares what it prints with the interpreter's answers.</summary>
   private static void Run(IrModule module, System.Collections.Generic.IReadOnlyList<(string Function, int[] Arguments)> calls, JavaScriptProfile profile, string file) {
     var text = Emit(module, profile);

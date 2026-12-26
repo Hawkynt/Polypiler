@@ -76,6 +76,16 @@ public sealed class CppUnionAndShapeTests {
     CompileAndRunAllStandards(module, driver, output => Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo(expected)));
   }
 
+  /// <summary>A new array of a union of an integer, a double or a truth value first holds that member's zero in every element (#3015).</summary>
+  [Test, Category("Slow")]
+  public void TheFreshUnionArrays_ComputeWhatTheInterpreterComputes() {
+    var module = FreshUnionCases.Module();
+    var calls = FreshUnionCases.Calls();
+    var expected = string.Concat(calls.Select(call => UnionCases.Expected(module, call.Function, call.Arguments) + "\n"));
+    var driver = Driver("fresh_unions.hpp", "fresh_unions", calls.Select(call => $"{Snake(call.Function)}({string.Join(", ", call.Arguments)})"));
+    CompileAndRunAllStandards(module, driver, output => Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo(expected)));
+  }
+
   /// <summary>Test design 5: a record written through an alias is read through the original, as the IR shares it.</summary>
   [Test, Category("Slow")]
   public void TheShapes_ComputeWhatTheInterpreterComputes() {
