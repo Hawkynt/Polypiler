@@ -175,13 +175,13 @@ public static partial class JavaScriptFrontend {
   /// whatever its own: two copies of one signature whose bodies differ - an Array's <c>Array.isArray</c> and a typed array's - are
   /// two functions, two whose bodies agree are one.
   /// </summary>
-  private static byte[] Lowered(IrModule module, IrFunction function)
+  internal static byte[] Lowered(IrModule module, IrFunction function)
     => IrModuleFormat.Write(IrGenerics.Rename(module with { Functions = [function with { IsPublic = false }] }, new Dictionary<string, string> { [function.Name] = "twin" }));
 
   /// <summary>The module with each copy named as an instantiation, after the types of its parameters: <c>middle&lt;i32[]&gt;</c>.</summary>
-  private static IrModule Named(IrModule module, IEnumerable<Candidate> copies) {
+  internal static IrModule Named(IrModule module, IEnumerable<string> copies) {
     var names = new Dictionary<string, string>();
-    var copied = copies.Select(candidate => candidate.Name).Distinct().ToList();
+    var copied = copies.Distinct().ToList();
     // A copy that came out as the function it copies, or as another copy, of one signature and one body, is that function: its
     // calls call the other and it goes (#2849). The function a caller outside the file calls stays.
     var twins = new HashSet<string>();
