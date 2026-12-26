@@ -53,6 +53,10 @@ internal sealed partial class Lowering {
       return new IrConditional(again.Type.IsOptional ? new IrIsNone(first) : new IrIsNull(first), absent, this.Written(held, node, role));
     }
 
+    // A BigInt or a Number is written as the member it holds is (#3015).
+    if (value.Expr.Type.IsUnion)
+      return this.Split(value, member => this.Written(member, node, role));
+
     switch (value.Type.Kind) {
       case JsKind.String:
         return value.Expr;
@@ -93,6 +97,9 @@ internal sealed partial class Lowering {
         };
       case CallExpression call when this.IsGlobal(call, "Number") && call.Arguments.Count == 1 && types.Of(call.Arguments[0]).Kind == JsKind.String:
         return new IrIntrinsic(IrIntrinsicOp.ParseNumberEcma, IrType.F64, [this.Expression(call.Arguments[0])]);
+      // Number of a BigInt or a Number is the nearest double of the member it holds (#3015).
+      case CallExpression { Arguments: [var either] } call when this.IsGlobal(call, "Number") && types.Of(either).IsBigOrNumber:
+        return this.Split(this.Evaluate(either), member => member.Type.Kind == JsKind.BigInt ? new IrConvert(IrType.F64, member.Expr) : this.Float(member, either));
       case CallExpression { Arguments: [var big] } call when this.IsGlobal(call, "Number") && types.Of(big).Kind == JsKind.BigInt:
         return new IrConvert(types.Of(call).Ir!, this.Expression(big));
       case CallExpression call when this.IsGlobal(call, "parseFloat"):

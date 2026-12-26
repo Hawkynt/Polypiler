@@ -29,11 +29,11 @@ internal static class Classes {
       var fields = new List<IrField>();
       foreach (var field in owner.Fields) {
         var type = field.Variable.Type;
-        if (type is { Kind: JsKind.Conflict, IsDynamic: false })
+        if (type is { Kind: JsKind.Conflict, IsDynamic: false, IsBigOrNumber: false })
           diagnostics.Add(inference.Diagnose(field.Variable.Evidence ?? field.Variable.Declaration, JavaScriptFrontend.MixedKindsDescriptor, $"'{field.Key}' holds both {type.Kinds.First} and {type.Kinds.Second}"));
 
         // A view stored into a field is a memory (Stored), so every type a field reaches is one the IR lets a field of a class have.
-        var ir = type is { Kind: JsKind.Conflict, IsDynamic: false } ? IrType.F64 : type.Ir ?? IrType.F64;
+        var ir = type is { Kind: JsKind.Conflict, IsDynamic: false, IsBigOrNumber: false } ? IrType.F64 : type.Ir ?? IrType.F64;
 
         // A field derived classes declare accessors over is a virtual property, backed by a private field of a name no key spells (#1402).
         field.Ir = new IrField(ClassModel.IrName(field.Key) + (field.IsVirtual ? "$" : ""), ir, owner.IsValue) { Visibility = field.IsPrivate || field.IsVirtual ? IrVisibility.Private : IrVisibility.Public };

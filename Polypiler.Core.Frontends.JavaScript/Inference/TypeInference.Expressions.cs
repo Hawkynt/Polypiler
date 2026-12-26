@@ -68,7 +68,13 @@ internal enum Plan {
   /// thrown, as ECMA-262 §13.15.3 ApplyStringOrNumericBinaryOperator throws where the types of the two numerics differ. The result is
   /// never made: its type is that of a place nothing reaches, so that an operand still on its way to its type decides nothing.
   /// </summary>
-  Mixed
+  Mixed,
+
+  /// <summary>
+  /// <c>===</c> or <c>!==</c> of a value that is a BigInt or a Number (#3015) and one of either kind: the tag of the union says which it
+  /// holds, and a member of the other operand's kind compares as that kind compares, one of the other kind is never strictly equal.
+  /// </summary>
+  UnionIdentity
 
 }
 
@@ -109,6 +115,10 @@ internal sealed partial class TypeInference {
   /// value modulo 2^32 or 2^64 matters, which is what lets <c>+</c> and <c>-</c> be integer operations.
   /// </summary>
   public JsType Of(Node node, Coercion coercion = Coercion.None) {
+    // An operand that is a BigInt or a Number is, to the operator, of the other operand's kind (#3015).
+    if (this._parts.TryGetValue((this._scope, node), out var part))
+      return part;
+
     // A copy of a function shares its nodes with the function, so a type is known per function.
     // A value read from a place of stated integers is the integer it is: only the place takes whole doubles (#1416).
     if (!this._known.TryGetValue((this._scope, node, coercion), out var type))
@@ -449,7 +459,58 @@ internal sealed partial class TypeInference {
     => type.Kind == JsKind.Unknown && (operand is CallExpression call && this.Names.Callee(call.Callee) is not null
       || operand is Identifier && this._scope?.Bindings.GetValueOrDefault(operand) is Variable { IsParameter: true } parameter && JavaScriptFrontend.IsStatedBigInt(parameter));
 
+  /// <summary>
+  /// The member an operator takes of an operand that is a BigInt or a Number (#3015): the one of the kind of the other operand. A value that
+  /// holds the other member throws node's TypeError of a BigInt beside a Number there, as JavaScript throws it.
+  /// </summary>
+  private readonly Dictionary<(FunctionModel?, Node), JsType> _parts = [];
+
+  /// <summary>The member of a BigInt or a Number an operator takes of an operand (<see cref="_parts"/>), or <see langword="null"/> where it takes the whole value.</summary>
+  public JsType? PartAt(Node node) => this._parts.GetValueOrDefault((this._scope, node));
+
+  /// <summary>The type of an operand before an operator takes a member of it: a BigInt or a Number as both (#3015).</summary>
+  public JsType Whole(Node node) {
+    var key = (this._scope, node);
+    if (!this._parts.Remove(key, out var part))
+      return this.Of(node);
+
+    try {
+      return this.Of(node);
+    } finally {
+      this._parts[key] = part;
+    }
+  }
+
+  /// <summary>
+  /// Decides an operator on an operand that is a BigInt or a Number (#3015): <c>===</c> and <c>!==</c> ask its tag; any other operator
+  /// takes the member of the other operand's kind. Two such operands have no single reading; <see langword="null"/> where neither is one.
+  /// </summary>
+  private Operation? DecideUnion(Operator op, Node left, Node right) {
+    var (a, b) = (this.Whole(left), this.Whole(right));
+    if (!a.IsBigOrNumber && !b.IsBigOrNumber)
+      return null;
+
+    if (a.IsBigOrNumber && b.IsBigOrNumber)
+      return new(Plan.Invalid, JsType.Unknown);
+
+    if (op is Operator.StrictEquality or Operator.StrictInequality)
+      return (a.IsBigOrNumber ? b : a).Kind is JsKind.BigInt or JsKind.Number ? new(Plan.UnionIdentity, JsType.Boolean, IrType.Bool) : new(Plan.Invalid, JsType.Boolean);
+
+    if (op is Operator.Equality or Operator.Inequality)
+      return new(Plan.Invalid, JsType.Boolean);
+
+    var (union, node, other) = a.IsBigOrNumber ? (a, left, b) : (b, right, a);
+    if (union.PartLike(other) is not { } part)
+      return other.Kind == JsKind.Unknown ? new(Plan.Invalid, JsType.Unknown) : null;
+
+    this._parts[(this._scope, node)] = part;
+    return null;
+  }
+
   public Operation Decide(Operator op, Node left, Node right, Coercion coercion) {
+    if (this.DecideUnion(op, left, right) is { } union)
+      return union;
+
     var (a, b) = (this.Of(left), this.Of(right));
     // Text joined to anything is text, a variant as well.
     if (this.DecideString(op, left, right) is { Plan: not Plan.Invalid } text)

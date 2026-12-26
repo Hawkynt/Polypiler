@@ -15,6 +15,9 @@ internal sealed partial class Lowering {
   /// <param name="Type">The type of the value, which can be narrower than the type the IR computes it in.</param>
   private readonly record struct Typed(IrExpr Expr, JsType Type);
 
+  /// <summary>The operands whose union is being lowered before the member an operator takes of it (#3015).</summary>
+  private readonly HashSet<Node> _taking = [];
+
   private Typed Evaluate(Node node, Coercion coercion = Coercion.None) {
     var expression = this.Expression(node, coercion);
     var type = types.Of(node, coercion);
@@ -26,6 +29,15 @@ internal sealed partial class Lowering {
   private IrExpr Expression(Node node, Coercion coercion = Coercion.None) {
     if (this._substitutes.TryGetValue(node, out var substitute))
       return substitute;
+
+    // An operand that is a BigInt or a Number is the member an operator takes of it (#3015), node's TypeError where it holds the other.
+    if (types.PartAt(node) is { Ir: { } taken } && this._taking.Add(node))
+      try {
+        var whole = this.Expression(node, coercion);
+        return this.FromUnion(new Typed(whole, JsType.Of(whole.Type)), taken, node);
+      } finally {
+        this._taking.Remove(node);
+      }
 
     // The key of a key loop is the constant of the key being written out; a test of it against a literal is decided (#1373).
     if (this.KeyOf(node) is { } key)
@@ -387,6 +399,9 @@ internal sealed partial class Lowering {
         break;
       case Plan.Identity:
         expression = this.Identity(op, left, right, whole);
+        break;
+      case Plan.UnionIdentity:
+        expression = this.UnionIdentity(op, left, right);
         break;
       case Plan.Dynamic:
         expression = this.DynamicBinary(op, left, right);
@@ -793,7 +808,7 @@ internal sealed partial class Lowering {
       return this.Invocation(call);
 
     var target = types.ModelOf(callee);
-    if (target.Problem is not null || target.Parameters.Exists(parameter => parameter.Entry is { Kind: JsKind.Conflict, IsDynamic: false } || parameter.Entry.Ir is { IsStorable: false }))
+    if (target.Problem is not null || target.Parameters.Exists(parameter => parameter.Entry is { Kind: JsKind.Conflict, IsDynamic: false, IsBigOrNumber: false } || parameter.Entry.Ir is { IsStorable: false }))
       throw this.Unsupported(call, $"a call of {callee.Name}, which cannot be imported");
 
     if (Extra(call.Arguments, target.Parameters.Count))
@@ -1091,6 +1106,9 @@ internal sealed partial class Lowering {
     switch (value.Type.Kind) {
       case JsKind.Boolean:
         return value.Expr;
+      // A BigInt or a Number counts as true as the member it holds does (#3015).
+      case JsKind.Conflict when value.Expr.Type.IsUnion:
+        return this.Split(value, member => this.Truth(member, node));
       case JsKind.Conflict:
         return this.Helper(JsHelpers.Truthy, IrType.Bool, value.Expr);
       case JsKind.Number when value.Type.IsInteger:
@@ -1325,9 +1343,10 @@ internal sealed partial class Lowering {
 
       // new Array(n) where a list is expected is a list of n elements: each the value a new array of the length holds, or
       // for elements no array holds - arrays, objects, collections - the null reference (#2341), and for optional numbers a
-      // hole, which reads undefined (#2732).
+      // hole, which reads undefined (#2732). One of BigInts and Numbers holds the zero of the first member of its union (#3015).
       if (node is NewExpression { Callee: Identifier { Name: "Array" } sized, Arguments: [not SpreadElement] } length && !this._model.Bindings.ContainsKey(sized))
         return type.Element!.IsNumeric || type.Element == IrType.Bool || type.Element.IsBigInt || type.Element.IsStruct || type.Element.IsString || type.Element.IsFunction
+            || IrUnions.Zero(type.Element) is not null
           ? ListOp(IrCollectionOp.ListFromArray, type, this.New(length, IrType.Array(type.Element)))
           : type.Element.IsNullable || type.Element.IsOptional ? new IrCall(this.NullList(type), type, [Convert(this.ArrayLength(length.Arguments[0]), IrType.I32)])
           : throw this.Unsupported(length, $"new Array of a length where a list of {JsType.Spell(type.Element)} is expected");
@@ -1357,6 +1376,13 @@ internal sealed partial class Lowering {
 
     if (value.Expr.Type == IrType.Variant)
       return this.Unboxed(value.Expr, type, node);
+
+    // A BigInt or a Number goes into a union as the member of its kind, and comes out of one as the member a place of a type takes (#3015).
+    if (value.Expr.Type.IsUnion && type != value.Expr.Type)
+      return type.IsUnion ? this.Split(value, member => this.IntoUnion(member, type, node)) : this.FromUnion(value, type, node);
+
+    if (type.IsUnion && !value.Expr.Type.IsUnion)
+      return this.IntoUnion(value, type, node);
 
     if (this.ToOptional(value, type, node) is { } optional)
       return optional;

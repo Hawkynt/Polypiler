@@ -81,7 +81,7 @@ public sealed class JavaScriptGlobalImportTests {
   [TestCase("const C = [];", "")]
   [TestCase("const C = [1, , 2];", "'an array literal with a hole' is not supported yet")]
   [TestCase("const C = [1, x];", "'x' is not supported yet")]
-  [TestCase("const C = [1, 2n];", "'int64 where float64 is expected' is not supported yet")]
+  [TestCase("const C = [1, 2n];", "")]
   [TestCase("const C = new Uint8Array([1n]);", "'bigint as a number' is not supported yet")]
   [TestCase("const C = new BigInt64Array([1]);", "'number as an element of a int64 array' is not supported yet")]
   [TestCase("const T = [1, 2]; function g() { T[0] = 1; }", "")]
@@ -107,7 +107,7 @@ public sealed class JavaScriptGlobalImportTests {
   [TestCase("let s; export function f() { s = 'a'; return s.length; }", JavaScriptFrontend.Unsupported, "'a string in the variable s of the module without an initializer' is not supported yet")]
   [TestCase("let x; export function f() { return x; }", JavaScriptFrontend.ReadBeforeAssignment, "'x' may be read before it is assigned")]
   [TestCase("let x; let y = x; export function f() { return y; }", JavaScriptFrontend.ReadBeforeAssignment, "'x' may be read before it is assigned")]
-  [TestCase("let x = 1; export function f() { x = 1n; return 0; }", JavaScriptFrontend.MixedKinds, "'x' holds both bigint and number")]
+  [TestCase("let x = 1; export function f() { x = 1n; x = 'a'; return 0; }", JavaScriptFrontend.MixedKinds, "'x' holds both bigint and string")]
   [TestCase("let s = 1n; let t = 1; export function f() { s = s + t; return 0; }", JavaScriptFrontend.Unsupported, "'+ on bigint and number' is not supported yet")]
   public void Construct_IsRefused(string source, string code, string message) {
     var result = JavaScriptFrontend.Import("snippet.mjs", source);
