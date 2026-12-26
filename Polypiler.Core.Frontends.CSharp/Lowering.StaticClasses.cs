@@ -27,14 +27,14 @@ internal sealed partial class Lowering {
   private static bool IsStaticClass(MemberDeclarationSyntax member) => member is ClassDeclarationSyntax type && type.Modifiers.Any(SyntaxKind.StaticKeyword);
 
   /// <summary>Whether a method is a function of the module: one of a static class of the files, or a static one of a struct.</summary>
-  private bool IsOwn(IMethodSymbol method) => this._staticClasses.Contains(method.ContainingType) || (method.IsStatic && this._structs.ContainsKey(method.ContainingType));
+  private bool IsOwn(IMethodSymbol method) => this._staticClasses.Contains(method.ContainingType) || (method.IsStatic && (this._structs.ContainsKey(method.ContainingType) || this._cursors.ContainsKey(method.ContainingType)));
 
   /// <summary>The name a member of a static class has in the IR, overloads and type arguments aside.</summary>
   private string BaseName(ISymbol member) => this._qualified.GetValueOrDefault(member.OriginalDefinition) ?? member.Name;
 
   /// <summary>Whether code outside the module sees a method of a static class: a public one of the host, or of a class that is public itself.</summary>
   private bool IsPublic(IMethodSymbol method)
-    => method.DeclaredAccessibility == Accessibility.Public && (!this._qualified.ContainsKey(method.OriginalDefinition) || IsVisible(method.ContainingType));
+    => method.DeclaredAccessibility == Accessibility.Public && (!this._qualified.ContainsKey(method.OriginalDefinition) || this.IsShown(method.ContainingType));
 
   /// <summary>
   /// The static classes a file declares, at its top and nested in one another, with the other types beside
