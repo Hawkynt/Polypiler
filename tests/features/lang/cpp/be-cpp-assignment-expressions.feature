@@ -6,7 +6,7 @@ Feature: C++ writes an assignment used as a value as an assignment
   Scenario Outline: An assignment in a condition is written in it
     Given the assigning module "export function f(n) { n = n | 0; let t = n; let r = 0; while ((t = t - 1) > 0) r += t; return r; }"
     When the assigning module is translated to C++ with "--profile <profile>"
-    Then the assigning C++ contains 'while ((t = t - 1'
+    Then the assigning C++ contains 'while ((--t'
     And the assigning C++ does not contain '[&]'
     And "f" of the assigning C++ gives 6 for 4 and 0 for 1
 
