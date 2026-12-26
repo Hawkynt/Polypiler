@@ -20,6 +20,24 @@ Feature: Arbitrary-precision integers on the JVM
     When it is translated to JVM bytecode and run by java on "5" and "0"
     Then java printed "java.lang.ArithmeticException"
 
+  Scenario Outline: An unsigned word becomes the number of its bits
+    Given a module that makes an arbitrary-precision integer of an unsigned 64-bit word
+    When it is translated to JVM bytecode and run by java on the bits "<bits>"
+    Then java printed "<result>"
+
+    Examples:
+      | bits             | result               |
+      | 0                | 0                    |
+      | 7fffffffffffffff | 9223372036854775807  |
+      | 8000000000000000 | 9223372036854775808  |
+      | 80ff00fe01fd02fc | 9295149246871044860  |
+      | ffffffffffffffff | 18446744073709551615 |
+
+  Scenario: The conversion of a word needs no constant
+    Given a module that makes an arbitrary-precision integer of an unsigned 64-bit word
+    When it is translated to JVM bytecode
+    Then the class does not contain "18446744073709551616"
+
   Scenario: A value of the dynamic type is still refused
     Given a module with a parameter of the dynamic type
     When it is checked for the JVM
