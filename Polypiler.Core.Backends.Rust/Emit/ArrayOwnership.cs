@@ -195,6 +195,13 @@ internal static class ArrayOwnership {
     }
   }
 
+  /// <summary>Whether a value gives a new array, which no variable holds yet: one made, or a call's that makes its result.</summary>
+  private static bool GivesNew(IrExpr value, IReadOnlyDictionary<string, FunctionArrays> facts) => value switch {
+    IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf or IrIntrinsicOp.StrToCodeUnits or IrIntrinsicOp.StrSplit or IrIntrinsicOp.ViewToArray } => true,
+    IrCall call => facts.TryGetValue(call.Function, out var callee) && callee.Result != ArrayHolder.Borrowed,
+    _ => false
+  };
+
   /// <summary>What may hold a parameter's own array: the parameter, and whatever is given the array of one that may.</summary>
   private static HashSet<object> Holders(IrLocal parameter, List<(object Target, object Source)> flows) {
     var holders = new HashSet<object>(ReferenceEqualityComparer.Instance) { parameter };
@@ -221,6 +228,8 @@ internal static class ArrayOwnership {
     var shared = new Groups();
     IrStmt? current = null;
     var written = new List<object>();
+    var writtenBy = new Dictionary<IrStmt, HashSet<IrLocal>>(ReferenceEqualityComparer.Instance);
+    var writtenAnywhere = new HashSet<IrLocal>(ReferenceEqualityComparer.Instance);
     var created = new List<object>();
     var problems = new List<string>();
     // The variables given a choice of a field's array and another (#1422): each holds a copy of the field's, as a read of the field as a whole does.
@@ -332,6 +341,13 @@ internal static class ArrayOwnership {
       switch (array) {
         case IrLocalRef reference:
           written.Add(reference.Local);
+          // Which statement writes it, for the variables that hold one array only to read it (#3183); a write of no one statement is one at any time.
+          if (current is null)
+            writtenAnywhere.Add(reference.Local);
+          else if (writtenBy.TryGetValue(current, out var locals))
+            locals.Add(reference.Local);
+          else
+            writtenBy[current] = new HashSet<IrLocal>(ReferenceEqualityComparer.Instance) { reference.Local };
           break;
         case IrFieldLoad { Target: IrLocalRef target }:
           result.WrittenFieldTargets.Add(target.Local);
@@ -464,9 +480,43 @@ internal static class ArrayOwnership {
     foreach (var local in function.Locals.Where(local => local.Type.IsArray)) {
       var root = groups.Find(local);
       var holder = !owned.Contains(root) && function.Parameters.Any(parameter => groups.Find(parameter) == root) ? ArrayHolder.Borrowed : ArrayHolder.Owned;
-      result.Locals[local] = result.FieldAliases.ContainsKey(local) || holder == ArrayHolder.Owned && writtenRoots.Contains(root) && BorrowsLocal(function, local) ? ArrayHolder.Borrowed : holder;
-      if (writtenRoots.Contains(root) && (result.Locals[local] != ArrayHolder.Owned || sharedWritten.Contains(shared.Find(local))))
+      var reads = holder == ArrayHolder.Owned && writtenRoots.Contains(root) && !result.FieldAliases.ContainsKey(local) && SharesLocal(local);
+      result.Locals[local] = reads || result.FieldAliases.ContainsKey(local) || holder == ArrayHolder.Owned && writtenRoots.Contains(root) && BorrowsLocal(function, local) ? ArrayHolder.Borrowed : holder;
+      if (!reads && writtenRoots.Contains(root) && (result.Locals[local] != ArrayHolder.Owned || sharedWritten.Contains(shared.Find(local))))
         result.MutableLocals.Add(local);
+    }
+
+    // A variable declared with another's array and only read while it lives, nor the other written or given another array then,
+    // shares it, let b: &[T] = &a; (#3183): where it leaves the function, a collection or a closure it takes a copy instead.
+    bool SharesLocal(IrLocal local) {
+      if (written.Any(node => ReferenceEquals(node, local)) || writtenAnywhere.Contains(local) || reassigned.Contains(local))
+        return false;
+
+      foreach (var block in Blocks(function.Body)) {
+        var at = block.Statements.ToList().FindIndex(statement => statement is IrDeclare { Initializer: IrLocalRef } declare && ReferenceEquals(declare.Local, local));
+        if (at < 0)
+          continue;
+
+        var owner = ((IrLocalRef)((IrDeclare)block.Statements[at]).Initializer!).Local;
+        if (!owner.Type.IsArray || function.Parameters.Contains(owner) || writtenAnywhere.Contains(owner) || Moves.IsLast(function.Body, block.Statements[at], owner))
+          return false;
+
+        bool Names(IrExpr node, IrLocal variable) => node is IrLocalRef reference && ReferenceEquals(reference.Local, variable);
+        var following = block.Statements.Skip(at + 1).ToList();
+        var last = following.FindLastIndex(statement => IrTree.Nodes(statement).Any(node => Names(node, local)));
+        var living = Statements(new IrBlock([.. following.Take(last + 1)])).ToList();
+        return !living.Any(statement => writtenBy.TryGetValue(statement, out var locals) && (locals.Contains(owner) || locals.Contains(local))
+            || SharedReads.Escaping(statement, variable => ReferenceEquals(variable, local), byName).Any()
+            || statement is IrDeclare { Local: var given } && ReferenceEquals(given, owner) || statement is IrAssign { Local: var target } && ReferenceEquals(target, owner)
+            || statement is IrDeclare { Initializer: { } initial } && IrTree.Nodes(initial).Any(node => Names(node, local)) && initial.Type.IsOptionalReference
+            || statement is IrAssign { Value: var value } && IrTree.Nodes(value).Any(node => Names(node, local)) && value.Type.IsOptionalReference
+            || statement is IrReturn { Value: { } returned } && IrTree.Nodes(returned).Any(node => Names(node, local)))
+          && !living.SelectMany(IrTree.Nodes).Any(node => node is IrLambda lambda && IrTree.Nodes(lambda.Body).Any(inner => Names(inner, local) || Names(inner, owner))
+            || node is IrBind bind && (IrTree.Nodes(bind.Value).Any(inner => Names(inner, local))))
+          && !Statements(function.Body).Any(statement => statement is IrDeclare { Local.Type.IsView: true, Initializer: { } view } && ViewRoot(view) is IrLocalRef { Local: var viewed } && (ReferenceEquals(viewed, local) || ReferenceEquals(viewed, owner)));
+      }
+
+      return false;
     }
 
     if (moves is null)
@@ -476,11 +526,28 @@ internal static class ArrayOwnership {
 
     // Two owners of one array at once: Rust moves a vector, where the IR shares it. A move hands it from one to the next.
     // Grouped by the root itself: two variables of one name and type in two blocks are equal records, yet two arrays.
+    // Owners that only read it while they share it each take a copy, which nothing tells apart (#3183).
+    var arrays = function.Parameters.Concat(function.Locals).Where(local => local.Type.IsArray).ToList();
     var owners = function.Locals.Where(local => result.Locals.GetValueOrDefault(local) == ArrayHolder.Owned).GroupBy(groups.Find, ReferenceEqualityComparer.Instance)
       .Where(group => writtenRoots.Contains(group.Key)).SelectMany(group => group.GroupBy(shared.Find, ReferenceEqualityComparer.Instance))
-      .FirstOrDefault(group => group.Count() > 1);
+      .Where(group => group.Count() > 1).FirstOrDefault(group => !ReadsShared(group.Key));
     if (owners is not null)
       problems.Add($"one array shared by the variables {string.Join(" and ", owners.Select(local => $"'{local.Name}'"))}");
+
+    bool ReadsShared(object root) {
+      var members = arrays.Where(local => shared.Find(local) == root).ToList();
+      // A view of one writes it where the view is written, after the statement that makes it.
+      if (members.Any(local => writtenAnywhere.Contains(local) || function.Parameters.Contains(local) || result.FieldAliases.ContainsKey(local) || attached.Contains(local))
+        || Statements(function.Body).Any(statement => statement is IrDeclare { Local.Type.IsView: true, Initializer: { } view } && ViewRoot(view) is IrLocalRef { Local: var viewed } && members.Any(local => ReferenceEquals(local, viewed))))
+        return false;
+      if (SharedReads.WrittenWhileShared(function, members, writtenBy, value => GivesNew(value, facts), byName))
+        return false;
+
+      // Each holds its own array: one is mutable where it is written itself.
+      foreach (var local in members.Where(local => !written.Any(node => ReferenceEquals(node, local))))
+        result.MutableLocals.Remove(local);
+      return true;
+    }
 
     var returnedType = function.ReturnType.IsAsync ? function.ReturnType.Element! : function.ReturnType;
     if (returnedType.IsArray) {
