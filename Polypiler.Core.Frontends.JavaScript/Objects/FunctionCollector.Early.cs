@@ -65,9 +65,9 @@ internal sealed partial class FunctionCollector {
             this.Leave(this._assigned);
         }
 
-        HashSet<string>? throwing = leaves && Throws(statement) ? [.. this._assigned] : null;
+        HashSet<string>? throwing = leaves && this.MayThrow(statement) ? [.. this._assigned] : null;
         this.Step(statement, inlining);
-        // A throw out of the constructor lets the object go only where something holds it already.
+        // A throw out of the constructor, by a throw or by a call, lets the object go only where something holds it already.
         if (throwing is not null && this._escaped)
           this.Leave(throwing);
       }
@@ -149,6 +149,17 @@ internal sealed partial class FunctionCollector {
       _ => false
     };
 
+    /// <summary>
+    /// Whether a statement may throw: by a throw, or by a call of anything but <c>Math</c> and functions known not to throw, which
+    /// neither throw nor call anything; outside any function inside it.
+    /// </summary>
+    private bool MayThrow(Statement statement)
+      => Throws(statement) || Running(statement).Any(node => node is CallExpression or NewExpression && !reach.IsSafe(node, owner));
+
+    /// <summary>The nodes a node runs itself, the node first: not those of a function inside it.</summary>
+    private static IEnumerable<Node> Running(Node node)
+      => node.ChildNodes.Where(child => child is not IFunction).SelectMany(Running).Prepend(node);
+
     /// <summary>Whether a node may throw, by a throw statement outside any function inside it.</summary>
     private static bool Throws(Node node) => node is ThrowStatement || node is not (IFunction or ClassDeclaration or ClassExpression) && node.ChildNodes.Any(Throws);
 
@@ -203,6 +214,12 @@ internal sealed partial class FunctionCollector {
   /// </summary>
   private sealed class Reach {
 
+    /// <summary>The methods of Arrays, typed arrays and strings that throw on no value of their own: an Array that is not frozen grows by a push.</summary>
+    private static readonly HashSet<string> Library = [
+      "push", "pop", "shift", "unshift", "slice", "concat", "indexOf", "lastIndexOf", "includes", "join", "fill", "subarray",
+      "charAt", "charCodeAt", "codePointAt", "substring", "toString"
+    ];
+
     private readonly ILookup<string, Candidate> _named;
 
     private readonly ILookup<string, Candidate> _keyed;
@@ -234,6 +251,28 @@ internal sealed partial class FunctionCollector {
       }
 
       return keys;
+    }
+
+    /// <summary>
+    /// Whether a call is known not to throw: of <c>Math</c>, of a method of <see cref="Library"/>, or of functions of the file each of
+    /// which neither throws nor calls or makes anything.
+    /// </summary>
+    public bool IsSafe(Node call, ClassModel owner) {
+      if (call is CallExpression { Callee: MemberExpression { Object: Identifier { Name: "Math" } } })
+        return true;
+
+      // A method of Arrays, typed arrays and strings that throws on none of its own, where no member of the file has its key.
+      if (call is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var library } } } && Library.Contains(library) && !this._keyed.Contains(library))
+        return true;
+
+      List<Candidate> callees = (call is CallExpression invoked ? invoked.Callee : ((NewExpression)call).Callee) switch {
+        Identifier named => [.. this._named[named.Name]],
+        Super when owner.Base?.Initial is { } initial => [initial],
+        MemberExpression member when Binder.KeyOf(member) is { } key => [.. this._keyed[key]],
+        _ => []
+      };
+
+      return callees.Count > 0 && callees.All(callee => !Descendants((Node)callee.Function, true).Skip(1).Any(node => node is ThrowStatement or CallExpression or NewExpression));
     }
 
     /// <summary>The functions a node may call itself; <paramref name="owner"/> is the class whose member the node is, which <c>super(…)</c> reaches the base of.</summary>

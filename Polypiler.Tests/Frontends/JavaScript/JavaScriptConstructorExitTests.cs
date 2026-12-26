@@ -7,7 +7,7 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 
 /// <summary>
 /// A field a constructor may end without assigning (#3449): a return before the store, a branch that does not store, and a throw
-/// out of the constructor once <c>this</c> is held elsewhere leave the field <c>undefined</c> on the object, where the import read the 0
+/// out of the constructor once <c>this</c> is held elsewhere, by a throw or by a call that may throw, leave the field <c>undefined</c> on the object, where the import read the 0
 /// a field of integers starts at. Such a field is the stated type or undefined; a throw while nothing holds the object marks
 /// nothing, nor does a field every path stores. Every value as node gives it.
 /// </summary>
@@ -81,6 +81,28 @@ public sealed class JavaScriptConstructorExitTests {
       }
     }
     export function branch(n) { return new Branch(n).n + 1; }
+    /** @param {int32} n */
+    function check(n) { if (n < 0) throw new Error("negative"); return n; }
+    /** @param {int32} a @param {int32} b */
+    function sum(a, b) { return a + b; }
+    class Listed {
+      /** @param {int32} n @param {Listed[]} list */
+      constructor(n, list) {
+        list.push(this);
+        /** @type {int32} */
+        this.k = sum(n, 1);
+        /** @type {int32} */
+        this.m = Math.max(n, 0);
+        /** @type {int32} */
+        this.n = check(n);
+      }
+    }
+    export function listed(n) {
+      /** @type {Listed[]} */
+      const list = [];
+      try { const made = new Listed(n, list); list.push(made); } catch (e) { }
+      return list[0].n + list[0].k + list[0].m;
+    }
     """;
 
   private static readonly System.Lazy<IrModule> _module = new(() => {
@@ -105,6 +127,8 @@ public sealed class JavaScriptConstructorExitTests {
   [TestCase("kept", -1, double.NaN)]
   [TestCase("branch", 4, 5d)]
   [TestCase("branch", -1, double.NaN)]
+  [TestCase("listed", 4, 13d)]
+  [TestCase("listed", -1, double.NaN)]
   public void AnObjectReadAfterItsConstructorEnded_GivesTheValueNodeGives(string function, int n, double expected)
     => Assert.That(Call(function, n), Is.EqualTo(expected));
 
@@ -116,6 +140,9 @@ public sealed class JavaScriptConstructorExitTests {
   [TestCase("After", "k", true)]
   [TestCase("Kept", "n", true)]
   [TestCase("Branch", "n", true)]
+  [TestCase("Listed", "n", true)]
+  [TestCase("Listed", "k", false)]
+  [TestCase("Listed", "m", false)]
   [TestCase("Guarded", "n", false)]
   [TestCase("After", "n", false)]
   [TestCase("Both", "n", false)]
