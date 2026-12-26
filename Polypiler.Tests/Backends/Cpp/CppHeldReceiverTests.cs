@@ -165,8 +165,8 @@ public sealed class CppHeldReceiverTests {
   [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(this->tree))->drop(")]
   [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(ply_at(list, 0)))->clear(list)")]
   [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(ply_g_root))->retire()")]
-  [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>((*tree)))->during(")]
-  [TestCase(Places, "ply_nonnull_fn(std::function<double()>(ply_nonnull(bell)->ring))()")]
+  [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(*tree))->during(")]
+  [TestCase(Places, "ply_nonnull_fn(std::function<double()>(bell->ring))()")]
   [TestCase(Ways, "->leaf))->fall(")]
   [TestCase(Ways, "ply_nonnull(std::shared_ptr<State>(this->state))->next(")]
   [TestCase(Getter, "ply_nonnull(std::shared_ptr<Part>(this->")]
@@ -175,7 +175,7 @@ public sealed class CppHeldReceiverTests {
   /// <summary>Test design 6: no copy is made that nobody could see.</summary>
   [TestCase("ply_nonnull(this->tree)->look()")]
   [TestCase("ply_nonnull(this->fixed)->drop(")]
-  [TestCase("ply_nonnull(own)->drop(")]
+  [TestCase("own->drop(")]
   [TestCase("this->look()")]
   [TestCase("->count)()")]
   public void AnObject_IsCalledThroughItsPlaceWhereNothingReplacesIt(string call)

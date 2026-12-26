@@ -17443,7 +17443,7 @@ T ply_rotl(T value, std::int32_t count) {
 
 std::uint32_t mix(std::uint32_t value, std::int32_t shift) {
   std::uint32_t rotated = ply_rotl<std::uint32_t>(value, shift);
-  return ((rotated ^ 2654435769u) * 2246822507u);
+  return (rotated ^ 2654435769u) * 2246822507u;
 }
 
 std::int32_t safe_add(std::int32_t a, std::int32_t b) {
@@ -17505,7 +17505,7 @@ T ply_checked_add(T a, T b) {
 
 std::uint32_t mix(std::uint32_t value, std::int32_t shift) {
   std::uint32_t rotated = std::rotl(value, shift);
-  return ((rotated ^ 2654435769u) * 2246822507u);
+  return (rotated ^ 2654435769u) * 2246822507u;
 }
 
 std::int32_t safe_add(std::int32_t a, std::int32_t b) {
@@ -29583,14 +29583,14 @@ T ply_rem(T a, T b) {
 } // namespace
 
 std::int32_t gcd(std::int32_t a, std::int32_t b) {
-  if ((b == 0)) {
-    return ((a < 0) ? static_cast<std::int32_t>(0u - static_cast<std::uint32_t>(a)) : a);
+  if (b == 0) {
+    return (a < 0) ? static_cast<std::int32_t>(0u - static_cast<std::uint32_t>(a)) : a;
   }
   return gcd(b, ply_rem<std::int32_t>(a, b));
 }
 
 std::int32_t fib(std::int32_t n) {
-  if ((n <= 1)) {
+  if (n <= 1) {
     return n;
   }
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(fib(static_cast<std::int32_t>(static_cast<std::uint32_t>(n) - 1u))) + static_cast<std::uint32_t>(fib(static_cast<std::int32_t>(static_cast<std::uint32_t>(n) - 2u))));
@@ -35250,20 +35250,8 @@ public class OverloadingShowcase {
 
 ```cpp
 #include "overloading_showcase.hpp"
-#include <stdexcept>
 
 namespace overloading_showcase {
-
-namespace {
-
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
-
-} // namespace
 
 Accumulator::Accumulator() {
   this->total = 0;
@@ -35274,20 +35262,20 @@ Accumulator::Accumulator(std::int32_t seed) {
 }
 
 std::int32_t Accumulator::add(std::int32_t value) {
-  this->total = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->total) + static_cast<std::uint32_t>(value));
+  this->total += static_cast<std::uint32_t>(value);
   return this->total;
 }
 
 std::int32_t Accumulator::add_2(std::int32_t a, std::int32_t b) {
-  this->total = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->total) + (static_cast<std::uint32_t>(a) + static_cast<std::uint32_t>(b)));
+  this->total += static_cast<std::uint32_t>(a) + static_cast<std::uint32_t>(b);
   return this->total;
 }
 
 std::int32_t run(std::int32_t seed, std::int32_t x, std::int32_t y) {
   std::shared_ptr<Accumulator> a = std::make_shared<Accumulator>();
   std::shared_ptr<Accumulator> b = std::make_shared<Accumulator>(seed);
-  std::int32_t held_1 = ply_nonnull(a)->add(x);
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(held_1) + static_cast<std::uint32_t>(ply_nonnull(b)->add_2(x, y)));
+  std::int32_t held_1 = a->add(x);
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(held_1) + static_cast<std::uint32_t>(b->add_2(x, y)));
 }
 
 } // namespace overloading_showcase
@@ -44786,13 +44774,13 @@ public final class Vec2 {
 namespace structs_and_records_showcase {
 
 std::int32_t dot(Vec2 a, Vec2 b) {
-  return static_cast<std::int32_t>((static_cast<std::uint32_t>((a).x) * static_cast<std::uint32_t>((b).x)) + (static_cast<std::uint32_t>((a).y) * static_cast<std::uint32_t>((b).y)));
+  return static_cast<std::int32_t>((static_cast<std::uint32_t>(a.x) * static_cast<std::uint32_t>(b.x)) + (static_cast<std::uint32_t>(a.y) * static_cast<std::uint32_t>(b.y)));
 }
 
 bool are_equal(std::int32_t x, std::int32_t y) {
   Vec2 left = Vec2{x, y};
   Vec2 right = Vec2{x, y};
-  return (left == right);
+  return left == right;
 }
 
 std::int32_t copy_value(std::int32_t x) {
@@ -44801,7 +44789,7 @@ std::int32_t copy_value(std::int32_t x) {
   original.second = 10;
   MutablePair copy = original;
   copy.first = static_cast<std::int32_t>(static_cast<std::uint32_t>(x) + 1u);
-  return static_cast<std::int32_t>((static_cast<std::uint32_t>((original).first) * 100u) + static_cast<std::uint32_t>((copy).first));
+  return static_cast<std::int32_t>((static_cast<std::uint32_t>(original.first) * 100u) + static_cast<std::uint32_t>(copy.first));
 }
 
 } // namespace structs_and_records_showcase
@@ -53881,20 +53869,8 @@ public final class PointRecord {
 
 ```cpp
 #include "classes_showcase.hpp"
-#include <stdexcept>
 
 namespace classes_showcase {
-
-namespace {
-
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
-
-} // namespace
 
 Meter::Meter(std::int32_t scale) {
   this->scale = scale;
@@ -53905,7 +53881,7 @@ std::int32_t Meter::get_total() {
 }
 
 void Meter::increment(std::int32_t by) {
-  this->count = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->count) + static_cast<std::uint32_t>(by));
+  this->count += static_cast<std::uint32_t>(by);
 }
 
 PointRecord::PointRecord(std::int32_t x, std::int32_t y) {
@@ -53919,12 +53895,12 @@ bool PointRecord::operator==(const PointRecord& other) const {
 
 std::int32_t measure(std::int32_t scale, std::int32_t steps) {
   std::shared_ptr<Meter> meter = std::make_shared<Meter>(scale);
-  ply_nonnull(meter)->increment(steps);
-  std::int32_t held_1 = ply_nonnull(meter)->count;
-  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, ply_nonnull(meter)->get_total());
-  std::int32_t held_2 = ply_nonnull(meter)->count;
-  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, ply_nonnull(meter)->get_total());
-  return ([&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? ply_nonnull(meter)->get_total() : -1);
+  meter->increment(steps);
+  std::int32_t held_1 = meter->count;
+  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, meter->get_total());
+  std::int32_t held_2 = meter->count;
+  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, meter->get_total());
+  return [&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? meter->get_total() : -1;
 }
 
 } // namespace classes_showcase
@@ -61385,16 +61361,19 @@ namespace statics_showcase {
 
 namespace {
 
+[[noreturn]] void ply_throw_index() {
+  throw std::out_of_range("index out of range");
+}
 template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 
@@ -61409,9 +61388,9 @@ std::int32_t ply_g_counter = 1;
 } // namespace
 
 std::int32_t next_weighted(std::int32_t index) {
-  std::int32_t slot = (index & 3);
+  std::int32_t slot = index & 3;
   std::int32_t value = static_cast<std::int32_t>((static_cast<std::uint32_t>(ply_g_counter) * static_cast<std::uint32_t>(ply_at(ply_c_weights, slot))) + 7u);
-  ply_g_counter = static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_g_counter) + 1u);
+  ply_g_counter += 1u;
   return value;
 }
 
@@ -70419,20 +70398,8 @@ public final class Square extends Shape {
 
 ```cpp
 #include "inheritance_showcase.hpp"
-#include <stdexcept>
 
 namespace inheritance_showcase {
-
-namespace {
-
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
-
-} // namespace
 
 Shape::Shape(std::int32_t factor) {
   this->factor = factor;
@@ -70462,8 +70429,8 @@ std::int32_t measure(bool rect, std::int32_t a, std::int32_t b) {
   } else {
     item = std::make_shared<Square>(a);
   }
-  std::int32_t bonus = ((std::dynamic_pointer_cast<Square>(item) != nullptr) ? 1 : 0);
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_nonnull(item)->area()) + static_cast<std::uint32_t>(bonus));
+  std::int32_t bonus = (std::dynamic_pointer_cast<Square>(item) != nullptr) ? 1 : 0;
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(item->area()) + static_cast<std::uint32_t>(bonus));
 }
 
 } // namespace inheritance_showcase
@@ -78354,20 +78321,12 @@ public class GenericsShowcase {
 #include "generics_showcase.hpp"
 #include <cmath>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <type_traits>
 
 namespace generics_showcase {
 
 namespace {
-
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
 
 template <typename T>
 std::int32_t ply_compare(const T& a, const T& b) {
@@ -78405,20 +78364,20 @@ BoxI64::BoxI64(std::int64_t initial) {
 }
 
 static std::int32_t clamp_of_i32(std::int32_t value, std::int32_t min, std::int32_t max) {
-  if ((ply_compare(value, min) < 0)) {
+  if (ply_compare(value, min) < 0) {
     return min;
   }
-  if ((ply_compare(value, max) > 0)) {
+  if (ply_compare(value, max) > 0) {
     return max;
   }
   return value;
 }
 
 static std::int64_t clamp_of_i64(std::int64_t value, std::int64_t min, std::int64_t max) {
-  if ((ply_compare(value, min) < 0)) {
+  if (ply_compare(value, min) < 0) {
     return min;
   }
-  if ((ply_compare(value, max) > 0)) {
+  if (ply_compare(value, max) > 0) {
     return max;
   }
   return value;
@@ -78427,7 +78386,7 @@ static std::int64_t clamp_of_i64(std::int64_t value, std::int64_t min, std::int6
 std::int64_t run(std::int32_t a, std::int64_t b) {
   std::shared_ptr<BoxI32> int_box = std::make_shared<BoxI32>(clamp_of_i32(a, 0, 100));
   std::shared_ptr<BoxI64> long_box = std::make_shared<BoxI64>(clamp_of_i64(b, -50LL, 50LL));
-  return static_cast<std::int64_t>(static_cast<std::uint64_t>(ply_nonnull(int_box)->value) + static_cast<std::uint64_t>(ply_nonnull(long_box)->value));
+  return static_cast<std::int64_t>(static_cast<std::uint64_t>(int_box->value) + static_cast<std::uint64_t>(long_box->value));
 }
 
 } // namespace generics_showcase
@@ -85820,14 +85779,14 @@ std::int32_t run(std::int32_t start, std::int32_t step) {
   std::function<std::int32_t()> double_acc = std::function<std::int32_t()>{};
   auto acc = std::make_shared<std::int32_t>(start);
   double_acc = [acc]() -> std::int32_t {
-  (*acc) = static_cast<std::int32_t>(static_cast<std::uint32_t>(*acc) * 2u);
-  return (*acc);
+  (*acc) *= 2u;
+  return *acc;
 };
   std::function<std::int32_t(std::int32_t)> bump = [acc](std::int32_t delta) -> std::int32_t {
-  (*acc) = static_cast<std::int32_t>(static_cast<std::uint32_t>(*acc) + static_cast<std::uint32_t>(delta));
-  return (*acc);
+  (*acc) += static_cast<std::uint32_t>(delta);
+  return *acc;
 };
-  std::int32_t first = [&]() { auto ply_fn1 = bump; auto ply_a2 = step; return ply_nonnull_fn(ply_fn1)(ply_a2); }();
+  std::int32_t first = ply_nonnull_fn(bump)(step);
   std::int32_t second = ply_nonnull_fn(double_acc)();
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(first) + static_cast<std::uint32_t>(second));
 }
@@ -94608,27 +94567,8 @@ public class CallbacksShowcase {
 
 ```cpp
 #include "callbacks_showcase.hpp"
-#include <cstddef>
-#include <stdexcept>
 
 namespace callbacks_showcase {
-
-namespace {
-
-template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
-  return arr[static_cast<std::size_t>(index)];
-}
-template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
-  return arr[static_cast<std::size_t>(index)];
-}
-
-} // namespace
 
 static std::int32_t square(std::int32_t);
 
@@ -94639,9 +94579,8 @@ static std::int32_t square(std::int32_t x) {
 std::int32_t run(const std::vector<std::int32_t>& values, std::int32_t seed) {
   std::int32_t apply_twice_bound = square(square(seed));
   std::int32_t sum = 0;
-  for (std::int32_t i = 0; i < static_cast<std::int32_t>((values).size()); ++i) {
-    std::int32_t x = ply_at(values, i);
-    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(x) + 1u));
+  for (std::int32_t x : values) {
+    sum += static_cast<std::uint32_t>(x) + 1u;
   }
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(apply_twice_bound) + static_cast<std::uint32_t>(sum));
 }
@@ -99360,9 +99299,9 @@ public class EnumsAndOptionalsShowcase {
 namespace enums_and_optionals_showcase {
 
 std::int32_t resolve(Permissions flags, std::optional<std::int32_t> override_value) {
-  std::int32_t base_score = (((static_cast<std::int32_t>(flags) & static_cast<std::int32_t>(Permissions::Write)) == static_cast<std::int32_t>(Permissions::Write)) ? 10 : 1);
-  std::optional<std::int32_t> adjusted = ((!(override_value).has_value()) ? std::optional<std::int32_t>{} : std::optional<std::int32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(*(override_value)) + static_cast<std::uint32_t>(base_score))));
-  return [&]() { auto ply_opt = adjusted; return ply_opt.has_value() ? *ply_opt : (base_score); }();
+  std::int32_t base_score = ((static_cast<std::int32_t>(flags) & static_cast<std::int32_t>(Permissions::Write)) == static_cast<std::int32_t>(Permissions::Write)) ? 10 : 1;
+  std::optional<std::int32_t> adjusted = !override_value.has_value() ? std::optional<std::int32_t>{} : std::optional<std::int32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(*override_value) + static_cast<std::uint32_t>(base_score)));
+  return adjusted.value_or(base_score);
 }
 
 } // namespace enums_and_optionals_showcase
@@ -110607,50 +110546,36 @@ struct PlySet {
   }
 };
 
-template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
-  return arr[static_cast<std::size_t>(index)];
-}
-template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
-  return arr[static_cast<std::size_t>(index)];
-}
-
 } // namespace
 
 std::int32_t run(const std::vector<std::int32_t>& values) {
   std::vector<std::int32_t> list = std::vector<std::int32_t>{};
   PlySet<std::int32_t, true> seen = PlySet<std::int32_t, true>{};
   PlyMap<std::string, std::int32_t, true> counts = PlyMap<std::string, std::int32_t, true>{};
-  for (std::int32_t t3 = 0; t3 < static_cast<std::int32_t>((values).size()); ++t3) {
-    std::int32_t v = ply_at(values, t3);
-    if ((seen).add(v)) {
-      (list).push_back(v);
+  for (std::int32_t v : values) {
+    if (seen.add(v)) {
+      list.push_back(v);
     }
-    std::string bucket = ((v >= 0) ? std::string("pos") : std::string("neg"));
+    std::string bucket = (v >= 0) ? std::string("pos") : std::string("neg");
     std::int32_t current = static_cast<std::int32_t>(0);
-    if ((counts).contains_key(bucket)) {
-      current = (counts).get(bucket);
-      (counts).put(bucket, static_cast<std::int32_t>(static_cast<std::uint32_t>(current) + 1u));
+    if (counts.contains_key(bucket)) {
+      current = counts.get(bucket);
+      counts.put(bucket, static_cast<std::int32_t>(static_cast<std::uint32_t>(current) + 1u));
     } else {
       current = 0;
-      (counts).add(bucket, 1);
+      counts.add(bucket, 1);
     }
   }
   std::int32_t pos = 0;
-  std::string t8 = std::string("pos");
+  std::string t8 = "pos";
   std::int32_t p = static_cast<std::int32_t>(0);
-  if ((counts).contains_key(t8)) {
-    p = (counts).get(t8);
+  if (counts.contains_key(t8)) {
+    p = counts.get(t8);
     pos = p;
   } else {
     p = 0;
   }
-  return static_cast<std::int32_t>((static_cast<std::uint32_t>(static_cast<std::int32_t>((list).size())) * 10u) + static_cast<std::uint32_t>(pos));
+  return static_cast<std::int32_t>((static_cast<std::uint32_t>(static_cast<std::int32_t>(list.size())) * 10u) + static_cast<std::uint32_t>(pos));
 }
 
 } // namespace collections_showcase
@@ -117382,8 +117307,8 @@ static std::function<std::vector<std::int32_t>()> evens_up_to(std::int32_t limit
   return [ply_cap2 = limit]() -> std::vector<std::int32_t> {
     auto limit = ply_cap2;
     std::vector<std::int32_t> ply_seq1{};
-    for (std::int32_t i = 0; i <= limit; i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 2u)) {
-      if ((i > 100)) {
+    for (std::int32_t i = 0; i <= limit; i += 2u) {
+      if (i > 100) {
         return ply_seq1;
       }
       ply_seq1.push_back(i);
@@ -117394,8 +117319,8 @@ static std::function<std::vector<std::int32_t>()> evens_up_to(std::int32_t limit
 
 std::int32_t sum_evens(std::int32_t limit) {
   std::int32_t sum = 0;
-  for (std::int32_t value : (evens_up_to(limit))()) {
-    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + static_cast<std::uint32_t>(value));
+  for (std::int32_t value : evens_up_to(limit)()) {
+    sum += static_cast<std::uint32_t>(value);
   }
   return sum;
 }
@@ -127020,16 +126945,19 @@ T ply_checked_add(T a, T b) {
   }
 }
 
+[[noreturn]] void ply_throw_index() {
+  throw std::out_of_range("index out of range");
+}
 template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 
@@ -127037,18 +126965,18 @@ auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::s
 
 std::int32_t top_squared_sum(const std::vector<std::int32_t>& values, std::int32_t count) {
   std::int32_t sum = 0;
-  if ((!((count <= 0)))) {
+  if (!(count <= 0)) {
     bool stop = false;
     std::int32_t i = 0;
     std::int32_t n = 0;
-    while ((i < static_cast<std::int32_t>((values).size()))) {
+    while (i < static_cast<std::int32_t>(values.size())) {
       std::int32_t x = ply_at(values, i);
-      i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 1u);
-      if ((x > 0)) {
+      i += 1u;
+      if (x > 0) {
         std::int32_t y = static_cast<std::int32_t>(static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x));
-        n = static_cast<std::int32_t>(static_cast<std::uint32_t>(n) + 1u);
+        n += 1u;
         sum = ply_checked_add<std::int32_t>(sum, y);
-        if ((n >= count)) {
+        if (n >= count) {
           stop = true;
         }
       }
@@ -136980,13 +136908,6 @@ namespace exceptions_and_using_showcase {
 
 namespace {
 
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
-
 template <typename F>
 struct PlyScopeGuard {
   F fn;
@@ -137004,7 +136925,7 @@ ScopeTracker::ScopeTracker() {
 }
 
 void ScopeTracker::dispose() {
-  this->closed = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->closed) + 1u);
+  this->closed += 1u;
 }
 
 std::int32_t evaluate(std::int32_t value) {
@@ -137012,19 +136933,19 @@ std::int32_t evaluate(std::int32_t value) {
   std::int32_t result = 0;
   {
     auto ply_guard1 = ply_finally([&]() {
-      result = static_cast<std::int32_t>(static_cast<std::uint32_t>(result) + static_cast<std::uint32_t>(ply_nonnull(tracker)->closed));
+      result += static_cast<std::uint32_t>(tracker->closed);
     });
     try {
       {
         std::shared_ptr<ScopeTracker> t2 = tracker;
         auto ply_dispose2 = ply_finally([&]() { if (t2 != nullptr) t2->dispose(); });
-        if ((value < 0)) {
-          throw DomainException(std::string("negative"));
+        if (value < 0) {
+          throw DomainException("negative");
         }
         result = static_cast<std::int32_t>(static_cast<std::uint32_t>(value) * 2u);
       }
     } catch (const DomainException& e) {
-      if (!((static_cast<std::int32_t>((std::string((e).what())).size()) > 0))) throw;
+      if (!(static_cast<std::int32_t>(std::string(e.what()).size()) > 0)) throw;
       result = -1;
     }
   }
@@ -137058,7 +136979,7 @@ public:
 class DomainException : public std::runtime_error {
 public:
   explicit DomainException(const std::string& msg) : std::runtime_error(msg) {}
-  DomainException() : std::runtime_error(std::string("Exception of type 'DomainException' was thrown.")) {}
+  DomainException() : std::runtime_error("Exception of type 'DomainException' was thrown.") {}
 };
 
 class ScopeTracker : public std::enable_shared_from_this<ScopeTracker>, public virtual IDisposable {
@@ -144507,16 +144428,19 @@ namespace tasks_showcase {
 
 namespace {
 
+[[noreturn]] void ply_throw_index() {
+  throw std::out_of_range("index out of range");
+}
 template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 
@@ -144549,7 +144473,7 @@ static PlyTask<std::int32_t> compute_async(std::int32_t);
 
 static PlyTask<std::int32_t> compute_async(std::int32_t x) {
   try {
-    return PlyTask<std::int32_t>::from_result((PlyTask<std::int32_t>::from_result(static_cast<std::int32_t>((static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x)) + 1u))).await());
+    return PlyTask<std::int32_t>::from_result(PlyTask<std::int32_t>::from_result(static_cast<std::int32_t>((static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x)) + 1u)).await());
   } catch (...) {
     return PlyTask<std::int32_t>::from_exception(std::current_exception());
   }
@@ -144558,7 +144482,7 @@ static PlyTask<std::int32_t> compute_async(std::int32_t x) {
 PlyTask<std::int32_t> combine_async(std::int32_t a, std::int32_t b) {
   try {
     PlyTask<std::int32_t> held_1 = compute_async(a);
-    std::vector<std::int32_t> parts = (ply_when_all_list<std::int32_t>({held_1, compute_async(b)})).await();
+    std::vector<std::int32_t> parts = ply_when_all_list<std::int32_t>({held_1, compute_async(b)}).await();
     return PlyTask<std::int32_t>::from_result(static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_at(parts, 0)) + static_cast<std::uint32_t>(ply_at(parts, 1))));
   } catch (...) {
     return PlyTask<std::int32_t>::from_exception(std::current_exception());
@@ -152777,8 +152701,8 @@ namespace stdio_showcase {
 std::int32_t run() {
   std::int32_t sum = 0;
   for (std::int32_t i = 1; i <= 3; ++i) {
-    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(i)));
-    std::cout << (std::string("step ") + std::to_string(i) + std::string(": sum=") + std::to_string(sum)) << '\n';
+    sum += static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(i);
+    std::cout << ("step " + std::to_string(i) + ": sum=" + std::to_string(sum)) << '\n';
   }
   return sum;
 }
@@ -174586,8 +174510,8 @@ std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offse
   std::int32_t total = 0;
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
-    for (std::int32_t i = 0; i < static_cast<std::int32_t>((view).size()); ++i) {
-      total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>(view.size()); ++i) {
+      total += static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i)));
     }
   }
   return total;
@@ -174702,8 +174626,8 @@ std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offse
   std::int32_t total = 0;
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
-    for (std::int32_t i = 0; i < static_cast<std::int32_t>((view).size()); ++i) {
-      total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>(view.size()); ++i) {
+      total += static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i)));
     }
   }
   return total;
@@ -179987,11 +179911,11 @@ namespace operator_overloading {
 static Money money_op_addition0(Money, Money);
 
 static Money money_op_addition0(Money a, Money b) {
-  return Money{static_cast<std::int32_t>(static_cast<std::uint32_t>((a).cents) + static_cast<std::uint32_t>((b).cents))};
+  return Money{static_cast<std::int32_t>(static_cast<std::uint32_t>(a.cents) + static_cast<std::uint32_t>(b.cents))};
 }
 
 std::int32_t total(std::int32_t a, std::int32_t b) {
-  return (money_op_addition0(Money{a}, Money{b})).cents;
+  return money_op_addition0(Money{a}, Money{b}).cents;
 }
 
 } // namespace operator_overloading
