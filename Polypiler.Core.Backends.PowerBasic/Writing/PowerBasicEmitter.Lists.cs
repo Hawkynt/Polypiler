@@ -162,9 +162,11 @@ public static partial class PowerBasicEmitter {
 
           return built;
         case IrCollection { Op: IrCollectionOp.ListFromArray } made when this.IsListType(made.Type) && made.Arguments[0].Type.IsArray:
-          // Every array is a variable of the procedure, a new one a temporary.
-          var array = (PbName)this.Expression(made.Arguments[0]);
-          return new PbCall(new PbName(this.StoreProcedure(this.StoreOf(made.Type), "{Of}")), [new PbArrayArgument(array.Name)]);
+          // Every array is a variable of the procedure, a new one a temporary; anything else is an array the
+          // backend refused, whose refusal stands.
+          return this.Expression(made.Arguments[0]) is PbName array
+            ? new PbCall(new PbName(this.StoreProcedure(this.StoreOf(made.Type), "{Of}")), [new PbArrayArgument(array.Name)])
+            : new PbInteger(0);
         case IrCollection { Op: IrCollectionOp.ListCopyToArray, Arguments: [var list] } copied when this.IsListType(list.Type):
           var fresh = new PbName(this.Temporary(copied.Type, "made"));
           this.ListIntoArray(fresh, copied);
