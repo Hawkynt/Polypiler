@@ -61361,16 +61361,19 @@ namespace statics_showcase {
 
 namespace {
 
+[[noreturn]] void ply_throw_index() {
+  throw std::out_of_range("index out of range");
+}
 template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 
@@ -126942,16 +126945,19 @@ T ply_checked_add(T a, T b) {
   }
 }
 
+[[noreturn]] void ply_throw_index() {
+  throw std::out_of_range("index out of range");
+}
 template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 
@@ -144422,16 +144428,19 @@ namespace tasks_showcase {
 
 namespace {
 
+[[noreturn]] void ply_throw_index() {
+  throw std::out_of_range("index out of range");
+}
 template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 
