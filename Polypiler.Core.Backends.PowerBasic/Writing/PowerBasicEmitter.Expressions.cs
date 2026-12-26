@@ -799,6 +799,10 @@ public static partial class PowerBasicEmitter {
         case IrIntrinsicOp.StrIndexOf:
           var needle = intrinsic.Arguments[1].Type.IsString ? arguments[1] : Call("CHR$", arguments[1]);
           return this.CallHelper(PowerBasicHelpers.IndexOf, arguments[0], needle, arguments.Count == 3 ? arguments[2] : new PbInteger(0));
+        case IrIntrinsicOp.RegexTest:
+          return this.RegexTest(intrinsic, arguments[0]);
+        case IrIntrinsicOp.ParseIntEcma:
+          return this.CallHelper(PowerBasicHelpers.ParseInt, arguments[0], arguments.Count == 2 ? arguments[1] : new PbInteger(0));
         default:
           return this.Inexpressible(op.ToString());
       }
