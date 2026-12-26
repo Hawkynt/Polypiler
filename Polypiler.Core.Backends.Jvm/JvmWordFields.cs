@@ -43,9 +43,29 @@ internal sealed class JvmWordFields {
   /// none that the first value of a global names, which is not rebuilt.
   /// </summary>
   public static IReadOnlySet<string> InternalArrays(IrModule module) {
-    var names = Names(module, JvmWordArrays.IsArray, (type, field) => type is IrClassType { IsRecord: false } owner && owner.PropertyOf(field) is null && IsInternal(field));
-    names.ExceptWith(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).OfType<IrFieldLoad>().Select(load => load.Field.Name));
+    var names = Changeable(module, JvmWordArrays.IsArray);
     return names.Count > 0 && JvmWords.Classes.CanChange(module, field => JvmWordArrays.IsArray(field.Type) && names.Contains(field.Name)) ? names : new HashSet<string>();
+  }
+
+  /// <summary>The names of the fields of BigInt that two others can stand for (#3630): as for an array, and the names of the two are free.</summary>
+  public static IReadOnlySet<string> Splittable(IrModule module) {
+    var names = Changeable(module, type => type.IsBigInt);
+    var taken = module.Types.SelectMany(type => type.Fields).Select(field => field.Name).ToHashSet(StringComparer.Ordinal);
+    names.RemoveWhere(name => taken.Contains(name + Low) || taken.Contains(name + High) || !JvmWords.Classes.CanChange(module, field => field.Type.IsBigInt && field.Name == name));
+    return names;
+  }
+
+  /// <summary>What the name of the low half of a number in two <c>long</c> ends with.</summary>
+  public const string Low = "$low";
+
+  /// <summary>What the name of the high half ends with.</summary>
+  public const string High = "$high";
+
+  /// <summary>The names of the internal fields of some types whose declaration can change.</summary>
+  private static HashSet<string> Changeable(IrModule module, Func<IrType, bool> isMeant) {
+    var names = Names(module, isMeant, (type, field) => type is IrClassType { IsRecord: false } owner && owner.PropertyOf(field) is null && IsInternal(field));
+    names.ExceptWith(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).OfType<IrFieldLoad>().Select(load => load.Field.Name));
+    return names;
   }
 
   /// <summary>The names of the fields of some types of which every one is internal.</summary>

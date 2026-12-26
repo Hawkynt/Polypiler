@@ -55,6 +55,9 @@ public static partial class GoEmitter {
         || IrTree.Nodes(body).Any(node => (node is IrStep step && IsPart(step.Target)) || (node is IrRef reference && IsPart(reference.Place)));
     }
 
+    /// <summary>The last statement of the function that is written.</summary>
+    private IrStmt? _last;
+
     /// <summary>Whether a statement is the last thing its iterator does, also as the last one of a block that is.</summary>
     private bool IsLast(IrStmt statement) {
       var last = this._last;

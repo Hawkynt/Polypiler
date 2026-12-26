@@ -11,7 +11,8 @@ internal static partial class JvmWords {
   /// <summary>
   /// The numbers of which more than the low 64 bits are wanted, as pairs of words (#3629): <c>x &gt;&gt; k</c> where
   /// its low 64 bits are enough and <c>k</c> is at most 64, or <c>x</c> is below 2^128, and the variables that are read that way. A pair is the number
-  /// modulo 2^128, which the low 64 bits of such a shift are a part of whatever the number is.
+  /// modulo 2^128, which the low 64 bits of such a shift are a part of whatever the number is. An internal field that is
+  /// read that way is two fields (#3630).
   /// </summary>
   private sealed partial class Rewriter {
 
@@ -19,6 +20,12 @@ internal static partial class JvmWords {
 
     /// <summary>The words that hold a variable, by the variable.</summary>
     private Dictionary<IrLocal, (IrLocal Low, IrLocal High)> _pairs = [];
+
+    /// <summary>The two fields in place of one, by the field.</summary>
+    private readonly Dictionary<IrField, (IrField Low, IrField High)> _halves = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The fields taken back since the module was last rebuilt: each goes one step at a time too.</summary>
+    private readonly HashSet<string> _fieldsBack = new(StringComparer.Ordinal);
 
     /// <summary>The variables the function gets for its pairs.</summary>
     private readonly List<IrLocal> _made = [];
@@ -38,6 +45,19 @@ internal static partial class JvmWords {
     /// <summary>Takes back a variable that is read as what it is not held in.</summary>
     private void TakeBack(IrLocal local) => this._widened |= this._takenBack.Add(local) && facts.Widen(this._name, local);
 
+    /// <summary>Takes back a field that is read as what it is not held in, or gets what it cannot hold.</summary>
+    private void TakeBack(IrField field) => this._widened |= this._fieldsBack.Add(field.Name) && facts.Widen(field);
+
+    /// <summary>The fields that hold the halves of one that is a pair.</summary>
+    private (IrField Low, IrField High) HalvesOf(IrField field) {
+      if (!this._halves.TryGetValue(field, out var halves))
+        this._halves[field] = halves = (field with { Name = field.Name + JvmWordFields.Low, Type = IrType.U64 }, field with { Name = field.Name + JvmWordFields.High, Type = IrType.U64 });
+      return halves;
+    }
+
+    /// <summary>The low word of a field that is a pair.</summary>
+    private IrFieldLoad LowOf(IrFieldLoad load) => new(this.Value(load.Target), this.HalvesOf(load.Field).Low) { Origins = load.Origins };
+
     private void FindPairs(IrFunction function) {
       this._made.Clear();
       this._takenBack.Clear();
@@ -49,7 +69,7 @@ internal static partial class JvmWords {
       foreach (var local in pairs.Where(bound.Contains).ToList())
         this.TakeBack(local);
       foreach (var local in pairs) {
-        var pair = (Low: local with { Name = local.Name + "$low", Type = IrType.U64 }, High: local with { Name = local.Name + "$high", Type = IrType.U64 });
+        var pair = (Low: local with { Name = local.Name + JvmWordFields.Low, Type = IrType.U64 }, High: local with { Name = local.Name + JvmWordFields.High, Type = IrType.U64 });
         this._pairs[local] = pair;
         this._made.AddRange([pair.Low, pair.High]);
       }
@@ -57,19 +77,28 @@ internal static partial class JvmWords {
 
     protected override IEnumerable<IrStmt> Statements(IrStmt statement) => statement switch {
       IrDeclare { Local: var local, Initializer: null } when this._pairs.TryGetValue(local, out var pair) => [new IrDeclare(pair.Low, null), new IrDeclare(pair.High, null)],
-      IrDeclare { Local: var local, Initializer: { } value } when this._pairs.TryGetValue(local, out var pair) => this.Assigned(local, value, words => [new IrDeclare(pair.Low, words.Low), new IrDeclare(pair.High, words.High)]),
-      IrAssign { Local: var local, Value: var value } when this._pairs.TryGetValue(local, out var pair) => this.Assigned(local, value, words => {
+      IrDeclare { Local: var local, Initializer: { } value } when this._pairs.TryGetValue(local, out var pair) => this.Assigned(value, () => this.TakeBack(local), words => [new IrDeclare(pair.Low, words.Low), new IrDeclare(pair.High, words.High)]),
+      IrAssign { Local: var local, Value: var value } when this._pairs.TryGetValue(local, out var pair) => this.Assigned(value, () => this.TakeBack(local), words => {
         // The low word is written first, so the high one must not read it any more.
         var high = words.High is IrLocalRef { Local: var read } && read == pair.Low ? this.Kept(words.High) : words.High;
         return [new IrAssign(pair.Low, words.Low), new IrAssign(pair.High, high)];
       }),
+      IrFieldStore { Field: var field } store when facts.IsPairField(field) => this.Stored(store, this.HalvesOf(field)),
       _ => base.Statements(statement)
     };
 
-    /// <summary>The statements that put a number into a variable that is a pair; one that is none takes the variable back.</summary>
-    private List<IrStmt> Assigned(IrLocal local, IrExpr value, Func<(IrExpr Low, IrExpr High), IrStmt[]> write) {
+    /// <summary>The two stores in place of one; the object is a variable, which is read twice, so nothing in between may write it.</summary>
+    private List<IrStmt> Stored(IrFieldStore store, (IrField Low, IrField High) halves) {
+      if (store.Target is IrLocalRef { Local: var holder } && !JvmWordWalk.Written([new([store])]).Contains(holder))
+        return this.Assigned(store.Value, () => this.TakeBack(store.Field), words => [new IrFieldStore(this.Value(store.Target), halves.Low, words.Low), new IrFieldStore(this.Value(store.Target), halves.High, words.High)]);
+      this.TakeBack(store.Field);
+      return [];
+    }
+
+    /// <summary>The statements that put a number into a variable or a field that is a pair; one that is none takes it back.</summary>
+    private List<IrStmt> Assigned(IrExpr value, Action takeBack, Func<(IrExpr Low, IrExpr High), IrStmt[]> write) {
       if (!this.IsPair(value)) {
-        this.TakeBack(local);
+        takeBack();
         return [];
       }
 
@@ -122,11 +151,12 @@ internal static partial class JvmWords {
 
     /// <summary>
     /// Whether a number is computed as a pair: every part of it is a word, a <c>long</c> with a sign, a constant or a
-    /// variable that is a pair, or may still become one.
+    /// variable that is a pair, or may still become one, or such a field of an object in a variable.
     /// </summary>
     private bool IsPair(IrExpr expression) => this._closures == 0 && (this.IsPart(expression) || expression switch {
       IrBigConst => true,
       IrLocalRef { Local: var local } => this._pairs.ContainsKey(local) || this._words.ContainsKey(local) && !facts.IsParameter(this._name, local),
+      IrFieldLoad { Target: IrLocalRef, Field: var field } => facts.MayBePair(field),
       IrUnary { Op: IrUnaryOp.BitNot or IrUnaryOp.Negate, Operand: var operand } => this.IsPair(operand),
       IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary => this.IsPair(binary.Left) && this.IsPair(binary.Right),
       IrBinary { Op: IrBinaryOp.ShiftLeft } shift => this.CountOf(shift.Right) is not null && this.IsPair(shift.Left),
@@ -152,6 +182,11 @@ internal static partial class JvmWords {
             return (this.Named(new IrLocalRef(pair.Low)), this.Named(new IrLocalRef(pair.High)));
           // One word is not enough for it: it is a pair when the module is rebuilt the next time.
           this.TakeBack(local);
+          return (_zero, _zero);
+        case IrFieldLoad load:
+          if (facts.IsPairField(load.Field))
+            return (low ? this.Named(this.LowOf(load)) : _zero, this.Named(new IrFieldLoad(this.Value(load.Target), this.HalvesOf(load.Field).High) { Origins = load.Origins }));
+          this.TakeBack(load.Field);
           return (_zero, _zero);
         case IrUnary unary: {
           var (a, b) = this.Halves(unary.Operand, low || unary.Op == IrUnaryOp.Negate);
