@@ -173,8 +173,8 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr ConditionalAccess(ConditionalAccessExpressionSyntax access, IrType type) {
     var receiver = this.Read(access.Expression);
-    // The null it may give is one no string of this frontend is.
-    if (type.IsString)
+    // The null it may give is one no string field of this frontend is; an element of a missing table may be null.
+    if (type.IsString && access.WhenNotNull is not ElementBindingExpressionSyntax)
       throw new UnsupportedException(access, $"?. of the type {type}");
 
     if (!receiver.Type.IsNullable)
