@@ -652,7 +652,7 @@ internal sealed partial class CppForms {
       }
 
       var form = this.Visit(argument);
-      if (form is null && !parameter.Type.IsBigInt)
+      if (form is null && !IsCopiedWhereReplaced(parameter.Type))
         continue;
 
       this._passed.Add((this._function, argument, called, index + first));
@@ -825,12 +825,11 @@ internal sealed partial class CppForms {
         if (parameter.IsReference)
           return parameter.Mode == IrLocalMode.In ? ParamMode.ConstRef : ParamMode.MutRef;
 
-        var isPassedByReference = IsCopiedWhereReplaced(parameter.Type) || (CppForm.IsContainer(parameter.Type) && !this.Of(function.Name, parameter)!.IsShared);
-        return isPassedByReference && !this.IsReassigned(function, parameter) ? ParamMode.ConstRef : ParamMode.Value;
+        return (IsCopiedWhereReplaced(parameter.Type) || CppForm.IsContainer(parameter.Type)) && !this.IsReassigned(function, parameter) ? ParamMode.ConstRef : ParamMode.Value;
       })];
 
     foreach (var (function, argument, called, parameter) in this._passed)
-      if (this._modes[called][parameter] == ParamMode.ConstRef && IsCopiedWhereReplaced(this._functions[called].Parameters[parameter].Type) && this.MayBeReplaced(function, argument, called))
+      if (this._modes[called][parameter] == ParamMode.ConstRef && this.IsCopiedWhereReplaced(this._functions[called], parameter) && this.MayBeReplaced(function, argument, called))
         this._modes[called][parameter] = ParamMode.Value;
 
     foreach (var (function, container) in this._writes)
@@ -855,8 +854,12 @@ internal sealed partial class CppForms {
     }
   }
 
-  /// <summary>Whether values of a type have no identity but are worth a reference: a parameter is a copy only where its place may be replaced.</summary>
-  private static bool IsCopiedWhereReplaced(IrType type) => CppForm.IsText(type) || type.IsBigInt;
+  /// <summary>Whether C++ holds values of a type by themselves, and a copy costs more than a reference: a parameter is a copy only where its place may be replaced.</summary>
+  private static bool IsCopiedWhereReplaced(IrType type) => CppForm.IsText(type) || type.IsBigInt || type.IsObject || type.Kind == IrTypeKind.Function;
+
+  /// <summary>Whether a parameter is a copy where its place may be replaced: a container is where its pointer is passed (#3578).</summary>
+  private bool IsCopiedWhereReplaced(IrFunction function, int parameter)
+    => IsCopiedWhereReplaced(function.Parameters[parameter].Type) || this.Of(function.Name, function.Parameters[parameter]) is { IsShared: true };
 
   private static ParamMode Common(ParamMode left, ParamMode right)
     => left == ParamMode.Value || right == ParamMode.Value ? ParamMode.Value : (ParamMode)Math.Max((int)left, (int)right);
