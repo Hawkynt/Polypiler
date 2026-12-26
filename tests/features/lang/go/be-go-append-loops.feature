@@ -1,5 +1,5 @@
 @EndToEnd @Layer.go
-Feature: Go backend: loops over an array
+Feature: Go backend: loops that append an array
   A loop that appends every element of an array or a list is Go's one append of all of them (#3103),
   one over consecutive elements the append of a range, and one that fills a new array with all of them a copy
   (#3378); a loop without passes never touches the list. Any other loop over the indexes of one is a range (#3430).
