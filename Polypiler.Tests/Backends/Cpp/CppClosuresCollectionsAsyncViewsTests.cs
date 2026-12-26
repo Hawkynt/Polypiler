@@ -16,7 +16,7 @@ namespace Polypiler.Tests.Backends.Cpp;
 [TestFixture]
 public sealed class CppClosuresCollectionsAsyncViewsTests {
 
-  [Test]
+  [Test, Category("Slow")]
   public void Showcase09LambdasAndClosures_CompilesAndRunsAcrossAllStandards() {
     var mod = ImportShowcase("09-lambdas-and-closures.cs");
     foreach (var profile in AllProfiles)
@@ -39,7 +39,7 @@ public sealed class CppClosuresCollectionsAsyncViewsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void LambdasFunctionRefsBoundMethodsAndPerIterationCaptures_RunAcrossAllStandards() {
     var src = """
       using System;
@@ -105,7 +105,7 @@ public sealed class CppClosuresCollectionsAsyncViewsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void NullDelegateInvoke_TrapsWithRuntimeError() {
     var fnType = IrType.Function(new IrFunctionType([IrType.I32], IrType.I32));
     var f = L("f", fnType);
@@ -132,7 +132,7 @@ public sealed class CppClosuresCollectionsAsyncViewsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void Showcase12Collections_CompilesAndRunsAcrossAllStandards() {
     var mod = ImportShowcase("12-collections.cs");
     foreach (var profile in AllProfiles)
@@ -157,7 +157,7 @@ public sealed class CppClosuresCollectionsAsyncViewsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void MapsSetsSlotReuseInsertionAndEdgeCases_RunAcrossAllStandards() {
     var slotMapType = IrType.Map(IrType.I32, IrType.I32, MapOrder.SlotReuse);
     var insMapType = IrType.Map(IrType.F64, IrType.I32, MapOrder.Insertion);
@@ -240,7 +240,7 @@ public sealed class CppClosuresCollectionsAsyncViewsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void Showcase13IteratorsAndYield_CompilesAndRunsAcrossAllStandards() {
     var mod = ImportShowcase("13-iterators-and-yield.cs");
     foreach (var profile in AllProfiles)
@@ -263,7 +263,7 @@ public sealed class CppClosuresCollectionsAsyncViewsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void IteratorsRestartabilityYieldFromAndArraySequence_RunAcrossAllStandards() {
     var seqI32 = IrType.Sequence(IrType.I32, true);
     var n = L("n", IrType.I32);
@@ -305,7 +305,7 @@ public sealed class CppClosuresCollectionsAsyncViewsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void Showcase16TasksAndAsync_CompilesAndRunsAcrossAllStandards() {
     var mod = ImportShowcase("16-tasks-and-async.cs");
     foreach (var profile in AllProfiles)
@@ -324,7 +324,7 @@ public sealed class CppClosuresCollectionsAsyncViewsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void AsyncVoidCompletedAndFaultPropagation_RunAcrossAllStandards() {
     var x = L("x", IrType.I32);
     var fail = Function("failAsync", false, IrType.Async(IrType.I32), [x],
@@ -366,7 +366,7 @@ public sealed class CppClosuresCollectionsAsyncViewsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void Showcase18SpansAndPointers_CompilesAndRunsAcrossAllStandards() {
     var mod = ImportShowcase("18-spans-and-pointers.cs");
     foreach (var profile in AllProfiles)
@@ -392,7 +392,7 @@ public sealed class CppClosuresCollectionsAsyncViewsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void SpansPointersMemoryAndBitDeposit_AllOperationsRunAcrossAllStandards() {
     var spanI32 = IrType.Span(IrType.I32);
     var roSpanI32 = IrType.ReadOnlySpan(IrType.I32);
@@ -506,7 +506,7 @@ public sealed class CppClosuresCollectionsAsyncViewsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void CapturedLoopVarsCtorParamsObjectMapsAndGenericEquals_RunAcrossAllStandards() {
     var box = new IrClassType("Box");
     var valField = new IrField("Val", IrType.I32, false);
