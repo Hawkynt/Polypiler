@@ -169,14 +169,35 @@ that reads its first parameter (the `undefined` element), one of more than two p
 function and a result the place does not hold are refused by name. With a mapping function over an
 array, of any other array-like object or of anything but an array it is refused ('Array.from with 2
 arguments', 'Array.from of number'). `Object.freeze(a)` of an Array is `a`, and as a statement
-nothing: a later write to the frozen Array is made, where JavaScript ignores it or throws a `TypeError`,
-which the `js-frozen` caveat states. `Object.freeze(o)` of an object of a class of the file is `o`, as a
+nothing; what a later write to the frozen Array does is below. `Object.freeze(o)` of an object of a class of the file is `o`, as a
 value and as a statement, where nothing writes a field of it once it is frozen (#2879): no field of the
 class, its bases or its derived classes is stored or stepped outside a constructor, no constructor stores
 through anything but `this`, and a freeze of `this` has no store behind it and no derived class. This is
 no deviation, so no caveat. Of a typed array (JavaScript throws unless it is empty), of an object that may
 be written once frozen, where JavaScript throws a `TypeError`, or with another number of arguments it is
 refused ('Object.freeze of uint8[]', 'Object.freeze of P').
+
+A write to an Array that `Object.freeze` may have frozen (#3477) - a store of an element or of `length`, a
+step, a `delete`, `push`, `pop`, `shift`, `unshift`, `splice`, `fill`, `sort`, `reverse`, `copyWithin` -
+is decided by which Arrays a place may hold: variables, parameters, fields, results and the elements of an
+array are joined where a value goes from one to another, in both directions and their elements with them
+(Steensgaard's unification, POPL 1996), and a value that goes where the file does not follow - a function
+it does not know, a function value, a thrown value - joins one place of every such value. Where a frozen
+Array may leave the file - a variable it exports, the result of a function or a member outside code may
+call, a field of a class outside code may hold an object of - outside code may hand it back, and the
+parameters of those functions may hold it; where none may leave, a caller from outside passes none. Where no Array a write may reach is
+ever frozen, or where the write reads a fresh local of its own before the only freezes of it, in a block
+no loop repeats, the write is made as before. Where the variable it reads holds a frozen Array on every
+path - a `const` whose declaration freezes it, or one an earlier statement `Object.freeze(v)` of an
+enclosing block freezes - the write evaluates its operands in order and throws node's `TypeError` with
+node's message: `Cannot assign to read only property 'i' of object '[object Array]'` for an element that
+exists or for `length`, `Cannot add property i, object is not extensible` past the end and for `push` and
+`unshift`, `Cannot delete property 'i' of [object Array]` for the last element `pop` or `shift` removes.
+A `splice`, `fill`, `sort`, `reverse` or `copyWithin`, whose throw depends on the length and the range, a
+`delete`, a logical assignment, and a store outside strict code, which JavaScript ignores, are refused by
+name ('splice of a frozen Array', 'a store into an element of a frozen Array outside strict code'). Where
+the Array is only possibly frozen - on one path, through an alias, in another function, in a loop - the
+write is refused by name ('push of an Array that may be frozen').
 
 A place that an Array and a typed array of one array type of the IR reach (#2344) - a getter that returns
 `Array.from(this._key)` over one that returns the `Uint8Array` itself - holds the Array: reads and stores
