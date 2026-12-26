@@ -19,16 +19,17 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// Takes the steps of parameters passed by reference and of fields of <c>this</c> in an expression, the checks of the capacities of
-  /// collections and the collections joined of spreads and elements in front of the statement that begins with it. The first step that cannot be moved ends this, and is refused where its value is read.
+  /// collections, the collections joined of spreads and elements and those copied from another in front of the statement that begins with it. The first step that cannot be moved ends this, and is refused where its value is read.
   /// </summary>
   private void StepsInFront(ExpressionSyntax root, List<IrStmt> into) {
     var candidates = root.DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax && !(node is CollectionExpressionSyntax joined && IsJoined(joined))).OfType<ExpressionSyntax>()
       .Where(node => node is BaseObjectCreationExpressionSyntax || StepOf(node) is not null || IsJoined(node))
       .OrderBy(node => node.Span.End); // a step in a capacity comes before its check
     foreach (var step in candidates) {
-      if (step is BaseObjectCreationExpressionSyntax creation)
+      if (step is BaseObjectCreationExpressionSyntax creation) {
         this.CapacityInFront(creation, root, into);
-      else if (step is CollectionExpressionSyntax collection)
+        this.CopyInFront(creation, root, into);
+      } else if (step is CollectionExpressionSyntax collection)
         this.JoinInFront(collection, root, into);
 
       if (StepOf(step) is not { } operand || !this.IsSteppedInFront(operand))

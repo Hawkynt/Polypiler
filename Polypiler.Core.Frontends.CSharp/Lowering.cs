@@ -439,6 +439,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (statement switch { IfStatementSyntax { Condition: var condition } => condition, SwitchStatementSyntax { Expression: var selected } => selected, _ => null } is { } first)
       this.StepsInFront(first, into);
 
+    if (statement is CommonForEachStatementSyntax { Expression: var walked })
+      this.StepsInFront(walked, into);
+
     switch (statement) {
       case BlockSyntax block:
         into.Add(this.Block(block));

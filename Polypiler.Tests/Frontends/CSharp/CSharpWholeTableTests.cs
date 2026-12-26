@@ -69,6 +69,7 @@ public sealed class CSharpWholeTableTests {
   [TestCase("return MemoryMarshal.Read<int>(T);")]
   [TestCase("byte[] a = [.. T]; return Sum(a) + T[n];")]
   [TestCase("var a = new List<byte>(); a.AddRange(T); return a.Count + a[n];")]
+  [TestCase("return new List<byte>(T)[n];")]
   [TestCase("ArgumentNullException.ThrowIfNull(T); return T[n] + nameof(T).Length;")]
   [TestCase("var s = 0; foreach (var x in T) s += x; return s + T.Length + T[^1] + n;")]
   public void ReadOnlyUse_LeavesTheTableAConstant(string body) {
@@ -89,7 +90,6 @@ public sealed class CSharpWholeTableTests {
   [TestCase("return T.Count(x => x > n);")]
   [TestCase("return T.Contains((byte)n) ? 1 : 0;")]
   [TestCase("return Array.IndexOf(T, (byte)n);")]
-  [TestCase("return new List<byte>(T)[n];")]
   [TestCase("Span<byte> t = T; return t[n];")]
   [TestCase("var t = T.AsSpan(n); return t[0];")]
   [TestCase("return Pass(T) + Sum(T) + T.ToArray()[n] + T[n] + T.Length;")]

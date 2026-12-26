@@ -139,10 +139,13 @@ internal sealed partial class Lowering {
       : throw new UnsupportedException(expression, "a collection initializer other than the value of a variable or a return");
 
   /// <summary>
-  /// <c>new List&lt;T&gt;()</c>, <c>new List&lt;T&gt;(array)</c>, <c>new Dictionary&lt;TKey, TValue&gt;()</c>
-  /// and <c>new HashSet&lt;T&gt;()</c>, each also with a capacity; a comparer and any other argument is refused.
+  /// <c>new List&lt;T&gt;()</c>, <c>new List&lt;T&gt;(source)</c> of an array, a list or a sequence, <c>new Dictionary&lt;TKey, TValue&gt;()</c>
+  /// and <c>new HashSet&lt;T&gt;()</c>, each also with a capacity, and what <see cref="CopyInFront"/> made; a comparer and any other argument is refused.
   /// </summary>
   private IrExpr CollectionCreation(BaseObjectCreationExpressionSyntax creation, IrType type) {
+    if (this._stepped.TryGetValue(creation, out var made))
+      return made;
+
     var arguments = creation.ArgumentList?.Arguments ?? [];
     if (arguments.Count == 0 || (this.CapacityOf(creation) is { } capacity && this.IsSized(creation, capacity)))
       return NewCollection(type);
@@ -155,7 +158,17 @@ internal sealed partial class Lowering {
       throw new UnsupportedException(creation, refused);
 
     var source = this.Read(arguments[0].Expression);
-    return source.Type == IrType.Array(type.Element!) ? CollectionOp(IrCollectionOp.ListFromArray, type, source) : throw new UnsupportedException(creation, refused);
+    if (source.Type.Element != type.Element || (source is IrConstRef && !type.Element!.IsNumeric))
+      throw new UnsupportedException(creation, refused);
+
+    // A table of the module is no value: a view of it is copied.
+    if (source is IrConstRef)
+      source = new IrIntrinsic(IrIntrinsicOp.ViewToArray, source.Type, [ToView(source, IrType.ReadOnlySpan(type.Element!))]);
+
+    return source.Type.IsArray ? CollectionOp(IrCollectionOp.ListFromArray, type, source)
+      : source.Type.IsList ? CollectionOp(IrCollectionOp.ListFromArray, type, CollectionOp(IrCollectionOp.ListCopyToArray, type, source))
+      : source.Type.IsLazySequence ? IrSequenceOps.Of(IrSequenceOp.ToList, source)
+      : throw new UnsupportedException(creation, refused);
   }
 
   /// <summary>A method of a collection the IR has; any other is refused by name.</summary>
@@ -187,7 +200,13 @@ internal sealed partial class Lowering {
     IrType type;
     IEnumerable<ExpressionSyntax> elements;
     IrExpr start;
+    List<IrStmt> copied = [];
     switch (value) {
+      case BaseObjectCreationExpressionSyntax creation when !this._stepped.ContainsKey(creation) && this.CopiedBy(creation) is { } argument && this.Copied(creation, argument, into, declared) is { } copy:
+        type = this.Map(model.GetTypeInfo(creation).Type, creation);
+        (start, copied) = copy;
+        elements = creation.Initializer?.Expressions ?? [];
+        break;
       case BaseObjectCreationExpressionSyntax { Initializer: { } initializer } creation when this.Map(model.GetTypeInfo(creation).Type, creation) is { IsCollection: true } collection:
         type = collection;
         start = this.CollectionCreation(creation, collection);
@@ -213,7 +232,7 @@ internal sealed partial class Lowering {
         return null;
     }
 
-    var target = declared ?? this.Local($"$t{this._locals.Count}", type);
+    var target = declared ?? (start as IrLocalRef)?.Local ?? this.Local($"$t{this._locals.Count}", type);
     var reference = new IrLocalRef(target);
     var adds = elements.Select(element => (IrStmt)new IrExprStmt(type.Kind switch {
       IrTypeKind.List => CollectionOp(IrCollectionOp.ListAdd, type, reference, this.Value(element)),
@@ -224,9 +243,11 @@ internal sealed partial class Lowering {
         : this.IndexerEntry((AssignmentExpressionSyntax)element, type, reference)
     })).ToList();
     if (declared is not null)
-      return (start, adds);
+      return (start, [.. copied, .. adds]);
 
-    into.Add(new IrDeclare(target, start));
+    if (start is not IrLocalRef)
+      into.Add(new IrDeclare(target, start));
+
     into.AddRange(adds);
     return (new IrLocalRef(target), []);
   }
