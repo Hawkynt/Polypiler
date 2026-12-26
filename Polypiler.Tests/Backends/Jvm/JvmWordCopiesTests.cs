@@ -107,14 +107,15 @@ public sealed class JvmWordCopiesTests {
 
   /// <summary>
   /// Test design 14: a step on an array, given elements of another one, computes on <c>long</c> already and makes the
-  /// numbers it stores in either case: a copy would only be longer. One given what was just computed saves that number.
+  /// numbers it stores in either case: a copy would only be longer. One given what was just computed saves that number,
+  /// and where every call has a copy the array itself is one of <c>long</c> (#3420).
   /// </summary>
   [TestCase("element", false, false)]
   [TestCase("constant", false, false)]
   [TestCase("computed", false, true)]
   [TestCase("number", false, true)]
-  [TestCase("element", true, false)]
-  [TestCase("constant", true, false)]
+  [TestCase("element", true, true)]
+  [TestCase("constant", true, true)]
   [TestCase("computed", true, true)]
   public void ACopyThatSavesNoNumber_IsDropped(string argument, bool isThroughAnother, bool isCopied) {
     var array = IrType.Array(IrType.BigInt);

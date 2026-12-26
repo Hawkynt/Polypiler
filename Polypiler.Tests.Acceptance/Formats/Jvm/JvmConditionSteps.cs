@@ -6,7 +6,7 @@ using NUnit.Framework;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -90,18 +90,11 @@ public sealed class JvmConditionSteps {
 
       var calls = string.Concat(literals.Select(literal => $"System.out.println(Conditions.Run({literal})); "));
       File.WriteAllText(Path.Combine(work, "Harness.java"), $"public class Harness {{ public static void main(String[] args) {{ {calls}}} }}\n");
-      Succeeds("javac", ["-cp", ".", "Harness.java"], work);
-      this._printed = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness"], work).Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
-      this._listing = Succeeds("javap", ["-c", "Conditions.class"], work);
+      this._printed = JvmTools.Harness(work).Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+      this._listing = JvmTools.Listing(work, ["-c", "Conditions.class"]);
     } finally {
       Directory.Delete(work, true);
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output;
   }
 
   [Then("^java prints what the interpreter gives$")]
