@@ -68,11 +68,11 @@ public static partial class CppEmitter {
 
     /// <summary>Texts joined to the one of the place, appended to it: nothing of it is copied. One that may be <c>null</c> reads as the empty text, which the operator does not do.</summary>
     private string? EmitJoined(string place, IrExpr read, IrExpr value) {
-      if (this.FormOf(read) is { IsOptionalText: true })
-        return null;
-
       var parts = Joined(value).ToList();
-      if (parts.Count < 2 || !CppCompound.IsSame(parts[0], read) || !parts.All(part => CppForm.IsText(part.Type)))
+      if (parts.Count < 2 || !CppCompound.IsSame(parts[0], read))
+        return null;
+      // The form is known of the text that is read, not of the place made for the comparison.
+      if (this.FormOf(parts[0]) is { IsOptionalText: true })
         return null;
 
       return $"{place} += {(parts is not [_, var single] ? CppText.Alone(this.EmitConcatenation(parts[1..])) : single is IrStrConst text ? this.EmitLiteral(text) : CppText.Alone(this.EmitText(single)))}";

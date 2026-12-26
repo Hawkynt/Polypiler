@@ -113,6 +113,7 @@ public sealed class CppCompoundTests {
     Assert.That(Given(IrType.U32, (x, _) => To(IrType.U32, Bin(IrBinaryOp.ShiftRight, To(IrType.U64, x), I(35)))), Does.Contain("  x = "), "a count of 64 bits");
     Assert.That(Given(IrType.U16, (x, _) => To(IrType.U16, Bin(IrBinaryOp.ShiftLeft, To(IrType.I32, x), I(16)))), Does.Contain("  x = "), "an int may overflow");
     Assert.That(Given(IrType.U16, (x, y) => To(IrType.U16, Bin(IrBinaryOp.ShiftLeft, To(IrType.I32, x), y)), IrType.I32), Does.Contain("  x = "), "by any count");
+    Assert.That(Given(IrType.U16, (x, _) => To(IrType.U16, Bin(IrBinaryOp.ShiftLeft, To(IrType.U64, x), I(1)))), Does.Contain("  x = "), "computed in 64 bits");
     Assert.That(Given(IrType.I16, (x, _) => To(IrType.I16, Bin(IrBinaryOp.ShiftLeft, To(IrType.I32, x), I(1)))), Does.Contain("  x = "), "a negative int");
     Assert.That(Given(IrType.I8, (x, _) => To(IrType.I8, Bin(IrBinaryOp.ShiftRightLogical, To(IrType.I32, x), I(1)))), Does.Contain("  x = "));
   });
@@ -151,8 +152,15 @@ public sealed class CppCompoundTests {
   [TestCase("static uint[] _t = new uint[4]; public static uint F(int i, uint y) { _t[i] ^= y; return _t[0]; }", "  ply_at(ply_g_t, i) ^= y;\n", TestName = "an element of a global")]
   [TestCase("public static uint F(uint y) { uint x = 1; Add(ref x, y); return x; } static void Add(ref uint x, uint y) { x += y; if (y > 9) Add(ref x, y - 9); }", "  x += y;\n", TestName = "a reference")]
   [TestCase("public static uint F(uint y) { uint x = 1; System.Action g = () => { x += y; }; g(); return x; }", "  (*x) += *ply_cell_y;\n", TestName = "a variable a closure shares")]
+  [TestCase("static int _g = 1; public static uint F(uint[] a, uint y) { a[_g] = a[_g] ^ y; return a[0]; }", "  ply_at(a, ply_g_g) ^= y;\n", TestName = "an element at a global")]
+  [TestCase("public static uint F(uint[] a, int i, uint y) { a[~i] = a[~i] ^ y; return a[0]; }", "  ply_at(a, ~i) ^= y;\n", TestName = "an element at a complement")]
+  [TestCase("public static uint F(uint[] a, int[] i, uint y) { a[i[0]] = a[i[0]] ^ y; return a[0]; }", "  ply_at(a, ply_at(i, 0)) ^= y;\n", TestName = "an element at an element")]
   [TestCase("public static uint F(System.Collections.Generic.List<uint> l, int i, uint y) { l[i] = l[i] ^ y; return l[0]; }", "  ply_at(l, i) ^= y;\n", TestName = "an element of a list")]
   [TestCase("public static uint F(System.Collections.Generic.List<uint> l, uint y) { l[l.Count - 1] = l[l.Count - 1] ^ y; return l[0]; }", ") ^= y;\n", TestName = "the last element of a list")]
+  [TestCase("public static uint F(System.Collections.Generic.List<uint> l, uint[] a, uint y) { a[l.Count] = a[l.Count] ^ y; return a[0]; }", ") ^= y;\n", TestName = "an element at the length of a list")]
+  [TestCase("public static uint F(uint[] a, int i, uint y) { a[i] = a[-i] ^ y; return a[~i]; }", "  ply_at(a, i) = ", TestName = "an element at the negated index")]
+  [TestCase("public static uint F(uint[] a, int i, uint y) { a[-i] = a[~i] ^ y; return a[i]; }", ") = ply_at(a, ~i) ^ y;\n", TestName = "an element at another operator")]
+  [TestCase("public static uint F(uint[] a, int i, uint y) { a[i & 3] = a[i | 3] ^ y; return a[i]; }", "  ply_at(a, i & 3) = ply_at(a, i | 3) ^ y;\n", TestName = "an element at another operation")]
   [TestCase("public static uint F(uint y) { uint x = 9; while ((x = x >> 1) > y) y += 3; return x + y; }", "while ((x >>= 1) > y) {", TestName = "an assignment used as a value")]
   [TestCase("public static uint F(uint y) { uint r = 0; for (uint x = 900; x > 0; x = x >> 2) r = r ^ x ^ y; return r; }", "x >>= 2) {", TestName = "the step of a loop")]
   public void APlace(string members, string expected) => Assert.That(Emitted(members), Does.Contain(expected));
@@ -167,14 +175,33 @@ public sealed class CppCompoundTests {
     => Assert.That(Emitted($"public static string F(int n) {{ string s = n.ToString(); string t = (n * 3).ToString(); {statement} return s + t; }}"), Does.Contain(expected));
 
   [Test]
+  public void AnElementAtOneOfATable() {
+    var table = new IrModuleConst("T", IrType.Array(IrType.I32), [2, 0, 1]);
+    var (a, i) = (L("a", IrType.Array(IrType.U32)), L("i", IrType.I32));
+    var element = new IrArrayLoad(R(a), new IrArrayLoad(new IrConstRef(table), R(i)));
+    var module = new IrModule("M", [Function("f", IrType.Void, [a, i], new IrStore(element.Array, element.Index, Bin(IrBinaryOp.Or, element, U(4))))]) { Constants = [table] };
+    Assert.That(Emitted(module), Does.Match(@"  ply_at\(a, ply_at\(\w+, i\)\) \|= 4u;\n"));
+  }
+
+  [Test]
   public void ATextThatMayBeNull_StaysAnAssignment()
     => Assert.That(Emitted(JavaScriptFrontend.Import("m.js", "/** @param {string|null} s @returns {string} */ export function f(s) { if (s === null) s = 'x'; s = s + 'a'; return s; }").Module!), Does.Contain("  s = ").And.Not.Contain("s += "));
+
+  [Test]
+  public void ATextThatIsNull_ReadsAsTheEmptyOne() {
+    var (text, more) = (L("s", IrType.String), L("n", IrType.Bool));
+    var module = new IrModule("M", [Function("f", IrType.I32, [more], new IrDeclare(text, new IrNull(IrType.String)), new IrIf(R(more), Block(new IrAssign(text, new IrStrConst("b"))), null),
+      new IrAssign(text, new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [R(text), new IrStrConst("a")])), new IrReturn(new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [R(text)])))]);
+    Assert.That(Emitted(module), Does.Contain("  s = s.value_or(\"\") + \"a\";\n"));
+    var header = CppEmitter.Emit(Legalize(module, CppProfile.Cpp20), CppProfile.Cpp20).Single(file => file.Path.EndsWith(".hpp", StringComparison.Ordinal)).Path;
+    Assert.That(CompileAndRun(Legalize(module, CppProfile.Cpp20), CppProfile.Cpp20, $"#include \"{header}\"\n#include <iostream>\nint main() {{ std::cout << m::f(false) << m::f(true); }}\n"), Is.EqualTo("12"));
+  }
 
   [Test]
   public void AnOldValueTheRightSideChanges_IsReadInFront() => Assert.Multiple(() => {
     const string next = " static uint _g = 1; static uint Next() { _g = _g * 3; return _g; }";
     Assert.That(Emitted("public static uint F() { _g = _g ^ Next(); return _g; }" + next), Does.Match(@"held_\d+ = ply_g_g;\n  ply_g_g = held_\d+ \^ next\(\);"));
-    Assert.That(Emitted("public static uint F() { _g = Next() ^ _g; return _g; }" + next), Does.Match(@"held_\d+ = next\(\);\n  ply_g_g ^= held_\d+;"));
+    Assert.That(Emitted("public static uint F() { _g = Next() ^ _g; return _g; }" + next), Does.Match(@"held_\d+ = next\(\);\n  ply_g_g \^= held_\d+;"));
     Assert.That(Emitted("public static uint F(uint x) { x = x ^ Next(); return x; }" + next), Does.Contain("  x ^= next();\n"), "a variable of the function");
     Assert.That(Emitted("public static uint F(uint[] a) { int i = 0; a[i++] = a[i++] ^ 5; return a[0]; }"), Does.Not.Contain("^="), "two different elements");
   });
