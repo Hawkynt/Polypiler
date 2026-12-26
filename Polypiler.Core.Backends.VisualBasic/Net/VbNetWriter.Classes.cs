@@ -300,6 +300,9 @@ internal sealed partial class VbNetWriter {
 
   /// <summary>An argument; <c>Nothing</c> with its type where an overload has to be chosen by it.</summary>
   private VnExpression Argument(IrExpr argument, bool isOverloaded) {
+    if (!isOverloaded && argument is IrLambda or IrFunctionRef or IrBoundMethod)
+      return this.Untyped(argument);
+
     var value = this.Expression(argument);
     return isOverloaded && value is VnLiteral { Text: "Nothing" } ? Typed(value, this.TypeName(argument.Type)) : value;
   }
@@ -411,7 +414,7 @@ internal sealed partial class VbNetWriter {
     if (call.Method.Kind == IrMethodKind.Getter)
       statements.Add(new VnCallStatement(new VnInvoke(this.Helper(VbNetHelpers.Discard), [this.MethodCall(call)])));
     else if (this.Callee(call) is { IsProperty: true, Member: var member })
-      statements.Add(new VnAssign(member with { Target = this.Place(member.Target, call.Target!.Type, statements) }, "=", this.Expression(call.Arguments[0])));
+      statements.Add(new VnAssign(member with { Target = this.Place(member.Target, call.Target!.Type, statements) }, "=", this.Argument(call.Arguments[0], false)));
     else
       statements.Add(new VnCallStatement(this.MethodCall(call)));
   }

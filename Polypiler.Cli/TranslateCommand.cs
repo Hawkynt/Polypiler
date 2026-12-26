@@ -892,8 +892,14 @@ public sealed partial class TranslateCommand : ICliCommand {
     foreach (var diagnostic in imported.Diagnostics)
       context.Report(diagnostic);
 
+    // What the imported code does differently from the source is a note, as it is for C# and JavaScript.
+    var identityOrder = imported.Module?.Caveats.Contains(KotlinFrontend.IdentityHashOrder) == true;
+    if (identityOrder)
+      context.Note($"{file}: note {KotlinFrontend.IdentityHashOrder}: {KotlinFrontend.IdentityHashOrderDescription}");
+
     var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code == KotlinFrontend.SyntaxErrorCode) ? InvalidSource : UnsupportedConstruct;
-    return (imported.Module, failure, []);
+    IReadOnlyList<ManifestMessage> caveats = identityOrder ? [new ManifestMessage(KotlinFrontend.IdentityHashOrder, KotlinFrontend.IdentityHashOrderDescription)] : [];
+    return (imported.Module, failure, caveats);
   }
 
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportCpp(
@@ -1209,7 +1215,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     RuleTarget.Neutral,
     [new(Profile, Choice(JvmProfile.Names)), new(PackageFormatOption, Choice(JvmProfile.PackageFormatNames)), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? JvmProfileOf(options).Error,
-    (module, options) => JvmEmitter.Legalize(module, implementations, JvmProfileOf(options).Profile!, FloatModeOf(options)),
+    (module, options) => JvmEmitter.Legalize(module, implementations, JvmProfileOf(options).Profile!, FloatModeOf(options), PassesOf(options)),
     (module, options) => JvmEmitter.Check(module, JvmProfileOf(options).Profile!),
     (module, options, _, _) => JvmEmitter.EmitTarget(module, JvmProfileOf(options).Profile!),
     JvmProfile.Names);

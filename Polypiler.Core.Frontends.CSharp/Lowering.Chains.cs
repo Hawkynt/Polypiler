@@ -215,6 +215,6 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether an expression names a property with accessors of its own.</summary>
   private bool IsComputed(ExpressionSyntax expression)
-    => expression is IdentifierNameSyntax or MemberAccessExpressionSyntax && model.GetSymbolInfo(expression).Symbol is IPropertySymbol property && this._properties.ContainsKey(property);
+    => expression is IdentifierNameSyntax or MemberAccessExpressionSyntax && model.GetSymbolInfo(expression).Symbol is IPropertySymbol property && (this._properties.ContainsKey(property) || this.IsGetter(property));
 
 }

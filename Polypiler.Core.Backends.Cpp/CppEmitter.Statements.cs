@@ -11,8 +11,11 @@ public static partial class CppEmitter {
   private sealed partial class Writer {
 
     private void EmitBlockStatements(IrBlock block, StringBuilder text, int indent, int startIndex = 0) {
+      var outer = this._depth;
+      this._depth = indent;
       for (var i = startIndex; i < block.Statements.Count; ++i)
         this.EmitStatement(block.Statements[i], text, indent);
+      this._depth = outer;
     }
 
     private void EmitStatement(IrStmt statement, StringBuilder text, int indent) {
@@ -45,7 +48,7 @@ public static partial class CppEmitter {
           }
 
           var type = this.TypeOf(declare.Local);
-          var init = declare.Initializer is { } expr ? this.EmitExpr(expr) : this.DefaultValue(declare.Local.Type, this._forms.Of(this.FunctionName, declare.Local));
+          var init = declare.Initializer is { } expr ? this.HeldValue(declare.Local, expr) : this.DefaultValue(declare.Local.Type, this._forms.Of(this.FunctionName, declare.Local));
           // std::make_shared names the type already.
           if (declare.Initializer is { } made && IsNew(made) && this.FormOf(made) is { IsShared: true } && !this._capturedLocals.Contains(declare.Local))
             type = "auto";

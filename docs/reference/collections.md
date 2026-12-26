@@ -20,6 +20,16 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
   key gone, inserted again last (ECMA-262 §24.1, §24.2). `SlotReuse` is .NET's: entries in the order
   of their slots; a removal frees its slot, the next insertion takes the slot freed last, or else
   the next unused one; `Clear` frees every slot and forgets the freed ones.
+  `JavaHash` is the JVM's `java.util.HashMap` and `HashSet` (#2777): the buckets of a table in index
+  order, and in a bucket the keys in the order they arrived. `MapNew` and `SetNew` of this order take
+  the initial capacity, an `i32`; the table, `tableSizeFor` of it, is allocated at the first
+  insertion and doubles when the count passes three quarters of it, each bucket splitting into its
+  low and high half in order; `Clear` keeps its size. A key's bucket is `h ^ (h >>> 16)` masked to
+  the table, of Java's hash code: `String.hashCode`, an integer of 32 bits or fewer itself, a 64-bit
+  one `(int)(v ^ (v >>> 32))`, `true` 1231 and `false` 1237; no other key has this order. A ninth key
+  in one bucket of a table of 64 or more would become a tree bin, whose order differs: it traps
+  with `UnsupportedOperation`. A checked loop traps after any insertion, removal or clear. The
+  interpreter and the C# backend keep this order; every other backend refuses a module that has it.
 - **Key equality**, one rule for both orders: integers and truth values by value, strings by code
   unit, class references by identity, floating-point numbers by `Equals` - every NaN equals every
   NaN, `+0` equals `-0`. Inserting a key equal to a present one keeps the **present key** and
@@ -120,6 +130,7 @@ in one place are `PLY1105`.
 | `Map(SlotReuse)` | `Dictionary<K, V>`; the nested `KeyedSlots<K, V>` where a checked loop's body may change a map or a set (.NET Framework refuses a removal there) | same | `Dictionary<K, V>` |
 | `Set(SlotReuse)` | `KeyedSlots<T, bool>` (no `HashSet<T>`) | `HashSet<T>`; `KeyedSlots` as for the map | `HashSet<T>` |
 | `Map`/`Set(Insertion)` | `Dictionary`/`HashSet` where no removal is reachable and no live loop's body may change one - then the slots are in the order of insertion; otherwise `KeyedSlots` without reuse | same | same |
+| `Map`/`Set(JavaHash)` | the nested `JavaSlots<K, V>`: the JVM's table over slots, a treeified bucket a `NotSupportedException` | same | same |
 | floating-point keys | the nested comparer `FloatKeys`/`SingleKeys` (.NET Framework hashes NaNs and zeros apart) | same | `EqualityComparer<T>.Default` |
 | `TryAdd`; `TryGet` | helper `TryAdd`; helpers `FindValue`, `FindReference` (`FindSlotValue`, `FindSlotReference` on the slots) | same | `Dictionary.TryAdd` |
 
@@ -157,6 +168,64 @@ change a list of the type is `PLY2160`. Maps and sets are Go's `map`, or, where 
 one of the type or a key may be a NaN, a map of entries linked in the order of insertion
 ([Go backend](../architecture/GO-BACKEND.md#maps-and-sets), #3088). A loop in .NET's order over a map the
 module removes from, and a checked loop whose body may insert, are `PLY2160`.
+
+## JVM backend
+
+A list whose elements are numbers, booleans or enums is an object of a class of the translation that
+holds a growing primitive array, so no element is boxed
+([#3054](https://github.com/Hawkynt/Polypiler/issues/3054)). There is one class for each element
+type of the JVM, beside the class of the module: `<Module>$BooleanList`, `$ByteList` (`i8`, `u8`),
+`$ShortList`, `$CharList` (`u16`), `$IntList` (`i32`, `u32`), `$LongList`, `$FloatList` and
+`$DoubleList`. A list of references, an optional number among them, is a `java.util.ArrayList`, or a
+subclass of it that counts its changes (below), a map a `LinkedHashMap`, a set a `LinkedHashSet`; a
+map or a set whose loops may change it, or whose slots are used again, is a table of the translation
+(below).
+
+| IR | list of numbers | list of references |
+| --- | --- | --- |
+| `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` | `new ArrayList()`, `add` |
+| `ListGet`, `ListSet`, `ListAdd`, `ListInsert`, `ListRemoveAt`, `ListClear`, `ListCount` | `get`, `set`, `add`, `insert`, `removeAt`, `clear`, `size` | the methods of `ArrayList` |
+| `ListCopyToArray` | `toArray()` | a loop |
+| `ListIndexOfStrict` | `indexOf`, by `==` | `indexOf`, by `equals` |
+| `ListIndexOfEquals`, `ListContains`, `ListIncludesSameValueZero` | `indexOfSame` of a `float` or `double`, which finds a NaN; `contains` | `indexOf`, `contains` |
+| a live loop | by index up to the size at each step | the same |
+| a checked loop | `checkUnchanged` before every step; `set` counts as a change where the module has such a loop | the same where its body may change such a list (below); else the iterator |
+
+An index outside the list throws `IndexOutOfBoundsException`, or the module's own
+`ArgumentOutOfRangeException` where a handler asks for the class
+([exceptions](exceptions.md#jvm-bytecode)); a changed list in a checked loop
+`ConcurrentModificationException`, or `IllegalStateException` where a handler asks for
+`InvalidOperationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
+reads it with `toArray()`.
+
+The iterator of an `ArrayList` sees neither a `set` nor a removal in the last pass but one. So a list
+type of references is a **counted list**, `<Module>$CountedList`, where the module has a checked loop
+over it whose body may change a list of that type, by the rule of the linked tables below
+([#3077](https://github.com/Hawkynt/Polypiler/issues/3077)). It extends `ArrayList` and counts `set` as
+a change too; one that fails, outside the list, is none.
+
+The iterator of a `LinkedHashMap` does not go on after a change. So a map or set type is a **linked
+table** where the module has a loop over it whose body may insert into, remove from or clear a
+collection of that type - itself, in a function it reaches, or in a function value, a method of an
+interface or a lazy sequence, of which nothing is known
+([#3078](https://github.com/Hawkynt/Polypiler/issues/3078)). Its class `<Module>$LinkedTable` keeps a
+`HashMap` of the keys over entries (`<Module>$LinkedEntry`) in the order of their insertion.
+
+A type with the order `SlotReuse` is a **slot table**, `<Module>$SlotTable` over `<Module>$SlotEntry`,
+under the same rule, and also where the module both removes a key from one and has a loop over one
+([#3076](https://github.com/Hawkynt/Polypiler/issues/3076)); without a removal its slots are in the order
+of insertion, and it stays a `LinkedHashMap` or `LinkedHashSet`. Its entries never move: a removed one
+is emptied and waits, the last one first, for the next key, and after `clear` the keys take the entries
+from the first one again. Both classes have the same methods.
+
+| IR | linked table, slot table |
+| --- | --- |
+| `MapNew`, `SetNew`; `Count`; `ContainsKey`, `Contains` | `new`; `size`; `contains` |
+| `MapPut`; `MapAdd`, `MapTryAdd`, `SetAdd` | `put`; `add`, which tells whether the key was new |
+| `MapGet`; `MapTryGet` | `require`, which throws `NoSuchElementException`; `get`, `null` for a missing key |
+| `Remove`; `Clear` | `remove`, which tells whether the key was there; `clear` |
+| a live loop | linked: entry by entry; a removed one keeps its way to the one before it, from where the loop goes on, and what was inserted is behind the last. Slots: entry by entry, over the empty ones |
+| a checked loop | the same, and `checkUnchanged` before every step: only the insertion of a key counts |
 
 ## Windows Batch backend
 

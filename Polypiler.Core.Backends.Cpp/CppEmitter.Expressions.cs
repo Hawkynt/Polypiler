@@ -30,6 +30,7 @@ public static partial class CppEmitter {
         IrConditional cond => this.EmitConditional(cond),
         IrCall call => this.EmitCall(call),
         IrStep step => this.EmitStep(step),
+        IrBlockValue { Body: var held } block when held.Statements.All(statement => statement is IrDeclare) => this.EmitHeld(block, held),
         IrBind bind => $"[&]() {{ {this.LocalAccess(bind.Local)} = {this.EmitExpr(bind.Value)}; return {this.LocalAccess(bind.Local)}; }}()",
         IrArrayLoad load => this.EmitArrayLoad(load),
         IrArrayLength length => this.EmitArrayLength(length),
@@ -91,8 +92,15 @@ public static partial class CppEmitter {
       return this.LocalAccess(localRef.Local);
     }
 
-    private string EmitCall(IrCall call)
-      => this.EmitWithArguments(call.Function, 0, call.Arguments, call.Type, arguments => $"{this._functionNames[call.Function]}({arguments})");
+    private string EmitCall(IrCall call) {
+      // A constructor of a class made in two steps calls the one of its base class or another one of its own.
+      if (this._steps.Contains(call.Function)) {
+        var owner = this._classFunctionOwners[call.Function];
+        return this.EmitWithArguments(call.Function, 1, [.. call.Arguments.Skip(1)], call.Type, arguments => $"this->{this._typeNames[owner]}::{this._twoSteps[owner].Construct}({arguments})");
+      }
+
+      return this.EmitWithArguments(call.Function, 0, call.Arguments, call.Type, arguments => $"{this.Reach(this._functionNames[call.Function])}({arguments})");
+    }
 
     private string EmitUnary(IrUnary unary) {
       var operand = this.EmitExpr(unary.Operand);
@@ -135,18 +143,33 @@ public static partial class CppEmitter {
         return $"({left} {tok} {right})";
       }
 
-      if (ContainsMutation(binary.Right)) {
-        var lvar = this.Temp("ply_l");
-        var rvar = this.Temp("ply_r");
-        var expr = this.EmitBinaryOp(binary, lvar, rvar);
-        return $"[&]() {{ const auto {lvar} = {left}; const auto {rvar} = {right}; return {expr}; }}()";
-      }
-
       return this.EmitBinaryOp(binary, left, right);
     }
 
-    private static bool ContainsMutation(IrExpr expr)
-      => IrTree.Nodes(expr).Any(n => n is IrBind or IrStep);
+    /// <summary>
+    /// An expression whose operands are held where it stands (<see cref="CppOperandOrder"/>): a lambda called
+    /// in place, whose variables hold them.
+    /// </summary>
+    private string EmitHeld(IrBlockValue block, IrBlock held) {
+      var text = new System.Text.StringBuilder();
+      text.Append("[&]() -> ").Append(this.TypeOf(block)).Append(" { ");
+      foreach (var declare in held.Statements.Cast<IrDeclare>()) {
+        var value = this.HeldValue(declare.Local, declare.Initializer!);
+        this._locals[declare.Local] = this.Temp("ply_held");
+        text.Append(this.TypeOf(declare.Local)).Append(' ').Append(this._locals[declare.Local]).Append(" = ").Append(value).Append("; ");
+      }
+
+      return text.Append("return ").Append(this.EmitExpr(block.Value)).Append("; }()").ToString();
+    }
+
+    /// <summary>The first value of a variable; that of the receiver of a call is tested for <c>null</c>.</summary>
+    private string HeldValue(IrLocal local, IrExpr value) {
+      if (!this._order.Receivers.Contains(local))
+        return this.EmitExpr(value);
+
+      this.UseHelper(CppHelpers.NonNull);
+      return $"{CppHelpers.NonNull}({this.EmitExpr(value)})";
+    }
 
     /// <summary>The tag of a union: the index of the variant's alternative, as the IR's <c>i32</c>.</summary>
     private string EmitUnionTag(IrUnionTagOf tag) {
@@ -615,6 +638,23 @@ public static partial class CppEmitter {
           return $"std::to_string({args[0]})";
         }
 
+        case IrIntrinsicOp.FixedEcma:
+          this.UseHelper(CppHelpers.FormatFloat);
+          this.UseHelper(CppHelpers.ToFixed);
+          return $"{CppHelpers.ToFixed}({args[0]}, {args[1]})";
+
+        case IrIntrinsicOp.FormatRadix: {
+          var (radix, digits, upper, mode) = NumberTextOperations.RadixOf(intrinsic)!.Value;
+          var integer = intrinsic.Arguments[0].Type.Integral;
+          this.UseHelper(CppHelpers.ToRadix);
+          var parameters = radix.ToString(CultureInfo.InvariantCulture);
+          if (digits > 1 || upper)
+            parameters += ", " + Math.Max(digits, 1).ToString(CultureInfo.InvariantCulture) + (upper ? ", true" : "");
+          // Two's complement writes the bits of the type, which are the digits of the unsigned one.
+          var value = mode == RadixMode.TwoComplement && integer.IsSigned ? $"static_cast<{this.UnsignedCppType(integer)}>({args[0]})" : args[0];
+          return $"{CppHelpers.ToRadix}<{parameters}>({value})";
+        }
+
         case IrIntrinsicOp.FormatBoolDotNet:
           this._sourceIncludes.Add("<string>");
           return $"({args[0]} ? std::string(\"True\") : std::string(\"False\"))";
@@ -916,10 +956,13 @@ public static partial class CppEmitter {
       }
     }
 
-    private string EmitLambda(IrLambda lambda) {
+    /// <param name="lambda">The lambda.</param>
+    /// <param name="isInPlace">Whether it is called where it is made (<see cref="CppInPlace"/>) and so names every variable around it.</param>
+    private string EmitLambda(IrLambda lambda, bool isInPlace = false) {
       var savedAsync = this._asyncElementType;
       var savedSeq = this._seqVecName;
       var savedLocals = new Dictionary<IrLocal, string>(this._locals);
+      var savedNames = this._variableNames;
       this._asyncElementType = null;
       this._seqVecName = null;
 
@@ -935,9 +978,12 @@ public static partial class CppEmitter {
         this._locals[local] = name;
       }
 
+      this._variableNames = [.. savedNames, .. taken];
       var captures = new List<string>();
       var hasThis = false;
-      foreach (var cap in lambda.Captures) {
+      if (isInPlace)
+        captures.Add("&");
+      foreach (var cap in isInPlace ? [] : lambda.Captures) {
         if (ReferenceEquals(cap, this._currentThis)) {
           if (!hasThis) {
             captures.Add("this");
@@ -968,23 +1014,28 @@ public static partial class CppEmitter {
       var retType = this.CppType(lambda.ReturnType, inHeader: false, this.FormOf(lambda)?.Element);
       var body = new System.Text.StringBuilder();
       body.Append(cellBinds);
-      this.EmitBlockStatements(lambda.Body, body, 1);
+      var depth = isInPlace ? this._depth : 0;
+      this.EmitBlockStatements(lambda.Body, body, depth + 1);
 
       this._locals.Clear();
       foreach (var pair in savedLocals)
         this._locals[pair.Key] = pair.Value;
+      this._variableNames = savedNames;
       this._asyncElementType = savedAsync;
       this._seqVecName = savedSeq;
 
-      return $"[{string.Join(", ", captures)}]({string.Join(", ", paramDecls)}) -> {retType} {{\n{body}}}";
+      return $"[{string.Join(", ", captures)}]({string.Join(", ", paramDecls)}) -> {retType} {{\n{body}{Indent(depth)}}}";
     }
 
     private string EmitInvoke(IrInvoke invoke) {
-      this.UseHelper(CppHelpers.NonNullFn);
-      var callee = this.EmitExpr(invoke.Callee);
-      if (invoke.Arguments.Count == 0)
-        return $"{CppHelpers.NonNullFn}({callee})()";
+      if (CppInPlace.Of(invoke) is { } inPlace)
+        return $"{this.EmitLambda(inPlace, true)}()";
 
+      this.UseHelper(CppHelpers.NonNullFn);
+      if (invoke.Arguments.Count == 0)
+        return $"{CppHelpers.NonNullFn}({this.EmitCallee(invoke.Callee, null)})()";
+
+      var callee = this.EmitExpr(invoke.Callee);
       var fnVar = this.Temp("ply_fn");
       var binds = new System.Text.StringBuilder();
       binds.Append("auto ").Append(fnVar).Append(" = ").Append(callee).Append("; ");
@@ -1001,7 +1052,7 @@ public static partial class CppEmitter {
     private string EmitFunctionRef(IrFunctionRef funcRef) {
       var form = this.FormOf(funcRef);
       var sig = funcRef.Type.Signature!;
-      var target = this._functionNames[funcRef.Function];
+      var target = this.Reach(this._functionNames[funcRef.Function]);
       var parms = new List<string>(sig.Parameters.Count);
       var argNames = new List<string>(sig.Parameters.Count);
       for (var i = 0; i < sig.Parameters.Count; ++i) {
@@ -1103,7 +1154,7 @@ public static partial class CppEmitter {
         args[i] = this.MarshalForeignArg(param, raw, pre, post);
       }
 
-      var rawCall = $"{fn.Symbol}({string.Join(", ", args)})";
+      var rawCall = $"{this.Reach(fn.Symbol)}({string.Join(", ", args)})";
       var marshalledResult = call.Type.Representation == IrType.Void
         ? rawCall
         : this.MarshalForeignResult(call.Type, fn.Result, rawCall);

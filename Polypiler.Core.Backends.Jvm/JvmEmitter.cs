@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Polypiler.Core.Backends.Jvm.ClassFile;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Jvm;
@@ -46,6 +47,13 @@ public static partial class JvmEmitter {
     "{0}", "jvm.backend.intrinsic");
 
   /// <summary>
+  /// O0030 as the JVM's legalization runs it (#3018): the expressions of integral floats converted to an
+  /// integer or compared, the float variables they write and the functions of their results, computed
+  /// with <c>int</c> and <c>long</c> (<see cref="IrIntegralFloats"/>).
+  /// </summary>
+  public static PassEntry IntegralFloats => IntegralFloatNarrowing.Entry;
+
+  /// <summary>
   /// Replaces floating-point and integer intrinsics that the JVM backend does not emit natively
   /// with calls into Polypiler's verified IR libraries.
   /// </summary>
@@ -53,18 +61,26 @@ public static partial class JvmEmitter {
   /// <param name="implementations">Supplies the precomputed float and integer helper library module.</param>
   /// <param name="profile">The target JVM profile, or <see langword="null"/> for default.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
+  /// <param name="passes">Whether <see cref="IntegralFloats"/> runs; it does by default.</param>
   /// <returns>The legalized IR module.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, JvmProfile? profile = null, FloatMode floatMode = FloatMode.Accurate) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, JvmProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
+    module = JvmReferences.Lower(module);
+    // O0030 before the floats are legalized, in int and long; and again over the helpers of the library the
+    // legalization adds, so that a second legalization finds nothing to do. What conditions bound comes first (#3198).
+    if ((passes ?? TargetPassOptions.Default) is var options && options.Level != OptimizationLevel.None && !options.Disabled.Contains(IntegralFloats.Id))
+      module = JvmCounters.Run(module);
+    module = IntegralFloatNarrowing.Run(module, IrType.I64, passes);
     var floats = FloatLegalization.Rewrite(intrinsic => floatMode == FloatMode.Accurate && JvmLibrary.WritesFloat(intrinsic));
     var ecma = JvmLibrary.EcmaRewrite();
     var integers = JvmLibrary.IntegerRewrite();
-    return LibraryLegalization.Lower(SequenceFusion.Run(LowerBlockValues(module)), implementations,
+    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(LowerBlockValues(module)), implementations,
       (expression, calls) => floats(expression, calls) ?? ecma(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return IntegralFloatNarrowing.Run(legalized, IrType.I64, passes);
   }
 
   /// <summary>The classfile version of Java 9, the first with <c>java.lang.invoke.VarHandle</c> (#2049).</summary>
@@ -92,7 +108,7 @@ public static partial class JvmEmitter {
     if (volatiles.Count > 0 && (profile ?? JvmProfile.Default).MajorVersion < VarHandleMajorVersion)
       return [.. volatiles.Select(use => UnsupportedType.At($"type '{use.Type}' in function '{use.Function}' is not supported by the JVM backend"))];
 
-    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
+    // Legalization writes the references to storage as arrays and boxes (#3104, ADR 0013); a module without it keeps them.
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return [.. references.Select(function => UnsupportedConstruct.At($"a reference to storage in function '{function}' is not supported by the JVM backend"))];
@@ -111,17 +127,22 @@ public static partial class JvmEmitter {
     if (streams.Count > 0)
       return [.. streams.Select(name => UnsupportedConstruct.At($"a stream in '{name}' is not supported by the JVM backend"))];
 
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => UnsupportedConstruct.At($"a map or a set in the JVM's order in '{name}' is not supported by the JVM backend"))];
+
     var emitter = new ModuleEmitter(module, profile ?? JvmProfile.Default, JvmEmitOptions.Default);
     var unsupported = emitter.CheckOnly();
     if (unsupported.Count > 0)
       return unsupported;
 
-    // Only the written code tells how long a method is (#2969).
+    // Only the written classes tell whether they keep the limits of the class file (#2969, #3029).
     try {
       emitter.EmitFiles();
       return [];
-    } catch (JvmMethodTooLongException tooLong) {
-      return [UnsupportedConstruct.At(tooLong.Message)];
+    } catch (JvmClassFileLimitException limit) {
+      return [UnsupportedConstruct.At(limit.Message)];
     }
   }
 
@@ -155,8 +176,8 @@ public static partial class JvmEmitter {
 
     try {
       return new(emitter.EmitFiles(), []);
-    } catch (JvmMethodTooLongException tooLong) {
-      throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {tooLong.Message}.", nameof(module), tooLong);
+    } catch (JvmClassFileLimitException limit) {
+      throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {limit.Message}.", nameof(module), limit);
     }
   }
 
