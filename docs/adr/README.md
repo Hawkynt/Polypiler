@@ -46,6 +46,7 @@ Probe programs and recorded output a record measured live under `docs/adr/eviden
 | [0601](0601-interop-i3-priorities.md) | I3 interop priorities from the pinned corpus: callbacks, then run-time loading; varargs, x87 and Automation types deferred; COM not planned, its oracle an in-process server under Wine | accepted | [#643](https://github.com/Hawkynt/Polypiler/issues/643) |
 | [1000](1000-grammar-described-frontends.md) | Grammar-described frontends: our own PEG generator, overlays per dialect, hand lexers as token sources | accepted | [#1578](https://github.com/Hawkynt/Polypiler/issues/1578) |
 | [1001](1001-lr-engine.md) | An LR engine beside the PEG generator: LR where an operator-precedence grammar meets a stateful lexer, committed PEG elsewhere | accepted | [#1676](https://github.com/Hawkynt/Polypiler/issues/1676) |
+| [1002](1002-source-language-runtime-preludes.md) | Source-language runtime preludes: a platform class no host operation reproduces is ported in the source language, kept in the frontend's resources and loaded on demand | proposed | [#3512](https://github.com/Hawkynt/Polypiler/issues/3512) |
 | [2600](2600-classic-visual-basic-oracle.md) | The oracle of classic Visual Basic: LibreOffice Basic in VBA mode | accepted | [#1097](https://github.com/Hawkynt/Polypiler/issues/1097) |
 
 Related: [documentation index](../README.md) · [IR and analysis contracts](../architecture/IR.md) · [compilation pipeline](../architecture/PIPELINE.md).

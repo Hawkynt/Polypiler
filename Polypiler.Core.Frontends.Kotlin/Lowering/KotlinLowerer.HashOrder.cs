@@ -34,6 +34,9 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   public HashSet<KPosition> JavaOrdered { get; init; } = [];
 
+  /// <summary>The prefixes of the names of the IR of the files of the runtime (ADR 1002), by the index of the file.</summary>
+  public IReadOnlyDictionary<int, string> RuntimePrefixes { get; init; } = new Dictionary<int, string>();
+
   /// <summary>Whether the lowering found a declared type of <see cref="JavaOrdered"/> it did not have.</summary>
   public bool FoundJavaOrdered { get; private set; }
 
