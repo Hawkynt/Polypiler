@@ -170,7 +170,7 @@ public sealed class CSharpDispatchImportTests {
   [TestCase("public class A { private int _v; public int V() => _v; } public sealed class B : A { private int _v; public int W() => _v; }", "new member hiding")]
   [TestCase("public interface I { int M() => 1; }", "a default interface method")]
   [TestCase("public interface I { int P { get => 1; } }", "a default interface method")]
-  [TestCase("public interface I { static abstract int M(); }", "a static abstract member")]
+  [TestCase("public interface I { static int M() => 1; }", "a static interface member with a body")]
   [TestCase("public interface I<T> { T M(); }", "a generic interface")]
   [TestCase("public interface I { int M<T>(); }", "a generic method")]
   [TestCase("public interface I { event System.Action E; }", "an event")]

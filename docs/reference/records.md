@@ -67,7 +67,9 @@ type by the declaration it names.
 | `Equals(object)`, `GetHashCode`, a `ToString` the struct does not override, `with`, `ref`/`in`/`out` | — | `PLY1002` naming it |
 | `==` on a plain struct, `ValueType.Equals` | — | `PLY1000` from Roslyn / `PLY1002` |
 | a constructor with any other statement, field initializers, a constructor that calls another and does more | — | `PLY1002` |
-| `ref struct`, `partial`, generic structs, interfaces, attributes other than `StructLayout`, types nested in a struct | — | `PLY1002` |
+| a struct that implements interfaces of the file | the struct alone; its members are reached directly and as a [type argument](generics.md#strategies) | supported |
+| a struct converted to an interface, an explicit implementation, an interface that is generic or that the file does not declare (`IComparable<T>`) | — | `PLY1002` naming it |
+| `ref struct`, `partial`, generic structs, attributes other than `StructLayout`, types nested in a struct | — | `PLY1002` |
 
 A constructor is inlined into the value it builds. Where it takes its parameters in another order
 than the fields, or does not use one, the arguments must be free of effects; an object initializer

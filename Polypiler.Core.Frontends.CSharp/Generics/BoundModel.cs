@@ -62,7 +62,33 @@ internal sealed class BoundModel {
     return new(this.Close(info.Type), this.Close(info.ConvertedType));
   }
 
-  public BoundSymbol GetSymbolInfo(SyntaxNode node) => new(this.Close(ModelExtensions.GetSymbolInfo(this.Inner, node).Symbol));
+  public BoundSymbol GetSymbolInfo(SyntaxNode node) {
+    var symbol = this.Close(ModelExtensions.GetSymbolInfo(this.Inner, node).Symbol);
+    return new(this.OfArgument(node, symbol) ?? symbol);
+  }
+
+  /// <summary>
+  /// The member of the type argument that a member of an interface of the source means where it is reached through
+  /// a type parameter (#3479): a static one, <c>T.M</c>, of any argument, and one of a value whose argument is a
+  /// struct, which is neither boxed nor dispatched; <see langword="null"/> for anything else.
+  /// </summary>
+  private ISymbol? OfArgument(SyntaxNode node, ISymbol? symbol) {
+    if (this._arguments.Count == 0 || symbol is not { ContainingType: { TypeKind: TypeKind.Interface, DeclaringSyntaxReferences.IsEmpty: false } })
+      return null;
+
+    var access = node switch {
+      InvocationExpressionSyntax invocation => invocation.Expression,
+      SimpleNameSyntax { Parent: MemberAccessExpressionSyntax parent } name when parent.Name == name => parent,
+      _ => node
+    };
+    if (access is not MemberAccessExpressionSyntax { Expression: var owner })
+      return null;
+
+    var reached = symbol.IsStatic ? ModelExtensions.GetSymbolInfo(this.Inner, owner).Symbol : ModelExtensions.GetTypeInfo(this.Inner, owner).Type;
+    return reached is ITypeParameterSymbol parameter && this._arguments.TryGetValue(parameter, out var argument) && (symbol.IsStatic || argument.IsValueType)
+      ? argument.FindImplementationForInterfaceMember(symbol)
+      : null;
+  }
 
   public Optional<object?> GetConstantValue(SyntaxNode node) => this.Inner.GetConstantValue(node);
 

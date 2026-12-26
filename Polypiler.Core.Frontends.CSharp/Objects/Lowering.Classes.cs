@@ -43,7 +43,7 @@ internal sealed partial class Lowering {
   private void DeclareClasses(IReadOnlyList<(string Path, BoundModel Model, TypeDeclarationSyntax Type)> classes) {
     this.DeclareDisposable(classes);
     var names = new HashSet<string>(this._types.Select(type => type.Name));
-    classes = this.GenericClasses(classes);
+    classes = this.GenericClasses(this.WithoutStrategies(classes));
     foreach (var (file, semantics, type) in classes) {
       path = file;
       model = semantics;
@@ -58,6 +58,7 @@ internal sealed partial class Lowering {
         this.Report(new UnsupportedException(type, $"a second type named {symbol.Name}"));
     }
 
+    this.RequireClassConstraints();
     var hierarchy = this.Hierarchy(classes);
     foreach (var (file, semantics, type) in hierarchy.OfType<InterfaceDeclarationSyntax>().Select(Find)) {
       path = file;

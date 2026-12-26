@@ -102,15 +102,27 @@ internal sealed partial class Lowering {
         if (type.BaseList is not null || type.Modifiers.Any(SyntaxKind.AbstractKeyword))
           throw new UnsupportedException(type, "a generic class in a hierarchy");
 
-        var symbol = semantics.GetDeclaredSymbol(type)!;
-        this.Constraints(symbol.TypeParameters, type.TypeParameterList);
-        this._genericClasses[symbol.OriginalDefinition] = (file, semantics, type);
+        this._genericClasses[semantics.GetDeclaredSymbol(type)!.OriginalDefinition] = (file, semantics, type);
       } catch (UnsupportedException unsupported) {
         this.Report(unsupported);
       }
     }
 
     return others;
+  }
+
+  /// <summary>Refuses the generic classes with a constraint outside the subset, once the interfaces a constraint may name are declared.</summary>
+  private void RequireClassConstraints() {
+    foreach (var (definition, (file, semantics, type)) in this._genericClasses.ToList()) {
+      path = file;
+      model = semantics;
+      try {
+        this.Constraints(definition.TypeParameters, type.TypeParameterList!);
+      } catch (UnsupportedException unsupported) {
+        this.Report(unsupported);
+        this._genericClasses.Remove(definition);
+      }
+    }
   }
 
   /// <summary>The constraints of type parameters as the IR keeps them; a constraint outside the subset is refused.</summary>
@@ -137,7 +149,7 @@ internal sealed partial class Lowering {
           Add(IrGenericConstraintKind.Equatable);
         else if (generic == "System.IComparable<T>")
           Add(IrGenericConstraintKind.Comparable);
-        else if (IsMathInterface(type))
+        else if (IsMathInterface(type) || IsLeftOut(type as INamedTypeSymbol))
           // What it brings is the type argument's own; the origin needs no note of it, since such a definition has no template.
           continue;
         else if (type is INamedTypeSymbol { TypeKind: TypeKind.Interface } contract && this._interfaces.TryGetValue(contract, out var declared))
@@ -274,7 +286,7 @@ internal sealed partial class Lowering {
   /// of its parameters keeps its template undefined, and only its instantiations.
   /// </summary>
   private void ClassTemplate(INamedTypeSymbol definition, IrGenericClassTemplate template) {
-    if (definition.TypeParameters.Any(HasMath))
+    if (DependsOnArguments(definition.TypeParameters, this._classes.Keys.Where(type => SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, definition)).Select(type => type.TypeArguments)))
       return;
 
     var (file, semantics, syntax) = this._genericClasses[definition];
@@ -345,7 +357,7 @@ internal sealed partial class Lowering {
   /// it has no form in terms of its parameters, such as an instantiation of a generic class.
   /// </summary>
   private IrGenericTemplate? Template(IMethodSymbol definition) {
-    if (definition.TypeParameters.Any(HasMath))
+    if (DependsOnArguments(definition.TypeParameters, this._instances.Values.Where(method => SymbolEqualityComparer.Default.Equals(method.OriginalDefinition, definition)).Select(method => method.TypeArguments)))
       return null;
 
     var (file, semantics, syntax) = this._genericMethods[definition];
@@ -456,8 +468,9 @@ internal sealed partial class Lowering {
     }
   }
 
-  /// <summary>Refuses what asks a type parameter for its type at run time: <c>typeof(T)</c>, <c>is T</c> and <c>as T</c>.</summary>
+  /// <summary>Refuses what asks a type parameter for its type at run time, <c>typeof(T)</c>, <c>is T</c> and <c>as T</c>, and a struct that would be boxed.</summary>
   private void RefuseOpen(ExpressionSyntax expression) {
+    this.RefuseBoxed(expression);
     switch (expression) {
       case TypeOfExpressionSyntax typeOf when model.IsTypeParameter(typeOf.Type):
         throw new UnsupportedException(expression, "typeof(T)");
