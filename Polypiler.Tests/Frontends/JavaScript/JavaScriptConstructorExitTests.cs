@@ -1,5 +1,6 @@
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Core;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 
@@ -345,5 +346,219 @@ public sealed class JavaScriptConstructorExitTests {
   [TestCase("peeking", 4, double.NaN)]
   public void TheHoldingCases_GiveTheValuesNodeGives(string function, int n, double expected)
     => Assert.That(System.Convert.ToDouble(IrInterpreter.Call(_holding.Value, function, [(double)n])), Is.EqualTo(expected));
+
+  /// <summary>
+  /// An object that captures <c>this</c> holds it only where it becomes reachable from outside (#3449): an arrow handed to
+  /// <c>new Absorber(…)</c>, stored in a field of <c>this</c>, holds nothing where Absorber's constructor keeps it in its own
+  /// field, so the fields after it keep their int and bool even though that constructor may throw, and so does a throw of the
+  /// constructor itself after the absorber is stored; a constructor that pushes the arrow onto an Array of the module before it
+  /// throws lets node reach the object, whose field is then undefined.
+  /// </summary>
+  private const string Absorbing = """
+    class Absorber {
+      /** @param {int32} size @param {function(int32): int32} each */
+      constructor(size, each) {
+        if (!(size > 0)) throw new Error("size");
+        if (typeof each !== "function") throw new Error("each");
+        /** @type {int32} */
+        this.size = size;
+        this.each = each;
+      }
+      /** @param {int32} v @returns {int32} */
+      feed(v) { return this.each(v); }
+    }
+    /** @type {function(int32): int32 []} */
+    const kept = [];
+    class Leaky {
+      /** @param {int32} size @param {function(int32): int32} each */
+      constructor(size, each) {
+        kept.push(each);
+        if (!(size > 0)) throw new Error("size");
+        /** @type {int32} */
+        this.size = size;
+        this.each = each;
+      }
+      /** @param {int32} v @returns {int32} */
+      feed(v) { return this.each(v); }
+    }
+    class Hashing {
+      /** @param {int32} rate */
+      constructor(rate) {
+        /** @type {int32} */
+        this._sum = 0;
+        this._absorber = new Absorber(rate, v => this._take(v));
+        /** @type {int32} */
+        this._outputSize = 32;
+        /** @type {boolean} */
+        this._done = false;
+      }
+      /** @param {int32} v @returns {int32} */
+      _take(v) { this._sum = (this._sum + v) | 0; return this._sum; }
+    }
+    class Leaking {
+      /** @param {int32} rate */
+      constructor(rate) {
+        /** @type {int32} */
+        this._sum = 0;
+        this._absorber = new Leaky(rate, v => this._take(v));
+        /** @type {int32} */
+        this._outputSize = 32;
+      }
+      /** @param {int32} v @returns {int32} */
+      _take(v) { this._sum = (this._sum + v) | 0; return this._sum; }
+    }
+    class Throwing {
+      /** @param {int32} rate */
+      constructor(rate) {
+        /** @type {int32} */
+        this._sum = 0;
+        this._absorber = new Absorber(4, v => this._take(v));
+        if (rate < 0) throw new Error("rate");
+        /** @type {int32} */
+        this._outputSize = 32;
+      }
+      /** @param {int32} v @returns {int32} */
+      _take(v) { this._sum = (this._sum + v) | 0; return this._sum; }
+    }
+    /** @param {int32} n @returns {number} */
+    export function hashing(n) { const h = new Hashing(4); h._absorber.feed(n); return h._outputSize + (h._done ? 1 : 0) + h._sum; }
+    /** @param {int32} n @returns {number} */
+    export function leaking(n) { kept.length = 0; try { const l = new Leaking(n); l._absorber.feed(0); } catch (e) { } return kept[0](5); }
+    /** @param {int32} n @returns {number} */
+    export function throwing(n) { try { const t = new Throwing(n); t._absorber.feed(1); return t._outputSize + t._sum; } catch (e) { return -1; } }
+    """;
+
+  private static readonly System.Lazy<IrModule> _absorbing = new(() => {
+    var imported = JavaScriptFrontend.Import("absorbing.mjs", Absorbing);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    return imported.Module!;
+  });
+
+  private static IrType Absorbed(string type, string name)
+    => _absorbing.Value.Types.OfType<IrClassType>().Single(candidate => candidate.Name == type).Fields.Single(candidate => candidate.Name == name).Type;
+
+  [TestCase("Hashing", "_outputSize", false)]
+  [TestCase("Hashing", "_done", false)]
+  [TestCase("Throwing", "_outputSize", false)]
+  [TestCase("Leaking", "_outputSize", true)]
+  public void AnArrowOnlyAnObjectOfOurOwnKeeps_HoldsNothing(string type, string name, bool optional)
+    => Assert.That(Absorbed(type, name).IsOptional, Is.EqualTo(optional));
+
+  [Test]
+  public void TheKeptFields_KeepTheirTypes()
+    => Assert.That((Absorbed("Hashing", "_outputSize"), Absorbed("Hashing", "_done"), Absorbed("Throwing", "_outputSize")), Is.EqualTo((IrType.I32, IrType.Bool, IrType.I32)));
+
+  [TestCase("hashing", 4, 36d)]
+  [TestCase("hashing", 0, 32d)]
+  [TestCase("leaking", 4, 5d)]
+  [TestCase("leaking", -1, 5d)]
+  [TestCase("throwing", 4, 33d)]
+  [TestCase("throwing", -1, -1d)]
+  public void TheAbsorbingCases_GiveTheValuesNodeGives(string function, int n, double expected)
+    => Assert.That(System.Convert.ToDouble(IrInterpreter.Call(_absorbing.Value, function, [n])), Is.EqualTo(expected));
+
+  /// <summary>
+  /// The equivalence classes of a capturing argument of <c>new C(…)</c>: held where C's constructor lets it or C's <c>this</c> go,
+  /// where the argument is not a plain parameter of C, where the object is not kept only in a field, and where the class is not one
+  /// of the file; not held where C keeps it in its own fields, inherits a constructor that does, or only tests and reads it.
+  /// </summary>
+  private const string Created = Absorbing + """
+    class Bare extends Absorber { }
+    class Spread { /** @param {function(int32): int32} [each] */ constructor(each = (v) => v) { this.each = each; } /** @param {int32} v @returns {int32} */ feed(v) { return this.each(v); } }
+    class Calling { /** @param {function(int32): int32} each */ constructor(each) { this.each = each; this.init(); } init() { } /** @param {int32} v @returns {int32} */ feed(v) { return this.each(v); } }
+    class Deferred { /** @param {function(int32): int32} each */ constructor(each) { this.run = () => each(1); } }
+    class Checked { /** @param {function(int32): int32} each */ constructor(each) { if (each === null) throw new Error("each"); this.each = each; } /** @param {int32} v @returns {int32} */ feed(v) { return this.each(v); } }
+    class Setting { /** @param {function(int32): int32} each */ constructor(each) { this.each = each; } /** @param {function(int32): int32} v */ set each(v) { kept.push(v); } }
+    class Owned { /** @param {WithOwned} owner */ constructor(owner) { this.owner = owner; } }
+    class Registering { /** @param {function(int32): int32} each */ constructor(each) { others.push(this); this.each = each; } /** @param {int32} v @returns {int32} */ feed(v) { return this.each(v); } }
+    /** @type {Registering[]} */
+    const others = [];
+    class WithBare {
+      /** @param {int32} n */
+      constructor(n) { this._a = new Bare(4, v => this._t(v)); if (n < 0) throw new Error("n"); /** @type {int32} */ this._f = 1; }
+      /** @param {int32} v @returns {int32} */
+      _t(v) { return v; }
+    }
+    class WithSpread {
+      /** @param {int32} n */
+      constructor(n) { this._a = new Spread(v => this._t(v)); if (n < 0) throw new Error("n"); /** @type {int32} */ this._f = 1; }
+      /** @param {int32} v @returns {int32} */
+      _t(v) { return v; }
+    }
+    class WithCalling {
+      /** @param {int32} n */
+      constructor(n) { this._a = new Calling(v => this._t(v)); if (n < 0) throw new Error("n"); /** @type {int32} */ this._f = 1; }
+      /** @param {int32} v @returns {int32} */
+      _t(v) { return v; }
+    }
+    class WithDeferred {
+      /** @param {int32} n */
+      constructor(n) { this._a = new Deferred(v => this._t(v)); if (n < 0) throw new Error("n"); /** @type {int32} */ this._f = 1; }
+      /** @param {int32} v @returns {int32} */
+      _t(v) { return v; }
+    }
+    class WithChecked {
+      /** @param {int32} n */
+      constructor(n) { this._a = new Checked(v => this._t(v)); if (n < 0) throw new Error("n"); /** @type {int32} */ this._f = 1; }
+      /** @param {int32} v @returns {int32} */
+      _t(v) { return v; }
+    }
+    class WithSetting {
+      /** @param {int32} n */
+      constructor(n) { this._a = new Setting(v => this._t(v)); if (n < 0) throw new Error("n"); /** @type {int32} */ this._f = 1; }
+      /** @param {int32} v @returns {int32} */
+      _t(v) { return v; }
+    }
+    class WithOwned {
+      /** @param {int32} n */
+      constructor(n) { this._a = new Owned(this); if (n < 0) throw new Error("n"); /** @type {int32} */ this._f = 1; }
+      /** @param {int32} v @returns {int32} */
+      _t(v) { return v; }
+    }
+    class WithListing {
+      /** @param {int32} n */
+      constructor(n) { this._a = new Absorber(4, this === null ? (v) => v : (v) => v + 1); if (n < 0) throw new Error("n"); /** @type {int32} */ this._f = 1; }
+      /** @param {int32} v @returns {int32} */
+      _t(v) { return v; }
+    }
+    class WithRegistering {
+      /** @param {int32} n */
+      constructor(n) { this._a = new Registering(v => this._t(v)); if (n < 0) throw new Error("n"); /** @type {int32} */ this._f = 1; }
+      /** @param {int32} v @returns {int32} */
+      _t(v) { return v; }
+    }
+    class WithLocal {
+      /** @param {int32} n */
+      constructor(n) { const a = new Absorber(4, v => this._t(v)); a.feed(0); if (n < 0) throw new Error("n"); /** @type {int32} */ this._f = 1; }
+      /** @param {int32} v @returns {int32} */
+      _t(v) { return v; }
+    }
+    /** @param {int32} n @returns {number} */
+    export function all(n) { let s = 0; try { s += new WithBare(n)._f; } catch (e) { } try { s += new WithSpread(n)._f; } catch (e) { } try { s += new WithCalling(n)._f; } catch (e) { } try { s += new WithDeferred(n)._f; } catch (e) { } try { s += new WithChecked(n)._f; } catch (e) { } try { s += new WithSetting(n)._f; } catch (e) { } try { s += new WithOwned(n)._f; } catch (e) { } try { s += new WithListing(n)._f; } catch (e) { } try { s += new WithRegistering(n)._f; } catch (e) { } try { s += new WithLocal(n)._f; } catch (e) { } return s; }
+    """;
+
+  private static readonly System.Lazy<IrModule> _created = new(() => {
+    var imported = JavaScriptFrontend.Import("created.mjs", Created);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    return imported.Module!;
+  });
+
+  [TestCase("WithBare", false)]
+  [TestCase("WithSpread", true)]
+  [TestCase("WithCalling", true)]
+  [TestCase("WithDeferred", true)]
+  [TestCase("WithChecked", false)]
+  [TestCase("WithSetting", true)]
+  [TestCase("WithOwned", false)]
+  [TestCase("WithListing", true)]
+  [TestCase("WithRegistering", true)]
+  [TestCase("WithLocal", true)]
+  public void ACapturingArgumentOfANewObject_HoldsWhereItEscapes(string type, bool optional)
+    => Assert.That(_created.Value.Types.OfType<IrClassType>().Single(candidate => candidate.Name == type).Fields.Single(candidate => candidate.Name == "_f").Type.IsOptional, Is.EqualTo(optional));
+
+  [TestCase(1, 10d)]
+  [TestCase(-1, 0d)]
+  public void TheCreatedCases_GiveTheValuesNodeGives(int n, double expected)
+    => Assert.That(System.Convert.ToDouble(IrInterpreter.Call(_created.Value, "all", [n])), Is.EqualTo(expected));
 
 }

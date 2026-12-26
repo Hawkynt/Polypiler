@@ -22,7 +22,7 @@ internal sealed partial class FunctionCollector {
     var reach = new Reach(this._candidates, this._classes);
     var arrays = new Arrays(program);
     foreach (var owner in this._classes.Where(owner => owner is { Problem: null, IsSynthesized: false, IsValue: false, Constructor: not null })) {
-      var construction = new Construction(owner, reach, arrays);
+      var construction = new Construction(owner, reach, arrays, this.ClassNamed);
       construction.Begin();
       construction.Run(owner.Constructor!.Function.Body, []);
       construction.Finish(owner.Constructor.Function.Body);
@@ -57,7 +57,7 @@ internal sealed partial class FunctionCollector {
   /// value, to a method, an accessor or an arrow - where a function the statement may call, or one inside it, reads a property of its
   /// key, whatever the object is: the order of the calls and which object is read are not followed.
   /// </summary>
-  private sealed class Construction(ClassModel owner, Reach reach, Arrays arrays) {
+  private sealed class Construction(ClassModel owner, Reach reach, Arrays arrays, System.Func<string, ClassModel?> classes) {
 
     private HashSet<string> _assigned = [.. owner.Fields.Where(field => field.IsDeclared).Select(field => field.Key)];
 
@@ -148,7 +148,7 @@ internal sealed partial class FunctionCollector {
       switch (statement) {
         case ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Object: ThisExpression, Computed: false } target } assignment }
             when Binder.KeyOf(target) is { } key && owner.Member(MemberKind.Setter, key) is null:
-          this.Scan(assignment.Right);
+          this.Scan(assignment.Right, assignment);
           this._assigned.Add(key);
           break;
         case ExpressionStatement { Expression: CallExpression { Callee: MemberExpression { Object: ThisExpression, Computed: false } callee } call }
@@ -317,8 +317,11 @@ internal sealed partial class FunctionCollector {
     private static bool Returns(Node body) => Reach.Descendants(body, false).Any(inner => inner is ReturnStatement { Argument: { } result } && Reach.Descendants(result, false).Any(value => value is ThisExpression)
       && result is not MemberExpression);
 
-    /// <summary>Takes what a node that runs reads, and whether it hands <c>this</c> on.</summary>
-    private void Scan(Node node) {
+    /// <summary>
+    /// Takes what a node that runs reads, and whether it hands <c>this</c> on; <paramref name="parent"/> is the node it stands in,
+    /// which says whether a new object is kept only in a field.
+    /// </summary>
+    private void Scan(Node node, Node? parent = null) {
       // A statement that names a function of the body runs it, or hands it on, before the statement that declares it.
       if (node is not FunctionDeclaration)
         foreach (var called in Reach.Descendants(node, true).OfType<Identifier>().Select(name => name.Name).Distinct().ToList())
@@ -330,7 +333,7 @@ internal sealed partial class FunctionCollector {
       var reads = Reach.Reads(node, false);
       this.Take(reads.Where(member => this.Is(member.Object)));
       this._escaped |= this.Hands(node, null);
-      this._held |= this.Holds(node, null, null, owner, []);
+      this._held |= this.Holds(node, parent, null, owner, owner, []);
       if (!this._escaped)
         return;
 
@@ -352,20 +355,26 @@ internal sealed partial class FunctionCollector {
     /// not; nor does a call of a method, an accessor or the base constructor whose body this follows by name and finds holding nothing.
     /// Anything else counts: <c>this</c> or a name of it as a value - passed to any other function, stored, returned or thrown - and a
     /// function or arrow that captures it, unless it is called where it stands. <paramref name="type"/> is the class whose code the node
-    /// is, which <c>super</c> names the base of; <paramref name="following"/> the bodies followed already.
+    /// is, which <c>super</c> names the base of; <paramref name="self"/> the class of the object <c>this</c> is, on which a member
+    /// it names dispatches; <paramref name="following"/> the bodies followed already.
+    /// An object that captures <c>this</c> holds it only where that object becomes reachable from outside (#3449): the
+    /// <c>new C(…)</c> of a class of the file stored in a field of <c>this</c> holds nothing where C's constructor keeps what it
+    /// is handed in C's own fields and lets C's <c>this</c> go nowhere, so a throw of that constructor leaves both unreachable.
     /// </summary>
-    private bool Holds(Node node, Node? parent, Node? grandparent, ClassModel type, HashSet<Node> following) {
+    private bool Holds(Node node, Node? parent, Node? grandparent, ClassModel type, ClassModel self, HashSet<Node> following) {
       switch (node) {
         case ThisExpression or Super when parent is MemberExpression { Computed: false } member && member.Object == node && Binder.KeyOf(member) is { } key:
-          return this.Through(member, key, grandparent, node is Super ? type.Base : null, following);
+          return this.Through(member, key, grandparent, node is Super ? type.Base : null, self, following);
         case Super when parent is CallExpression:
-          return this.Constructs(type, following);
+          return this.Constructs(type, self, following);
         case ThisExpression or Super:
           return true;
-        case Identifier { Name: var name } when this._aliases.Contains(name) && ReferenceEquals(type, owner):
+        case Identifier { Name: var name } when this._aliases.Contains(name) && ReferenceEquals(type, owner) && ReferenceEquals(self, owner):
           return parent is not MemberExpression { Computed: false } held || held.Object != node || Binder.KeyOf(held) is not { } aliased
-            || this.Through(held, aliased, grandparent, null, following);
-        case ArrowFunctionExpression or FunctionExpression when Reach.Descendants(node, node is ArrowFunctionExpression).Skip(1).Any(inner => inner is ThisExpression or Super)
+            || this.Through(held, aliased, grandparent, null, self, following);
+        case NewExpression { Callee: Identifier { Name: var made } } creation when ReferenceEquals(self, owner) && classes(made) is { } created && this.StoredInOwnField(creation, parent):
+          return this.Creates(creation, created, type, self, following);
+        case ArrowFunctionExpression or FunctionExpression when Captures(node)
             && !(parent is CallExpression call && call.Callee == node):
           return true;
         case FunctionExpression or FunctionDeclaration or ClassDeclaration or ClassExpression:
@@ -373,51 +382,127 @@ internal sealed partial class FunctionCollector {
       }
 
       foreach (var child in node.ChildNodes)
-        if (this.Holds(child, node, parent, type, following))
+        if (this.Holds(child, node, parent, type, self, following))
           return true;
 
       return false;
+    }
+
+    /// <summary>Whether a function or arrow captures <c>this</c>: an arrow its own, a function only through an arrow inside it does not count.</summary>
+    private static bool Captures(Node node)
+      => node is ArrowFunctionExpression or FunctionExpression && Reach.Descendants(node, node is ArrowFunctionExpression).Skip(1).Any(inner => inner is ThisExpression or Super);
+
+    /// <summary>Whether a value is stored as it is in a field of <c>this</c> that no setter takes: the object keeps it, nothing else.</summary>
+    private bool StoredInOwnField(Node value, Node? parent)
+      => parent is AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Object: ThisExpression, Computed: false } target } store
+        && store.Right == value && Binder.KeyOf(target) is { } key && owner.Member(MemberKind.Setter, key) is null;
+
+    /// <summary>
+    /// Whether <c>new C(…)</c>, stored in a field of <c>this</c>, holds <c>this</c>: an argument that is <c>this</c>, a name of it or
+    /// a function that captures it does where C's constructor lets that parameter or its own <c>this</c> escape; any other argument
+    /// as it would anywhere. A class without a constructor of its own runs the one it inherits; a base outside the file may hold anything.
+    /// </summary>
+    private bool Creates(NewExpression creation, ClassModel created, ClassModel type, ClassModel self, HashSet<Node> following) {
+      Candidate? constructor = null;
+      for (var current = created; current is not null && constructor is null; current = current.Base) {
+        constructor = current.Constructor;
+        if (constructor is null && current.Base is null && current.BaseName is not null)
+          return true;
+      }
+
+      for (var index = 0; index < creation.Arguments.Count; index++) {
+        var argument = creation.Arguments[index];
+        var capturing = argument is ThisExpression || argument is Identifier { Name: var name } && this._aliases.Contains(name) || Captures(argument);
+        if (!capturing) {
+          if (this.Holds(argument, creation, null, type, self, following))
+            return true;
+
+          continue;
+        }
+
+        if (constructor is null)
+          continue;
+
+        if (constructor.Function.Params.ElementAtOrDefault(index) is not Identifier parameter
+            || Escapes(parameter.Name, (Node)constructor.Function, constructor.Class ?? created)
+            || this.Follows(constructor, constructor.Class ?? created, following))
+          return true;
+      }
+
+      return false;
+    }
+
+    /// <summary>
+    /// Whether a parameter of a constructor escapes it: anything but <c>typeof p</c>, a comparison of <c>p</c>, a property read of it
+    /// and <c>this.f = p</c> into a field of the class that no setter takes; and any use inside a function of the body, or a method the
+    /// constructor runs on <c>this</c>, which may hand the field on.
+    /// </summary>
+    private static bool Escapes(string parameter, Node constructor, ClassModel type) {
+      var body = ((IFunction)constructor).Body;
+      if (Reach.Descendants(body, false).Any(node => node is CallExpression { Callee: MemberExpression { Object: ThisExpression } }))
+        return true;
+
+      return Uses(body, null, false);
+
+      bool Uses(Node node, Node? parent, bool nested) {
+        if (node is Identifier { Name: var name } && name == parameter && !(parent is MemberExpression { Computed: false } property && property.Property == node))
+          return nested || parent switch {
+            UnaryExpression { Operator: Operator.TypeOf } => false,
+            BinaryExpression { Operator: Operator.StrictEquality or Operator.StrictInequality or Operator.Equality or Operator.Inequality } => false,
+            MemberExpression { Computed: false } read when read.Object == node => false,
+            AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Object: ThisExpression, Computed: false } target } store
+              when store.Right == node && Binder.KeyOf(target) is { } key && type.Member(MemberKind.Setter, key) is null => false,
+            _ => true
+          };
+
+        var inner = nested || node is IFunction;
+        foreach (var child in node.ChildNodes)
+          if (Uses(child, node, inner))
+            return true;
+
+        return false;
+      }
     }
 
     /// <summary>
     /// Whether an access of a key through <c>this</c> holds it: a field does not; a method called, a getter read or a setter stored runs
     /// its body, which may; a method read without a call hands it on bound. <paramref name="from"/> is the class <c>super.key</c> looks in.
     /// </summary>
-    private bool Through(MemberExpression member, string key, Node? grandparent, ClassModel? from, HashSet<Node> following) {
-      var type = from ?? owner;
+    private bool Through(MemberExpression member, string key, Node? grandparent, ClassModel? from, ClassModel self, HashSet<Node> following) {
+      var type = from ?? self;
       var stored = grandparent is AssignmentExpression assignment && assignment.Left == member;
       var updated = stored && ((AssignmentExpression)grandparent!).Operator != Operator.Assignment || grandparent is UpdateExpression;
       if (grandparent is CallExpression call && call.Callee == member)
-        return type.Member(MemberKind.Method, key) is not { } method || this.Follows(method, following);
+        return type.Member(MemberKind.Method, key) is not { } method || this.Follows(method, self, following);
 
       var getter = type.Member(MemberKind.Getter, key);
       var setter = type.Member(MemberKind.Setter, key);
       if (getter is null && setter is null)
         return type.Member(MemberKind.Method, key) is not null;
 
-      return (!stored || updated) && getter is not null && this.Follows(getter, following) || (stored && setter is not null && this.Follows(setter, following));
+      return (!stored || updated) && getter is not null && this.Follows(getter, self, following) || (stored && setter is not null && this.Follows(setter, self, following));
     }
 
     /// <summary>Whether a call of the base constructor of a class holds <c>this</c>: the base's own constructor, or the one it inherits; an outside base may.</summary>
-    private bool Constructs(ClassModel type, HashSet<Node> following) {
+    private bool Constructs(ClassModel type, ClassModel self, HashSet<Node> following) {
       for (var current = type; ;) {
         if (current.Base is null)
           return current.BaseName is not null;
 
         current = current.Base;
         if (current.Constructor is { } constructor)
-          return this.Follows(constructor, following);
+          return this.Follows(constructor, self, following);
       }
     }
 
     /// <summary>Whether the body of a member holds <c>this</c>; a body met again holds nothing more.</summary>
-    private bool Follows(Candidate member, HashSet<Node> following) {
+    private bool Follows(Candidate member, ClassModel self, HashSet<Node> following) {
       var body = (Node)member.Function;
       if (!following.Add(body))
         return false;
 
-      return member.Function.Params.Any(parameter => this.Holds(parameter, body, null, member.Class ?? owner, following))
-        || this.Holds(((IFunction)body).Body, body, null, member.Class ?? owner, following);
+      return member.Function.Params.Any(parameter => this.Holds(parameter, body, null, member.Class ?? self, self, following))
+        || this.Holds(((IFunction)body).Body, body, null, member.Class ?? self, self, following);
     }
 
     /// <summary>
