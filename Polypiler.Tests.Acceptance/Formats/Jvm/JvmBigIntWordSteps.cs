@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -377,6 +378,22 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  // The words are two of the secret of wyhash by Wang Yi (public domain); the values of the scenarios are those of node.
+  [Given("^the JavaScript module of a mixer that (folds the 128 bits of a product to 64|keeps the 128 bits of a folded product)$")]
+  public void GivenAFoldedProduct(string what) => this.Import($$"""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} v @returns {bigint} */
+    function cut(v) { let word = v; word = word & M; return word; }
+    /** @param {bigint} a @param {bigint} b @returns {bigint} */
+    function fold(a, b) { const product = cut(a) * cut(b); return {{(what.StartsWith("folds", StringComparison.Ordinal) ? "cut(product ^ (product >> 64n))" : "product ^ (product >> 64n)")}}; }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      let z = BigInt(text);
+      for (let i = 0; i < 4; i++) z = fold(z ^ 0xa0761d6478bd642fn, z + 0xe7037ed1a0b428dbn);
+      return z.toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);
@@ -429,5 +446,22 @@ public sealed class JvmBigIntWordSteps {
 
   [Then("^no method of the class takes or gives \"(.+)\"$")]
   public void TakesNone(string type) => Assert.That(this._methods, Is.Not.Empty.And.None.Contains(type));
+
+  /// <summary>Looks at the methods written in the module; the helpers, whose names begin with $, may multiply, the one that reads a text does.</summary>
+  [Then("^the functions of the module (multiply|never multiply) \"(.+)\"$")]
+  public void Multiplies(string how, string type) {
+    var own = new List<string>();
+    var helper = false;
+    foreach (var line in this._code.Split('\n')) {
+      if (line.StartsWith("  ", StringComparison.Ordinal) && !line.StartsWith("   ", StringComparison.Ordinal) && line.Contains('('))
+        helper = line.Contains(" $", StringComparison.Ordinal);
+      if (!helper)
+        own.Add(line);
+    }
+
+    Assert.That(own, Has.Some.Contains(" fold"));
+    var product = own.Where(line => line.Contains(type.Replace('.', '/') + ".multiply:", StringComparison.Ordinal));
+    Assert.That(product, how == "multiply" ? Is.Not.Empty : Is.Empty);
+  }
 
 }
