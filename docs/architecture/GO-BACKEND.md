@@ -118,6 +118,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | trap, throw | a panic with the text of the trap; of an exception its message, computed where it is no constant (#2968), or the text of its class where it has none or `null` |
 | exception of the library held as a value, `try` (#3032) | an `error`; a function literal `plyTry` runs and a `defer`; [below](#exceptions) |
 | parameter passed by reference (#3186, [ADR 0013](../adr/0013-storage-references.md)) | a pointer, `pos *int32`, called with the address of the place, `&pos`, `&a[i]`, `&o.F`; read and written `*pos`, `*pos += n`, `*pos++`, the field of a struct `p.X`; passed on as itself. A value passed `in` has a variable of the call's own, `var t int32 = 5`. A string that may be `null` is a `**string`. A variable read beside a call that writes it is taken into a temporary first. A reference local is its place |
+| bounded pointer (#3696) | the slice it points into and, where it is moved, an `int32` position in it, `a[p]`; [pointers](../reference/pointers.md#go-backend) |
 | exception class of the module (#2960) | a struct with the message in a field and the method `Error() string`, held and thrown as a pointer; [below](#exceptions) |
 | write to a stream, exit, sleep of the [host](../adr/0010-ir-host-layer.md) (#3059) | `os.Stdout.WriteString(s)`, `os.Stderr.WriteString(s)`, under `if s != nil` where the string may be `null`; `os.Exit(int(n))`, after which no `defer` runs; `time.Sleep(time.Duration(n))` |
 | arguments, environment, platform, program of the host (#3059) | `plyArguments()`, `plyEnvironment(name)`, a `*string` that is `nil` for a variable that is not set, `plyPlatform()`, `plyProgram()` |
@@ -208,7 +209,7 @@ UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of 
 source starts every run of a program with the same seed.
 
 Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; two methods of one hierarchy for one method of an interface, the identity of an interface and a class that does not implement it, a test or cast of an interface for an exception of the library,
-a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, lazy sequences, and `==` of a union with a struct member or an optional slice or function
+a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, [cursors](../reference/sequences.md#cursors), and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Interfaces
@@ -589,6 +590,22 @@ removed entry keeps the way back to the one in front of it. The slots of .NET ha
 long as nothing is removed; a loop over such a map in a module that removes from one of the type is
 `PLY2160`, and so is a checked loop whose body may insert. The identity of two maps is `PLY2151`.
 O0501 removes the methods of `plyOrderedMap` nothing calls.
+
+## Lazy sequences
+
+An iterator method and a generator are iterators of Go (#3686), `iter.Seq[T]` from `go1.23` and the function type it
+stands for below; the forms are in [sequences](../reference/sequences.md#go-backend). Chains of LINQ are fused into
+iterator functions before they are written.
+
+Below `go1.23` the body of a loop is a function literal, so what leaves it is told as it is out of a `try`
+([exceptions](#exceptions)): a flag and the result, read behind the call. What was known about a variable or a field
+in front of a `yield` or a loop over a sequence holds behind it only where the code that runs in between cannot
+change it: the consumer runs while `yield` has not returned.
+
+A loop over a list that yields hands control to its consumer in the middle. It is refused where the body of a loop
+over a sequence, or an iterator, of the module may change a list of the type; an append to a private list does not
+count. A generator object kept in a variable is `plySinglePass`: `iter.Pull` holds its place between the loops, and a
+loop that ends stops it, as `for…of` closes a generator. A sequence of strings that may be `null` is `PLY2151`.
 
 ## Views
 
