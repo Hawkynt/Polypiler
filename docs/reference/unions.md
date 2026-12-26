@@ -87,10 +87,13 @@ one; in JavaScript the member's own value, which `typeof` answers as `bigint`; i
 from a `float` by `type`; in Go and the JVM their BigInt; in C++ the module's `PlyBigInt`. A new array of a union is a plain `Array` in JavaScript, filled by
 `$new`, `[value] * n` in Python, `plyFilled` in Go and `Arrays.fill` in the JVM; a C# array's default
 struct is already the first member's zero, and so is the first alternative of a C++ `std::variant`. The JVM refuses `==` of
-such a union, and Visual Basic, which has no BigInt, refuses the union. The cases of
+such a union; Visual Basic .NET writes the member as its `BigInteger` (#3276) and fills a new array of
+a union by its `PlyFilled` helper with the zero, and VB6, which has no BigInt, refuses the union. VB6 refuses a
+new array of any union by name, as its Variant elements start `Empty`, no member's zero. The cases of
 `Polypiler.Tests/Backends/Support/BigNumberUnionCases.cs`, a `union<bigint, f64>`, a list and an array
-of them of which one element is set to the Number 0, and a new array read before any store, run on .NET, node (ES2022), CPython, g++ (C++17 to C++23), go and the
-JDK against the interpreter.
+of them of which one element is set to the Number 0, and a new array read before any store, run on .NET (C# and Visual Basic), node (ES2022), CPython, g++ (C++17 to C++23), go and the
+JDK against the interpreter, and so do those of `FreshUnionCases.cs`, a new array of a union whose first
+member is an integer, a double or a truth value.
 
 An optional member always makes the pair or the tuple, as its missing value cannot be told from a
 member's by `typeof` or `type`. Every profile writes the same form: the C# struct compiles from
