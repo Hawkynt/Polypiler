@@ -163,8 +163,16 @@ Refused (`PLY3152`): `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseD
 | `FixedEcma` | helper `ply_to_fixed(x, d)` (#3283): `std::to_chars` rounds the exact value and takes the even digit in a tie; where \|x\| · 2^(d+1) leaves 1 in the division by 4 that is the smaller magnitude, and the last digit goes up |
 | `FixedDotNet` | helper `ply_fixed_net(x, d)` (#3409): `std::to_chars` in fixed notation, which rounds as .NET does and keeps the sign of -0; NaN and the infinities by name |
 | `FormatRadix` | helper `ply_to_radix<Radix, Digits, Upper>` (#3266): `std::to_chars` into a buffer on the stack, of the unsigned type of the same width for two's complement; the zeros behind the sign and the upper-case letters without a locale |
+| `ParseNumberEcma`, `ParseFloatEcma` | helpers `ply_parse_number_ecma(s)`, `ply_parse_float_ecma(s)` (#3423): the longest decimal literal of ECMA-262, its value from `std::strtod` |
+| `ParseIntEcma` | helper `ply_parse_int_ecma(s, radix)`, which also reads `0x`, `0o` and `0b` for `ParseNumberEcma` |
+| `ParseDotNet` of an integer | helper `ply_parse_net<T>(s)` (#3423): the form of the text first, then `std::from_chars`; `std::invalid_argument` and `std::overflow_error` |
+| `ParseDotNet` of `f64`, `f32` | helper `ply_parse_real_net<T>(s)` (#3423): the grammar of .NET with its group separators and names, the value from `std::strtod` or `std::strtof` |
 
-Refused (`PLY1452`): `ParseNumberEcma`, `ParseFloatEcma`, `ParseDotNet` and `FormatVisualBasic`.
+`std::strtod` gets the digits and one exponent, never a point, so that no locale changes what it reads;
+`std::from_chars` of a floating-point type is missing in libc++ before LLVM 20. A text holds a code unit
+up to U+00FF in a byte; white space beyond it is not seen as such.
+
+Refused (`PLY1452`): `FormatVisualBasic`.
 
 ## Checks
 

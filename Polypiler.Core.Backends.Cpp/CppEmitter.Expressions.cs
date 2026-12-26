@@ -431,6 +431,14 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.ParseIntEcma:
           this.UseHelper(CppHelpers.ParseIntEcma);
           return $"{CppHelpers.ParseIntEcma}({args[0]}, {(args.Length > 1 ? args[1] : "0")})";
+        case IrIntrinsicOp.ParseNumberEcma:
+          return $"{this.Helper(CppHelpers.ParseIntEcma, CppHelpers.DecimalEnd, CppHelpers.DecimalValue, CppHelpers.ParseRealEcma, CppHelpers.ParseNumberEcma)}({args[0]})";
+        case IrIntrinsicOp.ParseFloatEcma:
+          return $"{this.Helper(CppHelpers.DecimalEnd, CppHelpers.DecimalValue, CppHelpers.ParseRealEcma, CppHelpers.ParseFloatEcma)}({args[0]})";
+        case IrIntrinsicOp.ParseDotNet when type.IsFloat:
+          return $"{this.Helper(CppHelpers.DecimalEnd, CppHelpers.DecimalValue, CppHelpers.NetNumber, CppHelpers.ParseRealNet)}<{this.CppType(type, inHeader: false)}>({args[0]})";
+        case IrIntrinsicOp.ParseDotNet:
+          return $"{this.Helper(CppHelpers.NetNumber, CppHelpers.ParseNet)}<{this.CppType(type, inHeader: false)}>({args[0]})";
         case IrIntrinsicOp.CopySign:
           this._sourceIncludes.Add("<cmath>");
           return $"std::copysign({args[0]}, {args[1]})";

@@ -182,11 +182,4 @@ public sealed class CppNumberTextTests {
       select ($"net_fixed{digits}", value, value.ToString($"F{digits}", CultureInfo.InvariantCulture))
     ]);
 
-  [Test]
-  public void TheNumberOfADotNetText_StaysRefused() {
-    var text = L("text", IrType.String);
-    var module = new IrModule("Texts", [Function("Net", IrType.F64, [text], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ParseDotNet, IrType.F64, [R(text)])))]);
-    Assert.That(CppEmitter.Check(module, CppProfile.Cpp20).Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY1452" }));
-  }
-
 }

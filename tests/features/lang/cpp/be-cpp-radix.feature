@@ -28,7 +28,7 @@ Feature: C++ writes an integer in a radix as the source does
       | cpp/cpp20 |
       | cpp/cpp23 |
 
-  Scenario: The number of a text stays refused
-    Given the C# text 'double.Parse("1.5").ToString("F2")'
+  Scenario: A format with group separators stays refused
+    Given the C# text 'x.ToString("N2")'
     When it is translated to C++ for "cpp/cpp20"
-    Then the translation is refused with "PLY1452"
+    Then the translation is refused with "PLY1002"
