@@ -89,7 +89,7 @@ public sealed class CppOptionalReferenceTests {
       new IrReturn(new IrCoalesce(new IrLocalRef(held), new IrLocalRef(other)))]))]);
     var text = Emit(module);
     Assert.That(text, Does.Contain("std::shared_ptr<std::vector<std::int32_t>> held = nullptr;")
-      .And.Contain("return ply_opt != nullptr ? ply_opt : other;"), text);
+      .And.Contain("return held != nullptr ? held : other;"), text);
   }
 
   /// <summary>Every kind compiled by g++ and run: some is not none, none is.</summary>

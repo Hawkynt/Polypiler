@@ -202,17 +202,34 @@ public static partial class CppEmitter {
       return $"{CppHelpers.Unwrap}({CppText.Alone(value)})";
     }
 
+    /// <summary>
+    /// A value or, where it is missing, its fallback (#3581): a constant or the number a variable holds is given to
+    /// <c>value_or</c>, any other one is evaluated only where it is needed. A value that is no place is read once, in a lambda called in place.
+    /// </summary>
     private string EmitCoalesce(IrCoalesce coalesce) {
       var value = this.EmitAlone(coalesce.Value);
-      if (HoldsContainer(coalesce.Value.Type))
-        return $"[&]() {{ auto ply_opt = {value}; return ply_opt != nullptr ? ply_opt : {this.EmitExpr(coalesce.Fallback)}; }}()";
+      var isContainer = HoldsContainer(coalesce.Value.Type);
+      if (!isContainer && coalesce.Fallback is IrConst or IrLocalRef { Type.IsNumeric: true })
+        return CppText.Member(value, $"value_or({this.EmitAlone(coalesce.Fallback)})");
 
+      var isRead = this.IsReadInPlace(coalesce.Value);
+      var held = isRead ? value : "ply_opt";
       var form = this.FormOf(coalesce);
-      var held = coalesce.Fallback.Type.IsOptional ? "ply_opt" : "*ply_opt";
-      if (form is { IsOptionalText: true })
-        held = $"{this.TypeOf(coalesce)}({held})";
-      return $"[&]() {{ auto ply_opt = {value}; return ply_opt.has_value() ? {held} : {this.EmitTyped(coalesce.Fallback, coalesce.Type, form)}; }}()";
+      var test = isContainer ? $"{CppText.Operand(held)} != nullptr" : CppText.Member(held, "has_value()");
+      var fallback = isContainer ? this.EmitExpr(coalesce.Fallback) : this.EmitTyped(coalesce.Fallback, coalesce.Type, form);
+      var present = isContainer || coalesce.Fallback.Type.IsOptional ? held : "*" + CppText.Operand(held);
+      if (!isContainer && form is { IsOptionalText: true })
+        present = $"{this.TypeOf(coalesce)}({present})";
+      var choice = $"{test} ? {present} : {fallback}";
+      return isRead ? $"({choice})" : $"[&]() {{ auto ply_opt = {value}; return {choice}; }}()";
     }
+
+    /// <summary>Whether reading a value twice costs nothing and tests nothing: a variable, or a field of an object that is there.</summary>
+    private bool IsReadInPlace(IrExpr value) => value switch {
+      IrLocalRef or IrGlobalRef or IrRefLoad => true,
+      IrFieldLoad { Target: var target } => this.IsReadInPlace(target) && (!target.Type.IsObject || this.IsPresent(target) || (target is IrLocalRef self && ReferenceEquals(self.Local, this._currentThis))),
+      _ => false
+    };
 
   }
 
