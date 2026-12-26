@@ -20,6 +20,9 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
   /// <summary>The most passes of one loop that are followed; the test behind the last one is too.</summary>
   private const int Passes = 256;
 
+  /// <summary>The most passes of all loops of one walk that are followed: of 80 rounds with 8 bytes each it takes 720.</summary>
+  private const int AllPasses = 1024;
+
   /// <summary>What <c>break</c> and <c>continue</c> bring out of a loop or a switch, or what a <c>finally</c> they pass writes.</summary>
   private sealed class Frame {
 
@@ -58,8 +61,13 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
   /// <summary>Whether what is seen can happen, and not only as far as a fixed point still being looked for says.</summary>
   private bool _real = depth == 0;
 
+  /// <summary>The passes of loops followed so far.</summary>
+  private int _passes;
+
   /// <summary>Whether the last pass of a loop had a test with two outcomes.</summary>
   private bool _open;
+
+  private string Name => function?.Name ?? "";
 
   /// <summary>Whether the function comes to an end.</summary>
   public bool Returns { get; private set; }
@@ -84,7 +92,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
   }
 
   /// <summary>Walks over the initializer of a global, which is what the global holds.</summary>
-  public void Initialize(IrExpr initializer) => this.Stored(initializer, this.Visit(initializer));
+  public void Initialize(IrGlobal global, IrExpr initializer) => this.Stored(new IrGlobalRef(global), initializer, this.Visit(initializer));
 
   /// <summary>What a type says of its values.</summary>
   private static JvmWholeRange? OfType(IrType type) => type.IsBigInt ? JvmWholeRange.All : type.Integral is { IsInteger: true } integer ? JvmWholeRange.Of(integer) : null;
@@ -199,10 +207,22 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
         this._state = null;
         break;
       }
+      case IrStore store:
+        this.Visit(store.Array);
+        this.Visit(store.Index);
+        this.Stored(store.Array, store.Value, this.Visit(store.Value));
+        break;
+      case IrFieldStore store:
+        this.Visit(store.Target);
+        this.Stored(new IrFieldLoad(store.Target, store.Field), store.Value, this.Visit(store.Value));
+        break;
+      case IrGlobalAssign assign:
+        this.Stored(new IrGlobalRef(assign.Global), assign.Value, this.Visit(assign.Value));
+        break;
       default:
         foreach (var expression in IrTree.Expressions(statement))
           if (this.Visit(expression) is var value && statement is not IrExprStmt)
-            this.Stored(expression, value);
+            this.Stored(null, expression, value);
         foreach (var block in IrTree.Blocks(statement))
           this.Block(block);
         if (statement is IrThrow or IrRethrow or IrYieldBreak)
@@ -220,9 +240,13 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
       this._written[local] = this._written.TryGetValue(local, out var before) ? before is { } some && range is { } more ? some.With(more) : null : range;
   }
 
-  /// <summary>Tells the facts of an arbitrary-precision integer that is put where other code finds it.</summary>
-  private void Stored(IrExpr expression, JvmWholeRange? range) {
-    if (this._real && this._state is not null && expression.Type.IsBigInt)
+  /// <summary>Tells the facts of an arbitrary-precision integer that is put where other code finds it, or into an array.</summary>
+  private void Stored(IrExpr? array, IrExpr expression, JvmWholeRange? range) {
+    if (!this._real || this._state is null || !expression.Type.IsBigInt)
+      return;
+    if (array is not null)
+      facts.Store(this.Name, array, range);
+    else
       facts.Store(range);
   }
 
@@ -290,7 +314,8 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
   private void Loop(IrExpr? condition, IReadOnlyList<IrBlock> blocks, bool runsFirst) {
     var entry = this._state!;
     State? left = null;
-    for (var pass = 0; pass <= Passes && condition is not null; ++pass) {
+    for (var pass = 0; pass <= Passes && condition is not null && this._passes < AllPasses; ++pass) {
+      ++this._passes;
       left = Join(left, this.Pass(condition, blocks, runsFirst));
       if (this._state is null) {
         this._state = left;
@@ -552,7 +577,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
     var keeps = expression is not (IrMethodCall or IrNew or IrInvoke or IrSome) && (expression is not IrIntrinsic || expression.Type.Element is not null || IrTree.Operands(expression).Any(operand => operand.Type.Element is not null));
     foreach (var operand in IrTree.Operands(expression))
       if (this.Visit(operand) is var value && keeps)
-        this.Stored(operand, value);
+        this.Stored(JvmWordArrays.Holder(expression), operand, value);
     // The elements of another type an array of arbitrary-precision integers is made of can be negative.
     if (this._real && this._state is not null && expression is not (IrMethodCall or IrNew or IrInvoke) && expression.Type.Element is { IsBigInt: true } && IrTree.Operands(expression).Any(operand => operand.Type.Element is { IsBigInt: false }))
       facts.Store(null);
@@ -562,7 +587,9 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
       IrArrayLength
         or IrIntrinsic { Op: IrIntrinsicOp.StrLength or IrIntrinsicOp.ViewLength }
         or IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.MapCount or IrCollectionOp.SetCount } => new(0, int.MaxValue),
-      { Type.IsBigInt: true } when facts.HoldsWords && JvmWordFacts.IsLoad(expression) => JvmWholeRange.Word,
+      { Type.IsBigInt: true } when facts.IsWordLoad(this.Name, expression) => JvmWholeRange.Word,
+      IrConstRef { Constant: var constant } => facts.Constant(constant) ?? OfType(expression.Type),
+      IrArrayLoad { Array: IrConstRef { Constant: var table } } => facts.Constant(table) ?? OfType(expression.Type),
       _ => OfType(expression.Type)
     };
   }

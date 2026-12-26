@@ -1,0 +1,121 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 13:1, Expression: KCall(Arguments: [
+    KBinary(At: 13:43, Left: KName(At: 13:41, Name: "n"), Operator: "and", Right: KInteger(At: 13:47, Value: 15))], At: 13:40, Callee: KName(At: 13:31, Name: "ByteArray"), Trailing: KLambda(At: 13:51, Body: [
+    KExpressionStatement(At: 13:53, Expression: KCall(At: 13:73, Callee: KMember(At: 13:66, Name: "toByte", Receiver: KBinary(At: 13:62, Left: KBinary(At: 13:57, Left: KName(At: 13:54, Name: "it"), Operator: "*", Right: KInteger(At: 13:59, Value: 37)), Operator: "-", Right: KName(At: 13:64, Name: "n")))))])), Name: "data", Parameters: [
+    KParameter(At: 13:10, Name: "n", Type: KTypeRef(At: 13:13, Name: "Int"))], Result: KTypeRef(At: 13:19, Name: "ByteArray"))
+  KFunction(At: 15:1, Body: KBlock(At: 15:27, Statements: [
+    KVariable(At: 16:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 16:43, Name: "n")], At: 16:42, Callee: KName(At: 16:38, Name: "data"))], At: 16:37, Callee: KName(At: 16:17, Name: "ByteArrayInputStream")), Name: "input")
+    KVariable(At: 17:5, Initializer: KString(At: 17:16, Value: ""), Mutable: true, Name: "text")
+    KVariable(At: 18:5, Initializer: KCall(At: 18:23, Callee: KMember(At: 18:18, Name: "read", Receiver: KName(At: 18:13, Name: "input"))), Mutable: true, Name: "b")
+    KWhile(At: 19:5, Body: KBlock(At: 19:20, Statements: [
+      KAssignment(At: 20:9, Operator: "+=", Target: KName(At: 20:9, Name: "text"), Value: KBinary(At: 20:24, Left: KBinary(At: 20:20, Left: KString(At: 20:17, Value: ""), Operator: "+", Right: KName(At: 20:22, Name: "b")), Operator: "+", Right: KString(At: 20:26, Value: ",")))
+      KAssignment(At: 21:9, Operator: "=", Target: KName(At: 21:9, Name: "b"), Value: KCall(At: 21:23, Callee: KMember(At: 21:18, Name: "read", Receiver: KName(At: 21:13, Name: "input"))))]), Condition: KBinary(At: 19:14, Left: KName(At: 19:12, Name: "b"), Operator: ">=", Right: KInteger(At: 19:17, Value: 0)))
+    KReturn(At: 23:5, Value: KBinary(At: 23:38, Left: KBinary(At: 23:32, Left: KBinary(At: 23:17, Left: KName(At: 23:12, Name: "text"), Operator: "+", Right: KCall(At: 23:29, Callee: KMember(At: 23:24, Name: "read", Receiver: KName(At: 23:19, Name: "input")))), Operator: "+", Right: KString(At: 23:34, Value: " ")), Operator: "+", Right: KCall(At: 23:55, Callee: KMember(At: 23:45, Name: "available", Receiver: KName(At: 23:40, Name: "input")))))]), Name: "bytes", Parameters: [
+    KParameter(At: 15:11, Name: "n", Type: KTypeRef(At: 15:14, Name: "Int"))], Result: KTypeRef(At: 15:20, Name: "String"))
+  KFunction(At: 26:1, Body: KBlock(At: 26:28, Statements: [
+    KVariable(At: 27:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 27:56, Name: "n")], At: 27:55, Callee: KName(At: 27:51, Name: "data"))], At: 27:50, Callee: KName(At: 27:30, Name: "ByteArrayInputStream")), Name: "input", Type: KTypeRef(At: 27:16, Name: "InputStream"))
+    KVariable(At: 28:5, Initializer: KCall(Arguments: [
+      KInteger(At: 28:28, Value: 4)], At: 28:27, Callee: KName(At: 28:18, Name: "ByteArray")), Name: "buffer")
+    KVariable(At: 29:5, Initializer: KString(At: 29:16, Value: ""), Mutable: true, Name: "text")
+    KWhile(At: 30:5, Body: KBlock(At: 30:18, Statements: [
+      KVariable(At: 31:9, Initializer: KCall(Arguments: [
+        KName(At: 31:32, Name: "buffer")
+        KInteger(At: 31:40, Value: 1)
+        KInteger(At: 31:43, Value: 3)], At: 31:31, Callee: KMember(At: 31:26, Name: "read", Receiver: KName(At: 31:21, Name: "input"))), Name: "count")
+      KAssignment(At: 32:9, Operator: "+=", Target: KName(At: 32:9, Name: "text"), Value: KBinary(At: 32:61, Left: KBinary(At: 32:34, Left: KBinary(At: 32:28, Left: KBinary(At: 32:20, Left: KString(At: 32:17, Value: ""), Operator: "+", Right: KName(At: 32:22, Name: "count")), Operator: "+", Right: KString(At: 32:30, Value: ":")), Operator: "+", Right: KCall(Arguments: [
+        KString(At: 32:56, Value: ",")], At: 32:55, Callee: KMember(At: 32:42, Name: "joinToString", Receiver: KName(At: 32:36, Name: "buffer")))), Operator: "+", Right: KString(At: 32:63, Value: " ")))
+      KExpressionStatement(At: 33:9, Expression: KIf(At: 33:9, Condition: KBinary(At: 33:19, Left: KName(At: 33:13, Name: "count"), Operator: "<", Right: KInteger(At: 33:21, Value: 0)), Then: KBreak(At: 33:24)))]), Condition: KBoolean(At: 30:12, Value: true))
+    KReturn(At: 35:5, Value: KBinary(At: 35:17, Left: KName(At: 35:12, Name: "text"), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 35:30, Name: "buffer")
+      KInteger(At: 35:38, Value: 0)
+      KInteger(At: 35:41, Value: 0)], At: 35:29, Callee: KMember(At: 35:24, Name: "read", Receiver: KName(At: 35:19, Name: "input")))))]), Name: "ranges", Parameters: [
+    KParameter(At: 26:12, Name: "n", Type: KTypeRef(At: 26:15, Name: "Int"))], Result: KTypeRef(At: 26:21, Name: "String"))
+  KFunction(At: 38:1, Body: KBlock(At: 38:26, Statements: [
+    KVariable(At: 39:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 39:43, Name: "n")], At: 39:42, Callee: KName(At: 39:38, Name: "data"))
+      KInteger(At: 39:47, Value: 1)
+      KBinary(At: 39:52, Left: KName(At: 39:50, Name: "n"), Operator: "and", Right: KInteger(At: 39:56, Value: 7))], At: 39:37, Callee: KName(At: 39:17, Name: "ByteArrayInputStream")), Name: "input")
+    KVariable(At: 40:5, Initializer: KCall(Arguments: [
+      KInteger(At: 40:34, Value: 2)], At: 40:33, Callee: KMember(At: 40:22, Name: "readNBytes", Receiver: KName(At: 40:17, Name: "input"))), Name: "first")
+    KVariable(At: 41:5, Initializer: KCall(Arguments: [
+      KCall(At: 41:44, Callee: KMember(At: 41:37, Name: "toLong", Receiver: KBinary(At: 41:33, Left: KName(At: 41:31, Name: "n"), Operator: "%", Right: KInteger(At: 41:35, Value: 5))))], At: 41:29, Callee: KMember(At: 41:24, Name: "skip", Receiver: KName(At: 41:19, Name: "input"))), Name: "skipped")
+    KVariable(At: 42:5, Initializer: KCall(At: 42:30, Callee: KMember(At: 42:20, Name: "readBytes", Receiver: KName(At: 42:15, Name: "input"))), Name: "all")
+    KReturn(At: 43:5, Value: KBinary(At: 43:88, Left: KBinary(At: 43:82, Left: KBinary(At: 43:58, Left: KBinary(At: 43:52, Left: KBinary(At: 43:42, Left: KBinary(At: 43:36, Left: KCall(Arguments: [
+      KString(At: 43:31, Value: ",")], At: 43:30, Callee: KMember(At: 43:17, Name: "joinToString", Receiver: KName(At: 43:12, Name: "first"))), Operator: "+", Right: KString(At: 43:38, Value: " ")), Operator: "+", Right: KName(At: 43:44, Name: "skipped")), Operator: "+", Right: KString(At: 43:54, Value: " ")), Operator: "+", Right: KCall(Arguments: [
+      KString(At: 43:77, Value: ",")], At: 43:76, Callee: KMember(At: 43:63, Name: "joinToString", Receiver: KName(At: 43:60, Name: "all")))), Operator: "+", Right: KString(At: 43:84, Value: " ")), Operator: "+", Right: KCall(At: 43:105, Callee: KMember(At: 43:95, Name: "available", Receiver: KName(At: 43:90, Name: "input")))))]), Name: "rest", Parameters: [
+    KParameter(At: 38:10, Name: "n", Type: KTypeRef(At: 38:13, Name: "Int"))], Result: KTypeRef(At: 38:19, Name: "String"))
+  KFunction(At: 46:1, Body: KBlock(At: 46:28, Statements: [
+    KVariable(At: 47:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KInteger(At: 47:43, Value: 5)], At: 47:42, Callee: KName(At: 47:38, Name: "data"))], At: 47:37, Callee: KName(At: 47:17, Name: "ByteArrayInputStream")), Name: "input")
+    KReturn(At: 48:5, Value: KTry(At: 48:12, Body: KBlock(At: 48:16, Statements: [
+      KExpressionStatement(At: 49:9, Expression: KBinary(At: 49:12, Left: KString(At: 49:9, Value: ""), Operator: "+", Right: KCall(Arguments: [
+        KCall(Arguments: [
+          KInteger(At: 49:35, Value: 4)], At: 49:34, Callee: KName(At: 49:25, Name: "ByteArray"))
+        KBinary(At: 49:45, Left: KBinary(At: 49:41, Left: KName(At: 49:39, Name: "n"), Operator: "%", Right: KInteger(At: 49:43, Value: 6)), Operator: "-", Right: KInteger(At: 49:47, Value: 1))
+        KInteger(At: 49:50, Value: 2)], At: 49:24, Callee: KMember(At: 49:19, Name: "read", Receiver: KName(At: 49:14, Name: "input")))))]), Catches: [
+      KCatch(At: 50:7, Body: KBlock(At: 50:44, Statements: [
+        KExpressionStatement(At: 51:9, Expression: KBinary(At: 51:18, Left: KString(At: 51:9, Value: "ioobe "), Operator: "+", Right: KMember(At: 51:21, Name: "message", Receiver: KName(At: 51:20, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 50:17, Name: "IndexOutOfBoundsException"))]))]), Name: "bounds", Parameters: [
+    KParameter(At: 46:12, Name: "n", Type: KTypeRef(At: 46:15, Name: "Int"))], Result: KTypeRef(At: 46:21, Name: "String"))
+  KFunction(At: 55:1, Body: KBlock(At: 55:29, Statements: [
+    KVariable(At: 56:5, Initializer: KCall(At: 56:39, Callee: KName(At: 56:18, Name: "ByteArrayOutputStream")), Name: "output")
+    KExpressionStatement(At: 57:5, Expression: KCall(At: 57:16, Callee: KMember(At: 57:11, Name: "use", Receiver: KName(At: 57:5, Name: "output")), Trailing: KLambda(At: 57:16, Body: [
+      KFor(At: 58:9, Body: KExpressionStatement(At: 58:38, Expression: KCall(Arguments: [
+        KBinary(At: 58:55, Left: KBinary(At: 58:50, Left: KName(At: 58:48, Name: "i"), Operator: "*", Right: KInteger(At: 58:52, Value: 70)), Operator: "-", Right: KName(At: 58:57, Name: "n"))], At: 58:47, Callee: KMember(At: 58:41, Name: "write", Receiver: KName(At: 58:38, Name: "out")))), Range: KBinary(At: 58:21, Left: KInteger(At: 58:19, Value: 0), Operator: "until", Right: KBinary(At: 58:30, Left: KName(At: 58:28, Name: "n"), Operator: "and", Right: KInteger(At: 58:34, Value: 7))), Variable: "i")
+      KExpressionStatement(At: 59:9, Expression: KCall(Arguments: [
+        KCall(Arguments: [
+          KName(At: 59:24, Name: "n")], At: 59:23, Callee: KName(At: 59:19, Name: "data"))
+        KBinary(At: 59:39, Left: KBinary(At: 59:31, Left: KName(At: 59:29, Name: "n"), Operator: "and", Right: KInteger(At: 59:35, Value: 15)), Operator: "/", Right: KInteger(At: 59:41, Value: 4))
+        KBinary(At: 59:55, Left: KBinary(At: 59:47, Left: KName(At: 59:45, Name: "n"), Operator: "and", Right: KInteger(At: 59:51, Value: 15)), Operator: "/", Right: KInteger(At: 59:57, Value: 2))], At: 59:18, Callee: KMember(At: 59:12, Name: "write", Receiver: KName(At: 59:9, Name: "out"))))
+      KExpressionStatement(At: 60:9, Expression: KCall(Arguments: [
+        KCall(Arguments: [
+          KInteger(At: 60:31, Value: 9)
+          KInteger(At: 60:34, Value: 8)], At: 60:30, Callee: KName(At: 60:19, Name: "byteArrayOf"))], At: 60:18, Callee: KMember(At: 60:12, Name: "write", Receiver: KName(At: 60:9, Name: "out"))))
+      KExpressionStatement(At: 61:9, Expression: KCall(At: 61:18, Callee: KMember(At: 61:12, Name: "flush", Receiver: KName(At: 61:9, Name: "out"))))], Parameters: [
+      KParameter(At: 57:18, Name: "out", Type: KTypeRef(At: 57:23, Name: "OutputStream"))])))
+    KReturn(At: 63:5, Value: KBinary(At: 63:37, Left: KBinary(At: 63:31, Left: KBinary(At: 63:15, Left: KString(At: 63:12, Value: ""), Operator: "+", Right: KCall(At: 63:28, Callee: KMember(At: 63:23, Name: "size", Receiver: KName(At: 63:17, Name: "output")))), Operator: "+", Right: KString(At: 63:33, Value: " ")), Operator: "+", Right: KCall(Arguments: [
+      KString(At: 63:73, Value: ",")], At: 63:72, Callee: KMember(At: 63:59, Name: "joinToString", Receiver: KCall(At: 63:57, Callee: KMember(At: 63:45, Name: "toByteArray", Receiver: KName(At: 63:39, Name: "output")))))))]), Name: "written", Parameters: [
+    KParameter(At: 55:13, Name: "n", Type: KTypeRef(At: 55:16, Name: "Int"))], Result: KTypeRef(At: 55:22, Name: "String"))
+  KFunction(At: 66:1, Body: KBlock(At: 66:30, Statements: [
+    KVariable(At: 67:5, Initializer: KCall(Arguments: [
+      KInteger(At: 67:40, Value: 1)], At: 67:39, Callee: KName(At: 67:18, Name: "ByteArrayOutputStream")), Name: "output")
+    KReturn(At: 68:5, Value: KTry(At: 68:12, Body: KBlock(At: 68:16, Statements: [
+      KExpressionStatement(At: 69:9, Expression: KCall(Arguments: [
+        KCall(Arguments: [
+          KInteger(At: 69:32, Value: 3)], At: 69:31, Callee: KName(At: 69:22, Name: "ByteArray"))
+        KInteger(At: 69:36, Value: 1)
+        KBinary(At: 69:41, Left: KName(At: 69:39, Name: "n"), Operator: "%", Right: KInteger(At: 69:43, Value: 4))], At: 69:21, Callee: KMember(At: 69:15, Name: "write", Receiver: KName(At: 69:9, Name: "output"))))
+      KExpressionStatement(At: 70:9, Expression: KBinary(At: 70:12, Left: KString(At: 70:9, Value: ""), Operator: "+", Right: KCall(At: 70:25, Callee: KMember(At: 70:20, Name: "size", Receiver: KName(At: 70:14, Name: "output")))))]), Catches: [
+      KCatch(At: 71:7, Body: KBlock(At: 71:44, Statements: [
+        KExpressionStatement(At: 72:9, Expression: KBinary(At: 72:18, Left: KString(At: 72:9, Value: "ioobe "), Operator: "+", Right: KMember(At: 72:21, Name: "message", Receiver: KName(At: 72:20, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 71:17, Name: "IndexOutOfBoundsException"))]))]), Name: "overflow", Parameters: [
+    KParameter(At: 66:14, Name: "n", Type: KTypeRef(At: 66:17, Name: "Int"))], Result: KTypeRef(At: 66:23, Name: "String"))
+  KFunction(At: 76:1, Body: KBlock(At: 76:28, Statements: [
+    KVariable(At: 77:5, Initializer: KCall(At: 77:39, Callee: KName(At: 77:18, Name: "ByteArrayOutputStream")), Name: "output")
+    KExpressionStatement(At: 78:5, Expression: KCall(At: 78:39, Callee: KMember(At: 78:34, Name: "use", Receiver: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 78:31, Name: "n")], At: 78:30, Callee: KName(At: 78:26, Name: "data"))], At: 78:25, Callee: KName(At: 78:5, Name: "ByteArrayInputStream"))), Trailing: KLambda(At: 78:39, Body: [
+      KVariable(At: 79:9, Initializer: KCall(Arguments: [
+        KInteger(At: 79:32, Value: 3)], At: 79:31, Callee: KName(At: 79:22, Name: "ByteArray")), Name: "buffer")
+      KVariable(At: 80:9, Initializer: KCall(Arguments: [
+        KName(At: 80:32, Name: "buffer")], At: 80:31, Callee: KMember(At: 80:26, Name: "read", Receiver: KName(At: 80:21, Name: "input"))), Mutable: true, Name: "count")
+      KWhile(At: 81:9, Body: KBlock(At: 81:27, Statements: [
+        KExpressionStatement(At: 82:13, Expression: KCall(Arguments: [
+          KName(At: 82:26, Name: "buffer")
+          KInteger(At: 82:34, Value: 0)
+          KName(At: 82:37, Name: "count")], At: 82:25, Callee: KMember(At: 82:19, Name: "write", Receiver: KName(At: 82:13, Name: "output"))))
+        KAssignment(At: 83:13, Operator: "=", Target: KName(At: 83:13, Name: "count"), Value: KCall(Arguments: [
+          KName(At: 83:32, Name: "buffer")], At: 83:31, Callee: KMember(At: 83:26, Name: "read", Receiver: KName(At: 83:21, Name: "input"))))]), Condition: KBinary(At: 81:22, Left: KName(At: 81:16, Name: "count"), Operator: ">", Right: KInteger(At: 81:24, Value: 0)))], Parameters: [
+      KParameter(At: 78:41, Name: "input")])))
+    KReturn(At: 86:5, Value: KBinary(At: 86:67, Left: KBinary(At: 86:61, Left: KBinary(At: 86:15, Left: KString(At: 86:12, Value: ""), Operator: "+", Right: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 86:57, Name: "n")], At: 86:56, Callee: KName(At: 86:52, Name: "data"))], At: 86:51, Callee: KMember(At: 86:37, Name: "contentEquals", Receiver: KCall(At: 86:35, Callee: KMember(At: 86:23, Name: "toByteArray", Receiver: KName(At: 86:17, Name: "output")))))), Operator: "+", Right: KString(At: 86:63, Value: " ")), Operator: "+", Right: KCall(At: 86:80, Callee: KMember(At: 86:75, Name: "size", Receiver: KName(At: 86:69, Name: "output")))))]), Name: "copied", Parameters: [
+    KParameter(At: 76:12, Name: "n", Type: KTypeRef(At: 76:15, Name: "Int"))], Result: KTypeRef(At: 76:21, Name: "String"))], Imports: [
+  "java.io.ByteArrayInputStream"
+  "java.io.ByteArrayOutputStream"
+  "java.io.InputStream"
+  "java.io.OutputStream"], Package: "javastreams")

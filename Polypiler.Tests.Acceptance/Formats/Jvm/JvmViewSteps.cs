@@ -10,7 +10,7 @@ using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -45,7 +45,7 @@ public sealed class JvmViewSteps {
 
   [Then(@"^the method (\w+) has at most (\d+) bytes of code$")]
   public void IsShort(string method, int most) => this.InDirectory(work => {
-    var lines = Succeeds("javap", ["-c", "-p", "Views.class"], work).ReplaceLineEndings("\n").Split('\n');
+    var lines = JvmTools.Listing(work, ["-c", "-p", "Views.class"]).Split('\n');
     var last = lines.SkipWhile(line => !line.Contains($" {method}(", StringComparison.Ordinal)).Skip(2).TakeWhile(line => line.Contains(": ", StringComparison.Ordinal)).Last();
     Assert.That(int.Parse(last.Split(':')[0], CultureInfo.InvariantCulture) + 1, Is.LessThanOrEqualTo(most));
   });
@@ -66,8 +66,7 @@ public sealed class JvmViewSteps {
         }
       }
       """);
-    Succeeds("javac", ["-cp", ".", "Harness.java"], work);
-    var output = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness"], work).ReplaceLineEndings("\n").Trim();
+    var output = JvmTools.Harness(work);
     Assert.That(output, Is.EqualTo($"{result}\n{bytes}"));
   });
 
@@ -82,12 +81,6 @@ public sealed class JvmViewSteps {
     } finally {
       Directory.Delete(work, true);
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output;
   }
 
 }

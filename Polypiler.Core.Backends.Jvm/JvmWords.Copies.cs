@@ -13,6 +13,9 @@ internal static partial class JvmWords {
   /// </summary>
   internal const int CopyLimit = 200;
 
+  /// <summary>The most nodes of a function that takes or gives an array, as the compression of a hash does: of BLAKE2b it has 287 (#3420).</summary>
+  internal const int ArrayCopyLimit = 500;
+
   /// <summary>
   /// Gives a function that others than the module can call a copy for the calls inside the module (#3400): of the copy
   /// every argument is known, so it can take and give words, while the function itself keeps its signature.
@@ -32,7 +35,7 @@ internal static partial class JvmWords {
       var names = module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
       var called = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrCall>().Select(call => call.Function).Where(name => name != function.Name)).ToHashSet(StringComparer.Ordinal);
       foreach (var function in module.Functions) {
-        if (!called.Contains(function.Name) || facts.IsOwn(function.Name) || facts.IsMember(function.Name) || !HasBigInt(function) || IrTree.Nodes(function.Body).Skip(CopyLimit).Any())
+        if (!called.Contains(function.Name) || facts.IsOwn(function.Name) || facts.IsMember(function.Name) || !HasBigInt(function) || IrTree.Nodes(function.Body).Skip(HasArray(function) ? ArrayCopyLimit : CopyLimit).Any())
           continue;
 
         var name = function.Name + "$word";
@@ -58,7 +61,7 @@ internal static partial class JvmWords {
     }
 
     protected override IrExpr Value(IrExpr expression)
-      => this.Inside(expression) is var inside && inside is IrCall call && call.Function != this._original && this._names.TryGetValue(call.Function, out var name) ? call with { Function = name } : inside;
+      => this.Inside(expression) is var inside && inside is IrCall call && call.Function != this._original && !this.IsGivenOn(call) && this._names.TryGetValue(call.Function, out var name) ? call with { Function = name } : inside;
 
     /// <summary>
     /// The rebuilt module without the copies that save no arbitrary-precision integer: no call gives them a word it has
@@ -79,10 +82,22 @@ internal static partial class JvmWords {
     private Dictionary<string, IrFunction> Useless(IrModule module) {
       var functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
       var given = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrCall>().Where(call => call.Function != function.Name && call.Arguments.Any(IsComputedWord))).Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
-      return this._names.Where(pair => !given.Contains(pair.Value) && this.Made(functions[pair.Value]) >= this.Made(functions[pair.Key])).ToDictionary(pair => pair.Value, pair => functions[pair.Key], StringComparer.Ordinal);
+      return this._names.Where(pair => !given.Contains(pair.Value) && !TakesArray(functions[pair.Value], functions[pair.Key]) && this.Made(functions[pair.Value]) >= this.Made(functions[pair.Key])).ToDictionary(pair => pair.Value, pair => functions[pair.Key], StringComparer.Ordinal);
     }
 
-    private static bool HasBigInt(IrFunction function) => function.ReturnType.IsBigInt || function.Parameters.Any(parameter => parameter.Type.IsBigInt);
+    private static bool HasBigInt(IrFunction function) => function.ReturnType.IsBigInt || function.Parameters.Any(parameter => parameter.Type.IsBigInt) || HasArray(function);
+
+    private static bool HasArray(IrFunction function) => JvmWordArrays.IsArray(function.ReturnType) || function.Parameters.Any(parameter => JvmWordArrays.IsArray(parameter.Type));
+
+    /// <summary>
+    /// Whether a function that has a copy itself hands an array on. Only others still call it, with any numbers, so its
+    /// arrays go to the functions the others know: in a copy they would take back the arrays of the module.
+    /// </summary>
+    private bool IsGivenOn(IrCall call) => this._original is { } original && this._names.ContainsKey(original) && call.Arguments.Any(argument => JvmWordArrays.IsArray(argument.Type));
+
+    /// <summary>Whether a copy takes or gives an array of words, which the function it is of does not know (#3420).</summary>
+    private static bool TakesArray(IrFunction copy, IrFunction function)
+      => copy.Parameters.Zip(function.Parameters, (taken, parameter) => (taken.Type, parameter.Type)).Append((copy.ReturnType, function.ReturnType)).Any(pair => JvmWordArrays.IsArray(pair.Item2) && !JvmWordArrays.IsArray(pair.Item1));
 
     /// <summary>Whether an argument is a word that was never an arbitrary-precision integer.</summary>
     private static bool IsComputedWord(IrExpr argument) => argument.Type == IrType.U64 && argument is not (IrConst or IrConvert { Operand.Type.IsBigInt: true });
