@@ -7,6 +7,7 @@ using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.PowerBasic;
 using Polypiler.Core.IR;
 using Polypiler.Core.Verification.Runners;
+using Polypiler.Core.Verification.Running;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
 using Polypiler.Tests.Acceptance.Runners;
@@ -190,6 +191,110 @@ public sealed class PowerBasicDifferentialTests {
   /// that see a change of the list - each call with the outcome the C# compiler's build and the
   /// interpreter give it.
   /// </summary>
+  /// <summary>
+  /// #2832: ECMA-262's ToInt32 and ToUint32 of numbers on each side of every boundary - the fraction, 2^31,
+  /// 2^32, 2^53, 2^84 and beyond, the subnormals, the zeros, the infinities and NaN - agree with the interpreter
+  /// whose ToWord the vectors of <c>spec/intrinsics/floatmath/toint32.yaml</c> check.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void EcmaWords_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    var x = new IrLocal("x", IrType.F64);
+    IrFunction Word(string name, IrIntrinsicOp op, IrType type)
+      => new(name, true, type, [x], [], new IrBlock([new IrReturn(new IrIntrinsic(op, type, [new IrLocalRef(x)]))]));
+    var module = new IrModule("Words", [Word("ToI32", IrIntrinsicOp.ToInt32, IrType.I32), Word("ToU32", IrIntrinsicOp.ToUint32, IrType.U32)]);
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    double[] numbers = [
+      0.0, -0.0, 1.5, -1.5, 0.9999999999999999, -0.9999999999999999, 2147483647.0, 2147483647.75, 2147483648.0, -2147483648.0, -2147483649.0,
+      4294967295.0, 4294967295.5, 4294967296.0, -4294967296.0, 4294967301.0, -4294967301.0, 9007199254740993.0, 9007199254740994.0, -9007199254740994.0,
+      BitConverter.Int64BitsToDouble(0x41F0000000500000), BitConverter.Int64BitsToDouble(0x43F0000000000002), 1.9342813113834067e25, 1e20, -1e20,
+      double.MaxValue, double.MinValue, double.Epsilon, -double.Epsilon, double.NaN, double.PositiveInfinity, double.NegativeInfinity
+    ];
+    var calls = numbers.SelectMany(number => new[] { new PrototypeCall("ToI32", [number]), new PrototypeCall("ToU32", [number]) }).ToList();
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != reference)
+        mismatches.Add($"{calls[index]}: interpreter {reference}, powerbasic {outcomes[index]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
+  /// <summary>
+  /// #2832: the ECMA-262 text of an integer - zero, both signs, and the ends of a byte, an INTEGER, a LONG and a
+  /// QUAD - agrees with the interpreter's.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void EcmaTextOfIntegers_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    IrFunction Text(string name, IrType type) {
+      var x = new IrLocal("x", type);
+      return new(name, true, IrType.String, [x], [], new IrBlock([new IrReturn(new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [new IrLocalRef(x)]))]));
+    }
+
+    var module = new IrModule("Texts", [Text("OfByte", IrType.U8), Text("OfShort", IrType.I16), Text("OfInt", IrType.I32), Text("OfLong", IrType.I64)]);
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    List<PrototypeCall> calls = [
+      new("OfByte", [(byte)0]), new("OfByte", [(byte)255]), new("OfShort", [(short)-32768]), new("OfShort", [(short)32767]),
+      new("OfInt", [0]), new("OfInt", [-1]), new("OfInt", [7]), new("OfInt", [int.MinValue]), new("OfInt", [int.MaxValue]),
+      new("OfLong", [0L]), new("OfLong", [-10L]), new("OfLong", [long.MinValue]), new("OfLong", [long.MaxValue]), new("OfLong", [999999999999999999L])
+    ];
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != reference)
+        mismatches.Add($"{calls[index]}: interpreter {reference}, powerbasic {outcomes[index]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
+  /// <summary>
+  /// #2836: the ECMA-262 text of doubles of every class - NaN, the infinities, both zeros, integers on both sides
+  /// of 2^53, fractions, the edges of both exponent layouts (1e21, 1e-6), the subnormals, the largest double,
+  /// powers of two whose neighbour below lies closer, and numbers whose shortest digits have a tie - agrees with
+  /// the interpreter's.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void EcmaTextOfDoubles_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    var x = new IrLocal("x", IrType.F64);
+    var module = new IrModule("Texts", [new IrFunction("OfDouble", true, IrType.String, [x], [],
+      new IrBlock([new IrReturn(new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [new IrLocalRef(x)]))]))]);
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    double[] numbers = [
+      double.NaN, double.PositiveInfinity, double.NegativeInfinity, 0.0, -0.0, 1.0, -7.0, 5.0, 1.5, -1.5, 0.1, 0.2, 0.3, 1.0 / 3, 2.0 / 3, 123.456, -0.000123,
+      9007199254740991.0, 9007199254740992.0, 9007199254740994.0, 18014398509481984.0, 4611686018427387904.0, 1e20, 123456789012345680000.0,
+      1e21, BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(1e21) - 1), 1.5e300, 1e-6, BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(1e-6) - 1),
+      1e-7, 1.2345e-7, double.Epsilon, -double.Epsilon, 2.2250738585072014e-308, 2.225073858507201e-308, double.MaxValue, double.MinValue,
+      Math.Pow(2, -1022), Math.Pow(2, -1000), Math.Pow(2, 100), Math.Pow(2, 1023), 5e-324 * 3, 9.5, 0.5, 2.5e-5, 4.35, 0.000001, 100, 1e100
+    ];
+    var calls = numbers.Select(number => new PrototypeCall("OfDouble", [number])).ToList();
+    // The subnormals expand 5^1074 in decimal digits, some seconds each under DOSBox.
+    var limits = RunLimits.Default;
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName, new RunLimits(TimeSpan.FromMinutes(5), limits.MemoryBytes, limits.OutputBytes, limits.Processes));
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != reference)
+        mismatches.Add($"{numbers[index]:R}: interpreter {reference}, powerbasic {outcomes[index]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
   [TestCase("pb35")]
   [TestCase("pb36")]
   public void ListFixture_Interpreter_AndCompiledFixture_Agree(string dialect) {

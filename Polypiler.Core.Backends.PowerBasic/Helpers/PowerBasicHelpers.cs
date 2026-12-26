@@ -181,6 +181,30 @@ internal static class PowerBasicHelpers {
   /// <summary>The <c>DOUBLE</c> of the bits of a <c>QUAD</c>.</summary>
   public const string BitsDouble = "PlyFromBits#";
 
+  /// <summary>ECMA-262's <c>ToUint32</c>: a <c>DOUBLE</c> without its fraction, modulo 2^32; a NaN and the infinities give 0.</summary>
+  public const string ToUint32 = "PlyToU32???";
+
+  /// <summary>ECMA-262's <c>ToInt32</c>: <see cref="ToUint32"/> read as a two's complement number.</summary>
+  public const string ToInt32 = "PlyToI32&";
+
+  /// <summary>
+  /// ECMA-262's <c>Number::toString</c> of a <c>DOUBLE</c> (#2836): the shortest digits that read back as the
+  /// number, the closest of them to it, in JavaScript's layout.
+  /// </summary>
+  public const string FormatDouble = "PlyFmtD$";
+
+  /// <summary>Two to a power, or five to its negation for a negative one, in limbs of nine decimal digits: an exact expansion.</summary>
+  public const string DecimalPower = "PlyDecPow$";
+
+  /// <summary>The sum of two numbers in limbs.</summary>
+  public const string DecimalAdd = "PlyDecAdd$";
+
+  /// <summary>The decimal digits of a number in limbs times an integer below 10^18.</summary>
+  public const string DecimalText = "PlyDecText$";
+
+  /// <summary>A number in limbs of nine decimal digits, the lowest first, each a <c>LONG</c> of a string, times a factor up to 5^13.</summary>
+  public const string DecimalMultiply = "PlyDecMul$";
+
   private const string Source = """
     FUNCTION PlyWrapU32???(BYVAL x AS EXT)
       LOCAL d AS DWORD
@@ -760,6 +784,278 @@ internal static class PowerBasicHelpers {
     END FUNCTION
     """;
 
+  // The number is integral in an EXT, and so is its quotient by 2^32, a power of two: the remainder
+  // t - INT(t / 2^32) * 2^32 is exact for every finite DOUBLE, 0 from 2^84 on, where 2^32 divides it.
+  private const string WordSource = """
+    FUNCTION PlyToU32???(BYVAL d AS DOUBLE)
+      LOCAL t AS EXT, r AS DWORD
+      r = 0
+      IF PlyIsNaN%(d) = 0 AND PlyIsInf%(d) = 0 THEN
+        t = d
+        t = FIX(t)
+        t = t - INT(t / 4294967296) * 4294967296
+        r = t
+      END IF
+      PlyToU32??? = r
+    END FUNCTION
+
+    FUNCTION PlyToI32&(BYVAL d AS DOUBLE)
+      LOCAL t AS EXT, r AS LONG
+      t = PlyToU32???(d)
+      IF t >= 2147483648 THEN
+        t = t - 4294967296
+      END IF
+      r = t
+      PlyToI32& = r
+    END FUNCTION
+    """;
+
+  // The digits of ECMA-262 6.1.6.1.20 with the closest choice of its second note, as V8 and .NET print them.
+  // A finite double is m * 2^e. The halfway points to its neighbours bound the numbers that read back as it,
+  // both included when m is even, since a tie rounds to the even neighbour. Times 2 (or 4 where the
+  // neighbour below lies closer, at a power of two), the bounds and the number are integers times 2^p,
+  // expanded exactly as decimal digits: times 2^p for p >= 0, times 5^-p with -p places after the point
+  // otherwise. The shortest decimal is the first prefix length at which a multiple of its unit lies inside
+  // the bounds; of those, the one closest to the number, even on a tie.
+  private const string TextSource = """
+    FUNCTION PlyDecMul$(BYVAL a AS STRING, BYVAL f AS LONG)
+      LOCAL i AS INTEGER, c AS QUAD, t AS QUAD, r AS STRING
+      r = a
+      c = 0
+      i = 1
+      DO WHILE i <= LEN(a)
+        t = CVL(MID$(a, i, 4))
+        t = t * f + c
+        c = t \ 1000000000
+        MID$(r, i, 4) = MKL$(t - c * 1000000000)
+        i = i + 4
+      LOOP
+      DO WHILE c > 0
+        t = c \ 1000000000
+        r = r + MKL$(c - t * 1000000000)
+        c = t
+      LOOP
+      PlyDecMul$ = r
+    END FUNCTION
+
+    FUNCTION PlyDecAdd$(BYVAL a AS STRING, BYVAL b AS STRING)
+      LOCAL i AS INTEGER, c AS LONG, t AS LONG, r AS STRING
+      IF LEN(a) < LEN(b) THEN
+        r = a
+        a = b
+        b = r
+      END IF
+      r = a
+      c = 0
+      i = 1
+      DO WHILE i <= LEN(a)
+        t = CVL(MID$(a, i, 4)) + c
+        IF i <= LEN(b) THEN
+          t = t + CVL(MID$(b, i, 4))
+        END IF
+        c = 0
+        IF t >= 1000000000 THEN
+          t = t - 1000000000
+          c = 1
+        END IF
+        MID$(r, i, 4) = MKL$(t)
+        i = i + 4
+      LOOP
+      IF c > 0 THEN
+        r = r + MKL$(c)
+      END IF
+      PlyDecAdd$ = r
+    END FUNCTION
+
+    FUNCTION PlyDecPow$(BYVAL p AS INTEGER)
+      LOCAL r AS STRING, f AS LONG, b AS LONG, chunk AS LONG, steps AS INTEGER
+      r = MKL$(1)
+      b = 2
+      chunk = 1073741824
+      steps = 30
+      IF p < 0 THEN
+        p = -p
+        b = 5
+        chunk = 1220703125
+        steps = 13
+      END IF
+      DO WHILE p >= steps
+        r = PlyDecMul$(r, chunk)
+        p = p - steps
+      LOOP
+      f = 1
+      DO WHILE p > 0
+        f = f * b
+        p = p - 1
+      LOOP
+      IF f > 1 THEN
+        r = PlyDecMul$(r, f)
+      END IF
+      PlyDecPow$ = r
+    END FUNCTION
+
+    FUNCTION PlyDecText$(BYVAL x AS STRING, BYVAL n AS QUAD)
+      LOCAL r AS STRING, h AS QUAD, i AS INTEGER
+      h = n \ 1000000000
+      x = PlyDecAdd$(PlyDecMul$(x, n - h * 1000000000), MKL$(0) + PlyDecMul$(x, h))
+      i = LEN(x) - 3
+      DO WHILE i > 1 AND CVL(MID$(x, i, 4)) = 0
+        i = i - 4
+      LOOP
+      r = LTRIM$(STR$(CVL(MID$(x, i, 4))))
+      i = i - 4
+      DO WHILE i >= 1
+        r = r + RIGHT$(STR$(1000000000 + CVL(MID$(x, i, 4))), 9)
+        i = i - 4
+      LOOP
+      PlyDecText$ = r
+    END FUNCTION
+
+    FUNCTION PlyFmtD$(BYVAL d AS DOUBLE)
+      LOCAL s AS STRING, h AS DWORD, lo AS DWORD, e AS INTEGER, p AS INTEGER, m AS QUAD, f AS QUAD, sign AS STRING
+      LOCAL lw AS STRING, vw AS STRING, hw AS STRING, w AS INTEGER, j AS INTEGER, k AS INTEGER, n AS INTEGER, z AS INTEGER
+      LOCAL ll AS INTEGER, lv AS INTEGER, lh AS INTEGER, inside AS INTEGER, found AS INTEGER, t AS INTEGER
+      LOCAL lp AS QUAD, vp AS QUAD, hp AS QUAD, c AS QUAD, top AS QUAD, sd AS QUAD, dg AS STRING, r AS STRING, x AS STRING
+      s = MKD$(d)
+      h = CVDWD(MID$(s, 5, 4))
+      lo = CVDWD(LEFT$(s, 4))
+      sign = ""
+      IF h >= 2147483648 THEN
+        sign = "-"
+        h = h - 2147483648
+      END IF
+      IF h >= 2146435072 THEN
+        IF h = 2146435072 AND lo = 0 THEN
+          PlyFmtD$ = sign + "Infinity"
+        ELSE
+          PlyFmtD$ = "NaN"
+        END IF
+        EXIT FUNCTION
+      END IF
+      e = h \ 1048576
+      m = h - e * 1048576
+      m = m * 4294967296 + lo
+      IF e = 0 AND m = 0 THEN
+        PlyFmtD$ = "0"
+        EXIT FUNCTION
+      END IF
+      IF e > 0 THEN
+        m = m + 4503599627370496
+        e = e - 1075
+      ELSE
+        e = -1074
+      END IF
+      IF e <= 0 AND e > -53 THEN
+        f = 1
+        t = e
+        DO WHILE t < 0
+          f = f * 2
+          t = t + 1
+        LOOP
+        IF m MOD f = 0 THEN
+          PlyFmtD$ = sign + LTRIM$(STR$(m \ f))
+          EXIT FUNCTION
+        END IF
+      END IF
+      inside = 0
+      IF m MOD 2 = 0 THEN
+        inside = -1
+      END IF
+      IF m = 4503599627370496 AND e > -1074 THEN
+        p = e - 2
+        x = PlyDecPow$(p)
+        lw = PlyDecText$(x, 4 * m - 1)
+        vw = PlyDecText$(x, 4 * m)
+        hw = PlyDecText$(x, 4 * m + 2)
+      ELSE
+        p = e - 1
+        x = PlyDecPow$(p)
+        lw = PlyDecText$(x, 2 * m - 1)
+        vw = PlyDecText$(x, 2 * m)
+        hw = PlyDecText$(x, 2 * m + 1)
+      END IF
+      w = LEN(hw)
+      lw = STRING$(w - LEN(lw), "0") + lw
+      vw = STRING$(w - LEN(vw), "0") + vw
+      ll = w
+      DO WHILE ll > 0 AND MID$(lw, ll, 1) = "0"
+        ll = ll - 1
+      LOOP
+      lv = w
+      DO WHILE lv > 0 AND MID$(vw, lv, 1) = "0"
+        lv = lv - 1
+      LOOP
+      lh = w
+      DO WHILE lh > 0 AND MID$(hw, lh, 1) = "0"
+        lh = lh - 1
+      LOOP
+      lp = 0
+      vp = 0
+      hp = 0
+      found = 0
+      j = 0
+      DO WHILE found = 0
+        j = j + 1
+        lp = lp * 10 + ASC(MID$(lw, j, 1)) - 48
+        vp = vp * 10 + ASC(MID$(vw, j, 1)) - 48
+        hp = hp * 10 + ASC(MID$(hw, j, 1)) - 48
+        c = lp
+        IF ll > j OR inside = 0 THEN
+          c = lp + 1
+        END IF
+        top = hp
+        IF lh <= j AND inside = 0 THEN
+          top = hp - 1
+        END IF
+        IF c <= top THEN
+          found = -1
+        END IF
+      LOOP
+      sd = vp
+      t = 0
+      IF j < w THEN
+        t = ASC(MID$(vw, j + 1, 1)) - 48
+      END IF
+      IF t > 5 OR t = 5 AND lv > j + 1 OR t = 5 AND lv <= j + 1 AND vp MOD 2 = 1 THEN
+        sd = vp + 1
+      END IF
+      IF sd < c THEN
+        sd = c
+      ELSEIF sd > top THEN
+        sd = top
+      END IF
+      dg = LTRIM$(STR$(sd))
+      z = 0
+      DO WHILE RIGHT$(dg, 1) = "0"
+        dg = LEFT$(dg, LEN(dg) - 1)
+        z = z + 1
+      LOOP
+      k = LEN(dg)
+      n = k + z + w - j
+      IF p < 0 THEN
+        n = n + p
+      END IF
+      IF k <= n AND n <= 21 THEN
+        r = dg + STRING$(n - k, "0")
+      ELSEIF 0 < n AND n <= 21 THEN
+        r = LEFT$(dg, n) + "." + MID$(dg, n + 1)
+      ELSEIF -6 < n AND n <= 0 THEN
+        r = "0." + STRING$(-n, "0") + dg
+      ELSE
+        r = LEFT$(dg, 1)
+        IF k > 1 THEN
+          r = r + "." + MID$(dg, 2)
+        END IF
+        IF n - 1 < 0 THEN
+          r = r + "e-" + LTRIM$(STR$(1 - n))
+        ELSE
+          r = r + "e+" + LTRIM$(STR$(n - 1))
+        END IF
+      END IF
+      PlyFmtD$ = sign + r
+    END FUNCTION
+    """;
+
   private const string ObjectSource = """
     FUNCTION PlyRef&(BYVAL h AS LONG)
       IF h = 0 THEN
@@ -770,7 +1066,7 @@ internal static class PowerBasicHelpers {
     """;
 
   private static readonly Lazy<IReadOnlyDictionary<string, PbProcedure>> _declarations = new(() =>
-    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource + "\n\n" + ObjectSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
+    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource + "\n\n" + WordSource + "\n\n" + TextSource + "\n\n" + ObjectSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
 
   /// <summary>Every helper, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
@@ -779,6 +1075,7 @@ internal static class PowerBasicHelpers {
     High64, Low64, Join64, AsQuad, AsQword,
     IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat,
     HalfwayDouble, ResidualSign, SideDouble, AddDouble, SubtractDouble, MultiplyDouble, DivideDouble, DoubleBits, BitsDouble,
+    ToUint32, ToInt32, DecimalMultiply, DecimalAdd, DecimalPower, DecimalText, FormatDouble,
     Reference
   ];
 
@@ -804,6 +1101,11 @@ internal static class PowerBasicHelpers {
     MultiplyDouble or DivideDouble => [HalfwayDouble, ResidualSign, SideDouble],
     DoubleBits => [Join64],
     BitsDouble => [High64, Low64],
+    ToUint32 => [IsNaN, IsInfinity],
+    ToInt32 => [ToUint32],
+    DecimalPower => [DecimalMultiply],
+    DecimalText => [DecimalMultiply, DecimalAdd],
+    FormatDouble => [DecimalPower, DecimalText],
     _ => []
   };
 

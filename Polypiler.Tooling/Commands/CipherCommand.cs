@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Polypiler.Core.Verification.Running;
+using Polypiler.Tooling.Bench;
 using Polypiler.Tooling.Cipher;
 using Polypiler.Tooling.Corpus;
 using Polypiler.Tooling.Toolchains;
@@ -23,7 +25,8 @@ namespace Polypiler.Tooling.Commands;
 /// </summary>
 /// <param name="runner">Starts polypiler and the toolchains.</param>
 /// <param name="currentDirectory">Where the search for the repository root starts.</param>
-public sealed class CipherCommand(IProcessRunner runner, string currentDirectory) {
+/// <param name="emulation">The runner of the plans of PB-Compiler and DOSBox-X for a repository root (#2821).</param>
+public sealed class CipherCommand(IProcessRunner runner, string currentDirectory, Func<string, ICrossLanguageRunner> emulation) {
 
   /// <summary>The verb the command is invoked by.</summary>
   public const string Verb = "cipher";
@@ -40,6 +43,18 @@ public sealed class CipherCommand(IProcessRunner runner, string currentDirectory
   /// <summary>Creates the command for this machine.</summary>
   public CipherCommand()
     : this(new ProcessRunner(), Environment.CurrentDirectory) { }
+
+  /// <summary>Creates the command with the toolchains of <c>tooling/toolchains.lock</c> for the emulator's plans.</summary>
+  /// <param name="runner">Starts polypiler and the toolchains.</param>
+  /// <param name="currentDirectory">Where the search for the repository root starts.</param>
+  public CipherCommand(IProcessRunner runner, string currentDirectory)
+    : this(runner, currentDirectory, Emulator) { }
+
+  /// <summary>The runner of the plans of the toolchains <c>tooling/toolchains.lock</c> below a repository root pins.</summary>
+  public static ICrossLanguageRunner Emulator(string root) {
+    var resolver = BenchCommand.LockToolchains(root).Resolver;
+    return new CrossLanguageRunner(SandboxFactory.ForHost(resolver), resolver);
+  }
 
   /// <summary>Runs the arguments that follow the verb and returns the exit code.</summary>
   public int Run(IReadOnlyList<string> args, TextWriter output, TextWriter error) {
@@ -114,7 +129,9 @@ public sealed class CipherCommand(IProcessRunner runner, string currentDirectory
     }
 
     var polypiler = options.TryGetValue("--polypiler", out var given) ? Command(given) : Command(Path.Combine(root, "Polypiler.Cli", "bin", "Release", "net10.0", "polypiler.dll"));
-    var harness = new KatHarness(runner, polypiler, corpus, Path.Combine(root, Goldens), Path.GetFullPath(options.GetValueOrDefault("--work") ?? Path.Combine(root, Work)));
+    var harness = new KatHarness(runner, polypiler, corpus, Path.Combine(root, Goldens), Path.GetFullPath(options.GetValueOrDefault("--work") ?? Path.Combine(root, Work))) {
+      Emulation = () => emulation(root)
+    };
     // Every golden file is read before anything runs, so that a missing one stops the run at once.
     foreach (var file in files) {
       try {
