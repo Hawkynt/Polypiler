@@ -327,6 +327,7 @@ internal sealed partial class KotlinLowerer {
 
       var values = new IrExpr?[given.Length];
       foreach (var index in order) {
+        var (mark, jumps) = (this._pending.Count, this._jumpingValues);
         var value = this.Coerce(this.Expression(given[index]!, signature.Parameters[index]), signature.Parameters[index], given[index]!);
         // An argument whose statements run before the call's statement takes the receiver and the arguments before it along (#3567).
         if (this._jumpingValues > jumps) {
@@ -558,6 +559,9 @@ internal sealed partial class KotlinLowerer {
 
     if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name == "orEmpty" && arguments.Count == 0)
       return this.OrEmpty(raw);
+
+    if (raw.Type is { IsOptional: true, Underlying: { IsArray: true } or { IsCollection: true } } && member.Name == "orEmpty" && arguments.Count == 0)
+      return this.OrEmptyOf(raw);
 
     if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name is "isNullOrEmpty" or "isNullOrBlank" && arguments.Count == 0) {
       var text = this.Once(raw, "text");
