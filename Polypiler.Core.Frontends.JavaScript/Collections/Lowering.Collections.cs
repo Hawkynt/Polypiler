@@ -53,7 +53,9 @@ internal sealed partial class Lowering {
     switch (node) {
       case MemberExpression { Computed: true } element when this.ListOf(element.Object) is { } list:
         this.AccessesElements = true;
-        return Read(ListOp(IrCollectionOp.ListGet, list, this.Expression(element.Object), this.ListIndex(element.Property)));
+        var items = this.Expression(element.Object);
+        var index = this.ListIndex(element.Property);
+        return list.Element!.IsObject && !this.InRange(element) ? this.Absent(element, list, items, index) : Read(ListOp(IrCollectionOp.ListGet, list, items, index));
       case MemberExpression { Computed: false, Property: Identifier { Name: "length" } } length when this.ListOf(length.Object) is { } list:
         return ListOp(IrCollectionOp.ListCount, list, this.Expression(length.Object));
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } member } call when this.ListOf(member.Object) is { } list:
@@ -97,6 +99,24 @@ internal sealed partial class Lowering {
       ? new IrIf(new IrBinary(IrBinaryOp.Less, Count(), target), new IrBlock([Thrown("store past the end leaves a hole")]), null)
       : new IrWhile(new IrBinary(IrBinaryOp.Less, Count(), target), new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, items, hole))])));
   }
+
+  /// <summary>
+  /// An element of a list of objects at an index nothing proves inside it (#3372): JavaScript reads <c>undefined</c> outside, which
+  /// the import reads as the null reference the type of the elements holds. Where the module tells the two apart at the value
+  /// (<see cref="TypeInference.Told"/>), the read is refused.
+  /// </summary>
+  private IrExpr Absent(MemberExpression element, IrType list, IrExpr items, IrExpr index) {
+    if (types.Told(element))
+      throw this.Unsupported(element, "an element of a list of objects outside it or in a hole, which is undefined, where the module tells undefined from null");
+
+    var (inside, read) = this.ListGuard(list, items, index);
+    return new IrConditional(inside, read, new IrNull(list.Element!));
+  }
+
+  /// <summary>Whether an element read is at the variable of a loop the length of the list it reads bounds.</summary>
+  private bool InRange(MemberExpression member) => member is { Object: Identifier array, Property: Identifier index }
+    && this._model.Bindings.GetValueOrDefault(array) is { } arrayBinding && this._model.Bindings.GetValueOrDefault(index) is { } indexBinding
+    && this._inRange.Contains((indexBinding, arrayBinding));
 
   /// <summary>An index of a list as an <c>int32</c>; one outside the list traps.</summary>
   private IrExpr ListIndex(Node node) => Convert(this.Index(node), IrType.I32);
@@ -493,6 +513,13 @@ internal sealed partial class Lowering {
     if (types.Holes(assignment) && type.IsOptional)
       into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, ListOp(IrCollectionOp.ListCount, list, target), index),
         new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, None(type, true)))])));
+
+    // A store past the length of a list of objects grows it, and its holes read as the null reference (#3372); where the module
+    // tells undefined from null at an element of the list, the store keeps the trap past the end (caveat js-oob-read).
+    if (type.IsObject && !types.ToldHolder(element.Object)) {
+      into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, ListOp(IrCollectionOp.ListCount, list, target), index),
+        new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, new IrNull(type)))])));
+    }
 
     IrStmt set = new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, target, index, stored));
     // A store no proof keeps inside an Array made with elements throws past the length, where JavaScript would leave a hole (#2732).
