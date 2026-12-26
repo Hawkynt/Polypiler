@@ -6,11 +6,11 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Threading.Tasks;
 using NUnit.Framework;
 using Polypiler.Core.Frontends.Python;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 using Polypiler.Tests.Frontends.Python.Support;
 
 namespace Polypiler.Tests.Acceptance.Python;
@@ -38,26 +38,14 @@ public sealed class PythonSyntaxOracleTests {
   private static List<JsonElement> Ask(IEnumerable<string> requests) {
     var start = new ProcessStartInfo("python3") {
       RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
-      StandardOutputEncoding = Encoding.UTF8
+      StandardOutputEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false)
     };
     foreach (var argument in new[] { "-I", "-B", Oracle })
       start.ArgumentList.Add(argument);
 
-    using var process = Process.Start(start)!;
-    var output = new List<JsonElement>();
-    var reader = Task.Run(() => {
-      while (process.StandardOutput.ReadLine() is { } line)
-        output.Add(JsonDocument.Parse(line).RootElement.Clone());
-    });
-    var errors = process.StandardError.ReadToEndAsync();
-    using (var input = new StreamWriter(process.StandardInput.BaseStream, new UTF8Encoding(false)))
-      foreach (var request in requests)
-        input.WriteLine(request);
-
-    reader.Wait();
-    process.WaitForExit();
-    Assert.That(process.ExitCode, Is.Zero, errors.Result);
-    return output;
+    var process = ChildProcess.Run(start, input: string.Concat(requests.Select(request => request + Environment.NewLine)));
+    Assert.That(process.ExitCode, Is.Zero, process.Stderr);
+    return [.. process.Stdout.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => JsonDocument.Parse(line).RootElement.Clone())];
   }
 
   private static Verdict Of(JsonElement result) => new(
@@ -113,9 +101,8 @@ public sealed class PythonSyntaxOracleTests {
     foreach (var argument in new[] { "-I", "-c", "import sysconfig; print(sysconfig.get_paths()['stdlib'])" })
       start.ArgumentList.Add(argument);
 
-    using var process = Process.Start(start)!;
-    var library = process.StandardOutput.ReadToEnd().Trim();
-    process.WaitForExit();
+    var process = ChildProcess.Run(start);
+    var library = process.Stdout.Trim();
     return Directory.Exists(library) ? library : null;
   }
 

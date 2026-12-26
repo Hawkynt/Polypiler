@@ -8,6 +8,7 @@ using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.Batch;
 
@@ -360,34 +361,25 @@ public sealed class BatchBackendTests {
   /// How long a native <c>cmd.exe</c> run may take: the soft-float kernels of #1762 run IEEE-754 arithmetic in
   /// pure cmd, which a loaded Windows runner needs more than 45 s for (#2973).
   /// </summary>
-  private const int NativeRunMilliseconds = 180_000;
+  private static readonly TimeSpan NativeRunLimit = TimeSpan.FromMilliseconds(180_000);
 
+  /// <summary>
+  /// Runs a script in a native <c>cmd.exe</c> with an empty standard input, both streams drained at once (#3548),
+  /// and logs how long it ran and when its first output came, which tells a stall before the first byte (start-up,
+  /// console) from a slow script.
+  /// </summary>
   internal static (int ExitCode, byte[] StandardOutput, string StandardError) NativeRun(string directory, string file) {
     var command = Path.Combine(Environment.SystemDirectory, "cmd.exe");
     TestContext.Out.WriteLine($"{Environment.OSVersion}; cmd.exe {FileVersionInfo.GetVersionInfo(command).FileVersion}");
-    var start = new ProcessStartInfo(command) {
-      WorkingDirectory = directory,
-      UseShellExecute = false,
-      RedirectStandardOutput = true,
-      RedirectStandardError = true
-    };
+    var start = new ProcessStartInfo(command) { WorkingDirectory = directory };
     start.Environment.Remove("ERRORLEVEL");
     foreach (var argument in new[] { "/d", "/e:on", "/v:off", "/c", file })
       start.ArgumentList.Add(argument);
-    using var shell = Process.Start(start)!;
-    using var stdoutBuffer = new MemoryStream();
-    var stdoutTask = shell.StandardOutput.BaseStream.CopyToAsync(stdoutBuffer);
-    var stderrTask = shell.StandardError.ReadToEndAsync();
-    if (!shell.WaitForExit(NativeRunMilliseconds)) {
-      shell.Kill(entireProcessTree: true);
-      shell.WaitForExit();
-      stdoutTask.GetAwaiter().GetResult();
-      var err = stderrTask.GetAwaiter().GetResult();
-      var outText = System.Text.Encoding.UTF8.GetString(stdoutBuffer.ToArray());
-      Assert.Fail($"Native cmd.exe timed out. stdout='{outText}' stderr='{err}'");
-    }
-    stdoutTask.GetAwaiter().GetResult();
-    return (shell.ExitCode, stdoutBuffer.ToArray(), stderrTask.GetAwaiter().GetResult());
+    var run = ChildProcess.Start(start, NativeRunLimit);
+    TestContext.Out.WriteLine(run.Timing);
+    if (run.TimedOut)
+      Assert.Fail("Native cmd.exe timed out. " + run.Report());
+    return (run.ExitCode, run.StdoutBytes, run.Stderr);
   }
 
 }

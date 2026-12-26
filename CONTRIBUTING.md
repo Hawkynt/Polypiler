@@ -305,6 +305,12 @@ file that is not Gherkin fails the build.
   The current directory is never changed, so the scenarios run in parallel like every other test.
   An `IScenarioObserver` registered in the Reqnroll container is told about every scenario —
   feature, scenario, passed or not, the command lines and their results — before the workspace goes.
+- **A child process starts through `ChildProcess`** (`Polypiler.Tests.Acceptance/Support/`), never
+  `Process.Start` and `ReadToEnd`: reading stdout to its end before stderr stalls when the child fills
+  the stderr pipe first (#3548). `ChildProcess.Run` drains both streams at once, gives the child an
+  empty standard input unless the test passes one, kills the whole tree at the limit (10 minutes
+  unless the test names one) and fails the test with the time to the first output byte, each stream's
+  state and its last characters. `ChildProcess.Start` returns the timed-out run instead of failing.
 - **Every scenario leaves an evidence bundle** (PRD §6.6): `artifacts/evidence/<feature-slug>/<scenario-slug>/`
   with `evidence.json` ([`spec/schemas/evidence.schema.json`](spec/schemas/evidence.schema.json)) and
   byte-for-byte copies of what was attached, written after the last step whether the scenario passed

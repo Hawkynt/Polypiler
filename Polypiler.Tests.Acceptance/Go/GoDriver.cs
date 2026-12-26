@@ -11,6 +11,7 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Go.Printing;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.Go;
 
@@ -187,11 +188,10 @@ internal static class GoDriver {
     start.Environment["GOPROXY"] = "off";
     start.Environment["GOFLAGS"] = "-mod=mod";
     start.Environment["CGO_ENABLED"] = "0";
-    using var process = Process.Start(start)!;
-    var output = process.StandardOutput.ReadToEndAsync();
-    var errors = process.StandardError.ReadToEndAsync();
-    process.WaitForExit();
-    return (process.ExitCode, output.Result, errors.Result);
+    var process = ChildProcess.Run(start);
+    var output = process.Stdout;
+    var errors = process.Stderr;
+    return (process.ExitCode, output, errors);
   }
 
   /// <summary>

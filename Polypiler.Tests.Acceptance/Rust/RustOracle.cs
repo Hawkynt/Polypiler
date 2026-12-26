@@ -9,6 +9,7 @@ using NUnit.Framework;
 using Polypiler.Core.Frontends.Rust;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.Rust;
 
@@ -259,11 +260,10 @@ internal static class RustOracle {
     foreach (var argument in arguments)
       start.ArgumentList.Add(argument);
 
-    using var process = Process.Start(start)!;
-    var error = process.StandardError.ReadToEndAsync();
-    var output = process.StandardOutput.ReadToEnd();
-    process.WaitForExit();
-    return (process.ExitCode, output, error.Result);
+    var process = ChildProcess.Run(start);
+    var error = process.Stderr;
+    var output = process.Stdout;
+    return (process.ExitCode, output, error);
   }
 
 }

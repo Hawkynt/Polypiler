@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.DataFlow.Testing;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.IR;
 
@@ -46,11 +47,10 @@ public sealed class DirVerifierOracleTests {
 
   private static (int Exit, string Output, string Error) Opt(string path, string passes) {
     var start = new ProcessStartInfo("opt", [passes, "-disable-output", path]) { RedirectStandardOutput = true, RedirectStandardError = true };
-    using var process = Process.Start(start)!;
-    var error = process.StandardError.ReadToEndAsync();
-    var output = process.StandardOutput.ReadToEnd();
-    process.WaitForExit();
-    return (process.ExitCode, output, error.Result);
+    var process = ChildProcess.Run(start);
+    var error = process.Stderr;
+    var output = process.Stdout;
+    return (process.ExitCode, output, error);
   }
 
 }

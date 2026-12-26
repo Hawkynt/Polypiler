@@ -6,6 +6,7 @@ using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Cli;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.VBScript;
 
@@ -139,11 +140,8 @@ public sealed class VBScriptAcceptanceTests {
       RedirectStandardError = true,
       UseShellExecute = false
     };
-    using var process = Process.Start(psi)!;
-    var stdout = process.StandardOutput.ReadToEnd();
-    var stderr = process.StandardError.ReadToEnd();
-    process.WaitForExit(30_000);
-    return (process.ExitCode, stdout, stderr);
+    var run = ChildProcess.Run(psi, TimeSpan.FromSeconds(30));
+    return (run.ExitCode, run.Stdout, run.Stderr);
   }
 
 }

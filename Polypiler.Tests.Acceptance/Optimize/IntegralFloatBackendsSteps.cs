@@ -12,6 +12,7 @@ using Polypiler.Core;
 using Polypiler.Core.Verification.Runners;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Rust;
+using Polypiler.Tests.Acceptance.Support;
 using Reqnroll;
 
 namespace Polypiler.Tests.Acceptance.Optimize;
@@ -131,10 +132,9 @@ public sealed class IntegralFloatBackendsSteps {
       "-e", $"print join(',', map {{ Idx::f($_) }} {_arguments[0]}..{_arguments[^1]}), \"\\n\""]) {
       RedirectStandardOutput = true, RedirectStandardError = true
     };
-    using var process = Process.Start(start)!;
-    var output = process.StandardOutput.ReadToEnd();
-    var error = process.StandardError.ReadToEnd();
-    process.WaitForExit();
+    var process = ChildProcess.Run(start);
+    var output = process.Stdout;
+    var error = process.Stderr;
     Assert.That(process.ExitCode, Is.Zero, error);
     return [.. output.Trim().Split(',').Select(value => int.Parse(value, CultureInfo.InvariantCulture))];
   }

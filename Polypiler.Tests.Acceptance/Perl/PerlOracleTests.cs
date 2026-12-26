@@ -10,6 +10,7 @@ using NUnit.Framework;
 using Polypiler.Core.Frontends.Perl;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.Perl;
 
@@ -57,12 +58,8 @@ public sealed class PerlOracleTests {
     start.ArgumentList.Add(outline);
     start.ArgumentList.Add(file);
     start.ArgumentList.Add(errors);
-    using (var process = Process.Start(start)!) {
-      process.StandardInput.Close();
-      process.WaitForExit();
-      if (process.ExitCode is 124 or 137)
-        return new("timeout", "", "");
-    }
+    if (ChildProcess.Run(start).ExitCode is 124 or 137)
+      return new("timeout", "", "");
     try {
       if (File.Exists(outline))
         return new("valid", File.ReadAllText(outline, Encoding.UTF8), "");
@@ -199,9 +196,7 @@ public sealed class PerlOracleTests {
     start.ArgumentList.Add("-MConfig");
     start.ArgumentList.Add("-e");
     start.ArgumentList.Add("print qq($Config{archlib}\\n$Config{privlib}\\n)");
-    using var process = Process.Start(start)!;
-    var folders = process.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-    process.WaitForExit();
+    var folders = ChildProcess.Run(start).Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
     foreach (var folder in folders)
       foreach (var entry in Directory.EnumerateFileSystemEntries(folder)) {
         var target = Path.Combine(lib, Path.GetFileName(entry));
@@ -242,17 +237,11 @@ public sealed class PerlOracleTests {
   [RequiresToolchain("perl")]
   public void TheExpressions_HavePerlsShape() {
     var expressions = ExpressionCorpus().Distinct(StringComparer.Ordinal).ToList();
-    var start = new ProcessStartInfo("perl") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, StandardOutputEncoding = Encoding.UTF8 };
+    var start = new ProcessStartInfo("perl") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, StandardOutputEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false) };
     start.ArgumentList.Add(Path.Combine(Oracle, "shape.pl"));
-    using var process = Process.Start(start)!;
-    var output = process.StandardOutput.ReadToEndAsync();
-    var errors = process.StandardError.ReadToEndAsync();
-    using (var input = new StreamWriter(process.StandardInput.BaseStream, new UTF8Encoding(false)))
-      foreach (var expression in expressions)
-        input.WriteLine(expression);
-    process.WaitForExit();
-    Assert.That(process.ExitCode, Is.Zero, errors.Result);
-    var shapes = output.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    var process = ChildProcess.Run(start, input: string.Concat(expressions.Select(expression => expression + Environment.NewLine)));
+    Assert.That(process.ExitCode, Is.Zero, process.Stderr);
+    var shapes = process.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
     Assert.That(shapes, Has.Length.EqualTo(expressions.Count));
 
     var disagreements = new List<string>();

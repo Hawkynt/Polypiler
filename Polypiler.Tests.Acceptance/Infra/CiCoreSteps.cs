@@ -78,11 +78,10 @@ public sealed class CiCoreSteps(ScenarioWorkspace workspace, CommandLog log) {
       start.Environment.Remove(name);
     start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
     start.Environment["DOTNET_NOLOGO"] = "1";
-    using var process = Process.Start(start)!;
-    var error = process.StandardError.ReadToEndAsync();
-    var output = process.StandardOutput.ReadToEnd();
-    process.WaitForExit();
-    log.Add(new CommandResult(process.ExitCode, output, error.Result));
+    var process = ChildProcess.Run(start);
+    var error = process.Stderr;
+    var output = process.Stdout;
+    log.Add(new CommandResult(process.ExitCode, output, error));
   }
 
   /// <summary>Checks that the last command failed.</summary>

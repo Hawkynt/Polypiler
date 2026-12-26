@@ -11,6 +11,7 @@ using Polypiler.Core.Types.SoftFloat;
 using Polypiler.Core.Verification.Generators;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.Types;
 
@@ -53,13 +54,8 @@ public sealed class QuadGccOracleTests {
   private static (int Code, string Output, string Error) Run(string program, IEnumerable<string> arguments, string input, string folder) {
     var start = new ProcessStartInfo(program, arguments) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
     start.Environment["TMPDIR"] = folder;
-    using var process = Process.Start(start)!;
-    var error = process.StandardError.ReadToEndAsync();
-    var output = process.StandardOutput.ReadToEndAsync();
-    process.StandardInput.Write(input);
-    process.StandardInput.Close();
-    process.WaitForExit();
-    return (process.ExitCode, output.Result, error.Result);
+    var run = ChildProcess.Run(start, input: input);
+    return (run.ExitCode, run.Stdout, run.Stderr);
   }
 
   /// <summary>A binary128 operand: mostly random bits around 1, sometimes any exponent, sometimes a special value.</summary>

@@ -5,6 +5,7 @@ using System.Text.Json;
 using NUnit.Framework;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.IR;
 
@@ -22,10 +23,9 @@ public sealed class InterpreterOracleTests {
   public void Lli_PrintsTheCommittedExpectation() {
     var folder = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "ir", "interp");
     var start = new ProcessStartInfo("lli", [Path.Combine(folder, "Structural.ll")]) { RedirectStandardOutput = true, RedirectStandardError = true };
-    using var process = Process.Start(start)!;
-    var output = process.StandardOutput.ReadToEnd();
-    var error = process.StandardError.ReadToEnd();
-    process.WaitForExit();
+    var process = ChildProcess.Run(start);
+    var output = process.Stdout;
+    var error = process.Stderr;
     Assert.That(process.ExitCode, Is.Zero, error);
 
     using var expected = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "Structural.expected.json")));

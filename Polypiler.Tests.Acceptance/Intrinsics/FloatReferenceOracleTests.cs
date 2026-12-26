@@ -3,6 +3,7 @@ using System.IO;
 using NUnit.Framework;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 using Polypiler.Tooling.Toolchains;
 
 namespace Polypiler.Tests.Acceptance.Intrinsics;
@@ -43,11 +44,10 @@ public sealed class FloatReferenceOracleTests {
     start.ArgumentList.Add(_script);
     foreach (var argument in arguments)
       start.ArgumentList.Add(argument);
-    using var process = Process.Start(start)!;
-    var error = process.StandardError.ReadToEndAsync();
-    var output = process.StandardOutput.ReadToEnd();
-    process.WaitForExit();
-    return (process.ExitCode, output.Replace("\r\n", "\n", System.StringComparison.Ordinal) + error.Result);
+    var process = ChildProcess.Run(start);
+    var error = process.Stderr;
+    var output = process.Stdout;
+    return (process.ExitCode, output.Replace("\r\n", "\n", System.StringComparison.Ordinal) + error);
   }
 
 }

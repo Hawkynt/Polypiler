@@ -94,14 +94,9 @@ public sealed class PowerBasicProgramsSteps(ScenarioWorkspace workspace) {
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()), Is.Empty);
     File.WriteAllText(Path.Combine(directory, "program.runtimeconfig.json"),
       $$"""{ "runtimeOptions": { "tfm": "net10.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{Environment.Version}}" } } }""");
-    using var process = Process.Start(new ProcessStartInfo("dotnet", [program]) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
-    process.StandardInput.Write(input);
-    process.StandardInput.Close();
-    var error = process.StandardError.ReadToEndAsync();
-    var output = process.StandardOutput.ReadToEnd();
-    process.WaitForExit();
-    Assert.That((process.ExitCode, error.Result), Is.EqualTo((0, "")));
-    return output;
+    var run = ChildProcess.Run(new ProcessStartInfo("dotnet", [program]), input: input);
+    Assert.That((run.ExitCode, run.Stderr), Is.EqualTo((0, "")));
+    return run.Stdout;
   }
 
 }

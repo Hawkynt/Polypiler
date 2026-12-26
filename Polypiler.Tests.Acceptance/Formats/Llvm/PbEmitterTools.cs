@@ -75,19 +75,7 @@ public sealed class PbEmitterTools(string pbc, string llvmBin) {
     foreach (var argument in arguments)
       info.ArgumentList.Add(argument);
 
-    using var process = Process.Start(info)!;
-    var output = process.StandardOutput.ReadToEndAsync();
-    var error = process.StandardError.ReadToEndAsync();
-    if (input != null)
-      process.StandardInput.Write(input);
-    process.StandardInput.Close();
-    if (!process.WaitForExit(_timeout)) {
-      process.Kill(true);
-      throw new TimeoutException($"{executable} {string.Join(' ', arguments)} ran longer than {_timeout}");
-    }
-
-    process.WaitForExit();
-    return new(process.ExitCode, output.Result, error.Result);
+    return ChildProcess.Run(info, _timeout, input).Result;
   }
 
 }

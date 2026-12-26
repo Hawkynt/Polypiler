@@ -16,7 +16,9 @@ namespace Polypiler.TestProbe;
 ///   <item><c>echo</c> copies standard input to standard output, byte for byte.</item>
 ///   <item><c>sleep &lt;ms&gt;</c> waits.</item>
 ///   <item><c>alloc &lt;MiB&gt;</c> allocates and touches that much memory, then holds it for 10 s.</item>
-///   <item><c>spew &lt;bytes&gt; [stderr]</c> writes that many bytes to standard output, or to standard error.</item>
+///   <item><c>spew &lt;bytes&gt; [stderr|both]</c> writes that many bytes to standard output, to standard error, or to each in turns
+///   of 8 KiB.</item>
+///   <item><c>stall &lt;bytes&gt;</c> writes that many bytes to each stream, then waits without end.</item>
 ///   <item><c>connect &lt;host&gt; &lt;port&gt;</c> opens a TCP connection.</item>
 ///   <item><c>write &lt;path&gt;</c> creates a file.</item>
 ///   <item><c>spawn &lt;n&gt; [detach]</c> starts n copies of itself that sleep 1 s and waits for them, exiting
@@ -39,6 +41,8 @@ internal static class Program {
       "alloc" when args.Length == 2 => Allocate(Number(args[1])),
       "spew" when args.Length == 2 => Spew(Number(args[1]), Console.OpenStandardOutput()),
       "spew" when args.Length == 3 && args[2] == "stderr" => Spew(Number(args[1]), Console.OpenStandardError()),
+      "spew" when args.Length == 3 && args[2] == "both" => SpewBoth(Number(args[1])),
+      "stall" when args.Length == 2 => Stall(Number(args[1])),
       "connect" when args.Length == 3 => Connect(args[1], (int)Number(args[2])),
       "write" when args.Length == 2 => Write(args[1]),
       "spawn" when args.Length == 2 => Spawn((int)Number(args[1]), false),
@@ -49,7 +53,7 @@ internal static class Program {
   }
 
   private static int Usage() {
-    Console.Error.WriteLine("usage: polypiler-probe echo | sleep <ms> | alloc <MiB> | spew <bytes> [stderr] | connect <host> <port> | write <path> | spawn <n> [detach] | exit <code>");
+    Console.Error.WriteLine("usage: polypiler-probe echo | sleep <ms> | alloc <MiB> | spew <bytes> [stderr|both] | stall <bytes> | connect <host> <port> | write <path> | spawn <n> [detach] | exit <code>");
     return 2;
   }
 
@@ -89,6 +93,32 @@ internal static class Program {
         stream.Write(chunk, 0, (int)Math.Min(left, chunk.Length));
     }
 
+    return 0;
+  }
+
+  private static int SpewBoth(long count) {
+    using var output = Console.OpenStandardOutput();
+    using var error = Console.OpenStandardError();
+    var chunk = new byte[8 * 1024];
+    Array.Fill(chunk, (byte)'x');
+    for (var left = count; left > 0; left -= chunk.Length) {
+      output.Write(chunk, 0, (int)Math.Min(left, chunk.Length));
+      error.Write(chunk, 0, (int)Math.Min(left, chunk.Length));
+    }
+
+    return 0;
+  }
+
+  private static int Stall(long count) {
+    var output = Console.OpenStandardOutput();
+    var error = Console.OpenStandardError();
+    var chunk = new byte[(int)count];
+    Array.Fill(chunk, (byte)'x');
+    output.Write(chunk);
+    output.Flush();
+    error.Write(chunk);
+    error.Flush();
+    Thread.Sleep(Timeout.Infinite);
     return 0;
   }
 
