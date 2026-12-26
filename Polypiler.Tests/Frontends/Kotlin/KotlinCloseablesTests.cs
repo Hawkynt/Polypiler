@@ -34,6 +34,20 @@ public sealed class KotlinCloseablesTests {
   [TestCase(Resource + "fun f(a: Int): Int {\n  log = 0\n  return try {\n    R(true).use { it.read(a) }\n  } catch (e: IllegalStateException) {\n    -log\n  } catch (e: IllegalArgumentException) {\n    -1000 - log\n  }\n}", -1, "-12")]
   [TestCase(Resource + "fun f(a: Int): Int {\n  log = 0\n  return try {\n    R(true).use { it.read(a) }\n  } catch (e: IllegalStateException) {\n    -log\n  } catch (e: IllegalArgumentException) {\n    -1000 - log\n  }\n}", 1, "-1012")]
   [TestCase(Resource + "fun f(a: Int): Int {\n  log = 0\n  var n = 0\n  for (i in 0 until a) {\n    R(false).use { r ->\n      if (i == 1) continue\n      n += r.read(i)\n    }\n  }\n  return n * 10000 + log\n}", 3, "52212")]
+  // A labelled return whose value takes its type from the lambda's result (#3419): kotlinc 2.4.21 printed the same.
+  [TestCase("class L : AutoCloseable {\n  val log = mutableListOf<String>()\n  override fun close() { log += \"close\" }\n}\nfun f(a: Int): String {\n  val l = L()\n  val xs: List<Int> = l.use { r -> if (a < 0) return@use emptyList()\n    l.log += \"body\"\n    listOf(a) }\n  return \"$xs ${l.log}\"\n}", -1, "[] [close]")]
+  [TestCase("class L : AutoCloseable {\n  val log = mutableListOf<String>()\n  override fun close() { log += \"close\" }\n}\nfun f(a: Int): String {\n  val l = L()\n  val xs: List<Int> = l.use { r -> if (a < 0) return@use emptyList()\n    l.log += \"body\"\n    listOf(a) }\n  return \"$xs ${l.log}\"\n}", 2, "[2] [body, close]")]
+  [TestCase("class L : AutoCloseable {\n  val log = mutableListOf<String>()\n  override fun close() { log += \"close\" }\n}\nfun f(a: Int): String {\n  val l = L()\n  val n = l.use { if (a == 0) return@use emptySet()\n    setOf(a, a + 1) }\n  return \"${n.size} ${l.log}\"\n}", 0, "0 [close]")]
+  [TestCase("class L : AutoCloseable {\n  val log = mutableListOf<String>()\n  override fun close() { log += \"close\" }\n}\nfun f(a: Int): String {\n  val l = L()\n  val n = l.use { if (a == 0) return@use emptySet()\n    setOf(a, a + 1) }\n  return \"${n.size} ${l.log}\"\n}", 2, "2 [close]")]
+  [TestCase("fun f(a: Int): String {\n  val xs: List<Int> = a.let { if (it < 0) return@let emptyList()\n    listOf(it, it) }\n  return xs.toString()\n}", -1, "[]")]
+  [TestCase("fun f(a: Int): String {\n  val xs: List<Int> = a.let { if (it < 0) return@let emptyList()\n    listOf(it, it) }\n  return xs.toString()\n}", 2, "[2, 2]")]
+  [TestCase("fun f(a: Int): Int = a.let { if (it < 0) return@let emptyMap()\n  mapOf(it to \"x\") }.size", -1, "0")]
+  [TestCase("fun f(a: Int): Int = a.let { if (it < 0) return@let emptyMap()\n  mapOf(it to \"x\") }.size", 0, "1")]
+  [TestCase("fun f(a: Int): String {\n  val v = a.let { if (it < 0) return@let null\n    it * 2 }\n  return \"$v\"\n}", -1, "null")]
+  [TestCase("fun f(a: Int): String {\n  val v = a.let { if (it < 0) return@let null\n    it * 2 }\n  return \"$v\"\n}", 2, "4")]
+  public void ALabelledReturn_TakesTheTypeOfTheLambda(string source, int a, string expected)
+    => Assert.That(Run(source, a), Is.EqualTo(expected));
+
   public void Use_ClosesOnEveryWayOut(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
