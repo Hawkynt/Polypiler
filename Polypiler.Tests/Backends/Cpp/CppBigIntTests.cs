@@ -115,10 +115,10 @@ public sealed class CppBigIntTests {
     foreach (var type in new[] { IrType.F32, IrType.F64 })
       Assert.That(Source(IrType.BigInt, [L("x", type)], new IrConvert(IrType.BigInt, R(L("x", type)), IrConversion.Trap)), Does.Contain("return PlyBigInt::of_double(x);"));
 
-    Assert.That(Source(IrType.F64, [_a], new IrConvert(IrType.F64, R(_a))), Does.Contain("return a).to_double(;"));
-    Assert.That(Source(IrType.U64, [_a], new IrConvert(IrType.U64, R(_a))), Does.Contain("return a).low(;"));
+    Assert.That(Source(IrType.F64, [_a], new IrConvert(IrType.F64, R(_a))), Does.Contain("return a.to_double();"));
+    Assert.That(Source(IrType.U64, [_a], new IrConvert(IrType.U64, R(_a))), Does.Contain("return a.low();"));
     Assert.That(Source(IrType.U8, [_a], new IrConvert(IrType.U8, R(_a))), Does.Contain("return static_cast<std::uint8_t>(a.low());"));
-    Assert.That(Source(IrType.I32, [_a], new IrConvert(IrType.I32, R(_a), IrConversion.Trap)), Does.Contain("return a).fit<std::int32_t>(;"));
+    Assert.That(Source(IrType.I32, [_a], new IrConvert(IrType.I32, R(_a), IrConversion.Trap)), Does.Contain("return a.fit<std::int32_t>();"));
   }
 
   [Test]
