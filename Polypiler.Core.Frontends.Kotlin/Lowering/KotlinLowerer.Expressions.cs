@@ -312,6 +312,9 @@ internal sealed partial class KotlinLowerer {
       return nullableRead;
 
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
+    if (this.IsStringBuilder(receiver.Type))
+      return this.ExtensionRead(receiver, member) ?? this.StringBuilderRead(receiver, member);
+
     if (this.InstanceMemberRead(receiver, member) is { } read)
       return read;
 
@@ -787,6 +790,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsChar(value))
       return new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [value]);
 
+    if (this.IsStringBuilder(value.Type))
+      return this.TextOf(value);
+
     if (value.Type == IrType.Bool)
       return new IrIntrinsic(IrIntrinsicOp.FormatBoolEcma, IrType.String, [value]);
 
@@ -840,7 +846,8 @@ internal sealed partial class KotlinLowerer {
 
     var condition = this.Condition(conditional.Condition);
     var (a, b) = this.Branches(then, otherwise, expected, conditional, this.Proven(conditional.Condition, true), this.Proven(conditional.Condition, false));
-    return new IrConditional(condition, a, b);
+    // Two characters make a character, which append and a template write as one (#3395).
+    return this.IsChar(a) && this.IsChar(b) ? this.Char(new IrConditional(condition, a, b)) : new IrConditional(condition, a, b);
   }
 
   /// <summary>
