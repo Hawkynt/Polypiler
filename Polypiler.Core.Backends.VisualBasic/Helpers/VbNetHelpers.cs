@@ -48,6 +48,9 @@ public static partial class VbNetHelpers {
   /// <summary><c>PlyPop(list)</c>: the last element of a list of references removed, <c>Nothing</c> for an empty list.</summary>
   public const string Pop = "PlyPop";
 
+  /// <summary><c>PlyRepeat(text, count)</c>: a string the given number of times, an <c>OverflowException</c> for a negative one.</summary>
+  public const string Repeat = "PlyRepeat";
+
   /// <summary>The name of the list of a type of elements.</summary>
   /// <param name="element">The name of the type of the elements.</param>
   /// <returns><c>System.Collections.Generic.List(Of T)</c>.</returns>
@@ -187,7 +190,7 @@ public static partial class VbNetHelpers {
   /// <param name="key">The key.</param>
   /// <returns>The keys of the helpers it needs.</returns>
   public static IEnumerable<string> Needs(string key) {
-    var (name, type) = Split(key);
+    var (name, type) = Parts(key);
     return name switch {
       "PlyAddChk" or "PlySubChk" or "PlyMulChk" or "PlyNegChk" => [Check(type)],
       "PlyStepChk" => IsWide(type) ? [Checked(IrBinaryOp.AddChecked, type), Checked(IrBinaryOp.SubtractChecked, type)] : [Check(type)],
@@ -205,11 +208,12 @@ public static partial class VbNetHelpers {
       RadixSigned => [Radix],
       ParseInt => [Space, Digit, Digits],
       Digits => [Digit],
+      Fixed => [FormatEcma],
       _ => []
     };
   }
 
-  private static (string Name, string Type) Split(string key)
+  private static (string Name, string Type) Parts(string key)
     => key.Contains(':', StringComparison.Ordinal) ? (key[..key.IndexOf(':')], key[(key.IndexOf(':') + 1)..]) : (key, "");
 
   /// <summary>The declarations of a helper, overloads of one name together.</summary>
@@ -218,7 +222,7 @@ public static partial class VbNetHelpers {
   /// <exception cref="ArgumentException">The key names no helper.</exception>
   public static IReadOnlyList<VnMethod> Declarations(string key) {
     ArgumentNullException.ThrowIfNull(key);
-    var (name, type) = Split(key);
+    var (name, type) = Parts(key);
     VnParameter P(string parameter, string parameterType, bool byRef = false) => new(parameter, parameterType, byRef);
     foreach (var target in Integers) {
       var (low, high) = Bounds(target);
@@ -305,6 +309,28 @@ public static partial class VbNetHelpers {
           new VnReturn(L("-1")))];
       case "PlyToInt32" or "PlyToUInt32":
         return [WordDeclaration(name, type == WithChecks)];
+      case BigToDouble:
+        return [BigToDoubleDeclaration()];
+      case Write:
+        return [WriteDeclaration()];
+      case RandomNumber:
+        return [RandomDeclaration()];
+      case SecureBytes:
+        return [SecureBytesDeclaration()];
+      case FromCodeUnits:
+        return [FromCodeUnitsDeclaration(key == FromCodeUnitRange)];
+      case Split:
+        return [SplitDeclaration()];
+      case Pad:
+        return [PadDeclaration()];
+      case FindValue or Find:
+        return [FindDeclaration(name)];
+      case TryAdd:
+        return [TryAddDeclaration()];
+      case ReplaceFirst:
+        return [ReplaceFirstDeclaration()];
+      case Fixed:
+        return [FixedDeclaration()];
       case FormatEcma:
         return [FormatEcmaDeclaration()];
       case Slice or SliceFrom or ViewIndex or ViewGet or ViewSet or ViewCopy or ViewTryCopy or ViewFill or ViewEqual or ViewToArray or ViewCast or LoadView or StoreView:
@@ -331,6 +357,12 @@ public static partial class VbNetHelpers {
         return [new VnMethod("Private", name, [P("e", "System.Exception")], "T", [new VnThrow(N("e"))]) { TypeParameter = "T" }];
       case Chr:
         return [Function(name, "String", [P("code", "Integer")], new VnReturn(new VnNew("System.String", [Call("System.Convert.ToChar", N("code")), L("1")])))];
+      case Repeat:
+        // The capacity is the length of the result, so the text is written once.
+        return [Function(name, "String", [P("text", "String"), P("count", "Integer")],
+          new VnIf(B(N("count"), "<", L("0")), [Overflow()], null),
+          new VnDim("builder", "System.Text.StringBuilder", new VnNew("System.Text.StringBuilder", [B(new VnMember(N("text"), "Length"), "*", N("count"))])),
+          new VnReturn(new VnInvoke(new VnMember(new VnInvoke(new VnMember(N("builder"), "Insert"), [L("0"), N("text"), N("count")]), "ToString"), [])))];
       case RoundHalfUp:
         return [Function(name, "Double", [P("x", "Double")],
           new VnDim("r", "Double", Call("System.Math.Floor", N("x"))),
@@ -405,8 +437,8 @@ public static partial class VbNetHelpers {
   /// <summary>Every fixed helper name, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     .. Integers.Select(Check), .. Integers.Select(Fix), .. Integers.Select(Saturate), Bits, AddBits, MulBits, .. Integers.Select(Wrap),
-    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, "PlyToInt32", "PlyToUInt32", FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
-    Slice, SliceFrom, ViewIndex, ViewGet, ViewSet, ViewCopy, ViewTryCopy, ViewFill, ViewEqual, ViewToArray, ViewCast, LoadView, StoreView, .. WordWriters, "PlyEquals"
+    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, Repeat, Split, Pad, ReplaceFirst, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, FindValue, Find, TryAdd, "PlyToInt32", "PlyToUInt32", Fixed, FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
+    Slice, SliceFrom, ViewIndex, ViewGet, ViewSet, ViewCopy, ViewTryCopy, ViewFill, ViewEqual, ViewToArray, ViewCast, LoadView, StoreView, .. WordWriters, BigToDouble, Write, RandomNumber, SecureBytes, FromCodeUnits, "PlyEquals"
   ];
 
 }

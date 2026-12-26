@@ -39,6 +39,22 @@ public static partial class CSharpEmitter {
     "return value;"
   ], "<TKey, TValue>", "where TValue : class");
 
+  /// <summary>The value of a key of a map of values in the JVM's order as an optional value (#2777).</summary>
+  internal static CSharpHelper FindJavaValue { get; } = new("FindJavaValue", "TValue?", CSharpCollectionClasses.JavaSlotsName + "<TKey, TValue> map, TKey key", [
+    "TValue value;",
+    "if (map.TryGetValue(key, out value)) {",
+    "  return value;",
+    "}",
+    "return null;"
+  ], "<TKey, TValue>", "where TValue : struct");
+
+  /// <summary>The value of a key of a map of references in the JVM's order, <c>null</c> where the key is absent (#2777).</summary>
+  internal static CSharpHelper FindJavaReference { get; } = new("FindJavaReference", "TValue", CSharpCollectionClasses.JavaSlotsName + "<TKey, TValue> map, TKey key", [
+    "TValue value;",
+    "map.TryGetValue(key, out value);",
+    "return value;"
+  ], "<TKey, TValue>", "where TValue : class");
+
   /// <summary><c>Dictionary.TryAdd</c> where the framework lacks it: a key present keeps its value.</summary>
   internal static CSharpHelper TryAdd { get; } = new("TryAdd", "bool", CollectionsNamespace + "Dictionary<TKey, TValue> map, TKey key, TValue value", [
     "if (map.ContainsKey(key)) {",
@@ -65,6 +81,10 @@ public static partial class CSharpEmitter {
     /// what it walks, which .NET's enumerator refuses.
     /// </summary>
     private bool Slotted(IrType type) {
+      // The JVM's order stands in slots of its own (#2777).
+      if (type.Order == MapOrder.JavaHash)
+        return true;
+
       this._slotted ??= this.Slotting();
       return this._slotted[type.Order] || (type.Kind == IrTypeKind.Set && !this.HasApi("HashSet<T>"));
     }
@@ -109,7 +129,7 @@ public static partial class CSharpEmitter {
 
     /// <summary>The declaration of a helper, which may take a nested class of the collections.</summary>
     private CsMethod Nesting(CSharpHelper helper)
-      => helper == FindSlotValue || helper == FindSlotReference
+      => helper == FindSlotValue || helper == FindSlotReference || helper == FindJavaValue || helper == FindJavaReference
         ? (CsMethod)CSharpFragments.Member(this.Renamed(string.Join('\n', helper.Lines(helper.Name))))
         : HelperDeclaration(helper);
 
@@ -123,6 +143,9 @@ public static partial class CSharpEmitter {
     private string KeyedTypeName(IrType type) {
       var key = this.TypeName(type.Key ?? type.Element!);
       var value = type.Kind == IrTypeKind.Map ? this.TypeName(type.Element!) : "bool";
+      if (type.Order == MapOrder.JavaHash)
+        return $"{this.Nested(CSharpCollectionClasses.JavaSlotsName)}<{key}, {value}>";
+
       if (this.Slotted(type))
         return $"{this.Nested(CSharpCollectionClasses.KeyedSlotsName)}<{key}, {value}>";
 
@@ -134,6 +157,13 @@ public static partial class CSharpEmitter {
       var arguments = operation.Arguments;
       var type = IrCollections.Constructs(operation.Op) ? operation.Type : arguments[0].Type;
       var slotted = this.Slotted(type);
+      if (operation.Op is IrCollectionOp.MapNew or IrCollectionOp.SetNew && type.Order == MapOrder.JavaHash) {
+        // The initial capacity, and the Java hash of the keys: String's, an int's, a long's, a boolean's.
+        var key = type.Key ?? type.Element!;
+        var kind = key.IsString ? 0 : key.Representation == IrType.I64 ? 2 : key.Representation == IrType.Bool ? 3 : 1;
+        return (new CsObjectCreation(new CsType(this.TypeName(type)), [this.Stored(arguments[0]), new CsIntegerLiteral(kind)]), Primary);
+      }
+
       if (operation.Op is IrCollectionOp.MapNew or IrCollectionOp.SetNew) {
         var comparer = this.KeyComparer(type.Key ?? type.Element!);
         List<CsExpression> parameters = slotted ? [new CsBooleanLiteral(type.Order == MapOrder.SlotReuse), comparer ?? new CsNullLiteral()] : comparer is null ? [] : [comparer];
@@ -154,7 +184,8 @@ public static partial class CSharpEmitter {
         case IrCollectionOp.MapTryGet: {
           // The type arguments are written out: a constant key is a literal of another C# type, from which the compiler infers no TKey.
           var references = type.Element!.IsObject;
-          var helper = slotted ? references ? FindSlotReference : FindSlotValue : references ? FindReference : FindValue;
+          var helper = type.Order == MapOrder.JavaHash ? references ? FindJavaReference : FindJavaValue
+            : slotted ? references ? FindSlotReference : FindSlotValue : references ? FindReference : FindValue;
           var name = $"{this.Helper(helper)}<{this.TypeName(type.Key!)}, {this.TypeName(type.Element!)}>";
           return (new CsInvocation(CSharpFragments.Name(name), [this.Stored(arguments[0]), .. operands]), Primary);
         }
@@ -236,6 +267,7 @@ public static partial class CSharpEmitter {
     /// <summary>The nested classes the module uses, as members of the static class.</summary>
     private IEnumerable<CsMember> CollectionClasses() => this._classes.Select(name => CSharpFragments.Member(this.Renamed(name switch {
       CSharpCollectionClasses.KeyedSlotsName => CSharpCollectionClasses.KeyedSlots,
+      CSharpCollectionClasses.JavaSlotsName => CSharpCollectionClasses.JavaSlots,
       CSharpCollectionClasses.FloatKeysName => CSharpCollectionClasses.FloatKeys,
       CSharpCollectionClasses.AssertionExceptionName => CSharpCollectionClasses.AssertionException,
       CSharpCollectionClasses.UninitializedName => CSharpCollectionClasses.Uninitialized,

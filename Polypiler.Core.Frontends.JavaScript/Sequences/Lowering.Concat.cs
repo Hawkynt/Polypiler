@@ -90,7 +90,7 @@ internal sealed partial class Lowering {
   /// <summary>A call of <c>concat</c> on an Array or a list; <see langword="null"/> for any other call.</summary>
   private IrExpr? Concatenated(CallExpression call) {
     if (call.Callee is not MemberExpression { Computed: false, Property: Identifier { Name: "concat" } } member
-        || types.Of(member.Object) is not { Kind: JsKind.Array, IsPlain: true, IsView: false } receiver)
+        || types.Of(member.Object) is not { Kind: JsKind.Array, IsView: false } receiver || !(receiver.IsPlain || receiver.IsStated))
       return null;
 
     var joinedType = types.Of(call).Ir;
@@ -103,11 +103,22 @@ internal sealed partial class Lowering {
 
     var type = joinedType;
 
-    var joined = this.Value(member.Object, type);
+    var joined = this.Part(member.Object, type);
     foreach (var argument in call.Arguments)
-      joined = new IrCall(this.Concat(type), type, [joined, this.Value(argument, type)]);
+      joined = new IrCall(this.Concat(type), type, [joined, this.Part(argument, type)]);
 
     return joined;
+  }
+
+  /// <summary>
+  /// A part of <c>a.concat(b, …)</c> joined into an Array of wider numbers: an Array of narrower ones, <c>[200, 2, 3]</c> joined to doubles,
+  /// is the copy of its elements in the wider type (#2849), as the Array the joined one is is new; any other part is the value of the type.
+  /// </summary>
+  private IrExpr Part(Node part, IrType type) {
+    if (part is ArrayExpression || types.Of(part) is not { Kind: JsKind.Array, IsGrowable: false, IsView: false } narrower || !Holds(type, narrower) || narrower.Element!.Ir == type.Element)
+      return this.Value(part, type);
+
+    return this.Copy(this.Expression(part), type, value => Convert(value, type.Element!));
   }
 
   /// <summary>The functions that append the elements of a part to a list, by the list's type and the part's.</summary>

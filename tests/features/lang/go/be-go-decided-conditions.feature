@@ -1,7 +1,7 @@
 @EndToEnd @Layer.go
 Feature: Go backend: conditions the types decide
   A test whose answer the types give is not written, nor the code it switches off (#3113); a test that
-  calls a function runs all the same. A slice just made is not copied again (#3114).
+  calls a function runs all the same. The length of null is 0 and answers the test for null (#3402). A slice just made is not copied again (#3114).
 
   Scenario: A test of an array that always is one is not written
     Given the JavaScript source "class B { constructor() { this.b = []; } feed(n) { if (!this.b) this.b = []; this.b.push(n | 0); } size() { return this.b ? this.b.length : 0; } } export function f(n) { n = n | 0; const x = new B(); x.feed(n); x.feed(n); return x.size() + n; }"
@@ -25,3 +25,28 @@ Feature: Go backend: conditions the types decide
     Given the JavaScript source "function h(a) { const c = a.slice(); c[0] = 9; return c[0] * 10 + a[0]; } export function f(n) { return h(new Uint8Array([n & 255, 2])); }"
     When it is translated to Go
     Then "f" of 1 is 91 and of 3 is 93
+
+  Scenario: A global whose first value is decided is still read and written
+    Given a module whose global is 5 by a constant condition and whose "f" adds its argument to it, reads it and takes the argument off again
+    When it is translated to Go
+    Then the package does not contain "if true"
+    And "f" of 1 is 6 and of -5 is 0
+
+  Scenario: A condition that is no constant stays
+    Given the JavaScript source "let size = 5; export function f(n) { size = (n | 0) > 0 ? 6 : 5; return size | 0; }"
+    When it is translated to Go
+    Then the package contains "> 0"
+    And "f" of 1 is 6 and of 0 is 5
+
+  Scenario: The length of an array answers the test for null
+    Given the JavaScript source "function n(d) { if (d == null || d.length === 0) return -1; return d.length; } export function f(k) { return n((k | 0) > 2 ? new Uint8Array(k | 0) : (k | 0) === 0 ? null : new Uint8Array(0)); }"
+    When it is translated to Go
+    Then the package contains "if len(d) == 0 {"
+    And the package does not contain "d == nil"
+    And "f" of 3 is 3 and of 0 is -1
+
+  Scenario: A length that does not answer it leaves the test for null
+    Given the JavaScript source "function n(d) { if (d == null || d.length > 2) return -1; return d.length; } export function g(k) { return n((k | 0) === 0 ? null : new Uint8Array(k | 0)); }"
+    When it is translated to Go
+    Then the package contains "if d == nil || len(d) > 2 {"
+    And "g" of 2 is 2 and of 0 is -1

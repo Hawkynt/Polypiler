@@ -40,6 +40,7 @@ internal sealed partial class Lowering {
       MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } => !ReadsOnly(semantics, call, null),
       MemberAccessExpressionSyntax => false,
       ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax call } list } argument => !ReadsOnly(semantics, call, list.Arguments.IndexOf(argument)),
+      ArgumentSyntax { Parent: ArgumentListSyntax { Parent: BaseObjectCreationExpressionSyntax creation } } => !(CollectionName(semantics.GetTypeInfo(creation).Type) is "List`1" or "HashSet`1" && HasViews(((IArrayTypeSymbol)semantics.GetTypeInfo(array).Type!).ElementType)),
       _ => true
     };
   }
@@ -57,6 +58,7 @@ internal sealed partial class Lowering {
       ("System.MemoryExtensions", "CopyTo") => isFirst,
       ("System.MemoryExtensions", "AsSpan" or "AsMemory") => IsReadOnlyView(semantics.GetTypeInfo(call).ConvertedType),
       (LinqClass, "ToArray") => HasViews(method.TypeArguments[0]),
+      ("System.BitConverter", "TryWriteBytes") => false,
       ("System.BitConverter" or "System.ArgumentNullException" or "System.IO.MemoryStream", _) => true,
       _ => method is { Name: "AddRange", ContainingType.Name: "List" }
     };

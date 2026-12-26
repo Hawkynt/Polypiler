@@ -75,6 +75,9 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
       this._globals[global.Name] = this.Take(VbNetNaming.Valid(global.Name, "Global"));
 
     var members = new List<VnDeclaration>(structures);
+    members.AddRange(this.RegexFields(module));
+    members.AddRange(this.SharedFields(module));
+    members.AddRange(this.BigFields(module));
     foreach (var constant in module.Constants)
       members.Add(this.Constant(constant));
     this.BeginFunction("the module", []);
@@ -218,6 +221,8 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
         return VbNetHelpers.SegmentOf(this.TypeName(viewed));
       case { IsList: true, Element: { } item }:
         return VbNetHelpers.ListOf(this.TypeName(item));
+      case { Kind: IrTypeKind.Map or IrTypeKind.Set } when this.KeyedName(type) is { } name:
+        return name;
       case { IsString: true }:
         return "String";
       case { IsOptional: true, Underlying: { IsOptionalReference: true } held }:
@@ -228,6 +233,10 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
         return exception;
       case { Kind: IrTypeKind.Bool }:
         return "Boolean";
+      case { IsBigInt: true } when this.Has(VbNetCapabilities.BigInteger):
+        return VbNetHelpers.BigInteger;
+      case { Signature: { } signature } when this.DelegateName(signature) is { } name:
+        return name;
       case { UnionType: { } union }:
         this.UnionOf(union);
         return "Object";
@@ -266,6 +275,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
     { Kind: IrTypeKind.Bool } => new VnLiteral("False"),
     { IsStruct: true } => new VnNew(this.TypeName(type), []),
     _ when type.IsView || type.IsMemory => this.EmptyView(type),
+    { IsBigInt: true } => this.BigConstant(0),
     _ when Scalar(type) is not null => Literal(type, 0),
     _ => new VnLiteral("Nothing")
   };
@@ -290,12 +300,23 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
   /// <summary>The type of the result of a function, or <see langword="null"/> for one that gives none.</summary>
   private string? ResultName(IrFunction function) => function.ReturnType.Representation == IrType.Void ? null : this.TypeName(function.ReturnType);
 
-  /// <summary>The statements of a function, a value returned at the end where the compiler does not see that none is needed.</summary>
-  private List<VnStatement> Body(IrFunction function) {
-    var body = this.Statements(function.Body);
-    if (function.ReturnType.Representation != IrType.Void && body is not [.., VnReturn or VnThrow])
-      body.Add(new VnReturn(this.Default(function.ReturnType)));
+  /// <summary>The statements of a function or a lambda, a value returned at the end where the compiler does not see that none is needed.</summary>
+  private List<VnStatement> Ended(List<VnStatement> body, IrType result) {
+    if (result.Representation != IrType.Void && !Leaves(body))
+      body.Add(new VnReturn(this.Default(result)));
     return body;
+  }
+
+  /// <summary>Whether control never reaches the end of a block: it returns or throws there, or in both branches of an <c>If</c> (#3300).</summary>
+  private static bool Leaves(IReadOnlyList<VnStatement> body) => body is [.., var last] && last switch {
+    VnReturn or VnThrow => true,
+    VnIf { Else: { } otherwise } branch => Leaves(branch.Then) && Leaves(otherwise),
+    _ => false
+  };
+
+  private List<VnStatement> Body(IrFunction function) {
+    this._captured = IrClosures.Captured(function.Body);
+    return this.Ended(this.Statements(function.Body), function.ReturnType);
   }
 
 }

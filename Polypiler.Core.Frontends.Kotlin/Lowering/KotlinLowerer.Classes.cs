@@ -673,7 +673,7 @@ internal sealed partial class KotlinLowerer {
     foreach (var super in container.Supers.Skip(1))
       this.DeclareFunctions(super);
 
-    foreach (var function in container.Statics.OfType<KFunction>())
+    foreach (var function in container.Statics.OfType<KFunction>().Where(function => !this._declaredEarly.Contains(function)))
       this.Guard(function, () => this.DeclareFunction(function, container, instance: false));
 
     foreach (var property in container.Statics.OfType<KProperty>().Where(property => property.Receiver is not null))
@@ -683,7 +683,7 @@ internal sealed partial class KotlinLowerer {
       foreach (var function in type.Members.OfType<KFunction>().Concat(container.EnumGetters.Values))
         this.Guard(function, () => this.DeclareFunction(function, container, instance: true));
 
-      if (container.Enum is null && container.Interface is null)
+      if (container.Enum is null && container.Interface is null && !this._constructedEarly.Contains(container))
         this.Guard(type, () => this.DeclareConstructor(container, type));
 
       if (type.Modifiers.Contains("data"))
@@ -713,7 +713,7 @@ internal sealed partial class KotlinLowerer {
 
     this._container = container;
     try {
-      var parameters = function.Parameters.Select(this.ParameterType).ToList();
+      List<IrType> parameters = IsAnyEquals(function, container, instance) ? [EqualsParameter(container)] : [.. function.Parameters.Select(this.ParameterType)];
       var result = this.ResultOf(function);
       if (function.Receiver is not null) {
         if (instance)
@@ -748,10 +748,17 @@ internal sealed partial class KotlinLowerer {
           this.DefaultBody(container, method, function, parameters, result);
       }
 
-      overloads.Add(new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, isPublic, function) {
+      var signature = new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, isPublic, function) {
         Owner = container, Kind = method is not null ? Callable.Method : instance && container.Enum is not null ? Callable.EnumMethod : Callable.Function, Method = method,
         Infer = result is null ? this.Inferred : null
-      });
+      };
+      overloads.Add(signature);
+      if (method is not null && container.Interface is null && function.Modifiers.Contains("override") && IsAnyMember(function, container, parameters) && method.Overrides is null && method.Implements.Count == 0) {
+        this.CheckAnyResult(function, result);
+        this._anyMembers.Add(signature);
+      } else if (method?.Overrides is { } overridden && this._anyMembers.Any(member => ReferenceEquals(member.Method, overridden))) {
+        this._anyMembers.Add(signature);
+      }
     } finally {
       this._container = this._file;
     }
@@ -784,7 +791,7 @@ internal sealed partial class KotlinLowerer {
 
     var isOverride = function.Modifiers.Contains("override");
     var (overridden, implemented) = isOverride ? this.Overridden(container, function.Name, parameters) : (null, []);
-    if (isOverride && overridden is null && implemented.Count == 0)
+    if (isOverride && overridden is null && implemented.Count == 0 && !IsAnyMember(function, container, parameters))
       throw Refuse(KotlinFrontend.Type, function, $"the function '{function.Name}' overrides nothing of a supertype of '{container.Name}'");
 
     var open = container.IsOpen && (isAbstract || function.Modifiers.Contains("open") || isOverride && !function.Modifiers.Contains("final"));
@@ -1254,6 +1261,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsJavaFile(receiver.Type))
       return this.JavaFileProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaFileMemberRefused(member, member.Name);
 
+    if (this.IsJavaStream(receiver.Type))
+      return this.JavaStreamProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaStreamMemberRefused(member, this.JavaStreamName(receiver.Type), member.Name);
+
     if (this.IsByteBuffer(receiver.Type) || this.IsByteOrder(receiver.Type))
       return (this.IsByteBuffer(receiver.Type) ? this.ByteBufferProperty(receiver, member) : null) ?? this.ExtensionRead(receiver, member)
         ?? throw JavaNioMemberRefused(member, this.IsByteBuffer(receiver.Type) ? "ByteBuffer" : "ByteOrder", member.Name);
@@ -1302,6 +1312,8 @@ internal sealed partial class KotlinLowerer {
       if (this.MethodsOf(container, name) is { } methods && this.ThisOf(container) is { } self)
         return this.UserCall(name, methods, call, self);
 
+      this.DeclareEarly(container, name);
+
       if (container.Functions.TryGetValue(name, out var functions))
         return this.UserCall(name, functions, call, null);
 
@@ -1315,8 +1327,51 @@ internal sealed partial class KotlinLowerer {
     return null;
   }
 
+  /// <summary>The functions of objects declared before their turn, by <see cref="DeclareEarly"/>.</summary>
+  private readonly HashSet<KFunction> _declaredEarly = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// Declares the functions of an object of a name before the object's functions are declared: the
+  /// type of a property of a class nested in the object is inferred from its initializer while the
+  /// fields are declared, and the initializer may call them, <c>val luma = rgbToXyz(p)</c>.
+  /// </summary>
+  private void DeclareEarly(Container container, string name) {
+    if (this._declared.Contains(container))
+      return;
+
+    var outer = this._container;
+    try {
+      foreach (var function in container.Statics.OfType<KFunction>().Where(function => function.Name == name && this._declaredEarly.Add(function)))
+        this.Guard(function, () => this.DeclareFunction(function, container, instance: false));
+    } finally {
+      this._container = outer;
+    }
+  }
+
+  /// <summary>The classes whose constructor <see cref="ConstructEarly"/> declared before their turn.</summary>
+  private readonly HashSet<Container> _constructedEarly = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// Declares the constructor of a class called before the class's turn, as <see cref="DeclareEarly"/>
+  /// does a function: from the initializer of a property typed with the fields, <c>val BT2020 =
+  /// Primaries(…)</c> in a companion that another class's initializer reads.
+  /// </summary>
+  private void ConstructEarly(Container type) {
+    if (type.Constructor is not null || type.Failed || type.Enum is not null || type.Interface is not null || type.Class is not { } declaration
+      || this._declared.Contains(type) || !this._constructedEarly.Add(type))
+      return;
+
+    var outer = this._container;
+    try {
+      this.Guard(declaration, () => this.DeclareConstructor(type, declaration));
+    } finally {
+      this._container = outer;
+    }
+  }
+
   /// <summary>A call of the constructor of a class.</summary>
   private IrExpr Construct(Container type, KCall call, IrExpr? receiver = null) {
+    this.ConstructEarly(type);
     if (type.Constructor is not { } constructor)
       throw Refuse(KotlinFrontend.Type, call, type.Failed ? $"the class '{type.Name}' is outside the imported subset"
         : type.Enum is not null ? $"the enum class '{type.Name}' has no constructor to call" : $"the object '{type.Name}' is no class and has no constructor");
@@ -1361,6 +1416,10 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsByteBuffer(receiver.Type))
       return this.ByteBufferCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, "ByteBuffer", member.Name);
+
+    if (this.IsJavaStream(receiver.Type))
+      return (this.IsInputStream(receiver.Type) ? this.InputStreamCall(receiver, member, call) : this.IsOutputStream(receiver.Type) ? this.OutputStreamCall(receiver, member, call) : this.FileChannelCall(receiver, member, call))
+        ?? this.ExtensionCall(receiver, member, call) ?? throw JavaStreamMemberRefused(call, this.JavaStreamName(receiver.Type), member.Name);
 
     if (this.IsByteOrder(receiver.Type))
       return this.ByteOrderCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, "ByteOrder", member.Name);

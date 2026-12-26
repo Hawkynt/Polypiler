@@ -330,6 +330,9 @@ internal sealed partial class TypeInference {
       // Object.freeze yields the Array it is handed; Array.from of an array or a list a new Array of its elements.
       case "Object.freeze" when call.Arguments is [not SpreadElement and var frozen] && this.Of(frozen) is { Kind: JsKind.Array, IsPlain: true } array:
         return array;
+      // So does it the object of a class it is handed (#2879).
+      case "Object.freeze" when call.Arguments is [not SpreadElement and var frozen] && this.Of(frozen) is { Kind: JsKind.Object, Class: not null } instance:
+        return instance;
       case "Array.from" when call.Arguments is [not SpreadElement and var source] && this.Of(source) is { Kind: JsKind.Array } from:
         // The copy of a stated T[] is as stated as it is, as its slice is (#1374).
         return from.IsGrowable ? JsType.ListOf(from.Element!) : from.IsStated ? JsType.ArrayOf(from.Element!, true).AsStated() : JsType.ArrayOf(from.Element!, true);
@@ -379,8 +382,9 @@ internal sealed partial class TypeInference {
         return JsType.ArrayOf(copied.Element!, true);
       // A list joined, or joined to, is a new Array of the elements as well (#2410). An array JSDoc states as T[] that nothing
       // has decided is an Array there too (#2665): concat would append a typed array as one element, of no type T[] holds.
+      // So is a receiver JSDoc states as T[] (#2849): concat is no method of a typed array, which the stated array therefore is not.
       case null when call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "concat" } } member
-        && this.Of(member.Object) is { Kind: JsKind.Array, IsPlain: true, IsView: false } first:
+        && this.Of(member.Object) is { Kind: JsKind.Array, IsView: false } first && (first.IsPlain || first.IsStated):
         return call.Arguments.Select(argument => this.Of(argument)).Aggregate(JsType.ArrayOf(first.Element!, true), (joined, next) => joined.Kind == JsKind.Array && next is { Kind: JsKind.Array, IsView: false } && (next.IsPlain || next.IsStated)
           ? JsType.ArrayOf(JsType.Join(joined.Element!, next.Element!), true) : JsType.Unknown);
       // A field of the object is the function value it holds, which hides a method of the same key (#1408).

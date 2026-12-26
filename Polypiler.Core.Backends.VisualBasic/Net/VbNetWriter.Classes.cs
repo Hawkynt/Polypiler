@@ -300,6 +300,9 @@ internal sealed partial class VbNetWriter {
 
   /// <summary>An argument; <c>Nothing</c> with its type where an overload has to be chosen by it.</summary>
   private VnExpression Argument(IrExpr argument, bool isOverloaded) {
+    if (!isOverloaded && argument is IrLambda or IrFunctionRef or IrBoundMethod)
+      return this.Untyped(argument);
+
     var value = this.Expression(argument);
     return isOverloaded && value is VnLiteral { Text: "Nothing" } ? Typed(value, this.TypeName(argument.Type)) : value;
   }
@@ -345,13 +348,13 @@ internal sealed partial class VbNetWriter {
     VnSetter? written = null;
     if (property.Getter is { Dispatch: not IrDispatch.Abstract } get) {
       this.BeginMember(this._bodies[get.Function], name, 1);
-      getter = this.Body(this._bodies[get.Function]);
+      getter = this.AccessorBody(get);
     }
 
     if (property.Setter is { Dispatch: not IrDispatch.Abstract } set && !apart) {
       var function = this._bodies[set.Function];
       this.BeginMember(function, name, 1);
-      written = new(this.Parameters(function, 1)[0], this.Body(function));
+      written = new(this.Parameters(function, 1)[0], this.AccessorBody(set));
     }
 
     yield return new VnProperty(modifiers, name, typeName) {
@@ -360,6 +363,24 @@ internal sealed partial class VbNetWriter {
     if (apart)
       yield return this.Method(this._bodies[property.Setter!.Function], SetterName(name), Modifiers(property.Setter, isSealed, false), 1, property.Setter.Dispatch == IrDispatch.Abstract);
   }
+
+  /// <summary>The accessor whose body is being written inside its property, or <see langword="null"/>.</summary>
+  private IrMethod? _accessor;
+
+  private List<VnStatement> AccessorBody(IrMethod accessor) {
+    this._accessor = accessor;
+    var body = this.Body(this._bodies[accessor.Function]);
+    this._accessor = null;
+    return body;
+  }
+
+  /// <summary>
+  /// The object an accessor is called on (#3314): <c>Me</c> with its class named where the accessor calls
+  /// itself, which the compiler takes for a mistake (BC42026) when the property is one of a bare <c>Me</c>.
+  /// </summary>
+  private VnExpression Receiver(VnExpression target, IrMethod called)
+    => target is VnName { Name: "Me" } && this._accessor is { } accessor && accessor.Kind == called.Kind && accessor.Root.Function == called.Root.Function
+      ? Call("DirectCast", target, this.Outer(this._typeNames[this._class!])) : target;
 
   private static string SetterName(string property) => "set_" + VbNetNaming.Bare(property);
 
@@ -399,7 +420,7 @@ internal sealed partial class VbNetWriter {
     var property = declaration is IrInterfaceType contract ? contract.PropertyOf(method) : owner!.PropertyOf(method);
     var name = members.Names[property ?? (object)method];
     if (property is not null)
-      return method.Kind == IrMethodKind.Setter && this.SetsApart(method, property) ? (new VnMember(target, SetterName(name)), false, false) : (new VnMember(target, name), false, true);
+      return method.Kind == IrMethodKind.Setter && this.SetsApart(method, property) ? (new VnMember(target, SetterName(name)), false, false) : (new VnMember(this.Receiver(target, method), name), false, true);
 
     // The receiver's own class may have added overloads the declaring class does not know.
     var receiver = call.Target?.Type.ClassType is { IsLibrary: false } type && !ReferenceEquals(type, declaration) ? this.MembersOf(type) : members;
@@ -411,7 +432,7 @@ internal sealed partial class VbNetWriter {
     if (call.Method.Kind == IrMethodKind.Getter)
       statements.Add(new VnCallStatement(new VnInvoke(this.Helper(VbNetHelpers.Discard), [this.MethodCall(call)])));
     else if (this.Callee(call) is { IsProperty: true, Member: var member })
-      statements.Add(new VnAssign(member with { Target = this.Place(member.Target, call.Target!.Type, statements) }, "=", this.Expression(call.Arguments[0])));
+      statements.Add(new VnAssign(member with { Target = this.Place(member.Target, call.Target!.Type, statements) }, "=", this.Argument(call.Arguments[0], false)));
     else
       statements.Add(new VnCallStatement(this.MethodCall(call)));
   }

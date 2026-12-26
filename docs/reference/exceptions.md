@@ -264,7 +264,7 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
 ## Frontends
 
 - **C#:** `try`, `catch`, `catch (T)`, `catch (T e)`, `when` filters, `finally`, `throw e`, `throw;`,
-  throw expressions (`x ?? throw …`, `c ? v : throw …`), classes deriving from `Exception` or a class
+  throw expressions (`x ?? throw …`, `c ? v : throw …`) and `=> throw …` as any body, classes deriving from `Exception` or a class
   of the table with the constructors `()`, `(string)`, `(string, Exception)`, `Message` and
   `InnerException`. The guards of `ArgumentOutOfRangeException` (#2923) - `ThrowIfNegative`, `ThrowIfZero`,
   `ThrowIfNegativeOrZero`, `ThrowIfEqual`, `ThrowIfNotEqual`, `ThrowIfGreaterThan`, `ThrowIfLessThan` and
@@ -464,6 +464,48 @@ enum's or a number's parse, a cast, a view) gives the trap as its value there an
 form, a trap inside a closure, a step of locked module state and a type named `Error` are refused with
 `PLY1552`.
 
+## JVM bytecode
+
+**Backend.** A library exception is the class of the JDK of the nearest meaning, and a trap is what the
+JVM or the JDK throws for it. Several classes of the IR share one of the JDK; a module whose handlers
+tell them apart has classes of its own for them, so that a handler takes what it takes in .NET.
+
+| IR class (trap) | JVM class | in a module that names |
+| --- | --- | --- |
+| `ArithmeticException` | `ArithmeticException` | |
+| `DivideByZeroException` | `ArithmeticException` | |
+| | `<Module>$DivideByZeroException`, an `ArithmeticException` | `DivideByZeroException` |
+| `OverflowException` | `ArithmeticException` | |
+| | `<Module>$OverflowException`, an `ArithmeticException` | `OverflowException` |
+| `IndexOutOfRangeException` | `IndexOutOfBoundsException`, of which those of an array and a string derive | |
+| `NullReferenceException` | `NullPointerException` | |
+| `InvalidCastException` | `ClassCastException` | |
+| `InvalidOperationException` | `IllegalStateException`; a changed collection throws `ConcurrentModificationException` | |
+| | `IllegalStateException` for a changed collection too | `InvalidOperationException` |
+| `ArgumentException` | `IllegalArgumentException` | |
+| `ArgumentOutOfRangeException` | `IllegalArgumentException`, and `IndexOutOfBoundsException` for an index outside a list | |
+| | `<Module>$ArgumentOutOfRangeException`, an `IllegalArgumentException` | the class, `ArgumentException` or `IndexOutOfRangeException` |
+| `KeyNotFoundException` | `NoSuchElementException` | |
+| `FormatException` | `NumberFormatException`, an `IllegalArgumentException` | |
+| | `<Module>$FormatException`, a `RuntimeException` | `ArgumentException` |
+| `AssertionException` | `RuntimeException` | |
+| | `<Module>$AssertionException`, a `RuntimeException` | `AssertionException` |
+| `NotSupportedException` | `UnsupportedOperationException` | |
+| `IoError` | `java.io.IOException` | |
+| `Exception` | `Exception` | |
+
+A module **names** a class where a catch clause, a type test or a cast has it
+([#3086](https://github.com/Hawkynt/Polypiler/issues/3086),
+[#3094](https://github.com/Hawkynt/Polypiler/issues/3094)). In every other module nothing can see the
+difference, and the classes of the JDK stay. Where the class is the module's own:
+
+- An access of an `ArrayList`, `Math.addExact` and its siblings and `BigInteger.intValueExact` and its
+  siblings go through a static method that translates the exception and keeps the message of the JDK; the
+  check itself is made once, as before.
+- The divisor of an integer division or remainder is checked before it (`$divisor`), unless it is a
+  constant other than zero: the `ArithmeticException` of `idiv` does not say what failed, since HotSpot
+  leaves the message out of a preallocated one.
+
 ## Kotlin
 
 **Backend** ([the Kotlin backend](../architecture/KOTLIN-BACKEND.md)). A trap is the throw of the JVM
@@ -522,7 +564,7 @@ deepest first, so the first clause whose JVM class matches runs:
 | `Throwable`, `Exception` | every class |
 | `RuntimeException` | every class but `IoError` (#2720) |
 | `IOException` | `IoError` (#2720) |
-| `FileNotFoundException` | `IoError` of the kind `NotFound`, `IsADirectory` or `PermissionDenied`, the kinds `FileInputStream` and `File.readText` throw it for (#2720) |
+| `FileNotFoundException` | `IoError` of the kind `NotFound`, `IsADirectory` or `PermissionDenied`, the kinds `FileInputStream`, `FileOutputStream` and `File.readText` throw it for (#2720, #2745) |
 | `ArithmeticException` | `ArithmeticException` (a division by zero, an overflow) |
 | `IllegalArgumentException` | `ArgumentException`, `FormatException`, not `ArgumentOutOfRangeException` |
 | `NumberFormatException` | `FormatException` |

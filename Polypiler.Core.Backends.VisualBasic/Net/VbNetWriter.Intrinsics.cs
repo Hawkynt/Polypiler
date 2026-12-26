@@ -33,8 +33,11 @@ internal sealed partial class VbNetWriter {
     var op = intrinsic.Op;
     if (IrViews.IsViewOperation(op))
       return this.ViewOperation(intrinsic);
-    if (IrViews.IsEndianOnView(intrinsic))
-      return this.EndianOnView(intrinsic);
+    var isWritten = WritesInteger(intrinsic, this.Has);
+    if (IrViews.IsEndianOnView(intrinsic) || (isWritten && IsByteAccess(op)))
+      return this.EndianAccess(intrinsic);
+    if (isWritten)
+      return this.IntegerMember(intrinsic);
 
     var arguments = intrinsic.Arguments.Select(this.Expression).ToList();
     var first = intrinsic.Arguments.Count > 0 ? intrinsic.Arguments[0].Type : IrType.Void;
@@ -67,6 +70,8 @@ internal sealed partial class VbNetWriter {
         return Method(arguments[0], "ToString", new VnName(Invariant));
       case IrIntrinsicOp.FormatRadix when NumberTextOperations.RadixOf(intrinsic) is { } form:
         return this.Radix(first, arguments[0], form.Radix, form.MinDigits, form.Upper, form.Mode);
+      case IrIntrinsicOp.RegexTest:
+        return this.RegexTest(intrinsic, arguments[0]);
       case IrIntrinsicOp.ParseIntEcma when this.Has(VbNetCapabilities.ExactFloatParse):
         return new VnInvoke(this.Helper(VbNetHelpers.ParseInt), [arguments[0], arguments.Count > 1 ? arguments[1] : new VnLiteral("0")]);
       default:
@@ -131,6 +136,8 @@ internal sealed partial class VbNetWriter {
         return Method(arguments[0], "ToString", new VnName(Invariant));
       case IrIntrinsicOp.FormatEcma when this.Has(VbNetCapabilities.ShortestFloatText):
         return new VnInvoke(this.Helper(VbNetHelpers.FormatEcma), [arguments[0]]);
+      case IrIntrinsicOp.FixedEcma when this.Has(VbNetCapabilities.ShortestFloatText):
+        return new VnInvoke(this.Helper(VbNetHelpers.Fixed), arguments);
       case IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32:
         return new VnInvoke(this.Helper(VbNetHelpers.Word(op == IrIntrinsicOp.ToInt32 ? "Integer" : "UInteger", this.Checks)), [arguments[0]]);
       default:
@@ -153,6 +160,8 @@ internal sealed partial class VbNetWriter {
         return new VnNew("System.String", [Character(arguments[0]), new VnLiteral("1")]);
       case IrIntrinsicOp.StrRepeat when Unit(0):
         return new VnNew("System.String", [Character(arguments[0]), arguments[1]]);
+      case IrIntrinsicOp.StrRepeat:
+        return new VnInvoke(this.Helper(VbNetHelpers.Repeat), arguments);
       case IrIntrinsicOp.StrSubstring:
         return Method(arguments[0], "Substring", [.. arguments.Skip(1)]);
       case IrIntrinsicOp.StrEquals:
@@ -175,9 +184,18 @@ internal sealed partial class VbNetWriter {
         return Method(arguments[0], "Replace", Needle(1), Needle(2));
       case IrIntrinsicOp.StrLastIndexOf when Unit(1):
         return Method(arguments[0], "LastIndexOf", [Needle(1), .. arguments.Skip(2)]);
-      case IrIntrinsicOp.StrTrim or IrIntrinsicOp.StrTrimStart or IrIntrinsicOp.StrTrimEnd
-        when StringOperations.SetOf(intrinsic) == WhitespaceSet.DotNet && this.Has(VbNetCapabilities.WhiteSpaceTrim):
-        return Method(arguments[0], intrinsic.Op == IrIntrinsicOp.StrTrim ? "Trim" : intrinsic.Op == IrIntrinsicOp.StrTrimStart ? "TrimStart" : "TrimEnd");
+      case var trim when IsTrim(intrinsic, WhitespaceSet.Ecma):
+        return Method(arguments[0], trim.ToString()["Str".Length..], this.Outer(this._shared[WhiteSpace]));
+      case var trim when IsTrim(intrinsic, WhitespaceSet.DotNet) && this.Has(VbNetCapabilities.WhiteSpaceTrim):
+        return Method(arguments[0], trim.ToString()["Str".Length..]);
+      case IrIntrinsicOp.StrFromCodeUnits:
+        return new VnInvoke(this.Helper(arguments.Count == 1 ? VbNetHelpers.FromCodeUnits : VbNetHelpers.FromCodeUnitRange), arguments);
+      case IrIntrinsicOp.StrSplit:
+        return this.Split(intrinsic, arguments);
+      case IrIntrinsicOp.StrPadStart or IrIntrinsicOp.StrPadEnd:
+        return this.Pad(intrinsic, arguments);
+      case IrIntrinsicOp.StrReplaceFirst:
+        return new VnInvoke(this.Helper(VbNetHelpers.ReplaceFirst), arguments);
       case IrIntrinsicOp.StrJoin:
         return Call("System.String.Join", arguments[0], arguments[1]);
       default:

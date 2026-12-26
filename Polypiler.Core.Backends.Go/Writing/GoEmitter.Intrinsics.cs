@@ -104,7 +104,8 @@ public static partial class GoEmitter {
         }
         case IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight when type.IsInteger: {
           var operands = this.Operands(intrinsic.Arguments);
-          GoExpr count = new GoCall(Name("int"), [operands[1]]);
+          // A constant is an int as it stands.
+          var count = operands[1] is GoInt { Value.Sign: > 0 } ? operands[1] : new GoCall(Name("int"), [operands[1]]);
           if (intrinsic.Op == IrIntrinsicOp.RotateRight)
             count = new GoUnary("-", count);
 
@@ -151,7 +152,8 @@ public static partial class GoEmitter {
         }
         case IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma when type.IsInteger && intrinsic.Arguments.Count == 1: {
           var value = this.Expression(intrinsic.Arguments[0]);
-          return type.IsSigned
+          return Length(value) is var length && length != value ? Call(Member("strconv", "Itoa"), length) with { Type = IrType.String }
+            : type.IsSigned
             ? Call(Member("strconv", "FormatInt"), this.Conversion(IrType.I64, value), new GoInt(10)) with { Type = IrType.String }
             : Call(Member("strconv", "FormatUint"), this.Conversion(IrType.U64, value), new GoInt(10)) with { Type = IrType.String };
         }

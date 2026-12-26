@@ -21,6 +21,7 @@ public static partial class VBScriptEmitter {
 
     /// <summary>An expression as its own form: a shared array as its <c>ply_Arr</c>.</summary>
     private string EmitExprCore(IrExpr expression, StringBuilder pre, int indent) {
+      expression = this.Ordered(expression, pre, indent);
       return expression switch {
         IrConst c => FormatScalarLiteral(c.Type, c.Value),
         IrStrConst s => VBScriptNaming.StringLiteral(s.Value),
@@ -105,9 +106,10 @@ public static partial class VBScriptEmitter {
       var left = this.EmitExpr(binary.Left, pre, indent);
       var rightPre = new StringBuilder();
       var right = this.EmitExpr(binary.Right, rightPre, indent);
-      if (rightPre.Length > 0) {
+      if (rightPre.Length > 0 || this.MayBeHeld(binary.Left) && this.Disturbs(binary.Right, binary.Left)) {
         var lhs = this.NewTemp("ply_l");
         pre.Append(this.Store(binary.Left.Type, lhs, left, Indent(indent)));
+        this.LeaveOnRaise(pre, Indent(indent));
         pre.Append(rightPre);
         left = lhs;
       }
@@ -395,6 +397,7 @@ public static partial class VBScriptEmitter {
 
     private string EmitPlace(IrExpr target, StringBuilder pre, int indent) {
       if (target is IrArrayLoad load) {
+        load = this.Order([load.Array, load.Index], _ => true, -1, pre, indent) is { } ordered ? (IrArrayLoad)IrTree.With(load, ordered) : load;
         var arr = this.EmitExpr(load.Array, pre, indent);
         var idx = this.EmitExpr(load.Index, pre, indent);
         pre.Append(Indent(indent)).Append("Call ").Append(this.Use(VBScriptHelpers.CheckIdx)).Append('(').Append(arr).Append(", ").Append(idx).Append(")\n");
@@ -612,33 +615,90 @@ public static partial class VBScriptEmitter {
     }
 
     /// <summary>
-    /// A statement intrinsic. The array one changes, when shared, goes through a temporary that is
-    /// written back to its holder, as VBScript passes the member of an object by value (#1785).
+    /// A statement intrinsic. An array it changes that VBScript would pass by value - of a shared
+    /// holder (#1785), of a field, of a captured or a viewed variable (#3381) - goes through a
+    /// temporary that is written back, taken after every argument has been evaluated.
     /// </summary>
     private void EmitVoidIntrinsic(IrIntrinsic intrinsic, StringBuilder pre, int indent) {
-      var pad = Indent(indent);
+      if (FilledOnTheSpot(intrinsic) is { } view) {
+        this.EmitFill(view, intrinsic.Arguments[1], pre, indent);
+        return;
+      }
+
       var changed = intrinsic.Op switch {
         IrIntrinsicOp.ArrayCopy => 2,
         IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig => 0,
         _ => -1
       };
-      var writeBack = "";
+      var place = (Text: "", IsVariable: true);
       var args = new string[intrinsic.Arguments.Count];
       for (var index = 0; index < args.Length; ++index) {
         var argument = intrinsic.Arguments[index];
-        if (index == changed && argument.Type.IsArray && this.MayBeShared(argument)) {
-          var holder = this.EmitChangedHolder(argument, pre, indent);
-          var copy = this.NewTemp("ply_a");
-          pre.Append(pad).Append(copy).Append(" = ").Append(holder).Append(".a\n");
-          writeBack = $"{pad}{holder}.a = {copy}\n";
-          args[index] = copy;
-        } else {
+        if (index == changed && argument.Type.IsArray)
+          args[index] = (place = this.EmitChangedPlace(argument, pre, indent)).Text;
+        else
           args[index] = this.EmitExpr(argument, pre, indent);
-        }
       }
 
-      this.EmitVoidIntrinsic(intrinsic, args, pre, indent);
-      pre.Append(writeBack);
+      this.WithVariable(place, pre, indent, variable => {
+        if (changed >= 0)
+          args[changed] = variable ?? args[changed];
+        this.EmitVoidIntrinsic(intrinsic, args, pre, indent);
+      });
+    }
+
+    /// <summary>The place of an array an intrinsic changes, and whether it is a variable VBScript passes <c>ByRef</c>.</summary>
+    private (string Text, bool IsVariable) EmitChangedPlace(IrExpr array, StringBuilder pre, int indent) {
+      if (this.MayBeShared(array))
+        return (this.EmitChangedHolder(array, pre, indent) + ".a", false);
+      array = this.StoredInto(array, pre, indent);
+      return array switch {
+        IrFieldLoad => (this.EmitPlace(array, pre, indent), false),
+        IrLocalRef { Local: var local } when this._boxedLocals.Contains(local) || this._arrayBoxedLocals.Contains(local) => (this.EmitLocalRead(local), false),
+        _ => (this.EmitExpr(array, pre, indent), true)
+      };
+    }
+
+    /// <summary>Writes a change of a place: through a temporary written back where the place is no variable, for which the change is given <see langword="null"/>.</summary>
+    private void WithVariable((string Text, bool IsVariable) place, StringBuilder pre, int indent, Action<string?> change) {
+      if (place.IsVariable) {
+        change(null);
+        return;
+      }
+
+      var copy = this.NewTemp("ply_a");
+      this.LeaveOnRaise(pre, Indent(indent));
+      pre.Append(Indent(indent)).Append(copy).Append(" = ").Append(place.Text).Append('\n');
+      change(copy);
+      this.LeaveOnRaise(pre, Indent(indent));
+      pre.Append(Indent(indent)).Append(place.Text).Append(" = ").Append(copy).Append('\n');
+    }
+
+    /// <summary>The view of an array made only to be filled, <c>ViewFill(ViewOf(a, ...), v)</c>, or <see langword="null"/>: the array is filled in place (#3381).</summary>
+    private static IrIntrinsic? FilledOnTheSpot(IrExpr node)
+      => node is IrIntrinsic { Op: IrIntrinsicOp.ViewFill, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [{ Type.IsArray: true }, ..] } view, _] } ? view : null;
+
+    /// <summary>
+    /// Fills an array, or the part a view names. The view checks its part before the value is
+    /// evaluated, so a value that may do anything comes after the check.
+    /// </summary>
+    private void EmitFill(IrIntrinsic view, IrExpr value, StringBuilder pre, int indent) {
+      var pad = Indent(indent);
+      var place = this.EmitChangedPlace(view.Arguments[0], pre, indent);
+      var start = view.Arguments.Count > 1 ? this.EmitExpr(view.Arguments[1], pre, indent) : "0";
+      var count = view.Arguments.Count > 2 ? this.EmitExpr(view.Arguments[2], pre, indent) : "Null";
+      if (view.Arguments.Count > 1 && value is not (IrConst or IrLocalRef)) {
+        var from = this.NewTemp("ply_from");
+        var length = this.NewTemp("ply_n");
+        pre.Append(pad).Append(from).Append(" = ").Append(start).Append('\n');
+        pre.Append(pad).Append(length).Append(" = ").Append(this.Use(VBScriptHelpers.PartLength)).Append('(').Append(place.Text).Append(", ").Append(from).Append(", ").Append(count).Append(")\n");
+        this.LeaveOnRaise(pre, Indent(indent));
+        (start, count) = (from, length);
+      }
+
+      var filling = this.EmitExpr(value, pre, indent);
+      this.WithVariable(place, pre, indent, variable => pre.Append(pad).Append("Call ").Append(this.Use(VBScriptHelpers.ArrFillPart)).Append('(')
+        .Append(variable ?? place.Text).Append(", ").Append(start).Append(", ").Append(count).Append(", ").Append(filling).Append(")\n"));
     }
 
     private void EmitVoidIntrinsic(IrIntrinsic intrinsic, string[] args, StringBuilder pre, int indent) {
@@ -694,7 +754,7 @@ public static partial class VBScriptEmitter {
       if (IrViews.IsViewOperation(intrinsic.Op))
         return this.EmitViewIntrinsic(intrinsic, pre, indent);
 
-      var args = intrinsic.Arguments.Select(a => this.EmitExpr(a, pre, indent)).ToArray();
+      var args = intrinsic.Arguments.Select(a => this.EmitIntegerSource(intrinsic.Op, a, pre, indent) ?? this.EmitExpr(a, pre, indent)).ToArray();
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayOf:
           return $"Array({string.Join(", ", args)})";
@@ -802,6 +862,12 @@ public static partial class VBScriptEmitter {
 
         case IrIntrinsicOp.FormatBoolEcma:
           return $"LCase({this.Use(VBScriptHelpers.FmtBool)}({args[0]}))";
+
+        case IrIntrinsicOp.ParseIntEcma:
+          return this.EmitParseInt(args, "False");
+
+        case IrIntrinsicOp.RegexTest:
+          return this.EmitRegexTest(intrinsic, args[0]);
 
         // Visual Basic's own conversions, which VBScript's CStr, CDbl and Round are.
         case IrIntrinsicOp.FormatVisualBasic:

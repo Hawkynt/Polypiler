@@ -55,9 +55,11 @@ is -1: neither `===` alone nor `indexOf`/`includes` is ever written for it.
 | `new T()` under `new()` | `IrNew` of a class by its constructor without parameters, the default of a value type | supported |
 | `a.Equals(b)` of `IEquatable<T>` or of a number with one of its type, `EqualityComparer<T>.Default.Equals` | `IrGenericEquals` | supported |
 | `a.CompareTo(b)` of `IComparable<T>` or of a number with one of its type, `Comparer<T>.Default.Compare` | `IrGenericCompare` | supported |
+| [generic math](#generic-math) of the eight integer types: a constraint of `System.Numerics` such as `IBinaryInteger<T>` | the operations of the type argument; the definition has no template | supported |
+| generic math on another type (`double`, `char`) | - | `PLY1002`: "generic math on double" |
 | a public generic method that nothing in the module instantiates | - | `PLY1002`: "'IndexOf' has no instantiation; name one with --instantiate" |
 | polymorphic recursion (`Depth<T>` calls `Depth<T[]>`), instantiations that do not end | - | `PLY1002`: "the instantiations of 'Depth<T>' do not end" |
-| generic math (a constraint of `System.Numerics`), `typeof(T)`, `is T`, `as T`, variance, another constraint, a generic method of a class, a static field of a generic class, a generic class in a hierarchy | - | `PLY1002` naming it |
+| `typeof(T)`, `is T`, `as T`, variance, another constraint, a generic method of a class, a static field of a generic class, a generic class in a hierarchy | - | `PLY1002` naming it |
 
 Instantiations are collected from the module's own code: from every method that is not generic, from
 the bodies of the instantiations, and from `--instantiate`. A private generic method nothing calls is
@@ -66,6 +68,26 @@ instantiation of a public generic method the class itself does not use; the type
 keyword, a type of the file, an array of either. A malformed instantiation, a method that is no
 generic method of the class, a type that is none and another number of type arguments are mistakes
 of the command line: `PLY0003`, exit code 2.
+
+### Generic math
+
+`where T : IBinaryInteger<T>`, `INumber<T>`, `ISignedNumber<T>`, `IMinMaxValue<T>` and the other
+interfaces of `System.Numerics` bring operators, constants and static methods to `T`. The import takes
+them where every such `T` is `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long` or `ulong`
+(#3179), as .NET 10 computes them:
+
+- **An operator gives `T`, not `int`.** `a + b` of two `byte` wraps at 8 bits, or traps there in a checked
+  context, where the same operator outside generic code gives an `int`. The type is computed in 32 bits
+  and narrowed again. `-a` of an unsigned type is `0 - a`.
+- **A shift count is taken modulo the width of `T`**, 8 and 16 included: `T.One << 9` of a `byte` is 2.
+  `>>>` shifts in zeros at that width, so -1 of an `sbyte` shifted by 1 is 127.
+- **Division of a narrow type never traps on overflow**, checked or not: -128 / -1 of an `sbyte` is -128.
+- `T.Zero`, `T.One`, `T.NegativeOne`, `T.AllBitsSet`, `T.MinValue` and `T.MaxValue` are constants.
+- `T.CreateTruncating(x)`, `T.Min(a, b)`, `T.PopCount(x)` are the methods of the type argument, those the
+  [integer operations](integer-operations.md) have; any other is refused by name, "Int32.CopySign".
+
+A definition with such a constraint has no template: every backend writes one function or class per type
+argument, `Generate_UInt32`.
 
 ## JavaScript frontend
 
@@ -77,6 +99,21 @@ an instantiation, `middle<i32[]>`, without an origin. An exported function keeps
 parameter: a parameter that arrays of two kinds reach is `PLY1105` ("'a' holds both int32[] and float64[]").
 A function of an object of functions of a required file - `OpCodes.ClearArray` - is copied in the same
 way, its calls naming the copy through the object (#1411).
+
+Such a function that only reads an `Array` parameter is copied per **shape** as well when its calls pass
+arrays of more than one element type and one of them is a typed array or an array JSDoc states (#2849):
+ed25519's `sha512Hash(data)` hashes a stated `uint8[]` key and the `Array` of doubles `concat` makes, so
+it becomes `sha512Hash<u8[]>` and `sha512Hash<f64[]>`. The parameter is not widened to an `Array` of
+doubles, which no typed array enters, and no copy is ever numbered. A function a caller outside the
+file may call - one the file exports, or any function of a script - keeps the signature it has and the
+calls of the file of that shape; the calls of another shape take copies, and none is made when no call
+keeps it. A member of a class is never copied: a narrower array reaches it as a copy of its elements (#2519).
+A copy that comes out with the signature and the body of the function it copies, or of another copy,
+is that function: its calls call the other, and no two functions of one name and one signature are
+left. An `Array` literal passed to a parameter JSDoc states the elements of takes those elements, the
+typed array's own type, and asks for no copy: `f([1])` and `f(new Uint8Array(1))` to a stated `uint8[]`
+would be one signature twice, which a target that overloads by types cannot tell apart, so
+`Array.isArray` and `ArrayBuffer.isView` of that parameter stay refused.
 
 JSDoc `@template T` with `@param {T[]} arr` states no more than that `arr` is an array (#1411): the
 parameter takes what the calls of the file pass, as a parameter without JSDoc does, so calls passing a
@@ -128,5 +165,5 @@ issue's fixtures needs it.
 - A generic method of a class, a static field of a generic class and a generic class with a base class
   or an interface are refused; so are arrays of class references (`T[]` with a class `T`), which the
   IR does not have yet.
-- Shared-code generics (one body for every reference type, as the CLR does), generic math and
+- Shared-code generics (one body for every reference type, as the CLR does), generic math of floating-point types and
   TypeScript's or JSDoc's `@template` generics are later work (#472, #219, #746).

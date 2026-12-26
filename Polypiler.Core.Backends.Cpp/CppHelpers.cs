@@ -7,7 +7,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// Minimal, warning-free, UB-free static C++ helper definitions emitted into the anonymous namespace
 /// of generated <c>.cpp</c> files only when referenced.
 /// </summary>
-internal static class CppHelpers {
+internal static partial class CppHelpers {
 
   public const string CheckedAdd = "ply_checked_add";
   public const string CheckedSub = "ply_checked_sub";
@@ -38,12 +38,15 @@ internal static class CppHelpers {
   public const string NewArray = "ply_new_array";
   public const string ArrayAt = "ply_at";
   public const string ArrayCopy = "ply_array_copy";
+  public const string TableCopy = "ply_table_copy";
   public const string Unwrap = "ply_unwrap";
   public const string NonNull = "ply_nonnull";
+  public const string Deref = "ply_deref";
   public const string Cast = "ply_cast";
   public const string ScopeGuard = "ply_finally";
   public const string StrCodeUnitAt = "ply_str_at";
   public const string StrFromCodeUnits = "ply_str_from_units";
+  public const string StrOfCodeUnits = "ply_str_of_units";
   public const string StrToCodeUnits = "ply_str_to_units";
   public const string StrRepeat = "ply_str_repeat";
   public const string StrSubstring = "ply_str_sub";
@@ -58,12 +61,17 @@ internal static class CppHelpers {
   public const string StrJoin = "ply_str_join";
   public const string StrTrim = "ply_str_trim";
   public const string StrPad = "ply_str_pad";
+  public const string AllUnits = "ply_all_units";
+  public const string AnyUnit = "ply_any_unit";
+  public const string RegexTest = "ply_regex_test";
   public const string ListRemoveLast = "ply_list_pop";
   public const string ListInsert = "ply_list_insert";
   public const string ListRemoveAt = "ply_list_remove_at";
   public const string ListIndexOf = "ply_list_index_of";
   public const string GenericCompare = "ply_compare";
   public const string FormatFloat = "ply_format_float";
+  public const string ToFixed = "ply_to_fixed";
+  public const string ToRadix = "ply_to_radix";
   public const string ToUtf16 = "ply_to_u16";
   public const string PlyTask = "PlyTask";
   public const string PlySpan = "PlySpan";
@@ -77,6 +85,8 @@ internal static class CppHelpers {
   public const string ViewTryCopy = "ply_view_try_copy";
   public const string ViewEqual = "ply_view_equal";
   public const string ViewReinterpret = "ply_view_reinterpret";
+  public const string ToVector = "ply_to_vector";
+  public const string Fill = "ply_fill";
   public const string Pin = "ply_pin";
   public const string PtrLoad = "ply_ptr_load";
   public const string PtrStore = "ply_ptr_store";
@@ -85,26 +95,40 @@ internal static class CppHelpers {
   public const string Pdep = "ply_pdep";
   public const string ListRemoveLastRef = "ply_list_pop_ref";
   public const string UnionAs = "ply_union_as";
+  public const string HostRandom = "ply_random";
+  public const string HostSecureBytes = "ply_secure_bytes";
+  public const string HostWallClock = "ply_wall_clock";
+  public const string HostMonotonicClock = "ply_monotonic_clock";
 
   public sealed record HelperSpec(string Code, string[] Headers);
 
   public static IReadOnlyList<string> Order { get; } = [
-    PlyTask, PlySpan, PlyMap, PlySet,
+    PlyBigInt, PlyTask, PlySpan, PlyMap, PlySet,
     CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight,
+    PostIncrement, PostDecrement, PreIncrement, PreDecrement,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
-    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy,
-    Unwrap, NonNull, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
-    ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret,
+    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy, TableCopy,
+    Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
+    ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
-    StrCodeUnitAt, StrFromCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
+    StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
     StrCompare, StrIndexOf, StrLastIndexOf, StrStartsWith, StrEndsWith,
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
+    AllUnits, AnyUnit, RegexTest,
     ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListIndexOf,
-    GenericCompare, FormatFloat, ToUtf16
+    GenericCompare, FormatFloat, ToFixed, ToRadix, ToUtf16,
+    HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
 
   private static readonly Dictionary<string, HelperSpec> _specs = new(StringComparer.Ordinal) {
+    [PlyBigInt] = new(BigIntSource, ["<algorithm>", "<cmath>", "<cstddef>", "<cstdint>", "<initializer_list>", "<stdexcept>", "<type_traits>", "<utility>", "<vector>"]),
+
+    [PostIncrement] = StepOf(PostIncrement, '+', isPostfix: true),
+    [PostDecrement] = StepOf(PostDecrement, '-', isPostfix: true),
+    [PreIncrement] = StepOf(PreIncrement, '+', isPostfix: false),
+    [PreDecrement] = StepOf(PreDecrement, '-', isPostfix: false),
+
     [CheckedAdd] = new("""
       template <typename T>
       T ply_checked_add(T a, T b) {
@@ -583,6 +607,17 @@ internal static class CppHelpers {
       }
       """, ["<algorithm>", "<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
 
+    [TableCopy] = new("""
+      template <typename T, std::size_t N>
+      void ply_table_copy(const std::array<T, N>& src, std::int32_t src_idx, std::vector<T>& dst, std::int32_t dst_idx, std::int32_t length) {
+        if (length < 0 || src_idx < 0 || dst_idx < 0 ||
+            static_cast<std::size_t>(src_idx) + static_cast<std::size_t>(length) > N ||
+            static_cast<std::size_t>(dst_idx) + static_cast<std::size_t>(length) > dst.size())
+          throw std::out_of_range("index out of range");
+        std::copy_n(src.begin() + src_idx, length, dst.begin() + dst_idx);
+      }
+      """, ["<algorithm>", "<array>", "<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
+
     [Unwrap] = new("""
       template <typename T>
       T ply_unwrap(const std::optional<T>& opt) {
@@ -592,10 +627,10 @@ internal static class CppHelpers {
       }
 
       template <typename T>
-      T& ply_unwrap(const std::shared_ptr<T>& held) {
+      std::shared_ptr<T> ply_unwrap(std::shared_ptr<T> held) {
         if (held == nullptr)
           throw std::logic_error("missing value");
-        return *held;
+        return held;
       }
       """, ["<memory>", "<optional>", "<stdexcept>"]),
 
@@ -607,6 +642,27 @@ internal static class CppHelpers {
         return ptr;
       }
       """, ["<memory>", "<stdexcept>"]),
+
+    [Deref] = new("""
+      template <typename T>
+      T& ply_deref(const std::shared_ptr<T>& held) {
+        if (held == nullptr)
+          throw std::runtime_error("null reference");
+        return *held;
+      }
+      template <typename T>
+      const T& ply_deref(const std::optional<T>& held) {
+        if (!held.has_value())
+          throw std::runtime_error("null reference");
+        return *held;
+      }
+      template <typename T>
+      T ply_deref(std::optional<T>&& held) {
+        if (!held.has_value())
+          throw std::runtime_error("null reference");
+        return *std::move(held);
+      }
+      """, ["<memory>", "<optional>", "<stdexcept>", "<utility>"]),
 
     [Cast] = new("""
       template <typename Dst, typename Src>
@@ -661,6 +717,16 @@ internal static class CppHelpers {
         return out;
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<string>", "<vector>"]),
+
+    [StrOfCodeUnits] = new("""
+      std::string ply_str_of_units(const std::vector<std::uint16_t>& units) {
+        std::string out;
+        out.reserve(units.size());
+        for (const std::uint16_t unit : units)
+          out.push_back(static_cast<char>(unit & 0xFFu));
+        return out;
+      }
+      """, ["<cstdint>", "<string>", "<vector>"]),
 
     [StrToCodeUnits] = new("""
       std::vector<std::uint16_t> ply_str_to_units(const std::string& s) {
@@ -787,16 +853,20 @@ internal static class CppHelpers {
       """, ["<cstddef>", "<cstdint>", "<string>", "<vector>"]),
 
     [StrJoin] = new("""
-      std::string ply_str_join(const std::string& sep, const std::vector<std::string>& parts) {
+      template <typename T>
+      std::string ply_str_join(const std::string& sep, const std::vector<T>& parts) {
         std::string out;
         for (std::size_t i = 0; i < parts.size(); ++i) {
           if (i > 0)
             out.append(sep);
-          out.append(parts[i]);
+          if constexpr (std::is_same_v<T, std::string>)
+            out.append(parts[i]);
+          else if (parts[i].has_value())
+            out.append(*parts[i]);
         }
         return out;
       }
-      """, ["<cstddef>", "<string>", "<vector>"]),
+      """, ["<cstddef>", "<string>", "<type_traits>", "<vector>"]),
 
     [StrTrim] = new("""
       std::string ply_str_trim(const std::string& s, bool trim_start, bool trim_end) {
@@ -824,6 +894,89 @@ internal static class CppHelpers {
         return at_start ? (pad + s) : (s + pad);
       }
       """, ["<cstddef>", "<cstdint>", "<string>"]),
+
+    [AllUnits] = new("""
+      template <typename Class>
+      bool ply_all_units(std::string_view text, std::size_t least, Class in_class) {
+        return text.size() >= least && std::all_of(text.begin(), text.end(), in_class);
+      }
+      """, ["<algorithm>", "<cstddef>", "<string_view>"]),
+
+    [AnyUnit] = new("""
+      template <typename Class>
+      bool ply_any_unit(std::string_view text, Class in_class) {
+        return std::any_of(text.begin(), text.end(), in_class);
+      }
+      """, ["<algorithm>", "<string_view>"]),
+
+    // Whether the program of a regular expression matches anywhere in the text. All the states the text can be in are
+    // walked at once, one unit after the other, so no pattern backtracks: seen[state] is one more than the last position
+    // the state was reached at. A program that starts with ^ has ended as soon as no state is left.
+    [RegexTest] = new("""
+      struct PlyRegexOp {
+        enum Kind : std::uint8_t { Match, Start, End, Unit, Jump, Split };
+        Kind kind;
+        std::uint16_t first;
+        std::uint16_t second;
+      };
+
+      using PlyUnitSet = std::array<std::uint64_t, 4>;
+
+      template <std::size_t Count, std::size_t Sets>
+      bool ply_regex_test(std::string_view text, const std::array<PlyRegexOp, Count>& program, [[maybe_unused]] const std::array<PlyUnitSet, Sets>& units) {
+        std::array<std::size_t, Count> states{};
+        std::array<std::size_t, Count> next{};
+        std::array<std::size_t, Count> seen{};
+        std::size_t moved = 0;
+        for (std::size_t at = 0;; ++at) {
+          std::size_t depth = 0;
+          const auto reach = [&](std::size_t state) {
+            if (seen[state] == at + 1)
+              return;
+            seen[state] = at + 1;
+            states[depth++] = state;
+          };
+          for (std::size_t i = 0; i < moved; ++i)
+            reach(next[i]);
+          reach(0);
+          moved = 0;
+          for (std::size_t i = 0; i < depth; ++i) {
+            const std::size_t state = states[i];
+            const PlyRegexOp& op = program[state];
+            switch (op.kind) {
+              case PlyRegexOp::Match:
+                return true;
+              case PlyRegexOp::Start:
+                if (at == 0)
+                  reach(state + 1);
+                break;
+              case PlyRegexOp::End:
+                if (at == text.size())
+                  reach(state + 1);
+                break;
+              case PlyRegexOp::Unit:
+                if constexpr (Sets > 0) {
+                  if (at < text.size()) {
+                    const auto unit = static_cast<unsigned char>(text[at]);
+                    if (((units[op.first][unit >> 6] >> (unit & 63)) & 1) != 0)
+                      next[moved++] = state + 1;
+                  }
+                }
+                break;
+              case PlyRegexOp::Jump:
+                reach(op.first);
+                break;
+              case PlyRegexOp::Split:
+                reach(op.first);
+                reach(op.second);
+                break;
+            }
+          }
+          if (at == text.size() || (moved == 0 && program[0].kind == PlyRegexOp::Start))
+            return false;
+        }
+      }
+      """, ["<array>", "<cstddef>", "<cstdint>", "<string_view>"]),
 
     [ListRemoveLast] = new("""
       template <typename T>
@@ -903,18 +1056,70 @@ internal static class CppHelpers {
           return value < T{0} ? "-Infinity" : "Infinity";
         if (value == T{0})
           return (DotNet && std::signbit(value)) ? "-0" : "0";
-        std::ostringstream oss;
-        oss.imbue(std::locale::classic());
-        oss << std::setprecision(std::is_same_v<T, float> ? 7 : 15) << value;
-        std::string out = oss.str();
-        if constexpr (DotNet) {
-          for (char& ch : out)
-            if (ch == 'e')
-              ch = 'E';
+        // The shortest digits that read back, d.ddde-xx, laid out as the language does.
+        constexpr int first_large = !DotNet ? 21 : std::is_same_v<T, float> ? 9 : 17;
+        constexpr int last_small = DotNet ? -5 : -7;
+        char text[32];
+        const char* const end = std::to_chars(text, text + sizeof(text), value, std::chars_format::scientific).ptr;
+        const char* const first = text[0] == '-' ? text + 1 : text;
+        const char* const mark = std::find(first, end, 'e');
+        std::string digits(1, *first);
+        if (mark - first > 2)
+          digits.append(first + 2, mark);
+        int exponent = 0;
+        std::from_chars(mark + 2, end, exponent);
+        const std::size_t size = static_cast<std::size_t>(exponent);
+        const bool small = mark[1] == '-';
+        std::string out(first == text ? "" : "-");
+        if (small ? -exponent <= last_small : exponent >= first_large) {
+          out += digits[0];
+          if (digits.size() > 1)
+            out.append(1, '.').append(digits, 1);
+          out.append(1, DotNet ? 'E' : 'e').append(1, mark[1]);
+          if (DotNet && exponent < 10)
+            out += '0';
+          return out + std::to_string(exponent);
+        }
+        if (small)
+          return out.append("0.").append(size - 1, '0').append(digits);
+        if (digits.size() <= size + 1)
+          return out.append(digits).append(size + 1 - digits.size(), '0');
+        return out.append(digits, 0, size + 1).append(1, '.').append(digits, size + 1);
+      }
+      """, ["<algorithm>", "<charconv>", "<cmath>", "<cstddef>", "<string>", "<type_traits>"]),
+
+    [ToFixed] = new("""
+      std::string ply_to_fixed(double value, int digits) {
+        if (!(std::abs(value) < 1e21))
+          return ply_format_float<double, false>(value);
+        char text[128];
+        char* const end = std::to_chars(text, text + sizeof(text), value == 0 ? 0.0 : value, std::chars_format::fixed, digits).ptr;
+        // Halfway between two texts std::to_chars takes the even digit, ECMA-262 the larger magnitude.
+        if (std::fmod(std::ldexp(std::abs(value), digits + 1), 4.0) == 1.0)
+          ++end[-1];
+        return std::string(text, end);
+      }
+      """, ["<charconv>", "<cmath>", "<string>"]),
+
+    [ToRadix] = new("""
+      template <int Radix, std::size_t Digits = 1, bool Upper = false, typename T>
+      std::string ply_to_radix(T value) {
+        char text[65];
+        char* const end = std::to_chars(text, text + sizeof(text), value, Radix).ptr;
+        if constexpr (Upper) {
+          for (char* at = text; at != end; ++at)
+            if (*at >= 'a')
+              *at = static_cast<char>(*at - 'a' + 'A');
+        }
+        std::string out(text, end);
+        if constexpr (Digits > 1) {
+          const std::size_t sign = out[0] == '-' ? 1 : 0;
+          if (out.size() - sign < Digits)
+            out.insert(sign, Digits + sign - out.size(), '0');
         }
         return out;
       }
-      """, ["<cmath>", "<iomanip>", "<locale>", "<sstream>", "<string>", "<type_traits>"]),
+      """, ["<charconv>", "<cstddef>", "<string>"]),
 
     [ToUtf16] = new("""
       std::u16string ply_to_u16(const std::string& s) {
@@ -997,16 +1202,19 @@ internal static class CppHelpers {
       """, ["<exception>", "<optional>", "<utility>"]),
 
     [WhenAll] = new("""
-      template <typename T>
-      PlyTask<std::vector<T>> ply_when_all_list(std::initializer_list<PlyTask<T>> tasks) {
+      template <typename T, typename R = std::vector<T>>
+      PlyTask<R> ply_when_all_list(std::initializer_list<PlyTask<T>> tasks) {
         std::vector<T> out;
         out.reserve(tasks.size());
         for (const auto& t : tasks) {
           if (t.error_)
-            return PlyTask<std::vector<T>>::from_exception(t.error_);
+            return PlyTask<R>::from_exception(t.error_);
           out.push_back(*t.value_);
         }
-        return PlyTask<std::vector<T>>::from_result(std::move(out));
+        if constexpr (std::is_same_v<R, std::vector<T>>)
+          return PlyTask<R>::from_result(std::move(out));
+        else
+          return PlyTask<R>::from_result(std::make_shared<std::vector<T>>(std::move(out)));
       }
 
       inline PlyTask<void> ply_when_all_void(std::initializer_list<PlyTask<void>> tasks) {
@@ -1016,7 +1224,7 @@ internal static class CppHelpers {
         }
         return PlyTask<void>::completed();
       }
-      """, ["<initializer_list>", "<utility>", "<vector>"]),
+      """, ["<initializer_list>", "<memory>", "<type_traits>", "<utility>", "<vector>"]),
 
     [PlySpan] = new("""
       template <typename T>
@@ -1274,6 +1482,20 @@ internal static class CppHelpers {
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>"]),
 
+    [ToVector] = new("""
+      template <typename T, typename View>
+      std::vector<T> ply_to_vector(const View& view) {
+        return std::vector<T>(view.begin(), view.end());
+      }
+      """, ["<vector>"]),
+
+    [Fill] = new("""
+      template <typename Range, typename T>
+      void ply_fill(Range&& range, const T& value) {
+        std::fill(range.begin(), range.end(), value);
+      }
+      """, ["<algorithm>"]),
+
     [ViewCopy] = new("""
       template <typename SrcSpan, typename DstSpan>
       void ply_view_copy(SrcSpan src, DstSpan dst) {
@@ -1408,7 +1630,43 @@ internal static class CppHelpers {
         list.pop_back();
         return value;
       }
-      """, ["<utility>", "<vector>"])
+      """, ["<utility>", "<vector>"]),
+
+    [HostRandom] = new("""
+      double ply_random() {
+        thread_local std::mt19937_64 engine = [] {
+          std::random_device source;
+          std::seed_seq seed{source(), source(), source(), source(), source(), source(), source(), source()};
+          return std::mt19937_64(seed);
+        }();
+        return static_cast<double>(engine() >> 11) * 0x1.0p-53;
+      }
+      """, ["<random>"]),
+
+    [HostSecureBytes] = new("""
+      std::vector<std::uint8_t> ply_secure_bytes(std::int32_t count) {
+        if (count < 0)
+          throw std::overflow_error("integer overflow");
+        std::vector<std::uint8_t> bytes(static_cast<std::size_t>(count));
+        std::random_device source;
+        for (std::size_t i = 0; i < bytes.size();)
+          for (std::uint32_t drawn = source(), left = 4; left != 0 && i < bytes.size(); --left, drawn >>= 8)
+            bytes[i++] = static_cast<std::uint8_t>(drawn);
+        return bytes;
+      }
+      """, ["<cstddef>", "<cstdint>", "<random>", "<stdexcept>", "<vector>"]),
+
+    [HostWallClock] = new("""
+      std::int64_t ply_wall_clock() {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+      }
+      """, ["<chrono>", "<cstdint>"]),
+
+    [HostMonotonicClock] = new("""
+      std::int64_t ply_monotonic_clock() {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+      }
+      """, ["<chrono>", "<cstdint>"])
   };
 
   /// <summary>Returns the helper specification for a helper name.</summary>

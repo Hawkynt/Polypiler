@@ -20,3 +20,15 @@ Feature: Go backend: writes inside a list
     When it is translated to Go
     Then the package contains "append("
     And "h" of 5 is 106 and of 0 is 101
+
+  Scenario: A store through a field needs no variable for a call that writes nothing
+    Given the C# source "public class Hash { private int[] _h = new int[4]; public int Step(int x) { _h[1] = S.Mix(_h[1], x); _h[2] = S.Mix(_h[2], _h[1] << 3); return _h[2]; } } public static class S { public static int Mix(int a, int b) => a ^ b * 3; public static int F(int n) { var h = new Hash(); h.Step(n); return h.Step(5); } }"
+    When it is translated to Go
+    Then the package does not contain " := h.h"
+    And "F" of 1 is 360 and of 9 is 872
+
+  Scenario: A field a later call writes is read in front of it
+    Given the JavaScript source "class D { constructor() { this.n = 3; } bump(k) { this.n = (this.n + k) | 0; return k; } both(k) { return (this.n * 1000 + this.bump(k)) | 0; } } export function g(n) { return new D().both(n | 0); }"
+    When it is translated to Go
+    Then the package contains "t + d.Bump(k)"
+    And "g" of 4 is 3004 and of -1 is 2999

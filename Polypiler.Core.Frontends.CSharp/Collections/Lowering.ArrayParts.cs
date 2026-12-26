@@ -63,6 +63,7 @@ internal sealed partial class Lowering {
 
     var operands = invocation.ArgumentList.Arguments.Select(argument => argument.Expression).ToList();
     this.RefuseWholeRows(method, operands);
+    RefuseTruthBlock(model, method, operands);
     var (start, count) = (this.EffectsOf(operands[2]), this.EffectsOf(operands[3]));
     var array = this.Written(operands[0]);
     IrExpr value;

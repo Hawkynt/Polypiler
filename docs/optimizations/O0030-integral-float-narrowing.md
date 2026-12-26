@@ -1,7 +1,7 @@
 # O0030 — Narrow f64 values proven integral to integer types
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust and Perl (with `i64`: the 32-bit or 64-bit integer that holds each interval, [#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) run it, C# and Rust once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
+> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) and the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)), all four with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust and the JVM once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
 
 ## What runs today
 
@@ -133,6 +133,71 @@ panama's 12 KATs on Python take 6.44 s of CPU before and 5.65 s after (the least
 edges of `i32` and `u32`, the webs, the copies and the negative zeros included. In the Cipher corpus, darkcrypt-iraqi's KATs take 7.8 s of CPU before and
 5.3 s after. In panama, the index function's integer copy replaces the float function at 14 calls.
 
+### On the JVM
+
+`JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of
+the library, so that a second legalization changes nothing. An index whose range is proven is converted by `l2i`;
+any other by `Math.toIntExact`, which throws the `ArithmeticException` of the check on the double. What may show
+the sign of a zero, has a fraction or may reach 2^53 stays a `double`.
+
+```text
+// sha256.js, block[i * 4] in the loop for (let i = 0; i < 16; i++), before
+iload_3; i2d; ldc2_w 4.0d; dmul; dstore 39
+dload 39; invokestatic Double.isNaN; ifne trap
+dload 39; ldc2_w -2.147483649E9d; dcmpg; ifle trap
+dload 39; ldc2_w 2.147483648E9d; dcmpl; ifge trap; goto ok
+ok: dload 39; d2i; baload
+// after
+iload_3; i2l; ldc2_w 4l; lmul; l2i; baload
+```
+
+The block function of `hash/sha256.js` does 134 MB/s of CPU time after and 74 MB/s before (jdk 27, the best of 12
+rounds of 100,000 blocks).
+
+In front of it runs a pass of the backend that reads conditions ([#3198](https://github.com/Hawkynt/Polypiler/issues/3198),
+`JvmCounters.cs`). It follows the statements of a function and keeps the interval of each variable at each point. A
+comparison narrows the variables on both sides of it in the branch it chooses, through `v + c`, `v - c` and conversions
+that keep the value. The interval at the head of a loop is a fixed point: a bound that grows goes to 2^31 - 1, a little
+above 2^31, 2^40 and then none, and is narrowed as far as another pass confirms. Behind an exception nothing is known of
+what the statements in front of it wrote. An `f64` variable whose every write is bounded, and that a conversion to an
+integer reads, becomes an `int` or a `long`; a read a test keeps below 2^31 is an `int` again. A variable a closure
+captures stays a `double`, as does a position only the number of passes bounds and a value that may be `-0`.
+
+```text
+// while (p < s.length && t < 1000) { t = (t * 7 + (s[p] | 0)) | 0; p += 2; }, the read of s[p], before
+aload_1; arraylength; dload_3; d2i; invokestatic Integer.compareUnsigned; ifle; dload_3; d2i; i2d; dload_3; dcmpl; ifne; aload_1; dload_3; d2i; iaload
+// after: p is a long, since it may pass the largest int by one
+aload_1; arraylength; lload_3; l2i; invokestatic Integer.compareUnsigned; ifle; aload_1; lload_3; l2i; iaload
+```
+
+In front of that pass, a call of a function whose whole body returns its one `f64` parameter converted to an integer,
+such as `function ToUint32(value) { return value >>> 0; }`, is that conversion
+([#3460](https://github.com/Hawkynt/Polypiler/issues/3460), `JvmConversionCalls.cs`), so that both passes see that the sum
+it is given, or the variable that holds the sum, is converted. The argument has to be a tree of integers of at most 32 bits,
+whole constants and variables that stays below 2^53. Every other call stays, among them one of a product a double rounds.
+
+```text
+// ToUint32(a + b) of two unsigned words, before
+iload_0; i2l; ldc2_w 4294967295l; land; l2d; iload_1; i2l; ldc2_w 4294967295l; land; l2d; dadd; invokestatic ToUint32
+// after
+iload_0; iload_1; iadd
+```
+
+An element that may be out of bounds is `undefined` in JavaScript and a NaN in a sum: `(a + k[i]) | 0` converts
+`a + (inside ? k[i] : NaN)`. `ToInt32` and `ToUint32` give 0 for a NaN, and `+`, `-`, `*`, a negation and a remainder of one
+are one, so between those two passes such a conversion becomes `ToInt32(a + (inside ? k[i] : (m := 0))) & m`, with an `m` that
+is -1 in front of the statement ([#3463](https://github.com/Hawkynt/Polypiler/issues/3463), `JvmMissingElements.cs`). No operand
+is evaluated at another place, so the order of effects and traps stays. An element converted without a sum is
+`inside ? k[i] : 0`. The tree has to be one of whole numbers below 2^53 as above. A NaN that is no side of a choice, a
+conversion that traps or saturates, the body of a lambda and a sum handed to a base constructor stay as they are.
+
+```text
+// ToUint32(i + K[i]), before
+iload_1; i2d; …; ifle; getstatic K; iload_1; iaload; i2l; ldc2_w 4294967295l; land; l2d; goto; ldc2_w NaNd; dadd; invokestatic ToUint32
+// after
+iconst_m1; istore_2; iload_1; …; ifle; getstatic K; iload_1; iaload; goto; iconst_0; …; istore_2; …; iadd; iload_2; iand
+```
+
 ## What it does
 
 JavaScript numerics arrive as doubles. [#255](https://github.com/Hawkynt/Polypiler/issues/255) types single operations whose operands are proven
@@ -217,7 +282,7 @@ if t3 > uint32(plyFloatToInt32Sat(float64(int32(i))+2.0)) && int64(plyFloatToInt
 	t4 = data[plyFloatToInt32Sat(float64(int32(i))+2.0)]
 }
 // after
-if i+2 < int64(int32(len(data))) {
+if i+2 < int64(len(data)) {
 	t4 = data[i+2]
 }
 ```

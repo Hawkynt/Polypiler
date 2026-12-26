@@ -19,18 +19,27 @@ public static class GoDecidedConditions {
   /// <returns>The module rebuilt, or itself where it has none.</returns>
   public static IrModule Run(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
+    // In their order: a global whose first value changes is a new one, which what reads or writes it has to name.
+    // A class names the globals of its static fields itself; beside one the first values stay.
+    var renewed = new Dictionary<IrGlobal, IrGlobal>(ReferenceEqualityComparer.Instance);
+    var globals = module.Types.OfType<IrClassType>().Any(type => type.StaticFields.Count > 0) ? module.Globals : module.Globals.Select(global => Global(global, renewed)).ToList();
     var functions = module.Functions.Select(function => {
-      var body = new Walk(function.Parameters, IrTree.Nodes(function.Body), [function.Body]).Block(function.Body);
+      var body = new Walk(function.Parameters, IrTree.Nodes(function.Body), [function.Body], renewed).Block(function.Body);
       return ReferenceEquals(body, function.Body) ? function : function with { Body = body };
     }).ToList();
-    var globals = module.Globals.Select(global => {
-      var initializer = global.Initializer is null ? null : new Walk([], IrTree.Nodes(global.Initializer), []).Expression(global.Initializer);
-      return ReferenceEquals(initializer, global.Initializer) ? global : global with { Initializer = initializer };
-    }).ToList();
-    if (Same(globals, module.Globals))
+    if (renewed.Count == 0)
       return Same(functions, module.Functions) ? module : module with { Functions = functions };
 
     return module with { Functions = functions, Globals = globals };
+  }
+
+  /// <summary>A global with its first value decided, entered in <paramref name="renewed"/> where that makes it a new one.</summary>
+  private static IrGlobal Global(IrGlobal global, Dictionary<IrGlobal, IrGlobal> renewed) {
+    if (global.Initializer is not { } initializer)
+      return global;
+
+    var written = new Walk([], IrTree.Nodes(initializer), [], renewed).Expression(initializer);
+    return ReferenceEquals(written, initializer) ? global : renewed[global] = global with { Initializer = written };
   }
 
   private static bool Same<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : class
@@ -48,7 +57,8 @@ public static class GoDecidedConditions {
   /// <param name="parameters">The parameters of the function.</param>
   /// <param name="nodes">Every expression, those in the bodies of closures and block values included.</param>
   /// <param name="bodies">The body of the function; none for a global.</param>
-  private sealed class Walk(IEnumerable<IrLocal> parameters, IEnumerable<IrExpr> nodes, IEnumerable<IrBlock> bodies) {
+  /// <param name="renewed">The globals whose first value changed, by the ones they replace.</param>
+  private sealed class Walk(IEnumerable<IrLocal> parameters, IEnumerable<IrExpr> nodes, IEnumerable<IrBlock> bodies, IReadOnlyDictionary<IrGlobal, IrGlobal> renewed) {
 
     /// <summary>How many places bring a variable into being; counted when first asked for.</summary>
     private readonly Lazy<Dictionary<IrLocal, int>> _declared = new(() => {
@@ -86,6 +96,9 @@ public static class GoDecidedConditions {
       if (statement is IrBlock inner)
         return [this.Block(inner)];
 
+      if (statement is IrGlobalAssign assignment && renewed.TryGetValue(assignment.Global, out var global))
+        statement = assignment with { Global = global };
+
       var expressions = IrTree.Expressions(statement);
       var written = expressions.Select(this.Expression).ToList();
       switch (statement) {
@@ -107,6 +120,9 @@ public static class GoDecidedConditions {
 
     /// <summary>An expression without the conditions that are constants; itself where it has none.</summary>
     public IrExpr Expression(IrExpr expression) {
+      if (expression is IrGlobalRef read)
+        return renewed.TryGetValue(read.Global, out var global) ? read with { Global = global } : read;
+
       if (expression is IrLambda lambda) {
         var body = this.Block(lambda.Body);
         return ReferenceEquals(body, lambda.Body) ? lambda : lambda with { Body = body };
