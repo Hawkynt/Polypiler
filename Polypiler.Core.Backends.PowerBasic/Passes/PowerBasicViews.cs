@@ -66,6 +66,10 @@ public static class PowerBasicViews {
 
     /// <summary>The part a view of an array names, when the array is a name read again without effect and the bounds are 32-bit integers.</summary>
     private static (IrExpr Array, IrExpr? Start, IrExpr? Length)? Of(IrExpr view) {
+      // A slice of a view of a whole array is the part it names, tested as the slice tests it (#3742).
+      if (view is IrIntrinsic { Op: IrIntrinsicOp.Slice, Arguments: var sliced })
+        return Of(sliced[0]) is (var whole, null, null) && sliced.Skip(1).All(bound => bound.Type == IrType.I32) ? (whole, sliced[1], sliced.Count > 2 ? sliced[2] : null) : null;
+
       if (view is not IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: { Count: > 0 } arguments } || arguments[0] is not { Type.IsArray: true } array || !IsName(array))
         return null;
       if (arguments.Skip(1).Any(bound => bound.Type != IrType.I32))

@@ -56,6 +56,30 @@ public sealed class PowerBasicViewsTests {
     Assert.That(PowerBasicEmitter.Check(PowerBasicViews.Run(module), PowerBasicProfile.Default), Is.Empty);
   }
 
+  private static IrExpr Slice(IrExpr view, params IrExpr[] bounds) => new IrIntrinsic(IrIntrinsicOp.Slice, IrType.Span(IrType.U8), [view, .. bounds]);
+
+  [TestCase(1)]
+  [TestCase(2)]
+  public void CopyIntoASliceOfAWholeArray_IsAnArrayCopyIntoItsPart(int bounds) {
+    // $concat of the JavaScript frontend copies the second array into joined.AsSpan().Slice(a.Length) (#3742).
+    var (a, b) = (new IrLocal("a", _bytes), new IrLocal("b", _bytes));
+    IrExpr[] part = bounds == 1 ? [new IrArrayLength(new IrLocalRef(a))] : [I32(1), I32(2)];
+    var module = Module(IrType.Void, [a, b], new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [View(new IrLocalRef(a)), Slice(View(new IrLocalRef(b)), part)])));
+    var nodes = Nodes(PowerBasicViews.Run(module));
+    Assert.That(nodes.OfType<IrIntrinsic>().Select(intrinsic => intrinsic.Op), Has.Member(IrIntrinsicOp.ArrayCopy).And.No.Member(IrIntrinsicOp.Slice).And.No.Member(IrIntrinsicOp.ViewOf));
+    Assert.That(PowerBasicEmitter.Check(PowerBasicViews.Run(module), PowerBasicProfile.Default), Is.Empty);
+  }
+
+  [Test]
+  public void SliceOfAPart_OrWithAWideBound_Stays() {
+    var (a, b) = (new IrLocal("a", _bytes), new IrLocal("b", _bytes));
+    IrModule Copy(IrExpr target) => Module(IrType.Void, [a, b], new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [View(new IrLocalRef(a)), target])));
+    var ofPart = Copy(Slice(View(new IrLocalRef(b), I32(1)), I32(1)));
+    Assert.That(PowerBasicViews.Run(ofPart), Is.SameAs(ofPart));
+    var wide = Copy(Slice(View(new IrLocalRef(b)), new IrConst(IrType.I64, 1)));
+    Assert.That(PowerBasicViews.Run(wide), Is.SameAs(wide));
+  }
+
   [Test]
   public void FillOfAPart_IsALoopOverIt() {
     var a = new IrLocal("a", _bytes);
