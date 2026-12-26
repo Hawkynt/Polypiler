@@ -309,7 +309,13 @@ internal sealed partial class Lowering(TypeInference types) {
         }, into);
         break;
       case ForStatement loop:
-        this.Targeted(JumpKind.Loop, () => this.For(loop), into);
+        // A var of the header the block reads after the loop is declared in front of it, where the read sees it (#3685).
+        var outliving = loop.Init is VariableDeclaration { Kind: VariableDeclarationKind.Var } header
+          && header.Declarations.Any(declarator => declarator.Id is Identifier id && this._model.Bindings.GetValueOrDefault(id) is Variable { Outlives: true });
+        if (outliving)
+          this.Declaration((VariableDeclaration)loop.Init!, into);
+
+        this.Targeted(JumpKind.Loop, () => this.For(loop, outliving), into);
         break;
       case ForOfStatement loop:
         this.Targeted(JumpKind.Loop, () => this.SequenceForOf(loop) ?? this.KeyedForOf(loop) ?? this.ListForOf(loop) ?? this.ForOf(loop), into);
@@ -476,11 +482,12 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>
   /// A <c>for</c> becomes a block holding its initializer and the loop. Without a <c>continue</c> the
   /// loop is a <c>while</c> whose body ends with the update, which is the same loop; with one it is
-  /// the <c>for</c> of the IR, whose step also follows a pass that <c>continue</c> ended.
+  /// the <c>for</c> of the IR, whose step also follows a pass that <c>continue</c> ended. A header the block
+  /// around has <paramref name="declared"/> already is not declared again (#3685).
   /// </summary>
-  private IrBlock For(ForStatement loop) {
+  private IrBlock For(ForStatement loop, bool declared) {
     var statements = new List<IrStmt>();
-    if (loop.Init is VariableDeclaration declaration)
+    if (loop.Init is VariableDeclaration declaration && !declared)
       this.Declaration(declaration, statements);
     else if (loop.Init is Expression initializer)
       this.Effect(initializer, statements);

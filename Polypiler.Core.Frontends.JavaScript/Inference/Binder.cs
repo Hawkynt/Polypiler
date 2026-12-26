@@ -32,6 +32,12 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   /// <summary>The variables of the function each inner block's declarations hide, by the list of names the block declares (#2374).</summary>
   private readonly Dictionary<List<string>, List<(string Name, Variable Hidden)>> _shadows = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>
+  /// The variable of the latest <c>for (var …)</c> loop that ended, by name, with the names of the block around the loop
+  /// (#3685): a var is one of the whole function, so the block names it after the loop, until the block ends.
+  /// </summary>
+  private readonly Dictionary<string, (Variable Counter, List<string> Around)> _ended = [];
+
   /// <summary>The callee of the call being read, which is no use of a function as a value.</summary>
   private Node? _callee;
 
@@ -195,8 +201,19 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   }
 
   /// <summary>The local, the parameter or else the variable of the module a name names in the current scope.</summary>
-  private bool Lookup(string name, out Variable variable)
-    => this._scope.TryGetValue(name, out variable!) || this.Globals.TryGetValue(name, out variable!);
+  private bool Lookup(string name, out Variable variable) {
+    if (this._scope.TryGetValue(name, out variable!))
+      return true;
+
+    // The var of a loop the block ran before is what the loop left in it (#3685).
+    if (this._ended.TryGetValue(name, out var ended)) {
+      variable = ended.Counter;
+      variable.Outlives = true;
+      return true;
+    }
+
+    return this.Globals.TryGetValue(name, out variable!);
+  }
 
   /// <summary>Binds the parameters and the body.</summary>
   public void Bind() {
@@ -318,6 +335,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   }
 
   private void Leave(List<string> outer) {
+    // The block that a loop's var outlived ends, and with it every name it has of one (#3685).
+    foreach (var (name, _) in this._ended.Where(ended => ended.Value.Around == this._declared).ToList())
+      this._ended.Remove(name);
+
     foreach (var name in this._declared) {
       this._scope.Remove(name);
       if (this._hidden.Remove(name, out var hidden)) {
@@ -399,6 +420,11 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           model.Counters[update] = counter;
 
         this.Leave(outer);
+        if (loop.Init is VariableDeclaration { Kind: VariableDeclarationKind.Var } header)
+          foreach (var declarator in header.Declarations)
+            if (declarator.Id is Identifier id && model.Bindings.GetValueOrDefault(id) is Variable ended)
+              this._ended[id.Name] = (ended, outer);
+
         break;
       case SwitchStatement choice:
         this.Expression(choice.Discriminant);
