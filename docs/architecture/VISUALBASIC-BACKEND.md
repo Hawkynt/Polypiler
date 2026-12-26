@@ -140,7 +140,7 @@ chooses by language version and framework:
 | `System.Numerics.BitOperations` (#3358) | .NET Core 3.0 | the helpers of the library |
 | `Byte.RotateLeft` and its kin of 8 and 16 bits (#3358) | .NET 7 | the helpers of the library |
 | `System.Numerics.BigInteger` (#3280) | .NET Framework 4 | refused, `PLY2656` |
-| a lambda of statements, `Function() … End Function`, `Sub() … End Sub` (#3293) | Visual Basic 10 | refused, `PLY2657`; a statement inside an expression `PLY0102` |
+| a lambda of statements, `Function() … End Function`, `Sub() … End Sub` (#3293) | Visual Basic 10 | refused, `PLY2657`; a statement inside a larger expression `PLY0102` |
 | the variable of a `For Each` being one per pass, for a lambda that captures it (#3293) | Visual Basic 11 | a copy in the body |
 | `Func`, `Action` of none and of two to four parameters (#3293) | .NET Framework 3.5 | refused, `PLY2656`; `Action(Of T)` every framework has |
 | `Func`, `Action` of five to sixteen parameters (#3293) | .NET Framework 4 | refused, `PLY2656` |
@@ -203,7 +203,8 @@ chooses by language version and framework:
 | a lambda | `Function(x As Integer) x + 1` where it only returns a value, else `Function(x As Integer) As Integer … End Function` or `Sub(x As Integer) … End Sub`; it shares the variables it captures with the procedure |
 | a function or a method as a value | `AddressOf F`, `AddressOf o.M`; where nothing gives a function value its type - a branch of `If`, a comparison - `New System.Func(Of Integer, Integer)(AddressOf F)`; two are compared with `=`, which compares the procedures and objects they call |
 | a call of a function value | `f(x)` of a variable, `e.Invoke(x)` of any other value; `Nothing` throws a `NullReferenceException` after the arguments |
-| a statement inside an expression | in front of the statement where it runs first; else `(Function() As T … End Function)()` where it stands, which runs only when the source evaluates it |
+| a conditional with a statement in a branch that is the whole value of a return, an assignment, a declaration or a store into a field (#3300) | `If c Then` … `Return a` … `Else` … `Return b` … `End If`, in every version, the statements of a branch in front of its own; not a declaration whose value names its variable, nor a field of a variable the function assigns |
+| any other statement inside an expression | in front of the statement where it runs first; else `(Function() As T … End Function)()` where it stands, which runs only when the source evaluates it |
 | a loop whose variable is one per pass (`let` of JavaScript) and captured | `Dim i2 As Double = i` at the start of the pass, written back in a `Finally` where the body writes it |
 | other loops, `continue` of a `for` with a step, switch, `break` | `Do … Loop`, a `GoTo` to a label before the step, `Select Case` with `Case Else` last, `Exit Do` / `Exit Select` |
 | try, catch with filter, finally, throw, rethrow | `Try`, `Catch e As T When c`, `Finally`, `Throw`, `Throw` |

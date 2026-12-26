@@ -319,7 +319,8 @@ public static partial class VisualBasicEmitter {
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = IrMissingSets.ToVariants(module, profile.IsNet ? null : type => type.Missing == IrMissing.Null && type.Underlying!.IsNullable);
-    // Visual Basic .NET writes a statement inside an expression as the call of a lambda of statements (#3293).
+    // A conditional that is the whole value of its statement is an If (#3300); Visual Basic .NET writes any
+    // other statement inside an expression as the call of a lambda of statements (#3293).
     var forms = profile.IsNet && VbNetCapabilities.Standard.Has(VbNetCapabilities.StatementLambda, profile) ? IrBlockValueForms.Lambda : IrBlockValueForms.None;
     var floats = FloatLegalization.Rewrite(Writes);
     var tellsBoundsApart = new Lazy<bool>(() => VbNetWriter.TellsBoundsApart(module));
@@ -335,7 +336,7 @@ public static partial class VisualBasicEmitter {
       return profile.IsNet && VbNetWriter.IsByteAccess(intrinsic.Op) && intrinsic.Arguments[0].Type.IsArray ? calls.Legalize(VbNetWriter.OfBits(intrinsic)) : null;
     }
 
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, forms)), implementations, (expression, calls) => floats(expression, calls) ?? Integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(VisualBasicSplitConditionals.Run(module), forms)), implementations, (expression, calls) => floats(expression, calls) ?? Integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>The Visual Basic name of every function of a module, by its name in the IR.</summary>
