@@ -105,6 +105,17 @@ public sealed class JvmWordAssignmentsTests {
   [TestCase("const y = (z += 3n); return y.toString();", false)]
   public void TheValueOfAnAssignment_IsHeldWhereItsLowBitsAreEnough(string body, bool isHeld) => Assert.That(IsHeld(body), Is.EqualTo(isHeld));
 
+  /// <summary>What stands behind the assignment gives no more bits than are wanted of it (#3713), on both sides of bit 64.</summary>
+  [TestCase("return ((z += 3n, z >> 56n) & 0xffn).toString();", true)]
+  [TestCase("return ((z += 3n, z >> 57n) & 0xffn).toString();", false)]
+  [TestCase("return Number((z += 3n, z >> 56n) & 0xffn).toString();", true)]
+  [TestCase("return BigInt.asUintN(32, (z += 3n, z >> 32n)).toString();", true)]
+  [TestCase("return BigInt.asUintN(32, (z += 3n, z >> 33n)).toString();", false)]
+  [TestCase("return BigInt.asIntN(8, (z += 3n, (z >> 40n) + (z >> 56n))).toString();", true)]
+  [TestCase("return (((z += 3n, z >> 40n) >> 16n) & 0xffn).toString();", true)]
+  [TestCase("return ((z += 3n, z >> 8n) & (z += 5n, z >> 1n) & 0xffn).toString();", true)]
+  public void TheShiftBehindAnAssignment_GivesTheWantedBits(string body, bool isHeld) => Assert.That(IsHeld(body), Is.EqualTo(isHeld));
+
   private static readonly IrLocal _n = new("n", IrType.I32);
   private static readonly IrLocal _z = new("z", IrType.BigInt);
 
@@ -198,7 +209,7 @@ public sealed class JvmWordAssignmentsTests {
 
   private static string Drawn(Random random, int depth) {
     string Inner() => Drawn(random, depth + 1);
-    return random.Next(depth > 2 ? 3 : 13) switch {
+    return random.Next(depth > 2 ? 3 : 14) switch {
       0 => "z",
       1 => "y",
       2 => $"{random.Next(300)}n",
@@ -207,6 +218,7 @@ public sealed class JvmWordAssignmentsTests {
       7 or 8 => $"({Inner()} & M)",
       9 => $"({Inner()} << {random.Next(20)}n)",
       10 when random.Next(4) == 0 => $"({Inner()} >> {random.Next(66)}n)",
+      13 => $"(({"zy"[random.Next(2)]} += {Inner()}, {Inner()} >> {random.Next(60)}n) & {(1 << random.Next(1, 20)) - 1}n)",
       11 when random.Next(3) == 0 => $"({Inner()} > {Inner()} ? {Inner()} : {Inner()})",
       _ => $"({Inner()} {"+-*^"[random.Next(4)]} {Inner()})"
     };

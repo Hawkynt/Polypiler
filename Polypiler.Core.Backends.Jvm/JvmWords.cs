@@ -394,7 +394,7 @@ internal static partial class JvmWords {
         case var load when this.IsHeldLoad(load):
           return this.Inside(load);
         case IrBlockValue block:
-          return new IrBlockValue(this.Block(block.Body), this.Low(block.Value)) { Origins = expression.Origins };
+          return new IrBlockValue(this.Block(block.Body), this.Low(block.Value, wanted)) { Origins = expression.Origins };
         case IrConditional choice:
           return new IrConditional(this.Value(choice.Condition), this.Low(choice.WhenTrue, wanted), this.Low(choice.WhenFalse, wanted)) { Origins = expression.Origins };
         case IrConvert { Operand: var operand } when operand.Type.Integral.IsInteger:
@@ -459,6 +459,8 @@ internal static partial class JvmWords {
         // The sign is the last of the bits that are extended.
         case IrIntrinsic { Op: IrIntrinsicOp.SignExtend or IrIntrinsicOp.ZeroExtend, Arguments: [var value, var bits] } extension when this.Range(bits) is var count && count.Low >= 1:
           return extension with { Arguments = [this.Cut(value, (int)Int128.Min(wanted, count.High)), this.Value(bits)] };
+        case IrBlockValue block:
+          return new IrBlockValue(this.Block(block.Body), this.Cut(block.Value, wanted)) { Origins = block.Origins };
         case IrConditional choice:
           return choice with { Condition = this.Value(choice.Condition), WhenTrue = this.Cut(choice.WhenTrue, wanted), WhenFalse = this.Cut(choice.WhenFalse, wanted) };
         default:
