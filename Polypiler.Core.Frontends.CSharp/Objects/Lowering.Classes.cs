@@ -199,7 +199,7 @@ internal sealed partial class Lowering {
           continue;
         }
 
-        var field = new IrField(fieldSymbol.Name, fieldType, fieldSymbol.IsReadOnly) { Visibility = this.VisibilityOf(fieldSymbol) };
+        var field = new IrField(fieldSymbol.Name, fieldType, fieldSymbol.IsReadOnly && !(fieldType.IsArray && this.MayBeAbsent(type, fieldSymbol, variable.Initializer))) { Visibility = this.VisibilityOf(fieldSymbol) };
         this._fields[fieldSymbol] = field;
         fields.Add(field);
         if (variable.Initializer is { } initializer)
@@ -325,6 +325,23 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
+  /// Whether a constructor can leave an array field or property without an array (#3680), <c>null</c>, for no statement at the top
+  /// of its body gives it one. The IR has an array in every read-only field, so such a field is not read-only there.
+  /// </summary>
+  private bool MayBeAbsent(SyntaxNode type, ISymbol member, EqualsValueClauseSyntax? initializer) {
+    if (initializer is not null)
+      return false;
+
+    var constructors = type.ChildNodes().OfType<ConstructorDeclarationSyntax>().Where(constructor => !constructor.Modifiers.Any(SyntaxKind.StaticKeyword)).ToList();
+    return constructors.Count == 0 || constructors.Any(constructor => constructor.Initializer?.IsKind(SyntaxKind.ThisConstructorInitializer) != true && !Gives(constructor));
+
+    bool Gives(ConstructorDeclarationSyntax constructor)
+      => (constructor.ExpressionBody is { } arrow ? [arrow.Expression] : constructor.Body!.Statements.OfType<ExpressionStatementSyntax>().Select(statement => statement.Expression))
+        .SelectMany(expression => expression.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>())
+        .Any(assignment => assignment.Left.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(name => SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(name).Symbol, member)));
+  }
+
+  /// <summary>
   /// A property: an auto-property is a field of the class, written by its initializer at the start of
   /// every constructor that does not chain; a computed property is a pair of accessor methods. An explicit
   /// implementation is a public one with the name of the property of the interface, as an explicit method is.
@@ -360,7 +377,7 @@ internal sealed partial class Lowering {
       }
 
       var setter = accessors.FirstOrDefault(accessor => accessor.Kind() is SyntaxKind.SetAccessorDeclaration or SyntaxKind.InitAccessorDeclaration);
-      var field = new IrField(symbol.Name, type, setter is null) { Visibility = visibility };
+      var field = new IrField(symbol.Name, type, setter is null && !(type.IsArray && this.MayBeAbsent(member.Parent!, symbol, member.Initializer))) { Visibility = visibility };
       this._fields[symbol] = field;
       fields.Add(field);
       if (member.Initializer is { } initializer)
