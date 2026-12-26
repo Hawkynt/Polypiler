@@ -41,13 +41,14 @@ public static partial class CppEmitter {
     }
 
     /// <summary>
-    /// An assignment used as a value. <c>x = x++</c> is in order, but gcc warns of it (-Wsequence-point), so a
-    /// value that steps the variable itself is held first.
+    /// An assignment used as a value (#3505). A variable a closure shares gives a copy: the closure may assign it
+    /// while the value is still read. <c>x = x++</c> is in order, but gcc warns of it (-Wsequence-point), so a
+    /// value that assigns the variable itself is held first.
     /// </summary>
     private string EmitBind(IrBind bind) {
       var (name, value) = (this.LocalAccess(bind.Local), this.EmitAlone(bind.Value));
-      if (!IrTree.Nodes(bind.Value).Any(node => node is IrStep { Target: IrLocalRef target } && target.Local == bind.Local))
-        return $"[&]() {{ {name} = {value}; return {name}; }}()";
+      if (!CppOperandOrder.Assigns(bind.Value, bind.Local))
+        return this._capturedLocals.Contains(bind.Local) ? $"[&]() {{ {name} = {value}; return {name}; }}()" : $"({name} = {value})";
 
       var held = this.Temp("ply_held");
       return $"[&]() {{ auto {held} = {value}; {name} = {held}; return {name}; }}()";

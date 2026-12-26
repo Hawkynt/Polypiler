@@ -128,8 +128,8 @@ internal sealed class CppOperandOrder {
       : this.Operands(expressions, front, statement is IrFieldStore { Target.Type.IsObject: false });
     this._held.AddRange(front.OfType<IrDeclare>().Select(declare => declare.Local));
     into.AddRange(front);
-    // x = 2 * ++x is in order, but gcc warns of it (-Wsequence-point).
-    if (statement is IrAssign { Local: var local } && IrTree.Nodes(rewritten[0]).Any(node => node is IrStep { Target: IrLocalRef target } && target.Local == local)) {
+    // x = 2 * ++x and x = 2 * (x = y) are in order, but gcc warns of them (-Wsequence-point).
+    if (statement is IrAssign { Local: var local } && Assigns(rewritten[0], local)) {
       var value = this.Hold(rewritten[0], into);
       this._held.Add(value.Local);
       rewritten = [value];
@@ -303,6 +303,11 @@ internal sealed class CppOperandOrder {
     var inner = IrTree.Nodes(block).OfType<IrLambda>().SelectMany(lambda => Assigned(lambda.Body));
     return CppInPlace.Statements(block).OfType<IrAssign>().Select(assign => assign.Local).Concat(IrTree.Nodes(block).Select(Written).OfType<IrLocal>()).Concat(inner);
   }
+
+  /// <summary>Whether an expression assigns a variable itself, not by a closure or a lambda.</summary>
+  /// <param name="expression">The expression.</param>
+  /// <param name="local">The variable.</param>
+  public static bool Assigns(IrExpr expression, IrLocal local) => IrTree.Nodes(expression).Any(node => Written(node) == local);
 
   /// <summary>The variable a node of an expression assigns itself.</summary>
   private static IrLocal? Written(IrExpr node) => node switch {
