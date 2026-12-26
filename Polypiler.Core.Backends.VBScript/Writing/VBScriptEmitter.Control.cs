@@ -14,13 +14,10 @@ public static partial class VBScriptEmitter {
       for (var i = 0; i < block.Statements.Count; ++i) {
         var stmt = block.Statements[i];
 
-        // Emit idiomatic VBScript `For i = start To bound ... Next` for simple counted loops outside try blocks.
-        if (this._tryBodyDepth == 0
-            && stmt is IrDeclare { Initializer: not null } decl
-            && i + 1 < block.Statements.Count
-            && block.Statements[i + 1] is IrFor nextFor
-            && this.TryEmitForToNext(decl, nextFor, text, indent)) {
-          ++i;
+        // Under On Error Resume Next an error in the head of a For goes on with its body.
+        if (this._tryBodyDepth == 0 && this.CountedAt(block.Statements, i) is { } counted) {
+          this.EmitCounted(counted, block.Statements.Skip(i + 1).Take(counted.Position - i - 1), text, indent);
+          i = counted.Position;
           continue;
         }
 
@@ -375,36 +372,6 @@ public static partial class VBScriptEmitter {
         text.Append(Indent(indent + 1)).Append("If Not (").Append(condExpr).Append(") Then Exit Do\n");
         text.Append(pad).Append("Loop\n");
       }
-    }
-
-    private bool TryEmitForToNext(IrDeclare initDecl, IrFor @for, StringBuilder text, int indent) {
-      var iv = initDecl.Local;
-      if (iv.Type.Representation != IrType.I32 || @for.PerIteration.Count > 0 || this._boxedLocals.Contains(iv) || this._addrBoxedLocals.Contains(iv))
-        return false;
-      if (@for.Condition is not IrBinary { Left: IrLocalRef { Local: var condLocal } } cmp || condLocal != iv)
-        return false;
-      if (cmp.Op is not (IrBinaryOp.Less or IrBinaryOp.LessOrEqual))
-        return false;
-
-      var isPlusOne = @for.Step.Statements switch {
-        [IrExprStmt { Expression: IrStep { Target: IrLocalRef { Local: var s }, Increment: true, Trap: false } }] when s == iv => true,
-        [IrAssign { Local: var s, Value: IrBinary { Op: IrBinaryOp.Add, Left: IrLocalRef { Local: var l }, Right: IrConst { Value: 1 } } }] when s == iv && l == iv => true,
-        _ => false
-      };
-      if (!isPlusOne || ContainsDirectJump(@for.Body, wantBreak: false) || IsLocalModified(@for.Body, iv))
-        return false;
-
-      var pad = Indent(indent);
-      var start = this.EmitExpr(initDecl.Initializer!, text, indent);
-      var bound = this.EmitExpr(cmp.Right, text, indent);
-      var limit = cmp.Op == IrBinaryOp.Less ? $"({bound}) - 1" : bound;
-
-      text.Append(pad).Append("For ").Append(this.LocalName(iv)).Append(" = ").Append(start).Append(" To ").Append(limit).Append('\n');
-      this._loops.Push(new(null, null, IsForLoop: true, this._tryFrames.Count, IsSwitch: false));
-      this.EmitBlock(@for.Body, text, indent + 1);
-      this._loops.Pop();
-      text.Append(pad).Append("Next\n");
-      return true;
     }
 
     private void EmitGeneralFor(IrFor @for, StringBuilder text, int indent) {
@@ -775,18 +742,6 @@ public static partial class VBScriptEmitter {
 
     private static bool ContainsReturn(IrBlock block)
       => AllStatements(block).Any(s => s is IrReturn or IrYieldBreak);
-
-    private static bool IsLocalModified(IrBlock block, IrLocal local) {
-      foreach (var stmt in AllStatements(block)) {
-        if (stmt is IrAssign a && a.Local == local)
-          return true;
-        if (IrTree.Expressions(stmt).OfType<IrStep>().Any(s => s.Target is IrLocalRef r && r.Local == local))
-          return true;
-        if (IrTree.Expressions(stmt).OfType<IrBind>().Any(b => b.Local == local))
-          return true;
-      }
-      return false;
-    }
 
     private static IEnumerable<IrStmt> AllStatements(IrBlock block) {
       foreach (var stmt in block.Statements) {

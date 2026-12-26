@@ -200,6 +200,37 @@ computes, one that stores into nothing but its own locals and calls only such fu
 nothing. An operand nothing disturbs is written where it stands. An array is held only where a call
 gives it, as a copy of a variable's array would take the stores into it.
 
+## Counted loops
+
+A loop that counts a variable of type `i32`, `u32` or `f64` by a constant is a `For ... Next`
+([#3466](https://github.com/Hawkynt/Polypiler/issues/3466), `Writing/VBScriptEmitter.CountedLoops.cs`),
+whether it reaches the backend as a `for` or as a `while` that steps last:
+
+| Loop | VBScript |
+| --- | --- |
+| `i < a.length`, `i += 1` | `For i = 0 To UBound(a)` |
+| `i < n - 2`, `i += 2`, `n - 2` within its type | `For i = 0 To n - 3 Step 2` |
+| `i <= n` | `For i = 0 To n` |
+| `i >= 0`, `i -= 1` | `For i = n - 1 To 0 Step -1` |
+
+VBScript evaluates the end once and leaves in the variable the first value past it, as the source does.
+The loop stays a `Do While` where one of these does not hold:
+
+- **The bound does not change.** It is made of constants, variables the loop leaves alone and the lengths
+  of arrays, views and strings they hold. No closure captures the counter or a variable of the bound, and
+  nothing takes their address.
+- **The counter does not wrap around.** `i <= n` with the largest integer in `n`, and `i < n` with a step
+  of 4, go on in the source where `For` ends; a range that rules that out is read off lengths, constants
+  and variables set once.
+- **One less is the number before.** For an `f64` counter with `<` or `>`, start, step and bound are whole
+  numbers.
+- **It is not inside a `try`.** Under `On Error Resume Next` an error in the head of a `For` goes on with
+  its body.
+
+`n - 1` for a parameter `n` is written `n - 1.0`: for the smallest `Long`, Wine's cscript wraps the
+difference around. VBScript has no `Continue For`, so a body with a `continue` stands in a `Do ... Loop
+Until True` that `Exit Do` leaves; `break` is `Exit For` from any depth.
+
 ## Names that differ by case alone
 
 VBScript ignores case, so `limit` and `LIMIT` are one name
