@@ -36,7 +36,7 @@ public static partial class VBScriptEmitter {
     private HashSet<IrLocal> _boxedLocals = new(ReferenceEqualityComparer.Instance);
     private HashSet<IrLocal> _addrBoxedLocals = new(ReferenceEqualityComparer.Instance);
     private HashSet<IrLocal> _arrayBoxedLocals = new(ReferenceEqualityComparer.Instance);
-    private List<(IrLocal Param, string RawName, string BoxName)> _arrayParamSyncs = [];
+    private List<string> _arrayParamSyncs = [];
     private Dictionary<string, IrFunction> _functionMap = new(StringComparer.Ordinal);
 
     private IrModule _module = null!;
@@ -59,6 +59,7 @@ public static partial class VBScriptEmitter {
     public List<Diagnostic> Problems { get; } = [];
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
+      module = InPlace.Restore(module);
       this._module = module;
       this._objectVariants = module.Functions.Any(function => IrTree.Nodes(function.Body).OfType<IrVariantOf>().Any(made => made.Tag == IrVariantTag.Object));
       this._sequenceVariants = module.Functions.Any(function => IrTree.Nodes(function.Body).OfType<IrVariantOf>().Any(made => made.Tag == IrVariantTag.Sequence));
@@ -415,7 +416,7 @@ public static partial class VBScriptEmitter {
         if (this._boxedLocals.Contains(p)) {
           this.Use(VBScriptHelpers.Cell);
           var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);
-          paramDecls.Add($"{(p.Type.IsArray ? "ByRef" : "ByVal")} {rawName}");
+          paramDecls.Add(this.CellParameter(function.Body, p, rawName, pname));
           this._declaredDims.Add(pname);
           prologue.Append("  Set ").Append(pname).Append(" = New ply_Cell\n");
           prologue.Append(this.Store(p.Type, pname + ".Val", rawName, "  ", true));
@@ -431,12 +432,18 @@ public static partial class VBScriptEmitter {
           var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);
           paramDecls.Add($"ByRef {rawName}");
           this._declaredDims.Add(pname);
-          this._arrayParamSyncs.Add((p, rawName, pname));
+          var original = pname;
+          if (IsReplaced(function.Body, p))
+            this._declaredDims.Add(original = VBScriptNaming.Free("ply_o_" + pname, this._localTaken));
+          this._arrayParamSyncs.Add($"If Not {original}.IsNullArr Then {rawName} = {original}.Data\n");
           var elem = p.Type.Element!;
           prologue.Append("  Set ").Append(pname).Append(" = ply_buf_wrap(").Append(rawName).Append(", ")
             .Append(ElemKindCode(elem)).Append(", ").Append(elem.Size.ToString(CultureInfo.InvariantCulture)).Append(")\n");
+          // The caller gets the buffer of its own array back, not of one the parameter is given later.
+          if (original != pname)
+            prologue.Append(SetHolder(original, pname, "  "));
         } else {
-          paramDecls.Add($"{(p.Type.IsArray && !this.IsShared(p) || this._sequenceVariants && StoresIntoItsArray(function, p) ? "ByRef" : "ByVal")} {pname}");
+          paramDecls.Add($"{(p.Type.IsArray && !this.IsShared(p) ? this.ArrayPassing(function.Body, p) : this._sequenceVariants && StoresIntoItsArray(function, p) ? "ByRef" : "ByVal")} {pname}");
         }
       }
 
@@ -501,8 +508,8 @@ public static partial class VBScriptEmitter {
       if (this._arrayParamSyncs.Count == 0)
         return;
       var pad = Indent(indent);
-      foreach (var (_, rawName, boxName) in this._arrayParamSyncs)
-        text.Append(pad).Append("If Not ").Append(boxName).Append(".IsNullArr Then ").Append(rawName).Append(" = ").Append(boxName).Append(".Data\n");
+      foreach (var sync in this._arrayParamSyncs)
+        text.Append(pad).Append(sync);
     }
 
     private bool CheckType(IrType type, string context) {

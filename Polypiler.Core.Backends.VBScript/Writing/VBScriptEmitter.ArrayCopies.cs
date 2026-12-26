@@ -83,7 +83,7 @@ public static partial class VBScriptEmitter {
       return uses;
     }
 
-    /// <summary>The blocks of a body, those of its lambdas included, each once.</summary>
+    /// <summary>The blocks of a body, those of its lambdas and block values included, each once.</summary>
     private static IEnumerable<IrBlock> Blocks(IrBlock body) {
       var seen = new HashSet<IrBlock>(ReferenceEqualityComparer.Instance);
       var pending = new Stack<IrBlock>();
@@ -96,8 +96,11 @@ public static partial class VBScriptEmitter {
         foreach (var statement in block.Statements) {
           foreach (var nested in IrTree.Blocks(statement))
             pending.Push(nested);
-          foreach (var lambda in IrTree.Expressions(statement).SelectMany(IrTree.Nodes).OfType<IrLambda>())
-            pending.Push(lambda.Body);
+          foreach (var node in IrTree.Expressions(statement).SelectMany(IrTree.Nodes))
+            if (node is IrLambda lambda)
+              pending.Push(lambda.Body);
+            else if (node is IrBlockValue value)
+              pending.Push(value.Body);
         }
       }
     }
@@ -127,6 +130,7 @@ public static partial class VBScriptEmitter {
     private static IrExpr ArrayOf(IrExpr value) => value switch {
       IrSome some => ArrayOf(some.Value),
       IrUnwrap unwrap => ArrayOf(unwrap.Value),
+      IrBlockValue block => ArrayOf(block.Value),
       _ => value
     };
 
@@ -223,7 +227,7 @@ public static partial class VBScriptEmitter {
       switch (expression) {
         case IrLambda:
           return;
-        case IrSome or IrUnwrap or IrCoalesce or IrConditional or IrFieldLoad or { Type.IsOptional: true } and (IrLocalRef or IrGlobalRef) when use is ArrayUse.Parameter { OnlyRead: false } parameter && HoldsArray(expression.Type):
+        case IrSome or IrUnwrap or IrCoalesce or IrConditional or IrBlockValue or IrFieldLoad or { Type.IsOptional: true } and (IrLocalRef or IrGlobalRef) when use is ArrayUse.Parameter { OnlyRead: false } parameter && HoldsArray(expression.Type):
           // What is no variable, or goes to an optional parameter, reaches the callee as a copy (#1798), unless the two places share the array (#3434).
           foreach (var source in Sources(expression))
             if (IsHolder(source) && !this.JoinsSlots(this.Slot(source), parameter.Slot))
@@ -231,7 +235,7 @@ public static partial class VBScriptEmitter {
           foreach (var operand in IrTree.Operands(expression))
             this.Visit(operand, new ArrayUse.Read(), statement, total);
           return;
-        case IrSome or IrUnwrap:
+        case IrSome or IrUnwrap or IrBlockValue:
           this.Visit(IrTree.Operands(expression)[0], use, statement, total);
           return;
         case IrCoalesce coalesce:

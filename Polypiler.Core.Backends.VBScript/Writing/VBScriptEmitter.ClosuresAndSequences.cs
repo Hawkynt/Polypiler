@@ -35,7 +35,7 @@ public static partial class VBScriptEmitter {
         foreach (var expr in IrTree.Expressions(stmt))
           foreach (var node in DirectExprNodes(expr))
             yield return node;
-        foreach (var child in IrTree.Blocks(stmt))
+        foreach (var child in InPlaceBodies(stmt).Concat(IrTree.Blocks(stmt)))
           foreach (var node in DirectExpressions(child))
             yield return node;
       }
@@ -166,12 +166,12 @@ public static partial class VBScriptEmitter {
         this._locals[p] = pname;
         if (this._boxedLocals.Contains(p)) {
           var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);
-          paramDecls.Add($"{(p.Type.IsArray ? "ByRef" : "ByVal")} {rawName}");
+          paramDecls.Add(this.CellParameter(lambda.Body, p, rawName, pname));
           this._declaredDims.Add(pname);
           prologue.Append("    Set ").Append(pname).Append(" = New ply_Cell\n");
           prologue.Append(this.Store(p.Type, pname + ".Val", rawName, "    ", true));
         } else {
-          paramDecls.Add($"{(p.Type.IsArray ? "ByRef" : "ByVal")} {pname}");
+          paramDecls.Add($"{(p.Type.IsArray ? this.ArrayPassing(lambda.Body, p) : "ByVal")} {pname}");
         }
       }
       foreach (var l in lambda.Locals) {
@@ -183,6 +183,7 @@ public static partial class VBScriptEmitter {
       var bodyText = new StringBuilder();
       bodyText.Append(prologue);
       this.EmitBlock(lambda.Body, bodyText, 2);
+      this.EmitArrayParamSyncs(bodyText, 2);
 
       var isSub = lambda.ReturnType.Representation == IrType.Void;
       cls.Append(isSub ? "  Public Sub Invoke(" : "  Public Function Invoke(");
@@ -302,20 +303,30 @@ public static partial class VBScriptEmitter {
       var fnTmp = this.NewTemp("ply_cfn");
       pre.Append(pad).Append("Set ").Append(fnTmp).Append(" = ").Append(callee).Append('\n');
       var args = new List<string>(invoke.Arguments.Count);
+      var back = new StringBuilder();
+      this.RefuseReplaced(invoke.Arguments);
       foreach (var arg in invoke.Arguments) {
+        if (arg is IrLocalRef or IrGlobalRef && arg.Type.IsArray && this.HeldInProperty(arg) is null && !this.IsSharedArray(arg)) {
+          // The variable itself: the function may change its array.
+          args.Add(this.EmitExpr(arg, pre, indent));
+          continue;
+        }
+
         var val = this.CopyIfStruct(arg.Type, this.EmitExpr(arg, pre, indent), pre, indent);
         var aTmp = this.NewTemp("ply_ca");
         pre.Append(this.Store(arg.Type, aTmp, val, pad));
         args.Add(aTmp);
+        if (this.HeldInProperty(arg) is not null)
+          back.Append(pad).Append(val).Append(" = ").Append(aTmp).Append('\n');
       }
       pre.Append(pad).Append("Set ").Append(fnTmp).Append(" = ").Append(this.Use(VBScriptHelpers.CheckNull)).Append('(').Append(fnTmp).Append(")\n");
       var callText = $"{fnTmp}.Invoke({string.Join(", ", args)})";
       if (isStatement) {
-        pre.Append(pad).Append("If Not (").Append(fnTmp).Append(" Is Nothing) Then Call ").Append(callText).Append('\n');
+        pre.Append(pad).Append("If Not (").Append(fnTmp).Append(" Is Nothing) Then Call ").Append(callText).Append('\n').Append(back);
         return "";
       }
       var resTmp = this.NewTemp("ply_ir");
-      pre.Append(this.Store(invoke.Type, resTmp, callText, pad + "If Not (" + fnTmp + " Is Nothing) Then "));
+      pre.Append(this.Store(invoke.Type, resTmp, callText, pad + "If Not (" + fnTmp + " Is Nothing) Then ")).Append(back);
       return resTmp;
     }
 

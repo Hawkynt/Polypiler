@@ -18,6 +18,9 @@ public static partial class VBScriptEmitter {
     /// <summary>The representatives of the classes of places that hold their arrays in a <c>ply_Arr</c>.</summary>
     private readonly HashSet<object> _sharedSlots = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The classes one of whose arrays an element is stored into.</summary>
+    private readonly HashSet<object> _changedSlots = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The place of the elements of each type of list and map that holds arrays (#1799).</summary>
     private readonly Dictionary<IrType, object> _elementSlots = [];
 
@@ -49,6 +52,8 @@ public static partial class VBScriptEmitter {
       var changed = new List<object>();
       foreach (var function in module.Functions) {
         this.AnalyzeArrayCopies(function);
+        // The array a parameter is given in place of the caller's is not the caller's (#3469).
+        observed.AddRange(function.Parameters.Where(parameter => IsReplaced(function.Body, parameter)));
         var lambdas = IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => Blocks(lambda.Body)).ToHashSet(ReferenceEqualityComparer.Instance);
         foreach (var block in Blocks(function.Body))
           foreach (var statement in block.Statements)
@@ -61,8 +66,8 @@ public static partial class VBScriptEmitter {
           this.JoinExpression(null, node, observed, changed);
       }
 
-      var mutated = changed.Select(this.Find).ToHashSet(ReferenceEqualityComparer.Instance);
-      foreach (var slot in observed.Select(this.Find).Where(mutated.Contains))
+      this._changedSlots.UnionWith(changed.Select(this.Find));
+      foreach (var slot in observed.Select(this.Find).Where(this._changedSlots.Contains))
         this._sharedSlots.Add(slot);
       this._unobservableCopies.Clear();
       this._ownedLocals.Clear();
@@ -234,7 +239,7 @@ public static partial class VBScriptEmitter {
       foreach (var other in slots.Skip(1))
         this.JoinSlots(slots[0], other);
       changed.AddRange(slots);
-      if (array is IrConditional or IrCoalesce or IrUnwrap { Value: not (IrLocalRef or IrGlobalRef) })
+      if (array is IrConditional or IrCoalesce or IrBlockValue or IrUnwrap { Value: not (IrLocalRef or IrGlobalRef) })
         observed.AddRange(slots);
       observed.AddRange(Sources(array).Where(source => source is IrCollection).Select(source => this.Slot(source)).OfType<object>());
     }
@@ -284,6 +289,9 @@ public static partial class VBScriptEmitter {
         slot = parent;
       return slot;
     }
+
+    /// <summary>Whether an element of an array of the class of a place is stored.</summary>
+    private bool IsChanged(object slot) => this._changedSlots.Contains(this.Find(slot));
 
     /// <summary>Whether a place holds its array in a <c>ply_Arr</c>.</summary>
     private bool IsShared(object? slot) => slot is not null && !this._pinnedSlots.Contains(slot) && this._sharedSlots.Contains(this.Find(slot));
@@ -340,10 +348,6 @@ public static partial class VBScriptEmitter {
       return functions;
     }
 
-    /// <summary>The parameter places of the arguments of a call, by position; <see langword="null"/> where the callee is not of the module.</summary>
-    private IReadOnlyList<object?> ParameterSlots(IrFunction? callee, int count, int offset)
-      => [.. Enumerable.Range(0, count).Select(index => callee is not null && index + offset < callee.Parameters.Count ? (object?)callee.Parameters[index + offset] : null)];
-
     /// <summary>
     /// The text of a <c>ply_Arr</c> that holds an array: the shared array itself, or a new holder of
     /// an array that has no other holder. The holder of none is one of no array, <c>Null</c> (#3434).
@@ -372,6 +376,11 @@ public static partial class VBScriptEmitter {
         pre.Append(SetHolder(held, this.EmitHolder(coalesce.Fallback, pre, indent + 1), Indent(indent + 1)));
         pre.Append(pad).Append("End If\n");
         return held;
+      }
+
+      if (value is IrBlockValue block) {
+        this.EmitBlock(block.Body, pre, indent);
+        return this.EmitHolder(block.Value, pre, indent);
       }
 
       if (value is IrSome some)

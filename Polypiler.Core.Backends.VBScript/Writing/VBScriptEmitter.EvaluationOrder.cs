@@ -29,7 +29,7 @@ public static partial class VBScriptEmitter {
         case IrStep { Target: IrArrayLoad load } step:
           return this.Order([load.Array, load.Index], _ => true, -1, pre, indent) is { } place ? step with { Target = IrTree.With(load, place) } : step;
         // These evaluate an operand into a variable before the next one, or only one of several.
-        case IrStep or IrConditional or IrCoalesce or IrInvoke or IrStructNew or IrAsync or IrBinary or IrCollection { Op: IrCollectionOp.ListOf }:
+        case IrStep or IrConditional or IrCoalesce or IrBlockValue or IrInvoke or IrStructNew or IrAsync or IrBinary or IrCollection { Op: IrCollectionOp.ListOf }:
         case IrIntrinsic when FilledOnTheSpot(node) is not null:
           return node;
       }
@@ -61,6 +61,7 @@ public static partial class VBScriptEmitter {
     /// <param name="pre">The prelude.</param>
     /// <param name="indent">The indentation.</param>
     private IrExpr[]? Order(IReadOnlyList<IrExpr> operands, Func<int, bool> isTwice, int settled, StringBuilder pre, int indent) {
+      this.RefuseReplaced(operands);
       var held = this.Held(operands, isTwice, settled);
       if (held is null)
         return null;
@@ -85,6 +86,13 @@ public static partial class VBScriptEmitter {
       }
 
       return ordered;
+    }
+
+    /// <summary>Refuses an array variable that a later operand gives another array: VBScript would read the later one, and a copy would take the stores into it.</summary>
+    private void RefuseReplaced(IReadOnlyList<IrExpr> operands) {
+      for (var index = 0; index < operands.Count; ++index)
+        if (HoldsArray(operands[index].Type) && ArrayOf(operands[index]) is IrLocalRef { Local: var array } && operands.Skip(index + 1).Any(later => Writes(later).Contains(array)))
+          this.ReportConstruct($"the array {array.Name} used beside an assignment that gives {array.Name} another one, which VBScript would read after it");
     }
 
     /// <summary>Which operands have to be evaluated beforehand, or <see langword="null"/> for none.</summary>
@@ -138,7 +146,7 @@ public static partial class VBScriptEmitter {
     private bool HasEffect(IrExpr expression) {
       if (this._effects.TryGetValue(expression, out var known))
         return known;
-      return this._effects[expression] = expression is IrStep or IrBind || this.Acts(expression) || IrTree.Operands(expression).Any(this.HasEffect);
+      return this._effects[expression] = expression is IrStep or IrBind or IrBlockValue || this.Acts(expression) || IrTree.Operands(expression).Any(this.HasEffect);
     }
 
     /// <summary>Whether a node, its operands aside, may change anything but a local it names.</summary>
@@ -153,7 +161,7 @@ public static partial class VBScriptEmitter {
       return this._quietFunctions[name] = this._functionMap.TryGetValue(name, out var function)
         && !function.IsAsync && !IrSequences.IsIterator(function)
         && IrSequences.Statements(function.Body).All(statement => statement is IrBlock or IrDeclare or IrAssign or IrExprStmt or IrIf or IrFor or IrWhile or IrDoWhile or IrSwitch or IrBreak or IrContinue or IrReturn)
-        && IrTree.Nodes(function.Body).All(node => !this.Acts(node) && node is not (IrLambda or IrThrowExpression) && node.Type.Representation != IrType.Void);
+        && IrTree.Nodes(function.Body).All(node => !this.Acts(node) && node is not (IrLambda or IrThrowExpression or IrBlockValue) && node.Type.Representation != IrType.Void);
     }
 
     /// <summary>Whether a node runs code of the module, or changes a collection, within the text it is written as.</summary>
@@ -173,6 +181,7 @@ public static partial class VBScriptEmitter {
         _ when expression.Type.IsStruct => false,
         IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrNull or IrNone => true,
         IrBinary binary => binary.Op is not (IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr) && !this.Disturbs(binary.Right, binary.Left),
+        IrCall or IrNew when this.WritesBack(expression) => false,
         IrUnary or IrConvert or IrArrayLength or IrSome or IrCall or IrNew or IrVariantOf or IrVariantTagOf or IrVariantValue { IsTested: true } => true,
         IrNewArray made => !NeedsSet(made.Type.Element!),
         IrIntrinsic intrinsic => !IrViews.IsViewOperation(intrinsic.Op) && !IrPointers.IsPointerNode(intrinsic) && intrinsic.Op is < IrIntrinsicOp.EnumToString or > IrIntrinsicOp.EnumValues,
@@ -187,20 +196,8 @@ public static partial class VBScriptEmitter {
       if (!this.HasEffect(later))
         return false;
 
-      var written = new HashSet<IrLocal>(ReferenceEqualityComparer.Instance);
-      var isCalling = false;
-      foreach (var node in DirectExprNodes(later))
-        switch (node) {
-          case IrStep { Target: IrLocalRef { Local: var stepped } }:
-            written.Add(stepped);
-            break;
-          case IrBind bind:
-            written.Add(bind.Local);
-            break;
-          default:
-            isCalling |= this.Acts(node);
-            break;
-        }
+      var written = Writes(later);
+      var isCalling = DirectExprNodes(later).Any(node => this.Acts(node) || node is IrBlockValue block && AllStatements(block.Body).Any(this.Acts));
 
       bool IsChanged(IrLocal local) => written.Contains(local) || isCalling && (this._boxedLocals.Contains(local) || this._addrBoxedLocals.Contains(local));
       return Read(earlier).Any(node => node switch {
@@ -212,6 +209,10 @@ public static partial class VBScriptEmitter {
         _ => false
       });
     }
+
+    /// <summary>The locals evaluating an expression gives a value, in the statements inside it too.</summary>
+    private static HashSet<IrLocal> Writes(IrExpr expression)
+      => new(DirectExprNodes(expression).SelectMany(node => node is IrBlockValue block ? AllStatements(block.Body).SelectMany(Assigned) : Stepped(node)), ReferenceEqualityComparer.Instance);
 
     /// <summary>The nodes whose values the text of an expression reads: a step leaves its value in a variable of its own.</summary>
     private static IEnumerable<IrExpr> Read(IrExpr expression)

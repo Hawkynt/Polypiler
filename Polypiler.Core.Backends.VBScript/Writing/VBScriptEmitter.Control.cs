@@ -274,13 +274,12 @@ public static partial class VBScriptEmitter {
           return;
         }
 
-        var args = this.EmitCallArguments(call.Arguments, this.ParameterSlots(this._functionMap.GetValueOrDefault(call.Function), call.Arguments.Count, 0), text, indent);
-        text.Append(pad).Append("Call ").Append(this.ResolveFunctionName(call.Function)).Append('(').Append(args).Append(")\n");
+        this.EmitCallStatement(this.EmitCall(call, text, indent), text, pad);
         return;
       }
       if (expr is IrMethodCall methodCall) {
-        var callText = this.EmitMethodCallCore(methodCall, text, indent, isStatement: true);
-        text.Append(pad).Append("Call ").Append(callText).Append('\n');
+        var callText = this.EmitMethodCallCore(methodCall, text, indent);
+        this.EmitCallStatement(callText, text, pad);
         return;
       }
       if (expr is IrInvoke invoke) {
@@ -388,7 +387,8 @@ public static partial class VBScriptEmitter {
         return false;
       if (@for.Condition is not IrBinary { Left: IrLocalRef { Local: var condLocal } } cmp || condLocal != iv)
         return false;
-      if (cmp.Op is not (IrBinaryOp.Less or IrBinaryOp.LessOrEqual))
+      // A For evaluates its bound once.
+      if (cmp.Op is not (IrBinaryOp.Less or IrBinaryOp.LessOrEqual) || this.HasEffect(cmp.Right))
         return false;
 
       var isPlusOne = @for.Step.Statements switch {
@@ -786,20 +786,17 @@ public static partial class VBScriptEmitter {
 
     private static bool IsLocalModified(IrBlock block, IrLocal local) {
       foreach (var stmt in AllStatements(block)) {
-        if (stmt is IrAssign a && a.Local == local)
-          return true;
-        if (IrTree.Expressions(stmt).OfType<IrStep>().Any(s => s.Target is IrLocalRef r && r.Local == local))
-          return true;
-        if (IrTree.Expressions(stmt).OfType<IrBind>().Any(b => b.Local == local))
+        if (Assigned(stmt).Contains(local))
           return true;
       }
       return false;
     }
 
+    /// <summary>The statements of a block, those of its nested blocks and of its block values included, not those of its lambdas.</summary>
     private static IEnumerable<IrStmt> AllStatements(IrBlock block) {
       foreach (var stmt in block.Statements) {
         yield return stmt;
-        foreach (var child in IrTree.Blocks(stmt))
+        foreach (var child in InPlaceBodies(stmt).Concat(IrTree.Blocks(stmt)))
           foreach (var nested in AllStatements(child))
             yield return nested;
       }

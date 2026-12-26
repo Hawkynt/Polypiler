@@ -211,6 +211,54 @@ A `try` body runs under `On Error Resume Next`, so every statement of it is foll
 `Exit Function` ([#3442](https://github.com/Hawkynt/Polypiler/issues/3442)), so a value that raises
 reaches the `catch`.
 
+## Statements inside expressions
+
+An assignment used as a value, a step under `&&` or `?:`, a copy loop inside a conditional are statements
+inside an expression. One that runs first in its statement is written in front of it. Every other one is
+written in the branch that evaluates it, or at the top of the loop whose condition holds it, as the
+branches of a conditional are ([#3465](https://github.com/Hawkynt/Polypiler/issues/3465),
+`Writing/VBScriptEmitter.InPlace.cs`). It needs no closure and no `ply_Cell`, and its locals are the
+function's.
+
+```vb
+ply_c1 = (k > 2)
+If ply_c1 Then
+  y = k * 2
+  ply_c1 = (y > 7)
+End If
+```
+
+- An operand to the left that reads what the statements change is held in a variable first (see
+  [Evaluation order](#evaluation-order)). An array variable the statements give another array is refused
+  with `PLY2650`, as VBScript would read the later array.
+- The statements stay a closure where one of their locals has the name and type of a local of the function,
+  or where an operation changes the array they give.
+- Statements that await are refused with `PLY0102`.
+
+## Arrays passed to a function
+
+An array parameter is `ByRef`, so the callee's stores reach the caller's variable. Two cases differ
+(`Writing/VBScriptEmitter.Arguments.cs`):
+
+- **An array read from an object.** An array with a view lives in a buffer (`a.Data`), a captured one in a
+  cell (`a.Val`), and VBScript passes a property as a temporary. Where the callee changes its parameter,
+  the array goes through a variable that is written back after the call, also where the call raises inside a
+  `try` ([#3468](https://github.com/Hawkynt/Polypiler/issues/3468)). A callee that only reads takes the
+  property. The callee is a function of the module, a constructor, a method or a function value.
+- **A parameter given another array.** `a = new int[2]` in the callee is not the caller's array, so the
+  parameter is `ByVal` ([#3469](https://github.com/Hawkynt/Polypiler/issues/3469)). A parameter that is
+  changed as well shares its array through a holder. One that a closure captures, or that belongs to a
+  lambda, has no holder and is refused with `PLY2650`: `the parameter a, changed and given another array`.
+
+```vb
+ply_a1 = a.Data
+Call Set_v(ply_a1)
+a.Data = ply_a1
+```
+
+Not covered: a callee that gets an array and a view of it at once and stores through both, and a closure
+that changes a captured array parameter after its function has returned. Both lose a store.
+
 ## Names that differ by case alone
 
 VBScript ignores case, so `limit` and `LIMIT` are one name
