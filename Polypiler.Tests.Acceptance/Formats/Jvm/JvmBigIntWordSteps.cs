@@ -135,6 +135,14 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  [Given("^the JavaScript module of a helper that adds 8 bytes of a number of BigInt from bit (0|8) on$")]
+  public void Bytes(int first) => this.Import($$"""
+    /** @param {bigint} x @returns {number} */
+    function bytes(x) { let sum = 0; for (let i = 0; i < 8; i++) sum += Number((x >> BigInt(8 * i + {{first}})) & 0xffn); return sum; }
+    /** @param {string} text @returns {string} */
+    export function run(text) { return bytes(BigInt(text)).toString(); }
+    """);
+
   [Given("^the JavaScript module of a hash whose rounds are methods over an array of BigInt$")]
   public void Methods() => this.Import("""
     const M = 0xFFFFFFFFFFFFFFFFn;
@@ -425,7 +433,7 @@ public sealed class JvmBigIntWordSteps {
     this._module = JvmEmitter.Legalize(imported.Module! with { Name = "Words" }, () => PrecomputedImplementations.Module);
   }
 
-  [When("^it is translated to JVM bytecode and run by java with ([0-9]+)$")]
+  [When("^it is translated to JVM bytecode and run by java with (-?[0-9]+)$")]
   public void Run(string argument) {
     new RequiresToolchainAttribute("jdk").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
     var work = Directory.CreateTempSubdirectory("polypiler-jvm-bigint-words-").FullName;
