@@ -1,0 +1,40 @@
+Origin: https://github.com/madler/zlib (contrib/puff and inflate.c)
+Licence: Zlib
+
+Runtime/java/util/zip/Inflater.kt is an altered version of puff: its canonical
+Huffman decoding (decode) and table construction (construct), the length and
+distance base and extra-bit tables and the code-length order, converted to
+Kotlin and made resumable. The order of its states and the texts of its
+errors follow zlib's inflate.c, which java.util.zip.Inflater wraps. This is
+not the original software.
+https://github.com/madler/zlib/blob/develop/contrib/puff/puff.c
+https://github.com/madler/zlib/blob/develop/inflate.c
+
+SPDX-License-Identifier: Zlib
+
+  puff.h
+  Copyright (C) 2002-2013 Mark Adler, all rights reserved
+  version 2.3, 21 Jan 2013
+
+  This software is provided 'as-is', without any express or implied
+  warranty.  In no event will the author be held liable for any damages
+  arising from the use of this software.
+
+  Permission is granted to anyone to use this software for any purpose,
+  including commercial applications, and to alter it and redistribute it
+  freely, subject to the following restrictions:
+
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.
+
+  Mark Adler    madler@alumni.caltech.edu
+
+  inflate.c -- zlib decompression
+  Copyright (C) 1995-2026 Mark Adler
+  For conditions of distribution and use, see copyright notice in zlib.h
+  (zlib.h: Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler, the same Zlib licence as above).

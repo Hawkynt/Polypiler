@@ -11,6 +11,11 @@
     <ProjectReference Include="..\Polypiler.Core.Syntax\Polypiler.Core.Syntax.csproj" />
   </ItemGroup>
 
+  <!-- The JDK classes of the runtime (ADR 1002), named after their paths: Polypiler.Core.Frontends.Kotlin.Runtime/java/util/zip/Inflater.kt. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Runtime\**\*.kt" LogicalName="Polypiler.Core.Frontends.Kotlin.Runtime/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- The parser is generated from its grammar when the project compiles (ADR 1000). -->
   <ItemGroup>
     <AdditionalFiles Include="Syntax\kotlin.pgram" />
