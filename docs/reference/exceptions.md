@@ -218,7 +218,7 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 | IR class (trap) | Go panics with |
 | --- | --- |
 | `DivideByZeroException` (`DivideByZero`) | Go's own `integer divide by zero` of `/` and `%`; `division by zero` of `math/big` for an integer of any size |
-| `OverflowException` (`IntegerOverflow`) | `"integer overflow"`: the checked arithmetic, negation and conversions and the signed division of `MinInt` by -1 (`polyrt.go`), and Go's own `makeslice: len out of range` of a negative length |
+| `OverflowException` (`IntegerOverflow`) | `"integer overflow"`: the checked arithmetic, negation and conversions and the signed division of `MinInt` by -1 (`polyrt.go`), and Go's own `makeslice: len out of range` of a negative length. An index checked to be an `i32` is left to Go's own test, `index out of range`, where the module does not ask for a class of the library ([indexes](../architecture/GO-BACKEND.md#indexes), #3461) |
 | `IndexOutOfRangeException` (`IndexOutOfRange`) | Go's own `index out of range [i] with length n` |
 | `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) of a list's index | Go's own `index out of range` or `slice bounds out of range`, which does not tell a list from an array |
 | `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) of a [view](views.md) | `"argument out of range"`: a part, a copy or an endian access outside it (`polyrt.go`) |
@@ -376,6 +376,9 @@ resource implements it and that nothing assigns the resource.
 
 No JavaScript level a profile targets has Explicit Resource Management, so `try`/`finally`
 (ECMAScript 3) is the only form; the `const`/`var` choice is the row `const`.
+
+Go writes a scope as a deferred call, `r := NewReader(n)` and `defer r.Dispose()`, of the function where nothing
+follows the scope, otherwise of a function literal ([Go backend](../architecture/GO-BACKEND.md#exceptions), #3653).
 
 - **C# frontend:** `using (T r = e) S`, `using (T a = e1, b = e2) S`, `using (e) S` (the value held in
   a hidden local, so assigning the variable `e` names inside `S` changes nothing), stacked statements,

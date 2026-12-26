@@ -35,7 +35,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   public ImportResult Run(CompilationUnitSyntax root) => this.Run([(path, model, root)]);
 
   /// <summary>
-  /// Lowers the static classes the files declare, whole or in <c>partial</c> parts, to one module: the
+  /// Lowers the static classes the files declare, whole or in <c>partial</c> parts, or their types alone, to one module: the
   /// constants of every part first, so that a method may read a constant of another file, then the
   /// methods in file order. Each part is read with the semantic model of its own tree, and a
   /// diagnostic names the file it stands in.
@@ -62,17 +62,14 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
-    if (classes.Count == 0 && this._diagnostics.Count == 0) {
-      (path, model) = (parts[0].Path, parts[0].Model);
-      this.Report(objects.Count > 0 ? new(objects[0].Type, "a class that is not static") : new UnsupportedException(parts[0].Root, "a file that is not exactly one static class"));
-    }
-
+    var alone = classes.Count == 0 && this._diagnostics.Count == 0 ? this.TypeModule(parts) : "";
     classes = this.HostLast(classes);
-    var name = this._class?.Name ?? "";
+    var name = this._class?.Name ?? alone;
     this.FindTuples(parts);
     this.DeclareEnums(enums);
-    this.DeclareStructs(structs);
+    this.DeclareStructs([.. structs.Where(part => !IsRefStruct(part.Type))]);
     this.DeclareClasses(objects);
+    this.DeclareCursors(structs);
     // A delegate type beside the class is checked once the types it may name are declared.
     foreach (var (file, semantics, declared) in this._delegates) {
       (path, model) = (file, semantics);
@@ -149,6 +146,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     functions.AddRange(this.DisposableSignature());
     functions.AddRange(this._added.Values);
     functions = this.Instantiations(functions);
+    if (this._diagnostics.Count == 0)
+      this.RequireTypes(parts);
     if (this._diagnostics.Count == 0)
       this.CheckInitializers(name, functions);
     if (this._diagnostics.Count == 0)
@@ -384,6 +383,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.AsyncType(type, node) is { } async)
       return async;
+
+    if (type is INamedTypeSymbol stacked && this._cursors.ContainsKey(stacked))
+      throw new UnsupportedException(node, $"the ref struct {stacked.Name} as a value");
 
     if (type is INamedTypeSymbol named && this._structs.TryGetValue(named, out var declared))
       return IrType.Struct(declared);
@@ -659,6 +661,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   private void Declaration(VariableDeclarationSyntax declaration, List<IrStmt> into, List<IrStmt>? scope) {
     foreach (var variable in declaration.Variables) {
       var symbol = (ILocalSymbol)model.GetDeclaredSymbol(variable)!;
+      if (symbol.Type is INamedTypeSymbol stacked && this._cursors.TryGetValue(stacked, out var cursor)) {
+        this.CursorDeclaration(cursor, variable, into, scope);
+        continue;
+      }
+
       var isBuffer = IsMemoryStream(symbol.Type);
       var local = this.Local(symbol.Name, isBuffer ? _bytes : this.Map(symbol.Type, declaration.Type));
       IrExpr? initializer = null;
@@ -719,7 +726,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.TruthFill(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.TruthFill(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
         break;
       // The body of what returns nothing, "=> throw e".
       case ThrowExpressionSyntax thrown:
@@ -866,6 +873,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.PointerTarget(target, into, alsoRead) is { } pointed)
       return pointed;
 
+    if (target is MemberAccessExpressionSyntax part && this.CursorVariable(part) is { } held)
+      return (() => Held(held), value => held.IsReference ? new IrRefStore(held, value) : new IrAssign(held, value));
+
     if (this.ObjectTarget(target, into, alsoRead) is { } objectMember)
       return objectMember;
 
@@ -945,7 +955,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       throw new UnsupportedException(expression, "null of the type string");
 
     if (expression is CollectionExpressionSyntax collection) {
-      var type = this.Map(info.ConvertedType, expression);
+      var type = this.Map(this.CollectionType(collection), expression);
       return this.Spread(collection, type) ?? (type.IsCollection ? EmptyCollection(collection, type) : type.IsView ? ToView(this.ArrayOf(IrType.Array(type.Element!), expression), type) : this.ArrayOf(type, expression));
     }
 
@@ -1004,6 +1014,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.StructAddition(expression, type) is { } addition)
       return addition;
 
+    if (this.CursorMember(expression, type) is { } cursorMember)
+      return cursorMember;
+
     if (this.StructMember(expression, type) is { } structMember)
       return structMember;
 
@@ -1057,6 +1070,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return listed;
       case CastExpressionSyntax cast when type.IsStruct && Bare(cast.Expression) is TupleExpressionSyntax literal:
         return this.TupleCast(literal, type, this.IsChecked(cast));
+      case CastExpressionSyntax cast when type.IsView || type.IsMemory:
+        return this.ViewCast(Bare(cast.Expression), type);
       case CastExpressionSyntax cast:
         return this.Converted(this.Value(cast.Expression), type, this.IsChecked(cast));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax }] } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:
@@ -1137,6 +1152,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     IrExpr target = operand switch {
       IdentifierNameSyntax or MemberAccessExpressionSyntax when this.GlobalOf(operand) is { } global => new IrGlobalRef(global),
       IdentifierNameSyntax when this.Value(operand) is IrLocalRef variable => variable,
+      MemberAccessExpressionSyntax part when this.CursorVariable(part) is { IsReference: false } variable => new IrLocalRef(variable),
       IdentifierNameSyntax when this.Value(operand) is IrRefLoad => throw new UnsupportedException(operand, "a step of a parameter passed by reference whose value is used"),
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when this.CollectionOf(element.Expression) is not null
         => throw new UnsupportedException(operand, "a step of a list element whose value is used"),
