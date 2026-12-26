@@ -176,7 +176,11 @@ internal sealed record JsType {
     => this.Kind == JsKind.BigInt ? (argument.Kind == JsKind.Number ? argument : argument.Kind == JsKind.BigInt ? this.Decided : null)
     // A view of the stated elements is a view: the place takes the whole typed array as a view of all of it as well (#2757).
     : argument is { Kind: JsKind.Array, IsView: true, IsStated: false } && this.Element?.Ir is { IsNumeric: true } viewed && viewed == argument.Element!.Ir ? argument
-    // An argument that is a stated array nothing has decided either decides nothing.
+    // A stated Array of numbers nothing has decided, of a function outside callers reach, passed where other elements are stated, is
+    // an Array of its stated elements, the hint for the element type (#3540): ml-kem's uncalled ntt(poly) of int32[] into CopyArray's uint8[].
+    : argument is { Kind: JsKind.Array, IsView: false, IsStated: true, Element: { Kind: JsKind.Number } given } && this.Element is { Kind: JsKind.Number } stated
+      && given.Ir != stated.Ir ? ArrayOf(given, true)
+    // Any other argument that is a stated array nothing has decided either decides nothing.
     : argument.Kind != JsKind.Array || argument.IsView || argument.IsStated ? null
       : argument.IsGrowable ? ListOf(this.InnerShapedAs(argument))
       : argument.IsPlain ? ArrayOf(this.InnerShapedAs(argument), true)
