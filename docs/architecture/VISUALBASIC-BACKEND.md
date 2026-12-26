@@ -114,7 +114,8 @@ and language version with every option stated, `TreatWarningsAsErrors`, and `Rem
 which the code is written for: `true` unless `--vb-integer-checks` asks for a project with integer
 checks on; for .NET Standard it embeds the core of the Visual Basic runtime (`VBRuntime=Embed`), which
 that framework lacks. The generated code names every type
-of the framework in full and calls nothing of `Microsoft.VisualBasic`.
+of the framework in full and calls nothing of `Microsoft.VisualBasic` at run time: `ChrW` of a constant
+and `vbLf`, `vbCr`, `vbCrLf` and `vbTab`, which a file with such a text imports, are constant expressions.
 
 | Profile | What it is |
 | --- | --- |
@@ -149,6 +150,7 @@ chooses by language version and framework:
 | IR | Visual Basic .NET |
 | --- | --- |
 | `i8` … `u64`, `f32`, `f64`, `bool`, string | `SByte` … `ULong`, `Single`, `Double`, `Boolean`, `String`; literals with their type suffix (`5UI`, `5L`, `CByte(5)`), the smallest values in hexadecimal |
+| a text with a character beyond printable ASCII (#3631) | a constant expression: `"a" & vbLf`, `vbCr`, `vbCrLf`, `vbTab`, any other UTF-16 code unit `ChrW(233)`, so a constant is a `Const` and a `Case` one of the text; one character alone is `CStr(ChrW(233))`, a `String` where `ChrW` gives a `Char`, and `ChrW(233)` in a table. The file stays ASCII, whatever encoding its reader assumes. A name of the source that is one of these gets an underscore |
 | array, struct | `T()` from 0, `New T(n - 1) {}`, a length of a `UInteger` through `PlyIndex` (#3257); a `Structure` with a constructor of its fields; equality `PlyEquals` |
 | a comparison of integers (#3551) | two widened from one type, and one widened to the type of the other, without the conversion: `a(i) = b(i)`, `a(i) < 32`; Visual Basic widens by itself. The operands of arithmetic keep it, as it chooses the type of the result |
 | `x + 0`, `x - 0` of integers (#3551) | `x` |

@@ -19,7 +19,7 @@ public abstract record VnExpression : VnNode;
 /// <param name="IsConstant">Whether the text is a constant expression, which a <c>Const</c> may hold.</param>
 public sealed record VnLiteral(string Text, bool IsConstant = true) : VnExpression;
 
-/// <summary>A string literal in double quotes; it holds no control character, which the emitter writes through <c>PlyChr</c>.</summary>
+/// <summary>A string literal in double quotes; it holds no control character, which the writer names (<c>vbLf</c>, <c>ChrW(n)</c>).</summary>
 /// <param name="Value">The characters.</param>
 public sealed record VnString(string Value) : VnExpression;
 
@@ -276,4 +276,9 @@ public sealed record VnStructure(string Name, IReadOnlyList<VnDeclaration> Membe
 /// <param name="Name">The module name.</param>
 /// <param name="Header">The comment lines at the top, each without its apostrophe.</param>
 /// <param name="Members">The declarations of the module in order.</param>
-public sealed record VnModule(string Name, IReadOnlyList<string> Header, IReadOnlyList<VnDeclaration> Members) : VnNode;
+public sealed record VnModule(string Name, IReadOnlyList<string> Header, IReadOnlyList<VnDeclaration> Members) : VnNode {
+
+  /// <summary>The namespaces the file imports, after its options.</summary>
+  public IReadOnlyList<string> Imports { get; init; } = [];
+
+}

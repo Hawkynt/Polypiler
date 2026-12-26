@@ -34,6 +34,8 @@ public static class VnPrinter {
     printer.Blank();
     foreach (var option in new[] { "Explicit On", "Strict On", "Infer On", "Compare Binary" })
       printer.Line(0, "Option " + option);
+    foreach (var imported in module.Imports)
+      printer.Line(0, "Imports " + imported);
     printer.Blank();
     printer.Line(0, "Public Module " + module.Name);
     foreach (var member in module.Members) {

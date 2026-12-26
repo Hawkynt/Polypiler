@@ -24,9 +24,6 @@ public static partial class VbNetHelpers {
   /// <summary><c>PlyThrow(Of T)(exception)</c>: a throw where a value of <c>T</c> stands.</summary>
   public const string Throw = "PlyThrow";
 
-  /// <summary><c>PlyChr(code)</c>: the string of one character that has no literal.</summary>
-  public const string Chr = "PlyChr";
-
   /// <summary><c>PlyRoundHalfUp(x)</c>: the nearest integral number, a tie towards positive infinity, a result of zero with the sign of the argument.</summary>
   public const string RoundHalfUp = "PlyRoundHalfUp";
 
@@ -355,8 +352,6 @@ public static partial class VbNetHelpers {
         return [new VnMethod("Private", name, [P("x", "T", true), P("value", "T")], "T", [new VnAssign(N("x"), "=", N("value")), new VnReturn(N("value"))]) { TypeParameter = "T" }];
       case Throw:
         return [new VnMethod("Private", name, [P("e", "System.Exception")], "T", [new VnThrow(N("e"))]) { TypeParameter = "T" }];
-      case Chr:
-        return [Function(name, "String", [P("code", "Integer")], new VnReturn(new VnNew("System.String", [Call("System.Convert.ToChar", N("code")), L("1")])))];
       case Repeat:
         // The capacity is the length of the result, so the text is written once.
         return [Function(name, "String", [P("text", "String"), P("count", "Integer")],
@@ -437,7 +432,7 @@ public static partial class VbNetHelpers {
   /// <summary>Every fixed helper name, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     .. Integers.Select(Check), .. Integers.Select(Fix), .. Integers.Select(Saturate), Bits, AddBits, MulBits, .. Integers.Select(Wrap),
-    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Chr, Repeat, Split, Pad, ReplaceFirst, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, FindValue, Find, TryAdd, "PlyToInt32", "PlyToUInt32", Fixed, FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
+    "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Repeat, Split, Pad, ReplaceFirst, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, FindValue, Find, TryAdd, "PlyToInt32", "PlyToUInt32", Fixed, FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
     Slice, SliceFrom, ViewIndex, ViewGet, ViewSet, ViewCopy, ViewTryCopy, ViewFill, ViewEqual, ViewToArray, ViewCast, LoadView, StoreView, .. WordWriters, BigToDouble, Write, RandomNumber, SecureBytes, FromCodeUnits, "PlyEquals"
   ];
 

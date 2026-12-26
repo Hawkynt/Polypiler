@@ -162,14 +162,21 @@ internal sealed partial class VbNetWriter {
     return new VnLiteral(single ? text + "F" : text);
   }
 
+  /// <summary>Whether the file names a member of <c>Microsoft.VisualBasic</c>, which it then imports.</summary>
+  private bool _importsConstants;
+
   /// <summary>
-  /// A string: a literal of its printable characters, every other character through <c>PlyChr</c>,
-  /// joined by <c>&amp;</c>. A text with such a character is no constant expression.
+  /// A string (#3631): a literal of its printable ASCII characters, line breaks and tabs by their names
+  /// (<c>vbLf</c>) and every other UTF-16 code unit as <c>ChrW(n)</c>, joined by <c>&amp;</c>, which is a
+  /// constant expression. One <c>ChrW(n)</c> alone is a <c>Char</c>, which selects other overloads than a string.
   /// </summary>
-  private VnExpression Text(string value) {
+  /// <param name="value">The string.</param>
+  /// <param name="isElement">Whether it is an element of an array of strings, to which a <c>Char</c> widens.</param>
+  private VnExpression Text(string value, bool isElement = false) {
     var parts = new List<VnExpression>();
     var run = new StringBuilder();
-    foreach (var c in value) {
+    for (var index = 0; index < value.Length; ++index) {
+      var c = value[index];
       if (c is >= ' ' and <= '~') {
         run.Append(c);
         continue;
@@ -178,12 +185,30 @@ internal sealed partial class VbNetWriter {
       if (run.Length > 0)
         parts.Add(new VnString(run.ToString()));
       run.Clear();
-      parts.Add(new VnInvoke(this.Helper(VbNetHelpers.Chr), [new VnLiteral(((int)c).ToString(CultureInfo.InvariantCulture))]));
+      this._importsConstants = true;
+      switch (c) {
+        case '\r' when index + 1 < value.Length && value[index + 1] == '\n':
+          parts.Add(new VnName("vbCrLf"));
+          ++index;
+          break;
+        case '\r':
+          parts.Add(new VnName("vbCr"));
+          break;
+        case '\n':
+          parts.Add(new VnName("vbLf"));
+          break;
+        case '\t':
+          parts.Add(new VnName("vbTab"));
+          break;
+        default:
+          parts.Add(new VnInvoke(new VnName("ChrW"), [new VnLiteral(((int)c).ToString(CultureInfo.InvariantCulture))]));
+          break;
+      }
     }
 
     if (run.Length > 0 || parts.Count == 0)
       parts.Add(new VnString(run.ToString()));
-    return parts.Aggregate((left, right) => new VnBinary(left, "&", right));
+    return parts is [VnInvoke single] && !isElement ? new VnInvoke(new VnName("CStr"), [single]) : parts.Aggregate((left, right) => new VnBinary(left, "&", right));
   }
 
   private VnExpression Unary(IrUnary unary) {

@@ -125,7 +125,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
 
     header.AddRange(FloatManifest.Lines(module, mode, VisualBasicEmitter.NetRuntime));
     header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
-    return new VnModule(moduleName, header, members);
+    return new VnModule(moduleName, header, members) { Imports = this._importsConstants ? ["Microsoft.VisualBasic"] : [] };
   }
 
   private void NameFunctions(IrModule module) {
@@ -280,15 +280,15 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
     _ => new VnLiteral("Nothing")
   };
 
-  /// <summary>A module constant: a scalar or a string as <c>Const</c> where its literal is constant, a table as a read-only array.</summary>
+  /// <summary>A module constant: a string as <c>Const</c>, a scalar too where its literal is constant, a table as a read-only array.</summary>
   private VnDeclaration Constant(IrModuleConst constant) {
     var name = this._constants[constant.Name];
     if (constant.Type.Element is not { } element) {
       var value = constant.Type.IsString ? this.Text(constant.Strings.Count > 0 ? constant.Strings[0] : "") : Literal(constant.Type, constant.Values.Count > 0 ? constant.Values[0] : 0);
-      return new VnField(value is VnLiteral { IsConstant: false } or VnBinary ? "Private ReadOnly" : "Private Const", name, this.TypeName(constant.Type), value);
+      return new VnField(value is VnLiteral { IsConstant: false } ? "Private ReadOnly" : "Private Const", name, this.TypeName(constant.Type), value);
     }
 
-    var elements = element.IsString ? constant.Strings.Select(this.Text).ToList() : constant.Values.Select(value => Literal(element, value)).ToList();
+    var elements = element.IsString ? constant.Strings.Select(text => this.Text(text, true)).ToList() : constant.Values.Select(value => Literal(element, value)).ToList();
     return new VnField("Private ReadOnly", name, this.TypeName(constant.Type), new VnNewArray(this.TypeName(element), null, elements));
   }
 
