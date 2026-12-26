@@ -301,11 +301,9 @@ public sealed class FieldArrayHoldEmitTests {
   }
 
   [Test]
-  public void TheSameFieldOfTwoPlainStructs_IsNamedByTwoVariablesAtOnce() {
-    var text = Emitted(Plain);
-    Assert.That(text, Does.Contain("let b1 = &o1.b;"));
-    Assert.That(text, Does.Contain("let b2 = &o2.b;"));
-  }
+  public void TheSameFieldOfTwoPlainStructs_NamedByTwoVariablesAtOnce_IsReadAsBothFields()
+    // Making an Out stores only into the Out it makes, so nothing replaces o1.b or o2.b while b1 and b2 live (#2670).
+    => Assert.That(Emitted(Plain), Does.Contain("mix(&o1.b, &o2.b)"));
 
   [Test]
   public void AGuardTheFieldIsTouchedAfter_IsDroppedAfterItsLastUse()
