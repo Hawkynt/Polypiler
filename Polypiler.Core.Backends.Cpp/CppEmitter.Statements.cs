@@ -34,6 +34,10 @@ public static partial class CppEmitter {
           text.Append(pad).Append("}\n");
           break;
 
+        case IrDeclare { Initializer: IrRef reference } bound:
+          text.Append(pad).Append(this.EmitHeldVariable(bound.Local, reference)).Append(";\n");
+          break;
+
         case IrDeclare declare: {
           var name = this.LocalName(declare.Local);
           if (this._tables.Holds(this.FunctionName, declare.Local)) {
@@ -75,6 +79,10 @@ public static partial class CppEmitter {
 
         case IrAssign assign:
           text.Append(pad).Append($"{this.LocalAccess(assign.Local)} = {this.EmitGiven(assign.Value)}").Append(";\n");
+          break;
+
+        case IrRefStore store:
+          text.Append(pad).Append(this.LocalName(store.Reference)).Append(" = ").Append(this.EmitGiven(store.Value)).Append(";\n");
           break;
 
         case IrGlobalAssign globalAssign:

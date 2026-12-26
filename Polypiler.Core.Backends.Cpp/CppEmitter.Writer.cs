@@ -778,7 +778,7 @@ public static partial class CppEmitter {
     private static string Indent(int level) => new(' ', level * 2);
 
     private static HashSet<IrLocal> CollectReferencedLocals(IrBlock body)
-      => [.. IrClosures.Named(body)];
+      => [.. IrClosures.Named(body), .. CppReferences.Used(body)];
 
   }
 

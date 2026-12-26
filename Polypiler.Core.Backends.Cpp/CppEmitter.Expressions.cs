@@ -23,6 +23,7 @@ public static partial class CppEmitter {
         IrStrConst str => this.EmitStringLiteral(str.Value),
         IrConstRef constRef => this._constNames[constRef.Constant],
         IrLocalRef localRef => this.EmitLocalRef(localRef),
+        IrRefLoad load => this.LocalName(load.Reference),
         IrGlobalRef globalRef => this._globalNames[globalRef.Global],
         IrUnary unary => this.EmitUnary(unary),
         IrBinary binary => this.EmitBinary(binary),
@@ -178,9 +179,8 @@ public static partial class CppEmitter {
       var text = new System.Text.StringBuilder();
       text.Append("[&]() -> ").Append(this.TypeOf(block)).Append(" { ");
       foreach (var declare in held.Statements.Cast<IrDeclare>()) {
-        var value = this.HeldValue(declare.Local, declare.Initializer!);
         this._locals[declare.Local] = this.Temp("ply_held");
-        text.Append(this.TypeOf(declare.Local)).Append(' ').Append(this._locals[declare.Local]).Append(" = ").Append(CppText.Alone(value)).Append("; ");
+        text.Append(this.EmitHeldVariable(declare.Local, declare.Initializer!)).Append("; ");
       }
 
       return text.Append("return ").Append(this.EmitAlone(block.Value)).Append("; }()").ToString();
@@ -814,7 +814,7 @@ public static partial class CppEmitter {
     /// effect, computes nothing and is the same value both times.
     /// </summary>
     private static bool IsNamed(IrExpr expression) => expression switch {
-      IrConst or IrLocalRef or IrGlobalRef or IrConstRef => true,
+      IrConst or IrLocalRef or IrGlobalRef or IrRefLoad or IrConstRef => true,
       IrFieldLoad load => IsNamed(load.Target),
       _ => false
     };

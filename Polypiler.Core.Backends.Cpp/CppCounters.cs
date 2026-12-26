@@ -152,6 +152,7 @@ internal static class CppCounters {
     || IrTree.Nodes(statement).Any(node => node switch {
       IrStep { Target: IrLocalRef target } => target.Local == local,
       IrBind bind => bind.Local == local,
+      IrRef reference => IrReferences.Root(reference.Place) == local,
       IrLambda lambda => Writes(lambda.Body, local),
       _ => false
     });

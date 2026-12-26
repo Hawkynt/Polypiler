@@ -98,7 +98,7 @@ public static partial class CppEmitter {
       IrIntrinsic { Op: IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight } => true,
       // Lengths are cast where they are read, an element has the type its list names.
       IrIntrinsic { Op: IrIntrinsicOp.StrLength } or IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet } => true,
-      IrLocalRef or IrGlobalRef or IrConstRef or IrFieldLoad or IrArrayLoad or IrCall or IrMethodCall or IrStep or IrConvert or IrBinary or IrUnary => true,
+      IrLocalRef or IrGlobalRef or IrRefLoad or IrConstRef or IrFieldLoad or IrArrayLoad or IrCall or IrMethodCall or IrStep or IrConvert or IrBinary or IrUnary => true,
       _ => false
     };
 
