@@ -675,9 +675,10 @@ case must agree with it.
 `polypiler translate <file> --from <language> --to <target> --output <dir> --dump-ir` writes it as
 `<dir>/<file>.ir.txt`: the IR the backend receives, after its legalization and the passes over the
 legalized module, next to the target's files. Without `--to`, `--dump-ir` writes the IR after the shared
-passes, on the neutral target, and nothing else. A module whose IR text did not change is translated
-alike by every backend, so one diff of the IR text over a corpus tells which files a frontend change can
-affect on any target.
+passes, on the neutral target, and nothing else. A module whose neutral IR text did not change enters
+every target's legalization alike, so one diff of the neutral dump over a corpus tells which files a change
+to a frontend or to the shared passes can affect on any target; a change to a target's legalization, its
+passes or its backend needs that target's dump or output diff ([pipeline](PIPELINE.md)).
 
 - **Order** - the module's own: its header (name, caveats, semantics, aliasing, initializer, sources,
   implementations, inlined and scope functions, clones), then the declarations, constants, globals, foreign
