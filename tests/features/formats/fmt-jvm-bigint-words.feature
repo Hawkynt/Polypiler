@@ -200,3 +200,22 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 1
     Then java prints 44634990610540963195007643207544300396
     And the functions of the module multiply "java.math.BigInteger"
+
+  Scenario Outline: A state of 128 bits is two long fields
+    Given the JavaScript module of a multiplicative generator with a state of 128 bits
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the class "Generator" has the field "_state$low" of the type "long"
+    And the class "Generator" has the field "_state$high" of the type "long"
+
+    Examples:
+      | seed                 | word                 |
+      | 0                    | 5449462376803079446  |
+      | 1                    | 10898924753606158893 |
+      | 18446744073709551615 | 16034331578906939815 |
+
+  Scenario: A state of 128 bits that is also read whole stays a BigInteger
+    Given the JavaScript module of a multiplicative generator that also gives its whole state
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 201049675608390746620949562143185249102
+    And the class "Generator" has the field "_state" of the type "java.math.BigInteger"

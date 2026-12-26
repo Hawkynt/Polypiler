@@ -8,8 +8,8 @@ namespace Polypiler.Core.Backends.Jvm;
 internal static partial class JvmWords {
 
   /// <summary>
-  /// The classes of a module some of whose fields get another type (#3588). A declaration has its fields once and a type
-  /// names its declaration, so such a class is declared anew, and so is every class that names one of them; the module
+  /// The classes of a module some of whose fields get another type (#3588), or are two in place of one (#3630). A
+  /// declaration has its fields once and a type names its declaration, so such a class is declared anew, and so is every class that names one of them; the module
   /// names the new ones everywhere. The module and the declarations it was given stay as they are.
   /// </summary>
   internal sealed class Classes : Mapper {
@@ -26,9 +26,9 @@ internal static partial class JvmWords {
     /// <summary>The new variables; the emitter tells variables apart by reference.</summary>
     private readonly Dictionary<IrLocal, IrLocal> _locals = new(ReferenceEqualityComparer.Instance);
 
-    private Classes(IrModule module, IReadOnlyDictionary<IrField, IrField> fields) {
+    private Classes(IrModule module, IReadOnlyDictionary<IrField, IrField> fields, IReadOnlyDictionary<IrField, (IrField Low, IrField High)> pairs) {
       this._fields = new(fields, ReferenceEqualityComparer.Instance);
-      var old = Naming(module, fields.ContainsKey).Cast<IrClassType>().ToList();
+      var old = Naming(module, field => fields.ContainsKey(field) || pairs.ContainsKey(field)).Cast<IrClassType>().ToList();
       this._classes = old.ToDictionary(type => (IrTypeDeclaration)type, type => new IrClassType(type.Name) {
         IsSealed = type.IsSealed, IsAbstract = type.IsAbstract, IsRecord = type.IsRecord, IsLibrary = type.IsLibrary, IsShape = type.IsShape, Visibility = type.Visibility, Builtin = type.Builtin, Origin = type.Origin
       }, (IEqualityComparer<IrTypeDeclaration>)ReferenceEqualityComparer.Instance);
@@ -37,7 +37,7 @@ internal static partial class JvmWords {
         var made = this._classes[type];
         foreach (var field in type.Fields.Where(field => !this._fields.ContainsKey(field)))
           this._fields[field] = this.Type(field.Type) is var retyped && retyped == field.Type ? field : field with { Type = retyped };
-        made.Define([.. type.Fields.Select(this.Field)]);
+        made.Define([.. type.Fields.SelectMany(field => pairs.TryGetValue(field, out var pair) ? new[] { pair.Low, pair.High } : [this.Field(field)])]);
         if (type.HasHierarchy)
           made.Inherit(type.Base is { } parent ? this.Class(parent) : null, type.Interfaces);
         if (type.Nesting is { } nesting)
@@ -57,7 +57,9 @@ internal static partial class JvmWords {
     /// <summary>The module with other fields; it already reads and writes them.</summary>
     /// <param name="module">The module.</param>
     /// <param name="fields">The new fields by the old ones, which <see cref="CanChange"/> agreed to.</param>
-    public static IrModule Run(IrModule module, IReadOnlyDictionary<IrField, IrField> fields) => fields.Count == 0 ? module : new Classes(module, fields).Module(module);
+    /// <param name="pairs">The two new fields in place of an old one, to which it agreed too.</param>
+    public static IrModule Run(IrModule module, IReadOnlyDictionary<IrField, IrField> fields, IReadOnlyDictionary<IrField, (IrField Low, IrField High)>? pairs = null)
+      => fields.Count + (pairs?.Count ?? 0) == 0 ? module : new Classes(module, fields, pairs ?? new Dictionary<IrField, (IrField Low, IrField High)>()).Module(module);
 
     /// <summary>
     /// Whether the classes of some fields can be declared anew: not where a struct, an interface or an instantiation of

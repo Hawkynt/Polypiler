@@ -46,6 +46,15 @@ internal sealed class JvmWordFacts {
   /// <summary>Those of them of which, as far as is known, no read needs more than the low 64 bits (#3611).</summary>
   private readonly HashSet<string> _low;
 
+  /// <summary>Those that are held in two <c>long</c>, as one was not enough (#3630).</summary>
+  private readonly HashSet<string> _pairFields = new(StringComparer.Ordinal);
+
+  /// <summary>Those the module puts a number into that is not in <see cref="JvmWholeRange.Double"/>.</summary>
+  private readonly HashSet<string> _wide = new(StringComparer.Ordinal);
+
+  /// <summary>The fields two others can stand for.</summary>
+  private readonly Lazy<IReadOnlySet<string>> _splittable;
+
   /// <summary>What the functions of the module write.</summary>
   private readonly IrEffectTable _effects;
 
@@ -76,6 +85,7 @@ internal sealed class JvmWordFacts {
     this._budget = budget;
     this._module = module;
     this._internal = JvmWordFields.Internal(module);
+    this._splittable = new(() => JvmWordFields.Splittable(module));
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     var initial = module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).ToList();
     var nodes = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(initial).ToList();
@@ -117,9 +127,26 @@ internal sealed class JvmWordFacts {
   /// </summary>
   public bool IsHeldField(IrField field) => this.IsWordField(field) || field.Type.IsBigInt && this._low.Contains(field.Name);
 
-  /// <summary>Takes a field back that is read whole at a place where it may be no word.</summary>
-  /// <returns>Whether it was held in a <c>long</c> until now, though it is none of words.</returns>
-  public bool Widen(IrField field) => !this.IsWordField(field) && this._low.Remove(field.Name);
+  /// <summary>Whether a field is two <c>long</c>, the number it gets modulo 2^128 (#3630).</summary>
+  public bool IsPairField(IrField field) => field.Type.IsBigInt && this._pairFields.Contains(field.Name);
+
+  /// <summary>Whether a field is two <c>long</c>, or becomes that when one is not enough.</summary>
+  public bool MayBePair(IrField field) => this.IsPairField(field) || this.IsHeldField(field) && !this.IsWordField(field) && this._splittable.Value.Contains(field.Name);
+
+  /// <summary>
+  /// Takes a field back that is read whole at a place where it may be no word: from one <c>long</c> to two, where others
+  /// can stand for it, and from there to an arbitrary-precision integer.
+  /// </summary>
+  /// <returns>Whether it was held in one or two until now, though it is none of words.</returns>
+  public bool Widen(IrField field) {
+    if (this.IsWordField(field))
+      return false;
+    if (!this._low.Remove(field.Name))
+      return this._pairFields.Remove(field.Name);
+    if (this._splittable.Value.Contains(field.Name))
+      this._pairFields.Add(field.Name);
+    return true;
+  }
 
   /// <summary>Whether the numbers of a field are known where the function that writes it goes on (#3607).</summary>
   public bool IsFollowed(IrField field) => field.Type.IsBigInt && this._followed.Contains(field.Name);
@@ -270,11 +297,23 @@ internal sealed class JvmWordFacts {
     return isKnown ? this.Arrays.HasWords(function, holder) : this.HoldsWords;
   }
 
+  /// <summary>Whether every number the module puts into the field an expression reads is in <see cref="JvmWholeRange.Double"/>.</summary>
+  public bool IsDoubleLoad(IrFieldLoad load) {
+    if (!this.IsFollowed(load.Field))
+      return false;
+    this._read.Add(WideOf(load.Field));
+    return !this._wide.Contains(load.Field.Name);
+  }
+
+  private static (string Field, string Fact) WideOf(IrField field) => (field.Name, nameof(_wide));
+
   /// <summary>Takes a number an array, a field or a global gets that may be one of <see cref="Arrays"/>.</summary>
   /// <param name="function">The function that writes it.</param>
   /// <param name="array">The expression that gives the array, or reads the field or global.</param>
   /// <param name="range">The number.</param>
   public void Store(string function, IrExpr array, JvmWholeRange? range) {
+    if (array is IrFieldLoad { Field: var field } && !(range is { } stored && stored.IsIn(JvmWholeRange.Double)) && this._wide.Add(field.Name))
+      this.Changed(WideOf(field));
     var isKnown = this.Arrays.IsKnown(function, array);
     if (isKnown && (range is not { } number || !number.IsIn(JvmWholeRange.Word)))
       if (this.Arrays.Widen(function, array))

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Jvm;
@@ -21,8 +22,8 @@ namespace Polypiler.Core.Backends.Jvm;
 /// Arrays and lists that never leave the module hold words (<see cref="JvmWordArrays"/>, #3420), and so do the internal
 /// fields of a class (<see cref="JvmWordFields"/>, #3577), also those of arrays (#3588) and those of which only the low
 /// 64 bits are read (#3611). A number of which the 64 bits above are wanted too, as those of a product of two words, is two
-/// words (#3629). Other ones keep their <c>BigInteger</c>: they are part of the interface of the generated
-/// classes. That what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so
+/// words (#3629), in an internal field as well (#3630). Other ones keep their <c>BigInteger</c>: they are part of the
+/// interface of the generated classes. That what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so
 /// that another number, which only a caller can have put there, is an <c>ArithmeticException</c> and no wrong result.
 /// </summary>
 internal static partial class JvmWords {
@@ -40,7 +41,8 @@ internal static partial class JvmWords {
     if (!module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node is IrBinary { Type.IsBigInt: true } or IrUnary { Type.IsBigInt: true }))
       return module;
 
-    var inlined = new Inliner(module).Run(module);
+    var inlined = Constants.Run(module);
+    inlined = new Inliner(inlined).Run(inlined);
     var facts = new JvmWordFacts(inlined, budget);
     var copies = new Copies(inlined, facts);
     if (!copies.IsEmpty) {
@@ -73,6 +75,62 @@ internal static partial class JvmWords {
       IrBlockValue value => new IrBlockValue(this.Block(value.Body), this.Value(value.Value)) { Origins = value.Origins },
       _ when IrTree.Operands(expression) is { Count: > 0 } operands => IrTree.With(expression, [.. operands.Select(this.Value)]),
       _ => expression
+    };
+
+  }
+
+  /// <summary>The most bits of a constant that is computed: the mask of 128 bits is one less than a number of 129.</summary>
+  private const int FoldLimit = 256;
+
+  /// <summary>
+  /// Writes a constant of more than 64 bits, as the mask of 128 of a generator, where the module reads the global that
+  /// holds it (#3630): one of the module itself that no function writes. A static field of a class may be written by others.
+  /// So is a constant that is computed, as <c>(1n &lt;&lt; 128n) - 1n</c>.
+  /// </summary>
+  /// <param name="values">The numbers by the names of the globals.</param>
+  internal sealed class Constants(Dictionary<string, IrBigConst> values) : Mapper {
+
+    public static IrModule Run(IrModule module) {
+      var folding = new Constants([]);
+      var values = new Dictionary<string, IrBigConst>(StringComparer.Ordinal);
+      foreach (var global in module.Globals)
+        if (global.Initializer is { } initializer && folding.Value(initializer) is IrBigConst constant)
+          values.Add(global.Name, constant);
+      foreach (var field in module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields))
+        values.Remove(field.Name);
+      foreach (var written in module.Functions.SelectMany(function => JvmWordWalk.Statements(function.Body)).OfType<IrGlobalAssign>())
+        values.Remove(written.Global.Name);
+      foreach (var place in module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrRef>().Select(reference => reference.Place).OfType<IrGlobalRef>())
+        values.Remove(place.Global.Name);
+      return values.Count == 0 ? module : new Constants(values).Module(module);
+    }
+
+    private IrModule Module(IrModule module) => module with { Functions = [.. module.Functions.Select(function => function with { Body = this.Block(function.Body) })] };
+
+    protected override IrExpr Value(IrExpr expression)
+      => expression is IrGlobalRef { Global: var global } && values.TryGetValue(global.Name, out var value) ? value with { Origins = expression.Origins } : Folded(this.Inside(expression));
+
+    /// <summary>The constant an operator gives on two constants, up to <see cref="FoldLimit"/>; any other expression as it is.</summary>
+    public static IrExpr Folded(IrExpr expression) {
+      if (expression is not IrBinary { Type.IsBigInt: true, Left: IrBigConst { Value: var left }, Right: var right } binary || Number(right) is not { } number)
+        return expression;
+      BigInteger? value = binary.Op switch {
+        IrBinaryOp.Add => left + number,
+        IrBinaryOp.Subtract => left - number,
+        IrBinaryOp.And => left & number,
+        IrBinaryOp.Or => left | number,
+        IrBinaryOp.ShiftLeft when number.Sign >= 0 && number <= FoldLimit => left << (int)number,
+        _ => null
+      };
+      return value is { } folded && folded.GetBitLength() <= FoldLimit ? new IrBigConst(folded) { Origins = expression.Origins } : expression;
+    }
+
+    /// <summary>The number of a constant, also of one that is converted to types that hold it, as the count of a shift is.</summary>
+    private static BigInteger? Number(IrExpr expression) => expression switch {
+      IrBigConst constant => constant.Value,
+      IrConst { Type.Integral.IsInteger: true } constant => constant.Value,
+      IrConvert { Type: var type, Operand: var operand } when Number(operand) is { Sign: >= 0 } number && (type.IsBigInt || type.Integral.IsInteger && number.GetBitLength() < type.Integral.Bits) => number,
+      _ => null
     };
 
   }
@@ -114,7 +172,7 @@ internal static partial class JvmWords {
     }
 
     protected override IrExpr Value(IrExpr expression) {
-      var inside = this.Inside(expression);
+      var inside = Constants.Folded(this.Inside(expression));
       if (inside is not IrCall call || !this._small.TryGetValue(call.Function, out var function))
         return inside;
 
@@ -124,7 +182,7 @@ internal static partial class JvmWords {
       return arguments.All(pair => read.Contains(pair.Key) || pair.Value is IrConst or IrBigConst or IrLocalRef) ? Placed(result) : inside;
 
       IrExpr Placed(IrExpr part) => part is IrLocalRef { Local: var parameter } ? arguments[parameter]
-        : IrTree.Operands(part) is { Count: > 0 } operands ? IrTree.With(part, [.. operands.Select(Placed)])
+        : IrTree.Operands(part) is { Count: > 0 } operands ? Constants.Folded(IrTree.With(part, [.. operands.Select(Placed)]))
         : part;
     }
 
@@ -154,9 +212,10 @@ internal static partial class JvmWords {
     public IrModule Run(IrModule module) {
       while (true) {
         this._widened = false;
+        this._fieldsBack.Clear();
         var rebuilt = module with { Functions = [.. module.Functions.Select(this.Function)] };
         if (!this._widened)
-          return Classes.Run(rebuilt, this._fields);
+          return Classes.Run(rebuilt, this._fields, this._halves.Where(pair => facts.IsPairField(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value, (IEqualityComparer<IrField>)ReferenceEqualityComparer.Instance));
       }
     }
 
@@ -216,7 +275,7 @@ internal static partial class JvmWords {
       IrLocalRef reference => this._words.ContainsKey(reference.Local) || this._pairs.ContainsKey(reference.Local),
       IrBind bind => this._words.ContainsKey(bind.Local),
       IrCall call => facts.ReturnsWord(call.Function),
-      IrFieldLoad load => facts.IsHeldField(load.Field),
+      IrFieldLoad load => facts.IsHeldField(load.Field) || facts.IsPairField(load.Field),
       IrBinary or IrUnary or IrConditional => this.IsWord(expression),
       _ => this.IsHeldLoad(expression)
     };
@@ -240,7 +299,7 @@ internal static partial class JvmWords {
             this.TakeBack(bind.Local);
             break;
           case IrFieldLoad load:
-            this._widened |= facts.Widen(load.Field);
+            this.TakeBack(load.Field);
             break;
         }
 
@@ -320,6 +379,8 @@ internal static partial class JvmWords {
           return new IrBind(word, this.Low(bind.Value)) { Origins = expression.Origins };
         case IrCall call when facts.ReturnsWord(call.Function):
           return this.Inside(call);
+        case IrFieldLoad load when facts.IsPairField(load.Field):
+          return this.LowOf(load);
         case var load when this.IsHeldLoad(load):
           return this.Inside(load);
         case IrConditional choice:

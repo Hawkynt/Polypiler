@@ -394,6 +394,31 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  // The step of lehmer64 by Daniel Lemire (Apache-2.0), as Cipher writes it; the values of the scenarios are those of node.
+  [Given("^the JavaScript module of a multiplicative generator (with a state of 128 bits|that also gives its whole state)$")]
+  public void GivenAStateOf128Bits(string what) => this.Import($$"""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    const W = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
+    export class Generator {
+      /** @param {bigint} seed */
+      constructor(seed) {
+        const word = seed & M;
+        /** @type {bigint} */
+        this._state = ((word << 64n) | (word ^ M)) & W;
+      }
+      /** @returns {bigint} */
+      next() { this._state = (this._state * 0xda942042e4dd58b5n) & W; return (this._state >> 64n) & M; }
+      {{(what.StartsWith("that", StringComparison.Ordinal) ? "/** @returns {bigint} */ whole() { return this._state; }" : "")}}
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const generator = new Generator(BigInt(text));
+      let word = 0n;
+      for (let i = 0; i < 10; i++) word = generator.next();
+      return {{(what.StartsWith("that", StringComparison.Ordinal) ? "generator.whole()" : "word")}}.toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);
