@@ -123,7 +123,7 @@ public sealed class CSharpRecordImportTests {
   [TestCase("public ref struct S { public int X; }", "ref struct")]
   [TestCase("public partial struct S { public int X; }", "a partial struct")]
   [TestCase("public struct S<T> { public int X; }", "a generic struct")]
-  [TestCase("public struct S : System.IComparable { public int X; public int CompareTo(object o) => 0; }", "a struct that implements an interface")]
+  [TestCase("public struct S : System.IComparable { public int X; public int CompareTo(object o) => 0; }", "the interface IComparable, which the file does not declare")]
   [TestCase("[System.Serializable] public struct S { public int X; }",
     "the attribute System.Serializable")]
   [TestCase("public record struct S(in int X);", "a positional parameter with a modifier or an attribute")]

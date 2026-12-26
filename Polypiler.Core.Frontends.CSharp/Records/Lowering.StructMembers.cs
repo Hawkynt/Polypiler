@@ -25,6 +25,8 @@ internal sealed partial class Lowering {
   /// <summary>Checks a member of a struct that is not a field, a constructor or an operator and is lowered later.</summary>
   private static void RefuseStructMember(MemberDeclarationSyntax member) {
     switch (member) {
+      case MethodDeclarationSyntax { ExplicitInterfaceSpecifier: not null } or PropertyDeclarationSyntax { ExplicitInterfaceSpecifier: not null }:
+        throw new UnsupportedException(member, "an explicit implementation by a struct");
       // C# calls these without naming them: ==, a hash table and foreach.
       case MethodDeclarationSyntax { Identifier.Text: "Equals" or "GetHashCode" or "GetEnumerator" }:
       case not (MethodDeclarationSyntax or PropertyDeclarationSyntax):

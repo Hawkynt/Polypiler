@@ -12,7 +12,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// methods and properties, <c>abstract</c>, <c>virtual</c>, <c>override</c> and <c>sealed
 /// override</c> methods, implicit and explicit implementations, <c>base.M(…)</c> and
 /// <c>base(…)</c>, and the type tests <c>is</c>, <c>is T t</c>, <c>as</c> and casts. Hiding a member
-/// of a base class, default interface methods, static abstract members, generic interfaces, overriding
+/// of a base class, default interface methods, generic interfaces, overriding
 /// a member of <c>object</c> and a virtual call on the object a constructor is making are refused.
 /// </summary>
 internal sealed partial class Lowering {
@@ -54,6 +54,8 @@ internal sealed partial class Lowering {
           var named = semantics.GetTypeInfo(listed.Type).Type as INamedTypeSymbol;
           if (named is { TypeKind: TypeKind.Interface } && this._interfaces.TryGetValue(named, out var contract))
             interfaces.Add(contract);
+          else if (IsLeftOut(named))
+            continue;
           else if (named is { TypeKind: TypeKind.Interface })
             throw new UnsupportedException(listed, named.IsGenericType ? "a generic interface" : $"the interface {named.Name}, which the file does not declare");
           else
@@ -86,6 +88,9 @@ internal sealed partial class Lowering {
     var bases = new List<IrInterfaceType>();
     foreach (var listed in type.BaseList?.Types ?? []) {
       var named = (INamedTypeSymbol)model.GetTypeInfo(listed.Type).Type!;
+      if (IsLeftOut(named))
+        continue;
+
       bases.Add(this._interfaces.TryGetValue(named, out var inherited)
         ? inherited
         : throw new UnsupportedException(listed, named.IsGenericType ? "a generic interface" : $"the interface {named.Name}, which the file does not declare"));
@@ -105,8 +110,8 @@ internal sealed partial class Lowering {
     };
 
     foreach (var member in type.Members) {
-      if (member.Modifiers.Any(SyntaxKind.StaticKeyword) || member.Modifiers.Any(SyntaxKind.AbstractKeyword))
-        throw new UnsupportedException(member, "a static abstract member");
+      if (RefuseStaticMember(member))
+        continue;
 
       if (member.Modifiers.Count > 0)
         throw new UnsupportedException(member, $"a {member.Modifiers[0].Text} interface member");
