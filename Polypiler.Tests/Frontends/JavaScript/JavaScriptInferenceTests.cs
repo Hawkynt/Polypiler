@@ -350,7 +350,7 @@ public sealed class JavaScriptInferenceTests {
   public void EnclosingConstants_AreModuleConstants() {
     const string constants = "const MASK = 0xFF; const LOW = -5; const HALF = 0.5; const BIG = 0xFFFFFFFFFFFFFFFFn; const SMALL = -7n; export const WORDS = new Uint32Array([1, 4294967297, -1]); "
       + "const LIST = [1, 2, 3]; const RATIOS = [0.5, 2]; const SINGLES = new Float32Array([0.1, -2]); const LONGS = new BigInt64Array([1n, -2n]); const UNUSED = 9; ";
-    var module = Imported(constants + "const O = { LIST: 1 }; O.LIST = 2; export function f(a) { return (a & MASK) + LOW + HALF + WORDS[1] + WORDS.length + LIST[a & 1] + RATIOS[0] + SINGLES[0]; }"
+    var module = Imported(constants + "class B { constructor() { this.LIST = 1; } } const O = new B(); O.LIST = 2; export function f(a) { return (a & MASK) + LOW + HALF + WORDS[1] + WORDS.length + LIST[a & 1] + RATIOS[0] + SINGLES[0]; }"
       + " export function g() { return BigInt.asUintN(64, BIG + SMALL + LONGS[1]); }").Module!;
     Assert.That(module.Constants.Select(constant => $"{constant.Name}: {constant.Type} = {string.Join(",", constant.Values)}"), Is.EqualTo(new[] {
       "MASK: i32 = 255",
@@ -410,12 +410,14 @@ public sealed class JavaScriptInferenceTests {
   [TestCase("")]
   [TestCase("const first = C[0], size = C.length;")]
   [TestCase("function g(i) { return C[i | 0] + C.length; } g(1);")]
-  [TestCase("const O = { C: 1 }; O.C = 2; O.C++;")]
-  [TestCase("console.log(C[0].toString(), C.length.toString());")]
+  [TestCase("class B { constructor() { this.C = 1; } } const O = new B(); O.C = 2; O.C++;")]
+  [TestCase("console.log(String(C[0]), String(C.length));")]
   public void TableTheFileOnlyReads_IsAConstant(string use) {
     const string table = "const C = new Uint8Array([1, 2]); ";
     var module = Imported(table + use + " function f() { return C[0] + C.length; }", ["f"]).Module!;
-    Assert.That((module.Constants.Single().Name, IrInterpreter.Call(module, "f", [])), Is.EqualTo(("C", 3.0)));
+    // What the file does as it loads runs, so a console write needs a host (#3710).
+    var host = new FixedHost([], new Dictionary<string, string>());
+    Assert.That((module.Constants.Single().Name, IrInterpreter.InstantiateHosted(module, host).Call("f", [])), Is.EqualTo(("C", 3.0)));
   }
 
   /// <summary>A constant whose name carries a <c>$</c> is none: the IR builds its own names with it.</summary>

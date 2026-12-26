@@ -335,8 +335,9 @@ public static partial class JavaScriptFrontend {
     List<Candidate> chosen;
     if (exports is null) {
       chosen = candidates;
-      if (candidates.Count == 0)
-        diagnostics.Add(UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1));
+      // What a file does when it loads is no function of its own: a file of nothing else has none (#3710).
+      if (candidates.All(candidate => candidate == collector.Initializer))
+        return Refused([UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1)]);
     } else {
       chosen = [];
       foreach (var name in exports) {
@@ -390,13 +391,8 @@ public static partial class JavaScriptFrontend {
     var lowering = new Lowering(inference) {
       ModuleInitializer = collector.Initializer, Folded = folded, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))]
     };
-    // What the module does when it is loaded runs only where its functions have state it could change; otherwise it is not looked at.
+    // What the module does when it is loaded runs, whether or not its functions have state it could change (#3710).
     var initializer = collector.Initializer;
-    if (initializer is not null && !classes.Any(owner => owner.Statics.Count > 0)
-        && !models.Where(model => model.Candidate != initializer).SelectMany(model => model.Bindings.Values).OfType<Variable>().Any(variable => variable.IsGlobal)) {
-      models = [.. models.Where(model => model.Candidate != initializer)];
-      initializer = null;
-    }
 
     var state = ModuleState.Lower(program, globals, models, inference.Initializers, lowering, diagnostics, classes.SelectMany(owner => owner.Statics.Values),
       initializer is null ? collector.ClassStatements : [.. collector.ClassStatements, .. collector.Effects]);
@@ -508,6 +504,12 @@ public static partial class JavaScriptFrontend {
     if (lowering.CopiesArray)
       caveats.Add(_arrayCopy);
 
+    // A call at the top level of a name the file declares nowhere is the host's: named, as it does not run (#3710).
+    if (collector.HostCalls.Count > 0)
+      caveats.Add(new ImportCaveat(HostCall,
+        "a call at the top level of a name the file declares nowhere is left to the host and does not run in the translation: "
+        + string.Join(", ", collector.HostCalls.Select(call => $"{Shown(source[call.Start..call.End])} at {Where(call.Location.Start.Line, entryLine)}"))));
+
     var ordered = models.Where(model => !model.Candidate.IsNested).OrderBy(model => model.Candidate.Anchor.Start).ToList();
     var integers = Signatures(ordered, parameter => parameter.IsIntegerByUse && parameter.Parameter!.Type.IsWord);
     if (integers.Length > 0)
@@ -525,6 +527,19 @@ public static partial class JavaScriptFrontend {
 
     return new(module, [], caveats, ordered.SelectMany(inference.Explain).ToList());
   }
+
+  /// <summary>The id of the caveat that names the calls the module leaves to its host (#3710).</summary>
+  public const string HostCall = "js-host-call";
+
+  /// <summary>A call as the caveat shows it: on one line, cut after 60 characters.</summary>
+  private static string Shown(string call) {
+    var line = string.Join(" ", call.Split(['\n', '\r', '\t', ' '], System.StringSplitOptions.RemoveEmptyEntries));
+    return line.Length <= 60 ? line : line[..57] + "...";
+  }
+
+  /// <summary>The line of the entry file a line of the script is, or the file it requires it stands in.</summary>
+  private static string Where(int line, int entryLine)
+    => entryLine == 0 ? $"line {line}" : line >= entryLine ? $"line {line - entryLine + 1}" : "a file it requires";
 
   /// <summary>The functions that have parameters of a kind, each as its name and those parameters.</summary>
   private static string Signatures(IEnumerable<FunctionModel> models, System.Func<Variable, bool> matches)

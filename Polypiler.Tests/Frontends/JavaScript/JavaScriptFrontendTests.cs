@@ -694,7 +694,7 @@ public sealed class JavaScriptFrontendTests {
     => Assert.That(Refusal(source).ToString(), Is.EqualTo($"snippet.js({line},{column}): error PLY1100: {message}"));
 
   /// <summary>A file is a script or a module: what only one of the two allows is accepted where it stands.</summary>
-  [TestCase("with (Math) { }\n" + Ints + "function f(a, b) { return a; }")]
+  [TestCase("const o = 010;\n" + Ints + "function f(a, b) { return a; }")]
   [TestCase("import { x } from './x.mjs';\n" + Ints + "export function f(a, b) { return a; }")]
   public void ScriptAndModule_AreBothParsed(string source)
     => Assert.That(Import(source).Functions.Single().Name, Is.EqualTo("f"));

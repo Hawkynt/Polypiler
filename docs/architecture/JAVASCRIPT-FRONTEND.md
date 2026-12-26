@@ -137,6 +137,7 @@ claim that every JavaScript input has the same behavior after translation.
 | `js-param-array-inferred` | An unannotated array parameter takes the element/type contract of the arrays its calls supply |
 | `js-sort-order` | An inconsistent double comparator, including NaN cases, is given the translation's stable-sort order |
 | `js-throw-string` | Text thrown out of a function becomes an `Error` carrying that message |
+| `js-host-call` | A call at the top level of a name the file declares nowhere, `Register(f)`, is left to the host and does not run in the translation; the caveat names each call and its line (#3710) |
 
 ## Refusals and diagnostics
 
