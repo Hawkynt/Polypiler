@@ -417,9 +417,9 @@ internal sealed partial class GoPointers {
     scope.Cells[owner] = owner;
   }
 
-  /// <summary>A region goes where one of another form is held: an array that may be null is no view.</summary>
+  /// <summary>A region goes where one of another form is held: an array that may be null is no view, the null pointer itself is the empty one.</summary>
   private void Converted(Scope scope, IrExpr value, Pointer target) {
-    if (target.Form != Form.Array && FormOf(scope, value) == Form.Array && MayBeNull(scope, value))
+    if (target.Form != Form.Array && Root(value) is not IrNull && FormOf(scope, value) == Form.Array && MayBeNull(scope, value))
       this.Refuse(scope, "a pointer into a view and into an array that may be null");
   }
 
@@ -434,7 +434,7 @@ internal sealed partial class GoPointers {
   /// <summary>A comparison or difference: of positions in one region, else of two arrays, which have an identity.</summary>
   private void Compared(Scope scope, IrExpr comparison) {
     var (left, right) = (IrTree.Operands(comparison)[0], IrTree.Operands(comparison)[1]);
-    if (Root(left) is IrNull || Root(right) is IrNull || IsOneRegion(scope, left, right) || IsFresh(scope, left) || IsFresh(scope, right))
+    if (Root(left) is IrNull || Root(right) is IrNull || IsOneRegion(scope, left, right) || AreApart(scope, left, right))
       return;
 
     if (FormOf(scope, left) != Form.Array || FormOf(scope, right) != Form.Array)
@@ -459,8 +459,11 @@ internal sealed partial class GoPointers {
     _ => null
   };
 
-  /// <summary>Whether a pointer stands in memory of the function's own, which no other pointer is given: that of a <c>stackalloc</c> or of a variable.</summary>
-  private static bool IsFresh(Scope scope, IrExpr pointer)
-    => RegionOf(scope, pointer) is { } region && (region.Origin == Origin.Address || region.Origin == Origin.Declared && scope.Pointers[region.Owner!].Made!.Op == IrIntrinsicOp.StackAlloc);
+  /// <summary>Whether two pointers are known to stand in two regions: one in memory of the function's own, that of a <c>stackalloc</c> or of a variable, which the other is never given.</summary>
+  private static bool AreApart(Scope scope, IrExpr left, IrExpr right) => IsApartFrom(scope, left, right) || IsApartFrom(scope, right, left);
+
+  private static bool IsApartFrom(Scope scope, IrExpr pointer, IrExpr other)
+    => RegionOf(scope, pointer) is { } region && (region.Origin == Origin.Address || region.Origin == Origin.Declared && scope.Pointers[region.Owner!].Made!.Op == IrIntrinsicOp.StackAlloc)
+      && !RegionsOf(scope, other).Contains(region);
 
 }

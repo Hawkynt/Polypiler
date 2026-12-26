@@ -117,14 +117,38 @@ public sealed class PointerTests {
   [TestCase("n = 0;", TestName = "Go pointer: an index that is assigned")]
   [TestCase("int* q = &n; *q = 0;", TestName = "Go pointer: an index that is written through a pointer")]
   public void AnIndexThatChanges_IsKept(string change)
-    => Assert.That(Method($"public static int F(int[] a, int n) {{ fixed (int* p = &a[n]) {{ {change} return *p + n; }} }}"), Does.Contain("p := n
-").And.Contain("a[p]"));
+    => Assert.That(Method($"public static int F(int[] a, int n) {{ fixed (int* p = &a[n]) {{ {change} return *p + n; }} }}"), Does.Contain("p := n\n").And.Contain("a[p]"));
 
   [Test]
   public void AMethodAndAConstructor_TakeSlices() {
     var module = WithClass(IrDispatch.Instance);
     var text = Go(module);
     Assert.That(text, Does.Contain("q []int32, qAt int32) int32 {").And.Contain("(a, 1)").And.Contain("NewC(q []int32) *C"));
+  }
+
+  [Test]
+  public void AStaticMethod_TakesASlice() {
+    var method = new IrMethod("m", "C.m", true);
+    var type = new IrClassType("C") { IsSealed = true };
+    type.Define([]);
+    type.Inherit(null, []);
+    type.DefineMembers([new IrConstructor("C.ctor")], [method], [], []);
+    var module = new IrModule("M", [
+      Function("f", IrType.I32, [_a], new IrDeclare(_p, Pin(_a)), new IrReturn(new IrMethodCall(IrType.I32, method, null, [R(_p)]))),
+      Function("C.m", IrType.I32, [_q], new IrReturn(Load(R(_q)))) with { IsPublic = false },
+      Function("C.ctor", IrType.Void, [L("self", IrType.Object(type))]) with { IsPublic = false }
+    ]) { Types = [type] };
+    Assert.That(Go(module), Does.Contain("(q []int32) int32 {"));
+  }
+
+  /// <summary>What is read and written through the null pointer itself panics as an element of an array that is absent.</summary>
+  [Test]
+  public void TheNullPointer_IsTheArrayThatIsAbsent() {
+    var none = Step(new IrNull(_pointer), I(1));
+    var module = new IrModule("M", [Function("f", IrType.I32, [_n], new IrExprStmt(Op(IrIntrinsicOp.PointerStore, IrType.Void, none, R(_n))), new IrReturn(Load(none)))]);
+    var accesses = IrTree.Nodes(Lowered(module).Functions.Single(function => function.Name == "f").Body).ToList();
+    Assert.That(accesses.Any(node => node.Type.IsPointer), Is.False);
+    Assert.That(accesses.OfType<IrArrayLoad>().Any(load => load.Array is IrNull));
   }
 
   [Test]
@@ -185,6 +209,8 @@ public sealed class PointerTests {
   [TestCase("IndexOutOfRangeException", false)]
   [TestCase("NullReferenceException", false)]
   [TestCase("Exception", true)]
+  [TestCase("Exception e) when (e is IndexOutOfRangeException", false)]
+  [TestCase("Exception e) when (e is OverflowException", true)]
   public void AClause_TellsTheNullPointerWhereItAsks(string caught, bool isPlain) {
     var module = PrototypeFixture.Import("S.cs", $"using System; public static class S {{ public static unsafe int F(int[] a) {{ try {{ fixed (int* p = a) {{ return p[0]; }} }} catch ({caught}) {{ return -1; }} }} }}");
     var written = Lowered(module);

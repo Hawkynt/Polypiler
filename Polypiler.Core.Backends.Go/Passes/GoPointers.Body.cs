@@ -99,10 +99,10 @@ internal sealed partial class GoPointers {
     private IEnumerable<IrStmt> Placed(IrStmt statement) {
       // The block of a pin holds nothing any more: what it declares goes into the one around it, unless another has its name.
       if (statement is IrBlock inner && inner.Statements.OfType<IrDeclare>().Any(declare => declare.Local.Type.IsPointer)
-          && inner.Statements.OfType<IrDeclare>().All(declare => scope.Declarations[declare.Local] == 1 && !scope.Function.Parameters.Contains(declare.Local)))
+          && inner.Statements.OfType<IrDeclare>().All(declare => scope.Declarations[declare.Local] == 1))
         return inner.Statements.SelectMany(this.Placed);
 
-      return this.Statement(statement).Select(written => written.Origins.Count > 0 ? written : written with { Origins = statement.Origins });
+      return this.Statement(statement).Select(written => written with { Origins = statement.Origins });
     }
 
     private IEnumerable<IrStmt> Statement(IrStmt statement) {
@@ -143,7 +143,7 @@ internal sealed partial class GoPointers {
           : As(source, slice.Type));
 
       if (pointer.Position is { } at)
-        yield return new IrDeclare(at, made.Arguments is [_, var index] ? Word(this.Expression(index)) : _start);
+        yield return new IrDeclare(at, made.Arguments.Count == 2 ? Word(this.Expression(made.Arguments[1])) : _start);
 
       // The element has to be there, whether or not anything reads it.
       if (made.Arguments.Count == 2)
@@ -363,7 +363,7 @@ internal sealed partial class GoPointers {
       if (Root(left) is IrNull || Root(right) is IrNull)
         return this.IsNullPointer(Root(left) is IrNull ? right : left);
 
-      if (IsFresh(scope, left) || IsFresh(scope, right))
+      if (AreApart(scope, left, right))
         return Truth(false);
 
       // Two pointers that are null are in one region as well, whatever arrays without elements they come from.

@@ -144,6 +144,59 @@ internal static class GoPointerCases {
       public static int Blocks(int n) { int t = 0; { int* m = stackalloc int[2]; m[0] = 1; t += m[0] + n; } { int* m = stackalloc int[3]; int k = 1; m[k + 1] = 5; t += m[2]; } return t; }
       private static int Two(int* p) { *p += 1; return *p * 2; }
       public static int Cells(int n) { int t = 0; for (int i = 0; i < n; i++) { int x = i; x++; t += Two(&x); } for (int i = 0; i < n; i++) { int x = 2 * i; t += Two(&x) + x; } return t; }
+      public static int Named(int[] a, bool other) {
+        int t = 0, pAt = 3, m2 = 4;
+        fixed (int* p = a) { int* q = p; if (other) q = &t; q += 0; t += *q + pAt; }
+        { int k = 1; int* m = stackalloc int[2]; m[k] = 6; t += m[1]; }
+        { int k = 0; int* m = stackalloc int[2]; m++; *m = 5; t += m[k++] + k + m2; }
+        fixed (int* p = a) { int* q = p; if (other) q = p + 1; t += *q; }
+        return t;
+      }
+
+      // Views: one that is written, kept beside memory and null.
+      private static void Fill(byte* p, int n) { for (int i = 0; i < n; i++) p[i] = (byte)(i + 1); }
+      public static int Filled(byte[] d, int which) {
+        byte* memory = stackalloc byte[3];
+        memory[1] = 9;
+        fixed (byte* p = d.AsSpan(1)) {
+          Fill(p + 1, 3);
+          byte* q = null;
+          if (which == 1) q = p; else if (which == 2) q = memory;
+          return q == null ? -1 : q[1] + p[2];
+        }
+      }
+
+      // Steps that are known, of another type, of nothing; comparisons of every kind.
+      public static int Steps(byte[] d, int i, uint u) {
+        fixed (byte* p = &d[1]) {
+          fixed (byte* s = d) {
+            byte* q = s + 3;
+            byte* r = s + 1;
+            q += i;
+            return p[1] + *(p + 0) + ((ushort*)s)[i] + (int)(q - r) + (q > r ? 100 : 0) + (q >= r ? 200 : 0) + (int)((ushort*)q - (ushort*)r) + s[1u + u];
+          }
+        }
+      }
+      public static int Unsigned(int[] a, uint at) { fixed (int* p = &a[at]) { return *p; } }
+      public static int Fresh(int[] a, bool c) {
+        int x = 3;
+        int* m = stackalloc int[2];
+        int* n = &x;
+        int* none = null;
+        void* nothing = null;
+        fixed (int* p = a) {
+          int* q = null;
+          if (c) q = &x;
+          return (m == p ? 1 : 0) + (m != p ? 2 : 0) + (n == &x ? 4 : 0) + (m == null ? 8 : 0) + (m != null ? 16 : 0) + (q == null ? 32 : 0)
+            + (q + 1 > q ? 64 : 0) + (none == null ? 128 : 0) + (nothing == null ? 256 : 0) + (q == n ? 512 : 0) + (none == p ? 1024 : 0);
+        }
+      }
+      public static int SameVariable(int v, int at) { int x = 5, y = 6; int* p = &x; Split(v, &y, &y); return p[at] * 100 + y; }
+      public static bool Order(int[] a) { int* m = stackalloc int[1]; fixed (int* p = a) { return m < p; } }
+      private static void Renew(ref int[] a) { a = new int[] { 8, 9 }; }
+      public static int Renewed(int[] a) { fixed (int* p = a) { Renew(ref a); return p[1] * 10 + a[1]; } }
+      private static int Double(int x) => x * 2;
+      public static int Valued(int[] a) { Func<int, int> f = Double; fixed (int* p = a) { return f(*p); } }
       public static int Caught(int[] a, int i) {
         try { fixed (int* p = a) { return p[i]; } } catch (Exception) { return -1; }
       }
@@ -172,6 +225,11 @@ internal static class GoPointerCases {
     new("Element", [new[] { 6, 7 }, 1]), new("Element", [new[] { 6, 7 }, 2]), new("First", [new[] { 1 }]), new("First", [Array.Empty<int>()]),
     new("Memory", [5]), new("Memory", [1]), new("Inner", [4]), new("Inner", [0]),
     new("Offsets", [new[] { 1, 20, 300 }, 2u, 1]), new("Same", [new[] { 1, 2 }]), new("Closed", [new[] { 1, 2 }]),
+    new("Named", [new[] { 1, 2 }, false]), new("Named", [new[] { 1, 2 }, true]),
+    new("Filled", [PointerFixtures.D, 0]), new("Filled", [PointerFixtures.D, 1]), new("Filled", [PointerFixtures.D, 2]),
+    new("Steps", [PointerFixtures.D, 0, 0u]), new("Steps", [PointerFixtures.D, 2, 3u]), new("Unsigned", [new[] { 1, 2 }, 1u]),
+    new("Fresh", [new[] { 1 }, true]), new("Fresh", [new[] { 1 }, false]), new("Fresh", [Array.Empty<int>(), false]), new("SameVariable", [0x20003, 0]),
+    new("Renewed", [new[] { 1, 2 }]), new("Valued", [new[] { 21 }]),
     new("Reused", [new[] { 1, 2 }, new[] { 3, 4 }]), new("Blocks", [7]), new("Cells", [3]), new("Cells", [0]),
     new("Caught", [new[] { 4, 5 }, 1]), new("Caught", [Array.Empty<int>(), 0])
   ];
@@ -187,7 +245,8 @@ internal static class GoPointerCases {
     (new("Offsets", [new[] { 1, 20, 300 }, 0u, 3]), "trap: index out of range"),
     (new("Memory", [-1]), "trap: integer overflow"),
     (new("View", [PointerFixtures.D, 15]), "trap: index out of range"),
-    (new("Later", [new[] { 1, 2 }, 2]), "trap: index out of range")
+    (new("Later", [new[] { 1, 2 }, 2]), "trap: index out of range"), (new("SameVariable", [0, 1]), "trap: index out of range"),
+    (new("Order", [new[] { 1 }]), "trap: invalid operation")
   ];
 
   /// <summary>Sources the backend refuses, each with why.</summary>
