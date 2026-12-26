@@ -20,10 +20,18 @@ internal sealed partial class KotlinLowerer {
   }
 
   private bool IsChar(IrExpr expression) => this._chars.Contains(expression) || expression is IrLocalRef reference && this._charLocals.Contains(reference.Local)
-    || expression is IrFieldLoad load && this._charFields.Contains(load.Field);
+    || expression is IrFieldLoad load && this._charFields.Contains(load.Field)
+    || expression is IrGlobalRef global && this._charStatics.Contains(global.Global)
+    || expression is IrConstRef constant && this._charStatics.Contains(constant.Constant);
 
   /// <summary>The fields of properties declared <c>Char</c> or <c>Char?</c>, whose values are characters, not numbers.</summary>
   private readonly HashSet<IrField> _charFields = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The globals and module constants of the properties of the file and of objects whose values are characters (#3187):
+  /// declared <c>Char</c>, or inferred from a value that is one.
+  /// </summary>
+  private readonly HashSet<object> _charStatics = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>Marks a local as a <c>Char</c> where its declared type, or else its value, is one.</summary>
   private void MarkChar(IrLocal local, KTypeRef? type, KExpression? value = null) {
