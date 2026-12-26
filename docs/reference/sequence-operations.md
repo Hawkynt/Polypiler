@@ -186,8 +186,11 @@ it does not know, a function value, a thrown value - joins one place of every su
 Array may leave the file - a variable it exports, the result of a function or a member outside code may
 call, a field of a class outside code may hold an object of - outside code may hand it back, and the
 parameters of those functions may hold it; where none may leave, a caller from outside passes none. A
-variable leaves only by an export of its own top-level declaration: what a script declares at its top
-level stays in the translation, as the locals of an UMD factory stay in node. Where no Array a write may reach is
+variable leaves only by an export of its own top-level declaration, or as what a script exports - a
+property of `module.exports` or `exports`, one the global object or the wrapper's root is given, the
+result of its UMD factory - and what reaches a place the file does not follow leaves with it. What a
+script declares at its top level and does not export stays in the translation, as the locals of an UMD
+factory stay in node. An export computed with `Object.freeze` in place is refused by name. Where no Array a write may reach is
 ever frozen, or where the write reads a fresh local of its own before the only freezes of it, in a block
 no loop repeats, the write is made as before. Where the variable it reads holds a frozen Array on every
 path - a `const` whose declaration freezes it, or one an earlier statement `Object.freeze(v)` of an
