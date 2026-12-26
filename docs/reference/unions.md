@@ -71,6 +71,26 @@ line turns the option on for the backends that write unions: C#, JavaScript and 
 those exact types (#3015), so a place of the Python frontend that an `int` and a `float` reach is
 `union<bigint, f64>`, no longer a variant.
 
+## Where the JavaScript frontend makes them
+
+The JavaScript frontend makes one union itself (#3015): a place that BigInts and Numbers both reach, as
+an Array of BigInts holds once a helper has cleared it with the Number 0 (`OpCodes.ClearArray` on the
+state of `hash/whirlpool.js`), is the union of the BigInt and the Number each kind joins to,
+`union<bigint, i32>` for that state. An Array or a list passed to such a helper becomes one of the union
+at the caller as well, since it is one array.
+
+- **Into the union.** A value goes in as the member of its kind.
+- **An operator** on such a value and one of either kind takes the member of the other operand's kind.
+  Where the value holds the other member, it throws node's `TypeError` (`Cannot mix BigInt and other
+  types, use explicit conversions`), as JavaScript throws it on a BigInt beside a Number. A place of a
+  stated type takes its member the same way.
+- **The tag is asked** by `typeof`, `String`, `Number`, a test of truth and `===` or `!==` against a
+  value of either kind. A member of the other kind is never strictly equal.
+- **Refused by name:** an operator on two such values, `==` and `!=`, and `===` against a value that is
+  computed.
+
+A new `Array(n)` of the union holds the zero of its first member, as a new array of the union does.
+
 ## Backends
 
 | Target | A value | The tag | A tested payload | An untested payload | `==` |
