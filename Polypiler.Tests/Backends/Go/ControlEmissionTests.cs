@@ -81,7 +81,18 @@ public sealed class ControlEmissionTests {
   public void LoopCondition_ThatNeedsStatements_IsTestedInTheBody() {
     var condition = new IrConditional(R(_c), Bin(IrBinaryOp.Less, R(_a), I(3)), C(IrType.Bool, 0));
     var text = Text(IrType.Void, [_a, _c], new IrWhile(condition, Block(Inc(_a))));
-    Assert.That(text, Does.Contain("\tfor {\n\t\tvar t bool = false\n\t\tif c {\n\t\t\tt = a < 3\n\t\t}\n\t\tif !t {\n\t\t\tbreak\n\t\t}\n\t\ta++\n\t}\n"));
+    Assert.That(text, Does.Contain("\tfor {\n\t\tvar t bool\n\t\tif c {\n\t\t\tt = a < 3\n\t\t}\n\t\tif !t {\n\t\t\tbreak\n\t\t}\n\t\ta++\n\t}\n"));
+  }
+
+  /// <summary>A Go variable is zero as it is declared (#3579).</summary>
+  [Test]
+  public void AChoiceWithZero_AssignsTheOtherValueOnly() {
+    IrConditional Choice(IrExpr other) => new(R(_c), R(_a), other);
+    Assert.That(Text(IrType.I32, [_a, _c], new IrReturn(Bin(IrBinaryOp.Add, Choice(I(0)), I(1)))), Does.Contain("\tvar t int32\n\tif c {\n\t\tt = a\n\t}\n\treturn t + 1\n"));
+    Assert.That(Text(IrType.I32, [_a, _c], new IrReturn(Bin(IrBinaryOp.Add, Choice(I(2)), I(1)))), Does.Contain("\tvar t int32 = 2\n"));
+    Assert.That(Text(IrType.I32, [_a, _c], new IrDeclare(_b, Choice(I(0))), new IrReturn(R(_b))), Does.Contain("\tvar b int32\n\tif c {\n\t\tb = a\n\t}\n\treturn b\n"));
+    Assert.That(Text(IrType.I32, [_a, _c], new IrDeclare(_b, Choice(I(2))), new IrReturn(R(_b))), Does.Contain("\t} else {\n\t\tb = 2\n\t}\n"));
+    Assert.That(Text(IrType.I32, [_a, _b, _c], new IrAssign(_b, Choice(I(0))), new IrReturn(R(_b))), Does.Contain("\t} else {\n\t\tb = 0\n\t}\n"), "a variable that holds something");
   }
 
   [Test]

@@ -46,14 +46,14 @@ public sealed class UnreadLocalTests {
   [Test]
   public void ALoopVariableNothingReads_BesideOneOfItsName_IsNotDeclared() {
     var text = Emit(PrototypeFixture.Import("S.cs", "public static class S { public static int F(byte[] d) { var s = 0; foreach (var x in d) s += x; foreach (var x in d) s += 2; return s; } }"));
-    Assert.That((Count(text, "x := "), Count(text, "_ = d[")), Is.EqualTo((1, 1)), text);
+    Assert.That((Count(text, ":= range d"), Count(text, "for range d")), Is.EqualTo((1, 1)), text);
   }
 
   [Test]
   public void TheFirstOfTwo_IsLeftOutAsTheSecondIs() {
     var text = Emit(PrototypeFixture.Import("S.cs", "public static class S { public static int F(byte[] d) { var s = 0; foreach (var x in d) s += 2; foreach (var x in d) s += x; return s; } }"));
-    Assert.That((Count(text, "x := "), Count(text, "_ = d[")), Is.EqualTo((1, 1)), text);
-    Assert.That(text.IndexOf("_ = d[", System.StringComparison.Ordinal), Is.LessThan(text.IndexOf("x := ", System.StringComparison.Ordinal)));
+    Assert.That((Count(text, ":= range d"), Count(text, "for range d")), Is.EqualTo((1, 1)), text);
+    Assert.That(text.IndexOf("for range d", System.StringComparison.Ordinal), Is.LessThan(text.IndexOf(":= range d", System.StringComparison.Ordinal)));
   }
 
   [Test]

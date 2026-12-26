@@ -27,6 +27,9 @@ public static partial class JvmEmitter {
     /// <summary>The field of each constant <c>BigInteger</c> has no field of its own for.</summary>
     private readonly Dictionary<BigInteger, string> _bigConstants;
 
+    /// <summary>The fields of arbitrary-precision integers that are a <c>long</c>.</summary>
+    private readonly JvmWordFields _wordFields;
+
     /// <summary>The field of <c>BigInteger</c> itself that holds a constant, or <see langword="null"/>.</summary>
     private static string? BigIntegerField(BigInteger value) => value.IsZero ? "ZERO" : value.IsOne ? "ONE" : value == 10 ? "TEN" : null;
 
@@ -45,7 +48,7 @@ public static partial class JvmEmitter {
 
     /// <summary>Sets the arbitrary-precision fields of a new object to zero, which is no null on the JVM.</summary>
     private void EmitBigFieldDefaults(JvmCodeBuilder code, IrClassType cls, string internalName, VType thisType) {
-      foreach (var field in cls.Fields.Where(field => field.Type.IsBigInt)) {
+      foreach (var field in cls.Fields.Where(field => field.Type.IsBigInt && !this._wordFields.IsHeld(field))) {
         code.EmitLoad(0, thisType);
         this.EmitBigConstant(code, BigInteger.Zero);
         code.EmitField(JvmOpcode.Putfield, internalName, JvmTypeMapper.SanitizeIdentifier(field.Name), BigIntegerDescriptor, VType.Object(code.Pool.AddClass(BigIntegerClass)));

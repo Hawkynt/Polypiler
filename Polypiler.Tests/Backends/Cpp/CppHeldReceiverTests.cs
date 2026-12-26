@@ -165,7 +165,7 @@ public sealed class CppHeldReceiverTests {
   [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(this->tree))->drop(")]
   [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(ply_at(list, 0)))->clear(list)")]
   [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(ply_g_root))->retire()")]
-  [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>((*tree)))->during(")]
+  [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(*tree))->during(")]
   [TestCase(Places, "ply_nonnull_fn(std::function<double()>(ply_nonnull(bell)->ring))()")]
   [TestCase(Ways, "->leaf))->fall(")]
   [TestCase(Ways, "ply_nonnull(std::shared_ptr<State>(this->state))->next(")]

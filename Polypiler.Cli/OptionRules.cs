@@ -15,6 +15,7 @@ public static class OptionRules {
   private static readonly ConditionalWeakTable<Option, string[]> _allowed = [];
   private static readonly ConditionalWeakTable<Command, List<(Option First, Option Second)>> _exclusive = [];
   private static readonly ConditionalWeakTable<Option, object> _repeatOnly = [];
+  private static readonly ConditionalWeakTable<Command, List<(Option Required, Option Unless)>> _requiredUnless = [];
 
   /// <summary>Restricts an option to a set of values; another value is <c>PLY0003</c> naming them in this order.</summary>
   /// <typeparam name="T">The type of the option.</typeparam>
@@ -48,6 +49,27 @@ public static class OptionRules {
   }
 
   /// <summary>Marks a list option repeat-only, as its contributor declared it: one value per occurrence, never split at commas.</summary>
+  /// <summary>Declares that a command line of the command needs <paramref name="required"/> unless it gives <paramref name="unless"/>.</summary>
+  /// <param name="command">The command.</param>
+  /// <param name="required">The option the command line needs.</param>
+  /// <param name="unless">The option that stands in for it.</param>
+  public static void RequiredUnless(Command command, Option required, Option unless) {
+    ArgumentNullException.ThrowIfNull(command);
+    ArgumentNullException.ThrowIfNull(required);
+    ArgumentNullException.ThrowIfNull(unless);
+    var pairs = _requiredUnless.GetValue(command, _ => []);
+    lock (pairs)
+      pairs.Add((required, unless));
+  }
+
+  internal static IReadOnlyList<(Option Required, Option Unless)> RequiredUnlessPairs(Command command) {
+    if (!_requiredUnless.TryGetValue(command, out var pairs))
+      return [];
+
+    lock (pairs)
+      return [.. pairs];
+  }
+
   internal static void MarkRepeatOnly(Option option) => _repeatOnly.AddOrUpdate(option, _repeatOnly);
 
   /// <summary>Whether an option was marked repeat-only.</summary>
