@@ -61,7 +61,7 @@ public static partial class JvmEmitter {
   /// <param name="implementations">Supplies the precomputed float and integer helper library module.</param>
   /// <param name="profile">The target JVM profile, or <see langword="null"/> for default.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="IntegralFloats"/> and <see cref="JvmKnownLengths"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="IntegralFloats"/> runs; it does by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, JvmProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
