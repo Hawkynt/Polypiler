@@ -683,7 +683,7 @@ internal sealed partial class KotlinLowerer {
       this.Guard(property, () => this.DeclareExtensionProperty(property, container));
 
     if (container.Class is { } type && !container.Failed) {
-      foreach (var function in type.Members.OfType<KFunction>().Concat(container.EnumGetters.Values))
+      foreach (var function in type.Members.OfType<KFunction>().Concat(container.EnumGetters.Values).Where(function => !this._declaredEarly.Contains(function)))
         this.Guard(function, () => this.DeclareFunction(function, container, instance: true));
 
       if (container.Enum is null && container.Interface is null && !this._constructedEarly.Contains(container))
@@ -1177,7 +1177,7 @@ internal sealed partial class KotlinLowerer {
     return null;
   }
 
-  /// <summary>Whether the type of a property's initializer is being worked out, before the statics of the file are lowered.</summary>
+  /// <summary>Whether the type of a property's initializer is being worked out, before the statics of the file are lowered and the methods of the classes declared; <see cref="MethodsOf"/> then declares the methods it is asked for (#3365).</summary>
   private bool _typingFields;
 
   /// <summary>The statics whose type <see cref="LaterStaticType"/> is working out, so that two that read each other are refused rather than followed for ever.</summary>
@@ -1186,6 +1186,39 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A property of an object or a companion that is not lowered yet, or <see langword="null"/>.</summary>
   private static KProperty? LaterStatic(Container container, string name)
     => container.Statics.OfType<KProperty>().FirstOrDefault(property => property.Receiver is null && property.Name == name);
+
+  /// <summary>
+  /// A call of a method of the class whose fields are being typed, which <see cref="MethodsEarly"/> cannot
+  /// declare before the class's own fields (#3368): the result of the method of its name and its number of
+  /// arguments, in the class or a supertype, stands in for the value in the probe. The result is the declared
+  /// one, or one read from a plain body (<see cref="ResultOf"/>). <see langword="null"/> where no method of the
+  /// name takes the arguments.
+  /// </summary>
+  private IrExpr? LaterMethodCall(Container container, string name, KCall call) {
+    if (!this._typingFields)
+      return null;
+
+    var given = call.Arguments.Count + (call.Trailing is null ? 0 : 1);
+    var candidates = container.Supers.Where(super => super.Class is not null)
+      .SelectMany(super => super.Class!.Members.OfType<KFunction>().Where(function => function.Name == name && function.Receiver is null
+        && function.Parameters.Count >= given && function.Parameters.Skip(given).All(parameter => parameter.Default is not null)).Select(function => (super, function)))
+      .ToList();
+    if (candidates.Count == 0)
+      return null;
+
+    var outer = this._container;
+    try {
+      var results = candidates.Select(candidate => {
+        this._container = candidate.super;
+        return candidate.function.TypeParameters.Count == 0 ? this.ResultOf(candidate.function) : null;
+      }).ToList();
+      return results.Contains(null) || results.Distinct().Count() != 1
+        ? throw Refuse(KotlinFrontend.Function, call, $"the result of the function '{name}' is needed before it is declared: declare its type")
+        : new IrThrowExpression(results[0]!, new IrConst(IrType.I32, 0));
+    } finally {
+      this._container = outer;
+    }
+  }
 
   /// <summary>
   /// The type of a static the initializer of a field reads before the statics are lowered - a constant
@@ -1344,6 +1377,33 @@ internal sealed partial class KotlinLowerer {
     }
   }
 
+  /// <summary>
+  /// Declares the methods of a name of a class before the class's functions are declared, as
+  /// <see cref="DeclareEarly"/> does those of an object: the type of a property is inferred from its
+  /// initializer while the fields are declared, and the initializer may call a method of another class,
+  /// <c>val luma = m[1, 2]</c> or <c>m.get(1, 2)</c> (#3365). The fields of a class declared later are
+  /// declared first, which its methods read; an override waits for its turn, when what it overrides is
+  /// declared.
+  /// </summary>
+  private void MethodsEarly(Container container, string name) {
+    if (this._declared.Contains(container) || container.Failed || container.Enum is not null || container.Class is not { } type)
+      return;
+
+    var typing = this._typingFields;
+    try {
+      this.Aside(() => {
+        this.DeclareFields(container);
+        if (container.Failed || container.Interface is null && container.Type is not { IsDefined: true })
+          return;
+
+        foreach (var function in type.Members.OfType<KFunction>().Where(function => function.Name == name && !function.Modifiers.Contains("override") && this._declaredEarly.Add(function)))
+          this.Guard(function, () => this.DeclareFunction(function, container, instance: true));
+      });
+    } finally {
+      this._typingFields = typing;
+    }
+  }
+
   /// <summary>The classes whose constructor <see cref="ConstructEarly"/> declared before their turn.</summary>
   private readonly HashSet<Container> _constructedEarly = new(ReferenceEqualityComparer.Instance);
 
@@ -1424,7 +1484,7 @@ internal sealed partial class KotlinLowerer {
 
     return this.MethodsOf(container, member.Name) is { } methods
       ? this.UserCall(member.Name, methods, call, receiver)
-      : this.ExtensionCall(receiver, member, call) ?? throw Refuse(KotlinFrontend.Function, call, $"the class '{container.Name}' has no function '{member.Name}'");
+      : this.ExtensionCall(receiver, member, call) ?? this.LaterMethodCall(container, member.Name, call) ?? throw Refuse(KotlinFrontend.Function, call, $"the class '{container.Name}' has no function '{member.Name}'");
   }
 
   /// <summary>The entry of an enum of a name, as a constant of the enum, or <see langword="null"/>.</summary>
