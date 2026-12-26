@@ -13,7 +13,7 @@ namespace Polypiler.Tests.Acceptance.Kotlin;
 /// <see cref="KotlinSharedBuild"/> (#3574): units compiled by one <c>kotlinc</c> call, a rejected unit
 /// failing only its own tests with the compiler's messages.
 /// </summary>
-[TestFixture]
+[TestFixture, Layer("jvm")]
 public sealed class KotlinSharedBuildTests {
 
   private static KotlinUnit Unit(string package, string? source = null) {
@@ -45,7 +45,7 @@ public sealed class KotlinSharedBuildTests {
     => Assert.That(KotlinSharedBuild.Rejected([Bare("a"), Bare("b")], "/w/a/Unit.kt:1:1: one\n/w/b/Unit.kt:2:1: two\n/w/a/Unit.kt:3:1: three")["a"],
       Is.EqualTo("/w/a/Unit.kt:1:1: one\n/w/a/Unit.kt:3:1: three"));
 
-  [Test, Category("EndToEnd"), Layer("jvm"), RequiresToolchain("kotlinc"), RequiresToolchain("jdk")]
+  [Test, Category("EndToEnd"), RequiresToolchain("kotlinc"), RequiresToolchain("jdk")]
   public async Task ARejectedUnit_FailsOnlyItsOwnTests() {
     var good = Unit("sharedgood");
     var bad = Unit("sharedbad", "package sharedbad\n\nfun inc(a: Int): Int = a +\n");
