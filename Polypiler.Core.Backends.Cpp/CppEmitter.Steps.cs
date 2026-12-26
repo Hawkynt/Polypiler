@@ -34,20 +34,21 @@ public static partial class CppEmitter {
       // The element of an array nothing else holds is stepped before the array ends with the expression.
       this.UseHelper(CppHelpers.ArrayAt);
       var (keep, array) = this.Kept(load.Array);
-      var element = $"{keep}auto& ply_el = {CppHelpers.ArrayAt}({array}, {this.EmitExpr(load.Index)}); ";
+      var element = $"{keep}auto& ply_el = {CppHelpers.ArrayAt}({array}, {this.EmitAlone(load.Index)}); ";
       return step.Postfix
         ? $"[&]() {{ {element}auto ply_old = ply_el; ply_el = {this.NextOf(step, "ply_old")}; return ply_old; }}()"
         : $"[&]() {{ {element}ply_el = {this.NextOf(step, "ply_el")}; return ply_el; }}()";
     }
 
     /// <summary>
-    /// An assignment used as a value. <c>x = x++</c> is in order, but gcc warns of it (-Wsequence-point), so a
-    /// value that steps the variable itself is held first.
+    /// An assignment used as a value (#3505). A variable a closure shares gives a copy: the closure may assign it
+    /// while the value is still read. <c>x = x++</c> is in order, but gcc warns of it (-Wsequence-point), so a
+    /// value that assigns the variable itself is held first.
     /// </summary>
     private string EmitBind(IrBind bind) {
-      var (name, value) = (this.LocalAccess(bind.Local), this.EmitExpr(bind.Value));
-      if (!IrTree.Nodes(bind.Value).Any(node => node is IrStep { Target: IrLocalRef target } && target.Local == bind.Local))
-        return $"[&]() {{ {name} = {value}; return {name}; }}()";
+      var (name, value) = (this.LocalAccess(bind.Local), this.EmitAlone(bind.Value));
+      if (!CppOperandOrder.Assigns(bind.Value, bind.Local))
+        return this._capturedLocals.Contains(bind.Local) ? $"[&]() {{ {name} = {value}; return {name}; }}()" : $"({name} = {value})";
 
       var held = this.Temp("ply_held");
       return $"[&]() {{ auto {held} = {value}; {name} = {held}; return {name}; }}()";

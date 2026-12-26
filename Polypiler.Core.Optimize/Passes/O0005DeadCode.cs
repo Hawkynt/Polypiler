@@ -14,7 +14,8 @@ namespace Polypiler.Core.Optimize.Passes;
 /// its assignments where their values may go unevaluated, as does an empty choice on such a value.
 /// A call whose value nothing uses goes where its function's effect summary (<see cref="IrEffects"/>)
 /// says it writes nothing, cannot trap and ends, and so does such a call in a value that may go
-/// unevaluated. A function legalization copied in from the libraries, or one specialisation (O0463)
+/// unevaluated; the call of another constructor a constructor begins with stays, as it says how the
+/// object is made. A function legalization copied in from the libraries, or one specialisation (O0463)
 /// made, that nothing calls any more goes as well.
 /// </summary>
 public sealed class O0005DeadCode : IIrPass {
@@ -32,11 +33,12 @@ public sealed class O0005DeadCode : IIrPass {
     ArgumentNullException.ThrowIfNull(applied);
     var changed = false;
     var effects = IrEffectQuery.Of(module);
+    var constructors = module.Types.OfType<IrClassType>().SelectMany(type => type.Constructors).Select(constructor => constructor.Function).ToHashSet(StringComparer.Ordinal);
     var functions = module.Functions.Select(function => {
       if (!scope(function))
         return function;
 
-      var run = new Walk(function, effects, applied);
+      var run = new Walk(function, effects, constructors, applied);
       var body = run.Body();
       if (!run.Changed)
         return function;
@@ -78,7 +80,7 @@ public sealed class O0005DeadCode : IIrPass {
     _ => null
   }).OfType<string>();
 
-  private sealed class Walk(IrFunction function, IrEffectTable effects, Action<string, string> applied) {
+  private sealed class Walk(IrFunction function, IrEffectTable effects, HashSet<string> constructors, Action<string, string> applied) {
 
     private readonly HashSet<IrLocal> _shared = IrPassSupport.Shared(function);
     private readonly HashSet<IrLocal> _parameters = [.. function.Parameters];
@@ -138,8 +140,9 @@ public sealed class O0005DeadCode : IIrPass {
         case IrDoWhile { Condition: IrConst { Value: 0 } } loop when !IrPassSupport.Statements(loop.Body).Any(inner => inner is IrBreak or IrContinue):
           this.Applied();
           return Spliced(this.Block(loop.Body));
-        case IrExprStmt { Expression: IrCall call } when effects.IsRemovable(call):
-          // A call whose value nothing uses, of a function that writes nothing, cannot trap and ends.
+        case IrExprStmt { Expression: IrCall call } when !constructors.Contains(call.Function) && effects.IsRemovable(call):
+          // A call whose value nothing uses, of a function that writes nothing, cannot trap and ends. A constructor is
+          // called by name only where another begins with it, and the verifier asks for that call.
           this.Applied();
           return [];
         case IrBlock inner when !inner.Statements.Any(statement => statement is IrDeclare):

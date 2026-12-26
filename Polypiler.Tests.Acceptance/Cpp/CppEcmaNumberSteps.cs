@@ -29,6 +29,12 @@ public sealed class CppEcmaNumberSteps : IDisposable {
 
     /** @param {string} s @returns {number} */
     export function hex(s) { return parseInt(s, 16); }
+
+    /** @param {string} s @returns {number} */
+    export function real(s) { return parseFloat(s); }
+
+    /** @param {string} s @returns {number} */
+    export function whole(s) { return Number(s); }
     """;
 
   /// <summary>A call in C++ and the text node gives for the value, the sign of a zero included.</summary>
@@ -38,7 +44,8 @@ public sealed class CppEcmaNumberSteps : IDisposable {
     ("int32(NAN)", "0"), ("int32(-INFINITY)", "0"), ("uint32(-1.0)", "4294967295"), ("uint32(-9223372036854777856.0)", "4294965248"),
     ("round(2.5)", "3"), ("round(-2.5)", "-2"), ("round(-0.2)", "-0"), ("round(0.49999999999999994)", "0"),
     ("parse(\"-42abc\")", "-42"), ("parse(\"0xfF\")", "255"), ("parse(\" \\t\\n7\")", "7"), ("parse(\"9007199254740993\")", "9007199254740992"),
-    ("parse(\"\")", "nan"), ("hex(\"FFffFFff\")", "4294967295"), ("hex(\"20000000000003\")", "9007199254740996"), ("hex(\"g\")", "nan")
+    ("parse(\"\")", "nan"), ("hex(\"FFffFFff\")", "4294967295"), ("hex(\"20000000000003\")", "9007199254740996"), ("hex(\"g\")", "nan"),
+    ("real(\" 1.5e3px\")", "1500"), ("real(\"px\")", "nan"), ("whole(\" 1.5e3 \")", "1500"), ("whole(\"0b101\")", "5"), ("whole(\"1.5e3px\")", "nan"), ("whole(\"\")", "0")
   ];
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-ecma-numbers-").FullName;
