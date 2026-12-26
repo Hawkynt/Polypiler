@@ -134,6 +134,14 @@ public sealed class CppBigIntTests {
   }
 
   [Test]
+  public void Digits_StandInTheValue_AndTheHeaderIncludesWhatTheyUse() {
+    var (header, source) = Emit(new IrModule("M", [Function("f", IrType.BigInt, [_a], new IrReturn(Bin(IrBinaryOp.Add, R(_a), Big(1))))]));
+    Assert.That(header, Does.Contain("std::uint32_t few[in_place] = {};").And.Contain("std::vector<std::uint32_t> many{};"));
+    Assert.That(header, Does.Contain("#include <algorithm>\n").And.Contain("#include <initializer_list>\n").And.Contain("#include <vector>\n"));
+    Assert.That(source, Does.Not.Contain("std::vector"));
+  }
+
+  [Test]
   public void PlacesNothingWasStoredInto_HoldZero_AndConstantsStandBeforeGlobals() {
     var local = L("v", IrType.BigInt);
     var (total, start) = (new IrGlobal("total", IrType.BigInt, null), new IrGlobal("start", IrType.BigInt, Big(7)));

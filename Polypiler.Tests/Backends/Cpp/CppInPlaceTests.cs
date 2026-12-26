@@ -107,7 +107,7 @@ public sealed class CppInPlaceTests {
     var (made, at) = (L("made", IrType.Array(IrType.I32)), L("at", IrType.I32));
     var filled = In(new IrArrayLoad(R(made), I(0)), new IrDeclare(made, new IrNewArray(IrType.Array(IrType.I32), I(2))), new IrDeclare(at, I(0)), new IrStore(R(made), R(at), R(_x)), new IrAssign(at, I(1)));
     Assert.That(Value(Bin(IrBinaryOp.Subtract, R(_y), filled)), Does.Not.Contain("held"), "a statement that writes what it made");
-    Assert.That(Value(In(R(_y), new IrAssign(_x, new IrStep(R(_x), true, false, false)))), Does.Contain("held_1 = (x = ").And.Contain("x = held_1;"), "gcc warns of x = (x = x + 1)");
+    Assert.That(Value(In(R(_y), new IrAssign(_x, new IrStep(R(_x), true, false, false)))), Does.Contain("held_1 = ply_pre_inc(x);").And.Contain("x = held_1;"), "gcc warns of x = (x = x + 1)");
   });
 
   /// <summary>Test design 5: an array whose variable a later operand gives another one is the one of its turn, one that is only written stays in place.</summary>

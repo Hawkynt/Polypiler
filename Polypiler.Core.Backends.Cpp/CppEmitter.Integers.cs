@@ -1,0 +1,205 @@
+using System.Globalization;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Cpp;
+
+public static partial class CppEmitter {
+
+  /// <summary>
+  /// Integers (#3332): what wraps around is computed in <c>std::uint32_t</c> or <c>std::uint64_t</c>, whose
+  /// arithmetic is modulo 2^N, and a cast stands only where a type changes. The C++ type of an expression is
+  /// exactly the one of the IR, but for a literal of 64 bits: <c>ULL</c> is another type than
+  /// <c>std::uint64_t</c> on some platforms.
+  /// </summary>
+  private sealed partial class Writer {
+
+    /// <summary>The operations whose value C++ gives in the unsigned type of the width, whatever the sign.</summary>
+    private static bool WrapsAround(IrBinary binary) => binary.Type.Integral.IsInteger
+      && (binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRightLogical
+        || IsBitwise(binary.Op) || (binary.Op == IrBinaryOp.ShiftRight && !binary.Type.Integral.IsSigned));
+
+    private static bool IsBitwise(IrBinaryOp op) => op is IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor;
+
+    /// <summary>A conversion between integers that keeps the low bits of its operand.</summary>
+    private static bool IsWrapping(IrExpr value) => value is IrConvert { Contract: not IrConversion.Trap } convert
+      && !convert.Type.IsEnum && convert.Type.Integral.IsInteger && convert.Operand.Type.Integral.IsInteger;
+
+    /// <summary>
+    /// Whether a value is computed in the unsigned type: written on its own it is cast to its signed type,
+    /// which an operation on its bits does not need.
+    /// </summary>
+    private static bool IsComputedUnsigned(IrExpr value) => value switch {
+      IrBinary binary when IsBitwise(binary.Op) => !binary.Type.Integral.IsSigned || IsComputedUnsigned(binary.Left) || IsComputedUnsigned(binary.Right),
+      IrBinary binary => WrapsAround(binary),
+      IrUnary { Op: IrUnaryOp.Negate } => value.Type.Integral.IsInteger,
+      IrUnary { Op: IrUnaryOp.BitNot } unary => !unary.Type.Integral.IsSigned || IsComputedUnsigned(unary.Operand),
+      _ => false
+    };
+
+    /// <summary>Whether the C++ type of a value is known to be exactly the one of the IR.</summary>
+    private static bool IsExact(IrExpr value) => value switch {
+      IrConst => value.Type.Integral.Bits != 64,
+      IrConditional choice => IsExact(choice.WhenTrue) && IsExact(choice.WhenFalse),
+      IrLocalRef or IrGlobalRef or IrConstRef or IrFieldLoad or IrArrayLoad or IrCall or IrMethodCall or IrStep or IrConvert or IrBinary or IrUnary => true,
+      _ => false
+    };
+
+    /// <summary>
+    /// The low bits of an integer as an expression of the unsigned type of <paramref name="bits"/> bits, 32 or 64,
+    /// and whether it is of exactly that type.
+    /// </summary>
+    private (string Text, bool IsExact) EmitBits(IrExpr value, int bits) {
+      var unsigned = bits == 64 ? IrType.U64 : IrType.U32;
+      if (value.Type.Integral.Bits == bits)
+        switch (value) {
+          case IrConst constant when !value.Type.IsEnum:
+            return (FormatIntLiteral(unsigned, constant.Value), bits != 64);
+          case IrBinary binary when WrapsAround(binary):
+            return this.EmitWrapping(binary, bits);
+          case IrUnary { Op: IrUnaryOp.Negate or IrUnaryOp.BitNot } unary: {
+            var (operand, isExact) = this.EmitBits(unary.Operand, bits);
+            return unary.Op == IrUnaryOp.BitNot ? ($"(~{operand})", isExact) : ($"({FormatIntLiteral(unsigned, 0)} - {operand})", isExact && bits != 64);
+          }
+          case IrConvert convert when IsWrapping(convert):
+            return this.EmitBits(convert.Operand, bits);
+          default:
+            if (!value.Type.IsEnum && !value.Type.Integral.IsSigned && IsExact(value))
+              return (this.EmitExpr(value), true);
+
+            break;
+        }
+
+      return (this.EmitCast(unsigned, value), true);
+    }
+
+    /// <summary>An operation that wraps around on the bits of its operands, in the unsigned type of the width.</summary>
+    private (string Text, bool IsExact) EmitWrapping(IrBinary binary, int bits) {
+      var (left, isExact) = this.EmitBits(binary.Left, bits);
+      if (binary.Op is IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical)
+        return ($"({left} {(binary.Op == IrBinaryOp.ShiftLeft ? "<<" : ">>")} {this.EmitShiftCount(binary.Right, bits)})", isExact);
+
+      // A constant below zero added is its amount subtracted.
+      if (binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract && binary.Right is IrConst { Value: < 0 } constant && constant.Type.Integral.IsSigned)
+        return ($"({left} {(binary.Op == IrBinaryOp.Add ? "-" : "+")} {FormatIntLiteral(bits == 64 ? IrType.U64 : IrType.U32, unchecked(-constant.Value))})", isExact && bits != 64);
+
+      var (right, isRightExact) = this.EmitBits(binary.Right, bits);
+      return ($"({left} {IntegerOperator(binary.Op)} {right})", isExact && isRightExact);
+    }
+
+    private static string IntegerOperator(IrBinaryOp op) => op switch {
+      IrBinaryOp.Add => "+",
+      IrBinaryOp.Subtract => "-",
+      IrBinaryOp.Multiply => "*",
+      IrBinaryOp.And => "&",
+      IrBinaryOp.Or => "|",
+      _ => "^"
+    };
+
+    /// <summary>A shift count modulo the width: C++ leaves any other undefined.</summary>
+    private string EmitShiftCount(IrExpr count, int bits) => count switch {
+      IrConst constant => (constant.Value & (bits - 1)).ToString(CultureInfo.InvariantCulture),
+      IrBinary { Op: IrBinaryOp.And, Right: IrConst { Value: >= 0 } mask } when mask.Value < bits => this.EmitExpr(count),
+      _ => $"({this.EmitExpr(count)} & {(bits - 1).ToString(CultureInfo.InvariantCulture)})"
+    };
+
+    /// <summary>An operation on two integers that wraps around, in the type of the IR.</summary>
+    /// <param name="binary">The operation.</param>
+    /// <param name="isCompared">Whether the result is only compared, so that a literal's type of the same width and sign does.</param>
+    private string EmitIntegerBinary(IrBinary binary, bool isCompared = false) {
+      var type = binary.Type.Integral;
+      if (binary.Type.IsEnum || IsComputedUnsigned(binary)) {
+        var (bits, isExact) = this.EmitWrapping(binary, type.Bits);
+        return this.WrapEnum(binary.Type, this.InType(type, (bits, isExact || isCompared)));
+      }
+
+      // The bits of signed values are combined without a detour: the result is of their type.
+      var text = $"({this.EmitExpr(binary.Left)} {IntegerOperator(binary.Op)} {this.EmitExpr(binary.Right)})";
+      return isCompared || (IsExact(binary.Left) && IsExact(binary.Right)) ? text : this.Cast(type, text);
+    }
+
+    /// <summary>An operand of a comparison.</summary>
+    private string EmitCompared(IrExpr value) => value is IrBinary binary && WrapsAround(binary) ? this.EmitIntegerBinary(binary, isCompared: true) : this.EmitExpr(value);
+
+    /// <summary>The arithmetic shift to the right of a signed value, which C++ defines since C++20.</summary>
+    private string EmitArithmeticShift(IrBinary binary) {
+      var type = binary.Type.Integral;
+      if (this._profile.Standard < CppStandard.Cpp20) {
+        this.UseHelper(CppHelpers.ArithShiftRight);
+        return $"{CppHelpers.ArithShiftRight}<{this.CppType(type, inHeader: false)}>({this.EmitExpr(binary.Left)}, {this.EmitExpr(binary.Right)})";
+      }
+
+      var text = $"({this.EmitExpr(binary.Left)} >> {this.EmitShiftCount(binary.Right, type.Bits)})";
+      return IsExact(binary.Left) ? text : this.Cast(type, text);
+    }
+
+    /// <summary>The complement or the negation of an integer.</summary>
+    private string EmitIntegerUnary(IrUnary unary) {
+      var type = unary.Type.Integral;
+      if (unary.Type.IsEnum || IsComputedUnsigned(unary))
+        return this.WrapEnum(unary.Type, this.InType(type, this.EmitBits(unary, type.Bits)));
+
+      var text = $"(~{this.EmitExpr(unary.Operand)})";
+      return IsExact(unary.Operand) ? text : this.Cast(type, text);
+    }
+
+    /// <summary>A conversion between integers that wraps around: one cast, or none.</summary>
+    private string EmitIntegerConvert(IrConvert convert) {
+      var type = convert.Type.Integral;
+      // The low bits are the same through every type that has them all.
+      var source = convert.Operand;
+      while (IsWrapping(source) && source.Type.Integral.Bits >= type.Bits)
+        source = ((IrConvert)source).Operand;
+
+      var from = source.Type.Integral;
+      if (!source.Type.IsEnum && from == type)
+        return IsExact(source) ? this.EmitExpr(source) : this.EmitCast(type, source);
+
+      return from.Bits >= type.Bits && IsComputedUnsigned(source)
+        ? this.InType(type, this.EmitBits(source, from.Bits), from.Bits)
+        : this.EmitCast(type, source);
+    }
+
+    /// <summary>A rotation, a count of bits or a byte swap by the functions of the header <c>bit</c>, which take unsigned types only.</summary>
+    /// <param name="function">The function of the standard library.</param>
+    /// <param name="intrinsic">The operation; its first argument is the value.</param>
+    /// <param name="count">What follows the value in the call.</param>
+    private string EmitBitCall(string function, IrIntrinsic intrinsic, string count = "") {
+      this._sourceIncludes.Add("<bit>");
+      var value = intrinsic.Arguments[0];
+      var type = value.Type.Integral;
+      var (operand, isExact) = type.Bits >= 32 ? this.EmitBits(value, type.Bits)
+        : !type.IsSigned && !value.Type.IsEnum && IsExact(value) ? (this.EmitExpr(value), true)
+        : ($"static_cast<{this.UnsignedCppType(type)}>({this.EmitExpr(value)})", true);
+      var call = $"{function}({operand}{count})";
+      // The counts are int, the others of the type of the value.
+      return intrinsic.Op is IrIntrinsicOp.PopCount or IrIntrinsicOp.LeadingZeroCount or IrIntrinsicOp.TrailingZeroCount || (isExact && !intrinsic.Type.Integral.IsSigned)
+        ? call
+        : this.Cast(intrinsic.Type.Integral, call);
+    }
+
+    /// <summary>Bits computed in the unsigned type of <paramref name="bits"/> bits, by default those of the type, as a value of a type.</summary>
+    private string InType(IrType type, (string Text, bool IsExact) value, int bits = 0)
+      => value.IsExact && !type.IsSigned && (bits == 0 || bits == type.Bits) ? value.Text : this.Cast(type, value.Text);
+
+    private string EmitCast(IrType type, IrExpr value) => this.Cast(type, this.EmitExpr(value));
+
+    private string Cast(IrType type, string text) => $"static_cast<{this.CppType(type, inHeader: false)}>({Unwrapped(text)})";
+
+    /// <summary>A text without the parentheses around all of it; one with a string or a character in it is left as it is.</summary>
+    private static string Unwrapped(string text) {
+      if (text[0] != '(' || text.Contains('"') || text.Contains('\''))
+        return text;
+
+      var depth = 0;
+      for (var at = 0; at < text.Length - 1; ++at) {
+        depth += text[at] switch { '(' => 1, ')' => -1, _ => 0 };
+        if (depth == 0)
+          return text;
+      }
+
+      return text[1..^1];
+    }
+
+  }
+
+}
