@@ -120,6 +120,22 @@ internal sealed partial class KotlinLowerer {
     return new IrConditional(new IrIsNone(value), new IrStrConst(""), new IrUnwrap(value) { IsTested = true });
   }
 
+  /// <summary>
+  /// <c>xs.orEmpty()</c> of a nullable array, list or map (#3569): the value itself where it holds one, not a copy,
+  /// else a new empty one of its type.
+  /// </summary>
+  private IrExpr OrEmptyOf(IrExpr nullable) {
+    var value = this.Once(nullable, "collection");
+    var type = nullable.Type.Underlying!;
+    IrExpr empty = type.Kind switch {
+      IrTypeKind.Array => new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, []),
+      IrTypeKind.List => new IrCollection(IrCollectionOp.ListNew, type, []),
+      // A set is no value an optional holds; one in the JVM's order of hashes is made of the library's initial capacity (#2777).
+      _ => new IrCollection(IrCollectionOp.MapNew, type, type.Order == MapOrder.JavaHash ? [Integer(16)] : [])
+    };
+    return new IrConditional(new IrIsNone(value), empty, new IrUnwrap(value) { IsTested = true });
+  }
+
   /// <summary>The decimal digits of an integer, as a message shows it.</summary>
   private static IrExpr Decimal(IrExpr integer) => new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [integer]);
 

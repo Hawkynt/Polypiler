@@ -327,7 +327,29 @@ internal sealed partial class KotlinLowerer {
 
       var values = new IrExpr?[given.Length];
       foreach (var index in order) {
+        var (mark, jumps) = (this._pending.Count, this._jumpingValues);
         var value = this.Coerce(this.Expression(given[index]!, signature.Parameters[index]), signature.Parameters[index], given[index]!);
+        // An argument whose statements run before the call's statement takes the receiver and the arguments before it along (#3567).
+        if (this._jumpingValues > jumps) {
+          var spilled = new List<IrStmt>();
+          IrExpr Kept(IrExpr earlier) {
+            if (earlier is IrConst or IrStrConst or IrConstRef or IrNone)
+              return earlier;
+
+            var temporary = this.NewLocal("operand", earlier.Type);
+            spilled.Add(new IrDeclare(temporary, earlier));
+            return new IrLocalRef(temporary);
+          }
+
+          if (receiver is not null)
+            receiver = Kept(receiver);
+
+          foreach (var earlier in order.TakeWhile(other => other != index))
+            values[earlier] = Kept(values[earlier]!);
+
+          this._pending.InsertRange(mark, spilled);
+        }
+
         values[index] = temporaries ? this.Once(value, parameters[index].Name) : value;
       }
 
@@ -537,6 +559,9 @@ internal sealed partial class KotlinLowerer {
 
     if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name == "orEmpty" && arguments.Count == 0)
       return this.OrEmpty(raw);
+
+    if (raw.Type is { IsOptional: true, Underlying: { IsArray: true } or { IsCollection: true } } && member.Name == "orEmpty" && arguments.Count == 0)
+      return this.OrEmptyOf(raw);
 
     if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name is "isNullOrEmpty" or "isNullOrBlank" && arguments.Count == 0) {
       var text = this.Once(raw, "text");

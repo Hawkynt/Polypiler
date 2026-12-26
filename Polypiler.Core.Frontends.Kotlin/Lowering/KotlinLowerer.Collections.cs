@@ -401,6 +401,31 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
+  /// <c>xs.distinct()</c> of a list or a set (#3566): a new list of the first occurrence of each element, in order,
+  /// compared as Kotlin's equals compares them - through a set of the IR where its equality is Kotlin's, else by a
+  /// search of the list made so far.
+  /// </summary>
+  private IrExpr Distinct(IrExpr source) {
+    var element = source.Type.Element!;
+    var target = IrType.List(element);
+    if (this.IsPlainKey(element))
+      return this.Copy(this.Copy(source, IrType.Set(element, MapOrder.Insertion)), target);
+
+    var made = new IrLocal("made", target);
+    var name = this.Helper($"distinct {source.Type}", target, [new IrLocal("source", source.Type)], parameters => {
+      var item = new IrLocal("element", element);
+      var seen = new IrBinary(IrBinaryOp.Less, this.IndexOf(Local(made), Local(item)), Integer(0));
+      return [
+        new IrDeclare(made, new IrCollection(IrCollectionOp.ListNew, target, [])),
+        new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, item, null,
+          new IrBlock([new IrIf(seen, new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(made), Local(item)]))]), null)])),
+        new IrReturn(Local(made))
+      ];
+    });
+    return new IrCall(name, target, [source]);
+  }
+
+  /// <summary>
   /// <c>list.addAll(xs)</c> and <c>set.addAll(xs)</c> of a list or a set of the same elements: each element added in the
   /// order of <c>xs</c>; whether the receiver changed. A list's own elements, added to it, are those it had before.
   /// </summary>
@@ -922,6 +947,8 @@ internal sealed partial class KotlinLowerer {
         return Op(type.Kind switch { IrTypeKind.List => IrCollectionOp.ListClear, IrTypeKind.Set => IrCollectionOp.SetClear, _ => IrCollectionOp.MapClear }, IrType.Void);
       case ("toList" or "toMutableList", 0) when !type.IsMap():
         return this.Copy(receiver, IrType.List(element));
+      case ("distinct", 0) when !type.IsMap():
+        return this.Distinct(receiver);
       case ("toSet" or "toMutableSet", 0) when !type.IsMap():
         return this.Copy(receiver, this.Checked(IrType.Set(element, MapOrder.Insertion), call));
       case ("addAll", 1) when !type.IsMap():
