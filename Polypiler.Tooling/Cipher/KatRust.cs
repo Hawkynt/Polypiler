@@ -306,6 +306,40 @@ public static partial class KatRustCrate {
     ["u128"] = (UInt128.MinValue, UInt128.MaxValue), ["i128"] = (Int128.MinValue, Int128.MaxValue)
   };
 
+  /// <summary>
+  /// The most bytes a recorded value is written as a literal in <c>tests/kat.rs</c>: 64 KiB. Longer
+  /// bytes - kangaroo's 24 MB input among them (#3654) - go to a file of <see cref="DataFolder"/> that
+  /// <c>include_bytes!</c> reads, since rustc takes longer than the run allows on an array literal that long.
+  /// </summary>
+  public const int LiteralBytes = 64 * 1024;
+
+  /// <summary>The folder below <c>tests/</c> that holds the bytes longer than <see cref="LiteralBytes"/>.</summary>
+  public const string DataFolder = "data";
+
+  /// <summary>The file below <c>tests/</c> that holds bytes: the SHA-256 of them as its name, so equal bytes share one file.</summary>
+  public static string DataFile(byte[] bytes) => $"{DataFolder}/{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes))}.bin";
+
+  /// <summary>The bytes of a vector longer than <see cref="LiteralBytes"/>: of its steps, its input and its answer, also inside arrays and instances.</summary>
+  public static IEnumerable<byte[]> Data(KatVector vector)
+    => vector.Steps.SelectMany(step => step.Values).Append(vector.Input).Concat(vector.Answer is { } answer ? [answer] : []).SelectMany(Data);
+
+  private static IEnumerable<byte[]> Data(KatValue value) => value.Kind switch {
+    "bytes" when value.Bytes is { Length: > LiteralBytes } bytes => [bytes],
+    "array" => value.Json.GetProperty("v").EnumerateArray().SelectMany(item => Data(KatValue.Of(item))),
+    "instance" => value.Steps.SelectMany(step => step.Values).SelectMany(Data),
+    _ => []
+  };
+
+  /// <summary>The number types every byte converts to with <c>From</c>.</summary>
+  private static readonly HashSet<string> _widened = new(StringComparer.Ordinal) { "u16", "u32", "u64", "u128", "usize", "i16", "i32", "i64", "i128", "isize", "f32", "f64" };
+
+  /// <summary>Bytes longer than <see cref="LiteralBytes"/> as a vector of a wider number: <c>include_bytes!(..).iter().copied().map(f64::from).collect::&lt;Vec&lt;f64&gt;&gt;()</c>.</summary>
+  private static RsExpression Widened(byte[] bytes, string type)
+    => new RsMethodCall(new RsMethodCall(new RsMethodCall(new RsMethodCall(Included(bytes), "iter", []), "copied", []), "map", [new RsPath(type + "::from")]), $"collect::<Vec<{type}>>", []);
+
+  /// <summary>Bytes longer than <see cref="LiteralBytes"/> as what <c>include_bytes!</c> reads of their file: a <c>&amp;[u8; N]</c>.</summary>
+  private static RsExpression Included(byte[] bytes) => new RsMacro("include_bytes", [new RsString(DataFile(bytes))]);
+
   /// <summary>The name of the test of the vector at an index: <c>kat_1</c> for the first.</summary>
   public static string TestName(int index) => $"kat_{index + 1}";
 
@@ -320,6 +354,11 @@ public static partial class KatRustCrate {
     Directory.CreateDirectory(Path.Combine(folder, "tests"));
     File.WriteAllText(Path.Combine(folder, "Cargo.toml"), Manifest(api.Crate));
     File.WriteAllText(Path.Combine(folder, "tests", "kat.rs"), Source(api, checkable));
+    foreach (var bytes in checkable.SelectMany(entry => Data(entry.Vector))) {
+      var file = Path.Combine(folder, "tests", DataFile(bytes));
+      Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+      File.WriteAllBytes(file, bytes);
+    }
     return [.. checkable.Select(entry => Id(entry.Algorithm, entry.Vector))];
   }
 
@@ -385,7 +424,9 @@ public static partial class KatRustCrate {
       var (result, shape) = Call(api, instance, "Result", []);
       statements.Add(new RsExpressionStatement(new RsCall(new RsPath("check"), [
         new RsReference(false, new RsIndex(Sequence(result, shape), new RsRange(null, null, false))),
-        new RsReference(false, new RsArray([.. vector.Answer!.Bytes!.Select(item => (RsExpression)new RsLiteral(item.ToString(CultureInfo.InvariantCulture)))]))
+        vector.Answer!.Bytes! is { Length: > LiteralBytes } answer
+          ? Included(answer)
+          : new RsReference(false, new RsArray([.. vector.Answer!.Bytes!.Select(item => (RsExpression)new RsLiteral(item.ToString(CultureInfo.InvariantCulture)))]))
       ])));
     } catch (KatRustException problem) {
       statements.Add(new RsExpressionStatement(Panic(problem.Message)));
@@ -679,6 +720,13 @@ public static partial class KatRustCrate {
         return _integers.ContainsKey(type) ? Integer(big, type, big.ToString(CultureInfo.InvariantCulture)) : Number((double)big, type);
       case "string" when (element ?? vector) == "u16":
         return Text(Units(json.GetRawText()), vector is not null);
+      // Bytes too long for a literal, given as bytes: read from their file.
+      case "bytes" when (element ?? vector) == "u8" && value.Bytes is { Length: > LiteralBytes } bytes:
+        return vector is null ? new RsUnary("*", Included(bytes)) : new RsMethodCall(Included(bytes), "to_vec", []);
+      // Given as a vector or a slice of a wider number, each byte converted: kangaroo's Feed takes Vec<f64> (#3654).
+      case "bytes" when (element ?? vector) is { } wider && _widened.Contains(wider) && (vector is not null || type.StartsWith("[") && !type.Contains(';'))
+          && value.Bytes is { Length: > LiteralBytes } bytes:
+        return Widened(bytes, wider);
       case "bytes" or "typed" or "array" when (element ?? vector) is { } item:
         var items = value.Kind switch {
           "bytes" => Convert.FromHexString(json.GetString()!).Select(octet => Number(octet, item)).ToList(),
