@@ -487,7 +487,7 @@ public static partial class GoEmitter {
       var (whenFalse, falsePrelude) = this.Capture(this.As(choice.WhenFalse, choice.Type));
       var name = Name(this.Temporary());
       if (choice.WhenFalse is IrConst or IrConstRef or IrStrConst && falsePrelude.Count == 0) {
-        this._prelude.Add(new GoVarStmt(new GoValueSpec([name.Name], this.TypeOf(choice.Type), [whenFalse])));
+        this._prelude.Add(new GoVarStmt(new GoValueSpec([name.Name], this.TypeOf(choice.Type), IsZero(choice.WhenFalse) ? [] : [whenFalse])));
         this._prelude.Add(new GoIf(null, condition, new GoBlock([.. truePrelude, new GoAssign([name], "=", [whenTrue])]), null));
         return name;
       }

@@ -360,7 +360,8 @@ public static partial class GoEmitter {
       var initializer = this.As(given, this.PlaceType(local));
 
       if (initializer is IrConditional choice) {
-        var choiceStatements = this.AssignChoice(Name(name), choice);
+        // The variable is zero as it is declared: only the other arm assigns it.
+        var choiceStatements = this.AssignChoice(Name(name), choice, IsZero(choice.WhenFalse));
         return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(this.PlaceType(local)), [])), .. choiceStatements];
       }
 
@@ -467,13 +468,16 @@ public static partial class GoEmitter {
     }
 
     /// <summary>The conditional assigned to a place: the place assigned in the arm that runs.</summary>
-    private IEnumerable<GoStmt> AssignChoice(GoExpr target, IrConditional choice) {
+    /// <param name="target">The place.</param>
+    /// <param name="choice">The conditional.</param>
+    /// <param name="isHeld">Whether the place holds the value of the second arm already.</param>
+    private IEnumerable<GoStmt> AssignChoice(GoExpr target, IrConditional choice, bool isHeld = false) {
       var condition = this.Expression(choice.Condition);
       var (whenTrue, truePrelude) = this.Capture(this.As(choice.WhenTrue, choice.Type));
       var (whenFalse, falsePrelude) = this.Capture(this.As(choice.WhenFalse, choice.Type));
       // An arm that keeps the variable as it is has nothing to assign: go vet reports the self-assignment.
       static bool Keeps(GoExpr target, GoExpr value, List<GoStmt> prelude) => prelude.Count == 0 && Same(target, value);
-      if (Keeps(target, whenFalse, falsePrelude))
+      if (isHeld || Keeps(target, whenFalse, falsePrelude))
         return [new GoIf(null, condition, new GoBlock([.. truePrelude, new GoAssign([target], "=", [whenTrue])]), null)];
 
       if (Keeps(target, whenTrue, truePrelude))

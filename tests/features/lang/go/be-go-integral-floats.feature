@@ -1,6 +1,6 @@
 @EndToEnd @Layer.go
 Feature: Go backend: whole-number arithmetic
-  O0030 in Go (#3097, #3242, #3260): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on
+  O0030 in Go (#3097, #3242, #3260, #3579): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on
   integers; what shows the sign of a zero stays a float64.
 
   Scenario: An index of whole numbers is computed with integers
@@ -46,3 +46,23 @@ Feature: Go backend: whole-number arithmetic
     When it is translated to Go
     Then the package contains "cut(n)"
     And "g" of -1 is 255 and of 256 is 0
+
+  Scenario: An element that may be missing is a word where it is read as one
+    Given the JavaScript source "function ToUint32(value) { return value >>> 0; } function add(k, s, i) { return ToUint32(s + k[i]); } export function f(n) { const k = new Uint32Array(2); k[0] = 4294967295; k[1] = 7; return add(k, 5, n | 0) | 0; }"
+    When it is translated to Go
+    Then the package does not contain "0xFFF8000000000000"
+    And the package does not contain "float64("
+    And "f" of 0 is 4 and of 1 is 12
+    And "f" of 2 is 0 and of -1 is 0
+
+  Scenario: Two elements that may be missing are one test
+    Given the JavaScript source "function ToUint32(value) { return value >>> 0; } function add(k, i, j) { return ToUint32(k[i] + k[j]); } export function f(n) { const k = new Uint32Array(2); k[0] = 4294967295; k[1] = 7; return add(k, n | 0, (n | 0) + 1) | 0; }"
+    When it is translated to Go
+    Then the package does not contain "0xFFF8000000000000"
+    And "f" of 0 is 6 and of 1 is 0
+
+  Scenario: An element that may be missing stays a NaN where the NaN is seen
+    Given the JavaScript source "function seen(k, i) { const v = k[i] + 1; return v === v ? 1 : 2; } export function f(n) { const k = new Uint32Array(2); return seen(k, n | 0); }"
+    When it is translated to Go
+    Then the package contains "0xFFF8000000000000"
+    And "f" of 1 is 1 and of 2 is 2

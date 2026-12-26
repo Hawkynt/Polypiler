@@ -359,6 +359,27 @@ t[t2] = data[plyFloatToInt32Checked(offset+i)]
 
 A million blocks of `hash/sha256.js` take 0.60 s of CPU time after and 1.12 s before (go1.27.4, the best of 7 runs).
 
+JavaScript reads `undefined` outside an array: a NaN as a number, 0 as a word. `GoMissingWords` puts the test of the index in
+front of the sum the element is added in ([#3579](https://github.com/Hawkynt/Polypiler/issues/3579)). A NaN goes through
+`+ - * / %`, negation, floor and truncation, so the word is 0 wherever the element is missing, and what is left behind the test
+is a sum of integers. What stands beside the element must be free of traps and effects, since it no longer runs where the element
+is missing.
+
+```go
+// encryptBlock in darkcrypt-newtea.js, before
+var t float64 = math.Float64frombits(0xFFF8000000000000)
+if len(k) > 0 {
+	t = float64(k[0])
+}
+v0 = v0 + (toUint32(float64(v1<<6)+t) ^ (v2 + sum) ^ toUint32(float64(v3>>9)+t2))
+// after
+var t uint32
+if len(k) > 0 {
+	t = v1<<6 + k[0]
+}
+v0 = v0 + (t ^ (v2 + sum) ^ t2)
+```
+
 ## When it applies
 
 A web is narrowed as a whole or not at all. Conditions, with `p` = 53 for `f64`, 24 for `f32`:

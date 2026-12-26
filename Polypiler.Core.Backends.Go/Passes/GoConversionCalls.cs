@@ -18,23 +18,40 @@ internal sealed class GoConversionCalls {
 
   private readonly Dictionary<string, IrExpr> _conversions;
 
-  private GoConversionCalls(Dictionary<string, IrExpr> conversions) => this._conversions = conversions;
+  private readonly GoMissingWords _missing;
+
+  private GoConversionCalls(Dictionary<string, IrExpr> conversions, GoMissingWords missing) => (this._conversions, this._missing) = (conversions, missing);
 
   /// <summary>The functions of a module that return their one <c>f64</c> converted to an integer.</summary>
   /// <param name="module">The module.</param>
-  public static GoConversionCalls Of(IrModule module)
-    => new(module.Functions.Where(IsConversion).ToDictionary(function => function.Name, function => ((IrReturn)function.Body.Statements[0]).Value!, StringComparer.Ordinal));
+  /// <param name="missing">What is done with elements that may be missing.</param>
+  public static GoConversionCalls Of(IrModule module, GoMissingWords missing)
+    => new(module.Functions.Where(IsConversion).ToDictionary(function => function.Name, function => ((IrReturn)function.Body.Statements[0]).Value!, StringComparer.Ordinal), missing);
 
   /// <summary>A call as the conversion of its argument; <see langword="null"/> for any other expression and where the call stays.</summary>
   /// <param name="expression">An expression whose operands are rewritten already.</param>
-  public IrExpr? Rewrite(IrExpr expression)
-    => expression is IrCall { Arguments: [IrConvert or IrBinary or IrUnary or IrConditional] } call && this._conversions.TryGetValue(call.Function, out var conversion) && Largest(call.Arguments[0]) is not null
-      ? Of(conversion, call.Arguments[0])
-      : null;
+  public IrExpr? Rewrite(IrExpr expression) {
+    if (expression is not IrCall { Arguments: [IrConvert or IrBinary or IrUnary or IrConditional or IrIntrinsic] } call || !this._conversions.TryGetValue(call.Function, out var conversion))
+      return null;
 
-  /// <summary>A conversion with an argument in the place of the parameter, the one variable it reads.</summary>
-  private static IrExpr Of(IrExpr conversion, IrExpr argument)
-    => conversion is IrLocalRef ? argument : IrTree.With(conversion, [.. IrTree.Operands(conversion).Select(operand => Of(operand, argument))]);
+    // An element that may be missing is a word there whatever else is added to it (#3579).
+    var isMissing = false;
+    var converted = Of(conversion);
+    return isMissing || Largest(call.Arguments[0]) is not null ? converted : null;
+
+    // The conversion with the argument in the place of the parameter, the one variable it reads.
+    IrExpr Of(IrExpr part) {
+      if (part is IrLocalRef)
+        return call.Arguments[0];
+
+      var written = IrTree.With(part, [.. IrTree.Operands(part).Select(Of)]);
+      if (this._missing.Rewrite(written) is not { } word)
+        return written;
+
+      isMissing = true;
+      return word;
+    }
+  }
 
   private static bool IsConversion(IrFunction function)
     => function is { Parameters: [{ Type.Kind: IrTypeKind.F64, IsReference: false }], Body.Statements: [IrReturn { Value: { } value }] } && Converts(value);
