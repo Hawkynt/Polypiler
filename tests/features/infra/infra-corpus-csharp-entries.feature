@@ -8,9 +8,17 @@ Feature: Entries of the pinned C# corpus are held against the original run by do
     And the call "<call>" gave "<result>"
 
     Examples:
-      | entry                | call                                 | result     |
-      | checksum.fnv         | Compute1A_32 666f6f626172 2166136261 | 3214735720 |
-      | codec.lzf-decompress | Decompress 016a75 2                  | 6a75       |
+      | entry                | call                                 | result                 |
+      | checksum.fnv         | Compute1A_32 666f6f626172 2166136261 | 3214735720             |
+      | codec.lzf-decompress | Decompress 016a75 2                  | 6a75                   |
+      | codec.lzav           | Compress 6d6f64656c2062726f          | 35096d6f64656c2062726f |
+      | image.pcx-rle        | Decompress c4050a 5                  | 050505050a             |
+
+  Scenario: An input the original rejects is rejected by the translation
+    Given the pinned C# corpus
+    When the entry "image.wbmp-integer" is checked on "csharp"
+    Then every case of "csharp" passes
+    And the original and "csharp" both throw on "Encode -1"
 
   Scenario: A published value the original does not give stops the entry
     Given the pinned C# corpus
