@@ -54,13 +54,40 @@ public sealed class CppFallbackTests {
     var optional = IrType.Optional(IrType.I32);
     var size = new IrField("Size", optional, false);
     var holder = new IrStructType("Holder", [size]);
+    var x = new IrLocal("x", optional) { Mode = IrLocalMode.Ref };
     var (h, g) = (L("h", IrType.Struct(holder)), new IrGlobal("G", optional, new IrNone(optional)));
     var module = new IrModule("M", [
       Function("Field", IrType.I32, [h, _n], new IrReturn(new IrCoalesce(new IrFieldLoad(R(h), size), Sum()))),
+      Function("Reference", IrType.I32, [x, _n], new IrReturn(new IrCoalesce(new IrRefLoad(x), Sum()))),
       Function("Global", IrType.I32, [_n], new IrReturn(new IrCoalesce(new IrGlobalRef(g), Sum())))
     ]) { Types = [holder], Globals = [g] };
     var text = Emitted(module);
-    Assert.That(text, Does.Contain("h.size.has_value() ? *h.size : ").And.Match(@"ply_g_g\.has_value\(\) \? \*ply_g_g : ").And.Not.Contain("[&]"));
+    Assert.That(text, Does.Contain("h.size.has_value() ? *h.size : ").And.Contain("x.has_value() ? *x : ").And.Match(@"ply_g_g\.has_value\(\) \? \*ply_g_g : ").And.Not.Contain("[&]"));
+  }
+
+  /// <summary>A field of the object itself and one of an object of an object, known to be there or not.</summary>
+  [TestCase("public class P { public int? Size; public int Next() { return 4; } public int Of() { return this.Size ?? this.Next(); } }", "return this->size.has_value() ? *this->size : this->next();")]
+  [TestCase("public class Q { public int? Size; } public class P { public Q Inner = new Q(); public int Next() { return 4; } public int Of() { return this.Inner.Size ?? this.Next(); } }", "[&]() { auto ply_opt = ply_nonnull(this->inner)->size; return ply_opt.has_value() ? *ply_opt : this->next(); }()")]
+  [TestCase("public class Q { public int? Size; } public class P { public Q Inner = new Q(); public int More; public int Of() { if (this.Inner == null) return 1; return this.Inner.Size ?? this.More + 1; } }", "return this->inner->size.has_value() ? *this->inner->size : ")]
+  public void APlace_IsReadTwiceWhereNothingIsTested(string source, string expected) => Assert.That(Emitted(ImportCSharp(source + " public static class C { public static int F() { return new P().Of(); } }")), Does.Contain(expected));
+
+  /// <summary>A text that may be <c>null</c> itself is made the optional it is; a container a call gives is held.</summary>
+  [Test, Category("Slow")]
+  public void ATextAndAContainer_AreTheirForms() {
+    var (text, list) = (IrType.Optional(IrType.String), IrType.Optional(IrType.List(IrType.I32)));
+    var (held, given, other, made) = (L("held", text), L("given", IrType.String), L("other", list), L("made", list));
+    IrExpr List(int value) => new IrSome(new IrCollection(IrCollectionOp.ListOf, IrType.List(IrType.I32), [I(value)]));
+    var module = new IrModule("M", [
+      Function("make", false, list, [_n], new IrIf(Bin(IrBinaryOp.Greater, R(_n), I(1)), Block(new IrReturn(List(5))), null), new IrReturn(new IrNone(list))),
+      Function("Pick", list, [_n, other], new IrReturn(new IrCoalesce(new IrCall("make", list, [R(_n)]), R(other)))),
+      Function("First", IrType.I32, [_n], new IrDeclare(made, new IrCall("Pick", list, [R(_n), List(8)])), new IrReturn(new IrCollection(IrCollectionOp.ListGet, IrType.I32, [new IrUnwrap(R(made)), I(0)]))),
+      Function("Text", IrType.Bool, [_n], new IrDeclare(held, new IrNone(text)), new IrDeclare(given, new IrNull(IrType.String)),
+        new IrIf(Bin(IrBinaryOp.Greater, R(_n), I(1)), Block(new IrAssign(held, new IrSome(new IrStrConst("a")))), null),
+        new IrReturn(new IrIsNull(new IrCoalesce(R(held), R(given)))))
+    ]);
+    Assert.That(Emitted(module), Does.Contain("[&]() { auto ply_opt = make(n); return ply_opt != nullptr ? ply_opt : other; }()").And.Contain("held.has_value() ? std::optional<std::string>(*held) : given"));
+    Assert.That(new[] { 1, 2 }.Select(n => (Eval(module, "First", n), Eval(module, "Text", n))), Is.EqualTo(new[] { ((object?)8, (object?)true), (5, false) }));
+    CompileAndRunAllStandards(module, "#include \"m.hpp\"\n#include <iostream>\nint main() { std::cout << m::first(1) << m::text(1) << m::first(2) << m::text(2); }\n", output => Assert.That(output, Is.EqualTo("8150")));
   }
 
   private static readonly IrLocal _n = L("n", IrType.I32);

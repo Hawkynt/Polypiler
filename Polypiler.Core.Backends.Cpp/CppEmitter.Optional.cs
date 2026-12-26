@@ -227,7 +227,7 @@ public static partial class CppEmitter {
     /// <summary>Whether reading a value twice costs nothing and tests nothing: a variable, or a field of an object that is there.</summary>
     private bool IsReadInPlace(IrExpr value) => value switch {
       IrLocalRef or IrGlobalRef or IrRefLoad => true,
-      IrFieldLoad { Target: var target } => this.IsReadInPlace(target) && (!target.Type.IsObject || this.IsPresent(target) || (target is IrLocalRef self && ReferenceEquals(self.Local, this._currentThis))),
+      IrFieldLoad { Target: var target } => this.IsReadInPlace(target) && (!target.Type.IsObject || this.IsPresent(target)),
       _ => false
     };
 
