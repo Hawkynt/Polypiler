@@ -156,10 +156,17 @@ internal sealed partial class Lowering {
     _ => $"a {member.Kind()} of a struct"
   };
 
-  /// <summary>The type of a field: a truth value, a number, a struct, or an array of numbers.</summary>
+  /// <summary>The type of a field: a truth value, a number, either of them that may be absent, a struct, or an array of numbers. A type no struct of the IR holds is refused.</summary>
   private IrType FieldType(ITypeSymbol type, SyntaxNode node) {
     var mapped = this.Map(type, node);
-    return mapped.Element is { IsStruct: true } ? throw new UnsupportedException(node, $"an array of {mapped.Element} as a field") : mapped;
+    if (mapped.Element is { IsStruct: true })
+      throw new UnsupportedException(node, $"an array of {mapped.Element} as a field");
+
+    return IsHeld(mapped) || mapped is { IsOptional: true, Underlying: { } value } && IsHeld(value) && !value.IsStruct || mapped is { IsMemory: false, IsView: false, Element.IsNumeric: true }
+      ? mapped
+      : throw new UnsupportedException(node, $"a field of the type {type.ToDisplayString()} of a struct");
+
+    static bool IsHeld(IrType type) => type.IsStruct || type.IsNumeric || type.Representation == IrType.Bool;
   }
 
   /// <summary>
