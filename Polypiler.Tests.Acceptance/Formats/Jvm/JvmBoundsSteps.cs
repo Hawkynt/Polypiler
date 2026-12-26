@@ -111,7 +111,7 @@ public sealed class JvmBoundsSteps {
   [Then("^java prints \"?([^\" ]+)\"? and (-?[0-9]+)$")]
   public void Prints(string first, string second) => Assert.That(this._printed, Is.EqualTo(new[] { first, second }));
 
-  [Then("^the function has no \"([a-z]+)\" and no \"([a-z]+)\"$")]
+  [Then("^the function has no \"([a-z0-9]+)\" and no \"([a-z0-9]+)\"$")]
   public void HasNeither(string first, string second) => Assert.That(this._listing, Does.Not.Contain(first).And.Not.Contain(second));
 
   [Then("^the function never calls \"([A-Za-z]+)\"$")]
