@@ -74,6 +74,12 @@ public static partial class GoEmitter {
           case IrMethodCall { Method.IsStatic: true } call when this._functions.TryGetValue(call.Method.Function, out var method):
             this._referenced.Add(method);
             break;
+          case IrFunctionRef value when this._functions.TryGetValue(value.Function, out var named):
+            this._referenced.Add(named);
+            break;
+          case IrBoundMethod { Receiver: null } bound when this._functions.TryGetValue(bound.Method.Function, out var taken):
+            this._referenced.Add(taken);
+            break;
           case IrConstRef reference:
             this._referenced.Add(this._constants[reference.Constant.Name]);
             break;

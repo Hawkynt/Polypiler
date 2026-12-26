@@ -142,6 +142,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | interface (#3628) | `type IBlock interface { … }`, the interfaces it extends embedded, the accessors of a property `Id()` and `SetId(v)`; one without methods is `interface{}`. A value is the pointer to the object's own class, or `nil`; [below](#interfaces) |
 | call through an interface (#3628) | `b.Pack(x)`, which panics for `nil` as the IR traps; `plyNotNilIBlock(b).Pack(next())` where an argument calls something, since Go evaluates it first |
 | call through an interface of a method the class of the receiver has (#3653) | the call of that method: `r.Dispose()` |
+| method as a function value (#3714) | Go's method value, `twice(a.add, n)` for `Twice(this.Add, n)`: it holds the object the receiver was when the value was made. Of a virtual method the one that selects the body, of a static one the function. `plyNotNilAdder(a).add` where the receiver may be `nil`, since Go panics for a pointer only where the method reads the object; for a `nil` interface it panics itself |
 | object where an interface is expected (#3628) | the object itself, `x.Object().(IBlock)` of a class others derive from; through `plyLzAsIBlock(x)` where the value may be `nil`, whose pointer in an interface would not equal `nil` |
 | type test, `as` and cast to or from an interface (#3628) | as between classes: `plyIBlockAsLz(b)`, `d, _ := o.(*Lz)` or a type switch with the classes of the module that are the target |
 | class of fields alone: a [shape](../reference/records.md) (#1588) or a class like it, without base, interface, method, property or static field, that nothing derives from (#1601) | a struct with exported fields, held through a pointer `*T`, so that two variables share one object; `new` is a struct literal, `&Size{Min: 8, Max: 32}`, where the constructor only stores constants and its parameters, each once and in their order; any other constructor has the function every other class has, `NewBox(x)` (#3590); `null` is `nil`, identity `==` |
@@ -151,7 +152,8 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 Operands are evaluated in the IR's order: Go fixes the order of calls but not of the reads of an
 element, a field or a global around them, nor of statements an operand needs, so an earlier operand
 that could see a later one's effect is taken into a temporary first; a variable that no later operand
-writes, itself or through a closure, stands where it is read. What a later operand may do comes from the
+writes, itself or through a closure, stands where it is read: `t := x + 1` in front of `pair(t, next())` where the
+closure `next` writes `x` (#3718). What a later operand may do comes from the
 effect summaries of the module (#3414): `(*s.h)[4] = add32((*s.h)[4], e)` needs no temporary, as `add32`
 writes nothing, `t + next()` does where `next` writes what `t` was read from. So does an operand that may
 panic in front of one that writes, panics or may never end, except where both can only panic for an index
@@ -197,7 +199,7 @@ UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of 
 source starts every run of a program with the same seed.
 
 Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; two methods of one hierarchy for one method of an interface, the identity of an interface and a class that does not implement it, a test or cast of an interface for an exception of the library,
-a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
+a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Interfaces
@@ -304,7 +306,9 @@ are the same.
 
 `GoNullness` finds which places of a module - variables, parameters, results, fields, globals - may hold
 `null` (#2965): those the module gives `null` or a value that may be, tests for `null`, or leaves unset in
-a constructor. The methods of a virtual slot share their parameters and result. An exported parameter
+a constructor. The methods of a virtual slot share their parameters and result. An array a call of a function
+value passes may reach every closure, function and method used as a value of that type, and what one of them
+gives, every such call may give (#3717). An exported parameter
 the module does not test is taken to be given a value; a caller passes an empty array as an empty slice,
 since `nil` is `null`. `GoProvenNull` walks each function once for what a test or an earlier read has
 shown: behind `x != nil &&`, in the arm of an `if`, after an `if x == nil` that leaves; until the variable, or
