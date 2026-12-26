@@ -68,8 +68,8 @@ internal sealed class CppForms {
   /// <summary>The places arguments are read from, and which calls may give them another value.</summary>
   private CppLentPlaces _places = null!;
 
-  /// <summary>The views a view that cannot be written is made of at once.</summary>
-  private readonly HashSet<IrExpr> _readOnly = new(ReferenceEqualityComparer.Instance);
+  /// <summary>The views that end with the operation that reads them.</summary>
+  private readonly HashSet<IrExpr> _passing = new(ReferenceEqualityComparer.Instance);
 
   private string _function = "";
   private HashSet<IrLocal> _captured = [];
@@ -689,9 +689,8 @@ internal sealed class CppForms {
   private CppForm? Apply(IrIntrinsic intrinsic) {
     var form = CppForm.Of(intrinsic.Type);
     var arguments = intrinsic.Arguments;
-    // A view that is only made to be read is read: data.AsSpan() where a ReadOnlySpan is wanted.
-    if (intrinsic is { Op: IrIntrinsicOp.ViewOf, Type.Kind: IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory } && arguments[0] is IrIntrinsic { Op: IrIntrinsicOp.ViewOf } view)
-      this._readOnly.Add(view);
+    // Nobody sees what is written into the container after a view that ends with the operation reading it.
+    this._passing.UnionWith(CppReadViews.Read(intrinsic));
     foreach (var argument in arguments)
       this.Visit(argument);
 
@@ -709,8 +708,10 @@ internal sealed class CppForms {
       case IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig:
         this.Write(arguments[0]);
         break;
-      case IrIntrinsicOp.ViewOf when intrinsic.Type.Kind is IrTypeKind.Span or IrTypeKind.Memory && !this._readOnly.Contains(intrinsic):
+      case IrIntrinsicOp.ViewOf when !CppReadViews.IsReadOnly(intrinsic.Type):
         this.Write(arguments[0]);
+        break;
+      case IrIntrinsicOp.ViewOf when this._passing.Contains(intrinsic):
         break;
       case IrIntrinsicOp.ViewOf or IrIntrinsicOp.Pin:
         this.View(arguments[0]);
