@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Polypiler.Cli;
 using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Target;
 using static Polypiler.Tests.Backends.Cpp.CppTestHarness;
 
 namespace Polypiler.Tests.Backends.Cpp;
@@ -31,7 +34,7 @@ public sealed class CppPresenceTests {
     """;
 
   /// <summary>The text of <c>F</c> in the C++ of a class with it.</summary>
-  private static string Written(string body) {
+  private static string Written(string body, TargetPassOptions? passes = null) {
     var module = ImportCSharp($$"""
       using System; using System.Collections.Generic;
       {{Cell}}
@@ -48,11 +51,11 @@ public sealed class CppPresenceTests {
         public static int F(Cell c, Cell d, int n) { {{body}} }
       }
       """);
-    return Regex.Match(Source(module), @"^std::int32_t f\(.*?^\}$", RegexOptions.Multiline | RegexOptions.Singleline).Value;
+    return Regex.Match(Source(module, passes), @"^std::int32_t f\(.*?^\}$", RegexOptions.Multiline | RegexOptions.Singleline).Value;
   }
 
-  private static string Source(IrModule module)
-    => CppEmitter.Emit(Legalize(module, CppProfile.Cpp20), CppProfile.Cpp20).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
+  private static string Source(IrModule module, TargetPassOptions? passes = null)
+    => CppEmitter.Emit(CppEmitter.Legalize(module, () => PrecomputedImplementations.Module, CppProfile.Cpp20, passes: passes), CppProfile.Cpp20).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
 
   private static int Tests(string text) => Regex.Count(text, "ply_nonnull\\(|ply_deref\\(");
 
@@ -126,13 +129,21 @@ public sealed class CppPresenceTests {
   [TestCase("return n > 0 && c.Own() * 10 + c.Next.V > 3 ? 1 : 0;", 2)]
   [TestCase("c.V = 1; return n > 0 && c.Own() * 10 + c.Next.V > 3 ? 1 : 0;", 2)]
   [TestCase("if (c == d) return c.V; return 0;", 1)]
-  [TestCase("while (false) c.V = 1; return c.V;", 2)]
+  [TestCase("while (false) c.V = 1; return c.V;", 1)]
   [TestCase("if (n < 0 || true) c.V = 1; return c.V;", 1)]
   [TestCase("if (false) return 1; c.V = 1; return c.V;", 1)]
   [TestCase("if (null != c) return c.V; return 0;", 0)]
   public void AReference_IsTestedOnce(string body, int tests) {
     var text = Written(body);
     Assert.That(Tests(text), Is.EqualTo(tests), text);
+  }
+
+  /// <summary>A loop that never runs shows nothing; it is written only where the decided conditions stay (#3451).</summary>
+  [Test]
+  public void ALoopThatNeverRuns_ShowsNothing() {
+    var text = Written("while (false) c.V = 1; return c.V;", new TargetPassOptions { Disabled = new HashSet<string> { CppEmitter.DecidedConditions.Id } });
+    Assert.That(text, Does.Contain("while (false)"));
+    Assert.That(Tests(text), Is.EqualTo(2), text);
   }
 
   /// <summary>
