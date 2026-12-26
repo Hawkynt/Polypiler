@@ -94,7 +94,7 @@ public static partial class CppEmitter {
     /// Whether the operand of a comparison or a concatenation has a <c>std::string</c> beside it, which makes the
     /// operator one of <c>std::string</c>: of two constant texts in front the first one names its type.
     /// </summary>
-    private static bool IsBesideText(IReadOnlyList<IrExpr> operands, int index) => index > 0 || (operands.Count > 1 && operands[1] is not IrStrConst);
+    private static bool IsBesideText(IReadOnlyList<IrExpr> operands, int index) => index > 0 || operands[1] is not IrStrConst;
 
     /// <summary>An expression as the condition of a statement.</summary>
     private string EmitCondition(IrExpr expression) => CppText.Condition(this.EmitExpr(expression));

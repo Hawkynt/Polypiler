@@ -61,6 +61,30 @@ public sealed class CppLiteralTests {
   }
 
   [Test]
+  public void ConstantsOfTheModuleAndMessagesOfExceptions_AreLiterals() {
+    var files = CppEmitter.Emit(Legalize(ImportCSharp("public class Own : System.Exception { public Own() { } public Own(string m) : base(m) { } } public static class C { const string K = \"konst\"; static readonly string[] T = { \"one\", \"two\" }; public static int F(int n) { if (n > 5) throw new Own(); if (n > 4) throw new Own(K + n); return K.Length + T[n].Length; } }"), CppProfile.Cpp20));
+    var text = string.Concat(files.Select(file => file.Content));
+    Assert.Multiple(() => {
+      Assert.That(text, Does.Contain(" = \"konst\";\n"));
+      Assert.That(text, Does.Contain(" = {\"one\", \"two\"};\n"));
+      Assert.That(text, Does.Contain("throw Own(\"Exception of type 'Own' was thrown.\");"));
+      Assert.That(text, Does.Contain("throw Own(\"konst\" + std::to_string(n));"));
+      Assert.That(text, Does.Contain("Own() : std::runtime_error(\"Exception of type 'Own' was thrown.\") {}"));
+    });
+  }
+
+  [Test]
+  public void APlaceThatMayBeNullAndAStaticField_AreGivenLiterals() {
+    var source = Emitted(JavaScriptFrontend.Import("m.js", "class A { static kind = 'kind'; } export function f(n) { n = n | 0; const a = [null, 'a']; a[0] = n > 0 ? 'xyz' : null; if (n > 1) a[1] = 'b'; return (a[0] === null ? 50 : a[0].length) + A.kind.length; }").Module!);
+    Assert.Multiple(() => {
+      Assert.That(source, Does.Contain(" = \"kind\";\n"));
+      Assert.That(source, Does.Contain("{std::optional<std::string>(), \"a\"}"));
+      Assert.That(source, Does.Contain("std::optional<std::string>(\"xyz\") : std::optional<std::string>()"));
+      Assert.That(source, Does.Contain(", 1) = \"b\";\n"));
+    });
+  }
+
+  [Test]
   public void AConcatenation_NamesTheTypeOnceWhereItBeginsWithTwoConstants() => Assert.Multiple(() => {
     Assert.That(Returned(Joined(T("a"), R(_s))), Is.EqualTo("\"a\" + s"));
     Assert.That(Returned(Joined(R(_s), T("b"))), Is.EqualTo("s + \"b\""));
