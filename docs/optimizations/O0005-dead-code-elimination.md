@@ -73,6 +73,9 @@ return value;
 - An assignment of a call to an unread variable, or a call standing as a statement, where the
   function writes something, may trap (`10 / x`) or may not end (recursion, a loop without a proven
   bound): the call has an effect.
+- The call of another constructor a constructor begins with, `: base()` or `: this()`, stays also where
+  that constructor does nothing ([#3455](https://github.com/Hawkynt/Polypiler/issues/3455)): it says how
+  the object is made.
 - A parameter, or a variable a lambda names, is never removed.
 - A store into a variable declared outside its block - the loop around it may read it in the next pass -
   or one a later statement of the block reads, and a store before the declaration of its name in the block.
@@ -93,5 +96,5 @@ After [O0001](O0001-constant-folding.md), whose folded conditions it decides; th
 statements after a return, an unread variable with a value that may trap and one without, a store
 nothing reads before its block ends and the stores that may be read, and the library function nothing
 calls; `DecidedConditionTests` the conditions of the Go backend; `EffectPassTests` the unused calls of a function that reads, that is pure, that traps, that
-recurses and that writes, and the variable a binding keeps; `HelperEquivalenceTests` checks every
+recurses and that writes, the constructor a constructor begins with, and the variable a binding keeps; `HelperEquivalenceTests` checks every
 helper after all passes.
