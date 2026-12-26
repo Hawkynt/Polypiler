@@ -341,7 +341,9 @@ public static partial class VisualBasicEmitter {
       return profile.IsNet && VbNetWriter.IsByteAccess(intrinsic.Op) && intrinsic.Arguments[0].Type.IsArray ? calls.Legalize(VbNetWriter.OfBits(intrinsic)) : null;
     }
 
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(VisualBasicSplitConditionals.Run(module), forms)), implementations, (expression, calls) => floats(expression, calls) ?? Integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    var lowered = LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(VisualBasicSplitConditionals.Run(module), forms)), implementations, (expression, calls) => floats(expression, calls) ?? Integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    // Classic Visual Basic writes an assignment inside a statement in front of it itself, and has no compound assignment a step could become.
+    return profile.IsNet ? VisualBasicSplitSteps.Run(VisualBasicSplitBindings.Run(lowered)) : lowered;
   }
 
   /// <summary>The Visual Basic name of every function of a module, by its name in the IR.</summary>

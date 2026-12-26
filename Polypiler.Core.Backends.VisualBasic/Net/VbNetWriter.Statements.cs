@@ -96,8 +96,19 @@ internal sealed partial class VbNetWriter {
   }
 
   private void Write(IrBlock block, List<VnStatement> statements) {
-    foreach (var statement in block.Statements)
-      this.Statement(statement, statements);
+    for (var index = 0; index < block.Statements.Count; ++index) {
+      var elements = this.ElementsAt(block.Statements, index);
+      var counted = elements is null ? this.CountedAt(block.Statements, index) : null;
+      if ((elements?.Position ?? counted?.Position) is not { } position) {
+        this.Statement(block.Statements[index], statements);
+        continue;
+      }
+
+      foreach (var between in block.Statements.Take(position).Skip(index + 1))
+        this.Statement(between, statements);
+      statements.Add(elements is null ? this.For((IrDeclare)block.Statements[index], counted!) : this.ForEach(elements.Element, this.Expression(elements.Array), elements.Body));
+      index = position;
+    }
   }
 
   private List<VnStatement> Statements(IrBlock block) => this.Block(statements => this.Write(block, statements));
@@ -120,19 +131,19 @@ internal sealed partial class VbNetWriter {
         statements.Add(this.Declaration(declare));
         break;
       case IrAssign assign:
-        statements.Add(new VnAssign(new VnName(this.LocalName(assign.Local)), "=", this.Stored(assign.Value)));
+        statements.Add(Assignment(new VnName(this.LocalName(assign.Local)), this.Stored(assign.Value)));
         break;
       case IrGlobalAssign assign:
-        statements.Add(new VnAssign(this.Global(assign.Global), "=", this.Stored(assign.Value)));
+        statements.Add(Assignment(this.Global(assign.Global), this.Stored(assign.Value)));
         break;
       case IrStore { Array.Type.IsView: true } store:
         statements.Add(new VnCallStatement(new VnInvoke(this.Helper(VbNetHelpers.ViewSet), [this.Expression(store.Array), this.Index(store.Index), this.Expression(store.Value)])));
         break;
       case IrStore store:
-        statements.Add(new VnAssign(new VnInvoke(this.Place(this.Expression(store.Array), store.Array.Type, statements), [this.Index(store.Index)]), "=", this.Stored(store.Value)));
+        statements.Add(Assignment(new VnInvoke(this.Place(this.Expression(store.Array), store.Array.Type, statements), [this.Index(store.Index)]), this.Stored(store.Value)));
         break;
       case IrFieldStore store:
-        statements.Add(new VnAssign(new VnMember(this.Place(this.Expression(store.Target), store.Target.Type, statements), this.MemberOf(store.Target, store.Field)), "=", this.Stored(store.Value)));
+        statements.Add(Assignment(new VnMember(this.Place(this.Expression(store.Target), store.Target.Type, statements), this.MemberOf(store.Target, store.Field)), this.Stored(store.Value)));
         break;
       case IrExprStmt { Expression: IrMethodCall call }:
         this.MethodStatement(call, statements);
@@ -207,6 +218,23 @@ internal sealed partial class VbNetWriter {
     }
   }
 
+  /// <summary>
+  /// An assignment; one of the target's own value and another is a compound one, <c>x += y</c> (#3537),
+  /// where the target names a place that evaluating it once or twice makes no difference to.
+  /// </summary>
+  private static VnAssign Assignment(VnExpression target, VnExpression value)
+    => value is VnBinary { Operator: "+" or "-" or "*" or "/" or "\\" or "<<" or ">>" } combined && IsSame(target, combined.Left)
+      ? new(target, combined.Operator + "=", combined.Right)
+      : new(target, "=", value);
+
+  /// <summary>Whether two expressions name one place: a variable, a field of one, or an element at a variable or a constant.</summary>
+  private static bool IsSame(VnExpression left, VnExpression right) => (left, right) switch {
+    (VnName or VnLiteral, _) => left == right,
+    (VnMember field, VnMember other) => field.Name == other.Name && IsSame(field.Target, other.Target),
+    (VnInvoke { Arguments: [VnName or VnLiteral] } element, VnInvoke { Arguments: [var index] } other) => element.Arguments[0] == index && element.Target is VnName or VnMember && IsSame(element.Target, other.Target),
+    _ => false
+  };
+
   /// <summary>A declaration; the value is written before the variable takes its name, as it may read the one before it.</summary>
   private VnDim Declaration(IrDeclare declare) {
     var value = declare.Initializer is null ? this.Default(declare.Local.Type) : this.Stored(declare.Initializer);
@@ -223,6 +251,10 @@ internal sealed partial class VbNetWriter {
         return new VnCallStatement(this.Expression(expression));
       case IrStep { Trap: false, Target: IrLocalRef or IrGlobalRef, Type: var type } step when type.IsFloat || type.IsArithmetic && !this.Checks:
         return new VnAssign(this.Expression(step.Target), step.Increment ? "+=" : "-=", Literal(type, type.IsFloat ? IrOperators.Bits(type, 1.0) : 1));
+      case IrStep { Trap: false, Target: IrLocalRef { Local: var local }, Type: { IsInteger: true, IsArithmetic: false } type } step when !this.Checks:
+        // A narrow integer is an Integer in arithmetic, for the IR as for Visual Basic.
+        var stepped = new IrBinary(step.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, new IrConvert(IrType.I32, step.Target), new IrConst(IrType.I32, 1));
+        return new VnAssign(new VnName(this.LocalName(local)), "=", this.Expression(new IrConvert(type, stepped)));
       case IrBind bind:
         return new VnAssign(new VnName(this.LocalName(bind.Local)), "=", this.Expression(bind.Value));
       case IrStep step:

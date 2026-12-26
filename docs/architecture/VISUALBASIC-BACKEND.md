@@ -114,7 +114,8 @@ and language version with every option stated, `TreatWarningsAsErrors`, and `Rem
 which the code is written for: `true` unless `--vb-integer-checks` asks for a project with integer
 checks on; for .NET Standard it embeds the core of the Visual Basic runtime (`VBRuntime=Embed`), which
 that framework lacks. The generated code names every type
-of the framework in full and calls nothing of `Microsoft.VisualBasic`.
+of the framework in full and calls nothing of `Microsoft.VisualBasic` at run time: `ChrW` of a constant
+and `vbLf`, `vbCr`, `vbCrLf` and `vbTab`, which a file with such a text imports, are constant expressions.
 
 | Profile | What it is |
 | --- | --- |
@@ -149,7 +150,10 @@ chooses by language version and framework:
 | IR | Visual Basic .NET |
 | --- | --- |
 | `i8` … `u64`, `f32`, `f64`, `bool`, string | `SByte` … `ULong`, `Single`, `Double`, `Boolean`, `String`; literals with their type suffix (`5UI`, `5L`, `CByte(5)`), the smallest values in hexadecimal |
+| a text with a character beyond printable ASCII (#3631) | a constant expression: `"a" & vbLf`, `vbCr`, `vbCrLf`, `vbTab`, any other UTF-16 code unit `ChrW(233)`, so a constant is a `Const` and a `Case` one of the text; one character alone is `CStr(ChrW(233))`, a `String` where `ChrW` gives a `Char`, and `ChrW(233)` in a table. The file stays ASCII, whatever encoding its reader assumes. A name of the source that is one of these gets an underscore |
 | array, struct | `T()` from 0, `New T(n - 1) {}`, a length of a `UInteger` through `PlyIndex` (#3257); a `Structure` with a constructor of its fields; equality `PlyEquals` |
+| a comparison of integers (#3551) | two widened from one type, and one widened to the type of the other, without the conversion: `a(i) = b(i)`, `a(i) < 32`; Visual Basic widens by itself. The operands of arithmetic keep it, as it chooses the type of the result |
+| `x + 0`, `x - 0` of integers (#3551) | `x` |
 | wrapping `+ - *`, negation, shifts, `Divide`, `Remainder` | the operators: `\` and `Mod` throw as the IR traps; a logical shift of a signed value through its unsigned type |
 | checked `+ - *`, negation, conversion | `PlyAddChk`, `PlySubChk`, `PlyMulChk`, `PlyNegChk`, `PlyChk<T>`: the exact result in `Decimal`, an `OverflowException` outside the type |
 | floating point to integer | `PlySat<T>` (truncated, saturated, 0 for a NaN) or `PlyFix<T>` (truncated, an `OverflowException` for a NaN or outside the type) |
@@ -175,7 +179,10 @@ chooses by language version and framework:
 | a text written to standard output or error (#3316) | `PlyWrite(Output, s)`, `PlyWrite(ErrorOutput, s)`: UTF-8 without a mark on every platform, as node writes it, each stream one `Private ReadOnly` field of the module; `Nothing` writes nothing |
 | secure random bytes (#3346) | `PlySecureBytes(SecureGenerator, n)`: a new `Byte()` filled by the one `RandomNumberGenerator` of the module |
 | a random number (#3316) | `PlyRandom(Generator)`: `NextDouble` of one `System.Random` of the module, one thread at a time |
-| a step or an assignment as a value, a throw as a value | `PlyStep`, `PlyStepChk`, `PlyBind`, `PlyThrow(Of T)` |
+| a step of a variable inside a statement (#3537) | a statement of its own: `a[i++] = v` is `a(i) = v` and `i += 1`, `a[++i] = v` is `i += 1` and `a(i) = v`, `a[i++] \| a[i++] << 8` is `a(i) Or a(i + 1) << 8` and `i += 2`, `return a[i++]` is `Return a(i)`. Only where nothing can tell: the step is always evaluated, no closure captures the variable, the statement does not write it otherwise and the function has no `Try` |
+| an assignment as a value (#3632) | a statement in front: `return (t = f(x)) == null ? 0 : t.V` is `t = f(x)` and `Return If(t Is Nothing, 0, t.V)`, the declaration `Dim t As C = f(x)` where nothing but other declarations stands between the two. Only where nothing can tell: it is always evaluated, once, and what the statement evaluates before it has no effect and reads no variable the assignment changes; where that may trap, or reads memory, the value is pure (`Passes/VisualBasicSplitBindings.cs`) |
+| any other step, any other assignment as a value, a throw as a value | `PlyStep`, `PlyStepChk`, `PlyBind`, `PlyThrow(Of T)` |
+| an assignment that combines the target's own value (#3537) | `x += y`, `-=`, `*=`, `/=`, `\=`, `<<=`, `>>=`, of a variable, a field, or an element at a variable or a constant |
 | a test of an exception's class | `TypeOf e Is T` |
 | closed tagged union `union<…>` (#1604) | `Object` under `Option Strict On`: `IrUnionOf` is `CObj(v)`; the tag `PlyUnionTag<n>(u)`, the first member `TypeOf u Is T`, `Nothing` the member that may be `Nothing`; a tested payload `DirectCast(u, T)`, an untested one `PlyUnionAs<n>_<m>(u)`, which throws an `InvalidCastException` for another member; `=`/`<>` `PlyUnionEquals<n>` (the same member, a number by `=`, a string ordinally, an object by identity) |
 | the record of a shape (#1588, #1604) | `Public NotInheritable Class` with a public field per key, each starting with the default of its type; `IrNew` is `New T()`, the constructor that sets nothing the class's own `New`; a class keeps the source's reference semantics, so a record written through one variable is read through another |
@@ -206,6 +213,8 @@ chooses by language version and framework:
 | a conditional with a statement in a branch that is the whole value of a return, an assignment, a declaration or a store into a field (#3300) | `If c Then` … `Return a` … `Else` … `Return b` … `End If`, in every version, the statements of a branch in front of its own; not a declaration whose value names its variable, nor a field of a variable the function assigns |
 | any other statement inside an expression | in front of the statement where it runs first; else `(Function() As T … End Function)()` where it stands, which runs only when the source evaluates it |
 | a loop whose variable is one per pass (`let` of JavaScript) and captured | `Dim i2 As Double = i` at the start of the pass, written back in a `Finally` where the body writes it |
+| a loop over the elements of an array (#3551) | `For Each x As T In a`, `x` of the elements' type or a wider integer: a loop from 0 to the length by one that starts with the read of the element, the step at the end of the pass or right after the read, as `foreach` and `for … of` arrive. Only where nothing else names the index and neither the loop nor a closure writes the variable of the array. A view stays a counted loop: the segment of `Nothing` is an empty view, `For Each` over it throws |
+| a loop that counts an `Integer`, `Long`, `UInteger` or `ULong` by a constant (#3536) | `For i As Integer = 0 To a.Length - 1 Step 2` … `Next`, `Exit For`, `Continue For`. Visual Basic evaluates the bound once and runs the pass with it, so: the bound is made of constants, lengths and variables the loop leaves alone; one less or one more than it does not wrap around, which a parameter's value could; nothing in the body writes the variable, no closure captures it and nothing reads it after the loop. With integer checks on the step after the last pass stays within the type |
 | other loops, `continue` of a `for` with a step, switch, `break` | `Do … Loop`, a `GoTo` to a label before the step, `Select Case` with `Case Else` last, `Exit Do` / `Exit Select` |
 | try, catch with filter, finally, throw, rethrow | `Try`, `Catch e As T When c`, `Finally`, `Throw`, `Throw` |
 | globals, tables, the module's initializer | `Private` fields with initializers, `Private ReadOnly` arrays, `Sub New` |
