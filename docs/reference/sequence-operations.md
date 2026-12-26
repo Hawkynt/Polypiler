@@ -213,7 +213,10 @@ characters and ranges without an escape or a flag. `OpCodes.Hex8ToBytes` is such
 literal bounds below `|d|` with the sign of `x`, `+` and `-` of an integer shift, and the branches of
 `r < c ? … : …` (also `<=`, `>`, `>=`) of a constant `r` read as the part the test leaves them: the
 framework's `_byte(v)`, `const reduced = Math.trunc(v) % 256; return reduced < 0 ? reduced + 256 :
-reduced;`, is a NaN or an integer from 0 to 255. A new Array a field of stated integers is given -
+reduced;`, is a NaN or an integer from 0 to 255. Two integers no 32-bit type holds both of - a field
+stated `int32` that holds the `u32` of `n >>> 3` - join to the whole doubles of both ranges, never a NaN
+(#3643): `Math.ceil(p.nBytes / 4)` of such a field is an integer from -2^29 to 2^30, and a loop up to
+it counts in 32 bits. A new Array a field of stated integers is given -
 `new Array(n).fill(0)`, a literal - holds the stated elements where its own fit them. The places are
 a result, a parameter, a field and the result of an override of a method that states it; a local that
 takes the value of a call of a method whose every implementation only throws is of the type the method
