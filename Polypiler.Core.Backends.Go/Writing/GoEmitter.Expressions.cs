@@ -95,6 +95,8 @@ public static partial class GoEmitter {
         IrStructDefault value => new GoComposite(this.TypeOf(value.Type), []) { Type = value.Type },
         IrFieldLoad load when !IsOfLibraryException(load) => new GoSelector(this.Struct(load.Target), this.FieldName(load.Field)) { Type = load.Type },
         IrStructEquals equality => this.StructEquals(equality),
+        IrGenericEquals equality => this.GenericEquals(equality),
+        IrGenericCompare order => this.GenericCompare(order),
         IrIntrinsic intrinsic => this.Intrinsic(intrinsic),
         IrLambda lambda => this.Lambda(lambda),
         IrInvoke invoke => this.Invoke(invoke),
@@ -338,6 +340,9 @@ public static partial class GoEmitter {
 
       if (this.EmptyTest(binary) is { } empty)
         return empty;
+
+      if (this.OrderTest(binary) is { } order)
+        return order;
 
       if (this.PresenceTest(binary) is { } presence)
         return presence;

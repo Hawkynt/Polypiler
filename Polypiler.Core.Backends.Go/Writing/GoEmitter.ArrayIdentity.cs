@@ -18,13 +18,15 @@ public static partial class GoEmitter {
     /// <summary>The name of the generated comparison of the arrays of a type.</summary>
     private readonly Dictionary<IrType, string> _arrayIdentities = [];
 
-    /// <summary>Finds the types of the arrays the module compares, by themselves or as fields of a record or a struct; a test for <c>null</c> is none.</summary>
+    /// <summary>Finds the types of the arrays the module compares, by themselves or as fields of a record or a struct, and whether it compares objects; a test for <c>null</c> is none.</summary>
     private void FindComparedArrays(IrModule module) {
       foreach (var node in module.Functions.SelectMany(function => IrTree.Nodes(function.Body)))
         if (node is IrReferenceEquals { Left: not IrNull, Right: not IrNull, Left.Type: { IsArray: true } type })
           this._comparedArrays.Add(type);
         else if (node is IrStructEquals { Left: not IrNull, Right: not IrNull } equality)
           this.FindComparedFields(equality.Left.Type);
+        else if (node is IrGenericEquals { Left: not IrNull, Right: not IrNull } values)
+          this.FindCompared(values.Left.Type, true);
         else if (node is IrCollection { Op: IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict or IrCollectionOp.ListIncludesSameValueZero, Arguments: [{ Type.Element: { } element }, not IrNull] } search)
           this.FindCompared(element, ComparesByEquals(search));
     }

@@ -40,6 +40,9 @@ public sealed class GoCapabilities {
   /// <summary>The package <c>slices</c> of the standard library, <c>slices.Equal</c> among it (Go 1.21).</summary>
   public const string Slices = "slices";
 
+  /// <summary>The package <c>cmp</c> of the standard library, whose <c>cmp.Compare</c> orders a NaN below every number (Go 1.21).</summary>
+  public const string Cmp = "cmp";
+
   /// <summary>The built-in function <c>clear</c> of a slice or map (Go 1.21).</summary>
   public const string Clear = "clear";
 
@@ -60,6 +63,7 @@ public sealed class GoCapabilities {
     new(Generics, 18),
     new(MinMax, 21, "a helper per type"),
     new(Slices, 21, "a loop"),
+    new(Cmp, 21, "a helper per type"),
     new(Clear, 21, "a loop"),
     new(RangeOverInt, 22, "a three-clause for statement"),
     new(PerIterationLoopVariables, 22, "a copy of the loop variable in the body"),

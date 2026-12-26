@@ -81,6 +81,15 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of the larger of two doubles below Go 1.21, a NaN where one is.</summary>
   public const string FloatMaximum = "plyMaxFloat64";
 
+  /// <summary>The name of the helper of a clamp of floating-point numbers, which keeps the sign of a zero, ignores a bound that is a NaN and traps on crossed ones.</summary>
+  public static string Clamp(IrType type) => "plyClamp" + Title(type);
+
+  /// <summary>The name of the helper of the order of two integers of 32 or 64 bits, two doubles or two truth values.</summary>
+  public static string Compare(IrType type) => "plyCompare" + (type == IrType.Bool ? "Bool" : Title(type));
+
+  /// <summary>The name of the helper of the equality of two doubles where a NaN equals a NaN.</summary>
+  public const string EqualNumbers = "plyEqualFloat64";
+
   /// <summary>The name of the helper of the sign of a floating-point number.</summary>
   public const string Sign = "plySign";
 
@@ -133,6 +142,21 @@ internal static partial class GoHelpers {
     if (name is FloatMinimum or FloatMaximum)
       return Body(name, "a, b float64", "float64", ["if a != a {", "\treturn a", "}", "if b != b {", "\treturn b", "}", $"return math.{(name == FloatMinimum ? "Min" : "Max")}(a, b)"]);
 
+    foreach (var type in new[] { IrType.F32, IrType.F64 })
+      if (name == Clamp(type))
+        return Body(name, "x, low, high " + GoName(type), GoName(type),
+          ["if low > high {", "\tpanic(\"invalid operation\")", "}", "if x < low {", "\treturn low", "}", "if x > high {", "\treturn high", "}", "return x"]);
+
+    if (name == EqualNumbers)
+      return Body(name, "a, b float64", "bool", ["return a == b || a != a && b != b"]);
+
+    if (name == Compare(IrType.Bool))
+      return Body(name, "a, b bool", "int32", ["if a == b {", "\treturn 0", "}", "if b {", "\treturn -1", "}", "return 1"]);
+
+    // A NaN is below every number and equal to a NaN.
+    if (name == Compare(IrType.F64))
+      return Body(name, "a, b float64", "int32", ["if a < b || a != a && b == b {", "\treturn -1", "}", "if a > b || a == a && b != b {", "\treturn 1", "}", "return 0"]);
+
     if (name == RoundHalfUp)
       return """
         func plyRoundHalfUp(x float64) float64 {
@@ -182,6 +206,8 @@ internal static partial class GoHelpers {
 
       if (name == "plyMin" + title || name == "plyMax" + title)
         return Body(name, $"a, b {t}", t, [$"if b {(name.StartsWith("plyMin", StringComparison.Ordinal) ? "<" : ">")} a {{", "\treturn b", "}", "return a"]);
+      if (name == Compare(type))
+        return Body(name, $"a, b {t}", "int32", ["if a < b {", "\treturn -1", "}", "if a > b {", "\treturn 1", "}", "return 0"]);
       if (name == "plyFloatTo" + title + "Sat")
         return Body(name, "x float64", t, Saturated(type));
       if (name == "plyFloatTo" + title + "Checked")

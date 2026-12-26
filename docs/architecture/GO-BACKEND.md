@@ -35,6 +35,7 @@ capability table (`Profiles/GoCapabilities.cs`):
 | type parameters | 1.18 | — |
 | `min`, `max` | 1.21 | a helper per type, `plyMinInt32` |
 | `slices`, `clear` | 1.21 | a loop |
+| `cmp` | 1.21 | a helper per type, `plyCompareInt32` |
 | `for i := range n` | 1.22 | a three-clause `for` |
 | a new loop variable in every pass | 1.22 | a copy in the body |
 | `math/rand/v2` | 1.22 | 53 bits of `crypto/rand`, `plyRandom()` |
@@ -82,6 +83,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | float to `int32` behind the test of an index (#3152) | `int32(x)`: `if uint32(len(a)) > uint32(int32(x)) && float64(int32(x)) == x { t = a[int32(x)] }`. Whichever integer Go gives for a number outside the type, it is not that number, so the test fails as it should, and where it holds the conversion was exact. `GoExactIndexes` finds the conversions: the two in the test, and those of the same number in the branch of `if` and `? :` and to the right of `&&`, up to a write of a variable in it. A sum of integers is that integer, `a[count-1]`, not a float made of it. The number is made of variables, constants and arithmetic, or computed in the test itself; one of a field, or of a variable a closure captures, keeps the helper |
 | rotates, counts, reversals | `math/bits` on every width |
 | sqrt, abs, roundings, min, max, bit casts | `math`; `f32` through `float64` and back, exact for each |
+| clamp of floating-point numbers (#3663) | `min(max(x, -1.0), 1.0)` between two constants in order from Go 1.21; else `plyClampFloat64(x, low, high)`. Go's `max(-0.0, 0.0)` is `0.0` and its result a NaN where a bound is one, while .NET keeps the value, so a bound that is zero, a NaN or no constant takes the helper, which panics with `invalid operation` where the bounds are crossed |
 | other float operations | the portable implementation, as in every backend |
 | length of a string (#2933) | `plyUTF16Len(s)`, the UTF-16 code units, since `len` counts bytes; a comparison that only tells the empty string is `s == ""`, `s != ""` |
 | code unit of a string (#2933) | `plyCodeUnitAt(s, i)`, which counts from the start of the string and gives a half of the surrogate pair above U+FFFF; `index out of range` outside |
@@ -243,6 +245,20 @@ floating-point number with `a.F == b.F || a.F != a.F && b.F != b.F`, since a NaN
 [identity](#identity-of-two-arrays); an optional number or truth value, which is a pointer, by what it points to;
 a record, or a struct with such a field, by its own function. An object of a class that is no record is the
 same object or another one.
+
+The equality and the order of a [generic definition](../reference/generics.md#equality-and-order) (#3664),
+`a.Equals(b)` and `a.CompareTo(b)`, are written for the type of each instantiation:
+
+| Type | `a.Equals(b)` | `a.CompareTo(b)` | `a.CompareTo(b) < 0` |
+| --- | --- | --- | --- |
+| integers narrower than 32 bits | `a == b` | `int32(a) - int32(b)` | `a < b` |
+| other integers | `a == b` | `int32(cmp.Compare(a, b))` | `a < b` |
+| `f32`, `f64` | `plyEqualFloat64(a, b)`; `a == 1.5` beside a constant that is no NaN | `int32(cmp.Compare(a, b))` | `cmp.Compare(a, b) < 0` |
+| `bool` | `a == b` | `plyCompareBool(a, b)` | `plyCompareBool(a, b) < 0` |
+| object | `a == b`, of a record its function | refused by the frontend | |
+
+`cmp.Compare` puts a NaN below every number and equal to a NaN, as .NET does; before Go 1.21 `plyCompareInt32` and
+its like do. The equality by value of an interface some record implements, or of two exceptions, is `PLY2151`.
 
 ## Lengths
 
