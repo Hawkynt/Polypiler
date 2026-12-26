@@ -258,31 +258,19 @@ public sealed class BatchBackendTests {
     Verify(source, 50);
   }
 
-  [Test, RequiresToolchain("cmd")]
-  public void SoftwareFloatAndLegalizedMathMatchCSharpOnNativeWindows() {
-    const string source = """
-      using System;
-      public static class Kernel {
-        public static int Run() {
-          double a = 1.5;
-          double b = 2.25;
-          double sum = a + b;
-          double prod = sum * 4.0;
-          double quot = prod / 3.0;
-          double sq = Math.Sqrt(9.0);
-          double fl = Math.Floor(-1.25);
-          double cl = Math.Ceiling(1.25);
-          double rn = Math.Round(2.5);
-          double parsed = double.Parse(" 4.5 ");
-          float f = (float)a + 0.5f;
-          double sin0 = Math.Sin(0.0);
-          double cos0 = Math.Cos(0.0);
-          return (int)quot + (int)sq + (int)fl + (int)cl + (int)rn + (int)(parsed * 2.0) + (int)f + (int)sin0 + (int)cos0;
-        }
-      }
-      """;
-    Verify(source, 22);
-  }
+  /// <summary>
+  /// The pure-cmd IEEE 754 soft float and the legalized math of #1762, one kernel per case so that each
+  /// <c>cmd.exe</c> run stays well inside <see cref="NativeRunMilliseconds"/> (#3376). Each kernel returns a value
+  /// that depends on every result it computes, so none of them can be dropped. <see cref="NativeRun"/> writes each
+  /// run's time to the test output.
+  /// </summary>
+  [TestCase("double a = 1.5; double b = 2.25; double sum = a + b; double prod = sum * 4.0; double quot = prod / 3.0; return (int)quot + (int)prod + (int)sum;", 23, TestName = "SoftwareFloatArithmeticMatchesCSharpOnNativeWindows")]
+  [TestCase("return (int)Math.Sqrt(9.0) + (int)Math.Floor(-1.25) + (int)Math.Ceiling(1.25) + (int)Math.Round(2.5);", 5, TestName = "LegalizedSqrtFloorCeilingRoundMatchCSharpOnNativeWindows")]
+  [TestCase("double parsed = double.Parse(\" 4.5 \"); float f = (float)1.5 + 0.5f; return (int)(parsed * 2.0) + (int)f;", 11, TestName = "SoftwareDoubleParseAndFloatMatchCSharpOnNativeWindows")]
+  [TestCase("return (int)Math.Sin(0.0) + (int)Math.Cos(0.0);", 1, TestName = "SoftwareSinAndCosMatchCSharpOnNativeWindows")]
+  [RequiresToolchain("cmd")]
+  public void SoftwareFloatAndLegalizedMathMatchCSharp(string body, int expected)
+    => Verify($"using System; public static class Kernel {{ public static int Run() {{ {body} }} }}", expected);
 
   [Test, RequiresToolchain("cmd")]
   public void ArbitraryPrecisionBigIntMatchesExpectedOnNativeWindows() {
@@ -348,7 +336,8 @@ public sealed class BatchBackendTests {
     var output = Directory.CreateTempSubdirectory();
     try {
       var script = TranslateToCmd(source, output.FullName);
-      Assert.That(NativeStatus(output.FullName, Path.GetFileName(script)), Is.EqualTo(expected).And.EqualTo(knownResult));
+      var run = NativeRun(output.FullName, Path.GetFileName(script));
+      Assert.That(run.ExitCode, Is.EqualTo(expected).And.EqualTo(knownResult), $"exit code {run.ExitCode}, stderr '{run.StandardError}'");
     } finally {
       output.Delete(recursive: true);
     }
@@ -374,6 +363,7 @@ public sealed class BatchBackendTests {
     start.Environment.Remove("ERRORLEVEL");
     foreach (var argument in new[] { "/d", "/e:on", "/v:off", "/c", file })
       start.ArgumentList.Add(argument);
+    var clock = Stopwatch.StartNew();
     using var shell = Process.Start(start)!;
     using var stdoutBuffer = new MemoryStream();
     var stdoutTask = shell.StandardOutput.BaseStream.CopyToAsync(stdoutBuffer);
@@ -387,6 +377,7 @@ public sealed class BatchBackendTests {
       Assert.Fail($"Native cmd.exe timed out. stdout='{outText}' stderr='{err}'");
     }
     stdoutTask.GetAwaiter().GetResult();
+    TestContext.Out.WriteLine($"cmd.exe {file} ran {clock.ElapsedMilliseconds} ms");
     return (shell.ExitCode, stdoutBuffer.ToArray(), stderrTask.GetAwaiter().GetResult());
   }
 
