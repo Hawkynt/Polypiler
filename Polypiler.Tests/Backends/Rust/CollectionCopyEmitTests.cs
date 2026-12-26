@@ -48,4 +48,60 @@ public sealed class CollectionCopyEmitTests {
     Assert.That(RustCrates.Check(module).Select(problem => problem.Message), Has.Some.Contain("cannot be expressed in Rust"));
   }
 
+  /// <summary>
+  /// A list filled, then handed to a second variable at the top of the function, which takes fresh lists from then on
+  /// (compression/zstd.js, packageMergeLengths, #3166): only what follows the copy counts, and rows of values copy as well.
+  /// </summary>
+  private const string Levels = """
+    /** @param {int32} n @returns {number} */
+    export function f(n) {
+      /** @type {int32[][]} */
+      const base = [];
+      for (let i = 0; i < 3; ++i) { /** @type {int32[]} */ const single = [n + i]; base.push(single); }
+      BEFORE;
+      /** @type {int32[][]} */
+      let prev = base;
+      for (let level = 0; level < 2; ++level) {
+        /** @type {int32[][]} */
+        const next = [];
+        for (let i = 0; i + 1 < prev.length; i += 2) next.push(prev[i].concat(prev[i + 1]));
+        for (let i = 0; i < base.length; ++i) next.push(base[i]);
+        prev = next;
+      }
+      AFTER;
+      let s = 0;
+      for (let k = 0; k < prev.length; ++k) { const row = prev[k]; for (let m = 0; m < row.length; ++m) s += row[m] * (k + 1); }
+      return s;
+    }
+    """;
+
+  private static string Leveled(string before, string after)
+    => Levels.Replace("BEFORE", before, System.StringComparison.Ordinal).Replace("AFTER", after, System.StringComparison.Ordinal);
+
+  [TestCase("base.push([n])", "s0()", Description = "the original changed just before the copy")]
+  [TestCase("s0()", "s0()", Description = "nothing changed")]
+  public void AListFilledThenCopiedOnce_IsCopied(string before, string after) {
+    var module = JavaScriptFrontend.Import("copy.mjs", LevelShape(before, after)).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Match(@"let mut prev: Vec<Vec<\w+>> = base\.clone\(\);"));
+  }
+
+  [TestCase("base.push([n])", Description = "the original changed just after the copy")]
+  [TestCase("base[0][0] = n", Description = "a row of the original written")]
+  [TestCase("prev[0][0] = n", Description = "a row of the copy written")]
+  [TestCase("{ const r = base[1]; r[0] = n; }", Description = "a row written through a variable")]
+  [TestCase("bump(base[0])", Description = "a row handed to a call")]
+  public void AListFilledThenCopiedOnce_ChangedAfter_IsRefused(string after) {
+    var module = JavaScriptFrontend.Import("copy.mjs", LevelShape("s0()", after)).Module!;
+    Assert.That(RustCrates.Check(module).Select(problem => problem.Message), Has.Some.Contain("cannot be expressed in Rust"));
+  }
+
+  private static string LevelShape(string before, string after) => """
+    /** @returns {void} */
+    function s0() { }
+    /** @param {int32[]} r */
+    function bump(r) { r[0] = r[0] + 1; }
+
+    """ + Leveled(before, after);
+
 }

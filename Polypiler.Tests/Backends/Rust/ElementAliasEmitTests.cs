@@ -249,4 +249,37 @@ public sealed class ElementAliasEmitTests {
     Assert.That(text, Does.Contain("rows[index2] = temp;"));
   }
 
+  /// <summary>
+  /// Rows read twice in one expression where a read past the end is <c>undefined</c> (#3159, aead/photon-beetle.js): the second row
+  /// is bound where it is read, after the first row's element, its variable lent for the length and the element.
+  /// </summary>
+  private static string Rows(string read) => """
+    /** @param {uint8[]} state @param {uint8[][]} rows */
+    function pack(state, rows) {
+      for (let i = 0; i < 4; i += 2) state[i >>> 1] = READ;
+    }
+    /** @param {int32} n @returns {int32} */
+    export function f(n) {
+      const s = new Uint8Array(2);
+      /** @type {uint8[][]} */
+      const rows = [];
+      for (let r = 0; r < 2; ++r) rows.push(new Uint8Array(2));
+      rows[1][0] = n;
+      pack(s, rows);
+      return s[0] + s[1];
+    }
+    """.Replace("READ", read, System.StringComparison.Ordinal);
+
+  [TestCase("(rows[i >>> 1][i & 1] & 0xf) | ((rows[i >>> 1][(i + 1) & 1] & 0xf) << 4)", TestName = "TwoReadsOfOneRowInAnExpression_BindTheSecondWhereItIsRead")]
+  [TestCase("rows[i >>> 1][i & 1] | rows[(i + 1) >>> 1][(i + 1) & 1]", TestName = "ReadsOfTwoRowsInAnExpression_BindTheSecondWhereItIsRead")]
+  [TestCase("rows[0][i & 1] | rows[1][i & 1] | rows[0][(i + 1) & 1]", TestName = "ThreeRowReadsInAnExpression_BindEachAfterTheFirstWhereItIsRead")]
+  public void RowsReadInOneExpression(string read) {
+    var text = Emitted(Rows(read));
+    Assert.That(text, Does.Match(@"\(\{\s+t\d+ = rows\[ply_list_index\("));
+  }
+
+  [Test]
+  public void OneRowReadInAnExpression_IsBoundBeforeTheStatement()
+    => Assert.That(Emitted(Rows("rows[i >>> 1][i & 1] & 0xf")), Does.Not.Match(@"\(\{\s+t\d+ = rows\["));
+
 }

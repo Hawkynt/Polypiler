@@ -40,6 +40,36 @@ internal static class Moves {
   }
 
   /// <summary>
+  /// Whether a read of a variable that is an argument of a call is its last, where the statement reads it again only in
+  /// arguments of that call before it, which run first (#3170, asymmetric/hawk.js: <c>new HawkKeyPair(EncodePrivate(.., pub), pub)</c>).
+  /// The kept-array check asks this, which needs no name of the array after the call; a move, which <see cref="IsLast"/>
+  /// answers, needs no other read in the statement at all.
+  /// </summary>
+  /// <param name="body">The body of the function the statement is in.</param>
+  /// <param name="statement">The statement, one of the body; its expressions hold the read.</param>
+  /// <param name="local">The variable.</param>
+  /// <param name="read">The read, an argument of a call in the statement.</param>
+  public static bool IsLastAfterEarlierArguments(IrBlock body, IrStmt statement, IrLocal local, IrExpr read) {
+    if (Path(body, statement) is not { } path)
+      return false;
+
+    var own = path[^1].Block.Statements[path[^1].Index];
+    var arguments = IrTree.Nodes(own).Select(node => node switch { IrCall call => call.Arguments, IrMethodCall method => method.Arguments, _ => null })
+      .FirstOrDefault(list => list is not null && list.Any(argument => ReferenceEquals(argument, read)));
+    if (arguments is null || IrTree.Nodes(own).OfType<IrLambda>().Any(lambda => IrTree.Nodes(lambda.Body).Any(node => node is IrLocalRef other && other.Local == local)))
+      return false;
+
+    var earlier = arguments.TakeWhile(argument => !ReferenceEquals(argument, read)).SelectMany(IrTree.Nodes).ToList();
+    var others = IrTree.Nodes(own).Where(node => node is IrLocalRef other && other.Local == local && !ReferenceEquals(node, read));
+    if (others.Any(node => !earlier.Any(before => ReferenceEquals(before, node))))
+      return false;
+    if (own is IrReturn)
+      return true;
+
+    return own is not (IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence) && Unread(path, local);
+  }
+
+  /// <summary>
   /// Whether no statement after a statement reads a variable before it ends or is given a new value, on every path: a loop
   /// over a list whose rows it writes and that nothing reads after it (modes/xts.js clearing its tweaks, #2863).
   /// </summary>

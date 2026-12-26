@@ -287,6 +287,9 @@ public static partial class RustEmitter {
           return new RsReference(false, new RsParenthesized(this.Choice(choice, branch => this.Vector(branch, false)))) { Type = array.Type };
         case IrConditional choice:
           return this.Choice(choice, branch => this.Borrow(branch, mutable));
+        case IrBind bind when !mutable:
+          // A bind left inside its expression, the second row of two read in one (#3159): the assignment, then its variable lent.
+          return new RsBlockExpression(new RsBlock([new RsExpressionStatement(this.Assignment(bind.Local, bind.Value))], this.Borrow(new IrLocalRef(bind.Local), false))) { Type = array.Type };
         default:
           return new RsReference(mutable, this.Vector(array)) { Type = array.Type };
       }
@@ -652,10 +655,14 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression RowSettledCall(IrCall call, System.Func<IReadOnlyList<RsExpression>, RsExpression> make) {
       var outer = this._rowLent;
+      var outerCopies = this._rowCopies;
       this._rowLent = -1;
+      this._rowCopies = [];
       var arguments = this.Arguments(call);
       var row = this._rowLent;
+      var copies = this._rowCopies;
       this._rowLent = outer;
+      this._rowCopies = outerCopies;
       if (row < 0)
         return this.SettledCall(call, arguments, make);
 
@@ -670,9 +677,87 @@ public static partial class RustEmitter {
         bound[position] = new RsPath(name) { Type = call.Arguments[position].Type };
       }
 
+      // Another row of the list only read is copied before the list is borrowed for the one written (#3160).
+      foreach (var position in copies) {
+        var name = this.Temporary("row");
+        statements.Add(new RsLet(name, false, null, this.Vector(call.Arguments[position], false)));
+        RsExpression lent = new RsReference(false, new RsPath(name) { Type = call.Arguments[position].Type }) { Type = call.Arguments[position].Type };
+        // A parameter that may be null takes it as Some (the nullable key of aead/tiaoxin.js's copyWord).
+        bound[position] = this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is { } target
+          && this._arrayNulls.MayBeNull(call.Function, target.Parameters[position]) ? new RsCall(new RsPath("Some"), [lent]) { Type = lent.Type } : lent;
+      }
+
       var made = make(bound);
       return statements.Count == 0 ? made : new RsBlockExpression(new RsBlock(statements, made)) { Type = call.Type };
     }
+
+    /// <summary>The arguments after the row lent to the call being written that read another row of the same list, copied first (<see cref="IsOtherRowRead"/>).</summary>
+    private IReadOnlyList<int> _rowCopies = [];
+
+    /// <summary>
+    /// Whether an argument of a call reads a row of the list another argument lends a row of to be written, at a position that
+    /// cannot be the lent one - another constant, or the same variable with another offset, <c>copyWord(T[i], T[i - 1])</c>
+    /// (aead/tiaoxin.js, #3160) - to a parameter the callee only reads: a copy of it, which nothing can tell from the row.
+    /// </summary>
+    private bool IsOtherRowRead(IrCall call, int at, IrExpr list, IrExpr position)
+      => call.Arguments[at] is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var other, var place] } && Equals(other, list)
+        && this._arrays.TryGetValue(call.Function, out var callee) && !callee.MutableParameters.Contains(at) && !callee.ResultParameters.Contains(at)
+        && !this._arrayNulls.ElementsMayBeNull(list.Type) && Offset(place) is { } read && Offset(position) is { } written
+        && read.Local == written.Local && read.By != written.By;
+
+    /// <summary>
+    /// A position as a variable and a whole number added to it, <c>i - 1</c>, or a whole number alone, with no variable, seen
+    /// through the conversion of a JavaScript number to an index where the variable only ever holds whole numbers
+    /// (<see cref="Whole"/>), as the truncation of <c>i - 1</c> and of <c>i</c> would meet for an <c>i</c> between 0 and 1;
+    /// <see langword="null"/> for any other.
+    /// </summary>
+    private (IrLocal? Local, long By)? Offset(IrExpr position) {
+      if (position is IrConvert { Operand: { Type.IsFloat: true } number })
+        return this.Offset(number) is { } seen && (seen.Local is null || this.Whole(seen.Local, [])) ? seen : null;
+
+      return position switch {
+        IrConst { Type.IsFloat: true } constant => Integral(constant) is { } value ? (null, value) : null,
+        IrConst constant => (null, constant.Value),
+        IrLocalRef reference => (reference.Local, 0),
+        IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Left: IrLocalRef reference, Right: IrConst constant } binary
+          => (constant.Type.IsFloat ? Integral(constant) : constant.Value) is { } by ? (reference.Local, binary.Op == IrBinaryOp.Add ? by : -by) : null,
+        _ => null
+      };
+    }
+
+    /// <summary>The value of a floating point constant that is a whole number of an index's range; <see langword="null"/> for any other.</summary>
+    private static long? Integral(IrConst constant)
+      => IrOperators.Float(constant.Type, constant.Value) is var value && Math.Floor(value) == value && Math.Abs(value) < int.MaxValue ? (long)value : null;
+
+    /// <summary>
+    /// Whether a variable of the function being written holds only whole numbers: of an integer type, or a local of a floating
+    /// point type every declaration and assignment of which gives it a whole number and every step of which adds or takes one.
+    /// </summary>
+    private bool Whole(IrLocal local, HashSet<IrLocal> visiting) {
+      if (!local.Type.IsFloat)
+        return true;
+      if (this._function.Parameters.Contains(local))
+        return false;
+      // A variable met again on the way, i = i - 1, is taken as whole: every value it is ever given is, if it is.
+      if (!visiting.Add(local))
+        return true;
+
+      return ArrayOwnership.Statements(this._function.Body).All(statement => statement switch {
+        IrDeclare { Local: var declared, Initializer: var value } when declared == local => value is not null && this.WholeValue(value, visiting),
+        IrAssign { Local: var assigned, Value: var value } when assigned == local => this.WholeValue(value, visiting),
+        _ => true
+      }) && !IrTree.Nodes(this._function.Body).Any(node => node is IrBind bound && bound.Local == local || node is IrLambda lambda && lambda.Captures.Contains(local));
+    }
+
+    /// <summary>Whether a value is a whole number: an integer converted, a whole constant, such a variable, or a sum, a difference or a product of them.</summary>
+    private bool WholeValue(IrExpr value, HashSet<IrLocal> visiting) => value switch {
+      IrConst { Type.IsFloat: true } constant => Integral(constant) is not null,
+      IrConst => true,
+      IrConvert { Operand.Type.IsInteger: true } => true,
+      IrLocalRef { Local: var other } => this.Whole(other, visiting),
+      IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply } binary => this.WholeValue(binary.Left, visiting) && this.WholeValue(binary.Right, visiting),
+      _ => !value.Type.IsFloat
+    };
 
     /// <summary>
     /// Whether nothing else of the statement a call stands in may read a list or call anything while the call holds a list's guard,
@@ -823,10 +908,12 @@ public static partial class RustEmitter {
           || !this.StandsAlone(call)
           || this._rowLent >= 0
           || call.Arguments.Take(index).Any(other => other is not (IrConst or IrLocalRef) && !(other.Type.IsNumeric || other.Type.IsBigInt || other.Type.Representation == IrType.Bool))
-          || call.Arguments.Skip(index + 1).Append(position).Any(other => IrTree.Nodes(other).Any(node => node is IrCollection or IrCall or IrMethodCall or IrInvoke or IrStep or IrFieldLoad { Type.IsCollection: true })))
+          || call.Arguments.Skip(index + 1).Where((other, offset) => !this.IsOtherRowRead(call, index + 1 + offset, list, position)).Append(position)
+            .Any(other => IrTree.Nodes(other).Any(node => node is IrCollection or IrCall or IrMethodCall or IrInvoke or IrStep or IrFieldLoad { Type.IsCollection: true })))
         return null;
 
       this._rowLent = index;
+      this._rowCopies = [.. Enumerable.Range(index + 1, call.Arguments.Count - index - 1).Where(at => this.IsOtherRowRead(call, at, list, position))];
 
       var row = this.HelperCall("ply_list_row_mut", element.Type, [new RsReference(true, this.CollectionPlace(list, true)), this.Expression(position)]);
       if (nullable)

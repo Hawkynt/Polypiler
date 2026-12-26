@@ -157,10 +157,13 @@ public static partial class RustEmitter {
         return $"Vec<{this.ElementTypeOf(element, type)}>";
 
       var key = type.Key ?? element;
-      if (!(key.IsInteger || key == IrType.Bool || key.IsEnum || key.IsString) || !(IsValue(element) || element.IsString))
+      // A map's value may also be an object of the module's classes, its Rc (asymmetric/rabin.js's key cache, #3188).
+      var objects = type.Kind == IrTypeKind.Map && element.IsObject && !this.IsPlain(element);
+      if (!(key.IsInteger || key == IrType.Bool || key.IsEnum || key.IsString) || !(IsValue(element) || element.IsString || objects))
         return ((RsPath)this.Refuse($"the collection {type}")).Name;
 
-      return type.Kind == IrTypeKind.Map ? $"Vec<Result<({this.Type(key)}, {this.Type(element)}), u32>>" : $"Vec<Result<{this.Type(element)}, u32>>";
+      var value = objects ? this.ElementTypeOf(element, type) : this.Type(element);
+      return type.Kind == IrTypeKind.Map ? $"Vec<Result<({this.Type(key)}, {value}), u32>>" : $"Vec<Result<{this.Type(element)}, u32>>";
     }
 
     /// <summary>The type of a collection parameter: a slice it only reads, <c>&amp;[T]</c>, or the vector it changes, <c>&amp;mut Vec&lt;T&gt;</c>.</summary>
@@ -228,11 +231,56 @@ public static partial class RustEmitter {
     /// Whether a variable may take a copy of a collection another one holds (<c>let kmaterial = k;</c>, block/kalyna.js, or one of
     /// two, <c>const source = inverse ? a : b;</c>, modes/ffx.js): the function
     /// changes neither of the two, itself or through what it calls, and the elements are values, so the copy and the original stay
-    /// alike, as the one list .NET has would (#2669).
+    /// alike, as the one list .NET has would (#2669). Where the copy is taken once, at the top of the function's body, only what
+    /// follows it counts (#3166, compression/zstd.js filling its list first); and rows of values copy as well where no row of
+    /// either list is written, through the list or a variable that names it, or handed to anything that might write it.
     /// </summary>
-    private bool IsReadOnlyCopy(IrLocal held, IrLocal into)
-      => held.Type.Kind == IrTypeKind.List && held.Type == into.Type && held.Type.Element is { } element && (IsValue(element) || element.IsBigInt || element.IsString)
-        && !this.ChangesCollection(this._function.Body, held) && !this.ChangesCollection(this._function.Body, into) && !this.GivesAway(held) && !this.GivesAway(into);
+    private bool IsReadOnlyCopy(IrLocal held, IrLocal into) {
+      if (held.Type.Kind != IrTypeKind.List || held.Type != into.Type || held.Type.Element is not { } element)
+        return false;
+      if (!(IsValue(element) || element.IsBigInt || element.IsString) && !(element.IsArray && element.Element is { } cell && IsValue(cell) && !this.WritesRows(held, into)))
+        return false;
+
+      var scope = this.Following() ?? this._function.Body;
+      return !this.ChangesCollection(scope, held) && !this.ChangesCollection(scope, into) && !this.GivesAway(held) && !this.GivesAway(into);
+    }
+
+    /// <summary>The statements after the one being written, where it stands at the top of the function's body and so runs once; otherwise <see langword="null"/>.</summary>
+    private IrBlock? Following() {
+      var statements = this._function.Body.Statements;
+      for (var index = 0; index < statements.Count; ++index)
+        if (ReferenceEquals(statements[index], this._statement))
+          return new IrBlock([.. statements.Skip(index + 1)]);
+
+      return null;
+    }
+
+    /// <summary>
+    /// Whether the function may write a row of either list (#3166): an element stored, stepped, filled or copied into, of the list's
+    /// row or of a variable given one, or such a row handed to a call, which might write it.
+    /// </summary>
+    private bool WritesRows(IrLocal first, IrLocal second) {
+      bool Lists(IrExpr list) => list is IrLocalRef { Local: var local } && (local == first || local == second);
+      bool IsRow(IrExpr expression) => expression is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } && Lists(list);
+      var named = ArrayOwnership.Statements(this._function.Body).Select(statement => statement switch {
+        IrDeclare { Local: var local, Initializer: { } value } when IsRow(value) => local,
+        IrAssign { Local: var local, Value: var value } when IsRow(value) => local,
+        _ => null
+      }).OfType<IrLocal>().ToHashSet();
+      bool Row(IrExpr expression) => IsRow(expression) || expression is IrLocalRef { Local: var local } && named.Contains(local);
+      return ArrayOwnership.Statements(this._function.Body).Any(statement => statement is IrStore store && Row(store.Array))
+        || IrTree.Nodes(this._function.Body).Any(node => node switch {
+          IrStep { Target: IrArrayLoad stepped } => Row(stepped.Array),
+          IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } written => Row(written.Arguments[0]),
+          IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy or IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy } copy => Row(copy.Arguments[copy.Op == IrIntrinsicOp.ArrayCopy ? 2 : 1]),
+          // A function of the module that only reads the row, the helper of concat among them, leaves it as it is.
+          IrCall call => call.Arguments.Select((argument, position) => (argument, position)).Any(pair => Row(pair.argument)
+            && (!this._arrays.TryGetValue(call.Function, out var callee) || callee.MutableParameters.Contains(pair.position) || callee.ResultParameters.Contains(pair.position))),
+          IrMethodCall call => call.Arguments.Any(Row),
+          IrInvoke call => call.Arguments.Any(Row),
+          _ => false
+        });
+    }
 
     /// <summary>Whether the function hands a collection variable to a callee that takes it, which may change it before it gives it back, or captures it in a closure.</summary>
     private bool GivesAway(IrLocal local)
@@ -480,6 +528,11 @@ public static partial class RustEmitter {
           return this.Checked(this.Helper("ply_map_get", type, this.CollectionArgument(collection, false), this.Key(arguments[1])), IrTrap.KeyNotFound);
         case IrCollectionOp.MapTryGet when IsOptionalValue(type):
           return this.Helper("ply_map_get", type, this.CollectionArgument(collection, false), this.Key(arguments[1]));
+        // An object a map may not hold is absent as null, the Option of its Rc; one of a map that holds null, flattened (#3188).
+        case IrCollectionOp.MapTryGet when type.IsObject && !this.IsPlain(type): {
+          var found = this.Helper("ply_map_get", type, this.CollectionArgument(collection, false), this.Key(arguments[1]));
+          return this._nullness.ElementsMayBeNull(collection.Type) ? new RsMethodCall(found, "flatten", []) { Type = type } : found;
+        }
         case IrCollectionOp.MapContainsKey:
           return new RsMethodCall(this.Helper("ply_map_find", IrType.U64, this.CollectionArgument(collection, false), this.Key(arguments[1])), "is_some", []) { Type = IrType.Bool };
         case IrCollectionOp.MapPut:

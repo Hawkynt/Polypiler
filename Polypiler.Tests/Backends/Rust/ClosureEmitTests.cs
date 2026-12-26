@@ -169,6 +169,27 @@ public sealed class ClosureEmitTests {
   public void FunctionValueOutsideTheForm_IsRefused(string methods, string construct)
     => Assert.That(Problems(PrototypeFixture.Wrap(methods)), Has.Some.Contain(construct));
 
+  /// <summary>
+  /// The sort of a typed array, which orders indices by a list of the elements in a comparator the sort drops (#3164,
+  /// compression/lzwl.js): the comparator owns a copy of the list; of every element kind and of none.
+  /// </summary>
+  [TestCase("Float64Array", "[3.5, -1, 2]")]
+  [TestCase("Int32Array", "[3, -1, 2]")]
+  [TestCase("Uint8Array", "[]")]
+  public void SortOfATypedArray_CopiesTheListIntoItsComparator(string kind, string values) {
+    var imported = Polypiler.Core.Frontends.JavaScript.JavaScriptFrontend.Import("sort.mjs", $"export function g() {{ const a = new {kind}({values}); a.sort(); return a.length > 0 ? a[0] : 0; }}");
+    Assert.That(RustCrates.Check(imported.Module!).Select(problem => problem.Message), Has.None.Contain("a closure that captures"));
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(imported.Module!)), Does.Contain("let copy = copy.clone();"));
+  }
+
+  /// <summary>A closure over a list that it writes, or that outlives the call it is made for, is still refused (#3164).</summary>
+  [TestCase("export function g() { const l = [1, 2]; const f = () => { l.push(3); return l.length; }; return [5].map(f)[0]; }")]
+  [TestCase("export function g() { const l = [1, 2]; const f = () => l.length; return f; }")]
+  public void ClosureOverAListItWritesOrOutlives_IsRefused(string source) {
+    var imported = Polypiler.Core.Frontends.JavaScript.JavaScriptFrontend.Import("list.mjs", source);
+    Assert.That(RustCrates.Check(imported.Module!).Select(problem => problem.Message), Has.Some.Contain("PLY1550").Or.Some.Contain("cannot be expressed"));
+  }
+
   [Test]
   public void ClosureOverALoopVariableCopiedForEachPass_IsRefused() {
     var imported = Polypiler.Core.Frontends.JavaScript.JavaScriptFrontend.Import("loop.mjs", "export function g(n) { let s = 0; for (let i = 0; i < n; i++) { const f = () => i; s += f(); } return s; }");

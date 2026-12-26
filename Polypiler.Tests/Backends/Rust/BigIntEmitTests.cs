@@ -216,4 +216,33 @@ public sealed class BigIntEmitTests {
   public void Patterns_ReadBackAsTheyStand(string source)
     => Assert.That(RustPrinter.Print(RustSyntaxReader.Read(source)), Is.EqualTo(source));
 
+
+  private const string Table = """
+    /** @param {bigint} a @param {bigint} b @returns {bigint} */
+    function mix(a, b) { return a ^ b; }
+    /** @type {bigint[]} */
+    const PERMA = [mix(0x243F6A8885A308D3n, 0n), mix(0x13198A2E03707344n, 1n), 7n];
+    """;
+
+  private static IrModule Tabled(string body)
+    => Polypiler.Core.Frontends.JavaScript.JavaScriptFrontend.Import("table.mjs", Table + body).Module!;
+
+  /// <summary>
+  /// A table of BigInts the module computes once and reads by element only (#3162, block/hpc.js): a vector made on first
+  /// use, its elements cloned out; read by its length too.
+  /// </summary>
+  [TestCase("/** @param {int32} i @returns {bigint} */\nexport function at(i) { return PERMA[i & 1]; }")]
+  [TestCase("/** @returns {int32} */\nexport function size() { return PERMA.length; }")]
+  public void TableOfComputedBigInts_ReadByElement_IsMadeOnFirstUse(string body) {
+    var module = Tabled(body);
+    Assert.That(Problems(module), Is.Empty);
+    Assert.That(Emitted(module), Does.Contain("LazyLock<Mutex<Vec<"));
+  }
+
+  /// <summary>The same table written, or handed on whole, is refused by name (#3162).</summary>
+  [TestCase("/** @param {int32} i */\nexport function poke(i) { PERMA[i & 1] = 5n; }")]
+  [TestCase("/** @param {bigint[]} t @returns {bigint} */\nfunction first(t) { return t[0]; }\n/** @returns {bigint} */\nexport function whole() { return first(PERMA); }")]
+  public void TableOfComputedBigInts_WrittenOrWhole_IsRefused(string body)
+    => Assert.That(Problems(Tabled(body)), Has.Some.Contain("'a global of the type bigint[]'"));
+
 }
