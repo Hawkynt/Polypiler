@@ -16,7 +16,7 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// </summary>
 [TestFixture]
 [NonParallelizable]
-public sealed class JavaScriptTypeOfGuardTests {
+public sealed class JavaScriptTypeofComparisonTests {
 
   private const string Source = """
     export class H {
