@@ -35250,20 +35250,8 @@ public class OverloadingShowcase {
 
 ```cpp
 #include "overloading_showcase.hpp"
-#include <stdexcept>
 
 namespace overloading_showcase {
-
-namespace {
-
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
-
-} // namespace
 
 Accumulator::Accumulator() {
   this->total = 0;
@@ -35286,8 +35274,8 @@ std::int32_t Accumulator::add_2(std::int32_t a, std::int32_t b) {
 std::int32_t run(std::int32_t seed, std::int32_t x, std::int32_t y) {
   std::shared_ptr<Accumulator> a = std::make_shared<Accumulator>();
   std::shared_ptr<Accumulator> b = std::make_shared<Accumulator>(seed);
-  std::int32_t held_1 = ply_nonnull(a)->add(x);
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(held_1) + static_cast<std::uint32_t>(ply_nonnull(b)->add_2(x, y)));
+  std::int32_t held_1 = a->add(x);
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(held_1) + static_cast<std::uint32_t>(b->add_2(x, y)));
 }
 
 } // namespace overloading_showcase
@@ -53881,20 +53869,8 @@ public final class PointRecord {
 
 ```cpp
 #include "classes_showcase.hpp"
-#include <stdexcept>
 
 namespace classes_showcase {
-
-namespace {
-
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
-
-} // namespace
 
 Meter::Meter(std::int32_t scale) {
   this->scale = scale;
@@ -53919,12 +53895,12 @@ bool PointRecord::operator==(const PointRecord& other) const {
 
 std::int32_t measure(std::int32_t scale, std::int32_t steps) {
   std::shared_ptr<Meter> meter = std::make_shared<Meter>(scale);
-  ply_nonnull(meter)->increment(steps);
-  std::int32_t held_1 = ply_nonnull(meter)->count;
-  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, ply_nonnull(meter)->get_total());
-  std::int32_t held_2 = ply_nonnull(meter)->count;
-  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, ply_nonnull(meter)->get_total());
-  return [&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? ply_nonnull(meter)->get_total() : -1;
+  meter->increment(steps);
+  std::int32_t held_1 = meter->count;
+  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, meter->get_total());
+  std::int32_t held_2 = meter->count;
+  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, meter->get_total());
+  return [&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? meter->get_total() : -1;
 }
 
 } // namespace classes_showcase
@@ -70419,20 +70395,8 @@ public final class Square extends Shape {
 
 ```cpp
 #include "inheritance_showcase.hpp"
-#include <stdexcept>
 
 namespace inheritance_showcase {
-
-namespace {
-
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
-
-} // namespace
 
 Shape::Shape(std::int32_t factor) {
   this->factor = factor;
@@ -70463,7 +70427,7 @@ std::int32_t measure(bool rect, std::int32_t a, std::int32_t b) {
     item = std::make_shared<Square>(a);
   }
   std::int32_t bonus = (std::dynamic_pointer_cast<Square>(item) != nullptr) ? 1 : 0;
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_nonnull(item)->area()) + static_cast<std::uint32_t>(bonus));
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(item->area()) + static_cast<std::uint32_t>(bonus));
 }
 
 } // namespace inheritance_showcase
@@ -78354,20 +78318,12 @@ public class GenericsShowcase {
 #include "generics_showcase.hpp"
 #include <cmath>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <type_traits>
 
 namespace generics_showcase {
 
 namespace {
-
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
 
 template <typename T>
 std::int32_t ply_compare(const T& a, const T& b) {
@@ -78427,7 +78383,7 @@ static std::int64_t clamp_of_i64(std::int64_t value, std::int64_t min, std::int6
 std::int64_t run(std::int32_t a, std::int64_t b) {
   std::shared_ptr<BoxI32> int_box = std::make_shared<BoxI32>(clamp_of_i32(a, 0, 100));
   std::shared_ptr<BoxI64> long_box = std::make_shared<BoxI64>(clamp_of_i64(b, -50LL, 50LL));
-  return static_cast<std::int64_t>(static_cast<std::uint64_t>(ply_nonnull(int_box)->value) + static_cast<std::uint64_t>(ply_nonnull(long_box)->value));
+  return static_cast<std::int64_t>(static_cast<std::uint64_t>(int_box->value) + static_cast<std::uint64_t>(long_box->value));
 }
 
 } // namespace generics_showcase
@@ -136946,13 +136902,6 @@ namespace exceptions_and_using_showcase {
 
 namespace {
 
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
-
 template <typename F>
 struct PlyScopeGuard {
   F fn;
@@ -136978,7 +136927,7 @@ std::int32_t evaluate(std::int32_t value) {
   std::int32_t result = 0;
   {
     auto ply_guard1 = ply_finally([&]() {
-      result = static_cast<std::int32_t>(static_cast<std::uint32_t>(result) + static_cast<std::uint32_t>(ply_nonnull(tracker)->closed));
+      result = static_cast<std::int32_t>(static_cast<std::uint32_t>(result) + static_cast<std::uint32_t>(tracker->closed));
     });
     try {
       {

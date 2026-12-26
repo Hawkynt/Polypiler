@@ -36,7 +36,10 @@ public static partial class CppEmitter {
       if (isTable && append.From is not null)
         return false;
 
+      // What a pass shows is not known in front of the first one.
+      this._appending = statements[index];
       var (list, source) = (this.EmitHeld(append.List), this.EmitHeld(append.Source));
+      this._appending = null;
       var pad = Indent(indent);
       if (append.From is not { } start) {
         if (MayThrow(list))

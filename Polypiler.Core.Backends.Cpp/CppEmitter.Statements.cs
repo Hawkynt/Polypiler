@@ -330,7 +330,7 @@ public static partial class CppEmitter {
         // The loop walks the collection it began with, whatever the place it was read from is given meanwhile.
         var walked = this.Temp("ply_walked");
         text.Append(pad).Append("const auto ").Append(walked).Append(" = ").Append(this.EmitAlone(each.Collection)).Append(";\n");
-        collection = this.FormOf(each.Collection)!.MayBeNull ? $"{CppHelpers.Deref}({walked})" : $"*{walked}";
+        collection = this.FormOf(each.Collection)!.MayBeNull && !this.IsPresent(each.Collection) ? $"{CppHelpers.Deref}({walked})" : $"*{walked}";
       }
 
       if (each.Collection.Type.IsList) {
