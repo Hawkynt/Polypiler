@@ -513,6 +513,40 @@ internal sealed partial class KotlinLowerer {
     return new IrConditional(new IrIsNone(value), new IrThrowExpression(type, this.NewException(IrExceptionClass.FormatException, message)), new IrUnwrap(value) { IsTested = true });
   }
 
+  /// <summary>
+  /// The function of <c>toString(radix)</c> of a signed integer, Java's <c>Long.toString(value, radix)</c> (#2920):
+  /// the digits 0-9 and a-z, a minus sign before a negative value; a radix outside 2..36 throws
+  /// <c>IllegalArgumentException</c> with Kotlin's <c>checkRadix</c> message. The digits are taken from the
+  /// negative remainders, so that the smallest value needs no negation.
+  /// </summary>
+  private string RadixText() => this.Helper("integer toString radix", IrType.String, [new IrLocal("value", IrType.I64), new IrLocal("radix", IrType.I32)], parameters => {
+    var (value, radix) = (parameters[0], Local(parameters[1]));
+    var (digits, at, rest, digit) = (new IrLocal("digits", IrType.Array(IrType.U16)), new IrLocal("at", IrType.I32), new IrLocal("rest", IrType.I64), new IrLocal("digit", IrType.I32));
+    var wide = new IrConvert(IrType.I64, radix);
+    var negative = Binary(IrBinaryOp.Less, Local(value), new IrConst(IrType.I64, 0));
+    IrStmt Put(IrExpr unit) => new IrBlock([
+      new IrAssign(at, Binary(IrBinaryOp.Subtract, Local(at), Integer(1))),
+      new IrStore(Local(digits), Local(at), new IrConvert(IrType.U16, unit))
+    ]);
+    return [
+      new IrIf(Binary(IrBinaryOp.LogicalOr, Binary(IrBinaryOp.Less, radix, Integer(2)), Binary(IrBinaryOp.Greater, radix, Integer(36))), new IrBlock([
+        new IrThrow(this.NewException(IrExceptionClass.ArgumentException, Concat(Concat(new IrStrConst("radix "), Decimal(radix)), new IrStrConst(" was not in valid range 2..36"))))
+      ]), null),
+      new IrIf(Binary(IrBinaryOp.Equal, Local(value), new IrConst(IrType.I64, 0)), new IrBlock([new IrReturn(new IrStrConst("0"))]), null),
+      new IrDeclare(digits, new IrNewArray(IrType.Array(IrType.U16), Integer(65))),
+      new IrDeclare(at, Integer(65)),
+      new IrDeclare(rest, new IrConditional(negative, Local(value), new IrUnary(IrUnaryOp.Negate, Local(value)))),
+      new IrDeclare(digit, Integer(0)),
+      new IrWhile(Binary(IrBinaryOp.NotEqual, Local(rest), new IrConst(IrType.I64, 0)), new IrBlock([
+        new IrAssign(digit, new IrUnary(IrUnaryOp.Negate, new IrConvert(IrType.I32, Binary(IrBinaryOp.Remainder, Local(rest), wide)))),
+        Put(new IrConditional(Binary(IrBinaryOp.Less, Local(digit), Integer(10)), Binary(IrBinaryOp.Add, Integer('0'), Local(digit)), Binary(IrBinaryOp.Add, Integer('a' - 10), Local(digit)))),
+        new IrAssign(rest, Binary(IrBinaryOp.Divide, Local(rest), wide))
+      ])),
+      new IrIf(negative, new IrBlock([Put(Integer('-'))]), null),
+      new IrReturn(new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [Local(digits), Local(at), Binary(IrBinaryOp.Subtract, Integer(65), Local(at))]))
+    ];
+  });
+
   #endregion
 
   /// <summary>
@@ -550,12 +584,19 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// <c>String(chars)</c> and <c>String(chars, offset, length)</c> of a <c>CharArray</c>: the string of its
   /// code units, of all of them or of a range (#2703); a range outside the array traps as <c>substring</c>
-  /// does. <c>String</c> of bytes decodes them, which is outside the subset.
+  /// does. <c>String(bytes)</c> and <c>String(bytes, charset)</c> decode all of a <c>ByteArray</c>, in UTF-8 where no charset is named (#2920).
   /// </summary>
   private IrExpr StringOfCodeUnits(IReadOnlyList<KExpression> arguments, KCall call) {
     var units = this.Value(this.Expression(arguments[0], IrType.Array(IrType.U16)));
-    if (units.Type != IrType.Array(IrType.U16))
-      throw Refuse(KotlinFrontend.Function, call, $"String of a {Spelled(units.Type)} is outside the imported subset: a CharArray is in it, bytes to decode are not");
+    if (units.Type == IrType.Array(IrType.I8)) {
+      if (arguments.Count == 3)
+        throw Refuse(KotlinFrontend.Function, call, "String of a range of bytes is outside the imported subset");
+
+      return this.Decoded(units, arguments.Count == 2 ? this.CharsetOf(arguments[1]) : Charset.Utf8);
+    }
+
+    if (units.Type != IrType.Array(IrType.U16) || arguments.Count == 2)
+      throw Refuse(KotlinFrontend.Function, call, $"String of a {Spelled(units.Type)} is outside the imported subset: a CharArray, or a ByteArray with a charset, is in it");
 
     if (arguments.Count == 1)
       return new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [units]);

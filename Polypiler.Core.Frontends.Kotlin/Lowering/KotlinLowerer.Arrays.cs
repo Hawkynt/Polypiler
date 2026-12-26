@@ -178,6 +178,10 @@ internal sealed partial class KotlinLowerer {
         return new IrCollection(IrCollectionOp.ListFromArray, IrType.List(element), [receiver]);
       case ("contentEquals", 1) when this.Expression(arguments[0], type) is var other && other.Type == type:
         return new IrCall(this.ArrayContentEquals(type), IrType.Bool, [receiver, other]);
+      case ("toString", 1) when element == IrType.I8:
+        return this.Decoded(receiver, this.CharsetOf(arguments[0]));
+      case ("decodeToString", 0) when element == IrType.I8:
+        return this.Decoded(receiver, Charset.Utf8);
       default:
         throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a {type} is outside the imported subset");
     }

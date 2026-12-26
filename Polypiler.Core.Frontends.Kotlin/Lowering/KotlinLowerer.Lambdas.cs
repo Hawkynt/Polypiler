@@ -489,7 +489,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The loops of the library: a pass per element, the lambda inlined into it.</summary>
   private IrExpr Looping(KMember member, KCall call, KLambda lambda, List<KExpression> others, IrType? expected) {
     if (member.Safe)
-      throw Refuse(KotlinFrontend.Function, member, $"?.{member.Name} is outside the imported subset");
+      return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
 
     var name = member.Name;
     var element = this.ElementOf(member.Receiver);
@@ -579,7 +579,10 @@ internal sealed partial class KotlinLowerer {
           body.Add(new IrIf(condition, new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), held]))]), null));
           Step(body);
         });
-        result = new IrLocalRef(list);
+        // Kotlin's filter of a String is a String of the characters kept (#3155).
+        result = this.Probe(() => this.Value(this.Expression(member.Receiver, null))).Type.IsString
+          ? new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(IrType.U16), [new IrLocalRef(list)])])
+          : new IrLocalRef(list);
         break;
       }
       case "any" or "all" or "none": {
