@@ -59,15 +59,60 @@ internal sealed partial class Lowering {
 
   /// <summary>The variable an <c>out var x</c>, an <c>out T x</c> or a discard declares, declared at the start of the function.</summary>
   private IrLocal Declared(ExpressionSyntax expression, IParameterSymbol parameter) {
-    var declared = expression is DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax designation }
-      ? model.GetDeclaredSymbol(designation) as ILocalSymbol
-      : null;
-    var local = this.Local(declared?.Name ?? $"$t{this._localBase + this._locals.Count}", this.Map(parameter.Type, expression));
-    this._bound.Add(local);
-    if (declared is not null)
-      this._variables[declared] = local;
+    var type = this.Map(parameter.Type, expression);
+    if (expression is not DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax designation } || model.GetDeclaredSymbol(designation) is not ILocalSymbol declared)
+      return this.BoundLocal(type);
 
-    return local;
+    var (name, isShared) = this.OutName(designation);
+    if ((isShared ? this._bound.Find(bound => bound.Name == name) : null) is { } same) {
+      if (same.Type == type)
+        return this._variables[declared] = same;
+
+      name = this.NumberedName(designation);
+    }
+
+    var local = this.Local(name, type);
+    this._bound.Add(local);
+    return this._variables[declared] = local;
+  }
+
+  /// <summary>
+  /// The name of an <c>out</c> variable (#3708). It is declared at the start of the function, where another variable of
+  /// the member with its name would be the same: a number tells them apart. Where those are all <c>out</c> variables, and
+  /// no lambda or local function could keep one, they share a variable, since each call writes it before it is read.
+  /// </summary>
+  private (string Name, bool IsShared) OutName(SingleVariableDesignationSyntax designation) {
+    var name = designation.Identifier.ValueText;
+    var nodes = designation.FirstAncestorOrSelf<MemberDeclarationSyntax>()!.DescendantNodes().ToList();
+    var others = nodes.Where(node => node != designation && NameDeclared(node) == name).ToList();
+    if (others.Count == 0)
+      return (name, false);
+
+    return others.All(other => other.Parent is DeclarationExpressionSyntax { Parent: ArgumentSyntax { RefKindKeyword.RawKind: (int)SyntaxKind.OutKeyword } })
+        && !nodes.Any(node => node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)
+      ? (name, true)
+      : (this.NumberedName(designation), false);
+
+    static string? NameDeclared(SyntaxNode node) => node switch {
+      SingleVariableDesignationSyntax other => other.Identifier.ValueText,
+      VariableDeclaratorSyntax variable => variable.Identifier.ValueText,
+      ParameterSyntax parameter => parameter.Identifier.ValueText,
+      ForEachStatementSyntax loop => loop.Identifier.ValueText,
+      CatchDeclarationSyntax caught => caught.Identifier.ValueText,
+      _ => null
+    };
+  }
+
+  /// <summary>The name of a variable with the first number from 2 on that neither its member nor another such variable has.</summary>
+  private string NumberedName(SingleVariableDesignationSyntax designation) {
+    var name = designation.Identifier.ValueText;
+    var used = designation.FirstAncestorOrSelf<MemberDeclarationSyntax>()!.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText)
+      .Concat(this._locals.Select(local => local.Name)).ToHashSet();
+    var number = 2;
+    while (used.Contains($"{name}{number}"))
+      ++number;
+
+    return $"{name}{number}";
   }
 
 }

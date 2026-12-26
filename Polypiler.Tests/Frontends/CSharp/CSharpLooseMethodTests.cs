@@ -108,6 +108,20 @@ public sealed class CSharpLooseMethodTests {
     Assert.That(type.Fields.Select(field => field.Visibility), Is.EqualTo(new[] { IrVisibility.Internal, IrVisibility.Private }));
   }
 
+  /// <summary>Out variables of one name in scopes that do not overlap (#3708): one variable where all are alike, else one each.</summary>
+  [TestCase("if (n > 1) { var s = H.M(n, out var c); return c ? s + 1 : s; } else { var s = H.M(n + 1, out bool c); return c ? s + 5 : s; }", 1, TestName = "two branches")]
+  [TestCase("var s = 0; for (var i = 0; i < 4; ++i) switch (n + i & 3) { case 0: { s += H.M(i, out var c); if (c) ++s; break; } case 1: { s += H.M(i * 2, out var c); if (c) s += 2; break; } default: { s ^= H.M(n, out var c); if (c) s += 3; break; } } return s;", 1, TestName = "sections in a loop")]
+  [TestCase("if (n > 1) { var c = n * 3; return c; } else { var s = H.M(n + 5, out var c); return c ? s + 5 : s; }", 2, TestName = "a plain variable before")]
+  [TestCase("if (n > 1) { var s = H.M(n + 5, out var c); return c ? s + 5 : s; } else { var c = n * 3; return c; }", 2, TestName = "a plain variable after")]
+  [TestCase("if (n > 1) { H.M(n, out var c); return c ? 1 : 2; } else { H.L(n, out var c); return (int)c; }", 2, TestName = "another type")]
+  [TestCase("var c2 = 4; if (n > 1) { H.M(n, out var c); return c ? c2 : 2; } else { H.L(n, out var c); return (int)c + c2; }", 2, TestName = "a taken number")]
+  [TestCase("Func<int> f; if (n > 1) { H.M(n, out var c); f = () => c ? 1 : 2; } else { H.M(n + 2, out var c); f = () => c ? 3 : 4; } return f();", 2, TestName = "a lambda that captures it")]
+  public void OutVariables_MayShareAName(string body, int variables) {
+    var module = AgreesWithDotNet("public class H { internal static int M(int v, out bool c) { c = v > 2; return v * 2; } internal static void L(int v, out long c) { c = v + 7L; } }", body);
+    var named = module.Functions.Single(function => function.Name == "F").Locals.Select(local => local.Name).Where(name => name is ['c', .. var rest] && rest.All(char.IsDigit));
+    Assert.That(named.Count(), Is.EqualTo(body.Contains("c2", System.StringComparison.Ordinal) ? variables + 1 : variables));
+  }
+
   /// <summary>Test design 6: what stays outside, by name.</summary>
   [TestCase("public class A { public void M(ref int r) { ++r; } }", "ref", TestName = "public")]
   [TestCase("public class A { protected void M(out int r) { r = 1; } }", "out", TestName = "protected")]

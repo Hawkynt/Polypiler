@@ -65,7 +65,8 @@ Both are checked against the interpreter on the same modules, results and traps 
   or of a local function that uses nothing of the function around it (#3101), is a parameter of that mode; its argument is the reference to the place the caller names - a
   variable, an element of an array, a field of an object, a static field, or a parameter passed by
   reference, which is passed on as itself. `out var x` and `out T x` declare their variable at the
-  start of the function, `out _` passes a variable of its own, and a value that is no place may only
+  start of the function - two of one name and type are one variable, beside another variable of the name or a lambda
+  each is one of its own, `c2` (#3708) -, `out _` passes a variable of its own, and a value that is no place may only
   be passed `in`, where the call reads a variable of its own. A step of such a parameter whose value is
   used (#3041), `data[pos++]`, is taken in front of the statement: `t = *pos`, `*pos = *pos + 1`, then
   `data[t]`. That needs C# to take it always and once, and after nothing but variables, constants and
