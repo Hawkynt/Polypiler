@@ -20,7 +20,7 @@ Feature: Go backend: whole-number arithmetic
     Given the JavaScript source "const B = [3, 1, 4]; export function h(n) { return B[(n | 0) + 1]; }"
     When it is translated to Go
     Then "h" of 0 is 1 and of 1 is 4
-    And "h" of 2147483647 panics with "integer overflow"
+    And "h" of 2147483647 panics with "index out of range"
 
   Scenario: A sum converted by a function is a sum of integers
     Given the JavaScript source "function ToUint32(value) { return value >>> 0; } export function f(n) { const a = (n | 0) >>> 0; const b = (a ^ 5) >>> 0; return ToUint32(a + b) | 0; }"

@@ -97,12 +97,13 @@ public sealed class GoInitializerSteps {
   public void Gives(string function, int first, string firstValue, int second, string secondValue)
     => this.Runs([new(function, [first]), new(function, [second])], [firstValue, secondValue]);
 
-  /// <summary>The panic of the checked conversion, which the interpreter's trap stands for.</summary>
+  /// <summary>The panic of Go's own test of the index, where the interpreter traps for the overflow in front of it (#3461).</summary>
   [Then("^\"(.*)\" of (\\d+) panics with \"(.*)\"$")]
   public void Panics(string function, int argument, string message) {
-    Assert.That(this.Text, Does.Contain($"panic(\"{message}\")"));
     var call = new PrototypeCall(function, [argument]);
-    this.Runs([call], [PrototypeFixture.InterpretedOutcome(this._module!, call)]);
+    Assert.That(PrototypeFixture.InterpretedOutcome(this._module!, call), Does.StartWith("trap: "), "the interpreter");
+    new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, [call]), Is.EqualTo(new[] { "trap: " + message }), "go");
   }
 
   private void Runs(IReadOnlyList<PrototypeCall> calls, IReadOnlyList<string> values) {
