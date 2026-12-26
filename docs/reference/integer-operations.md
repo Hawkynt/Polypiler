@@ -333,6 +333,15 @@ to `f32`, which would round twice.
 [O0062](../optimizations/O0062-python-int-specialization.md) narrows it to a fixed width wherever masks
 and ranges prove that exact.
 
+### Words of 64 bits in C++
+
+The C++ backend continues O0062 over the whole module
+([#3626](https://github.com/Hawkynt/Polypiler/issues/3626)). A variable, an array of the function's own, and a
+parameter or a result of a function that only the module calls are `std::uint64_t` when every value lies in
+`[0, 2^64)`, or when every read needs the low 64 bits alone. What is computed of them uses the operators of C++,
+and `x >> n | x << 64 - n` is `std::rotr`. [O0062](../optimizations/O0062-python-int-specialization.md) has the
+rules and the cases that stay `PlyBigInt`.
+
 ### Words of 64 bits on the JVM
 
 O0062 stays inside one function. The JVM backend goes on where it stops

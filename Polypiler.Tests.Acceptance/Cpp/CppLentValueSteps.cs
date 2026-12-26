@@ -51,7 +51,7 @@ public sealed class CppLentValueSteps : IDisposable {
     /** @param {bigint[]} words @param {bigint} seen @returns {bigint} */
     function clearFirst(words, seen) { words[0] = 0n; return seen; }
     /** @param {bigint} a @param {bigint} b @returns {bigint} */
-    function addWords(a, b) { return a + b; }
+    function addWords(a, b) { if (a < b) return b + a; return a + b; }
     /** @returns {int32} */
     export function digits() { const words = [1n << 700n]; return Number(clearFirst(words, words[0]) >> 690n); }
     /** @returns {int32} */
