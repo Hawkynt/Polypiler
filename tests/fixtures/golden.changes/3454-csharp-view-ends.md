@@ -1,0 +1,2 @@
+- tests/fixtures/backend/golden/spans/Spans.cs.csharp.golden: changed for #3454, the C# output of the function Ends the fixture Spans.cs gained, in every variant (source: GoldenOutputRecorder.Record on branch 3454-csharp-view-ends)
+- tests/fixtures/backend/golden/spans/Spans.cs.javascript.golden: changed for #3454, the JavaScript output of the function Ends the fixture Spans.cs gained, in every variant (source: GoldenOutputRecorder.Record on branch 3454-csharp-view-ends)
