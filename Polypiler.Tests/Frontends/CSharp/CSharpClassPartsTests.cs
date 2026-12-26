@@ -107,7 +107,6 @@ public sealed class CSharpClassPartsTests {
   [TestCase("public partial class G { public partial int M(); public partial int M() => 1; }", "a partial method")]
   [TestCase("public partial class G { public partial int P { get; } public partial int P => 1; }", "a partial property")]
   [TestCase("public partial class G { public event System.Action E; }", "an event")]
-  [TestCase("public unsafe partial class G { }", "a unsafe class")]
   [TestCase("[System.Serializable] public partial class G { }", "the attribute System.Serializable")]
   [TestCase("public partial class G { public string S; }", "a string field that may be null, S")]
   [TestCase("public partial interface I { }", "a partial interface")]

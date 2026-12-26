@@ -41,7 +41,7 @@ public sealed class FeatureBindingTests {
     const string quoted = "\"((?:[^\"\\\\]|\\\\.)*)\"";
     Assert.That(bindings, Does.Contain(new StepBinding(StepKind.Given, "^the file " + quoted + " with content " + quoted + "$", "FileSteps.FileWithContent")));
     Assert.That(bindings.Where(binding => binding.Method == "CSharpToJavaScriptSteps.Translated").Select(binding => binding.Feature),
-      Is.EquivalentTo(new[] { "Translate a small C# algorithm to JavaScript", "Translate wider C# to JavaScript" }));
+      Is.EquivalentTo(new[] { "Translate a small C# algorithm to JavaScript", "Translate wider C# to JavaScript", "Unsafe members of classes in C# sources" }));
     Assert.That(bindings.Select(binding => binding.Method), Has.None.StartWith("ScenarioHooks."));
   }
 
