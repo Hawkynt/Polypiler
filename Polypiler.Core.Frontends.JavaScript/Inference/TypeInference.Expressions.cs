@@ -186,7 +186,8 @@ internal sealed partial class TypeInference {
       case ConditionalExpression choice:
         // The branch that reads what the test proves present reads it present (#1409).
         var proven = this.PresentBranch(choice);
-        JsType Branch(Node branch) => branch == proven ? this.Of(branch).Present : this.Of(branch);
+        // A value only ever absent so far - a result before its returns are typed - has no present value yet (#3002).
+        JsType Branch(Node branch) => branch == proven ? this.Of(branch) is { Kind: JsKind.Null } ? JsType.Unknown : this.Of(branch).Present : this.Of(branch);
         var either = this.Narrowed(choice, Branch);
         return either is { Kind: JsKind.Conflict, IsDynamic: false } ? JsType.Unknown : either;
       case ThisExpression:
