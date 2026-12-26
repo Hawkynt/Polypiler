@@ -62,15 +62,20 @@ public sealed class UnchangedCallTests {
     return $"{ran.Outcome} {ran.Value} {ran.Trap}";
   }
 
-  /// <summary>Whether the call is still there after the legalization, the module well typed and its results those of before.</summary>
+  /// <summary>
+  /// Whether the call is still there after the legalization, the module well typed and its results those of before, with
+  /// O0006 and without: O0006 writes a function that is one operator as that operator (#3282), so only without it is a call this pass left seen.
+  /// </summary>
   private static bool Stays(IrModule module) {
     Assert.That(IrVerifier.Verify(module), Is.Empty);
-    var legal = Legal(module);
-    Assert.That(IrVerifier.Verify(legal), Is.Empty);
-    foreach (var n in _edges)
-      Assert.That(Ran(legal, n), Is.EqualTo(Ran(module, n)), $"f({n})");
+    var (all, alone) = (Legal(module), Legal(module, new TargetPassOptions { Disabled = new HashSet<string> { "O0006" } }));
+    foreach (var legal in new[] { all, alone }) {
+      Assert.That(IrVerifier.Verify(legal), Is.Empty);
+      foreach (var n in _edges)
+        Assert.That(Ran(legal, n), Is.EqualTo(Ran(module, n)), $"f({n})");
+    }
 
-    return Calls(legal);
+    return Calls(alone);
   }
 
   [Test]
