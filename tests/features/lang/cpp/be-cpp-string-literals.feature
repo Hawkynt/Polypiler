@@ -1,3 +1,4 @@
+@EndToEnd @Layer.native
 Feature: C++ writes a text as a literal where a string is expected
   A constant string is a literal where its place is a std::string already. One that holds a NUL, or that has
   nothing beside it that is a std::string, names its type.
