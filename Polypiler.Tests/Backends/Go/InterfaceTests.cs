@@ -139,16 +139,6 @@ public sealed class InterfaceTests {
   public void Identity_IsThatOfTheObjects() {
     var text = Emit("public static bool F(I i, J j, B b, A a) => i == j && i == b && a != i; public static bool Same(K a) { K b = new C(); return a == b; }");
     Assert.That(text, Does.Contain("return i == j && i == plyBAsI(b) && plyAAsI(a) != i\n"));
-    // C# compares two of these as objects, which the frontend does not import.
-    var module = PrototypeFixture.Import("S.cs", $"{Types}public static class S {{ public static bool G(A a) => a == null; }}");
-    IrType Named(string name) => module.Types.Single(type => type.Name == name) is IrInterfaceType contract ? IrType.Object(contract) : IrType.Object((IrClassType)module.Types.Single(type => type.Name == name));
-    IrModule Comparing(string left, string right) {
-      var (a, b) = (new IrLocal("a", Named(left)), new IrLocal("b", Named(right)));
-      return module with { Functions = [.. module.Functions, GoIr.Function("same", IrType.Bool, [a, b], new IrReturn(new IrReferenceEquals(GoIr.R(a), GoIr.R(b))))] };
-    }
-
-    Assert.That(GoIr.Emit(Comparing("J", "K")), Does.Contain("return any(a) == b\n"));
-    Assert.That(GoIr.Problems(Comparing("K", "B")), Has.Some.Contains("PLY2151: operation 'identity of K and B'"));
   }
 
   [Test]

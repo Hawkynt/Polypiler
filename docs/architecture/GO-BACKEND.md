@@ -191,7 +191,7 @@ value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 A Go interface that holds a `nil` pointer is not `nil`, and one that holds the pointer to an embedded struct
 is neither equal to one that holds the object nor of its class. So a value of an interface is always the
 pointer to the object's own class, or `nil` (#3628), and Go's `==`, type switches and calls mean what they mean
-in the source. Two interfaces neither of which extends the other are compared as `any(a) == b`.
+in the source.
 
 Go finds the method of a class by its name. A method of an interface therefore has one name in the interface
 and in every class that implements it, and so do two methods of interfaces that one method implements. These

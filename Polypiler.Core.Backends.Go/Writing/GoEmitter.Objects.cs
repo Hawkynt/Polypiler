@@ -52,15 +52,7 @@ public static partial class GoEmitter {
       if ((IsError(left.Type) || IsError(right.Type)) && left is not IrNull && right is not IrNull)
         return this.Inexpressible("identity of two exceptions");
 
-      // Go compares two values where one is assignable to the type of the other.
-      var related = left.Type.IsAssignableTo(right.Type) || right.Type.IsAssignableTo(left.Type);
-      if (!related && (left.Type.InterfaceType is null || right.Type.InterfaceType is null))
-        return this.Inexpressible($"identity of {left.Type} and {right.Type}");
-
       var operands = this.Operands(this.As(left, right.Type), this.As(right, left.Type));
-      if (!related)
-        operands[0] = Call(Name("any"), operands[0]);
-
       return new GoBinary(operands[0], op, operands[1]) { Type = IrType.Bool };
     }
 
