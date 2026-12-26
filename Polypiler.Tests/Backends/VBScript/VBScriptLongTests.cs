@@ -26,8 +26,14 @@ public sealed class VBScriptLongTests {
   private static bool Holds(IrType type, BigInteger value) => value >= (BigInteger)IrOperators.Minimum(type) && value <= (BigInteger)IrOperators.Maximum(type);
 
   private static object Of(IrType type, BigInteger value) => type.Kind switch {
-    IrTypeKind.I8 => (sbyte)value, IrTypeKind.U8 => (byte)value, IrTypeKind.I16 => (short)value, IrTypeKind.U16 => (ushort)value,
-    IrTypeKind.I32 => (int)value, IrTypeKind.U32 => (uint)value, IrTypeKind.I64 => (long)value, _ => (ulong)value
+    IrTypeKind.I8 => (sbyte)value,
+    IrTypeKind.U8 => (byte)value,
+    IrTypeKind.I16 => (short)value,
+    IrTypeKind.U16 => (ushort)value,
+    IrTypeKind.I32 => (int)value,
+    IrTypeKind.U32 => (uint)value,
+    IrTypeKind.I64 => (long)value,
+    _ => (ulong)value
   };
 
   private static object[] Edges(IrType type) => [.. _edges.Where(value => Holds(type, value)).Select(value => Of(type, value))];
