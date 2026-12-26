@@ -21,6 +21,9 @@ public static partial class CppEmitter {
       && (binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRightLogical
         || IsBitwise(binary.Op) || (binary.Op == IrBinaryOp.ShiftRight && !binary.Type.Integral.IsSigned));
 
+    /// <summary>Whether a sum, a difference or a product cannot overflow: by the types of its operands in 64 bits, by the ranges of its variables in 32 (#3612).</summary>
+    private bool Fits(IrExpr value) => CppWideRanges.Fits(value) || this._proven.Fits(value);
+
     private static bool IsBitwise(IrBinaryOp op) => op is IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor;
 
     /// <summary>A conversion between integers that keeps the low bits of its operand.</summary>
@@ -31,8 +34,8 @@ public static partial class CppEmitter {
     /// Whether a value is computed in the unsigned type: written on its own it is cast to its signed type,
     /// which an operation on its bits does not need.
     /// </summary>
-    private static bool IsComputedUnsigned(IrExpr value) => value switch {
-      IrBinary when CppWideRanges.Fits(value) => false,
+    private bool IsComputedUnsigned(IrExpr value) => value switch {
+      IrBinary when this.Fits(value) => false,
       IrBinary binary when IsBitwise(binary.Op) => !binary.Type.Integral.IsSigned || CountCasts(binary).IsUnsigned,
       IrBinary binary => WrapsAround(binary),
       IrUnary { Op: IrUnaryOp.Negate } => value.Type.Integral.IsInteger,
@@ -45,7 +48,7 @@ public static partial class CppEmitter {
     /// counted, and whether it is computed in the unsigned one: where something in it is anyway, or where that
     /// saves casts, as for <c>(int)a ^ (int)b</c> of two unsigned values.
     /// </summary>
-    private static (int Signed, int Unsigned, bool IsUnsigned) CountCasts(IrExpr value) {
+    private (int Signed, int Unsigned, bool IsUnsigned) CountCasts(IrExpr value) {
       switch (value) {
         case IrConst:
           return (0, 0, false);
@@ -55,7 +58,7 @@ public static partial class CppEmitter {
 
           var (signed, unsigned, _) = CountCasts(convert.Operand);
           return (signed, unsigned, false);
-        case IrBinary binary when IsBitwise(binary.Op) && binary.Type.Integral.IsSigned && !CppWideRanges.Fits(binary):
+        case IrBinary binary when IsBitwise(binary.Op) && binary.Type.Integral.IsSigned && !this.Fits(binary):
           var (left, right) = (Operand(binary.Left), Operand(binary.Right));
           return Combined(left.Signed + right.Signed, left.Unsigned + right.Unsigned, left.IsUnsigned || right.IsUnsigned);
         case IrUnary { Op: IrUnaryOp.BitNot } unary when unary.Type.Integral.IsSigned:
@@ -65,7 +68,7 @@ public static partial class CppEmitter {
           return IsComputedUnsigned(value) || (!value.Type.Integral.IsSigned && IsExact(value)) ? (1, 0, IsComputedUnsigned(value)) : (value.Type.Integral.IsSigned ? 0 : 1, 1, false);
       }
 
-      static (int Signed, int Unsigned, bool IsUnsigned) Operand(IrExpr operand) => Promoted(operand) is null ? CountCasts(operand) : (0, 1, false);
+      (int Signed, int Unsigned, bool IsUnsigned) Operand(IrExpr operand) => Promoted(operand) is null ? CountCasts(operand) : (0, 1, false);
 
       static (int Signed, int Unsigned, bool IsUnsigned) Combined(int signed, int unsigned, bool isUnsigned)
         => isUnsigned || unsigned + 1 < signed ? (unsigned + 1, unsigned, true) : (signed, unsigned, false);
@@ -82,7 +85,7 @@ public static partial class CppEmitter {
     }
 
     /// <summary>Whether the bits a conversion takes from a signed operation on bits need fewer casts in the unsigned type.</summary>
-    private static bool TakesUnsignedBits(IrType type, IrExpr source) {
+    private bool TakesUnsignedBits(IrType type, IrExpr source) {
       if (source.Type.IsEnum || source is not (IrBinary or IrUnary { Op: IrUnaryOp.BitNot }) || source is IrBinary binary && !IsBitwise(binary.Op))
         return false;
 
@@ -96,6 +99,8 @@ public static partial class CppEmitter {
       IrConditional choice => IsExact(choice.WhenTrue) && IsExact(choice.WhenFalse),
       // EmitBitCall and the helpers of C++17 give a rotation in its type.
       IrIntrinsic { Op: IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight } => true,
+      // The one is a helper that returns std::int32_t, the other a cast of it.
+      IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 } => true,
       // Lengths are cast where they are read, an element has the type its list names.
       IrIntrinsic { Op: IrIntrinsicOp.StrLength } or IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet } => true,
       IrLocalRef or IrGlobalRef or IrRefLoad or IrConstRef or IrFieldLoad or IrArrayLoad or IrCall or IrMethodCall or IrStep or IrConvert or IrBinary or IrUnary => true,
@@ -114,7 +119,7 @@ public static partial class CppEmitter {
         switch (value) {
           case IrConst constant when !value.Type.IsEnum:
             return (FormatIntLiteral(unsigned, constant.Value), bits != 64);
-          case IrBinary binary when WrapsAround(binary) && !CppWideRanges.Fits(binary):
+          case IrBinary binary when WrapsAround(binary) && !this.Fits(binary):
             return this.EmitWrapping(binary, bits);
           case IrUnary { Op: IrUnaryOp.Negate or IrUnaryOp.BitNot } unary: {
             var (operand, isExact) = this.EmitBits(unary.Operand, bits);
@@ -159,6 +164,7 @@ public static partial class CppEmitter {
     private string EmitShiftCount(IrExpr count, int bits) => count switch {
       IrConst constant => (constant.Value & (bits - 1)).ToString(CultureInfo.InvariantCulture),
       IrBinary { Op: IrBinaryOp.And, Right: IrConst { Value: >= 0 } mask } when mask.Value < bits => this.EmitExpr(count),
+      _ when this._proven.IsCount(count, bits) => this.EmitExpr(count),
       _ => $"({this.EmitExpr(count)} & {(bits - 1).ToString(CultureInfo.InvariantCulture)})"
     };
 
@@ -170,6 +176,11 @@ public static partial class CppEmitter {
       if (CppWideRanges.Fits(binary)) {
         var (sum, isOfType) = this.EmitFitting(binary);
         return isOfType || isCompared ? sum : this.Cast(type, sum);
+      }
+
+      if (this._proven.Fits(binary)) {
+        var (op, right) = Signed(binary);
+        return $"({this.EmitInt(binary.Left)} {IntegerOperator(op)} {this.EmitInt(right)})";
       }
 
       if (binary.Type.IsEnum || IsComputedUnsigned(binary)) {
@@ -184,10 +195,7 @@ public static partial class CppEmitter {
 
     /// <summary>An operation of 64 bits that cannot overflow, with the operators of the signed type, and whether it is exactly of the type of the IR.</summary>
     private (string Text, bool IsExact) EmitFitting(IrBinary binary) {
-      var (op, right) = (binary.Op, binary.Right);
-      // A constant below zero added is its amount subtracted.
-      if (op is IrBinaryOp.Add or IrBinaryOp.Subtract && right is IrConst { Value: < 0 and > long.MinValue } constant)
-        (op, right) = (op == IrBinaryOp.Add ? IrBinaryOp.Subtract : IrBinaryOp.Add, constant with { Value = -constant.Value });
+      var (op, right) = Signed(binary);
       var (left, isLeftExact) = this.EmitWideOperand(binary.Left, CppWideRanges.Leaf(right) is null);
       // Beside a sum of 64 bits an int is one too.
       var (other, isRightExact) = right is IrConst { Value: >= int.MinValue and <= int.MaxValue } small && binary.Left is IrBinary
@@ -195,6 +203,29 @@ public static partial class CppEmitter {
         : this.EmitWideOperand(right, true);
       return ($"({left} {IntegerOperator(op)} {other})", isLeftExact && isRightExact);
     }
+
+    /// <summary>The operator of the signed type and its right operand: a constant below zero added is its amount subtracted.</summary>
+    private static (IrBinaryOp Op, IrExpr Right) Signed(IrBinary binary)
+      => binary is { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Right: IrConst constant } && constant.Value < 0 && constant.Value > (constant.Type.Bits == 64 ? long.MinValue : int.MinValue)
+        ? (binary.Op == IrBinaryOp.Add ? IrBinaryOp.Subtract : IrBinaryOp.Add, constant with { Value = -constant.Value })
+        : (binary.Op, binary.Right);
+
+    /// <summary>An operand of an operation that C++ computes in an <c>int</c> (#3612): one of 64 bits by what it is made of, one of fewer than 32 without its conversion.</summary>
+    private string EmitInt(IrExpr value) {
+      if (value.Type.Bits < 64)
+        return this.EmitExpr(Promoted(value) ?? value);
+      if (value is IrConst constant)
+        return FormatIntLiteral(IrType.I32, constant.Value);
+      if (CppWideRanges.Leaf(value) is { } leaf)
+        return leaf.Type.Kind == IrTypeKind.U32 || !IsExact(leaf) ? this.EmitCast(IrType.I32, leaf) : this.EmitExpr(leaf);
+
+      var binary = (IrBinary)value;
+      var (op, right) = Signed(binary);
+      return $"({this.EmitInt(binary.Left)} {IntegerOperator(op)} {this.EmitInt(right)})";
+    }
+
+    /// <summary>A conversion of 64 bits to an <c>int</c> that loses nothing (#3612): the operation in an <c>int</c>, or a cast.</summary>
+    private string EmitLossless(IrConvert convert) => this._proven.IsNarrow(convert) ? this.EmitInt(convert.Operand) : this.EmitIntegerConvert(convert);
 
     /// <summary>An operand of 64 bits. One made of fewer is widened by C++ where the operand beside it has all of them.</summary>
     private (string Text, bool IsExact) EmitWideOperand(IrExpr value, bool isWidened) => value switch {

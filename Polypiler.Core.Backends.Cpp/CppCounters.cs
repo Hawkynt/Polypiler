@@ -110,13 +110,16 @@ internal static class CppCounters {
 
   private static bool LeavesRoom(IrExpr condition, CppStep step) => condition is IrBinary binary && (binary.Op == IrBinaryOp.LogicalAnd
     ? LeavesRoom(binary.Left, step) || LeavesRoom(binary.Right, step)
-    : (IsCounter(binary.Left, step.Counter, false) && LeavesRoom(binary.Op, binary.Right, step))
-      || (IsCounter(binary.Right, step.Counter, false) && LeavesRoom(Turned(binary.Op), binary.Left, step)));
+    : (IsCompared(binary.Left, step.Counter) && LeavesRoom(binary.Op, binary.Right, step))
+      || (IsCompared(binary.Right, step.Counter) && LeavesRoom(Turned(binary.Op), binary.Left, step)));
 
-  /// <summary>Whether a counter that compares so with a bound may be stepped; a bound that is no constant may be any number of its type.</summary>
+  /// <summary>Whether a side of a comparison is the counter, or the counter as an <c>i64</c>, which keeps its value.</summary>
+  private static bool IsCompared(IrExpr side, IrLocal counter) => IsCounter(CppWideRanges.Leaf(side) ?? side, counter, false);
+
+  /// <summary>Whether a counter that compares so with a bound may be stepped; a bound of which nothing is known may be any number of its type.</summary>
   private static bool LeavesRoom(IrBinaryOp op, IrExpr bound, CppStep step) {
     var (least, most) = Range(step.Counter.Type);
-    var (from, to) = bound is IrConst constant ? (ValueOf(constant), ValueOf(constant)) : (least, most);
+    var (from, to) = bound is IrConst constant ? (ValueOf(constant), ValueOf(constant)) : CppWideRanges.RangeOf(bound) ?? Range(bound.Type);
     var amount = ValueOf(step.Amount!);
     return step.IsUp
       ? op switch {

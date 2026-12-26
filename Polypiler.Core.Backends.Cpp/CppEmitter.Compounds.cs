@@ -31,7 +31,8 @@ public static partial class CppEmitter {
       // A constant below zero added is its amount subtracted.
       if (op is IrBinaryOp.Add or IrBinaryOp.Subtract && operand is IrConst { Type.IsInteger: true, Value: < 0 } constant && constant.Type.IsSigned)
         (op, operand) = (op == IrBinaryOp.Add ? IrBinaryOp.Subtract : IrBinaryOp.Add, constant with { Value = unchecked(-constant.Value) });
-      if (op is IrBinaryOp.Add or IrBinaryOp.Subtract && !(type.IsSigned && type.IsWideInteger) && operand is IrConst one && one == CppCounters.One(one.Type))
+      var fits = this._proven.Fits(value);
+      if (op is IrBinaryOp.Add or IrBinaryOp.Subtract && (fits || !(type.IsSigned && type.IsWideInteger)) && operand is IrConst one && one == CppCounters.One(one.Type))
         return $"{(op == IrBinaryOp.Add ? "++" : "--")}{place}";
 
       var symbol = op switch {
@@ -42,6 +43,8 @@ public static partial class CppEmitter {
       };
       var given = type.IsFloat ? this.EmitAlone(operand)
         : symbol is "<<" or ">>" ? CppText.Alone(this.EmitShiftCount(operand, Math.Max(type.Bits, 32)))
+        // Without the conversions around it an operand of 64 bits is an int only where every partial result is one.
+        : fits && (operand.Type.Bits < 64 || this._proven.IsNarrow(value)) ? CppText.Alone(this.EmitInt(operand))
         : this.EmitChange(type, op, operand);
       return $"{place} {symbol}= {given}";
     }

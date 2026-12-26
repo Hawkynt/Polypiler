@@ -47,6 +47,9 @@ public static partial class CppEmitter {
     /// <summary>The loop being written as one call, in front of which its containers are read.</summary>
     private IrStmt? _appending;
 
+    /// <summary>What the ranges of the variables prove of its integers.</summary>
+    private CppProvenRanges _proven = null!;
+
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
 
@@ -72,6 +75,7 @@ public static partial class CppEmitter {
       this._forms = CppForms.Of(module);
       this._presence = new(module, this._order.Receivers);
       this._tables = new(module);
+      this._proven = new(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
       this.AssignConstantsAndGlobals(module);

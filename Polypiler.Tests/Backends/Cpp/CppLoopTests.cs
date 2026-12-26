@@ -95,6 +95,28 @@ public sealed class CppLoopTests {
     Assert.That(Step(Bin(IrBinaryOp.Less, R(_n), I(9)), Up(_i)), Is.EqualTo("ply_pre_inc(i)"), "another variable is bounded");
   }
 
+  /// <summary>A counter of 32 bits compared as an <c>i64</c> (#3492): what the bound can be leaves room for the step, or does not.</summary>
+  [Test]
+  public void ABoundOf64Bits_LeavesRoomByItsRange() {
+    var w = L("w", IrType.I64);
+    IrExpr Wide(IrLocal local) => new IrConvert(IrType.I64, R(local));
+    IrExpr From(IrType type) => new IrConvert(IrType.I64, new IrConvert(type, R(_n)));
+    string Up(IrBinaryOp op, IrExpr bound, long amount = 1) => Step(Bin(op, Wide(_i), bound), CppLoopTests.Up(_i, amount));
+    Assert.That(Up(IrBinaryOp.Less, Bin(IrBinaryOp.Subtract, Wide(_n), I64(1))), Is.EqualTo("++i"));
+    Assert.That(Up(IrBinaryOp.LessOrEqual, Bin(IrBinaryOp.Subtract, Wide(_n), I64(1))), Is.EqualTo("++i"), "2^31 - 2 at most");
+    Assert.That(Up(IrBinaryOp.Less, Bin(IrBinaryOp.Add, Wide(_n), I64(1))), Is.EqualTo("ply_pre_inc(i)"), "2^31 at most");
+    Assert.That(Up(IrBinaryOp.Less, Bin(IrBinaryOp.Subtract, Wide(_n), I64(3)), 4), Is.EqualTo("i += 4"));
+    Assert.That(Up(IrBinaryOp.Less, Bin(IrBinaryOp.Subtract, Wide(_n), I64(2)), 4), Is.EqualTo("i += 4u"));
+    Assert.That(Up(IrBinaryOp.Less, From(IrType.U32)), Is.EqualTo("ply_pre_inc(i)"), "2^32 - 1 at most");
+    Assert.That(Up(IrBinaryOp.Less, From(IrType.U64)), Is.EqualTo("ply_pre_inc(i)"), "any number of 64 bits");
+    Assert.That(Step(Bin(IrBinaryOp.Greater, Bin(IrBinaryOp.Subtract, Wide(_n), I64(1)), Wide(_i)), CppLoopTests.Up(_i)), Is.EqualTo("++i"), "the counter on the right");
+    Assert.That(Step(Bin(IrBinaryOp.GreaterOrEqual, Wide(_i), I64(0)), Down(_i)), Is.EqualTo("--i"));
+
+    Assert.That(Step(w, Bin(IrBinaryOp.Less, R(w), Wide(_n)), CppLoopTests.Up(w, 2)), Is.EqualTo("w += 2LL"));
+    Assert.That(Step(w, Bin(IrBinaryOp.LessOrEqual, R(w), Wide(_n)), CppLoopTests.Up(w)), Is.EqualTo("++w"));
+    Assert.That(Step(w, Bin(IrBinaryOp.LessOrEqual, R(w), Bin(IrBinaryOp.Add, R(w), I64(1))), CppLoopTests.Up(w)), Is.EqualTo("ply_pre_inc(w)"));
+  }
+
   [Test]
   public void OneOfTwoConditions_BoundsWhereBothHold() {
     var other = Bin(IrBinaryOp.Equal, R(_n), I(3));
@@ -109,7 +131,7 @@ public sealed class CppLoopTests {
     var lambda = new IrLambda(IrType.Function(IrType.I32), [_i, _n], [], [], Block(new IrAssign(_i, R(_n)), new IrReturn(R(_i))));
     IrStmt[] writes = [
       new IrAssign(_i, R(_n)),
-      new IrIf(Bin(IrBinaryOp.Equal, R(_n), I(3)), Block(new IrAssign(_i, R(_n))), null),
+      new IrIf(Bin(IrBinaryOp.Greater, R(_n), I(3)), Block(new IrAssign(_i, R(_n))), null),
       new IrExprStmt(new IrStep(R(_i), true, true, false)),
       new IrAssign(_s, new IrBind(_i, R(_n))),
       new IrAssign(_s, new IrInvoke(IrType.I32, lambda, []))
@@ -120,6 +142,8 @@ public sealed class CppLoopTests {
     Assert.That(Step(Bin(IrBinaryOp.LogicalAnd, Below(R(_n)), Bin(IrBinaryOp.Less, new IrStep(R(_i), true, true, false), I(9))), Up(_i)), Is.EqualTo("ply_pre_inc(i)"));
     Assert.That(Step(Bin(IrBinaryOp.LogicalAnd, new IrUnary(IrUnaryOp.LogicalNot, Bin(IrBinaryOp.Equal, R(_n), I(3))), Below(R(_n))), Up(_i)), Is.EqualTo("++i"), "an operand that is no comparison");
     Assert.That(Step(Below(R(_n)), Up(_i), new IrExprStmt(new IrStep(R(_s), true, true, false)), new IrAssign(_s, new IrBind(_n, I(1)))), Is.EqualTo("++i"), "other variables are written");
+    // Where n is 3 the counter is, too: the ranges show what the condition alone does not (#3612).
+    Assert.That(Step(Below(R(_n)), Up(_i), new IrIf(Bin(IrBinaryOp.Equal, R(_n), I(3)), Block(new IrAssign(_i, R(_n))), null)), Is.EqualTo("++i"), "what is written is bounded");
   }
 
   [Test]
@@ -214,7 +238,7 @@ public sealed class CppLoopTests {
 
     var inner = new IrWhile(Bin(IrBinaryOp.Less, R(_s), I(3)), Block(Count(), new IrIf(Bin(IrBinaryOp.Equal, R(_n), I(3)), Block(new IrContinue()), null), Count()));
     Assert.That(Emitted(Declared(_i), new IrWhile(Below(R(_n)), Block(inner, Up(_i)))), Does.Contain("for (std::int32_t i = 0; i < n; ++i) {").And.Contain("while ("));
-    Assert.That(Loop(Declared(_i), For(Below(R(_n)), Up(_i), skip)), Is.EqualTo("for (std::int32_t i = 0; i < n; ply_pre_inc(i)) {"));
+    Assert.That(Loop(Declared(_i), For(Below(R(_n)), Up(_i), skip)), Is.EqualTo("for (std::int32_t i = 0; i < n; ++i) {"), "3 and 2 are no more than an int holds (#3612)");
   }
 
   [Test]
