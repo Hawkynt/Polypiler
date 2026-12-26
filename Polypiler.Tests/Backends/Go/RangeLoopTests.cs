@@ -118,7 +118,7 @@ public sealed class RangeLoopTests {
       Stays(Text(Over(A, Add(At(A)), new IrAssign(A, new IrNewArray(Numbers, R(N))))), "another array");
       Stays(Text(OverList(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [R(Items), Get(Items)])))), "a longer list");
       Stays(Text(Over(A, new IrAssign(I, Plus(R(I), GoIr.I(1))), Add(At(A)))), "the counter");
-Assert.That(Text(Loop(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrGlobalRef(global)]), new IrGlobalAssign(global, R(Other)), Add(GoIr.I(1))), globals: [global]), Does.Not.Contain("range"), "the global");
+      Assert.That(Text(Loop(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrGlobalRef(global)]), new IrGlobalAssign(global, R(Other)), Add(GoIr.I(1))), globals: [global]), Does.Not.Contain("range"), "the global");
     });
   }
 
