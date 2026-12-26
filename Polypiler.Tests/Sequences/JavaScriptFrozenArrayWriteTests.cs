@@ -280,6 +280,90 @@ public sealed class JavaScriptFrozenArrayWriteTests {
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
   }
 
+  /// <summary>The helpers of the sha512-shaped cases, a required file as OpCodes.js is, which the link keeps to itself.</summary>
+  private static readonly string Ops = """
+    (function (root, factory) { if (typeof module === "object" && module.exports) { module.exports = factory(); } else { root.O = factory(); } })(this, function () {
+      "use strict";
+      const O = {
+        /** @param {number[]} d @param {number[]} s */
+        copy(d, s) { for (let i = 0; i < s.length; i++) d[i] = s[i]; },
+        /** @param {number[]} a */
+        clear(a) { for (let i = 0; i < a.length; i++) a[i] = 0; }
+      };
+      return O;
+    });
+    """.ReplaceLineEndings("\n");
+
+  /// <summary>A sha512-shaped entry: an exported class with a frozen table, and an instance whose method <c>feed</c> is the one given.</summary>
+  private static ImportResult Hashed(string feed) => JavaScriptFrontend.Import("m.js", $$"""
+    (function (root, factory) { if (typeof module === "object" && module.exports) { module.exports = factory(require("./ops")); } else { root.M = factory(root.O); } })(this, function (O) {
+      "use strict";
+      class Algo { constructor() { /** @type {number[]} */ this.INITIAL_HASH = Object.freeze([1, 2]); } }
+      class Inst {
+        /** @param {Algo} algo */
+        constructor(algo) { /** @type {number[]} */ this._h = algo.INITIAL_HASH.slice(); /** @type {number[]} */ this._buf = [0, 0]; }
+        {{feed}}
+        result() { this._h[0] = 9; return this._h; }
+      }
+      function f() { const inst = new Inst(new Algo()); return inst.feed([3, 4]) * 100 + inst.result()[0] * 10 + inst._buf[0]; }
+      return { Algo, Inst, f };
+    });
+    """.ReplaceLineEndings("\n"), read: path => path.EndsWith("ops.js", StringComparison.Ordinal) || path.EndsWith("ops", StringComparison.Ordinal) ? Ops : null);
+
+  /// <summary>
+  /// Boundary, the shape of hash/sha512.js: an exported class holds a frozen table, which outside code may hand to any public parameter.
+  /// What it hands flows into the helpers the parameter is passed to, and the internal buffers the same helpers take keep their own class:
+  /// their writes are made as node makes them (290), and only a write a public parameter may reach is refused by name (#3477).
+  /// </summary>
+  [Test]
+  public void AFrozenTableOfAnExportedClass_LeavesTheBuffersHelpersShareWritable() {
+    var result = Hashed("/** @param {number[]} data */ feed(data) { O.copy(this._buf, data); O.clear(this._buf); return this._buf.length; }");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(290.0));
+  }
+
+  /// <summary>
+  /// Error paths of the same shape: a write through the public parameter itself, and a buffer the parameter is stored into, which the
+  /// shared helper then writes - outside code's frozen table really reaches both, and each is refused by name.
+  /// </summary>
+  [TestCase("/** @param {number[]} data */ feed(data) { O.copy(this._buf, data); data[0] = 1; return this._buf.length; }", "m.js")]
+  [TestCase("/** @param {number[]} data */ feed(data) { this._buf = data; O.clear(this._buf); return this._buf.length; }", "ops")]
+  public void AnOutsideTableThatReachesAWrite_IsRefused(string feed, string file) {
+    var result = Hashed(feed);
+    var refused = result.Diagnostics.Where(diagnostic => diagnostic.Message.Contains("'a store into an element of an Array that may be frozen' is not supported yet")).ToList();
+    Assert.That(refused, Has.Count.EqualTo(1), string.Join("; ", result.Diagnostics));
+    Assert.That(refused[0].File, Does.Contain(file), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>
+  /// Boundary: an exported frozen table makes the public parameter possibly frozen, and a local that held it and has just been given a new
+  /// Array - <c>s = []</c>, as hkdf.js gives an empty salt - writes the new one, as node does; a helper whose parameter meets a frozen
+  /// literal of its own, as ecdsa.js's helpers do, leaves the Array a caller hands it writable, and so does an Array literal that holds a
+  /// pad beside the parameter, as ecdsa.js's hmac joins them.
+  /// </summary>
+  [TestCase("export const T = Object.freeze([1]); /** @param {number[]} salt */ export function f(salt) { let s = salt; if (salt.length === 0) { s = []; for (let i = 0; i < 2; i++) s.push(0); } return s.length; } export function run() { return f([]); }", 2.0)]
+  [TestCase("export const T = Object.freeze([1]); const EMPTY = Object.freeze([0]); /** @param {number[]} d */ function pick(d) { const x = d.length > 1 ? d : EMPTY; return x.length; } /** @param {number[]} salt */ export function f(salt) { const pad = new Array(2); pad[0] = pick(pad); return pad[0] + salt.length; } export function run() { return f([]); }", 2.0)]
+  [TestCase("export const T = Object.freeze([1]); /** @param {number[]} message */ export function f(message) { const pad = new Array(2); for (let i = 0; i < 2; i++) pad[i] = i + 1; const parts = [pad, message]; pad.push(3); return parts.length + pad[1] + message.length; } export function run() { return f([5]); }", 5.0)]
+  public void AnArrayJustMadeOrOnlyMetByANewFreeze_IsWritten(string source, double expected) {
+    var result = Translate(source);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "run", [])), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Error paths: the local may still hold the parameter where the write stands - after the block that gave it a new Array, after a
+  /// statement that hands it on, in a loop that gives it the parameter back, as an element of an Array literal beside it - and the write
+  /// is refused by name.
+  /// </summary>
+  [TestCase("export const T = Object.freeze([1]); /** @param {number[]} salt */ export function f(salt) { let s = salt; if (salt.length === 0) { s = []; } s.push(0); return s.length; }")]
+  [TestCase("export const T = Object.freeze([1]); /** @param {number[]} salt */ export function f(salt) { let s = salt; let t = s; s = []; t = s; s.push(0); return s.length + t.length; }")]
+  [TestCase("export const T = Object.freeze([1]); /** @param {number[]} salt */ export function f(salt) { let s = salt; s = []; for (let i = 0; i < 2; i++) { s.push(0); s = salt; } return s.length; }")]
+  [TestCase("export const T = Object.freeze([1]); /** @param {number[]} message */ export function f(message) { const pad = [1]; const parts = [pad, message]; parts[1].push(0); return parts.length; }")]
+  public void ALocalThatMayStillHoldTheParameter_IsRefused(string source) {
+    var result = Translate(source);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'push of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
+  }
+
   /// <summary>
   /// Equivalence classes: a spread, a slice, Array.from and map of a frozen Array are new Arrays, which the writes change as node does;
   /// a frozen object freezes no Array.
