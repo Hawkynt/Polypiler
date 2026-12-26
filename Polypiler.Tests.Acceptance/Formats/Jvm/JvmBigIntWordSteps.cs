@@ -194,14 +194,15 @@ public sealed class JvmBigIntWordSteps {
     new RequiresToolchainAttribute("jdk").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
     var work = Directory.CreateTempSubdirectory("polypiler-jvm-bigint-words-").FullName;
     try {
-      foreach (var file in JvmEmitter.Emit(this._module!, JvmProfile.Default, new JvmEmitOptions { PackageFormat = JvmPackageFormat.Class }))
+      var files = JvmEmitter.Emit(this._module!, JvmProfile.Default, new JvmEmitOptions { PackageFormat = JvmPackageFormat.Class });
+      foreach (var file in files)
         File.WriteAllBytes(Path.Combine(work, file.Path), file.BinaryContent!);
 
       File.WriteAllText(Path.Combine(work, "Harness.java"),
         $"public class Harness {{ public static void main(String[] args) {{ System.out.println(Words.run(\"{argument}\")); }} }}\n");
       this._printed = JvmTools.Harness(work);
-      // The methods of the module, without the helpers of the backend.
-      this._code = JvmTools.Listing(work, ["-p", "-c", "Words.class"]);
+      // The methods of the module, without the helpers of the backend, and the code of its classes, which call them too.
+      this._code = JvmTools.Listing(work, ["-p", "-c", .. files.Select(file => file.Path).Where(path => path.EndsWith(".class", StringComparison.Ordinal))]);
       this._methods = [.. JvmTools.Listing(work, ["-p", "Words.class"]).Split('\n').Select(line => line.Trim()).Where(line => line.Contains('(', StringComparison.Ordinal) && !line.Contains('$', StringComparison.Ordinal))];
     } finally {
       Directory.Delete(work, true);
@@ -223,7 +224,7 @@ public sealed class JvmBigIntWordSteps {
   [Then("^the module calls \"(.+)\", which takes \"(.+)\"$")]
   public void Calls(string name, string type) {
     Assert.That(this._code, Does.Contain($" {name}({type})"));
-    Assert.That(this._code.Split('\n').Where(line => line.Contains("invokestatic", StringComparison.Ordinal) && line.Contains($"Method {name}:", StringComparison.Ordinal)), Is.Not.Empty);
+    Assert.That(this._code.Split('\n').Where(line => line.Contains("invokestatic", StringComparison.Ordinal) && (line.Contains($"Method {name}:", StringComparison.Ordinal) || line.Contains($"Method Words.{name}:", StringComparison.Ordinal))), Is.Not.Empty);
   }
 
   [Then("^no method of the class takes or gives \"(.+)\"$")]
