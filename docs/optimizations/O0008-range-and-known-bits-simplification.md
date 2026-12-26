@@ -4,6 +4,8 @@
 > **Status: planned.** Not implemented yet — tracked in [#163](https://github.com/Hawkynt/Polypiler/issues/163). Once implemented it is switched off with `--disable-opt O0008`.
 >
 > One part runs in the Go backend ([#3334](https://github.com/Hawkynt/Polypiler/issues/3334)): `min` and `max` of integers whose answer the intervals of the operands or a test in front of the statement give are written as the operand, `int32(i)` for `min(int32(i), length)` in a loop up to `length`. An operand that calls or may trap is never left out. `--opt none` switches it off; `--disable-opt` does not know the number yet ([#3348](https://github.com/Hawkynt/Polypiler/issues/3348)).
+>
+> Another part runs in the JVM backend ([#3666](https://github.com/Hawkynt/Polypiler/issues/3666)): a comparison with the [length of a local array or list](#known-lengths-on-the-jvm) that is always the same. `--opt none` switches it off too.
 
 ## What it does
 
@@ -54,6 +56,32 @@ operation over the operand ranges lies inside the result type; `[mask]` → `[st
 - `And.u32 %x, 0xFF` with `x` in `[0, 256]`: `256 & 0xFF = 0`, not 256.
 - Signedness: `x` in `[−1, 1]` as `i8` zero-extended is 255 for −1; `ZExt(Trunc)` round trip is not the identity, `SExt` is.
 - `Shl.u32[mask] %x, %n` with `n` in `[0, 32]`: at 32 the masked shift yields `x`, the strict shift is a verifier error.
+
+### Known lengths on the JVM
+
+A store into a JavaScript array appends where the index is the length, and a typed array ignores a store
+outside, so the translation asks for the length at every store. `JvmKnownLengths` decides these
+comparisons for arrays and lists a method makes itself. The end of `_encryptBlock` of
+`block/rijndael.js`, decompiled, before and after:
+
+```java
+for (int i = 0; i < 16; ++i) { if (i == result.size()) result.add(b); else result.set(i, b); }
+for (int i = 0; i < 16; ++i) result.set(i, b);
+```
+
+The range and relational analyses know variables, no lengths. They look at a copy of the function in
+which each length is a variable: `new Array(n)` writes `n` to it, an append adds one. An append behind
+`index == length` is first assumed never to run; the assumption stays only where each such test is then
+decided, as the first append that ran would need a test that is true before any has run.
+
+It does not fire
+
+- for a list that is a parameter, a field or a global: other code knows it by another name.
+- behind the first use that lets other code change the list - it is stored, captured, passed to a
+  function that does more than read it and write its elements, or removed from - and in a loop around it.
+- for the condition of a loop, and in a statement that writes a variable inside an expression.
+- for an array that may be `null`: the comparison has to trap.
+- in a function the analyses give up on: over 20,000 statements visited, or a block value inside.
 
 ## Switching it off
 

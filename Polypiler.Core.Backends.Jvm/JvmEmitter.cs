@@ -80,6 +80,10 @@ public static partial class JvmEmitter {
     }
 
     module = IntegralFloatNarrowing.Run(module, IrType.I64, passes);
+    // Behind the floats: an index that is an integer now has a range (#3666).
+    if ((passes ?? TargetPassOptions.Default).Level != OptimizationLevel.None)
+      module = JvmKnownLengths.Run(module);
+
     var floats = FloatLegalization.Rewrite(intrinsic => floatMode == FloatMode.Accurate && JvmLibrary.WritesFloat(intrinsic));
     var ecma = JvmLibrary.EcmaRewrite();
     var integers = JvmLibrary.IntegerRewrite();
