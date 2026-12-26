@@ -106,7 +106,7 @@ public sealed class WrappingTests {
   [Test]
   public void TheLengthOfASlice_IsConvertedOnce() => Assert.Multiple(() => {
     Assert.That(Text(IrType.U32, To(IrType.U32, new IrArrayLength(R(D)))), Is.EqualTo("uint32(len(d))"));
-    Assert.That(Text(IrType.I64, To(IrType.I64, new IrArrayLength(R(D)))), Is.EqualTo("int64(int32(len(d)))"));
+    Assert.That(Text(IrType.I64, To(IrType.I64, new IrArrayLength(R(D)))), Is.EqualTo("int64(len(d))"));
   });
 
 }
