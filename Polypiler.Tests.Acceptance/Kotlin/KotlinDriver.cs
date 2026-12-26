@@ -198,6 +198,16 @@ internal static class KotlinDriver {
   /// <param name="options">Further options of <c>kotlinc</c>, such as a profile's.</param>
   /// <returns>The bytes of the jar.</returns>
   public static async Task<ReadOnlyMemory<byte>> BuildAsync(IReadOnlyList<KotlinUnit> units, IReadOnlyList<string>? options = null) {
+    var (jar, messages) = await TryBuildAsync(units, options);
+    Assert.That(jar, Is.Not.Null, () => "kotlinc failed: " + messages + "\n" + string.Join("\n----\n", units.Select(unit => unit.Source)));
+    return jar!.Value;
+  }
+
+  /// <summary>Compiles units as <see cref="BuildAsync"/> does without failing the test.</summary>
+  /// <param name="units">The units, each in a package of its own.</param>
+  /// <param name="options">Further options of <c>kotlinc</c>.</param>
+  /// <returns>The bytes of the jar, or <see langword="null"/> and the compiler's messages.</returns>
+  public static async Task<(ReadOnlyMemory<byte>? Jar, string Messages)> TryBuildAsync(IReadOnlyList<KotlinUnit> units, IReadOnlyList<string>? options = null) {
     var files = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal);
     foreach (var unit in units) {
       files[$"{unit.Package}/Unit.kt"] = Encoding.UTF8.GetBytes(unit.Source);
@@ -211,9 +221,11 @@ internal static class KotlinDriver {
     var limits = new RunLimits(TimeSpan.FromMinutes(10), RunLimits.Default.MemoryBytes, RunLimits.Default.OutputBytes, RunLimits.Default.Processes);
     var plan = new RunPlan(files, [compile], new ProcessSpec(JvmCommands.Java, "-version"), limits, TrustLevel.Trusted) { Collect = [JvmCommands.Jar] };
     var result = await Commands.RunAsync(plan, Host);
-    Assert.That(result.Outcome, Is.EqualTo(RunOutcome.Completed),
-      () => "kotlinc failed: " + string.Join("\n", result.Diagnostics.Select(diagnostic => $"{diagnostic.Code}: {diagnostic.Message}\n{diagnostic.Cause}")) + "\n" + string.Join("\n----\n", units.Select(unit => unit.Source)));
-    return result.Collected[JvmCommands.Jar];
+    // Two returns, not a conditional: one would take the type of the jar's branch, and null would become an empty jar.
+    if (result.Outcome == RunOutcome.Completed)
+      return (result.Collected[JvmCommands.Jar], "");
+
+    return (null, string.Join("\n", result.Diagnostics.Select(diagnostic => $"{diagnostic.Code}: {diagnostic.Message}\n{diagnostic.Cause}")) + "\n" + Encoding.UTF8.GetString(result.Stderr.Span));
   }
 
   /// <summary>Runs calls of a unit in a jar <see cref="BuildAsync"/> made and returns one outcome per call.</summary>
@@ -236,6 +248,78 @@ internal static class KotlinDriver {
     var outcomes = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
     Assert.That(outcomes, Has.Length.EqualTo(calls.Count), $"the driver printed {outcomes.Length} outcomes for {calls.Count} calls");
     return outcomes;
+  }
+
+}
+
+/// <summary>
+/// One jar for many units that each test reads alone (#3574): a <c>kotlinc</c> start-up costs about 14 s
+/// on a runner, so the units are compiled by one call. A unit the compiler rejects is found by the
+/// paths of its files in the messages and fails only the tests that ask for it, with those messages;
+/// the others get a jar of the rest, or, when the messages name no unit, a compile of their own.
+/// </summary>
+/// <param name="units">The units, each in a package of its own.</param>
+internal sealed class KotlinSharedBuild(IReadOnlyList<KotlinUnit> units) {
+
+  private readonly Lazy<Task<(ReadOnlyMemory<byte>? Jar, IReadOnlyDictionary<string, string> Rejected)>> _build = new(() => Build(units));
+
+  /// <summary>The jar that holds <paramref name="unit"/>; fails the test with the compiler's messages when it rejected the unit.</summary>
+  /// <param name="unit">One of the units.</param>
+  /// <returns>The bytes of the jar.</returns>
+  public async Task<ReadOnlyMemory<byte>> JarOf(KotlinUnit unit) {
+    var (jar, rejection) = await this.TryJarOf(unit);
+    if (rejection is not null)
+      Assert.Fail(rejection);
+
+    return jar ?? await KotlinDriver.BuildAsync([unit]);
+  }
+
+  /// <summary>The jar that holds <paramref name="unit"/> without failing the test.</summary>
+  /// <param name="unit">One of the units.</param>
+  /// <returns>The jar, or <see langword="null"/> when the unit needs a compile of its own; the compiler's messages when it rejected the unit.</returns>
+  public async Task<(ReadOnlyMemory<byte>? Jar, string? Rejection)> TryJarOf(KotlinUnit unit) {
+    var (jar, rejected) = await this._build.Value;
+    return rejected.TryGetValue(unit.Package, out var messages) ? (null, $"kotlinc rejected the unit '{unit.Package}':\n{messages}") : (jar, null);
+  }
+
+  /// <summary>The packages whose files the messages name, each with the lines that name them.</summary>
+  /// <param name="units">The units compiled.</param>
+  /// <param name="messages">The compiler's messages.</param>
+  /// <returns>The rejected units by package.</returns>
+  public static IReadOnlyDictionary<string, string> Rejected(IReadOnlyList<KotlinUnit> units, string messages) {
+    var lines = messages.Split('\n');
+    var rejected = new Dictionary<string, string>(StringComparer.Ordinal);
+    foreach (var unit in units) {
+      var named = lines.Where(line => Names(line, unit.Package)).ToArray();
+      if (named.Length > 0)
+        rejected[unit.Package] = string.Join("\n", named);
+    }
+
+    return rejected;
+  }
+
+  private static bool Names(string line, string package) {
+    foreach (var file in (string[])[$"{package}/Unit.kt", $"{package}/PolypilerDriver.kt"]) {
+      var at = line.IndexOf(file, StringComparison.Ordinal);
+      // A message of the compiler gives the file a position, path:line:column; the runner's summary quotes the command line without one.
+      if (at >= 0 && (at == 0 || line[at - 1] is '/' or '\\' or ' ' or '\t') && at + file.Length < line.Length && line[at + file.Length] == ':')
+        return true;
+    }
+
+    return false;
+  }
+
+  private static async Task<(ReadOnlyMemory<byte>? Jar, IReadOnlyDictionary<string, string> Rejected)> Build(IReadOnlyList<KotlinUnit> units) {
+    var (jar, messages) = await KotlinDriver.TryBuildAsync(units);
+    if (jar is not null)
+      return (jar, new Dictionary<string, string>(StringComparer.Ordinal));
+
+    var rejected = Rejected(units, messages);
+    if (rejected.Count == 0)
+      return (null, rejected);
+
+    var rest = units.Where(unit => !rejected.ContainsKey(unit.Package)).ToArray();
+    return (rest.Length == 0 ? null : (await KotlinDriver.TryBuildAsync(rest)).Jar, rejected);
   }
 
 }
