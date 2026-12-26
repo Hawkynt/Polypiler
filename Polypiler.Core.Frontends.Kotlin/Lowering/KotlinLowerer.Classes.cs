@@ -24,6 +24,9 @@ internal sealed partial class KotlinLowerer {
 
     public Container? Outer { get; } = outer;
 
+    /// <summary>The prefix of the names of a class of the runtime (ADR 1002) and of the classes in it; <see langword="null"/> for the program's.</summary>
+    public string? Runtime { get; init; }
+
     /// <summary>The class of the IR; <see langword="null"/> for the file and the module object.</summary>
     public IrClassType? Type { get; set; }
 
@@ -331,7 +334,9 @@ internal sealed partial class KotlinLowerer {
     if (owner.Nested.ContainsKey(name))
       throw Refuse(KotlinFrontend.Type, declaration, $"the name '{name}' is declared twice");
 
-    var container = new Container(owner.Name.Length == 0 ? name : owner.Name + "." + name, owner);
+    var container = new Container(owner.Name.Length == 0 ? name : owner.Name + "." + name, owner) {
+      Runtime = owner.Runtime ?? this.RuntimePrefixes.GetValueOrDefault(declaration.At.Source)
+    };
     owner.Nested[name] = container;
     return container;
   }
@@ -342,7 +347,8 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>The name of the class of the IR: the Kotlin name with the containers' names joined by <c>_</c>, unique among the module's names.</summary>
-  private string TypeName(Container container) => this.TakeName(container.Name.Replace('.', '_'));
+  /// A class of the runtime (ADR 1002) has the prefix of its package in front: <c>JdkRuntime_java_util_zip_Inflater</c>.
+  private string TypeName(Container container) => this.TakeName(container.Runtime + container.Name.Replace('.', '_'));
 
   private void CheckObject(KObject declaration) {
     CheckAnnotations(declaration.Annotations, declaration);
