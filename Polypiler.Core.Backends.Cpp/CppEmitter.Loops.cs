@@ -28,7 +28,7 @@ public static partial class CppEmitter {
       if (loop is null || statements.Skip(index + 2).SelectMany(IrClosures.Named).Contains(counter))
         return false;
       var first = declare.Initializer ?? new IrConst(counter.Type, 0);
-      if (IrPurity.IsPure(first) && this.TryEmitAppend(statements, index + 1, counter, first, loop, text, indent))
+      if (IrPurity.IsPure(first) && (this.TryEmitAppend(statements, index + 1, counter, first, loop, text, indent) || this.TryEmitRemoval(statements[index + 1], counter, first, loop, text, indent)))
         return true;
 
       var (start, reserves) = (text.Length, this.Reserves(counter, first, loop, indent));

@@ -173,6 +173,11 @@ constant up to 65536 or at the smaller of two such, and where nothing leaves the
 program is only given is not reserved: a loop up to `int.MaxValue` that throws in its third pass must not ask
 for all of that memory.
 
+A loop that appends the element at one index of a list to another list and removes it there, `k` times, is
+`ply_list_take(taken, list, index, k)` (#3610): one `insert` and one `erase`, so the rest of the list moves
+once and not `k` times. `splice` of JavaScript arrives as this loop. A range that ends outside the list, or two
+names for one list, runs the loop as it was.
+
 A write of JavaScript at the length of a list appends, so the frontend gives a test of the index with an
 append on one side. Where the index is known to be inside, `CppListStores` leaves the write alone, and what
 only the test and the two writes shared is written in its place (#3495): `ply_at(x, a) = ply_at(x, a) ^ t`.
