@@ -67,6 +67,11 @@ public static partial class RustEmitter {
       switch (argument) {
         case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } or IrCall or IrMethodCall or IrNull:
           return false;
+        // A copy of part of an array, key.slice(0, n), is a new one (modes/ede.js, #3286).
+        case IrIntrinsic { Op: IrIntrinsicOp.ViewToArray } or IrCollection { Op: IrCollectionOp.ListCopyToArray }:
+          return false;
+        case IrBlockValue { Value: var value }:
+          return this.Diverges(caller, call, value, field, seen);
         case IrConditional choice:
           return this.Diverges(caller, call, choice.WhenTrue, field, seen) || this.Diverges(caller, call, choice.WhenFalse, field, seen);
         case IrLocalRef { Local: var local }:
@@ -228,16 +233,23 @@ public static partial class RustEmitter {
     private List<IrClassType>? _made;
 
     /// <summary>Whether a statement writes the elements of an array a test names: a store, a step, a fill or a copy into it, a writable view, a call that writes its parameter.</summary>
-    private bool WritesArray(IrStmt statement, Func<IrExpr, bool> names)
-      => statement is IrStore { Array: var stored } && names(stored)
-        || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node switch {
+    private bool WritesArray(IrStmt statement, Func<IrExpr, bool> names) {
+      var nodes = IrTree.Expressions(statement).SelectMany(IrTree.Nodes).ToList();
+      // A view only copied out of, key.slice(0, n) as the copy of a part of the view of the array, writes nothing (modes/ede.js, #3286).
+      var copied = new HashSet<IrExpr>(ReferenceEqualityComparer.Instance);
+      foreach (var copy in nodes.OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewToArray))
+        for (var view = copy.Arguments[0]; view is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice } part; view = part.Arguments[0])
+          copied.Add(part);
+      return statement is IrStore { Array: var stored } && names(stored)
+        || nodes.Any(node => node switch {
           IrStep { Target: IrArrayLoad load } => names(load.Array),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => names(copy.Arguments[2]),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } fill => names(fill.Arguments[0]),
-          IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => names(view.Arguments[0]),
+          IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => !copied.Contains(view) && names(view.Arguments[0]),
           IrCall call => this._arrays.TryGetValue(call.Function, out var callee) && callee.MutableParameters.Any(index => index < call.Arguments.Count && names(call.Arguments[index])),
           _ => false
         });
+    }
 
   }
 

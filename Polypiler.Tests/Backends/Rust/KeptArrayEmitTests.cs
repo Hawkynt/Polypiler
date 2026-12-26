@@ -72,6 +72,10 @@ public sealed class KeptArrayEmitTests {
   [TestCase("const h = wrap(data);\n  return h.at(2);", TestName = "AnArrayAFunctionHandsOnAtItsLastUse_IsCopied")]
   [TestCase("const h = deep(data, 2);\n  return h.at(2);", TestName = "AnArrayAFunctionHandsToItselfAtItsLastUse_IsCopied")]
   [TestCase("const pair = new Pair();\n  const h = new Holder(pair.left);\n  return h.at(2) + pair.left[1];", TestName = "AFieldOfAnotherObjectNobodyWrites_IsCopied")]
+  [TestCase("const h = new Holder(data.slice(0, 4));\n  data[2] = 40;\n  return h.at(2) + data[2];", TestName = "ASliceTheCallerWritesTheArrayAfter_IsCopied")]
+  [TestCase("const h = new Holder(data.slice(1));\n  data[2] = 40;\n  return h.at(2) + data[2];", TestName = "ASliceFromAPosition_IsCopied")]
+  [TestCase("const h = new Holder(k > 0 ? data.slice(0, 4) : fresh());\n  data[2] = 40;\n  return h.at(2);", TestName = "AChoiceOfASliceAndANewArray_IsCopied")]
+  [TestCase("const h = new Holder(data);\n  const c = data.slice(1, 3);\n  return h.at(2) + c[0];", TestName = "ASliceTakenAfter_WritesNothing_IsCopied")]
   public void ACallerThatGivesTheArrayAway_OrWritesItBeforeOnly_IsNotRefused(string tail)
     => Assert.That(Problems(Body(tail)), Has.None.Contain(Refusal));
 
