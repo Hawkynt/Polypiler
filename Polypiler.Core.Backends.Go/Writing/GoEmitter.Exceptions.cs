@@ -39,6 +39,9 @@ public static partial class GoEmitter {
       /// <summary>The loops and switches around the statement being written, inside the literal.</summary>
       public int Breakables { get; set; }
 
+      /// <summary>Whether the literal is a pass of a loop over a sequence (#3686), which gives whether the loop goes on.</summary>
+      public bool IsPass { get; set; }
+
       /// <summary>What <see cref="Flag"/> holds once a way is taken: its number, or <c>true</c> where there is only one.</summary>
       public GoExpr Taken(Way way) => this.Ways.Count == 1 ? Name("true") : new GoInt(this.Ways.ToList().IndexOf(way) + 1);
 
@@ -128,7 +131,7 @@ public static partial class GoEmitter {
         enclosed.Breakables += change;
     }
 
-    private static bool IsLoop(IrStmt statement) => statement is IrWhile or IrDoWhile or IrFor or IrForEachCollection;
+    private static bool IsLoop(IrStmt statement) => statement is IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence;
 
     /// <summary>Whether a <c>return</c>, <c>break</c> or <c>continue</c> written here leaves a function literal that stands for a block.</summary>
     private bool Leaves(Way way) => this._enclosed is { } enclosed && way switch {
@@ -138,9 +141,12 @@ public static partial class GoEmitter {
     };
 
     /// <summary>The statements that leave the innermost literal by a way, whose value, if any, the result variable has.</summary>
-    private IEnumerable<GoStmt> Leave(Way way) => this._enclosed!.Flag is { } flag
-      ? [new GoAssign([Name(flag)], "=", [this._enclosed.Taken(way)]), new GoReturn([])]
-      : [new GoReturn([])];
+    private IEnumerable<GoStmt> Leave(Way way) {
+      var enclosed = this._enclosed!;
+      // A break and a continue of a loop over a sequence need no variable: they are what the pass gives.
+      var end = new GoReturn(enclosed.IsPass ? [Name(way == Way.Continue ? "true" : "false")] : []);
+      return enclosed.Flag is { } flag && !(enclosed.IsPass && way != Way.Return) ? [new GoAssign([Name(flag)], "=", [enclosed.Taken(way)]), end] : [end];
+    }
 
     /// <summary>A <c>break</c> or <c>continue</c> where it stands.</summary>
     private IEnumerable<GoStmt> Jump(Way way) => this.Leaves(way) ? this.Leave(way) : [new GoBranch(way == Way.Break ? "break" : "continue")];
@@ -156,7 +162,7 @@ public static partial class GoEmitter {
       var ways = new SortedSet<Way>();
       void Walk(IrStmt statement, bool inLoop, bool inBreakable) {
         switch (statement) {
-          case IrReturn:
+          case IrReturn or IrYield or IrYieldFrom or IrYieldBreak:
             ways.Add(Way.Return);
             return;
           case IrBreak when !inBreakable:
@@ -185,7 +191,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a statement may come to its end; <see langword="true"/> where that is not plain to see.</summary>
     private static bool Ends(IrStmt statement) => statement switch {
-      IrReturn or IrThrow or IrRethrow or IrBreak or IrContinue => false,
+      IrReturn or IrYieldBreak or IrThrow or IrRethrow or IrBreak or IrContinue => false,
       IrBlock block => block.Statements.All(Ends),
       IrIf { Else: { } otherwise } branch => Ends(branch.Then) || Ends(otherwise),
       IrTry attempt => Ends(attempt.Body) || attempt.Catches.Any(clause => Ends(clause.Body)),

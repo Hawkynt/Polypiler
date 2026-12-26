@@ -241,7 +241,7 @@ internal sealed class GoProvenNull {
       }
       case IrWhile or IrFor or IrDoWhile or IrForEachCollection or IrForEachSequence:
         return this.Loop(statement, state);
-      case IrReturn or IrThrow or IrRethrow or IrBreak or IrContinue:
+      case IrReturn or IrYieldBreak or IrThrow or IrRethrow or IrBreak or IrContinue:
         foreach (var value in IrTree.Expressions(statement))
           this.Expression(value, state);
 
@@ -268,7 +268,8 @@ internal sealed class GoProvenNull {
           this.Know(new IrGlobalRef(assignment.Global), state);
 
         return state;
-      case IrRefStore:
+      // The consumer runs before what follows a yield.
+      case IrRefStore or IrYield or IrYieldFrom:
         ForgetShared(state);
         return state;
       case IrFieldStore store:
@@ -359,6 +360,13 @@ internal sealed class GoProvenNull {
           foreach (var variable in new[] { loop.Element, loop.Value }.OfType<IrLocal>())
             ForgetLocal(variable, state);
 
+          break;
+        case IrForEachSequence loop:
+          ForgetLocal(loop.Element, state);
+          ForgetShared(state);
+          break;
+        case IrYield or IrYieldFrom:
+          ForgetShared(state);
           break;
       }
 

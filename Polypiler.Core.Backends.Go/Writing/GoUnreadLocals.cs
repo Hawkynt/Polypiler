@@ -41,6 +41,7 @@ internal static class GoUnreadLocals {
   private static IEnumerable<IrLocal> Bound(IrStmt statement) => statement switch {
     IrDeclare declaration => [declaration.Local],
     IrForEachCollection loop => new[] { loop.Element, loop.Value }.OfType<IrLocal>(),
+    IrForEachSequence loop => [loop.Element],
     IrTry attempt => attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>(),
     _ => []
   };
@@ -108,6 +109,11 @@ internal static class GoUnreadLocals {
         this.Declare(loop.Element, [loop.Body]);
         this.Declare(loop.Value, [loop.Body]);
         return loop with { Collection = collection, Element = loop.Element is { } element ? this.Of(element) : null, Value = loop.Value is { } value ? this.Of(value) : null, Body = this.Block(loop.Body) };
+      }),
+      IrForEachSequence loop => this.Within(() => {
+        var sequence = this.Expression(loop.Sequence);
+        this.Declare(loop.Element, [loop.Body]);
+        return new IrForEachSequence(this.Of(loop.Element), sequence, this.Block(loop.Body));
       }),
       IrTry attempt => attempt with { Body = this.Block(attempt.Body), Catches = [.. attempt.Catches.Select(this.Clause)], Finally = attempt.Finally is { } final ? this.Block(final) : null },
       _ => this.Parts(statement)

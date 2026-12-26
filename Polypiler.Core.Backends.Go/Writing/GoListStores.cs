@@ -154,7 +154,11 @@ internal sealed class GoListStores(IReadOnlyDictionary<string, IrFunction> funct
         case IrForEachCollection loop:
           changes.Locals.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
           break;
-        case IrForEachSequence or IrUsing or IrYield or IrYieldFrom or IrRefStore or IrWriteLine or IrAlternativeStmt:
+        case IrForEachSequence loop:
+          changes.Locals.Add(loop.Element);
+          changes.Everything = true;
+          break;
+        case IrUsing or IrYield or IrYieldFrom or IrRefStore or IrWriteLine or IrAlternativeStmt:
           changes.Everything = true;
           break;
       }
@@ -411,7 +415,7 @@ internal sealed class GoListStores(IReadOnlyDictionary<string, IrFunction> funct
     // A switch and what else holds blocks: each starts from what no block changes, which is what holds behind them.
     var entry = state;
     into.Add(IrTree.With(statement, expressions, [.. blocks.Select(block => this.Block(block, entry.Copy(), out _))]));
-    if (statement is IrReturn or IrThrow or IrRethrow or IrBreak or IrContinue)
+    if (statement is IrReturn or IrYieldBreak or IrThrow or IrRethrow or IrBreak or IrContinue)
       state = state.Copy(true);
   }
 

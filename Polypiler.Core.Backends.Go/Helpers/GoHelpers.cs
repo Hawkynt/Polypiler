@@ -153,6 +153,9 @@ internal static partial class GoHelpers {
     if (ExceptionText(name) is { } handling)
       return handling;
 
+    if (SequenceText(name) is { } sequence)
+      return sequence;
+
     if (BigText(name) is { } big)
       return big;
 

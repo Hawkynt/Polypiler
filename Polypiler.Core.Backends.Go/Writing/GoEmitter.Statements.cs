@@ -53,6 +53,7 @@ public static partial class GoEmitter {
       this._receiver = null;
       this._enclosed = null;
       this._caught = null;
+      this._yield = null;
       this._body = function?.Body ?? new([]);
       this._parameters = function?.Parameters ?? [];
       this._last = function?.Body.Statements.LastOrDefault();
@@ -149,6 +150,10 @@ public static partial class GoEmitter {
         this.LocalName(local);
 
       var results = this.Results(this.ResultType(function));
+      var isIterator = IrSequences.IsIterator(function);
+      if (isIterator)
+        (this._result, this._produced, this._yield) = (IrType.Void, function.ReturnType.Element!, this.FreeLocal("yield"));
+
       this._scopes.Add([.. function.Parameters]);
       var body = new List<GoStmt>();
       // A local the body reads without declaring it is declared at the top, with its zero value.
@@ -160,7 +165,9 @@ public static partial class GoEmitter {
 
       body.AddRange(this.Statements(function.Body.Statements));
       this._scopes.Clear();
-      if (function.ReturnType.Representation == IrType.Void && body.Count > 0 && body[^1] is GoReturn { Results.Count: 0 })
+      if (isIterator)
+        body = [this.Iterator(function, body)];
+      else if (function.ReturnType.Representation == IrType.Void && body.Count > 0 && body[^1] is GoReturn { Results.Count: 0 })
         body.RemoveAt(body.Count - 1);
 
       if (function.ReturnType.Representation != IrType.Void && !Terminates(body))
@@ -206,6 +213,9 @@ public static partial class GoEmitter {
 
         if (statement is IrForEachCollection loop)
           declared.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
+
+        if (statement is IrForEachSequence sequence)
+          declared.Add(sequence.Element);
 
         if (statement is IrTry attempt)
           declared.UnionWith(attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>());
@@ -318,6 +328,14 @@ public static partial class GoEmitter {
           return this.AppendAll(loop) is { } append ? [append] : this.ForEachList(loop);
         case IrForEachCollection loop:
           return this.ForEachMap(loop);
+        case IrForEachSequence loop:
+          return this.ForEachSequence(loop);
+        case IrYield produced:
+          return this.Yield(produced);
+        case IrYieldFrom delegated:
+          return this.YieldFrom(delegated);
+        case IrYieldBreak:
+          return this.Stop();
         case IrSwitch choice:
           return [this.Switch(choice)];
         case IrBreak:

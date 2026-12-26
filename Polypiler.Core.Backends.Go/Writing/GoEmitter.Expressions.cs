@@ -66,7 +66,7 @@ public static partial class GoEmitter {
       if (expression is IrUnary or IrBinary or IrConvert && IsConstant(expression) && Fold(this._module, expression) is { } folded)
         expression = folded;
 
-      var written = this.Written(expression);
+      var written = this.Kept(expression, this.Written(expression));
       return written.Type is null ? written with { Type = expression.Type } : written;
     }
 
@@ -98,6 +98,7 @@ public static partial class GoEmitter {
         IrIntrinsic intrinsic => this.Intrinsic(intrinsic),
         IrLambda lambda => this.Lambda(lambda),
         IrInvoke invoke => this.Invoke(invoke),
+        IrArraySequence sequence => this.ArraySequence(sequence),
         IrRef reference => this.Address(reference),
         IrRefLoad load => this.Through(load.Reference),
         IrFunctionRef reference when this._functions.ContainsKey(reference.Function) => this.FunctionValue(reference.Function),
@@ -252,6 +253,7 @@ public static partial class GoEmitter {
       IrDeclare declaration => declaration.Local == local,
       IrAssign assignment => assignment.Local == local,
       IrForEachCollection loop => loop.Element == local || loop.Value == local,
+      IrForEachSequence loop => loop.Element == local,
       _ => false
     }) || IrTree.Nodes(body).Any(node => (node is IrStep { Target: IrLocalRef stepped } && stepped.Local == local) || (node is IrBind bind && bind.Local == local) || (node is IrCall call && PassedBy(call).Contains(local)));
 

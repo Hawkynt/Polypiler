@@ -128,6 +128,8 @@ internal sealed partial class GoNullness {
 
           if (statement is IrForEachCollection loop)
             this.Elsewhere(function, new[] { loop.Element, loop.Value }.OfType<IrLocal>());
+          else if (statement is IrForEachSequence sequence)
+            this.Elsewhere(function, [sequence.Element]);
 
           break;
       }

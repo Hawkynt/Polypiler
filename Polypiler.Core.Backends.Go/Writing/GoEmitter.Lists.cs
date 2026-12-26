@@ -244,7 +244,7 @@ public static partial class GoEmitter {
     private IReadOnlyList<GoStmt> ForEachList(IrForEachCollection loop) {
       var type = loop.Collection.Type;
       var isChecked = loop.Mode == EnumerationMode.Checked;
-      var changes = this.MayChange(IrTree.Nodes(loop.Body), type, isChecked);
+      var changes = this.MayChange(loop.Body, type, isChecked);
       if (changes && isChecked)
         this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a checked loop over a {type} whose body may change such a list' cannot be emitted as Go in profile '{profile.Name}'");
 
@@ -278,7 +278,7 @@ public static partial class GoEmitter {
     /// <summary>Whether a block may give a local another value: an assignment of its own, or a function value it calls, which may have captured it.</summary>
     private static bool MayAssign(IrBlock body, IrLocal local)
       => IrTreeStatements(body).Any(statement => statement is IrAssign assignment && assignment.Local == local)
-        || IrTree.Nodes(body).Any(node => node is IrInvoke || (node is IrBind bind && bind.Local == local));
+        || IrSequences.Suspends(body) || IrTree.Nodes(body).Any(node => node is IrInvoke || node.Type.IsLazySequence || (node is IrBind bind && bind.Local == local));
 
     /// <summary>
     /// Whether expressions may change a list of a type, themselves or through a function they call: its
@@ -287,7 +287,7 @@ public static partial class GoEmitter {
     /// </summary>
     private bool MayChange(IEnumerable<IrExpr> nodes, IrType list, bool elements) => nodes.Any(node => node is IrCollection operation
       ? IrCollections.Invalidates(operation.Op) && operation.Arguments[0].Type == list && (elements || operation.Op != IrCollectionOp.ListSet)
-      : node is IrInvoke or IrMethodCall { Kind: IrMethodCallKind.Interface } || this.Reached(node).Any(function => this.MayChange(function, list, elements)));
+      : node is IrInvoke or IrMethodCall { Kind: IrMethodCallKind.Interface } || (node.Type.IsLazySequence && this.MayChangeBetween(list, elements)) || this.Reached(node).Any(function => this.MayChange(function, list, elements)));
 
     /// <summary>The functions of the module an expression itself may run: the one it calls, the constructor, or every body a virtual call may select. The constructor of a library class is none of them.</summary>
     private IEnumerable<string> Reached(IrExpr node) => node switch {

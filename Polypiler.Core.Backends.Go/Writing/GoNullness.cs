@@ -83,6 +83,9 @@ internal sealed partial class GoNullness {
         case IrForEachCollection loop:
           others.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
           break;
+        case IrForEachSequence loop:
+          others.Add(loop.Element);
+          break;
       }
 
     if (declared.Count == 0)
@@ -228,8 +231,8 @@ internal sealed partial class GoNullness {
     }
 
     var statements = GoProvenNull.Statements(body).ToList();
-    // The element of a list of strings, a key and a value of a map is never null, so a test of it says nothing about the variable.
-    var elements = statements.OfType<IrForEachCollection>().SelectMany(loop => new[] { loop.Element, loop.Value }).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
+    // The element of a list or a sequence of strings, a key and a value of a map is never null, so a test of it says nothing about the variable.
+    var elements = statements.OfType<IrForEachCollection>().SelectMany(loop => new[] { loop.Element, loop.Value }).Concat(statements.OfType<IrForEachSequence>().Select(loop => loop.Element)).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
     foreach (var statement in statements) {
       switch (statement) {
         case IrDeclare declaration:
