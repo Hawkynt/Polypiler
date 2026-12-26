@@ -9,7 +9,8 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// <summary>
 /// The fields code the constructor runs may read before the constructor assigns them (#3432). JavaScript reads <c>undefined</c> from a
 /// property not stored yet, so a field the constructor hands <c>this</c> on before it is definitely assigned starts as undefined, as
-/// one declared without a value does (#2375): its type is the stated one or undefined.
+/// one declared without a value does (#2375): its type is the stated one or undefined. So does a field the constructor may end
+/// without (#3449): by a return, a branch that does not store it, or a throw once something holds the object.
 /// </summary>
 internal sealed partial class FunctionCollector {
 
@@ -22,6 +23,7 @@ internal sealed partial class FunctionCollector {
     foreach (var owner in this._classes.Where(owner => owner is { Problem: null, IsSynthesized: false, IsValue: false, Constructor: not null })) {
       var construction = new Construction(owner, reach);
       construction.Run(owner.Constructor!.Function.Body, []);
+      construction.Finish(owner.Constructor.Function.Body);
       foreach (var field in owner.Fields.Where(field => !field.IsDeclared && field.Undefined is null && construction.Early.Contains(field.Key)))
         field.Undefined = new Identifier("undefined") { Range = field.Variable.Declaration.Range, Location = field.Variable.Declaration.Location };
     }
@@ -55,13 +57,34 @@ internal sealed partial class FunctionCollector {
       HashSet<string>? exit = null;
       IEnumerable<Statement> statements = body switch { FunctionBody function => function.Body, BlockStatement block => block.Body, _ => [(Statement)body] };
       foreach (var statement in statements) {
-        if (exit is null && Stops(statement))
-          exit = [.. this._assigned];
+        // A statement of the constructor itself, not of a method it runs, that may return lets the object go without what is not assigned yet (#3449).
+        var leaves = inlining.Count == 0 && statement is not (IfStatement or BlockStatement);
+        if (Stops(statement)) {
+          exit ??= [.. this._assigned];
+          if (leaves)
+            this.Leave(this._assigned);
+        }
 
+        HashSet<string>? throwing = leaves && Throws(statement) ? [.. this._assigned] : null;
         this.Step(statement, inlining);
+        // A throw out of the constructor lets the object go only where something holds it already.
+        if (throwing is not null && this._escaped)
+          this.Leave(throwing);
       }
 
       return exit;
+    }
+
+    /// <summary>Takes the end of the constructor's body: unless it never gets there, the object leaves with what it assigned.</summary>
+    public void Finish(Node body) {
+      if (body is not FunctionBody { Body: [.., var last] } || !Ends(last))
+        this.Leave(this._assigned);
+    }
+
+    /// <summary>Takes a place where the object leaves the constructor: a field not assigned there is undefined on it.</summary>
+    private void Leave(HashSet<string> assigned) {
+      foreach (var field in owner.Fields.Where(field => !assigned.Contains(field.Key)))
+        this.Early.Add(field.Key);
     }
 
     /// <summary>Runs one statement.</summary>
@@ -118,12 +141,16 @@ internal sealed partial class FunctionCollector {
       }
     }
 
-    /// <summary>Whether a statement always ends the function: a return or a throw, or a block that ends with one.</summary>
+    /// <summary>Whether a statement always ends the function: a return or a throw, a block that ends with one, or an if both of whose branches do.</summary>
     private static bool Ends(Statement statement) => statement switch {
       ReturnStatement or ThrowStatement => true,
       BlockStatement { Body: [.., var last] } => Ends(last),
+      IfStatement { Alternate: { } alternate } branch => Ends(branch.Consequent) && Ends(alternate),
       _ => false
     };
+
+    /// <summary>Whether a node may throw, by a throw statement outside any function inside it.</summary>
+    private static bool Throws(Node node) => node is ThrowStatement || node is not (IFunction or ClassDeclaration or ClassExpression) && node.ChildNodes.Any(Throws);
 
     /// <summary>Whether a node may end the function, by a return outside any function inside it.</summary>
     private static bool Stops(Node node) => node is ReturnStatement || node is not (IFunction or ClassDeclaration or ClassExpression) && node.ChildNodes.Any(Stops);
