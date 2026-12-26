@@ -27,6 +27,13 @@ internal sealed partial class Lowering {
     if (this._substitutes.TryGetValue(node, out var substitute))
       return substitute;
 
+    // A write to an Array that may be frozen throws, or is refused (#3477).
+    if (this.FrozenWrite(node) is { } frozen)
+      return frozen;
+
+    if (node is AssignmentExpression { Right: AssignmentExpression } chained)
+      this.FrozenChain(chained);
+
     // The key of a key loop is the constant of the key being written out; a test of it against a literal is decided (#1373).
     if (this.KeyOf(node) is { } key)
       return new IrStrConst(key);
@@ -690,8 +697,7 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// The array a call of <c>Object.freeze</c> hands over, which the translation takes as the value of
-  /// the call: an Array, whose elements nothing the translation keeps writes afterwards - a write to a
-  /// frozen Array is the deviation the caveat <c>js-frozen</c> names - or an object of a class of the file that nothing writes
+  /// the call: an Array, every later write to which throws or is refused (#3477), or an object of a class of the file that nothing writes
   /// once it is frozen (#2879), which is no deviation at all. A typed array, which JavaScript refuses to freeze unless it is empty,
   /// an object that may be written afterwards and anything else are refused.
   /// </summary>
@@ -705,7 +711,6 @@ internal sealed partial class Lowering {
     if (types.Of(frozen) is not { Kind: JsKind.Array, IsPlain: true })
       throw this.Unsupported(call, $"Object.freeze of {types.Of(frozen).Describe()}");
 
-    this.Freezes = true;
     return frozen;
   }
 
