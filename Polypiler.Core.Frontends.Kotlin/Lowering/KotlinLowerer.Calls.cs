@@ -773,7 +773,7 @@ internal sealed partial class KotlinLowerer {
       case "equals" when arguments.Count == 1:
         return new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [receiver, Text(0)]);
       case "compareTo" when arguments.Count == 1:
-        return new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [receiver, Text(0)]);
+        return new IrCall(this.StringCompared(), IrType.I32, [receiver, Text(0)]);
       case "substring" when arguments.Count is 1 or 2: {
         var text = this.Once(receiver, "text");
         var start = this.Once(this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0]), "start");
