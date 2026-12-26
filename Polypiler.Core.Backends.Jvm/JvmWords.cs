@@ -18,7 +18,8 @@ namespace Polypiler.Core.Backends.Jvm;
 /// <item>A variable or a parameter is a <c>u64</c> where every read of it gives a word or needs its low bits alone.</item>
 /// <item>A function that others than the module can call too has a copy for the calls inside the module (#3400).</item>
 /// </list>
-/// Arrays, lists and fields keep their <c>BigInteger</c>: they are part of the interface of the generated classes. That
+/// Arrays and lists that never leave the module hold words (<see cref="JvmWordArrays"/>, #3420). Other ones, and fields,
+/// keep their <c>BigInteger</c>: they are part of the interface of the generated classes. That
 /// what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so that
 /// another number, which only a caller can have put there, is an <c>ArithmeticException</c> and no wrong result.
 /// </summary>
@@ -129,6 +130,9 @@ internal static partial class JvmWords {
 
     private JvmWordWalk? _walk;
     private Dictionary<IrLocal, IrLocal> _words = [];
+
+    /// <summary>The variables that hold an array of words, each with the one in its place; the emitter tells variables apart by reference.</summary>
+    private Dictionary<IrLocal, IrLocal> _arrays = [];
     private bool _returnsWord;
     private string _name = "";
 
@@ -152,20 +156,32 @@ internal static partial class JvmWords {
       this._name = function.Name;
       this._walk = facts.WalkOf(function.Name);
       this._words = facts.WordsOf(function.Name).ToDictionary(local => local, local => local with { Type = IrType.U64 });
+      this._arrays = function.Parameters.Concat(function.Locals).Where(local => facts.Arrays.IsHeld(function.Name, local)).Distinct().ToDictionary(local => local, local => local with { Type = JvmWordArrays.Narrow(local.Type) });
       this._returnsWord = facts.ReturnsWord(function.Name);
       return function with {
-        ReturnType = this._returnsWord ? IrType.U64 : function.ReturnType,
+        ReturnType = this._returnsWord ? IrType.U64 : facts.Arrays.ReturnsHeld(function.Name) ? JvmWordArrays.Narrow(function.ReturnType) : function.ReturnType,
         Parameters = [.. function.Parameters.Select(this.Local)],
         Locals = [.. function.Locals.Select(this.Local)],
         Body = this.Block(function.Body)
       };
     }
 
-    private IrLocal Local(IrLocal local) => this._words.GetValueOrDefault(local, local);
+    private IrLocal Local(IrLocal local) => this._arrays.GetValueOrDefault(local) ?? this._words.GetValueOrDefault(local, local);
+
+    /// <summary>Whether an expression gives an array or a list of words.</summary>
+    private bool IsHeld(IrExpr array) => facts.Arrays.IsHeld(this._name, array);
+
+    /// <summary>Whether an expression reads an array or a list of words.</summary>
+    private bool IsHeldLoad(IrExpr expression) => expression.Type.IsBigInt && JvmWordFacts.IsLoad(expression) && this.IsHeld(JvmWordArrays.Holder(expression));
 
     protected override IrStmt Statement(IrStmt statement) => statement switch {
       IrDeclare declare when this._words.TryGetValue(declare.Local, out var word) => declare with { Local = word, Initializer = declare.Initializer is null ? null : this.Low(declare.Initializer) },
       IrAssign assign when this._words.TryGetValue(assign.Local, out var word) => assign with { Local = word, Value = this.Low(assign.Value) },
+      IrDeclare declare when this._arrays.TryGetValue(declare.Local, out var array) => declare with { Local = array, Initializer = declare.Initializer is null ? null : this.Value(declare.Initializer) },
+      IrAssign assign when this._arrays.TryGetValue(assign.Local, out var array) => assign with { Local = array, Value = this.Value(assign.Value) },
+      IrStore store when this.IsHeld(store.Array) => store with { Array = this.Value(store.Array), Index = this.Value(store.Index), Value = this.Low(store.Value) },
+      // The last element of a list, taken off and not used.
+      IrExprStmt { Expression: var expression } evaluated when this.IsHeldLoad(expression) => evaluated with { Expression = this.Low(expression) },
       IrReturn { Value: { } value } result when this._returnsWord => result with { Value = this.Low(value) },
       _ => base.Statement(statement)
     };
@@ -181,7 +197,7 @@ internal static partial class JvmWords {
       IrBind bind => this._words.ContainsKey(bind.Local),
       IrCall call => facts.ReturnsWord(call.Function),
       IrBinary or IrUnary or IrConditional => this.IsWord(expression),
-      _ => false
+      _ => this.IsHeldLoad(expression)
     };
 
     protected override IrExpr Value(IrExpr expression) => expression switch {
@@ -203,9 +219,19 @@ internal static partial class JvmWords {
       switch (expression) {
         case IrCall call:
           return call with {
-            Type = facts.ReturnsWord(call.Function) ? IrType.U64 : call.Type,
+            Type = facts.ReturnsWord(call.Function) ? IrType.U64 : facts.Arrays.ReturnsHeld(call.Function) ? JvmWordArrays.Narrow(call.Type) : call.Type,
             Arguments = [.. call.Arguments.Select((argument, index) => facts.TakesWord(call.Function, index) ? this.Low(argument) : this.Value(argument))]
           };
+        case IrLocalRef { Local: var local } reference when this.IsHeld(reference):
+          return new IrLocalRef(this.Local(local)) { Origins = reference.Origins };
+        case IrBind { Local: var local } bind when this.IsHeld(bind):
+          return new IrBind(this.Local(local), this.Value(bind.Value)) { Origins = bind.Origins };
+        case IrNewArray creation when this.IsHeld(creation):
+          return creation with { Type = JvmWordArrays.Narrow(creation.Type), Length = this.Value(creation.Length) };
+        case IrIntrinsic intrinsic when this.IsHeld(JvmWordArrays.Holder(intrinsic)):
+          return intrinsic with { Type = Narrow(intrinsic.Type), Arguments = this.Elements(intrinsic.Arguments) };
+        case IrCollection collection when this.IsHeld(JvmWordArrays.Holder(collection)):
+          return collection with { Type = Narrow(collection.Type), Arguments = this.Elements(collection.Arguments) };
         case IrLambda: {
           var returns = this._returnsWord;
           this._returnsWord = false;
@@ -217,6 +243,11 @@ internal static partial class JvmWords {
           return base.Inside(expression);
       }
     }
+
+    private static IrType Narrow(IrType type) => type.IsBigInt ? IrType.U64 : JvmWordArrays.IsArray(type) ? JvmWordArrays.Narrow(type) : type;
+
+    /// <summary>The operands of an operation on an array of words: the numbers among them are its elements.</summary>
+    private IReadOnlyList<IrExpr> Elements(IReadOnlyList<IrExpr> operands) => [.. operands.Select(operand => operand.Type.IsBigInt ? this.Low(operand) : this.Value(operand))];
 
     /// <summary>A conversion of an arbitrary-precision integer to a number, of the word it is computed as; <see langword="null"/> where it is none.</summary>
     private IrExpr? FromWord(IrConvert convert, IrExpr operand) {
@@ -246,6 +277,8 @@ internal static partial class JvmWords {
           return new IrBind(word, this.Low(bind.Value)) { Origins = expression.Origins };
         case IrCall call when facts.ReturnsWord(call.Function):
           return this.Inside(call);
+        case var load when this.IsHeldLoad(load):
+          return this.Inside(load);
         case IrConditional choice:
           return new IrConditional(this.Value(choice.Condition), this.Low(choice.WhenTrue), this.Low(choice.WhenFalse)) { Origins = expression.Origins };
         case IrConvert { Operand: var operand } when operand.Type.Integral.IsInteger:
@@ -260,7 +293,7 @@ internal static partial class JvmWords {
         case IrBinary binary when this.IsLow(binary):
           return new IrBinary(binary.Op, this.Low(binary.Left), binary.Op is IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight ? this.Value(binary.Right) : this.Low(binary.Right)) { Origins = expression.Origins };
         default:
-          return new IrConvert(IrType.U64, this.Inside(expression), JvmWordFacts.IsLoad(expression) && facts.HoldsWords ? IrConversion.Trap : IrConversion.Wrap);
+          return new IrConvert(IrType.U64, this.Inside(expression), facts.IsWordLoad(this._name, expression) ? IrConversion.Trap : IrConversion.Wrap);
       }
     }
 

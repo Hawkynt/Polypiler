@@ -6,7 +6,7 @@ using Polypiler.Cli;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -45,14 +45,7 @@ public sealed class JvmSlotOrderSteps {
     var calls = string.Concat(arguments.Replace("and", ",", StringComparison.Ordinal).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
       .Select(argument => $"    System.out.println(Slots.f({argument}));\n"));
     File.WriteAllText(Path.Combine(this._work!.FullName, "Harness.java"), $"public class Harness {{\n  public static void main(String[] args) {{\n{calls}  }}\n}}\n");
-    this.Succeeds("javac", "-cp", ".", "Harness.java");
-    Assert.That(this.Succeeds("java", "-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness").Split('\n'), Is.EqualTo(walked.Split(' ')));
-  }
-
-  private string Succeeds(string tool, params string[] arguments) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, this._work!.FullName);
-    Assert.That(exitCode, Is.Zero, error);
-    return output.ReplaceLineEndings("\n").Trim();
+    Assert.That(JvmTools.Harness(this._work!.FullName).Split('\n'), Is.EqualTo(walked.Split(' ')));
   }
 
 }

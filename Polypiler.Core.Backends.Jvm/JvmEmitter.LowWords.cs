@@ -45,6 +45,8 @@ public static partial class JvmEmitter {
           => Over(this.LowWordOf(shift.Left), low => new IrBinary(IrBinaryOp.ShiftLeft, low, shift.Right)),
         IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary
           => this.LowWordOf(binary),
+        IrConditional choice when this.LowWordOf(choice.WhenTrue) is { Cuts: 0 } whenTrue && this.LowWordOf(choice.WhenFalse) is { Cuts: 0 } whenFalse
+          => new(new IrConditional(choice.Condition, whenTrue.Value, whenFalse.Value), 0),
         _ => Cut(value)
       };
 
