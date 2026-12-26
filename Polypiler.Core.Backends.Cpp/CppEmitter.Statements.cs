@@ -47,7 +47,7 @@ public static partial class CppEmitter {
             var buf = this.Temp("ply_sa");
             text.Append(pad).Append("std::vector<").Append(elemCpp).Append("> ").Append(buf)
               .Append(" = ").Append(CppHelpers.NewArray).Append('<').Append(elemCpp).Append(">(")
-              .Append(this.EmitExpr(sa.Arguments[0])).Append(");\n");
+              .Append(this.EmitAlone(sa.Arguments[0])).Append(");\n");
             if (sa.Type.IsPointer) {
               text.Append(pad).Append(elemCpp).Append("* ").Append(name).Append(" = ")
                 .Append(buf).Append(".empty() ? nullptr : ").Append(buf).Append(".data();\n");
@@ -66,25 +66,25 @@ public static partial class CppEmitter {
             type = "auto";
           if (this._capturedLocals.Contains(declare.Local)) {
             this._sourceIncludes.Add("<memory>");
-            text.Append(pad).Append("auto ").Append(name).Append(" = std::make_shared<").Append(type).Append(">(").Append(init).Append(");\n");
+            text.Append(pad).Append("auto ").Append(name).Append(" = std::make_shared<").Append(type).Append(">(").Append(CppText.Alone(init)).Append(");\n");
           } else {
-            text.Append(pad).Append(type).Append(' ').Append(name).Append(" = ").Append(init).Append(";\n");
+            text.Append(pad).Append(type).Append(' ').Append(name).Append(" = ").Append(CppText.Alone(init)).Append(";\n");
           }
           break;
         }
 
         case IrAssign assign:
-          text.Append(pad).Append($"{this.LocalAccess(assign.Local)} = {this.EmitExpr(assign.Value)}").Append(";\n");
+          text.Append(pad).Append($"{this.LocalAccess(assign.Local)} = {this.EmitAlone(assign.Value)}").Append(";\n");
           break;
 
         case IrGlobalAssign globalAssign:
-          text.Append(pad).Append(this._globalNames[globalAssign.Global]).Append(" = ").Append(this.EmitExpr(globalAssign.Value)).Append(";\n");
+          text.Append(pad).Append(this._globalNames[globalAssign.Global]).Append(" = ").Append(this.EmitAlone(globalAssign.Value)).Append(";\n");
           break;
 
         case IrStore store:
           this.UseHelper(CppHelpers.ArrayAt);
-          text.Append(pad).Append(CppHelpers.ArrayAt).Append('(').Append(this.EmitHeld(store.Array))
-            .Append(", ").Append(this.EmitExpr(store.Index)).Append(") = ").Append(this.EmitExpr(store.Value)).Append(";\n");
+          text.Append(pad).Append(CppHelpers.ArrayAt).Append('(').Append(CppText.Alone(this.EmitHeld(store.Array)))
+            .Append(", ").Append(this.EmitAlone(store.Index)).Append(") = ").Append(this.EmitAlone(store.Value)).Append(";\n");
           break;
 
         case IrFieldStore fieldStore:
@@ -93,11 +93,11 @@ public static partial class CppEmitter {
 
         // A value nobody reads: g++ warns of a statement without an effect, and of a parameter without a use.
         case IrExprStmt { Expression: var value } when IrPurity.IsPure(value):
-          text.Append(pad).Append("static_cast<void>(").Append(this.EmitExpr(value)).Append(");\n");
+          text.Append(pad).Append("static_cast<void>(").Append(this.EmitAlone(value)).Append(");\n");
           break;
 
         case IrExprStmt exprStmt:
-          text.Append(pad).Append(this.EmitExpr(exprStmt.Expression)).Append(";\n");
+          text.Append(pad).Append(this.EmitAlone(exprStmt.Expression)).Append(";\n");
           break;
 
         case IrIf @if:
@@ -105,7 +105,7 @@ public static partial class CppEmitter {
           break;
 
         case IrWhile @while:
-          text.Append(pad).Append("while (").Append(this.EmitExpr(@while.Condition)).Append(") {\n");
+          text.Append(pad).Append("while (").Append(this.EmitCondition(@while.Condition)).Append(") {\n");
           this.EmitBlockStatements(@while.Body, text, indent + 1);
           text.Append(pad).Append("}\n");
           break;
@@ -113,7 +113,7 @@ public static partial class CppEmitter {
         case IrDoWhile doWhile:
           text.Append(pad).Append("do {\n");
           this.EmitBlockStatements(doWhile.Body, text, indent + 1);
-          text.Append(pad).Append("} while (").Append(this.EmitExpr(doWhile.Condition)).Append(");\n");
+          text.Append(pad).Append("} while (").Append(this.EmitCondition(doWhile.Condition)).Append(");\n");
           break;
 
         case IrFor @for:
@@ -138,9 +138,9 @@ public static partial class CppEmitter {
               text.Append(pad).Append("return PlyTask<void>::completed();\n");
             else
               text.Append(pad).Append("return PlyTask<").Append(this.CppType(asyncElem, inHeader: false, this._forms.ResultOf(this._currentFunction!)?.Element))
-                .Append(">::from_result(").Append(this.EmitExpr(ret.Value!)).Append(");\n");
+                .Append(">::from_result(").Append(this.EmitAlone(ret.Value!)).Append(");\n");
           } else if (ret.Value is { } val) {
-            text.Append(pad).Append("return ").Append(this.EmitExpr(val)).Append(";\n");
+            text.Append(pad).Append("return ").Append(this.EmitAlone(val)).Append(";\n");
           } else {
             text.Append(pad).Append("return;\n");
           }
@@ -167,7 +167,7 @@ public static partial class CppEmitter {
           break;
 
         case IrYield yieldStmt:
-          text.Append(pad).Append(this._seqVecName).Append(".push_back(").Append(this.EmitExpr(yieldStmt.Value)).Append(");\n");
+          text.Append(pad).Append(this._seqVecName).Append(".push_back(").Append(this.EmitAlone(yieldStmt.Value)).Append(");\n");
           break;
 
         case IrYieldBreak:
@@ -177,7 +177,7 @@ public static partial class CppEmitter {
         case IrYieldFrom yieldFrom: {
           this._sourceIncludes.Add("<utility>");
           var itemVar = this.Temp("ply_item");
-          text.Append(pad).Append("for (auto&& ").Append(itemVar).Append(" : (").Append(this.EmitExpr(yieldFrom.Sequence)).Append(")()) {\n");
+          text.Append(pad).Append("for (auto&& ").Append(itemVar).Append(" : ").Append(CppText.Operand(this.EmitExpr(yieldFrom.Sequence))).Append("()) {\n");
           text.Append(Indent(indent + 1)).Append(this._seqVecName).Append(".push_back(std::move(").Append(itemVar).Append("));\n");
           text.Append(pad).Append("}\n");
           break;
@@ -204,17 +204,17 @@ public static partial class CppEmitter {
         this.EmitClassFieldStore(store, text, indent);
         return;
       }
-      text.Append(pad).Append(this.EmitExpr(store.Target)).Append('.').Append(this._fieldNames[store.Field])
-        .Append(" = ").Append(this.EmitExpr(store.Value)).Append(";\n");
+      text.Append(pad).Append(CppText.Member(this.EmitExpr(store.Target), this._fieldNames[store.Field]))
+        .Append(" = ").Append(this.EmitAlone(store.Value)).Append(";\n");
     }
 
     private void EmitIf(IrIf @if, StringBuilder text, int indent) {
       var pad = Indent(indent);
-      text.Append(pad).Append("if (").Append(this.EmitExpr(@if.Condition)).Append(") {\n");
+      text.Append(pad).Append("if (").Append(this.EmitCondition(@if.Condition)).Append(") {\n");
       this.EmitBlockStatements(@if.Then, text, indent + 1);
       var currentElse = @if.Else;
       while (currentElse is { Statements: [IrIf nested] }) {
-        text.Append(pad).Append("} else if (").Append(this.EmitExpr(nested.Condition)).Append(") {\n");
+        text.Append(pad).Append("} else if (").Append(this.EmitCondition(nested.Condition)).Append(") {\n");
         this.EmitBlockStatements(nested.Then, text, indent + 1);
         currentElse = nested.Else;
       }
@@ -230,7 +230,7 @@ public static partial class CppEmitter {
         return;
 
       var pad = Indent(indent);
-      var cond = this.EmitExpr(@for.Condition);
+      var cond = this.EmitCondition(@for.Condition);
       var capturedPerIter = @for.PerIteration.Where(this._capturedLocals.Contains).ToList();
       if (capturedPerIter.Count == 0 && @for.Step.Statements.Count == 0) {
         text.Append(pad).Append("while (").Append(cond).Append(") {\n");
@@ -254,7 +254,7 @@ public static partial class CppEmitter {
       var pad = Indent(indent);
       var casePad = Indent(indent + 1);
       var selType = @switch.Value.Type;
-      text.Append(pad).Append("switch (").Append(this.EmitExpr(@switch.Value)).Append(") {\n");
+      text.Append(pad).Append("switch (").Append(this.EmitAlone(@switch.Value)).Append(") {\n");
       var hasDefault = false;
       foreach (var section in @switch.Sections) {
         foreach (var label in section.Labels)
@@ -304,7 +304,7 @@ public static partial class CppEmitter {
           text.Append(' ').Append(this.LocalName(@catch.Local));
         text.Append(") {\n");
         if (@catch.Filter is { } filter)
-          text.Append(Indent(indent + 1)).Append("if (!(").Append(this.EmitExpr(filter)).Append(")) throw;\n");
+          text.Append(Indent(indent + 1)).Append("if (").Append(CppText.Alone(CppText.Not(this.EmitExpr(filter)))).Append(") throw;\n");
         this.EmitBlockStatements(@catch.Body, text, indent + 1);
       }
       text.Append(pad).Append("}\n");
@@ -318,7 +318,7 @@ public static partial class CppEmitter {
       if (this.FormOf(each.Collection) is { IsShared: true }) {
         // The loop walks the collection it began with, whatever the place it was read from is given meanwhile.
         var walked = this.Temp("ply_walked");
-        text.Append(pad).Append("const auto ").Append(walked).Append(" = ").Append(this.EmitExpr(each.Collection)).Append(";\n");
+        text.Append(pad).Append("const auto ").Append(walked).Append(" = ").Append(this.EmitAlone(each.Collection)).Append(";\n");
         collection = this.FormOf(each.Collection)!.MayBeNull ? $"{CppHelpers.Deref}({walked})" : $"*{walked}";
       }
 
@@ -329,10 +329,10 @@ public static partial class CppEmitter {
         if (this._capturedLocals.Contains(elem)) {
           this._sourceIncludes.Add("<memory>");
           var raw = this.Temp("ply_el");
-          text.Append(pad).Append("for (const auto& ").Append(raw).Append(" : ").Append(collection).Append(") {\n");
+          text.Append(pad).Append("for (const auto& ").Append(raw).Append(" : ").Append(CppText.Alone(collection)).Append(") {\n");
           text.Append(innerPad).Append(attr).Append("auto ").Append(this.LocalName(elem)).Append(" = std::make_shared<").Append(elemType).Append(">(").Append(raw).Append(");\n");
         } else {
-          text.Append(pad).Append("for (").Append(attr).Append(elemType).Append(' ').Append(this.LocalName(elem)).Append(" : ").Append(collection).Append(") {\n");
+          text.Append(pad).Append("for (").Append(attr).Append(elemType).Append(' ').Append(this.LocalName(elem)).Append(" : ").Append(CppText.Alone(collection)).Append(") {\n");
         }
         this.EmitBlockStatements(each.Body, text, indent + 1);
         text.Append(pad).Append("}\n");
@@ -340,7 +340,7 @@ public static partial class CppEmitter {
       }
 
       var entryVar = this.Temp("ply_e");
-      text.Append(pad).Append("for (const auto& ").Append(entryVar).Append(" : (").Append(collection).Append(").entries) {\n");
+      text.Append(pad).Append("for (const auto& ").Append(entryVar).Append(" : ").Append(CppText.Member(collection, "entries")).Append(") {\n");
       text.Append(innerPad).Append("if (!").Append(entryVar).Append(".occupied) continue;\n");
       if (each.Element is { } keyLocal) {
         var keyType = this.TypeOf(keyLocal);
@@ -375,10 +375,10 @@ public static partial class CppEmitter {
       if (this._capturedLocals.Contains(elem)) {
         this._sourceIncludes.Add("<memory>");
         var raw = this.Temp("ply_el");
-        text.Append(pad).Append("for (const auto& ").Append(raw).Append(" : (").Append(this.EmitExpr(each.Sequence)).Append(")()) {\n");
+        text.Append(pad).Append("for (const auto& ").Append(raw).Append(" : ").Append(CppText.Operand(this.EmitExpr(each.Sequence))).Append("()) {\n");
         text.Append(Indent(indent + 1)).Append(attr).Append("auto ").Append(this.LocalName(elem)).Append(" = std::make_shared<").Append(elemType).Append(">(").Append(raw).Append(");\n");
       } else {
-        text.Append(pad).Append("for (").Append(attr).Append(elemType).Append(' ').Append(this.LocalName(elem)).Append(" : (").Append(this.EmitExpr(each.Sequence)).Append(")()) {\n");
+        text.Append(pad).Append("for (").Append(attr).Append(elemType).Append(' ').Append(this.LocalName(elem)).Append(" : ").Append(CppText.Operand(this.EmitExpr(each.Sequence))).Append("()) {\n");
       }
       this.EmitBlockStatements(each.Body, text, indent + 1);
       text.Append(pad).Append("}\n");
@@ -389,7 +389,7 @@ public static partial class CppEmitter {
       text.Append(pad).Append("{\n");
       var resName = this.LocalName(@using.Resource);
       var resType = this.CppType(@using.Resource.Type, inHeader: false);
-      text.Append(Indent(indent + 1)).Append(resType).Append(' ').Append(resName).Append(" = ").Append(this.EmitExpr(@using.Initializer)).Append(";\n");
+      text.Append(Indent(indent + 1)).Append(resType).Append(' ').Append(resName).Append(" = ").Append(this.EmitAlone(@using.Initializer)).Append(";\n");
       this.UseHelper(CppHelpers.ScopeGuard);
       var guardVar = this.Temp("ply_dispose");
       var methodName = this._methodNames[@using.Dispose];

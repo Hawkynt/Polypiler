@@ -401,7 +401,7 @@ public static partial class CppEmitter {
 
         var form = this._forms.Of(global);
         var type = this.CppType(global.Type, inHeader: false, form);
-        var init = global.Initializer is { } expr ? this.EmitExpr(expr) : this.DefaultValue(global.Type, form);
+        var init = global.Initializer is { } expr ? this.EmitAlone(expr) : this.DefaultValue(global.Type, form);
         text.Append(type).Append(' ').Append(name).Append(" = ").Append(init).Append(";\n");
       }
     }

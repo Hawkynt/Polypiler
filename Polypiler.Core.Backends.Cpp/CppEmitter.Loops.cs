@@ -36,7 +36,7 @@ public static partial class CppEmitter {
         return true;
 
       var value = this.HeldValue(counter, declare.Initializer ?? new IrConst(counter.Type, 0));
-      return this.TryEmitStepped(loop, $"{this.TypeOf(counter)} {this.LocalName(counter)} = {Unwrapped(value)}", text, indent);
+      return this.TryEmitStepped(loop, $"{this.TypeOf(counter)} {this.LocalName(counter)} = {CppText.Alone(value)}", text, indent);
     }
 
     /// <summary>
@@ -56,7 +56,7 @@ public static partial class CppEmitter {
       var pad = Indent(indent);
       var unused = CollectReferencedLocals(each.Rest).Contains(each.Element) ? "" : "[[maybe_unused]] ";
       text.Append(pad).Append("for (").Append(unused).Append(this.TypeOf(each.Element)).Append(' ').Append(this.LocalName(each.Element))
-        .Append(" : ").Append(this.EmitHeld(each.Sequence)).Append(") {\n");
+        .Append(" : ").Append(CppText.Alone(this.EmitHeld(each.Sequence))).Append(") {\n");
       this.EmitBlockStatements(each.Rest, text, indent + 1);
       text.Append(pad).Append("}\n");
       return true;
@@ -73,7 +73,7 @@ public static partial class CppEmitter {
         return false;
 
       var pad = Indent(indent);
-      text.Append(pad).Append("for (").Append(start).Append("; ").Append(Unwrapped(this.EmitExpr(loop.Condition))).Append("; ")
+      text.Append(pad).Append("for (").Append(start).Append("; ").Append(this.EmitCondition(loop.Condition)).Append("; ")
         .Append(this.EmitAdvance(loop)).Append(") {\n");
       this.EmitBlockStatements(loop.Body, text, indent + 1);
       text.Append(pad).Append("}\n");
@@ -98,7 +98,7 @@ public static partial class CppEmitter {
         }
       }
 
-      return statement is IrAssign assign ? $"{this.LocalAccess(assign.Local)} = {this.EmitExpr(assign.Value)}" : this.EmitExpr(((IrExprStmt)statement).Expression);
+      return statement is IrAssign assign ? $"{this.LocalAccess(assign.Local)} = {this.EmitAlone(assign.Value)}" : this.EmitAlone(((IrExprStmt)statement).Expression);
     }
 
   }
