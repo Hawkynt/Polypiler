@@ -52,6 +52,7 @@ public static partial class JvmEmitter {
       this._foreignFunctions = module.ForeignFunctions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this._bigConstants = BigConstants(module);
       this._wordFields = new(module);
+      this._ownArrays = new(() => new(module));
 
       foreach (var decl in module.Types) {
         if (decl is IrInterfaceType iface) {
