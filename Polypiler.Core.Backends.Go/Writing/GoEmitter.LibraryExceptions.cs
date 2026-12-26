@@ -209,6 +209,10 @@ public static partial class GoEmitter {
               foreach (var indexed in operation.Arguments.Where(argument => argument.Type.IsArray || argument.Type.IsString || argument.Type.IsView))
                 Index(indexed);
 
+              // A word of a list (GoWordCalls).
+              if (operation.Arguments.Any(argument => argument.Type.IsList))
+                classes.Add(_ofLists);
+
               break;
             case IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListSet or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt }:
               classes.Add(_ofLists);

@@ -586,6 +586,8 @@ public static class CSharpHostFiles {
   /// read. A read or write of a closed file throws <c>InvalidOperationException</c>, one the mode does
   /// not allow <c>NotSupportedException</c>; every failure of the host is an <c>IoError</c>.
   /// <c>Input</c> is standard input, read as UTF-8 with its line ends untranslated (#1844).
+  /// <c>StreamOpen</c> and <c>StreamCreate</c> open a file to read and create one to write as the
+  /// <c>FileStream</c> itself (#2745), checked and failing as <c>Open</c> does.
   /// </summary>
   public static readonly string HostFile = $$"""
     public sealed class HostFile {
@@ -617,14 +619,26 @@ public static class CSharpHostFiles {
       }
 
       public static HostFile Open(string path, int mode, int encoding, int newline) {
+        global::System.IO.FileStream stream = Opened(path, mode);
+        return new HostFile(stream, mode == 0, encoding, newline, mode != 2 || stream.Length == 0);
+      }
+
+      public static global::System.IO.Stream StreamOpen(string path) {
+        return Opened(path, 0);
+      }
+
+      public static global::System.IO.Stream StreamCreate(string path) {
+        return Opened(path, 1);
+      }
+
+      private static global::System.IO.FileStream Opened(string path, int mode) {
         Check(path);
         if (mode == 3 && Exists(path))
           throw new IoError({{(int)IrIoErrorKind.AlreadyExists}}, path, "File exists");
 
         global::System.IO.FileMode opening = mode == 0 ? global::System.IO.FileMode.Open : mode == 1 ? global::System.IO.FileMode.Create : mode == 2 ? global::System.IO.FileMode.Append : global::System.IO.FileMode.CreateNew;
-        global::System.IO.FileStream stream;
         try {
-          stream = new global::System.IO.FileStream(path, opening, mode == 0 ? global::System.IO.FileAccess.Read : global::System.IO.FileAccess.Write, global::System.IO.FileShare.ReadWrite);
+          return new global::System.IO.FileStream(path, opening, mode == 0 ? global::System.IO.FileAccess.Read : global::System.IO.FileAccess.Write, global::System.IO.FileShare.ReadWrite);
         } catch (global::System.IO.FileNotFoundException exception) {
           throw new IoError({{(int)IrIoErrorKind.NotFound}}, path, exception.Message);
         } catch (global::System.IO.DirectoryNotFoundException exception) {
@@ -634,8 +648,6 @@ public static class CSharpHostFiles {
         } catch (global::System.IO.IOException exception) {
           throw new IoError(mode == 3 && Exists(path) ? 3 : 0, path, exception.Message);
         }
-
-        return new HostFile(stream, mode == 0, encoding, newline, mode != 2 || stream.Length == 0);
       }
 
       public static HostFile Input() {

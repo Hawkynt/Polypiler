@@ -1,8 +1,11 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core;
+using Polypiler.Core.Backends.Go;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Target;
 using Polypiler.Prototype.Testing;
 using static Polypiler.Tests.Backends.Go.GoIr;
 
@@ -97,6 +100,18 @@ public sealed class LibraryExceptionTests {
   [TestCase("public static int F(List<int> a, int[] b, int k) { k = b[k]; try { return a[k]; } catch (ArgumentException) { return 1; } }", true, TestName = "Go library exception: an index in front of the try")]
   public void AnIndexOutOfRange_IsOfWhatTheBodyIndexes(string members, bool taken)
     => Assert.That(Text(members).Contains("\"index out of range\", \"slice bounds out of range\"", StringComparison.Ordinal), Is.EqualTo(taken));
+
+  /// <summary>A word of a list (#3360) is outside it with the class an element is.</summary>
+  [TestCase("List<byte>", "ArgumentOutOfRangeException", true)]
+  [TestCase("List<byte>", "IndexOutOfRangeException", false)]
+  [TestCase("byte[]", "IndexOutOfRangeException", true)]
+  [TestCase("byte[]", "ArgumentOutOfRangeException", false)]
+  public void AWordOutOfRange_IsOfWhatItIsReadFrom(string type, string caught, bool taken) {
+    var module = Import($"static uint W(uint a, uint b, uint c, uint d) => a | b << 8 | c << 16 | d << 24; public static uint F({type} l, int k) {{ try {{ return W(l[k], l[k + 1], l[k + 2], l[k + 3]); }} catch ({caught}) {{ return 1; }} }}");
+    var text = string.Join("\n", GoEmitter.Emit(module, GoProfile.Default, FloatMode.Accurate, null, TargetPassOptions.Default).Files.Select(file => file.Content));
+    Assert.That(text, Does.Contain("binary.LittleEndian.Uint32("));
+    Assert.That(text.Contains("\"index out of range\", \"slice bounds out of range\"", StringComparison.Ordinal), Is.EqualTo(taken));
+  }
 
   [Test]
   public void TwoTriesThatIndexDifferently_HaveATestEach() {
