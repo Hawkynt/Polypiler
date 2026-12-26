@@ -356,6 +356,10 @@ public sealed class CipherKatRustTests {
           }
       }
 
+      impl Instance for Concrete {}
+
+      impl Instance for Third {}
+
       pub fn concrete_set_key(this: &Concrete, key: &[u8]) {}
 
       """);
@@ -368,6 +372,70 @@ public sealed class CipherKatRustTests {
     Assert.That(text, Does.Contain("\"the instance of Instance is none of the classes that have the step\""));
     Assert.That(Body(api, Vector(steps: """[{"set":"label","value":{"t":"number","v":1}}]""")), Does.Contain("\"the translation of Instance has no property 'label' to set\""));
     Assert.That(Api(Framework + "pub trait Instance {\n" + Plain + "\n}\n").Conversions(), Is.Empty, "a translation without PlyObject has no conversions");
+  }
+
+  /// <summary>
+  /// Happy path, equivalence classes and the error path (#3561): a property set on the classes the instance may be -
+  /// every class below its stated one, at any depth - and never on a class beside it that has a field of the name, as
+  /// the aad of a test case is not the aad of aead/deoxys-ii.js's instance; a property none of them has is the named
+  /// error it always was.
+  /// </summary>
+  [Test]
+  public void Test_SetsAPropertyOnTheClassesBelowTheStatedOne_NotOnAClassBesideIt() {
+    var api = Api(Framework + """
+      pub trait PlyObject {
+          fn into_instance(self: Rc<Self>) -> Option<Rc<dyn Instance>>;
+
+          fn into_test_case(self: Rc<Self>) -> Option<Rc<TestCase>>;
+
+          fn into_narrow(self: Rc<Self>) -> Option<Rc<Narrow>>;
+
+          fn into_wide(self: Rc<Self>) -> Option<Rc<Wide>>;
+      }
+
+      pub trait Instance: PlyObject {
+          fn feed(&self, data: &[u8]);
+
+          fn result(&self) -> Vec<u8>;
+      }
+
+      pub trait Middle: Instance {}
+
+      pub struct TestCase {
+          pub aad: RefCell<Vec<u8>>,
+      }
+
+      pub struct Narrow {
+          aad: RefCell<Vec<u8>>,
+      }
+
+      pub struct Wide {
+          aad: RefCell<Vec<u8>>,
+      }
+
+      impl Instance for Narrow {}
+
+      impl Middle for Wide {}
+
+      impl Narrow {
+          pub fn field_aad(&self) -> &RefCell<Vec<u8>> {
+              &self.aad
+          }
+      }
+
+      impl Wide {
+          pub fn field_aad(&self) -> &RefCell<Vec<u8>> {
+              &self.aad
+          }
+      }
+
+      """);
+    var text = Body(api, Vector(steps: """[{"set":"aad","value":{"t":"bytes","v":"01"}}]"""));
+    Assert.That(text, Does.Contain("match Rc::clone(&instance).into_narrow() {"), "a class right below the stated one");
+    Assert.That(text, Does.Contain("match Rc::clone(&instance).into_wide() {"), "a class below one below it");
+    Assert.That(text, Does.Contain("Some(concrete) => *concrete.field_aad().borrow_mut() = vec![1],"));
+    Assert.That(text, Does.Not.Contain("into_test_case"), "a class beside the stated one is not tried, though it has the field");
+    Assert.That(Body(api, Vector(steps: """[{"set":"label","value":{"t":"number","v":1}}]""")), Does.Contain("\"the translation of Instance has no property 'label' to set\""));
   }
 
   /// <summary>
@@ -435,6 +503,8 @@ public sealed class CipherKatRustTests {
           pub rounds: Cell<i32>,
           secret: Cell<i32>,
       }
+
+      impl Instance for Mode {}
 
       """);
     Assert.That(api.Field("Mode", "iv1"), Is.EqualTo("RefCell<Option<Vec<u8>>>"));

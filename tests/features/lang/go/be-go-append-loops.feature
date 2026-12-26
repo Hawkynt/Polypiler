@@ -2,7 +2,8 @@
 Feature: Go backend: loops that append an array
   A loop that appends every element of an array or a list is Go's one append of all of them (#3103),
   one over consecutive elements the append of a range, and one that fills a new array with all of them a copy
-  (#3378); a loop without passes never touches the list.
+  (#3378); a loop without passes never touches the list. Any other loop over the indexes of one is a range (#3430).
+  The bytes a function makes of a word are appended by encoding/binary (#3453).
 
   Scenario: Feeding bytes to an object is one append
     Given the JavaScript source "class C { constructor() { this.b = []; } feed(d) { for (let i = 0; i < d.length; i++) this.b.push(d[i]); } } export function f(n) { const c = new C(); const d = [n | 0, 7]; c.feed(d); c.feed(d); return c.b.length * 100 + c.b[2]; }"
@@ -39,3 +40,27 @@ Feature: Go backend: loops that append an array
     When it is translated to Go
     Then the package contains "if len(*d) > 0 {"
     And "h" of 5 is 5 and of 0 is 0
+
+  Scenario: A loop that reads the elements is a range over them
+    Given the C# source "public static class S { public static int F(int n) { var d = new[] { n, 7, 9 }; var s = 0; for (var i = 0; i < d.Length; i++) s = s * 3 + d[i]; return s; } }"
+    When it is translated to Go
+    Then the package contains "for _, x := range d {"
+    And "F" of 1 is 39 and of -2 is 12
+
+  Scenario: A loop whose body changes the list stays a counted one
+    Given the JavaScript source "export function g(n) { const l = [n | 0]; for (let i = 0; i < l.length; i++) if (l.length < 5) l.push(l[i] + 1); return l.length * 100 + l[4]; }"
+    When it is translated to Go
+    Then the package does not contain "range"
+    And "g" of 1 is 505 and of 3 is 507
+
+  Scenario: The bytes of a word are appended at once
+    Given the JavaScript source "/** @param {uint32} w */ function u(w) { w = w >>> 0; return [w & 0xFF, (w >>> 8) & 0xFF, (w >>> 16) & 0xFF, (w >>> 24) & 0xFF]; } export function f(n) { const l = []; l.push(...u(((n | 0) + 258) >>> 0)); l.push(...u((n | 0) >>> 0)); return l.length * 1000 + l[0] * 10 + l[1]; }"
+    When it is translated to Go
+    Then the package contains "binary.LittleEndian.AppendUint32(*l, "
+    And "f" of 0 is 8021 and of 1 is 8031
+
+  Scenario: Bytes in another order stay appended one by one
+    Given the JavaScript source "/** @param {uint32} w */ function u(w) { w = w >>> 0; return [(w >>> 8) & 0xFF, w & 0xFF, (w >>> 24) & 0xFF, (w >>> 16) & 0xFF]; } export function f(n) { const l = []; l.push(...u(((n | 0) + 258) >>> 0)); return l.length * 1000 + l[0] * 10 + l[1]; }"
+    When it is translated to Go
+    Then the package does not contain "encoding/binary"
+    And "f" of 0 is 4012 and of 1 is 4013

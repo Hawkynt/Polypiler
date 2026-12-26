@@ -43,6 +43,9 @@ internal sealed class JvmWordFacts {
   /// <summary>Those of them no reference is bound to, which a write through it would change unseen.</summary>
   private readonly HashSet<string> _followed;
 
+  /// <summary>Those of them of which, as far as is known, no read needs more than the low 64 bits (#3611).</summary>
+  private readonly HashSet<string> _low;
+
   /// <summary>What the functions of the module write.</summary>
   private readonly IrEffectTable _effects;
 
@@ -52,6 +55,7 @@ internal sealed class JvmWordFacts {
   private readonly Dictionary<string, JvmWholeRange?> _results = new(StringComparer.Ordinal);
   private readonly Dictionary<string, JvmWordWalk> _walks = new(StringComparer.Ordinal);
   private readonly Dictionary<string, HashSet<IrLocal>> _words = new(StringComparer.Ordinal);
+  private readonly Dictionary<string, HashSet<IrLocal>> _pairs = new(StringComparer.Ordinal);
   private readonly Dictionary<IrBlock, bool> _gathers = new(ReferenceEqualityComparer.Instance);
   private readonly Dictionary<IrModuleConst, JvmWholeRange?> _constants = new(ReferenceEqualityComparer.Instance);
   private int _visits;
@@ -76,6 +80,8 @@ internal sealed class JvmWordFacts {
     var initial = module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).ToList();
     var nodes = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(initial).ToList();
     this._followed = [.. this._internal.Except(nodes.OfType<IrRef>().Select(reference => reference.Place).OfType<IrFieldLoad>().Select(place => place.Field.Name))];
+    // A field the module never reads is there for somebody else.
+    this._low = [.. this._followed.Intersect(nodes.OfType<IrFieldLoad>().Select(load => load.Field.Name))];
     this._effects = IrEffectQuery.Of(module);
     this._values = nodes.Select(node => node switch {
       IrFunctionRef reference => reference.Function,
@@ -103,6 +109,17 @@ internal sealed class JvmWordFacts {
 
   /// <summary>Whether a field holds words alone and is no part of the interface of its class, so that it can be a <c>long</c> (#3577).</summary>
   public bool IsWordField(IrField field) => field.Type.IsBigInt && this._internal.Contains(field.Name) && this.Arrays.HasWords(field);
+
+  /// <summary>
+  /// Whether a field is a <c>long</c>: one of words, or one that gets other numbers too, of which every read gives a word at
+  /// that place or needs the low 64 bits alone (#3611). Of the latter there are at first all that can be, then those without
+  /// the ones of <see cref="Widen(IrField)"/>.
+  /// </summary>
+  public bool IsHeldField(IrField field) => this.IsWordField(field) || field.Type.IsBigInt && this._low.Contains(field.Name);
+
+  /// <summary>Takes a field back that is read whole at a place where it may be no word.</summary>
+  /// <returns>Whether it was held in a <c>long</c> until now, though it is none of words.</returns>
+  public bool Widen(IrField field) => !this.IsWordField(field) && this._low.Remove(field.Name);
 
   /// <summary>Whether the numbers of a field are known where the function that writes it goes on (#3607).</summary>
   public bool IsFollowed(IrField field) => field.Type.IsBigInt && this._followed.Contains(field.Name);
@@ -137,9 +154,24 @@ internal sealed class JvmWordFacts {
   /// </summary>
   public IReadOnlySet<IrLocal> WordsOf(string function) => this._words.TryGetValue(function, out var words) ? words : ImmutableHashSet<IrLocal>.Empty;
 
-  /// <summary>Takes a variable back that is read whole at a place where it may be no word.</summary>
-  /// <returns>Whether it was held in a <c>long</c> until now.</returns>
-  public bool Widen(string function, IrLocal local) => this._words[function].Remove(local);
+  /// <summary>The variables of a function that are held in two <c>long</c>, as one was not enough (#3629).</summary>
+  public IReadOnlySet<IrLocal> PairsOf(string function) => this._pairs.TryGetValue(function, out var pairs) ? pairs : ImmutableHashSet<IrLocal>.Empty;
+
+  /// <summary>
+  /// Takes a variable back that is read whole at a place where it may be no word: from one <c>long</c> to two, a parameter
+  /// aside, and from there to an arbitrary-precision integer.
+  /// </summary>
+  /// <returns>Whether it was held in one or two until now.</returns>
+  public bool Widen(string function, IrLocal local) {
+    if (!this._words[function].Remove(local))
+      return this._pairs[function].Remove(local);
+    if (!this.IsParameter(function, local))
+      this._pairs[function].Add(local);
+    return true;
+  }
+
+  /// <summary>Whether a variable is a parameter of a function.</summary>
+  public bool IsParameter(string function, IrLocal local) => this._functions[function].Parameters.Contains(local);
 
   /// <summary>Whether an argument of a call goes to a parameter that is held in a <c>long</c>.</summary>
   public bool TakesWord(string function, int index) => this.WordsOf(function) is { Count: > 0 } words && words.Contains(this._functions[function].Parameters[index]);
@@ -159,8 +191,10 @@ internal sealed class JvmWordFacts {
           this.Walk(function);
     } while (this._version != before && this._visits <= this._budget);
 
-    foreach (var (name, walk) in this._walks)
+    foreach (var (name, walk) in this._walks) {
       this._words[name] = [.. walk.Private().Where(local => this._own.Contains(name) || !this._functions[name].Parameters.Contains(local))];
+      this._pairs[name] = [];
+    }
     return this._visits <= this._budget;
   }
 

@@ -542,7 +542,10 @@ public static partial class KatRustCrate {
     // conversions of PlyObject tell (#2487), as JavaScript finds the setter on the object's own class. An instance
     // create_instance gives as its struct is of that class alone: a class beside it with the property is no way to it,
     // as the key of a test case is not the key of a SipHashInstance (#2671).
-    if (holder == "instance" && !api.IsStruct(type) && Concretely(api, type, concrete => Set(api, concrete, name, value, "concrete")) is { } converted)
+    // Only a class the instance may be takes part: a test case's aad is not the aad of an AEAD instance (#3561).
+    if (holder == "instance" && !api.IsStruct(type) && Concretely(api, type, concrete => api.Is(concrete, type)
+      ? Set(api, concrete, name, value, "concrete")
+      : throw new KatRustException($"{concrete} is not a {type}")) is { } converted)
       return converted;
 
     // The accessor of a field of a trait, else the public field of the class itself, concrete.iv1 (#2563).

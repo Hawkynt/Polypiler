@@ -8,7 +8,8 @@ namespace Polypiler.Core.Backends.Jvm;
 /// <summary>
 /// The fields of BigInt that are written as a <c>long</c> (#3577): those of a class that no code outside of the module is
 /// meant to name, into which every store of the module puts a <c>u64</c> made whole, as <see cref="JvmWords"/> writes the
-/// words it proves. The IR keeps the field a <c>bigint</c>. Fields of one name are one, whatever class has them.
+/// words it proves and the low 64 bits where no read needs more (#3611). The IR keeps the field a <c>bigint</c>. Fields of
+/// one name are one, whatever class has them.
 /// </summary>
 internal sealed class JvmWordFields {
 
@@ -19,7 +20,7 @@ internal sealed class JvmWordFields {
   public JvmWordFields(IrModule module) {
     var names = Internal(module);
     if (names.Count > 0)
-      names.ExceptWith(module.Functions.SelectMany(function => JvmWordWalk.Statements(function.Body)).OfType<IrFieldStore>().Where(store => !IsWhole(store.Value)).Select(store => store.Field.Name));
+      names.ExceptWith(module.Functions.SelectMany(function => JvmWordWalk.Statements(function.Body)).OfType<IrFieldStore>().Where(store => store.Field.Type.IsBigInt && !IsWhole(store.Value)).Select(store => store.Field.Name));
     this._names = names;
   }
 

@@ -82,10 +82,11 @@ public static partial class GoEmitter {
           this._bases.Add(@base);
 
       this._classes.AddRange(classes.Where(type => !this.IsBare(type)));
-      foreach (var type in this._classes) {
+      foreach (var type in classes)
         foreach (var constructor in type.Constructors)
           this._members[constructor.Function] = new(type, null);
 
+      foreach (var type in this._classes) {
         foreach (var method in type.Methods)
           this._members[method.Function] = new(type, method);
       }
@@ -186,12 +187,21 @@ public static partial class GoEmitter {
       return GoNaming.IsStandardMethod(name, seeks, IrExceptionClass.IsException(type)) ? name + "_" : name;
     }
 
-    /// <summary>The names of the functions that make objects, after the functions of the module have theirs: <c>NewCounter</c> of a public class and constructor, <c>newCounter</c> of any other one used.</summary>
+    /// <summary>
+    /// The names of the functions that make objects, after the functions of the module have theirs: <c>NewCounter</c> of a
+    /// public class and constructor, <c>newCounter</c> of any other one used. An object of a class of fields alone whose
+    /// constructor is a struct literal has none.
+    /// </summary>
     private void NameMakers(IrModule module) {
       var used = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(module.Globals.Where(global => global.Initializer is not null).SelectMany(global => IrTree.Nodes(global.Initializer!)))
         .OfType<IrNew>().Select(creation => creation.Constructor.Function).ToHashSet(StringComparer.Ordinal);
-      foreach (var type in this._classes.Where(type => !type.IsAbstract))
+      foreach (var type in module.Types.OfType<IrClassType>().Where(type => IsClass(type) && !type.IsAbstract))
         foreach (var constructor in type.Constructors) {
+          if (this.IsBare(type) && this._byName.TryGetValue(constructor.Function, out var function) && LiteralOf(function) is { } stores) {
+            this._literals[constructor.Function] = stores;
+            continue;
+          }
+
           var exported = type.Visibility == IrVisibility.Public && constructor.Visibility == IrVisibility.Public;
           if (exported || used.Contains(constructor.Function))
             this._makers[constructor.Function] = this.Take((exported ? "New" : "new") + this._types[type]);
@@ -284,24 +294,21 @@ public static partial class GoEmitter {
       var made = this._makers.TryGetValue(function.Name, out var maker);
       var separate = this._chained.Contains(function.Name) || IrTreeStatements(function.Body).Any(statement => statement is IrReturn && statement != function.Body.Statements[^1]);
       if (separate)
-        yield return body;
+        yield return this.WithoutZeros(member.Class, function, body);
 
       if (!made)
         yield break;
 
       var type = Name(this._types[member.Class]);
       var signature = WithReceiver(body).Signature with { Results = [new GoField([], new GoStar(type))] };
-      GoExpr created = new GoUnary("&", new GoComposite(type, this.Zeros(member.Class, this.StoredFirst(function))));
+      var (taken, elements) = separate ? (0, this.Zeros(member.Class, this.StoredFirst(function))) : this.LiteralOf(member.Class, function, body);
+      var created = new GoUnary("&", new GoComposite(type, elements));
       var receiver = Name(this.LocalName(function.Parameters[0]));
       List<GoStmt> setup = [.. member.Class.Lineage.Reverse().Where(this._selves.ContainsKey).Select(ancestor => new GoAssign([new GoSelector(receiver, this._selves[ancestor])], "=", [receiver]))];
       if (separate)
         setup.Add(new GoExprStmt(Call(Name(body.Name), [receiver, .. function.Parameters.Skip(1).Select(parameter => Name(this.LocalName(parameter)))])));
       else
-        setup.AddRange(body.Body.Statements);
-
-      // An exception of nothing but its message is made with it.
-      if (setup is [GoAssign { Left: [GoSelector { Target: GoIdent held, Name: var set }], Right: [var text] }] && held.Name == receiver.Name && this._messages.GetValueOrDefault(member.Class) == set && created is GoUnary { Operand: GoComposite { Elements: var zeros } whole })
-        (setup, created) = ([], new GoUnary("&", whole with { Elements = [new GoKeyValue(Name(set), text), .. zeros] }));
+        setup.AddRange(body.Body.Statements.Skip(taken));
 
       List<GoStmt> statements = setup.Count == 0 ? [new GoReturn([created])] : [new GoAssign([receiver], ":=", [created]), .. setup];
       if (!Terminates(statements))
