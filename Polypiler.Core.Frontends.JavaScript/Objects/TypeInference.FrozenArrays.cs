@@ -181,12 +181,18 @@ internal sealed partial class TypeInference {
     var named = program?.Body.OfType<ExportNamedDeclaration>().SelectMany(export => export.Specifiers).Select(specifier => specifier.Local).OfType<Identifier>()
       .Select(local => local.Name).Concat(program.Body.OfType<ExportDefaultDeclaration>().Select(export => export.Declaration).OfType<Identifier>().Select(local => local.Name))
       .ToHashSet() ?? [];
+    // Only a declaration of the file's top level is exported, by its own export or by name: what a script declares there is internal to
+    // the translation, as an UMD factory's locals are to node, and what a declaration nests is no top-level name, whatever holds it.
     bool Visible(Node declaration, string name) {
       var at = declaration;
-      while (places.Parents.GetValueOrDefault(at) is { } parent && parent is not Program)
+      while (at is not Statement && places.Parents.GetValueOrDefault(at) is { } parent)
         at = parent;
 
-      return named.Contains(name) || at is ExportNamedDeclaration || at is VariableDeclaration && program is not Module;
+      return places.Parents.GetValueOrDefault(at) switch {
+        ExportNamedDeclaration => true,
+        Program => named.Contains(name),
+        _ => false
+      };
     }
 
     foreach (var global in this._globals.Values)
