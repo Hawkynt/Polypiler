@@ -81,3 +81,19 @@ Feature: Go backend: counters of loops
     Then the package does not contain "plyFloatToInt32Checked("
     And the package contains "binary.LittleEndian.Uint32(b[o:])"
     And "f" of 1 is 65024 and of 2 is 59934
+
+  Scenario: A parameter every caller gives whole numbers is an integer
+    Given the JavaScript source "function word(b, off) { return ((b[off] << 24) | (b[off + 1] << 16) | (b[off + 2] << 8) | b[off + 3]) >>> 0; } /** @param {uint8[]} b @param {int32} n */ function g(b, n) { let t = 0; for (let i = 0; i < n; i++) { t = (t ^ word(b, i * 4)) >>> 0; t = (t + word(b, 4 + i)) >>> 0; } return t; } export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, 60, 70, 80, 9]), n | 0) % 65537; }"
+    When it is translated to Go
+    Then the package does not contain "plyFloatToInt32Checked("
+    And the package contains "off int64) uint32"
+    And "f" of 0 is 0 and of 1 is 5654
+    And "f" of 2 is 8645 and of 3 is 60790
+
+  Scenario: A parameter one caller gives a fraction stays a float for that caller
+    Given the JavaScript source "function at(b, off) { return b[off] | 0; } /** @param {int32} n */ export function f(n) { const b = new Uint8Array([10, 20, 30, 40, 50, 60]); let t = at(b, n / 2) * 100; for (let i = 0; i < 3; i++) t += at(b, i * 2); return t; }"
+    When it is translated to Go
+    Then the package contains "off float64)"
+    And the package contains "off int64)"
+    And "f" of 0 is 1090 and of 1 is 90
+    And "f" of 2 is 2090 and of 3 is 90

@@ -12,9 +12,10 @@ namespace Polypiler.Core.Backends.Go.Passes;
 /// trees that read it with integers. So does a position, a variable the passes of loops bounded by something else
 /// move by steps: <c>pos += 4</c> in <c>for (let i = 0; i &lt; blocks; i++)</c>. An interval is the union of the
 /// values written to a variable, found to a fixed point; in a loop, up to its step, the condition narrows it.
-/// Every value inside <c>±2^53</c> is one a double holds exactly, so no float operation rounded.
+/// Every value inside <c>±2^53</c> is one a double holds exactly, so no float operation rounded. A parameter is such a
+/// variable too, which the calls of the module write.
 /// </summary>
-public static class GoFloatCounters {
+public static partial class GoFloatCounters {
 
   /// <summary>The bound no value of an interval reaches: from here on a double skips integers.</summary>
   private const double Limit = 9007199254740992.0;
@@ -27,8 +28,7 @@ public static class GoFloatCounters {
   /// <returns>The module rebuilt, or itself where it has none.</returns>
   public static IrModule Run(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
-    var functions = module.Functions.Select(function => new Counters(function).Lowered()).ToList();
-    return functions.Zip(module.Functions).All(pair => ReferenceEquals(pair.First, pair.Second)) ? module : module with { Functions = functions };
+    return new Calls(module).Lowered();
   }
 
   /// <summary>The whole numbers from one to another; none where the lowest is above the highest.</summary>
@@ -81,10 +81,18 @@ public static class GoFloatCounters {
   private sealed record Stride(IrExpr By, bool Down, IReadOnlyList<Guard> Guards, IReadOnlyList<Loop> Loops);
 
   /// <summary>One function. Its body is walked once to find what is written where, and once more to retype it.</summary>
-  private sealed class Counters(IrFunction function) {
+  /// <param name="function">The function.</param>
+  /// <param name="parameters">Its <c>f64</c> parameters the calls of the module are followed for.</param>
+  private sealed class Counters(IrFunction function, IReadOnlyList<IrLocal> parameters) {
 
     /// <summary>The values written to each <c>f64</c> variable of the function.</summary>
-    private readonly Dictionary<IrLocal, List<Write>> _writes = function.Locals.Where(local => local is { Type.Kind: IrTypeKind.F64, IsReference: false }).Distinct().ToDictionary(local => local, _ => new List<Write>());
+    private readonly Dictionary<IrLocal, List<Write>> _writes = function.Locals.Where(local => local is { Type.Kind: IrTypeKind.F64, IsReference: false }).Concat(parameters).Distinct().ToDictionary(local => local, _ => new List<Write>());
+
+    /// <summary>What the calls pass for the parameters; none for one that is given up.</summary>
+    public Dictionary<IrLocal, Interval> Given { get; } = parameters.ToDictionary(parameter => parameter, _ => Interval.None);
+
+    /// <summary>The calls by name in the function, those inside closures left out.</summary>
+    public List<Site> Sites { get; } = [];
 
     /// <summary>The variables written in a way no value stands for, or seen by a closure.</summary>
     private readonly HashSet<IrLocal> _pinned = [];
@@ -114,14 +122,33 @@ public static class GoFloatCounters {
 
     private readonly Dictionary<IrLocal, IrLocal> _retyped = [];
 
-    public IrFunction Lowered() {
-      if (this._writes.Count == 0)
-        return function;
+    /// <summary>The function whose copy takes a call; <see langword="null"/> while the body is walked for what it writes.</summary>
+    private Func<Site, Callee?>? _callees;
 
-      this.Block(function.Body, []);
-      this.Settle();
-      // The counters and the positions read as integers, and with them the variables they start from, step by and are compared with.
-      var indexes = this._converted.Where(tree => this.Of(tree, []) is not null).SelectMany(Leaves).Where(this._positions.Contains).ToHashSet();
+    /// <summary>Whether the function has a variable to look at.</summary>
+    public bool HasFloats => this._writes.Count > 0;
+
+    /// <summary>Finds what is written where, and the calls.</summary>
+    public void Walk() => this.Block(function.Body, []);
+
+    /// <summary>What an argument may be, by the intervals settled last; <see langword="null"/> where it need not be a whole number, or may be <c>-0</c>.</summary>
+    public Interval? Argument(IrExpr argument, IReadOnlyList<Guard> guards) => this.NegativeZero(argument, guards) ? null : this.Of(argument, guards);
+
+    /// <summary>The integer a parameter became; <see langword="null"/> where it stays a float.</summary>
+    public IrLocal? Retyped(IrLocal parameter) => this._retyped.GetValueOrDefault(parameter);
+
+    /// <summary>
+    /// Chooses the variables that become integers: the counters and the positions read as integers, the parameters read
+    /// so, themselves or through other variables, the arguments of parameters that are integers, and with them all the
+    /// variables they start from, step by and are compared with.
+    /// </summary>
+    /// <param name="passed">The arguments of parameters that are integers.</param>
+    /// <returns>Whether that chose any more than the last time.</returns>
+    public bool Choose(IEnumerable<IrExpr> passed) {
+      var before = this._retyped.Count;
+      var trees = this._converted.Where(tree => this.Of(tree, []) is not null).Select(tree => Leaves(tree).ToList()).ToList();
+      var fed = this.Fed();
+      var indexes = trees.SelectMany(leaves => leaves.Any(fed.Contains) ? leaves : leaves.Where(this._positions.Contains)).Concat(passed.SelectMany(Leaves)).ToHashSet();
       var pending = new Queue<IrLocal>(this._intervals.Keys.Where(local => indexes.Contains(local) || this._writes[local].Any(write => write.Guards.Any(guard => guard.Local == local) && Leaves(write.Value).Contains(local))));
       while (pending.TryDequeue(out var local)) {
         if (this._retyped.ContainsKey(local) || !this._intervals.TryGetValue(local, out var interval))
@@ -133,10 +160,48 @@ public static class GoFloatCounters {
             pending.Enqueue(read);
       }
 
-      return this._retyped.Count == 0 ? function : function with {
+      return this._retyped.Count > before;
+    }
+
+    /// <summary>The parameters with an interval and the variables a value made of them is written to.</summary>
+    private HashSet<IrLocal> Fed() {
+      var fed = parameters.Where(this._intervals.ContainsKey).ToHashSet();
+      while (fed.Count > 0 && this._intervals.Keys.Where(local => !fed.Contains(local) && this._writes[local].Any(write => Leaves(write.Value).Any(fed.Contains))).ToList() is { Count: > 0 } more)
+        fed.UnionWith(more);
+      return fed;
+    }
+
+    /// <summary>The function with the variables chosen made integers, and the calls that pass integers calling what takes them.</summary>
+    /// <param name="callees">The function a call goes to; <see langword="null"/> for a call that stays.</param>
+    public IrFunction Lowered(Func<Site, Callee?> callees) {
+      if (this._retyped.Count == 0 && this.Sites.All(site => callees(site) is null))
+        return function;
+
+      this._callees = callees;
+      return function with {
+        Parameters = [.. function.Parameters.Select(parameter => this._retyped.GetValueOrDefault(parameter, parameter))],
         Locals = [.. function.Locals.Select(local => this._retyped.GetValueOrDefault(local, local))],
         Body = this.Block(function.Body, [])
       };
+    }
+
+    /// <summary>A call with the integers its function takes; <see langword="null"/> for any other expression and a call that stays.</summary>
+    private IrExpr? Called(IrExpr expression, IReadOnlyList<Guard> guards) {
+      if (Site.Of(expression, guards) is not { } site)
+        return null;
+
+      if (this._callees is null) {
+        this.Sites.Add(site);
+        return null;
+      }
+
+      if (this._callees(site) is not { } callee)
+        return null;
+
+      IReadOnlyList<IrExpr> arguments = [.. site.Arguments.Zip(callee.Types, (argument, type) => type is null ? this.Expression(argument, guards) : this.Typed(argument, type, guards))];
+      return expression is IrMethodCall { Target: var target } method
+        ? method with { Target = target is null ? null : this.Expression(target, guards), Arguments = arguments }
+        : (IrCall)expression with { Function = callee.Name, Arguments = arguments };
     }
 
     /// <summary>The variables a tree of floats reads itself.</summary>
@@ -159,10 +224,11 @@ public static class GoFloatCounters {
     // ---- The intervals --------------------------------------------------------------------------
 
     /// <summary>Finds the intervals; a variable with a value that has none, that may be <c>-0</c> or that still grows is given up, and the rest settle again.</summary>
-    private void Settle() {
-      var open = this._writes.Keys.Where(local => !this._pinned.Contains(local)).ToHashSet();
+    public void Settle() {
+      this._positions.Clear();
+      var open = this._writes.Keys.Where(local => !this._pinned.Contains(local) && (this.Given.ContainsKey(local) || !parameters.Contains(local))).ToHashSet();
       while (open.Count > 0) {
-        this._intervals = open.ToDictionary(local => local, _ => Interval.None);
+        this._intervals = open.ToDictionary(local => local, this.First);
         var leaving = new HashSet<IrLocal>();
         for (var round = 0; leaving.Count == 0; ++round) {
           var growing = new HashSet<IrLocal>();
@@ -199,6 +265,9 @@ public static class GoFloatCounters {
       this._intervals = [];
     }
 
+    /// <summary>What a variable holds before anything is written to it: what the calls pass for a parameter.</summary>
+    private Interval First(IrLocal local) => this.Given.TryGetValue(local, out var given) ? given : Interval.None;
+
     /// <summary>
     /// The interval of a value written. A step that grows its variable is taken to go on up to what its guards let
     /// it: one step a round would never reach a length.
@@ -222,7 +291,7 @@ public static class GoFloatCounters {
     /// </summary>
     private Interval? Moved(IrLocal local) {
       var before = this._intervals[local];
-      var from = Interval.None;
+      var from = this.First(local);
       Int128 down = 0, up = 0;
       foreach (var write in this._writes[local]) {
         if (!this._strides.TryGetValue(write, out var stride)) {
@@ -585,7 +654,7 @@ public static class GoFloatCounters {
 
     /// <summary>Notes a value written to a variable of the function, and the step it is.</summary>
     private void Writes(IrLocal local, IrExpr value, IReadOnlyList<Guard> guards, (IrLocal Local, IrExpr By, bool Down)? step = null) {
-      if (this._retyped.Count > 0 || !this._writes.TryGetValue(local, out var writes))
+      if (this._callees is not null || !this._writes.TryGetValue(local, out var writes))
         return;
 
       var write = new Write(value, guards);
@@ -597,12 +666,14 @@ public static class GoFloatCounters {
     /// <summary>A value written to a variable, as the integer it is where the variable is one.</summary>
     private IrExpr Value(IrLocal local, IrExpr value, IReadOnlyList<Guard> guards, (IrLocal Local, IrExpr By, bool Down)? step = null) {
       this.Writes(local, value, guards, step);
-      if (!this._retyped.TryGetValue(local, out var counter))
-        return this.Expression(value, guards);
+      return this._retyped.TryGetValue(local, out var counter) ? this.Typed(value, counter.Type, guards) : this.Expression(value, guards);
+    }
 
-      var type = counter.Type == IrType.I32 ? this.Computed(value, guards) : IrType.I64;
-      var whole = this.Integer(value, type, guards);
-      return type == counter.Type ? whole : new IrConvert(counter.Type, whole);
+    /// <summary>A tree of whole numbers as an integer of the type that holds what it gives.</summary>
+    private IrExpr Typed(IrExpr value, IrType type, IReadOnlyList<Guard> guards) {
+      var computed = type == IrType.I32 ? this.Computed(value, guards) : IrType.I64;
+      var whole = this.Integer(value, computed, guards);
+      return computed == type ? whole : new IrConvert(type, whole);
     }
 
     private IrExpr Expression(IrExpr expression, IReadOnlyList<Guard> guards) {
@@ -610,6 +681,9 @@ public static class GoFloatCounters {
         this._converted.Add(number);
       else if (expression is IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32, Arguments: [{ Type.Kind: IrTypeKind.F64 } wrapped] })
         this._converted.Add(wrapped);
+
+      if (this.Called(expression, guards) is { } called)
+        return called;
 
       switch (expression) {
         case IrLocalRef reference when this._retyped.TryGetValue(reference.Local, out var local):

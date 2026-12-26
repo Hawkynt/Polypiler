@@ -241,6 +241,24 @@ the declaration of its variable; the sum must stay inside `±2^53`. A `while` wi
 that may wrap around or that a closure sees, and a step in the condition of a loop bound nothing. A position no
 conversion to an integer reads stays a float.
 
+An `f64` parameter is such a variable too, which the calls of the module write
+([#3519](https://github.com/Hawkynt/Polypiler/issues/3519)). Its interval is the union of those of its arguments, found
+to a fixed point over the calls; one that still grows after 16 rounds is given up. It becomes an integer where the
+function converts it, itself or in a tree of whole numbers, passes it to a parameter that becomes one, or bounds a counter with it.
+
+```go
+// before
+func ReadWord(b []uint8, off float64) uint32 { … b[plyFloatToInt32Checked(off+1.0)] … }
+// after: beside it, called with every offset that is a whole number
+func readWordWhole(b []uint8, off int64) uint32 { … b[off+1] … }
+```
+
+A public function keeps its signature and gains a copy; a private one gives way to the copy where every call passes
+whole numbers. A private method is changed itself, and only where nothing but direct calls with whole numbers name it.
+A call that passes a fraction, a number of unknown range or what may be `-0` calls the function as it was, and so does
+one inside a closure. Virtual methods, accessors, constructors, helpers of the libraries and functions that return an
+`f64`, which the calls above have, are left alone.
+
 JavaScript reads `undefined` outside an array, so the frontend writes a test in front of a read that may be:
 `length > u32(sat(i)) && f64(sat(i)) == i`. Of whole numbers that is `i < length && i >= 0`
 ([#3142](https://github.com/Hawkynt/Polypiler/issues/3142)), without `i >= 0` where the interval starts at 0. The
