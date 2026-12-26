@@ -61,6 +61,9 @@ internal sealed partial class TypeInference {
 
     public readonly HashSet<CallExpression> Freezes = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>Whether each call of a function returns an Array of its own making, which it keeps nowhere (<see cref="ReturnsFresh"/>).</summary>
+    public readonly Dictionary<FunctionModel, bool> Fresh = new(ReferenceEqualityComparer.Instance);
+
     public FrozenPlaces() => this.Unknown.Element = this.Unknown;
 
   }
@@ -638,6 +641,84 @@ internal sealed partial class TypeInference {
     }
   }
 
+  /// <summary>
+  /// Whether each call of a function returns an Array it makes in that call and keeps nowhere: every <c>return</c> gives an Array literal,
+  /// a <c>new Array</c>, or a local of its own that one of those initializes, that is never assigned again and that the function only
+  /// indexes, measures, calls the methods of, loops over and returns - no store of it, no argument, no closure that sees it.
+  /// </summary>
+  private bool ReturnsFresh(FrozenPlaces places, FunctionModel called) {
+    if (places.Fresh.TryGetValue(called, out var known))
+      return known;
+
+    places.Fresh[called] = false;
+    var fresh = called.Problem is null && called.Candidate.Function is { } function && FreshFrom(function, called.Bindings);
+    places.Fresh[called] = fresh;
+    return fresh;
+  }
+
+  private static bool Made(Node? value) => value is ArrayExpression || value is NewExpression { Callee: Identifier { Name: "Array" } };
+
+  private static bool FreshFrom(IFunction function, Dictionary<Node, object> bindings) {
+    if (function.Body is not FunctionBody body)
+      return Made(function.Body);
+
+    var returned = new List<Node?>();
+    var held = new HashSet<Variable>();
+    // The returns of the function itself, not of a closure in it.
+    void Visit(Node node) {
+      if (node is ReturnStatement statement)
+        returned.Add(statement.Argument);
+
+      foreach (var child in node.ChildNodes.Where(child => child is not IFunction))
+        Visit(child);
+    }
+
+    Visit(body);
+    if (returned.Count == 0)
+      return false;
+
+    foreach (var value in returned) {
+      if (Made(value))
+        continue;
+
+      if (value is not Identifier name || bindings.GetValueOrDefault(name) is not Variable { IsParameter: false } local)
+        return false;
+
+      held.Add(local);
+    }
+
+    // Every use of a returned local is one that keeps it nowhere, and none stands in a closure.
+    bool Kept(Node node, Node? parent, bool inner) {
+      if (node is Identifier use && bindings.GetValueOrDefault(use) is Variable variable && held.Contains(variable)) {
+        var allowed = !inner && parent switch {
+          VariableDeclarator declarator => declarator.Id == use && Made(declarator.Init),
+          MemberExpression member => member.Object == use,
+          ReturnStatement => true,
+          ForOfStatement loop => loop.Right == use,
+          _ => false
+        };
+        if (!allowed)
+          return true;
+      }
+
+      foreach (var child in node.ChildNodes)
+        if (Kept(child, node, inner || node is IFunction && parent is not null))
+          return true;
+
+      return false;
+    }
+
+    if (Kept(body, null, false))
+      return false;
+
+    // Each returned local is declared, with an Array it makes, in the function itself.
+    return held.All(local => FreshDeclared(body, local, bindings));
+  }
+
+  private static bool FreshDeclared(Node node, Variable local, Dictionary<Node, object> bindings)
+    => node is VariableDeclarator { Id: Identifier id } declarator && bindings.GetValueOrDefault(id) == local && Made(declarator.Init)
+      || node.ChildNodes.Any(child => child is not IFunction && FreshDeclared(child, local, bindings));
+
   private void Escaped(FrozenPlaces places, FunctionModel model, IEnumerable<Node> arguments) {
     foreach (var argument in arguments)
       Union(places.Unknown, this.FrozenValue(places, model, argument is SpreadElement spread ? spread.Argument : argument));
@@ -673,7 +754,9 @@ internal sealed partial class TypeInference {
     if (this.Names.Callee(call.Callee) is { } callee) {
       var called = this.ModelOf(callee);
       this.Passed(places, model, call.Arguments, called);
-      return this.PlaceOf(places, called);
+      // A function that makes a new Array on each call returns one no other call holds: a freeze of what one call returns is no freeze of
+      // what the next returns, nor of the Array the function builds before it returns it.
+      return this.ReturnsFresh(places, called) ? Fresh(ElementOf(this.PlaceOf(places, called))) : this.PlaceOf(places, called);
     }
 
     if (call.Callee is (ArrowFunctionExpression or FunctionExpression) && model.Nested.TryGetValue(call.Callee, out var inline)) {
