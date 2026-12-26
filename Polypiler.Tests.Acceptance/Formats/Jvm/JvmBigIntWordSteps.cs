@@ -300,6 +300,23 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  [Given("^the JavaScript module of a function that reads at most (8|9) bytes of a seed as a BigInt$")]
+  public void Seed(int bytes) => this.Import($$"""
+    /** @param {uint8[]} seed @returns {bigint} */
+    function read(seed) {
+      let value = 0n;
+      for (let i = 0; i < Math.min(seed.length, {{bytes}}); ++i) value = value | (BigInt(seed[i]) << BigInt(i * 8));
+      return value;
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      /** @type {uint8[]} */
+      const seed = [];
+      for (let i = 0; i < Number(BigInt(text)); i++) seed.push((i * 37 + 129) & 255);
+      return read(seed).toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);

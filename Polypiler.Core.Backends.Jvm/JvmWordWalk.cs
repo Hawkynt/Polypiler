@@ -9,8 +9,8 @@ namespace Polypiler.Core.Backends.Jvm;
 
 /// <summary>
 /// One walk over a function in the order it runs, which finds the whole numbers its variables and expressions have. A
-/// condition narrows what it compares. A loop is followed pass by pass as long as each test has one outcome only; any
-/// other one ends in a state that a further pass does not change.
+/// condition narrows what it compares. A loop is followed pass by pass as long as each test has one outcome only, or it is
+/// at an end after a few; any other one ends in a state that a further pass does not change.
 /// </summary>
 /// <param name="facts">What is known of the module.</param>
 /// <param name="function">The function; <see langword="null"/> for the initializer of a global.</param>
@@ -19,6 +19,13 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
 
   /// <summary>The most passes of one loop that are followed; the test behind the last one is too.</summary>
   private const int Passes = 256;
+
+  /// <summary>
+  /// The most passes of a loop that are followed though each may be the last, as that over the bytes of a seed, of which
+  /// there are eight at most (#3592): it takes nine to see that the ninth never runs. A longer loop than one over a
+  /// block of 16 bytes ends in a fixed point, and so does one that writes no variable of an arbitrary-precision integer.
+  /// </summary>
+  private const int OpenPasses = 17;
 
   /// <summary>The most passes of all loops of one walk that are followed: of 80 rounds with 8 bytes each it takes 720.</summary>
   private const int AllPasses = 1024;
@@ -127,7 +134,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
     .SelectMany(Statements).Prepend(statement);
 
   /// <summary>The variables some blocks write.</summary>
-  private static HashSet<IrLocal> Written(IEnumerable<IrBlock> blocks) {
+  internal static HashSet<IrLocal> Written(IEnumerable<IrBlock> blocks) {
     var written = new HashSet<IrLocal>();
     foreach (var block in blocks) {
       written.UnionWith(IrTree.Nodes(block).Select(node => node switch { IrBind bind => bind.Local, IrStep { Target: IrLocalRef target } => target.Local, _ => null }).OfType<IrLocal>());
@@ -314,6 +321,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
   private void Loop(IrExpr? condition, IReadOnlyList<IrBlock> blocks, bool runsFirst) {
     var entry = this._state!;
     State? left = null;
+    var open = 0;
     for (var pass = 0; pass <= Passes && condition is not null && this._passes < AllPasses; ++pass) {
       ++this._passes;
       left = Join(left, this.Pass(condition, blocks, runsFirst));
@@ -322,7 +330,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
         return;
       }
 
-      if (this._open)
+      if (this._open && (++open >= OpenPasses || !facts.Gathers(blocks[0])))
         break;
     }
 
@@ -508,6 +516,10 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
         this._state = Join(present, this._state);
         return OfType(type);
       }
+      case IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Arguments: [var one, var other] } bound:
+        return (this.Visit(one), this.Visit(other)) is ( { } first, { } second)
+          ? bound.Op == IrIntrinsicOp.Min ? new(Int128.Min(first.Low, second.Low), Int128.Min(first.High, second.High)) : new(Int128.Max(first.Low, second.Low), Int128.Max(first.High, second.High))
+          : OfType(type);
       case IrCall call:
         return this.Call(call);
       case IrLambda lambda:

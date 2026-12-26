@@ -127,3 +127,21 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 1
     Then java prints 14319646468029417066
     And the class "Generator" has the field "_state" of the type "java.math.BigInteger[]"
+
+  Scenario Outline: A seed of at most eight bytes is a word
+    Given the JavaScript module of a function that reads at most 8 bytes of a seed as a BigInt
+    When it is translated to JVM bytecode and run by java with <length>
+    Then java prints <word>
+    And no method of the class takes or gives "java.math.BigInteger"
+
+    Examples:
+      | length | word                 |
+      | 0      | 0                    |
+      | 3      | 13346433             |
+      | 8      | 9538406401702602369  |
+      | 40     | 9538406401702602369  |
+
+  Scenario: A seed of at most nine bytes is none
+    Given the JavaScript module of a function that reads at most 9 bytes of a seed as a BigInt
+    When it is translated to JVM bytecode and run by java with 9
+    Then java prints 3127038154858616825473

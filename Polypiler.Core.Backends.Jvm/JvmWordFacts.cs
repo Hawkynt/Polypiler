@@ -44,6 +44,7 @@ internal sealed class JvmWordFacts {
   private readonly Dictionary<string, JvmWholeRange?> _results = new(StringComparer.Ordinal);
   private readonly Dictionary<string, JvmWordWalk> _walks = new(StringComparer.Ordinal);
   private readonly Dictionary<string, HashSet<IrLocal>> _words = new(StringComparer.Ordinal);
+  private readonly Dictionary<IrBlock, bool> _gathers = new(ReferenceEqualityComparer.Instance);
   private readonly Dictionary<IrModuleConst, JvmWholeRange?> _constants = new(ReferenceEqualityComparer.Instance);
   private int _visits;
   private int _round;
@@ -179,6 +180,13 @@ internal sealed class JvmWordFacts {
         ? constant.Values.Select(value => JvmWholeRange.Of(IrOperators.Number(type, value))).Aggregate((all, value) => all.With(value))
         : null;
     return range;
+  }
+
+  /// <summary>Whether the body of a loop writes a variable of an arbitrary-precision integer, which more passes may show to be a word.</summary>
+  public bool Gathers(IrBlock body) {
+    if (!this._gathers.TryGetValue(body, out var gathers))
+      this._gathers[body] = gathers = JvmWordWalk.Written([body]).Any(local => local.Type.IsBigInt);
+    return gathers;
   }
 
   /// <summary>Counts an expression visited; <see langword="false"/> when there were too many.</summary>

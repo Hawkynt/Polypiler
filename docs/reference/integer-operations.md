@@ -361,7 +361,9 @@ it overrides has no copy, and neither has a constructor.
 - A function that is one expression of its parameters, such as `xor(a, b)`, is written where it is called.
 - The range of every expression is found in the order the function runs. A loop whose number of passes is known
   is followed pass by pass, up to 256 of them and 1,024 in all loops of a function: eight times `value << 8n | next` is
-  a word, nine times is none.
+  a word, nine times is none. A loop that may end at every test, as `i < Math.min(seed.length, 8)`, and that writes a
+  variable of BigInt is followed for 17 tests ([#3592](https://github.com/Hawkynt/Polypiler/issues/3592)): one over at
+  most 16 bytes is at its end then.
 - `+`, `-`, `*`, `&`, `|`, `^`, the complement, the negation and `<<` by 0 to 63 are computed modulo 2^64 where
   a mask or a conversion keeps the low bits alone. `>>`, `/`, `%` and comparisons need operands that are words.
 - A variable that is read by one of those, by a conversion to text or to a `double`, or by a place outside of the
