@@ -535,7 +535,7 @@ internal sealed partial class KotlinLowerer {
     var operand = left.Type.IsOptional ? left.Type.Underlying! : left.Type;
     var right = binary.Right is KNull
       ? left.Type.IsOptional ? new IrNone(left.Type) : new IrNone(IrType.Optional(IrType.Bool))
-      : this.Expression(binary.Right, binary.Operator is "shl" or "shr" or "ushr" ? IrType.I32 : operand.IsNumeric || operand.IsObject ? operand : null);
+      : this.After(ref left, () => this.Expression(binary.Right, binary.Operator is "shl" or "shr" or "ushr" ? IrType.I32 : operand.IsNumeric || operand.IsObject ? operand : null));
     if (!equality && !(left.Type.IsString && binary.Operator == "+"))
       right = this.Value(right);
     // A literal on the left takes the type of the operand on the right.
@@ -820,7 +820,11 @@ internal sealed partial class KotlinLowerer {
     if (conditional.Else is null)
       throw Refuse(KotlinFrontend.Control, conditional, "an if without an else has no value");
 
-    if (Last(conditional.Then) is not { } then || Last(conditional.Else) is not { } otherwise || IsStatements(conditional.Then) || IsStatements(conditional.Else))
+    if (IsStatements(conditional.Then) || IsStatements(conditional.Else))
+      return this.JumpingValue(conditional, [conditional.Then, conditional.Else], expected)
+        ?? throw Refuse(KotlinFrontend.Control, conditional, "an if whose branches hold statements has a value only as an initializer, an assignment or a return");
+
+    if (Last(conditional.Then) is not { } then || Last(conditional.Else) is not { } otherwise)
       throw Refuse(KotlinFrontend.Control, conditional, "an if whose branches hold statements has a value only as an initializer, an assignment or a return");
 
     var condition = this.Condition(conditional.Condition);
@@ -843,6 +847,49 @@ internal sealed partial class KotlinLowerer {
 
     var optional = first.IsOptional ? first : second.IsOptional ? second : null;
     return optional is null ? common : IrType.Optional(common, optional.Missing);
+  }
+
+  /// <summary>The number of values <see cref="JumpingValue"/> made, which <see cref="After"/> watches.</summary>
+  private int _jumpingValues;
+
+  /// <summary>
+  /// An <c>if</c> or a <c>when</c> some of whose branches only jump - <c>return</c>, <c>break</c>, <c>continue</c> - where
+  /// a value goes, an argument or an operand (#3567): lowered as the assignment of a local before the statement, the
+  /// jumping branches jumping from there; the local is the value. <see langword="null"/> where a branch holds other
+  /// statements or the type of the value is not known.
+  /// </summary>
+  private IrExpr? JumpingValue(KExpression value, IReadOnlyList<KNode> branches, IrType? expected) {
+    if (!branches.Where(IsStatements).All(IsJump) || branches.All(IsJump) || (expected ?? this.BranchType(value)) is not { } type || type == IrType.Void)
+      return null;
+
+    var target = this.NewLocal("branched", type);
+    var into = new List<IrStmt> { new IrDeclare(target, null) };
+    this.Assigned(value, target, into);
+    this._pending.AddRange(into);
+    this._jumpingValues++;
+    return new IrLocalRef(target);
+  }
+
+  /// <summary>Whether a branch only jumps: <c>return</c>, <c>break</c> or <c>continue</c>, alone or alone in a block.</summary>
+  private static bool IsJump(KNode branch) => branch is KReturn or KBreak or KContinue or KBlock { Statements: [KReturn or KBreak or KContinue] };
+
+  /// <summary>
+  /// An operand lowered after another: where it is a value of <see cref="JumpingValue"/>, whose statements run before the
+  /// whole statement, the operand before it is evaluated first into a temporary of its own, so it keeps Kotlin's order.
+  /// </summary>
+  private IrExpr After(ref IrExpr earlier, Func<IrExpr> later) {
+    var (mark, jumps) = (this._pending.Count, this._jumpingValues);
+    var value = later();
+    if (this._jumpingValues > jumps && earlier is not (IrConst or IrStrConst or IrConstRef or IrNone)) {
+      var temporary = this.NewLocal("operand", earlier.Type);
+      if (this.IsChar(earlier))
+        this._charLocals.Add(temporary);
+
+      this._pending.Insert(mark, new IrDeclare(temporary, earlier));
+      earlier = new IrLocalRef(temporary);
+    }
+
+    return value;
   }
 
   /// <summary>Two branch values of one type: a literal of one takes the other's type.</summary>
@@ -919,7 +966,8 @@ internal sealed partial class KotlinLowerer {
   /// <summary><c>when</c> as a value of one expression per branch: a chain of conditional values.</summary>
   private IrExpr WhenValue(KWhen choice, IrType? expected) {
     if (choice.Entries.Any(entry => IsStatements(entry.Body)))
-      throw Refuse(KotlinFrontend.Control, choice, "a when whose branches hold statements has a value only as an initializer, an assignment or a return");
+      return this.JumpingValue(choice, [.. choice.Entries.Select(entry => entry.Body)], expected)
+        ?? throw Refuse(KotlinFrontend.Control, choice, "a when whose branches hold statements has a value only as an initializer, an assignment or a return");
 
     // The variable a subject declares is the when's own.
     var outerSubject = this._whenSubject;
