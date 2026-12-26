@@ -70,6 +70,10 @@ public static partial class JvmEmitter {
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     module = JvmReferences.Lower(module);
+    // In front of all that asks for a length or an index: those of an array are known better than those of a view (#3736).
+    if ((passes ?? TargetPassOptions.Default).Level != OptimizationLevel.None)
+      module = JvmWholeViews.Run(module);
+
     module = JvmWords.Run(module);
     // O0030 before the floats are legalized, in int and long; and again over the helpers of the library the
     // legalization adds, so that a second legalization finds nothing to do. What conditions bound comes first (#3198),

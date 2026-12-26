@@ -398,6 +398,13 @@ to, and a hot one of up to 325; it never compiles one of 8,000 bytes or more, wh
 every access was written out in place. The view, the index and the value are computed before the call and so
 before the check, as in .NET.
 
+A local span over a whole new array needs no such object ([#3736](https://github.com/Hawkynt/Polypiler/issues/3736)):
+`JvmWholeViews` makes `Span<int> t = stackalloc int[64]` an `int[]`, so `t[i]` is `iaload`, `t.Length` is
+`arraylength` and `t.Fill(v)` is `Arrays.fill`. Every value of the local has to be a `stackalloc`, a new array, a
+list of elements or a choice between such, and nothing may ask for the view as a whole: a call, a copy, a
+comparison, a word of bytes or a closure keeps it. A slice of the array is a view as before. The exceptions are
+those of the view.
+
 ## Checked conversions of floats in the JVM backend
 
 `d2i` and `d2l` saturate and give 0 for a NaN, and the JDK has no checked form for a `double`. A conversion
