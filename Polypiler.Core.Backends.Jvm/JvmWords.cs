@@ -16,7 +16,7 @@ namespace Polypiler.Core.Backends.Jvm;
 /// <item>A result whose every value is in <c>[0, 2^64)</c> is a <c>u64</c>, and so is the arithmetic whose result is, or
 /// of which a mask or a conversion keeps the low bits alone.</item>
 /// <item>A variable or a parameter is a <c>u64</c> where every read of it gives a word or needs its low bits alone.</item>
-/// <item>A function that others than the module can call too has a copy for the calls inside the module (#3400).</item>
+/// <item>A function that others than the module can call too has a copy for the calls inside the module (#3400), and so has a method for the calls of its class (#3558).</item>
 /// </list>
 /// Arrays and lists that never leave the module hold words (<see cref="JvmWordArrays"/>, #3420). Other ones, and fields,
 /// keep their <c>BigInteger</c>: they are part of the interface of the generated classes. That

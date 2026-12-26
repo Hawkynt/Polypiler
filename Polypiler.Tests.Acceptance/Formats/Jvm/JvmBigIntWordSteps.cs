@@ -134,6 +134,55 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  [Given("^the JavaScript module of a hash whose rounds are methods over an array of BigInt$")]
+  public void Methods() => this.Import("""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    class Hash {
+      constructor() { this.rounds = 0; }
+      /** @param {bigint} v @param {number} n @returns {bigint} */
+      rotl(v, n) { let word = v; word = ((word << BigInt(n)) | (word >> BigInt(64 - n))) & M; return word; }
+      /** @param {bigint[]} v @param {bigint} m */
+      absorb(v, m) {
+        this.rounds++;
+        v[0] = (v[0] + (v[1] ^ m)) & M;
+        v[1] = this.rotl(v[1], 13) ^ v[0];
+      }
+      /** @param {string} text @returns {bigint} */
+      hash(text) {
+        const v = [0x736f6d6570736575n, 0x646f72616e646f6dn];
+        for (let i = 0; i < 6; i++) this.absorb(v, (BigInt(text) + BigInt(i)) & M);
+        return v[0] ^ v[1];
+      }
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) { const hash = new Hash(); return hash.hash(text).toString(); }
+    """);
+
+  [Given("^the JavaScript module of a factorial whose product is a method$")]
+  public void MethodProduct() => this.Import("""
+    class Factorial {
+      constructor() { this.steps = 0; }
+      /** @param {bigint} a @param {bigint} b @returns {bigint} */
+      times(a, b) { let product = a; this.steps++; product = product * b; return product; }
+      /** @param {string} text @returns {bigint} */
+      of(text) {
+        let product = 1n;
+        for (let i = 2n; i <= BigInt(text); i++) product = this.times(product, i);
+        return product;
+      }
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) { const factorial = new Factorial(); return factorial.of(text).toString(); }
+    """);
+
+  [Given("^the JavaScript module of a power of BigInt that is cut to 64 bits and added to another one$")]
+  public void CutPower() => this.Import("""
+    /** @param {bigint} v @returns {bigint} */
+    export function wide(v) { let z = v; z = z * z; return z * z; }
+    /** @param {string} text @returns {string} */
+    export function run(text) { return (BigInt.asUintN(64, wide((BigInt(text) << 40n) + 3n)) + wide(BigInt(text) << 70n)).toString(); }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);

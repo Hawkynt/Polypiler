@@ -70,3 +70,25 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 12
     Then java prints 26623333280885243904
     And no method of the class takes or gives "long"
+
+  Scenario Outline: The rounds of a hash that is a class take words
+    Given the JavaScript module of a hash whose rounds are methods over an array of BigInt
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the module calls "absorb$word", which takes "Hash, long[], long"
+
+    Examples:
+      | seed                 | word                 |
+      | 1                    | 15882047359672069248 |
+      | 18446744073709551615 | 4072478495459529399  |
+
+  Scenario: A method that needs whole numbers has no copy
+    Given the JavaScript module of a factorial whose product is a method
+    When it is translated to JVM bytecode and run by java with 25
+    Then java prints 15511210043330985984000000
+    And no method of the class takes or gives "long"
+
+  Scenario: What an exported function gives is cut to 64 bits
+    Given the JavaScript module of a power of BigInt that is cut to 64 bits and added to another one
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 1942668892225729070919461906823518906642406839052139521251812409738904403952464298065
