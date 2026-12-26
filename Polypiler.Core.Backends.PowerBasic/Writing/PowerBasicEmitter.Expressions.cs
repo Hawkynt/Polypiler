@@ -727,6 +727,8 @@ public static partial class PowerBasicEmitter {
             return this.CallHelper(PowerBasicHelpers.DoubleBits, arguments[0]);
           case IrIntrinsicOp.ToInt32:
             return this.CallHelper(PowerBasicHelpers.ToInt32, arguments[0]);
+          case IrIntrinsicOp.FormatEcma when first.Kind == IrTypeKind.F64:
+            return this.CallHelper(PowerBasicHelpers.FormatDouble, arguments[0]);
           case IrIntrinsicOp.ToUint32:
             return this.CallHelper(PowerBasicHelpers.ToUint32, arguments[0]);
         }
