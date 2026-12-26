@@ -255,7 +255,7 @@ public sealed class CppCompoundTests {
     var header = CppEmitter.Emit(legal, profile).Single(file => file.Path.EndsWith(".hpp", StringComparison.Ordinal)).Path;
     var driver = $"#include \"{header}\"\n#include <iostream>\n#include <exception>\nint main() {{\n"
       + string.Concat(calls.Select(call => $"  std::cout << \"{call.function} \"; try {{ std::cout << c::{call.function.ToLowerInvariant()}({call.number}) << '\\n'; }} catch (const std::exception&) {{ std::cout << \"trap\\n\"; }}\n")) + "}\n";
-    Assert.That(CompileAndRun(legal, profile, driver, flags: ["-fsanitize=undefined", "-fno-sanitize-recover=all"]), Is.EqualTo(expected));
+    Assert.That(CompileAndRun(legal, profile, driver, flags: ["-fsanitize=undefined", "-fsanitize-trap=undefined"]), Is.EqualTo(expected));
   }
 
   private static string Outcome(IrModule module, string function, int number) {
