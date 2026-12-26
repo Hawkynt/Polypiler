@@ -24,7 +24,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Generics](#generics) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2657` | ✅ | `PLY1682` | `PLY1251` |
 | [Lambdas & Closures](#lambdas--closures) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 9/14 | ✅ | `PLY1650` | `PLY1251` |
 | [Callbacks & Delegates](#callbacks--delegates) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Enums & Nullable Optionals](#enums--nullable-optionals) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | `PLY2151` | `PLY1650` | `PLY1250` |
+| [Enums & Nullable Optionals](#enums--nullable-optionals) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | ✅ | `PLY1650` | `PLY1250` |
 | [Collections](#collections) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` | `PLY1251` |
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | `PLY2150` | `PLY1658` | `PLY1255` |
 | [LINQ](#linq) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -365,7 +365,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Generics](#generics) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Lambdas & Closures](#lambdas--closures) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Enums & Nullable Optionals](#enums--nullable-optionals) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
+| [Enums & Nullable Optionals](#enums--nullable-optionals) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Collections](#collections) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` |
 | [LINQ](#linq) | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -100697,7 +100697,242 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Resolve'); `visualbasic/vba6`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Resolve'); `visualbasic/vba7`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Resolve'); `visualbasic/vba7-64`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Resolve'); `vbnet/vb9`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'Resolve'); `vbnet/vb10`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'Resolve'); `vbnet/vb11`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'Resolve'); `vbnet/vb12`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'Resolve'); `vbnet/vb14`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'Resolve'); `vbnet/vb15`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'Resolve'); `vbnet/vb15.3`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'Resolve'); `vbnet/vb15.5`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'Resolve'); `vbnet/vb16`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'Resolve'); `vbnet/vb16.9`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'Resolve')); `go` (`go1.18`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.18' (function 'Resolve'); `go1.21`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.21' (function 'Resolve'); `go1.22`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.22' (function 'Resolve'); `go1.23`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.23' (function 'Resolve'); `go1.27`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.27' (function 'Resolve')); `kotlin` (`kotlin2.0`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0' (function 'Resolve'); `kotlin2.0-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Resolve'); `kotlin2.0-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Resolve'); `kotlin2.0-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Resolve'); `kotlin2.1`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1' (function 'Resolve'); `kotlin2.1-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Resolve'); `kotlin2.1-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Resolve'); `kotlin2.1-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Resolve'); `kotlin2.2`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2' (function 'Resolve'); `kotlin2.2-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Resolve'); `kotlin2.2-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Resolve'); `kotlin2.2-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Resolve'); `kotlin2.3`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3' (function 'Resolve'); `kotlin2.3-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Resolve'); `kotlin2.3-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Resolve'); `kotlin2.3-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Resolve'); `kotlin2.4`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4' (function 'Resolve'); `kotlin2.4-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Resolve'); `kotlin2.4-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Resolve'); `kotlin2.4-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Resolve')); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Permissions' (EnumType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Permissions' (EnumType) has no PowerBASIC representation in profile 'powerbasic/pb36')
+<details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`enums_and_optionals_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// EnumsAndOptionalsShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package enumsandoptionalsshowcase
+
+func Resolve(flags int32, overrideValue *int32) int32 {
+	var baseScore int32
+	if flags&2 != 0 {
+		baseScore = 10
+	} else {
+		baseScore = 1
+	}
+	var adjusted *int32
+	if overrideValue == nil {
+		adjusted = nil
+	} else {
+		adjusted = &[]int32{*overrideValue + baseScore}[0]
+	}
+	var t int32
+	if adjusted != nil {
+		t = *adjusted
+	} else {
+		t = baseScore
+	}
+	return t
+}
+```
+
+**`go.mod`**
+
+```text
+module enumsandoptionalsshowcase
+
+go 1.18
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`enums_and_optionals_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// EnumsAndOptionalsShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package enumsandoptionalsshowcase
+
+func Resolve(flags int32, overrideValue *int32) int32 {
+	var baseScore int32
+	if flags&2 != 0 {
+		baseScore = 10
+	} else {
+		baseScore = 1
+	}
+	var adjusted *int32
+	if overrideValue == nil {
+		adjusted = nil
+	} else {
+		adjusted = &[]int32{*overrideValue + baseScore}[0]
+	}
+	var t int32
+	if adjusted != nil {
+		t = *adjusted
+	} else {
+		t = baseScore
+	}
+	return t
+}
+```
+
+**`go.mod`**
+
+```text
+module enumsandoptionalsshowcase
+
+go 1.21
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`enums_and_optionals_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// EnumsAndOptionalsShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package enumsandoptionalsshowcase
+
+func Resolve(flags int32, overrideValue *int32) int32 {
+	var baseScore int32
+	if flags&2 != 0 {
+		baseScore = 10
+	} else {
+		baseScore = 1
+	}
+	var adjusted *int32
+	if overrideValue == nil {
+		adjusted = nil
+	} else {
+		adjusted = &[]int32{*overrideValue + baseScore}[0]
+	}
+	var t int32
+	if adjusted != nil {
+		t = *adjusted
+	} else {
+		t = baseScore
+	}
+	return t
+}
+```
+
+**`go.mod`**
+
+```text
+module enumsandoptionalsshowcase
+
+go 1.22
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`enums_and_optionals_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// EnumsAndOptionalsShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package enumsandoptionalsshowcase
+
+func Resolve(flags int32, overrideValue *int32) int32 {
+	var baseScore int32
+	if flags&2 != 0 {
+		baseScore = 10
+	} else {
+		baseScore = 1
+	}
+	var adjusted *int32
+	if overrideValue == nil {
+		adjusted = nil
+	} else {
+		adjusted = &[]int32{*overrideValue + baseScore}[0]
+	}
+	var t int32
+	if adjusted != nil {
+		t = *adjusted
+	} else {
+		t = baseScore
+	}
+	return t
+}
+```
+
+**`go.mod`**
+
+```text
+module enumsandoptionalsshowcase
+
+go 1.23
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`enums_and_optionals_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// EnumsAndOptionalsShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package enumsandoptionalsshowcase
+
+func Resolve(flags int32, overrideValue *int32) int32 {
+	var baseScore int32
+	if flags&2 != 0 {
+		baseScore = 10
+	} else {
+		baseScore = 1
+	}
+	var adjusted *int32
+	if overrideValue == nil {
+		adjusted = nil
+	} else {
+		adjusted = &[]int32{*overrideValue + baseScore}[0]
+	}
+	var t int32
+	if adjusted != nil {
+		t = *adjusted
+	} else {
+		t = baseScore
+	}
+	return t
+}
+```
+
+**`go.mod`**
+
+```text
+module enumsandoptionalsshowcase
+
+go 1.27
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Resolve'); `visualbasic/vba6`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Resolve'); `visualbasic/vba7`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Resolve'); `visualbasic/vba7-64`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Resolve'); `vbnet/vb9`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'Resolve'); `vbnet/vb10`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'Resolve'); `vbnet/vb11`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'Resolve'); `vbnet/vb12`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'Resolve'); `vbnet/vb14`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'Resolve'); `vbnet/vb15`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'Resolve'); `vbnet/vb15.3`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'Resolve'); `vbnet/vb15.5`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'Resolve'); `vbnet/vb16`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'Resolve'); `vbnet/vb16.9`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'Resolve')); `kotlin` (`kotlin2.0`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0' (function 'Resolve'); `kotlin2.0-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Resolve'); `kotlin2.0-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Resolve'); `kotlin2.0-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Resolve'); `kotlin2.1`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1' (function 'Resolve'); `kotlin2.1-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Resolve'); `kotlin2.1-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Resolve'); `kotlin2.1-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Resolve'); `kotlin2.2`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2' (function 'Resolve'); `kotlin2.2-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Resolve'); `kotlin2.2-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Resolve'); `kotlin2.2-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Resolve'); `kotlin2.3`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3' (function 'Resolve'); `kotlin2.3-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Resolve'); `kotlin2.3-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Resolve'); `kotlin2.3-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Resolve'); `kotlin2.4`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4' (function 'Resolve'); `kotlin2.4-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Resolve'); `kotlin2.4-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Resolve'); `kotlin2.4-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Resolve')); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Permissions' (EnumType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Permissions' (EnumType) has no PowerBASIC representation in profile 'powerbasic/pb36')
 
 ## Collections
 
