@@ -81,7 +81,7 @@ KFile(At: 0:0, Declarations: [
       KString(At: 73:12, Value: " ")
       KName(At: 73:12, Name: "total")
       KString(At: 73:12, Value: " ")
-      KMember(At: 1:8, Name: "count", Receiver: KName(At: 1:1, Name: "counter"))]))]), Name: "cleanUp", Parameters: [
+      KMember(At: 73:34, Name: "count", Receiver: KName(At: 73:27, Name: "counter"))]))]), Name: "cleanUp", Parameters: [
     KParameter(At: 55:13, Name: "index", Type: KTypeRef(At: 55:20, Name: "Int"))], Result: KTypeRef(At: 55:26, Name: "String"))
   KFunction(At: 76:1, Body: KBlock(At: 76:31, Statements: [
     KVariable(At: 77:5, Initializer: KInteger(At: 77:17, Value: 0), Mutable: true, Name: "trace")

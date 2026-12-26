@@ -35,31 +35,31 @@ KFile(At: 0:0, Declarations: [
     KVariable(At: 27:5, Initializer: KIf(At: 27:23, Condition: KBinary(At: 27:33, Left: KBinary(At: 27:29, Left: KName(At: 27:27, Name: "a"), Operator: "%", Right: KInteger(At: 27:31, Value: 3)), Operator: "==", Right: KInteger(At: 27:36, Value: 0)), Else: KExpressionStatement(At: 27:49, Expression: KName(At: 27:49, Name: "a")), Then: KExpressionStatement(At: 27:39, Expression: KNull(At: 27:39))), Name: "count", Type: KTypeRef(At: 27:16, Name: "Int", Nullable: true))
     KReturn(At: 28:5, Value: KTemplate(At: 28:12, Parts: [
       KString(At: 28:12, Value: "v")
-      KBinary(At: 1:24, Left: KCall(At: 1:12, Callee: KMember(At: 1:6, Name: "let", Receiver: KName(At: 1:1, Name: "count"), Safe: true), Trailing: KLambda(At: 1:12, Body: [
-        KExpressionStatement(At: 1:14, Expression: KTemplate(At: 1:14, Parts: [
-          KString(At: 1:14, Value: "[")
-          KName(At: 1:14, Name: "it")
-          KString(At: 1:14, Value: "]")]))])), Operator: "?:", Right: KString(At: 1:27, Value: ""))
+      KBinary(At: 28:39, Left: KCall(At: 28:27, Callee: KMember(At: 28:21, Name: "let", Receiver: KName(At: 28:16, Name: "count"), Safe: true), Trailing: KLambda(At: 28:27, Body: [
+        KExpressionStatement(At: 28:29, Expression: KTemplate(At: 28:29, Parts: [
+          KString(At: 28:29, Value: "[")
+          KName(At: 28:29, Name: "it")
+          KString(At: 28:29, Value: "]")]))])), Operator: "?:", Right: KString(At: 28:42, Value: ""))
       KString(At: 28:12, Value: ";")
-      KTemplate(At: 1:1, Parts: [
-        KString(At: 1:1, Value: "<")
-        KTemplate(At: 1:1, Parts: [
-          KBinary(At: 1:3, Left: KName(At: 1:1, Name: "a"), Operator: "%", Right: KInteger(At: 1:5, Value: 7))])
-        KString(At: 1:1, Value: ">")])]))]), Name: "nested", Parameters: [
+      KTemplate(At: 28:48, Parts: [
+        KString(At: 28:48, Value: "<")
+        KTemplate(At: 28:52, Parts: [
+          KBinary(At: 28:57, Left: KName(At: 28:55, Name: "a"), Operator: "%", Right: KInteger(At: 28:59, Value: 7))])
+        KString(At: 28:48, Value: ">")])]))]), Name: "nested", Parameters: [
     KParameter(At: 26:12, Name: "a", Type: KTypeRef(At: 26:15, Name: "Int"))], Result: KTypeRef(At: 26:21, Name: "String"))
   KFunction(At: 31:1, Expression: KTemplate(At: 31:30, Parts: [
-    KIf(At: 1:1, Condition: KBinary(At: 1:7, Left: KName(At: 1:5, Name: "a"), Operator: ">", Right: KInteger(At: 1:9, Value: 0)), Else: KExpressionStatement(At: 1:21, Expression: KString(At: 1:21, Value: "{")), Then: KExpressionStatement(At: 1:12, Expression: KString(At: 1:12, Value: "}")))
-    KChar(At: 1:1, Value: ")
-    KTemplate(At: 1:1, Parts: [
-      KString(At: 1:1, Value: "\"")
-      KName(At: 1:1, Name: "a")
-      KString(At: 1:1, Value: "\"")])]), Name: "braces", Parameters: [
+    KIf(At: 31:33, Condition: KBinary(At: 31:39, Left: KName(At: 31:37, Name: "a"), Operator: ">", Right: KInteger(At: 31:41, Value: 0)), Else: KExpressionStatement(At: 31:53, Expression: KString(At: 31:53, Value: "{")), Then: KExpressionStatement(At: 31:44, Expression: KString(At: 31:44, Value: "}")))
+    KChar(At: 31:59, Value: ")
+    KTemplate(At: 31:65, Parts: [
+      KString(At: 31:65, Value: "\"")
+      KName(At: 31:65, Name: "a")
+      KString(At: 31:65, Value: "\"")])]), Name: "braces", Parameters: [
     KParameter(At: 31:12, Name: "a", Type: KTypeRef(At: 31:15, Name: "Int"))], Result: KTypeRef(At: 31:21, Name: "String"))
   KFunction(At: 33:1, Expression: KTemplate(At: 33:27, Parts: [
     KString(At: 33:27, Value: "r")
-    KTemplate(At: 1:1, Parts: [
-      KString(At: 1:1, Value: "n")
-      KBinary(At: 1:3, Left: KName(At: 1:1, Name: "a"), Operator: "/", Right: KInteger(At: 1:5, Value: 2))])]), Name: "raw", Parameters: [
+    KTemplate(At: 33:33, Parts: [
+      KString(At: 33:33, Value: "n")
+      KBinary(At: 33:39, Left: KName(At: 33:37, Name: "a"), Operator: "/", Right: KInteger(At: 33:41, Value: 2))])]), Name: "raw", Parameters: [
     KParameter(At: 33:9, Name: "a", Type: KTypeRef(At: 33:12, Name: "Int"))], Result: KTypeRef(At: 33:18, Name: "String"))
   KFunction(At: 35:1, Expression: KBinary(At: 35:86, Left: KBinary(At: 35:46, Left: KCall(At: 35:36, Callee: KName(At: 35:26, Name: "make"), Trailing: KLambda(At: 35:36, Body: [
     KExpressionStatement(At: 35:38, Expression: KBinary(At: 35:40, Left: KName(At: 35:38, Name: "a"), Operator: "+", Right: KInteger(At: 35:42, Value: 1)))]), TypeArguments: [

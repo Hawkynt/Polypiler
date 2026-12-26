@@ -98,9 +98,9 @@ KFile(At: 0:0, Declarations: [
       KString(At: 59:12, Value: "<")
       KName(At: 59:12, Name: "r")
       KString(At: 59:12, Value: " ")
-      KMember(At: 1:2, Name: "calls", Receiver: KName(At: 1:1, Name: "t"))
+      KMember(At: 59:20, Name: "calls", Receiver: KName(At: 59:19, Name: "t"))
       KString(At: 59:12, Value: " ")
-      KMember(At: 1:2, Name: "log", Receiver: KName(At: 1:1, Name: "t"))
+      KMember(At: 59:31, Name: "log", Receiver: KName(At: 59:30, Name: "t"))
       KString(At: 59:12, Value: ">")]))]), Name: "lazyOrder", Parameters: [
     KParameter(At: 51:15, Name: "x", Type: KTypeRef(At: 51:18, Name: "Int"))], Result: KTypeRef(At: 51:24, Name: "String"))
   KFunction(At: 62:1, Body: KBlock(At: 62:32, Statements: [
@@ -125,7 +125,7 @@ KFile(At: 0:0, Declarations: [
       KString(At: 67:12, Value: " ")
       KName(At: 67:12, Name: "q")
       KString(At: 67:12, Value: " ")
-      KMember(At: 1:2, Name: "calls", Receiver: KName(At: 1:1, Name: "t"))
+      KMember(At: 67:23, Name: "calls", Receiver: KName(At: 67:22, Name: "t"))
       KString(At: 67:12, Value: ">")]))]), Name: "firstMatch", Parameters: [
     KParameter(At: 62:16, Name: "x", Type: KTypeRef(At: 62:19, Name: "Int"))], Result: KTypeRef(At: 62:25, Name: "String"))
   KFunction(At: 70:1, Expression: KTry(At: 70:31, Body: KBlock(At: 70:35, Statements: [
@@ -136,7 +136,7 @@ KFile(At: 0:0, Declarations: [
     KCatch(At: 72:3, Body: KBlock(At: 72:37, Statements: [
       KExpressionStatement(At: 73:5, Expression: KTemplate(At: 73:5, Parts: [
         KString(At: 73:5, Value: "<")
-        KMember(At: 1:2, Name: "message", Receiver: KName(At: 1:1, Name: "e"))
+        KMember(At: 73:10, Name: "message", Receiver: KName(At: 73:9, Name: "e"))
         KString(At: 73:5, Value: ">")]))]), Name: "e", Type: KTypeRef(At: 72:13, Name: "NoSuchElementException"))]), Name: "firstOf", Parameters: [
     KParameter(At: 70:13, Name: "x", Type: KTypeRef(At: 70:16, Name: "Int"))], Result: KTypeRef(At: 70:22, Name: "String"))
   KFunction(At: 76:1, Expression: KTry(At: 76:33, Body: KBlock(At: 76:37, Statements: [
@@ -147,7 +147,7 @@ KFile(At: 0:0, Declarations: [
     KCatch(At: 78:3, Body: KBlock(At: 78:37, Statements: [
       KExpressionStatement(At: 79:5, Expression: KTemplate(At: 79:5, Parts: [
         KString(At: 79:5, Value: "<")
-        KMember(At: 1:2, Name: "message", Receiver: KName(At: 1:1, Name: "e"))
+        KMember(At: 79:10, Name: "message", Receiver: KName(At: 79:9, Name: "e"))
         KString(At: 79:5, Value: ">")]))]), Name: "e", Type: KTypeRef(At: 78:13, Name: "NoSuchElementException"))]), Name: "firstWith", Parameters: [
     KParameter(At: 76:15, Name: "x", Type: KTypeRef(At: 76:18, Name: "Int"))], Result: KTypeRef(At: 76:24, Name: "String"))
   KFunction(At: 82:1, Expression: KBinary(At: 82:144, Left: KBinary(At: 82:34, Left: KString(At: 82:30, Value: "<"), Operator: "+", Right: KMember(At: 82:138, Name: "size", Receiver: KCall(At: 82:136, Callee: KMember(At: 82:129, Name: "toList", Receiver: KCall(At: 82:120, Callee: KMember(At: 82:115, Name: "map", Receiver: KCall(At: 82:98, Callee: KMember(At: 82:90, Name: "filter", Receiver: KCall(At: 82:79, Callee: KMember(At: 82:68, Name: "takeWhile", Receiver: KCall(Arguments: [
