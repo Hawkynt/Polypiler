@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_GenericClasses.kt.tree.golden: added for #2728, the tree of the fixture GenericClasses.kt, which kotlinc 2.4.21 compiles and whose recording GenericClasses.recorded.txt it made (source: the generated KotlinParser of kotlin.pgram on this branch, run on the fixture after its kotlinc recording)

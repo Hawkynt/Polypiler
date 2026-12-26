@@ -500,9 +500,21 @@ public sealed partial class KotlinParser {
 
   private static List<string> Texts(List<KToken> tokens) => tokens.ConvertAll(token => token.Text);
 
-  private KDeclaration Class(string name, List<string>? typeParameters, PrimaryConstructorParts? constructor, List<KSupertype>? supertypes, ClassBodyParts? body, KPosition at)
-    => new KClass(name, typeParameters ?? [], constructor?.Parameters, supertypes ?? [], body?.Members ?? [], body?.Entries ?? []) {
-      At = at, ConstructorAnnotations = constructor?.Annotations ?? []
+  /// <summary>The names of type parameters, an empty list for none.</summary>
+  private static List<string> Names(List<KTypeParameter>? typeParameters) => typeParameters?.ConvertAll(parameter => parameter.Name) ?? [];
+
+  /// <summary>
+  /// The type parameters of a class with the bounds its <c>where</c> clause writes, as if written in the
+  /// parameters themselves: the first bound of each, so that a class refuses them as it refuses a bound.
+  /// </summary>
+  private static List<KTypeParameter>? Constrained(List<KTypeParameter>? parameters, List<KTypeParameter>? constraints)
+    => parameters is null || constraints is null ? parameters
+      : [.. parameters.Select(parameter => parameter.Bound is null && constraints.FirstOrDefault(constraint => constraint.Name == parameter.Name) is { } constraint
+        ? parameter with { Bound = constraint.Bound } : parameter)];
+
+  private KDeclaration Class(string name, List<KTypeParameter>? typeParameters, PrimaryConstructorParts? constructor, List<KSupertype>? supertypes, ClassBodyParts? body, KPosition at)
+    => new KClass(name, Names(typeParameters), constructor?.Parameters, supertypes ?? [], body?.Members ?? [], body?.Entries ?? []) {
+      At = at, ConstructorAnnotations = constructor?.Annotations ?? [], TypeParameterDeclarations = typeParameters ?? []
     };
 
   /// <summary>A try, which Kotlin requires to have a catch clause or a finally block.</summary>

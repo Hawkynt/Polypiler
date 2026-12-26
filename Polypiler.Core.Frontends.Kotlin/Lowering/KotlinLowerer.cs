@@ -24,7 +24,7 @@ internal sealed class KotlinRefusal(DiagnosticDescriptor descriptor, KPosition a
 /// remainder go through a function of the module that gives the smallest value divided by -1 (and 0
 /// as its remainder) where the IR's division would trap.
 /// </summary>
-internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string moduleName) {
+internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string moduleName, IReadOnlyList<KTypeRef>? instances = null) {
 
   private readonly List<Diagnostic> _diagnostics = [];
 
@@ -123,6 +123,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
     this.DeclareTypes(kotlin.Declarations, this._file);
     this.DeclareLocalClasses(kotlin.Declarations, this._file);
+    this.DeclareInstances(instances ?? []);
     this.Inherit(this._file);
     foreach (var declaration in kotlin.Declarations.Where(declaration => declaration is not (KClass or KObject)))
       this.Guard(declaration, () => this.Declare(declaration));
