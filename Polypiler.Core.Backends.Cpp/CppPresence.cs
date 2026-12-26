@@ -18,25 +18,23 @@ namespace Polypiler.Core.Backends.Cpp;
 internal sealed class CppPresence {
 
   /// <summary>A place: a variable, a field of the object a variable holds, or a global by its name.</summary>
-  private readonly record struct Place(IrLocal? Local, Identity Field, string? Global);
+  private readonly record struct Place(IrLocal? Local, IrField? Field, string? Global);
 
-  /// <summary>A field as itself, not by its value: two classes may have fields that are written alike.</summary>
-  private readonly struct Identity(IrField? field) : IEquatable<Identity> {
+  /// <summary>Compares places with a field as itself, not by its value: two classes may have fields that are written alike.</summary>
+  private sealed class ByField : IEqualityComparer<Place> {
 
-    public IrField? Of { get; } = field;
+    public static ByField Instance { get; } = new();
 
-    public bool Equals(Identity other) => ReferenceEquals(this.Of, other.Of);
+    public bool Equals(Place left, Place right) => ReferenceEquals(left.Field, right.Field) && left.Local == right.Local && left.Global == right.Global;
 
-    public override bool Equals(object? obj) => obj is Identity other && this.Equals(other);
-
-    public override int GetHashCode() => this.Of is null ? 0 : RuntimeHelpers.GetHashCode(this.Of);
+    public int GetHashCode(Place place) => HashCode.Combine(place.Local, place.Global, place.Field is { } field ? RuntimeHelpers.GetHashCode(field) : 0);
 
   }
 
   /// <summary>What is known at a point of a function: the places that hold something; everything where no path leads.</summary>
   private sealed class State(IEnumerable<Place> places, bool isDead) {
 
-    public HashSet<Place> Places { get; } = [.. places];
+    public HashSet<Place> Places { get; } = new(places, ByField.Instance);
 
     public bool IsDead { get; } = isDead;
 
@@ -45,7 +43,7 @@ internal sealed class CppPresence {
     public State Dead() => new(this.Places, true);
 
     /// <summary>What two paths that meet both know.</summary>
-    public State Meet(State other) => this.IsDead ? other.Copy() : other.IsDead ? this.Copy() : new(this.Places.Intersect(other.Places), false);
+    public State Meet(State other) => this.IsDead ? other.Copy() : other.IsDead ? this.Copy() : new(this.Places.Where(other.Places.Contains), false);
 
     public void Become(State other) {
       this.Places.Clear();
@@ -95,7 +93,7 @@ internal sealed class CppPresence {
     this._shared = [.. CppInPlace.Captured(function.Body).Where(written.Contains)];
     var state = new State([], false);
     if (this._instances.Contains(function.Name))
-      state.Places.Add(new(function.Parameters[0], default, null));
+      state.Places.Add(new(function.Parameters[0], null, null));
     this.Block(function.Body, state);
   }
 
@@ -128,10 +126,10 @@ internal sealed class CppPresence {
 
   /// <summary>The places an expression reads its value from: one, two for an assignment that is a value, none for any other.</summary>
   private static IEnumerable<Place> PlacesOf(IrExpr value, HashSet<IrLocal> shared) => !IsTracked(value.Type) ? [] : value switch {
-    IrLocalRef { Local: var local } when !shared.Contains(local) => [new Place(local, default, null)],
-    IrFieldLoad { Target: IrLocalRef { Local: var holder }, Field: var field } when !shared.Contains(holder) => [new Place(holder, new(field), null)],
-    IrGlobalRef { Global: var global } => [new Place(null, default, global.Name)],
-    IrBind { Local: var bound } bind when !shared.Contains(bound) => [new Place(bound, default, null), .. PlacesOf(bind.Value, shared)],
+    IrLocalRef { Local: var local } when !shared.Contains(local) => [new Place(local, null, null)],
+    IrFieldLoad { Target: IrLocalRef { Local: var holder }, Field: var field } when !shared.Contains(holder) => [new Place(holder, field, null)],
+    IrGlobalRef { Global: var global } => [new Place(null, null, global.Name)],
+    IrBind { Local: var bound } bind when !shared.Contains(bound) => [new Place(bound, null, null), .. PlacesOf(bind.Value, shared)],
     IrBlockValue block => PlacesOf(block.Value, shared),
     _ => []
   };
@@ -143,13 +141,13 @@ internal sealed class CppPresence {
   /// <summary>Forgets what a call may write: the fields and the globals its effects name, or all of them.</summary>
   private void ForgetCalled(IrExpr call, State state) {
     var effects = this._effects.Node(call);
-    state.Places.RemoveWhere(place => place.Field.Of is { } field
+    state.Places.RemoveWhere(place => place.Field is { } field
       ? effects.WritesEverything || effects.Writes.Contains(new(IrPlaceKind.Field, field.Name))
       : place.Global is { } global && (effects.WritesEverything || effects.Writes.Contains(new(IrPlaceKind.Global, global))));
   }
 
   /// <summary>Forgets every field and every global.</summary>
-  private static void ForgetStorage(State state) => state.Places.RemoveWhere(place => place.Local is null || place.Field.Of is not null);
+  private static void ForgetStorage(State state) => state.Places.RemoveWhere(place => place.Local is null || place.Field is not null);
 
   /// <summary>Forgets every place evaluating an expression may write.</summary>
   private void ForgetWritten(IrExpr expression, State state) {
@@ -178,7 +176,7 @@ internal sealed class CppPresence {
           Forget(assignment.Local, state);
           break;
         case IrFieldStore store:
-          state.Places.RemoveWhere(place => ReferenceEquals(place.Field.Of, store.Field));
+          state.Places.RemoveWhere(place => ReferenceEquals(place.Field, store.Field));
           break;
         case IrGlobalAssign assignment:
           state.Places.RemoveWhere(place => place.Global == assignment.Global.Name);
@@ -315,7 +313,7 @@ internal sealed class CppPresence {
 
     foreach (var operand in operands)
       this.ForgetWritten(operand, state);
-    var shown = new HashSet<Place>();
+    var shown = new HashSet<Place>(ByField.Instance);
     foreach (var operand in operands) {
       var own = state.Copy();
       this.Expression(operand, own);

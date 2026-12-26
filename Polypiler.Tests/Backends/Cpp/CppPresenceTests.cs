@@ -35,11 +35,13 @@ public sealed class CppPresenceTests {
     var module = ImportCSharp($$"""
       using System; using System.Collections.Generic;
       {{Cell}}
+      public class Lock : IDisposable { public void Dispose() { } }
       public static class Snippet {
         static Cell shared = new Cell(1);
         static int count = 0;
         static bool IsSet(Cell c) => c.Next == null || c.Data == null;
         static int Pure(int x) => x * 2 + count;
+        static IEnumerable<int> Up(int n) { for (int i = 0; i < n; ++i) yield return i; }
         static void Swap() { shared = null; }
         static void Clear(Cell c) { c.Next = null; c.Data = null; }
         public static bool Use(Cell c) { Swap(); Clear(c); count = 1; return IsSet(c) || shared == null; }
@@ -114,6 +116,20 @@ public sealed class CppPresenceTests {
   [TestCase("c.V = 1; switch (n) { case 1: c = d; break; default: n = c.V; break; } return c.V;", 3)]
   [TestCase("c.V = 1; switch (n) { case 1: n = c.V; break; default: n = 2; break; } return c.V;", 1)]
   [TestCase("if (n > 0) { var e = new Cell(1); n = e.V; } { var e = c; n = n + e.V; } return n;", 1)]
+  [TestCase("c.Next = new Cell(2); foreach (var x in Up(3)) n = n + x; return c.Next.V;", 2)]
+  [TestCase("c.Next = new Cell(2); using (var r = new Lock()) { n = c.V; } return c.Next.V;", 2)]
+  [TestCase("try { n = c.V; } catch (InvalidOperationException e) { n = e.Message.Length; } return c.V;", 2)]
+  // An assignment that is a value, and what runs inside an expression.
+  [TestCase("Cell e; if ((e = c) == null) return 0; return e.V;", 0)]
+  [TestCase("Cell e; while ((e = c.Next) != null) c = e; return c.V;", 1)]
+  [TestCase("if (n > 0 && (d = c.Next) != null) return d.V; return 0;", 1)]
+  [TestCase("return n > 0 && c.Own() * 10 + c.Next.V > 3 ? 1 : 0;", 2)]
+  [TestCase("c.V = 1; return n > 0 && c.Own() * 10 + c.Next.V > 3 ? 1 : 0;", 2)]
+  [TestCase("if (c == d) return c.V; return 0;", 1)]
+  [TestCase("while (false) c.V = 1; return c.V;", 2)]
+  [TestCase("if (n < 0 || true) c.V = 1; return c.V;", 1)]
+  [TestCase("if (false) return 1; c.V = 1; return c.V;", 1)]
+  [TestCase("if (null != c) return c.V; return 0;", 0)]
   public void AReference_IsTestedOnce(string body, int tests) {
     var text = Written(body);
     Assert.That(Tests(text), Is.EqualTo(tests), text);
