@@ -91,6 +91,15 @@ internal static class PowerBasicHelpers {
   /// <summary>The first position of a needle at or after a start, or -1; error 5 for a start outside the string.</summary>
   public const string IndexOf = "PlyIndexOf&";
 
+  /// <summary>Whether a text has at least so many units and every one of them is in a set (#3742): the test of <c>^c*$</c>, <c>^c+$</c> and <c>^c{n,}$</c>.</summary>
+  public const string AllIn = "PlyAllIn%";
+
+  /// <summary>Whether a unit of a set is anywhere in a text (#3742): the test of <c>c</c> and <c>c+</c>.</summary>
+  public const string AnyIn = "PlyAnyIn%";
+
+  /// <summary>ECMA-262's <c>parseInt</c> (#3742): white space, a sign, a <c>0x</c> prefix, the longest run of digits of the radix; NaN for none or for a radix outside 2 to 36. A radix other than 2, 4, 8, 10, 16 and 32 is approximated as V8 does it, in runs of digits whose multiplier stays within 32 bits, each step rounded to a <c>DOUBLE</c>, which ECMA-262 allows.</summary>
+  public const string ParseInt = "PlyParseInt#";
+
   /// <summary>The high 32 bits of a <c>QUAD</c> as a <c>DWORD</c>: the IR's <c>HighWord</c>.</summary>
   public const string High64 = "PlyHi???";
 
@@ -394,6 +403,121 @@ internal static class PowerBasicHelpers {
       ELSE
         PlyIndexOf& = INSTR(start + 1, s, needle) - 1
       END IF
+    END FUNCTION
+
+    FUNCTION PlyAllIn%(s AS STRING, units AS STRING, BYVAL least AS LONG)
+      LOCAL i AS LONG
+      IF LEN(s) < least THEN
+        EXIT FUNCTION
+      END IF
+      i = 1
+      DO WHILE i <= LEN(s)
+        IF INSTR(units, MID$(s, i, 1)) = 0 THEN
+          EXIT FUNCTION
+        END IF
+        i = i + 1
+      LOOP
+      PlyAllIn% = -1
+    END FUNCTION
+
+    FUNCTION PlyAnyIn%(s AS STRING, units AS STRING)
+      LOCAL i AS LONG
+      i = 1
+      DO WHILE i <= LEN(s)
+        IF INSTR(units, MID$(s, i, 1)) <> 0 THEN
+          PlyAnyIn% = -1
+          EXIT FUNCTION
+        END IF
+        i = i + 1
+      LOOP
+    END FUNCTION
+
+    FUNCTION PlyParseInt#(s AS STRING, BYVAL radix AS LONG)
+      LOCAL i AS LONG, n AS LONG, c AS INTEGER, d AS INTEGER, negative AS INTEGER, strip AS INTEGER, digits AS LONG, v AS EXT, r AS DOUBLE, generic AS INTEGER, started AS INTEGER, p AS DOUBLE, m AS DOUBLE
+      n = LEN(s)
+      i = 1
+      DO WHILE i <= n
+        c = ASC(MID$(s, i, 1))
+        IF NOT (c = 32 OR (c >= 9 AND c <= 13) OR c = 160) THEN
+          EXIT DO
+        END IF
+        i = i + 1
+      LOOP
+      IF i <= n THEN
+        c = ASC(MID$(s, i, 1))
+        IF c = 45 THEN
+          negative = -1
+          i = i + 1
+        ELSEIF c = 43 THEN
+          i = i + 1
+        END IF
+      END IF
+      strip = -1
+      IF radix = 0 THEN
+        radix = 10
+      ELSE
+        IF radix < 2 OR radix > 36 THEN
+          PlyParseInt# = CVD(CHR$(0, 0, 0, 0, 0, 0, 248, 255))
+          EXIT FUNCTION
+        END IF
+        IF radix <> 16 THEN
+          strip = 0
+        END IF
+      END IF
+      IF strip AND i < n THEN
+        IF MID$(s, i, 1) = "0" AND (MID$(s, i + 1, 1) = "x" OR MID$(s, i + 1, 1) = "X") THEN
+          i = i + 2
+          radix = 16
+        END IF
+      END IF
+      generic = radix <> 2 AND radix <> 4 AND radix <> 8 AND radix <> 10 AND radix <> 16 AND radix <> 32
+      m = 1
+      DO WHILE i <= n
+        c = ASC(MID$(s, i, 1))
+        IF c >= 48 AND c <= 57 THEN
+          d = c - 48
+        ELSEIF c >= 97 AND c <= 122 THEN
+          d = c - 87
+        ELSEIF c >= 65 AND c <= 90 THEN
+          d = c - 55
+        ELSE
+          d = 99
+        END IF
+        IF d >= radix THEN
+          EXIT DO
+        END IF
+        IF generic THEN
+          IF started OR d <> 0 THEN
+            started = -1
+            IF m * radix > 119304647 THEN
+              r = r * m
+              r = r + p
+              p = 0
+              m = 1
+            END IF
+            p = p * radix + d
+            m = m * radix
+          END IF
+        ELSE
+          v = v * radix + d
+        END IF
+        digits = digits + 1
+        i = i + 1
+      LOOP
+      IF digits = 0 THEN
+        PlyParseInt# = CVD(CHR$(0, 0, 0, 0, 0, 0, 248, 255))
+        EXIT FUNCTION
+      END IF
+      IF generic THEN
+        r = r * m
+        r = r + p
+      ELSE
+        r = v
+      END IF
+      IF negative THEN
+        r = -r
+      END IF
+      PlyParseInt# = r
     END FUNCTION
     """;
 
@@ -1071,7 +1195,7 @@ internal static class PowerBasicHelpers {
   /// <summary>Every helper, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     WrapU32, Wrap32, WrapU16, Wrap16, WrapU8, Wrap8, Check32, CheckU32, Check16, CheckU16, Check8, CheckU8,
-    MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf,
+    MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf, AllIn, AnyIn, ParseInt,
     High64, Low64, Join64, AsQuad, AsQword,
     IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat,
     HalfwayDouble, ResidualSign, SideDouble, AddDouble, SubtractDouble, MultiplyDouble, DivideDouble, DoubleBits, BitsDouble,
