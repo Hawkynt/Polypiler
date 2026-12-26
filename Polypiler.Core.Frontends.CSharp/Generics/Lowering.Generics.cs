@@ -102,10 +102,11 @@ internal sealed partial class Lowering {
       path = file;
       model = semantics;
       try {
-        if (type.BaseList is not null || type.Modifiers.Any(SyntaxKind.AbstractKeyword))
+        var symbol = semantics.GetDeclaredSymbol(type)!;
+        if (symbol.IsAbstract || BasesOf(symbol).Any())
           throw new UnsupportedException(type, "a generic class in a hierarchy");
 
-        this._genericClasses[semantics.GetDeclaredSymbol(type)!.OriginalDefinition] = (file, semantics, type);
+        this._genericClasses[symbol.OriginalDefinition] = (file, semantics, type);
       } catch (UnsupportedException unsupported) {
         this.Report(unsupported);
       }

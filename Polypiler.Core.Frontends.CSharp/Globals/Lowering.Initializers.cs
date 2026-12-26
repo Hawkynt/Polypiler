@@ -21,8 +21,8 @@ internal sealed partial class Lowering {
   private readonly HashSet<ISymbol> _namedByInitializers = new(SymbolEqualityComparer.Default);
 
   /// <summary>Finds the methods, constructors and properties the initializers of the static fields of a class name; one that takes part in an override keeps its visibility.</summary>
-  private void FindNamedByInitializers(TypeDeclarationSyntax type)
-    => this._namedByInitializers.UnionWith(type.Members.OfType<FieldDeclarationSyntax>()
+  private void FindNamedByInitializers(IEnumerable<MemberDeclarationSyntax> members)
+    => this._namedByInitializers.UnionWith(members.OfType<FieldDeclarationSyntax>()
       .Where(field => field.Modifiers.Any(SyntaxKind.StaticKeyword))
       .SelectMany(field => field.DescendantNodes().OfType<ExpressionSyntax>())
       .Select(node => model.GetSymbolInfo(node).Symbol)

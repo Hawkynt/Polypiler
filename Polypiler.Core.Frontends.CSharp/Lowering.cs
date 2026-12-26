@@ -62,6 +62,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
+    objects.RemoveAll(part => !StandsForItsClass(part));
     classes = this.HostLast(classes);
     var alone = this._class is null && this._diagnostics.Count == 0 ? this.TypeModule(parts) : "";
     this.NameNestedTypes([
@@ -245,7 +246,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var position = unsupported.Node.GetLocation().GetLineSpan().StartLinePosition;
     this._diagnostics.Add(CSharpFrontend.UnsupportedDescriptor.At(
       $"'{unsupported.What}' is not supported yet",
-      path,
+      unsupported.Node.SyntaxTree.FilePath,
       position.Line + 1,
       position.Character + 1));
   }

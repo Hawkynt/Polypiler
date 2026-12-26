@@ -40,6 +40,7 @@ flowchart LR
 | [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The module, declarations, method bodies, expressions and type mapping |
 | [Lowering.StaticClasses.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.StaticClasses.cs) | The static classes of the files, the host among them and the names of the others' members |
 | [Lowering.NestedTypes.cs](../../Polypiler.Core.Frontends.CSharp/Objects/Lowering.NestedTypes.cs) | Types nested in a class: their names, where they stand and what they use of the classes around them |
+| [Lowering.ClassParts.cs](../../Polypiler.Core.Frontends.CSharp/Objects/Lowering.ClassParts.cs) | Classes declared in several `partial` parts: their members, bases and modifiers together |
 | [Lowering.TypeModules.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.TypeModules.cs) | Files that declare types and no static class: the name of the module and what of it is public |
 | [Integer/](../../Polypiler.Core.Frontends.CSharp/Integer/) | Symbol-based mapping of integer and bit APIs |
 | [Records/](../../Polypiler.Core.Frontends.CSharp/Records/), [Objects/](../../Polypiler.Core.Frontends.CSharp/Objects/) | Value records, classes and their declarations and bodies |
@@ -55,7 +56,7 @@ flowchart LR
 
 `CSharpFrontend.Import(path, source)` imports one file; the overload taking an ordered list of
 `CSharpSource` compiles several together. They hold static classes, each in one part or several,
-beside or nested in one another, and supporting types beside or inside them and one another, or types alone. Namespaces and `using` directives are resolved by Roslyn.
+beside or nested in one another, and supporting types, whose classes may have several parts too, beside or inside them and one another, or types alone. Namespaces and `using` directives are resolved by Roslyn.
 
 The host class is the first static class that is public, with every class around it, or the first
 where none is. The module is named after it and its members keep their names. A field or method of

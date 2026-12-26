@@ -50,10 +50,11 @@ internal sealed partial class Lowering {
       IrClassType? @base = null;
       var interfaces = new List<IrInterfaceType>();
       try {
-        foreach (var listed in type is RecordDeclarationSyntax ? [] : type.BaseList?.Types ?? []) {
+        foreach (var listed in type is RecordDeclarationSyntax ? [] : BasesOf(symbol)) {
           var named = semantics.GetTypeInfo(listed.Type).Type as INamedTypeSymbol;
+          // Two parts of a class may list the same one.
           if (named is { TypeKind: TypeKind.Interface } && this._interfaces.TryGetValue(named, out var contract))
-            interfaces.Add(contract);
+            interfaces.AddRange(interfaces.Contains(contract) ? [] : [contract]);
           else if (IsLeftOut(named))
             continue;
           else if (named is { TypeKind: TypeKind.Interface })

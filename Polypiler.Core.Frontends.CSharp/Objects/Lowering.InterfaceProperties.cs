@@ -64,6 +64,6 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether a use stands in the class that declares a property, in a type nested in it included.</summary>
   private static bool IsInClassOf(IPropertySymbol property, SyntaxNode use)
-    => property.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax().Parent!.Contains(use));
+    => PartsOf(property.ContainingType).Any(part => part.Contains(use));
 
 }

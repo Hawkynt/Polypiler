@@ -23,8 +23,11 @@ internal sealed partial class Lowering {
   /// <summary>The names made for members of the module, none of which is given twice.</summary>
   private readonly HashSet<string> _taken = [];
 
-  /// <summary>Whether a member declares a static class.</summary>
+  /// <summary>Whether a member declares a static class, and says so itself.</summary>
   private static bool IsStaticClass(MemberDeclarationSyntax member) => member is ClassDeclarationSyntax type && type.Modifiers.Any(SyntaxKind.StaticKeyword);
+
+  /// <summary>Whether a part of a class leaves the word <c>static</c> to another one.</summary>
+  private bool IsPartOfStaticClass(MemberDeclarationSyntax member) => member is ClassDeclarationSyntax type && model.GetDeclaredSymbol(type)!.IsStatic;
 
   /// <summary>Whether a method is a function of the module: one of a static class of the files, or a static one of a struct.</summary>
   private bool IsOwn(IMethodSymbol method) => this._staticClasses.Contains(method.ContainingType) || (method.IsStatic && (this._structs.ContainsKey(method.ContainingType) || this._cursors.ContainsKey(method.ContainingType)));
@@ -58,7 +61,7 @@ internal sealed partial class Lowering {
     foreach (var member in members)
       if (member is EnumDeclarationSyntax named) {
         enums.Add(named);
-      } else if (IsStruct(member) || IsClass(member)) {
+      } else if (IsStruct(member) || IsClass(member) && !this.IsPartOfStaticClass(member)) {
         var type = (TypeDeclarationSyntax)member;
         types.Add(type);
         // The types of a struct, of an interface and of a generic class are refused with it.
@@ -66,7 +69,7 @@ internal sealed partial class Lowering {
           this._delegates.AddRange(type.Members.OfType<DelegateDeclarationSyntax>().Select(declared => (path, model, declared)));
           this.Collect(type.Members, classes, types, enums);
         }
-      } else if (IsStaticClass(member)) {
+      } else if (member is ClassDeclarationSyntax) {
         var type = (ClassDeclarationSyntax)member;
         if (type.TypeParameterList is not null)
           throw new UnsupportedException(type.TypeParameterList, "a generic class");
