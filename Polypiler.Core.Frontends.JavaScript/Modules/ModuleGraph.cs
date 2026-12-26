@@ -24,6 +24,9 @@ internal sealed record LinkedFile(string Path, int FirstLine, int Lines);
 /// <param name="Files">The files in the order they stand in the script, the entry file last.</param>
 internal sealed record LinkedSource(string Text, IReadOnlyList<LinkedFile> Files) {
 
+  /// <summary>The names the entry file exports - by name or as its one object - whose assignments the script blanks (#3477).</summary>
+  public IReadOnlyCollection<string> Exported { get; init; } = [];
+
   /// <summary>The file and the line of that file a line of the script is.</summary>
   public (string File, int Line) Locate(int line) {
     var file = this.Files.Last(file => file.FirstLine <= line);
@@ -72,6 +75,11 @@ internal sealed class ModuleGraph {
 
   private ModuleGraph(Func<string, string?> read) => this._read = read;
 
+  /// <summary>Whether a node calls <c>Object.freeze</c> anywhere in it.</summary>
+  private static bool Freezes(Node node)
+    => node is CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Object" }, Property: Identifier { Name: "freeze" } } }
+      || node.ChildNodes.Any(Freezes);
+
   /// <summary>
   /// Links a file with the files it requires; <see langword="null"/> when the file is no module of the
   /// three shapes, which is then imported as it is.
@@ -99,6 +107,9 @@ internal sealed class ModuleGraph {
     foreach (var module in graph._order)
       graph.Rewrite(module);
     graph.Collisions();
+    // An export the entry computes in place is blanked with the rest: one that freezes an Array would leave no trace of it (#3477).
+    if (entry.Computed.FirstOrDefault(Freezes) is { } frozen)
+      graph._diagnostics.Add(entry.Refuse(frozen, "an export computed with Object.freeze"));
     if (graph._diagnostics.Count > 0)
       return null;
 
@@ -295,7 +306,7 @@ internal sealed class ModuleGraph {
       line += lines;
     }
 
-    var linked = new LinkedSource(text.ToString(), files);
+    var linked = new LinkedSource(text.ToString(), files) { Exported = [.. entry.Exports.Values, .. entry.Object is { } one ? [one] : System.Array.Empty<string>()] };
     return Reachability.Shake(linked, files[^1]);
   }
 
@@ -337,6 +348,9 @@ internal sealed class ModuleGraph {
     /// entry's own exports are not read.
     /// </summary>
     public Node? Opaque { get; private set; }
+
+    /// <summary>Every export that is no name of the module, a value computed in the export itself, in the order of the source.</summary>
+    public List<Node> Computed { get; } = [];
 
     /// <summary>The names the module takes of required files under their own names - <c>const { x } = B</c>, <c>const x = B.x</c> - each with the binding of its file.</summary>
     public List<(string Name, string Binding, Node At)> Taken { get; } = [];
@@ -722,15 +736,18 @@ internal sealed class ModuleGraph {
           break;
         case ObjectExpression literal:
           foreach (var member in literal.Properties) {
-            if (member is Property { Computed: false, Key: Identifier { Name: var key }, Value: Identifier { Name: var local } })
+            if (member is Property { Computed: false, Key: Identifier { Name: var key }, Value: Identifier { Name: var local } }) {
               this.Exports[key] = local;
-            else
+            } else {
               this.Opaque ??= member;
+              this.Computed.Add(member);
+            }
           }
 
           break;
         default:
           this.Opaque ??= value;
+          this.Computed.Add(value);
           break;
       }
     }

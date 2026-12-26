@@ -48,6 +48,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>Whether a JSDoc integer type of a parameter is a contract rather than a hint (#2450).</summary>
   public bool Contracts { get; init; }
 
+  /// <summary>The names the entry file of a linked script exports, whose assignments the script blanks (#3477).</summary>
+  public IReadOnlyCollection<string> Exported { get; init; } = [];
+
   /// <summary>2^53, the largest integer from which a Number counts by one: Number.MAX_SAFE_INTEGER + 1.</summary>
   private static readonly System.Int128 Safe = System.Int128.One << 53;
 
