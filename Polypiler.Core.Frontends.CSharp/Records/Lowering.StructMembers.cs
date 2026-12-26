@@ -52,7 +52,7 @@ internal sealed partial class Lowering {
         _ => false
       });
       foreach (var group in members.GroupBy(member => member.Name)) {
-        var name = this.Unused($"{symbol.Name}_{group.Key}");
+        var name = this.Unused($"{this.TypeName(symbol)}_{group.Key}");
         foreach (var member in group)
           this._qualified[member] = name;
       }

@@ -62,8 +62,13 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
-    var alone = classes.Count == 0 && this._diagnostics.Count == 0 ? this.TypeModule(parts) : "";
+    objects.RemoveAll(part => !StandsForItsClass(part));
     classes = this.HostLast(classes);
+    var alone = this._class is null && this._diagnostics.Count == 0 ? this.TypeModule(parts) : "";
+    this.NameNestedTypes([
+      .. structs.Concat(objects).Select(part => part.Model.GetDeclaredSymbol(part.Type)!), .. enums.Select(part => part.Model.GetDeclaredSymbol(part.Type)!)
+    ]);
+    this.FindShared(parts);
     var name = this._class?.Name ?? alone;
     this.FindTuples(parts);
     this.DeclareEnums(enums);
@@ -241,7 +246,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var position = unsupported.Node.GetLocation().GetLineSpan().StartLinePosition;
     this._diagnostics.Add(CSharpFrontend.UnsupportedDescriptor.At(
       $"'{unsupported.What}' is not supported yet",
-      path,
+      unsupported.Node.SyntaxTree.FilePath,
       position.Line + 1,
       position.Character + 1));
   }
@@ -679,7 +684,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         this.StepsInFront(given.Value, into);
         (initializer, after) = this.Initialized(given.Value, into, local);
       } else
-        standing = this.BesideJumps(declaration, local.Type);
+        standing = this.BesideJumps(declaration, local.Type) ?? (local.Type.IsStruct && this.IsFilledByFields(variable, symbol) ? this.Defaulted(local.Type, declaration) : null);
 
       this._variables[symbol] = local;
       if (scope is null) {

@@ -49,15 +49,16 @@ internal sealed partial class Lowering {
       model = semantics;
       var symbol = semantics.GetDeclaredSymbol(type)!;
       IrTypeDeclaration made = type is InterfaceDeclarationSyntax
-        ? this._interfaces[symbol] = new IrInterfaceType(symbol.Name) { Visibility = this.VisibilityOf(symbol) }
-        : this._classes[symbol] = new IrClassType(symbol.Name) {
+        ? this._interfaces[symbol] = new IrInterfaceType(this.TypeName(symbol)) { Visibility = this.VisibilityOf(symbol) }
+        : this._classes[symbol] = new IrClassType(this.TypeName(symbol)) {
           IsRecord = type is RecordDeclarationSyntax, Visibility = this.VisibilityOf(symbol), IsAbstract = symbol.IsAbstract, IsSealed = symbol.IsSealed
         };
       this._types.Add(made);
-      if (!names.Add(symbol.Name))
+      if (!names.Add(made.Name))
         this.Report(new UnsupportedException(type, $"a second type named {symbol.Name}"));
     }
 
+    this.NestTypes();
     this.RequireClassConstraints();
     var hierarchy = this.Hierarchy(classes);
     foreach (var (file, semantics, type) in hierarchy.OfType<InterfaceDeclarationSyntax>().Select(Find)) {
@@ -87,8 +88,8 @@ internal sealed partial class Lowering {
     }
   }
 
-  private IrVisibility VisibilityOf(ISymbol symbol) => this._namedByInitializers.Contains(symbol) ? IrVisibility.Internal : symbol.DeclaredAccessibility switch {
-    _ when this._showsInternals && symbol is INamedTypeSymbol => IrVisibility.Public,
+  private IrVisibility VisibilityOf(ISymbol symbol) => this.IsWidened(symbol) ? IrVisibility.Internal : symbol.DeclaredAccessibility switch {
+    _ when symbol is INamedTypeSymbol type && this._showsInternals && this.IsShown(type) => IrVisibility.Public,
     Accessibility.Public => IrVisibility.Public,
     Accessibility.Private => IrVisibility.Private,
     Accessibility.Protected or Accessibility.ProtectedOrInternal or Accessibility.ProtectedAndInternal => IrVisibility.Protected,
@@ -102,28 +103,30 @@ internal sealed partial class Lowering {
     OperatorDeclarationSyntax or ConversionOperatorDeclarationSyntax => "an operator",
     DestructorDeclarationSyntax => "a finalizer",
     ConstructorDeclarationSyntax constructor when constructor.Modifiers.Any(SyntaxKind.StaticKeyword) => "a static constructor",
-    BaseTypeDeclarationSyntax or DelegateDeclarationSyntax => "a type nested in a class",
+    BaseTypeDeclarationSyntax or DelegateDeclarationSyntax => member.Parent is InterfaceDeclarationSyntax ? "a type nested in an interface" : "a type nested in a generic class",
     FieldDeclarationSyntax or ConstructorDeclarationSyntax or MethodDeclarationSyntax or PropertyDeclarationSyntax => null,
     _ => member.Kind().ToString()
   };
 
   private void Class(TypeDeclarationSyntax type, IrClassType declared, IEnumerable<TypeDeclarationSyntax> all) {
     var symbol = model.GetDeclaredSymbol(type)!;
-    foreach (var modifier in type.Modifiers)
-      if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.SealedKeyword or SyntaxKind.AbstractKeyword))
-        throw new UnsupportedException(type, $"a {modifier.Text} class");
+    var parts = PartsOf(symbol);
+    foreach (var part in parts)
+      foreach (var modifier in part.Modifiers)
+        if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.SealedKeyword or SyntaxKind.AbstractKeyword or SyntaxKind.PartialKeyword))
+          throw new UnsupportedException(part, $"a {modifier.Text} class");
 
-    if (type.AttributeLists.SelectMany(list => list.Attributes).FirstOrDefault() is { } attribute)
+    if (parts.SelectMany(part => part.AttributeLists).SelectMany(list => list.Attributes).FirstOrDefault() is { } attribute)
       throw new UnsupportedException(attribute, $"the attribute {attribute.Name}");
 
     if (type.TypeParameterList is not null && declared.Origin is null)
       throw new UnsupportedException(type.TypeParameterList, "a generic class");
 
-    if (type is RecordDeclarationSyntax && (type.BaseList is not null || all.Any(other => other.BaseList is not null && other.BaseList.Types.Any(@base
-        => SymbolEqualityComparer.Default.Equals(model.Compilation.GetSemanticModel(other.SyntaxTree).GetTypeInfo(@base.Type).Type, symbol)))))
+    if (type is RecordDeclarationSyntax && (BasesOf(symbol).Any() || all.Any(other => SymbolEqualityComparer.Default.Equals(model.GetDeclaredSymbol(other)!.BaseType, symbol))))
       throw new UnsupportedException(type, "a record in a hierarchy");
 
-    if (type.Members.FirstOrDefault(member => Refused(member) is not null) is { } refused)
+    var members = MembersOfParts(symbol);
+    if (members.FirstOrDefault(member => Refused(member) is not null && !(declared.Origin is null && IsType(member))) is { } refused)
       throw new UnsupportedException(refused, Refused(refused)!);
 
     var fields = new List<IrField>();
@@ -133,7 +136,7 @@ internal sealed partial class Lowering {
     var constructors = new List<IrConstructor>();
     var statics = new List<IFieldSymbol>();
     var names = new MemberNames(declared.Name, symbol);
-    this.FindNamedByInitializers(type);
+    this.FindNamedByInitializers(members);
     if (type is RecordDeclarationSyntax { ParameterList: { } positional } record) {
       foreach (var parameter in positional.Parameters) {
         if (parameter.Modifiers.Count > 0 || parameter.AttributeLists.Count > 0)
@@ -165,7 +168,8 @@ internal sealed partial class Lowering {
     if (type is ClassDeclarationSyntax { ParameterList: { } parameters })
       this.PrimaryConstructor(type, parameters, declared, fields, initializers, constructors, names);
 
-    foreach (var member in type.Members.OfType<FieldDeclarationSyntax>()) {
+    foreach (var member in members.OfType<FieldDeclarationSyntax>()) {
+      this.Enter(member);
       foreach (var modifier in member.Modifiers)
         if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ReadOnlyKeyword
             or SyntaxKind.StaticKeyword or SyntaxKind.ConstKeyword or SyntaxKind.RequiredKeyword))
@@ -198,7 +202,7 @@ internal sealed partial class Lowering {
           continue;
         }
 
-        var field = new IrField(fieldSymbol.Name, fieldType, fieldSymbol.IsReadOnly) { Visibility = this.VisibilityOf(fieldSymbol) };
+        var field = new IrField(fieldSymbol.Name, fieldType, fieldSymbol.IsReadOnly && !(fieldType.IsArray && this.MayBeAbsent(fieldSymbol, variable.Initializer))) { Visibility = this.VisibilityOf(fieldSymbol) };
         this._fields[fieldSymbol] = field;
         fields.Add(field);
         if (variable.Initializer is { } initializer)
@@ -206,12 +210,15 @@ internal sealed partial class Lowering {
       }
     }
 
-    foreach (var member in type.Members.OfType<PropertyDeclarationSyntax>())
+    foreach (var member in members.OfType<PropertyDeclarationSyntax>()) {
+      this.Enter(member);
       properties.Add(this.Property(member, declared, fields, initializers, methods, names));
+    }
 
-    this.StringFields(type);
+    this.StringFields(members, type.ParameterList is not null);
     declared.Define(fields);
-    foreach (var member in type.Members.OfType<MethodDeclarationSyntax>()) {
+    foreach (var member in members.OfType<MethodDeclarationSyntax>()) {
+      this.Enter(member);
       foreach (var modifier in member.Modifiers)
         if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.StaticKeyword or SyntaxKind.ProtectedKeyword
             or SyntaxKind.VirtualKeyword or SyntaxKind.AbstractKeyword or SyntaxKind.OverrideKeyword or SyntaxKind.SealedKeyword))
@@ -230,7 +237,9 @@ internal sealed partial class Lowering {
         method.IsStatic ? null : Receiver(declared), null, member.Body, member.ExpressionBody?.Expression));
     }
 
-    var explicitConstructors = type.Members.OfType<ConstructorDeclarationSyntax>().ToList();
+    this.Enter(type);
+    this.BorrowedMembers(symbol, type, declared, methods, properties, names);
+    var explicitConstructors = members.OfType<ConstructorDeclarationSyntax>().ToList();
     foreach (var constructor in explicitConstructors) {
       var constructorSymbol = model.GetDeclaredSymbol(constructor)!;
       var creator = new IrConstructor(names.Next("ctor")) { Visibility = this.VisibilityOf(constructorSymbol) };
@@ -239,6 +248,7 @@ internal sealed partial class Lowering {
     }
 
     foreach (var constructor in explicitConstructors) {
+      this.Enter(constructor);
       var constructorSymbol = model.GetDeclaredSymbol(constructor)!;
       var creator = this._creators[constructorSymbol];
       this.Body(declared, () => this.Function(creator.Function, false, constructorSymbol, constructor, constructor.ParameterList.Parameters, Receiver(declared),
@@ -249,6 +259,7 @@ internal sealed partial class Lowering {
         constructor.Body, constructor.ExpressionBody?.Expression));
     }
 
+    this.Enter(type);
     // A record has it beside a copy constructor too, written or not.
     if (symbol.InstanceConstructors.FirstOrDefault(constructor => constructor is { IsImplicitlyDeclared: true, Parameters.IsEmpty: true }) is { } implicitConstructor) {
       var creator = new IrConstructor(names.Next("ctor")) { Visibility = this.VisibilityOf(implicitConstructor) };
@@ -324,6 +335,23 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
+  /// Whether a constructor can leave an array field or property without an array (#3680), <c>null</c>, for no statement at the top
+  /// of its body gives it one. The IR has an array in every read-only field, so such a field is not read-only there.
+  /// </summary>
+  private bool MayBeAbsent(ISymbol member, EqualsValueClauseSyntax? initializer) {
+    if (initializer is not null)
+      return false;
+
+    var constructors = MembersOfParts(member.ContainingType).OfType<ConstructorDeclarationSyntax>().Where(constructor => !constructor.Modifiers.Any(SyntaxKind.StaticKeyword)).ToList();
+    return constructors.Count == 0 || constructors.Any(constructor => constructor.Initializer?.IsKind(SyntaxKind.ThisConstructorInitializer) != true && !Gives(constructor));
+
+    bool Gives(ConstructorDeclarationSyntax constructor)
+      => (constructor.ExpressionBody is { } arrow ? [arrow.Expression] : constructor.Body!.Statements.OfType<ExpressionStatementSyntax>().Select(statement => statement.Expression))
+        .SelectMany(expression => expression.DescendantNodesAndSelf().OfType<AssignmentExpressionSyntax>())
+        .Any(assignment => assignment.Left.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(name => SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(name).Symbol, member)));
+  }
+
+  /// <summary>
   /// A property: an auto-property is a field of the class, written by its initializer at the start of
   /// every constructor that does not chain; a computed property is a pair of accessor methods. An explicit
   /// implementation is a public one with the name of the property of the interface, as an explicit method is.
@@ -350,11 +378,16 @@ internal sealed partial class Lowering {
       if (accessors.FirstOrDefault(accessor => accessor.Body is not null || accessor.ExpressionBody is not null) is { } mixed)
         throw new UnsupportedException(mixed, "a property with an automatic and a written accessor");
 
-      if (this.InterfaceMembers(symbol.GetMethod).Count > 0 || this.InterfaceMembers(symbol.SetMethod).Count > 0)
-        throw new UnsupportedException(member, "an auto-property that implements a property of an interface");
+      if (this.IsContracted(symbol)) {
+        var contracted = this.ContractedProperty(symbol, type, visibility, owner, fields, methods, names);
+        if (member.Initializer is { } given)
+          initializers.Add((this._fields[symbol], given.Value));
+
+        return contracted;
+      }
 
       var setter = accessors.FirstOrDefault(accessor => accessor.Kind() is SyntaxKind.SetAccessorDeclaration or SyntaxKind.InitAccessorDeclaration);
-      var field = new IrField(symbol.Name, type, setter is null) { Visibility = visibility };
+      var field = new IrField(symbol.Name, type, setter is null && !(type.IsArray && this.MayBeAbsent(symbol, member.Initializer))) { Visibility = visibility };
       this._fields[symbol] = field;
       fields.Add(field);
       if (member.Initializer is { } initializer)
@@ -373,10 +406,13 @@ internal sealed partial class Lowering {
         return null;
 
       var method = new IrMethod(name, names.Next((kind == IrMethodKind.Getter ? "get_" : "set_") + name), false) {
-        Kind = kind, Visibility = visibility, Implements = this.InterfaceMembers(accessorSymbol)
+        Kind = kind, Visibility = visibility, Dispatch = this.DispatchOf(accessorSymbol), Implements = this.InterfaceMembers(accessorSymbol)
       };
       methods.Add(method);
       this._methods[accessorSymbol] = method;
+      if (this._lent.Contains(accessorSymbol))
+        this._lentAccessors[accessorSymbol] = (path, model, node, body, expression);
+
       this.Body(owner, () => this.Function(method.Function, false, accessorSymbol, node, [], Receiver(owner), null, body, expression));
       return method;
     }
@@ -407,17 +443,22 @@ internal sealed partial class Lowering {
   /// those of a derived class before the constructor of its base class, the IR after it: an
   /// initializer of a derived class may therefore have no effect and read nothing that could change.
   /// </summary>
-  private List<IrStmt> Initializers(List<(IrField Field, ExpressionSyntax Value)> initializers, IrClassType? owner = null)
-    => [.. initializers.SelectMany(entry => {
-      var statements = new List<IrStmt>();
-      var value = Convert(this.CollectionInitialized(entry.Value, statements, null)?.Value ?? this.Value(entry.Value), entry.Field.Type);
+  private List<IrStmt> Initializers(List<(IrField Field, ExpressionSyntax Value)> initializers, IrClassType? owner = null) {
+    var (file, semantics) = (path, model);
+    var statements = new List<IrStmt>();
+    foreach (var entry in initializers) {
+      this.Enter(entry.Value);
+      var value = Convert(this.CollectionInitialized(entry.Value, statements, null)?.Value ?? this.Written(entry.Value, entry.Field.Type), entry.Field.Type);
       if (owner?.Base is not null && !IrTree.Nodes(value).All(node => node is IrConst or IrStrConst or IrConstRef or IrUnary or IrBinary or IrConvert or IrConditional
           or IrNewArray or IrNull or IrStructNew or IrStructDefault or IrIntrinsic) && !this.IsParameterOnly(value))
         throw new UnsupportedException(entry.Value, "an initializer of a field of a derived class that is not a constant");
 
       statements.Add(new IrFieldStore(new IrLocalRef(this._receiver!), entry.Field, value));
-      return statements;
-    })];
+    }
+
+    (path, model) = (file, semantics);
+    return statements;
+  }
 
   /// <summary>The call of the constructor <c>this(…)</c> names, as the first statement; <see langword="null"/> for a constructor without one.</summary>
   private List<IrStmt>? Chain(ConstructorDeclarationSyntax constructor) {
@@ -474,12 +515,12 @@ internal sealed partial class Lowering {
         return this.Natural(parenthesized.Expression, type);
       case IdentifierNameSyntax or MemberAccessExpressionSyntax when this.InstanceMember(expression) is { } member
           && member.ContainingType is { } owner && this.IsFileType(owner):
-        if (member is IPropertySymbol property && this._properties.TryGetValue(property, out var computed))
+        if (this.AccessedProperty(member, expression) is { } computed)
           return computed.Getter is { } getter
             ? this.Site(new IrMethodCall(type, getter, this.Owner(expression, expression), []) { Kind = this.CallKind(expression, getter) }, expression)
-            : throw new UnsupportedException(expression, $"a read of the property {property.Name}, which has no getter");
+            : throw new UnsupportedException(expression, $"a read of the property {computed.Name}, which has no getter");
 
-        return this._fields.TryGetValue(member, out var field) ? new IrFieldLoad(this.Owner(expression, expression), field) : null;
+        return this.AccessedField(member, expression) is { } field ? new IrFieldLoad(this.Owner(expression, expression), field) : null;
       case InvocationExpressionSyntax invocation when model.GetSymbolInfo(invocation).Symbol is IMethodSymbol { MethodKind: not MethodKind.LocalFunction } method:
         if (method is { Name: "ReferenceEquals", ContainingType.SpecialType: SpecialType.System_Object } && invocation.ArgumentList.Arguments is [var first, var second])
           return this.Identity(first.Expression, second.Expression, invocation);
@@ -565,7 +606,7 @@ internal sealed partial class Lowering {
         || member.ContainingType is not { } owner || !this.IsFileType(owner))
       return null;
 
-    var computed = member is IPropertySymbol property ? this._properties.GetValueOrDefault(property) : null;
+    var computed = this.AccessedProperty(member, target);
     if (computed is null && !this._fields.ContainsKey(member))
       return null;
 
@@ -589,12 +630,13 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// <c>new C(…) { P = v, … }</c> of a class: the object made into a temporary, or into the variable
-  /// being declared, and the entries stored into it one after the other.
+  /// being declared where that is of the class itself, and the entries stored into it one after the other.
   /// </summary>
   private (IrExpr Value, List<IrStmt> After) ObjectInitialized(BaseObjectCreationExpressionSyntax creation, InitializerExpressionSyntax initializer, IrType type, List<IrStmt> into, IrLocal? declared) {
     var constructor = (IMethodSymbol)model.GetSymbolInfo(creation).Symbol!;
     var start = new IrNew(type, this.CreatorOf(constructor, creation), this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation));
-    var target = declared ?? this.Local($"$t{this._localBase + this._locals.Count}", type);
+    var own = declared?.Type == type ? declared : null;
+    var target = own ?? this.Local($"$t{this._localBase + this._locals.Count}", type);
     var stores = new List<IrStmt>();
     foreach (var expression in initializer.Expressions) {
       if (expression is not AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression, Left: IdentifierNameSyntax name } entry
@@ -602,17 +644,17 @@ internal sealed partial class Lowering {
         throw new UnsupportedException(expression, "an object initializer entry other than a member and its value");
 
       var value = this.Value(entry.Right);
-      if (member is IPropertySymbol property && this._properties.TryGetValue(property, out var computed))
+      if (this.AccessedProperty(member, name) is { } computed)
         stores.Add(computed.Setter is { } setter
-          ? new IrExprStmt(new IrMethodCall(IrType.Void, setter, new IrLocalRef(target), [value]))
+          ? new IrExprStmt(new IrMethodCall(IrType.Void, setter, new IrLocalRef(target), [value]) { Kind = setter.IsVirtual ? IrMethodCallKind.Virtual : IrMethodCallKind.Direct })
           : throw new UnsupportedException(expression, $"a write of the property {computed.Name}, which has no setter"));
       else
-        stores.Add(this._fields.TryGetValue(member, out var field)
+        stores.Add(this.AccessedField(member, name) is { } field
           ? new IrFieldStore(new IrLocalRef(target), field, value)
           : throw new UnsupportedException(expression, $"the member {member.Name} of {member.ContainingType.Name}, which is refused"));
     }
 
-    if (declared is not null)
+    if (own is not null)
       return (start, stores);
 
     into.Add(new IrDeclare(target, start));
