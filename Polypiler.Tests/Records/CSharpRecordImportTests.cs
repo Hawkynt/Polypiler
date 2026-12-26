@@ -242,13 +242,11 @@ public sealed class CSharpRecordImportTests {
     Assert.That(refusal.Message, Does.StartWith("CS0019"));
   }
 
-  /// <summary>A file of two structs of one name, or of nothing but structs, is refused.</summary>
+  /// <summary>A file of two structs of one name is refused.</summary>
   [Test]
-  public void File_OfTwoStructsOfOneNameOrWithoutAClass_IsRefused() {
-    Assert.That(Refusal("public struct S { public int X; } public static class C { public struct S { public int Y; } public static int F() => 0; }").Message,
+  public void File_OfTwoStructsOfOneName_IsRefused()
+    => Assert.That(Refusal("public struct S { public int X; } public static class C { public struct S { public int Y; } public static int F() => 0; }").Message,
       Is.EqualTo("'a second struct named S' is not supported yet"));
-    Assert.That(Refusal("public struct S { public int X; }").Message, Is.EqualTo("'a file that is not exactly one static class' is not supported yet"));
-  }
 
   /// <summary>Test design 3: a field of every type a field can have; equality of a record struct is IrStructEquals, negated for !=.</summary>
   [Test]

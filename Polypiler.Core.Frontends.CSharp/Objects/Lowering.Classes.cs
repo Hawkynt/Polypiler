@@ -9,7 +9,7 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
-/// The classes of a file beside the static class, also abstract ones and those other classes of the
+/// The classes of a file, beside a static class or alone, also abstract ones and those other classes of the
 /// file derive from (see the hierarchy part of this class), and <c>record</c>s - with instance and
 /// static fields, constructors (also chained with <c>this(…)</c> or <c>base(…)</c>), instance and
 /// static methods, auto-properties and computed properties. Each becomes an <see cref="IrClassType"/>;
@@ -88,6 +88,7 @@ internal sealed partial class Lowering {
   }
 
   private IrVisibility VisibilityOf(ISymbol symbol) => this._namedByInitializers.Contains(symbol) ? IrVisibility.Internal : symbol.DeclaredAccessibility switch {
+    _ when this._showsInternals && symbol is INamedTypeSymbol => IrVisibility.Public,
     Accessibility.Public => IrVisibility.Public,
     Accessibility.Private => IrVisibility.Private,
     Accessibility.Protected or Accessibility.ProtectedOrInternal or Accessibility.ProtectedAndInternal => IrVisibility.Protected,

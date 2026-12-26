@@ -141,7 +141,7 @@ internal sealed partial class Lowering {
       receiver = new IrLocal(ReceiverName(node), IrType.Struct(this._structs[method.ContainingType]));
     }
 
-    return this.Function(name, member.DeclaredAccessibility == Accessibility.Public && IsVisible(method.ContainingType),
+    return this.Function(name, member.DeclaredAccessibility == Accessibility.Public && this.IsShown(method.ContainingType),
       method, node, parameters, receiver, null, block, expression);
   }
 

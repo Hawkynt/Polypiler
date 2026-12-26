@@ -185,9 +185,4 @@ public sealed class CSharpClassImportTests {
     var diagnostic = Refusal("#nullable disable\n" + source);
     Assert.That((diagnostic.Code, diagnostic.Message), Is.EqualTo((CSharpFrontend.Unsupported, $"'{what}' is not supported yet")));
   }
-
-  /// <summary>A file of classes without the static class still says what it lacks.</summary>
-  [Test]
-  public void OnlyClasses_AreRefusedAsNotStatic()
-    => Assert.That(Refusal("public sealed class D { }").Message, Is.EqualTo("'a class that is not static' is not supported yet"));
 }

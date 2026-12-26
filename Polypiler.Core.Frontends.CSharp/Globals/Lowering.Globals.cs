@@ -107,7 +107,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether code outside the module can name a field.</summary>
   private bool IsExported(IFieldSymbol symbol)
-    => (!this._qualified.ContainsKey(symbol) || IsVisible(symbol.ContainingType)) && symbol.DeclaredAccessibility is Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal;
+    => (!this._qualified.ContainsKey(symbol) || this.IsShown(symbol.ContainingType)) && symbol.DeclaredAccessibility is Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal;
 
   /// <summary>
   /// Takes note of a field that holds state. A public one is refused: JavaScript code that imports a
