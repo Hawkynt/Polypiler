@@ -74,7 +74,10 @@ public static partial class JavaScriptFrontend {
       return false;
 
     var index = model.Parameters.IndexOf(parameter);
-    var passed = models.SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate && flow.Index == index && !flow.Missing)
+    // An Array literal takes the elements JSDoc states of the parameter, the typed array's IR type: a copy of its own would be the
+    // typed array's signature twice, which a target that overloads by types cannot tell apart, and the literal asks for none.
+    var passed = models.SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate && flow.Index == index && !flow.Missing
+        && (parameter.Declared?.Element?.Ir is null || flow.Node is not ArrayExpression))
       .Select(flow => {
         inference.Enter(caller);
         return inference.Of(flow.Node).Present;

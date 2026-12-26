@@ -110,7 +110,10 @@ calls of the file of that shape; the calls of another shape take copies, and non
 keeps it. A member of a class is never copied: a narrower array reaches it as a copy of its elements (#2519).
 A copy that comes out with the signature and the body of the function it copies, or of another copy,
 is that function: its calls call the other, and no two functions of one name and one signature are
-left. Two of one signature whose bodies differ - an `Array`'s `Array.isArray` and a typed array's - stay two.
+left. An `Array` literal passed to a parameter JSDoc states the elements of takes those elements, the
+typed array's own type, and asks for no copy: `f([1])` and `f(new Uint8Array(1))` to a stated `uint8[]`
+would be one signature twice, which a target that overloads by types cannot tell apart, so
+`Array.isArray` and `ArrayBuffer.isView` of that parameter stay refused.
 
 JSDoc `@template T` with `@param {T[]} arr` states no more than that `arr` is an array (#1411): the
 parameter takes what the calls of the file pass, as a parameter without JSDoc does, so calls passing a
