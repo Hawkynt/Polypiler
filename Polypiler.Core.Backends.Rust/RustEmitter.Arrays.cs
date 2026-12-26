@@ -458,6 +458,15 @@ public static partial class RustEmitter {
         return new RsBlockExpression(new RsBlock(statements, null));
       }
 
+      // An element of an array a shared object's cell holds is read in a statement of its own: the guard of a
+      // borrow on the right of the assignment would live on while the left borrows the cell again (#3325).
+      if (statement && load.Array is IrFieldLoad { Target.Type.IsObject: true } field && !this.IsPlain(field.Target.Type)) {
+        var read = this.Temporary("old");
+        statements.Add(new RsLet(read, false, null, this.Element(this.ArrayTarget(load.Array), index, load.Type, false)));
+        statements.Add(new RsExpressionStatement(new RsAssign(element, "=", this.Stepped(new RsPath(read) { Type = load.Type }, step))));
+        return new RsBlockExpression(new RsBlock(statements, null));
+      }
+
       if (statement) {
         statements.Add(new RsExpressionStatement(new RsAssign(element, "=", this.Stepped(element, step))));
         return new RsBlockExpression(new RsBlock(statements, null));
