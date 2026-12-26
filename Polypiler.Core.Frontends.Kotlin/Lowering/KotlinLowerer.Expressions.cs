@@ -55,6 +55,10 @@ internal sealed partial class KotlinLowerer {
     if (value is IrConst constant && constant.Type.IsInteger && type.IsInteger && Fits(IrOperators.Number(constant.Type, constant.Value), type))
       return new IrConst(type, IrOperators.Wrap(type, (long)IrOperators.Number(constant.Type, constant.Value)));
 
+    // An instance of a class that implements Comparator where the comparator goes (#3191).
+    if (ComparedBy(type) is not null && this.ComparatorValue(value, at) is { } comparator && comparator.Type == type)
+      return comparator;
+
     if (value.Type.Signature is not null && type.Signature is not null)
       throw Refuse(KotlinFrontend.Function, at, $"a function value of {value.Type} where one of {type} is expected");
 

@@ -165,6 +165,9 @@ internal sealed partial class KotlinLowerer {
     if (!mathOnly && call.Callee is KName callee && this.PropertyName(callee) is { } property && SignatureOf(property.Type) is not null)
       return this.Invoke(property, call);
 
+    if (!mathOnly && this.ComparatorCall(name, call, expected) is { } comparator)
+      return comparator;
+
     if (!mathOnly && this.LibraryCall(name, call, expected) is { } library)
       return library;
 
@@ -507,6 +510,9 @@ internal sealed partial class KotlinLowerer {
     if (member.Safe)
       return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
 
+    if (this.ComparedElements(member, call) is { } compared)
+      return compared;
+
     var arguments = call.Arguments;
     if (member.Receiver is KName { Name: "Double" or "Float" } owner && this.Scope.Find(owner.Name) is null && member.Name == "fromBits" && arguments.Count == 1) {
       var floating = owner.Name == "Double" ? IrType.F64 : IrType.F32;
@@ -537,6 +543,9 @@ internal sealed partial class KotlinLowerer {
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
     if (member.Name == "invoke" && SignatureOf(receiver.Type) is not null)
       return this.Invoke(receiver, call);
+
+    if (this.ComparatorMember(receiver, member, call) is { } comparing)
+      return comparing;
 
     if (this.InstanceMemberCall(receiver, member, call) is { } methodCall)
       return methodCall;

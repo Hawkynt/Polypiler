@@ -185,9 +185,10 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// The type of the result of a lambda: that of the last expression of its body, lowered to find out;
-  /// with <paramref name="charElement"/> its last parameter is a character, an element of a string.
+  /// with <paramref name="charElement"/> its last parameter is a character, an element of a string; with
+  /// <paramref name="nullable"/> a nullable value stays nullable, as a selector of <c>compareBy</c> takes it (#3191).
   /// </summary>
-  private IrType InferResult(KLambda lambda, IReadOnlyList<IrType> types, string? name = null, bool charElement = false) => this.Probe(() => this.Scoped(() => {
+  private IrType InferResult(KLambda lambda, IReadOnlyList<IrType> types, string? name = null, bool charElement = false, bool nullable = false) => this.Probe(() => this.Scoped(() => {
     var parameters = this.BindParameters(lambda, types, declare: true);
     if (charElement && parameters.Count > 0)
       this._charLocals.Add(parameters[^1]);
@@ -205,7 +206,7 @@ internal sealed partial class KotlinLowerer {
         KExpressionStatement { Expression: KThrowExpression or KJumpExpression or KIf { Else: null } or KCall { Callee: KName { Name: "println" or "print" } } } => IrType.Void,
         // A safe call stays nullable: { x?.let(::C) } gives a C? (#2740); any other value is the one
         // kotlinc proved it holds, a smart cast of a nullable variable included.
-        KExpressionStatement { Expression: var last } when IsSafeAccess(last) => this.Expression(last, null).Type,
+        KExpressionStatement { Expression: var last } when nullable || IsSafeAccess(last) => this.Expression(last, null).Type,
         KExpressionStatement { Expression: var last } => this.Value(this.Expression(last, null)).Type,
         _ => IrType.Void
       };
