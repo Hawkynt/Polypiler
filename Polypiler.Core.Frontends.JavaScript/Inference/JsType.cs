@@ -513,7 +513,8 @@ internal sealed record JsType {
 
   /// <summary>
   /// The type of a place that values of both types reach. Integers join to the smallest integer type
-  /// that holds both and, when 32 bits do not, to a double, which holds every 32-bit integer exactly.
+  /// that holds both and, when 32 bits do not, to the whole doubles of both ranges (#3643): a double
+  /// holds every 32-bit integer exactly.
   /// Two kinds join to a conflict, which stays one whatever else is joined.
   /// </summary>
   public static JsType Join(JsType first, JsType second) {
@@ -566,7 +567,8 @@ internal sealed record JsType {
           return first.Float == 32 && second.Float == 32 ? F32 : F64;
         }
 
-        return Hull(first, second, _words) ?? F64;
+        // Integers no 32-bit word holds both of are the whole doubles of both ranges, never a NaN (#3643).
+        return Hull(first, second, _words) ?? Whole(Int128.Min(first.Low, second.Low), Int128.Max(first.High, second.High), false);
       case JsKind.BigInt:
         return first.IsUnbounded || second.IsUnbounded ? UnboundedBigInt : Hull(first, second, _longs) ?? UnboundedBigInt;
       case JsKind.Array:
