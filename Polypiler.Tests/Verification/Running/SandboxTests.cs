@@ -18,7 +18,7 @@ public sealed class SandboxTests {
   /// <summary>The bwrap argument vector of bwrap(1): every namespace, the read-only root, a private /tmp, the hidden home, the run's directory.</summary>
   [Test]
   public void Bubblewrap_WrapsTheCommand() {
-    var sandbox = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user/");
+    var sandbox = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user/", "/tmp");
     Assert.That(sandbox.Isolation, Is.EqualTo(IsolationLevel.Isolated));
     Assert.That(sandbox.CommandLine(_command), Is.EqualTo(new[] {
       "/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session",
@@ -30,11 +30,49 @@ public sealed class SandboxTests {
     }));
   }
 
+  /// <summary>A temporary folder outside /tmp and the home is hidden as /tmp is, before the home, and a toolchain in it is bound back in (#3715).</summary>
+  [Test]
+  public void Bubblewrap_HidesATemporaryFolderOutsideTmp_AndBindsItsToolchainBackIn() {
+    if (OperatingSystem.IsWindows()) {
+      Assert.Pass("bubblewrap is Linux only, and Windows reads these paths with its own separator");
+      return;
+    }
+
+    var log = new List<string>();
+    var sandbox = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user", "/var/scratch/") { Log = log.Add };
+    var line = string.Join(' ', sandbox.CommandLine(_command with { Executable = "/var/scratch/tool/bin/tool" }));
+    Assert.That(line, Does.Contain("--tmpfs /tmp --tmpfs /var/scratch --tmpfs /home/user --ro-bind /var/scratch/tool /var/scratch/tool --bind "));
+  }
+
+  /// <summary>A temporary folder that /tmp, the home or nothing hides already, or the root, adds no tmpfs (#3715).</summary>
+  [TestCase("/tmp")]
+  [TestCase("/tmp/")]
+  [TestCase("/tmp/user-1")]
+  [TestCase("/home/user")]
+  [TestCase("/home/user/tmp")]
+  [TestCase("/")]
+  [TestCase("")]
+  [TestCase(null)]
+  public void Bubblewrap_WithATemporaryFolderHiddenAlready_AddsNoTmpfs(string? temp) {
+    var line = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user", temp).CommandLine(_command);
+    Assert.That(line.Count(word => word == "--tmpfs"), Is.EqualTo(2));
+  }
+
+  /// <summary>Neither the temporary folder nor a folder above it is shown as an extra root; one inside it is (#3715).</summary>
+  [Test]
+  public void Bubblewrap_ShowsNeitherTheTemporaryFolderNorOneAboveIt() {
+    var log = new List<string>();
+    var sandbox = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user", "/var/scratch") { Log = log.Add };
+    var roots = sandbox.Roots(_command with { ReadOnlyRoots = ["/var/scratch", "/var", "/var/scratch/sysroot"] });
+    Assert.That(roots, Is.EqualTo(new[] { "/var/scratch/sysroot" }));
+    Assert.That(log, Has.Exactly(2).Contains("is not shown"));
+  }
+
   [TestCase(null)]
   [TestCase("")]
   [TestCase("/")]
   public void Bubblewrap_WithoutAHomeToHide_HidesNone(string? home) {
-    var line = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), home).CommandLine(_command);
+    var line = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), home, "/tmp").CommandLine(_command);
     Assert.That(line, Has.No.Member("--remount-ro"));
     Assert.That(line, Has.Exactly(1).EqualTo("--tmpfs"));
   }
@@ -47,7 +85,7 @@ public sealed class SandboxTests {
     }
 
     var log = new List<string>();
-    var line = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user") { Log = log.Add }.CommandLine(_command with { Executable = "/home/user/.dotnet/dotnet" });
+    var line = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user", "/tmp") { Log = log.Add }.CommandLine(_command with { Executable = "/home/user/.dotnet/dotnet" });
     Assert.That(string.Join(' ', line), Does.Contain("--tmpfs /home/user --ro-bind /home/user/.dotnet /home/user/.dotnet --bind "));
     Assert.That(log, Has.One.Contains("only '/home/user/.dotnet' is shown").And.Contains("no root marker"), "the fallback says why");
   }
@@ -60,7 +98,7 @@ public sealed class SandboxTests {
       return;
     }
 
-    var sandbox = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user") { Log = _ => { } };
+    var sandbox = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user", "/tmp") { Log = _ => { } };
     Assert.That(string.Join(' ', sandbox.CommandLine(_command with { Executable = "/home/user/dotnet" })),
       Does.Contain("--tmpfs /home/user --ro-bind /home/user/dotnet /home/user/dotnet --bind "));
     Assert.That(sandbox.Roots(_command with { Executable = "/home/user/bin/tool" }), Is.EqualTo(new[] { "/home/user/bin" }), "~/bin/tool would show the whole home");
@@ -81,7 +119,7 @@ public sealed class SandboxTests {
       return;
     }
 
-    Assert.That(new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user").Roots(_command with { Executable = executable }), Is.Empty);
+    Assert.That(new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user", "/tmp").Roots(_command with { Executable = executable }), Is.Empty);
   }
 
   /// <summary>The extra roots of a lock entry are bound read-only where the sandbox hides them, and refused where they would show too much.</summary>
@@ -93,7 +131,7 @@ public sealed class SandboxTests {
     }
 
     var log = new List<string>();
-    var sandbox = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user") { Log = log.Add };
+    var sandbox = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user", "/tmp") { Log = log.Add };
     var command = _command with {
       Executable = "/home/user/.cargo/bin/cargo",
       ReadOnlyRoots = ["/home/user/miri/", "/opt/jdk", "relative", "/home/user", "/home", "/", "/tmp", "/home/user/.local", "/home/user/.cargo/bin/sub", "/tmp/sysroot"]
@@ -115,7 +153,7 @@ public sealed class SandboxTests {
 
   [Test]
   public void Bubblewrap_RootsNeedACommand()
-    => Assert.That(() => new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user").Roots(null!), Throws.ArgumentNullException);
+    => Assert.That(() => new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user", "/tmp").Roots(null!), Throws.ArgumentNullException);
 
   [Test]
   public void Bubblewrap_BindsAToolchainUnderTmpBackIn() {
@@ -124,13 +162,13 @@ public sealed class SandboxTests {
       return;
     }
 
-    Assert.That(string.Join(' ', new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), null).CommandLine(_command with { Executable = "/tmp/tools/node" })),
+    Assert.That(string.Join(' ', new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), null, "/tmp").CommandLine(_command with { Executable = "/tmp/tools/node" })),
       Does.Contain("--tmpfs /tmp --ro-bind /tmp/tools /tmp/tools --bind "));
   }
 
   [Test]
   public void Bubblewrap_DoesNotBindAToolchainBesideTheHome()
-    => Assert.That(new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user").CommandLine(_command with { Executable = "/home/username/node" }),
+    => Assert.That(new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user", "/tmp").CommandLine(_command with { Executable = "/home/username/node" }),
       Has.No.Member("/home/username"));
 
   [Test]
@@ -147,9 +185,9 @@ public sealed class SandboxTests {
       Directory.CreateDirectory(Path.Combine(home, "bin"));
       File.WriteAllText(Path.Combine(home, "real", "tool"), "");
       File.CreateSymbolicLink(Path.Combine(home, "bin", "tool"), Path.Combine(home, "real", "tool"));
-      var line = string.Join('|', new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), home).CommandLine(_command with { Executable = Path.Combine(home, "bin", "tool") }));
+      var line = string.Join('|', new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), home, "/tmp").CommandLine(_command with { Executable = Path.Combine(home, "bin", "tool") }));
       Assert.That(line, Does.Contain($"--ro-bind|{home}/bin|{home}/bin|--ro-bind|{home}/real|{home}/real|"));
-      var plain = string.Join('|', new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), home).CommandLine(_command with { Executable = Path.Combine(home, "real", "tool") }));
+      var plain = string.Join('|', new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), home, "/tmp").CommandLine(_command with { Executable = Path.Combine(home, "real", "tool") }));
       Assert.That(plain, Does.Contain($"--tmpfs|{home}|--ro-bind|{home}/real|{home}/real|--bind|"));
     } finally {
       Directory.Delete(home, true);
@@ -171,7 +209,7 @@ public sealed class SandboxTests {
       Directory.CreateDirectory(Path.Combine(home, "python", "bin"));
       File.WriteAllText(Path.Combine(environment, "pyvenv.cfg"), $"home = {home}/python/bin\n");
       File.WriteAllText(Path.Combine(environment, "bin", "tool"), "");
-      var line = string.Join('|', new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), home).CommandLine(_command with { Executable = Path.Combine(environment, "bin", "tool") }));
+      var line = string.Join('|', new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), home, "/tmp").CommandLine(_command with { Executable = Path.Combine(environment, "bin", "tool") }));
       Assert.That(line, Does.Contain($"--tmpfs|{home}|--ro-bind|{environment}|{environment}|--ro-bind|{home}/python|{home}/python|--bind|"), "the environment and its base interpreter's prefix");
     } finally {
       Directory.Delete(home, true);
@@ -180,7 +218,7 @@ public sealed class SandboxTests {
 
   [Test]
   public void Bubblewrap_WithAToolchainInTheRoot_BindsNothingMore()
-    => Assert.That(new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user").CommandLine(_command with { Executable = "/tool" }),
+    => Assert.That(new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user", "/tmp").CommandLine(_command with { Executable = "/tool" }),
       Has.Exactly(1).EqualTo("--ro-bind"));
 
   [Test]

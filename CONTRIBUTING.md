@@ -124,7 +124,8 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
 - Generated and foreign code is built and run only through the cross-language runner
   (`Polypiler.Core.Verification/Running`), under the limits of
   [`tooling/ci/runner.yaml`](tooling/ci/runner.yaml). On Linux with a working `bwrap` (bubblewrap) the
-  runner isolates: no network, the caller's home hidden, nothing writable but the run's own directory.
+  runner isolates: no network, the caller's home, `/tmp` and a temporary folder elsewhere (`TMPDIR`)
+  hidden, nothing writable but the run's own directory.
   Without it, and on Windows and macOS, the runner only limits, and refuses untrusted code with
   `PLY0034`.
 - Whatever Polypiler generates must come out the same when it is generated again.
