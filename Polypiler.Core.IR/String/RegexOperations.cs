@@ -164,6 +164,56 @@ public static class RegexOperations {
     };
   }
 
+  /// <summary>
+  /// The atoms of a pattern anchored at one end whose match a walk finds without going back (#2854): <c>^</c> followed by classes
+  /// or characters, each greedy with a count, as <c>^perk[-_]?</c>, or one such atom followed by <c>$</c>, as <c>=+$</c>. An atom
+  /// whose count varies takes no code unit an atom after it takes, so taking as many as it may is the match ECMA-262 finds.
+  /// </summary>
+  /// <param name="pattern">The pattern, as ECMAScript writes it between the slashes.</param>
+  /// <param name="flags">The flags, without <c>g</c>.</param>
+  /// <returns>Whether the pattern is anchored at the end, and its atoms in order; <see langword="null"/> for any other pattern.</returns>
+  /// <exception cref="ArgumentException">The pattern or a flag is outside the subset; the message names it.</exception>
+  public static (bool AtEnd, IReadOnlyList<(IReadOnlyList<(char First, char Last)> Ranges, int Min, int? Max)> Atoms)? Anchored(string pattern, string flags) {
+    static Node Bare(Node node) {
+      while (node is SequenceNode { Items.Count: 1 } or GroupNode)
+        node = node is SequenceNode sequence ? sequence.Items[0] : ((GroupNode)node).Inner;
+      return node;
+    }
+
+    static (IReadOnlyList<(char First, char Last)> Ranges, int Min, int? Max)? Atom(Node node) => Bare(node) switch {
+      CharsetNode charset => (charset.Units.Ranges, 1, 1),
+      QuantifiedNode quantified when Bare(quantified.Inner) is CharsetNode charset && (quantified.Raw.Length == 1 || !quantified.Raw.EndsWith('?'))
+        => (charset.Units.Ranges, quantified.Min, quantified.Max),
+      _ => null
+    };
+
+    if (Parse(pattern, flags) is not SequenceNode { Items: var items } || items.Count < 2)
+      return null;
+
+    var atEnd = items[^1] is AnchorNode { IsEnd: true };
+    if (!atEnd && items[0] is not AnchorNode { IsEnd: false })
+      return null;
+
+    var atoms = new List<(IReadOnlyList<(char First, char Last)> Ranges, int Min, int? Max)>();
+    foreach (var item in atEnd ? items.Take(items.Count - 1) : items.Skip(1))
+      if (Atom(item) is { } atom)
+        atoms.Add(atom);
+      else
+        return null;
+
+    if (atEnd && atoms.Count != 1)
+      return null;
+
+    static bool Overlap(IReadOnlyList<(char First, char Last)> left, IReadOnlyList<(char First, char Last)> right)
+      => left.Any(one => right.Any(other => one.First <= other.Last && other.First <= one.Last));
+
+    for (var index = 0; index < atoms.Count; ++index)
+      if (atoms[index].Min != atoms[index].Max && atoms.Skip(index + 1).Any(later => Overlap(atoms[index].Ranges, later.Ranges)))
+        return null;
+
+    return (atEnd, atoms);
+  }
+
   private static Node Parse(string pattern, string flags) {
     var ignoreCase = false;
     foreach (var flag in flags)
