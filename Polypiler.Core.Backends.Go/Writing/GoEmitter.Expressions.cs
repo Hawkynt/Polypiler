@@ -573,58 +573,6 @@ public static partial class GoEmitter {
     }
 
     /// <summary>
-    /// The equality of two structs: Go's <c>==</c> where it compares as the IR does, and otherwise a
-    /// generated function that compares the floating-point fields so that a NaN equals a NaN, as the IR's
-    /// equality does. A struct with an array field has no equality in Go.
-    /// </summary>
-    private GoExpr StructEquals(IrStructEquals equality) {
-      var operands = this.Operands(equality.Left, equality.Right);
-      if (equality.Left.Type.Declaration is not IrStructType structure)
-        return this.Inexpressible($"StructEquals of {equality.Left.Type}");
-
-      if (Fields(structure).Any(field => field.Type.IsArray || !(field.Type.IsNumeric || field.Type.Representation == IrType.Bool || field.Type.IsStruct || field.Type.IsString)))
-        return this.Inexpressible($"StructEquals of {structure.Name}, which has a field Go cannot compare");
-
-      if (!Fields(structure).Any(field => field.Type.IsFloat))
-        return new GoBinary(operands[0], "==", operands[1]) { Type = IrType.Bool };
-
-      return new GoCall(Name(this.Equality(structure)), operands) { Type = IrType.Bool };
-    }
-
-    /// <summary>Every field of a struct and of the structs it holds, depth first.</summary>
-    private static IEnumerable<IrField> Fields(IrStructType structure)
-      => structure.Fields.SelectMany(field => field.Type.Declaration is IrStructType inner ? Fields(inner).Prepend(field) : [field]);
-
-    /// <summary>The name of the generated equality of a struct type, made the first time it is needed.</summary>
-    private string Equality(IrStructType structure) {
-      if (this._equalities.TryGetValue(structure, out var name))
-        return name;
-
-      name = this.TakeHelper("plyEqual" + this._types[structure]);
-      this._equalities[structure] = name;
-      GoExpr test = Name("true");
-      var parts = new List<GoExpr>();
-      foreach (var field in structure.Fields) {
-        var field_ = this._fields[field];
-        GoExpr Left() => new GoSelector(Name("a"), field_);
-        GoExpr Right() => new GoSelector(Name("b"), field_);
-        parts.Add(field.Type switch {
-          { IsFloat: true } => new GoBinary(new GoBinary(Left(), "==", Right()), "||", new GoBinary(new GoBinary(Left(), "!=", Left()), "&&", new GoBinary(Right(), "!=", Right()))),
-          { Declaration: IrStructType inner } when Fields(inner).Any(nested => nested.Type.IsFloat) => Call(Name(this.Equality(inner)), Left(), Right()),
-          _ => new GoBinary(Left(), "==", Right())
-        });
-      }
-
-      if (parts.Count > 0)
-        test = parts.Skip(1).Aggregate(parts[0], (all, part) => new GoBinary(all, "&&", part));
-
-      var type = Name(this._types[structure]);
-      this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["a", "b"], type)], [new GoField([], Name("bool"))]),
-        new GoBlock([new GoReturn([test])])) { IsHelper = true });
-      return name;
-    }
-
-    /// <summary>
     /// A conversion: between integers Go's own conversion, which wraps; a checked one through a helper;
     /// to floating point Go's own, which rounds to nearest even; from floating point to an integer a
     /// helper that saturates or traps, since Go leaves a number outside the range to the implementation; Go's own

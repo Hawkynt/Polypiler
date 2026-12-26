@@ -70,7 +70,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | map, set (#3088) | `map[K]V`, `map[K]struct{}`; `*plyOrderedMap[K, V]` where the order can be seen or a key may be a NaN; [below](#maps-and-sets) |
 | view, memory ([views](../reference/views.md), #2950) | the slice `[]T` of the same elements; the operations below |
 | integer of any size, `bigint` (#3010) | `*big.Int`, never `nil` and never changed once made; [below](#integers-of-any-size) |
-| struct | struct type with exported fields; `==` where Go compares as the IR does, a generated `plyEqual<T>` where a float field must let a NaN equal a NaN |
+| struct | struct type with exported fields; `==` where Go compares as the IR does, otherwise a generated `plyEqual<T>`; [below](#equality-by-value) |
 | constant | a typed literal; a constant expression folded with the IR's semantics first, since Go folds exactly and refuses an overflow; NaN, infinities and -0 through `math` |
 | `Add` `Sub` `Mul`, bitwise | Go's operator; on a narrow type widened and narrowed back, the operator of the narrow type |
 | wrapping conversion of a computation (#3106) | on the type it ends in where that takes fewer conversions, `uint32(int32(a) ^ int32(b))` is `a ^ b` and `uint8(int32(w>>8) & 255)` is `uint8(w >> 8)`: the low bits of sums, differences, products, bitwise operators, `<<` and, at one width, `ShrLogical` depend on the low bits of the operands alone. `Shr`, `Div`, `Rem` and checked operations stay on their type, and so does a computation with a constant the type does not hold |
@@ -179,7 +179,7 @@ UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of 
 source starts every run of a program with the same seed.
 
 Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; interfaces, classes that implement one, type tests and casts between a class and an interface,
-a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the value equality of a record class, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
+a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Regular expressions
@@ -200,6 +200,24 @@ array of that type it makes therefore has room for one element: `make([]int32, n
 that compares none is written without that. An array without room comes from a caller, from a function of Go's
 library that made it empty, or is one of integers of any size: it is no array with room, and of two without,
 neither `nil`, Go cannot tell whether they are one. That panics with `identity of two empty arrays`.
+
+## Equality by value
+
+Go's `==` of two structs compares their fields, and is written where that is what the IR says of each. A record
+class (#3614) is held through a pointer, so `==` of two is `plyEqualStep(a, b)`, one function for a class, and
+`x == null` is `x == nil`:
+
+```go
+func plyEqualStep(a, b *Step) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+```
+
+A field Go compares otherwise makes the function, for a struct as well, compare field by field: a
+floating-point number with `a.F == b.F || a.F != a.F && b.F != b.F`, since a NaN equals a NaN; an array by its
+[identity](#identity-of-two-arrays); an optional number or truth value, which is a pointer, by what it points to;
+a record, or a struct with such a field, by its own function. An object of a class that is no record is the
+same object or another one.
 
 ## Lengths
 
