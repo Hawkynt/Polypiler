@@ -116,6 +116,8 @@ public sealed class CSharpLooseMethodTests {
   [TestCase("if (n > 1) { H.M(n, out var c); return c ? 1 : 2; } else { H.L(n, out var c); return (int)c; }", 2, TestName = "another type")]
   [TestCase("var c2 = 4; if (n > 1) { H.M(n, out var c); return c ? c2 : 2; } else { H.L(n, out var c); return (int)c + c2; }", 2, TestName = "a taken number")]
   [TestCase("Func<int> f; if (n > 1) { H.M(n, out var c); f = () => c ? 1 : 2; } else { H.M(n + 2, out var c); f = () => c ? 3 : 4; } return f();", 2, TestName = "a lambda that captures it")]
+  [TestCase("var s = 0; foreach (var c in new[] { 1, n }) s = s * 10 + c; if (n > 1) s += H.M(n, out var c) + (c ? 1 : 2); return s;", 2, TestName = "the variable of a foreach")]
+  [TestCase("var s = 0; try { if (n == 0) throw new ArgumentException(\"abc\"); } catch (ArgumentException c) { s = c.Message.Length; } if (n > 1) { s += H.M(n, out var c); if (c) ++s; } return s;", 2, TestName = "the exception of a catch")]
   public void OutVariables_MayShareAName(string body, int variables) {
     var module = AgreesWithDotNet("public class H { internal static int M(int v, out bool c) { c = v > 2; return v * 2; } internal static void L(int v, out long c) { c = v + 7L; } }", body);
     var named = module.Functions.Single(function => function.Name == "F").Locals.Select(local => local.Name).Where(name => name is ['c', .. var rest] && rest.All(char.IsDigit));
