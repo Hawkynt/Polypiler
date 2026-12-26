@@ -110,3 +110,20 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 1
     Then java prints 7429705955789131097
     And the class "Generator" has the field "_state" of the type "java.math.BigInteger"
+
+  Scenario Outline: The state array of a generator is an array of long
+    Given the JavaScript module of a generator that keeps words of BigInt in an array in the field "_state"
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the class "Generator" has the field "_state" of the type "long[]"
+
+    Examples:
+      | seed                 | word                 |
+      | 1                    | 14319646468029417066 |
+      | 18446744073709551615 | 13466857152552247765 |
+
+  Scenario: A state array that a method gives away stays one of BigInteger
+    Given the JavaScript module of a generator whose method gives the array in the field "_state" to its caller
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 14319646468029417066
+    And the class "Generator" has the field "_state" of the type "java.math.BigInteger[]"

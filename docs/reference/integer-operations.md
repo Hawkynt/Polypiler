@@ -375,7 +375,13 @@ it overrides has no copy, and neither has a constructor.
   word ([#3577](https://github.com/Hawkynt/Polypiler/issues/3577)): one that is private or internal in the source, or
   whose name begins with an underscore, as `_wState` of `random/romuquad`. Fields of one name are one, whatever class has
   them. Java code that reads such a field gets the 64 bits of the word, from 2^63 on a negative `long`.
-- Other fields, arrays in fields, globals and the parameters and results of exported functions and methods keep their
+- An array or a list of BigInt in such a field is a place of a group as one in a variable is
+  ([#3588](https://github.com/Hawkynt/Polypiler/issues/3588)): `_state` of `random/xorshift1024star` is a `long[]`, and
+  Java code that reads it gets the array itself. A method without a copy that gives the array away, a closure that uses
+  it, or an array a caller gave keeps the whole group on `BigInteger`; so do the fields of a struct or a record and the
+  field behind a property. The classes that name such a class are declared anew with it; where a struct, an interface or
+  a generic instantiation names it, its fields stay.
+- Other fields, globals and the parameters and results of exported functions and methods keep their
   `BigInteger` and `BigInteger[]`, because callers of the generated classes see them. What the module stores is known for each field and global by
   itself: a counter that goes over 64 bits says nothing of the state beside it. An array in a closure, in another
   collection or given to a method without a copy is not followed; what the module stores into any of those has to be a word
@@ -385,4 +391,5 @@ it overrides has no copy, and neither has a constructor.
   exported function in an array is taken as any number, and gives the result it always gave.
 
 `JvmWords.cs` rewrites the module, `JvmWords.Copies.cs` makes the copies, `JvmWordFields.cs` finds the fields that are a
-`long`, `JvmWordFacts.cs` holds what is known of the module, and `JvmWordWalk.cs` walks over a function.
+`long`, `JvmWords.Classes.cs` declares the classes anew whose fields hold arrays of `long`, `JvmWordFacts.cs` holds what
+is known of the module, and `JvmWordWalk.cs` walks over a function.

@@ -75,7 +75,7 @@ internal sealed class JvmWordFacts {
     this._members = module.Types.OfType<IrClassType>().SelectMany(type => type.Methods.Select(method => method.Function).Concat(type.Constructors.Select(constructor => constructor.Function))).ToHashSet(StringComparer.Ordinal);
     var first = initial.OfType<IrCall>().Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
     this._own = module.Functions.Where(function => !function.IsPublic && function.Defaults.Count == 0 && called.Contains(function.Name)).Select(function => function.Name).Except(this._values).Except(this._members).Except(first).ToHashSet(StringComparer.Ordinal);
-    this.Arrays = new(module, this._own, first.Union(this._values).Union(this._members).ToHashSet(StringComparer.Ordinal));
+    this.Arrays = new(module, this._own, first.Union(this._values).Union(this._members).ToHashSet(StringComparer.Ordinal), JvmWordFields.InternalArrays(module));
     this._small = module.Functions.Where(function => IrTree.Nodes(function.Body).Take(Small + 1).Count() <= Small).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
     // A caller of an exported function may give it arrays of any numbers; an element an address leads to may get any.
     this.HoldsWords = !this.Arrays.IsMixed && !module.Functions.Any(function => function.IsPublic && function.Parameters.Any(parameter => Holds(parameter.Type) && !JvmWordArrays.IsArray(parameter.Type))) && !nodes.Any(node => node is IrRef { Type.IsBigInt: true });

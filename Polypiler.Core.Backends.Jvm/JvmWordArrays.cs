@@ -60,13 +60,17 @@ internal sealed class JvmWordArrays {
   /// <summary>The functions of which every call is known.</summary>
   private readonly IReadOnlySet<string> _own;
 
+  /// <summary>The fields of arrays that no code outside of the module is meant to name, and whose type can change (#3588).</summary>
+  private readonly IReadOnlySet<string> _internal;
+
   private readonly Dictionary<string, IrFunction> _functions;
   private readonly Dictionary<(string Function, IrLocal Local), Group> _places = [];
   private readonly Dictionary<string, Group> _results = new(StringComparer.Ordinal);
 
   /// <summary>
   /// The fields and globals: of a number, whether it is a word, of an array, its group. Fields of one name are one
-  /// place, whatever class has them. A caller can write to a field too, so its arrays keep their type.
+  /// place, whatever class has them. A caller can write to a field too, so its arrays keep their type, but for those of
+  /// an internal field (#3588).
   /// </summary>
   private readonly Dictionary<(bool IsGlobal, string Name), Group> _fields = [];
 
@@ -86,8 +90,10 @@ internal sealed class JvmWordArrays {
   /// <param name="module">The module.</param>
   /// <param name="own">The functions only calls in functions of the module reach.</param>
   /// <param name="loose">The functions something else than a call in a function reaches: methods, function values, those a first value calls.</param>
-  public JvmWordArrays(IrModule module, IReadOnlySet<string> own, IReadOnlySet<string> loose) {
+  /// <param name="internal">The names of the fields whose arrays may change their type.</param>
+  public JvmWordArrays(IrModule module, IReadOnlySet<string> own, IReadOnlySet<string> loose, IReadOnlySet<string> @internal) {
     this._own = own;
+    this._internal = @internal;
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     this._expressions[""] = new(ReferenceEqualityComparer.Instance);
     foreach (var global in module.Globals)
@@ -158,6 +164,9 @@ internal sealed class JvmWordArrays {
   /// <summary>Whether a function gives an array of words.</summary>
   public bool ReturnsHeld(string function) => IsHeld(this._results.GetValueOrDefault(function));
 
+  /// <summary>Whether a field holds an array of words, and is no part of the interface of its class (#3588).</summary>
+  public bool IsHeld(IrField field) => IsArray(field.Type) && IsHeld(this.Field(field));
+
   private static bool IsHeld(Group? group) => group?.Root is { IsSeen: false, IsWide: false };
 
   /// <summary>Whether every number that is put into an array is known, as it is not <see cref="Group.IsGone"/>.</summary>
@@ -214,7 +223,8 @@ internal sealed class JvmWordArrays {
   private Group Named((bool IsGlobal, string Name) name) {
     if (!this._fields.TryGetValue(name, out var group)) {
       this._fields[name] = group = new();
-      group.See();
+      if (name.IsGlobal || !this._internal.Contains(name.Name))
+        group.See();
     }
 
     return group;
@@ -313,7 +323,7 @@ internal sealed class JvmWordArrays {
         this.Visit(value.Value);
         break;
       case IrArrayLoad or IrArrayLength
-        or IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet or IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear }: {
+        or IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet or IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListClear }: {
         // The array comes first; one that is put into another one is seen.
         var operands = IrTree.Operands(expression);
         if (IsArray(operands[0].Type))
@@ -322,6 +332,13 @@ internal sealed class JvmWordArrays {
           this.Visit(operands[0]);
         foreach (var operand in operands.Skip(1))
           this.Visit(operand);
+        break;
+      }
+      case IrReferenceEquals or IrIsNull when IrTree.Operands(expression).All(operand => IsArray(operand.Type)): {
+        // Both sides have one type; that they are compared does not let anything see them.
+        var compared = new Group();
+        foreach (var operand in IrTree.Operands(expression))
+          this.Flow(operand, compared);
         break;
       }
       case IrRef { Place: IrArrayLoad element }:
@@ -383,6 +400,10 @@ internal sealed class JvmWordArrays {
         this.Block(value.Body);
         group = new();
         this.Flow(value.Value, group);
+        break;
+      case IrNull:
+        // No array at all.
+        group = this.Used(new());
         break;
       case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } or IrCollection { Op: IrCollectionOp.ListNew }:
         group = this.Used(new());

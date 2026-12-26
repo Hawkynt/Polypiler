@@ -234,6 +234,72 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  [Given("^the JavaScript module of a generator that keeps words of BigInt in an array in the field \"_state\"$")]
+  public void StateArray() => this.Import("""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} v @returns {bigint} */
+    function cut(v) { let word = v; word = word & M; return word; }
+    class Generator {
+      /** @param {bigint} seed */
+      constructor(seed) {
+        this._state = new Array(16).fill(0n);
+        this._p = 0;
+        let mix = cut(seed);
+        for (let i = 0; i < 16; i++) { mix = cut(mix * 0xD1342543DE82EF95n + 0x9E3779B97F4A7C15n); this._state[i] = mix; }
+      }
+      /** @returns {bigint} */
+      next() {
+        const s0 = this._state[this._p];
+        this._p = (this._p + 1) & 15;
+        let s1 = this._state[this._p];
+        s1 = s1 ^ cut(s1 << 31n);
+        this._state[this._p] = s1 ^ s0 ^ (s1 >> 11n) ^ (s0 >> 30n);
+        return cut(this._state[this._p] * 1181783497276652981n);
+      }
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const generator = new Generator(BigInt(text));
+      let sum = 0n;
+      for (let i = 0; i < 40; i++) sum = sum ^ generator.next();
+      return sum.toString();
+    }
+    """);
+
+  [Given("^the JavaScript module of a generator whose method gives the array in the field \"_state\" to its caller$")]
+  public void StateArrayGivenAway() => this.Import("""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} v @returns {bigint} */
+    function cut(v) { let word = v; word = word & M; return word; }
+    class Generator {
+      /** @param {bigint} seed */
+      constructor(seed) {
+        this._state = new Array(16).fill(0n);
+        this._p = 0;
+        let mix = cut(seed);
+        for (let i = 0; i < 16; i++) { mix = cut(mix * 0xD1342543DE82EF95n + 0x9E3779B97F4A7C15n); this._state[i] = mix; }
+      }
+      /** @returns {bigint} */
+      next() {
+        const s0 = this._state[this._p];
+        this._p = (this._p + 1) & 15;
+        let s1 = this._state[this._p];
+        s1 = s1 ^ cut(s1 << 31n);
+        this._state[this._p] = s1 ^ s0 ^ (s1 >> 11n) ^ (s0 >> 30n);
+        return cut(this._state[this._p] * 1181783497276652981n);
+      }
+      /** @returns {bigint[]} */
+      state() { return this._state; }
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const generator = new Generator(BigInt(text));
+      let sum = 0n;
+      for (let i = 0; i < 40; i++) sum = sum ^ generator.next();
+      return sum.toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);
