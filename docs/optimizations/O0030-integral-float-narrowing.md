@@ -317,8 +317,8 @@ of the library ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)). C++ 
 undefined, so `CppWideRanges` takes the range of a sum, a difference or a product of 64 bits from the types of its leaves
 and its constants. Where every partial result fits, it has the operators of the signed type; where a leaf is itself of 64
 bits it is computed in `std::uint64_t`, as before. A sum of `std::uint32_t` cut to 32 bits is one of
-`std::uint32_t`. Two integers of at most 32 bits compare without a detour through 64, and a comparison the ranges decide
-is its answer.
+`std::uint32_t`. Two integers of at most 32 bits compare without a detour through 64. A comparison the ranges decide
+is its answer, and so is one of an integer with itself, what `p !== p` becomes: g++ warns of it.
 
 ```cpp
 // sha256.js, the message schedule, before
