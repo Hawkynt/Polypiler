@@ -634,11 +634,15 @@ internal sealed class CppForms {
 
     for (var index = 0; index < arguments.Count; ++index) {
       var (argument, parameter) = (arguments[index], function.Parameters[index + first]);
-      if (this.Visit(argument) is not { } form)
+      var form = this.Visit(argument);
+      if (form is null && !parameter.Type.IsBigInt)
+        continue;
+
+      this._passed.Add((this._function, argument, called, index + first));
+      if (form is null)
         continue;
 
       form.FlowInto(this.Of(called, parameter)!);
-      this._passed.Add((this._function, argument, called, index + first));
       var isLent = this.IsLent(argument);
       if (isLent)
         form.MarkContainers(CppUse.Lent);
@@ -795,17 +799,17 @@ internal sealed class CppForms {
   /// <summary>
   /// A container C++ holds by value is passed by reference, one the function writes through where it writes
   /// it or passes it on to one that does; a parameter given another value is a variable of its own, and so is
-  /// a string whose place may be given another one during a call.
+  /// a string or an integer of any size (#3350) whose place may be given another one during a call.
   /// </summary>
   private void FindModes(IrModule module) {
     foreach (var function in module.Functions)
       this._modes[function.Name] = [.. function.Parameters.Select(parameter => {
-        var isPassedByReference = CppForm.IsText(parameter.Type) || (CppForm.IsContainer(parameter.Type) && !this.Of(function.Name, parameter)!.IsShared);
+        var isPassedByReference = IsCopiedWhereReplaced(parameter.Type) || (CppForm.IsContainer(parameter.Type) && !this.Of(function.Name, parameter)!.IsShared);
         return isPassedByReference && !this.IsReassigned(function, parameter) ? ParamMode.ConstRef : ParamMode.Value;
       })];
 
     foreach (var (function, argument, called, parameter) in this._passed)
-      if (this._modes[called][parameter] == ParamMode.ConstRef && CppForm.IsText(this._functions[called].Parameters[parameter].Type) && this.MayBeReplaced(function, argument, called))
+      if (this._modes[called][parameter] == ParamMode.ConstRef && IsCopiedWhereReplaced(this._functions[called].Parameters[parameter].Type) && this.MayBeReplaced(function, argument, called))
         this._modes[called][parameter] = ParamMode.Value;
 
     foreach (var (function, container) in this._writes)
@@ -826,6 +830,9 @@ internal sealed class CppForms {
           }
     }
   }
+
+  /// <summary>Whether values of a type have no identity but are worth a reference: a parameter is a copy only where its place may be replaced.</summary>
+  private static bool IsCopiedWhereReplaced(IrType type) => CppForm.IsText(type) || type.IsBigInt;
 
   private static ParamMode Common(ParamMode left, ParamMode right)
     => left == ParamMode.Value || right == ParamMode.Value ? ParamMode.Value : (ParamMode)Math.Max((int)left, (int)right);

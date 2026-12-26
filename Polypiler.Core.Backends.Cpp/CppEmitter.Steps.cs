@@ -34,7 +34,7 @@ public static partial class CppEmitter {
       // The element of an array nothing else holds is stepped before the array ends with the expression.
       this.UseHelper(CppHelpers.ArrayAt);
       var (keep, array) = this.Kept(load.Array);
-      var element = $"{keep}auto& ply_el = {CppHelpers.ArrayAt}({array}, {this.EmitExpr(load.Index)}); ";
+      var element = $"{keep}auto& ply_el = {CppHelpers.ArrayAt}({array}, {this.EmitAlone(load.Index)}); ";
       return step.Postfix
         ? $"[&]() {{ {element}auto ply_old = ply_el; ply_el = {this.NextOf(step, "ply_old")}; return ply_old; }}()"
         : $"[&]() {{ {element}ply_el = {this.NextOf(step, "ply_el")}; return ply_el; }}()";
@@ -45,7 +45,7 @@ public static partial class CppEmitter {
     /// value that steps the variable itself is held first.
     /// </summary>
     private string EmitBind(IrBind bind) {
-      var (name, value) = (this.LocalAccess(bind.Local), this.EmitExpr(bind.Value));
+      var (name, value) = (this.LocalAccess(bind.Local), this.EmitAlone(bind.Value));
       if (!IrTree.Nodes(bind.Value).Any(node => node is IrStep { Target: IrLocalRef target } && target.Local == bind.Local))
         return $"[&]() {{ {name} = {value}; return {name}; }}()";
 

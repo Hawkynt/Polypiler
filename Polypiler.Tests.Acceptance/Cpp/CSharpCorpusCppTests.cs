@@ -20,7 +20,7 @@ namespace Polypiler.Tests.Acceptance.Cpp;
 [Category("Acceptance"), Category("EndToEnd")]
 public sealed class CSharpCorpusCppTests {
 
-  private const string Condition = "if ((used != length)) {";
+  private const string Condition = "if (used != length) {";
 
   private string _root = "";
 
