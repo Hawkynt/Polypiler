@@ -1,0 +1,4 @@
+- tests/fixtures/vbscript/golden/Arrays.golden: recorded again as an index that calls a conversion is evaluated once, into a variable, and no longer in the check and in the access (#3396) (source: polypiler translate of the branch 3381-vbscript-fill)
+- tests/fixtures/vbscript/golden/Classes.golden: recorded again as a method call runs before the checks of the operands to its right (#3396) (source: polypiler translate of the branch 3381-vbscript-fill)
+- tests/fixtures/vbscript/golden/ControlFlow.golden: recorded again for the same change, the index of a For Each over an array (#3396) (source: polypiler translate of the branch 3381-vbscript-fill)
+- tests/fixtures/vbscript/golden/Operators.golden: recorded again for the same change, the left of a concatenation with a Boolean to its right (#3396) (source: polypiler translate of the branch 3381-vbscript-fill)
