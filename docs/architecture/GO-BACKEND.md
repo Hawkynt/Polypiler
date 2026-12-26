@@ -101,6 +101,9 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
 | digits of an integer in a radix (#3073) | `strconv.FormatInt(int64(x), 16)`, of the bits or of an unsigned type `strconv.FormatUint(uint64(x), 16)`; `strings.ToUpper` around it for upper case, `plyPadZeros(…, n)` for a padding, which stands behind the sign |
+| text of an enum value (#3728) | `plyTextOfColor(c)`, made once per enum: `switch v { case 5: return "Green" … }`, behind it the digits by `strconv`; of a `[Flags]` enum the names of the bits from the largest member down, `if rest&4 != 0 { … }`; a literal of a constant. `EnumParse` is refused |
+| member, flag of an enum (#3728) | `plyIsColor(c)`: `v <= 3` for values without a gap, else a `switch`; `m&2 != 0` for a constant flag of one bit, else `m&f == f`, a computed `f` in a variable |
+| names, values of an enum (#3728) | `[]string{"Red", "Green"}`, `[]uint8{0, 5}` in .NET's order, a new slice every time |
 | fixed digits of an `f64` (#3073) | `plyFixedEcma(x, d)`, `plyFixedDotNet(x, d)`: the exact value rounded by `strconv.FormatFloat`, a tie to the larger magnitude for `toFixed` and to the even digit for .NET |
 | `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion and `math.Mod` elsewhere; `uint32(plyToInt32(x))` |
 | other integer operations | the helper of the library (`Library/GoLibrary.cs`) |
