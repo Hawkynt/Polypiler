@@ -170,7 +170,6 @@ public sealed class CSharpClassImportTests {
   [TestCase("public sealed class D { public int this[int i] => i; }", "an indexer")]
   [TestCase("public sealed class D { public static D operator +(D a, D b) => a; }", "an operator")]
   [TestCase("public sealed class D { ~D() { } }", "a finalizer")]
-  [TestCase("public sealed class D { static D() { } }", "a static constructor")]
   [TestCase("public partial class D { partial void M(); }", "a partial method")]
   [TestCase("public class D { public extern int M(); }", "a extern method")]
   [TestCase("public sealed class D { public static int P { get; set; } }", "a static property")]

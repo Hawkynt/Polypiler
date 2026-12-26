@@ -102,7 +102,6 @@ internal sealed partial class Lowering {
     IndexerDeclarationSyntax => "an indexer",
     OperatorDeclarationSyntax or ConversionOperatorDeclarationSyntax => "an operator",
     DestructorDeclarationSyntax => "a finalizer",
-    ConstructorDeclarationSyntax constructor when constructor.Modifiers.Any(SyntaxKind.StaticKeyword) => "a static constructor",
     BaseTypeDeclarationSyntax or DelegateDeclarationSyntax => member.Parent is InterfaceDeclarationSyntax ? "a type nested in an interface" : "a type nested in a generic class",
     FieldDeclarationSyntax or ConstructorDeclarationSyntax or MethodDeclarationSyntax or PropertyDeclarationSyntax => null,
     _ => member.Kind().ToString()
@@ -128,6 +127,9 @@ internal sealed partial class Lowering {
     var members = MembersOfParts(symbol);
     if (members.FirstOrDefault(member => Refused(member) is not null && !(declared.Origin is null && IsType(member))) is { } refused)
       throw new UnsupportedException(refused, Refused(refused)!);
+
+    if (declared.Origin is not null && members.FirstOrDefault(IsStaticConstructor) is { } started)
+      throw new UnsupportedException(started, "a static constructor of a generic class");
 
     var fields = new List<IrField>();
     var initializers = new List<(IrField Field, ExpressionSyntax Value)>();
@@ -244,7 +246,7 @@ internal sealed partial class Lowering {
 
     this.Enter(type);
     this.BorrowedMembers(symbol, type, declared, methods, properties, names);
-    var explicitConstructors = members.OfType<ConstructorDeclarationSyntax>().ToList();
+    var explicitConstructors = members.OfType<ConstructorDeclarationSyntax>().Where(constructor => !IsStaticConstructor(constructor)).ToList();
     foreach (var constructor in explicitConstructors) {
       var constructorSymbol = model.GetDeclaredSymbol(constructor)!;
       var creator = new IrConstructor(names.Next("ctor")) { Visibility = this.VisibilityOf(constructorSymbol) };

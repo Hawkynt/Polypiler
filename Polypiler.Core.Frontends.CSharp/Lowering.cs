@@ -69,6 +69,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       .. structs.Concat(objects).Select(part => part.Model.GetDeclaredSymbol(part.Type)!), .. enums.Select(part => part.Model.GetDeclaredSymbol(part.Type)!)
     ]);
     this.FindShared(parts);
+    this.FindStaticConstructors(parts);
     var name = this._class?.Name ?? alone;
     this.FindTuples(parts);
     this.DeclareEnums(enums);
@@ -114,7 +115,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     foreach (var (file, semantics, type) in classes) {
       path = file;
       model = semantics;
-      foreach (var member in type.Members.Where(member => member is not (FieldDeclarationSyntax or PropertyDeclarationSyntax) && !IsStruct(member) && !IsClass(member) && !IsStaticClass(member) && !IsEnumDeclaration(member))) {
+      foreach (var member in type.Members.Where(member => member is not (FieldDeclarationSyntax or PropertyDeclarationSyntax) && !IsStruct(member) && !IsClass(member) && !IsStaticClass(member) && !IsEnumDeclaration(member) && !IsStaticConstructor(member))) {
         try {
           if (member is DelegateDeclarationSyntax delegateType) {
             this.DelegateDeclaration(delegateType);
@@ -122,10 +123,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
           }
 
           if (member is not MethodDeclarationSyntax method)
-            throw new UnsupportedException(member, member switch {
-              ConstructorDeclarationSyntax => "a static constructor",
-              _ => "a class member other than a static method or a constant"
-            });
+            throw new UnsupportedException(member, "a class member other than a static method or a constant");
 
           if (this.Intrinsics.ContainsKey(method.Identifier.Text) || IsForeignDeclaration(method))
             continue;
@@ -146,6 +144,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     functions.AddRange(this.StructFunctions());
     functions.AddRange(this.StructAdditionBodies());
     functions.AddRange(this.ClassBodies());
+    functions.AddRange(this.StaticConstructors());
     functions.AddRange(this._initials.Values.Select(initial => initial.Function));
     functions.AddRange(this.LiftedFunctions());
     functions.AddRange(this.DisposableSignature());
@@ -156,10 +155,12 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this._diagnostics.Count == 0)
       this.CheckInitializers(name, functions);
     if (this._diagnostics.Count == 0)
+      functions = this.CheckStaticConstructors(name, functions);
+    if (this._diagnostics.Count == 0)
       this.CheckWhenAll(name, functions);
 
     var module = new IrModule(name, functions, [.. this._constants.Values, .. this.TupleColumns, .. this._literals.Values]) {
-      Types = [.. this._types], Globals = [.. this._initialized.Select(entry => entry.Global)],
+      Initializer = this._initializer, Types = [.. this._types], Globals = [.. this._initialized.Select(entry => entry.Global)],
       Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[]],
       ForeignFunctions = this.ForeignFunctions, ScopeFunctions = this.ScopeFunctions(functions)
     };
@@ -297,7 +298,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     this.Begin(name, receiver);
     RefuseSkipLocalsInit(node);
     this.RefuseUnordered(node, symbol);
-    var returnType = symbol.MethodKind == MethodKind.Constructor ? IrType.Void : this.Map(symbol.ReturnType, node is MethodDeclarationSyntax method ? method.ReturnType : node);
+    var returnType = symbol.MethodKind is MethodKind.Constructor or MethodKind.StaticConstructor ? IrType.Void : this.Map(symbol.ReturnType, node is MethodDeclarationSyntax method ? method.ReturnType : node);
     var parameters = receiver is null ? new List<IrLocal>() : [receiver];
     var syntax = declared.ToList();
     var defaults = new List<IrExpr>();
@@ -321,10 +322,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (block is not null) {
       statements.AddRange(this.Block(block).Statements);
     } else if (expressionBody is not null) {
-      if ((returnType.IsAsync ? returnType.Element : returnType) == IrType.Void)
-        this.Effect(expressionBody, statements);
-      else
+      if ((returnType.IsAsync ? returnType.Element : returnType) != IrType.Void)
         this.Return(expressionBody, statements);
+      else if (!this.IsFirstValue(expressionBody, statements))
+        this.Effect(expressionBody, statements);
     }
 
     this.RefuseHiding(node, parameters);
@@ -456,6 +457,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case LocalDeclarationStatementSyntax declaration:
         this.LocalDeclaration(declaration, into, null);
+        break;
+      case ExpressionStatementSyntax expression when this.IsFirstValue(expression.Expression, into):
         break;
       case ExpressionStatementSyntax expression:
         this.Effect(expression.Expression, into);
