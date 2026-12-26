@@ -101,6 +101,11 @@ public sealed class EffectSummarySteps(PrototypeScenario scenario) {
     Assert.That(net10, Does.Not.Contain("delegate").And.Not.Contain("Func").And.Not.Contain("=>"), net10);
   }
 
+  /// <summary>.NET Framework 2.0 has no <c>BinaryPrimitives</c>: the helper is inlined into the constructor, which is what lets O0005 at it.</summary>
+  [Then(@"^for net2.0 the constructor of (\w+) does not call (\w+)$")]
+  public void ConstructorWithoutCall(string type, string method)
+    => Assert.That(Member(this._csharp.Single(pair => pair.Profile.Name == "net2.0").Text, $"public {type}("), Does.Not.Contain(method + "("));
+
   [Then(@"^(\w+) returns the constant (-?\d+) with no call$")]
   public void ReturnsTheConstant(string method, string value) {
     var member = Member(this._generated.Text, $"public static int {method}(");

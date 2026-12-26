@@ -46,7 +46,7 @@ public sealed class CppHiddenFunctionTests {
 
       public static int Scale(int x) => x * 10;
 
-      public static int Twice(int x) => x + x;
+      public static int Twice(int x) => x * 3 - x;
 
       public static int Members() => new Shape(1).Size() * 10000 + new Wide(1).Both();
 
@@ -125,7 +125,7 @@ public sealed class CppHiddenFunctionTests {
   public void ACallNothingHides_StaysBare(string definition)
     => Assert.That(Definition(Code(ImportCSharp(Source)), definition), Does.Match(@"[^:]twice\(").And.Not.Contain("::runner::"));
 
-  [Test]
+  [Test, Category("Slow")]
   public void TheProgram_CompilesAndGivesWhatTheSourceDoes() {
     var module = ImportCSharp(Source);
     const string expected = "424042 30 82 21 42 17 15 818 14 14";
@@ -137,7 +137,7 @@ public sealed class CppHiddenFunctionTests {
     CompileAndRunAllStandards(module, Driver, output => Assert.That(output.Trim(), Is.EqualTo(expected)));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void ANamespaceThatRepeatsASegment_IsNamedFromTheGlobalOne() {
     var module = ImportCSharp(Source);
     var options = CppEmitOptions.Default with { Namespace = "alpha.alpha" };
@@ -145,7 +145,7 @@ public sealed class CppHiddenFunctionTests {
     CompileAndRun(Legalize(module, CppProfile.Cpp20), CppProfile.Cpp20, Driver.Replace("runner::", "alpha::alpha::", StringComparison.Ordinal), options);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void AForeignFunctionAParameterHides_IsQualified() {
     var given = L("ply_test_triple", IrType.I32);
     var plain = L("x", IrType.I32);

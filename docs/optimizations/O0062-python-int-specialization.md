@@ -29,8 +29,12 @@ occurs"); this pass gives the first kind its native arithmetic back:
   bits depend only on the low bits of their operands. A leaf of any range - also a parameter - enters as
   its low bits. Negative intermediates are fine: `&` works on the infinite two's complement, which the
   wrapped value equals.
+- **The conversion form.** A conversion of `e` that wraps to an integer of at most 64 bits is a mask too: it
+  computes `e` modulo 2^32 or 2^64 by the same closure ([#3326](https://github.com/Hawkynt/Polypiler/issues/3326)).
+  The JavaScript frontend writes one where it holds a masked `BigInt` in `u64`:
+  `state = (state + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn` is the native sum `state + 0x9E3779B97F4A7C15`.
 
-What is neither stays `bigint`.
+What is none of these stays `bigint`.
 
 ## Example
 
@@ -92,6 +96,8 @@ with the interpreter on the emitted JavaScript. No solver, no timeout path.
   (`... contains >>`).
 - `x << n` under a mask with a count that may reach the width: not narrowed (`shift count may reach
   width`); `(1 << 40) & 0xFFFFFFFF` is 0.
+- A conversion that traps, `u64(a * b)` of a checked language: it needs the exact product to know that it
+  does not fit. One of a right shift, a division, a remainder or a call keeps its exact operand.
 - A value used unmasked as well as masked (`p = a * b; return (p & 0xFFFFFFFF) + p`): `p` stays exact.
 - `-7 // 2` is -4 and `-7 % 2` is 1: the floor operations are the frontend's, which the pass keeps.
 - The result of a method, of a function used as a value, of a function with a lambda in it and of a
@@ -111,5 +117,5 @@ arbitrary-precision integer, ...`, `O0062 not applied (shape): 'F' statement 1: 
 ## Interactions with other passes
 
 Runs first, before the rules of the optimizer, on the module as the frontend made it; it touches only
-`bigint`, so modules of the C# and JavaScript frontends pass unchanged. What it narrows every later integer
+`bigint`, so a module without one passes unchanged. What it narrows every later integer
 pass sees as ordinary fixed-width arithmetic.

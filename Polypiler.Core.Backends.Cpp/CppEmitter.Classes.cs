@@ -147,7 +147,7 @@ public static partial class CppEmitter {
         var name = this._typeNames[exCls];
         text.Append("class ").Append(name).Append(" : public std::runtime_error {\npublic:\n");
         text.Append("  explicit ").Append(name).Append("(const std::string& msg) : std::runtime_error(msg) {}\n");
-        text.Append("  ").Append(name).Append("() : std::runtime_error(").Append(CppNaming.StringLiteral(IrExceptionClass.DefaultMessage(exCls))).Append(") {}\n");
+        text.Append("  ").Append(name).Append("() : std::runtime_error(").Append(CppNaming.Literal(IrExceptionClass.DefaultMessage(exCls))).Append(") {}\n");
         text.Append("};\n\n");
       }
 
@@ -236,7 +236,7 @@ public static partial class CppEmitter {
 
         foreach (var sf in cls.StaticFields) {
           var sType = this.CppType(sf.Type, inHeader: false, this._forms.Of(sf));
-          var init = sf.Initializer is { } expr ? this.EmitExpr(expr) : this.DefaultValue(sf.Type, this._forms.Of(sf));
+          var init = sf.Initializer is { } expr ? this.EmitGiven(expr) : this.DefaultValue(sf.Type, this._forms.Of(sf));
           text.Append(sType).Append(' ').Append(this._globalNames[sf]).Append(" = ").Append(init).Append(";\n\n");
         }
 
@@ -291,7 +291,7 @@ public static partial class CppEmitter {
           ctorCall.Arguments[0] is IrLocalRef firstRef &&
           ReferenceEquals(firstRef.Local, this._currentThis)) {
         // C++ evaluates what stands in braces left to right, arguments in parentheses in any order.
-        var ctorArgs = string.Join(", ", ctorCall.Arguments.Skip(1).Select(this.EmitExpr));
+        var ctorArgs = string.Join(", ", ctorCall.Arguments.Skip(1).Select(this.EmitAlone));
         ctorArgs = this._order.Chained.Contains(ctorCall) ? $"{{{ctorArgs}}}" : $"({ctorArgs})";
         if (cls.Base is { } baseCls && baseCls.Constructors.Any(c => c.Function == ctorCall.Function)) {
           initList = $" : {this._typeNames[baseCls]}{ctorArgs}";
@@ -411,29 +411,19 @@ public static partial class CppEmitter {
     private string EmitClassFieldLoad(IrFieldLoad load) {
       if (load.Field == IrExceptionClass.Message) {
         this._sourceIncludes.Add("<string>");
-        return $"std::string(({this.EmitExpr(load.Target)}).what())";
+        return $"std::string({CppText.Member(this.EmitExpr(load.Target), "what()")})";
       }
 
       var fname = this._fieldNames[load.Field];
       if (load.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis))
         return $"this->{fname}";
 
-      this.UseHelper(CppHelpers.NonNull);
-      return $"{CppHelpers.NonNull}({this.EmitExpr(load.Target)})->{fname}";
+      return $"{this.EmitPresent(load.Target, this.EmitAlone(load.Target))}->{fname}";
     }
 
     private void EmitClassFieldStore(IrFieldStore store, StringBuilder text, int indent) {
-      var pad = Indent(indent);
-      var fname = this._fieldNames[store.Field];
-      var val = this.EmitExpr(store.Value);
-      if (store.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis)) {
-        text.Append(pad).Append("this->").Append(fname).Append(" = ").Append(val).Append(";\n");
-        return;
-      }
-
-      this.UseHelper(CppHelpers.NonNull);
-      text.Append(pad).Append(CppHelpers.NonNull).Append('(').Append(this.EmitExpr(store.Target))
-        .Append(")->").Append(fname).Append(" = ").Append(val).Append(";\n");
+      var target = store.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis) ? "this" : this.EmitPresent(store.Target, this.EmitAlone(store.Target));
+      text.Append(Indent(indent)).Append(this.EmitAssignment($"{target}->{this._fieldNames[store.Field]}", new IrFieldLoad(store.Target, store.Field), store.Value)).Append(";\n");
     }
 
     private string EmitObjectNew(IrNew objNew) {
@@ -444,7 +434,7 @@ public static partial class CppEmitter {
       this._sourceIncludes.Add("<memory>");
       return this.EmitWithArguments(objNew.Constructor.Function, 1, objNew.Arguments, objNew.Type, arguments => this._twoSteps.TryGetValue(cls, out var steps)
         ? $"{this._typeNames[cls]}::{steps.Make}({arguments})"
-        : $"std::make_shared<{this._typeNames[cls]}>({arguments})");
+        : $"std::make_shared<{this._typeNames[cls]}>({arguments})", isMade: true);
     }
 
     private string EmitMethodCall(IrMethodCall call)
@@ -460,40 +450,53 @@ public static partial class CppEmitter {
       if (call.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis))
         return $"this->{methodName}";
 
-      this.UseHelper(CppHelpers.NonNull);
-      return $"{CppHelpers.NonNull}({this.EmitCallee(call.Target, call.Method.Function)})->{methodName}";
+      return $"{this.EmitPresent(call.Target, this.EmitCallee(call.Target, call.Method.Function))}->{methodName}";
     }
+
+    /// <summary>A reference in front of its member: tested for <c>null</c>, unless it is known to hold an object (#3471).</summary>
+    /// <param name="reference">The reference.</param>
+    /// <param name="code">What is written for it.</param>
+    private string EmitPresent(IrExpr reference, string code) {
+      if (this.IsPresent(reference))
+        return CppText.Operand(code);
+
+      this.UseHelper(CppHelpers.NonNull);
+      return $"{CppHelpers.NonNull}({code})";
+    }
+
+    /// <summary>Whether a value is known not to be <c>null</c> where it is written: where it stands, or in front of the loop written as one call.</summary>
+    private bool IsPresent(IrExpr value) => this._appending is { } loop ? this._presence.HoldsBefore(loop, value) : this._presence.Holds(value);
 
     /// <summary>
     /// What a call is made on: the place itself, or a copy of the pointer or the function value, which lives until
     /// the call has returned, where the call may give the place another one (#3297).
     /// </summary>
     private string EmitCallee(IrExpr callee, string? called) {
-      var code = this.EmitExpr(callee);
+      var code = this.EmitAlone(callee);
       return this._forms.MayBeLetGo(this.FunctionName, callee, called) ? $"{this.TypeOf(callee)}({code})" : code;
     }
 
     private string EmitTypeTest(IrTypeTest test) {
       this._sourceIncludes.Add("<memory>");
       var targetName = this._typeNames[test.Target.Declaration!];
-      return $"(std::dynamic_pointer_cast<{targetName}>({this.EmitExpr(test.Value)}) != nullptr)";
+      return $"(std::dynamic_pointer_cast<{targetName}>({this.EmitAlone(test.Value)}) != nullptr)";
     }
 
     private string EmitAsCast(IrAsCast cast) {
       this._sourceIncludes.Add("<memory>");
       var targetName = this._typeNames[cast.Type.Declaration!];
-      return $"std::dynamic_pointer_cast<{targetName}>({this.EmitExpr(cast.Value)})";
+      return $"std::dynamic_pointer_cast<{targetName}>({this.EmitAlone(cast.Value)})";
     }
 
     private string EmitCast(IrCast cast) {
       this.UseHelper(CppHelpers.Cast);
       var targetName = this._typeNames[cast.Type.Declaration!];
-      return $"{CppHelpers.Cast}<{targetName}>({this.EmitExpr(cast.Value)})";
+      return $"{CppHelpers.Cast}<{targetName}>({this.EmitAlone(cast.Value)})";
     }
 
     private string EmitClassRecordEquals(IrStructEquals equals) {
-      var l = this.EmitExpr(equals.Left);
-      var r = this.EmitExpr(equals.Right);
+      var l = this.EmitAlone(equals.Left);
+      var r = this.EmitAlone(equals.Right);
       return $"[&]() {{ auto ply_l = {l}; auto ply_r = {r}; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }}()";
     }
 
@@ -512,9 +515,9 @@ public static partial class CppEmitter {
 
       this._sourceIncludes.Add("<stdexcept>");
       if (arguments.Count == 0)
-        return $"{exType}({CppNaming.StringLiteral(IrExceptionClass.DefaultMessage(cls))})";
+        return $"{exType}({CppNaming.Literal(IrExceptionClass.DefaultMessage(cls))})";
 
-      return $"{exType}({this.EmitHeld(arguments[0])})";
+      return $"{exType}({(arguments[0] is IrStrConst text ? this.EmitLiteral(text) : CppText.Alone(this.EmitHeld(arguments[0])))})";
     }
 
     private string ExceptionCppType(IrClassType cls, bool inHeader) {
