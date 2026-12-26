@@ -17,8 +17,8 @@ public static partial class VBScriptEmitter {
         if (own.Contains(captured))
           this._boxedLocals.Add(captured);
 
-      var filled = DirectExpressions(body).Select(FilledOnTheSpot).OfType<IrExpr>().ToHashSet(ReferenceEqualityComparer.Instance);
-      foreach (var expr in DirectExpressions(body).Where(expr => !filled.Contains(expr))) {
+      var dropped = DirectExpressions(body).Select(ViewedOnTheSpot).OfType<IrExpr>().ToHashSet(ReferenceEqualityComparer.Instance);
+      foreach (var expr in DirectExpressions(body).Where(expr => !dropped.Contains(expr))) {
         if (expr is IrIntrinsic { Op: IrIntrinsicOp.AddressOf, Arguments: [IrLocalRef target] } && own.Contains(target.Local))
           this._addrBoxedLocals.Add(target.Local);
         else if (expr is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Pin, Arguments: [IrLocalRef arrTarget, ..] }
@@ -496,6 +496,7 @@ public static partial class VBScriptEmitter {
         case IrAsyncOp.Completed:
           return "ply_task_completed()";
         case IrAsyncOp.FromResult: {
+          this.RefuseSharedCopy(asyncExpr.Arguments[0], "the result of a task", null);
           var val = this.CopyIfStruct(asyncExpr.Arguments[0].Type, this.EmitExpr(asyncExpr.Arguments[0], pre, indent), pre, indent);
           return $"ply_task_from_result({val})";
         }

@@ -359,7 +359,7 @@ public static partial class VBScriptEmitter {
         text.Append("    If Not ").Append(fname).Append(".ply_equals(other.").Append(fname).Append(") Then ply_equals = False : Exit Function\n");
       else if (field.Type.Representation == IrType.String)
         text.Append("    If StrComp(").Append(fname).Append(", other.").Append(fname).Append(", 0) <> 0 Then ply_equals = False : Exit Function\n");
-      else if (field.Type.IsArray && this.IsShared(field))
+      else if (this.IsShared(field))
         text.Append("    If Not ").Append(this.Use(VBScriptHelpers.ArrEq)).Append('(').Append(fname).Append(".a, other.").Append(fname).Append(".a) Then ply_equals = False : Exit Function\n");
       else if (field.Type.IsArray)
         text.Append("    If Not ").Append(this.Use(VBScriptHelpers.ArrEq)).Append('(').Append(fname).Append(", other.").Append(fname).Append(") Then ply_equals = False : Exit Function\n");

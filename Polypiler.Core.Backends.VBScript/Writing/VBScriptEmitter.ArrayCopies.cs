@@ -60,7 +60,7 @@ public static partial class VBScriptEmitter {
       }
     }
 
-    /// <summary>How often a statement names each local, and how often only to index or measure the array it holds.</summary>
+    /// <summary>How often a statement names each local, and how often only to index or measure the array it holds, to copy a part of it out, or to test it for none.</summary>
     private static Dictionary<IrLocal, (int All, int Reads)> Uses(IrStmt statement) {
       var uses = new Dictionary<IrLocal, (int All, int Reads)>(ReferenceEqualityComparer.Instance);
       void Count(IrLocal local, int all, int reads) {
@@ -75,6 +75,10 @@ public static partial class VBScriptEmitter {
           Count(indexedLocal.Local, 0, 1);
         else if (node is IrArrayLength { Array: var measured } && ArrayOf(measured) is IrLocalRef measuredLocal)
           Count(measuredLocal.Local, 0, 1);
+        else if (CopiedOnTheSpot(node) is { } copied && ArrayOf(copied.Arguments[0]) is IrLocalRef copiedLocal)
+          Count(copiedLocal.Local, 0, 1);
+        else if (node is IrIsNone { Value: IrLocalRef { Local: var tested } })
+          Count(tested, 0, 1);
 
       return uses;
     }
@@ -110,6 +114,7 @@ public static partial class VBScriptEmitter {
       IrDeclare { Initializer: { } value } => ArrayOf(value),
       IrAssign assign => ArrayOf(assign.Value),
       IrFieldStore store => ArrayOf(store.Value),
+      IrGlobalAssign assign => ArrayOf(assign.Value),
       IrExprStmt { Expression: IrCollection collection } when Stored(collection) is [var value] => ArrayOf(value),
       _ => null
     };
@@ -128,7 +133,7 @@ public static partial class VBScriptEmitter {
     /// <summary>Whether a value of a type is an array, or an optional that holds one.</summary>
     private static bool HoldsArray(IrType type) => type.IsArray || IsOptionalArray(type);
 
-    /// <summary>Whether a type is an optional of an array: its places hold a VBScript array of their own, or <c>Null</c>.</summary>
+    /// <summary>Whether a type is an optional of an array: its places hold a VBScript array of their own or <c>Null</c>, or a holder of either where it is shared (#3434).</summary>
     private static bool IsOptionalArray(IrType type) => type.IsOptional && type.Underlying!.IsArray;
 
     /// <summary>The values a collection operation stores into its collection.</summary>
@@ -218,11 +223,11 @@ public static partial class VBScriptEmitter {
       switch (expression) {
         case IrLambda:
           return;
-        case IrSome or IrUnwrap or IrCoalesce when use is ArrayUse.Parameter { OnlyRead: false } parameter && HoldsArray(expression.Type):
-          // What an optional holds, or ?? gives, reaches a parameter as a copy: the parameter is ByVal, or the value a temporary (#1798).
-          foreach (var source in Alternatives(expression) ?? [expression])
-            if (IsHolder(ArrayOf(source)))
-              this.ReportConstruct($"the array {SourceName(ArrayOf(source))} passed to {parameter.Description}, which VBScript would copy where the IR shares it");
+        case IrSome or IrUnwrap or IrCoalesce or IrConditional or IrFieldLoad or { Type.IsOptional: true } and (IrLocalRef or IrGlobalRef) when use is ArrayUse.Parameter { OnlyRead: false } parameter && HoldsArray(expression.Type):
+          // What is no variable, or goes to an optional parameter, reaches the callee as a copy (#1798), unless the two places share the array (#3434).
+          foreach (var source in Sources(expression))
+            if (IsHolder(source) && !this.JoinsSlots(this.Slot(source), parameter.Slot))
+              this.ReportConstruct($"the {(this.IsSharedArray(source) ? "shared " : "")}array {SourceName(source)} passed to {parameter.Description}, which VBScript would copy where the IR shares it");
           foreach (var operand in IrTree.Operands(expression))
             this.Visit(operand, new ArrayUse.Read(), statement, total);
           return;
@@ -247,14 +252,17 @@ public static partial class VBScriptEmitter {
         case { Type.IsArray: true } when use is ArrayUse.Parameter { OnlyRead: false } parameter && this.IsSharedArray(expression) && !this.IsShared(parameter.Slot):
           this.ReportConstruct($"the shared array {SourceName(expression)} passed to {parameter.Description}, which VBScript would copy where the IR shares it");
           break;
-        case IrFieldLoad { Type.IsArray: true } field when use is ArrayUse.Parameter parameter && !this.JoinsSlots(field.Field, parameter.Slot):
-          this.Refuse(use, total, $"the array the field {field.Field.Name}");
-          break;
         case IrCollection collection:
           var direct = statement is IrExprStmt { Expression: var whole } && ReferenceEquals(whole, collection) ? statement : null;
           foreach (var value in Stored(collection))
             this.RefuseArrayCopy(direct, value, "a collection", this.ElementSlot(CollectionOf(collection)));
           break;
+      }
+
+      if (CopiedOnTheSpot(expression) is { } part) {
+        foreach (var operand in part.Arguments)
+          this.Visit(operand, new ArrayUse.Read(), statement, total);
+        return;
       }
 
       var operands = IrTree.Operands(expression);
@@ -329,16 +337,9 @@ public static partial class VBScriptEmitter {
       value = ArrayOf(value);
       if (!HoldsArray(value.Type) || (statement is not null && this._unobservableCopies.Contains(statement)))
         return;
-      if (value is IrConditional conditional) {
-        this.RefuseArrayCopy(null, conditional.WhenTrue, target, targetSlot);
-        this.RefuseArrayCopy(null, conditional.WhenFalse, target, targetSlot);
-        return;
-      }
-
-      // ?? joins no class (#1798): each side is a copy of its own, a shared one refused as well.
-      if (value is IrCoalesce coalesce) {
-        this.RefuseArrayCopy(null, coalesce.Value, target, null);
-        this.RefuseArrayCopy(null, coalesce.Fallback, target, null);
+      if (Alternatives(value) is { } alternatives) {
+        foreach (var alternative in alternatives)
+          this.RefuseArrayCopy(null, alternative, target, targetSlot);
         return;
       }
 

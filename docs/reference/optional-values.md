@@ -234,12 +234,12 @@ A list is shared already (`Rc<RefCell<Vec<T>>>`), and its optional holds the sam
 insertion-ordered map and an exception object are refused by their type.
 
 **VBScript.** VBScript copies an array when it is assigned. The optional of an array is the array
-itself, held by a place of its own, so wrapping it, unwrapping it and `??` are checked by the copy
-rules of a plain array (#1772, #1798). A move, a copy that is only read and the return of an owned
-local are written. A copy that a run could tell from sharing is refused (`PLY2650`), naming the copy,
-for example `the array a assigned to o`. So is the optional of a shared array (#1785). An element
-stored through `o!` goes into `o` itself. An array made by an expression, a string and every `Set`
-reference are written.
+itself, so wrapping it, unwrapping it and `??` are checked by the copy rules of a plain array (#1772,
+#1798). A move, a copy that is only read and the return of an owned local are written. An array a run
+could tell from its copy is shared through a holder, which holds `Null` for none (#1785, #3434). A
+place that cannot hold one, such as a local a lambda captures, is refused (`PLY2650`), naming the
+copy, for example `the array a assigned to o`. An array made by an expression, a string and every
+`Set` reference are written.
 
 **MSIL and the JVM.** The CLR has no `Nullable<T>` of a reference type, and the JVM no box of one:
 both write an optional reference as the reference itself, as the C# backend does.

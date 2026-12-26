@@ -64,6 +64,11 @@ public static partial class VBScriptEmitter {
         }
 
         case IrGlobalAssign globalAssign: {
+          this.RefuseArrayCopy(globalAssign, globalAssign.Value, globalAssign.Global.Name, globalAssign.Global);
+          if (this.IsShared(globalAssign.Global)) {
+            text.Append(SetHolder(this._globalNames[globalAssign.Global], this.EmitHolder(globalAssign.Value, text, indent), pad));
+            break;
+          }
           var value = this.CopyIfStruct(globalAssign.Global.Type, this.EmitExpr(globalAssign.Value, text, indent), text, indent);
           text.Append(this.Store(globalAssign.Global.Type, this._globalNames[globalAssign.Global], value, pad));
           break;
@@ -231,7 +236,7 @@ public static partial class VBScriptEmitter {
     /// the unwrap of anything else is refused.
     /// </summary>
     private IrExpr StoredInto(IrExpr array, StringBuilder text, int indent) {
-      if (array is not IrUnwrap unwrap)
+      if (array is not IrUnwrap unwrap || this.MayBeShared(array))
         return array;
       if (unwrap.Value is not (IrLocalRef or IrGlobalRef)) {
         this.ReportConstruct("an element stored through the unwrap of an optional that is no variable, which VBScript would store into a copy");

@@ -4,7 +4,7 @@
 ([#1133](https://github.com/Hawkynt/Polypiler/issues/1133)), with arrays shared by two holders
 copied only where no run can tell ([#1772](https://github.com/Hawkynt/Polypiler/issues/1772)), also through a
 collection or a field passed to an array parameter ([#1784](https://github.com/Hawkynt/Polypiler/issues/1784)),
-and arrays that are aliased and changed shared through a holder ([#1785](https://github.com/Hawkynt/Polypiler/issues/1785)), also in a list or a map ([#1799](https://github.com/Hawkynt/Polypiler/issues/1799)),
+and arrays that are aliased and changed shared through a holder ([#1785](https://github.com/Hawkynt/Polypiler/issues/1785)), also in a list or a map ([#1799](https://github.com/Hawkynt/Polypiler/issues/1799)) and through an optional ([#3434](https://github.com/Hawkynt/Polypiler/issues/3434)),
 checked by Microsoft's cscript and by Wine's. Related: [VBScript frontend](VBSCRIPT-FRONTEND.md).
 
 The backend (`Polypiler.Core.Backends.VBScript`) writes a verified IR module as a standalone VBScript
@@ -37,7 +37,7 @@ example `the array a assigned to b, which VBScript would copy where the IR share
 The copies it checks are a declaration or assignment of a local, a store into a field, a global
 initialized with another global's array, and a return. The value checked is a local, a global or a
 field that holds an array, or a conditional between such values. The IR has no arrays of arrays, a
-constant table is never a value, and a global array is never assigned. That leaves no other form.
+constant table is never a value, and of the globals only an optional array is assigned, which is checked too. That leaves no other form.
 
 An array that an expression makes (`ply_new_arr`, `Array(...)`, a call's result) has one owner, so it
 is assigned as it is. The same holds for a copy whose source is a local of the function that is no
@@ -118,36 +118,42 @@ goldens translate as before.
 
 Some places keep a form of their own and join no class: a local a lambda captures, a parameter of a
 lambda or of a function used as a value, a field of a structure, the element of a loop over a set or a
-sequence, the result of an iterator or of an async function, an element of a set. A shared array
+sequence, the result of an iterator, of an async function or of a task, an element of a set. A shared array
 copied into one of them is refused with `PLY2650`, for example `the shared array b passed to a
 function value`. A list or a map of a shared class stores the holder itself, so `l(0)` is the array
 every place of the class sees.
 
 ## An optional of an array
 
-An optional of an array is the array itself, or `Null` for none (#1756), so a place of an optional
-array keeps a VBScript array of its own and joins no class: a local, a parameter, a global, a field
-of a class and a function result of that type. Wrapping an array (`Some(a)`), unwrapping it (`o!`) and
-`??` hand over a copy, which the backend checks by the rules for a plain array above (#1798):
+An optional of an array is the array itself, or `Null` for none (#1756). A local, a parameter, a
+global, a field of a class and a function result of that type are places like any other: the copies
+that wrapping an array (`Some(a)`), unwrapping it (`o!`) and `??` hand over are checked by the rules
+for a plain array above (#1798), and an array that is aliased and changed is shared through a holder
+([#3434](https://github.com/Hawkynt/Polypiler/issues/3434)).
 
 - `o = Some(a)` after the block made `a` is a move and is written, as is `b = o!` that moves `o` on.
-  A copy that is only indexed and measured afterwards, through `o!` too, is written. So is the return
-  of `Some(a)` for an owned local `a`, and a parameter that only indexes and measures what it is
+  A copy that is only indexed, measured and tested for none afterwards, through `o!` too, is written.
+  So is the return of `Some(a)` for an owned local `a`, and a parameter that only reads what it is
   given.
-- `o = Some(a)` where `a` is read later is refused as `the array a assigned to o`, `b = o!` as `the
-  array o assigned to b`, and `b = p ?? a` names each side. Returning `Some(p)`, `p!` or `p ?? a` for
-  a parameter `p` is refused as `the array p assigned to the result`.
-- An optional passed to a parameter that changes the array, or `o!` and `??` passed to one, is
-  refused as `the array a passed to the parameter p of W`. The optional parameter is `ByVal`, and
-  the unwrap is a temporary.
-- The optional of a shared array is refused, and so is `p ?? a` for a shared `a`: `the shared array a
-  assigned to b`.
+- Every other copy joins the class of its two places. A shared place holds a `ply_Arr` also for none,
+  whose `a` is then `Null`; it never holds `Nothing`. `Some(a)` and a tested `o!` are the holder
+  itself, an untested one is `o.Held()`, which raises the unwrap's `InvalidOperationException`, and a
+  test for none is `o.IsNone`, which copies no array.
+- An optional parameter is `ByVal`, and an argument that is no variable - `Some(a)`, `o!`, `p ?? a`, a
+  conditional - is a temporary. Where the callee changes such an array, the array is shared.
+- A place with a form of its own is refused as for a plain array: `o = Some(a)` for an `o` a lambda
+  captures as `the array a assigned to o`, `o!` passed to a function value as `the array o passed to
+  a function value`.
 
-`o!(i) = v` and `o!(i)++` store into `o` itself, after the unwrap's check for `Null`, since the unwrap
-gives a copy. A store through the unwrap of anything but a local or a global is refused.
+```vb
+Set ply_o1.Items = a
+Call a.Put(0, 7)
+If ply_o1.Items.IsNone Then ...
+```
 
-Sharing an optional array through a holder, as #1785 shares a plain one, is not done: an optional
-place would have to hold a `ply_Arr` or `Nothing`.
+`o!(i) = v` and `o!(i)++` store into a variable `o` itself where it is not shared, after the unwrap's
+check for `Null`, since the unwrap gives a copy. A store through the unwrap of anything else shares
+the array.
 
 ## A variant that holds an array
 
@@ -241,6 +247,10 @@ JavaScript, needs neither: `Call ply_arr_fill_part(a, 1, 2, v)` checks the part 
 place, and the fill counts as a store, so an array filled and held twice is shared. A count of `Null`
 is the rest of the array. The IR checks the part before it evaluates the value, so where the value is
 more than a constant or a variable, `ply_part_len` checks it first.
+
+A view made only to be copied out, `a.AsSpan(1, 2).ToArray()` or `a.slice(1, 3)` and `[...a]` of
+JavaScript, is `ply_arr_part(a, 1, 2)` ([#3438](https://github.com/Hawkynt/Polypiler/issues/3438)): one
+assignment for the whole array, a loop for a part. It only reads the array, which may be shared.
 
 ## Text
 

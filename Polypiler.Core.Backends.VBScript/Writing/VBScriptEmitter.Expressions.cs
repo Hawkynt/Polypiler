@@ -47,8 +47,6 @@ public static partial class VBScriptEmitter {
         IrMethodCall mc => this.EmitMethodCallCore(mc, pre, indent, isStatement: false),
         IrReferenceEquals re => this.EmitReferenceEquals(re, pre, indent),
         IrNone none => NeedsSet(none.Type) ? "Nothing" : "Null",
-        IrSome some when this.MayBeShared(some.Value)
-          => this.ReportConstruct("the optional of a shared array, which VBScript would copy where the IR shares it"),
         IrSome some => this.EmitExpr(some.Value, pre, indent),
         IrIsNone isNone => this.EmitIsAbsent(isNone.Value, pre, indent),
         IrIsNull isNull => this.EmitIsAbsent(isNull.Value, pre, indent),
@@ -389,6 +387,7 @@ public static partial class VBScriptEmitter {
       pre.Append(pad).Append("Set ").Append(tmp).Append(" = New ").Append(this._typeNames[st]).Append('\n');
       for (var i = 0; i < st.Fields.Count; ++i) {
         var field = st.Fields[i];
+        this.RefuseSharedCopy(sn.Arguments[i], $"the field {field.Name}", field);
         var val = this.CopyIfStruct(field.Type, this.EmitExpr(sn.Arguments[i], pre, indent), pre, indent);
         pre.Append(this.Store(field.Type, tmp + "." + fields[field], val, pad, true));
       }
@@ -507,6 +506,8 @@ public static partial class VBScriptEmitter {
     }
 
     private string EmitIsAbsent(IrExpr value, StringBuilder pre, int indent) {
+      if (this.IsSharedArray(value))
+        return this.EmitHolder(value, pre, indent) + ".IsNone";
       var expr = this.EmitExpr(value, pre, indent);
       return NeedsSet(value.Type) ? $"(({expr}) Is Nothing)" : $"IsNull({expr})";
     }

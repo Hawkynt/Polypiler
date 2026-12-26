@@ -26,7 +26,8 @@ public static partial class VBScriptEmitter {
 
     /// <summary>
     /// Finds the arrays VBScript has to share (#1785). The IR shares an array between every place it
-    /// is given to; VBScript copies it on every assignment. Places an array moves between - a local, a
+    /// is given to; VBScript copies it on every assignment. Places an array, or an optional of one
+    /// (#3434), moves between - a local, a
     /// parameter, a global, a field of a class, the result of a function and the elements of every list
     /// or map of one type (#1799) - form one class each. A class is shared when a copy into one of its
     /// places is one a run could tell from sharing (<see cref="AnalyzeArrayCopies"/>), or a store into
@@ -41,9 +42,6 @@ public static partial class VBScriptEmitter {
     private void AnalyzeSharedArrays(IrModule module) {
       foreach (var field in module.Types.OfType<IrStructType>().SelectMany(type => type.Fields))
         this._pinnedSlots.Add(field);
-      // An optional of an array holds a VBScript array of its own, or Null (#1798).
-      this._pinnedSlots.UnionWith(module.Types.OfType<IrClassType>().SelectMany(type => type.Fields).Where(field => IsOptionalArray(field.Type)));
-      this._pinnedSlots.UnionWith(module.Globals.Where(global => IsOptionalArray(global.Type)));
       foreach (var function in module.Functions)
         this.PinSlots(function);
 
@@ -78,11 +76,10 @@ public static partial class VBScriptEmitter {
         this._pinnedSlots.UnionWith(function.Locals);
       }
 
-      if (function.IsAsync || IsOptionalArray(function.ReturnType))
+      if (function.IsAsync)
         this._pinnedSlots.Add(function);
-      this._pinnedSlots.UnionWith(function.Parameters.Concat(function.Locals).Where(local => IsOptionalArray(local.Type)));
       this._pinnedSlots.UnionWith(IrClosures.Captured(function.Body));
-      var filled = IrTree.Nodes(function.Body).Select(FilledOnTheSpot).OfType<IrExpr>().ToHashSet(ReferenceEqualityComparer.Instance);
+      var dropped = IrTree.Nodes(function.Body).Select(ViewedOnTheSpot).OfType<IrExpr>().ToHashSet(ReferenceEqualityComparer.Instance);
       foreach (var node in IrTree.Nodes(function.Body))
         switch (node) {
           case IrLambda lambda:
@@ -96,7 +93,7 @@ public static partial class VBScriptEmitter {
             foreach (var method in this.Implementations(bound.Method))
               this.PinFunction(method);
             break;
-          case IrIntrinsic { Op: IrIntrinsicOp.AddressOf or IrIntrinsicOp.ViewOf or IrIntrinsicOp.Pin, Arguments: [var held, ..] } when !filled.Contains(node) && this.Slot(held) is { } slot:
+          case IrIntrinsic { Op: IrIntrinsicOp.AddressOf or IrIntrinsicOp.ViewOf or IrIntrinsicOp.Pin, Arguments: [var held, ..] } when !dropped.Contains(node) && this.Slot(held) is { } slot:
             this._pinnedSlots.Add(slot);
             break;
         }
@@ -125,6 +122,9 @@ public static partial class VBScriptEmitter {
           break;
         case IrFieldStore store:
           this.JoinCopy(store, store.Value, store.Field, observed);
+          break;
+        case IrGlobalAssign assign:
+          this.JoinCopy(assign, assign.Value, assign.Global, observed);
           break;
         case IrReturn { Value: { } value }:
           foreach (var source in Sources(value))
@@ -195,14 +195,15 @@ public static partial class VBScriptEmitter {
     }
 
     /// <summary>
-    /// Joins the arguments of a call with the parameters of every function it may run; a field passed
-    /// or an array a collection lends to a parameter the callee changes is noted. An array passed where it joins no parameter - to a
+    /// Joins the arguments of a call with the parameters of every function it may run; an array another
+    /// place keeps, passed by value to a parameter the callee changes (<see cref="IsPassedByValue"/>), is
+    /// noted. An array passed where it joins no parameter - to a
     /// function value, to a function not of the module, to a pinned parameter - may be changed there,
     /// as VBScript passes the variable itself, unless the callee only reads it.
     /// </summary>
     private void JoinArguments(IReadOnlyList<IrExpr> arguments, IReadOnlyList<IrFunction> callees, int offset, List<object> observed, List<object> changed) {
       for (var index = 0; index < arguments.Count; ++index) {
-        if (!arguments[index].Type.IsArray)
+        if (!HoldsArray(arguments[index].Type))
           continue;
         var parameters = callees.Where(callee => index + offset < callee.Parameters.Count).Select(callee => (Callee: callee, Parameter: callee.Parameters[index + offset])).ToList();
         foreach (var source in Sources(arguments[index])) {
@@ -214,7 +215,7 @@ public static partial class VBScriptEmitter {
             if (!this.JoinSlots(slot, parameter)) {
               if (slot is not null && !onlyRead)
                 changed.Add(slot);
-            } else if (source is (IrFieldLoad or IrCollection) && !onlyRead) {
+            } else if (!onlyRead && IsHolder(source) && IsPassedByValue(arguments[index], parameter)) {
               observed.Add(parameter);
             }
           }
@@ -224,15 +225,16 @@ public static partial class VBScriptEmitter {
 
     /// <summary>
     /// Notes the places whose array an element is stored into; the places one store may change are
-    /// joined. A store into the array a collection lends, or into the one a conditional chooses, is a
-    /// store into a copy, which a run can tell.
+    /// joined. A store into the array a collection lends, into the one a conditional or <c>??</c>
+    /// chooses, or into what the optional of anything but a variable holds, is a store into a copy,
+    /// which a run can tell.
     /// </summary>
     private void Changed(IrExpr array, List<object> observed, List<object> changed) {
       var slots = Sources(array).Select(source => this.Slot(source)).OfType<object>().ToList();
       foreach (var other in slots.Skip(1))
         this.JoinSlots(slots[0], other);
       changed.AddRange(slots);
-      if (array is IrConditional)
+      if (array is IrConditional or IrCoalesce or IrUnwrap { Value: not (IrLocalRef or IrGlobalRef) })
         observed.AddRange(slots);
       observed.AddRange(Sources(array).Where(source => source is IrCollection).Select(source => this.Slot(source)).OfType<object>());
     }
@@ -292,15 +294,22 @@ public static partial class VBScriptEmitter {
     /// <summary>Whether one of the arrays an expression may give is shared.</summary>
     private bool MayBeShared(IrExpr expression) => Sources(expression).Any(this.IsSharedArray);
 
-    /// <summary>The values an expression may give: each branch of a conditional.</summary>
+    /// <summary>The values an expression may give: each branch of a conditional and each side of <c>??</c>, an optional as the array it holds.</summary>
     private static IEnumerable<IrExpr> Sources(IrExpr value)
-      => value is IrConditional conditional ? Sources(conditional.WhenTrue).Concat(Sources(conditional.WhenFalse)) : [value];
+      => ArrayOf(value) is var held && Alternatives(held) is { } alternatives ? alternatives.SelectMany(Sources) : [held];
+
+    /// <summary>
+    /// Whether VBScript passes an argument as a copy: anything but a variable is a temporary, and the
+    /// parameter of an optional array is <c>ByVal</c>.
+    /// </summary>
+    private static bool IsPassedByValue(IrExpr argument, IrLocal parameter)
+      => argument is not (IrLocalRef or IrGlobalRef) || IsOptionalArray(parameter.Type);
 
     /// <summary>Whether an expression names a variable or a field, whose array another holder may keep.</summary>
     private static bool IsHolder(IrExpr value) => value is IrLocalRef or IrGlobalRef or IrFieldLoad || (value is IrCollection collection && LendsArray(collection));
 
-    /// <summary>The place an expression of an array type reads, or the function whose result it is; otherwise <see langword="null"/>.</summary>
-    private object? Slot(IrExpr expression) => !expression.Type.IsArray ? null : expression switch {
+    /// <summary>The place an expression of an array, or of an optional of one, reads, or the function whose result it is; otherwise <see langword="null"/>.</summary>
+    private object? Slot(IrExpr expression) => !HoldsArray(expression.Type) ? null : ArrayOf(expression) switch {
       IrLocalRef reference => reference.Local,
       IrBind bind => bind.Local,
       IrGlobalRef global => global.Global,
@@ -337,7 +346,7 @@ public static partial class VBScriptEmitter {
 
     /// <summary>
     /// The text of a <c>ply_Arr</c> that holds an array: the shared array itself, or a new holder of
-    /// an array that has no other holder.
+    /// an array that has no other holder. The holder of none is one of no array, <c>Null</c> (#3434).
     /// </summary>
     private string EmitHolder(IrExpr value, StringBuilder pre, int indent) {
       if (value is IrConditional conditional) {
@@ -354,6 +363,21 @@ public static partial class VBScriptEmitter {
         return held;
       }
 
+      if (value is IrCoalesce coalesce) {
+        var pad = Indent(indent);
+        var held = this.NewTemp("ply_h");
+        pre.Append(SetHolder(held, this.EmitHolder(coalesce.Value, pre, indent), pad));
+        this.LeaveOnRaise(pre, pad);
+        pre.Append(pad).Append("If ").Append(held).Append(".IsNone Then\n");
+        pre.Append(SetHolder(held, this.EmitHolder(coalesce.Fallback, pre, indent + 1), Indent(indent + 1)));
+        pre.Append(pad).Append("End If\n");
+        return held;
+      }
+
+      if (value is IrSome some)
+        return this.EmitHolder(some.Value, pre, indent);
+      if (value is IrUnwrap unwrap)
+        return this.EmitHolder(unwrap.Value, pre, indent) + (unwrap.IsTested ? "" : ".Held()");
       if (this.IsSharedArray(value))
         return this.EmitExprCore(value, pre, indent);
       return $"{this.Use(VBScriptHelpers.SharedArray)}({this.EmitExpr(value, pre, indent)})";
@@ -361,10 +385,11 @@ public static partial class VBScriptEmitter {
 
     /// <summary>The array of a shared place as a VBScript array, a copy for reading: a call's holder goes through a temporary.</summary>
     private string EmitSharedRead(IrExpr value, StringBuilder pre, int indent) {
-      var holder = this.EmitExprCore(value, pre, indent);
-      if (value is IrCall or IrMethodCall or IrBind or IrCollection) {
+      var holder = this.EmitHolder(value, pre, indent);
+      if (!IsPlace(value)) {
         var held = this.NewTemp("ply_h");
-        pre.Append(Indent(indent)).Append("Set ").Append(held).Append(" = ").Append(holder).Append('\n');
+        pre.Append(SetHolder(held, holder, Indent(indent)));
+        this.LeaveOnRaise(pre, Indent(indent));
         holder = held;
       }
 
@@ -376,12 +401,20 @@ public static partial class VBScriptEmitter {
       foreach (var source in Sources(array).Where(source => !this.IsSharedArray(source) && this.Slot(source) is { } slot && this._pinnedSlots.Contains(slot)))
         this.ReportConstruct($"the array {SourceName(source)} changed where a shared array may be, which VBScript would copy where the IR shares it");
       var holder = this.EmitHolder(array, pre, indent);
-      if (array is not (IrCall or IrMethodCall or IrBind or IrCollection))
+      if (array is IrConditional or IrCoalesce || IsPlace(array))
         return holder;
       var held = this.NewTemp("ply_h");
-      pre.Append(Indent(indent)).Append("Set ").Append(held).Append(" = ").Append(holder).Append('\n');
+      pre.Append(SetHolder(held, holder, Indent(indent)));
+      this.LeaveOnRaise(pre, Indent(indent));
       return held;
     }
+
+    /// <summary>Whether the holder of a shared array is read from a variable or a field, and not given by a call or an assignment.</summary>
+    private static bool IsPlace(IrExpr value) => value switch {
+      IrSome some => IsPlace(some.Value),
+      IrUnwrap unwrap => unwrap.IsTested && IsPlace(unwrap.Value),
+      _ => value is IrLocalRef or IrGlobalRef or IrFieldLoad
+    };
 
     /// <summary>A store of a holder, with <c>Set</c>.</summary>
     private static string SetHolder(string target, string holder, string pad) => $"{pad}Set {target} = {holder}\n";
@@ -417,7 +450,7 @@ public static partial class VBScriptEmitter {
     /// change through one holder would not reach the other.
     /// </summary>
     private void RefuseSharedCopy(IrExpr value, string target, object? targetSlot) {
-      if (!value.Type.IsArray || this.IsShared(targetSlot))
+      if (!HoldsArray(value.Type) || this.IsShared(targetSlot))
         return;
       foreach (var source in Sources(value).Where(this.IsSharedArray))
         this.ReportConstruct($"the shared array {SourceName(source)} assigned to {target}, which VBScript would copy where the IR shares it");

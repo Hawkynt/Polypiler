@@ -140,9 +140,9 @@ public sealed class VBScriptSharedArrayTests {
   public void AnArrayGivenByAnAssignmentUsedAsAValue_RunsAsTheInterpreterComputes()
     => Assert.That(RunLines(LegalizedEmit(BoundLocal()), "WScript.Echo F()"), Is.EqualTo(new[] { "14" }));
 
-  /// <summary>The optional of a shared array a call gives is refused: VBScript would copy it.</summary>
+  /// <summary>The optional of a shared array a call gives is the holder itself (#3434).</summary>
   [Test]
-  public void TheOptionalOfASharedArray_IsRefusedByName() {
+  public void TheOptionalOfASharedArray_IsItsHolder() {
     var parameter = L("p", Ints);
     var local = L("a", Ints);
     var module = new IrModule("M", [
@@ -153,7 +153,26 @@ public sealed class VBScriptSharedArrayTests {
         new IrExprStmt(new IrSome(new IrCall("Id", Ints, [R(local)]))),
         new IrReturn(new IrArrayLoad(R(local), I(0))))
     ], []);
-    Assert.That(VBScriptEmitter.Check(module).Select(problem => problem.Message), Has.Some.Contains("the optional of a shared array"));
+    Assert.That(VBScriptEmitter.Check(module), Is.Empty);
+    Assert.That(IrInterpreter.Call(module, "F", []), Is.EqualTo(7));
+  }
+
+  /// <summary>A structure and a task keep a copy of their own, so a shared array given to one is refused (#3434).</summary>
+  [Test]
+  public void ASharedArrayGivenToAStructureOrATask_IsRefusedByName() {
+    var structure = ImportCSharpRaw("public struct S { public int[] A; public S(int[] a) { A = a; } } public static class T { public static int F() { var a = new int[2]; var b = a; b[1] = 1; var s = new S(a); a[0] = 7; return s.A[0]; } }");
+    Assert.That(VBScriptEmitter.Check(structure).Select(problem => problem.Message), Has.Some.Contains("the shared array a assigned to the field A"));
+
+    var (local, second, task) = (L("a", Ints), L("b", Ints), IrType.Async(Ints));
+    var given = new IrModule("M", [
+      Function("F", IrType.Async(IrType.I32), [],
+        new IrDeclare(local, new IrNewArray(Ints, I(2))),
+        new IrDeclare(second, R(local)),
+        new IrStore(R(second), I(0), I(7)),
+        new IrExprStmt(new IrArrayLength(new IrAwait(new IrAsync(IrAsyncOp.FromResult, task, [R(local)])))),
+        new IrReturn(new IrArrayLoad(R(local), I(0))))
+    ], []);
+    Assert.That(VBScriptEmitter.Check(given).Select(problem => problem.Message), Has.Some.Contains("the shared array a assigned to the result of a task"));
   }
 
   /// <summary>Test design 3: arrays aliased but never changed, or changed but never aliased, and what <c>T.F()</c> returns.</summary>
