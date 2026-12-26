@@ -164,3 +164,21 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 9
     Then java prints 2391648949513064776873
     And the class "Generator" has the field "_state" of the type "java.math.BigInteger"
+
+  Scenario Outline: A state that goes over 64 bits unseen is long fields
+    Given the JavaScript module of a xoshiro256+ generator that cuts its state only where it reads it
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the class "Generator" has the field "_s0" of the type "long"
+    And the class "Generator" has the field "_s3" of the type "long"
+
+    Examples:
+      | seed                 | word                 |
+      | 1                    | 17697592215156206031 |
+      | 18446744073709551615 | 7322471092352267626  |
+
+  Scenario: A state that is read whole stays BigInteger
+    Given the JavaScript module of a xoshiro256+ generator that also compares its state with a number
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 35395184430312412063
+    And the class "Generator" has the field "_s0" of the type "java.math.BigInteger"

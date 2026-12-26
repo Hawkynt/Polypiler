@@ -338,6 +338,45 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  [Given("^the JavaScript module of a xoshiro256\\+ generator that cuts its state only where it reads it$")]
+  public void GivenAStateReadLow() => this.ImportXoshiro("", "word");
+
+  [Given("^the JavaScript module of a xoshiro256\\+ generator that also compares its state with a number$")]
+  public void GivenAStateReadWhole() => this.ImportXoshiro("/** @returns {bigint} */ size() { return this._s0 > M ? 1n : 0n; }", "(word * 2n + generator.size())");
+
+  /// <summary>The step of xoshiro256+ as Cipher writes it: no mask where the state is shifted and stored.</summary>
+  private void ImportXoshiro(string member, string result) => this.Import($$"""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} v @returns {bigint} */
+    function cut(v) { return v & M; }
+    /** @param {bigint} v @param {bigint} n @returns {bigint} */
+    function rotate(v, n) { const word = v & M; return ((word << n) | (word >> (64n - n))) & M; }
+    export class Generator {
+      /** @param {bigint} seed */
+      constructor(seed) { this._s0 = seed; this._s1 = seed * 0x9E3779B97F4A7C15n; this._s2 = 3n; this._s3 = 4n; }
+      /** @returns {bigint} */
+      next() {
+        const result = cut(this._s0 + this._s3);
+        const t = this._s1 << 17n;
+        this._s2 = this._s2 ^ this._s0;
+        this._s3 = this._s3 ^ this._s1;
+        this._s1 = this._s1 ^ this._s2;
+        this._s0 = this._s0 ^ this._s3;
+        this._s2 = this._s2 ^ t;
+        this._s3 = rotate(this._s3, 45n);
+        return result;
+      }
+      {{member}}
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const generator = new Generator(BigInt(text));
+      let word = 0n;
+      for (let i = 0; i < 10; i++) word = generator.next();
+      return {{result}}.toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);

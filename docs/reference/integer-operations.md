@@ -382,6 +382,11 @@ it overrides has no copy, and neither has a constructor.
   its seed one after the other, is a word after each of the eight. It is forgotten where other code may write a field of
   that name: at a store into it through another object, at a call that writes it or of which nobody knows what it does,
   in a handler and behind a `finally`, and around each element of a collection.
+- Such a field that also gets numbers which are no words is a `long` too when no read can tell, as a variable is
+  ([#3611](https://github.com/Hawkynt/Polypiler/issues/3611)): the state of `random/xoshiro256plus`, which shifts `_s1`
+  to the left without a mask, stores the low 64 bits. One read of the whole number, in whatever class, takes the field
+  back, and with it those it is assigned from. Java code that reads the field gets the low 64 bits; one that the module
+  writes and never reads stays a `BigInteger`.
 - An array or a list of BigInt in such a field is a place of a group as one in a variable is
   ([#3588](https://github.com/Hawkynt/Polypiler/issues/3588)): `_state` of `random/xorshift1024star` is a `long[]`, and
   Java code that reads it gets the array itself. A method without a copy that gives the array away, a closure that uses

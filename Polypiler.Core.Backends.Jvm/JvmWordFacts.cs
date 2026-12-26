@@ -43,6 +43,9 @@ internal sealed class JvmWordFacts {
   /// <summary>Those of them no reference is bound to, which a write through it would change unseen.</summary>
   private readonly HashSet<string> _followed;
 
+  /// <summary>Those of them of which, as far as is known, no read needs more than the low 64 bits (#3611).</summary>
+  private readonly HashSet<string> _low;
+
   /// <summary>What the functions of the module write.</summary>
   private readonly IrEffectTable _effects;
 
@@ -76,6 +79,8 @@ internal sealed class JvmWordFacts {
     var initial = module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).ToList();
     var nodes = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(initial).ToList();
     this._followed = [.. this._internal.Except(nodes.OfType<IrRef>().Select(reference => reference.Place).OfType<IrFieldLoad>().Select(place => place.Field.Name))];
+    // A field the module never reads is there for somebody else.
+    this._low = [.. this._followed.Intersect(nodes.OfType<IrFieldLoad>().Select(load => load.Field.Name))];
     this._effects = IrEffectQuery.Of(module);
     this._values = nodes.Select(node => node switch {
       IrFunctionRef reference => reference.Function,
@@ -103,6 +108,17 @@ internal sealed class JvmWordFacts {
 
   /// <summary>Whether a field holds words alone and is no part of the interface of its class, so that it can be a <c>long</c> (#3577).</summary>
   public bool IsWordField(IrField field) => field.Type.IsBigInt && this._internal.Contains(field.Name) && this.Arrays.HasWords(field);
+
+  /// <summary>
+  /// Whether a field is a <c>long</c>: one of words, or one that gets other numbers too, of which every read gives a word at
+  /// that place or needs the low 64 bits alone (#3611). Of the latter there are at first all that can be, then those without
+  /// the ones of <see cref="Widen(IrField)"/>.
+  /// </summary>
+  public bool IsHeldField(IrField field) => this.IsWordField(field) || field.Type.IsBigInt && this._low.Contains(field.Name);
+
+  /// <summary>Takes a field back that is read whole at a place where it may be no word.</summary>
+  /// <returns>Whether it was held in a <c>long</c> until now, though it is none of words.</returns>
+  public bool Widen(IrField field) => !this.IsWordField(field) && this._low.Remove(field.Name);
 
   /// <summary>Whether the numbers of a field are known where the function that writes it goes on (#3607).</summary>
   public bool IsFollowed(IrField field) => field.Type.IsBigInt && this._followed.Contains(field.Name);
