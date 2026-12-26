@@ -66,6 +66,7 @@ public static partial class GoEmitter {
       IrLambda or IrThrowExpression => table.Expression(node),
       IrFieldLoad load when load.Target.Type.IsObject && this.IsObject(load.Target) => table.Node(node) with { MayTrap = false },
       IrArrayLength length when !this.MayBeNull(length.Array) => IrEffects.None,
+      IrNew created when this._literals.ContainsKey(created.Constructor.Function) => IrEffects.None with { Allocates = true },
       IrConvert when this._exact.ContainsKey(node) || this._indexes.Contains(node) => IrEffects.None,
       IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } => IrEffects.None with { ReadsEverything = true, MayTrap = true },
       IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListOf or IrCollectionOp.MapNew or IrCollectionOp.SetNew } => IrEffects.None with { Allocates = true },
