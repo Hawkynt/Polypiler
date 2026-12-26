@@ -28,17 +28,15 @@ internal static class VBScriptHelpers {
   public const string Rem32 = "ply_rem32";
   public const string UDiv32 = "ply_udiv32";
   public const string URem32 = "ply_urem32";
+  /// <summary>
+  /// The low and the high 32 bits of the two's complement of an integer of any form, from 0 on, and the
+  /// integer of 64 bits two such halves make: a number, or the array of limbs of <see cref="VBScriptBigHelpers"/>.
+  /// </summary>
+  public const string Lo32 = "ply_lo32";
+  public const string Hi32 = "ply_hi32";
+  public const string Join64 = "ply_join64";
   public const string I64 = "ply_i64";
   public const string U64 = "ply_u64";
-  public const string Div64 = "ply_div64";
-  public const string Rem64 = "ply_rem64";
-  public const string And64 = "ply_and64";
-  public const string Or64 = "ply_or64";
-  public const string Xor64 = "ply_xor64";
-  public const string Not64 = "ply_not64";
-  public const string Shl64 = "ply_shl64";
-  public const string Shr64 = "ply_shr64";
-  public const string UShr64 = "ply_ushr64";
   public const string CheckRange = "ply_chk_range";
   public const string FloatRem = "ply_frem";
   public const string FloatToInt = "ply_f2i";
@@ -121,13 +119,6 @@ internal static class VBScriptHelpers {
     [UShr32] = [I32, U32],
     [UDiv32] = [U32],
     [URem32] = [U32],
-    [And64] = [U32, I32],
-    [Or64] = [U32, I32],
-    [Xor64] = [U32, I32],
-    [Not64] = [U32, I32],
-    [Shl64] = [I32, U64],
-    [Shr64] = [I32],
-    [UShr64] = [I32, U64],
     [Rotl32] = [I32, U32, Shl32, UShr32, Or32],
     [Rotr32] = [I32, U32, Shl32, UShr32, Or32],
     [PopCnt32] = [U32],
@@ -135,29 +126,32 @@ internal static class VBScriptHelpers {
     [Ctz32] = [U32],
     [Pext32] = [U32],
     [Pdep32] = [U32],
-    [Pext64] = [U32, U64],
-    [Pdep64] = [U32, U64],
+    [I64] = [Lo32, Hi32, Join64],
+    [U64] = [Lo32, Hi32, Join64],
+    [Pext64] = [Lo32, Hi32, Join64],
+    [Pdep64] = [Lo32, Hi32, Join64],
     [LoadEndian] = [CheckIdx, I16, I32],
     [StoreEndian] = [CheckIdx, U32],
     [ArrFillPart] = [PartLength],
     [CollectionSupport] = [CheckNull],
     [ArrSeq] = [CollectionSupport],
     [TaskSupport] = [ErrSupport],
-    [SpanSupport] = [I8, U8, I16, U16, I32, U32, I64, U64, NewArr],
+    [SpanSupport] = [I8, U8, I16, U16, I32, U32, Lo32, Hi32, Join64, NewArr],
     [PtrSupport] = [SpanSupport]
   };
 
   private static readonly string[] _order = [
     I8, U8, I16, U16, I32, U32, Mul32, And32, Or32, Xor32, Not32, Shl32, Shr32, UShr32,
     Div32, Rem32, UDiv32, URem32,
-    I64, U64, Div64, Rem64, And64, Or64, Xor64, Not64, Shl64, Shr64, UShr64,
+    Lo32, Hi32, Join64, I64, U64,
     CheckRange, FloatRem, FloatToInt, Min, Max, AbsSigned, RoundAway, RoundHalfUp, CopySign, IsNegative,
     Rotl32, Rotr32, PopCnt32, Clz32, Ctz32, Pext32, Pdep32, Pext64, Pdep64,
     NewArr, CheckIdx, ArrCopy, ArrFill, PartLength, ArrFillPart, ArrEq, LoadEndian, StoreEndian,
     StrUnit, StrFromUnits, StrToUnits, StrRepeat, StrSub, StrIndexOf, StrLastIndexOf,
     StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, StrTrim, StrPad,
     CheckNull, VariantLet, VariantTag, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum, ParseInt, Regex,
-    Cell, SharedArray, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport
+    Cell, SharedArray, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport,
+    .. VBScriptBigHelpers.Order
   ];
 
   private static readonly Dictionary<string, string> _bodies = new(StringComparer.Ordinal) {
@@ -312,101 +306,70 @@ internal static class VBScriptHelpers {
         ply_urem32 = ua - Fix(ua / ub) * ub
       End Function
       """,
+    [Lo32] = """
+      Function ply_lo32(ByRef x)
+        Dim v
+        If IsArray(x) Then
+          v = x(1) + (x(2) - Int(x(2) / 256.0) * 256.0) * 16777216.0
+          If x(0) < 0 And v > 0 Then v = 4294967296.0 - v
+        Else
+          v = CDbl(x) - Int(x / 4294967296.0) * 4294967296.0
+        End If
+        ply_lo32 = v
+      End Function
+      """,
+    [Hi32] = """
+      Function ply_hi32(ByRef x)
+        Dim v
+        If IsArray(x) Then
+          v = Int(x(2) / 256.0) + (x(3) - Int(x(3) / 65536.0) * 65536.0) * 65536.0
+          If x(0) < 0 Then
+            v = 4294967295.0 - v
+            If x(1) = 0 And x(2) - Int(x(2) / 256.0) * 256.0 = 0 Then v = v + 1
+            If v = 4294967296.0 Then v = 0.0
+          End If
+        Else
+          v = Int(x / 4294967296.0)
+          v = v - Int(v / 4294967296.0) * 4294967296.0
+        End If
+        ply_hi32 = v
+      End Function
+      """,
+    [Join64] = """
+      Function ply_join64(ByVal hi, ByVal lo, ByVal signed)
+        Dim s, k
+        s = 1
+        If signed And hi >= 2147483648.0 Then
+          s = -1
+          hi = 4294967295.0 - hi
+          lo = 4294967296.0 - lo
+          If lo = 4294967296.0 Then
+            lo = 0.0
+            hi = hi + 1
+          End If
+        End If
+        If hi < 2097152.0 Then
+          ply_join64 = s * (hi * 4294967296.0 + lo)
+        Else
+          k = Int(lo / 16777216.0)
+          ply_join64 = Array(s, lo - k * 16777216.0, k + (hi - Int(hi / 65536.0) * 65536.0) * 256.0, Int(hi / 65536.0))
+        End If
+      End Function
+      """,
     [I64] = """
-      Function ply_i64(ByVal x)
-        Dim m
-        m = Fix(CDbl(x))
-        If m >= 9223372036854775808.0 Then m = m - 18446744073709551616.0
-        If m < -9223372036854775808.0 Then m = m + 18446744073709551616.0
-        ply_i64 = m
+      Function ply_i64(ByRef x)
+        If IsArray(x) Then ply_i64 = ply_join64(ply_hi32(x), ply_lo32(x), True) Else ply_i64 = x
       End Function
       """,
     [U64] = """
-      Function ply_u64(ByVal x)
-        Dim m
-        m = Fix(CDbl(x))
-        If m < 0 Then m = m + 18446744073709551616.0
-        If m >= 18446744073709551616.0 Then m = m - 18446744073709551616.0
-        ply_u64 = m
-      End Function
-      """,
-    [Div64] = """
-      Function ply_div64(ByVal a, ByVal b)
-        If CDbl(b) = 0 Then Err.Raise vbObjectError + 1001, "DivideByZeroException", "Attempted to divide by zero."
-        ply_div64 = Fix(CDbl(a) / CDbl(b))
-      End Function
-      """,
-    [Rem64] = """
-      Function ply_rem64(ByVal a, ByVal b)
-        If CDbl(b) = 0 Then Err.Raise vbObjectError + 1001, "DivideByZeroException", "Attempted to divide by zero."
-        ply_rem64 = CDbl(a) - Fix(CDbl(a) / CDbl(b)) * CDbl(b)
-      End Function
-      """,
-    [And64] = """
-      Function ply_and64(ByVal a, ByVal b)
-        Dim al, ah, bl, bh, rl, rh
-        al = ply_u32(a)
-        ah = ply_i32(Int(CDbl(a) / 4294967296.0))
-        bl = ply_u32(b)
-        bh = ply_i32(Int(CDbl(b) / 4294967296.0))
-        rl = ply_u32(ply_i32(al) And ply_i32(bl))
-        rh = CDbl(ah And bh)
-        ply_and64 = rh * 4294967296.0 + rl
-      End Function
-      """,
-    [Or64] = """
-      Function ply_or64(ByVal a, ByVal b)
-        Dim al, ah, bl, bh, rl, rh
-        al = ply_u32(a)
-        ah = ply_i32(Int(CDbl(a) / 4294967296.0))
-        bl = ply_u32(b)
-        bh = ply_i32(Int(CDbl(b) / 4294967296.0))
-        rl = ply_u32(ply_i32(al) Or ply_i32(bl))
-        rh = CDbl(ah Or bh)
-        ply_or64 = rh * 4294967296.0 + rl
-      End Function
-      """,
-    [Xor64] = """
-      Function ply_xor64(ByVal a, ByVal b)
-        Dim al, ah, bl, bh, rl, rh
-        al = ply_u32(a)
-        ah = ply_i32(Int(CDbl(a) / 4294967296.0))
-        bl = ply_u32(b)
-        bh = ply_i32(Int(CDbl(b) / 4294967296.0))
-        rl = ply_u32(ply_i32(al) Xor ply_i32(bl))
-        rh = CDbl(ah Xor bh)
-        ply_xor64 = rh * 4294967296.0 + rl
-      End Function
-      """,
-    [Not64] = """
-      Function ply_not64(ByVal a)
-        Dim al, ah, rl, rh
-        al = ply_u32(a)
-        ah = ply_i32(Int(CDbl(a) / 4294967296.0))
-        rl = ply_u32(Not ply_i32(al))
-        rh = CDbl(Not ah)
-        ply_not64 = rh * 4294967296.0 + rl
-      End Function
-      """,
-    [Shl64] = """
-      Function ply_shl64(ByVal a, ByVal n)
-        Dim s
-        s = ply_i32(n) And 63
-        ply_shl64 = ply_u64(CDbl(a) * (2.0 ^ s))
-      End Function
-      """,
-    [Shr64] = """
-      Function ply_shr64(ByVal a, ByVal n)
-        Dim s
-        s = ply_i32(n) And 63
-        ply_shr64 = Int(CDbl(a) / (2.0 ^ s))
-      End Function
-      """,
-    [UShr64] = """
-      Function ply_ushr64(ByVal a, ByVal n)
-        Dim s
-        s = ply_i32(n) And 63
-        ply_ushr64 = Int(ply_u64(a) / (2.0 ^ s))
+      Function ply_u64(ByRef x)
+        If Not IsArray(x) Then
+          If x >= 0 Then
+            ply_u64 = x
+            Exit Function
+          End If
+        End If
+        ply_u64 = ply_join64(ply_hi32(x), ply_lo32(x), False)
       End Function
       """,
     [CheckRange] = """
@@ -1199,18 +1162,17 @@ internal static class VBScriptHelpers {
       """,
     [Pext64] = """
       Function ply_pext_u64(ByVal val, ByVal mask)
-        Dim uv, um, vl, vh, ml, mh, res, b, outBit
-        uv = ply_u64(val)
-        um = ply_u64(mask)
-        vl = ply_u32(uv)
-        vh = ply_u32(Int(uv / 4294967296.0))
-        ml = ply_u32(um)
-        mh = ply_u32(Int(um / 4294967296.0))
+        Dim up, vl, vh, ml, mh, res, b, outBit
+        vl = ply_lo32(val)
+        vh = ply_hi32(val)
+        ml = ply_lo32(mask)
+        mh = ply_hi32(mask)
         res = 0.0
+        up = 0.0
         outBit = 1.0
         For b = 0 To 31
           If ml - Int(ml / 2.0) * 2.0 = 1 Then
-            If vl - Int(vl / 2.0) * 2.0 = 1 Then res = res + outBit
+            If vl - Int(vl / 2.0) * 2.0 = 1 Then If outBit < 4294967296.0 Then res = res + outBit Else up = up + outBit / 4294967296.0
             outBit = outBit * 2.0
           End If
           vl = Int(vl / 2.0)
@@ -1218,34 +1180,33 @@ internal static class VBScriptHelpers {
         Next
         For b = 0 To 31
           If mh - Int(mh / 2.0) * 2.0 = 1 Then
-            If vh - Int(vh / 2.0) * 2.0 = 1 Then res = res + outBit
+            If vh - Int(vh / 2.0) * 2.0 = 1 Then If outBit < 4294967296.0 Then res = res + outBit Else up = up + outBit / 4294967296.0
             outBit = outBit * 2.0
           End If
           vh = Int(vh / 2.0)
           mh = Int(mh / 2.0)
         Next
-        ply_pext_u64 = res
+        ply_pext_u64 = ply_join64(up, res, False)
       End Function
       """,
     [Pdep64] = """
       Function ply_pdep_u64(ByVal val, ByVal mask)
-        Dim uv, um, vl, vh, ml, mh, res, b, posBit, curBit
-        uv = ply_u64(val)
-        um = ply_u64(mask)
-        vl = ply_u32(uv)
-        vh = ply_u32(Int(uv / 4294967296.0))
-        ml = ply_u32(um)
-        mh = ply_u32(Int(um / 4294967296.0))
+        Dim up, vl, vh, ml, mh, res, b, posBit, curBit
+        vl = ply_lo32(val)
+        vh = ply_hi32(val)
+        ml = ply_lo32(mask)
+        mh = ply_hi32(mask)
         res = 0.0
+        up = 0.0
         posBit = 1.0
         curBit = 0
         For b = 0 To 31
           If ml - Int(ml / 2.0) * 2.0 = 1 Then
             If curBit < 32 Then
-              If vl - Int(vl / 2.0) * 2.0 = 1 Then res = res + posBit
+              If vl - Int(vl / 2.0) * 2.0 = 1 Then If posBit < 4294967296.0 Then res = res + posBit Else up = up + posBit / 4294967296.0
               vl = Int(vl / 2.0)
             Else
-              If vh - Int(vh / 2.0) * 2.0 = 1 Then res = res + posBit
+              If vh - Int(vh / 2.0) * 2.0 = 1 Then If posBit < 4294967296.0 Then res = res + posBit Else up = up + posBit / 4294967296.0
               vh = Int(vh / 2.0)
             End If
             curBit = curBit + 1
@@ -1256,10 +1217,10 @@ internal static class VBScriptHelpers {
         For b = 0 To 31
           If mh - Int(mh / 2.0) * 2.0 = 1 Then
             If curBit < 32 Then
-              If vl - Int(vl / 2.0) * 2.0 = 1 Then res = res + posBit
+              If vl - Int(vl / 2.0) * 2.0 = 1 Then If posBit < 4294967296.0 Then res = res + posBit Else up = up + posBit / 4294967296.0
               vl = Int(vl / 2.0)
             Else
-              If vh - Int(vh / 2.0) * 2.0 = 1 Then res = res + posBit
+              If vh - Int(vh / 2.0) * 2.0 = 1 Then If posBit < 4294967296.0 Then res = res + posBit Else up = up + posBit / 4294967296.0
               vh = Int(vh / 2.0)
             End If
             curBit = curBit + 1
@@ -1267,7 +1228,7 @@ internal static class VBScriptHelpers {
           mh = Int(mh / 2.0)
           posBit = posBit * 2.0
         Next
-        ply_pdep_u64 = res
+        ply_pdep_u64 = ply_join64(up, res, False)
       End Function
       """,
     [Cell] = """
@@ -1855,8 +1816,8 @@ internal static class VBScriptHelpers {
           Case 4 : ply_wrap_kind = ply_u16(lo)
           Case 5 : ply_wrap_kind = ply_i32(lo)
           Case 6 : ply_wrap_kind = ply_u32(lo)
-          Case 7 : ply_wrap_kind = ply_i64(hi * 4294967296.0 + lo)
-          Case Else : ply_wrap_kind = ply_u64(hi * 4294967296.0 + lo)
+          Case 7 : ply_wrap_kind = ply_join64(hi, lo, True)
+          Case Else : ply_wrap_kind = ply_join64(hi, lo, False)
         End Select
       End Function
 
@@ -1901,11 +1862,10 @@ internal static class VBScriptHelpers {
           subIdx = bytePos - idx * ElemSize
           v = Data(idx)
           If ElemSize = 8 Then
-            u = ply_u64(v)
             If subIdx < 4 Then
-              u = ply_u32(u)
+              u = ply_lo32(v)
             Else
-              u = ply_u32(Int(u / 4294967296.0))
+              u = ply_hi32(v)
               subIdx = subIdx - 4
             End If
           Else
@@ -1922,8 +1882,8 @@ internal static class VBScriptHelpers {
           v = Data(idx)
           nb = ply_u8(bVal)
           If ElemSize = 8 Then
-            lo = ply_u32(v)
-            hi = ply_u32(Int(ply_u64(v) / 4294967296.0))
+            lo = ply_lo32(v)
+            hi = ply_hi32(v)
             If subIdx < 4 Then
               scale = 256.0 ^ subIdx
               oldB = Int(lo / scale)
@@ -2001,8 +1961,8 @@ internal static class VBScriptHelpers {
           Exit Sub
         End If
         If elemSize = 8 Then
-          lo = ply_u32(v)
-          hi = ply_u32(Int(ply_u64(v) / 4294967296.0))
+          lo = ply_lo32(v)
+          hi = ply_hi32(v)
         Else
           lo = ply_u32(v)
           hi = 0.0
@@ -2106,10 +2066,12 @@ internal static class VBScriptHelpers {
             Exit Function
           End If
           For i = 0 To Length - 1
-            If GetAt(i) <> other.GetAt(i) Then
-              SeqEqual = False
-              Exit Function
+            If ElemKind = 7 Or ElemKind = 8 Then
+              SeqEqual = (ply_lo32(GetAt(i)) = ply_lo32(other.GetAt(i)) And ply_hi32(GetAt(i)) = ply_hi32(other.GetAt(i)))
+            Else
+              SeqEqual = (GetAt(i) = other.GetAt(i))
             End If
+            If Not SeqEqual Then Exit Function
           Next
           SeqEqual = True
         End Function
@@ -2316,14 +2278,14 @@ internal static class VBScriptHelpers {
     var queue = new Queue<string>(requested);
     while (queue.Count > 0) {
       var current = queue.Dequeue();
-      if (!_dependencies.TryGetValue(current, out var deps))
+      if (!_dependencies.TryGetValue(current, out var deps) && !VBScriptBigHelpers.Dependencies.TryGetValue(current, out deps))
         continue;
       foreach (var dep in deps)
         if (needed.Add(dep))
           queue.Enqueue(dep);
     }
 
-    return [.. _order.Where(needed.Contains).Select(name => _bodies[name])];
+    return [.. _order.Where(needed.Contains).Select(name => _bodies.TryGetValue(name, out var body) ? body : VBScriptBigHelpers.Bodies[name])];
   }
 
 }

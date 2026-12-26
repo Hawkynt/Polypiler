@@ -497,9 +497,9 @@ public static partial class VBScriptEmitter {
         pad = Indent(indent);
       }
 
-      text.Append(pad).Append("Select Case ").Append(sel).Append('\n');
+      text.Append(pad).Append("Select Case ").Append(selType.IsLong ? this.EmitBigText(sel) : sel).Append('\n');
       foreach (var section in cleanedSections.Where(s => !s.IsDefault)) {
-        var labels = string.Join(", ", section.Labels.Select(v => FormatIntLiteral(selType, v)));
+        var labels = string.Join(", ", section.Labels.Select(v => CaseLabel(selType, v)));
         text.Append(Indent(indent + 1)).Append("Case ").Append(labels).Append('\n');
         this.EmitBlock(section.Body, text, indent + 2);
       }

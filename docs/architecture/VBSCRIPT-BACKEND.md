@@ -237,6 +237,41 @@ place, and the fill counts as a store, so an array filled and held twice is shar
 is the rest of the array. The IR checks the part before it evaluates the value, so where the value is
 more than a constant or a variable, `ply_part_len` checks it first.
 
+## Integers past 2^53
+
+VBScript has no integer of 64 bits: its `Long` has 32 and a `Double` holds integers up to 2^53 exactly.
+`bigint` ([#3499](https://github.com/Hawkynt/Polypiler/issues/3499)), `i64` and `u64`
+([#3504](https://github.com/Hawkynt/Polypiler/issues/3504)) therefore share one form
+(`VBScriptEmitter.BigIntegers.cs`, `VBScriptBigHelpers.cs`):
+
+| Magnitude | Form |
+| --- | --- |
+| at most 2^53 - 1 | a number |
+| beyond it | an array: the sign 1 or -1, then limbs of 24 bits from the lowest, the last not 0; 2^64 - 1 is `Array(1, 16777215, 16777215, 65535)` |
+
+One value has one form, and `IsArray` tells the two apart. VBScript copies an array on assignment, so a
+value needs no `Set` and no copy rule. The product of two limbs and their carries fits a `Double`.
+
+| IR | VBScript |
+| --- | --- |
+| a constant past 2^53 - 1 | a variable of the script, set once at the start of `ply_init` |
+| `+`, `-`, `*` | `ply_big_add`, `ply_big_sub`, `ply_big_mul`: the operator of `Double` where its result is exact, else limbs |
+| `Divide`, `Remainder` | `ply_big_div`, `ply_big_rem`, truncating (Knuth, algorithm D) |
+| `And`, `Or`, `Xor`, `Not` | `ply_big_and`, `ply_big_or`, `ply_big_xor` on the infinite two's complement; `-1 - x` |
+| `<<`, `>>` | `ply_big_shl`, `ply_big_shr`; the count of a 64-bit shift `And 63` |
+| comparisons | `ply_big_cmp(a, b) < 0` |
+| wrapping to 64 bits | `ply_i64`, `ply_u64` around the operation |
+| the checked operators and trapping conversions | `ply_big_fit64` for 64 bits, `OverflowException` outside the type |
+| rotations of 64 bits | `ply_big_rotl64` on the halves of 32 bits |
+| to `f64` | `ply_big_dbl`, to nearest, ties to even; past the largest `Double` VBScript's own overflow, error 6 |
+| from floating point to 64 bits | `ply_big_f2l`, saturating or trapping |
+| text | `ply_big_text(x, 10)`, every digit; `CStr` writes an exponent from 10^15 on |
+| `switch` on 64 bits | `Select Case` on the digits |
+| a search in a list | `ply_big_index`, which compares values |
+
+A load or store of 8 bytes at once (`LoadLittle` of `u64`) is refused with `PLY2652`. A map or a set keyed
+by 64-bit integers takes keys up to 2^53 - 1; a larger one raises cscript's type mismatch, error 13.
+
 ## Text
 
 | IR | VBScript |

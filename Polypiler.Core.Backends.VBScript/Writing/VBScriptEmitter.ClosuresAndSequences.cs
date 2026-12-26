@@ -347,13 +347,6 @@ public static partial class VBScriptEmitter {
       this._localTaken.Add("m_done");
       this.ReserveUsedNames(function.Body);
 
-      if (!this.CheckType(function.ReturnType, function.Name))
-        return "";
-      foreach (var p in function.Parameters)
-        this.CheckType(p.Type, function.Name);
-      foreach (var l in function.Locals)
-        this.CheckType(l.Type, function.Name);
-
       this.AnalyzeBodyStorage(function.Parameters, function.Locals, function.Body);
 
       var seqClassName = "ply_Seq_" + (this._syntheticCounter++).ToString(CultureInfo.InvariantCulture);
