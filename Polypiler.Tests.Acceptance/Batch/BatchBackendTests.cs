@@ -262,7 +262,10 @@ public sealed class BatchBackendTests {
   /// The pure-cmd IEEE 754 soft float and the legalized math of #1762, one kernel per case so that each
   /// <c>cmd.exe</c> run stays well inside <see cref="NativeRunMilliseconds"/> (#3376). Each kernel returns a value
   /// that depends on every result it computes, so none of them can be dropped. <see cref="NativeRun"/> writes each
-  /// run's time to the test output.
+  /// run's time to the test output. Measured on windows-latest (Windows Server 2025, image win25-vs2026
+  /// 20261213.340) in run 51895342349, job 160454487921, as the <c>cmd.exe</c> run and the whole test:
+  /// arithmetic 269 ms and 0.40 s; <c>Sqrt</c>, <c>Floor</c>, <c>Ceiling</c> and <c>Round</c> 277 ms and 0.37 s;
+  /// <c>double.Parse</c> and <c>float</c> 478 ms and 0.60 s; <c>Sin</c> and <c>Cos</c> 1398 ms and 1.60 s.
   /// </summary>
   [TestCase("double a = 1.5; double b = 2.25; double sum = a + b; double prod = sum * 4.0; double quot = prod / 3.0; return (int)quot + (int)prod + (int)sum;", 23, TestName = "SoftwareFloatArithmeticMatchesCSharpOnNativeWindows")]
   [TestCase("return (int)Math.Sqrt(9.0) + (int)Math.Floor(-1.25) + (int)Math.Ceiling(1.25) + (int)Math.Round(2.5);", 5, TestName = "LegalizedSqrtFloorCeilingRoundMatchCSharpOnNativeWindows")]
