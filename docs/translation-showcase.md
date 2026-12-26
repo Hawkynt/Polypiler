@@ -110608,7 +110608,7 @@ std::int32_t run(const std::vector<std::int32_t>& values) {
     }
   }
   std::int32_t pos = 0;
-  std::string t8 = std::string("pos");
+  std::string t8 = "pos";
   std::int32_t p = static_cast<std::int32_t>(0);
   if (counts.contains_key(t8)) {
     p = counts.get(t8);
@@ -136985,7 +136985,7 @@ std::int32_t evaluate(std::int32_t value) {
         std::shared_ptr<ScopeTracker> t2 = tracker;
         auto ply_dispose2 = ply_finally([&]() { if (t2 != nullptr) t2->dispose(); });
         if (value < 0) {
-          throw DomainException(std::string("negative"));
+          throw DomainException("negative");
         }
         result = static_cast<std::int32_t>(static_cast<std::uint32_t>(value) * 2u);
       }
@@ -137024,7 +137024,7 @@ public:
 class DomainException : public std::runtime_error {
 public:
   explicit DomainException(const std::string& msg) : std::runtime_error(msg) {}
-  DomainException() : std::runtime_error(std::string("Exception of type 'DomainException' was thrown.")) {}
+  DomainException() : std::runtime_error("Exception of type 'DomainException' was thrown.") {}
 };
 
 class ScopeTracker : public std::enable_shared_from_this<ScopeTracker>, public virtual IDisposable {
@@ -152744,7 +152744,7 @@ std::int32_t run() {
   std::int32_t sum = 0;
   for (std::int32_t i = 1; i <= 3; ++i) {
     sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(i)));
-    std::cout << (std::string("step ") + std::to_string(i) + std::string(": sum=") + std::to_string(sum)) << '\n';
+    std::cout << ("step " + std::to_string(i) + ": sum=" + std::to_string(sum)) << '\n';
   }
   return sum;
 }
