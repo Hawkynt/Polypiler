@@ -241,8 +241,7 @@ internal sealed class CppOperandOrder {
         // One a later operand gives another container is held, as the call must see the one of its turn.
         case IrLocalRef { Local: var local } when !later.Any(other => other.Gives(local, this._shared.Contains(local.Name))):
         case IrGlobalRef when isPlace || !this.IsReplaced(operand, later):
-        // A write of numbers leaves the container a reference names where it is.
-        case IrRefLoad when !later.Any(other => other.Storage.WritesEverything || other.Storage.Writes.Any(place => place.Kind != IrPlaceKind.Elements || place.Name == operand.Type.ToString())):
+        case IrRefLoad when isPlace || !this.IsReplaced(operand, later):
           return operand;
         case IrFieldLoad or IrArrayLoad or IrUnwrap or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } when isPlace || !this.IsReplaced(operand, later):
           return IrTree.With(operand, [.. IrTree.Operands(operand).Select(Part)]);
@@ -252,16 +251,21 @@ internal sealed class CppOperandOrder {
     return this.Hold(this.Expression(operand, front), front);
   }
 
-  /// <summary>Whether a later operand gives the field, the global or the element a container is read from another one, by its name or through a reference of the function (#3527).</summary>
+  /// <summary>
+  /// Whether a later operand gives the field, the global or the element a container is read from another one, by its
+  /// name or through a reference of the function (#3527). What a reference names may be any place of its type.
+  /// </summary>
   private bool IsReplaced(IrExpr container, List<Doing> later) {
-    IrPlace? named = container switch {
-      IrFieldLoad load => new(IrPlaceKind.Field, load.Field.Name),
-      IrGlobalRef { Global: var global } => new(IrPlaceKind.Global, global.Name),
-      IrArrayLoad load => new(IrPlaceKind.Elements, load.Type.ToString()),
-      _ => null
+    var named = container switch {
+      IrFieldLoad load => new IrPlace(IrPlaceKind.Field, load.Field.Name),
+      IrGlobalRef { Global: var global } => new IrPlace(IrPlaceKind.Global, global.Name),
+      _ => new IrPlace(IrPlaceKind.Elements, container.Type.ToString())
     };
-    return named is not null && later.SelectMany(other => other.Storage.Writes).Any(written => written == named
-      || (written.Kind == IrPlaceKind.Referent && this._bound.Any(reference => reference.Name == written.Name && reference.Type == container.Type)));
+    return (container is IrRefLoad && later.Any(other => other.Storage.WritesEverything)) || later.SelectMany(other => other.Storage.Writes).Any(written => written.Kind switch {
+      IrPlaceKind.Referent => this._bound.Any(reference => reference.Name == written.Name && reference.Type == container.Type),
+      IrPlaceKind.Elements => written == named,
+      _ => written == named || container is IrRefLoad
+    });
   }
 
   /// <summary>
@@ -270,10 +274,9 @@ internal sealed class CppOperandOrder {
   /// </summary>
   private IrRef HeldReference(IrRef reference, List<Doing> later, List<IrStmt> front) {
     var parts = CppReferences.Parts(reference.Place);
-    if (parts is not [var holder, ..])
-      return reference;
-
-    var lasts = holder is IrLocalRef { Local: var local } && !this._bound.Contains(local) && !later.Any(other => other.Gives(local, this._shared.Contains(local.Name)));
+    // Binding a variable has no effect and reads nothing, so what is held here is in an array or an object.
+    var holder = parts[0];
+    var lasts = holder is IrLocalRef { Local: var local } && !later.Any(other => other.Gives(local, this._shared.Contains(local.Name)));
     var place = CppReferences.With(reference.Place, [lasts ? holder : this.Hold(this.Expression(holder, front), front), .. parts.Skip(1).Select(part => this.Expression(part, front))]);
     var held = new IrLocal($"held.{++this._count}", place.Type) { Mode = IrLocalMode.Ref };
     front.Add(new IrDeclare(held, new IrRef(place)));

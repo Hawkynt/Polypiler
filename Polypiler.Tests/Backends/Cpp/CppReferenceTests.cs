@@ -84,7 +84,7 @@ public sealed class CppReferenceTests {
   }
 
   /// <summary>What a call may take away from under a reference, and what a pass of the backend would otherwise know of a variable.</summary>
-  private const string Program = Box + "public sealed class Store { public int[] Data = new int[] { 1, 2 }; } public static class C {" + Next + """
+  private const string Program = "using System; using System.Collections.Generic; public struct Pair { public int X; public int[] D; public Pair(int x, int[] d) { X = x; D = d; } } " + Box + "public sealed class Store { public int[] Data = new int[] { 1, 2 }; } public static class C {" + Next + """
       static Store _store = new Store();
       static Box _box = new Box(1);
       static void Swap(ref int x, ref int[] a) { a = new int[] { 7, 8, 9 }; x += 5; a[0] += x; }
@@ -102,6 +102,43 @@ public sealed class CppReferenceTests {
       static void Lost(ref Box b, int k) { if (k > 1) b = null; }
       static int Written(in int[] a, int k) { a[0] = k; return a[0]; }
       static void Grown(int[] a, int k) { Swap(ref k, ref a); _box.Value = a[0] + k; }
+      static int _total;
+      static string[] _names = new string[] { "a" };
+      static void Empty(ref int x, ref int[] a) { a = null; x += 5; }
+      static int First(int[] a, int b) => a[0] * 10 + b;
+      static int Other(ref int[] a) { a = new int[] { 9 }; return 1; }
+      static int Turn(ref int[] a) => First(a, Other(ref a)) * 100 + a[0];
+      static int Read(ref int[] a, ref int at) => First(a, Next(ref at)) + at;
+      static int Counted(string s) { _total += 1; return s.Length + _total; }
+      static int Renamed(string s) { _names[0] = "a name that is longer than fifteen"; return s.Length; }
+      static int Named(ref string s) => Counted(s) * 100 + Renamed(s);
+      static int Walk(ref Box b, int k) { var s = 0; while (_box != null && k > 0) { s += _box.Value; --k; b = b.Next; } return s; }
+      static bool IsGone(ref Box b, int k) { if (k > 1) b = null; return b == null; }
+      static int One(ref int k) { k += 1; return 1; }
+      static List<int> _list = new List<int>();
+      static int Listed() { _list = new List<int>(); _list.Add(9); return 1; }
+      static int Head(List<int> l, int b) => l[0] * 10 + b;
+      static void Fresh(ref int x, ref List<int> l) { l = new List<int>(); l.Add(6); x += 5; }
+      public static int GlobalList(int k) { _list = new List<int>(); _list.Add(k); return Head(_list, Listed()) * 100 + _list[0]; }
+      public static int GlobalLent(int k) { _list = new List<int>(); _list.Add(k); var x = k; Fresh(ref x, ref _list); return _list[0] * 10 + x; }
+      static int Beside(ref List<int> l) => Head(l, Listed()) * 10 + l[0];
+      static int Called(ref int[] a, Func<int> f) => First(a, f()) * 100 + a[0];
+      static void Longer(ref int[] a, int k) { a = new int[] { k, k, 7 }; }
+      public static int GlobalBeside(int k) { _list = new List<int>(); _list.Add(k); return Beside(ref _list); }
+      public static int Closure(int k) { var a = new int[] { k }; return Called(ref a, () => { a = new int[] { 9 }; return 1; }); }
+      public static int Jagged(int k) { var a = new int[][] { new int[] { k, 1 } }; Next(ref a[0][1]); return a[0][1] * 10 + a[0][0]; }
+      public static int StructArray(int k) { var p = new Pair(k, new int[] { k }); var q = p; Longer(ref p.D, k); return p.D.Length * 10 + q.D.Length; }
+      public static int StructsInTurn(int k) { _total = 0; var p = new Pair[] { new Pair(k, new int[] { k }), new Pair(3, new int[] { 3 }), new Pair(4, new int[] { 4 }) }; Add(ref p[_total].X, ref p[Counted("a") - 1].X); return p[0].X * 100 + p[1].X; }
+      public static int HeldArray(int k) { var a = new int[] { k }; var old = a; var b = new int[] { 2, 3 }; Add(ref a[0], ref b[Other(ref a)]); return old[0] * 100 + b[1] * 10 + a[0]; }
+      public static int Emptied(int k) { var a = new int[] { k }; var old = a; Empty(ref a[0], ref a); return old[0] + (a == null ? 100 : 0); }
+      public static int Turned(int k) { var a = new int[] { k }; return Turn(ref a); }
+      public static int Cursor(int k) { var a = new int[] { k }; var at = 1; return Read(ref a, ref at); }
+      public static int Name(int k) { _total = k; _names[0] = "b" + k; return Named(ref _names[0]); }
+      public static int Walked(int k) { _box = new Box(k); _box.Next = new Box(k + 1); return Walk(ref _box, 5); }
+      public static int Gone(int k) { var b = new Box(k); return IsGone(ref b, k) ? 1 : 2; }
+      public static int Struct(int k) { var p = new Pair(k, new int[] { k, 2 }); Next(ref p.X); Next(ref p.D[1]); return p.X * 100 + p.D[1]; }
+      public static int Structs(int k) { var p = new Pair[] { new Pair(k, new int[] { k, 2 }), new Pair(3, new int[] { 3 }) }; var n = 0; Add(ref p[0].X, ref p[One(ref n)].X); return p[0].X * 100 + p[1].X + n; }
+      public static int Lists(int k) { var l = new List<int[]>(); l.Add(new int[] { k, 1 }); Next(ref l[0][1]); return l[0][1] * 10 + l[0][0]; }
       public static int Element(int k) { var a = new int[] { k, 1 }; var old = a; Swap(ref a[0], ref a); return a[0] * 100 + old[0] + a.Length; }
       public static int ElementOnly(int k) { var a = new int[] { k, 1 }; Swap(ref a[0], ref a); return a[0] * 100 + a.Length; }
       public static int Field(int k) { var b = new Box(k); Drop(ref b.Value, ref b); return b.Value; }

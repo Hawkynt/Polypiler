@@ -16,7 +16,7 @@ internal sealed partial class CppForms {
   /// <summary>Whether an expression is a place of C++ a reference may name, not a value that ends with the expression.</summary>
   /// <param name="expression">The expression.</param>
   public static bool IsLasting(IrExpr expression) => expression switch {
-    IrLocalRef or IrGlobalRef or IrRefLoad or IrRef => true,
+    IrLocalRef or IrGlobalRef or IrRefLoad => true,
     IrFieldLoad load => load.Target.Type.IsObject || IsLasting(load.Target),
     IrArrayLoad load => IsLasting(load.Array),
     IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } load => IsLasting(load.Arguments[0]),
@@ -57,7 +57,7 @@ internal sealed partial class CppForms {
         this._places.Replace(global);
         break;
       case IrArrayLoad load:
-        this.Visit(load.Array)?.Element?.MarkContainers(CppUse.Replaced);
+        this.Visit(load.Array)!.Element?.MarkContainers(CppUse.Replaced);
         this.Write(load.Array);
         break;
       case IrFieldLoad load:

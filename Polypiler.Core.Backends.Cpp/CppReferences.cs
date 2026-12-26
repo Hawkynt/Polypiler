@@ -24,7 +24,7 @@ internal static class CppReferences {
   /// <param name="parts">As many expressions as <see cref="Parts"/> gives.</param>
   public static IrExpr With(IrExpr place, IReadOnlyList<IrExpr> parts) => place switch {
     IrFieldLoad { Target.Type.IsObject: false } load => load with { Target = With(load.Target, parts) },
-    _ => parts.Count == 0 ? place : IrTree.With(place, parts)
+    _ => IrTree.With(place, parts)
   };
 
   /// <summary>The variables of its own function an expression passes by reference itself, its operands aside.</summary>

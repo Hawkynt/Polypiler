@@ -74,7 +74,6 @@ internal sealed class CppLentPlaces {
       return Has(this._functions[called].Parameters.First(parameter => parameter.Name == written.Name).Type);
 
     return place.Kind == IrPlaceKind.Referent && written.Kind switch {
-      IrPlaceKind.Local => true,
       IrPlaceKind.Elements => written.Name == type.ToString() || this._structs.Contains(written.Name),
       _ => this._types[written].Any(Has)
     };
