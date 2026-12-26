@@ -46,7 +46,7 @@ public sealed class CppHiddenFunctionTests {
 
       public static int Scale(int x) => x * 10;
 
-      public static int Twice(int x) => x + x;
+      public static int Twice(int x) => x * 3 - x;
 
       public static int Members() => new Shape(1).Size() * 10000 + new Wide(1).Both();
 

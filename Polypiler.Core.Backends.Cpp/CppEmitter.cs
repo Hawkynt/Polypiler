@@ -51,6 +51,9 @@ public static partial class CppEmitter {
   /// </summary>
   public static PassEntry IntegralFloats => IntegralFloatNarrowing.Entry;
 
+  /// <summary>The part of O0006 the legalization runs over the functions of the program (#3510): calls of functions that are one operator (<see cref="CppOperatorCalls"/>).</summary>
+  public static PassEntry OperatorCalls { get; } = new("O0006", "inlining", PassStage.Target, PassKind.Optional);
+
   private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
 
   /// <summary>
@@ -61,7 +64,7 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="DecidedConditions"/> and <see cref="IntegralFloats"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/> and <see cref="OperatorCalls"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -86,7 +89,9 @@ public static partial class CppEmitter {
     var legalized = LibraryLegalization.Lower(SequenceFusion.Run(decides ? CppDecidedConditions.Tidy(module) : module), implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
     // Again over the helpers of the library the legalization adds, so that a second legalization finds nothing to do.
-    return IntegralFloatNarrowing.Run(legalized, IrType.I64, passes);
+    legalized = IntegralFloatNarrowing.Run(legalized, IrType.I64, passes);
+    // Last: O0030 knows the functions of its results by their calls.
+    return Runs(OperatorCalls, passes ?? TargetPassOptions.Default) ? CppOperatorCalls.Run(legalized) : legalized;
   }
 
   private static bool WritesFloat(IrIntrinsic intrinsic) => intrinsic.Op switch {

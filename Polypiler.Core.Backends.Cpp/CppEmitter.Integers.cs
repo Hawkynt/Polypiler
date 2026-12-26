@@ -33,17 +33,71 @@ public static partial class CppEmitter {
     /// </summary>
     private static bool IsComputedUnsigned(IrExpr value) => value switch {
       IrBinary when CppWideRanges.Fits(value) => false,
-      IrBinary binary when IsBitwise(binary.Op) => !binary.Type.Integral.IsSigned || IsComputedUnsigned(binary.Left) || IsComputedUnsigned(binary.Right),
+      IrBinary binary when IsBitwise(binary.Op) => !binary.Type.Integral.IsSigned || CountCasts(binary).IsUnsigned,
       IrBinary binary => WrapsAround(binary),
       IrUnary { Op: IrUnaryOp.Negate } => value.Type.Integral.IsInteger,
-      IrUnary { Op: IrUnaryOp.BitNot } unary => !unary.Type.Integral.IsSigned || IsComputedUnsigned(unary.Operand),
+      IrUnary { Op: IrUnaryOp.BitNot } unary => !unary.Type.Integral.IsSigned || CountCasts(unary).IsUnsigned,
       _ => false
     };
+
+    /// <summary>
+    /// The casts a value needs in the signed and in the unsigned type of its width (#3510), those both need not
+    /// counted, and whether it is computed in the unsigned one: where something in it is anyway, or where that
+    /// saves casts, as for <c>(int)a ^ (int)b</c> of two unsigned values.
+    /// </summary>
+    private static (int Signed, int Unsigned, bool IsUnsigned) CountCasts(IrExpr value) {
+      switch (value) {
+        case IrConst:
+          return (0, 0, false);
+        case IrConvert convert when IsWrapping(convert):
+          if (convert.Operand.Type.IsEnum || convert.Operand.Type.Integral.Bits != convert.Type.Integral.Bits)
+            return (1, 1, false);
+
+          var (signed, unsigned, _) = CountCasts(convert.Operand);
+          return (signed, unsigned, false);
+        case IrBinary binary when IsBitwise(binary.Op) && binary.Type.Integral.IsSigned && !CppWideRanges.Fits(binary):
+          var (left, right) = (Operand(binary.Left), Operand(binary.Right));
+          return Combined(left.Signed + right.Signed, left.Unsigned + right.Unsigned, left.IsUnsigned || right.IsUnsigned);
+        case IrUnary { Op: IrUnaryOp.BitNot } unary when unary.Type.Integral.IsSigned:
+          var operand = CountCasts(unary.Operand);
+          return Combined(operand.Signed, operand.Unsigned, operand.IsUnsigned);
+        default:
+          return IsComputedUnsigned(value) || (!value.Type.Integral.IsSigned && IsExact(value)) ? (1, 0, IsComputedUnsigned(value)) : (value.Type.Integral.IsSigned ? 0 : 1, 1, false);
+      }
+
+      static (int Signed, int Unsigned, bool IsUnsigned) Operand(IrExpr operand) => Promoted(operand) is null ? CountCasts(operand) : (0, 1, false);
+
+      static (int Signed, int Unsigned, bool IsUnsigned) Combined(int signed, int unsigned, bool isUnsigned)
+        => isUnsigned || unsigned + 1 < signed ? (unsigned + 1, unsigned, true) : (signed, unsigned, false);
+    }
+
+    /// <summary>What a conversion to <c>std::int32_t</c> widens; <see langword="null"/> of anything else. Beside an operator C++ promotes a value of fewer bits to that type itself.</summary>
+    private static IrExpr? Promoted(IrExpr value) {
+      if (value.Type.Kind != IrTypeKind.I32)
+        return null;
+
+      while (value is IrConvert convert && IsWrapping(convert) && value.Type.Integral.Bits >= 32)
+        value = convert.Operand;
+      return value.Type.Integral.Bits < 32 && !value.Type.IsEnum && IsExact(value) ? value : null;
+    }
+
+    /// <summary>Whether the bits a conversion takes from a signed operation on bits need fewer casts in the unsigned type.</summary>
+    private static bool TakesUnsignedBits(IrType type, IrExpr source) {
+      if (source is not (IrBinary or IrUnary { Op: IrUnaryOp.BitNot }) || source is IrBinary binary && !IsBitwise(binary.Op))
+        return false;
+
+      var (signed, unsigned, _) = CountCasts(source);
+      return unsigned < signed + (!type.IsSigned && type.Bits == source.Type.Integral.Bits ? 1 : 0);
+    }
 
     /// <summary>Whether the C++ type of a value is known to be exactly the one of the IR.</summary>
     private static bool IsExact(IrExpr value) => value switch {
       IrConst => value.Type.Integral.Bits != 64,
       IrConditional choice => IsExact(choice.WhenTrue) && IsExact(choice.WhenFalse),
+      // EmitBitCall and the helpers of C++17 give a rotation in its type.
+      IrIntrinsic { Op: IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight } => true,
+      // Lengths are cast where they are read, an element has the type its list names.
+      IrIntrinsic { Op: IrIntrinsicOp.StrLength } or IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet } => true,
       IrLocalRef or IrGlobalRef or IrConstRef or IrFieldLoad or IrArrayLoad or IrCall or IrMethodCall or IrStep or IrConvert or IrBinary or IrUnary => true,
       _ => false
     };
@@ -124,7 +178,7 @@ public static partial class CppEmitter {
       }
 
       // The bits of signed values are combined without a detour: the result is of their type.
-      var text = $"({this.EmitExpr(binary.Left)} {IntegerOperator(binary.Op)} {this.EmitExpr(binary.Right)})";
+      var text = $"({this.EmitExpr(Promoted(binary.Left) ?? binary.Left)} {IntegerOperator(binary.Op)} {this.EmitExpr(Promoted(binary.Right) ?? binary.Right)})";
       return isCompared || (IsExact(binary.Left) && IsExact(binary.Right)) ? text : this.Cast(type, text);
     }
 
@@ -212,7 +266,7 @@ public static partial class CppEmitter {
       if (type.Bits <= 32 && CppWideRanges.Low(source) is { } low)
         return this.InType(type, this.EmitWrapping(low, 32), 32);
 
-      return from.Bits >= type.Bits && IsComputedUnsigned(source)
+      return from.Bits >= type.Bits && !source.Type.IsEnum && (IsComputedUnsigned(source) || TakesUnsignedBits(type, source))
         ? this.InType(type, this.EmitBits(source, from.Bits), from.Bits)
         : this.EmitCast(type, source);
     }
