@@ -149,6 +149,8 @@ internal sealed partial class TypeInference {
           && ((argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node))
             | (argument.Declared is not null && this.Hint(argument, this.Of(flow.Node)))
             | (argument.Declared is { Kind: JsKind.Array, IsStated: false } && this.Listed(argument, this.Of(flow.Node)))
+            // An object of a class above the one a method states holds the class above, as one passed to a function does (#2753, #2824).
+            | (argument.Declared is { Kind: JsKind.Object } && this.Generalized(argument, this.Of(flow.Node)))
             | this.Alias(model, flow.Node, argument.Type));
     }
   }

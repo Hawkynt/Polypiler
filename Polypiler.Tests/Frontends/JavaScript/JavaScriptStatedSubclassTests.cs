@@ -72,7 +72,39 @@ public sealed class JavaScriptStatedSubclassTests {
         return -1;
       }
     }
-
+    class Tool {
+      /** @param {B} b @returns {int32} */
+      Twice(b) { return b.Own() * 2; }
+      /** @param {B} b @returns {int32} */
+      Plain(b) { return b.Base(); }
+      /** @param {int32} k @returns {B} */
+      Make(k) { return make(k); }
+    }
+    /** @param {int32} k @returns {int32} */
+    export function method(k) {
+      try {
+        return new Tool().Twice(make(k));
+      } catch (e) {
+        return -1;
+      }
+    }
+    /** @param {int32} k @returns {int32} */
+    export function untouched(k) {
+      try {
+        return new Tool().Plain(make(k));
+      } catch (e) {
+        return -1;
+      }
+    }
+    /** @param {int32} k @returns {int32} */
+    export function returned(k) {
+      try {
+        const tool = new Tool();
+        return tool.Twice(tool.Make(k));
+      } catch (e) {
+        return -1;
+      }
+    }
     """;
 
   private static readonly Lazy<ImportResult> _imported = new(() => JavaScriptFrontend.Import("m.mjs", Source));
@@ -111,4 +143,28 @@ public sealed class JavaScriptStatedSubclassTests {
   [TestCase(0, "1")]
   [TestCase(1, "-1")]
   public void TheCast_TrapsAtTheMemberOnly(int k, string expected) => AssertOutcome("late", k, expected);
+
+  /// <summary>
+  /// Equivalence class (#2753): the object passed to a method that states the class below, as <c>block/cascade.js</c> hands
+  /// <c>AlgorithmFramework.Find</c>'s <c>Algorithm</c> to <c>_maxKeyLength</c>, which states <c>BlockCipherAlgorithm</c>.
+  /// </summary>
+  [TestCase(1, "16")]
+  [TestCase(2, "20")]
+  [TestCase(0, "-1")]
+  public void AnObjectPassedToAMethod_IsCast(int k, string expected) => AssertOutcome("method", k, expected);
+
+  /// <summary>Boundary: a method that reads only what the class above has works for every object, as in node.</summary>
+  [TestCase(0, "1")]
+  [TestCase(1, "1")]
+  [TestCase(2, "1")]
+  public void AMethodThatReadsTheClassAbove_NeverTraps(int k, string expected) => AssertOutcome("untouched", k, expected);
+
+  /// <summary>
+  /// Equivalence class (#2753): a method whose result JSDoc states as the class below and that returns an object of the class above,
+  /// as <c>mac/dmac.js</c>'s <c>_newDESInstance</c> returns <c>CreateInstance</c>'s <c>IAlgorithmInstance</c>, passed on to a method.
+  /// </summary>
+  [TestCase(1, "16")]
+  [TestCase(2, "20")]
+  [TestCase(0, "-1")]
+  public void AResultStatedAsTheClassBelow_IsCastWhereItIsUsed(int k, string expected) => AssertOutcome("returned", k, expected);
 }
