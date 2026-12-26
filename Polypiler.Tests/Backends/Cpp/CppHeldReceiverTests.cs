@@ -163,7 +163,8 @@ public sealed class CppHeldReceiverTests {
 
   /// <summary>Test design 1 to 5: the copy that keeps the object, which no run without a sanitizer is sure to miss.</summary>
   [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(this->tree))->drop(")]
-  [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(ply_at(list, 0)))->clear(list)")]
+  // list[0] of a list of objects is read in range or as null since #3372; the receiver is still held.
+  [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(((static_cast<std::uint32_t>(static_cast<std::int32_t>((list).size())) > static_cast<std::uint32_t>(0)) ? ply_at(list, 0) : nullptr)))->clear(list)")]
   [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>(ply_g_root))->retire()")]
   [TestCase(Places, "ply_nonnull(std::shared_ptr<Tree>((*tree)))->during(")]
   [TestCase(Places, "ply_nonnull_fn(std::function<double()>(ply_nonnull(bell)->ring))()")]
