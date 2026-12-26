@@ -1,0 +1,368 @@
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 25:1, Initializer: KBinary(At: 25:21, Left: KString(At: 25:18, Value: ""), Operator: "+", Right: KCall(At: 25:32, Callee: KMember(At: 25:25, Name: "toChar", Receiver: KInteger(At: 25:23, Value: 13)))), Modifiers: [
+    "private"], Name: "cr")
+  KProperty(At: 26:1, Initializer: KBinary(At: 26:21, Left: KString(At: 26:18, Value: ""), Operator: "+", Right: KCall(At: 26:32, Callee: KMember(At: 26:25, Name: "toChar", Receiver: KInteger(At: 26:23, Value: 10)))), Modifiers: [
+    "private"], Name: "lf")
+  KProperty(At: 27:1, Initializer: KBinary(At: 27:22, Left: KString(At: 27:19, Value: ""), Operator: "+", Right: KCall(At: 27:32, Callee: KMember(At: 27:25, Name: "toChar", Receiver: KInteger(At: 27:24, Value: 9)))), Modifiers: [
+    "private"], Name: "tab")
+  KProperty(At: 29:1, Initializer: KCall(Arguments: [
+    KTemplate(At: 30:5, Parts: [
+      KString(At: 30:5, Value: "<m>")
+      KName(At: 30:5, Name: "lf")
+      KString(At: 30:5, Value: " <t a=\"1\"> Heat &amp; &#x41;x</t><!--c--><?pi d?><![CDATA[z<]]>q")
+      KName(At: 30:5, Name: "lf")
+      KString(At: 30:5, Value: "</m>")])
+    KString(At: 31:5, Value: "<!DOCTYPE m [<!ENTITY e \"EE\">]><m>a&e;b</m>")
+    KTemplate(At: 32:5, Parts: [
+      KString(At: 32:5, Value: "<m>a")
+      KName(At: 32:5, Name: "cr")
+      KName(At: 1:1, Name: "lf")
+      KString(At: 32:5, Value: "b")
+      KName(At: 1:1, Name: "cr")
+      KString(At: 32:5, Value: "c")
+      KName(At: 32:5, Name: "lf")
+      KString(At: 32:5, Value: "</m>")])
+    KString(At: 33:5, Value: "<!DOCTYPE m SYSTEM \"http://example.invalid/x.dtd\"><m/>")
+    KString(At: 34:5, Value: "<a:b>x</a:b>")
+    KString(At: 35:5, Value: "")
+    KString(At: 36:5, Value: "<movie><title></movie>")
+    KString(At: 37:5, Value: "﻿<m>x</m>")
+    KString(At: 38:5, Value: "<m>&#0;</m>")
+    KString(At: 39:5, Value: "<?xml version=\"1.0\"?><!--c--><m xml:space=\"preserve\"> <a> </a></m><!--d-->")
+    KString(At: 40:5, Value: "<m>&#x1F600;</m>")
+    KString(At: 41:5, Value: "<m/><n/>")], At: 29:31, Callee: KName(At: 29:25, Name: "listOf")), Modifiers: [
+    "private"], Name: "documents")
+  KFunction(At: 44:1, Expression: KIndex(At: 44:60, Index: KBinary(At: 44:91, Left: KBinary(At: 44:78, Left: KBinary(At: 44:65, Left: KName(At: 44:63, Name: "i"), Operator: "%", Right: KMember(At: 44:71, Name: "size", Receiver: KName(At: 44:67, Name: "from"))), Operator: "+", Right: KMember(At: 44:84, Name: "size", Receiver: KName(At: 44:80, Name: "from"))), Operator: "%", Right: KMember(At: 44:97, Name: "size", Receiver: KName(At: 44:93, Name: "from"))), Receiver: KName(At: 44:56, Name: "from")), Modifiers: [
+    "private"], Name: "pick", Parameters: [
+    KParameter(At: 44:18, Name: "i", Type: KTypeRef(At: 44:21, Name: "Int"))
+    KParameter(At: 44:26, Name: "from", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 44:37, Name: "String")], At: 44:32, Name: "List"))], Result: KTypeRef(At: 44:47, Name: "String"))
+  KFunction(At: 46:1, Expression: KIf(At: 46:43, Condition: KBinary(At: 46:52, Left: KName(At: 46:47, Name: "text"), Operator: "==", Right: KNull(At: 46:55)), Else: KExpressionStatement(At: 46:73, Expression: KBinary(At: 46:142, Left: KBinary(At: 46:77, Left: KString(At: 46:73, Value: "<"), Operator: "+", Right: KCall(Arguments: [
+    KName(At: 46:130, Name: "tab")
+    KString(At: 46:135, Value: "\\t")], At: 46:129, Callee: KMember(At: 46:121, Name: "replace", Receiver: KCall(Arguments: [
+    KName(At: 46:111, Name: "cr")
+    KString(At: 46:115, Value: "\\r")], At: 46:110, Callee: KMember(At: 46:102, Name: "replace", Receiver: KCall(Arguments: [
+    KName(At: 46:92, Name: "lf")
+    KString(At: 46:96, Value: "\\n")], At: 46:91, Callee: KMember(At: 46:83, Name: "replace", Receiver: KName(At: 46:79, Name: "text")))))))), Operator: "+", Right: KString(At: 46:144, Value: ">"))), Then: KExpressionStatement(At: 46:61, Expression: KString(At: 46:61, Value: "null"))), Modifiers: [
+    "private"], Name: "show", Parameters: [
+    KParameter(At: 46:18, Name: "text", Type: KTypeRef(At: 46:24, Name: "String", Nullable: true))], Result: KTypeRef(At: 46:34, Name: "String"))
+  KFunction(At: 48:1, Body: KBlock(At: 48:55, Statements: [
+    KVariable(At: 49:5, Initializer: KCall(At: 49:53, Callee: KMember(At: 49:41, Name: "newInstance", Receiver: KName(At: 49:19, Name: "DocumentBuilderFactory"))), Name: "factory")
+    KExpressionStatement(At: 50:5, Expression: KCall(At: 50:17, Callee: KName(At: 50:5, Name: "runCatching"), Trailing: KLambda(At: 50:17, Body: [
+      KExpressionStatement(At: 50:19, Expression: KCall(Arguments: [
+        KMember(At: 50:50, Name: "FEATURE_SECURE_PROCESSING", Receiver: KName(At: 50:38, Name: "XMLConstants"))
+        KBoolean(At: 50:78, Value: true)], At: 50:37, Callee: KMember(At: 50:26, Name: "setFeature", Receiver: KName(At: 50:19, Name: "factory"))))])))
+    KExpressionStatement(At: 51:5, Expression: KCall(Arguments: [
+      KName(At: 51:31, Name: "namespaces")], At: 51:30, Callee: KMember(At: 51:12, Name: "setNamespaceAware", Receiver: KName(At: 51:5, Name: "factory"))))
+    KVariable(At: 52:5, Initializer: KCall(At: 52:45, Callee: KMember(At: 52:26, Name: "newDocumentBuilder", Receiver: KName(At: 52:19, Name: "factory"))), Name: "builder")
+    KExpressionStatement(At: 53:5, Expression: KCall(At: 53:31, Callee: KMember(At: 53:12, Name: "setEntityResolver", Receiver: KName(At: 53:5, Name: "builder")), Trailing: KLambda(At: 53:31, Body: [
+      KExpressionStatement(At: 53:41, Expression: KCall(Arguments: [
+        KCall(Arguments: [
+          KString(At: 53:66, Value: "")], At: 53:65, Callee: KName(At: 53:53, Name: "StringReader"))], At: 53:52, Callee: KName(At: 53:41, Name: "InputSource")))], Parameters: [
+      KParameter(At: 53:33, Name: "_")
+      KParameter(At: 53:36, Name: "_")])))
+    KExpressionStatement(At: 54:5, Expression: KCall(Arguments: [
+      KNull(At: 54:29)], At: 54:28, Callee: KMember(At: 54:12, Name: "setErrorHandler", Receiver: KName(At: 54:5, Name: "builder"))))
+    KReturn(At: 55:5, Value: KCall(Arguments: [
+      KCall(Arguments: [
+        KCall(Arguments: [
+          KName(At: 55:51, Name: "xml")], At: 55:50, Callee: KName(At: 55:38, Name: "StringReader"))], At: 55:37, Callee: KName(At: 55:26, Name: "InputSource"))], At: 55:25, Callee: KMember(At: 55:19, Name: "parse", Receiver: KName(At: 55:12, Name: "builder"))))]), Name: "parse", Parameters: [
+    KParameter(At: 48:11, Name: "xml", Type: KTypeRef(At: 48:16, Name: "String"))
+    KParameter(At: 48:24, Name: "namespaces", Type: KTypeRef(At: 48:36, Name: "Boolean"))], Result: KTypeRef(At: 48:46, Name: "Document"))
+  KFunction(At: 58:1, Body: KBlock(At: 58:50, Statements: [
+    KVariable(At: 59:5, Initializer: KBinary(At: 59:100, Left: KBinary(At: 59:77, Left: KBinary(At: 59:71, Left: KBinary(At: 59:55, Left: KBinary(At: 59:49, Left: KBinary(At: 59:33, Left: KCall(Arguments: [
+      KName(At: 59:26, Name: "depth")], At: 59:25, Callee: KMember(At: 59:18, Name: "repeat", Receiver: KString(At: 59:15, Value: " "))), Operator: "+", Right: KMember(At: 59:39, Name: "nodeType", Receiver: KName(At: 59:35, Name: "node"))), Operator: "+", Right: KString(At: 59:51, Value: " ")), Operator: "+", Right: KMember(At: 59:61, Name: "nodeName", Receiver: KName(At: 59:57, Name: "node"))), Operator: "+", Right: KString(At: 59:73, Value: " ")), Operator: "+", Right: KCall(Arguments: [
+      KMember(At: 59:88, Name: "nodeValue", Receiver: KName(At: 59:84, Name: "node"))], At: 59:83, Callee: KName(At: 59:79, Name: "show"))), Operator: "+", Right: KString(At: 59:102, Value: "|")), Mutable: true, Name: "out")
+    KVariable(At: 60:5, Initializer: KMember(At: 60:34, Name: "childNodes", Receiver: KName(At: 60:30, Name: "node")), Name: "children", Type: KTypeRef(At: 60:19, Name: "NodeList"))
+    KFor(At: 61:5, Body: KBlock(At: 61:40, Statements: [
+      KVariable(At: 62:9, Initializer: KCall(Arguments: [
+        KName(At: 62:35, Name: "i")], At: 62:34, Callee: KMember(At: 62:29, Name: "item", Receiver: KName(At: 62:21, Name: "children"))), Name: "child")
+      KAssignment(At: 63:9, Operator: "+=", Target: KName(At: 63:9, Name: "out"), Value: KCall(Arguments: [
+        KName(At: 63:21, Name: "child")
+        KBinary(At: 63:34, Left: KName(At: 63:28, Name: "depth"), Operator: "+", Right: KInteger(At: 63:36, Value: 1))], At: 63:20, Callee: KName(At: 63:16, Name: "dump")))]), Range: KBinary(At: 61:17, Left: KInteger(At: 61:15, Value: 0), Operator: "until", Right: KMember(At: 61:31, Name: "length", Receiver: KName(At: 61:23, Name: "children"))), Variable: "i")
+    KReturn(At: 65:5, Value: KName(At: 65:12, Name: "out"))]), Modifiers: [
+    "private"], Name: "dump", Parameters: [
+    KParameter(At: 58:18, Name: "node", Type: KTypeRef(At: 58:24, Name: "Node"))
+    KParameter(At: 58:30, Name: "depth", Type: KTypeRef(At: 58:37, Name: "Int"))], Result: KTypeRef(At: 58:43, Name: "String"))
+  KFunction(At: 68:1, Expression: KTry(At: 68:28, Body: KBlock(At: 68:32, Statements: [
+    KExpressionStatement(At: 69:5, Expression: KCall(Arguments: [
+      KCall(Arguments: [
+        KCall(Arguments: [
+          KName(At: 69:21, Name: "i")
+          KName(At: 69:24, Name: "documents")], At: 69:20, Callee: KName(At: 69:16, Name: "pick"))
+        KBoolean(At: 69:36)], At: 69:15, Callee: KName(At: 69:10, Name: "parse"))
+      KInteger(At: 69:44, Value: 0)], At: 69:9, Callee: KName(At: 69:5, Name: "dump")))]), Catches: [
+    KCatch(At: 70:3, Body: KBlock(At: 70:32, Statements: [
+      KExpressionStatement(At: 71:5, Expression: KString(At: 71:5, Value: "SAXParseException"))]), Name: "e", Type: KTypeRef(At: 70:13, Name: "SAXParseException"))]), Name: "tree", Parameters: [
+    KParameter(At: 68:10, Name: "i", Type: KTypeRef(At: 68:13, Name: "Int"))], Result: KTypeRef(At: 68:19, Name: "String"))
+  KFunction(At: 74:1, Expression: KTry(At: 74:34, Body: KBlock(At: 74:38, Statements: [
+    KExpressionStatement(At: 75:5, Expression: KMember(At: 75:117, Name: "tagName", Receiver: KMember(At: 75:101, Name: "documentElement", Receiver: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 75:16, Name: "i")
+        KCall(Arguments: [
+          KString(At: 75:26, Value: "<a:b>x</a:b>")
+          KString(At: 75:42, Value: "<a:b xmlns:a=\"urn:a\">x</a:b>")
+          KString(At: 75:76, Value: "<m a:x=\"1\"/>")], At: 75:25, Callee: KName(At: 75:19, Name: "listOf"))], At: 75:15, Callee: KName(At: 75:11, Name: "pick"))
+      KBoolean(At: 75:96, Value: true)], At: 75:10, Callee: KName(At: 75:5, Name: "parse")))))]), Catches: [
+    KCatch(At: 76:3, Body: KBlock(At: 76:27, Statements: [
+      KExpressionStatement(At: 77:5, Expression: KString(At: 77:5, Value: "SAXException"))]), Name: "e", Type: KTypeRef(At: 76:13, Name: "SAXException"))]), Name: "namespaced", Parameters: [
+    KParameter(At: 74:16, Name: "i", Type: KTypeRef(At: 74:19, Name: "Int"))], Result: KTypeRef(At: 74:25, Name: "String"))
+  KFunction(At: 80:1, Body: KBlock(At: 80:46, Statements: [
+    KVariable(At: 81:5, Initializer: KName(At: 81:17, Name: "childNodes"), Name: "nodes")
+    KFor(At: 82:5, Body: KBlock(At: 82:37, Statements: [
+      KVariable(At: 83:9, Initializer: KCall(Arguments: [
+        KName(At: 83:31, Name: "i")], At: 83:30, Callee: KMember(At: 83:25, Name: "item", Receiver: KName(At: 83:20, Name: "nodes"))), Name: "node")
+      KExpressionStatement(At: 84:9, Expression: KIf(At: 84:9, Condition: KBinary(At: 84:29, Left: KIs(At: 84:18, Type: KTypeRef(At: 84:21, Name: "Element"), Value: KName(At: 84:13, Name: "node")), Operator: "&&", Right: KBinary(At: 84:45, Left: KMember(At: 84:36, Name: "tagName", Receiver: KName(At: 84:32, Name: "node")), Operator: "==", Right: KName(At: 84:48, Name: "name"))), Then: KBlock(At: 84:54, Statements: [
+        KVariable(At: 85:13, Initializer: KCall(At: 85:46, Callee: KMember(At: 85:40, Name: "trim", Receiver: KMember(At: 85:28, Name: "textContent", Receiver: KName(At: 85:24, Name: "node")), Safe: true)), Name: "text")
+        KExpressionStatement(At: 86:13, Expression: KIf(At: 86:13, Condition: KPrefix(At: 86:17, Operand: KCall(At: 86:36, Callee: KMember(At: 86:22, Name: "isNullOrEmpty", Receiver: KName(At: 86:18, Name: "text"))), Operator: "!"), Then: KReturn(At: 86:40, Value: KName(At: 86:47, Name: "text"))))])))]), Range: KBinary(At: 82:17, Left: KInteger(At: 82:15, Value: 0), Operator: "until", Right: KMember(At: 82:28, Name: "length", Receiver: KName(At: 82:23, Name: "nodes"))), Variable: "i")
+    KReturn(At: 89:5, Value: KNull(At: 89:12))]), Name: "childText", Parameters: [
+    KParameter(At: 80:23, Name: "name", Type: KTypeRef(At: 80:29, Name: "String"))], Receiver: KTypeRef(At: 80:5, Name: "Element"), Result: KTypeRef(At: 80:38, Name: "String", Nullable: true))
+  KFunction(At: 92:1, Body: KBlock(At: 92:56, Statements: [
+    KVariable(At: 93:5, Initializer: KName(At: 93:17, Name: "childNodes"), Name: "nodes")
+    KVariable(At: 94:5, Initializer: KCall(At: 94:36, Callee: KName(At: 94:18, Name: "ArrayList"), TypeArguments: [
+      KTypeRef(At: 94:28, Name: "Element")]), Name: "result")
+    KFor(At: 95:5, Body: KBlock(At: 95:37, Statements: [
+      KVariable(At: 96:9, Initializer: KCall(Arguments: [
+        KName(At: 96:31, Name: "i")], At: 96:30, Callee: KMember(At: 96:25, Name: "item", Receiver: KName(At: 96:20, Name: "nodes"))), Name: "node")
+      KExpressionStatement(At: 97:9, Expression: KIf(At: 97:9, Condition: KBinary(At: 97:29, Left: KIs(At: 97:18, Type: KTypeRef(At: 97:21, Name: "Element"), Value: KName(At: 97:13, Name: "node")), Operator: "&&", Right: KBinary(At: 97:45, Left: KMember(At: 97:36, Name: "tagName", Receiver: KName(At: 97:32, Name: "node")), Operator: "==", Right: KName(At: 97:48, Name: "name"))), Then: KExpressionStatement(At: 97:54, Expression: KCall(Arguments: [
+        KName(At: 97:65, Name: "node")], At: 97:64, Callee: KMember(At: 97:60, Name: "add", Receiver: KName(At: 97:54, Name: "result"))))))]), Range: KBinary(At: 95:17, Left: KInteger(At: 95:15, Value: 0), Operator: "until", Right: KMember(At: 95:28, Name: "length", Receiver: KName(At: 95:23, Name: "nodes"))), Variable: "i")
+    KReturn(At: 99:5, Value: KName(At: 99:12, Name: "result"))]), Name: "childElements", Parameters: [
+    KParameter(At: 92:27, Name: "name", Type: KTypeRef(At: 92:33, Name: "String"))], Receiver: KTypeRef(At: 92:5, Name: "Element"), Result: KTypeRef(Arguments: [
+    KTypeRef(At: 92:47, Name: "Element")], At: 92:42, Name: "List"))
+  KProperty(At: 102:1, Initializer: KCall(Arguments: [
+    KTemplate(At: 103:5, Parts: [
+      KString(At: 103:5, Value: "<movie version=\"2\">")
+      KName(At: 103:5, Name: "lf")
+      KString(At: 103:5, Value: "  <title> Heat </title>")
+      KName(At: 103:5, Name: "lf")
+      KString(At: 103:5, Value: "  <title>Second</title>")
+      KName(At: 103:5, Name: "lf")
+      KString(At: 103:5, Value: "  <uniqueid type=\"imdb\">tt0113277</uniqueid>")
+      KName(At: 103:5, Name: "lf")
+      KString(At: 103:5, Value: "  <uniqueid type=\"tmdb\"> 949 </uniqueid>")
+      KName(At: 103:5, Name: "lf")
+      KString(At: 103:5, Value: "</movie>")])
+    KString(At: 104:5, Value: "<episodedetails><title>  </title><title>Pilot</title><uniqueid>1</uniqueid></episodedetails>")
+    KString(At: 105:5, Value: "<tvshow/>")], At: 102:26, Callee: KName(At: 102:20, Name: "listOf")), Modifiers: [
+    "private"], Name: "nfos")
+  KFunction(At: 108:1, Body: KBlock(At: 108:25, Statements: [
+    KVariable(At: 109:5, Initializer: KBinary(At: 109:60, Left: KMember(At: 109:43, Name: "documentElement", Receiver: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 109:27, Name: "i")
+        KName(At: 109:30, Name: "nfos")], At: 109:26, Callee: KName(At: 109:22, Name: "pick"))
+      KBoolean(At: 109:37)], At: 109:21, Callee: KName(At: 109:16, Name: "parse"))), Operator: "?:", Right: KThrowExpression(At: 109:63, Value: KCall(Arguments: [
+      KString(At: 109:94, Value: "no root")], At: 109:93, Callee: KName(At: 109:69, Name: "IllegalArgumentException")))), Name: "root")
+    KVariable(At: 110:5, Initializer: KCall(At: 110:50, Callee: KMember(At: 110:45, Name: "map", Receiver: KCall(Arguments: [
+      KString(At: 110:34, Value: "uniqueid")], At: 110:33, Callee: KMember(At: 110:19, Name: "childElements", Receiver: KName(At: 110:15, Name: "root")))), Trailing: KLambda(At: 110:50, Body: [
+      KExpressionStatement(At: 110:52, Expression: KBinary(At: 110:82, Left: KBinary(At: 110:76, Left: KCall(Arguments: [
+        KString(At: 110:68, Value: "type")], At: 110:67, Callee: KMember(At: 110:54, Name: "getAttribute", Receiver: KName(At: 110:52, Name: "it"))), Operator: "+", Right: KString(At: 110:78, Value: "=")), Operator: "+", Right: KCall(At: 110:104, Callee: KMember(At: 110:98, Name: "trim", Receiver: KMember(At: 110:86, Name: "textContent", Receiver: KName(At: 110:84, Name: "it")), Safe: true))))])), Name: "ids")
+    KReturn(At: 111:5, Value: KBinary(At: 111:150, Left: KBinary(At: 111:144, Left: KBinary(At: 111:109, Left: KBinary(At: 111:103, Left: KBinary(At: 111:97, Left: KBinary(At: 111:91, Left: KBinary(At: 111:63, Left: KBinary(At: 111:57, Left: KBinary(At: 111:31, Left: KBinary(At: 111:25, Left: KMember(At: 111:16, Name: "tagName", Receiver: KName(At: 111:12, Name: "root")), Operator: "+", Right: KString(At: 111:27, Value: "|")), Operator: "+", Right: KCall(Arguments: [
+      KString(At: 111:48, Value: "title")], At: 111:47, Callee: KMember(At: 111:37, Name: "childText", Receiver: KName(At: 111:33, Name: "root")))), Operator: "+", Right: KString(At: 111:59, Value: "|")), Operator: "+", Right: KCall(Arguments: [
+      KString(At: 111:80, Value: "missing")], At: 111:79, Callee: KMember(At: 111:69, Name: "childText", Receiver: KName(At: 111:65, Name: "root")))), Operator: "+", Right: KString(At: 111:93, Value: "|")), Operator: "+", Right: KName(At: 111:99, Name: "ids")), Operator: "+", Right: KString(At: 111:105, Value: "|")), Operator: "+", Right: KMember(At: 111:136, Name: "length", Receiver: KCall(Arguments: [
+      KString(At: 111:129, Value: "none")], At: 111:128, Callee: KMember(At: 111:115, Name: "getAttribute", Receiver: KName(At: 111:111, Name: "root"))))), Operator: "+", Right: KString(At: 111:146, Value: "|")), Operator: "+", Right: KCall(Arguments: [
+      KString(At: 111:170, Value: "version")], At: 111:169, Callee: KMember(At: 111:156, Name: "hasAttribute", Receiver: KName(At: 111:152, Name: "root")))))]), Name: "nfo", Parameters: [
+    KParameter(At: 108:9, Name: "i", Type: KTypeRef(At: 108:12, Name: "Int"))], Result: KTypeRef(At: 108:18, Name: "String"))
+  KProperty(At: 114:1, Initializer: KCall(Arguments: [
+    KTemplate(At: 115:5, Parts: [
+      KString(At: 115:5, Value: "<!DOCTYPE m [<!ATTLIST m d CDATA \"dv\" f (x|y) \"y\" t NMTOKENS #IMPLIED>]><m a=\"x")
+      KName(At: 1:1, Name: "tab")
+      KString(At: 115:5, Value: "y")
+      KName(At: 1:1, Name: "lf")
+      KString(At: 115:5, Value: "z")
+      KName(At: 115:5, Name: "cr")
+      KName(At: 1:1, Name: "lf")
+      KString(At: 115:5, Value: "w\" b=\"&#9;&#10;&#13;\" t=\"  a   b \"/>")])
+    KString(At: 116:5, Value: "<m/>")
+    KString(At: 117:5, Value: "<m a=\"\" b='q&amp;r'/>")], At: 114:32, Callee: KName(At: 114:26, Name: "listOf")), Modifiers: [
+    "private"], Name: "attributed")
+  KFunction(At: 120:1, Body: KBlock(At: 120:32, Statements: [
+    KVariable(At: 121:5, Initializer: KMember(At: 121:49, Name: "documentElement", Receiver: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 121:27, Name: "i")
+        KName(At: 121:30, Name: "attributed")], At: 121:26, Callee: KName(At: 121:22, Name: "pick"))
+      KBoolean(At: 121:43)], At: 121:21, Callee: KName(At: 121:16, Name: "parse"))), Name: "root")
+    KReturn(At: 122:5, Value: KBinary(At: 122:141, Left: KBinary(At: 122:135, Left: KCall(Arguments: [
+      KString(At: 122:63, Value: ",")], At: 122:62, Callee: KMember(At: 122:49, Name: "joinToString", Receiver: KCall(Arguments: [
+      KString(At: 122:19, Value: "a")
+      KString(At: 122:24, Value: "b")
+      KString(At: 122:29, Value: "d")
+      KString(At: 122:34, Value: "f")
+      KString(At: 122:39, Value: "t")
+      KString(At: 122:44, Value: "zz")], At: 122:18, Callee: KName(At: 122:12, Name: "listOf"))), Trailing: KLambda(At: 122:68, Body: [
+      KExpressionStatement(At: 122:70, Expression: KBinary(At: 122:109, Left: KBinary(At: 122:79, Left: KBinary(At: 122:73, Left: KName(At: 122:70, Name: "it"), Operator: "+", Right: KString(At: 122:75, Value: "=")), Operator: "+", Right: KCall(Arguments: [
+        KCall(Arguments: [
+          KName(At: 122:104, Name: "it")], At: 122:103, Callee: KMember(At: 122:90, Name: "getAttribute", Receiver: KName(At: 122:86, Name: "root")))], At: 122:85, Callee: KName(At: 122:81, Name: "show"))), Operator: "+", Right: KCall(Arguments: [
+        KName(At: 122:129, Name: "it")], At: 122:128, Callee: KMember(At: 122:115, Name: "hasAttribute", Receiver: KName(At: 122:111, Name: "root")))))])), Operator: "+", Right: KString(At: 122:137, Value: "|")), Operator: "+", Right: KCall(At: 122:161, Callee: KMember(At: 122:147, Name: "hasAttributes", Receiver: KName(At: 122:143, Name: "root")))))]), Name: "attributes", Parameters: [
+    KParameter(At: 120:16, Name: "i", Type: KTypeRef(At: 120:19, Name: "Int"))], Result: KTypeRef(At: 120:25, Name: "String"))
+  KFunction(At: 125:1, Body: KBlock(At: 125:27, Statements: [
+    KVariable(At: 126:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 126:31, Name: "i")
+        KCall(Arguments: [
+          KString(At: 126:41, Value: "<!DOCTYPE m><m>a<!--c-->b<x>y<?p q?></x><![CDATA[c]]></m>")
+          KString(At: 126:102, Value: "<m/>")
+          KString(At: 126:110, Value: "<m><!--only--></m>")], At: 126:40, Callee: KName(At: 126:34, Name: "listOf"))], At: 126:30, Callee: KName(At: 126:26, Name: "pick"))
+      KBoolean(At: 126:134)], At: 126:25, Callee: KName(At: 126:20, Name: "parse")), Name: "document")
+    KVariable(At: 127:5, Initializer: KMember(At: 127:24, Name: "documentElement", Receiver: KName(At: 127:16, Name: "document")), Name: "root")
+    KReturn(At: 128:5, Value: KBinary(At: 128:119, Left: KBinary(At: 128:113, Left: KBinary(At: 128:76, Left: KBinary(At: 128:70, Left: KBinary(At: 128:45, Left: KBinary(At: 128:39, Left: KCall(Arguments: [
+      KMember(At: 128:25, Name: "textContent", Receiver: KName(At: 128:17, Name: "document"))], At: 128:16, Callee: KName(At: 128:12, Name: "show")), Operator: "+", Right: KString(At: 128:41, Value: "|")), Operator: "+", Right: KCall(Arguments: [
+      KMember(At: 128:56, Name: "textContent", Receiver: KName(At: 128:52, Name: "root"))], At: 128:51, Callee: KName(At: 128:47, Name: "show"))), Operator: "+", Right: KString(At: 128:72, Value: "|")), Operator: "+", Right: KCall(Arguments: [
+      KMember(At: 128:98, Name: "textContent", Receiver: KMember(At: 128:87, Name: "firstChild", Receiver: KName(At: 128:83, Name: "root")), Safe: true)], At: 128:82, Callee: KName(At: 128:78, Name: "show"))), Operator: "+", Right: KString(At: 128:115, Value: "|")), Operator: "+", Right: KBinary(At: 128:139, Left: KMember(At: 128:130, Name: "doctype", Receiver: KName(At: 128:122, Name: "document")), Operator: "==", Right: KNull(At: 128:142))))]), Name: "texts", Parameters: [
+    KParameter(At: 125:11, Name: "i", Type: KTypeRef(At: 125:14, Name: "Int"))], Result: KTypeRef(At: 125:20, Name: "String"))
+  KFunction(At: 131:1, Body: KBlock(At: 131:26, Statements: [
+    KVariable(At: 132:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 132:31, Name: "i")
+        KCall(Arguments: [
+          KString(At: 132:41, Value: "<m><a/>t<b><c/></b></m>")
+          KString(At: 132:68, Value: "<m/>")
+          KString(At: 132:76, Value: "<m>only</m>")], At: 132:40, Callee: KName(At: 132:34, Name: "listOf"))], At: 132:30, Callee: KName(At: 132:26, Name: "pick"))
+      KBoolean(At: 132:93)], At: 132:25, Callee: KName(At: 132:20, Name: "parse")), Name: "document")
+    KVariable(At: 133:5, Initializer: KMember(At: 133:24, Name: "documentElement", Receiver: KName(At: 133:16, Name: "document")), Name: "root")
+    KVariable(At: 134:5, Initializer: KMember(At: 134:21, Name: "firstChild", Receiver: KName(At: 134:17, Name: "root")), Name: "first")
+    KVariable(At: 135:5, Initializer: KMember(At: 135:20, Name: "lastChild", Receiver: KName(At: 135:16, Name: "root")), Name: "last")
+    KReturn(At: 136:5, Value: KBinary(At: 141:13, Left: KBinary(At: 140:113, Left: KBinary(At: 140:56, Left: KBinary(At: 140:50, Left: KBinary(At: 140:13, Left: KBinary(At: 139:106, Left: KBinary(At: 139:81, Left: KBinary(At: 139:75, Left: KBinary(At: 139:52, Left: KBinary(At: 139:46, Left: KBinary(At: 139:13, Left: KBinary(At: 138:123, Left: KBinary(At: 138:88, Left: KBinary(At: 138:82, Left: KBinary(At: 138:51, Left: KBinary(At: 138:45, Left: KBinary(At: 138:13, Left: KBinary(At: 137:118, Left: KBinary(At: 137:90, Left: KBinary(At: 137:84, Left: KBinary(At: 137:54, Left: KBinary(At: 137:48, Left: KBinary(At: 137:13, Left: KBinary(At: 136:133, Left: KBinary(At: 136:99, Left: KBinary(At: 136:93, Left: KBinary(At: 136:62, Left: KBinary(At: 136:56, Left: KBinary(At: 136:39, Left: KBinary(At: 136:33, Left: KBinary(At: 136:15, Left: KString(At: 136:12, Value: ""), Operator: "+", Right: KMember(At: 136:22, Name: "nodeName", Receiver: KName(At: 136:17, Name: "first"), Safe: true)), Operator: "+", Right: KString(At: 136:35, Value: ",")), Operator: "+", Right: KMember(At: 136:45, Name: "nodeName", Receiver: KName(At: 136:41, Name: "last"), Safe: true)), Operator: "+", Right: KString(At: 136:58, Value: ",")), Operator: "+", Right: KMember(At: 136:82, Name: "nodeName", Receiver: KMember(At: 136:69, Name: "nextSibling", Receiver: KName(At: 136:64, Name: "first"), Safe: true), Safe: true)), Operator: "+", Right: KString(At: 136:95, Value: ",")), Operator: "+", Right: KMember(At: 136:122, Name: "nodeName", Receiver: KMember(At: 136:105, Name: "previousSibling", Receiver: KName(At: 136:101, Name: "last"), Safe: true), Safe: true)), Operator: "+", Right: KString(At: 137:9, Value: ",")), Operator: "+", Right: KMember(At: 137:37, Name: "nodeName", Receiver: KMember(At: 137:20, Name: "previousSibling", Receiver: KName(At: 137:15, Name: "first"), Safe: true), Safe: true)), Operator: "+", Right: KString(At: 137:50, Value: ",")), Operator: "+", Right: KMember(At: 137:73, Name: "nodeName", Receiver: KMember(At: 137:60, Name: "nextSibling", Receiver: KName(At: 137:56, Name: "last"), Safe: true), Safe: true)), Operator: "+", Right: KString(At: 137:86, Value: ",")), Operator: "+", Right: KMember(At: 137:107, Name: "nodeName", Receiver: KMember(At: 137:96, Name: "parentNode", Receiver: KName(At: 137:92, Name: "root")), Safe: true)), Operator: "+", Right: KString(At: 138:9, Value: ",")), Operator: "+", Right: KMember(At: 138:34, Name: "nodeName", Receiver: KMember(At: 138:23, Name: "parentNode", Receiver: KName(At: 138:15, Name: "document")), Safe: true)), Operator: "+", Right: KString(At: 138:47, Value: ",")), Operator: "+", Right: KMember(At: 138:71, Name: "nodeName", Receiver: KMember(At: 138:57, Name: "ownerDocument", Receiver: KName(At: 138:53, Name: "root")), Safe: true)), Operator: "+", Right: KString(At: 138:84, Value: ",")), Operator: "+", Right: KMember(At: 138:112, Name: "nodeName", Receiver: KMember(At: 138:98, Name: "ownerDocument", Receiver: KName(At: 138:90, Name: "document")), Safe: true)), Operator: "+", Right: KString(At: 139:9, Value: ",")), Operator: "+", Right: KMember(At: 139:35, Name: "nodeType", Receiver: KMember(At: 139:20, Name: "ownerDocument", Receiver: KName(At: 139:15, Name: "first"), Safe: true), Safe: true)), Operator: "+", Right: KString(At: 139:48, Value: ",")), Operator: "+", Right: KCall(At: 139:72, Callee: KMember(At: 139:58, Name: "hasChildNodes", Receiver: KName(At: 139:54, Name: "root")))), Operator: "+", Right: KString(At: 139:77, Value: ",")), Operator: "+", Right: KCall(At: 139:103, Callee: KMember(At: 139:88, Name: "hasChildNodes", Receiver: KName(At: 139:83, Name: "first"), Safe: true))), Operator: "+", Right: KString(At: 140:9, Value: ",")), Operator: "+", Right: KMember(At: 140:39, Name: "nodeName", Receiver: KCall(Arguments: [
+      KPrefix(At: 140:36, Operand: KInteger(At: 140:37, Value: 1), Operator: "-")], At: 140:35, Callee: KMember(At: 140:30, Name: "item", Receiver: KMember(At: 140:19, Name: "childNodes", Receiver: KName(At: 140:15, Name: "root")))), Safe: true)), Operator: "+", Right: KString(At: 140:52, Value: ",")), Operator: "+", Right: KMember(At: 140:102, Name: "nodeName", Receiver: KCall(Arguments: [
+      KMember(At: 140:94, Name: "length", Receiver: KMember(At: 140:83, Name: "childNodes", Receiver: KName(At: 140:79, Name: "root")))], At: 140:78, Callee: KMember(At: 140:73, Name: "item", Receiver: KMember(At: 140:62, Name: "childNodes", Receiver: KName(At: 140:58, Name: "root")))), Safe: true)), Operator: "+", Right: KString(At: 141:9, Value: ",")), Operator: "+", Right: KMember(At: 141:63, Name: "nodeName", Receiver: KCall(Arguments: [
+      KBinary(At: 141:59, Left: KMember(At: 141:51, Name: "length", Receiver: KMember(At: 141:40, Name: "childNodes", Receiver: KName(At: 141:36, Name: "root"))), Operator: "-", Right: KInteger(At: 141:61, Value: 1))], At: 141:35, Callee: KMember(At: 141:30, Name: "item", Receiver: KMember(At: 141:19, Name: "childNodes", Receiver: KName(At: 141:15, Name: "root")))), Safe: true)))]), Name: "walk", Parameters: [
+    KParameter(At: 131:10, Name: "i", Type: KTypeRef(At: 131:13, Name: "Int"))], Result: KTypeRef(At: 131:19, Name: "String"))
+  KFunction(At: 144:1, Body: KBlock(At: 144:26, Statements: [
+    KVariable(At: 145:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 145:31, Name: "i")
+        KCall(Arguments: [
+          KString(At: 145:41, Value: "<r><a><b>1</b><c><b>2</b></c></a><b>3<b>4</b></b></r>")
+          KString(At: 145:98, Value: "<b/>")
+          KString(At: 145:106, Value: "<r>x</r>")], At: 145:40, Callee: KName(At: 145:34, Name: "listOf"))], At: 145:30, Callee: KName(At: 145:26, Name: "pick"))
+      KBoolean(At: 145:120)], At: 145:25, Callee: KName(At: 145:20, Name: "parse")), Name: "document")
+    KVariable(At: 146:5, Initializer: KCall(Arguments: [
+      KString(At: 146:45, Value: "*")], At: 146:44, Callee: KMember(At: 146:23, Name: "getElementsByTagName", Receiver: KName(At: 146:15, Name: "document"))), Name: "all")
+    KVariable(At: 147:5, Initializer: KCall(Arguments: [
+      KString(At: 147:63, Value: "b")], At: 147:62, Callee: KMember(At: 147:41, Name: "getElementsByTagName", Receiver: KMember(At: 147:25, Name: "documentElement", Receiver: KName(At: 147:17, Name: "document")))), Name: "named")
+    KVariable(At: 148:5, Initializer: KCall(At: 148:42, Callee: KMember(At: 148:37, Name: "map", Receiver: KBinary(At: 148:20, Left: KInteger(At: 148:18, Value: 0), Operator: "until", Right: KMember(At: 148:29, Name: "length", Receiver: KName(At: 148:26, Name: "all")))), Trailing: KLambda(At: 148:42, Body: [
+      KExpressionStatement(At: 148:44, Expression: KMember(At: 148:58, Name: "nodeName", Receiver: KPostfix(At: 148:56, Operand: KCall(Arguments: [
+        KName(At: 148:53, Name: "it")], At: 148:52, Callee: KMember(At: 148:47, Name: "item", Receiver: KName(At: 148:44, Name: "all"))), Operator: "!!")))])), Name: "names")
+    KVariable(At: 149:5, Initializer: KCall(At: 149:44, Callee: KMember(At: 149:39, Name: "map", Receiver: KBinary(At: 149:20, Left: KInteger(At: 149:18, Value: 0), Operator: "until", Right: KMember(At: 149:31, Name: "length", Receiver: KName(At: 149:26, Name: "named")))), Trailing: KLambda(At: 149:44, Body: [
+      KExpressionStatement(At: 149:46, Expression: KBinary(At: 149:75, Left: KMember(At: 149:62, Name: "textContent", Receiver: KPostfix(At: 149:60, Operand: KCall(Arguments: [
+        KName(At: 149:57, Name: "it")], At: 149:56, Callee: KMember(At: 149:51, Name: "item", Receiver: KName(At: 149:46, Name: "named"))), Operator: "!!")), Operator: "?:", Right: KString(At: 149:78, Value: "null")))])), Name: "texts")
+    KReturn(At: 150:5, Value: KBinary(At: 150:43, Left: KBinary(At: 150:37, Left: KBinary(At: 150:29, Left: KBinary(At: 150:23, Left: KBinary(At: 150:15, Left: KString(At: 150:12, Value: ""), Operator: "+", Right: KName(At: 150:17, Name: "names")), Operator: "+", Right: KString(At: 150:25, Value: "|")), Operator: "+", Right: KName(At: 150:31, Name: "texts")), Operator: "+", Right: KString(At: 150:39, Value: "|")), Operator: "+", Right: KMember(At: 150:82, Name: "length", Receiver: KCall(Arguments: [
+      KString(At: 150:75, Value: "none")], At: 150:74, Callee: KMember(At: 150:53, Name: "getElementsByTagName", Receiver: KName(At: 150:45, Name: "document"))))))]), Name: "tags", Parameters: [
+    KParameter(At: 144:10, Name: "i", Type: KTypeRef(At: 144:13, Name: "Int"))], Result: KTypeRef(At: 144:19, Name: "String"))
+  KFunction(At: 153:1, Body: KBlock(At: 153:27, Statements: [
+    KVariable(At: 154:5, Initializer: KMember(At: 154:101, Name: "documentElement", Receiver: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 154:27, Name: "i")
+        KCall(Arguments: [
+          KString(At: 154:37, Value: "<m><a/>t<![CDATA[c]]><!--x--><?p d?></m>")
+          KString(At: 154:81, Value: "<m>t</m>")], At: 154:36, Callee: KName(At: 154:30, Name: "listOf"))], At: 154:26, Callee: KName(At: 154:22, Name: "pick"))
+      KBoolean(At: 154:95)], At: 154:21, Callee: KName(At: 154:16, Name: "parse"))), Name: "root")
+    KVariable(At: 155:5, Initializer: KMember(At: 155:21, Name: "childNodes", Receiver: KName(At: 155:17, Name: "root")), Name: "nodes")
+    KVariable(At: 156:5, Initializer: KCall(At: 156:32, Callee: KName(At: 156:15, Name: "ArrayList"), TypeArguments: [
+      KTypeRef(At: 156:25, Name: "String")]), Name: "out")
+    KFor(At: 157:5, Body: KBlock(At: 157:41, Statements: [
+      KVariable(At: 158:9, Initializer: KCall(Arguments: [
+        KName(At: 158:31, Name: "index")], At: 158:30, Callee: KMember(At: 158:25, Name: "item", Receiver: KName(At: 158:20, Name: "nodes"))), Name: "node")
+      KVariable(At: 159:9, Initializer: KWhen(At: 159:20, Entries: [
+        KWhenEntry(At: 160:13, Body: KExpressionStatement(At: 160:34, Expression: KString(At: 160:34, Value: "element")), Conditions: [
+          KMember(At: 160:17, Name: "ELEMENT_NODE", Receiver: KName(At: 160:13, Name: "Node"))])
+        KWhenEntry(At: 161:13, Body: KExpressionStatement(At: 161:31, Expression: KString(At: 161:31, Value: "text")), Conditions: [
+          KMember(At: 161:17, Name: "TEXT_NODE", Receiver: KName(At: 161:13, Name: "Node"))])
+        KWhenEntry(At: 162:13, Body: KExpressionStatement(At: 162:40, Expression: KString(At: 162:40, Value: "cdata")), Conditions: [
+          KMember(At: 162:17, Name: "CDATA_SECTION_NODE", Receiver: KName(At: 162:13, Name: "Node"))])
+        KWhenEntry(At: 163:13, Body: KExpressionStatement(At: 163:34, Expression: KString(At: 163:34, Value: "comment")), Conditions: [
+          KMember(At: 163:17, Name: "COMMENT_NODE", Receiver: KName(At: 163:13, Name: "Node"))])
+        KWhenEntry(At: 164:13, Body: KExpressionStatement(At: 164:49, Expression: KString(At: 164:49, Value: "pi")), Conditions: [
+          KMember(At: 164:17, Name: "PROCESSING_INSTRUCTION_NODE", Receiver: KName(At: 164:13, Name: "Node"))])
+        KWhenEntry(At: 165:13, Body: KExpressionStatement(At: 165:21, Expression: KString(At: 165:21, Value: "other")))], Subject: KMember(At: 159:30, Name: "nodeType", Receiver: KName(At: 159:26, Name: "node"))), Name: "kind")
+      KExpressionStatement(At: 167:9, Expression: KCall(Arguments: [
+        KBinary(At: 167:104, Left: KBinary(At: 167:98, Left: KBinary(At: 167:77, Left: KBinary(At: 167:71, Left: KBinary(At: 167:54, Left: KBinary(At: 167:48, Left: KBinary(At: 167:28, Left: KBinary(At: 167:22, Left: KName(At: 167:17, Name: "kind"), Operator: "+", Right: KString(At: 167:24, Value: ":")), Operator: "+", Right: KIs(At: 167:36, Type: KTypeRef(At: 167:39, Name: "Element"), Value: KName(At: 167:31, Name: "node"))), Operator: "+", Right: KString(At: 167:50, Value: ":")), Operator: "+", Right: KIs(At: 167:62, Type: KTypeRef(At: 167:65, Name: "Text"), Value: KName(At: 167:57, Name: "node"))), Operator: "+", Right: KString(At: 167:73, Value: ":")), Operator: "+", Right: KIs(At: 167:85, Negated: true, Type: KTypeRef(At: 167:89, Name: "Element"), Value: KName(At: 167:80, Name: "node"))), Operator: "+", Right: KString(At: 167:100, Value: ":")), Operator: "+", Right: KMember(At: 167:124, Name: "tagName", Receiver: KAs(At: 167:112, Safe: true, Type: KTypeRef(At: 167:116, Name: "Element"), Value: KName(At: 167:107, Name: "node")), Safe: true))], At: 167:16, Callee: KMember(At: 167:12, Name: "add", Receiver: KName(At: 167:9, Name: "out"))))]), Range: KBinary(At: 157:21, Left: KInteger(At: 157:19, Value: 0), Operator: "until", Right: KMember(At: 157:32, Name: "length", Receiver: KName(At: 157:27, Name: "nodes"))), Variable: "index")
+    KReturn(At: 169:5, Value: KCall(Arguments: [
+      KString(At: 169:29, Value: ",")], At: 169:28, Callee: KMember(At: 169:15, Name: "joinToString", Receiver: KName(At: 169:12, Name: "out"))))]), Name: "kinds", Parameters: [
+    KParameter(At: 153:11, Name: "i", Type: KTypeRef(At: 153:14, Name: "Int"))], Result: KTypeRef(At: 153:20, Name: "String"))
+  KFunction(At: 172:1, Body: KBlock(At: 172:26, Statements: [
+    KVariable(At: 173:5, Initializer: KMember(At: 173:89, Name: "firstChild", Receiver: KMember(At: 173:73, Name: "documentElement", Receiver: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 173:28, Name: "i")
+        KCall(Arguments: [
+          KString(At: 173:38, Value: "<m><a/></m>")
+          KString(At: 173:53, Value: "<m>t</m>")], At: 173:37, Callee: KName(At: 173:31, Name: "listOf"))], At: 173:27, Callee: KName(At: 173:23, Name: "pick"))
+      KBoolean(At: 173:67)], At: 173:22, Callee: KName(At: 173:17, Name: "parse")))), Name: "first")
+    KReturn(At: 174:5, Value: KTry(At: 174:12, Body: KBlock(At: 174:16, Statements: [
+      KExpressionStatement(At: 175:9, Expression: KMember(At: 175:27, Name: "tagName", Receiver: KAs(At: 175:16, Type: KTypeRef(At: 175:19, Name: "Element"), Value: KName(At: 175:10, Name: "first"))))]), Catches: [
+      KCatch(At: 176:7, Body: KBlock(At: 176:37, Statements: [
+        KExpressionStatement(At: 177:9, Expression: KString(At: 177:9, Value: "ClassCastException"))]), Name: "e", Type: KTypeRef(At: 176:17, Name: "ClassCastException"))]))]), Name: "cast", Parameters: [
+    KParameter(At: 172:10, Name: "i", Type: KTypeRef(At: 172:13, Name: "Int"))], Result: KTypeRef(At: 172:19, Name: "String"))
+  KFunction(At: 181:1, Expression: KTry(At: 181:30, Body: KBlock(At: 181:34, Statements: [
+    KExpressionStatement(At: 182:5, Expression: KMember(At: 182:65, Name: "tagName", Receiver: KMember(At: 182:49, Name: "documentElement", Receiver: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 182:16, Name: "i")
+        KCall(Arguments: [
+          KString(At: 182:26, Value: "<m>")
+          KString(At: 182:33, Value: "<m/>")], At: 182:25, Callee: KName(At: 182:19, Name: "listOf"))], At: 182:15, Callee: KName(At: 182:11, Name: "pick"))
+      KBoolean(At: 182:43)], At: 182:10, Callee: KName(At: 182:5, Name: "parse")))))]), Catches: [
+    KCatch(At: 183:3, Body: KBlock(At: 183:24, Statements: [
+      KExpressionStatement(At: 184:5, Expression: KBinary(At: 184:41, Left: KBinary(At: 184:35, Left: KBinary(At: 184:8, Left: KString(At: 184:5, Value: ""), Operator: "+", Right: KIs(At: 184:13, Type: KTypeRef(At: 184:16, Name: "SAXParseException"), Value: KName(At: 184:11, Name: "e"))), Operator: "+", Right: KString(At: 184:37, Value: ":")), Operator: "+", Right: KIs(At: 184:46, Type: KTypeRef(At: 184:49, Name: "SAXException"), Value: KName(At: 184:44, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 183:13, Name: "Exception"))]), Name: "caught", Parameters: [
+    KParameter(At: 181:12, Name: "i", Type: KTypeRef(At: 181:15, Name: "Int"))], Result: KTypeRef(At: 181:21, Name: "String"))
+  KProperty(At: 187:1, Initializer: KCall(Arguments: [
+    KString(At: 187:31, Value: "")
+    KString(At: 187:35, Value: "UTF-8")
+    KString(At: 187:44, Value: "ISO-8859-1")
+    KString(At: 187:58, Value: "US-ASCII")
+    KString(At: 187:70, Value: "UTF-16")
+    KString(At: 187:80, Value: "UTF-16LE")
+    KString(At: 187:92, Value: "latin1")
+    KString(At: 187:102, Value: "foo")], At: 187:30, Callee: KName(At: 187:24, Name: "listOf")), Modifiers: [
+    "private"], Name: "declared")
+  KFunction(At: 189:1, Body: KBlock(At: 189:29, Statements: [
+    KVariable(At: 190:5, Initializer: KCall(At: 190:62, Callee: KMember(At: 190:55, Name: "apply", Receiver: KCall(At: 190:53, Callee: KMember(At: 190:41, Name: "newInstance", Receiver: KName(At: 190:19, Name: "DocumentBuilderFactory")))), Trailing: KLambda(At: 190:62, Body: [
+      KAssignment(At: 191:9, Operator: "=", Target: KName(At: 191:9, Name: "isNamespaceAware"), Value: KBoolean(At: 191:28))
+      KExpressionStatement(At: 192:9, Expression: KCall(At: 192:21, Callee: KName(At: 192:9, Name: "runCatching"), Trailing: KLambda(At: 192:21, Body: [
+        KExpressionStatement(At: 192:23, Expression: KCall(Arguments: [
+          KString(At: 192:34, Value: "http://apache.org/xml/features/disallow-doctype-decl")
+          KBoolean(At: 192:90, Value: true)], At: 192:33, Callee: KName(At: 192:23, Name: "setFeature")))])))])), Name: "factory")
+    KVariable(At: 194:5, Initializer: KCall(At: 194:45, Callee: KMember(At: 194:26, Name: "newDocumentBuilder", Receiver: KName(At: 194:19, Name: "factory"))), Name: "builder")
+    KExpressionStatement(At: 195:5, Expression: KCall(Arguments: [
+      KNull(At: 195:29)], At: 195:28, Callee: KMember(At: 195:12, Name: "setErrorHandler", Receiver: KName(At: 195:5, Name: "builder"))))
+    KVariable(At: 196:5, Initializer: KCall(Arguments: [
+      KBinary(At: 196:30, Left: KName(At: 196:28, Name: "i"), Operator: "/", Right: KInteger(At: 196:32, Value: 4))
+      KName(At: 196:35, Name: "declared")], At: 196:27, Callee: KName(At: 196:23, Name: "pick")), Name: "declaration")
+    KVariable(At: 197:5, Initializer: KBinary(At: 197:51, Left: KIf(At: 197:17, Condition: KBinary(At: 197:27, Left: KBinary(At: 197:23, Left: KName(At: 197:21, Name: "i"), Operator: "%", Right: KInteger(At: 197:25, Value: 2)), Operator: "==", Right: KInteger(At: 197:30, Value: 1)), Else: KExpressionStatement(At: 197:47, Expression: KString(At: 197:47, Value: "")), Then: KExpressionStatement(At: 197:33, Expression: KString(At: 197:33, Value: "﻿"))), Operator: "+", Right: KIf(At: 197:54, Condition: KCall(At: 197:77, Callee: KMember(At: 197:69, Name: "isEmpty", Receiver: KName(At: 197:58, Name: "declaration"))), Else: KExpressionStatement(At: 197:89, Expression: KBinary(At: 197:139, Left: KBinary(At: 197:125, Left: KString(At: 197:89, Value: "<?xml version=\"1.0\" encoding=\""), Operator: "+", Right: KName(At: 197:127, Name: "declaration")), Operator: "+", Right: KString(At: 197:141, Value: "\"?>"))), Then: KExpressionStatement(At: 197:81, Expression: KString(At: 197:81, Value: "")))), Name: "head")
+    KVariable(At: 198:5, Initializer: KBinary(At: 198:21, Left: KName(At: 198:16, Name: "head"), Operator: "+", Right: KString(At: 198:23, Value: "<m>é€</m>")), Name: "text")
+    KReturn(At: 199:5, Value: KTry(At: 199:12, Body: KBlock(At: 199:16, Statements: [
+      KVariable(At: 200:9, Initializer: KWhen(At: 200:24, Entries: [
+        KWhenEntry(At: 201:13, Body: KExpressionStatement(At: 201:18, Expression: KCall(Arguments: [
+          KCall(At: 201:52, Callee: KMember(At: 201:36, Name: "byteInputStream", Receiver: KName(At: 201:32, Name: "text")))], At: 201:31, Callee: KMember(At: 201:25, Name: "parse", Receiver: KName(At: 201:18, Name: "builder")))), Conditions: [
+          KInteger(At: 201:13, Value: 0)])
+        KWhenEntry(At: 202:13, Body: KExpressionStatement(At: 202:18, Expression: KCall(Arguments: [
+          KCall(Arguments: [
+            KMember(At: 202:61, Name: "UTF_16", Receiver: KName(At: 202:53, Name: "Charsets"))], At: 202:52, Callee: KMember(At: 202:36, Name: "byteInputStream", Receiver: KName(At: 202:32, Name: "text")))], At: 202:31, Callee: KMember(At: 202:25, Name: "parse", Receiver: KName(At: 202:18, Name: "builder")))), Conditions: [
+          KInteger(At: 202:13, Value: 1)])
+        KWhenEntry(At: 203:13, Body: KExpressionStatement(At: 203:18, Expression: KCall(Arguments: [
+          KCall(Arguments: [
+            KMember(At: 203:69, Name: "UTF_16LE", Receiver: KName(At: 203:53, Name: "StandardCharsets"))], At: 203:52, Callee: KMember(At: 203:36, Name: "byteInputStream", Receiver: KName(At: 203:32, Name: "text")))], At: 203:31, Callee: KMember(At: 203:25, Name: "parse", Receiver: KName(At: 203:18, Name: "builder")))), Conditions: [
+          KInteger(At: 203:13, Value: 2)])
+        KWhenEntry(At: 204:13, Body: KExpressionStatement(At: 204:21, Expression: KCall(Arguments: [
+          KCall(Arguments: [
+            KMember(At: 204:64, Name: "ISO_8859_1", Receiver: KName(At: 204:56, Name: "Charsets"))], At: 204:55, Callee: KMember(At: 204:39, Name: "byteInputStream", Receiver: KName(At: 204:35, Name: "text")))], At: 204:34, Callee: KMember(At: 204:28, Name: "parse", Receiver: KName(At: 204:21, Name: "builder")))))], Subject: KBinary(At: 200:48, Left: KBinary(At: 200:43, Left: KBinary(At: 200:39, Left: KBinary(At: 200:34, Left: KName(At: 200:32, Name: "i"), Operator: "/", Right: KInteger(At: 200:36, Value: 2)), Operator: "%", Right: KInteger(At: 200:41, Value: 4)), Operator: "+", Right: KInteger(At: 200:45, Value: 4)), Operator: "%", Right: KInteger(At: 200:50, Value: 4))), Name: "document")
+      KVariable(At: 206:9, Initializer: KBinary(At: 206:60, Left: KMember(At: 206:47, Name: "textContent", Receiver: KMember(At: 206:31, Name: "documentElement", Receiver: KName(At: 206:23, Name: "document"))), Operator: "?:", Right: KString(At: 206:63, Value: "null")), Name: "content")
+      KExpressionStatement(At: 207:9, Expression: KCall(Arguments: [
+        KString(At: 207:46, Value: ",")], At: 207:45, Callee: KMember(At: 207:32, Name: "joinToString", Receiver: KCall(At: 207:21, Callee: KMember(At: 207:16, Name: "map", Receiver: KName(At: 207:9, Name: "content")), Trailing: KLambda(At: 207:21, Body: [
+        KExpressionStatement(At: 207:23, Expression: KMember(At: 207:25, Name: "code", Receiver: KName(At: 207:23, Name: "it")))])))))]), Catches: [
+      KCatch(At: 208:7, Body: KBlock(At: 208:36, Statements: [
+        KExpressionStatement(At: 209:9, Expression: KString(At: 209:9, Value: "SAXParseException"))]), Name: "e", Type: KTypeRef(At: 208:17, Name: "SAXParseException"))
+      KCatch(At: 210:7, Body: KBlock(At: 210:30, Statements: [
+        KExpressionStatement(At: 211:9, Expression: KBinary(At: 211:24, Left: KString(At: 211:9, Value: "IOException "), Operator: "+", Right: KMember(At: 211:27, Name: "message", Receiver: KName(At: 211:26, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 210:17, Name: "IOException"))]))]), Name: "encoded", Parameters: [
+    KParameter(At: 189:13, Name: "i", Type: KTypeRef(At: 189:16, Name: "Int"))], Result: KTypeRef(At: 189:22, Name: "String"))], Imports: [
+  "java.io.IOException"
+  "java.io.StringReader"
+  "javax.xml.XMLConstants"
+  "javax.xml.parsers.DocumentBuilderFactory"
+  "org.w3c.dom.Document"
+  "org.w3c.dom.Element"
+  "org.w3c.dom.Node"
+  "org.w3c.dom.NodeList"
+  "org.w3c.dom.Text"
+  "org.xml.sax.InputSource"
+  "org.xml.sax.SAXException"
+  "org.xml.sax.SAXParseException"
+  "java.nio.charset.StandardCharsets"], Package: "javaxml")

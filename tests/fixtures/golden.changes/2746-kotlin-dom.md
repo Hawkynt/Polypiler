@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_JavaXml.kt.tree.golden: the tree of the new fixture JavaXml.kt with org.w3c.dom over javax.xml.parsers, its strings and the bytes of its text in the six charsets (#2746) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)
