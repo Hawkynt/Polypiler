@@ -61,9 +61,13 @@ public sealed class JavaScriptSubclassPropertyTests {
   public void ObjectOfAnotherClass_Traps()
     => Assert.That(() => IrInterpreter.Call(_imported.Module!, "wrong", []), Throws.Exception);
 
-  /// <summary>Error path: two classes that declare the key and derive from neither of each other leave it refused.</summary>
-  [Test]
-  public void KeyOfTwoUnrelatedClasses_IsRefused() {
+  /// <summary>
+  /// Equivalence class: two classes that declare the key and derive from neither of each other are tested in turn, and the object
+  /// is read as the one it is (#3556); the refusal moved to declarations of two types (<see cref="JavaScriptSiblingPropertyTests"/>).
+  /// </summary>
+  [TestCase(1.0, 1.0)]
+  [TestCase(0.0, 2.0)]
+  public void KeyOfTwoUnrelatedClasses_IsReadAsEither(double argument, double expected) {
     var imported = JavaScriptFrontend.Import("unrelated.mjs", """
       class Algorithm { constructor() { this.name = "a"; } }
       class A extends Algorithm { constructor() { super(); this.depth = 1; } }
@@ -71,8 +75,8 @@ public sealed class JavaScriptSubclassPropertyTests {
       class Holder { constructor(algorithm) { /** @type {Algorithm} */ this.algorithm = algorithm; } depth() { return this.algorithm.depth; } }
       export function f(n) { if (n > 0) return new Holder(new A()).depth(); return new Holder(new B()).depth(); }
       """);
-    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
-      Has.Some.Contains("the property depth of Algorithm, which it does not have"));
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, "f", [argument])), Is.EqualTo(expected));
   }
 
 }

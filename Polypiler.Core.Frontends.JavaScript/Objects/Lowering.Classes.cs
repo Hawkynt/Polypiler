@@ -232,6 +232,20 @@ internal sealed partial class Lowering {
     if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declaring(owner, key) is { } below)
       return this.Property(member, below, new IrCast(IrType.Object(below.Ir), this.Expression(member.Object)));
 
+    // One that unrelated classes below declare alike is read as the one the object is, tested in turn; an object of none traps on
+    // the last cast, as JavaScript reads undefined of it (#3556).
+    if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declarings(owner, key) is { Count: > 1 } siblings) {
+      var (first, again) = this.Bound(this.Expression(member.Object));
+      var reads = siblings.Select(type => (Class: IrType.Object(type.Ir), Read: this.Property(member, type, new IrCast(IrType.Object(type.Ir), again)))).ToList();
+      if (reads.Select(read => read.Read.Type).Distinct().Count() > 1)
+        throw this.Unsupported(member, $"the property {key} of {owner.Name}, which the classes below declare as {string.Join(" and ", reads.Select(read => JsType.Spell(read.Read.Type)).Distinct())}");
+
+      var chain = reads[^1].Read;
+      for (var index = reads.Count - 2; index >= 0; --index)
+        chain = new IrConditional(new IrTypeTest(index == 0 ? first : again, reads[index].Class), reads[index].Read, chain);
+      return chain;
+    }
+
     throw this.Unsupported(member, owner.Member(MemberKind.Method, key) is not null
       ? "a method taken from its object"
       : owner.Member(MemberKind.Setter, key) is not null ? $"a read of the property {key}, which has no getter" : $"the property {key} of {owner.Name}, which it does not have");
