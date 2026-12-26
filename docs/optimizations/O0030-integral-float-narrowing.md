@@ -133,6 +133,21 @@ panama's 12 KATs on Python take 6.44 s of CPU before and 5.65 s after (the least
 edges of `i32` and `u32`, the webs, the copies and the negative zeros included. In the Cipher corpus, darkcrypt-iraqi's KATs take 7.8 s of CPU before and
 5.3 s after. In panama, the index function's integer copy replaces the float function at 14 calls.
 
+### Counters a condition bounds
+
+A step such as `i += 2` grows without end when nobody looks at the condition of its loop. `FloatCounters`
+(`Polypiler.Core.Optimize/Target`, [#3593](https://github.com/Hawkynt/Polypiler/issues/3593)) looks: it follows the
+statements of a function, keeps the interval of each variable at each point and narrows it by the comparisons in the
+branch they choose. An `f64` variable whose every write is bounded, and that a conversion to an integer reads, becomes
+an `i32` or an `i64`. It is the pass of the JVM below, for every backend with integers of 32 and 64 bits, which runs it in
+front of `IntegralFloatNarrowing`; both are switched off as O0030. A counter of 64 bits steps in `i64` even where its
+condition shows an `i32`, so that a loop still ends with the step of its counter.
+
+```text
+let i: f64 = f64(n) - 1.0; while (i >= 0.0) { …; i = i - 1.0 }        before
+let i: i64 = i64(n) - 1;   while (i >= 0)   { …; i = i - 1 }          after
+```
+
 ### On the JVM
 
 `JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of
