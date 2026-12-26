@@ -30,7 +30,10 @@ public static partial class IrInterpreter {
 
     public List<Entry?> Slots { get; } = [];
 
-    /// <summary>The count of insertions of new keys, which a checked loop compares.</summary>
+    /// <summary>The JVM's table the slots follow for <see cref="MapOrder.JavaHash"/>; <see langword="null"/> for the other orders.</summary>
+    public JavaTable? Java { get; init; }
+
+    /// <summary>The count of insertions of new keys - for <see cref="MapOrder.JavaHash"/> also of removals and clears - which a checked loop compares.</summary>
     public int Version { get; private set; }
 
     public int Count => this._index.Count;
@@ -53,6 +56,13 @@ public static partial class IrInterpreter {
       }
 
       var entry = new Entry(key, value);
+      if (this.Java is { } java) {
+        java.Insert(entry);
+        ++this.Version;
+        this.Reorder(java);
+        return true;
+      }
+
       int slot;
       if (order == MapOrder.SlotReuse && this._free.Count > 0) {
         slot = this._free.Pop();
@@ -71,6 +81,13 @@ public static partial class IrInterpreter {
       if (!this._index.Remove(key, out var slot))
         return false;
 
+      if (this.Java is { } java) {
+        java.Remove(this.Slots[slot]!);
+        ++this.Version;
+        this.Reorder(java);
+        return true;
+      }
+
       this.Slots[slot] = null;
       if (order == MapOrder.SlotReuse)
         this._free.Push(slot);
@@ -81,12 +98,119 @@ public static partial class IrInterpreter {
     public void Clear() {
       this._index.Clear();
       this._free.Clear();
+      if (this.Java is { } java) {
+        java.Clear();
+        ++this.Version;
+        this.Slots.Clear();
+        return;
+      }
+
       if (order == MapOrder.SlotReuse)
         this.Slots.Clear();
       else
         for (var slot = 0; slot < this.Slots.Count; ++slot)
           this.Slots[slot] = null;
     }
+
+    /// <summary>The slots in the order of the JVM's table, and the index of every key by them.</summary>
+    private void Reorder(JavaTable java) {
+      this.Slots.Clear();
+      this._index.Clear();
+      foreach (var entry in java.Ordered()) {
+        this._index[entry.Key] = this.Slots.Count;
+        this.Slots.Add(entry);
+      }
+    }
+
+  }
+
+  /// <summary>
+  /// The table of the JVM's <c>HashMap</c> as far as its order goes (<see cref="MapOrder.JavaHash"/>,
+  /// #2777): the number of buckets, the count that makes it double, and for every key its spread hash
+  /// and when it was inserted; the order is the buckets in turn, each by the time of insertion, which is
+  /// the order of a bucket's list as the JVM appends to it, unlinks from it and splits it in order when
+  /// the table doubles. Written for this repository from the Java SE API specification of
+  /// <c>java.util.HashMap</c> and the behavior of the JDK, checked against kotlinc 2.4.21 on Temurin 27.
+  /// </summary>
+  private sealed class JavaTable {
+
+    private const int Maximum = 1 << 30;
+
+    private readonly IrType _key;
+    private readonly Dictionary<Entry, (int Hash, long Time)> _entries = new(ReferenceEqualityComparer.Instance);
+    private int _buckets;
+    private int _threshold;
+    private long _time;
+
+    /// <summary>A table of an initial capacity, as <c>new HashMap(capacity)</c> makes it.</summary>
+    public JavaTable(IrType key, long capacity) {
+      if (capacity < 0)
+        throw new IrTrapException(IrTrap.ArgumentOutOfRange);
+
+      this._key = key;
+      this._threshold = SizeFor((int)Math.Min(capacity, Maximum));
+    }
+
+    /// <summary>The power of two at or above a capacity, 1 at least: Java's <c>tableSizeFor</c>.</summary>
+    private static int SizeFor(int capacity) => capacity <= 1 ? 1 : (int)Math.Min(Maximum, System.Numerics.BitOperations.RoundUpToPowerOf2((uint)capacity));
+
+    /// <summary>The Java hash of a key spread over the low bits: <c>h ^ (h &gt;&gt;&gt; 16)</c>.</summary>
+    private int Spread(object key) {
+      var hash = key switch {
+        string text => JavaStringHash(text),
+        _ when this._key.Representation == IrType.Bool => Convert.ToBoolean(key) ? 1231 : 1237,
+        _ when this._key.Representation.Kind == IrTypeKind.I64 => (int)(Convert.ToInt64(key) ^ (long)((ulong)Convert.ToInt64(key) >> 32)),
+        _ => (int)Convert.ToInt64(key)
+      };
+      return hash ^ (int)((uint)hash >> 16);
+    }
+
+    private static int JavaStringHash(string text) {
+      var hash = 0;
+      foreach (var unit in text)
+        hash = unchecked(31 * hash + unit);
+
+      return hash;
+    }
+
+    public void Insert(Entry entry) {
+      if (this._buckets == 0)
+        this.Resize();
+
+      var hash = this.Spread(entry.Key);
+      var bucket = hash & (this._buckets - 1);
+      var before = this._entries.Values.Count(held => (held.Hash & (this._buckets - 1)) == bucket);
+      this._entries[entry] = (hash, ++this._time);
+      // A bucket of eight takes a ninth: a small table doubles, a large one makes the bucket a tree.
+      if (before >= 8) {
+        if (this._buckets >= 64)
+          throw new IrTrapException(IrTrap.UnsupportedOperation);
+
+        this.Resize();
+      }
+
+      if (this._entries.Count > this._threshold)
+        this.Resize();
+    }
+
+    public void Remove(Entry entry) => this._entries.Remove(entry);
+
+    public void Clear() => this._entries.Clear();
+
+    /// <summary>The table doubled, or allocated: Java's <c>resize</c>.</summary>
+    private void Resize() {
+      if (this._buckets >= Maximum) {
+        this._threshold = int.MaxValue;
+        return;
+      }
+
+      var doubled = this._buckets > 0 ? this._buckets << 1 : this._threshold;
+      this._threshold = this._buckets >= 16 && doubled < Maximum ? this._threshold << 1 : doubled < Maximum ? (int)(doubled * 0.75f) : int.MaxValue;
+      this._buckets = doubled;
+    }
+
+    /// <summary>The entries in the order of the table.</summary>
+    public IEnumerable<Entry> Ordered() => this._entries.OrderBy(pair => pair.Value.Hash & (this._buckets - 1)).ThenBy(pair => pair.Value.Time).Select(pair => pair.Key);
 
   }
 
@@ -169,7 +293,9 @@ public static partial class IrInterpreter {
 
           return listed;
         case IrCollectionOp.MapNew or IrCollectionOp.SetNew:
-          return new TableValue(operation.Type.Order);
+          return new TableValue(operation.Type.Order) {
+            Java = operation.Type.Order == MapOrder.JavaHash ? new JavaTable(operation.Type.Key ?? operation.Type.Element!, System.Convert.ToInt64(arguments[0])) : null
+          };
         case IrCollectionOp.ListCount:
           return (long)AsList(arguments[0]).Items.Count;
         case IrCollectionOp.MapCount or IrCollectionOp.SetCount:

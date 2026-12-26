@@ -188,6 +188,22 @@ public sealed class IrBlockValueTests {
     Lowered(Module([u], new IrAssign(Y, new IrConditional(R(Flag), new IrBlockValue(body, R(u)), I(4)))), 503, 504);
   }
 
+  /// <summary>The variable a loop over a collection binds in the body goes into the lambda with the body, as a declared one does (#2924).</summary>
+  [Test]
+  public void TheVariableOfALoopOfTheBody_IsTheLambdas() {
+    var (u, list, element) = (new IrLocal("u", IrType.I32), new IrLocal("l", IrType.List(IrType.I32)), new IrLocal("e", IrType.I32));
+    IrStmt Added(int value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [R(list), I(value)]));
+    var body = new IrBlock([
+      new IrDeclare(u, I(0)),
+      new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, list.Type, [])),
+      Added(2),
+      Added(3),
+      new IrForEachCollection(R(list), EnumerationMode.Checked, element, null, new IrBlock([new IrAssign(u, Add(R(u), R(element)))]))
+    ]);
+    var lowered = Lowered(Module([u, list, element], new IrAssign(Y, new IrConditional(R(Flag), new IrBlockValue(body, R(u)), I(4)))), 505, 504);
+    Assert.That(lowered.Functions[0].Locals, Has.No.Member(element));
+  }
+
   [Test]
   public void AModuleWithoutBlockValues_IsReturnedAsItIs() {
     var module = Module([], new IrAssign(Y, I(1)));
