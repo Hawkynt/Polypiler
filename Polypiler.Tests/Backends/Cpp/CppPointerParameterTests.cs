@@ -107,7 +107,7 @@ public sealed class CppPointerParameterTests {
     => CppEmitter.Emit(Legalize(module, CppProfile.Cpp20), CppProfile.Cpp20).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
 
   /// <summary>Test design 2 to 8: each function gives what node gives, and <c>null</c> is refused where its field is read.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsTheObjectItWasPassed() {
     var module = Import();
     Assert.That(_names.Select(name => Convert.ToInt32(Eval(module, module.Functions.Single(function => function.IsPublic && function.Name.Split('.')[^1] == name).Name), CultureInfo.InvariantCulture)), Is.EqualTo(_expected));
