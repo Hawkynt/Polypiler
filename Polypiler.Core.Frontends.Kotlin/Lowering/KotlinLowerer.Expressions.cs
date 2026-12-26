@@ -173,6 +173,8 @@ internal sealed partial class KotlinLowerer {
         return this.Name(name);
       case KCall or KMember when Caught(expression) is { } caught:
         return this.TryValue(caught, expected);
+      case KCall defaulting when Defaulted(defaulting) is { } defaulted:
+        return this.EagerDefault(defaulted.Run, defaulted.Fallback, defaulting, expected);
       case KMember member:
         return this.Member(member);
       case KCall call:
