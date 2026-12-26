@@ -59,7 +59,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | IR | Go |
 | --- | --- |
 | `i8` … `u64`, `f32`, `f64`, `bool`, `str` | `int8` … `uint64`, `float32`, `float64`, `bool`, `string` |
-| array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))`; `null` is `nil` ([below](#strings-and-arrays-that-may-be-null)) |
+| array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))`, `len(a)` where it is compared or converted ([below](#lengths)); `null` is `nil` ([below](#strings-and-arrays-that-may-be-null)) |
 | word in an array of bytes (#3081) | `binary.LittleEndian.Uint32(b[i:])`, `binary.BigEndian.PutUint64(b[i:], x)`, a signed or floating-point one through the unsigned type of its width; Go tests the range itself and panics before it writes a byte |
 | word a function of the program packs, `pack32BE(b[i], b[i+1], b[i+2], b[i+3])` (#3360) | `binary.BigEndian.Uint32(b[i:])` where it is called, of a list `(*l)[i:]`: `GoWordCalls` asks the rule O0140 about the body with the loads in the place of its parameters. The bytes are those of one array or list at consecutive indexes. The function stays in the package. Part of [O0140](../optimizations/O0140-endian-load-recognition.md): off by `--opt none` and `--disable-opt O0140` |
 | copy between two arrays (#3082) | `copy(t[j:j+n:len(t)], s[i:i+n:len(s)])`: Go slices up to the capacity, so the third index holds each range inside its array; both are tested before anything is copied |
@@ -199,6 +199,19 @@ array of that type it makes therefore has room for one element: `make([]int32, n
 that compares none is written without that. An array without room comes from a caller, from a function of Go's
 library that made it empty, or is one of integers of any size: it is no array with room, and of two without,
 neither `nil`, Go cannot tell whether they are one. That panics with `identity of two empty arrays`.
+
+## Lengths
+
+A length of the IR is an `int32`, Go's `len` an `int` of 32 bits or more. `int32(len(a))` stands where Go needs
+the type: in arithmetic, as an argument and beside an `int32` variable (#3402). Counts of lists, maps and views
+are the same.
+
+| IR | Go |
+| --- | --- |
+| a length compared with a constant or another length | `len(a) == 16`, `len(a) != len(b)`; a constant outside `int32` keeps the conversion, since `int` may have 32 bits |
+| a length as another number; its decimal text | `int64(len(a))`, `float64(len(a))`; `strconv.Itoa(len(a))` |
+| `a == null \|\| t`, `t` a comparison of the length with a constant that holds for 0 | `t`, since Go's `len(nil)` is 0: `len(a) == 0`, `len(a) != 32` |
+| `a != null && t`, `t` one that does not hold for 0 | `t`: `len(a) > 0`; every other test for `null` stays |
 
 ## Strings and arrays that may be null
 
