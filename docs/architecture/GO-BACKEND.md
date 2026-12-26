@@ -59,8 +59,9 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | IR | Go |
 | --- | --- |
 | `i8` … `u64`, `f32`, `f64`, `bool`, `str` | `int8` … `uint64`, `float32`, `float64`, `bool`, `string` |
-| array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))`; `null` is `nil` ([below](#strings-and-arrays-that-may-be-null)) |
+| array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))`, `len(a)` where it is compared or converted ([below](#lengths)); `null` is `nil` ([below](#strings-and-arrays-that-may-be-null)) |
 | word in an array of bytes (#3081) | `binary.LittleEndian.Uint32(b[i:])`, `binary.BigEndian.PutUint64(b[i:], x)`, a signed or floating-point one through the unsigned type of its width; Go tests the range itself and panics before it writes a byte |
+| word a function of the program packs, `pack32BE(b[i], b[i+1], b[i+2], b[i+3])` (#3360) | `binary.BigEndian.Uint32(b[i:])` where it is called, of a list `(*l)[i:]`: `GoWordCalls` asks the rule O0140 about the body with the loads in the place of its parameters. The bytes are those of one array or list at consecutive indexes. The function stays in the package. Part of [O0140](../optimizations/O0140-endian-load-recognition.md): off by `--opt none` and `--disable-opt O0140` |
 | copy between two arrays (#3082) | `copy(t[j:j+n:len(t)], s[i:i+n:len(s)])`: Go slices up to the capacity, so the third index holds each range inside its array; both are tested before anything is copied |
 | fill, clear of an array (#3082) | `clear(a)` for zero, from Go 1.21; else `plyFillInt32(a, x)` |
 | identity of two arrays (#3001) | `plySameInt32s(a, b)`: the addresses of their first elements, `&a[:1][0] == &b[:1][0]`; [below](#identity-of-two-arrays) |
@@ -116,6 +117,8 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | sum a function converts, `ToUint32(a + b)` (#3242) | `a + b`: a call of a function that only converts its number is the conversion itself where the argument is made of whole numbers below `2^53`. `GoConversionCalls` runs in front of `GoFloatCounters` and is part of O0030. The function stays in the package |
 | number a function leaves as it is, `byte(data[i])` (#3260) | `data[i]`: a call of a function of one number that returns its argument for every whole number the type of the argument holds is the argument. `GoUnchangedCalls` runs with `GoConversionCalls` and is part of O0030 |
 | counter of a loop on `f64` (#3121) | an integer where the condition of the loop bounds it: `for i := int64(0); i < int64(len(s)); i += 2`. `GoFloatCounters` runs in front of O0030 and is part of it. `int32` where every value fits, `int64` where the last step may pass it; the variables it starts from, steps by or is compared with become integers with it. A counter stays a `float64` where its bound is a parameter, a field or a result of type `f64`, or a closure captures it. A comparison in the function that the intervals decide, `i < 0`, is not written. So is a position other loops step through the data (#3135), `pos += 4` in `for i := int32(0); i < blocks; i++`: the condition and the step of the loop say how often it runs at most, and with that how far the position gets. The test of an index the JavaScript frontend writes in front of a read that may be outside compares integers (#3142): `if i+2 < int64(int32(len(data))) { t = data[i+2] }`, with `i+2 >= 0` where it may be below; what the condition of `if` or `? :` says of a variable holds in its branch, up to a write of the variable |
+| length of a string the condition of a loop asks for (#3335) | taken once in front of the loop where nothing in it writes the string: `length := plyUTF16Len(s)`, `i < int64(length)`. `GoLoopLengths` runs in front of the writer and is part of [O0012](../optimizations/O0012-loop-invariant-code-motion.md): off by `--opt none` |
+| `min` and `max` of integers whose answer is known (#3334) | the operand: `int32(i)` for `min(int32(i), length)` behind the test `i < length`, `2` for `max(2, 0)`. The answer comes from the intervals of the operands - a length is never negative - or from the range and relational analyses in front of the statement; an operand that calls or may trap is not left out. `GoKnownBounds` runs behind `GoLoopLengths` and is part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none` |
 | condition that is a constant (#3113) | not written, nor what it switches off: `if (!this.buffer)` of a buffer that always is there, `typeof x === "string"` of an array, a comparison of two numbers. `GoDecidedConditions` runs over every function in front of the legalization and of the writer; `x && false` stays where `x` calls or may trap; the branch taken is a block of its own only where a variable it declares has a namesake in the function. Part of [O0005](../optimizations/O0005-dead-code-elimination.md): off by `--opt none` and `--disable-opt O0005` |
 | function of the program that is one operator, `Add32(a, b)` (#3282) | the operator where it is called: `bits.RotateLeft32(e, -6) ^ bits.RotateLeft32(e, -11)` for `Xor32(RotR32(e, 6), RotR32(e, 11))`. `GoOperatorCalls` runs last in the legalization, over functions of integers whose body comes to one operator; conversions and what reduces the count of a shift are not counted. A call stays where its arguments would run in another order or another number of times. Part of [O0006](../optimizations/O0006-inlining.md): off by `--opt none` and `--disable-opt O0006` |
 | the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
@@ -133,7 +136,11 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 Operands are evaluated in the IR's order: Go fixes the order of calls but not of the reads of an
 element, a field or a global around them, nor of statements an operand needs, so an earlier operand
 that could see a later one's effect is taken into a temporary first; a variable that no later operand
-writes, itself or through a closure, stands where it is read. `x op= y` is written where `y` does not
+writes, itself or through a closure, stands where it is read. What a later operand may do comes from the
+effect summaries of the module (#3414): `(*s.h)[4] = add32((*s.h)[4], e)` needs no temporary, as `add32`
+writes nothing, `t + next()` does where `next` writes what `t` was read from. So does an operand that may
+panic in front of one that writes, panics or may never end, except where both can only panic for an index
+outside an array, which is one trap: `t[2] = xor32(t[2], add32(t[1], t[0]))`. `x op= y` is written where `y` does not
 write `x`, `a[i] op= y` where `y` writes nothing (#3044). A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
@@ -193,6 +200,19 @@ array of that type it makes therefore has room for one element: `make([]int32, n
 that compares none is written without that. An array without room comes from a caller, from a function of Go's
 library that made it empty, or is one of integers of any size: it is no array with room, and of two without,
 neither `nil`, Go cannot tell whether they are one. That panics with `identity of two empty arrays`.
+
+## Lengths
+
+A length of the IR is an `int32`, Go's `len` an `int` of 32 bits or more. `int32(len(a))` stands where Go needs
+the type: in arithmetic, as an argument and beside an `int32` variable (#3402). Counts of lists, maps and views
+are the same.
+
+| IR | Go |
+| --- | --- |
+| a length compared with a constant or another length | `len(a) == 16`, `len(a) != len(b)`; a constant outside `int32` keeps the conversion, since `int` may have 32 bits |
+| a length as another number; its decimal text | `int64(len(a))`, `float64(len(a))`; `strconv.Itoa(len(a))` |
+| `a == null \|\| t`, `t` a comparison of the length with a constant that holds for 0 | `t`, since Go's `len(nil)` is 0: `len(a) == 0`, `len(a) != 32` |
+| `a != null && t`, `t` one that does not hold for 0 | `t`: `len(a) > 0`; every other test for `null` stays |
 
 ## Strings and arrays that may be null
 
@@ -370,6 +390,15 @@ A loop that appends every element of an array or a list and does nothing else is
 the append stands in `if len(a) > 0 { … }` where the list may be `nil`; it does not where the function made
 the list itself, or where the field of the method's object holds nothing but lists made for it. A list
 appended to itself under two names has no end in the source; Go doubles it once.
+
+A loop that appends the elements from `i` up to `j` is one append of the range (#3378):
+`if i < j { *l = append(*l, a[i:j:len(a)]...) }`, of a list `(*a)[i:j:len(*a)]`, up to the end `a[i:]`. The
+third index holds the range inside the length, since Go slices up to the capacity. The range panics where
+the loop did, but in front of the first append, so the list is private (`GoPrivateLists`), or the range runs
+from a constant to the end, which cannot panic. The counter is declared by the loop, or nothing reads it
+after it. A loop that stores every element of an array or a list into the array made for them directly in
+front of it is Go's copy: `t := make([]T, len(a))` and `copy(t, a)`. Neither touches an array that may be
+`null` before its length was asked.
 
 Appends directly behind each other on one variable are one (#3107): `*l = append(*l, b[0], b[1], b[2], b[3])`.
 The values behind the first are then evaluated before it is in the list, and where one of them panics none

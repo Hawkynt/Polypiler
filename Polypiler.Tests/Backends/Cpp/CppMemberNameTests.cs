@@ -97,7 +97,7 @@ public sealed class CppMemberNameTests {
   public void MembersThatMeetNoOther_KeepTheirNames()
     => Assert.That(Members(Header(), "Total"), Is.EquivalentTo(new[] { "total", "result" }));
 
-  [Test]
+  [Test, Category("Slow")]
   public void Classes_CompileAndGiveWhatTheSourceDoes() {
     var module = ImportCSharp(Source);
     Assert.That((Eval(module, "Sum"), Eval(module, "Total")), Is.EqualTo(((object)42434101, (object)42)));

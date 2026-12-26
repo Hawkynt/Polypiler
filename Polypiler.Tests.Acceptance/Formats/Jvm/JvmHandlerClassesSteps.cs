@@ -9,7 +9,7 @@ using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -43,19 +43,12 @@ public sealed class JvmHandlerClassesSteps {
   [AfterScenario]
   public void Clean() => this._work?.Delete(true);
 
-  private string Succeeds(string tool, params string[] arguments) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, this._work!.FullName);
-    Assert.That(exitCode, Is.Zero, error);
-    return output.ReplaceLineEndings("\n").Trim();
-  }
-
   [Then(@"^java returns ""(.*)"" for f of (\d+), (\d+) and (\d+), as \.NET does$")]
   public void Returns(string given, int first, int second, int third) {
     var calls = string.Concat(new[] { first, second, third }
       .Select(argument => $"    try {{ System.out.println(HandlerClasses.f({argument})); }} catch (RuntimeException problem) {{ System.out.println(problem.getClass().getName()); }}\n"));
     File.WriteAllText(Path.Combine(this._work!.FullName, "Harness.java"), $"public class Harness {{\n  public static void main(String[] args) {{\n{calls}  }}\n}}\n");
-    this.Succeeds("javac", "-cp", ".", "Harness.java");
-    Assert.That(this.Succeeds("java", "-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness").Split('\n'), Is.EqualTo(given.Split(' ')));
+    Assert.That(JvmTools.Harness(this._work!.FullName).Split('\n'), Is.EqualTo(given.Split(' ')));
   }
 
 }

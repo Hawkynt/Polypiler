@@ -1,0 +1,72 @@
+squares(0) => [-1] 1
+squares(1) => [0] 1
+squares(-1) => [0, 1, 4, 9, 16, 25, 36] 7
+squares(2) => [0, 1] 2
+squares(7) => [0, 1, 4, 9, 16, 25, 36] 7
+squares(-7) => [0] 1
+squares(31) => [0, 1, 4, 9, 16, 25, 36] 7
+squares(32) => [-1] 1
+squares(33) => [0] 1
+squares(65521) => [0] 1
+squares(2147483647) => [0, 1, 4, 9, 16, 25, 36] 7
+squares(-2147483648) => [-1] 1
+seen(0) => [0] 1
+seen(1) => [1, 0] 2
+seen(-1) => [0, 1] 2
+seen(2) => [2, 0] 2
+seen(7) => [7, 0, 1] 3
+seen(-7) => [0, 1] 2
+seen(31) => [1, 3, 0] 3
+seen(32) => [2, 3, 0] 3
+seen(33) => [3, 0, 1] 3
+seen(65521) => [1, 2, 0] 3
+seen(2147483647) => [7, 4, 1, 0] 4
+seen(-2147483648) => [0] 1
+positions(0) => {z=9} 1
+positions(1) => {a=0, z=9} 2
+positions(-1) => {a=0, b=1, c=2, d=3, z=9} 5
+positions(2) => {b=1, z=9} 2
+positions(7) => {a=0, b=1, c=2, d=3, z=9} 5
+positions(-7) => {a=0, z=9} 2
+positions(31) => {a=0, b=1, c=2, d=3, z=9} 5
+positions(32) => {z=9} 1
+positions(33) => {a=0, z=9} 2
+positions(65521) => {a=0, z=9} 2
+positions(2147483647) => {a=0, b=1, c=2, d=3, z=9} 5
+positions(-2147483648) => {z=9} 1
+early(0) => [first, second, third]
+early(1) => [first, second, third, last]
+early(-1) => [first]
+early(2) => [first, second, third]
+early(7) => [first, second, third, last]
+early(-7) => [first]
+early(31) => [first, second, third, last]
+early(32) => [first, second, third]
+early(33) => [first, second, third, last]
+early(65521) => [first, second, third, last]
+early(2147483647) => [first, second, third, last]
+early(-2147483648) => [first]
+nested(0) => [[0, 1], [0, -1], [6, 4]]
+nested(1) => [[1, 1], [1, -1], [6, 7, 6, 4]]
+nested(-1) => [[3, 1], [-1, -1], [6, 7, 6, 4, 7, 7, 6, 7, 7, 6, 4]]
+nested(2) => [[2, 1], [2, -1], [6, 7, 6, 4, 4]]
+nested(7) => [[3, 1], [2, -1], [6, 7, 6, 4, 7, 7, 6, 7, 7, 6, 4]]
+nested(-7) => [[1, 1], [-2, -1], [6, 7, 6, 4]]
+nested(31) => [[3, 1], [1, -1], [6, 7, 6, 4, 7, 7, 6, 7, 7, 6, 4]]
+nested(32) => [[0, 1], [2, -1], [6, 4]]
+nested(33) => [[1, 1], [3, -1], [6, 7, 6, 4]]
+nested(65521) => [[1, 1], [1, -1], [6, 7, 6, 4]]
+nested(2147483647) => [[3, 1], [2, -1], [6, 7, 6, 4, 7, 7, 6, 7, 7, 6, 4]]
+nested(-2147483648) => [[0, 1], [-3, -1], [6, 4]]
+capacity(0) => {0=0}
+capacity(1) => {1=2}
+capacity(-1) => refused capacity must be non-negative.
+capacity(2) => {2=4}
+capacity(7) => {7=14}
+capacity(-7) => refused capacity must be non-negative.
+capacity(31) => {31=62}
+capacity(32) => {32=64}
+capacity(33) => {33=66}
+capacity(65521) => {65521=131042}
+capacity(2147483647) => {2147483647=-2}
+capacity(-2147483648) => {-2147483648=0}

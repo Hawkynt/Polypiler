@@ -106,6 +106,15 @@ the host reach each language's own exceptions?
      `File.Move` or `Directory.Move` and `Directory.GetCurrentDirectory`, on every profile with the row
      `host files`. JavaScript refuses each once: "host operation '<name>' is not written by the
      JavaScript backend: the status of a path (#2720)".
+   - Files as streams (#2745), for Java's `FileInputStream` and `FileOutputStream`:
+     - `HostStreamOpen(path)`: opens a file for reading as a [stream](../reference/streams.md)
+       `stream<u8, rsl>`, which reads, seeks and knows its length; a missing file is `NotFound`, a
+       directory `IsADirectory`.
+     - `HostStreamCreate(path)`: creates or truncates a file for writing as a `stream<u8, w>`.
+
+     The stream's operations are the IR's own; `StreamClose` closes the file. In C# they are a
+     `FileStream` opened as `HostOpen` opens one, with its failures mapped the same way, on every profile
+     with the row `host files`. Every other backend refuses them with the streams they return.
 
    The verifier checks their operand types. The interpreter runs them against an `IIrHost` the caller
    supplies. The tests give it a fixed host: fixed arguments, environment, platform and clock, and an

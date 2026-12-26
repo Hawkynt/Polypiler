@@ -72,8 +72,11 @@ public static partial class GoEmitter {
         return this.CallHelper(GoHelpers.EmptyTexts, creation.Type, this.Expression(creation.Length));
 
       var (type, length) = (creation.Type, this.Expression(creation.Length));
-      if (!this._comparedArrays.Contains(type) || creation.Length is IrConst { Value: not 0 })
-        return new GoCall(Name("make"), [this.TypeOf(type), length]) { Type = type };
+      if (!this._comparedArrays.Contains(type) || creation.Length is IrConst { Value: not 0 }) {
+        // Go makes room for any integer, so the length of another array or list needs no conversion.
+        var count = length is GoCall { Arguments: [GoCall { Callee: GoIdent { Name: "len" } } measured] } ? measured : length;
+        return new GoCall(Name("make"), [this.TypeOf(type), count]) { Type = type };
+      }
 
       if (creation.Length is IrConst)
         return this.EmptyArray(type);

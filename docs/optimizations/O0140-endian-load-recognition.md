@@ -47,6 +47,13 @@ computed in JavaScript's doubles traps with an overflow where it passes the larg
 are accepted only when the load at the base itself is evaluated first and no offset is negative, so
 that an index that large has already failed as out of range.
 
+The Go backend also asks the rule about functions that pack the bytes they are given (`GoWordCalls`, #3360):
+`pack32BE(b[i], b[i + 1], b[i + 2], b[i + 3])` is `binary.BigEndian.Uint32(b[i:])` where the rule finds one load
+in the body with the loads in the place of the parameters. The bytes may be those of a list. An index may be
+an `i64` cut to 32 bits, or one that has to fit them; the lowest byte is then loaded first, so that the
+kind of trap stays. The backend does this after `--explain-opt` has reported and does not know the contract
+of `--compat hardware` ([#3361](https://github.com/Hawkynt/Polypiler/issues/3361)): with it, `--disable-opt O0140` keeps the byte loads in Go.
+
 ## How it is proven
 
 The rule decides on the exact meaning of the IR, not on a likely one. Its fixtures `tests/fixtures/prototype/recognize/RecognizeEndianLoad.cs` and `endianload.js` hold every listed pattern and the near misses below, each function marked with the applications it expects; `RecognitionFixtureTests` checks that the rule fires exactly there, that switching it off with `--disable-opt` keeps it from firing while the other rules still do, and that the IR interpreter computes the same on the IR before and after - result, kind of trap and the arrays a trap leaves behind - for every value of every 8- and 16-bit parameter, and for every combination of the edges plus 10 000 random tuples (seed 2026) of the wider ones. The optimized C# fixture is also compared with the C# compiler's build of the original, and every optimized fixture is written by every profile of both backends. What the full target state adds - SSA graph matching, SMT bit-vector proof obligations, range and known-bits facts (issue [#276](https://github.com/Hawkynt/Polypiler/issues/276)) - is not part of the prototype.

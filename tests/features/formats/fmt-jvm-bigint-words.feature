@@ -52,3 +52,21 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 25
     Then java prints 15511210043330985984000000
     And no method of the class takes or gives "long"
+
+  Scenario Outline: The working array of a hash is a list of long
+    Given the JavaScript module of an exported round over an array of BigInt that a function makes
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the method "round" of the class takes "java.util.ArrayList, java.math.BigInteger"
+    And the module calls "round$word", which takes "Words$LongList, long"
+
+    Examples:
+      | seed                 | word                 |
+      | 1                    | 1119913083244935237  |
+      | 18446744073709551615 | 16285166915750357824 |
+
+  Scenario: An array of powers over 64 bits keeps its numbers
+    Given the JavaScript module of an array of powers of BigInt
+    When it is translated to JVM bytecode and run by java with 12
+    Then java prints 26623333280885243904
+    And no method of the class takes or gives "long"

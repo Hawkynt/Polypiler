@@ -7,7 +7,7 @@ using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -93,6 +93,34 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  [Given("^the JavaScript module of an exported round over an array of BigInt that a function makes$")]
+  public void Rounds() => this.Import("""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint[]} v @param {bigint} x */
+    export function round(v, x) {
+      v[0] = (v[0] + v[1] + x) & M;
+      v[1] = v[1] ^ v[0];
+      v[1] = ((v[1] >> 24n) | (v[1] << 40n)) & M;
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const v = [];
+      for (let i = 0; i < 2; i++) v[i] = (BigInt(text) + BigInt(i)) & M;
+      for (let i = 0; i < 12; i++) round(v, BigInt(i));
+      return (v[0] ^ v[1]).toString();
+    }
+    """);
+
+  [Given("^the JavaScript module of an array of powers of BigInt$")]
+  public void Powers() => this.Import("""
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const powers = [BigInt(text)];
+      for (let i = 1; i < 18; i++) powers[i] = powers[i - 1] * BigInt(text);
+      return powers[17].toString();
+    }
+    """);
+
   [Given("^the JavaScript module of a mixer whose helper takes the high half of a product$")]
   public void Halving() => this.Import("""
     const M = 0xFFFFFFFFFFFFFFFFn;
@@ -122,20 +150,13 @@ public sealed class JvmBigIntWordSteps {
 
       File.WriteAllText(Path.Combine(work, "Harness.java"),
         $"public class Harness {{ public static void main(String[] args) {{ System.out.println(Words.run(\"{argument}\")); }} }}\n");
-      Succeeds("javac", ["-cp", ".", "Harness.java"], work);
-      this._printed = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness"], work).Trim();
+      this._printed = JvmTools.Harness(work);
       // The methods of the module, without the helpers of the backend.
-      this._code = Succeeds("javap", ["-p", "-c", "Words.class"], work);
-      this._methods = [.. Succeeds("javap", ["-p", "Words.class"], work).Split('\n').Select(line => line.Trim()).Where(line => line.Contains('(', StringComparison.Ordinal) && !line.Contains('$', StringComparison.Ordinal))];
+      this._code = JvmTools.Listing(work, ["-p", "-c", "Words.class"]);
+      this._methods = [.. JvmTools.Listing(work, ["-p", "Words.class"]).Split('\n').Select(line => line.Trim()).Where(line => line.Contains('(', StringComparison.Ordinal) && !line.Contains('$', StringComparison.Ordinal))];
     } finally {
       Directory.Delete(work, true);
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output;
   }
 
   [Then("^java prints ([0-9]+)$")]
