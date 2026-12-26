@@ -298,7 +298,8 @@ internal sealed partial class KotlinLowerer {
       this._charLocals.Add(target);
 
     this.Flush(into);
-    into.Add(new IrAssign(target, lowered));
+    // A value that throws, `error("…")`, assigns nothing: a throw statement, which every target has (#3428).
+    into.Add(lowered is IrThrowExpression raised ? new IrThrow(raised.Exception) : new IrAssign(target, lowered));
   }
 
   private void PlainReturn(KReturn result, List<IrStmt> into) {
