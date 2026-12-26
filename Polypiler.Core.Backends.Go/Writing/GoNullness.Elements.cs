@@ -43,6 +43,7 @@ internal sealed partial class GoNullness {
   /// <summary>The place an array of strings comes from, or the expression that makes it; <see langword="null"/> for <c>null</c>, which is every array's.</summary>
   private Fact? OriginOf(string function, IrExpr array) => array switch {
     IrNull => null,
+    IrInvoke => _elsewhere,
     IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } => new(null, null, -1, new Reference(array)),
     IrBlockValue block => this.OriginOf(function, block.Value),
     IrRef reference => this.OriginOf(function, reference.Place),
@@ -166,7 +167,7 @@ internal sealed partial class GoNullness {
           this.Elsewhere(function, lambda.Parameters);
           this.JoinArrays(function, lambda.Body, true);
           break;
-        case IrFunctionRef reference when this._byName.TryGetValue(reference.Function, out var named):
+        case IrFunctionRef or IrBoundMethod when this._byName.TryGetValue(node is IrBoundMethod bound ? bound.Method.Function : ((IrFunctionRef)node).Function, out var named):
           this.Join(this.ResultOf(named.Name), _elsewhere);
           this.Elsewhere(named.Name, named.Parameters);
           break;
