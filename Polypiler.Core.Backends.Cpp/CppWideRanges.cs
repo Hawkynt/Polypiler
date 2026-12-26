@@ -1,0 +1,89 @@
+using System;
+using System.Linq;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Cpp;
+
+/// <summary>
+/// What sums, differences and products of 64 bits can be (#3480). C++ leaves the overflow of a signed
+/// integer undefined, so its operators stand only where the types of the operands show that every partial
+/// result fits.
+/// </summary>
+internal static class CppWideRanges {
+
+  /// <summary>Whether an operation is a sum, a difference or a product of <c>i64</c> that cannot overflow, nor any part of it.</summary>
+  /// <param name="value">The expression.</param>
+  public static bool Fits(IrExpr value) => value is IrBinary && Of(value) is not null;
+
+  /// <summary>The value of at most 32 bits an <c>i64</c> is made of, or <see langword="null"/>.</summary>
+  /// <param name="value">The expression.</param>
+  public static IrExpr? Leaf(IrExpr value)
+    => value is IrConvert { Type.Kind: IrTypeKind.I64, Operand: { Type: { IsEnum: false, IsInteger: true, Bits: <= 32 } } operand } ? operand : null;
+
+  /// <summary>
+  /// An operation that <see cref="Fits"/> on the low 32 bits of its operands, which are all <c>u32</c> or
+  /// constants a <c>u32</c> holds; <see langword="null"/> where one is anything else.
+  /// </summary>
+  /// <param name="value">The expression.</param>
+  public static IrBinary? Low(IrExpr value) => value is IrBinary && Fits(value) ? (IrBinary?)Cut(value) : null;
+
+  /// <summary>The answer of a comparison of two <c>i64</c> their types decide, <c>b &gt; 255</c> of a byte: g++ warns of one written; <see langword="null"/> where it depends on the values.</summary>
+  /// <param name="comparison">The comparison.</param>
+  public static bool? Answer(IrBinary comparison) {
+    if (Of(comparison.Left) is not var (a, b) || Of(comparison.Right) is not var (c, d))
+      return null;
+
+    return comparison.Op switch {
+      IrBinaryOp.Less => Is(b < c, a >= d),
+      IrBinaryOp.LessOrEqual => Is(b <= c, a > d),
+      IrBinaryOp.Greater => Is(a > d, b <= c),
+      IrBinaryOp.GreaterOrEqual => Is(a >= d, b < c),
+      IrBinaryOp.Equal => Is(false, b < c || a > d),
+      IrBinaryOp.NotEqual => Is(b < c || a > d, false),
+      _ => null
+    };
+  }
+
+  private static bool? Is(bool always, bool never) => always ? true : never ? false : null;
+
+  /// <summary>Whether two <c>i64</c> with no <see cref="Answer"/> compare as the values of at most 32 bits they are made of, and those.</summary>
+  /// <param name="comparison">The comparison.</param>
+  public static (IrExpr Left, IrExpr Right)? Narrow(IrBinary comparison) => (Leaf(comparison.Left), Leaf(comparison.Right)) switch {
+    ( { } left, { } right) => Promoted(left.Type) == Promoted(right.Type) ? (left, right) : null,
+    ( { } left, null) when comparison.Right is IrConst constant => (left, new IrConst(Promoted(left.Type), constant.Value)),
+    (null, { } right) when comparison.Left is IrConst constant => (new IrConst(Promoted(right.Type), constant.Value), right),
+    _ => null
+  };
+
+  /// <summary>The type C++ computes a value of at most 32 bits in.</summary>
+  private static IrType Promoted(IrType type) => type.Kind == IrTypeKind.U32 ? IrType.U32 : IrType.I32;
+
+  private static (Int128 Least, Int128 Most)? Of(IrExpr value) {
+    if (value.Type.Kind != IrTypeKind.I64)
+      return null;
+    if (Leaf(value) is { } leaf)
+      return Range(leaf.Type);
+    if (value is IrConst constant)
+      return (constant.Value, constant.Value);
+    if (value is not IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply } binary || Of(binary.Left) is not var (a, b) || Of(binary.Right) is not var (c, d))
+      return null;
+
+    // Two numbers of 64 bits have a product of at most 127.
+    Int128[] ends = binary.Op switch {
+      IrBinaryOp.Add => [a + c, b + d],
+      IrBinaryOp.Subtract => [a - d, b - c],
+      _ => [a * c, a * d, b * c, b * d]
+    };
+    var (least, most) = (ends.Min(), ends.Max());
+    return least >= long.MinValue && most <= long.MaxValue ? (least, most) : null;
+  }
+
+  private static (long Least, long Most) Range(IrType type) => type.IsSigned ? (-1L << (type.Bits - 1), (1L << (type.Bits - 1)) - 1) : (0, (1L << type.Bits) - 1);
+
+  private static IrExpr? Cut(IrExpr value) => value switch {
+    IrConst { Value: >= 0 and <= uint.MaxValue } constant => new IrConst(IrType.U32, constant.Value),
+    IrBinary binary when Cut(binary.Left) is { } left && Cut(binary.Right) is { } right => new IrBinary(binary.Op, left, right),
+    _ => Leaf(value) is { Type.Kind: IrTypeKind.U32 } leaf ? leaf : null
+  };
+
+}

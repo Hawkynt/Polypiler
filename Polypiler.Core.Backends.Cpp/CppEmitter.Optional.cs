@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Cpp;
@@ -43,13 +44,7 @@ public static partial class CppEmitter {
     };
 
     /// <summary>Whether an expression is a place of C++ a reference may name, not a value that ends with the expression.</summary>
-    private bool IsPlace(IrExpr expression) => expression switch {
-      IrLocalRef or IrGlobalRef => true,
-      IrFieldLoad load => load.Target.Type.IsObject || this.IsPlace(load.Target),
-      IrArrayLoad load => this.IsPlace(load.Array),
-      IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } load => this.IsPlace(load.Arguments[0]),
-      _ => false
-    };
+    private bool IsPlace(IrExpr expression) => CppForms.IsLasting(expression);
 
     /// <summary>A new container in the form of the place it goes to.</summary>
     private string Shared(IrExpr made, string code) {
@@ -58,7 +53,7 @@ public static partial class CppEmitter {
 
       this._sourceIncludes.Add("<memory>");
       var held = this.HeldTypeOf(made);
-      return $"std::make_shared<{held}>({(code == held + "{}" ? "" : code)})";
+      return $"std::make_shared<{held}>({(code == held + "{}" ? "" : CppText.Within(code, held, '(') ?? code)})";
     }
 
     /// <summary>
@@ -70,16 +65,53 @@ public static partial class CppEmitter {
       var isShared = CppForm.IsContainer(expression.Type) && form is { IsShared: true };
       if (!isShared && !(CppForm.IsText(expression.Type) && form is { IsOptionalText: true }))
         return this.EmitExpr(expression);
-      if (!form!.MayBeNull)
+      if (!form!.MayBeNull || this.IsPresent(expression))
         return $"(*{this.EmitExpr(expression)})";
 
       this.UseHelper(CppHelpers.Deref);
-      return $"{CppHelpers.Deref}({this.EmitTyped(expression, expression.Type, form)})";
+      return $"{CppHelpers.Deref}({CppText.Alone(this.EmitTyped(expression, expression.Type, form))})";
     }
+
+    /// <summary>An expression in a place with an end of its own, which needs no parentheses around it (<see cref="CppText"/>).</summary>
+    private string EmitAlone(IrExpr expression) => CppText.Alone(this.EmitExpr(expression));
+
+    /// <summary>A new vector of what makes one, which is one already where it is written as the vector or as a new array (#3595).</summary>
+    private static string Made(string vector, string code)
+      => CppText.Within(code, vector, '(') is not null || CppText.Within(code, vector, '{') is not null || CppText.Within(code, CppHelpers.NewArray + vector["std::vector".Length..], '(') is not null
+        ? code
+        : $"{vector}({code})";
+
+    /// <summary>A value where the type it is made of stands in front of the place already: <c>{x}</c> for <c>T{x}</c> (#3595).</summary>
+    private static string Braced(string type, string code) => CppText.Within(code, type, '{') is not null ? code[type.Length..] : code;
+
+    /// <summary>
+    /// An expression in a place with an end of its own that names its type: a constant text is its literal (#3464),
+    /// a constant number has no cast (#3595).
+    /// </summary>
+    private string EmitGiven(IrExpr expression) => expression switch {
+      IrStrConst text => this.EmitLiteral(text),
+      IrConst number => this.FormatGiven(number.Type, number.Value),
+      _ => this.EmitAlone(expression)
+    };
+
+    /// <summary>A constant text beside a <c>std::string</c>, or in a place for one.</summary>
+    private string EmitLiteral(IrStrConst text) {
+      this._sourceIncludes.Add("<string>");
+      return CppNaming.Literal(text.Value);
+    }
+
+    /// <summary>
+    /// Whether the operand of a comparison or a concatenation has a <c>std::string</c> beside it, which makes the
+    /// operator one of <c>std::string</c>: of two constant texts in front the first one names its type.
+    /// </summary>
+    private static bool IsBesideText(IReadOnlyList<IrExpr> operands, int index) => index > 0 || operands[1] is not IrStrConst;
+
+    /// <summary>An expression as the condition of a statement.</summary>
+    private string EmitCondition(IrExpr expression) => CppText.Condition(this.EmitExpr(expression));
 
     /// <summary>A string where the IR reads <c>null</c> as the empty one: written, or joined to others. Any other expression is written as it is.</summary>
     private string EmitText(IrExpr value) => this.FormOf(value) is { IsOptionalText: true } form
-      ? $"({this.EmitTyped(value, value.Type, form)}).value_or(\"\")"
+      ? CppText.Member(this.EmitTyped(value, value.Type, form), "value_or(\"\")")
       : this.EmitExpr(value);
 
     /// <summary>A value with exactly the C++ type of the place it goes to, where a template takes both.</summary>
@@ -89,12 +121,16 @@ public static partial class CppEmitter {
 
       var code = this.EmitExpr(value);
       return CppForm.IsText(type) && form is { IsOptionalText: true } && this.FormOf(value) is not { IsOptionalText: true }
-        ? $"{this.CppType(type, inHeader: false, form)}({code})"
+        ? $"{this.CppType(type, inHeader: false, form)}({(value is IrStrConst text ? this.EmitLiteral(text) : CppText.Alone(code))})"
         : code;
     }
 
     /// <summary>The element a container is given, with exactly the C++ type of its elements.</summary>
     private string EmitElement(IrExpr value, IrExpr container) => this.EmitTyped(value, value.Type, this.FormOf(container)?.Element);
+
+    /// <summary>The elements a new array or list is made of.</summary>
+    private string EmitElements(IReadOnlyList<IrExpr> values, IrExpr container)
+      => string.Join(", ", values.Select(value => value is IrStrConst or IrConst ? this.EmitGiven(value) : this.EmitElement(value, container)));
 
     private string EmitConditional(IrConditional choice) {
       var form = this.FormOf(choice);
@@ -104,7 +140,7 @@ public static partial class CppEmitter {
 
         // The condition has just shown the string to be there.
         var present = $"(*{this.EmitExpr(branch)})";
-        return form!.IsOptionalText ? $"{this.TypeOf(choice)}({present})" : present;
+        return form!.IsOptionalText ? $"{this.TypeOf(choice)}({CppText.Alone(present)})" : present;
       }
 
       return $"({this.EmitExpr(choice.Condition)} ? {Branch(choice.WhenTrue, true)} : {Branch(choice.WhenFalse, false)})";
@@ -118,16 +154,22 @@ public static partial class CppEmitter {
       var form = this.FormOf(value);
       var code = this.EmitExpr(value);
       if (CppForm.IsText(value.Type) ? form!.IsOptionalText : !CppForm.IsContainer(value.Type) || form!.IsShared)
-        return CppForm.IsText(value.Type) ? $"(!({code}).has_value())" : $"(({code}) == nullptr)";
+        return CppForm.IsText(value.Type) ? CppText.Not(CppText.Member(code, "has_value()")) : $"({CppText.Operand(code)} == nullptr)";
 
       // The value is still evaluated, and a parameter still used.
-      return $"(static_cast<void>({code}), false)";
+      return $"(static_cast<void>({CppText.Alone(code)}), false)";
     }
 
     /// <summary>Whether two references are one, or two strings are equal; a string or a container is compared with <c>null</c> by a test.</summary>
-    private string EmitSame(IrExpr left, IrExpr right) => left is IrNull ? this.EmitIsNull(right)
-      : right is IrNull ? this.EmitIsNull(left)
-      : $"({this.EmitExpr(left)} == {this.EmitExpr(right)})";
+    private string EmitSame(IrExpr left, IrExpr right) {
+      if (left is IrNull)
+        return this.EmitIsNull(right);
+      if (right is IrNull)
+        return this.EmitIsNull(left);
+
+      IrExpr[] sides = [left, right];
+      return $"({string.Join(" == ", sides.Select((side, index) => side is IrStrConst text && IsBesideText(sides, index) ? this.EmitLiteral(text) : CppText.Compared(this.EmitExpr(side))))})";
+    }
 
     /// <summary>
     /// A call with its arguments: a value that ends with the expression and that the function writes into is
@@ -138,13 +180,16 @@ public static partial class CppEmitter {
     /// <param name="arguments">The arguments.</param>
     /// <param name="result">The type of the call.</param>
     /// <param name="call">Writes the call around the arguments.</param>
-    private string EmitWithArguments(string function, int first, IReadOnlyList<IrExpr> arguments, IrType result, System.Func<string, string> call) {
+    /// <param name="isMade">Whether a constructor is called, of which a class may have several: a <c>const char*</c> would rather be a <c>bool</c> than a <c>std::string</c>.</param>
+    private string EmitWithArguments(string function, int first, IReadOnlyList<IrExpr> arguments, IrType result, System.Func<string, string> call, bool isMade = false) {
       var modes = this._functionMap.TryGetValue(function, out var target) ? this._forms.Modes(target) : [];
       var kept = new System.Text.StringBuilder();
       var passed = new string[arguments.Count];
       for (var index = 0; index < passed.Length; ++index) {
-        passed[index] = this.EmitExpr(arguments[index]);
-        if (index + first >= modes.Length || modes[index + first] != ParamMode.MutRef || this.IsPlace(arguments[index]))
+        var isReference = index + first < modes.Length && target!.Parameters[index + first].IsReference;
+        var isKept = index + first < modes.Length && modes[index + first] == ParamMode.MutRef && (isReference ? arguments[index] is not IrRef : !this.IsPlace(arguments[index]));
+        passed[index] = isReference && !isKept ? this.EmitReference(arguments[index], function) : isMade || isKept ? this.EmitAlone(arguments[index]) : this.EmitGiven(arguments[index]);
+        if (!isKept)
           continue;
 
         var variable = this.Temp("ply_arg");
@@ -158,31 +203,31 @@ public static partial class CppEmitter {
 
     private string EmitSome(IrSome some) => HoldsContainer(some.Type)
       ? this.EmitExpr(some.Value)
-      : $"{this.TypeOf(some)}({this.EmitExpr(some.Value)})";
+      : $"{this.TypeOf(some)}({this.EmitAlone(some.Value)})";
 
     private string EmitIsNone(IrIsNone isNone) => HoldsContainer(isNone.Value.Type)
-      ? $"({this.EmitExpr(isNone.Value)} == nullptr)"
-      : $"(!({this.EmitExpr(isNone.Value)}).has_value())";
+      ? $"({CppText.Operand(this.EmitExpr(isNone.Value))} == nullptr)"
+      : CppText.Not(CppText.Member(this.EmitExpr(isNone.Value), "has_value()"));
 
     private string EmitUnwrap(IrUnwrap unwrap) {
       var value = this.EmitExpr(unwrap.Value);
       if (unwrap.IsTested)
-        return HoldsContainer(unwrap.Value.Type) ? value : $"(*({value}))";
+        return HoldsContainer(unwrap.Value.Type) ? value : $"(*{CppText.Operand(value)})";
 
       this.UseHelper(CppHelpers.Unwrap);
-      return $"{CppHelpers.Unwrap}({value})";
+      return $"{CppHelpers.Unwrap}({CppText.Alone(value)})";
     }
 
     private string EmitCoalesce(IrCoalesce coalesce) {
-      var value = this.EmitExpr(coalesce.Value);
+      var value = this.EmitAlone(coalesce.Value);
       if (HoldsContainer(coalesce.Value.Type))
-        return $"[&]() {{ auto ply_opt = {value}; return ply_opt != nullptr ? ply_opt : ({this.EmitExpr(coalesce.Fallback)}); }}()";
+        return $"[&]() {{ auto ply_opt = {value}; return ply_opt != nullptr ? ply_opt : {this.EmitExpr(coalesce.Fallback)}; }}()";
 
       var form = this.FormOf(coalesce);
       var held = coalesce.Fallback.Type.IsOptional ? "ply_opt" : "*ply_opt";
       if (form is { IsOptionalText: true })
         held = $"{this.TypeOf(coalesce)}({held})";
-      return $"[&]() {{ auto ply_opt = {value}; return ply_opt.has_value() ? {held} : ({this.EmitTyped(coalesce.Fallback, coalesce.Type, form)}); }}()";
+      return $"[&]() {{ auto ply_opt = {value}; return ply_opt.has_value() ? {held} : {this.EmitTyped(coalesce.Fallback, coalesce.Type, form)}; }}()";
     }
 
   }

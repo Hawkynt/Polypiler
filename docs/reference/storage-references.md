@@ -93,6 +93,15 @@ Both are checked against the interpreter on the same modules, results and traps 
 - **Go** writes a reference parameter as a pointer ([#3186](https://github.com/Hawkynt/Polypiler/issues/3186)):
   `func inc(x *int32)`, called as `inc(&a[i])`. A value passed `in` gets a variable of the call's own.
   A reference to an element of a list is refused by name: `append` may move the elements.
+- **C++** writes a reference parameter as a reference ([#3518](https://github.com/Hawkynt/Polypiler/issues/3518)):
+  `void inc(std::int32_t& x)`, called as `inc(x)`, `inc(ply_at(a, i))` or `inc(ply_nonnull(o)->value)`, and
+  `const std::int32_t&` for `in`. A value passed `in` that is read from a place is a copy, `std::int32_t(x)`.
+  C++ leaves the order of arguments and operands open: a variable read beside a call that writes it is read in
+  front of the statement, and a reference in front of an operand with an effect is bound there,
+  `std::int32_t& held_1 = ply_at(a, i);`. An array a call may replace while it has a reference to one of its
+  elements is a `std::shared_ptr`, and the call holds it, as it holds the object of a field. A reference to an
+  element of a list, which a longer list moves, and to one of an array of `bool`, whose elements are bits, is
+  refused by name.
 - **JavaScript and Python** write the accessor box. An exported function keeps its native signature:
   one that takes a parameter `in` takes the value and calls a private implementation `<name>Refs`,
   which every call inside the module calls directly (`ReferenceLegalization.Exported`); one that takes

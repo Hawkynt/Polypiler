@@ -38,6 +38,12 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
   its source. Below that, and in JavaScript, it is a copy taken when it is made. The C# frontend
   therefore accepts `MemoryMarshal.Cast`/`AsBytes` only into a read-only span. A copy behaves
   differently only when the source changes while the result is still read.
+- **Views that are only read.** Frontends write the source of a copy as a writable view: `a.AsSpan().CopyTo(r)`,
+  `r.set(a)`. C++ makes it a read-only one, `std::span<const T>`, where the operation it stands in reads it and
+  keeps nothing of it: the source of `ViewCopy` and `ViewTryCopy`, both sides of `ViewEqual`, the operand of
+  `ViewToArray`, `ViewLength`, `LoadLittle` and `LoadBig`, with the slices and reinterpretations between (#3563).
+  Its container counts as read: a parameter is `const std::vector<T>&`, which takes a temporary, and an array
+  nothing else writes is a `constexpr std::array`. A view kept in a variable and a volatile one stay as they are.
 - **Endian access.** `LoadLittle`, `LoadBig`, `StoreLittle` and `StoreBig` take a view of bytes
   wherever they take a `u8[]`. On a view, a value outside it traps with `ArgumentOutOfRange`, as
   `BinaryPrimitives` on a span throws.
