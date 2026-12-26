@@ -138,7 +138,7 @@ public static partial class GoEmitter {
       var (pointer, text) = first ? (0, 1) : (1, 0);
       operands[pointer] = this.Named(operands[pointer], _nullableString);
       // The other string is evaluated whether the pointer is nil or not.
-      if (this.Calls(first ? right : left) || ReadsState(first ? right : left))
+      if (this.Calls(first ? right : left) || this.ReadsState(first ? right : left))
         operands[text] = this.Hoist(operands[text], IrType.String);
 
       var test = new GoBinary(operands[pointer], op == "==" ? "!=" : "==", Name("nil")) { Type = IrType.Bool };

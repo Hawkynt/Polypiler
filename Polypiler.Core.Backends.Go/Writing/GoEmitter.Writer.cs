@@ -70,6 +70,8 @@ public static partial class GoEmitter {
     /// <summary>The package of a module as one file: its declarations in source order, the helpers after them, which the emitter puts into a file of their own.</summary>
     public GoFile Module(IrModule module) {
       module = GoUnreadLocals.Separate(GoStringArrays.Restore(GoBlockValues.Restore(module)));
+      // In front of the word calls and the indexes, which read the integers.
+      module = module with { Functions = WithoutFloats(module) };
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 

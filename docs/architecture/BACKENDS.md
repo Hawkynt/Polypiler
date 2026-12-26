@@ -160,6 +160,7 @@ and why:
 | `Polypiler.Core.Backends.Kotlin/Helpers/KotlinHelpers.cs` | The semantics of the IR Kotlin's operators state otherwise, each a private function built as a tree: the signed quotient and remainder that trap on the smallest value divided by -1 (Kotlin wraps), the checked sum, difference and product of the unsigned types and of the 8- and 16-bit steps (`Math.addExact` takes `Int` and `Long` only), the checked conversions between integers and from floating point, the `u64` to `f32` conversion Kotlin rounds twice, the sign of a floating-point number that traps on a NaN, the rounding with ties away from zero, and the copy between arrays that traps before it copies: operations of the IR on the representation of the target, for which the IR has no weaker operation. |
 | `Polypiler.Core.Backends.Rust/Helpers/BigInts.cs` | The arbitrary-precision integer has no type in Rust's standard library: `PlyBigInt`, a sign and 32-bit digits, is the representation of the IR's `bigint`, and its functions (`ply_big`, `ply_big_parse`, `ply_big_add`, `ply_big_sub`, `ply_big_mul`, `ply_big_div`, `ply_big_rem`, `ply_big_and`, `ply_big_or`, `ply_big_xor`, `ply_big_neg`, `ply_big_not`, `ply_big_shift`, `ply_big_low`, `ply_big_fit`, `ply_big_to_f64`, `ply_big_of_f64` and the magnitude functions they call) are the operations themselves on it, converted from num-bigint (MIT, `THIRD-PARTY-NOTICE.num-bigint.txt`); the IR has no type the library could write them in. |
 | `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.BigInts.cs` | The C++ standard library has no integer beyond 64 bits: `PlyBigInt`, a sign and 32-bit digits, up to nine of them in the value itself and more in a `std::vector` (#3255), is the representation of the IR's `bigint`, and its operators, `low`, `fit<T>`, `to_double` and `of_double` are the operations themselves on it, converted from num-bigint (MIT, `THIRD-PARTY-NOTICE.num-bigint.txt`); the IR has no type the library could write them in (#3239). |
+| `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.Appends.cs` | `insert` of a `std::vector` takes no range of the vector itself and tests no bounds: `ply_append` and `ply_append_all` are one `insert` where the range lies inside another list, and else append one element a pass and throw behind the last one there is, as the loop of the source does (#3435). |
 | `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.Steps.cs` | C++ leaves the overflow of a signed integer as wide as `int` or wider undefined, where a step of the IR wraps around: `ply_post_inc`, `ply_post_dec`, `ply_pre_inc` and `ply_pre_dec` compute the step in the unsigned type and store it in the variable they are given by reference, which a function of the library cannot take (#3359). |
 | `Polypiler.Core.Backends.Rust/Helpers/Strings.cs` | A string of Rust is its UTF-16 code units, `Vec<u16>` or `&[u16]`, since `str` is UTF-8 and holds no lone surrogate: the searches, the split, the trim with the IR's white-space tables, the padding and the replacements work on that representation, which the IR has no type for (`ply_utf16`, `ply_position`, `ply_index_of`, `ply_last_index_of`, `ply_replace`, `ply_replace_first`, `ply_split`, `ply_trim`, `ply_pad`). The same file holds the other forms of Rust's own the backend writes once: `ply_non_null` and `ply_value` read an `Option` that a test before has to hold a value, `ply_with` holds the `Mutex` of a global for one access, the `ply_list_*`, `ply_map_*`, `ply_set_*` and `ply_slot_*` functions keep a list's checked indices and the order of the slots of .NET's `Dictionary` and `HashSet` on a vector. |
 | `Polypiler.Core.Backends.Rust/Helpers/Strings.Results.cs` | The same helpers of `Strings.cs` that trap, in the form the trap policy `result` takes (#1415): the trap as the value, an `Option`, or a `Result` of the error each trap is given, since a panic is no value a caller can turn into an error. The same representation, not another algorithm. |
@@ -324,8 +325,46 @@ nobody reads it:
 | `n++` of an `i64` | `lload n`, `lconst_1`, `ladd`, `lstore n` |
 
 A step that traps is computed and checked first and stored behind the check, so a handler finds the variable
-as it was. A variable a closure shares or a reference leads to, a global and an element are no slot: they
-are read, stepped and written.
+as it was. A variable a closure shares or a reference leads to is no slot: it is read, stepped and written.
+
+An element and a global step on the operand stack ([#3530](https://github.com/Hawkynt/Polypiler/issues/3530)), the way
+`javac` writes them, so a decoder that reads `data[pos++]` with a `ref int pos`, an `int[1]` on the JVM, stays short.
+The array and the index are evaluated once, and a value nobody reads is not copied:
+
+| Source | Instructions |
+| --- | --- |
+| `at[0]++;` | `aload at`, `iconst_0`, `dup2`, `iaload`, `iconst_1`, `iadd`, `iastore` |
+| `data[at[0]++]` | the same with `dup_x2` behind `iaload` for the old value |
+| `++at[0]`, read | the same with `dup_x2` behind `iadd` for the new value |
+| `total++` of a global, read | `getstatic`, `dup`, `iconst_1`, `iadd`, `putstatic` |
+
+A `long` or `double` is copied with `dup2_x2`, or `dup2` where it is a global. An element of a view is read and written
+with the `get` and `set` of its class ([#3535](https://github.com/Hawkynt/Polypiler/issues/3535)).
+
+## Array lengths in the JVM backend
+
+The IR traps on a negative array length. The test stands only where the length may be negative
+([#3529](https://github.com/Hawkynt/Polypiler/issues/3529), `EmitArrayLength` in `JvmEmitter.Codegen.cs`): `JvmValueBounds`
+knows it is not for a constant, the length of an array, text or list, an unsigned number of up to 16 bits, a mask,
+and a variable that only gets such values. `new byte[16]` is `bipush 16`, `newarray byte`. Any other length is
+tested on the operand stack with `dup` and `ifge`, in front of the allocation. A `stackalloc` follows the same rule.
+
+## Decided conditions in the JVM backend
+
+A frontend gives a constant for a test the types decide, `if (data == null)` of a list that is always there.
+The JVM backend neither loads nor tests it and writes only the side that runs
+([#3517](https://github.com/Hawkynt/Polypiler/issues/3517), `Decided` in `JvmEmitter.Conditions.cs`), because
+HotSpot counts the bytes of a method, dead ones too, when it decides what to inline:
+
+| Condition | Code |
+| --- | --- |
+| a constant, `!`, `&&` and `\|\|` of constants | none |
+| `x && true`, `x \|\| false` | that of `x` |
+| `x && false`, `x \|\| true`, `x` pure | none |
+| `x() && false`, `x() \|\| true` | `x()` runs and its value is dropped |
+
+It holds for `if`, `?:`, the loops, the filter of a handler and a condition kept as a value. A comparison of two
+constants is left to O0001.
 
 ## Views in the JVM backend
 

@@ -53,10 +53,10 @@ public sealed class IntegralFloatTests {
     Assert.That(legalized.Functions.Single(function => function.Name == "g").Locals.Single(local => local.Name == "p").Type, Is.EqualTo(IrType.F64));
   }
 
-  /// <summary>The number after the largest is no index: the conversion is checked, and only it.</summary>
+  /// <summary>The number after the largest is no index: Go tests the sum of 64 bits, which is not cut to 32 (#3461).</summary>
   [Test]
-  public void AnIndexOfUnknownRange_StaysChecked()
-    => Assert.That(string.Join("\n", GoFixtures.Translate(_module.Value).Files!.Select(file => file.Content)), Does.Contain("plyConvInt64ToInt32(int64(").And.Contain("panic(\"integer overflow\")"));
+  public void AnIndexOfUnknownRange_IsNotCut()
+    => Assert.That(string.Join("\n", GoFixtures.Translate(_module.Value).Files!.Select(file => file.Content)), Does.Match(@"\[int64\([a-z]+\)[^\]]*\]").And.Not.Contain("plyConvInt64ToInt32("));
 
   [Test]
   public void TheOptions_SwitchThePassOff() {

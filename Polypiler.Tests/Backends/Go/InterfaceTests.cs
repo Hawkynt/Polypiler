@@ -89,14 +89,14 @@ public sealed class InterfaceTests {
   public void AMethod_HasOneNameInTheInterfaceAndItsClasses() {
     var text = Of("public interface I { int Get(int x); int Get(int x, int y); int Value { get; } byte ReadByte(); } public interface L { int value(); } public interface N : I, L { } "
       + "public sealed class A : I { public int GetX; public int Get(int x, int y) => 1; public int Get(int x) => 2; public int Value => 3; public byte ReadByte() => 4; public int value() => 5; } "
-      + "public sealed class B : N { int I.Get(int x) => 6; public int Get(int x) => 7; public int Get(int x, int y) => 8; public int Value => 9; public byte ReadByte() => 10; public int value() => 11; } "
+      + "public sealed class B : N { public int Get(long x) => 7; public int Get(int x) => 6; public int Get(int x, int y) => 8; public int Value => 9; byte I.ReadByte() => 10; public int value() => 11; } "
       + "public static class S { public static int F(I i, N n) => i.Get(1) + i.Get(1, 2) + i.Value + i.ReadByte() + n.value(); }");
     Assert.Multiple(() => {
       Assert.That(text, Does.Contain("type I interface {\n\tGet(x int32) int32\n\tGet2(x, y int32) int32\n\tValueProperty() int32\n\tReadByte_() uint8\n}"));
       Assert.That(text, Does.Contain("type L interface {\n\tValue() int32\n}"));
       Assert.That(text, Does.Contain("func (a *A) Get(x int32) int32 {\n\treturn 2").And.Contain("func (a *A) Get2(x, y int32) int32 {\n\treturn 1"));
       Assert.That(text, Does.Contain("func (a *A) ValueProperty() int32 {\n\treturn 3").And.Contain("func (a *A) Value() int32 {\n\treturn 5"));
-      Assert.That(text, Does.Contain("func (b *B) Get(x int32) int32 {\n\treturn 6").And.Contain("func (b *B) Get3(x int32) int32 {\n\treturn 7"));
+      Assert.That(text, Does.Contain("func (b *B) Get(x int32) int32 {\n\treturn 6").And.Contain("func (b *B) Get3(x int64) int32 {\n\treturn 7").And.Contain("func (b *B) ReadByte_() uint8 {\n\treturn 10"));
       Assert.That(text, Does.Contain("i.Get(1) + i.Get2(1, 2) + i.ValueProperty() + int32(i.ReadByte_()) + n.Value()"));
     });
   }

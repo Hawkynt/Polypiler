@@ -9,8 +9,9 @@ namespace Polypiler.Core.Backends.Jvm;
 
 /// <summary>
 /// One walk over a function in the order it runs, which finds the whole numbers its variables and expressions have. A
-/// condition narrows what it compares. A loop is followed pass by pass as long as each test has one outcome only; any
-/// other one ends in a state that a further pass does not change.
+/// condition narrows what it compares. A loop is followed pass by pass as long as each test has one outcome only, or it is
+/// at an end after a few; any other one ends in a state that a further pass does not change. A field of an object in a
+/// variable is known as a variable is, up to where something else may write a field of its name (#3607).
 /// </summary>
 /// <param name="facts">What is known of the module.</param>
 /// <param name="function">The function; <see langword="null"/> for the initializer of a global.</param>
@@ -19,6 +20,13 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
 
   /// <summary>The most passes of one loop that are followed; the test behind the last one is too.</summary>
   private const int Passes = 256;
+
+  /// <summary>
+  /// The most passes of a loop that are followed though each may be the last, as that over the bytes of a seed, of which
+  /// there are eight at most (#3592): it takes nine to see that the ninth never runs. A longer loop than one over a
+  /// block of 16 bytes ends in a fixed point, and so does one that writes no variable of an arbitrary-precision integer.
+  /// </summary>
+  private const int OpenPasses = 17;
 
   /// <summary>The most passes of all loops of one walk that are followed: of 80 rounds with 8 bytes each it takes 720.</summary>
   private const int AllPasses = 1024;
@@ -60,6 +68,9 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
 
   /// <summary>Whether what is seen can happen, and not only as far as a fixed point still being looked for says.</summary>
   private bool _real = depth == 0;
+
+  /// <summary>Whether the number of a field was ever known, so that there may be one to forget.</summary>
+  private bool _knowsFields;
 
   /// <summary>The passes of loops followed so far.</summary>
   private int _passes;
@@ -122,12 +133,12 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
   }
 
   /// <summary>Every statement of a block, those inside its expressions included.</summary>
-  private static IEnumerable<IrStmt> Statements(IrStmt statement) => (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement))
+  internal static IEnumerable<IrStmt> Statements(IrStmt statement) => (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement))
     .Concat(IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Select(node => node switch { IrLambda lambda => lambda.Body, IrBlockValue value => value.Body, _ => null }).OfType<IrStmt>())
     .SelectMany(Statements).Prepend(statement);
 
   /// <summary>The variables some blocks write.</summary>
-  private static HashSet<IrLocal> Written(IEnumerable<IrBlock> blocks) {
+  internal static HashSet<IrLocal> Written(IEnumerable<IrBlock> blocks) {
     var written = new HashSet<IrLocal>();
     foreach (var block in blocks) {
       written.UnionWith(IrTree.Nodes(block).Select(node => node switch { IrBind bind => bind.Local, IrStep { Target: IrLocalRef target } => target.Local, _ => null }).OfType<IrLocal>());
@@ -141,6 +152,50 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
     => left is null ? right
       : right is null || ReferenceEquals(left, right) ? left
       : _nothing.AddRange(left.Where(pair => right.ContainsKey(pair.Key)).Select(pair => KeyValuePair.Create(pair.Key, pair.Value.With(right[pair.Key]))));
+
+  // The fields.
+
+  /// <summary>
+  /// What stands for a field in the state: a variable of the type of its object, whose name is that of the variable that
+  /// holds the object and that of the field, between them a character no name has. <see langword="null"/> for a field that
+  /// is not followed, or of an object that no variable of the function alone holds.
+  /// </summary>
+  private IrLocal? Place(IrExpr expression)
+    => expression is IrFieldLoad { Target: IrLocalRef { Local: { IsReference: false, Type.IsObject: true } holder }, Field: var field } && facts.IsFollowed(field) && !this._placed.Contains(holder)
+      ? new($"{holder.Name}\0{field.Name}", holder.Type)
+      : null;
+
+  private static bool IsPlace(IrLocal local) => local.Name.Contains('\0');
+
+  /// <summary>A state without some variables and without every field, which code that is not followed may have written.</summary>
+  private static State Without(State state, IEnumerable<IrLocal> written) => state.RemoveRange(written.Concat(state.Keys.Where(IsPlace)));
+
+  /// <summary>Puts a number into a field: a field of its name of any other object may be the same one.</summary>
+  private void WriteField(IrFieldLoad place, JvmWholeRange? range) {
+    if (this._state is null || !facts.IsFollowed(place.Field))
+      return;
+
+    this.Forget(name => name == place.Field.Name);
+    if (range is not { } known || this.Place(place) is not { } own)
+      return;
+
+    this._state = this._state.SetItem(own, known);
+    this._knowsFields = true;
+  }
+
+  /// <summary>Forgets the fields of some names.</summary>
+  private void Forget(Func<string, bool> isWritten) {
+    if (this._knowsFields)
+      this._state = this._state?.RemoveRange(this._state.Keys.Where(local => IsPlace(local) && isWritten(local.Name[(local.Name.IndexOf('\0') + 1)..])));
+  }
+
+  /// <summary>Forgets the fields that evaluating an expression may write, its operands aside.</summary>
+  private void Forget(IrExpr expression) {
+    if (!this._knowsFields || facts.WritesOf(expression) is not { WritesAnything: true } writes)
+      return;
+
+    this.Forget(name => writes.WritesEverything || writes.Writes.Contains(new(IrPlaceKind.Field, name)));
+  }
 
   // The statements.
 
@@ -186,7 +241,10 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
         break;
       case IrForEachCollection or IrForEachSequence:
         this.Visit(IrTree.Expressions(statement)[0]);
+        // What gives the elements may be code of the module, and runs in front of every pass and behind the last one.
+        this.Forget(_ => true);
         this.Loop(null, IrTree.Blocks(statement), false);
+        this.Forget(_ => true);
         break;
       case IrSwitch choice:
         this.Switch(choice);
@@ -212,10 +270,13 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
         this.Visit(store.Index);
         this.Stored(store.Array, store.Value, this.Visit(store.Value));
         break;
-      case IrFieldStore store:
+      case IrFieldStore store: {
         this.Visit(store.Target);
-        this.Stored(new IrFieldLoad(store.Target, store.Field), store.Value, this.Visit(store.Value));
+        var (place, stored) = (new IrFieldLoad(store.Target, store.Field), this.Visit(store.Value));
+        this.Stored(place, store.Value, stored);
+        this.WriteField(place, stored);
         break;
+      }
       case IrGlobalAssign assign:
         this.Stored(new IrGlobalRef(assign.Global), assign.Value, this.Visit(assign.Value));
         break;
@@ -223,8 +284,14 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
         foreach (var expression in IrTree.Expressions(statement))
           if (this.Visit(expression) is var value && statement is not IrExprStmt)
             this.Stored(null, expression, value);
-        foreach (var block in IrTree.Blocks(statement))
+        // Between two elements of a sequence, and where a resource is given back, other code runs.
+        if (statement is not IrExprStmt)
+          this.Forget(_ => true);
+        foreach (var block in IrTree.Blocks(statement)) {
           this.Block(block);
+          this.Forget(_ => true);
+        }
+
         if (statement is IrThrow or IrRethrow or IrYieldBreak)
           this._state = null;
         break;
@@ -235,6 +302,8 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
     if (this._state is null)
       return;
 
+    if (this._knowsFields && local.Type.IsObject)
+      this._state = this._state.RemoveRange(this._state.Keys.Where(place => place.Name.StartsWith(local.Name + '\0', StringComparison.Ordinal)));
     this._state = range is { } known && !this._placed.Contains(local) ? this._state.SetItem(local, known) : this._state.Remove(local);
     if (this._real)
       this._written[local] = this._written.TryGetValue(local, out var before) ? before is { } some && range is { } more ? some.With(more) : null : range;
@@ -275,7 +344,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
     this.Block(attempt.Body);
     var after = this._state;
     foreach (var clause in attempt.Catches) {
-      this._state = entry.RemoveRange(Written([attempt.Body]));
+      this._state = Without(entry, Written([attempt.Body]));
       if (clause.Filter is not null)
         this.Visit(clause.Filter);
       this.Block(clause.Body);
@@ -287,9 +356,9 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
       return;
 
     this._frames.RemoveAt(this._frames.Count - 1);
-    this._state = entry.RemoveRange(Written([attempt.Body, .. attempt.Catches.Select(clause => clause.Body)]));
+    this._state = Without(entry, Written([attempt.Body, .. attempt.Catches.Select(clause => clause.Body)]));
     this.Block(attempt.Finally!);
-    this._state = this._state is null ? null : after?.RemoveRange(last.Finally!);
+    this._state = this._state is null || after is null ? null : Without(after, last.Finally!);
   }
 
   /// <summary>Takes the state to the loop or switch a <c>break</c> or <c>continue</c> leaves, past every <c>finally</c> on the way.</summary>
@@ -297,7 +366,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
     for (var index = this._frames.Count - 1; this._state is not null; --index) {
       var frame = this._frames[index];
       if (frame.Finally is { } written)
-        this._state = this._state.RemoveRange(written);
+        this._state = Without(this._state, written);
       else if (!continues || frame.IsLoop) {
         if (continues)
           frame.Continued = Join(frame.Continued, this._state);
@@ -314,6 +383,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
   private void Loop(IrExpr? condition, IReadOnlyList<IrBlock> blocks, bool runsFirst) {
     var entry = this._state!;
     State? left = null;
+    var open = 0;
     for (var pass = 0; pass <= Passes && condition is not null && this._passes < AllPasses; ++pass) {
       ++this._passes;
       left = Join(left, this.Pass(condition, blocks, runsFirst));
@@ -322,7 +392,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
         return;
       }
 
-      if (this._open)
+      if (this._open && (++open >= OpenPasses || !facts.Gathers(blocks[0])))
         break;
     }
 
@@ -448,6 +518,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
       return null;
 
     var range = this.Value(expression);
+    this.Forget(expression);
     if (this._real && this._state is not null)
       this._seen[expression] = this._seen.TryGetValue(expression, out var before) ? before is { } some && range is { } more ? some.With(more) : null : range;
     return range;
@@ -457,7 +528,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
     var type = expression.Type;
     switch (expression) {
       case IrBigConst constant:
-        return constant.Value.GetBitLength() < 120 ? JvmWholeRange.Of((Int128)constant.Value) : JvmWholeRange.All;
+        return JvmWholeRange.Of(constant.Value);
       case IrConst constant when type.Integral.IsInteger:
         return JvmWholeRange.Of(IrOperators.Number(type.Integral, constant.Value));
       case IrConst { Type.Kind: IrTypeKind.F64 } constant:
@@ -508,6 +579,10 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
         this._state = Join(present, this._state);
         return OfType(type);
       }
+      case IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Arguments: [var one, var other] } bound:
+        return (this.Visit(one), this.Visit(other)) is ( { } first, { } second)
+          ? bound.Op == IrIntrinsicOp.Min ? new(Int128.Min(first.Low, second.Low), Int128.Min(first.High, second.High)) : new(Int128.Max(first.Low, second.Low), Int128.Max(first.High, second.High))
+          : OfType(type);
       case IrCall call:
         return this.Call(call);
       case IrLambda lambda:
@@ -584,6 +659,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
     if (expression is IrThrowExpression)
       this._state = null;
     return expression switch {
+      IrFieldLoad when this.Place(expression) is { } place && this._state is not null && this._state.TryGetValue(place, out var held) => held,
       IrArrayLength
         or IrIntrinsic { Op: IrIntrinsicOp.StrLength or IrIntrinsicOp.ViewLength }
         or IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.MapCount or IrCollectionOp.SetCount } => new(0, int.MaxValue),

@@ -198,7 +198,8 @@ public sealed class JvmWordCopiesTests {
       function own(v) { let word = v & M; word = word ^ (word >> 9n); return word; }
       export function f(n) { return (own(BigInt(n)) ^ mix(BigInt(n) & M)).toString(); }
       """);
-    var found = Enumerable.Range(1, 60).Select(step => JvmWords.Run(module, step * 50)).ToList();
+    // Between the two limits are 18 visits, wherever they are; a step has to be shorter.
+    var found = Enumerable.Range(1, 200).Select(step => JvmWords.Run(module, step * 10)).ToList();
     var kinds = found.Select(words => ReferenceEquals(words, module) ? 0 : Names(words).Contains("mix$word") ? 2 : 1).ToArray();
     Assert.That(kinds, Is.Ordered, string.Join("", kinds));
     Assert.That(kinds.Distinct(), Is.EqualTo(new[] { 0, 1, 2 }), string.Join("", kinds));

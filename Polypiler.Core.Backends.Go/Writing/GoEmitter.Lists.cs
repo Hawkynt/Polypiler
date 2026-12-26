@@ -23,7 +23,7 @@ public static partial class GoEmitter {
     private static GoExpr Items(GoExpr list) => list is GoUnary { Op: "&" } address ? address.Operand : new GoStar(list);
 
     /// <summary>The element of a list at an index: <c>(*l)[i]</c>.</summary>
-    private static GoIndex Item(GoExpr list, GoExpr index) => new(Items(list), index);
+    private GoIndex Item(GoExpr list, GoExpr index) => this.ElementAt(Items(list), index);
 
     /// <summary>The statement <c>*l = value</c>.</summary>
     private static GoAssign Become(GoExpr list, GoExpr value) => new([Items(list)], "=", [value]);
@@ -69,8 +69,8 @@ public static partial class GoEmitter {
         case IrCollectionOp.ListCount:
           return this.Conversion(IrType.I32, Call(Name("len"), Items(this.Expression(operation.Arguments[0]))));
         case IrCollectionOp.ListGet: {
-          var operands = this.ListOperands(operation.Arguments[0], Unclamped(operation.Arguments[1]));
-          return Item(operands[0], operands[1]);
+          var operands = this.ListOperands(operation.Arguments[0], this.Unclamped(operation.Arguments[1]));
+          return this.Item(operands[0], operands[1]);
         }
         case IrCollectionOp.ListRemoveLast:
           return this.RemovedLast(operation);
@@ -173,7 +173,7 @@ public static partial class GoEmitter {
       var list = this.Named(this.Expression(operation.Arguments[0]), type);
       var result = Name(this.Temporary());
       var count = Name(this.Fresh("n"));
-      GoExpr last = Item(list, new GoBinary(count, "-", new GoInt(1)));
+      GoExpr last = this.Item(list, new GoBinary(count, "-", new GoInt(1)));
       if (operation.Type.IsOptional)
         last = new GoUnary("&", new GoIndex(new GoComposite(new GoArrayType(null, this.TypeOf(type.Element!)), [last]), new GoInt(0)));
 
@@ -188,14 +188,14 @@ public static partial class GoEmitter {
       if (value is IrBinary { Left: IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef read, var at] } } binary && list is IrLocalRef written
         && read == written && at == index && index is IrLocalRef or IrConst && Compound(binary) is { } op && !Calls(binary.Right)
         && binary.Op is not (IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical)) {
-        var place = Item(this.Expression(list), this.Expression(index));
+        var place = this.Item(this.Expression(list), this.Expression(index));
         return op is "+" or "-" && binary.Right is IrConst { Value: 1 } && !binary.Type.IsFloat
           ? new GoIncDec(place, op == "+")
           : new GoAssign([place], op + "=", [this.Expression(binary.Right)]);
       }
 
-      var operands = this.ListOperands(list, Unclamped(index), value);
-      return new GoAssign([Item(operands[0], operands[1])], "=", [operands[2]]);
+      var operands = this.ListOperands(list, this.Unclamped(index), value);
+      return new GoAssign([this.Item(operands[0], operands[1])], "=", [operands[2]]);
     }
 
     /// <summary>
@@ -277,7 +277,7 @@ public static partial class GoEmitter {
       var index = Name(this.Temporary());
       var body = this.Pass(loop);
       if (isRead)
-        body.Insert(0, new GoAssign([Name(this.LocalName(element))], ":=", [Item(list, index)]));
+        body.Insert(0, new GoAssign([Name(this.LocalName(element))], ":=", [this.Item(list, index)]));
 
       return [new GoFor(new GoAssign([index], ":=", [new GoInt(0)]), new GoBinary(index, "<", Call(Name("len"), Items(list))), new GoIncDec(index, true), new GoBlock(body))];
     }

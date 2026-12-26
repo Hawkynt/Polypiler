@@ -66,11 +66,10 @@ internal static class GoInterfaceCases {
     }
 
     public sealed class Two : ISized, IText {
-      int ISized.Size(int unit) => unit + 1;
       public int Size(int unit) => unit + 2;
       public int Size(int unit, int more) => unit + more;
       public int Pack(int a, int b) => 5;
-      public string Tell(string prefix) => "two";
+      string IText.Tell(string prefix) => "two";
       public bool Has(string text) => false;
     }
 

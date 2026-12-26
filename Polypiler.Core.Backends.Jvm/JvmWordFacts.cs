@@ -36,10 +36,27 @@ internal sealed class JvmWordFacts {
   private readonly HashSet<string> _values;
 
   private readonly HashSet<string> _small;
+
+  /// <summary>The names of the fields that no code outside of the module is meant to name.</summary>
+  private readonly HashSet<string> _internal;
+
+  /// <summary>Those of them no reference is bound to, which a write through it would change unseen.</summary>
+  private readonly HashSet<string> _followed;
+
+  /// <summary>Those of them of which, as far as is known, no read needs more than the low 64 bits (#3611).</summary>
+  private readonly HashSet<string> _low;
+
+  /// <summary>What the functions of the module write.</summary>
+  private readonly IrEffectTable _effects;
+
+  private readonly Dictionary<IrExpr, IrEffects> _writes = new(ReferenceEqualityComparer.Instance);
+
   private readonly Dictionary<string, JvmWholeRange?[]> _arguments = new(StringComparer.Ordinal);
   private readonly Dictionary<string, JvmWholeRange?> _results = new(StringComparer.Ordinal);
   private readonly Dictionary<string, JvmWordWalk> _walks = new(StringComparer.Ordinal);
   private readonly Dictionary<string, HashSet<IrLocal>> _words = new(StringComparer.Ordinal);
+  private readonly Dictionary<string, HashSet<IrLocal>> _pairs = new(StringComparer.Ordinal);
+  private readonly Dictionary<IrBlock, bool> _gathers = new(ReferenceEqualityComparer.Instance);
   private readonly Dictionary<IrModuleConst, JvmWholeRange?> _constants = new(ReferenceEqualityComparer.Instance);
   private int _visits;
   private int _round;
@@ -58,9 +75,14 @@ internal sealed class JvmWordFacts {
   public JvmWordFacts(IrModule module, int budget) {
     this._budget = budget;
     this._module = module;
+    this._internal = JvmWordFields.Internal(module);
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     var initial = module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).ToList();
     var nodes = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(initial).ToList();
+    this._followed = [.. this._internal.Except(nodes.OfType<IrRef>().Select(reference => reference.Place).OfType<IrFieldLoad>().Select(place => place.Field.Name))];
+    // A field the module never reads is there for somebody else.
+    this._low = [.. this._followed.Intersect(nodes.OfType<IrFieldLoad>().Select(load => load.Field.Name))];
+    this._effects = IrEffectQuery.Of(module);
     this._values = nodes.Select(node => node switch {
       IrFunctionRef reference => reference.Function,
       IrBoundMethod bound => bound.Method.Function,
@@ -70,7 +92,7 @@ internal sealed class JvmWordFacts {
     this._members = module.Types.OfType<IrClassType>().SelectMany(type => type.Methods.Select(method => method.Function).Concat(type.Constructors.Select(constructor => constructor.Function))).ToHashSet(StringComparer.Ordinal);
     var first = initial.OfType<IrCall>().Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
     this._own = module.Functions.Where(function => !function.IsPublic && function.Defaults.Count == 0 && called.Contains(function.Name)).Select(function => function.Name).Except(this._values).Except(this._members).Except(first).ToHashSet(StringComparer.Ordinal);
-    this.Arrays = new(module, this._own, first.Union(this._values).Union(this._members).ToHashSet(StringComparer.Ordinal));
+    this.Arrays = new(module, this._own, first.Union(this._values).Union(this._members).ToHashSet(StringComparer.Ordinal), JvmWordFields.InternalArrays(module));
     this._small = module.Functions.Where(function => IrTree.Nodes(function.Body).Take(Small + 1).Count() <= Small).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
     // A caller of an exported function may give it arrays of any numbers; an element an address leads to may get any.
     this.HoldsWords = !this.Arrays.IsMixed && !module.Functions.Any(function => function.IsPublic && function.Parameters.Any(parameter => Holds(parameter.Type) && !JvmWordArrays.IsArray(parameter.Type))) && !nodes.Any(node => node is IrRef { Type.IsBigInt: true });
@@ -84,6 +106,33 @@ internal sealed class JvmWordFacts {
 
   /// <summary>Whether only calls in functions of the module reach a function, so that its parameters and its result can change.</summary>
   public bool IsOwn(string function) => this._own.Contains(function);
+
+  /// <summary>Whether a field holds words alone and is no part of the interface of its class, so that it can be a <c>long</c> (#3577).</summary>
+  public bool IsWordField(IrField field) => field.Type.IsBigInt && this._internal.Contains(field.Name) && this.Arrays.HasWords(field);
+
+  /// <summary>
+  /// Whether a field is a <c>long</c>: one of words, or one that gets other numbers too, of which every read gives a word at
+  /// that place or needs the low 64 bits alone (#3611). Of the latter there are at first all that can be, then those without
+  /// the ones of <see cref="Widen(IrField)"/>.
+  /// </summary>
+  public bool IsHeldField(IrField field) => this.IsWordField(field) || field.Type.IsBigInt && this._low.Contains(field.Name);
+
+  /// <summary>Takes a field back that is read whole at a place where it may be no word.</summary>
+  /// <returns>Whether it was held in a <c>long</c> until now, though it is none of words.</returns>
+  public bool Widen(IrField field) => !this.IsWordField(field) && this._low.Remove(field.Name);
+
+  /// <summary>Whether the numbers of a field are known where the function that writes it goes on (#3607).</summary>
+  public bool IsFollowed(IrField field) => field.Type.IsBigInt && this._followed.Contains(field.Name);
+
+  /// <summary>What evaluating an expression may write, its operands aside; <see langword="null"/> for nothing but what the walk sees itself.</summary>
+  public IrEffects? WritesOf(IrExpr expression) {
+    // Neither runs code of the module, though a collection is the worst case to the analysis.
+    if (expression is IrStep or IrBind or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount })
+      return null;
+    if (!this._writes.TryGetValue(expression, out var writes))
+      this._writes[expression] = writes = this._effects.Node(expression);
+    return writes;
+  }
 
   /// <summary>Whether a function is a method or a constructor of a class.</summary>
   public bool IsMember(string function) => this._members.Contains(function);
@@ -105,9 +154,24 @@ internal sealed class JvmWordFacts {
   /// </summary>
   public IReadOnlySet<IrLocal> WordsOf(string function) => this._words.TryGetValue(function, out var words) ? words : ImmutableHashSet<IrLocal>.Empty;
 
-  /// <summary>Takes a variable back that is read whole at a place where it may be no word.</summary>
-  /// <returns>Whether it was held in a <c>long</c> until now.</returns>
-  public bool Widen(string function, IrLocal local) => this._words[function].Remove(local);
+  /// <summary>The variables of a function that are held in two <c>long</c>, as one was not enough (#3629).</summary>
+  public IReadOnlySet<IrLocal> PairsOf(string function) => this._pairs.TryGetValue(function, out var pairs) ? pairs : ImmutableHashSet<IrLocal>.Empty;
+
+  /// <summary>
+  /// Takes a variable back that is read whole at a place where it may be no word: from one <c>long</c> to two, a parameter
+  /// aside, and from there to an arbitrary-precision integer.
+  /// </summary>
+  /// <returns>Whether it was held in one or two until now.</returns>
+  public bool Widen(string function, IrLocal local) {
+    if (!this._words[function].Remove(local))
+      return this._pairs[function].Remove(local);
+    if (!this.IsParameter(function, local))
+      this._pairs[function].Add(local);
+    return true;
+  }
+
+  /// <summary>Whether a variable is a parameter of a function.</summary>
+  public bool IsParameter(string function, IrLocal local) => this._functions[function].Parameters.Contains(local);
 
   /// <summary>Whether an argument of a call goes to a parameter that is held in a <c>long</c>.</summary>
   public bool TakesWord(string function, int index) => this.WordsOf(function) is { Count: > 0 } words && words.Contains(this._functions[function].Parameters[index]);
@@ -127,8 +191,10 @@ internal sealed class JvmWordFacts {
           this.Walk(function);
     } while (this._version != before && this._visits <= this._budget);
 
-    foreach (var (name, walk) in this._walks)
+    foreach (var (name, walk) in this._walks) {
       this._words[name] = [.. walk.Private().Where(local => this._own.Contains(name) || !this._functions[name].Parameters.Contains(local))];
+      this._pairs[name] = [];
+    }
     return this._visits <= this._budget;
   }
 
@@ -171,6 +237,13 @@ internal sealed class JvmWordFacts {
         ? constant.Values.Select(value => JvmWholeRange.Of(IrOperators.Number(type, value))).Aggregate((all, value) => all.With(value))
         : null;
     return range;
+  }
+
+  /// <summary>Whether the body of a loop writes a variable or a followed field of an arbitrary-precision integer, which more passes may show to be a word.</summary>
+  public bool Gathers(IrBlock body) {
+    if (!this._gathers.TryGetValue(body, out var gathers))
+      this._gathers[body] = gathers = JvmWordWalk.Written([body]).Any(local => local.Type.IsBigInt) || JvmWordWalk.Statements(body).OfType<IrFieldStore>().Any(store => this.IsFollowed(store.Field));
+    return gathers;
   }
 
   /// <summary>Counts an expression visited; <see langword="false"/> when there were too many.</summary>

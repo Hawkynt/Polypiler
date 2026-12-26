@@ -45,12 +45,12 @@ internal sealed partial class Lowering {
   /// it, by its constructor, which runs none of the lineage; the values in the literal's order, then
   /// <c>undefined</c> for each field the literal lacks.
   /// </summary>
-  private IrNew RecordObject(ObjectExpression literal, ClassModel made) {
+  private IrExpr RecordObject(ObjectExpression literal, ClassModel made) {
     var values = literal.Properties.Select(property => TypeInference.Plain(property)!.Value).ToDictionary(entry => entry.Key, entry => entry.Value);
     var undefined = new Typed(new IrNull(IrType.Void), JsType.UndefinedValue);
-    return new IrNew(IrType.Object(made.Ir), made.Creator!, [.. Classes.RecordFields(made).Select(field => values.TryGetValue(field.Key, out var value)
+    return this.KindedRecord(new IrNew(IrType.Object(made.Ir), made.Creator!, [.. Classes.RecordFields(made).Select(field => values.TryGetValue(field.Key, out var value)
       ? this.Value(value, field.Ir!.Type)
-      : this.To(undefined, field.Ir!.Type, literal))]);
+      : this.To(undefined, field.Ir!.Type, literal))]), literal, made);
   }
 
   /// <summary>
