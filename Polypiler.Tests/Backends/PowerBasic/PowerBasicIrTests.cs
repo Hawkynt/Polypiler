@@ -437,4 +437,31 @@ public sealed class PowerBasicIrTests {
     Assert.That(text, Does.Contain("tmp = a\n  IF p THEN").And.Contain("G&(arr(), tmp, choice)"));
   }
 
+
+  [Test]
+  public void StandardOutput_PrintsWithoutALineEnd() {
+    var text = Emitted(Module(Function(IrType.Void, [], new IrExprStmt(new IrHost(IrHostOp.WriteOutput, IrType.Void, [new IrStrConst("KAT\n")])))));
+    Assert.That(text, Does.Contain("PRINT \"KAT\" + CHR$(10);"));
+  }
+
+  [Test]
+  public void NullString_IsItsOwnText_ThatOnlyItselfEquals() {
+    var a = new IrLocal("a", IrType.String);
+    var tested = Emitted(Module(new IrFunction("F", true, IrType.Bool, [a], [], new IrBlock([new IrReturn(new IrIsNull(new IrLocalRef(a)))]))));
+    Assert.That(tested, Does.Contain("F% = a = CHR$(0, 110, 117, 108, 108, 0)"));
+    var made = Emitted(Module(Function(IrType.String, [], new IrReturn(new IrNull(IrType.String)))));
+    Assert.That(made, Does.Contain("= CHR$(0, 110, 117, 108, 108, 0)"));
+  }
+
+  [Test]
+  public void StandardError_IsRefusedByName()
+    => Assert.That(Problems(Module(Function(IrType.Void, [], new IrExprStmt(new IrHost(IrHostOp.WriteError, IrType.Void, [new IrStrConst("e")]))))), Does.Contain("Host"));
+
+  [Test]
+  public void ModuleInitializer_RunsOnceBeforeThePublicFunctions() {
+    var setup = new IrFunction("setup", false, IrType.Void, [], [], new IrBlock([new IrWriteLine(new IrStrConst("ready"))]));
+    var module = new IrModule("M", [setup, Function(IrType.I32, [], new IrReturn(I32(1)))]) { Initializer = "setup" };
+    var text = Emitted(module);
+    Assert.That(text, Does.Contain("IF NOT PlyReady THEN\n    CALL PlyInit").And.Contain("SUB PlyInit()\n  PlyReady = -1\n  CALL setup\nEND SUB"));
+  }
 }

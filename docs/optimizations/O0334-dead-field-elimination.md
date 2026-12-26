@@ -57,6 +57,24 @@ global @p: Particle[10000]
 
 Every target: the record declaration loses a member and the code loses assignments, which reads better in generated source as well, and no target compiler may change a record's field set. The storage alternatives (`fields kept` against `field removed`) go through [#155](https://github.com/Hawkynt/Polypiler/issues/155) so that the report carries the byte counts; under every objective the smaller record wins.
 
+## In the PowerBASIC backend
+
+The PowerBASIC backend already removes the fields of classes that no code reads, as part of its
+legalization (`PowerBasicUnreadFields`, [#2832](https://github.com/Hawkynt/Polypiler/issues/2832)).
+A PowerBASIC program shows none of its objects outside itself, so L1 to L5 hold for every class there.
+A field goes when no field of its name is read anywhere in the module and every store into it writes
+the receiver of the constructor or method it stands in. The receiver is never `null`, so no removed
+store could trap. A removed store leaves behind only the effects of its value: nothing of an inert
+value, and only the parts that do something of an array, a list, an optional or a new object. Inert
+values are constants, locals, `null`, optionals, arrays and lists of inert values, and new objects
+whose constructor does nothing but fill the object with inert values. A constructor's call of its
+base stays. The pass repeats until nothing changes, so the objects that only such fields held go
+too. The record of the class loses the field.
+
+Cipher's algorithms keep their year, icons, documentation links and descriptions in fields that only
+a web page reads. Removing them takes along the values PowerBASIC could not hold: a year that may be
+`null`, emoji above code 255, lists of link objects. The general pass described above is still planned.
+
 ## Switching it off
 
 `--disable-opt O0334`; active at `--opt balanced`, `speed`, `size` and `memory`, off at `--opt none`.

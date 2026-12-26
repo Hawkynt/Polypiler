@@ -71,6 +71,9 @@ public static partial class PowerBasicEmitter {
     /// <summary>The pool of the classes that implement an interface, when they share one.</summary>
     private readonly Dictionary<IrInterfaceType, Pool> _interfacePools = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The names of the fields some code reads or writes; a record holds no other.</summary>
+    private readonly HashSet<string> _touchedFields = new(StringComparer.Ordinal);
+
     /// <summary>The receiver of every instance method and constructor, which a call has already found to name an object.</summary>
     private readonly HashSet<IrLocal> _selves = [];
 
@@ -138,7 +141,7 @@ public static partial class PowerBasicEmitter {
       var members = new HashSet<string>(PowerBasicNaming.Reserved, StringComparer.OrdinalIgnoreCase) { TagMember };
       pool.Members.Add(new(TagMember, new("INTEGER")));
       pool.Size = 2;
-      foreach (var field in pool.Classes.SelectMany(type => type.Fields)) {
+      foreach (var field in pool.Classes.SelectMany(type => type.Fields).Where(field => this._touchedFields.Contains(field.Name))) {
         // An array field holds a handle of its array, which the IR shares.
         var storage = field.Type.IsArray ? "LONG" : this.StorageOf(field.Type);
         if (storage is null) {

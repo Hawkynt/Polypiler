@@ -265,7 +265,7 @@ public static class PbPrinter {
         Line(text, depth, "READ " + Expression(read.Target));
         break;
       case PbPrint print:
-        Line(text, depth, "PRINT " + Expression(print.Value));
+        Line(text, depth, "PRINT " + Expression(print.Value) + (print.Continues ? ";" : ""));
         break;
       default:
         throw new ArgumentException($"The statement '{statement.GetType().Name}' cannot be printed.", nameof(statement));

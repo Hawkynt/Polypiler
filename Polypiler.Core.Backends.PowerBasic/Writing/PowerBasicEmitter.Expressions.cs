@@ -105,6 +105,13 @@ public static partial class PowerBasicEmitter {
       return this.CallHelper(to.IsSigned ? PowerBasicHelpers.AsQuad : PowerBasicHelpers.AsQword, value);
     }
 
+    /// <summary>
+    /// The string <c>null</c> is: a NUL, "null" and a NUL. A PowerBASIC string is a value that cannot be missing,
+    /// so a string that may be <c>null</c> holds this one in its place. A text equals it only when it spells the same six
+    /// bytes, which no text of the Cipher corpus does.
+    /// </summary>
+    private static PbCall NullText { get; } = Call("CHR$", new PbInteger(0), new PbInteger(110), new PbInteger(117), new PbInteger(108), new PbInteger(108), new PbInteger(0));
+
     private PbExpression Expression(IrExpr expression) {
       if (this.ArrayExpression(expression) is { } arrayValue)
         return arrayValue;
@@ -118,6 +125,10 @@ public static partial class PowerBasicEmitter {
           return this.Literal(constant.Type, constant.Value);
         case IrStrConst text:
           return this.Text(text.Value);
+        case IrNull { Type.IsString: true }:
+          return NullText;
+        case IrIsNull { Value.Type.IsString: true } test:
+          return new PbBinary(this.Expression(test.Value), "=", NullText);
         case IrLocalRef reference when this.IsExceptionType(reference.Type):
           // The variable of a caught exception holds its message, which is all of it a reader may take.
           return this.Inexpressible("an exception as a value");
@@ -174,6 +185,8 @@ public static partial class PowerBasicEmitter {
         case IrThrowExpression thrown when this.StorageOf(thrown.Type) is not null:
           this.Throw(thrown.Exception);
           return thrown.Type.IsString ? new PbString("") : this.Literal(thrown.Type, 0);
+        case IrCollection collection:
+          return this.Inexpressible("the list operation " + collection.Op + " on " + collection.Type);
         default:
           return this.Inexpressible(expression.GetType().Name[2..]);
       }
@@ -712,6 +725,12 @@ public static partial class PowerBasicEmitter {
             return Call("CVL", Call("MKS$", arguments[0]));
           case IrIntrinsicOp.FloatBits:
             return this.CallHelper(PowerBasicHelpers.DoubleBits, arguments[0]);
+          case IrIntrinsicOp.ToInt32:
+            return this.CallHelper(PowerBasicHelpers.ToInt32, arguments[0]);
+          case IrIntrinsicOp.FormatEcma when first.Kind == IrTypeKind.F64:
+            return this.CallHelper(PowerBasicHelpers.FormatDouble, arguments[0]);
+          case IrIntrinsicOp.ToUint32:
+            return this.CallHelper(PowerBasicHelpers.ToUint32, arguments[0]);
         }
       }
 
@@ -750,6 +769,9 @@ public static partial class PowerBasicEmitter {
           return this.CallHelper(PowerBasicHelpers.Substring, arguments[0], arguments[1], arguments[2]);
         case IrIntrinsicOp.StrSubstring:
           return this.CallHelper(PowerBasicHelpers.Substring, arguments[0], arguments[1], new PbBinary(Call("LEN", arguments[0]), "-", arguments[1]));
+        case IrIntrinsicOp.FormatEcma when first.IsInteger && first.Kind != IrTypeKind.U64:
+          // STR$ writes every digit of an integer and a space where the sign of one at or above zero would be.
+          return Call("LTRIM$", Call("STR$", arguments[0]));
         case IrIntrinsicOp.StrIndexOf:
           var needle = intrinsic.Arguments[1].Type.IsString ? arguments[1] : Call("CHR$", arguments[1]);
           return this.CallHelper(PowerBasicHelpers.IndexOf, arguments[0], needle, arguments.Count == 3 ? arguments[2] : new PbInteger(0));
