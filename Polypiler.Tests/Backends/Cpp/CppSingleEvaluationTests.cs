@@ -95,7 +95,7 @@ public sealed class CppSingleEvaluationTests {
   private static string CppName(string name) => string.Concat(name.Select((unit, index) => char.IsUpper(unit) ? (index > 0 ? "_" : "") + char.ToLowerInvariant(unit) : unit.ToString()));
 
   /// <summary>The array a call makes becomes the copy, without a view; a part of one goes through the helper.</summary>
-  [TestCase("copy_of_none", "std::vector<std::int32_t>(none())")]
+  [TestCase("copy_of_none", "std::make_shared<std::vector<std::int32_t>>(none())")]
   [TestCase("copy_of_part", "ply_to_vector<std::int32_t>(ply_view_of<")]
   [TestCase("fill_of_view", "ply_fill(*held(), 7)")]
   [TestCase("fill_of_array", "ply_fill(*held(), 6)")]

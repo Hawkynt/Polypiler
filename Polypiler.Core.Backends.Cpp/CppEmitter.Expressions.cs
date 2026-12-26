@@ -742,7 +742,7 @@ public static partial class CppEmitter {
       if (collection is { Op: IrCollectionOp.ListSet, Arguments: [var list, var index, var given] }) {
         var element = new IrCollection(IrCollectionOp.ListGet, list.Type.Element!, [list, index]);
         var place = this.EmitCollection(element);
-        return $"({this.EmitCompound(place, element, given) ?? $"{place} = {CppText.Alone(this.EmitTyped(given, given.Type, this.FormOf(list)?.Element))}"})";
+        return $"({this.EmitCompound(place, element, given) ?? $"{place} = {(given is IrConst ? this.EmitGiven(given) : CppText.Alone(this.EmitTyped(given, given.Type, this.FormOf(list)?.Element)))}"})";
       }
 
       var args = this.EmitCollectionArguments(collection);
@@ -752,7 +752,7 @@ public static partial class CppEmitter {
         case IrCollectionOp.ListNew:
           return $"{this.HeldTypeOf(collection)}{{}}";
         case IrCollectionOp.ListFromArray or IrCollectionOp.ListCopyToArray:
-          return $"{this.HeldTypeOf(collection)}({held})";
+          return Made(this.HeldTypeOf(collection), held);
         case IrCollectionOp.ListCount:
           this._sourceIncludes.Add("<cstdint>");
           return $"static_cast<std::int32_t>({CppText.Member(args[0], "size()")})";
@@ -760,7 +760,7 @@ public static partial class CppEmitter {
           this.UseHelper(CppHelpers.ArrayAt);
           return $"{CppHelpers.ArrayAt}({held}, {args[1]})";
         case IrCollectionOp.ListAdd:
-          return CppText.Member(args[0], $"push_back({args[1]})");
+          return CppText.Member(args[0], $"push_back({(collection.Arguments[1] is IrConst number ? this.EmitGiven(number) : args[1])})");
         case IrCollectionOp.ListInsert:
           this.UseHelper(CppHelpers.ListInsert);
           return $"{CppHelpers.ListInsert}({held}, {args[1]}, {args[2]})";
@@ -844,7 +844,7 @@ public static partial class CppEmitter {
       if (IsNamed(range))
         return $"std::vector<{element}>({CppText.Member(code, "begin()")}, {CppText.Member(code, "end()")})";
       if (CppForm.IsContainer(range.Type))
-        return $"std::vector<{element}>({code})";
+        return Made($"std::vector<{element}>", code);
 
       this.UseHelper(CppHelpers.ToVector);
       return $"{CppHelpers.ToVector}<{element}>({code})";
@@ -1260,11 +1260,25 @@ public static partial class CppEmitter {
       return FormatIntLiteral(type, value);
     }
 
-    private static string FormatIntLiteral(IrType type, long value) => type.Kind switch {
-      IrTypeKind.I8 => $"static_cast<std::int8_t>({value.ToString(CultureInfo.InvariantCulture)})",
-      IrTypeKind.U8 => $"static_cast<std::uint8_t>({(value & 0xFF).ToString(CultureInfo.InvariantCulture)}u)",
-      IrTypeKind.I16 => $"static_cast<std::int16_t>({value.ToString(CultureInfo.InvariantCulture)})",
-      IrTypeKind.U16 => $"static_cast<std::uint16_t>({(value & 0xFFFF).ToString(CultureInfo.InvariantCulture)}u)",
+    /// <summary>A constant in a place that names its type, where C++ converts the number itself (#3595).</summary>
+    private string FormatGiven(IrType type, long value) => IsNarrow(type) ? FormatNumber(type, value) : this.FormatScalarConstant(type, value);
+
+    private static bool IsNarrow(IrType type) => type.Kind is IrTypeKind.I8 or IrTypeKind.U8 or IrTypeKind.I16 or IrTypeKind.U16;
+
+    /// <summary>The literal of an integer, with a cast where C++ has none of its type.</summary>
+    private static string FormatIntLiteral(IrType type, long value) => IsNarrow(type) ? $"static_cast<{NarrowName(type)}>({FormatNumber(type, value)})" : FormatNumber(type, value);
+
+    private static string NarrowName(IrType type) => type.Kind switch {
+      IrTypeKind.I8 => "std::int8_t",
+      IrTypeKind.U8 => "std::uint8_t",
+      IrTypeKind.I16 => "std::int16_t",
+      _ => "std::uint16_t"
+    };
+
+    private static string FormatNumber(IrType type, long value) => type.Kind switch {
+      IrTypeKind.I8 or IrTypeKind.I16 => value.ToString(CultureInfo.InvariantCulture),
+      IrTypeKind.U8 => $"{(value & 0xFF).ToString(CultureInfo.InvariantCulture)}u",
+      IrTypeKind.U16 => $"{(value & 0xFFFF).ToString(CultureInfo.InvariantCulture)}u",
       IrTypeKind.I32 => value == int.MinValue ? "(-2147483647 - 1)" : value.ToString(CultureInfo.InvariantCulture),
       IrTypeKind.U32 => $"{unchecked((uint)value).ToString(CultureInfo.InvariantCulture)}u",
       IrTypeKind.I64 => value == long.MinValue ? "(-9223372036854775807LL - 1)" : $"{value.ToString(CultureInfo.InvariantCulture)}LL",

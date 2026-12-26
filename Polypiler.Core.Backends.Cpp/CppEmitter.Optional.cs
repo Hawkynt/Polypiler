@@ -53,7 +53,7 @@ public static partial class CppEmitter {
 
       this._sourceIncludes.Add("<memory>");
       var held = this.HeldTypeOf(made);
-      return $"std::make_shared<{held}>({(code == held + "{}" ? "" : code)})";
+      return $"std::make_shared<{held}>({(code == held + "{}" ? "" : CppText.Within(code, held, '(') ?? code)})";
     }
 
     /// <summary>
@@ -75,8 +75,24 @@ public static partial class CppEmitter {
     /// <summary>An expression in a place with an end of its own, which needs no parentheses around it (<see cref="CppText"/>).</summary>
     private string EmitAlone(IrExpr expression) => CppText.Alone(this.EmitExpr(expression));
 
-    /// <summary>An expression in a place with an end of its own that is a <c>std::string</c>, or may hold one: a constant text is its literal (#3464).</summary>
-    private string EmitGiven(IrExpr expression) => expression is IrStrConst text ? this.EmitLiteral(text) : this.EmitAlone(expression);
+    /// <summary>A new vector of what makes one, which is one already where it is written as the vector or as a new array (#3595).</summary>
+    private static string Made(string vector, string code)
+      => CppText.Within(code, vector, '(') is not null || CppText.Within(code, vector, '{') is not null || CppText.Within(code, CppHelpers.NewArray + vector["std::vector".Length..], '(') is not null
+        ? code
+        : $"{vector}({code})";
+
+    /// <summary>A value where the type it is made of stands in front of the place already: <c>{x}</c> for <c>T{x}</c> (#3595).</summary>
+    private static string Braced(string type, string code) => CppText.Within(code, type, '{') is not null ? code[type.Length..] : code;
+
+    /// <summary>
+    /// An expression in a place with an end of its own that names its type: a constant text is its literal (#3464),
+    /// a constant number has no cast (#3595).
+    /// </summary>
+    private string EmitGiven(IrExpr expression) => expression switch {
+      IrStrConst text => this.EmitLiteral(text),
+      IrConst number => this.FormatGiven(number.Type, number.Value),
+      _ => this.EmitAlone(expression)
+    };
 
     /// <summary>A constant text beside a <c>std::string</c>, or in a place for one.</summary>
     private string EmitLiteral(IrStrConst text) {
@@ -114,7 +130,7 @@ public static partial class CppEmitter {
 
     /// <summary>The elements a new array or list is made of.</summary>
     private string EmitElements(IReadOnlyList<IrExpr> values, IrExpr container)
-      => string.Join(", ", values.Select(value => value is IrStrConst text ? this.EmitLiteral(text) : this.EmitElement(value, container)));
+      => string.Join(", ", values.Select(value => value is IrStrConst or IrConst ? this.EmitGiven(value) : this.EmitElement(value, container)));
 
     private string EmitConditional(IrConditional choice) {
       var form = this.FormOf(choice);

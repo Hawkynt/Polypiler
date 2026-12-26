@@ -237,7 +237,7 @@ public static partial class CppEmitter {
         foreach (var sf in cls.StaticFields) {
           var sType = this.CppType(sf.Type, inHeader: false, this._forms.Of(sf));
           var init = sf.Initializer is { } expr ? this.EmitGiven(expr) : this.DefaultValue(sf.Type, this._forms.Of(sf));
-          text.Append(sType).Append(' ').Append(this._globalNames[sf]).Append(" = ").Append(init).Append(";\n\n");
+          text.Append(sType).Append(' ').Append(this._globalNames[sf]).Append(" = ").Append(Braced(sType, init)).Append(";\n\n");
         }
 
         foreach (var ctor in cls.Constructors)

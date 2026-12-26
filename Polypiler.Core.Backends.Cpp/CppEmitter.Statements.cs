@@ -72,7 +72,7 @@ public static partial class CppEmitter {
             this._sourceIncludes.Add("<memory>");
             text.Append(pad).Append("auto ").Append(name).Append(" = std::make_shared<").Append(type).Append(">(").Append(CppText.Alone(init)).Append(");\n");
           } else {
-            text.Append(pad).Append(type).Append(' ').Append(name).Append(" = ").Append(declare.Initializer is IrStrConst constant ? this.EmitLiteral(constant) : CppText.Alone(init)).Append(";\n");
+            text.Append(pad).Append(type).Append(' ').Append(name).Append(" = ").Append(declare.Initializer is IrStrConst or IrConst ? this.EmitGiven(declare.Initializer) : Braced(type, CppText.Alone(init))).Append(";\n");
           }
           break;
         }
@@ -147,7 +147,7 @@ public static partial class CppEmitter {
               text.Append(pad).Append("return PlyTask<").Append(this.CppType(asyncElem, inHeader: false, this._forms.ResultOf(this._currentFunction!)?.Element))
                 .Append(">::from_result(").Append(this.EmitAlone(ret.Value!)).Append(");\n");
           } else if (ret.Value is { } val) {
-            text.Append(pad).Append("return ").Append(this.EmitGiven(val)).Append(";\n");
+            text.Append(pad).Append("return ").Append(Braced(this.TypeOf(val), this.EmitGiven(val))).Append(";\n");
           } else {
             text.Append(pad).Append("return;\n");
           }
@@ -174,7 +174,7 @@ public static partial class CppEmitter {
           break;
 
         case IrYield yieldStmt:
-          text.Append(pad).Append(this._seqVecName).Append(".push_back(").Append(this.EmitAlone(yieldStmt.Value)).Append(");\n");
+          text.Append(pad).Append(this._seqVecName).Append(".push_back(").Append(yieldStmt.Value is IrConst ? this.EmitGiven(yieldStmt.Value) : this.EmitAlone(yieldStmt.Value)).Append(");\n");
           break;
 
         case IrYieldBreak:
