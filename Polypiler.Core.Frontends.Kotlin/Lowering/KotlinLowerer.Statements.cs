@@ -407,10 +407,18 @@ internal sealed partial class KotlinLowerer {
     into.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, condition), new IrBlock([new IrThrow(this.NewException(type, message))]), null));
   }
 
-  /// <summary><c>repeat(n) { … }</c>: a loop over <c>0 until n</c> whose variable is the lambda's parameter, <c>it</c> by default.</summary>
+  /// <summary><c>repeat(n) { … }</c>: a loop over <c>0 until n</c> whose variable is the lambda's parameter, <c>it</c> by default; with a <c>return@repeat</c> or a return to its label, the action inlined in each pass, which the return leaves.</summary>
   private void Repeat(KCall call, KLambda body, List<IrStmt> into) {
     if (body.Parameters.Count > 1)
       throw Refuse(KotlinFrontend.Function, body, "the action of repeat takes one parameter, the index");
+
+    // A return to the action leaves one pass (#3418): the action is then inlined as the lambda of forEach is.
+    var label = body.Label ?? "repeat";
+    if (KotlinAstWalker.Descendants(body).Any(pair => pair.Node is KReturn { Label: var target } && target == label)) {
+      var range = new KBinary(new KInteger(0, false, false) { At = call.At }, "until", call.Arguments[0]) { At = call.At };
+      this.Each(range, into, (value, _, statements) => this.Inline(body, "repeat", [value], IrType.Void, statements));
+      return;
+    }
 
     var name = body.Parameters.Count == 1 ? body.Parameters[0].Name : "it";
     var loop = new KFor(null, name, new KBinary(new KInteger(0, false, false) { At = call.At }, "until", call.Arguments[0]) { At = call.At }, new KBlock(body.Body) { At = body.At }) { At = call.At };
