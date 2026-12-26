@@ -91,7 +91,7 @@ public static partial class GoEmitter {
     /// <summary>
     /// A number loaded from or stored into an array or a view of bytes, as the unsigned integer of its width:
     /// <c>binary.LittleEndian.Uint32(b[i:])</c> of an array, whose range Go itself tests before it writes a
-    /// byte (#3081); of a view a helper, since leaving one is another trap.
+    /// byte (#3081), or of a list, <c>(*l)[i:]</c> (#3360); of a view a helper, since leaving one is another trap.
     /// </summary>
     private GoExpr EndianAccess(IrIntrinsic access) {
       var operands = this.Operands(access.Arguments);
@@ -100,11 +100,12 @@ public static partial class GoEmitter {
       var type = load ? access.Type : access.Arguments[2].Type;
       var pattern = type.Size switch { 2 => IrType.U16, 4 => IrType.U32, _ => IrType.U64 };
       var name = "Float" + (8 * type.Size);
-      var isArray = access.Arguments[0].Type.IsArray;
+      var isList = access.Arguments[0].Type.IsList;
+      var isArray = isList || access.Arguments[0].Type.IsArray;
       GoExpr Order(string method, params GoExpr[] value) {
         // Go refuses a negative constant as an index.
         var start = access.Arguments[1] is IrConst { Value: < 0 } ? this.Hoist(operands[1], access.Arguments[1].Type) : operands[1];
-        var array = this.Measured(access.Arguments[0], operands[0]);
+        var array = isList ? Items(operands[0]) : this.Measured(access.Arguments[0], operands[0]);
         return Call(new GoSelector(Member("binary", little ? "LittleEndian" : "BigEndian"), method), [start is GoInt { Value.IsZero: true } ? array : new GoSliceExpr(array, start, null), .. value]);
       }
 
