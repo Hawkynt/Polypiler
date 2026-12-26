@@ -187,7 +187,7 @@ public sealed class CppCompoundTests {
   public void ATextThatMayBeNull_StaysAnAssignment()
     => Assert.That(Emitted(JavaScriptFrontend.Import("m.js", "/** @param {string|null} s @returns {string} */ export function f(s) { if (s === null) s = 'x'; s = s + 'a'; return s; }").Module!), Does.Contain("  s = ").And.Not.Contain("s += "));
 
-  [Test]
+  [Test, Category("Slow")]
   public void ATextThatIsNull_ReadsAsTheEmptyOne() {
     var (text, more) = (L("s", IrType.String), L("n", IrType.Bool));
     var module = new IrModule("M", [Function("f", IrType.I32, [more], new IrDeclare(text, new IrNull(IrType.String)), new IrIf(R(more), Block(new IrAssign(text, new IrStrConst("b"))), null),

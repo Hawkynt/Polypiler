@@ -87,7 +87,7 @@ public sealed class CppReadViewTests {
     Assert.That(Source(module), Does.Contain("(std::vector<std::uint8_t>& a"));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void AReinterpretation_IsReadOnlyToItsContainer() {
     var a = L("a", _numbers);
     var module = One("F", _bytes, [a], new IrReturn(Do(IrIntrinsicOp.ViewToArray, _bytes, Do(IrIntrinsicOp.Reinterpret, IrType.Span(IrType.U8), View(a, I(1))))));

@@ -1,0 +1,78 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 7:1, IsInterface: true, Members: [
+    KProperty(At: 8:5, Name: "name", Type: KTypeRef(At: 8:15, Name: "String"))], Name: "Entry")
+  KClass(At: 11:1, Constructor: [
+    KClassParameter(At: 11:13, Binding: "val", Modifiers: [
+      "override"], Name: "name", Type: KTypeRef(At: 11:32, Name: "String"))], Name: "Local", Supertypes: [
+    KSupertype(At: 11:42, Type: KTypeRef(At: 11:42, Name: "Entry"))])
+  KClass(At: 13:1, Constructor: [
+    KClassParameter(At: 13:17, Binding: "val", Name: "id", Type: KTypeRef(At: 13:25, Name: "Int"))], Modifiers: [
+    "open"], Name: "Item")
+  KClass(At: 15:1, Constructor: [
+    KClassParameter(At: 15:13, Name: "id", Type: KTypeRef(At: 15:17, Name: "Int"))], Name: "Movie", Supertypes: [
+    KSupertype(Arguments: [
+      KName(At: 15:29, Name: "id")], At: 15:24, Type: KTypeRef(At: 15:24, Name: "Item"))])
+  KClass(At: 17:1, Constructor: [
+    KClassParameter(At: 17:12, Name: "id", Type: KTypeRef(At: 17:16, Name: "Int"))], Name: "Show", Supertypes: [
+    KSupertype(Arguments: [
+      KName(At: 17:28, Name: "id")], At: 17:23, Type: KTypeRef(At: 17:23, Name: "Item"))])
+  KFunction(At: 19:1, Expression: KCall(Arguments: [
+    KReference(At: 19:57, Name: "Local")], At: 19:56, Callee: KMember(At: 19:51, Name: "let", Receiver: KName(At: 19:47, Name: "path"), Safe: true)), Modifiers: [
+    "private"], Name: "parentOf", Parameters: [
+    KParameter(At: 19:22, Name: "path", Type: KTypeRef(At: 19:28, Name: "String", Nullable: true))], Result: KTypeRef(At: 19:38, Name: "Entry", Nullable: true))
+  KFunction(At: 21:1, Body: KBlock(At: 21:28, Statements: [
+    KVariable(At: 22:5, Initializer: KIf(At: 22:25, Condition: KBinary(At: 22:35, Left: KBinary(At: 22:31, Left: KName(At: 22:29, Name: "n"), Operator: "%", Right: KInteger(At: 22:33, Value: 3)), Operator: "==", Right: KInteger(At: 22:38, Value: 0)), Else: KExpressionStatement(At: 22:51, Expression: KBinary(At: 22:55, Left: KString(At: 22:51, Value: "p"), Operator: "+", Right: KName(At: 22:57, Name: "n"))), Then: KExpressionStatement(At: 22:41, Expression: KNull(At: 22:41))), Name: "path", Type: KTypeRef(At: 22:15, Name: "String", Nullable: true))
+    KVariable(At: 23:5, Initializer: KIf(At: 23:25, Condition: KBinary(At: 23:31, Left: KName(At: 23:29, Name: "n"), Operator: "<", Right: KInteger(At: 23:33, Value: 0)), Else: KExpressionStatement(At: 23:46, Expression: KCall(Arguments: [
+      KBinary(At: 23:56, Left: KString(At: 23:52, Value: "l"), Operator: "+", Right: KName(At: 23:58, Name: "n"))], At: 23:51, Callee: KName(At: 23:46, Name: "Local"))), Then: KExpressionStatement(At: 23:36, Expression: KNull(At: 23:36))), Name: "local", Type: KTypeRef(At: 23:16, Name: "Local", Nullable: true))
+    KVariable(At: 24:5, Initializer: KName(At: 24:25, Name: "local"), Name: "entry", Type: KTypeRef(At: 24:16, Name: "Entry", Nullable: true))
+    KReturn(At: 25:5, Value: KBinary(At: 25:64, Left: KBinary(At: 25:58, Left: KBinary(At: 25:44, Left: KBinary(At: 25:38, Left: KBinary(At: 25:15, Left: KString(At: 25:12, Value: ""), Operator: "+", Right: KMember(At: 25:31, Name: "name", Receiver: KCall(Arguments: [
+      KName(At: 25:26, Name: "path")], At: 25:25, Callee: KName(At: 25:17, Name: "parentOf")), Safe: true)), Operator: "+", Right: KString(At: 25:40, Value: " ")), Operator: "+", Right: KMember(At: 25:51, Name: "name", Receiver: KName(At: 25:46, Name: "entry"), Safe: true)), Operator: "+", Right: KString(At: 25:60, Value: " ")), Operator: "+", Right: KBinary(At: 25:82, Left: KCall(Arguments: [
+      KNull(At: 25:76)], At: 25:75, Callee: KName(At: 25:67, Name: "parentOf")), Operator: "==", Right: KNull(At: 25:85))))]), Name: "nameOf", Parameters: [
+    KParameter(At: 21:12, Name: "n", Type: KTypeRef(At: 21:15, Name: "Int"))], Result: KTypeRef(At: 21:21, Name: "String"))
+  KFunction(At: 28:1, Expression: KWhen(At: 28:35, Entries: [
+    KWhenEntry(At: 29:5, Body: KExpressionStatement(At: 29:19, Expression: KCall(Arguments: [
+      KName(At: 29:25, Name: "n")], At: 29:24, Callee: KName(At: 29:19, Name: "Movie"))), Conditions: [
+      KBinary(At: 29:11, Left: KBinary(At: 29:7, Left: KName(At: 29:5, Name: "n"), Operator: "%", Right: KInteger(At: 29:9, Value: 4)), Operator: "==", Right: KInteger(At: 29:14, Value: 0))])
+    KWhenEntry(At: 30:5, Body: KExpressionStatement(At: 30:19, Expression: KCall(Arguments: [
+      KName(At: 30:24, Name: "n")], At: 30:23, Callee: KName(At: 30:19, Name: "Show"))), Conditions: [
+      KBinary(At: 30:11, Left: KBinary(At: 30:7, Left: KName(At: 30:5, Name: "n"), Operator: "%", Right: KInteger(At: 30:9, Value: 4)), Operator: "==", Right: KInteger(At: 30:14, Value: 1))])
+    KWhenEntry(At: 31:5, Body: KExpressionStatement(At: 31:13, Expression: KNull(At: 31:13)))]), Modifiers: [
+    "private"], Name: "pick", Parameters: [
+    KParameter(At: 28:18, Name: "n", Type: KTypeRef(At: 28:21, Name: "Int"))], Result: KTypeRef(At: 28:27, Name: "Item", Nullable: true))
+  KFunction(At: 34:1, Body: KBlock(At: 34:28, Statements: [
+    KVariable(At: 35:5, Initializer: KIf(At: 35:25, Condition: KBinary(At: 35:35, Left: KBinary(At: 35:31, Left: KName(At: 35:29, Name: "n"), Operator: "%", Right: KInteger(At: 35:33, Value: 2)), Operator: "==", Right: KInteger(At: 35:38, Value: 0)), Else: KExpressionStatement(At: 35:55, Expression: KNull(At: 35:55)), Then: KExpressionStatement(At: 35:41, Expression: KCall(Arguments: [
+      KName(At: 35:47, Name: "n")], At: 35:46, Callee: KName(At: 35:41, Name: "Movie")))), Name: "movie", Type: KTypeRef(At: 35:16, Name: "Movie", Nullable: true))
+    KVariable(At: 36:5, Initializer: KIf(At: 36:23, Condition: KBinary(At: 36:33, Left: KBinary(At: 36:29, Left: KName(At: 36:27, Name: "n"), Operator: "%", Right: KInteger(At: 36:31, Value: 3)), Operator: "==", Right: KInteger(At: 36:36, Value: 0)), Else: KExpressionStatement(At: 36:57, Expression: KNull(At: 36:57)), Then: KExpressionStatement(At: 36:39, Expression: KCall(Arguments: [
+      KBinary(At: 36:46, Left: KName(At: 36:44, Name: "n"), Operator: "*", Right: KInteger(At: 36:48, Value: 10))], At: 36:43, Callee: KName(At: 36:39, Name: "Show")))), Name: "show", Type: KTypeRef(At: 36:15, Name: "Show", Nullable: true))
+    KVariable(At: 37:5, Initializer: KBinary(At: 37:23, Left: KName(At: 37:17, Name: "movie"), Operator: "?:", Right: KName(At: 37:26, Name: "show")), Name: "first")
+    KVariable(At: 38:5, Initializer: KIf(At: 38:18, Condition: KBinary(At: 38:24, Left: KName(At: 38:22, Name: "n"), Operator: ">", Right: KInteger(At: 38:26, Value: 5)), Else: KExpressionStatement(At: 38:43, Expression: KCall(Arguments: [
+      KInteger(At: 38:48, Value: 2)], At: 38:47, Callee: KName(At: 38:43, Name: "Show"))), Then: KExpressionStatement(At: 38:29, Expression: KCall(Arguments: [
+      KInteger(At: 38:35, Value: 1)], At: 38:34, Callee: KName(At: 38:29, Name: "Movie")))), Name: "chosen")
+    KReturn(At: 39:5, Value: KBinary(At: 39:71, Left: KBinary(At: 39:65, Left: KBinary(At: 39:51, Left: KBinary(At: 39:45, Left: KBinary(At: 39:33, Left: KBinary(At: 39:27, Left: KBinary(At: 39:15, Left: KString(At: 39:12, Value: ""), Operator: "+", Right: KMember(At: 39:22, Name: "id", Receiver: KName(At: 39:17, Name: "first"), Safe: true)), Operator: "+", Right: KString(At: 39:29, Value: " ")), Operator: "+", Right: KMember(At: 39:41, Name: "id", Receiver: KName(At: 39:35, Name: "chosen"))), Operator: "+", Right: KString(At: 39:47, Value: " ")), Operator: "+", Right: KMember(At: 39:60, Name: "id", Receiver: KCall(Arguments: [
+      KName(At: 39:58, Name: "n")], At: 39:57, Callee: KName(At: 39:53, Name: "pick")), Safe: true)), Operator: "+", Right: KString(At: 39:67, Value: " ")), Operator: "+", Right: KIs(At: 39:81, Type: KTypeRef(At: 39:84, Name: "Movie"), Value: KName(At: 39:74, Name: "chosen"))))]), Name: "either", Parameters: [
+    KParameter(At: 34:12, Name: "n", Type: KTypeRef(At: 34:15, Name: "Int"))], Result: KTypeRef(At: 34:21, Name: "String"))
+  KFunction(At: 42:1, Body: KBlock(At: 42:43, Statements: [
+    KVariable(At: 43:5, Initializer: KInteger(At: 43:15, Value: 0), Mutable: true, Name: "sum")
+    KFor(At: 44:5, Body: KAssignment(At: 44:25, Operator: "+=", Target: KName(At: 44:25, Name: "sum"), Value: KMember(At: 44:36, Name: "id", Receiver: KName(At: 44:32, Name: "item"))), Range: KName(At: 44:18, Name: "items"), Variable: "item")
+    KReturn(At: 45:5, Value: KName(At: 45:12, Name: "sum"))]), Modifiers: [
+    "private"], Name: "total", Parameters: [
+    KParameter(At: 42:19, Name: "items", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 42:31, Name: "Item")], At: 42:26, Name: "List"))], Result: KTypeRef(At: 42:39, Name: "Int"))
+  KFunction(At: 48:1, Body: KBlock(At: 48:27, Statements: [
+    KVariable(At: 49:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 49:31, Name: "n")], At: 49:30, Callee: KName(At: 49:25, Name: "Movie"))
+      KCall(Arguments: [
+        KBinary(At: 49:43, Left: KName(At: 49:41, Name: "n"), Operator: "+", Right: KInteger(At: 49:45, Value: 1))], At: 49:40, Callee: KName(At: 49:35, Name: "Movie"))
+      KCall(Arguments: [
+        KBinary(At: 49:57, Left: KName(At: 49:55, Name: "n"), Operator: "*", Right: KInteger(At: 49:59, Value: 2))], At: 49:54, Callee: KName(At: 49:49, Name: "Movie"))], At: 49:24, Callee: KName(At: 49:18, Name: "listOf")), Name: "movies")
+    KVariable(At: 50:5, Initializer: KCall(Arguments: [
+      KCall(At: 50:36, Callee: KMember(At: 50:28, Name: "filter", Receiver: KName(At: 50:22, Name: "movies")), Trailing: KLambda(At: 50:36, Body: [
+        KExpressionStatement(At: 50:38, Expression: KBinary(At: 50:48, Left: KBinary(At: 50:44, Left: KMember(At: 50:40, Name: "id", Receiver: KName(At: 50:38, Name: "it")), Operator: "%", Right: KInteger(At: 50:46, Value: 2)), Operator: "==", Right: KInteger(At: 50:51, Value: 0)))]))], At: 50:21, Callee: KName(At: 50:16, Name: "total")), Name: "kept")
+    KVariable(At: 51:5, Initializer: KCall(At: 51:40, Callee: KMember(At: 51:35, Name: "map", Receiver: KName(At: 51:29, Name: "movies")), Trailing: KLambda(At: 51:40, Body: [
+      KExpressionStatement(At: 51:42, Expression: KCall(Arguments: [
+        KBinary(At: 51:54, Left: KMember(At: 51:50, Name: "id", Receiver: KName(At: 51:48, Name: "it")), Operator: "+", Right: KInteger(At: 51:56, Value: 1))], At: 51:47, Callee: KName(At: 51:42, Name: "Movie")))])), Name: "moved", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 51:21, Name: "Item")], At: 51:16, Name: "List"))
+    KReturn(At: 52:5, Value: KBinary(At: 52:49, Left: KBinary(At: 52:43, Left: KBinary(At: 52:28, Left: KBinary(At: 52:22, Left: KBinary(At: 52:15, Left: KString(At: 52:12, Value: ""), Operator: "+", Right: KName(At: 52:17, Name: "kept")), Operator: "+", Right: KString(At: 52:24, Value: " ")), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 52:36, Name: "moved")], At: 52:35, Callee: KName(At: 52:30, Name: "total"))), Operator: "+", Right: KString(At: 52:45, Value: " ")), Operator: "+", Right: KMember(At: 52:56, Name: "size", Receiver: KName(At: 52:51, Name: "moved"))))]), Name: "lists", Parameters: [
+    KParameter(At: 48:11, Name: "n", Type: KTypeRef(At: 48:14, Name: "Int"))], Result: KTypeRef(At: 48:20, Name: "String"))], Package: "upcasts")

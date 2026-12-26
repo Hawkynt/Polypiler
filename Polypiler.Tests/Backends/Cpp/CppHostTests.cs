@@ -87,8 +87,11 @@ public sealed class CppHostTests {
       var problems = CppEmitter.Check(Statement(IrHost.Of(op, [.. operands])));
       if (_written.Contains(op))
         Assert.That(problems, Is.Empty, op.ToString());
-      else
-        Assert.That(problems.Select(problem => (problem.Code, problem.Message.Contains($"host operation '{IrHostOperations.Name(op)}'", StringComparison.Ordinal))), Is.EqualTo(new[] { (CppEmitter.UnsupportedConstructCode, true) }), op.ToString());
+      else {
+        // A file opened as a stream is refused with the module's streams, which C++ has no form for yet.
+        var named = IrHostOperations.TypeOf(op).IsStream ? "stream" : $"host operation '{IrHostOperations.Name(op)}'";
+        Assert.That(problems.Select(problem => (problem.Code, problem.Message.Contains(named, StringComparison.Ordinal))), Is.EqualTo(new[] { (CppEmitter.UnsupportedConstructCode, true) }), op.ToString());
+      }
     }
   }
 

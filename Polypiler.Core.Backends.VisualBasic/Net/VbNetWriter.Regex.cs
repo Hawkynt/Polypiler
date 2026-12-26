@@ -20,9 +20,7 @@ internal sealed partial class VbNetWriter {
   /// </summary>
   private List<VnField> RegexFields(IrModule module) {
     var fields = new List<VnField>();
-    foreach (var test in module.Functions.SelectMany(function => IrTree.Nodes(function.Body))
-      .Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes))
-      .OfType<IrIntrinsic>().Where(intrinsic => RegexOperations.IsRegex(intrinsic.Op)).Select(RegexOperations.Of).Distinct()) {
+    foreach (var test in Evaluated(module).OfType<IrIntrinsic>().Where(intrinsic => RegexOperations.IsRegex(intrinsic.Op)).Select(RegexOperations.Of).Distinct()) {
       var name = this.Take($"Pattern{fields.Count + 1}");
       this._regexes[test] = name;
       fields.Add(new("Private ReadOnly", name, RegexType, new VnNew(RegexType, [

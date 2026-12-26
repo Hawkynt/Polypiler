@@ -124,14 +124,14 @@ public sealed class CppTypedPlaceTests {
     });
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void TheProgram_GivesWhatDotNetGives() => CompileAndRunAllStandards(ImportCSharp(Program), """
     #include "c.hpp"
     #include <iostream>
     int main() { std::cout << c::f(0) << ' ' << c::f(1) << ' ' << c::f(2) << ' ' << c::room(-1) << ' ' << c::room(0) << ' ' << c::room(3); }
     """, output => Assert.That(output, Is.EqualTo("858443375 101523539 -371248016 -5 0 3")));
 
-  [Test]
+  [Test, Category("Slow")]
   public void NoConstant_IsANarrowingConversion()
     => Assert.That(CompileAndRun(Legalize(ImportCSharp("public static class C { static byte b = 0; static sbyte l = 0; static ushort m = 0; static short w = 0; static void Set() { b = 255; l = -128; m = 65535; w = -32768; } public static int F() { Set(); var a = new short[] { -32768, 32767 }; a = new short[] { 5, -5, 0 }; return b + l + m + w + a.Length; } }"), CppProfile.Cpp20), CppProfile.Cpp20, """
       #include "c.hpp"
