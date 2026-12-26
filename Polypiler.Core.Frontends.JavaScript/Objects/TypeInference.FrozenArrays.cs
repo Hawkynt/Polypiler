@@ -76,6 +76,9 @@ internal sealed partial class TypeInference {
     /// <summary>Whether each call of a function returns an Array of its own making, which it keeps nowhere (<see cref="ReturnsFresh"/>).</summary>
     public readonly Dictionary<FunctionModel, bool> Fresh = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The object each <c>new</c> of a class of the file makes, by its class.</summary>
+  public readonly List<(ClassModel Type, Cell Instance)> Instances = [];
+
     public FrozenPlaces() => this.Unknown.Element = this.Unknown;
 
   }
@@ -189,16 +192,12 @@ internal sealed partial class TypeInference {
   /// </summary>
   private void Exposed(FrozenPlaces places) {
     var outside = new Cell();
-    var exposed = this._binders.Keys.Where(model => model != this.Initializers && (model.IsPublic || model.Candidate.IsPublic)).ToList();
+    var exposed = this._binders.Keys.Where(model => model != this.Initializers && model.Candidate.Class is null && (model.IsPublic || model.Candidate.IsPublic)).ToList();
     // What outside code may hold flows into the outside, which flows into what it may call: an inclusion, which joins none of the
     // places it gathers, so that an Array of the file that outside code never sees keeps its own class (#3477).
     void Leaves(Cell held) => places.Flows.Add((held, outside));
     foreach (var model in exposed)
       Leaves(this.PlaceOf(places, model));
-
-    foreach (var type in this.Classes.Values.Distinct().Where(type => type.IsPublic))
-      foreach (var field in type.Fields.Where(field => !field.Key.StartsWith('#')))
-        Leaves(this.PlaceOf(places, field.Variable));
 
     // What reaches a place the file does not follow - a callee it does not know, a function value, a thrown value - outside code may hold.
     Leaves(places.Unknown);
@@ -288,7 +287,7 @@ internal sealed partial class TypeInference {
     }
 
     foreach (var global in this._globals.Values)
-      if (Visible(global.Declaration, global.Name) || this.Classes.Values.Any(type => type.IsPublic && type.Statics.ContainsValue(global)))
+      if (Visible(global.Declaration, global.Name))
         Leaves(this.PlaceOf(places, global));
 
     // A variable the file exports holds what its declaration gives it, whether the file reads it as a constant or not at all.
@@ -306,6 +305,84 @@ internal sealed partial class TypeInference {
     foreach (var model in exposed)
       foreach (var parameter in model.Parameters)
         places.Flows.Add((outside, this.PlaceOf(places, parameter)));
+
+    this.ExposedClasses(places, outside, named, Visible);
+  }
+
+  /// <summary>
+  /// The classes outside code may hold an object of, whose fields it may read and whose members it may call (#3477): one the file
+  /// exports or hands on as a value, one whose own methods hand on <c>this</c>, one an object of which flows to the outside - and the
+  /// classes each of those derives from. A class of a file the entry requires, or one the file makes in a way it does not follow, stays
+  /// visible as before; a class whose objects never leave the file, as bcrypt-pbkdf.js's EksBlowfish, is internal.
+  /// </summary>
+  private void ExposedClasses(FrozenPlaces places, Cell outside, HashSet<string> named, System.Func<Node, string, bool> visible) {
+    var candidates = this.Classes.Values.Distinct().Where(type => type.IsPublic).ToList();
+    var open = new HashSet<ClassModel>(ReferenceEqualityComparer.Instance);
+    var made = places.Instances.Select(instance => instance.Type).ToHashSet(ReferenceEqualityComparer.Instance);
+    foreach (var type in candidates)
+      if (type.Declaration is not (ClassDeclaration or ClassExpression) || type.Path is not null || !made.Contains(type) || named.Contains(type.Name)
+          || visible(type.Declaration, type.Name))
+        open.Add(type);
+
+    // A class named anywhere but as what a new makes, what a class extends or what a static member is read from is a value outside
+    // code may get; a this anywhere but before a member is the object handed on.
+    foreach (var node in places.Parents.Keys) {
+      var parent = places.Parents[node];
+      if (node is Identifier { Name: var name } && this.Classes.TryGetValue(name, out var valued) && valued.IsPublic
+          && parent is not (NewExpression or ClassDeclaration or ClassExpression or MethodDefinition or PropertyDefinition)
+          && !(parent is MemberExpression { Computed: false } member && (member.Object == node || member.Property == node))
+          && !(parent is VariableDeclarator declarator && declarator.Id == node)
+          && !(parent is Property { Computed: false } key && key.Key == node && key.Value != node))
+        open.Add(valued);
+
+      if (node is ThisExpression && !(parent is MemberExpression owner && owner.Object == node)) {
+        var at = parent;
+        while (at is not null and not (ClassDeclaration or ClassExpression))
+          at = places.Parents.GetValueOrDefault(at);
+
+        if (at is not null && candidates.FirstOrDefault(type => type.Declaration == at) is { } holder)
+          open.Add(holder);
+      }
+    }
+
+    var done = new HashSet<ClassModel>(ReferenceEqualityComparer.Instance);
+    while (true) {
+      foreach (var type in open.Except(done).ToList())
+        foreach (var ancestor in type.Lineage.Where(ancestor => ancestor.IsPublic && !done.Contains(ancestor))) {
+          done.Add(ancestor);
+          open.Add(ancestor);
+          foreach (var field in ancestor.Fields.Where(field => !field.Key.StartsWith('#')))
+            places.Flows.Add((this.PlaceOf(places, field.Variable), outside));
+
+          foreach (var global in ancestor.Statics.Values)
+            places.Flows.Add((this.PlaceOf(places, global), outside));
+
+          foreach (var model in this._binders.Keys.Where(model => model.Candidate.Class == ancestor && !model.Candidate.Name.StartsWith('#'))) {
+            places.Flows.Add((this.PlaceOf(places, model), outside));
+            foreach (var parameter in model.Parameters)
+              places.Flows.Add((outside, this.PlaceOf(places, parameter)));
+          }
+        }
+
+      // What flows into the outside, or into an Array that does, outside code may hold.
+      var leaving = new HashSet<Cell>(ReferenceEqualityComparer.Instance) { Find(outside), Find(places.Unknown) };
+      for (var grown = true; grown;) {
+        grown = false;
+        foreach (var (from, to) in places.Flows)
+          if (leaving.Contains(Find(to)) && leaving.Add(Find(from)))
+            grown = true;
+
+        foreach (var cell in leaving.ToList())
+          if (Find(cell).Element is { } element && leaving.Add(Find(element)))
+            grown = true;
+      }
+
+      var more = places.Instances.Where(instance => instance.Type.IsPublic && !open.Contains(instance.Type) && leaving.Contains(Find(instance.Instance))).Select(instance => instance.Type).ToList();
+      if (more.Count == 0 && open.All(type => done.Contains(type) || !type.IsPublic))
+        return;
+
+      open.UnionWith(more);
+    }
   }
 
   /// <summary>
@@ -783,16 +860,18 @@ internal sealed partial class TypeInference {
       return known;
 
     places.Fresh[called] = false;
-    var fresh = called.Problem is null && called.Candidate.Function is { } function && FreshFrom(function, called.Bindings);
+    var fresh = called.Problem is null && called.Candidate.Function is { } function && this.FreshFrom(places, function, called.Bindings);
     places.Fresh[called] = fresh;
     return fresh;
   }
 
   private static bool Made(Node? value) => value is ArrayExpression || value is NewExpression { Callee: Identifier { Name: "Array" } };
 
-  private static bool FreshFrom(IFunction function, Dictionary<Node, object> bindings) {
+  private bool FreshFrom(FrozenPlaces places, IFunction function, Dictionary<Node, object> bindings) {
+    // An Array the function makes, or one a function it calls makes on each call, as OpCodes.CreateArray does.
+    bool Making(Node? value) => Made(value) || value is CallExpression call && this.Names.Callee(call.Callee) is { } callee && this.ReturnsFresh(places, this.ModelOf(callee));
     if (function.Body is not FunctionBody body)
-      return Made(function.Body);
+      return Making(function.Body);
 
     var returned = new List<Node?>();
     var held = new HashSet<Variable>();
@@ -810,7 +889,7 @@ internal sealed partial class TypeInference {
       return false;
 
     foreach (var value in returned) {
-      if (Made(value))
+      if (Making(value))
         continue;
 
       if (value is not Identifier name || bindings.GetValueOrDefault(name) is not Variable { IsParameter: false } local)
@@ -823,7 +902,7 @@ internal sealed partial class TypeInference {
     bool Kept(Node node, Node? parent, bool inner) {
       if (node is Identifier use && bindings.GetValueOrDefault(use) is Variable variable && held.Contains(variable)) {
         var allowed = !inner && parent switch {
-          VariableDeclarator declarator => declarator.Id == use && Made(declarator.Init),
+          VariableDeclarator declarator => declarator.Id == use && Making(declarator.Init),
           MemberExpression member => member.Object == use,
           ReturnStatement => true,
           ForOfStatement loop => loop.Right == use,
@@ -844,12 +923,12 @@ internal sealed partial class TypeInference {
       return false;
 
     // Each returned local is declared, with an Array it makes, in the function itself.
-    return held.All(local => FreshDeclared(body, local, bindings));
+    return held.All(local => FreshDeclared(body, local, bindings, Making));
   }
 
-  private static bool FreshDeclared(Node node, Variable local, Dictionary<Node, object> bindings)
-    => node is VariableDeclarator { Id: Identifier id } declarator && bindings.GetValueOrDefault(id) == local && Made(declarator.Init)
-      || node.ChildNodes.Any(child => child is not IFunction && FreshDeclared(child, local, bindings));
+  private static bool FreshDeclared(Node node, Variable local, Dictionary<Node, object> bindings, System.Func<Node?, bool> making)
+    => node is VariableDeclarator { Id: Identifier id } declarator && bindings.GetValueOrDefault(id) == local && making(declarator.Init)
+      || node.ChildNodes.Any(child => child is not IFunction && FreshDeclared(child, local, bindings, making));
 
   private void Escaped(FrozenPlaces places, FunctionModel model, IEnumerable<Node> arguments) {
     foreach (var argument in arguments)
@@ -1066,12 +1145,18 @@ internal sealed partial class TypeInference {
     if (creation.Callee is Identifier { Name: var name }) {
       if (this.Classes.TryGetValue(name, out var type) && type.Initial is { } constructor && type.Path is null) {
         this.Passed(places, model, creation.Arguments, this.ModelOf(constructor));
-        return Fresh();
+        var instance = Fresh();
+        places.Instances.Add((type, instance));
+        return instance;
       }
 
-      if (this.Classes.ContainsKey(name) || _typedArrayNames.Contains(name)) {
+      if (this.Classes.TryGetValue(name, out var plain) || _typedArrayNames.Contains(name)) {
         this.ReadOnly(places, model, creation.Arguments);
-        return Fresh();
+        var instance = Fresh();
+        if (plain is not null)
+          places.Instances.Add((plain, instance));
+
+        return instance;
       }
 
       if (name == "Array") {
@@ -1127,10 +1212,12 @@ internal sealed partial class TypeInference {
         || places.Parents.GetValueOrDefault(variable.Declaration) is not VariableDeclarator { Init: ArrayExpression or NewExpression })
       return false;
 
+    // A local declared in a block is a new one each time the block runs, whatever loop repeats it.
+    var declared = places.Parents.GetValueOrDefault(places.Parents.GetValueOrDefault(variable.Declaration) ?? variable.Declaration) is { } declaration
+      ? places.Parents.GetValueOrDefault(declaration) : null;
     foreach (var freeze in Reach(places, root)) {
-      if (freeze.Arguments is not [Identifier frozen] || model.Bindings.GetValueOrDefault(frozen) != variable
-          || places.Parents.GetValueOrDefault(freeze) is not ExpressionStatement statement || places.Parents.GetValueOrDefault(statement) is not { } block
-          || Statements(block) is not { } statements)
+      if (freeze.Arguments is not [Identifier frozen] || model.Bindings.GetValueOrDefault(frozen) != variable || StatementOf(places, freeze) is not { } statement
+          || places.Parents.GetValueOrDefault(statement) is not { } block || Statements(block) is not { } statements)
         return false;
 
       var before = false;
@@ -1147,12 +1234,26 @@ internal sealed partial class TypeInference {
       if (!before)
         return false;
 
-      for (Node? at = block; at is not (null or IFunction); at = places.Parents.GetValueOrDefault(at))
-        if (at is ForStatement or ForInStatement or ForOfStatement or WhileStatement or DoWhileStatement)
-          return false;
+      if (declared != block)
+        for (Node? at = block; at is not (null or IFunction); at = places.Parents.GetValueOrDefault(at))
+          if (at is ForStatement or ForInStatement or ForOfStatement or WhileStatement or DoWhileStatement)
+            return false;
     }
 
     return true;
+  }
+
+  /// <summary>The statement of a block a freeze stands in, with no function between, or <see langword="null"/>.</summary>
+  private static Node? StatementOf(FrozenPlaces places, Node freeze) {
+    for (var at = freeze; places.Parents.GetValueOrDefault(at) is { } parent; at = parent) {
+      if (at is IFunction)
+        return null;
+
+      if (Statements(parent) is not null)
+        return at;
+    }
+
+    return null;
   }
 
   /// <summary>

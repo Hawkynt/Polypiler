@@ -75,9 +75,9 @@ internal sealed class ModuleGraph {
 
   private ModuleGraph(Func<string, string?> read) => this._read = read;
 
-  /// <summary>Whether a node calls <c>Object.freeze</c> anywhere in it.</summary>
+  /// <summary>Whether a node calls <c>Object.freeze</c> anywhere in it on what may be an Array - anything but an object literal.</summary>
   private static bool Freezes(Node node)
-    => node is CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Object" }, Property: Identifier { Name: "freeze" } } }
+    => node is CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Object" }, Property: Identifier { Name: "freeze" } }, Arguments: [not ObjectExpression] }
       || node.ChildNodes.Any(Freezes);
 
   /// <summary>
@@ -107,7 +107,7 @@ internal sealed class ModuleGraph {
     foreach (var module in graph._order)
       graph.Rewrite(module);
     graph.Collisions();
-    // An export the entry computes in place is blanked with the rest: one that freezes an Array would leave no trace of it (#3477).
+    // An export the entry computes in place is blanked with the rest: one that may freeze an Array would leave no trace of it (#3477).
     if (entry.Computed.FirstOrDefault(Freezes) is { } frozen)
       graph._diagnostics.Add(entry.Refuse(frozen, "an export computed with Object.freeze"));
     if (graph._diagnostics.Count > 0)
