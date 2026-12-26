@@ -17,3 +17,15 @@ Feature: Conditions on the JVM
     When it is translated to JVM bytecode and run by java with 16
     Then java prints what the interpreter gives
     And the function loads a boolean
+
+  Scenario: A side a constant switches off is not written
+    Given a module whose function throws where false holds and else returns n plus 1
+    When it is translated to JVM bytecode and run by java with 41
+    Then java prints what the interpreter gives
+    And the function has no conditional jump and no athrow
+
+  Scenario: An operand with an effect runs although the condition is decided
+    Given a module whose function counts in the left operand of an and with false and returns the count
+    When it is translated to JVM bytecode and run by java with 41
+    Then java prints what the interpreter gives
+    And the function calls the operand once

@@ -324,8 +324,46 @@ nobody reads it:
 | `n++` of an `i64` | `lload n`, `lconst_1`, `ladd`, `lstore n` |
 
 A step that traps is computed and checked first and stored behind the check, so a handler finds the variable
-as it was. A variable a closure shares or a reference leads to, a global and an element are no slot: they
-are read, stepped and written.
+as it was. A variable a closure shares or a reference leads to is no slot: it is read, stepped and written.
+
+An element and a global step on the operand stack ([#3530](https://github.com/Hawkynt/Polypiler/issues/3530)), the way
+`javac` writes them, so a decoder that reads `data[pos++]` with a `ref int pos`, an `int[1]` on the JVM, stays short.
+The array and the index are evaluated once, and a value nobody reads is not copied:
+
+| Source | Instructions |
+| --- | --- |
+| `at[0]++;` | `aload at`, `iconst_0`, `dup2`, `iaload`, `iconst_1`, `iadd`, `iastore` |
+| `data[at[0]++]` | the same with `dup_x2` behind `iaload` for the old value |
+| `++at[0]`, read | the same with `dup_x2` behind `iadd` for the new value |
+| `total++` of a global, read | `getstatic`, `dup`, `iconst_1`, `iadd`, `putstatic` |
+
+A `long` or `double` is copied with `dup2_x2`, or `dup2` where it is a global. An element of a view is read and written
+with the `get` and `set` of its class ([#3535](https://github.com/Hawkynt/Polypiler/issues/3535)).
+
+## Array lengths in the JVM backend
+
+The IR traps on a negative array length. The test stands only where the length may be negative
+([#3529](https://github.com/Hawkynt/Polypiler/issues/3529), `EmitArrayLength` in `JvmEmitter.Codegen.cs`): `JvmValueBounds`
+knows it is not for a constant, the length of an array, text or list, an unsigned number of up to 16 bits, a mask,
+and a variable that only gets such values. `new byte[16]` is `bipush 16`, `newarray byte`. Any other length is
+tested on the operand stack with `dup` and `ifge`, in front of the allocation. A `stackalloc` follows the same rule.
+
+## Decided conditions in the JVM backend
+
+A frontend gives a constant for a test the types decide, `if (data == null)` of a list that is always there.
+The JVM backend neither loads nor tests it and writes only the side that runs
+([#3517](https://github.com/Hawkynt/Polypiler/issues/3517), `Decided` in `JvmEmitter.Conditions.cs`), because
+HotSpot counts the bytes of a method, dead ones too, when it decides what to inline:
+
+| Condition | Code |
+| --- | --- |
+| a constant, `!`, `&&` and `\|\|` of constants | none |
+| `x && true`, `x \|\| false` | that of `x` |
+| `x && false`, `x \|\| true`, `x` pure | none |
+| `x() && false`, `x() \|\| true` | `x()` runs and its value is dropped |
+
+It holds for `if`, `?:`, the loops, the filter of a handler and a condition kept as a value. A comparison of two
+constants is left to O0001.
 
 ## Views in the JVM backend
 

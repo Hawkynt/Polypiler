@@ -55,6 +55,25 @@ public sealed class JvmConditionSteps {
   public void AReturnedComparison() => this._module = Module(IrType.Bool, _n, [],
     new IrReturn(new IrBinary(IrBinaryOp.Less, new IrLocalRef(_n), Int(16))));
 
+  [Given("^a module whose function throws where false holds and else returns n plus 1$")]
+  public void ASideSwitchedOff() => this._module = Module(IrType.I32, _n, [],
+    new IrIf(new IrConst(IrType.Bool, 0), new IrBlock([
+      new IrThrow(new IrNew(IrType.Object(IrExceptionClass.InvalidOperationException), IrExceptionClass.Constructor(IrExceptionClass.InvalidOperationException, 0), []))
+    ]), null),
+    new IrReturn(new IrBinary(IrBinaryOp.Add, new IrLocalRef(_n), Int(1))));
+
+  [Given("^a module whose function counts in the left operand of an and with false and returns the count$")]
+  public void AnOperandWithAnEffect() {
+    var count = new IrGlobal("count", IrType.I32, Int(0));
+    IrStmt Counted(int amount) => new IrGlobalAssign(count, new IrBinary(IrBinaryOp.Add, new IrGlobalRef(count), Int(amount)));
+    var operand = new IrFunction("Counts", true, IrType.Bool, [_n], [], new IrBlock([Counted(1), new IrReturn(new IrConst(IrType.Bool, 1))]));
+    var run = new IrFunction("Run", true, IrType.I32, [_n], [], new IrBlock([
+      new IrIf(new IrBinary(IrBinaryOp.LogicalAnd, new IrCall("Counts", IrType.Bool, [new IrLocalRef(_n)]), new IrConst(IrType.Bool, 0)), new IrBlock([Counted(10)]), null),
+      new IrReturn(new IrGlobalRef(count))
+    ]));
+    this._module = new("Conditions", [operand, run]) { Globals = [count] };
+  }
+
   [When("^it is translated to JVM bytecode and run by java with ([0-9]+)$")]
   public void RunWith(int argument) => this.Run([argument], $"{argument}");
 
@@ -93,5 +112,11 @@ public sealed class JvmConditionSteps {
 
   [Then("^the function loads a boolean$")]
   public void ABoolean() => Assert.That(this.Lines(": iconst_[01]"), Is.EqualTo(2), this._listing);
+
+  [Then("^the function has no conditional jump and no athrow$")]
+  public void NoTest() => Assert.That(this.Lines(": (if|athrow)"), Is.Zero, this._listing);
+
+  [Then("^the function calls the operand once$")]
+  public void OneCall() => Assert.That(this.Lines(": invokestatic .*Counts"), Is.EqualTo(1), this._listing);
 
 }
