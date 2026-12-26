@@ -177,12 +177,81 @@ internal sealed partial class TypeInference {
       foreach (var field in type.Fields.Where(field => !field.Key.StartsWith('#')))
         Union(outside, this.PlaceOf(places, field.Variable));
 
+    // What reaches a place the file does not follow - a callee it does not know, a function value, a thrown value - outside code may hold.
+    Union(outside, places.Unknown);
+
     var program = this.Initializers.Candidate.Anchor as Program;
     var named = program?.Body.OfType<ExportNamedDeclaration>().SelectMany(export => export.Specifiers).Select(specifier => specifier.Local).OfType<Identifier>()
       .Select(local => local.Name).Concat(program.Body.OfType<ExportDefaultDeclaration>().Select(export => export.Declaration).OfType<Identifier>().Select(local => local.Name))
       .ToHashSet() ?? [];
-    // Only a declaration of the file's top level is exported, by its own export or by name: what a script declares there is internal to
-    // the translation, as an UMD factory's locals are to node, and what a declaration nests is no top-level name, whatever holds it.
+    named.UnionWith(this.Exported);
+
+    // The top levels of the file: the program, and the bodies of a wrapper it runs on the spot and of the UMD factory the wrapper is given.
+    var tops = new HashSet<Node>();
+    var roots = new HashSet<string>(["module", "exports", "globalThis", "window", "self", "global"], System.StringComparer.Ordinal);
+    if (program is not null) {
+      tops.Add(program);
+      foreach (var statement in program.Body)
+        if (statement is ExpressionStatement { Expression: CallExpression { Callee: IFunction wrapper } call }) {
+          if (wrapper.Body is FunctionBody body)
+            tops.Add(body);
+
+          roots.UnionWith(wrapper.Params.OfType<Identifier>().Select(parameter => parameter.Name));
+          foreach (var factory in call.Arguments.OfType<IFunction>())
+            if (factory.Body is FunctionBody inner)
+              tops.Add(inner);
+        }
+    }
+
+    // What the file exports to CommonJS, to the global object or as the result of its factory: module.exports, module.exports.X,
+    // exports.X, root.X and globalThis.X, and what a top level returns.
+    void Expose(Node? value) {
+      switch (value) {
+        case null:
+          return;
+        case Identifier { Name: var name } id:
+          named.Add(name);
+          if (places.ByNode.TryGetValue(id, out var cell))
+            Union(outside, cell);
+
+          return;
+        case ObjectExpression literal:
+          foreach (var member in literal.Properties)
+            Expose(member is Property property ? property.Value : member is SpreadElement spread ? spread.Argument : member);
+
+          return;
+        case ArrayExpression list:
+          foreach (var element in list.Elements)
+            Expose(element is SpreadElement spread ? spread.Argument : element);
+
+          return;
+        default:
+          if (places.ByNode.TryGetValue(value, out var held))
+            Union(outside, held);
+
+          if (value is CallExpression { Callee: MemberExpression { Object: Identifier { Name: "Object" }, Property: Identifier { Name: "freeze" } }, Arguments: [var frozen] } freeze) {
+            if (frozen is ArrayExpression) {
+              Find(outside).Freezes.Add(freeze);
+              places.Freezes.Add(freeze);
+            } else {
+              Expose(frozen);
+            }
+          }
+
+          return;
+      }
+    }
+
+    static bool IsExports(MemberExpression member) => member is { Computed: false, Object: Identifier { Name: "module" }, Property: Identifier { Name: "exports" } };
+    foreach (var node in places.Parents.Keys.ToList())
+      if (node is AssignmentExpression { Left: MemberExpression target, Right: var assigned }
+          && (IsExports(target) || target.Object is MemberExpression owner && IsExports(owner) || target.Object is Identifier { Name: var root } && roots.Contains(root)))
+        Expose(assigned);
+      else if (node is ReturnStatement { Argument: var returned } && places.Parents.GetValueOrDefault(node) is { } scope && tops.Contains(scope))
+        Expose(returned);
+
+    // Only a declaration of a top level is exported, by its own export or by name: what a script declares there and does not export is
+    // internal to the translation, as an UMD factory's locals are to node, and what a declaration nests is no top-level name.
     bool Visible(Node declaration, string name) {
       var at = declaration;
       while (at is not Statement && places.Parents.GetValueOrDefault(at) is { } parent)
@@ -190,7 +259,7 @@ internal sealed partial class TypeInference {
 
       return places.Parents.GetValueOrDefault(at) switch {
         ExportNamedDeclaration => true,
-        Program => named.Contains(name),
+        { } scope when tops.Contains(scope) => named.Contains(name),
         _ => false
       };
     }

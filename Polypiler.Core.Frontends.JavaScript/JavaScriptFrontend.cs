@@ -253,11 +253,11 @@ public static partial class JavaScriptFrontend {
     if (linked is null)
       return Imported(path, source, exports, 0, contracts);
 
-    var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine, contracts);
+    var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine, contracts, linked.Exported);
     return result with { Diagnostics = [.. result.Diagnostics.Select(linked.Locate)] };
   }
 
-  private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine, bool contracts) {
+  private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine, bool contracts, IReadOnlyCollection<string>? exported = null) {
     var comments = new List<Comment>();
     if (Parse(source, comments, out var failure) is not { } parsed)
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
@@ -273,12 +273,12 @@ public static partial class JavaScriptFrontend {
     // The values of the variables of the module a call computes when it loads, which an import folds, are constants of the next (#2754).
     var folded = new Dictionary<string, object>();
     ImportResult Run(Dictionary<Node, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
-      var run = Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out var computed);
+      var run = Imported(path, source, program, comments, exports, entryLine, contracts, exported ?? [], given, regroup, folded, out wanted, out var computed);
       if (computed.Count == 0)
         return run;
 
       folded = computed;
-      return Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out _);
+      return Imported(path, source, program, comments, exports, entryLine, contracts, exported ?? [], given, regroup, folded, out wanted, out _);
     }
 
     var result = Run([], true, out var copies);
@@ -298,7 +298,7 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<Node, (IFunction Function, int Copy)> wanted,
+      IReadOnlyCollection<string> exported, Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<Node, (IFunction Function, int Copy)> wanted,
       out Dictionary<string, object> computed) {
     wanted = [];
     computed = [];
@@ -316,7 +316,8 @@ public static partial class JavaScriptFrontend {
       Redirects = redirects,
       Enums = enums.ToDictionary(named => named.Name),
       Typedefs = Typedefs.Read(program, source, comments),
-      Contracts = contracts
+      Contracts = contracts,
+      Exported = exported
     };
     var globals = collector.Globals;
     inference.DeclareGlobals(globals, program);
