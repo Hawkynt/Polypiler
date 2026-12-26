@@ -2,7 +2,8 @@
 Feature: Regular expressions, parseInt and fills in VBScript
   The test of a regular expression is a RegExp of the script engine whose pattern writes every set of
   characters out (#3379), parseInt reads the digits of any radix as ECMA-262 does (#3380), and an
-  array filled through a view made on the spot is filled in place (#3381).
+  array filled through a view made on the spot is filled in place (#3381), as a part copied out through
+  one is copied from the array (#3438).
 
   Scenario Outline: The test of a regular expression answers as ECMA-262 does
     Given the test of the regular expression "^[0-9A-Fa-f]*$" on its text
@@ -41,3 +42,13 @@ Feature: Regular expressions, parseInt and fills in VBScript
     Given a fill of 3 elements from index 2 of an array of 4 that returns the array's sum after the error
     When it is translated to VBScript and run by cscript on ""
     Then cscript answers "0"
+
+  Scenario: A part copied out is an array of its own
+    Given a function that copies 2 elements from index 1 of the array 1, 2, 3, 4, stores 9 into the copy and returns the digits of both
+    When it is translated to VBScript and run by cscript on ""
+    Then cscript answers "123493"
+
+  Scenario: A part outside the array is not copied
+    Given a function that copies 2 elements from index 3 of an array of 4
+    When it is translated to VBScript and run by cscript on ""
+    Then cscript answers "ArgumentOutOfRangeException"

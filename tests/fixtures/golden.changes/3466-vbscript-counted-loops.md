@@ -1,0 +1,2 @@
+- tests/fixtures/vbscript/golden/Arrays.golden: recorded again as a counted loop is a For ... Next in the VBScript section, every other section is unchanged (#3466) (source: polypiler translate of the branch 3490-vbscript-array-sequences)
+- tests/fixtures/vbscript/golden/Builtins.golden: recorded again as a counted loop is a For ... Next in the VBScript section, every other section is unchanged (#3466) (source: polypiler translate of the branch 3490-vbscript-array-sequences)

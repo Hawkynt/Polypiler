@@ -69,6 +69,14 @@ public sealed class VBScriptProfileAndNamingTests {
     Assert.That(lines, Is.EqualTo(new[] { "15", "7", "9" }));
   }
 
+  /// <summary>Reserved words of VBScript that no other keyword covers (#3440): a function of such a name is loaded and called under another.</summary>
+  [Test]
+  public void ReservedWordsOfVBScript_AreNoNames() {
+    string[] words = ["Boolean", "Byte", "EndIf", "Shared"];
+    var vbs = Emit(new IrModule("Names", [.. words.Select((word, index) => Function(word, IrType.I32, [], new IrReturn(I(index))))]));
+    Assert.That(RunLines(vbs, string.Join('\n', words.Select(word => $"WScript.Echo {word}_v()"))), Is.EqualTo(new[] { "0", "1", "2", "3" }));
+  }
+
   [Test]
   public void StringLiterals_EscapeQuotesControlCharsAndUnicode() {
     var fn = Function("getStr", IrType.String, [],
@@ -109,36 +117,19 @@ public sealed class VBScriptProfileAndNamingTests {
     Assert.That(() => VBScriptEmitter.Emit(broken), Throws.ArgumentException);
   }
 
+  /// <summary>#3499: every type of the IR has a representation, integers of any size included, wherever it stands.</summary>
   [Test]
-  public void UnsupportedTypes_ReportPLY2651() {
-    var big = L("b", IrType.BigInt);
-    var bigMod = new IrModule("Big", [Function("f", IrType.BigInt, [big], new IrReturn(R(big)))]);
-    var bigDiags = VBScriptEmitter.Check(bigMod);
-    Assert.That(bigDiags.Select(d => d.Code), Has.Member(VBScriptEmitter.UnsupportedTypeCode));
-    Assert.That(() => VBScriptEmitter.Emit(bigMod), Throws.ArgumentException);
-
-    // BigInt nested inside collection, function, async, sequence, and array types also reports PLY2651.
-    var listBig = L("xs", IrType.List(IrType.BigInt));
-    var listMod = new IrModule("LstBig", [Function("f", IrType.I32, [listBig], new IrReturn(I(0)))]);
-    Assert.That(VBScriptEmitter.Check(listMod).Select(d => d.Code), Has.Member(VBScriptEmitter.UnsupportedTypeCode));
-
-    var mapBig = L("mp", IrType.Map(IrType.String, IrType.BigInt, MapOrder.Insertion));
-    var mapMod = new IrModule("MapBig", [Function("f", IrType.I32, [mapBig], new IrReturn(I(0)))]);
-    Assert.That(VBScriptEmitter.Check(mapMod).Select(d => d.Code), Has.Member(VBScriptEmitter.UnsupportedTypeCode));
-
-    var fnBig = L("cb", IrType.Function(IrType.BigInt, IrType.I32));
-    var fnMod = new IrModule("FnBig", [Function("f", IrType.I32, [fnBig], new IrReturn(I(0)))]);
-    Assert.That(VBScriptEmitter.Check(fnMod).Select(d => d.Code), Has.Member(VBScriptEmitter.UnsupportedTypeCode));
-
-    var fnParamBig = L("cbp", IrType.Function(IrType.Void, IrType.BigInt));
-    var fnParamMod = new IrModule("FnPBig", [Function("f", IrType.I32, [fnParamBig], new IrReturn(I(0)))]);
-    Assert.That(VBScriptEmitter.Check(fnParamMod).Select(d => d.Code), Has.Member(VBScriptEmitter.UnsupportedTypeCode));
-
-    var asyncBig = new IrModule("AsyBig", [Function("f", IrType.Async(IrType.BigInt), [], new IrReturn(new IrBigConst(BigInteger.One)))]);
-    Assert.That(VBScriptEmitter.Check(asyncBig).Select(d => d.Code), Has.Member(VBScriptEmitter.UnsupportedTypeCode));
-
-    var seqBig = new IrModule("SeqBig", [Function("f", IrType.Sequence(IrType.BigInt, true), [], new IrYield(new IrBigConst(BigInteger.One)))]);
-    Assert.That(VBScriptEmitter.Check(seqBig).Select(d => d.Code), Has.Member(VBScriptEmitter.UnsupportedTypeCode));
+  public void ABigInt_IsAccepted_InsideEveryType() {
+    IrType[] types = [
+      IrType.BigInt, IrType.List(IrType.BigInt), IrType.Map(IrType.String, IrType.BigInt, MapOrder.Insertion),
+      IrType.Function(IrType.BigInt, IrType.I32), IrType.Function(IrType.Void, IrType.BigInt)
+    ];
+    Assert.Multiple(() => {
+      foreach (var type in types)
+        Assert.That(VBScriptEmitter.Check(new("Big", [Function("f", IrType.I32, [L("x", type)], new IrReturn(I(0)))])), Is.Empty, type.ToString());
+      Assert.That(VBScriptEmitter.Check(new("Big", [Function("f", IrType.Async(IrType.BigInt), [], new IrReturn(new IrBigConst(BigInteger.One)))])), Is.Empty);
+      Assert.That(VBScriptEmitter.Check(new("Big", [Function("f", IrType.Sequence(IrType.BigInt, true), [], new IrYield(new IrBigConst(BigInteger.One)))])), Is.Empty);
+    });
   }
 
   [Test]
@@ -149,10 +140,6 @@ public sealed class VBScriptProfileAndNamingTests {
       ForeignFunctions = [foreign]
     };
     Assert.That(VBScriptEmitter.Check(fMod).Select(d => d.Code), Has.Member(VBScriptEmitter.UnsupportedConstructCode));
-
-    // BigInt constant expression.
-    var bigConstMod = new IrModule("Bc", [Function("f", IrType.I32, [], new IrExprStmt(new IrBigConst(BigInteger.One)), new IrReturn(I(0)))]);
-    Assert.That(VBScriptEmitter.Check(bigConstMod).Select(d => d.Code), Has.Member(VBScriptEmitter.UnsupportedTypeCode));
   }
 
   [Test]

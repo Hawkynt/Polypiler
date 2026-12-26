@@ -1978,7 +1978,7 @@ function StringSplit(text, separator, limit) {
 #### python exit 3 149
 polypiler: error PLY1851: 'RoundDigits' cannot be expressed in Python profile 'py3.14' (function 'MathBuiltins')
 polypiler: 1 error(s), 0 warning(s)
-#### vbscript Builtins.vbs 39534
+#### vbscript Builtins.vbs 39238
 Option Explicit
 
 Function ply_i16(ByVal x)
@@ -2316,9 +2316,8 @@ Function StringBuiltins()
     ply5 = ply3
   End If
   ply6 = ply_new_arr(ply5, Empty)
-  ply7 = 0
   ply8 = 0
-  Do While ((ply7) < (ply5))
+  For ply7 = 0 To ply5 - 1.0
     ply_b4 = CBool(((ply7) = (ply_i32(CDbl(ply5) - CDbl(1)))))
     If ply_b4 Then
       ply_b4 = CBool(((ply5) < ((UBound(ply4) + 1))))
@@ -2334,8 +2333,7 @@ Function StringBuiltins()
     ply_l6 = ply8
     Call ply_chk_idx(ply4, ply7)
     ply8 = ply_i32(CDbl(ply_i32(CDbl(ply_l6) + CDbl(Len(ply4(ply7))))) + CDbl(Len(ply2)))
-    ply7 = ply_i32(CDbl(ply7) + CDbl(1))
-  Loop
+  Next
   ply9 = ply6
   ply10 = ply_new_arr((UBound(ply9) + 1), Empty)
   Call ply_arr_copy(ply9, 0, ply10, 0, (UBound(ply9) + 1))
@@ -2343,15 +2341,13 @@ Function StringBuiltins()
   ply11 = parts
   ply12 = ";"
   ply13 = ""
-  ply14 = 0
-  Do While ((ply14) < ((UBound(ply11) + 1)))
+  For ply14 = 0 To UBound(ply11)
     If ((ply14) > (0)) Then
       ply13 = (ply13 & ply12)
     End If
     Call ply_chk_idx(ply11, ply14)
     ply13 = (ply13 & PlyVarCStr(ply11(ply14)))
-    ply14 = ply_i32(CDbl(ply14) + CDbl(1))
-  Loop
+  Next
   ply15 = "a b"
   ply16 = " "
   ply17 = -1
@@ -2378,9 +2374,8 @@ Function StringBuiltins()
     ply19 = ply17
   End If
   ply20 = ply_new_arr(ply19, Empty)
-  ply21 = 0
   ply22 = 0
-  Do While ((ply21) < (ply19))
+  For ply21 = 0 To ply19 - 1.0
     ply_b10 = CBool(((ply21) = (ply_i32(CDbl(ply19) - CDbl(1)))))
     If ply_b10 Then
       ply_b10 = CBool(((ply19) < ((UBound(ply18) + 1))))
@@ -2396,20 +2391,17 @@ Function StringBuiltins()
     ply_l12 = ply22
     Call ply_chk_idx(ply18, ply21)
     ply22 = ply_i32(CDbl(ply_i32(CDbl(ply_l12) + CDbl(Len(ply18(ply21))))) + CDbl(Len(ply16)))
-    ply21 = ply_i32(CDbl(ply21) + CDbl(1))
-  Loop
+  Next
   ply23 = ply20
   ply24 = " "
   ply25 = ""
-  ply26 = 0
-  Do While ((ply26) < ((UBound(ply23) + 1)))
+  For ply26 = 0 To UBound(ply23)
     If ((ply26) > (0)) Then
       ply25 = (ply25 & ply24)
     End If
     Call ply_chk_idx(ply23, ply26)
     ply25 = (ply25 & PlyVarCStr(ply23(ply26)))
-    ply26 = ply_i32(CDbl(ply26) + CDbl(1))
-  Loop
+  Next
   res = ((((res & "|") & ply13) & "|") & ply25)
   ply27 = ""
   ply28 = ","
@@ -2437,9 +2429,8 @@ Function StringBuiltins()
     ply31 = ply29
   End If
   ply32 = ply_new_arr(ply31, Empty)
-  ply33 = 0
   ply34 = 0
-  Do While ((ply33) < (ply31))
+  For ply33 = 0 To ply31 - 1.0
     ply_b16 = CBool(((ply33) = (ply_i32(CDbl(ply31) - CDbl(1)))))
     If ply_b16 Then
       ply_b16 = CBool(((ply31) < ((UBound(ply30) + 1))))
@@ -2455,8 +2446,7 @@ Function StringBuiltins()
     ply_l18 = ply34
     Call ply_chk_idx(ply30, ply33)
     ply34 = ply_i32(CDbl(ply_i32(CDbl(ply_l18) + CDbl(Len(ply30(ply33))))) + CDbl(Len(ply28)))
-    ply33 = ply_i32(CDbl(ply33) + CDbl(1))
-  Loop
+  Next
   res = ((res & "|") & ply_fmt_radix(ply_i32(CDbl((UBound(ply32) + 1)) + CDbl(-1)), 10, 1, False, False, 32))
   StringBuiltins_2 = res
   StringBuiltins = CStr(StringBuiltins_2)

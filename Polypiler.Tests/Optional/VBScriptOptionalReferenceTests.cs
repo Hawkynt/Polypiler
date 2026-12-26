@@ -35,12 +35,12 @@ public sealed class VBScriptOptionalReferenceTests {
 
   /// <summary>
   /// VBScript copies an array on assignment, so the optional of an array variable is checked by the copy
-  /// rules (#1798): changed through the variable afterwards it is refused, given up by the variable it
-  /// runs.
+  /// rules (#1798): changed through the variable afterwards the two share a holder (#3434), given up by
+  /// the variable it is a VBScript array.
   /// </summary>
   [Test]
   public void TheOptionalOfAnArrayVariable_IsCheckedAsTheArrayIs() {
-    Assert.That(VBScriptEmitter.Check(OptionalReferenceModules.AliasedArray()).Select(problem => problem.Message), Has.Some.Contains("the array array assigned to held, which VBScript would copy"));
+    Assert.That(Run(OptionalReferenceModules.AliasedArray(), ("F()", "F", [])), Is.EqualTo(new[] { "7" }));
     Assert.That(Run(OptionalReferenceModules.Rebound(), ("F()", "F", [])), Is.EqualTo(new[] { "2" }));
   }
 

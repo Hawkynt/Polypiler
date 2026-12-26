@@ -121,6 +121,10 @@ public static partial class VBScriptEmitter {
           var isObj = NeedsSet(col.Type) ? "True" : "False";
           return $"{colTmp}.RemoveLast({isObj})";
         }
+        case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero or IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict when IsWide(colType.Element!): {
+          var index = $"{this.Use(VBScriptBigHelpers.IndexOf)}({colTmp}, {this.EmitExpr(col.Arguments[1], pre, indent)})";
+          return col.Op is IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero ? $"({index} >= 0)" : index;
+        }
         case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero: {
           var v = this.EmitExpr(col.Arguments[1], pre, indent);
           var eqMode = ListEqualityMode(col.Op, colType.Element!);
@@ -224,7 +228,25 @@ public static partial class VBScriptEmitter {
       text.Append(pad).Append("Loop\n");
     }
 
+    /// <summary>
+    /// The view of an array made only to be copied out, <c>ViewToArray(ViewOf(a, ...))</c>, or
+    /// <see langword="null"/>: the part is copied from the array itself (#3438).
+    /// </summary>
+    private static IrIntrinsic? CopiedOnTheSpot(IrExpr node)
+      => node is IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [{ Type.IsArray: true }, ..] } view] } ? view : null;
+
+    /// <summary>The view an operation makes, uses and drops, so that its array needs neither a buffer nor a place of its own; otherwise <see langword="null"/>.</summary>
+    private static IrIntrinsic? ViewedOnTheSpot(IrExpr node) => FilledOnTheSpot(node) ?? CopiedOnTheSpot(node);
+
+    /// <summary>A copy of an array, or of the part a view names.</summary>
+    private string EmitPart(IrIntrinsic view, StringBuilder pre, int indent) {
+      var arguments = ((IrIntrinsic)this.Ordered(view, pre, indent)).Arguments.Select(argument => this.EmitExpr(argument, pre, indent)).ToList();
+      return $"{this.Use(VBScriptHelpers.ArrPart)}({arguments[0]}, {arguments.ElementAtOrDefault(1) ?? "0"}, {arguments.ElementAtOrDefault(2) ?? "Null"})";
+    }
+
     private string EmitViewIntrinsic(IrIntrinsic intrinsic, StringBuilder pre, int indent) {
+      if (CopiedOnTheSpot(intrinsic) is { } copied)
+        return this.EmitPart(copied, pre, indent);
       this.Use(VBScriptHelpers.SpanSupport);
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ViewOf: {
@@ -237,6 +259,8 @@ public static partial class VBScriptEmitter {
           }
           if (srcArg is IrLocalRef boxArr && this._arrayBoxedLocals.Contains(boxArr.Local))
             return $"ply_span_from_buf({this.LocalName(boxArr.Local)}, {start}, {count})";
+          if (this.MayBeShared(srcArg))
+            return $"ply_span_from_buf({this.EmitSharedBuffer(srcArg, pre, indent)}, {start}, {count})";
           var arr = this.EmitExpr(srcArg, pre, indent);
           var elem = srcArg.Type.Element!;
           return $"ply_span_from_arr({arr}, {ElemKindCode(elem)}, {elem.Size.ToString(CultureInfo.InvariantCulture)}, {start}, {count})";
@@ -301,6 +325,8 @@ public static partial class VBScriptEmitter {
           }
           if (srcArg is IrLocalRef boxArr && this._arrayBoxedLocals.Contains(boxArr.Local))
             return $"ply_ptr_pin_buf({this.LocalName(boxArr.Local)}, {hasIdx}, {idx})";
+          if (this.MayBeShared(srcArg))
+            return $"ply_ptr_pin_buf({this.EmitSharedBuffer(srcArg, pre, indent)}, {hasIdx}, {idx})";
           var arr = this.EmitExpr(srcArg, pre, indent);
           var elem = srcArg.Type.Element!;
           return $"ply_ptr_pin_arr({arr}, {ElemKindCode(elem)}, {elem.Size.ToString(CultureInfo.InvariantCulture)}, {hasIdx}, {idx})";
