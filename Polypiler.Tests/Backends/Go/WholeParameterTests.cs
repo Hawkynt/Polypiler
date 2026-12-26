@@ -73,7 +73,7 @@ public sealed class WholeParameterTests {
 
   [Test]
   public void AFunctionEveryCallGivesWholeNumbers_TakesIntegers() => Assert.Multiple(() => {
-    var module = Module(Add(Call("g", F64(4)), Call("g", Times(Float(Bin(IrBinaryOp.And, R(_n), I(7))), F64(4)))), Converts());
+    var module = Module(Add(Call("g", F64(4)), Call("g", Times(Float(R(_n)), F64(4)))), Converts());
     Assert.That(Shapes(module), Is.EqualTo("g(i64)"), "the function itself, no copy");
     Assert.That(Lowered(module).Functions[1].IsPublic, Is.False);
     Assert.That(IrTree.Nodes(Lowered(module).Functions[1].Body).Any(node => node.Type == IrType.F64), Is.False, "no float is left");
@@ -108,7 +108,7 @@ public sealed class WholeParameterTests {
 
     Assert.That(Of(new IrDeclare(t, Times(R(_x), F64(2))), new IrReturn(Index(R(t)))), Is.EqualTo("g(i32)"), "through a variable");
     Assert.That(Of(Loop(F64(4), sum)), Is.EqualTo("g(i32)"), "beside a counter");
-    Assert.That(Of(Loop(F64(4), sum, new IrAssign(_x, Add(R(_x), F64(4))))), Is.EqualTo("g(i64)"), "stepped in a counted loop");
+    Assert.That(Of(Loop(F64(4), sum, new IrAssign(_x, Add(R(_x), F64(4))))), Is.EqualTo("g(i32)"), "stepped in a counted loop");
     Assert.That(Of(Loop(R(_x), new IrAssign(_s, Add(R(_s), Index(R(_i)))))), Is.EqualTo("g(i32)"), "a bound");
     Assert.That(Of(new IrReturn(new IrConditional(Less(R(_x), F64(4)), I(1), I(2)))), Is.EqualTo("g(f64)"), "only compared");
     Assert.That(Of(new IrReturn(Index(Times(R(_x), F64(0.5))))), Is.EqualTo("g(f64)"), "no tree of whole numbers");
@@ -174,7 +174,7 @@ public sealed class WholeParameterTests {
   [Test]
   public void WhatIsNotFollowed_Stays() => Assert.Multiple(() => {
     string Of(IrFunction function, IrExpr? call = null) => Shapes(Module(call ?? Call("g", F64(4)), function));
-    Assert.That(Of(Function("g", IrType.F64, [_x], new IrReturn(Float(Index(R(_x))))), Index(new IrCall("g", IrType.F64, [F64(4)]))), Is.EqualTo("g(f64)"), "returns a float: O0030's");
+    Assert.That(Of(Function("g", IrType.F64, [_x], new IrReturn(Add(Float(Index(R(_x))), F64(0.5)))), Index(new IrCall("g", IrType.F64, [F64(4)]))), Is.EqualTo("g(f64)"), "returns a fraction: O0030's");
     Assert.That(Shapes(Module(Call("g", F64(4)), Converts()) with { Implementations = [("g", "Ply.Lib.g")] }), Is.EqualTo("g(f64)"), "a helper of the library");
     var closure = new IrLambda(IrType.Function(new IrFunctionType([], IrType.I32)), [_x], [], [], Block(new IrReturn(Index(R(_x)))));
     Assert.That(Of(Own("g", new IrReturn(new IrInvoke(IrType.I32, closure, [])))), Is.EqualTo("g(f64)"), "captured");

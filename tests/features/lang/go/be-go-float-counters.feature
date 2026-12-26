@@ -130,3 +130,25 @@ Feature: Go backend: counters of loops
     When it is translated to Go
     Then the package contains "math.Mod("
     And "f" of 1 is 2 and of 5 is 244
+
+  Scenario: A function that only returns whole numbers returns an integer
+    Given the JavaScript source "const S = [7, 1, 250, 3]; function sbox(i) { return S[i & 3]; } /** @param {int32} n */ export function f(n) { let a = n >>> 0, b = 0; for (let r = 0; r < 3; r++) { b = sbox((a + r) >>> 0); b = (b << 8) >>> 0; a = (a ^ b) >>> 0; b = sbox((b >>> 8) >>> 0); a = (a + b) >>> 0; } return a % 65537; }"
+    When it is translated to Go
+    Then the package does not contain "float64(sbox"
+    And the package does not contain "b = float64("
+    And "f" of 0 is 1801 and of 1 is 264
+    And "f" of 5 is 268 and of 1 is 264
+
+  Scenario: A function that may return a fraction returns a float
+    Given the JavaScript source "function half(i) { return i / 2; } /** @param {int32} n */ export function g(n) { let t = 0; for (let i = 0; i < 4; i++) t = (t * 3 + (half(i + n) >>> 0)) >>> 0; return t; }"
+    When it is translated to Go
+    Then the package contains ") float64 {"
+    And "g" of 0 is 4 and of 1 is 14
+    And "g" of 4 is 84 and of 0 is 4
+
+  Scenario: A remainder a function returns is an index
+    Given the JavaScript source "function mod(x) { return x % 8; } /** @param {uint8[]} k @param {int32} n */ function g(k, n) { let t = 0; for (let i = 0; i < n; i++) t = (t * 3 + k[mod((i & 15) + 5)]) | 0; return t; } /** @param {int32} n */ export function h(n) { return g(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]), n); }"
+    When it is translated to Go
+    Then the package contains "return x % 8"
+    And the package does not contain "plyFloatToInt32Checked("
+    And "h" of 1 is 6 and of 5 is 752

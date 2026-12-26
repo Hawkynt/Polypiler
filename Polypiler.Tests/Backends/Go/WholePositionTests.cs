@@ -127,7 +127,7 @@ public sealed class WholePositionTests {
     var module = Module(new IrDeclare(_i, F64(0)), Times(Bin(IrBinaryOp.And, R(_n), I(7)), new IrDeclare(_j, R(_i)), Step(_i, 1), Sum(R(_j))));
     Assert.That((TypeOf(module), TypeOf(module, "j")), Is.EqualTo(("i32", "i32")));
     var inside = Module(new IrDeclare(_i, F64(0)), Times(Bin(IrBinaryOp.And, R(_n), I(7)), new IrDeclare(_j, Add(Next(), F64(3))), Sum(Bin(IrBinaryOp.Multiply, R(_j), F64(2)))));
-    Assert.That((TypeOf(inside), TypeOf(inside, "j")), Is.EqualTo(("i32", "i64")), "nothing but its type is known of the bound");
+    Assert.That((TypeOf(inside), TypeOf(inside, "j")), Is.EqualTo(("i32", "i32")), "the mask bounds the passes");
     var half = Module(new IrDeclare(_i, F64(0)), Times(I(4), new IrDeclare(_j, Bin(IrBinaryOp.Multiply, R(_i), F64(0.5))), Step(_i, 2), Sum(R(_j))));
     Assert.That((TypeOf(half), TypeOf(half, "j")), Is.EqualTo(("f64", "f64")), "half of it is no copy");
   });

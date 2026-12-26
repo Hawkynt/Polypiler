@@ -19,12 +19,15 @@ public static partial class GoFloatCounters {
 
   }
 
-  /// <summary>What a call goes to: the name of the function, and per argument the integer type it takes, <see langword="null"/> for one passed as it is.</summary>
-  private sealed record Callee(string Name, IReadOnlyList<IrType?> Types);
+  /// <summary>
+  /// What a call goes to: the name of the function, per argument the integer type it takes, <see langword="null"/> for one
+  /// passed as it is, and the integer type it returns, <see langword="null"/> where it returns what it did.
+  /// </summary>
+  private sealed record Callee(string Name, IReadOnlyList<IrType?> Types, IrType? Result);
 
   /// <summary>
-  /// A function whose calls are followed (#3519). A function that is no method gets a copy, which the calls that pass
-  /// whole numbers call; a method nothing but direct calls reach is changed itself.
+  /// A function whose calls are followed, for its parameters (#3519) and for its result (#3560). A function that is no
+  /// method gets a copy, which the calls that pass whole numbers call; a method nothing but direct calls reach is changed itself.
   /// </summary>
   private sealed class Followed(IrFunction function, IReadOnlyList<IrLocal> followed, Counters body, bool isMethod) {
 
@@ -44,19 +47,44 @@ public static partial class GoFloatCounters {
     /// <summary>The parameters without the receiver of a method, whose place among the arguments they have.</summary>
     public IReadOnlyList<IrLocal> Parameters { get; } = [.. function.Parameters.Skip(function.Parameters.Count - followed.Count)];
 
-    /// <summary>The types a call has to pass; <see langword="null"/> where no parameter became an integer.</summary>
-    public IReadOnlyList<IrType?>? Types {
-      get {
-        IReadOnlyList<IrType?> types = [.. this.Parameters.Select(parameter => body.Retyped(parameter)?.Type)];
-        return types.Any(type => type is not null) ? types : null;
-      }
+    /// <summary>What a call gives as far as it is known; <see langword="null"/> where it need not be a whole number.</summary>
+    public Interval? Returned { get; private set; } = function.ReturnType.Kind == IrTypeKind.F64 ? Interval.None : null;
+
+    /// <summary>The integer types a call passes and gets.</summary>
+    public Callee Callee => new(this.Name, [.. this.Parameters.Select(parameter => body.Retyped(parameter)?.Type)], body.Result);
+
+    /// <summary>Whether a parameter or the result became an integer.</summary>
+    public bool IsChanged => body.Result is not null || this.Parameters.Any(parameter => body.Retyped(parameter) is not null);
+
+    /// <summary>Takes over what the body returns by the intervals settled last.</summary>
+    /// <returns>Whether that is more than was known.</returns>
+    public bool Returns() {
+      if (this.Returned is not { } before)
+        return false;
+
+      Interval? grown = body.Returned is { } returned ? before.With(returned) : null;
+      if (grown == before)
+        return false;
+
+      if (grown is null || this.Settled > Rounds)
+        this.Forget();
+      else
+        this.Returned = grown;
+      return true;
+    }
+
+    /// <summary>Gives up the result, and the parameters with it: a function that returns a float is O0030's.</summary>
+    public void Forget() {
+      this.Returned = null;
+      body.Given.Clear();
     }
 
   }
 
   /// <summary>
   /// The calls of a module. The interval of a parameter is the union of those of its arguments, found to a fixed point
-  /// over the calls; then the parameters read as integers become integers, and the calls pass them.
+  /// over the calls, and that of a result the union of what its function returns; then the parameters and the results
+  /// read as integers become integers, and the calls pass and get them.
   /// </summary>
   private sealed class Calls {
 
@@ -77,12 +105,12 @@ public static partial class GoFloatCounters {
       foreach (var function in module.Functions) {
         var method = methods.GetValueOrDefault(function.Name);
         IReadOnlyList<IrLocal> own = [.. function.Parameters.Skip(method is { IsStatic: false } ? 1 : 0)];
-        IReadOnlyList<IrLocal> floats = left.Contains(function.Name) || function.ReturnType.Kind == IrTypeKind.F64 || (method is not null && !IsOwn(function, method)) ? []
-          : [.. own.Where(parameter => parameter is { Type.Kind: IrTypeKind.F64, IsReference: false })];
-        var body = new Counters(function, method is null ? [] : floats, constants);
+        var isFollowed = !left.Contains(function.Name) && (method is null || IsOwn(function, method));
+        IReadOnlyList<IrLocal> floats = !isFollowed ? [] : [.. own.Where(parameter => parameter is { Type.Kind: IrTypeKind.F64, IsReference: false })];
+        var body = new Counters(function, method is null ? [] : floats, constants, this.Given);
         this._originals.Add((function, body));
-        if (floats.Count > 0)
-          this._followed[function.Name] = new(function, own, method is null ? new Counters(function, floats, constants) : body, method is not null);
+        if (floats.Count > 0 || (isFollowed && function.ReturnType.Kind == IrTypeKind.F64))
+          this._followed[function.Name] = new(function, own, method is null ? new Counters(function, floats, constants, this.Given) : body, method is not null);
       }
     }
 
@@ -125,6 +153,11 @@ public static partial class GoFloatCounters {
         more = false;
         foreach (var body in this.Bodies)
           more |= body.Choose(body.Sites.SelectMany(site => this.Called(body, site) is { } callee ? site.Arguments.Where((_, index) => callee.Types[index] is not null) : []));
+        foreach (var followed in this._followed.Values.Where(followed => followed is { Body.Result: null, Returned: not null }))
+          if (this.Bodies.Any(body => body.Wanted.Contains(followed.Function.Name))) {
+            followed.Body.Result = Counters.Held(followed.Returned!.Value);
+            more = true;
+          }
       } while (more);
 
       return this.Built();
@@ -139,7 +172,7 @@ public static partial class GoFloatCounters {
       var named = this._module.Functions.SelectMany(function => Named(function.Body)).Concat(this._module.Globals.SelectMany(Named)).CountBy(name => name, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
       var seen = this._originals.SelectMany(pair => pair.Body.Sites).CountBy(site => site.Function, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
       foreach (var method in methods.Where(method => named.GetValueOrDefault(method.Function.Name) != seen.GetValueOrDefault(method.Function.Name)))
-        method.Body.Given.Clear();
+        method.Forget();
     }
 
     /// <summary>The functions an expression of a body names, as often as it does.</summary>
@@ -156,34 +189,61 @@ public static partial class GoFloatCounters {
     };
 
     /// <summary>
-    /// Finds the intervals of the parameters. A call of a function that passes anything but a whole number stays a call of
-    /// the function itself; one of a method has none beside it, and the parameter is given up.
+    /// Finds the intervals of the parameters and the results. A call of a function that passes anything but a whole number
+    /// stays a call of the function itself; one of a method has none beside it, and the parameter is given up.
     /// </summary>
     private void Settle() {
       var owners = this._followed.Values.ToDictionary(followed => followed.Body);
       var pending = new Queue<Counters>(this.Bodies);
       var waiting = pending.ToHashSet();
+      var callers = this.Bodies.SelectMany(body => body.Sites.Select(site => (site.Function, Body: body))).Distinct().ToLookup(pair => pair.Function, pair => pair.Body, StringComparer.Ordinal);
       while (pending.Count > 0) {
         while (pending.TryDequeue(out var body)) {
           waiting.Remove(body);
-          if (owners.TryGetValue(body, out var owner))
+          owners.TryGetValue(body, out var owner);
+          if (owner is not null)
             ++owner.Settled;
 
           body.Settle();
+          if (owner?.Returns() == true)
+            Changed(owner);
           foreach (var site in body.Sites)
-            if (this._followed.TryGetValue(site.Function, out var followed) && Passes(body, site, followed) && waiting.Add(followed.Body))
-              pending.Enqueue(followed.Body);
+            if (this._followed.TryGetValue(site.Function, out var followed) && Passes(body, site, followed))
+              Changed(followed);
         }
 
-        // A method nothing calls is one nothing is known of.
-        foreach (var method in this._followed.Values.Where(followed => followed.IsMethod))
-          foreach (var parameter in method.Body.Given.Where(pair => pair.Value.IsNone).Select(pair => pair.Key).ToList()) {
-            method.Body.Given.Remove(parameter);
-            if (waiting.Add(method.Body))
-              pending.Enqueue(method.Body);
+        // Of what no call passes and what no return gives nothing is known.
+        foreach (var followed in this._followed.Values)
+          if (followed.Returned is { IsNone: true }) {
+            followed.Forget();
+            Changed(followed);
+          } else if (followed.Body.Given.Where(pair => pair.Value.IsNone).Select(pair => pair.Key).ToList() is { Count: > 0 } unknown) {
+            unknown.ForEach(parameter => followed.Body.Given.Remove(parameter));
+            Changed(followed);
           }
       }
+
+      void Again(Counters body) {
+        if (waiting.Add(body))
+          pending.Enqueue(body);
+      }
+
+      // What a function takes or gives is known otherwise than before. That settles its calls again as well: without a
+      // parameter that is given up, more of them may give a whole number, which what they are passed to has to know.
+      void Changed(Followed followed) {
+        Again(followed.Body);
+        foreach (var caller in callers[followed.Function.Name])
+          Again(caller);
+      }
     }
+
+    /// <summary>What a call gives; <see langword="null"/> where it need not be a whole number.</summary>
+    private Interval? Given(Counters body, Site site)
+      => this._followed.TryGetValue(site.Function, out var followed) && followed.Returned is { } returned && Stands(body, site, followed) ? returned : null;
+
+    /// <summary>Whether a call passes whole numbers for all the parameters the intervals of its function stand on.</summary>
+    private static bool Stands(Counters body, Site site, Followed followed)
+      => followed.Parameters.Zip(site.Arguments).All(pair => !followed.Body.Given.ContainsKey(pair.First) || body.Argument(pair.Second, site.Guards) is not null);
 
     /// <summary>Whether a call passes what the parameters of its function were not known to hold, which they do from then on.</summary>
     private static bool Passes(Counters body, Site site, Followed followed) {
@@ -213,16 +273,14 @@ public static partial class GoFloatCounters {
       return changed;
     }
 
-    /// <summary>What a call goes to; <see langword="null"/> where its function takes no integer, or one the call does not pass.</summary>
+    /// <summary>What a call goes to; <see langword="null"/> where its function takes and returns no integer, or the call passes a fraction.</summary>
     private Callee? Called(Counters body, Site site)
-      => this._followed.TryGetValue(site.Function, out var followed) && followed.Types is { } types && site.Arguments.Zip(types).All(pair => pair.Second is null || body.Argument(pair.First, site.Guards) is not null)
-        ? new(followed.Name, types)
-        : null;
+      => this._followed.TryGetValue(site.Function, out var followed) && followed.IsChanged && Stands(body, site, followed) ? followed.Callee : null;
 
     /// <summary>The module of the functions changed, with the copies something calls. A function only its copy is left of gives it its name.</summary>
     private IrModule Built() {
       var names = this._module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
-      var copies = this._followed.Values.Where(followed => !followed.IsMethod && followed.Types is not null).ToDictionary(followed => followed.Function.Name, StringComparer.Ordinal);
+      var copies = this._followed.Values.Where(followed => followed is { IsMethod: false, IsChanged: true }).ToDictionary(followed => followed.Function.Name, StringComparer.Ordinal);
       foreach (var copy in copies.Values) {
         var name = $"{copy.Function.Name}$whole";
         for (var number = 2; !names.Add(name); ++number)

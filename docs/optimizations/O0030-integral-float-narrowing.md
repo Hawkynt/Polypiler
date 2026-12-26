@@ -282,8 +282,28 @@ func readWordWhole(b []uint8, off int64) uint32 { … b[off+1] … }
 A public function keeps its signature and gains a copy; a private one gives way to the copy where every call passes
 whole numbers. A private method is changed itself, and only where nothing but direct calls with whole numbers name it.
 A call that passes a fraction, a number of unknown range or what may be `-0` calls the function as it was, and so does
-one inside a closure. Virtual methods, accessors, constructors, helpers of the libraries and functions that return an
-`f64`, which the calls above have, are left alone.
+one inside a closure. Virtual methods, accessors, constructors, helpers of the libraries and functions that may return a
+fraction, which the calls above have, are left alone.
+
+An `f64` result is followed the same way ([#3560](https://github.com/Hawkynt/Polypiler/issues/3560)): its interval is the
+union of those of the values the function returns, to the same fixed point. It becomes an integer where a call of the
+function is converted to an integer, itself or in a tree of whole numbers, or is written to a variable that is one. One
+`return` of a fraction, of `NaN`, of what may be `-0` or of a number of unknown range keeps the `f64`. A result that stands
+on a parameter, `x % 8`, holds for the calls that pass a whole number; any other call is one of the function as it was.
+
+```go
+// darkcrypt-ixchel.js, before
+func Sbox(idx uint32) float64 { return float64((*sBOX)[int32(idx)&8191]) }
+ebp = Sbox(esi + uint32(plyToInt32(ebp)))
+ebp = float64(uint32(plyToInt32(ebp)) << 16)
+// after: Sbox stays beside the copy
+func sboxWhole(idx uint32) int32 { return int32((*sBOX)[int32(idx)&8191]) }
+ebp = int64(sboxWhole(esi + uint32(ebp)))
+ebp = int64(uint32(ebp) << 16)
+```
+
+With that a variable needs no loop to be an integer: one whose values are all whole numbers is one where a conversion to
+an integer reads it. A mask with a constant that is not negative bounds its value, `x & 255` is in `[0, 255]`.
 
 JavaScript reads `undefined` outside an array, so the frontend writes a test in front of a read that may be:
 `length > u32(sat(i)) && f64(sat(i)) == i`. Of whole numbers that is `i < length && i >= 0`
