@@ -44,15 +44,10 @@ internal sealed partial class VbNetWriter {
   /// before every pass, and one less or one more than it must not wrap around.
   /// </summary>
   private CountedLoop? CountedAt(IReadOnlyList<IrStmt> statements, int index) {
-    if (statements[index] is not IrDeclare { Initializer: { } start, Local: { Type.Kind: IrTypeKind.I32 or IrTypeKind.I64 or IrTypeKind.U32 or IrTypeKind.U64 } counter } || this._captured.Contains(counter))
+    if (statements[index] is not IrDeclare { Initializer: not null, Local: { Type.Kind: IrTypeKind.I32 or IrTypeKind.I64 or IrTypeKind.U32 or IrTypeKind.U64 } counter } || this._captured.Contains(counter))
       return null;
 
-    // Declarations may stand between: of the bound, as JavaScript's `for (let i = 0, n = a.length; …)` has it.
-    var position = index + 1;
-    while (start is IrConst && position < statements.Count && statements[position] is IrDeclare between && between.Local != counter && !IrClosures.Named(between).Contains(counter))
-      ++position;
-
-    if (position == statements.Count || Parts(statements[position]) is not var (condition, body, stepping))
+    if (LoopAfter(statements, index) is not { } position || Parts(statements[position]) is not var (condition, body, stepping))
       return null;
     if (condition is not IrBinary { Left: IrLocalRef { Local: var tested }, Right: var bound } test || tested != counter)
       return null;

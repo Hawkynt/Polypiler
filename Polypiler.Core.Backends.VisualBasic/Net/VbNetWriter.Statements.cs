@@ -97,15 +97,17 @@ internal sealed partial class VbNetWriter {
 
   private void Write(IrBlock block, List<VnStatement> statements) {
     for (var index = 0; index < block.Statements.Count; ++index) {
-      if (this.CountedAt(block.Statements, index) is not { } counted) {
+      var elements = this.ElementsAt(block.Statements, index);
+      var counted = elements is null ? this.CountedAt(block.Statements, index) : null;
+      if ((elements?.Position ?? counted?.Position) is not { } position) {
         this.Statement(block.Statements[index], statements);
         continue;
       }
 
-      foreach (var between in block.Statements.Take(counted.Position).Skip(index + 1))
+      foreach (var between in block.Statements.Take(position).Skip(index + 1))
         this.Statement(between, statements);
-      statements.Add(this.For((IrDeclare)block.Statements[index], counted));
-      index = counted.Position;
+      statements.Add(elements is null ? this.For((IrDeclare)block.Statements[index], counted!) : this.ForEach(elements.Element, this.Expression(elements.Array), elements.Body));
+      index = position;
     }
   }
 

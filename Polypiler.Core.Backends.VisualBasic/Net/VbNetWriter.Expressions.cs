@@ -200,8 +200,12 @@ internal sealed partial class VbNetWriter {
   private VnExpression Binary(IrBinary binary) {
     if (binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual && binary.Left.Type.IsUnion)
       return this.UnionEquality(binary);
-    var left = this.Expression(binary.Left);
-    var right = this.Expression(binary.Right);
+    if (binary is { Type.IsInteger: true, Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked, Right: IrConst { Value: 0 } })
+      return this.Expression(binary.Left);
+
+    var (first, second) = Compared(binary);
+    var left = this.Expression(first);
+    var right = this.Expression(second);
     var type = binary.Left.Type;
     var name = this.TypeName(type);
     switch (binary.Op) {
