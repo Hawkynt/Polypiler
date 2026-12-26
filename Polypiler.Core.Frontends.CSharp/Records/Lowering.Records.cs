@@ -213,7 +213,7 @@ internal sealed partial class Lowering {
   /// <summary>The struct a field of the subset belongs to, as a member access names it, or <see langword="null"/>.</summary>
   private IrField? FieldOf(ExpressionSyntax access) => model.GetSymbolInfo(access).Symbol switch {
     { } element when IsTupleElement(element) => this.TupleField((IFieldSymbol)element, access),
-    { } symbol => this._fields.GetValueOrDefault(symbol),
+    { } symbol => this.AccessedField(symbol, access),
     _ => null
   };
 

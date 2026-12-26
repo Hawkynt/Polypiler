@@ -95,7 +95,7 @@ holds an object.
 | --- | --- | --- |
 | `sealed class`, a class nothing in the file derives from, `record` / `record class` | `IrClassType` (sealed) | supported |
 | files of such types without a static class | a module named after the first public type, `Rc4Module` ([rules](../architecture/CSHARP-FRONTEND.md#parsing-binding-and-the-import-boundary)) | supported |
-| instance, static and `readonly` fields, field initializers; `const` | fields, owned globals; a constant is folded into every use | supported |
+| instance, static and `readonly` fields, field initializers, `{ 1, 2 }` without `new int[]` among them; `const` | fields, owned globals; a constant is folded into every use | supported |
 | constructors, overloads, `this(…)` | `IrConstructor`s; the chained call first | supported |
 | `record R { … }` and `record R;` without a parameter list, a copy constructor `R(R other)` (#3608) | the `IrConstructor` without parameters, which stays beside a copy constructor; the copy constructor runs its body and no initializers, as in C# | supported |
 | `record R(int A, int B = 3)` (#3608) | the constant at every `new` that leaves the argument out | supported |
@@ -109,6 +109,7 @@ holds an object.
 | `class B : A`, `abstract class`, `abstract`/`virtual`/`override`/`sealed override` methods | `Base`, `IrMethod.Dispatch` | supported |
 | `interface I { … }` with methods and properties, `class C : A, I`, implicit and explicit implementation, interface inheritance | `IrInterfaceType`, `Interface` calls | supported |
 | `T I.M() …`, `T I.P => …`, `T I.P { get … set … }`: explicit implementations | a public method or property with the name of the member of the interface (#3313) | supported |
+| `T P { get; } = v;` and any other automatic property that implements a property of an interface, implicitly or explicitly (#3651) | a private field `_p` - `_p2` where the class, a base class or a derived class has that name - and accessors with `Implements`: the class itself reads and writes the field, other code calls the accessors; a private setter is none; `init` is a setter | supported |
 | an explicit implementation beside a member of its name (for two methods: of the same parameter types), or over or under one in a base class | - | `PLY1002`: "an explicit implementation beside a member of its name, P", "new member hiding" |
 | `base.M(…)`, `: base(…)`, `protected`, `private protected` and `protected internal` (as protected) | `Base` calls, the base constructor first | supported |
 | static abstract methods and properties of an interface | nothing of the module; a [strategy](generics.md#strategies) calls those of its type argument | supported |
