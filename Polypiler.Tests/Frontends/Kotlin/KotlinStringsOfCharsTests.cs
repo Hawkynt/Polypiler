@@ -80,7 +80,7 @@ public sealed class KotlinStringsOfCharsTests {
 
   // A list of characters; a range of bytes to decode, no argument, two, a string; toChars with no or two arguments.
   [TestCase("fun f(a: Int): String = \"ab\".map { it + a }.joinToString(\"\")", "PLY1640")]
-  [TestCase("fun f(b: ByteArray): String = String(b, 0, 1)", "PLY1630")]
+  [TestCase("fun f(b: ByteArray): String = String(b, 0, 1, 2)", "PLY1630")]
   [TestCase("fun f(): String = String()", "PLY1630")]
   [TestCase("fun f(c: CharArray): String = String(c, 1)", "PLY1630")]
   [TestCase("fun f(s: String): String = String(s)", "PLY1630")]
