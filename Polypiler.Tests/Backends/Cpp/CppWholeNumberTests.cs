@@ -8,6 +8,7 @@ using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
+using Polypiler.Tests.Optimize;
 using static Polypiler.Tests.Backends.Cpp.CppTestHarness;
 
 namespace Polypiler.Tests.Backends.Cpp;
@@ -88,12 +89,53 @@ public sealed class CppWholeNumberTests {
     Assert.That(Text(Legalized(module, new TargetPassOptions { Disabled = new HashSet<string> { "O0030" } })), Does.Contain("double p"));
   }
 
+  /// <summary>JavaScript's test for NaN of a counter is decided once the counter is an integer; the one of a <c>double</c> is not.</summary>
+  [Test]
+  public void ANumberComparedWithItself_IsDecidedForAnInteger() {
+    var module = JavaScriptFrontend.Import("Same.mjs", "export function f(n, x) { x = +x; let t = n | 0; for (let p = 0; p < 9; p += 2) { if (p !== p) t = 77; if (x !== x) t = 78; t = (t + (p | 0)) | 0; } return t; }").Module! with { Name = "Same" };
+    Assert.That(Text(Legalized(module)), Does.Not.Contain("77").And.Contain("78").And.Contain("x != x"));
+  }
+
+  /// <summary>What may differ from one read to the next is compared.</summary>
+  [Test]
+  public void ACallComparedWithItself_IsWritten() {
+    var call = new IrCall("next", IrType.I32, []);
+    var next = Function("next", IrType.I32, [], new IrReturn(I(1)));
+    Assert.That(Text(new("Calls", [next, Function("f", IrType.Bool, [], new IrReturn(Bin(IrBinaryOp.Equal, call, call)))])), Does.Contain("return next() == next();"));
+  }
+
   /// <summary>A counter whose bound is no whole number stays a <c>double</c>, and so does one that may pass 2^53.</summary>
   [TestCase("let t = 0; for (let p = 0.5; p < 9; p += 2) t += p; return t;")]
   [TestCase("let t = 1; for (let p = 1; p < x; p *= 3) t = (t + (p % 7)) | 0; return t;")]
   public void ACounterOfOtherNumbers_StaysADouble(string body) {
     var module = JavaScriptFrontend.Import("Counted.mjs", $"export function f(x) {{ x = +x; {body} }}").Module! with { Name = "Counted" };
     Assert.That(Text(Legalized(module)), Does.Contain("double p"));
+  }
+
+  /// <summary>Programs drawn at random, of loops, choices and handlers around doubles (#3492): g++ takes them without a warning, and they give what the interpreter gives before the passes.</summary>
+  [Test, Category("Slow")]
+  public void DrawnPrograms_GiveTheValuesOfTheInterpreter([Values(CppStandard.Cpp17, CppStandard.Cpp20)] CppStandard standard) {
+    var random = new Random(3492);
+    var functions = Enumerable.Range(0, 24).Select(index => new FloatCountersTests.Drawn(random).Module().Functions[0] with { Name = $"f{index}" }).ToList();
+    var all = new IrModule("Drawn", functions);
+    var calls = functions.SelectMany(function => FloatCountersTests.Arguments.Select(n => (function.Name, n))).ToList();
+    var output = CompileAndRun(Legalized(all), AllProfiles.Single(profile => profile.Standard == standard), $$"""
+      #include "drawn.hpp"
+      #include <exception>
+      #include <iostream>
+
+      static void print(std::int32_t (*body)(std::int32_t, double), std::int32_t n) {
+        try {
+          std::cout << body(n, n / 2.0) << '\n';
+        } catch (const std::exception&) {
+          std::cout << "thrown\n";
+        }
+      }
+
+      int main() {
+      {{string.Concat(calls.Select(call => $"  print(drawn::{call.Name}, {call.n});\n"))}}}
+      """);
+    Assert.That(output.TrimEnd('\n').Split('\n'), Is.EqualTo(calls.Select(call => FloatCountersTests.Called(all, call.Name, call.n, call.n / 2.0) is var value && value.Contains(':') ? "thrown" : value)));
   }
 
   private static IEnumerable<TestCaseData> Texts() {
@@ -153,6 +195,13 @@ public sealed class CppWholeNumberTests {
     yield return Row("a tree compared", Bin(IrBinaryOp.LessOrEqual, Add(Wide(_i), I64(4)), Wide(_j)), "(i + 4LL) <= j");
     yield return Row("a variable of 64 bits compared", Less(Wide(_i), R(_l)), "i < l");
     yield return Row("two constants", Less(I64(1), I64(2)), "true");
+    yield return Row("the same as itself", Bin(IrBinaryOp.Equal, R(_i), R(_i)), "true");
+    yield return Row("other than itself", Bin(IrBinaryOp.NotEqual, R(_u), R(_u)), "false");
+    yield return Row("below itself", Less(R(_l), R(_l)), "false");
+    yield return Row("above itself", Bin(IrBinaryOp.Greater, R(_u), R(_u)), "false");
+    yield return Row("at most itself, widened", Bin(IrBinaryOp.LessOrEqual, Wide(_i), Wide(_i)), "true");
+    yield return Row("at least itself, a tree", Bin(IrBinaryOp.GreaterOrEqual, Add(Wide(_i), I64(1)), Add(Wide(_i), I64(1))), "true");
+    yield return Row("a sum of itself is computed", Bin(IrBinaryOp.And, R(_i), R(_i)), "i & i");
     yield return Row("a remainder", Bin(IrBinaryOp.Remainder, Wide(_i), I64(8)), "ply_rem<std::int64_t>(static_cast<std::int64_t>(i), 8LL)");
   }
 

@@ -27,9 +27,14 @@ internal static class CppWideRanges {
   /// <param name="value">The expression.</param>
   public static IrBinary? Low(IrExpr value) => value is IrBinary && Fits(value) ? (IrBinary?)Cut(value) : null;
 
-  /// <summary>The answer of a comparison of two <c>i64</c> their types decide, <c>b &gt; 255</c> of a byte: g++ warns of one written; <see langword="null"/> where it depends on the values.</summary>
+  /// <summary>
+  /// The answer of a comparison of two <c>i64</c> their types decide, <c>b &gt; 255</c> of a byte, or of an integer with
+  /// itself, <c>i == i</c> (#3492): g++ warns of one written; <see langword="null"/> where it depends on the values.
+  /// </summary>
   /// <param name="comparison">The comparison.</param>
   public static bool? Answer(IrBinary comparison) {
+    if (comparison.Op is >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual && comparison.Left.Type.IsInteger && comparison.Left == comparison.Right && IrPurity.IsPure(comparison.Left))
+      return comparison.Op is IrBinaryOp.Equal or IrBinaryOp.LessOrEqual or IrBinaryOp.GreaterOrEqual;
     if (RangeOf(comparison.Left) is not var (a, b) || RangeOf(comparison.Right) is not var (c, d))
       return null;
 
