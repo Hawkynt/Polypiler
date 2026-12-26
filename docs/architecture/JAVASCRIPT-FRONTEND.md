@@ -72,6 +72,7 @@ running the user's JavaScript.
 | Typed arrays | Their element type; reads and stores remain typed operations |
 | JSDoc numeric contracts | `int8`, `uint8`/`byte`, `int16`, `uint16`, `int32`/`int`, `uint32`, `int64`, `uint64`, `float32`, `number`/`float64` |
 | `boolean`/`bool`, `string` contracts | `bool` and UTF-16 `str` |
+| A branch a kind test rules out: `typeof x`, `typeof x.length`, `Array.isArray(x)` or the truth of `x`, under `!`, `&&` and `\|\|` (#2373, #2875, #2912) | Left out, and what it does says nothing of the types, where the type the inference gives `x` decides the test against it. JSDoc is a hint here, never a guarantee: the deciding type is the join of what the callers of the file pass, so one that passes `null`, a number or a string keeps the branch. Only a function nobody of the file calls takes its stated type, the type it is translated with, which its signature enforces; a value outside it is a contract violation in the target - C# throws where JavaScript would read the value - not an input the dropped branch handles |
 | Calls and assignments | Constraints propagated through parameters, locals and results |
 | Private functions called with different supported kinds | Specialized copies where the inference can separate the calls |
 | Bounded `BigInt` expressions | A fixed-width integer where the bounds prove it fits; unbounded values are refused |
@@ -147,7 +148,7 @@ claim that every JavaScript input has the same behavior after translation.
 | `PLY1103` | No longer raised: a `BigInt` nothing bounds is the IR's arbitrary-precision `bigint` (#2383) |
 | `PLY1104` | A requested export does not name a function; exit 3 |
 | `PLY1105` | Value kinds no variant holds both of reach one typed value (a number and an array, say); exit 3 |
-| `PLY1106` | A read may precede definite assignment; exit 3 |
+| `PLY1106` | A read may precede definite assignment; exit 3. Behind `for (;;)` and `while (true)`, what every `break` of the loop has assigned is assigned (#2915) |
 | `PLY1107` | An observed thrown value is not a supported error value; exit 3 |
 
 For example, selecting `--export missing` from the example above receives `PLY1104`. The importer
