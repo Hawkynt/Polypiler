@@ -48,7 +48,7 @@ public sealed class XmlRuntimeTests {
           7 pi [d]
           4 #cdata-section [z<]
           3 #text [q\u000a]
-      """));
+      """.ReplaceLineEndings("\n")));
 
   [Test]
   public void AnInternalEntity_IsExpandedIntoTheTextAroundIt()
@@ -57,7 +57,7 @@ public sealed class XmlRuntimeTests {
         10 m []
         1 m []
           3 #text [aEEb]
-      """));
+      """.ReplaceLineEndings("\n")));
 
   [Test]
   public void TheDefaultsOfTheDtd_FollowTheAttributesWritten()
@@ -65,7 +65,7 @@ public sealed class XmlRuntimeTests {
       9 #document []
         10 m []
         1 m [] a=[1] d=[dv] f=[y]
-      """));
+      """.ReplaceLineEndings("\n")));
 
   [Test]
   public void AnAttributeOfATokenType_IsNormalised()
@@ -92,7 +92,7 @@ public sealed class XmlRuntimeTests {
           3 #text [ ]
           1 a []
             3 #text [ ]
-      """));
+      """.ReplaceLineEndings("\n")));
 
   [Test]
   public void CommentsAroundTheRoot_AreChildrenOfTheDocument_AndTheDeclarationIsNone()
@@ -101,7 +101,7 @@ public sealed class XmlRuntimeTests {
         8 #comment [c]
         1 m []
         8 #comment [d]
-      """));
+      """.ReplaceLineEndings("\n")));
 
   [Test]
   public void AnExternalDtd_IsReadAsEmpty_WithTheOption()
@@ -109,7 +109,7 @@ public sealed class XmlRuntimeTests {
       9 #document []
         10 m []
         1 m []
-      """));
+      """.ReplaceLineEndings("\n")));
 
   [Test]
   public void AnExternalDtd_FailsTheParse_WithoutTheOption()
