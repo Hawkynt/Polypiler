@@ -161,6 +161,9 @@ internal sealed partial class KotlinLowerer {
     if (!mathOnly && this.Scope.Find(name) is null && this.Built(name, call, expected) is { } built)
       return built;
 
+    if (!mathOnly && this.Scope.Find(name) is null && this.BuiltString(name, call) is { } text)
+      return text;
+
     if (!mathOnly && this.ContainerCall(name, folded) is { } called)
       return called;
 
@@ -194,6 +197,8 @@ internal sealed partial class KotlinLowerer {
     switch (name) {
       case "String" when arguments.Count is >= 1 and <= 4 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)) && this.TypeNamed(name) is null:
         return this.StringOfCodeUnits(arguments, call);
+      case "StringBuilder" when this.IsStringBuilderConstructor(name):
+        return this.NewStringBuilder(call);
       case "File" when this.IsJavaFileConstructor(name):
         return this.NewJavaFile(call);
       case "FileInputStream" or "FileOutputStream" or "ByteArrayInputStream" or "ByteArrayOutputStream" when this.IsJavaStreamConstructor(name):
@@ -824,6 +829,9 @@ internal sealed partial class KotlinLowerer {
 
     if (receiver.Type.IsMap())
       return this.MapValue(receiver, this.Expression(index.Index, receiver.Type.Key), index.Index);
+
+    if (this.IsStringBuilder(receiver.Type))
+      return this.BuilderGet(receiver, index.Index, index);
 
     var position = this.Coerce(this.Expression(index.Index, IrType.I32), IrType.I32, index.Index);
     if (receiver.Type.IsString)

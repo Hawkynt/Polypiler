@@ -212,6 +212,9 @@ internal sealed partial class KotlinLowerer {
     if (this.CharsetTypeNamed(type) is { } charset)
       return charset;
 
+    if (this.StringBuilderTypeNamed(type) is { } builder)
+      return builder;
+
     if (this.LibraryType(type) is { } library)
       return library;
 
