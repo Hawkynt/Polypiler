@@ -93,6 +93,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     /// <summary>Whether it is private to its container.</summary>
     public bool IsPrivate { get; init; }
 
+    /// <summary>Whether only its container assigns it: <c>private set</c> (#3568).</summary>
+    public bool PrivateSetter { get; init; }
+
     /// <summary>The function of the getter of a <c>val</c> computed on each read, which has neither a constant nor a global.</summary>
     public Signature? Getter { get; init; }
 
@@ -248,7 +251,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
     this._globals.Add(global);
     container.StaticFields.Add(global);
-    container.Properties[property.Name] = new Property(type, null, global, property.Mutable) { IsPrivate = isPrivate };
+    container.Properties[property.Name] = new Property(type, null, global, property.Mutable) {
+      IsPrivate = isPrivate, PrivateSetter = property.Setter?.Modifiers.Contains("private") == true
+    };
   }
 
   /// <summary>

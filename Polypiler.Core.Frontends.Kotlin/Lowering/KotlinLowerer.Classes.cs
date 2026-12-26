@@ -933,7 +933,9 @@ internal sealed partial class KotlinLowerer {
   private void LowerStatic(KProperty property, Container container) {
     CheckAnnotations(property.Annotations, property);
     CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
-    if (property is not { Getter: { Body: not null } or { Expression: not null }, Setter: null, Mutable: false, Initializer: null } && (property.Getter is not null || property.Setter is not null))
+    // A setter without a body only narrows who assigns the field: var x = … private set (#3568).
+    var narrowed = property is { Getter: null, Mutable: true, Setter: { Body: null, Expression: null } };
+    if (!narrowed && property is not { Getter: { Body: not null } or { Expression: not null }, Setter: null, Mutable: false, Initializer: null } && (property.Getter is not null || property.Setter is not null))
       throw Refuse(KotlinFrontend.Type, (KNode?)property.Getter ?? property.Setter!, $"an accessor of the property '{property.Name}' of an object is outside the imported subset");
 
     this._container = container;
@@ -1152,6 +1154,8 @@ internal sealed partial class KotlinLowerer {
     this.CheckAccess(property.IsPrivate, owner, name, at);
     if (!property.Mutable)
       throw Refuse(KotlinFrontend.Function, at, $"'{name}' is a val and cannot be reassigned");
+
+    this.CheckAccess(property.PrivateSetter, owner, name + "'s setter", at);
 
     var global = property.Global!;
     return (global.Type, value => new IrGlobalAssign(global, value));
