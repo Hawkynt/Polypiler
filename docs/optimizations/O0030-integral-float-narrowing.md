@@ -183,6 +183,21 @@ iload_0; i2l; ldc2_w 4294967295l; land; l2d; iload_1; i2l; ldc2_w 4294967295l; l
 iload_0; iload_1; iadd
 ```
 
+An element that may be out of bounds is `undefined` in JavaScript and a NaN in a sum: `(a + k[i]) | 0` converts
+`a + (inside ? k[i] : NaN)`. `ToInt32` and `ToUint32` give 0 for a NaN, and `+`, `-`, `*`, a negation and a remainder of one
+are one, so between those two passes such a conversion becomes `ToInt32(a + (inside ? k[i] : (m := 0))) & m`, with an `m` that
+is -1 in front of the statement ([#3463](https://github.com/Hawkynt/Polypiler/issues/3463), `JvmMissingElements.cs`). No operand
+is evaluated at another place, so the order of effects and traps stays. An element converted without a sum is
+`inside ? k[i] : 0`. The tree has to be one of whole numbers below 2^53 as above. A NaN that is no side of a choice, a
+conversion that traps or saturates, the body of a lambda and a sum handed to a base constructor stay as they are.
+
+```text
+// ToUint32(i + K[i]), before
+iload_1; i2d; …; ifle; getstatic K; iload_1; iaload; i2l; ldc2_w 4294967295l; land; l2d; goto; ldc2_w NaNd; dadd; invokestatic ToUint32
+// after
+iconst_m1; istore_2; iload_1; …; ifle; getstatic K; iload_1; iaload; goto; iconst_0; …; istore_2; …; iadd; iload_2; iand
+```
+
 ## What it does
 
 JavaScript numerics arrive as doubles. [#255](https://github.com/Hawkynt/Polypiler/issues/255) types single operations whose operands are proven

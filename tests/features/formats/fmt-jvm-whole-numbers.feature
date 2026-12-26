@@ -1,6 +1,6 @@
 @EndToEnd @Layer.jvm
 Feature: Whole-number arithmetic on the JVM
-  O0030 on the JVM (#3018, #3198, #3460): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on integers;
+  O0030 on the JVM (#3018, #3198, #3460, #3463): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on integers;
   what shows the sign of a zero stays a double.
 
   Scenario: An index of whole numbers is computed with integers
@@ -59,3 +59,24 @@ Feature: Whole-number arithmetic on the JVM
     When it is translated to JVM bytecode
     Then the method g has floating-point instructions
     And java prints "0 0 1" for g of -1 to 1, as node does
+
+  Scenario: A sum with an element that may be missing is a sum of integers
+    Given the JavaScript
+      """
+      function ToUint32(value) { return value >>> 0; }
+      const K = [4294967295, 7, 2654435769];
+      export function f(n) { const i = n | 0; return ToUint32(i + K[i]) | 0; }
+      """
+    When it is translated to JVM bytecode
+    Then the method f has no floating-point instruction
+    And java prints "0 -1 8 -1640531525 0" for f of -1 to 3, as node does
+
+  Scenario: A missing element whose NaN is seen stays a double
+    Given the JavaScript
+      """
+      const K = [1, 7, 9];
+      export function g(n) { const i = n | 0; const s = i + K[i]; return s === s ? 1 : 0; }
+      """
+    When it is translated to JVM bytecode
+    Then the method g has floating-point instructions
+    And java prints "0 1 1 1 0" for g of -1 to 3, as node does

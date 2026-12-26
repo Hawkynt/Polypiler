@@ -32,6 +32,7 @@ internal sealed class JvmConversionCalls {
   /// <returns>The conversion, or <see langword="null"/>.</returns>
   public IrExpr? Rewrite(IrExpr expression)
     => expression is IrCall { Arguments: [var argument] } call && this._conversions.TryGetValue(call.Function, out var conversion) && Largest(argument) is not null
+      && (!JvmMissingElements.HasMissing(argument) || IrTree.Nodes(conversion).Any(node => node is IrIntrinsic))
       ? Of(conversion, argument)
       : null;
 
@@ -53,14 +54,17 @@ internal sealed class JvmConversionCalls {
   /// <summary>
   /// The largest magnitude of a tree of whole numbers; <see langword="null"/> where it is none or a value in it may reach
   /// <see cref="Limit"/>. A variable counts nothing: O0030 finds what it holds, or leaves the conversion to the float.
+  /// A side of a choice that is missing counts as the integer <see cref="JvmMissingElements"/> puts there.
   /// </summary>
-  private static double? Largest(IrExpr expression) {
+  /// <param name="expression">The tree.</param>
+  /// <returns>The magnitude, or <see langword="null"/>.</returns>
+  public static double? Largest(IrExpr expression) {
     double? largest = expression switch {
       IrConvert { Type.Kind: IrTypeKind.F64, Operand.Type: { IsInteger: true, Bits: <= 32 } type } => Math.ScaleB(1, type.IsSigned ? type.Bits - 1 : type.Bits),
       IrConst { Type.Kind: IrTypeKind.F64 } constant when BitConverter.Int64BitsToDouble(constant.Value) is var value && Math.Truncate(value) == value => Math.Abs(value),
       IrLocalRef => 0,
       IrUnary { Op: IrUnaryOp.Negate } negation => Largest(negation.Operand),
-      IrConditional choice when Largest(choice.WhenTrue) is { } whenTrue && Largest(choice.WhenFalse) is { } whenFalse => Math.Max(whenTrue, whenFalse),
+      IrConditional choice when Side(choice.WhenTrue) is { } whenTrue && Side(choice.WhenFalse) is { } whenFalse => Math.Max(whenTrue, whenFalse),
       IrBinary binary when Largest(binary.Left) is { } left && Largest(binary.Right) is { } right => binary.Op switch {
         IrBinaryOp.Add or IrBinaryOp.Subtract => left + right,
         IrBinaryOp.Multiply => left * right,
@@ -71,5 +75,7 @@ internal sealed class JvmConversionCalls {
     };
     return largest < Limit ? largest : null;
   }
+
+  private static double? Side(IrExpr side) => JvmMissingElements.IsNaN(side) ? 1L << 32 : Largest(side);
 
 }

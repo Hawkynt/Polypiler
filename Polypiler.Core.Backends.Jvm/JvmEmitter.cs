@@ -72,10 +72,10 @@ public static partial class JvmEmitter {
     module = JvmReferences.Lower(module);
     // O0030 before the floats are legalized, in int and long; and again over the helpers of the library the
     // legalization adds, so that a second legalization finds nothing to do. What conditions bound comes first (#3198),
-    // behind the calls that only convert a number (#3460).
+    // behind the calls that only convert a number (#3460) and the elements that may be missing (#3463).
     if ((passes ?? TargetPassOptions.Default) is var options && options.Level != OptimizationLevel.None && !options.Disabled.Contains(IntegralFloats.Id)) {
       var conversions = JvmConversionCalls.Of(module);
-      module = JvmCounters.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => conversions.Rewrite(expression)));
+      module = JvmCounters.Run(JvmMissingElements.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => conversions.Rewrite(expression))));
     }
 
     module = IntegralFloatNarrowing.Run(module, IrType.I64, passes);
