@@ -1,0 +1,539 @@
+Program@0:948
+  End: 948
+  Location: [1..35,0)
+  SourceType: Script
+  Children: [
+VariableDeclaration@291:313
+    End: 313
+    Kind: Const
+    Location: [4,0..22)
+    Start: 291
+    Children: [
+VariableDeclarator@297:312
+      End: 312
+      Location: [4,6..21)
+      Start: 297
+      Children: [
+Identifier@297:307
+        End: 307
+        Location: [4,6..16)
+        Start: 297
+ArrayExpression@310:312
+        End: 312
+        Location: [4,19..21)
+        Start: 310
+      ]
+    ]
+ClassDeclaration@315:495
+    End: 495
+    Location: [6,0..13,1)
+    Start: 315
+    Children: [
+Identifier@321:330
+      End: 330
+      Location: [6,6..15)
+      Start: 321
+ClassBody@331:495
+      End: 495
+      Location: [6,16..13,1)
+      Start: 331
+      Children: [
+MethodDefinition@335:374
+        End: 374
+        Kind: Constructor
+        Location: [7,2..9,3)
+        Start: 335
+        Children: [
+Identifier@335:346
+          End: 346
+          Location: [7,2..13)
+          Start: 335
+FunctionExpression@346:374
+          End: 374
+          Location: [7,13..9,3)
+          Start: 346
+          Children: [
+BlockStatement@349:374
+            End: 374
+            Location: [7,16..9,3)
+            Start: 349
+            Strict: True
+            Children: [
+ExpressionStatement@355:370
+              End: 370
+              Location: [8,4..19)
+              Start: 355
+              Children: [
+AssignmentExpression@355:369
+                End: 369
+                Location: [8,4..18)
+                Operator: Assignment
+                Start: 355
+                Children: [
+MemberExpression@355:364
+                  End: 364
+                  Location: [8,4..13)
+                  Start: 355
+                  Children: [
+ThisExpression@355:359
+                    End: 359
+                    Location: [8,4..8)
+                    Start: 355
+Identifier@360:364
+                    End: 364
+                    Location: [8,9..13)
+                    Start: 360
+                  ]
+Literal@367:369
+                  End: 369
+                  Kind: StringLiteral
+                  Location: [8,16..18)
+                  Start: 367
+                  Value: ""
+                ]
+              ]
+            ]
+          ]
+        ]
+MethodDefinition@411:493
+        End: 493
+        Kind: Method
+        Location: [12,2..84)
+        Start: 411
+        Children: [
+Identifier@411:425
+          End: 425
+          Location: [12,2..16)
+          Start: 411
+FunctionExpression@425:493
+          End: 493
+          Location: [12,16..84)
+          Start: 425
+          Children: [
+Identifier@426:435
+            End: 435
+            Location: [12,17..26)
+            Start: 426
+BlockStatement@437:493
+            End: 493
+            Location: [12,28..84)
+            Start: 437
+            Strict: True
+            Children: [
+ThrowStatement@439:491
+              End: 491
+              Location: [12,30..82)
+              Start: 439
+              Children: [
+NewExpression@445:490
+                End: 490
+                Location: [12,36..81)
+                Start: 445
+                Children: [
+Identifier@449:454
+                  End: 454
+                  Location: [12,40..45)
+                  Start: 449
+Literal@455:489
+                  End: 489
+                  Kind: StringLiteral
+                  Location: [12,46..80)
+                  Start: 455
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+ClassDeclaration@497:754
+    End: 754
+    Location: [15,0..27,1)
+    Start: 497
+    Children: [
+Identifier@503:521
+      End: 521
+      Location: [15,6..24)
+      Start: 503
+ClassBody@522:754
+      End: 754
+      Location: [15,25..27,1)
+      Start: 522
+      Children: [
+MethodDefinition@526:566
+        End: 566
+        Kind: Constructor
+        Location: [16,2..18,3)
+        Start: 526
+        Children: [
+Identifier@526:537
+          End: 537
+          Location: [16,2..13)
+          Start: 526
+FunctionExpression@537:566
+          End: 566
+          Location: [16,13..18,3)
+          Start: 537
+          Children: [
+BlockStatement@540:566
+            End: 566
+            Location: [16,16..18,3)
+            Start: 540
+            Strict: True
+            Children: [
+ExpressionStatement@546:562
+              End: 562
+              Location: [17,4..20)
+              Start: 546
+              Children: [
+AssignmentExpression@546:561
+                End: 561
+                Location: [17,4..19)
+                Operator: Assignment
+                Start: 546
+                Children: [
+MemberExpression@546:556
+                  End: 556
+                  Location: [17,4..14)
+                  Start: 546
+                  Children: [
+ThisExpression@546:550
+                    End: 550
+                    Location: [17,4..8)
+                    Start: 546
+Identifier@551:556
+                    End: 556
+                    Location: [17,9..14)
+                    Start: 551
+                  ]
+ArrayExpression@559:561
+                  End: 561
+                  Location: [17,17..19)
+                  Start: 559
+                ]
+              ]
+            ]
+          ]
+        ]
+MethodDefinition@601:691
+        End: 691
+        Kind: Method
+        Location: [21,2..24,3)
+        Start: 601
+        Children: [
+Identifier@601:605
+          End: 605
+          Location: [21,2..6)
+          Start: 601
+FunctionExpression@605:691
+          End: 691
+          Location: [21,6..24,3)
+          Start: 605
+          Children: [
+Identifier@606:610
+            End: 610
+            Location: [21,7..11)
+            Start: 606
+BlockStatement@612:691
+            End: 691
+            Location: [21,13..24,3)
+            Start: 612
+            Strict: True
+            Children: [
+ForStatement@618:687
+              End: 687
+              Location: [22,4..23,31)
+              Start: 618
+              Children: [
+VariableDeclaration@623:632
+                End: 632
+                Kind: Let
+                Location: [22,9..18)
+                Start: 623
+                Children: [
+VariableDeclarator@627:632
+                  End: 632
+                  Location: [22,13..18)
+                  Start: 627
+                  Children: [
+Identifier@627:628
+                    End: 628
+                    Location: [22,13..14)
+                    Start: 627
+Literal@631:632
+                    End: 632
+                    Kind: NumericLiteral
+                    Location: [22,17..18)
+                    Start: 631
+                  ]
+                ]
+BinaryExpression@634:649
+                End: 649
+                Location: [22,20..35)
+                Operator: LessThan
+                Start: 634
+                Children: [
+Identifier@634:635
+                  End: 635
+                  Location: [22,20..21)
+                  Start: 634
+MemberExpression@638:649
+                  End: 649
+                  Location: [22,24..35)
+                  Start: 638
+                  Children: [
+Identifier@638:642
+                    End: 642
+                    Location: [22,24..28)
+                    Start: 638
+Identifier@643:649
+                    End: 649
+                    Location: [22,29..35)
+                    Start: 643
+                  ]
+                ]
+UpdateExpression@651:654
+                End: 654
+                Location: [22,37..40)
+                Operator: Increment
+                Start: 651
+                Children: [
+Identifier@651:652
+                  End: 652
+                  Location: [22,37..38)
+                  Start: 651
+                ]
+ExpressionStatement@662:687
+                End: 687
+                Location: [23,6..31)
+                Start: 662
+                Children: [
+CallExpression@662:686
+                  End: 686
+                  Location: [23,6..30)
+                  Start: 662
+                  Children: [
+MemberExpression@662:677
+                    End: 677
+                    Location: [23,6..21)
+                    Start: 662
+                    Children: [
+MemberExpression@662:672
+                      End: 672
+                      Location: [23,6..16)
+                      Start: 662
+                      Children: [
+ThisExpression@662:666
+                        End: 666
+                        Location: [23,6..10)
+                        Start: 662
+Identifier@667:672
+                        End: 672
+                        Location: [23,11..16)
+                        Start: 667
+                      ]
+Identifier@673:677
+                      End: 677
+                      Location: [23,17..21)
+                      Start: 673
+                    ]
+MemberExpression@678:685
+                    Computed: True
+                    End: 685
+                    Location: [23,22..29)
+                    Start: 678
+                    Children: [
+Identifier@678:682
+                      End: 682
+                      Location: [23,22..26)
+                      Start: 678
+Identifier@683:684
+                      End: 684
+                      Location: [23,27..28)
+                      Start: 683
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+MethodDefinition@695:752
+        End: 752
+        Kind: Method
+        Location: [26,2..59)
+        Start: 695
+        Children: [
+Identifier@695:701
+          End: 701
+          Location: [26,2..8)
+          Start: 695
+FunctionExpression@701:752
+          End: 752
+          Location: [26,8..59)
+          Start: 701
+          Children: [
+BlockStatement@704:752
+            End: 752
+            Location: [26,11..59)
+            Start: 704
+            Strict: True
+            Children: [
+ThrowStatement@706:750
+              End: 750
+              Location: [26,13..57)
+              Start: 706
+              Children: [
+NewExpression@712:749
+                End: 749
+                Location: [26,19..56)
+                Start: 712
+                Children: [
+Identifier@716:721
+                  End: 721
+                  Location: [26,23..28)
+                  Start: 716
+Literal@722:748
+                  End: 748
+                  Kind: StringLiteral
+                  Location: [26,29..55)
+                  Start: 722
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+FunctionDeclaration@792:863
+    End: 863
+    Location: [30,0..32,1)
+    Start: 792
+    Children: [
+Identifier@801:818
+      End: 818
+      Location: [30,9..26)
+      Start: 801
+Identifier@819:828
+      End: 828
+      Location: [30,27..36)
+      Start: 819
+BlockStatement@830:863
+      End: 863
+      Location: [30,38..32,1)
+      Start: 830
+      Children: [
+ExpressionStatement@834:861
+        End: 861
+        Location: [31,2..29)
+        Start: 834
+        Children: [
+CallExpression@834:860
+          End: 860
+          Location: [31,2..28)
+          Start: 834
+          Children: [
+MemberExpression@834:849
+            End: 849
+            Location: [31,2..17)
+            Start: 834
+            Children: [
+Identifier@834:844
+              End: 844
+              Location: [31,2..12)
+              Start: 834
+Identifier@845:849
+              End: 849
+              Location: [31,13..17)
+              Start: 845
+            ]
+Identifier@850:859
+            End: 859
+            Location: [31,18..27)
+            Start: 850
+          ]
+        ]
+      ]
+    ]
+ExpressionStatement@865:947
+    End: 947
+    Location: [34,0..82)
+    Start: 865
+    Children: [
+AssignmentExpression@865:946
+      End: 946
+      Location: [34,0..81)
+      Operator: Assignment
+      Start: 865
+      Children: [
+MemberExpression@865:879
+        End: 879
+        Location: [34,0..14)
+        Start: 865
+        Children: [
+Identifier@865:871
+          End: 871
+          Location: [34,0..6)
+          Start: 865
+Identifier@872:879
+          End: 879
+          Location: [34,7..14)
+          Start: 872
+        ]
+ObjectExpression@882:946
+        End: 946
+        Location: [34,17..81)
+        Start: 882
+        Children: [
+Property@884:894
+          End: 894
+          Kind: Init
+          Location: [34,19..29)
+          Shorthand: True
+          Start: 884
+          Children: [
+Identifier@884:894
+            End: 894
+            Location: [34,19..29)
+            Start: 884
+          ]
+Property@896:905
+          End: 905
+          Kind: Init
+          Location: [34,31..40)
+          Shorthand: True
+          Start: 896
+          Children: [
+Identifier@896:905
+            End: 905
+            Location: [34,31..40)
+            Start: 896
+          ]
+Property@907:925
+          End: 925
+          Kind: Init
+          Location: [34,42..60)
+          Shorthand: True
+          Start: 907
+          Children: [
+Identifier@907:925
+            End: 925
+            Location: [34,42..60)
+            Start: 907
+          ]
+Property@927:944
+          End: 944
+          Kind: Init
+          Location: [34,62..79)
+          Shorthand: True
+          Start: 927
+          Children: [
+Identifier@927:944
+            End: 944
+            Location: [34,62..79)
+            Start: 927
+          ]
+        ]
+      ]
+    ]
+  ]

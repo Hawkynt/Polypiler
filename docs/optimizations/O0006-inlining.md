@@ -1,7 +1,7 @@
 # O0006 — Inline direct calls under the cost model
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype).** `O0006Inlining` runs among the passes over the legalized module, between legalization and the backend ([#1353](https://github.com/Hawkynt/Polypiler/issues/1353)). It inlines the helpers and portable implementations legalization copied in from the [library](../architecture/BACKENDS.md#helpers-one-library-in-the-ir), and the lifted lambdas and bound copies [O0463](O0463-lambda-specialisation.md) made of the program's own code; the inlining of the program's own functions, on SSA with the cost model of PRD §4.8, stays [#159](https://github.com/Hawkynt/Polypiler/issues/159). Switched off with `--disable-opt O0006`.
+> **Status: implemented (prototype).** `O0006Inlining` runs among the passes over the legalized module, between legalization and the backend ([#1353](https://github.com/Hawkynt/Polypiler/issues/1353)). It inlines the helpers and portable implementations legalization copied in from the [library](../architecture/BACKENDS.md#helpers-one-library-in-the-ir), and the lifted lambdas and bound copies [O0463](O0463-lambda-specialisation.md) made of the program's own code; the inlining of the program's own functions, on SSA with the cost model of PRD §4.8, stays [#159](https://github.com/Hawkynt/Polypiler/issues/159). The Go backend writes those that are [one operator](#functions-that-are-one-operator-in-go) ([#3282](https://github.com/Hawkynt/Polypiler/issues/3282)). Switched off with `--disable-opt O0006`.
 
 ## What it does
 
@@ -92,7 +92,7 @@ The same module for JavaScript at `es5` has no branch and no call left in `F`, a
 - `c ? H(x) : 0` and `H(x)` in the condition of a loop: the call runs only sometimes, or many times.
 - A recursive helper, or one whose return stands in a loop: no single way out to assign the result at.
 - A function of the program: the prototype inlines only what the libraries put in and what O0463
-  made of the program for one call.
+  made of the program for one call. In Go, one operator is the exception below.
 - A body over the budget - the portable `FusedMultiplyAddF`, for instance - stays one function.
 - A body over 24 nodes called from several places with variable arguments only: nothing folds in the
   copies, so each would cost what the call saves many times over.
@@ -103,6 +103,33 @@ The same module for JavaScript at `es5` has no branch and no call left in `F`, a
 - A call whose constant argument leaves a check standing: `StringUnitAt(text, 0)` still compares 0
   with the length of a string nothing knows, and its copy keeps the comparison and the throw where the
   call was one line.
+
+## Functions that are one operator, in Go
+
+JavaScript has no operators on 32 bits, so its ciphers compute through functions: `Add32(a, b)` returns
+`(a + b) >>> 0`. Go has the operators. `GoOperatorCalls`, at the end of the legalization for Go, writes
+the operator in the place of the call. A round of `hash/sha256.js` before and after:
+
+```go
+s12 := xor32(int32(xor32(int32(rotR32(e, 6)), int32(rotR32(e, 11)))), int32(rotR32(e, 25)))
+ch := xor32(int32(and32(int32(e), int32(f))), int32(and32(int32(not32(int32(e))), int32(g))))
+```
+
+```go
+s12 := bits.RotateLeft32(e, -6) ^ bits.RotateLeft32(e, -11) ^ bits.RotateLeft32(e, -25)
+ch := e&f ^ ^e&g
+```
+
+- The parameters and the result are integers. The body declares and assigns variables and returns; the
+  value returned, read through them, holds at most one of `+ - * & | ^ << >> >>>`, `-`, `~` and the
+  rotations, all of which wrap. Conversions that wrap are not counted, nor are the mask, the sign and
+  the conversion of a count: `RotR32` reduces its count by `& 31` first. Such functions may call each other.
+- The arguments stand where the value reads the parameters. One that may trap or has an effect has to
+  be read once and in its order, else the call stays; one read twice has to be a variable or a constant.
+- What stores a place into itself then, `x = ToUint32(x)` of a number of 32 bits, is not written; where
+  reading the place may trap, as a field of an object may, the call stays.
+- The first values of globals keep their calls in a module whose classes have static fields.
+- A function of two operators or more keeps its name: `Pack32LE`, `Sigma0`.
 
 ## Switching it off
 
