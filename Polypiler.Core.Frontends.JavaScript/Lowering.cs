@@ -233,13 +233,23 @@ internal sealed partial class Lowering(TypeInference types) {
     // The statements of the module's initializer are noted with the statement of the source each comes from (#1410).
     var sites = this._model.Candidate == this.ModuleInitializer && this._depth == 0 ? this.ModuleSites : null;
     ++this._depth;
+    var guarded = new List<IrLocal>();
     try {
-      foreach (var statement in list.Where(statement => statement is not FunctionDeclaration)) {
+      var lowering = list.Where(statement => statement is not FunctionDeclaration).ToList();
+      for (var index = 0; index < lowering.Count; ++index) {
+        var statement = lowering[index];
         var before = into.Count;
         this.Statement(statement, into);
         if (sites is not null)
           foreach (var lowered in into.Skip(before))
             sites[lowered] = statement;
+
+        // Behind if (x === null) return ...; the rest of the block reads x present, unless it assigns it (#2850).
+        if (statement is IfStatement { Alternate: null } guard && Ends(guard.Consequent) && this.Narrowed(guard.Test).WhenFalse is { } present
+            && !this._present.Contains(present) && !lowering.Skip(index + 1).Any(rest => Assigns(rest, present))) {
+          this._present.Add(present);
+          guarded.Add(present);
+        }
 
         // What follows a call of no value is never run (#1389).
         if (this._diverged) {
@@ -249,6 +259,8 @@ internal sealed partial class Lowering(TypeInference types) {
       }
     } finally {
       --this._depth;
+      foreach (var present in guarded)
+        this._present.Remove(present);
     }
 
     this.Assign(hoisted, into, start);

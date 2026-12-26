@@ -53,7 +53,7 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 | Node | Meaning | Verifier |
 | --- | --- | --- |
 | `IrNone(T)` | no value, one of the missing values of `T` | `T` is optional and holds that missing value |
-| `IrSome(v)` | the value as an optional one | `v` is a truth value, a number, a struct or a reference |
+| `IrSome(v)` | the value as an optional one | `v` is a truth value, a number, a `bigint` (#2850), a struct or a reference |
 | `IrIsNone(x)` | whether `x` holds none, or one of the missing values it names | `x` is optional and holds those missing values |
 | `IrUnwrap(x)` | the value, a `MissingValue` trap for none | `x` is optional |
 | `IrCoalesce(x, f)` | `x`'s value, or `f` for none | `x` is optional, `f` of its type or of the type it holds |
@@ -82,7 +82,8 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 
 | Construct | IR | Status |
 | --- | --- | --- |
-| `null`, `undefined`, `void 0` joined with a number, a truth value or a bounded `BigInt` | `T?` (a number `undefined` reaches is a double) | supported |
+| `null`, `undefined`, `void 0` joined with a number, a truth value or a `BigInt` | `T?` (a number `undefined` reaches is a double) | supported |
+| a `BigInt` that may be absent, read where `x === null`, `x == null` or an early `if (x === null) return` proved it present (#2850) | `bigint?`, unwrapped where proven present; `x === null` is a truth value, as it is of a number | supported |
 | the same where both `null` and `undefined` reach (#2029) | `T?{null\|undefined}`, which says which one it holds: `===`, `typeof`, `String`, ToNumber and a variant tell them apart | supported |
 | the same joined with an array or an object | `null` | supported |
 | `return;`, the end of a function that returns a value elsewhere, a missing argument | `undefined` | supported |
@@ -92,7 +93,8 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | `a ?? b`, `a?.length`, `o?.f`, `x ??= v` | `IrCoalesce`, the conditional of `IrIsNull`, an `if` | supported |
 | `+`, `-`, `<`, a condition, an index … of a value that may be absent | ToNumber written out: `null` is 0, `undefined` a NaN, through `IrCoalesce` | supported |
 | a place both absent values and values of two kinds reach (#1989) | `variant`: `null` and `undefined` are tags of their own; `typeof`, `===`, `==` through JavaScript's semantics table | supported |
-| arithmetic on a `BigInt` both may be | - | `PLY1102`, as node throws a TypeError |
+| arithmetic on a `BigInt` that may still be absent beside a present one: `x + 1n` with no test, or behind a test the code assigns `null` after (#2850) | `IrUnwrap`, which traps exactly where node throws its TypeError | supported |
+| arithmetic on two `BigInt`s that may both be absent, a unary operator on one (#2850) | - | `PLY1102`: node makes the Number 0 of `null * null` and -1 of `~null` |
 | a string that `null` reaches (#1370): a field set to `null` and later to a string | `str` that holds `null`; `!s` tests `null` and `""`, `s + 'x'` writes `null`, `s \|\| 'x'` is a string | supported |
 | `null` stored where JSDoc states an array without `null` (#1403): `/** @type {uint8[]} */ let r = null`, a field `this.d = null` later given a list | the array or list that may be `null`: the values, not the JSDoc, decide; `!r` and `r === null` test it, `r.length` of `null` traps with `IrTrap.NullReference`, as node throws a TypeError; a list no absent value reaches stays never `null` | supported |
 | `null` passed where JSDoc states an array parameter without `null` (#2396): `/** @param {uint8[]} output */ f(output)` called `f(null)`, as `panama.js` says "null if no output needed" | a parameter of the array or list that may be `null`, whatever the order of the calls; `if (output)` tests it | supported |

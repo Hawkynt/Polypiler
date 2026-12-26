@@ -33,9 +33,10 @@ public static partial class RustEmitter {
           return this.Bound(test.Value, value => new RsMethodCall(this.Receiver(value), "is_none", []) { Type = IrType.Bool });
         case IrUnwrap { IsTested: true } unwrap:
           return this.Bound(unwrap.Value, value => new RsMethodCall(this.Receiver(value), "unwrap_or_default", []) { Type = unwrap.Type });
+        // The crate's BigInt is no Copy: an untested one is cloned out of its Option (#2850).
         case IrUnwrap unwrap:
           return this.Bound(unwrap.Value, value => this.Results ? this.Checked(value, IrTrap.MissingValue)
-            : new RsCall(new RsPath(this.StringHelper("ply_value")), [new RsReference(false, value)]) { Type = unwrap.Type });
+            : new RsCall(new RsPath(this.StringHelper(unwrap.Type.IsBigInt ? "ply_value_cloned" : "ply_value")), [new RsReference(false, value)]) { Type = unwrap.Type });
         case IrCoalesce coalesce: {
           var optional = coalesce.Type.IsOptional;
           var value = this.Expression(coalesce.Value);

@@ -383,7 +383,10 @@ internal sealed partial class Lowering {
       case Plan.Big:
         // A quotient and a remainder of arbitrary-precision integers trap on a zero divisor, where JavaScript throws a RangeError.
         this.Divides |= op is Operator.Division or Operator.Remainder;
-        expression = new IrBinary(Operation(op), this.Big(left, coercion, operand), op is Operator.LeftShift or Operator.RightShift ? this.Count(right) : this.Big(right, coercion, operand));
+        // An operand that may be absent beside one that is a present BigInt throws where it is absent (#2850).
+        var shifts = op is Operator.LeftShift or Operator.RightShift;
+        expression = new IrBinary(Operation(op), this.Big(left, coercion, operand, !types.Of(right).IsAbsent),
+          shifts ? this.Count(right) : this.Big(right, coercion, operand, !types.Of(left).IsAbsent));
         break;
       case Plan.Identity:
         expression = this.Identity(op, left, right, whole);
@@ -1192,8 +1195,17 @@ internal sealed partial class Lowering {
   private IrExpr Word(Node node, Coercion coercion, IrType type) => Convert(this.Present(this.Evaluate(node, TypeInference.Modulo(coercion)), node).Expr, type);
 
   /// <summary>An operand of a 64-bit operation under a wrapper: a <c>BigInt</c> of which only the value modulo 2^64 matters.</summary>
-  private IrExpr Big(Node node, Coercion coercion, IrType type) {
+  private IrExpr Big(Node node, Coercion coercion, IrType type, bool throwsAbsent = false) {
     var value = this.Evaluate(node, coercion);
+    // A BigInt a test proved present is that BigInt (#2850).
+    if (value is { Type.Kind: JsKind.BigInt, Expr: IrLocalRef { Local: var local, Type.IsOptional: true } } && this._present.Contains(local))
+      value = new Typed(new IrUnwrap(value.Expr) { IsTested = true }, value.Type.Present);
+    // One that may still be absent, beside a BigInt that is present, is unwrapped where it is read: null op 1n throws a TypeError, as
+    // ToNumeric makes the Number 0 of null, and the unwrap traps there and nowhere else (#2850). Anywhere else - null * null is the
+    // Number 0, ~null is -1 - it stays refused.
+    else if (throwsAbsent && value is { Type: { Kind: JsKind.BigInt, IsAbsent: true }, Expr.Type.IsOptional: true })
+      value = new Typed(new IrUnwrap(value.Expr), value.Type.Present);
+
     return value.Type is { Kind: JsKind.BigInt, IsAbsent: false } ? Convert(value.Expr, type) : throw this.Unsupported(node, $"{value.Type.Describe()} as a bigint");
   }
 

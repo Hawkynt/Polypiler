@@ -636,6 +636,11 @@ internal sealed partial class TypeInference {
     var wide = Wide(coercion);
     var count = right is BigIntLiteral { Value: var places } && places >= 0 && places <= 63;
 
+    // A BigInt that may be absent, tested against null or undefined, is a truth value, as a Number is: the test of presence (#2850).
+    if (op is Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality
+        && (this.Of(left).Kind == JsKind.Null || this.Of(right).Kind == JsKind.Null))
+      return new(Plan.Invalid, JsType.Boolean);
+
     // A BigInt and a number do not mix: JavaScript throws a TypeError, and there is nothing to compute.
     if (this.Of(left).Kind is not (JsKind.BigInt or JsKind.Unknown) || this.Of(right).Kind is not (JsKind.BigInt or JsKind.Unknown))
       return new(Mixes(op, left, this.Of(left), right, this.Of(right)) && !this.Defaulted(left) && !this.Defaulted(right) ? Plan.Mixed : Plan.Invalid, JsType.Unknown);

@@ -106,12 +106,11 @@ public sealed class JavaScriptArbitraryBigIntTests {
   }
 
   /// <summary>
-  /// Error paths: a BigInt mixed with a Number, a view of an array of BigInts, an absent BigInt in arithmetic and fill of a part of
-  /// an array of BigInts stay refused.
+  /// Error paths: a BigInt mixed with a Number, a view of an array of BigInts and fill of a part of an array of BigInts stay
+  /// refused; an absent BigInt in arithmetic traps where node throws (#2850, JavaScriptOptionalBigIntTests).
   /// </summary>
   [TestCase("let t = 1; export function f() { const x = 1n + t; return 0; }", "'+ on bigint and number' is not supported yet")]
   [TestCase("/** @type {bigint[]} */ const H = [1n]; export function f() { return H.subarray(0).length; }", "'subarray on a plain Array' is not supported yet")]
-  [TestCase("export function f(n) { let x = 1n; if (n > 0) x = null; return Number(x + 1n); }", "as a bigint' is not supported yet")]
   [TestCase("export function f(n) { const c = [1n, 2n, BigInt(n)]; c.fill(3n, 1); return Number(c[1] + c[0]); }", "'fill on bigint[]' is not supported yet")]
   public void ABigIntOutsideTheSubset_IsRefused(string source, string message)
     => Assert.That(JavaScriptFrontend.Import("m.mjs", source).Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.EndsWith(message));
