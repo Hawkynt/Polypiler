@@ -75,7 +75,9 @@ and the code they rewrite computes with and without them alike.
 | `public` mutable static field (a `public static readonly` array whose elements are written as well) | — | `PLY1002`: JavaScript code that imports a module cannot assign its exports, and the field made private would no longer be what the class shows |
 | initializer that the one of a global cannot hold: a list or an array passed as a span, `Build(4, [1, 2])`, a spread, `[.. T, 3]`, an endian read (#3110) | a private function of the module, `T_initial`, whose call is the initializer; a private or protected member of a class it names is `internal` | supported where it reads and writes no static field that is state, itself or through a call; otherwise `PLY1002` |
 | initializer that reads a later field or its own, or calls a method that reads or writes a static field | — | `PLY1002` |
-| static constructor, static property that is not a constant, an attribute on a field (`[ThreadStatic]`), `volatile`, `Interlocked`, `lock` | — | `PLY1002` |
+| static constructor of a static class, a class or a record, in any part of it (#3737) | a private function of the module, `initialize` for the class the module is named after and `C_initialize` for a class `C`, that the initializer of the module runs; several are called by one `initialize` | supported where nothing shows when it runs: it reads and writes static fields of its own class only, itself and through what it calls, has no `throw` of its own, and no initializer of another class reads a static field of its class; otherwise `PLY1002`. A trap in it is a trap when the module is loaded, a `TypeInitializationException` at the first use in .NET |
+| array or string field without an initializer that a statement of the static constructor's own block gives its first value, `T = new int[256];` (#3737) | the initializer of the global | supported where the value names no variable of the constructor and no static field that is state, and nothing uses the field before; otherwise `PLY1002` |
+| static constructor of a struct or a generic class, static property that is not a constant, an attribute on a field (`[ThreadStatic]`), `volatile`, `Interlocked`, `lock` | — | `PLY1002` |
 | array field that is assigned, or has no initializer; a string field without an initializer (null); a static field of a struct type | — | `PLY1002` |
 
 ## JavaScript frontend
@@ -147,5 +149,5 @@ first three numbers 723471715, 2497366906, 2064144800 and 8748534153485358512, 3
 
 ## Not yet
 
-Instance state, static properties that are not constants and static constructors (classes and instances), public mutable
+Instance state, static properties that are not constants (classes and instances), public mutable
 state and live-binding exports, threads and atomics, and module graphs of several files.
