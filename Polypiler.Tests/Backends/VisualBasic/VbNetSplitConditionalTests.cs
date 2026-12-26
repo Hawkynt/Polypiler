@@ -19,7 +19,7 @@ namespace Polypiler.Tests.Backends.VisualBasic;
 [TestFixture]
 internal sealed class VbNetSplitConditionalTests {
 
-  /// <summary>A getter and a setter that copy, and conditionals of every place, with the statement in either branch, nested and in a lambda.</summary>
+  /// <summary>A getter and a setter that copy, and conditionals of every place, with the statement in either branch and nested.</summary>
   private const string Script = """
     let total = 0;
     class Cipher {
@@ -39,13 +39,18 @@ internal sealed class VbNetSplitConditionalTests {
     export function global(n) { let k = 0; total = n > 2 ? (k += 1, k * 2) : (k += 10, k * 3); return total * 100 + k; }
     /** @param {number} n @returns {number} */
     export function nested(n) { let k = 0; for (let i = 0; i < n; i++) { const v = i > 1 ? (k += i, i > 2 ? (k += 100, k) : k * 2) : (k += 5, i > 0 ? k : (k += 3, i === 0 ? (k += 1, k) : 0)); k += v; } return k; }
+
+    """;
+
+  /// <summary>A conditional with a statement in either branch in a lambda, which Visual Basic 9 has no lambda of statements for once it is split.</summary>
+  private const string Closed = """
     /** @param {number} n @returns {number} */
     export function closed(n) { let k = 0; const f = x => x > 2 ? (k += x, k * 2) : (k -= x, k); return f(n) * 1000 + f(1) * 10 + f(5); }
     """;
 
   private static readonly double[] _arguments = [0, 1, 2, 3, 4, 6];
 
-  /// <summary>The values node gives for <see cref="Script"/> at <see cref="_arguments"/>.</summary>
+  /// <summary>The values node gives for <see cref="Script"/> and <see cref="Closed"/> at <see cref="_arguments"/>.</summary>
   private static readonly (string Function, double[] Values)[] _node = [
     ("copies", [1021, 1121, 1221, 1321, 1421, 1621]),
     ("declared", [3010, 3010, 3010, 201, 201, 201]),
@@ -70,9 +75,8 @@ internal sealed class VbNetSplitConditionalTests {
   [Test]
   public void EveryPlace_ComputesWhatNodeDoes_WithoutALambdaInPlace([Values("vbnet/vb16.9", "vbnet/vb9")] string name, [Values] bool removeIntegerChecks) {
     var profile = VisualBasicProfile.Parse(name) with { RemoveIntegerChecks = removeIntegerChecks };
-    // Visual Basic 9 has no lambda of statements, which the closure of 'closed' is once it is split.
     var isOld = name == "vbnet/vb9";
-    var source = Emitted(Imported(isOld ? Script[..Script.IndexOf("/** @param {number} n @returns {number} */\nexport function closed", StringComparison.Ordinal)] : Script), profile);
+    var source = Emitted(Imported(isOld ? Script : Script + Closed), profile);
     Assert.That(source, Does.Not.Contain("(Function()"));
     var assembly = VbNetFixtures.Load(source, profile, removeIntegerChecks);
     foreach (var (function, values) in _node.Where(row => !isOld || row.Function != "closed"))
