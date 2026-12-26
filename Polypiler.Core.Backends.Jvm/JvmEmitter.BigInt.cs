@@ -24,9 +24,6 @@ public static partial class JvmEmitter {
 
   private sealed partial class ModuleEmitter {
 
-    /// <summary>2^64, which turns a negative <c>long</c> into the unsigned number of the same bits.</summary>
-    private static readonly BigInteger _twoTo64 = BigInteger.One << 64;
-
     /// <summary>The field of each constant <c>BigInteger</c> has no field of its own for.</summary>
     private readonly Dictionary<BigInteger, string> _bigConstants;
 
@@ -38,11 +35,7 @@ public static partial class JvmEmitter {
       var names = new Dictionary<BigInteger, string>();
       foreach (var node in module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes)
         .Concat(module.Functions.SelectMany(function => IrTree.Nodes(function.Body)))) {
-        var value = node switch {
-          IrBigConst constant => constant.Value,
-          IrConvert { Type.IsBigInt: true } conversion when conversion.Operand.Type.Representation == IrType.U64 => _twoTo64,
-          _ => BigInteger.Zero
-        };
+        var value = node is IrBigConst constant ? constant.Value : BigInteger.Zero;
         if (BigIntegerField(value) is null)
           names.TryAdd(value, "$big_" + (names.Count + 1).ToString(CultureInfo.InvariantCulture));
       }
@@ -86,7 +79,10 @@ public static partial class JvmEmitter {
         code.EmitStaticField(JvmOpcode.Getstatic, this._internalClassName, this._bigConstants[value], BigIntegerDescriptor, type);
     }
 
-    /// <summary>The unsigned 64-bit integer in a <c>long</c>: 2^64 more than a negative one.</summary>
+    /// <summary>
+    /// The unsigned 64-bit integer in a <c>long</c>: <c>valueOf</c> below 2^63, from there on the number of its eight
+    /// bytes, highest first (#3485). A sum of 2^64 and the negative <c>long</c> would make a number to throw away.
+    /// </summary>
     private string EnsureBigOfU64Helper() {
       const string name = "$bigOfU64";
       if (!this._helperNames.TryAdd(name, name))
@@ -94,16 +90,35 @@ public static partial class JvmEmitter {
 
       var type = VType.Object(this._pool.AddClass(BigIntegerClass));
       var code = new JvmCodeBuilder(this._pool, [VType.Long]);
-      var small = code.DefineLabel();
-      code.EmitLoad(0, VType.Long);
-      code.EmitInvoke(JvmOpcode.Invokestatic, BigIntegerClass, "valueOf", "(J)" + BigIntegerDescriptor, 1, type);
+      var large = code.DefineLabel();
       code.EmitLoad(0, VType.Long);
       code.EmitConstLong(0);
       code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
-      code.EmitBranch(JvmOpcode.Ifge, small);
-      this.EmitBigConstant(code, _twoTo64);
-      code.EmitInvoke(JvmOpcode.Invokevirtual, BigIntegerClass, "add", $"({BigIntegerDescriptor}){BigIntegerDescriptor}", 1, type);
-      code.MarkLabel(small);
+      code.EmitBranch(JvmOpcode.Iflt, large);
+      code.EmitLoad(0, VType.Long);
+      code.EmitInvoke(JvmOpcode.Invokestatic, BigIntegerClass, "valueOf", "(J)" + BigIntegerDescriptor, 1, type);
+      code.EmitReturn(JvmOpcode.Areturn);
+      code.MarkLabel(large);
+      code.EmitNew(BigIntegerClass);
+      code.EmitDup();
+      code.EmitConstInt(1);
+      code.EmitConstInt(sizeof(ulong));
+      code.EmitNewPrimitiveArray(JvmArrayType.Byte, "[B");
+      for (var index = 0; index < sizeof(ulong); ++index) {
+        code.EmitDup();
+        code.EmitConstInt(index);
+        code.EmitLoad(0, VType.Long);
+        if (8 * (sizeof(ulong) - 1 - index) is > 0 and var count) {
+          code.EmitConstInt(count);
+          code.EmitOp(JvmOpcode.Lushr, 2, VType.Long);
+        }
+
+        // bastore keeps the low byte alone.
+        code.EmitOp(JvmOpcode.L2i, 1, VType.Int);
+        code.EmitOp(JvmOpcode.Bastore, 3);
+      }
+
+      code.EmitInvoke(JvmOpcode.Invokespecial, BigIntegerClass, "<init>", "(I[B)V", 2);
       code.EmitReturn(JvmOpcode.Areturn);
       this._moduleHelpers.Add(new JvmMethodDef(ClassFileWriter.AccStatic, name, "(J)" + BigIntegerDescriptor, code.Build()));
       return name;
