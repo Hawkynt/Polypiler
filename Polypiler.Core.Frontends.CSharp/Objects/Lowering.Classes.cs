@@ -228,6 +228,11 @@ internal sealed partial class Lowering {
         throw new UnsupportedException(member.TypeParameterList, "a generic method");
 
       var methodSymbol = model.GetDeclaredSymbol(member)!;
+      if (IsLoose(methodSymbol)) {
+        this.Loose(member, methodSymbol, declared);
+        continue;
+      }
+
       var method = this.Dispatched(methodSymbol, member, new IrMethod(MemberNames.Of(methodSymbol), names.Next(MemberNames.Of(methodSymbol)), methodSymbol.IsStatic) {
         Visibility = methodSymbol.ExplicitInterfaceImplementations.Length > 0 ? IrVisibility.Public : this.VisibilityOf(methodSymbol)
       });
@@ -528,6 +533,9 @@ internal sealed partial class Lowering {
         if (method is { Name: "Equals", Parameters: [{ Type: var other }] } && this.ClassOf(method.ContainingType) is { IsRecord: true }
             && SymbolEqualityComparer.Default.Equals(other, method.ContainingType) && invocation.Expression is MemberAccessExpressionSyntax receiver2)
           return new IrStructEquals(this.Value(receiver2.Expression), this.Value(invocation.ArgumentList.Arguments[0].Expression));
+
+        if (this.LooseCall(invocation, method, type) is { } loose)
+          return loose;
 
         if (this.MethodOf(method) is not { } called)
           return this.ClassOf(method.ContainingType) is null ? null : throw new UnsupportedException(invocation, $"{method.ContainingType.Name}.{method.Name}");

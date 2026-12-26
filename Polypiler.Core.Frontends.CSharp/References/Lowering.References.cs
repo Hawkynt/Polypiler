@@ -11,8 +11,9 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// a parameter passed by reference is an <see cref="IrLocal"/> of that <see cref="IrLocal.Mode"/>, read with
 /// <see cref="IrRefLoad"/> and written with <see cref="IrRefStore"/>, and its argument is the
 /// <see cref="IrRef"/> of the place the caller names - a variable, an element of an array or a list, a
-/// field, a static field or a parameter passed by reference, which is passed on as itself. Those of the
-/// methods of an object and of constructors are #2150, those of native calls #2151.
+/// field, a static field or a parameter passed by reference, which is passed on as itself. The private and
+/// internal methods of a class that take one are functions of the module (#3702); those of its other methods
+/// and of constructors are #2150, those of native calls #2151.
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -26,11 +27,12 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// Whether the modifiers of a parameter only say how it is passed - <c>ref</c>, <c>out</c>, <c>in</c>,
-  /// <c>ref readonly</c> - on a method of a static class or a local function, which take such parameters. A struct
+  /// <c>ref readonly</c> - on a method of a static class, a local function or a method that is a function of the module, which take such
+  /// parameters. A struct
   /// passed by reference is still refused: a write of its field through the reference has no form yet.
   /// </summary>
   private bool TakesByReference(IMethodSymbol method, IrLocal? receiver, ParameterSyntax parameter, IParameterSymbol symbol)
-    => receiver is null && (method.MethodKind == MethodKind.Ordinary && (this.IsOwn(method) || this._cursors.ContainsKey(method.ContainingType)) || this._lifted.ContainsKey(method))
+    => (this._loose.ContainsKey(method) || receiver is null && (method.MethodKind == MethodKind.Ordinary && (this.IsOwn(method) || this._cursors.ContainsKey(method.ContainingType)) || this._lifted.ContainsKey(method)))
       && symbol.Type is not { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None }
       && parameter.Modifiers.All(modifier => modifier.Kind() is SyntaxKind.RefKeyword or SyntaxKind.OutKeyword or SyntaxKind.InKeyword or SyntaxKind.ReadOnlyKeyword);
 

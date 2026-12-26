@@ -76,9 +76,13 @@ Both are checked against the interpreter on the same modules, results and traps 
   front of every `continue`; `return c ? data[p++] : x` is an `if` with two returns (#3099). A `for` that steps such a parameter
   (#3056), `for (…; ++i, ++p)`, is a `while` with the step at the end of the body and in front of every
   `continue`; a `continue` out of a `try` or `using` in it is refused. A method of a `ref struct` takes the
-  fields it writes by reference ([cursors on the stack](records.md#cursors-on-the-stack), #3552). A parameter of a struct type passed
+  fields it writes by reference ([cursors on the stack](records.md#cursors-on-the-stack), #3552). A `private` or `internal` method of a
+  class that takes such a parameter (#3702) is a function of the module that is not exported and takes the object
+  first: `this.Step(ref this._ix)` of the class `Cpu` is `Cpu_Step(this, ref this._ix)`. What it uses of the class
+  is `Internal`. A call of it on another object than `this` is refused, as C# finds a `null` there at the call and
+  the function would later. A parameter of a struct type passed
   by reference, `ref` locals, `ref` returns and the
-  parameters of the methods of an object and of constructors ([#2150](https://github.com/Hawkynt/Polypiler/issues/2150))
+  parameters of the other methods of an object, of those of a generic class and of constructors ([#2150](https://github.com/Hawkynt/Polypiler/issues/2150))
   and of native calls ([#2151](https://github.com/Hawkynt/Polypiler/issues/2151)) are still refused by name.
 - **Perl** (#1997 step 3). `foreach` aliases its variable to each element: the loop variable is a
   reference local bound to the element at the start of each pass, so `$_ *= 2 for @a` changes `@a`,

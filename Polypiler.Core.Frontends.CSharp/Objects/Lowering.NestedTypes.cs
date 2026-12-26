@@ -52,9 +52,12 @@ internal sealed partial class Lowering {
       Nest(symbol, type);
   }
 
-  /// <summary>Finds what the code of the types nested in classes names of the classes around them.</summary>
+  /// <summary>Finds what the code of the types nested in classes names of the classes around them, and what the methods that become functions of the module use.</summary>
   private void FindShared(IReadOnlyList<(string Path, BoundModel Model, CompilationUnitSyntax Root)> parts) {
-    foreach (var (_, semantics, root) in parts)
+    foreach (var (_, semantics, root) in parts) {
+      foreach (var member in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
+        this.ShareWithLoose(semantics, member);
+
       foreach (var type in root.DescendantNodes().OfType<TypeDeclarationSyntax>()) {
         var symbol = semantics.GetDeclaredSymbol(type)!;
         if (!IsInObject(symbol))
@@ -69,6 +72,7 @@ internal sealed partial class Lowering {
               && !SymbolEqualityComparer.Default.Equals(member.ContainingType, symbol) && !IsInherited(node, member))
             this.Share(member);
       }
+    }
   }
 
   /// <summary>Whether an expression names a member of <c>this</c> that a class has from its base class, or is a part or the call of an access that is looked at itself.</summary>

@@ -108,6 +108,9 @@ holds an object.
 | `record R(int A) { public int A { get; init; } = A & 7; }`, a member written out in place of a positional parameter (#3608) | a member like any other, whose initializer reads the parameter | supported |
 | `required` properties and fields (#3608) | members as without it: the C# compiler has checked every `new`, and the C# that is written does not repeat the modifier | supported |
 | instance and static methods, overloads | `IrMethod`s (overloads share the name); the function of each further one is `Class.Get2`, with the first number that names no other member of the class (#3070) | supported |
+| a `private` or `internal` method, static or not, with a `ref`, `out` or `in` parameter (#3702) | a function of the module, `Cpu_Step`, that takes the object first, and no `IrMethod`; the members and private types it uses are `Internal` ([storage references](storage-references.md#frontends-and-backends)) | supported |
+| such a method called on another object than `this`; a `public`, `protected`, virtual or overriding method, one of an interface or of a generic class, and a constructor with such a parameter (#2150) | - | `PLY1002`: "a call on another object than this of M, which takes a parameter by reference", `ref`, `out`, `in` |
+| `base.V()` of a virtual method in a method that is such a function (#3702) | - | `PLY1002`: "a call of the virtual base.V in a method that takes a parameter by reference" |
 | auto-properties (`get`/`set`/`init`, initializers), computed properties (blocks, `=>`) | `IrProperty` with a backing field, or accessor methods | supported |
 | `this`, `null`, `==`/`!=`/`is null`/`is not null`/`ReferenceEquals` on references | `IrLocalRef` of the receiver, `IrNull`, `IrReferenceEquals` | supported |
 | `==`, `!=`, `Equals(T)` of a record | `IrStructEquals` | supported |

@@ -40,6 +40,7 @@ flowchart LR
 | [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The module, declarations, method bodies, expressions and type mapping |
 | [Lowering.StaticClasses.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.StaticClasses.cs) | The static classes of the files, the host among them and the names of the others' members |
 | [Lowering.NestedTypes.cs](../../Polypiler.Core.Frontends.CSharp/Objects/Lowering.NestedTypes.cs) | Types nested in a class: their names, where they stand and what they use of the classes around them |
+| [Lowering.LooseMethods.cs](../../Polypiler.Core.Frontends.CSharp/References/Lowering.LooseMethods.cs) | Private and internal methods of a class with parameters by reference, as functions of the module |
 | [Lowering.ClassParts.cs](../../Polypiler.Core.Frontends.CSharp/Objects/Lowering.ClassParts.cs) | Classes declared in several `partial` parts: their members, bases and modifiers together |
 | [Lowering.TypeModules.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.TypeModules.cs) | Files that declare types and no static class: the name of the module and what of it is public |
 | [Integer/](../../Polypiler.Core.Frontends.CSharp/Integer/) | Symbol-based mapping of integer and bit APIs |
@@ -249,8 +250,8 @@ initializer or in an argument of the base class, a lambda in an initializer over
 writes, and a primary constructor of a struct. In a derived class an initializer may read parameters where
 its value cannot trap, because C# runs it before the constructor of the base class and the IR after it.
 
-`ref`, `out` and `in` parameters are imported on methods of the static classes and on
-local functions that use nothing of the function around them only
+`ref`, `out` and `in` parameters are imported on methods of the static classes, on private and internal
+methods of other classes that are not generic, and on local functions that use nothing of the function around them only
 ([storage references](../reference/storage-references.md)), `params` nowhere, and a default value not
 on a lambda or a positional record class. A static constructor, unsupported static
 property, unknown BCL call or unsupported type is not silently omitted. Family-specific diagnostics are

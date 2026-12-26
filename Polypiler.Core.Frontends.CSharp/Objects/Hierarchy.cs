@@ -213,7 +213,7 @@ internal sealed partial class Lowering {
 
   /// <summary>How a call written as an access selects its method: <c>base.</c> statically, a method of an interface through it, a virtual method by the receiver's class.</summary>
   private IrMethodCallKind CallKind(ExpressionSyntax access, IrMethod method)
-    => access is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax } ? IrMethodCallKind.Base
+    => access is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax } && !this.IsDirectInLoose(access, method) ? IrMethodCallKind.Base
       : this._signatures.Contains(method) ? IrMethodCallKind.Interface
       : method.IsVirtual ? IrMethodCallKind.Virtual
       : IrMethodCallKind.Direct;

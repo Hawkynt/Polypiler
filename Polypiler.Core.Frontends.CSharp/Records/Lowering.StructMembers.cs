@@ -170,13 +170,16 @@ internal sealed partial class Lowering {
   };
 
   /// <summary>The name of the parameter that takes the struct: <c>value</c>, or with the first number from 2 on that the member does not use.</summary>
-  private static string ReceiverName(MemberDeclarationSyntax member) {
-    var used = member.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet();
-    var name = "value";
-    for (var number = 2; used.Contains(name); ++number)
-      name = $"value{number}";
+  private static string ReceiverName(MemberDeclarationSyntax member) => FreeName(member, "value");
 
-    return name;
+  /// <summary>A name, or that name with the first number from 2 on, that a member does not use.</summary>
+  private static string FreeName(MemberDeclarationSyntax member, string name) {
+    var used = member.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet();
+    var free = name;
+    for (var number = 2; used.Contains(free); ++number)
+      free = $"{name}{number}";
+
+    return free;
   }
 
   /// <summary>Whether a property of a struct is computed by a function of the module.</summary>
