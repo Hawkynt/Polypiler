@@ -3,6 +3,7 @@ using System.Linq;
 using System.Collections.Generic;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Cpp;
@@ -40,6 +41,21 @@ public static partial class CppEmitter {
   /// <summary>The runtime key in <c>tooling/toolchains.lock</c>.</summary>
   public const string Runtime = "gcc";
 
+  /// <summary>The part of O0005 the legalization runs over every function: conditions that are constants, and what they leave without a use (<see cref="CppDecidedConditions"/>).</summary>
+  public static PassEntry DecidedConditions { get; } = new("O0005", "dead-code removal", PassStage.Target, PassKind.Optional);
+
+  /// <summary>
+  /// O0030 as the legalization runs it (#3480): the expressions of integral floats converted to an integer
+  /// or compared, the <c>double</c> variables they write and the functions of their results, computed with
+  /// <c>std::int32_t</c> and <c>std::int64_t</c>.
+  /// </summary>
+  public static PassEntry IntegralFloats => IntegralFloatNarrowing.Entry;
+
+  /// <summary>The part of O0006 the legalization runs over the functions of the program (#3510): calls of functions that are one operator (<see cref="CppOperatorCalls"/>).</summary>
+  public static PassEntry OperatorCalls { get; } = new("O0006", "inlining", PassStage.Target, PassKind.Optional);
+
+  private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
+
   /// <summary>
   /// Replaces floating-point, integer, and sequence intrinsics that C++ does not emit natively
   /// with calls to Polypiler's verified IR libraries.
@@ -48,21 +64,34 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
+  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/> and <see cref="OperatorCalls"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     _ = floatMode;
+    module = CppListStores.Settle(module);
     var floats = FloatLegalization.Rewrite(WritesFloat);
     LibraryRewrite integers = static (expression, calls) =>
       expression is IrIntrinsic intrinsic && NeedsIntegerLibrary(intrinsic)
         ? IntegerLibrary.Call(intrinsic, calls)
         : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(CppInPlace.Lower(IrMissingSets.ToStructs(module))), implementations,
+    // The conditions first, so that fewer statements stand inside an expression; what they leave without a use once none does.
+    var decides = Runs(DecidedConditions, passes ?? TargetPassOptions.Default);
+    module = decides ? CppDecidedConditions.Decide(module) : module;
+    // Integers have ranges that decide what the floats they were did not.
+    if (IntegralFloatNarrowing.Run(module, IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
+      module = decides ? CppDecidedConditions.Decide(narrowed) : narrowed;
+    module = CppInPlace.Lower(IrMissingSets.ToStructs(module));
+    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(decides ? CppDecidedConditions.Tidy(module) : module), implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    // Again over the helpers of the library the legalization adds, so that a second legalization finds nothing to do.
+    legalized = IntegralFloatNarrowing.Run(legalized, IrType.I64, passes);
+    // Last: O0030 knows the functions of its results by their calls.
+    return Runs(OperatorCalls, passes ?? TargetPassOptions.Default) ? CppOperatorCalls.Run(legalized) : legalized;
   }
 
   private static bool WritesFloat(IrIntrinsic intrinsic) => intrinsic.Op switch {

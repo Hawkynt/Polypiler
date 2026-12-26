@@ -1,7 +1,7 @@
 # O0006 — Inline direct calls under the cost model
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype).** `O0006Inlining` runs among the passes over the legalized module, between legalization and the backend ([#1353](https://github.com/Hawkynt/Polypiler/issues/1353)). It inlines the helpers and portable implementations legalization copied in from the [library](../architecture/BACKENDS.md#helpers-one-library-in-the-ir), and the lifted lambdas and bound copies [O0463](O0463-lambda-specialisation.md) made of the program's own code; the inlining of the program's own functions, on SSA with the cost model of PRD §4.8, stays [#159](https://github.com/Hawkynt/Polypiler/issues/159). The Go backend writes those that are [one operator](#functions-that-are-one-operator-in-go) ([#3282](https://github.com/Hawkynt/Polypiler/issues/3282)). Switched off with `--disable-opt O0006`.
+> **Status: implemented (prototype).** `O0006Inlining` runs among the passes over the legalized module, between legalization and the backend ([#1353](https://github.com/Hawkynt/Polypiler/issues/1353)). It inlines the helpers and portable implementations legalization copied in from the [library](../architecture/BACKENDS.md#helpers-one-library-in-the-ir), and the lifted lambdas and bound copies [O0463](O0463-lambda-specialisation.md) made of the program's own code; the inlining of the program's own functions, on SSA with the cost model of PRD §4.8, stays [#159](https://github.com/Hawkynt/Polypiler/issues/159). The Go and the C++ backend write those that are [one operator](#functions-that-are-one-operator-in-go-and-c) ([#3282](https://github.com/Hawkynt/Polypiler/issues/3282), [#3510](https://github.com/Hawkynt/Polypiler/issues/3510)). Switched off with `--disable-opt O0006`.
 
 ## What it does
 
@@ -92,7 +92,7 @@ The same module for JavaScript at `es5` has no branch and no call left in `F`, a
 - `c ? H(x) : 0` and `H(x)` in the condition of a loop: the call runs only sometimes, or many times.
 - A recursive helper, or one whose return stands in a loop: no single way out to assign the result at.
 - A function of the program: the prototype inlines only what the libraries put in and what O0463
-  made of the program for one call. In Go, one operator is the exception below.
+  made of the program for one call. In Go and C++, one operator is the exception below.
 - A body over the budget - the portable `FusedMultiplyAddF`, for instance - stays one function.
 - A body over 24 nodes called from several places with variable arguments only: nothing folds in the
   copies, so each would cost what the call saves many times over.
@@ -104,7 +104,7 @@ The same module for JavaScript at `es5` has no branch and no call left in `F`, a
   with the length of a string nothing knows, and its copy keeps the comparison and the throw where the
   call was one line.
 
-## Functions that are one operator, in Go
+## Functions that are one operator, in Go and C++
 
 JavaScript has no operators on 32 bits, so its ciphers compute through functions: `Add32(a, b)` returns
 `(a + b) >>> 0`. Go has the operators. `GoOperatorCalls`, at the end of the legalization for Go, writes
@@ -130,6 +130,24 @@ ch := e&f ^ ^e&g
   reading the place may trap, as a field of an object may, the call stays.
 - The first values of globals keep their calls in a module whose classes have static fields.
 - A function of two operators or more keeps its name: `Pack32LE`, `Sigma0`.
+
+`CppOperatorCalls` does the same at the end of the legalization for C++. An S-box of `block/serpent.js`
+before and after:
+
+```cpp
+std::uint32_t t1 = xor32(static_cast<std::int32_t>(a), static_cast<std::int32_t>(d));
+this->x3 = xor32(static_cast<std::int32_t>(and32(static_cast<std::int32_t>(a), static_cast<std::int32_t>(d))), static_cast<std::int32_t>(t4));
+```
+
+```cpp
+std::uint32_t t1 = a ^ d;
+this->x3 = (a & d) ^ t4;
+```
+
+The casts go because the C++ writer computes `&`, `|`, `^` and `~` in the signed or the unsigned type,
+whichever needs fewer casts, and leaves a value of fewer than 32 bits beside them to the promotion of C++.
+C++ does not order the operands of an operator: one with an effect is held in a variable first, as an
+argument of the call was.
 
 ## Switching it off
 
