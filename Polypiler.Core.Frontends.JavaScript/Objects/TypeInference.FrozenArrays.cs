@@ -61,6 +61,18 @@ internal sealed partial class TypeInference {
 
     public readonly HashSet<CallExpression> Freezes = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The flows from a class into another, which join neither: an argument into its parameter, what outside code holds.</summary>
+    public readonly List<(Cell From, Cell To)> Flows = [];
+
+    /// <summary>Each freeze of a call, with the function it stands in and what it freezes, which <see cref="NewFreezes"/> sorts.</summary>
+    public readonly List<(CallExpression Freeze, FunctionModel Model, Node Frozen)> Made = [];
+
+    /// <summary>The freezes of an Array the file has just made - a literal, a new Array, a fresh result, a constant of one - which no argument brings.</summary>
+    public readonly HashSet<CallExpression> NewFreezes = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The freezes that reach each class along the flows (<see cref="Propagate"/>).</summary>
+    public readonly Dictionary<Cell, HashSet<CallExpression>> Reaching = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Whether each call of a function returns an Array of its own making, which it keeps nowhere (<see cref="ReturnsFresh"/>).</summary>
     public readonly Dictionary<FunctionModel, bool> Fresh = new(ReferenceEqualityComparer.Instance);
 
@@ -93,13 +105,13 @@ internal sealed partial class TypeInference {
       return Freezing.Possible;
 
     var root = Find(cell);
-    if (root.Freezes.Count == 0)
+    if (Reach(places, root).Count == 0)
       return Freezing.Never;
 
     if (this.KnownFrozen(places, model, array, write))
       return Freezing.Known;
 
-    return this.KnownUnfrozen(places, model, array, write, root) ? Freezing.Never : Freezing.Possible;
+    return this.KnownUnfrozen(places, model, array, write, root) || JustMade(places, model, array, write) ? Freezing.Never : Freezing.Possible;
   }
 
   /// <summary>Whether a node stands in strict code: a module, a class, or below a <c>"use strict"</c> directive (ECMA-262 §11.2.2).</summary>
@@ -152,12 +164,17 @@ internal sealed partial class TypeInference {
         escaped.Add(escaping);
         var model = this.ModelOf(escaping);
         foreach (var parameter in model.Parameters)
-          Union(this.PlaceOf(places, parameter), places.Unknown);
+          places.Flows.Add((places.Unknown, this.PlaceOf(places, parameter)));
 
-        Union(this.PlaceOf(places, model), places.Unknown);
+        Escape(places, this.PlaceOf(places, model));
       }
 
       this.Exposed(places);
+      foreach (var (freeze, model, frozen) in places.Made)
+        if (this.IsNew(places, model, frozen, 0))
+          places.NewFreezes.Add(freeze);
+
+      Propagate(places);
     } finally {
       this._scope = saved;
     }
@@ -173,15 +190,18 @@ internal sealed partial class TypeInference {
   private void Exposed(FrozenPlaces places) {
     var outside = new Cell();
     var exposed = this._binders.Keys.Where(model => model != this.Initializers && (model.IsPublic || model.Candidate.IsPublic)).ToList();
+    // What outside code may hold flows into the outside, which flows into what it may call: an inclusion, which joins none of the
+    // places it gathers, so that an Array of the file that outside code never sees keeps its own class (#3477).
+    void Leaves(Cell held) => places.Flows.Add((held, outside));
     foreach (var model in exposed)
-      Union(outside, this.PlaceOf(places, model));
+      Leaves(this.PlaceOf(places, model));
 
     foreach (var type in this.Classes.Values.Distinct().Where(type => type.IsPublic))
       foreach (var field in type.Fields.Where(field => !field.Key.StartsWith('#')))
-        Union(outside, this.PlaceOf(places, field.Variable));
+        Leaves(this.PlaceOf(places, field.Variable));
 
     // What reaches a place the file does not follow - a callee it does not know, a function value, a thrown value - outside code may hold.
-    Union(outside, places.Unknown);
+    Leaves(places.Unknown);
 
     var program = this.Initializers.Candidate.Anchor as Program;
     var named = program?.Body.OfType<ExportNamedDeclaration>().SelectMany(export => export.Specifiers).Select(specifier => specifier.Local).OfType<Identifier>()
@@ -215,7 +235,7 @@ internal sealed partial class TypeInference {
         case Identifier { Name: var name } id:
           named.Add(name);
           if (places.ByNode.TryGetValue(id, out var cell))
-            Union(outside, cell);
+            Leaves(cell);
 
           return;
         case ObjectExpression literal:
@@ -230,11 +250,11 @@ internal sealed partial class TypeInference {
           return;
         default:
           if (places.ByNode.TryGetValue(value, out var held))
-            Union(outside, held);
+            Leaves(held);
 
           if (value is CallExpression { Callee: MemberExpression { Object: Identifier { Name: "Object" }, Property: Identifier { Name: "freeze" } }, Arguments: [var frozen] } freeze) {
             if (frozen is ArrayExpression) {
-              Find(outside).Freezes.Add(freeze);
+              Leaves(Frozen(freeze));
               places.Freezes.Add(freeze);
             } else {
               Expose(frozen);
@@ -269,27 +289,135 @@ internal sealed partial class TypeInference {
 
     foreach (var global in this._globals.Values)
       if (Visible(global.Declaration, global.Name) || this.Classes.Values.Any(type => type.IsPublic && type.Statics.ContainsValue(global)))
-        Union(outside, this.PlaceOf(places, global));
+        Leaves(this.PlaceOf(places, global));
 
     // A variable the file exports holds what its declaration gives it, whether the file reads it as a constant or not at all.
     foreach (var declarator in places.Parents.Keys.OfType<VariableDeclarator>())
       if (declarator.Id is Identifier { Name: var name } id && Visible(id, name)) {
         if (constants.TryGetValue(name, out var constant))
-          Union(outside, this.PlaceOf(places, constant));
+          Leaves(this.PlaceOf(places, constant));
 
         if (declarator.Init is CallExpression { Callee: MemberExpression { Object: Identifier { Name: "Object" }, Property: Identifier { Name: "freeze" } }, Arguments: [ArrayExpression] } freeze) {
-          Find(outside).Freezes.Add(freeze);
+          Leaves(Frozen(freeze));
           places.Freezes.Add(freeze);
         }
       }
 
-    if (Find(outside).Freezes.Count == 0)
-      return;
-
     foreach (var model in exposed)
       foreach (var parameter in model.Parameters)
-        Union(this.PlaceOf(places, parameter), outside);
+        places.Flows.Add((outside, this.PlaceOf(places, parameter)));
   }
+
+  /// <summary>
+  /// The freezes that reach each class along the flows (Andersen's inclusion, PhD thesis 1994, over Steensgaard's classes): what one
+  /// class holds reaches the class it flows into, with the elements of both; a freeze a class makes itself - of what it holds, wherever
+  /// that came from - reaches back every class that flows into it, as that may be the Array it froze. A freeze that reached a class from
+  /// one of the classes flowing into it reaches no other class flowing into it: a parameter frozen by one caller's Array is not each
+  /// caller's Array frozen.
+  /// </summary>
+  private static void Propagate(FrozenPlaces places) {
+    var edges = new HashSet<(Cell From, Cell To)>();
+    var pending = new Queue<(Cell From, Cell To)>();
+    void Edge(Cell from, Cell to) {
+      var key = (Find(from), Find(to));
+      if (key.Item1 != key.Item2 && edges.Add(key))
+        pending.Enqueue(key);
+    }
+
+    foreach (var (from, to) in places.Flows)
+      Edge(from, to);
+
+    while (pending.TryDequeue(out var edge))
+      if (edge.From.Element is { } given && edge.To.Element is { } taken)
+        Edge(given, taken);
+
+    var back = new Dictionary<Cell, HashSet<CallExpression>>(ReferenceEqualityComparer.Instance);
+    var ahead = new Dictionary<Cell, HashSet<CallExpression>>(ReferenceEqualityComparer.Instance);
+    HashSet<CallExpression> Of(Dictionary<Cell, HashSet<CallExpression>> sets, Cell cell)
+      => sets.TryGetValue(cell, out var set) ? set : sets[cell] = new(ReferenceEqualityComparer.Instance);
+
+    for (var changed = true; changed;) {
+      changed = false;
+      foreach (var (from, to) in edges) {
+        var count = Of(back, from).Count + Of(ahead, to).Count;
+        Of(back, from).UnionWith(to.Freezes.Where(freeze => !places.NewFreezes.Contains(freeze)));
+        Of(back, from).UnionWith(Of(back, to));
+        Of(ahead, to).UnionWith(from.Freezes);
+        Of(ahead, to).UnionWith(Of(back, from));
+        Of(ahead, to).UnionWith(Of(ahead, from));
+        changed |= Of(back, from).Count + Of(ahead, to).Count != count;
+      }
+    }
+
+    foreach (var cell in back.Keys.Concat(ahead.Keys).Distinct()) {
+      var reaching = new HashSet<CallExpression>(cell.Freezes, ReferenceEqualityComparer.Instance);
+      reaching.UnionWith(Of(back, cell));
+      reaching.UnionWith(Of(ahead, cell));
+      places.Reaching[cell] = reaching;
+    }
+  }
+
+  /// <summary>
+  /// Whether what a freeze freezes is an Array the file has just made, so that no argument a function was given can be it: an Array literal,
+  /// a new Array, the result of a function that makes a new one on each call, or a local or a constant one of those initializes and nothing
+  /// assigns again.
+  /// </summary>
+  private bool IsNew(FrozenPlaces places, FunctionModel model, Node frozen, int depth) {
+    switch (frozen) {
+      case ArrayExpression or NewExpression { Callee: Identifier { Name: "Array" } }:
+        return true;
+      case CallExpression call when this.Names.Callee(call.Callee) is { } callee:
+        return this.ReturnsFresh(places, this.ModelOf(callee));
+      case Identifier name when depth < 4:
+        var bound = model.Bindings.GetValueOrDefault(name);
+        if (bound is Variable { IsParameter: false } local && !places.Reassigned.Contains(local))
+          return places.Parents.GetValueOrDefault(local.Declaration) is VariableDeclarator { Init: { } init } && this.IsNew(places, model, init, depth + 1);
+        if (bound is ModuleConstant constant)
+          return places.Parents.Keys.OfType<VariableDeclarator>().Where(declarator => declarator.Id is Identifier { Name: var declared } && declared == constant.Name)
+            .ToList() is [{ Init: { } value }] && this.IsNew(places, this.Initializers, value, depth + 1);
+        return false;
+      default:
+        return false;
+    }
+  }
+
+  /// <summary>
+  /// The value of a call: what the callee returns flows into it, which joins the caller's places to none of the callee's other callers' -
+  /// a freeze of the value still reaches back the callee's result, and from there every call of it.
+  /// </summary>
+  private static Cell Returned(FrozenPlaces places, Cell result) {
+    var value = new Cell();
+    places.Flows.Add((result, value));
+    return value;
+  }
+
+  /// <summary>What the file hands to a place it does not follow flows into the one place of all such values, which joins it to none of them.</summary>
+  private static void Escape(FrozenPlaces places, Cell value) => places.Flows.Add((value, places.Unknown));
+
+  /// <summary>A place a store into something the file does not follow writes: what is stored there flows into the place of such values.</summary>
+  private static Cell Sink(FrozenPlaces places) {
+    var cell = new Cell();
+    Escape(places, cell);
+    return cell;
+  }
+
+  /// <summary>What a read of something the file does not follow gives: whatever such places may hold flows into it.</summary>
+  private static Cell Source(FrozenPlaces places) {
+    var cell = new Cell();
+    places.Flows.Add((places.Unknown, cell));
+    return cell;
+  }
+
+  /// <summary>A class of its own for the Array a freeze makes where the file exports it, so that the freeze flows into the outside and reaches back no other class that does.</summary>
+  private static Cell Frozen(CallExpression freeze) {
+    var made = new Cell();
+    made.Freezes.Add(freeze);
+    return made;
+  }
+
+  /// <summary>The freezes that reach the class of a root: its own, and those the flows bring it.</summary>
+  private static IReadOnlyCollection<CallExpression> Reach(FrozenPlaces places, Cell root)
+    => places.Reaching.TryGetValue(root, out var reaching) ? reaching : root.Freezes;
 
   private void FreezeWalk(FrozenPlaces places, FunctionModel model) {
     this._scope = model;
@@ -375,7 +503,7 @@ internal sealed partial class TypeInference {
         Union(this.PlaceOf(places, model), this.FrozenValue(places, model, returned));
         return;
       case ThrowStatement thrown:
-        Union(places.Unknown, this.FrozenValue(places, model, thrown.Argument));
+        Escape(places, this.FrozenValue(places, model, thrown.Argument));
         return;
       case ForOfStatement loop:
         var iterated = ElementOf(this.FrozenValue(places, model, loop.Right));
@@ -397,7 +525,7 @@ internal sealed partial class TypeInference {
         this.FreezeStatement(places, model, attempt.Block);
         if (attempt.Handler is { } handler) {
           if (handler.Param is { } caught)
-            this.Destructure(places, model, caught, places.Unknown, true);
+            this.Destructure(places, model, caught, Source(places), true);
 
           this.FreezeStatement(places, model, handler.Body);
         }
@@ -444,9 +572,9 @@ internal sealed partial class TypeInference {
       case ObjectPattern objects:
         foreach (var property in objects.Properties)
           if (property is AssignmentProperty { Value: { } part })
-            this.Destructure(places, model, part, places.Unknown, declaring);
+            this.Destructure(places, model, part, Source(places), declaring);
           else if (property is RestElement rest)
-            this.Destructure(places, model, rest.Argument, places.Unknown, declaring);
+            this.Destructure(places, model, rest.Argument, Source(places), declaring);
 
         return;
       default:
@@ -455,18 +583,20 @@ internal sealed partial class TypeInference {
   }
 
   /// <summary>The place a store into a member writes: a field, the parameter of a setter, an element.</summary>
-  private Cell Stored(FrozenPlaces places, FunctionModel model, MemberExpression member) {
+  private Cell Stored(FrozenPlaces places, FunctionModel model, MemberExpression member, bool reading = false) {
+    // A member the file does not follow takes what is stored into it, and gives what it may hold to a read.
+    Cell Unfollowed() => reading ? Source(places) : Sink(places);
     var holder = this.FrozenValue(places, model, member.Object);
     if (member.Computed) {
       this.FrozenValue(places, model, member.Property);
-      return this.Of(member.Object).Kind == JsKind.Array ? ElementOf(holder) : places.Unknown;
+      return this.Of(member.Object).Kind == JsKind.Array ? ElementOf(holder) : Unfollowed();
     }
 
     if (Binder.KeyOf(member) is not { } key)
-      return places.Unknown;
+      return Unfollowed();
 
     if (this.Names.ClassNamed(member.Object) is { } owner)
-      return owner.Statics.TryGetValue(key, out var held) ? this.PlaceOf(places, held) : places.Unknown;
+      return owner.Statics.TryGetValue(key, out var held) ? this.PlaceOf(places, held) : Unfollowed();
 
     if (this.Of(member.Object).Class is { } type) {
       if (type.Field(key) is { } field)
@@ -477,7 +607,7 @@ internal sealed partial class TypeInference {
         return this.PlaceOf(places, parameter);
     }
 
-    return places.Unknown;
+    return Unfollowed();
   }
 
   /// <summary>The class of places the value of an expression is in; visits what it holds on the way.</summary>
@@ -500,7 +630,7 @@ internal sealed partial class TypeInference {
         if (model.FunctionValues.TryGetValue(name, out var named))
           places.Escaping.Add(named);
 
-        return name.Name is "undefined" or "NaN" or "Infinity" ? Fresh() : places.Unknown;
+        return name.Name is "undefined" or "NaN" or "Infinity" ? Fresh() : Source(places);
       case Acornima.Ast.Literal or ThisExpression or TemplateLiteral or Super or ClassExpression:
         foreach (var child in node.ChildNodes.OfType<Expression>())
           this.FrozenValue(places, model, child);
@@ -522,11 +652,12 @@ internal sealed partial class TypeInference {
         return Fresh();
       case ArrayExpression literal:
         var made = Fresh();
+        // Each element flows into the elements of the new Array, which joins it to none of the other elements (#3477).
         foreach (var element in literal.Elements)
           if (element is SpreadElement spread)
-            Union(ElementOf(made), ElementOf(this.FrozenValue(places, model, spread.Argument)));
+            places.Flows.Add((ElementOf(this.FrozenValue(places, model, spread.Argument)), ElementOf(made)));
           else if (element is not null)
-            Union(ElementOf(made), this.FrozenValue(places, model, element));
+            places.Flows.Add((this.FrozenValue(places, model, element), ElementOf(made)));
 
         return made;
       case ObjectExpression literal:
@@ -535,10 +666,10 @@ internal sealed partial class TypeInference {
           if (property is Property { Value: Expression value } entry) {
             var held = type is not null && !entry.Computed && entry.Key is Identifier { Name: var key } && type.Field(key) is { } field
               ? this.PlaceOf(places, field.Variable)
-              : places.Unknown;
+              : Sink(places);
             Union(held, this.FrozenValue(places, model, value));
           } else if (property is SpreadElement spread) {
-            Union(places.Unknown, this.FrozenValue(places, model, spread.Argument));
+            Escape(places, this.FrozenValue(places, model, spread.Argument));
           }
 
         return Fresh();
@@ -575,15 +706,15 @@ internal sealed partial class TypeInference {
         return this.FrozenValue(places, model, chain.Expression);
       default:
         foreach (var child in node.ChildNodes.OfType<Expression>())
-          Union(places.Unknown, this.FrozenValue(places, model, child));
+          Escape(places, this.FrozenValue(places, model, child));
 
-        return places.Unknown;
+        return Source(places);
     }
   }
 
   private Cell Read(FrozenPlaces places, FunctionModel model, MemberExpression member) {
     if (member.Computed || Binder.KeyOf(member) is not { } key || key == "length")
-      return member.Computed ? this.Stored(places, model, member) : this.ReadObject(places, model, member);
+      return member.Computed ? this.Stored(places, model, member, true) : this.ReadObject(places, model, member);
 
     if (this.Names.ClassNamed(member.Object) is { } owner) {
       if (owner.Statics.TryGetValue(key, out var held))
@@ -595,7 +726,7 @@ internal sealed partial class TypeInference {
       if (owner.Member(MemberKind.Method, key, true) is { } method)
         places.Escaping.Add(method);
 
-      return places.Unknown;
+      return Source(places);
     }
 
     this.FrozenValue(places, model, member.Object);
@@ -610,7 +741,7 @@ internal sealed partial class TypeInference {
         places.Escaping.Add(method);
     }
 
-    return places.Unknown;
+    return Source(places);
   }
 
   private Cell ReadObject(FrozenPlaces places, FunctionModel model, MemberExpression member) {
@@ -623,21 +754,22 @@ internal sealed partial class TypeInference {
     var declared = callee.Candidate.Function?.Params.ToList() ?? [];
     for (var index = 0; index < given.Count; ++index) {
       if (given[index] is SpreadElement spread) {
-        Union(places.Unknown, ElementOf(this.FrozenValue(places, model, spread.Argument)));
+        Escape(places, ElementOf(this.FrozenValue(places, model, spread.Argument)));
         foreach (var parameter in callee.Parameters.Skip(index))
-          Union(this.PlaceOf(places, parameter), places.Unknown);
+          places.Flows.Add((places.Unknown, this.PlaceOf(places, parameter)));
 
         continue;
       }
 
       var value = this.FrozenValue(places, model, given[index]);
       var rest = declared.FindIndex(parameter => parameter is RestElement);
+      // An argument flows into its parameter, which joins it to no other argument of the function.
       if (rest >= 0 && index >= rest && callee.Parameters.ElementAtOrDefault(rest) is { } collected)
-        Union(ElementOf(this.PlaceOf(places, collected)), value);
+        places.Flows.Add((value, ElementOf(this.PlaceOf(places, collected))));
       else if (callee.Parameters.ElementAtOrDefault(index) is { } parameter)
-        Union(this.PlaceOf(places, parameter), value);
+        places.Flows.Add((value, this.PlaceOf(places, parameter)));
       else
-        Union(places.Unknown, value);
+        Escape(places, value);
     }
   }
 
@@ -721,7 +853,7 @@ internal sealed partial class TypeInference {
 
   private void Escaped(FrozenPlaces places, FunctionModel model, IEnumerable<Node> arguments) {
     foreach (var argument in arguments)
-      Union(places.Unknown, this.FrozenValue(places, model, argument is SpreadElement spread ? spread.Argument : argument));
+      Escape(places, this.FrozenValue(places, model, argument is SpreadElement spread ? spread.Argument : argument));
   }
 
   private void ReadOnly(FrozenPlaces places, FunctionModel model, IEnumerable<Node> arguments) {
@@ -737,6 +869,7 @@ internal sealed partial class TypeInference {
       if (this.Of(frozen).Kind == JsKind.Array) {
         Find(held).Freezes.Add(call);
         places.Freezes.Add(call);
+        places.Made.Add((call, model, frozen));
       }
 
       return held;
@@ -756,13 +889,13 @@ internal sealed partial class TypeInference {
       this.Passed(places, model, call.Arguments, called);
       // A function that makes a new Array on each call returns one no other call holds: a freeze of what one call returns is no freeze of
       // what the next returns, nor of the Array the function builds before it returns it.
-      return this.ReturnsFresh(places, called) ? Fresh(ElementOf(this.PlaceOf(places, called))) : this.PlaceOf(places, called);
+      return this.ReturnsFresh(places, called) ? Fresh(ElementOf(this.PlaceOf(places, called))) : Returned(places, this.PlaceOf(places, called));
     }
 
     if (call.Callee is (ArrowFunctionExpression or FunctionExpression) && model.Nested.TryGetValue(call.Callee, out var inline)) {
       var run = this.ModelOf(inline);
       this.Passed(places, model, call.Arguments, run);
-      return this.PlaceOf(places, run);
+      return Returned(places, this.PlaceOf(places, run));
     }
 
     if (call.Callee is MemberExpression { Computed: false } invoked && Binder.KeyOf(invoked) is { } key) {
@@ -772,16 +905,16 @@ internal sealed partial class TypeInference {
         var methods = this.Classes.Values.Distinct().Where(other => other.Lineage.Contains(type) || type.Lineage.Contains(other))
           .Select(other => other.OwnMember(MemberKind.Method, key)).OfType<Candidate>().ToList();
         if (methods.Count == 0) {
-          Union(places.Unknown, holder);
+          Escape(places, holder);
           this.Escaped(places, model, call.Arguments);
-          return places.Unknown;
+          return Source(places);
         }
 
         var result = Fresh();
         foreach (var method in methods) {
           var model2 = this.ModelOf(method);
           this.Passed(places, model, call.Arguments, model2);
-          result = Union(result, this.PlaceOf(places, model2));
+          places.Flows.Add((this.PlaceOf(places, model2), result));
         }
 
         return result;
@@ -797,7 +930,7 @@ internal sealed partial class TypeInference {
           case "Array.of":
             var listed = Fresh();
             foreach (var argument in call.Arguments)
-              Union(ElementOf(listed), this.FrozenValue(places, model, argument));
+              places.Flows.Add((this.FrozenValue(places, model, argument), ElementOf(listed)));
 
             return listed;
           case "crypto.getRandomValues" when call.Arguments is [Expression filled]:
@@ -823,9 +956,9 @@ internal sealed partial class TypeInference {
       return Fresh();
     }
 
-    Union(places.Unknown, this.FrozenValue(places, model, call.Callee));
+    Escape(places, this.FrozenValue(places, model, call.Callee));
     this.Escaped(places, model, call.Arguments);
-    return places.Unknown;
+    return Source(places);
   }
 
   private Cell ArrayMethod(FrozenPlaces places, FunctionModel model, CallExpression call, string key, Cell array) {
@@ -833,18 +966,18 @@ internal sealed partial class TypeInference {
     switch (key) {
       case "push" or "unshift":
         foreach (var argument in arguments)
-          Union(ElementOf(array), argument is SpreadElement spread ? ElementOf(this.FrozenValue(places, model, spread.Argument)) : this.FrozenValue(places, model, argument));
+          places.Flows.Add((argument is SpreadElement spread ? ElementOf(this.FrozenValue(places, model, spread.Argument)) : this.FrozenValue(places, model, argument), ElementOf(array)));
 
         return Fresh();
       case "splice":
         this.ReadOnly(places, model, arguments.Take(2));
         foreach (var inserted in arguments.Skip(2))
-          Union(ElementOf(array), this.FrozenValue(places, model, inserted));
+          places.Flows.Add((this.FrozenValue(places, model, inserted), ElementOf(array)));
 
         return Fresh(ElementOf(array));
       case "fill":
         if (arguments.Count > 0)
-          Union(ElementOf(array), this.FrozenValue(places, model, arguments[0]));
+          places.Flows.Add((this.FrozenValue(places, model, arguments[0]), ElementOf(array)));
 
         this.ReadOnly(places, model, arguments.Skip(1));
         return array;
@@ -859,14 +992,14 @@ internal sealed partial class TypeInference {
       case "slice" or "toReversed" or "flat" or "concat" or "with":
         var copy = Fresh(ElementOf(array));
         if (key == "flat")
-          Union(ElementOf(copy), ElementOf(ElementOf(array)));
+          places.Flows.Add((ElementOf(ElementOf(array)), ElementOf(copy)));
 
         foreach (var argument in arguments) {
           var given = this.FrozenValue(places, model, argument);
           if (key is "concat" or "with") {
-            Union(ElementOf(copy), given);
+            places.Flows.Add((given, ElementOf(copy)));
             if (key == "concat")
-              Union(ElementOf(copy), ElementOf(given));
+              places.Flows.Add((ElementOf(given), ElementOf(copy)));
           }
         }
 
@@ -882,9 +1015,9 @@ internal sealed partial class TypeInference {
         or "reduce" or "reduceRight" or "sort" or "toSorted":
         return this.Iterated(places, model, arguments, key, array);
       default:
-        Union(places.Unknown, array);
+        Escape(places, array);
         this.Escaped(places, model, arguments);
-        return places.Unknown;
+        return Source(places);
     }
   }
 
@@ -894,9 +1027,9 @@ internal sealed partial class TypeInference {
       return Fresh(ElementOf(array));
 
     if (arguments.FirstOrDefault() is not (ArrowFunctionExpression or FunctionExpression) || !model.Nested.TryGetValue(arguments[0], out var candidate)) {
-      Union(places.Unknown, array);
+      Escape(places, array);
       this.Escaped(places, model, arguments);
-      return places.Unknown;
+      return Source(places);
     }
 
     var callback = this.ModelOf(candidate);
@@ -947,13 +1080,13 @@ internal sealed partial class TypeInference {
           this.ReadOnly(places, model, creation.Arguments);
         else
           foreach (var argument in creation.Arguments)
-            Union(ElementOf(made), this.FrozenValue(places, model, argument));
+            places.Flows.Add((this.FrozenValue(places, model, argument), ElementOf(made)));
 
         return made;
       }
     }
 
-    Union(places.Unknown, this.FrozenValue(places, model, creation.Callee));
+    Escape(places, this.FrozenValue(places, model, creation.Callee));
     this.Escaped(places, model, creation.Arguments);
     return Fresh();
   }
@@ -994,7 +1127,7 @@ internal sealed partial class TypeInference {
         || places.Parents.GetValueOrDefault(variable.Declaration) is not VariableDeclarator { Init: ArrayExpression or NewExpression })
       return false;
 
-    foreach (var freeze in root.Freezes) {
+    foreach (var freeze in Reach(places, root)) {
       if (freeze.Arguments is not [Identifier frozen] || model.Bindings.GetValueOrDefault(frozen) != variable
           || places.Parents.GetValueOrDefault(freeze) is not ExpressionStatement statement || places.Parents.GetValueOrDefault(statement) is not { } block
           || Statements(block) is not { } statements)
@@ -1020,6 +1153,46 @@ internal sealed partial class TypeInference {
     }
 
     return true;
+  }
+
+  /// <summary>
+  /// Whether a write reads a local that an earlier statement of an enclosing block has just assigned a new Array - <c>v = []</c> - with no
+  /// statement between that names it, and that the statement of the write names only to index, measure, push, unshift, pop or shift it:
+  /// the Array is the one just made, which nothing could have frozen, whatever the local held before.
+  /// </summary>
+  private static bool JustMade(FrozenPlaces places, FunctionModel model, Node array, Node write) {
+    if (array is not Identifier name || model.Bindings.GetValueOrDefault(name) is not Variable { IsParameter: false } variable)
+      return false;
+
+    bool Names(Node node) => node is Identifier use && model.Bindings.GetValueOrDefault(use) == variable || node.ChildNodes.Any(Names);
+    bool Safe(Node node, Node? parent, Node? above) {
+      if (node is Identifier use && model.Bindings.GetValueOrDefault(use) == variable)
+        return parent is MemberExpression member && member.Object == use
+          && (above is not CallExpression call || call.Callee != member || Binder.KeyOf(member) is "push" or "unshift" or "pop" or "shift");
+
+      return node is not IFunction && node.ChildNodes.All(child => Safe(child, node, parent));
+    }
+
+    for (Node at = write; places.Parents.GetValueOrDefault(at) is { } parent; at = parent) {
+      if (at is IFunction)
+        return false;
+
+      if (Statements(parent) is not { } statements)
+        continue;
+
+      if (!Safe(at, parent, null))
+        return false;
+
+      foreach (var earlier in statements.TakeWhile(statement => statement != at).Reverse()) {
+        if (!Names(earlier))
+          continue;
+
+        return earlier is ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: Identifier assigned, Right: ArrayExpression or NewExpression { Callee: Identifier { Name: "Array" } } } }
+          && model.Bindings.GetValueOrDefault(assigned) == variable;
+      }
+    }
+
+    return false;
   }
 
   private static IReadOnlyList<Node>? Statements(Node block) => block switch {
