@@ -352,8 +352,9 @@ public static partial class GoEmitter {
     if (Runs(DecidedConditions, passes))
       module = GoDecidedConditions.Run(module);
 
+    // The words behind the trees: what is left of the floats is read as a word or is none. The next O0030 computes with them.
     if (narrows)
-      module = IrIntegralFloats.Lower(module, IrType.I64);
+      module = GoWordNumbers.Run(IrIntegralFloats.Lower(module, IrType.I64));
 
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = GoLibrary.Rewrite();

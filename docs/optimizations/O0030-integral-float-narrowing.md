@@ -380,6 +380,23 @@ if len(k) > 0 {
 v0 = v0 + (t ^ (v2 + sum) ^ t2)
 ```
 
+What is left is asked from the other side ([#3605](https://github.com/Hawkynt/Polypiler/issues/3605)): `ToInt32` and `ToUint32` read
+a number modulo 2^32, so `ToInt32(ToUint32(x)) = ToInt32(x)` for every `x`, NaN and the infinities included. `GoWordNumbers`
+holds a number in a 32-bit integer where every read of it is a word, whatever is written to it, or where every value written is
+an integer of one type, whatever reads it. It takes variables, parameters and results, and the elements of arrays and lists; all
+that may be one array is one. It begins with all of them and gives up what does not hold until the rest holds together.
+
+```go
+// encryptBlock in darkcrypt-rc2.js, before
+r := []float64{float64(pack16LE(…)), …}
+mixWhole(r, k, j) // t = uint32(plyToInt32(r[0])); …; r[0] = float64(Rotl16(…))
+Mash(r, k)
+// after
+r := []int32{pack16LE(…), …}
+mixWhole(r, k, j) // t = uint32(r[0]); …; r[0] = int32(Rotl16(…))
+mashWords(r, k)
+```
+
 ## When it applies
 
 A web is narrowed as a whole or not at all. Conditions, with `p` = 53 for `f64`, 24 for `f32`:
