@@ -86,7 +86,7 @@ public sealed class CppInPlaceTests {
     Assert.That(Source(Script("""
       /** @param {number} n @returns {number} */
       export function kept(n) { let x = n; const add = (/** @type {number} */ d) => { x = x + d; return x; }; const r = n + (n > 2 ? (x = 4, x) : 0); return r + add(1); }
-      """)), Does.Contain("std::make_shared<double>").And.Contain("[&]() -> double {"));
+      """)), Does.Contain("std::make_shared<double>").And.Contain("[&]() { (*x) = 4.0; return (*x); }()"));
   }
 
   /// <summary>Test design 4: a statement that runs first stands in front.</summary>
