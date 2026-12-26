@@ -160,6 +160,27 @@ Rows: `Map`, `Set`, `.entries`, `.keys`, `.values`, `.next` (2015, `$Keyed`), `.
 `.delete`, `.clear`, `.add`, `.push`, `.pop`, `.splice`, `.slice`, `.map` (5), `.includes of an
 array` (2016, `$lincludes`).
 
+## C++ backend
+
+A list is a `std::vector`, by value where it has one name and as a `std::shared_ptr` where it is shared
+([optional values](optional-values.md)). An element is read and written through `ply_at`, which throws
+`std::out_of_range` outside the list; its test is inlined and throws in a function of its own, so a loop holds a comparison
+and no call (#3502). A length compared with zero is `empty()`.
+
+A new list that a counted loop appends to is given its capacity in front of the loop (#3604):
+`list.reserve(data.size())`, `list.reserve((data.size() + 3) / 4)` for a step of 4. `CppReserves` asks for the
+number of elements only where the counter ends at the length of an array, a view, a list or a string, at a
+constant up to 65536 or at the smaller of two such, and where nothing leaves the loop early. A number the
+program is only given is not reserved: a loop up to `int.MaxValue` that throws in its third pass must not ask
+for all of that memory.
+
+A write of JavaScript at the length of a list appends, so the frontend gives a test of the index with an
+append on one side. Where the index is known to be inside, `CppListStores` leaves the write alone, and what
+only the test and the two writes shared is written in its place (#3495): `ply_at(x, a) = ply_at(x, a) ^ t`.
+It is known behind a read or write of the element, behind the append itself, and where a condition compared
+the index with the length; it is forgotten when a variable, field or global it names is written or a list of
+the type may get shorter, also in a function that is called.
+
 ## Go backend
 
 A list is a pointer to a slice, `*[]T`, which `append`, the index, `range` and the package `slices`

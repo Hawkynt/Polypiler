@@ -126,7 +126,7 @@ public sealed class DosBatchTranslationTests {
     }
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void ExecutesAllEighteenShowcaseFilesAccuratelyInPureDos622() {
     // 01-operators-and-checked.cs
     var s01 = EmitShowcase("01-operators-and-checked.cs");
@@ -215,7 +215,7 @@ public sealed class DosBatchTranslationTests {
     Assert.That(Dos622Simulator.Run(s18, $"SumSlice {HexArrayArg(10, 20, 30, 40)} {HexArg(1)} {HexArg(2)}").ResultI32, Is.EqualTo(50));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void ExecutesWideArithmeticConversionsBitOpsAndTrapsInPureDos622() {
     const string source = """
       using System;
@@ -282,7 +282,7 @@ public sealed class DosBatchTranslationTests {
     Assert.That(Dos622Simulator.Run(script, $"Div64Trap {HexArg64(long.MinValue)} {HexArg64(-1L)}").Trap, Is.EqualTo("IntegerOverflow"));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void ExecutesObjectsCollectionsViewsPointersStringsEnumsAndControlFlowInPureDos622() {
     const string source = """
       using System;
@@ -420,7 +420,7 @@ public sealed class DosBatchTranslationTests {
     Assert.That(neg.ResultI32, Is.EqualTo(83));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void MultipliesThroughTheLimbLibraryWithoutAHelperOfItsOwn() {
     var script = EmitCSharp("public static class K { public static uint M(uint a, uint b) => a * b; public static long N(long a, long b) => checked(a * b); }");
     Assert.That(script.Split("\r\n"), Has.None.EqualTo(":PMUL").And.None.EqualTo(":PM64"));
@@ -429,7 +429,7 @@ public sealed class DosBatchTranslationTests {
     Assert.That(Dos622Simulator.Run(script, $"N {HexArg64(1L << 40)} {HexArg64(1L << 30)}").Trap, Is.EqualTo("IntegerOverflow"));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void TheTablesComeBeforeTheProgramsCode_AsGotoSearchesFromTheTop() {
     var script = EmitCSharp("public static class K { public static uint M(uint a, uint b) => a * b; }");
     var lines = script.Split("\r\n").ToList();
@@ -441,7 +441,7 @@ public sealed class DosBatchTranslationTests {
     Assert.That(Dos622Simulator.Run(script, $"M {HexArg(65537u)} {HexArg(65537u)}").ResultU32, Is.EqualTo(131073u));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void AddsWrappingAndTrapsADivisionByZeroThroughTheLimbLibrary() {
     var script = EmitCSharp("public static class K { public static uint A(uint a, uint b) => a + b; public static int D(int a, int b) => a / b; }");
     Assert.That(Dos622Simulator.Run(script, $"A {HexArg(0xFFFFFFFFu)} {HexArg(1u)}").ResultU32, Is.Zero);
@@ -507,7 +507,7 @@ public sealed class DosBatchTranslationTests {
     Assert.That(res.RawResult, Is.EqualTo("hi"));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void ExercisesRemainingDos622PathsAndEdgeCases() {
     const string source = """
       using System;

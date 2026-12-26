@@ -16,7 +16,7 @@ namespace Polypiler.Tests.Backends.Cpp;
 [TestFixture]
 public sealed class CppShowcaseAndInteropTests {
 
-  [Test]
+  [Test, Category("Slow")]
   public void Showcase08Generics_TranslatesCompilesAndRunsAcrossAllStandards() {
     var mod = ImportShowcase("08-generics.cs");
     foreach (var profile in AllProfiles)
@@ -40,7 +40,7 @@ public sealed class CppShowcaseAndInteropTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void GenericCompare_AllScalarFloatNaNAndNarrowTypes_ParityAcrossAllStandards() {
     var i8a = L("a", IrType.I8);
     var i8b = L("b", IrType.I8);
@@ -114,7 +114,7 @@ public sealed class CppShowcaseAndInteropTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void Showcase17Stdio_AndFormatting_TranslatesCompilesAndRunsAcrossAllStandards() {
     var mod = ImportShowcase("17-stdio.cs");
     foreach (var profile in AllProfiles)
@@ -140,7 +140,7 @@ public sealed class CppShowcaseAndInteropTests {
     });
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void WriteLineNullAndNumberFormatting_ParityAcrossAllStandards() {
     var i = L("i", IrType.I32);
     var d = L("d", IrType.F64);
@@ -194,7 +194,7 @@ public sealed class CppShowcaseAndInteropTests {
     });
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void Showcase19NativeInterop_CompilesLinksAndRunsAcrossAllStandards() {
     var mod = ImportShowcase("19-native-interop.cs");
     foreach (var profile in AllProfiles)
@@ -231,7 +231,7 @@ public sealed class CppShowcaseAndInteropTests {
     CompileAndRunAllStandards(mod, driver, companionCpp: companion);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void ForeignCalls_AllMarshalKindsAndPackedStructs_CompileLinkAndRunAcrossAllStandards() {
     var packed = new IrStructType("PackedPair", [new IrField("Tag", IrType.U8, false), new IrField("Val", IrType.I32, false)]) {
       Layout = new IrStructLayout(IrLayoutKind.Sequential, Pack: 1, Size: 0, Offsets: [])
