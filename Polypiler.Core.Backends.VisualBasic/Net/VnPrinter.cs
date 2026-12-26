@@ -239,6 +239,11 @@ public static class VnPrinter {
         case VnExit exit:
           this.Line(depth, "Exit " + exit.Kind);
           break;
+        case VnFor loop:
+          this.Line(depth, $"For {loop.Name} As {loop.Type} = {this.Expression(loop.First, Top)} To {this.Expression(loop.Last, Top)}" + (loop.Step is null ? "" : " Step " + this.Expression(loop.Step, Top)));
+          this.Statements(depth + 1, loop.Body);
+          this.Line(depth, "Next");
+          break;
         case VnForEach loop:
           this.Line(depth, $"For Each {loop.Name} As {loop.Type} In {this.Expression(loop.Collection, Top)}");
           this.Statements(depth + 1, loop.Body);

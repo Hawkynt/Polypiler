@@ -316,6 +316,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
 
   private List<VnStatement> Body(IrFunction function) {
     this._captured = IrClosures.Captured(function.Body);
+    this.Measure(function.Body);
     return this.Ended(this.Statements(function.Body), function.ReturnType);
   }
 

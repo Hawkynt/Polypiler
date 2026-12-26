@@ -132,6 +132,15 @@ public sealed record VnDo(VnExpression? Condition, bool Post, IReadOnlyList<VnSt
 /// <param name="Kind">What is left.</param>
 public sealed record VnExit(string Kind) : VnStatement;
 
+/// <summary><c>For name As Type = first To last Step step … Next</c>: the values are evaluated once, the last one is run with.</summary>
+/// <param name="Name">The variable, which the loop declares.</param>
+/// <param name="Type">Its type.</param>
+/// <param name="First">Its first value.</param>
+/// <param name="Last">The value it does not go beyond.</param>
+/// <param name="Step">What each pass adds, or <see langword="null"/> for one.</param>
+/// <param name="Body">The statements.</param>
+public sealed record VnFor(string Name, string Type, VnExpression First, VnExpression Last, VnExpression? Step, IReadOnlyList<VnStatement> Body) : VnStatement;
+
 /// <summary><c>For Each name As Type In collection … Next</c>.</summary>
 /// <param name="Name">The variable, which the loop declares.</param>
 /// <param name="Type">Its type.</param>
