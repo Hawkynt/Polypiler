@@ -71,7 +71,8 @@ public sealed class VBScriptFunctionValueArrayTests {
     new object[] { "own local moved, then returned", "public static class T { public static int F() { System.Func<int, int[]> g = n => { var x = new int[n]; x[0] = 7; var y = x; y[1] = 1; return y; }; return g(2)[0] + g(3)[1]; } }", 8 },
     new object[] { "view that is only read", "public static class T { public static int F() { var a = new int[] { 3, 4 }; System.Func<int[], int> r = p => { System.ReadOnlySpan<int> s = p; return s[0] + s[1]; }; return r(a); } }", 7 },
     new object[] { "array of no elements", "public static class T { public static int F() { System.Func<int[], int> r = p => { for (var i = 0; i < p.Length; ++i) p[i] = 1; return p.Length; }; return r(new int[0]); } }", 0 },
-    new object[] { "parameter given another array, unchanged", "public static class T { public static int F() { var a = new int[2]; System.Func<int[], int> g = p => { var n = p.Length; p = new int[3]; return n * 10 + p.Length; }; return g(a) * 10 + a.Length; } }", 232 }
+    new object[] { "parameter given another array, unchanged", "public static class T { public static int F() { var a = new int[2]; System.Func<int[], int> g = p => { var n = p.Length; p = new int[3]; return n * 10 + p.Length; }; return g(a) * 10 + a.Length; } }", 232 },
+    new object[] { "parameter with a view that is only read, given another array", "public static class T { public static int F() { var a = new int[] { 7, 1 }; System.Func<int[], int> g = p => { System.ReadOnlySpan<int> s = p; p = new int[3]; return s[0] * 10 + p.Length; }; return g(a) * 10 + a[1]; } }", 731 }
   ];
 
   [TestCaseSource(nameof(_shared))]
@@ -108,6 +109,17 @@ public sealed class VBScriptFunctionValueArrayTests {
     var problems = VBScriptEmitter.Check(ImportCSharpRaw(source));
     Assert.That(problems.Select(problem => problem.Code), Has.All.EqualTo(VBScriptEmitter.UnsupportedConstructCode));
     Assert.That(problems.Select(problem => problem.Message), Has.Some.Contains(copy));
+  }
+
+  /// <summary>Another script's function changes an array that lives in a buffer: it gets a variable, which is written back after the call (#3468).</summary>
+  [TestCase("System.Action<int[]> w", "w(a); return a[0] * 10 + a[1];", "Function Invoke(p)", 73)]
+  [TestCase("System.Func<int[], int> w", "return w(a) * 100 + a[0] * 10 + a[1];", "Function Invoke(p) : Invoke = 4", 473)]
+  [TestCase("System.Action<int[], int[]> w", "w(a, a); return a[0] * 10 + a[1];", "Function Invoke(p, q)", 73)]
+  [Category("EndToEnd")]
+  public void AnArrayWithAView_IsWhatAFunctionOfAnotherScriptMakesIt(string parameter, string body, string invoke, int result) {
+    var source = $"public static class T {{ public static int F({parameter}) {{ var a = new int[2]; System.MemoryExtensions.AsSpan(a)[1] = 3; {body} }} }}";
+    Assert.That(RunLines(LegalizedEmit(ImportCSharpRaw(source)), $"Class Other : Public Default {invoke} : p(0) = 7 : End Function : End Class\nWScript.Echo F(New Other)"),
+      Is.EqualTo(new[] { result.ToString(CultureInfo.InvariantCulture) }));
   }
 
   /// <summary>A public function that takes a function of a type the module makes too may be given one that changes its array.</summary>

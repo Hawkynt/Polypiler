@@ -271,12 +271,12 @@ public static partial class VBScriptEmitter {
           return;
         }
 
-        this.EmitCallStatement(this.EmitCall(call, text, indent), text, pad);
+        EmitCallStatement(this.EmitCall(call, text, indent), text, pad);
         return;
       }
       if (expr is IrMethodCall methodCall) {
         var callText = this.EmitMethodCallCore(methodCall, text, indent);
-        this.EmitCallStatement(callText, text, pad);
+        EmitCallStatement(callText, text, pad);
         return;
       }
       if (expr is IrInvoke invoke) {

@@ -215,9 +215,8 @@ public static partial class VBScriptEmitter {
     };
 
     private string EmitCall(IrCall call, StringBuilder pre, int indent) {
-      var back = new List<string>();
-      var args = this.EmitCallArguments(call.Arguments, Callees(this._functionMap.GetValueOrDefault(call.Function)), 0, back, pre, indent);
-      return this.WrittenBack(call, $"{this.ResolveFunctionName(call.Function)}({string.Join(", ", args)})", back, pre, indent);
+      var args = this.EmitCallArguments(call.Arguments, Callees(this._functionMap.GetValueOrDefault(call.Function)), 0, pre, indent);
+      return $"{this.ResolveFunctionName(call.Function)}({string.Join(", ", args)})";
     }
 
     private string ResolveFunctionName(string irName) => this._functionNames[irName];
@@ -443,17 +442,14 @@ public static partial class VBScriptEmitter {
       }
 
       var factory = this._ctorFactories[objNew.Constructor];
-      var back = new List<string>();
-      var args = this.EmitCallArguments(objNew.Arguments, Callees(this._functionMap.GetValueOrDefault(objNew.Constructor.Function)), 1, back, pre, indent);
-      return this.WrittenBack(objNew, $"{factory}({string.Join(", ", args)})", back, pre, indent);
+      var args = this.EmitCallArguments(objNew.Arguments, Callees(this._functionMap.GetValueOrDefault(objNew.Constructor.Function)), 1, pre, indent);
+      return $"{factory}({string.Join(", ", args)})";
     }
 
     private string EmitMethodCallCore(IrMethodCall call, StringBuilder pre, int indent) {
-      var back = new List<string>();
-      var evalArgs = this.EmitCallArguments(call.Arguments, this.Family(call), call.Target is null ? 0 : 1, back, pre, indent);
-      string Called(string text) => this.WrittenBack(call, text, back, pre, indent);
+      var evalArgs = this.EmitCallArguments(call.Arguments, this.Family(call), call.Target is null ? 0 : 1, pre, indent);
       if (call.Target is null)
-        return Called($"{this.ResolveFunctionName(call.Method.Function)}({string.Join(", ", evalArgs)})");
+        return $"{this.ResolveFunctionName(call.Method.Function)}({string.Join(", ", evalArgs)})";
 
       var recv = this.EmitExpr(call.Target, pre, indent);
       var tmp = this.NewTemp("ply_r");
@@ -461,11 +457,11 @@ public static partial class VBScriptEmitter {
 
       if (call.Kind == IrMethodCallKind.Base) {
         var all = string.Join(", ", evalArgs.Prepend(tmp));
-        return Called($"{this.ResolveFunctionName(call.Method.Function)}({all})");
+        return $"{this.ResolveFunctionName(call.Method.Function)}({all})";
       }
 
       var slot = this._methodSlotNames[call.Method.Root];
-      return Called($"{tmp}.{slot}({string.Join(", ", evalArgs)})");
+      return $"{tmp}.{slot}({string.Join(", ", evalArgs)})";
     }
 
     private string EmitReferenceEquals(IrReferenceEquals refEq, StringBuilder pre, int indent) {

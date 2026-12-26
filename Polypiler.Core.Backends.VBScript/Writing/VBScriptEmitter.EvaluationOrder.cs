@@ -181,7 +181,6 @@ public static partial class VBScriptEmitter {
         _ when expression.Type.IsStruct => false,
         IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrNull or IrNone => true,
         IrBinary binary => binary.Op is not (IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr) && !this.Disturbs(binary.Right, binary.Left),
-        IrCall or IrNew when this.WritesBack(expression) => false,
         IrUnary or IrConvert or IrArrayLength or IrSome or IrCall or IrNew or IrVariantOf or IrVariantTagOf or IrVariantValue { IsTested: true } => true,
         IrNewArray made => !NeedsSet(made.Type.Element!),
         IrIntrinsic intrinsic => !IrViews.IsViewOperation(intrinsic.Op) && !IrPointers.IsPointerNode(intrinsic) && intrinsic.Op is < IrIntrinsicOp.EnumToString or > IrIntrinsicOp.EnumValues,
