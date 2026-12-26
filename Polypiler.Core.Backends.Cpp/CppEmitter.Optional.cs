@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Cpp;
@@ -80,6 +81,21 @@ public static partial class CppEmitter {
     /// <summary>An expression in a place with an end of its own, which needs no parentheses around it (<see cref="CppText"/>).</summary>
     private string EmitAlone(IrExpr expression) => CppText.Alone(this.EmitExpr(expression));
 
+    /// <summary>An expression in a place with an end of its own that is a <c>std::string</c>, or may hold one: a constant text is its literal (#3464).</summary>
+    private string EmitGiven(IrExpr expression) => expression is IrStrConst text ? this.EmitLiteral(text) : this.EmitAlone(expression);
+
+    /// <summary>A constant text beside a <c>std::string</c>, or in a place for one.</summary>
+    private string EmitLiteral(IrStrConst text) {
+      this._sourceIncludes.Add("<string>");
+      return CppNaming.Literal(text.Value);
+    }
+
+    /// <summary>
+    /// Whether the operand of a comparison or a concatenation has a <c>std::string</c> beside it, which makes the
+    /// operator one of <c>std::string</c>: of two constant texts in front the first one names its type.
+    /// </summary>
+    private static bool IsBesideText(IReadOnlyList<IrExpr> operands, int index) => index > 0 || (operands.Count > 1 && operands[1] is not IrStrConst);
+
     /// <summary>An expression as the condition of a statement.</summary>
     private string EmitCondition(IrExpr expression) => CppText.Condition(this.EmitExpr(expression));
 
@@ -95,12 +111,16 @@ public static partial class CppEmitter {
 
       var code = this.EmitExpr(value);
       return CppForm.IsText(type) && form is { IsOptionalText: true } && this.FormOf(value) is not { IsOptionalText: true }
-        ? $"{this.CppType(type, inHeader: false, form)}({CppText.Alone(code)})"
+        ? $"{this.CppType(type, inHeader: false, form)}({(value is IrStrConst text ? this.EmitLiteral(text) : CppText.Alone(code))})"
         : code;
     }
 
     /// <summary>The element a container is given, with exactly the C++ type of its elements.</summary>
     private string EmitElement(IrExpr value, IrExpr container) => this.EmitTyped(value, value.Type, this.FormOf(container)?.Element);
+
+    /// <summary>The elements a new array or list is made of.</summary>
+    private string EmitElements(IReadOnlyList<IrExpr> values, IrExpr container)
+      => string.Join(", ", values.Select(value => value is IrStrConst text ? this.EmitLiteral(text) : this.EmitElement(value, container)));
 
     private string EmitConditional(IrConditional choice) {
       var form = this.FormOf(choice);
@@ -131,9 +151,15 @@ public static partial class CppEmitter {
     }
 
     /// <summary>Whether two references are one, or two strings are equal; a string or a container is compared with <c>null</c> by a test.</summary>
-    private string EmitSame(IrExpr left, IrExpr right) => left is IrNull ? this.EmitIsNull(right)
-      : right is IrNull ? this.EmitIsNull(left)
-      : $"({CppText.Compared(this.EmitExpr(left))} == {CppText.Compared(this.EmitExpr(right))})";
+    private string EmitSame(IrExpr left, IrExpr right) {
+      if (left is IrNull)
+        return this.EmitIsNull(right);
+      if (right is IrNull)
+        return this.EmitIsNull(left);
+
+      IrExpr[] sides = [left, right];
+      return $"({string.Join(" == ", sides.Select((side, index) => side is IrStrConst text && IsBesideText(sides, index) ? this.EmitLiteral(text) : CppText.Compared(this.EmitExpr(side))))})";
+    }
 
     /// <summary>
     /// A call with its arguments: a value that ends with the expression and that the function writes into is
@@ -144,13 +170,15 @@ public static partial class CppEmitter {
     /// <param name="arguments">The arguments.</param>
     /// <param name="result">The type of the call.</param>
     /// <param name="call">Writes the call around the arguments.</param>
-    private string EmitWithArguments(string function, int first, IReadOnlyList<IrExpr> arguments, IrType result, System.Func<string, string> call) {
+    /// <param name="isMade">Whether a constructor is called, of which a class may have several: a <c>const char*</c> would rather be a <c>bool</c> than a <c>std::string</c>.</param>
+    private string EmitWithArguments(string function, int first, IReadOnlyList<IrExpr> arguments, IrType result, System.Func<string, string> call, bool isMade = false) {
       var modes = this._functionMap.TryGetValue(function, out var target) ? this._forms.Modes(target) : [];
       var kept = new System.Text.StringBuilder();
       var passed = new string[arguments.Count];
       for (var index = 0; index < passed.Length; ++index) {
-        passed[index] = this.EmitAlone(arguments[index]);
-        if (index + first >= modes.Length || modes[index + first] != ParamMode.MutRef || this.IsPlace(arguments[index]))
+        var isKept = index + first < modes.Length && modes[index + first] == ParamMode.MutRef && !this.IsPlace(arguments[index]);
+        passed[index] = isMade || isKept ? this.EmitAlone(arguments[index]) : this.EmitGiven(arguments[index]);
+        if (!isKept)
           continue;
 
         var variable = this.Temp("ply_arg");

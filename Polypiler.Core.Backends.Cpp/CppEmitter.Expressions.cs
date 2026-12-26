@@ -78,6 +78,10 @@ public static partial class CppEmitter {
     /// <summary>Whether a type is a container or a string, whose <c>null</c> its form decides.</summary>
     private static bool IsHeldApart(IrType type) => CppForm.IsContainer(type) || CppForm.IsText(type);
 
+    /// <summary>Texts joined: <c>+</c> is that of <c>std::string</c> once one of the first two operands is one.</summary>
+    private string EmitConcatenation(IReadOnlyList<IrExpr> parts)
+      => $"({string.Join(" + ", parts.Select((part, index) => part is IrStrConst text && IsBesideText(parts, index) ? this.EmitLiteral(text) : this.EmitText(part)))})";
+
     private string EmitStringLiteral(string value) {
       this._sourceIncludes.Add("<string>");
       return CppNaming.StringLiteral(value);
@@ -96,7 +100,7 @@ public static partial class CppEmitter {
       // A constructor of a class made in two steps calls the one of its base class or another one of its own.
       if (this._steps.Contains(call.Function)) {
         var owner = this._classFunctionOwners[call.Function];
-        return this.EmitWithArguments(call.Function, 1, [.. call.Arguments.Skip(1)], call.Type, arguments => $"this->{this._typeNames[owner]}::{this._twoSteps[owner].Construct}({arguments})");
+        return this.EmitWithArguments(call.Function, 1, [.. call.Arguments.Skip(1)], call.Type, arguments => $"this->{this._typeNames[owner]}::{this._twoSteps[owner].Construct}({arguments})", isMade: true);
       }
 
       return this.EmitWithArguments(call.Function, 0, call.Arguments, call.Type, arguments => $"{this.Reach(this._functionNames[call.Function])}({arguments})");
@@ -312,11 +316,11 @@ public static partial class CppEmitter {
         return this.EmitSame(intrinsic.Arguments[0], intrinsic.Arguments[1]);
       if (intrinsic.Op == IrIntrinsicOp.ArrayOf) {
         this._sourceIncludes.Add("<vector>");
-        return $"std::vector<{this.ElementTypeOf(intrinsic)}>{{{string.Join(", ", intrinsic.Arguments.Select(value => this.EmitElement(value, intrinsic)))}}}";
+        return $"std::vector<{this.ElementTypeOf(intrinsic)}>{{{this.EmitElements(intrinsic.Arguments, intrinsic)}}}";
       }
 
       if (intrinsic.Op == IrIntrinsicOp.StrConcat)
-        return "(" + string.Join(" + ", intrinsic.Arguments.Select(this.EmitText)) + ")";
+        return this.EmitConcatenation(intrinsic.Arguments);
 
       if (this.BitFunction(intrinsic.Op) is { } function)
         return this.EmitBitCall(function, intrinsic, intrinsic.Arguments.Count > 1 ? $", {this.EmitAlone(intrinsic.Arguments[1])}" : "");
@@ -703,7 +707,7 @@ public static partial class CppEmitter {
     private string EmitCollection(IrCollection collection) {
       if (collection.Op == IrCollectionOp.ListOf) {
         this._sourceIncludes.Add("<vector>");
-        return $"std::vector<{this.ElementTypeOf(collection)}>{{{string.Join(", ", collection.Arguments.Select(value => this.EmitElement(value, collection)))}}}";
+        return $"std::vector<{this.ElementTypeOf(collection)}>{{{this.EmitElements(collection.Arguments, collection)}}}";
       }
 
       var args = this.EmitCollectionArguments(collection);

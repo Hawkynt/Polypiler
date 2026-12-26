@@ -375,13 +375,13 @@ public static partial class CppEmitter {
         var type = this.CppType(constant.Type, inHeader: false, form);
         if (constant.Type.IsArray) {
           var elem = constant.Type.Element!;
-          var values = "{" + string.Join(", ", CppForm.IsText(elem) ? constant.Strings.Select(CppNaming.StringLiteral) : constant.Values.Select(v => this.FormatScalarConstant(elem, v))) + "}";
+          var values = "{" + string.Join(", ", CppForm.IsText(elem) ? constant.Strings.Select(CppNaming.Literal) : constant.Values.Select(v => this.FormatScalarConstant(elem, v))) + "}";
           var held = this.HeldType(constant.Type, inHeader: false, form);
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
             .Append(form is { IsShared: true } ? $"std::make_shared<{held}>({held}{values})" : values).Append(";\n");
         } else if (constant.Type.Representation == IrType.String) {
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
-            .Append(CppNaming.StringLiteral(constant.Strings[0])).Append(";\n");
+            .Append(CppNaming.Literal(constant.Strings[0])).Append(";\n");
         } else {
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
             .Append(this.FormatScalarConstant(constant.Type, constant.Values[0])).Append(";\n");
@@ -401,7 +401,7 @@ public static partial class CppEmitter {
 
         var form = this._forms.Of(global);
         var type = this.CppType(global.Type, inHeader: false, form);
-        var init = global.Initializer is { } expr ? this.EmitAlone(expr) : this.DefaultValue(global.Type, form);
+        var init = global.Initializer is { } expr ? this.EmitGiven(expr) : this.DefaultValue(global.Type, form);
         text.Append(type).Append(' ').Append(name).Append(" = ").Append(init).Append(";\n");
       }
     }

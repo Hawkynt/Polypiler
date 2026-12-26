@@ -68,23 +68,23 @@ public static partial class CppEmitter {
             this._sourceIncludes.Add("<memory>");
             text.Append(pad).Append("auto ").Append(name).Append(" = std::make_shared<").Append(type).Append(">(").Append(CppText.Alone(init)).Append(");\n");
           } else {
-            text.Append(pad).Append(type).Append(' ').Append(name).Append(" = ").Append(CppText.Alone(init)).Append(";\n");
+            text.Append(pad).Append(type).Append(' ').Append(name).Append(" = ").Append(declare.Initializer is IrStrConst constant ? this.EmitLiteral(constant) : CppText.Alone(init)).Append(";\n");
           }
           break;
         }
 
         case IrAssign assign:
-          text.Append(pad).Append($"{this.LocalAccess(assign.Local)} = {this.EmitAlone(assign.Value)}").Append(";\n");
+          text.Append(pad).Append($"{this.LocalAccess(assign.Local)} = {this.EmitGiven(assign.Value)}").Append(";\n");
           break;
 
         case IrGlobalAssign globalAssign:
-          text.Append(pad).Append(this._globalNames[globalAssign.Global]).Append(" = ").Append(this.EmitAlone(globalAssign.Value)).Append(";\n");
+          text.Append(pad).Append(this._globalNames[globalAssign.Global]).Append(" = ").Append(this.EmitGiven(globalAssign.Value)).Append(";\n");
           break;
 
         case IrStore store:
           this.UseHelper(CppHelpers.ArrayAt);
           text.Append(pad).Append(CppHelpers.ArrayAt).Append('(').Append(CppText.Alone(this.EmitHeld(store.Array)))
-            .Append(", ").Append(this.EmitAlone(store.Index)).Append(") = ").Append(this.EmitAlone(store.Value)).Append(";\n");
+            .Append(", ").Append(this.EmitAlone(store.Index)).Append(") = ").Append(this.EmitGiven(store.Value)).Append(";\n");
           break;
 
         case IrFieldStore fieldStore:
@@ -140,7 +140,7 @@ public static partial class CppEmitter {
               text.Append(pad).Append("return PlyTask<").Append(this.CppType(asyncElem, inHeader: false, this._forms.ResultOf(this._currentFunction!)?.Element))
                 .Append(">::from_result(").Append(this.EmitAlone(ret.Value!)).Append(");\n");
           } else if (ret.Value is { } val) {
-            text.Append(pad).Append("return ").Append(this.EmitAlone(val)).Append(";\n");
+            text.Append(pad).Append("return ").Append(this.EmitGiven(val)).Append(";\n");
           } else {
             text.Append(pad).Append("return;\n");
           }
@@ -205,7 +205,7 @@ public static partial class CppEmitter {
         return;
       }
       text.Append(pad).Append(CppText.Member(this.EmitExpr(store.Target), this._fieldNames[store.Field]))
-        .Append(" = ").Append(this.EmitAlone(store.Value)).Append(";\n");
+        .Append(" = ").Append(this.EmitGiven(store.Value)).Append(";\n");
     }
 
     /// <summary>Writes a choice; a branch that is empty is not written where the test of the other one says as much (#3451).</summary>

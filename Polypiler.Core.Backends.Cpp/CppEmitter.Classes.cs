@@ -147,7 +147,7 @@ public static partial class CppEmitter {
         var name = this._typeNames[exCls];
         text.Append("class ").Append(name).Append(" : public std::runtime_error {\npublic:\n");
         text.Append("  explicit ").Append(name).Append("(const std::string& msg) : std::runtime_error(msg) {}\n");
-        text.Append("  ").Append(name).Append("() : std::runtime_error(").Append(CppNaming.StringLiteral(IrExceptionClass.DefaultMessage(exCls))).Append(") {}\n");
+        text.Append("  ").Append(name).Append("() : std::runtime_error(").Append(CppNaming.Literal(IrExceptionClass.DefaultMessage(exCls))).Append(") {}\n");
         text.Append("};\n\n");
       }
 
@@ -236,7 +236,7 @@ public static partial class CppEmitter {
 
         foreach (var sf in cls.StaticFields) {
           var sType = this.CppType(sf.Type, inHeader: false, this._forms.Of(sf));
-          var init = sf.Initializer is { } expr ? this.EmitAlone(expr) : this.DefaultValue(sf.Type, this._forms.Of(sf));
+          var init = sf.Initializer is { } expr ? this.EmitGiven(expr) : this.DefaultValue(sf.Type, this._forms.Of(sf));
           text.Append(sType).Append(' ').Append(this._globalNames[sf]).Append(" = ").Append(init).Append(";\n\n");
         }
 
@@ -425,7 +425,7 @@ public static partial class CppEmitter {
     private void EmitClassFieldStore(IrFieldStore store, StringBuilder text, int indent) {
       var pad = Indent(indent);
       var fname = this._fieldNames[store.Field];
-      var val = this.EmitAlone(store.Value);
+      var val = this.EmitGiven(store.Value);
       if (store.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis)) {
         text.Append(pad).Append("this->").Append(fname).Append(" = ").Append(val).Append(";\n");
         return;
@@ -444,7 +444,7 @@ public static partial class CppEmitter {
       this._sourceIncludes.Add("<memory>");
       return this.EmitWithArguments(objNew.Constructor.Function, 1, objNew.Arguments, objNew.Type, arguments => this._twoSteps.TryGetValue(cls, out var steps)
         ? $"{this._typeNames[cls]}::{steps.Make}({arguments})"
-        : $"std::make_shared<{this._typeNames[cls]}>({arguments})");
+        : $"std::make_shared<{this._typeNames[cls]}>({arguments})", isMade: true);
     }
 
     private string EmitMethodCall(IrMethodCall call)
@@ -512,9 +512,9 @@ public static partial class CppEmitter {
 
       this._sourceIncludes.Add("<stdexcept>");
       if (arguments.Count == 0)
-        return $"{exType}({CppNaming.StringLiteral(IrExceptionClass.DefaultMessage(cls))})";
+        return $"{exType}({CppNaming.Literal(IrExceptionClass.DefaultMessage(cls))})";
 
-      return $"{exType}({CppText.Alone(this.EmitHeld(arguments[0]))})";
+      return $"{exType}({(arguments[0] is IrStrConst text ? this.EmitLiteral(text) : CppText.Alone(this.EmitHeld(arguments[0])))})";
     }
 
     private string ExceptionCppType(IrClassType cls, bool inHeader) {
