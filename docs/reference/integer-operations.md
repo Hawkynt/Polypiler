@@ -393,8 +393,17 @@ it overrides has no copy, and neither has a constructor.
   `p$high`. `+`, `-`, `*`, `&`, `|`, `^`, the complement, the negation and `<<` are computed modulo 2^128, which the low 64
   bits of `x >> k` for `k` up to 64 are a part of whatever `x` is; for a larger `k`, and for a `>>` inside of `x`, the number
   shifted must be known to lie in `[0, 2^128)`. Every part has to be a word, a signed `long`, a constant or such a variable.
-  One read of the whole number takes the variable back. Fields, arrays, parameters, results and what a closure computes
-  are never two `long`: the 128 bits of `_state` of `random/pcg` are a `BigInteger`.
+  One read of the whole number takes the variable back. Arrays, parameters, results and what a closure computes are never
+  two `long`: the 128 bits `_permute` of `random/pcg` takes are a `BigInteger`.
+- An internal field that is read that way is two fields ([#3630](https://github.com/Hawkynt/Polypiler/issues/3630)):
+  `_state` of `random/lehmer64` is `_state$low` and `_state$high`, both `public long`, which hold the number modulo 2^128.
+  Every number the module stores there has to be computed as such a pair, and the object has to be in a variable, as
+  `this` is, but where the low 64 bits are enough. A field that only gets numbers in `[0, 2^128)` is known to hold one.
+  The field stays one `BigInteger` where a class cannot be declared anew (see the next point), where a closure needs more
+  than its low 64 bits, and where a field `<name>$low` or `<name>$high` exists already.
+- A global of the module that nothing writes and whose first value is a constant of BigInt, as the mask of 128 bits
+  `MASK_128`, is written where it is read; the Java field stays, but the code no longer reads it. A sum, a difference, `&`,
+  `|` or `<<` of constants, as `(1n << 128n) - 1n`, is a constant itself up to 256 bits.
 - An array or a list of BigInt in such a field is a place of a group as one in a variable is
   ([#3588](https://github.com/Hawkynt/Polypiler/issues/3588)): `_state` of `random/xorshift1024star` is a `long[]`, and
   Java code that reads it gets the array itself. A method without a copy that gives the array away, a closure that uses
@@ -412,4 +421,4 @@ it overrides has no copy, and neither has a constructor.
 
 `JvmWords.cs` rewrites the module, `JvmWords.Pairs.cs` computes in two `long`, `JvmWords.Copies.cs` makes the copies,
 `JvmWordFields.cs` finds the fields that are a `long`, `JvmWords.Classes.cs` declares the classes anew whose fields hold
-arrays of `long`, `JvmWordFacts.cs` holds what is known of the module, and `JvmWordWalk.cs` walks over a function.
+arrays of `long` or are two, `JvmWordFacts.cs` holds what is known of the module, and `JvmWordWalk.cs` walks over a function.

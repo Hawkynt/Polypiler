@@ -664,6 +664,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
         or IrIntrinsic { Op: IrIntrinsicOp.StrLength or IrIntrinsicOp.ViewLength }
         or IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.MapCount or IrCollectionOp.SetCount } => new(0, int.MaxValue),
       { Type.IsBigInt: true } when facts.IsWordLoad(this.Name, expression) => JvmWholeRange.Word,
+      IrFieldLoad load when facts.IsDoubleLoad(load) => JvmWholeRange.Double,
       IrConstRef { Constant: var constant } => facts.Constant(constant) ?? OfType(expression.Type),
       IrArrayLoad { Array: IrConstRef { Constant: var table } } => facts.Constant(table) ?? OfType(expression.Type),
       _ => OfType(expression.Type)
