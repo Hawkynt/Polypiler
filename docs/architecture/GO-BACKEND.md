@@ -84,9 +84,9 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | rotates, counts, reversals | `math/bits` on every width |
 | sqrt, abs, roundings, min, max, bit casts | `math`; `f32` through `float64` and back, exact for each |
 | other float operations | the portable implementation, as in every backend |
-| length of a string (#2933) | `plyUTF16Len(s)`, the UTF-16 code units, since `len` counts bytes; a comparison that only tells the empty string is `s == ""`, `s != ""` |
-| code unit of a string (#2933) | `plyCodeUnitAt(s, i)`, which counts from the start of the string and gives a half of the surrogate pair above U+FFFF; `index out of range` outside |
-| substring (#2994) | `plySubstring(s, i, n)`, `plySubstringFrom(s, i)`: a slice of the same bytes, cut where the UTF-16 code units end; `index out of range` outside |
+| length of a string (#2933) | `plyUTF16Len(s)`, the UTF-16 code units, since `len` counts bytes; a comparison that only tells the empty string is `s == ""`, `s != ""`; `len(s)` of a string tested to be ASCII ([below](#strings-of-ascii)) |
+| code unit of a string (#2933) | `plyCodeUnitAt(s, i)`, which counts from the start of the string and gives a half of the surrogate pair above U+FFFF; `index out of range` outside; `s[i]` of [ASCII](#strings-of-ascii) |
+| substring (#2994) | `plySubstring(s, i, n)`, `plySubstringFrom(s, i)`: a slice of the same bytes, cut where the UTF-16 code units end; `index out of range` outside; `s[i:i+n]` of [ASCII](#strings-of-ascii) |
 | string repeated (#2994) | `strings.Repeat(s, n)` of a constant count, else `plyRepeat(s, n)`, `integer overflow` for a negative one |
 | string of a code unit (#2994) | a literal of a constant, `string(rune(b))` of a byte, else `plyUnitText(u)` |
 | ordinal comparison of strings (#2994) | `plyCompareText(a, b)`, by UTF-16 code units: Go orders by code points, which differs above U+FFFF |
@@ -191,6 +191,22 @@ set, or a run of one, with every surrogate in it, `[^0-9]`: then a character abo
 its halves are. Such a pattern is written with the sets of `RegexOperations`, so that no class, flag or
 anchor of Go decides anything. `PLY2151` refuses any other, `^.{2}$` for one, and a pattern that repeats a
 part more than 1000 times, nested repetitions multiplied: `regexp` would panic while the package is loaded.
+
+## Strings of ASCII
+
+Each UTF-16 code unit of a string of ASCII is one byte of Go's UTF-8, so Go measures, indexes and cuts it without the
+helpers that walk it from its start (#3478): `len(s)`, `uint16(s[i])`, `s[i:]`, `s[i:i+n]`, and `s[i:j]` for `j - i` units.
+What reads digits two at a time is `hexString[i:min(i+2, int64(length))]`, in linear time. A string is known to be ASCII
+
+- as a literal, for its code units and parts;
+- as a parameter or local behind `if (!/^[0-9A-Fa-f]*$/.test(s)) throw …`, or in the branch of such a test, also through
+  `!`, `&&`, `||` and `? :`, until something writes the variable. `GoAsciiTexts` finds them. A variable a closure captures or
+  a reference is bound to is never known.
+
+The pattern counts where nothing but ASCII passes it: on every way through its program `^` stands in front of the first
+unit, `$` behind the last one, and every set ends below 128. `[0-9]` and `^[0-9]+` prove nothing. The panic is Go's
+`index out of range` or `slice bounds out of range`; a module that asks for a class of the library
+([exceptions](#exceptions)) keeps the helpers for units and parts, and so does a constant Go refuses to compile.
 
 ## Identity of two arrays
 
