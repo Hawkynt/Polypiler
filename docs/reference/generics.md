@@ -66,10 +66,10 @@ the bodies of the instantiations, and from `--instantiate`. A private generic me
 is dropped. An instantiation of a class is declared at its first use, which may be any member: a
 call on a new object or on the class itself, a method group, a property, a field.
 `--instantiate "<Method>[<type>,…]"` (repeatable, or several separated by commas) names an
-instantiation of a public generic method the class itself does not use; the types are C# types - a keyword, a type of
-the file, an array of either. A malformed instantiation, a method that is no generic method of the
-class, a type that is none and another number of type arguments are mistakes of the command line:
-`PLY0003`, exit code 2.
+instantiation of a public generic method the class itself does not use; the types are C# types - a
+keyword, a type of the file, an array of either. A malformed instantiation, a method that is no
+generic method of the class, a type that is none and another number of type arguments are mistakes
+of the command line: `PLY0003`, exit code 2.
 
 ### Generic math
 
