@@ -70,6 +70,7 @@ public static partial class JvmEmitter {
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     module = JvmReferences.Lower(module);
+    module = JvmWords.Run(module);
     // O0030 before the floats are legalized, in int and long; and again over the helpers of the library the
     // legalization adds, so that a second legalization finds nothing to do. What conditions bound comes first (#3198).
     if ((passes ?? TargetPassOptions.Default) is var options && options.Level != OptimizationLevel.None && !options.Disabled.Contains(IntegralFloats.Id))
