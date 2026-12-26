@@ -272,6 +272,25 @@ value needs no `Set` and no copy rule. The product of two limbs and their carrie
 A load or store of 8 bytes at once (`LoadLittle` of `u64`) is refused with `PLY2652`. A map or a set keyed
 by 64-bit integers takes keys up to 2^53 - 1; a larger one raises cscript's type mismatch, error 13.
 
+## The bits of a floating-point number
+
+VBScript has no cast between a number and its bits
+([#3550](https://github.com/Hawkynt/Polypiler/issues/3550)), which the portable logarithms,
+exponentials and powers of the IR library need. `VBScriptFloatBitHelpers.cs` takes the exponent and the
+significand apart. `Log` only estimates the exponent, and the significand corrects it; every other step
+is a product or a quotient with a power of two, and exact.
+
+| IR | VBScript |
+| --- | --- |
+| `FloatBits` of `f64`, of `f32` | `ply_f64_bits(x)`, a 64-bit integer in the form above; `ply_f32_bits(x)`, a `Long` |
+| `BitsFloat` to `f64`, to `f32` | `ply_bits_f64(b)`, `ply_bits_f32(b)` |
+
+| Number | What the script does |
+| --- | --- |
+| a NaN pattern | raises `OverflowException`, as every NaN does |
+| an infinity | its number is the largest `Double` of its sign. The 64 bits of that are the largest `Double`'s; the 32 bits are the infinity's, since every number from 2^128 on is one |
+| -0 | keeps its sign bit under Microsoft's cscript, which writes it `-0`; Wine's does not tell it from 0 |
+
 ## Text
 
 | IR | VBScript |
