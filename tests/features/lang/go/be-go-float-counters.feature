@@ -67,3 +67,88 @@ Feature: Go backend: counters of loops
     When it is translated to Go
     Then the package does not contain "length :="
     And "k" of 0 is 2 and of 3 is 5
+
+  Scenario: An index computed on 64 bits is Go's index
+    Given the JavaScript source "/** @param {uint8[]} a @param {int32} i */ function g(a, i) { return a[i * 4 + 1]; } export function f(n) { return g(new Uint8Array([5, 6, 7, 8, 9, 10]), n | 0); }"
+    When it is translated to Go
+    Then the package does not contain "plyConvInt64ToInt32("
+    And the package contains "[int64(i)*4+1]"
+    And "f" of 0 is 6 and of 1 is 10
+
+  Scenario: A whole number held on 64 bits is an index without a float
+    Given the JavaScript source "function pack(a, b, c, d) { return ((d << 24) | (c << 16) | (b << 8) | a) >>> 0; } /** @param {uint8[]} b @param {int32} n */ function g(b, n) { let t = 0; for (let i = 0; i < n; i++) { const o = i * 4; t = (t ^ pack(b[o], b[o + 1], b[o + 2], b[o + 3])) >>> 0; t = (t + b[o]) >>> 0; } return t; } export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, 60, 70, 80]), n | 0) % 65537; }"
+    When it is translated to Go
+    Then the package does not contain "plyFloatToInt32Checked("
+    And the package contains "binary.LittleEndian.Uint32(b[o:])"
+    And "f" of 1 is 65024 and of 2 is 59934
+
+  Scenario: A parameter every caller gives whole numbers is an integer
+    Given the JavaScript source "function word(b, off) { return ((b[off] << 24) | (b[off + 1] << 16) | (b[off + 2] << 8) | b[off + 3]) >>> 0; } /** @param {uint8[]} b @param {int32} n */ function g(b, n) { let t = 0; for (let i = 0; i < n; i++) { t = (t ^ word(b, i * 4)) >>> 0; t = (t + word(b, 4 + i)) >>> 0; } return t; } export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, 60, 70, 80, 9]), n | 0) % 65537; }"
+    When it is translated to Go
+    Then the package does not contain "plyFloatToInt32Checked("
+    And the package contains "off int64) uint32"
+    And "f" of 0 is 0 and of 1 is 5654
+    And "f" of 2 is 8645 and of 3 is 60790
+
+  Scenario: A parameter one caller gives a fraction stays a float for that caller
+    Given the JavaScript source "function at(b, off) { return b[off] | 0; } /** @param {int32} n */ export function f(n) { const b = new Uint8Array([10, 20, 30, 40, 50, 60]); let t = at(b, n / 2) * 100; for (let i = 0; i < 3; i++) t += at(b, i * 2); return t; }"
+    When it is translated to Go
+    Then the package contains "off float64)"
+    And the package contains "off int64)"
+    And "f" of 0 is 1090 and of 1 is 90
+    And "f" of 2 is 2090 and of 3 is 90
+
+  Scenario: A position stepped in every read, from a constant of the module on, is an integer
+    Given the JavaScript source "const HALF = 9; const START = Math.floor(HALF / 4); /** @param {uint8[]} ek */ function g(ek) { let t = 0; let k = START; for (let r = 0; r < HALF / 3; r++) { t = (t * 3 + ek[k++]) | 0; t = (t * 5 + ek[k++]) | 0; } return t; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, 60, 70, n])); }"
+    When it is translated to Go
+    Then the package does not contain "float64(int32("
+    And the package contains "ek[t3]"
+    And "f" of 1 is 9276 and of 9 is 9284
+
+  Scenario: A position that begins at a variable of the module something writes stays a float's
+    Given the JavaScript source "let start = 2; /** @param {uint8[]} ek */ function g(ek) { let t = 0; let k = start; for (let r = 0; r < 2; r++) { t = (t * 3 + (ek[k++] | 0)) | 0; } return t; } /** @param {int32} n */ export function f(n) { if (n > 2) start = n / 2; else start = 2; return g(new Uint8Array([1, 2, 3, 4, 50, 60])); }"
+    When it is translated to Go
+    Then the package contains "float64(int32("
+    And "f" of 0 is 13 and of 3 is 0
+
+  Scenario: A counter stepped twice under its condition is an integer
+    Given the JavaScript source "/** @param {uint8[]} b */ function g(b) { let t = 0; let n = 0; while (n <= 5) { t = (t * 3 + b[n++]) | 0; t = (t * 5 + b[n++]) | 0; } return t; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, n])); }"
+    When it is translated to Go
+    Then the package does not contain "float64(int32("
+    And the package contains "for n <= 5 {"
+    And "f" of 1 is 2111 and of 9 is 2119
+
+  Scenario: The remainder of a position is Go's
+    Given the JavaScript source "const SIZE = 5; /** @param {uint8[]} b @param {int32} n */ function g(b, n) { let t = 0; let p = 0; for (let i = 0; i < n; i++) { t = (t * 3 + b[(p + 1) % SIZE]) | 0; p = (p + 3) % SIZE; } return t; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50]), n); }"
+    When it is translated to Go
+    Then the package does not contain "math.Mod(p"
+    And the package contains "p = (p + 3) % sIZE"
+    And "f" of 1 is 2 and of 7 is 13970
+
+  Scenario: The remainder by a fraction stays a float's
+    Given the JavaScript source "/** @param {uint8[]} b @param {int32} n */ function g(b, n) { let t = 0; for (let i = 0; i < n; i++) t = (t * 3 + (b[(i + 1) % 2.5] | 0)) | 0; return t; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50]), n); }"
+    When it is translated to Go
+    Then the package contains "math.Mod("
+    And "f" of 1 is 2 and of 5 is 244
+
+  Scenario: A function that only returns whole numbers returns an integer
+    Given the JavaScript source "const S = [7, 1, 250, 3]; function sbox(i) { return S[i & 3]; } /** @param {int32} n */ export function f(n) { let a = n >>> 0, b = 0; for (let r = 0; r < 3; r++) { b = sbox((a + r) >>> 0); b = (b << 8) >>> 0; a = (a ^ b) >>> 0; b = sbox((b >>> 8) >>> 0); a = (a + b) >>> 0; } return a % 65537; }"
+    When it is translated to Go
+    Then the package does not contain "float64(sbox"
+    And the package does not contain "b = float64("
+    And "f" of 0 is 1801 and of 1 is 264
+    And "f" of 5 is 268 and of 1 is 264
+
+  Scenario: A function that may return a fraction returns a float
+    Given the JavaScript source "function half(i) { return i / 2; } /** @param {int32} n */ export function g(n) { let t = 0; for (let i = 0; i < 4; i++) t = (t * 3 + (half(i + n) >>> 0)) >>> 0; return t; }"
+    When it is translated to Go
+    Then the package contains ") float64 {"
+    And "g" of 0 is 4 and of 1 is 14
+    And "g" of 4 is 84 and of 0 is 4
+
+  Scenario: A remainder a function returns is an index
+    Given the JavaScript source "function mod(x) { return x % 8; } /** @param {uint8[]} k @param {int32} n */ function g(k, n) { let t = 0; for (let i = 0; i < n; i++) t = (t * 3 + k[mod((i & 15) + 5)]) | 0; return t; } /** @param {int32} n */ export function h(n) { return g(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]), n); }"
+    When it is translated to Go
+    Then the package contains "return x % 8"
+    And the package does not contain "plyFloatToInt32Checked("
+    And "h" of 1 is 6 and of 5 is 752

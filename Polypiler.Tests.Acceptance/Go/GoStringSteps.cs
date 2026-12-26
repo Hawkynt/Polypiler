@@ -16,7 +16,7 @@ namespace Polypiler.Tests.Acceptance.Go;
 /// <summary>
 /// The steps of <c>tests/features/lang/go/be-go-strings.feature</c> (#2994): strings made of the code
 /// units of others and tests of regular expressions, vetted, built and run by the pinned go, and compared
-/// with what node gives and with the interpreter; half of a surrogate pair, which Go has no string for, panics.
+/// with what node gives and with the interpreter, those cut by bytes behind a test for ASCII among them (#3478); half of a surrogate pair, which Go has no string for, panics.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: strings made of code units and regular-expression tests")]
 public sealed class GoStringSteps {
@@ -24,14 +24,21 @@ public sealed class GoStringSteps {
   private IrModule? _module;
   private GoTranslation? _translation;
   private IReadOnlyList<string> _problems = [];
+  private IReadOnlyList<(PrototypeCall Call, string Value)> _cases = [];
 
   private string Text => string.Join("\n", this._translation!.Files!.Select(file => file.Content));
 
   [Given("^the JavaScript functions that make strings and test patterns$")]
-  public void TheScript() {
-    var imported = JavaScriptFrontend.Import("strings.js", GoStringCases.Script);
+  public void TheScript() => this.Import(GoStringCases.Script, GoStringCases.Calls);
+
+  [Given("^the JavaScript functions that cut texts they have tested$")]
+  public void TheTestedTexts() => this.Import(GoAsciiTextCases.Script, GoAsciiTextCases.Calls);
+
+  private void Import(string script, IReadOnlyList<(PrototypeCall Call, string Value)> cases) {
+    var imported = JavaScriptFrontend.Import("strings.js", script);
     Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics));
     this._module = imported.Module;
+    this._cases = cases;
   }
 
   [Given("^the C# source \"(.*)\"$")]
@@ -54,14 +61,17 @@ public sealed class GoStringSteps {
 
   [Then("^every call gives what node gives$")]
   public void GivesNodes() {
-    string[] values = [.. GoStringCases.Calls.Select(entry => $"{entry.Call}: {entry.Value}")];
-    var calls = GoStringCases.Calls.Select(entry => entry.Call).ToList();
+    string[] values = [.. this._cases.Select(entry => $"{entry.Call}: {entry.Value}")];
+    var calls = this._cases.Select(entry => entry.Call).ToList();
     Assert.That(calls.Select(call => $"{call}: {PrototypeFixture.InterpretedOutcome(this._module!, call)}"), Is.EqualTo(values), "the interpreter");
     Assert.That(this.Outcomes(calls).Zip(calls, (outcome, call) => $"{call}: {outcome}"), Is.EqualTo(values), this.Text);
   }
 
   [Then("^the package contains \"(.*)\"$")]
   public void Contains(string text) => Assert.That(this.Text, Does.Contain(text));
+
+  [Then("^the package does not contain \"(.*)\"$")]
+  public void Lacks(string text) => Assert.That(this.Text, Does.Not.Contain(text));
 
   [Then("^F of \"(.*)\" at (\\d+) and (\\d+) gives \"(.*)\" and \"(.*)\"$")]
   public void Gives(string text, int first, int second, string one, string other)

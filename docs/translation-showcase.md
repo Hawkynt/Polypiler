@@ -35543,15 +35543,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -35599,15 +35595,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -35655,15 +35647,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -35711,15 +35699,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -35767,15 +35751,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -94875,8 +94855,7 @@ func square(x int32) int32 {
 func Run(values []int32, seed int32) int32 {
 	applyTwiceBound := square(square(seed))
 	var sum int32
-	for i := int32(0); i < int32(len(values)); i++ {
-		x := values[i]
+	for _, x := range values {
 		sum += x + 1
 	}
 	return applyTwiceBound + sum
@@ -94913,8 +94892,7 @@ func square(x int32) int32 {
 func Run(values []int32, seed int32) int32 {
 	applyTwiceBound := square(square(seed))
 	var sum int32
-	for i := int32(0); i < int32(len(values)); i++ {
-		x := values[i]
+	for _, x := range values {
 		sum += x + 1
 	}
 	return applyTwiceBound + sum
@@ -94951,8 +94929,7 @@ func square(x int32) int32 {
 func Run(values []int32, seed int32) int32 {
 	applyTwiceBound := square(square(seed))
 	var sum int32
-	for i := int32(0); i < int32(len(values)); i++ {
-		x := values[i]
+	for _, x := range values {
 		sum += x + 1
 	}
 	return applyTwiceBound + sum
@@ -94989,8 +94966,7 @@ func square(x int32) int32 {
 func Run(values []int32, seed int32) int32 {
 	applyTwiceBound := square(square(seed))
 	var sum int32
-	for i := int32(0); i < int32(len(values)); i++ {
-		x := values[i]
+	for _, x := range values {
 		sum += x + 1
 	}
 	return applyTwiceBound + sum
@@ -95027,8 +95003,7 @@ func square(x int32) int32 {
 func Run(values []int32, seed int32) int32 {
 	applyTwiceBound := square(square(seed))
 	var sum int32
-	for i := int32(0); i < int32(len(values)); i++ {
-		x := values[i]
+	for _, x := range values {
 		sum += x + 1
 	}
 	return applyTwiceBound + sum
@@ -111298,8 +111273,7 @@ func Run(values []int32) int32 {
 	list := &[]int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
-	for t3 := int32(0); t3 < int32(len(values)); t3++ {
-		v := values[t3]
+	for _, v := range values {
 		if plyMapTryAdd(seen, v, struct{}{}) {
 			*list = append(*list, v)
 		}
@@ -111397,8 +111371,7 @@ func Run(values []int32) int32 {
 	list := &[]int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
-	for t3 := int32(0); t3 < int32(len(values)); t3++ {
-		v := values[t3]
+	for _, v := range values {
 		if plyMapTryAdd(seen, v, struct{}{}) {
 			*list = append(*list, v)
 		}
@@ -111496,8 +111469,7 @@ func Run(values []int32) int32 {
 	list := &[]int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
-	for t3 := int32(0); t3 < int32(len(values)); t3++ {
-		v := values[t3]
+	for _, v := range values {
 		if plyMapTryAdd(seen, v, struct{}{}) {
 			*list = append(*list, v)
 		}
@@ -111595,8 +111567,7 @@ func Run(values []int32) int32 {
 	list := &[]int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
-	for t3 := int32(0); t3 < int32(len(values)); t3++ {
-		v := values[t3]
+	for _, v := range values {
 		if plyMapTryAdd(seen, v, struct{}{}) {
 			*list = append(*list, v)
 		}
@@ -111694,8 +111665,7 @@ func Run(values []int32) int32 {
 	list := &[]int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
-	for t3 := int32(0); t3 < int32(len(values)); t3++ {
-		v := values[t3]
+	for _, v := range values {
 		if plyMapTryAdd(seen, v, struct{}{}) {
 			*list = append(*list, v)
 		}

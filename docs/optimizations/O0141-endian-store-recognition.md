@@ -66,6 +66,11 @@ byte stores, with their trap and partial writes, everywhere else:
 `if (i >= 0 && i <= b.Length - n) StoreLittle(b, i, v); else { the byte stores }`. For a span the bound
 is the length of the span, not that of the array behind it. The stores it keeps are not combined again.
 
+The Go backend also runs a pass of this number over the Go it writes (`GoWordAppends`, #3453): where a function gives
+the 2, 4 or 8 bytes of a word as a new slice, and a caller does nothing with them but append them to a slice,
+`t := unpack32LE(x)` and `l = append(l, t...)` are `l = binary.LittleEndian.AppendUint32(l, x)`. It is not told the
+contract of `--compat hardware` ([#3361](https://github.com/Hawkynt/Polypiler/issues/3361)): with it, `--disable-opt O0141` keeps the bytes in Go.
+
 ## How it is proven
 
 The rule decides on the exact meaning of the IR, not on a likely one. Its fixtures `tests/fixtures/prototype/recognize/RecognizeEndianStore.cs`, `RecognizeEndianStoreSpan.cs` and `endianstore.js` hold every listed pattern and the near misses below, each function marked with the applications it expects; `RecognitionFixtureTests` checks that the rule fires exactly there, that switching it off with `--disable-opt` keeps it from firing while the other rules still do, and that the IR interpreter computes the same on the IR before and after - result, kind of trap and the arrays a trap leaves behind - for every value of every 8- and 16-bit parameter, and for every combination of the edges plus 10 000 random tuples (seed 2026) of the wider ones. The optimized C# fixture is also compared with the C# compiler's build of the original, and every optimized fixture is written by every profile of both backends. What the full target state adds - SSA graph matching, SMT bit-vector proof obligations, range and known-bits facts (issue [#276](https://github.com/Hawkynt/Polypiler/issues/276)) - is not part of the prototype.

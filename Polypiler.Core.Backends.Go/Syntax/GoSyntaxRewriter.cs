@@ -72,6 +72,54 @@ public static class GoSyntaxRewriter {
     return children.OfType<GoNode>();
   }
 
+  /// <summary>A tree with other expressions in the place of some of its own.</summary>
+  /// <param name="node">The tree: a statement, a block, a clause or an expression, without declarations of a package.</param>
+  /// <param name="replacement">What stands in the place of an expression, or <see langword="null"/> where the expression stays and its parts are asked for.</param>
+  /// <param name="lists">What stands in the place of the statements of a block or a clause, themselves rebuilt before; <see langword="null"/> where they stay.</param>
+  /// <returns>The tree rebuilt.</returns>
+  public static GoNode Replace(GoNode node, Func<GoExpr, GoExpr?> replacement, Func<IReadOnlyList<GoStmt>, IReadOnlyList<GoStmt>>? lists = null) {
+    ArgumentNullException.ThrowIfNull(node);
+    ArgumentNullException.ThrowIfNull(replacement);
+    T Of<T>(T part) where T : GoNode => (T)Replace(part, replacement, lists);
+    T? Maybe<T>(T? part) where T : GoNode => part is null ? null : Of(part);
+    IReadOnlyList<T> All<T>(IReadOnlyList<T> parts) where T : GoNode => [.. parts.Select(Of)];
+    IReadOnlyList<GoStmt> Body(IReadOnlyList<GoStmt> statements) => lists is null ? All(statements) : lists(All(statements));
+
+    if (node is GoExpr expression && replacement(expression) is { } other)
+      return other;
+
+    return node switch {
+      GoBinary binary => binary with { Left = Of(binary.Left), Right = Of(binary.Right) },
+      GoUnary unary => unary with { Operand = Of(unary.Operand) },
+      GoStar star => star with { Operand = Of(star.Operand) },
+      GoCall call => call with { Callee = Of(call.Callee), Arguments = All(call.Arguments) },
+      GoSelector selector => selector with { Target = Of(selector.Target) },
+      GoIndex index => index with { Target = Of(index.Target), Index = Of(index.Index) },
+      GoInstance instance => instance with { Target = Of(instance.Target), Arguments = All(instance.Arguments) },
+      GoSliceExpr slice => slice with { Target = Of(slice.Target), Low = Maybe(slice.Low), High = Maybe(slice.High), Max = Maybe(slice.Max) },
+      GoComposite composite => composite with { Elements = All(composite.Elements) },
+      GoKeyValue pair => pair with { Key = Of(pair.Key), Value = Of(pair.Value) },
+      GoFuncLit literal => literal with { Body = Of(literal.Body) },
+      GoTypeAssert assertion => assertion with { Target = Of(assertion.Target) },
+      GoBlock block => block with { Statements = Body(block.Statements) },
+      GoExprStmt statement => statement with { Expression = Of(statement.Expression) },
+      GoAssign assignment => assignment with { Left = All(assignment.Left), Right = All(assignment.Right) },
+      GoIncDec step => step with { Target = Of(step.Target) },
+      GoVarStmt variable => variable with { Spec = Of(variable.Spec) },
+      GoValueSpec spec => spec with { Values = All(spec.Values) },
+      GoReturn result => result with { Results = All(result.Results) },
+      GoBlockStmt block => block with { Body = Of(block.Body) },
+      GoIf conditional => conditional with { Init = Maybe(conditional.Init), Condition = Of(conditional.Condition), Then = Of(conditional.Then), Else = Maybe(conditional.Else) },
+      GoFor loop => loop with { Init = Maybe(loop.Init), Condition = Maybe(loop.Condition), Post = Maybe(loop.Post), Body = Of(loop.Body) },
+      GoRange range => range with { Key = Maybe(range.Key), Value = Maybe(range.Value), Over = Of(range.Over), Body = Of(range.Body) },
+      GoSwitch choice => choice with { Init = Maybe(choice.Init), Tag = Maybe(choice.Tag), Clauses = All(choice.Clauses) },
+      GoCaseClause clause => clause with { Values = clause.Values is { } values ? All(values) : null, Body = Body(clause.Body) },
+      GoLabeled labeled => labeled with { Statement = Of(labeled.Statement) },
+      GoDefer deferred => deferred with { Call = Of(deferred.Call) },
+      _ => node
+    };
+  }
+
   /// <summary>Every name a tree reads, calls or selects from: identifiers, and the package of a selector.</summary>
   /// <param name="node">The tree.</param>
   /// <returns>The names.</returns>
