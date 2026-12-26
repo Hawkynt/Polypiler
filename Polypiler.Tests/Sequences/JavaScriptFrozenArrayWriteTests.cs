@@ -255,6 +255,32 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   }
 
   /// <summary>
+  /// Boundary: a helper that makes a new Array on each call, as OpCodes.Hex32ToDWords does, returns one no other call holds - a frozen
+  /// table made by one call leaves the Arrays of the others, the helper's own and the fields of an exported class writable.
+  /// </summary>
+  [TestCase("const O = { /** @param {number} n */ words(n) { const w = []; for (let i = 0; i < n; i++) w.push(i); return w; } }; const K = Object.freeze(O.words(2)); export class H { constructor() { this.s = O.words(3); } run() { this.s[0] = 7; this.s.push(1); return this.s[0] + K[1] + this.s.length; } } export function f() { return new H().run(); }", 12.0)]
+  [TestCase("/** @param {number} n */ function made(n) { return new Array(n).fill(0); } /** @param {number} n */ function lit(n) { return [n, n]; } const K = Object.freeze(lit(1)); export function f() { const a = lit(2); a[0] = 5; return a[0] + K[0] + made(1).length; }", 7.0)]
+  public void AFreshArrayOfEachCall_IsWritten(string source, double expected) {
+    var result = Translate(source);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Error paths: a helper whose result another call may hold - one Array it keeps, a local it stores, hands on, freezes, reassigns or a
+  /// closure sees, a parameter it gives back - shares what one call's freeze freezes: the write is refused by name.
+  /// </summary>
+  [TestCase("const C = [1]; function get() { return C; } const K = Object.freeze(get()); export function f() { const a = get(); a.push(1); return a.length + K.length; }")]
+  [TestCase("let last = [0]; function mk() { const w = [1]; last = w; return w; } const K = Object.freeze(mk()); export function f() { const a = mk(); a.push(1); return a.length + K.length + last.length; }")]
+  [TestCase("/** @param {number[]} x */ function id(x) { return x; } const K = Object.freeze(id([1])); export function f() { const a = id([2]); a.push(1); return a.length + K.length; }")]
+  [TestCase("function mk() { let w = [1]; w = [2]; return w; } const K = Object.freeze(mk()); export function f() { const a = mk(); a.push(1); return a.length + K.length; }")]
+  [TestCase("function mk() { const w = [1]; const r = () => w.length; return r() > 0 ? w : [3]; } const K = Object.freeze(mk()); export function f() { const a = mk(); a.push(1); return a.length + K.length; }")]
+  public void AResultAnotherCallMayHold_IsRefused(string source) {
+    var result = Translate(source);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>
   /// Equivalence classes: a spread, a slice, Array.from and map of a frozen Array are new Arrays, which the writes change as node does;
   /// a frozen object freezes no Array.
   /// </summary>
