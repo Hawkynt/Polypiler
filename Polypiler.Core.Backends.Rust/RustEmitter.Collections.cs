@@ -474,6 +474,9 @@ public static partial class RustEmitter {
             : this.Searched(each => this.Binary(each, "==", this.Key(arguments[1]), IrType.Bool))]);
           return new RsMethodCall(found, "map_or", [Literal(new IrConst(IrType.I32, -1)), new RsClosure(false, [new RsParameter("at", "")], new RsCast(new RsPath("at"), "i32"))]) { Type = IrType.I32 };
         }
+        case IrCollectionOp.ListCopyToArray when this._stringNulls.ElementsMayBeNull(type):
+          // The strings of a list are never null; the array they are copied into holds Option ones (#3317).
+          return new RsMethodCall(new RsMethodCall(new RsMethodCall(new RsMethodCall(place, "iter", []), "cloned", []), "map", [new RsPath("Some")]), $"collect::<Vec<{NullableString}>>", []) { Type = type };
         case IrCollectionOp.ListCopyToArray:
           return new RsMethodCall(place, "to_vec", []) { Type = type };
         case IrCollectionOp.MapGet:

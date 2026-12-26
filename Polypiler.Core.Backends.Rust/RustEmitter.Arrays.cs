@@ -34,7 +34,7 @@ public static partial class RustEmitter {
       => facts.Result == ArrayHolder.Borrowed && facts.ResultParameters.All(facts.MutableParameters.Contains);
 
     /// <summary>The Rust type of the elements of an array type; refused for any but a scalar.</summary>
-    private string ElementType(IrType array) => array.Element is { } element && (TypeName(element) is not null || element.IsStruct && !IsBuffer(element) || element.IsEnum || element.IsString || element.IsFunction || element.IsBigInt) ? this.Type(element) : ((RsPath)this.Refuse($"an array of {array.Element}")).Name;
+    private string ElementType(IrType array) => this._stringNulls.ElementsMayBeNull(array) ? NullableString : array.Element is { } element && (TypeName(element) is not null || element.IsStruct && !IsBuffer(element) || element.IsEnum || element.IsString || element.IsFunction || element.IsBigInt) ? this.Type(element) : ((RsPath)this.Refuse($"an array of {array.Element}")).Name;
 
     /// <summary>
     /// The lifetime the result of a function borrows with, where Rust cannot elide it - more than one parameter
@@ -199,7 +199,7 @@ public static partial class RustEmitter {
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf, Arguments.Count: 0 }:
           return new RsCall(new RsPath("Vec::new"), []) { Type = array.Type };
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal:
-          return new RsMacro("vec", [new RsArray([.. literal.Arguments.Select(this.ElementValue)])]) { Bracketed = true, Type = array.Type };
+          return new RsMacro("vec", [new RsArray([.. literal.Arguments.Select(argument => this.ElementValue(argument, array.Type))])]) { Bracketed = true, Type = array.Type };
         case IrLocalRef { Local: var local } when !this.IsReference(local):
           var vector = new RsPath(this._locals[local]) { Type = array.Type };
           return move ? vector : new RsMethodCall(vector, "clone", []) { Type = array.Type };
@@ -388,7 +388,7 @@ public static partial class RustEmitter {
     /// </summary>
     private void Store(IrStore store, List<RsStatement> into) {
       if (this.ZippedElement(store.Array, store.Index) is { } zipped) {
-        into.Add(new RsExpressionStatement(new RsAssign(zipped, "=", this.ElementValue(store.Value))));
+        into.Add(new RsExpressionStatement(new RsAssign(zipped, "=", this.ElementValue(store.Value, store.Array.Type))));
         return;
       }
 
@@ -416,7 +416,7 @@ public static partial class RustEmitter {
       // The value of an element of a field or of a shared list first, so that it holds no borrow of either when the element is written.
       if (bound && store.Value is not (IrLocalRef or IrConst or IrConstRef)) {
         var name = this.Temporary("value");
-        into.Add(new RsLet(name, false, null, this.ElementValue(store.Value)));
+        into.Add(new RsLet(name, false, null, this.ElementValue(store.Value, store.Array.Type)));
         into.Add(new RsExpressionStatement(new RsAssign(this.Element(target, index, store.Value.Type, true), "=", new RsPath(name))));
         return;
       }
@@ -428,7 +428,7 @@ public static partial class RustEmitter {
         return;
       }
 
-      into.Add(new RsExpressionStatement(new RsAssign(element, "=", this.ElementValue(store.Value))));
+      into.Add(new RsExpressionStatement(new RsAssign(element, "=", this.ElementValue(store.Value, store.Array.Type))));
     }
 
     /// <summary>
@@ -475,7 +475,9 @@ public static partial class RustEmitter {
     }
 
     /// <summary>The value an element of an array is given: a string as a vector of its own.</summary>
-    private RsExpression ElementValue(IrExpr value) => value.Type.IsString ? this.StringValue(value) : this.Argument(value);
+    private RsExpression ElementValue(IrExpr value, IrType? array = null) => value.Type.IsString
+      ? array is not null && this._stringNulls.ElementsMayBeNull(array) ? this.NullableStringValue(value) : this.StringValue(value)
+      : this.Argument(value);
 
     /// <summary>Whether two expressions are the same variable, table or constant.</summary>
     private static bool Same(IrExpr first, IrExpr second) => (first, second) switch {
