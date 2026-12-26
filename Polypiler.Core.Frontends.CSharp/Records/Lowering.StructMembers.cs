@@ -46,7 +46,7 @@ internal sealed partial class Lowering {
     foreach (var (_, semantics, type) in this._structParts) {
       model = semantics;
       var symbol = semantics.GetDeclaredSymbol(type)!;
-      var members = symbol.GetMembers().Where(member => !member.IsImplicitlyDeclared && !this._fields.ContainsKey(member) && member switch {
+      var members = symbol.GetMembers().Where(member => !member.IsImplicitlyDeclared && !this._fields.ContainsKey(member) && !this.IsCursorField(member) && member switch {
         IFieldSymbol or IPropertySymbol => true,
         IMethodSymbol { MethodKind: MethodKind.Ordinary } => true,
         _ => false
@@ -129,6 +129,10 @@ internal sealed partial class Lowering {
 
   /// <summary>A member of a struct as a function, which takes the struct first unless the member is static.</summary>
   private IrFunction StructFunction(ISymbol member, IMethodSymbol method, MemberDeclarationSyntax node, IEnumerable<ParameterSyntax> parameters, BlockSyntax? block, ExpressionSyntax? expression) {
+    var name = member is IMethodSymbol ? this.NameOf(method) : this.BaseName(member);
+    if (!method.IsStatic && this._cursors.TryGetValue(method.ContainingType, out var cursor))
+      return this.CursorFunction(cursor, name, method, node, parameters, block, expression);
+
     IrLocal? receiver = null;
     if (!method.IsStatic) {
       if (!method.IsReadOnly && !method.ContainingType.IsReadOnly && this.WritesReceiver(node))
@@ -137,7 +141,7 @@ internal sealed partial class Lowering {
       receiver = new IrLocal(ReceiverName(node), IrType.Struct(this._structs[method.ContainingType]));
     }
 
-    return this.Function(member is IMethodSymbol ? this.NameOf(method) : this.BaseName(member), member.DeclaredAccessibility == Accessibility.Public && IsVisible(method.ContainingType),
+    return this.Function(name, member.DeclaredAccessibility == Accessibility.Public && IsVisible(method.ContainingType),
       method, node, parameters, receiver, null, block, expression);
   }
 

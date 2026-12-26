@@ -27,7 +27,7 @@ internal sealed partial class Lowering {
   private static bool IsStaticClass(MemberDeclarationSyntax member) => member is ClassDeclarationSyntax type && type.Modifiers.Any(SyntaxKind.StaticKeyword);
 
   /// <summary>Whether a method is a function of the module: one of a static class of the files, or a static one of a struct.</summary>
-  private bool IsOwn(IMethodSymbol method) => this._staticClasses.Contains(method.ContainingType) || (method.IsStatic && this._structs.ContainsKey(method.ContainingType));
+  private bool IsOwn(IMethodSymbol method) => this._staticClasses.Contains(method.ContainingType) || (method.IsStatic && (this._structs.ContainsKey(method.ContainingType) || this._cursors.ContainsKey(method.ContainingType)));
 
   /// <summary>The name a member of a static class has in the IR, overloads and type arguments aside.</summary>
   private string BaseName(ISymbol member) => this._qualified.GetValueOrDefault(member.OriginalDefinition) ?? member.Name;

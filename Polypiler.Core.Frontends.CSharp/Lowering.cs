@@ -71,8 +71,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var name = this._class?.Name ?? "";
     this.FindTuples(parts);
     this.DeclareEnums(enums);
-    this.DeclareStructs(structs);
+    this.DeclareStructs([.. structs.Where(part => !IsRefStruct(part.Type))]);
     this.DeclareClasses(objects);
+    this.DeclareCursors(structs);
     // A delegate type beside the class is checked once the types it may name are declared.
     foreach (var (file, semantics, declared) in this._delegates) {
       (path, model) = (file, semantics);
@@ -385,6 +386,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.AsyncType(type, node) is { } async)
       return async;
 
+    if (type is INamedTypeSymbol stacked && this._cursors.ContainsKey(stacked))
+      throw new UnsupportedException(node, $"the ref struct {stacked.Name} as a value");
+
     if (type is INamedTypeSymbol named && this._structs.TryGetValue(named, out var declared))
       return IrType.Struct(declared);
 
@@ -656,6 +660,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   private void Declaration(VariableDeclarationSyntax declaration, List<IrStmt> into, List<IrStmt>? scope) {
     foreach (var variable in declaration.Variables) {
       var symbol = (ILocalSymbol)model.GetDeclaredSymbol(variable)!;
+      if (symbol.Type is INamedTypeSymbol stacked && this._cursors.TryGetValue(stacked, out var cursor)) {
+        this.CursorDeclaration(cursor, variable, into, scope);
+        continue;
+      }
+
       var isBuffer = IsMemoryStream(symbol.Type);
       var local = this.Local(symbol.Name, isBuffer ? _bytes : this.Map(symbol.Type, declaration.Type));
       IrExpr? initializer = null;
@@ -863,6 +872,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.PointerTarget(target, into, alsoRead) is { } pointed)
       return pointed;
 
+    if (target is MemberAccessExpressionSyntax part && this.CursorVariable(part) is { } held)
+      return (() => Held(held), value => held.IsReference ? new IrRefStore(held, value) : new IrAssign(held, value));
+
     if (this.ObjectTarget(target, into, alsoRead) is { } objectMember)
       return objectMember;
 
@@ -1001,6 +1013,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.StructAddition(expression, type) is { } addition)
       return addition;
 
+    if (this.CursorMember(expression, type) is { } cursorMember)
+      return cursorMember;
+
     if (this.StructMember(expression, type) is { } structMember)
       return structMember;
 
@@ -1136,6 +1151,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     IrExpr target = operand switch {
       IdentifierNameSyntax or MemberAccessExpressionSyntax when this.GlobalOf(operand) is { } global => new IrGlobalRef(global),
       IdentifierNameSyntax when this.Value(operand) is IrLocalRef variable => variable,
+      MemberAccessExpressionSyntax part when this.CursorVariable(part) is { IsReference: false } variable => new IrLocalRef(variable),
       IdentifierNameSyntax when this.Value(operand) is IrRefLoad => throw new UnsupportedException(operand, "a step of a parameter passed by reference whose value is used"),
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when this.CollectionOf(element.Expression) is not null
         => throw new UnsupportedException(operand, "a step of a list element whose value is used"),
