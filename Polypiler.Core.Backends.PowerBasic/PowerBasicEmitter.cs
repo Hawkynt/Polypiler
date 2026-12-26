@@ -160,6 +160,11 @@ public static partial class PowerBasicEmitter {
     if (javaHashed.Count > 0)
       return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return [.. digests.Select(name => InexpressibleDescriptor.At($"'a digest' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
     var writer = new Writer(profile);
     writer.Module(module);
     return writer.Problems;

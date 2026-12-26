@@ -109,6 +109,11 @@ public static partial class CppEmitter {
     if (javaHashed.Count > 0)
       return [.. javaHashed.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "a map or a set in the JVM's order") with { Cause = $"in {name}" })];
 
+    // A digest (#2993) has no form here; the C# backend keeps it.
+    var digests = IrHostDigests.Of(module);
+    if (digests.Count > 0)
+      return [.. digests.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "a digest") with { Cause = $"in {name}" })];
+
     var writer = new Writer(profile ?? CppProfile.Default, CppEmitOptions.Default);
     writer.EmitModule(module);
     return writer.Problems;

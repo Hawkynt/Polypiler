@@ -278,6 +278,7 @@ public static partial class CSharpEmitter {
       CSharpHostFiles.HostStreamsName => CSharpHostFiles.HostStreams,
       CSharpHostFiles.HostRandomName => CSharpHostFiles.HostRandom,
       CSharpHostFiles.HostSecureRandomName => CSharpHostFiles.HostSecureRandom,
+      CSharpHostFiles.HostDigestName => CSharpHostFiles.HostDigest,
       CSharpHostFiles.HostClockName => CSharpHostFiles.Clock(this._table.HasApi(CSharpHostRows.TimeZoneInfo, this._profile)),
       _ => CSharpCollectionClasses.SingleKeys
     })) with { Leading = CsTrivia.Blank });

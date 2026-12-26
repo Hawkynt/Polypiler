@@ -64,6 +64,7 @@ public sealed class CSharpCapabilitiesTests {
     ("host clock", "net2.0"),
     ("RuntimeInformation.IsOSPlatform", "netstandard2.0"),
     ("TimeZoneInfo", "net3.5"),
+    ("IncrementalHash", "net4.8"),
     ("RyuJIT rotation of (x << y) ^ (x >> (w - y)), also at y = 0", "net2.0"),
     ("Array.Copy(Array, int, Array, int, int) after the range check of the IR", "never"),
     ("Array.Fill<T>(T[], T)", "netstandard2.1"),
