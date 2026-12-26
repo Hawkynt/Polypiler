@@ -29,7 +29,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | `PLY2150` | `PLY1658` | `PLY1255` |
 | [LINQ](#linq) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2655` | ✅ | `PLY1682` | `PLY1255` |
-| [Tasks & Async/Await](#tasks--asyncawait) | Concurrency & Asynchrony | 1.00 | ⚠️ 4/5 | ⚠️ 7/9 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | `PLY2170` | `PLY1651` | `PLY1255` |
+| [Tasks & Async/Await](#tasks--asyncawait) | Concurrency & Asynchrony | 1.00 | ⚠️ 4/5 | ⚠️ 7/9 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | ✅ | `PLY1651` | `PLY1255` |
 | [Standard Output (Stdio)](#standard-output-stdio) | I/O & Interop | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` | `PLY1251` |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | Low-Level & Performance | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | `PLY2151` | `PLY1651` | `PLY1251` |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | I/O & Interop | 1.00 | `PLY1152` | ✅ | ✅ | ✅ | `PLY1751` | `PLY2850`/`PLY2851` | ✅ | ✅ | ✅ | `PLY2650` | `PLY2657` | `PLY2170` | `PLY1666` | `PLY1251` |
@@ -370,7 +370,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` |
 | [LINQ](#linq) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Exceptions & Resource Scopes](#exceptions--resource-scopes) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Tasks & Async/Await](#tasks--asyncawait) | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` |
+| [Tasks & Async/Await](#tasks--asyncawait) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` |
@@ -146711,7 +146711,177 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vb6' (function 'ComputeAsync'); `visualbasic/vba6`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba6' (function 'ComputeAsync'); `visualbasic/vba7`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba7' (function 'ComputeAsync'); `visualbasic/vba7-64`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba7-64' (function 'ComputeAsync'); `vbnet/vb9`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'ComputeAsync'); `vbnet/vb10`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'ComputeAsync'); `vbnet/vb11`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'ComputeAsync'); `vbnet/vb12`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'ComputeAsync'); `vbnet/vb14`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'ComputeAsync'); `vbnet/vb15`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'ComputeAsync'); `vbnet/vb15.3`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'ComputeAsync'); `vbnet/vb15.5`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'ComputeAsync'); `vbnet/vb16`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'ComputeAsync'); `vbnet/vb16.9`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'ComputeAsync')); `go` (`PLY2170`: function feature 'async' cannot be emitted as Go (function 'ComputeAsync')); `kotlin` (`kotlin2.0`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'ComputeAsync'); `kotlin2.0-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'ComputeAsync'); `kotlin2.0-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'ComputeAsync'); `kotlin2.0-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'ComputeAsync'); `kotlin2.1`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'ComputeAsync'); `kotlin2.1-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'ComputeAsync'); `kotlin2.1-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'ComputeAsync'); `kotlin2.1-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'ComputeAsync'); `kotlin2.2`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'ComputeAsync'); `kotlin2.2-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'ComputeAsync'); `kotlin2.2-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'ComputeAsync'); `kotlin2.2-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'ComputeAsync'); `kotlin2.3`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'ComputeAsync'); `kotlin2.3-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'ComputeAsync'); `kotlin2.3-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'ComputeAsync'); `kotlin2.3-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'ComputeAsync'); `kotlin2.4`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'ComputeAsync'); `kotlin2.4-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'ComputeAsync'); `kotlin2.4-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'ComputeAsync'); `kotlin2.4-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'ComputeAsync')); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'async function' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'ComputeAsync'); `powerbasic/pb36`: `PLY1255`: 'async function' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'ComputeAsync'))
+<details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module tasksshowcase
+
+go 1.18
+```
+
+**`tasks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// TasksShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package tasksshowcase
+
+func computeAsync(x int32) int32 {
+	return x*x + 1
+}
+
+func CombineAsync(a, b int32) int32 {
+	parts := []int32{computeAsync(a), computeAsync(b)}
+	return parts[0] + parts[1]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module tasksshowcase
+
+go 1.21
+```
+
+**`tasks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// TasksShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package tasksshowcase
+
+func computeAsync(x int32) int32 {
+	return x*x + 1
+}
+
+func CombineAsync(a, b int32) int32 {
+	parts := []int32{computeAsync(a), computeAsync(b)}
+	return parts[0] + parts[1]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module tasksshowcase
+
+go 1.22
+```
+
+**`tasks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// TasksShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package tasksshowcase
+
+func computeAsync(x int32) int32 {
+	return x*x + 1
+}
+
+func CombineAsync(a, b int32) int32 {
+	parts := []int32{computeAsync(a), computeAsync(b)}
+	return parts[0] + parts[1]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module tasksshowcase
+
+go 1.23
+```
+
+**`tasks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// TasksShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package tasksshowcase
+
+func computeAsync(x int32) int32 {
+	return x*x + 1
+}
+
+func CombineAsync(a, b int32) int32 {
+	parts := []int32{computeAsync(a), computeAsync(b)}
+	return parts[0] + parts[1]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module tasksshowcase
+
+go 1.27
+```
+
+**`tasks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// TasksShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package tasksshowcase
+
+func computeAsync(x int32) int32 {
+	return x*x + 1
+}
+
+func CombineAsync(a, b int32) int32 {
+	parts := []int32{computeAsync(a), computeAsync(b)}
+	return parts[0] + parts[1]
+}
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vb6' (function 'ComputeAsync'); `visualbasic/vba6`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba6' (function 'ComputeAsync'); `visualbasic/vba7`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba7' (function 'ComputeAsync'); `visualbasic/vba7-64`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba7-64' (function 'ComputeAsync'); `vbnet/vb9`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'ComputeAsync'); `vbnet/vb10`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'ComputeAsync'); `vbnet/vb11`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'ComputeAsync'); `vbnet/vb12`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'ComputeAsync'); `vbnet/vb14`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'ComputeAsync'); `vbnet/vb15`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'ComputeAsync'); `vbnet/vb15.3`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'ComputeAsync'); `vbnet/vb15.5`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'ComputeAsync'); `vbnet/vb16`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'ComputeAsync'); `vbnet/vb16.9`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'ComputeAsync')); `kotlin` (`kotlin2.0`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'ComputeAsync'); `kotlin2.0-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'ComputeAsync'); `kotlin2.0-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'ComputeAsync'); `kotlin2.0-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'ComputeAsync'); `kotlin2.1`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'ComputeAsync'); `kotlin2.1-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'ComputeAsync'); `kotlin2.1-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'ComputeAsync'); `kotlin2.1-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'ComputeAsync'); `kotlin2.2`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'ComputeAsync'); `kotlin2.2-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'ComputeAsync'); `kotlin2.2-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'ComputeAsync'); `kotlin2.2-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'ComputeAsync'); `kotlin2.3`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'ComputeAsync'); `kotlin2.3-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'ComputeAsync'); `kotlin2.3-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'ComputeAsync'); `kotlin2.3-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'ComputeAsync'); `kotlin2.4`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'ComputeAsync'); `kotlin2.4-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'ComputeAsync'); `kotlin2.4-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'ComputeAsync'); `kotlin2.4-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'ComputeAsync')); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'async function' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'ComputeAsync'); `powerbasic/pb36`: `PLY1255`: 'async function' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'ComputeAsync'))
 
 ## Standard Output (Stdio)
 
