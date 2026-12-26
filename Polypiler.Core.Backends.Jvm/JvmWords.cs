@@ -18,9 +18,9 @@ namespace Polypiler.Core.Backends.Jvm;
 /// <item>A variable or a parameter is a <c>u64</c> where every read of it gives a word or needs its low bits alone.</item>
 /// <item>A function that others than the module can call too has a copy for the calls inside the module (#3400), and so has a method for the calls of its class (#3558).</item>
 /// </list>
-/// Arrays and lists that never leave the module hold words (<see cref="JvmWordArrays"/>, #3420). Other ones, and fields,
-/// keep their <c>BigInteger</c>: they are part of the interface of the generated classes. That
-/// what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so that
+/// Arrays and lists that never leave the module hold words (<see cref="JvmWordArrays"/>, #3420), and so do the internal
+/// fields of a class (<see cref="JvmWordFields"/>, #3577). Other ones keep their <c>BigInteger</c>: they are part of the
+/// interface of the generated classes. That what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so that
 /// another number, which only a caller can have put there, is an <c>ArithmeticException</c> and no wrong result.
 /// </summary>
 internal static partial class JvmWords {
@@ -182,6 +182,8 @@ internal static partial class JvmWords {
       IrStore store when this.IsHeld(store.Array) => store with { Array = this.Value(store.Array), Index = this.Value(store.Index), Value = this.Low(store.Value) },
       // The last element of a list, taken off and not used.
       IrExprStmt { Expression: var expression } evaluated when this.IsHeldLoad(expression) => evaluated with { Expression = this.Low(expression) },
+      // The emitter writes a field as a long whose every store is a word made whole.
+      IrFieldStore store when facts.IsWordField(store.Field) => store with { Target = this.Value(store.Target), Value = this.Whole(store.Value) },
       IrReturn { Value: { } value } result when this._returnsWord => result with { Value = this.Low(value) },
       _ => base.Statement(statement)
     };
@@ -196,6 +198,7 @@ internal static partial class JvmWords {
       IrLocalRef reference => this._words.ContainsKey(reference.Local),
       IrBind bind => this._words.ContainsKey(bind.Local),
       IrCall call => facts.ReturnsWord(call.Function),
+      IrFieldLoad load => facts.IsWordField(load.Field),
       IrBinary or IrUnary or IrConditional => this.IsWord(expression),
       _ => this.IsHeldLoad(expression)
     };

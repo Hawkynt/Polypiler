@@ -36,6 +36,10 @@ internal sealed class JvmWordFacts {
   private readonly HashSet<string> _values;
 
   private readonly HashSet<string> _small;
+
+  /// <summary>The names of the fields that no code outside of the module is meant to name.</summary>
+  private readonly HashSet<string> _internal;
+
   private readonly Dictionary<string, JvmWholeRange?[]> _arguments = new(StringComparer.Ordinal);
   private readonly Dictionary<string, JvmWholeRange?> _results = new(StringComparer.Ordinal);
   private readonly Dictionary<string, JvmWordWalk> _walks = new(StringComparer.Ordinal);
@@ -58,6 +62,7 @@ internal sealed class JvmWordFacts {
   public JvmWordFacts(IrModule module, int budget) {
     this._budget = budget;
     this._module = module;
+    this._internal = JvmWordFields.Internal(module);
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     var initial = module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).ToList();
     var nodes = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(initial).ToList();
@@ -84,6 +89,9 @@ internal sealed class JvmWordFacts {
 
   /// <summary>Whether only calls in functions of the module reach a function, so that its parameters and its result can change.</summary>
   public bool IsOwn(string function) => this._own.Contains(function);
+
+  /// <summary>Whether a field holds words alone and is no part of the interface of its class, so that it can be a <c>long</c> (#3577).</summary>
+  public bool IsWordField(IrField field) => field.Type.IsBigInt && this._internal.Contains(field.Name) && this.Arrays.HasWords(field);
 
   /// <summary>Whether a function is a method or a constructor of a class.</summary>
   public bool IsMember(string function) => this._members.Contains(function);

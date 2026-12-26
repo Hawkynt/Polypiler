@@ -166,6 +166,9 @@ internal sealed class JvmWordArrays {
   /// <summary>Whether every number of an array that <see cref="IsKnown"/> is a word.</summary>
   public bool HasWords(string function, IrExpr array) => this.Known(function, array) is { IsTaken: false, IsWide: false };
 
+  /// <summary>Whether every number the module puts into a field is a word, and it knows them all.</summary>
+  public bool HasWords(IrField field) => this.Field(field).Root is { IsGone: false, IsWide: false };
+
   /// <summary>What stands for an array that <see cref="IsKnown"/> where a fact about it is noted: the same for all that may be that array.</summary>
   public object KeyOf(string function, IrExpr array) => this.Known(function, array)!;
 

@@ -51,6 +51,7 @@ public static partial class JvmEmitter {
       this._functions = module.Functions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this._foreignFunctions = module.ForeignFunctions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this._bigConstants = BigConstants(module);
+      this._wordFields = new(module);
 
       foreach (var decl in module.Types) {
         if (decl is IrInterfaceType iface) {
@@ -1884,6 +1885,11 @@ public static partial class JvmEmitter {
       }
 
       private void EmitConvert(IrConvert conv) {
+        if (conv.Type == IrType.U64 && this._owner._wordFields.IsHeldLoad(conv.Operand)) {
+          this.EmitWordField((IrFieldLoad)conv.Operand);
+          return;
+        }
+
         var src = conv.Operand.Type.Integral;
         var dst = conv.Type.Integral;
         // An unsigned number without the sign bit is the signed one, and one the target holds is not cut (#3133).

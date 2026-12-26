@@ -183,6 +183,57 @@ public sealed class JvmBigIntWordSteps {
     export function run(text) { return (BigInt.asUintN(64, wide((BigInt(text) << 40n) + 3n)) + wide(BigInt(text) << 70n)).toString(); }
     """);
 
+  [Given("^the JavaScript module of a generator that keeps words of BigInt in the fields \"_a\" and \"_b\"$")]
+  public void State() => this.Import("""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} v @returns {bigint} */
+    function cut(v) { let word = v; word = word & M; return word; }
+    class Generator {
+      /** @param {bigint} seed */
+      constructor(seed) { this._a = cut(seed); this._b = cut(0x9E3779B97F4A7C15n); }
+      /** @returns {bigint} */
+      next() {
+        const result = this._a;
+        const mixed = cut(this._b * 0xD1342543DE82EF95n);
+        this._b = cut(this._a + mixed);
+        this._a = cut((mixed << 27n) | (mixed >> 37n));
+        return cut(result + this._b);
+      }
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const generator = new Generator(BigInt(text));
+      let sum = 0n;
+      for (let i = 0; i < 5; i++) sum = sum ^ generator.next();
+      return sum.toString();
+    }
+    """);
+
+  [Given("^the JavaScript module of a generator that keeps 128 bits of BigInt in the field \"_state\"$")]
+  public void WideState() => this.Import("""
+    const W = 0x100000000000000000000000000000000n;
+    /** @param {bigint} v @returns {bigint} */
+    function cut(v) { let word = v; word = word % W; return word; }
+    class Generator {
+      /** @param {bigint} seed */
+      constructor(seed) { this._state = cut(seed); }
+      /** @returns {bigint} */
+      next() {
+        this._state = cut(this._state * 0x2360ED051FC65DA44385DF649FCCF645n + 0x5851F42D4C957F2D14057B7EF767814Fn);
+        let high = this._state;
+        high = high >> 64n;
+        return high;
+      }
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const generator = new Generator(BigInt(text));
+      generator.next();
+      generator.next();
+      return generator.next().toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);
@@ -225,6 +276,12 @@ public sealed class JvmBigIntWordSteps {
   public void Calls(string name, string type) {
     Assert.That(this._code, Does.Contain($" {name}({type})"));
     Assert.That(this._code.Split('\n').Where(line => line.Contains("invokestatic", StringComparison.Ordinal) && (line.Contains($"Method {name}:", StringComparison.Ordinal) || line.Contains($"Method Words.{name}:", StringComparison.Ordinal))), Is.Not.Empty);
+  }
+
+  [Then("^the class \"(.+)\" has the field \"(.+)\" of the type \"(.+)\"$")]
+  public void HasField(string type, string field, string java) {
+    var lines = this._code.Split('\n').Select(line => line.Trim()).SkipWhile(line => !line.Contains($"class {type} ", StringComparison.Ordinal));
+    Assert.That(lines.TakeWhile(line => line != "}"), Has.Some.EqualTo($"public {java} {field};"));
   }
 
   [Then("^no method of the class takes or gives \"(.+)\"$")]

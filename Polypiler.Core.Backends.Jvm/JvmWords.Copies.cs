@@ -118,8 +118,9 @@ internal static partial class JvmWords {
     /// <summary>The functions by those copies of them that save nothing.</summary>
     private Dictionary<string, IrFunction> Useless(IrModule module) {
       var functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
-      var given = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrCall>().Where(call => call.Function != function.Name && call.Arguments.Any(IsComputedWord))).Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
-      return this._names.Where(pair => !given.Contains(pair.Value) && !TakesArray(functions[pair.Value], functions[pair.Key]) && this.Made(functions[pair.Value]) >= this.Made(functions[pair.Key])).ToDictionary(pair => pair.Value, pair => functions[pair.Key], StringComparer.Ordinal);
+      var fields = new JvmWordFields(module);
+      var given = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrCall>().Where(call => call.Function != function.Name && call.Arguments.Any(argument => IsComputedWord(argument, fields)))).Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
+      return this._names.Where(pair => !given.Contains(pair.Value) && !TakesArray(functions[pair.Value], functions[pair.Key]) && this.Made(functions[pair.Value], fields) >= this.Made(functions[pair.Key], fields)).ToDictionary(pair => pair.Value, pair => functions[pair.Key], StringComparer.Ordinal);
     }
 
     private static bool HasBigInt(IrFunction function) => function.ReturnType.IsBigInt || function.Parameters.Any(parameter => parameter.Type.IsBigInt) || HasArray(function);
@@ -137,10 +138,11 @@ internal static partial class JvmWords {
       => copy.Parameters.Zip(function.Parameters, (taken, parameter) => (taken.Type, parameter.Type)).Append((copy.ReturnType, function.ReturnType)).Any(pair => JvmWordArrays.IsArray(pair.Item2) && !JvmWordArrays.IsArray(pair.Item1));
 
     /// <summary>Whether an argument is a word that was never an arbitrary-precision integer.</summary>
-    private static bool IsComputedWord(IrExpr argument) => argument.Type == IrType.U64 && argument is not (IrConst or IrConvert { Operand.Type.IsBigInt: true });
+    private static bool IsComputedWord(IrExpr argument, JvmWordFields fields)
+      => argument.Type == IrType.U64 && (argument is not (IrConst or IrConvert { Operand.Type.IsBigInt: true }) || argument is IrConvert { Operand: var operand } && fields.IsHeldLoad(operand));
 
     /// <summary>How many places of a function make an arbitrary-precision integer; not the ones a call of a copy is the reason for.</summary>
-    private int Made(IrFunction function) => IrTree.Nodes(function.Body).Count(node => node is IrBinary { Type.IsBigInt: true } or IrUnary { Type.IsBigInt: true }
+    private int Made(IrFunction function, JvmWordFields fields) => -fields.Unmade(function) + IrTree.Nodes(function.Body).Count(node => node is IrBinary { Type.IsBigInt: true } or IrUnary { Type.IsBigInt: true }
       || node is IrConvert { Type.IsBigInt: true, Operand: var operand } && !(operand is IrCall call && this._names.ContainsValue(call.Function)));
 
   }

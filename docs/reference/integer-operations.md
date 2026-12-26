@@ -371,8 +371,12 @@ it overrides has no copy, and neither has a constructor.
   ([#3420](https://github.com/Hawkynt/Polypiler/issues/3420)). Places between which the program carries a reference
   are one group; one element that may be no word takes the group back. A function of at most 500 nodes that takes such
   an array has a copy as above: `swapMask64$word` of `hash/kupyna` takes its list as one of `long`.
-- Fields, globals and the parameters and results of exported functions and methods keep their `BigInteger` and
-  `BigInteger[]`, because callers of the generated classes see them. What the module stores is known for each field and global by
+- A field of BigInt that is no part of the interface of its class is a `long` when every number the module puts there is a
+  word ([#3577](https://github.com/Hawkynt/Polypiler/issues/3577)): one that is private or internal in the source, or
+  whose name begins with an underscore, as `_wState` of `random/romuquad`. Fields of one name are one, whatever class has
+  them. Java code that reads such a field gets the 64 bits of the word, from 2^63 on a negative `long`.
+- Other fields, arrays in fields, globals and the parameters and results of exported functions and methods keep their
+  `BigInteger` and `BigInteger[]`, because callers of the generated classes see them. What the module stores is known for each field and global by
   itself: a counter that goes over 64 bits says nothing of the state beside it. An array in a closure, in another
   collection or given to a method without a copy is not followed; what the module stores into any of those has to be a word
   everywhere, or nothing read back from them is taken as one.
@@ -380,5 +384,5 @@ it overrides has no copy, and neither has a constructor.
   a caller has put there and that is no word gives an `ArithmeticException`, not a wrong result. What a caller gives an
   exported function in an array is taken as any number, and gives the result it always gave.
 
-`JvmWords.cs` rewrites the module, `JvmWords.Copies.cs` makes the copies, `JvmWordFacts.cs` holds what is
-known of the module, and `JvmWordWalk.cs` walks over a function.
+`JvmWords.cs` rewrites the module, `JvmWords.Copies.cs` makes the copies, `JvmWordFields.cs` finds the fields that are a
+`long`, `JvmWordFacts.cs` holds what is known of the module, and `JvmWordWalk.cs` walks over a function.

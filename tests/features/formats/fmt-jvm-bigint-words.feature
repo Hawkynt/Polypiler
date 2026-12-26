@@ -92,3 +92,21 @@ Feature: BigInt words in a long on the JVM
     Given the JavaScript module of a power of BigInt that is cut to 64 bits and added to another one
     When it is translated to JVM bytecode and run by java with 1
     Then java prints 1942668892225729070919461906823518906642406839052139521251812409738904403952464298065
+
+  Scenario Outline: The state of a generator is long fields
+    Given the JavaScript module of a generator that keeps words of BigInt in the fields "_a" and "_b"
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the class "Generator" has the field "_a" of the type "long"
+    And the class "Generator" has the field "_b" of the type "long"
+
+    Examples:
+      | seed                 | word                 |
+      | 1                    | 49422568765363935    |
+      | 18446744073709551615 | 10257702370576209795 |
+
+  Scenario: State of more than 64 bits stays a BigInteger
+    Given the JavaScript module of a generator that keeps 128 bits of BigInt in the field "_state"
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 7429705955789131097
+    And the class "Generator" has the field "_state" of the type "java.math.BigInteger"

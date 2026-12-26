@@ -122,7 +122,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
   }
 
   /// <summary>Every statement of a block, those inside its expressions included.</summary>
-  private static IEnumerable<IrStmt> Statements(IrStmt statement) => (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement))
+  internal static IEnumerable<IrStmt> Statements(IrStmt statement) => (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement))
     .Concat(IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Select(node => node switch { IrLambda lambda => lambda.Body, IrBlockValue value => value.Body, _ => null }).OfType<IrStmt>())
     .SelectMany(Statements).Prepend(statement);
 
