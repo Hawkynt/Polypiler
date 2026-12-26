@@ -18,6 +18,9 @@ internal sealed partial class Lowering {
   /// </summary>
   private bool _showsInternals;
 
+  /// <summary>The names of the types the files declare, where they declare no static class.</summary>
+  private readonly HashSet<string> _alone = [];
+
   /// <summary>Whether code outside the module can name a type.</summary>
   private bool IsShown(INamedTypeSymbol type) => this._showsInternals || IsVisible(type);
 
@@ -33,12 +36,16 @@ internal sealed partial class Lowering {
 
     var shown = types.Find(IsVisible);
     this._showsInternals = shown is null;
+    this._alone.UnionWith(types.Select(type => type.Name));
     return this.Unused($"{(shown ?? types[0]).Name}Module");
   }
 
-  /// <summary>Refuses files whose types left nothing in the module, which has no static class either: it would be empty.</summary>
+  /// <summary>
+  /// Refuses files without a static class none of whose types is in the module: it would hold nothing of
+  /// them, or no more than what their members need, such as an exception class of the library.
+  /// </summary>
   private void RequireTypes(IReadOnlyList<(string Path, BoundModel Model, CompilationUnitSyntax Root)> parts) {
-    if (this._class is not null || this._types.Count > 0)
+    if (this._class is not null || this._types.Exists(type => this._alone.Contains(type.Name)))
       return;
 
     (path, model) = (parts[0].Path, parts[0].Model);

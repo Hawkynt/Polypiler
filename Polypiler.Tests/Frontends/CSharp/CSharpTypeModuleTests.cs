@@ -102,6 +102,7 @@ public sealed class CSharpTypeModuleTests {
   [TestCase("public delegate int F(int x);", "a file that declares no class, struct, interface or enum")]
   [TestCase("public sealed class Box<T> { public T Value; }", "a file of types that take their form from a use, such as a generic class")]
   [TestCase("public ref struct Reader { int _at; public int Next() => _at++; }", "a file of types that take their form from a use, such as a generic class")]
+  [TestCase("public ref struct Reader { int _at; public int Next() => _at < 9 ? _at++ : throw new System.IO.InvalidDataException(\"end\"); }", "a file of types that take their form from a use, such as a generic class")]
   [TestCase("public sealed class A { ~A() { } }", "a finalizer")]
   [TestCase("public partial class A { }", "a partial class")]
   public void File_IsRefusedByName(string source, string what) {
