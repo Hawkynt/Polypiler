@@ -195,6 +195,30 @@ internal sealed partial class KotlinLowerer {
     });
   }
 
+  /// <summary>The elements of a progression as a new list, in its order (#3417).</summary>
+  private IrExpr ProgressionList(IrExpr progression) {
+    var container = this._progression!;
+    var list = IrType.List(IrType.I32);
+    var name = this.Helper("list of IntProgression", list, [new IrLocal("progression", progression.Type)], parameters => {
+      IrExpr Field(int index) => new IrFieldLoad(Local(parameters[0]), container.Fields[index]);
+      var (made, counter, last, step, go) = (new IrLocal("made", list), new IrLocal("counter", IrType.I32), new IrLocal("last", IrType.I32), new IrLocal("step", IrType.I32), new IrLocal("more", IrType.Bool));
+      return [
+        new IrDeclare(made, new IrCollection(IrCollectionOp.ListNew, list, [])),
+        new IrDeclare(counter, Field(0)),
+        new IrDeclare(last, Field(1)),
+        new IrDeclare(step, Field(2)),
+        new IrDeclare(go, new IrConditional(new IrBinary(IrBinaryOp.Greater, Local(step), new IrConst(IrType.I32, 0)),
+          new IrBinary(IrBinaryOp.LessOrEqual, Local(counter), Local(last)), new IrBinary(IrBinaryOp.GreaterOrEqual, Local(counter), Local(last)))),
+        new IrFor(Local(go), new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(made), Local(counter)]))]), new IrBlock([
+          new IrAssign(go, new IrBinary(IrBinaryOp.NotEqual, Local(counter), Local(last))),
+          new IrAssign(counter, new IrConditional(Local(go), new IrBinary(IrBinaryOp.Add, Local(counter), Local(step)), Local(counter)))
+        ])),
+        new IrReturn(Local(made))
+      ];
+    });
+    return new IrCall(name, list, [progression]);
+  }
+
   /// <summary>
   /// <c>for (x in p)</c> over a progression value: from <c>first</c>, while not past <c>last</c> in the
   /// direction of the step, the counter compared with <c>last</c> before it steps, so that it never
