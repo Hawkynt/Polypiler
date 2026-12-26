@@ -94835,8 +94835,7 @@ Public Module CallbacksShowcase
     Public Function Run(ByVal values As Integer(), ByVal seed As Integer) As Integer
         Dim applyTwice_Bound As Integer = Square(Square(seed))
         Dim sum As Integer = 0
-        For i As Integer = 0 To values.Length - 1
-            Dim x As Integer = values(i)
+        For Each x As Integer In values
             sum += x + 1
         Next
         Return applyTwice_Bound + sum
@@ -111251,8 +111250,7 @@ Public Module CollectionsShowcase
         Dim list As System.Collections.Generic.List(Of Integer) = New System.Collections.Generic.List(Of Integer)()
         Dim seen As System.Collections.Generic.HashSet(Of Integer) = New System.Collections.Generic.HashSet(Of Integer)()
         Dim counts As System.Collections.Generic.Dictionary(Of String, Integer) = New System.Collections.Generic.Dictionary(Of String, Integer)()
-        For t3 As Integer = 0 To values.Length - 1
-            Dim v As Integer = values(t3)
+        For Each v As Integer In values
             If seen.Add(v) Then
                 list.Add(v)
             End If
@@ -127354,11 +127352,8 @@ Public Module LinqShowcase
         Dim sum As Integer = 0
         If Not (count <= 0) Then
             Dim [stop] As Boolean = False
-            Dim i As Integer = 0
             Dim n As Integer = 0
-            Do While i < values.Length
-                Dim x As Integer = values(i)
-                i += 1
+            For Each x As Integer In values
                 If x > 0 Then
                     Dim y As Integer = x * x
                     n += 1
@@ -127368,9 +127363,9 @@ Public Module LinqShowcase
                     End If
                 End If
                 If [stop] Then
-                    Exit Do
+                    Exit For
                 End If
-            Loop
+            Next
         End If
         Return sum
     End Function
