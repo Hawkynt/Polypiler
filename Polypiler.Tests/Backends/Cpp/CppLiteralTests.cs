@@ -117,8 +117,8 @@ public sealed class CppLiteralTests {
     => Assert.That(Emitted("public class P { public int N; public P(bool b) { this.N = b ? 1 : 2; } public P(string s) { this.N = s.Length + 10; } } public static class C { public static int F() { return new P(\"abc\").N; } }"), Does.Contain("(std::string(\"abc\"))"));
 
   [Test]
-  public void AnArgumentOfAFunctionValue_KeepsItsType()
-    => Assert.That(Emitted("public static class C { public static int F(int n) { System.Func<string, int> g = s => s.Length + n; return g(\"abc\"); } }"), Does.Contain(" = std::string(\"abc\");"));
+  public void AnArgumentOfAFunctionValue_IsTheLiteral()
+    => Assert.That(Emitted("public static class C { public static int F(int n) { System.Func<string, int> g = s => s.Length + n; return g(\"abc\"); } }"), Does.Contain("return ply_nonnull_fn(g)(\"abc\");"));
 
   [Test]
   public void TheOutputOfAProgram_HasTheLineEndsOfEveryPlatform()

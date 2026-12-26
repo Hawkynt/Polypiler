@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Backends.Cpp;
+using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using static Polypiler.Tests.Backends.Cpp.CppTestHarness;
 
@@ -75,6 +76,17 @@ public sealed class CppFunctionValueTests {
       """);
     Assert.That(Eval(module, "Run"), Is.EqualTo(1));
     CompileAndRunAllStandards(module, "#include \"c.hpp\"\n#include <iostream>\nint main() { std::cout << c::run(); }\n", output => Assert.That(output, Is.EqualTo("1")));
+  }
+
+  /// <summary>A constant text and <c>null</c> become what the parameter of the function is.</summary>
+  [Test, Category("Slow")]
+  public void ATextAndNull_AreGivenAsTheParameterTakesThem() {
+    var module = JavaScriptFrontend.Import("m.js", """
+      class A { constructor(k) { /** @type {function(string|null, string): number} */ this.g = (s, t) => (s === null ? k : s.length) * 10 + t.length; } }
+      export function f(n) { n = n | 0; const a = new A(n); return a.g('abc', 'de') * 100 + a.g(null, ''); }
+      """).Module!;
+    Assert.That(Emitted(module), Does.Contain("(\"abc\", \"de\")"));
+    CompileAndRunAllStandards(module, "#include \"m.hpp\"\n#include <iostream>\nint main() { std::cout << m::f(7); }\n", output => Assert.That(output, Is.EqualTo("3270")));
   }
 
   /// <summary>A lambda that captures something has no test for <c>null</c> a compiler would take.</summary>
