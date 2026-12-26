@@ -15,7 +15,7 @@ namespace Polypiler.Core.Backends.Jvm;
 /// <item><see cref="JvmWordWalk"/> finds the values of every variable, parameter and result; a loop whose count is
 /// known is followed pass by pass, so eight times <c>value &lt;&lt; 8 | next</c> is a word.</item>
 /// <item>A result whose every value is in <c>[0, 2^64)</c> is a <c>u64</c>, and so is the arithmetic whose result is, or
-/// of which a mask or a conversion keeps the low bits alone.</item>
+/// of which a mask or a conversion keeps the low bits alone; so is the value of an assignment that is used where it stands (#3723).</item>
 /// <item>A variable or a parameter is a <c>u64</c> where every read of it gives a word or needs its low bits alone.</item>
 /// <item>A function that others than the module can call too has a copy for the calls inside the module (#3400), and so has a method for the calls of its class (#3558).</item>
 /// </list>
@@ -280,6 +280,7 @@ internal static partial class JvmWords {
       IrCall call => facts.ReturnsWord(call.Function),
       IrFieldLoad load => facts.IsHeldField(load.Field) || facts.IsPairField(load.Field),
       IrBinary or IrUnary or IrConditional => this.IsWord(expression),
+      IrBlockValue block => this.IsWord(expression) && this.IsComputed(block.Value),
       _ => this.IsHeldLoad(expression)
     };
 
@@ -359,7 +360,7 @@ internal static partial class JvmWords {
     /// <param name="wanted">How many low bits of the result are wanted, where it is an integer that wraps around.</param>
     private IrExpr? FromWord(IrConvert convert, IrExpr operand, int wanted) {
       var (type, range) = (convert.Type, this.Range(operand));
-      if (!this.IsComputed(operand) && operand is not (IrConvert or IrBinary or IrUnary or IrConditional))
+      if (!this.IsComputed(operand) && operand is not (IrConvert or IrBinary or IrUnary or IrConditional or IrBlockValue))
         return null;
       if (convert.Contract == IrConversion.Wrap && type.Integral.IsInteger)
         return convert with { Operand = this.Low(operand, Math.Min(wanted, type.Integral.Bits)) };
@@ -392,6 +393,8 @@ internal static partial class JvmWords {
           return this.LowOf(load);
         case var load when this.IsHeldLoad(load):
           return this.Inside(load);
+        case IrBlockValue block:
+          return new IrBlockValue(this.Block(block.Body), this.Low(block.Value)) { Origins = expression.Origins };
         case IrConditional choice:
           return new IrConditional(this.Value(choice.Condition), this.Low(choice.WhenTrue, wanted), this.Low(choice.WhenFalse, wanted)) { Origins = expression.Origins };
         case IrConvert { Operand: var operand } when operand.Type.Integral.IsInteger:

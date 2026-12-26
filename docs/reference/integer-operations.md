@@ -373,6 +373,9 @@ it overrides has no copy, and neither has a constructor.
   `block/darkcrypt-e2`, which takes its argument apart into bytes, is called with a `long`.
 - A variable that is read by one of those, by a conversion to text or to a `double`, or by a place outside of the
   function, and that may be no word there, stays a `BigInteger`, and so does what is assigned to it.
+- The value of an assignment that is used where it stands, as in `b = rot(b, 46, a += b)`, is read as the variable
+  behind the assignment is ([#3723](https://github.com/Hawkynt/Polypiler/issues/3723)): under a mask or as a parameter that
+  is a `long` its low 64 bits are enough, and `a` is a `long`. As a part of a number that is two `long` it is a `BigInteger`.
 - An array or a list of which every element is a word is a `long[]`, or a list of `long`, when only variables of the
   module's functions, parameters of functions only the module calls and results of such functions hold it
   ([#3420](https://github.com/Hawkynt/Polypiler/issues/3420)). Places between which the program carries a reference
