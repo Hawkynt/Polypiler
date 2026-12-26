@@ -48,19 +48,22 @@ public sealed class JvmValueBoundsTests {
     var target = JvmProfile.Parse(profile);
     Assert.That(IrVerifier.Verify(module), Is.Empty);
     Assert.That(JvmEmitter.Check(module, target), Is.Empty);
-    // One method per hundred calls: a method of Java ends at 65,535 bytes.
+    // One method per hundred calls: a method of Java ends at 65,535 bytes. A lambda for each would be a class for each.
     var parts = calls.Chunk(100).ToList();
     return RunHarness(JvmEmitter.Emit(module, target), $$"""
       public class Harness {
-        interface Body { Object run(); }
-        static final StringBuilder out = new StringBuilder();
-        static void print(Body body) {
-          try { out.append(body.run()); } catch (ArithmeticException thrown) { out.append("trap"); }
-          out.append('\n');
+        {{string.Join("\n  ", parts.Select((part, index) => $"static Object part{index}(int n) {{ switch (n) {{ {string.Concat(part.Select((call, number) => $"case {number}: return {call}; "))}default: throw new IllegalStateException(); }} }}"))}}
+        static Object run(int part, int n) {
+          switch (part) { {{string.Concat(parts.Select((_, index) => $"case {index}: return part{index}(n); "))}}default: throw new IllegalStateException(); }
         }
-        {{string.Join("\n  ", parts.Select((part, index) => $"static void part{index}() {{ {string.Concat(part.Select(call => $"print(() -> {call}); "))}}}"))}}
         public static void main(String[] args) {
-          {{string.Concat(parts.Select((_, index) => $"part{index}(); "))}}
+          StringBuilder out = new StringBuilder();
+          int[] sizes = { {{string.Join(", ", parts.Select(part => part.Length))}} };
+          for (int part = 0; part < sizes.length; ++part)
+            for (int n = 0; n < sizes[part]; ++n) {
+              try { out.append(run(part, n)); } catch (ArithmeticException thrown) { out.append("trap"); }
+              out.append('\n');
+            }
           System.out.print(out);
         }
       }
