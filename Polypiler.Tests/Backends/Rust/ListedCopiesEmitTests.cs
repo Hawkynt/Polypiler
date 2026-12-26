@@ -75,4 +75,53 @@ public sealed class ListedCopiesEmitTests {
     Assert.That(text, Does.Contain("vec![a]"), text);
   }
 
+  /// <summary>The round keys of <c>block/darkcrypt-dfc.js</c> (#3161): a pair of the running halves, each round's list an element of the array handed back.</summary>
+  private const string Rounds = """
+    /** @param {uint32[]} x @param {uint32[]} y @returns {uint32[]} */
+    function xor64(x, y) {
+      /** @type {uint32[]} */
+      const w = [(x[0] ^ y[0]) >>> 0, (x[1] ^ y[1]) >>> 0];
+      return w;
+    }
+    /** @param {int32} k @returns {uint32[][][]} */
+    function keysOf(k) {
+      /** @type {uint32[][][]} */
+      const keys = new Array(4);
+      /** @type {uint32[]} */
+      let left = [k, 1];
+      /** @type {uint32[]} */
+      let right = [2, k];
+      for (let r = 0; r < 4; r++) {
+        left = xor64(right, left);
+        const t = left; left = right; right = t;
+        /** @type {uint32[][]} */
+        const pair = [left, right];
+        keys[r] = pair;
+      }
+      return keys;
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) {
+      const keys = keysOf(k);
+      let s = 0;
+      for (let r = 0; r < 4; r++) { USE }
+      return s;
+    }
+    """;
+
+  private static string Round(string use) => Rounds.Replace("USE", use);
+
+  /// <summary>Every row a list of the type gives, wherever the list went, is only read: the list holds copies.</summary>
+  [Test]
+  public void AListOfVariablesGivenToAnArray_WhoseRowsOfItsTypeAreOnlyRead_HoldsCopies() {
+    var text = Emitted(Round("s = s * 7 + keys[r][0][0] + keys[r][1][1];"));
+    Assert.That(text, Does.Contain("vec![Some(left.clone()), Some(right.clone())]"), text);
+  }
+
+  [TestCase("keys[r][1][0] = 5; s = s + keys[r][0][1];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowIsWrittenElsewhere_IsRefused")]
+  [TestCase("for (const row of keys[r]) s = s + row[0];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowsAreWalked_IsRefused")]
+  [TestCase("const last = keys[r].pop(); s = s + last[0];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowIsTakenOff_IsRefused")]
+  public void AListOfVariablesGivenToAnArray_WhoseRowsMayBeWritten_IsRefused(string use)
+    => Assert.That(Problems(Round(use)), Has.Some.Contains(Refusal));
+
 }
