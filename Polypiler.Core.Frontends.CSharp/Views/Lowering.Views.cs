@@ -169,6 +169,10 @@ internal sealed partial class Lowering {
         return Node(IrIntrinsicOp.ViewFill, IrType.Void, cleared, Zero(cleared.Type.Element!));
       case "SequenceEqual":
         return Node(IrIntrinsicOp.ViewEqual, IrType.Bool, this.AsView(arguments[0]), this.AsView(arguments[1]));
+      case "StartsWith" or "EndsWith" when method.OriginalDefinition.Parameters[^1].Type is INamedTypeSymbol sought && ViewKind(sought) is not null:
+        return this.ViewEnds(arguments[0], arguments[1], method.Name == "StartsWith");
+      case "StartsWith" or "EndsWith":
+        throw new UnsupportedException(invocation, $"{name} of one value");
       case "ToArray":
         return Utf8(arguments[0]) is { } bytes ? BytesOf(type, bytes) : Node(IrIntrinsicOp.ViewToArray, type, this.Value(arguments[0]));
       case "Cast" or "AsBytes":

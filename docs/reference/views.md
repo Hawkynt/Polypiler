@@ -103,6 +103,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | `v[i]`, `v[^n]`, `.Length`, `.IsEmpty`, `foreach` | element load and store, `ViewLength` |
 | `stackalloc T[n]` into a span | `StackAlloc` |
 | `CopyTo`, `TryCopyTo`, `Fill`, `Clear`, `SequenceEqual`, `ToArray` | `ViewCopy`, `ViewTryCopy`, `ViewFill`, `ViewEqual`, `ViewToArray` |
+| `v.StartsWith(p)`, `v.EndsWith(p)` of two views or arrays (#3454) | `ViewLength(v) >= ViewLength(p)`, then `ViewEqual` of that part of `v` and `p`; the length of a table and of an array of constants is a constant; an operand that is not the same when read again is held in a temporary. The overloads of one value and of a comparer are refused |
 | `MemoryMarshal.Cast<TFrom, TTo>`, `AsBytes` into a read-only span | `Reinterpret` |
 | `MemoryMarshal.Read<T>`, `Write<T>` of a number of more than one byte; `BinaryPrimitives.Read…`/`Write…` on any span of bytes | `LoadLittle`, `StoreLittle`, … |
 | `Memory<T>`, `ReadOnlyMemory<T>` of the same number types as locals, parameters, results and fields of a class that is no record | the memory types |
