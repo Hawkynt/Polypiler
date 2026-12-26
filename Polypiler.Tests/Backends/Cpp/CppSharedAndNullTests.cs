@@ -444,11 +444,11 @@ public sealed class CppSharedAndNullTests {
     Assert.That(text.Contains("std::shared_ptr", StringComparison.Ordinal), Is.EqualTo(hasTwoNames && isWritten), text);
   }
 
-  /// <summary>An array only read is passed by a reference that reads, one written by a reference that writes, one given a new value by value.</summary>
+  /// <summary>An array only read is passed by a reference that reads, one written by a reference that writes, one given a new value by value; the pointer of one that may be <c>null</c> by a reference that reads (#3578).</summary>
   [TestCase("read", "const std::vector<std::int32_t>& data")]
   [TestCase("write", "std::vector<std::int32_t>& data")]
   [TestCase("assign", "std::vector<std::int32_t> data")]
-  [TestCase("test", "std::shared_ptr<std::vector<std::int32_t>> data")]
+  [TestCase("test", "const std::shared_ptr<std::vector<std::int32_t>>& data")]
   public void AParameter_IsPassedAsItIsUsed(string use, string declared) {
     var data = L("data", _ints);
     IrStmt[] body = use switch {

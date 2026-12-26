@@ -29,8 +29,12 @@ occurs"); this pass gives the first kind its native arithmetic back:
   bits depend only on the low bits of their operands. A leaf of any range - also a parameter - enters as
   its low bits. Negative intermediates are fine: `&` works on the infinite two's complement, which the
   wrapped value equals.
+- **The conversion form.** A conversion of `e` that wraps to an integer of at most 64 bits is a mask too: it
+  computes `e` modulo 2^32 or 2^64 by the same closure ([#3326](https://github.com/Hawkynt/Polypiler/issues/3326)).
+  The JavaScript frontend writes one where it holds a masked `BigInt` in `u64`:
+  `state = (state + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn` is the native sum `state + 0x9E3779B97F4A7C15`.
 
-What is neither stays `bigint`.
+What is none of these stays `bigint`.
 
 ## Example
 
@@ -82,6 +86,35 @@ FNV-1a 64 and 32, SplitMix64, xorshift64 and xorshift32 written the idiomatic wa
 the emitted Python and the C# compiler's build, on arguments from 0 to beyond 2^70 and negative; node agrees
 with the interpreter on the emitted JavaScript. No solver, no timeout path.
 
+## Words across functions, in C++
+
+The pass sees one function at a time. The C++ backend goes on over the whole module (`CppWords`,
+[#3626](https://github.com/Hawkynt/Polypiler/issues/3626)). It first writes the functions of `bigint` that
+are one operator where they are called, `AndN(a, b)` as `a & b`, by the rules of
+[O0006](O0006-inlining.md#functions-that-are-one-operator-in-go-and-c). Then a variable, a parameter or
+result of a function only the module calls, and an array a function makes for itself hold `std::uint64_t`
+where either
+
+- every value they are given is in `[0, 2^64)`: masks, types without a sign, `|`, `^`, shifts, sums, products
+  and quotients of such, and what a counted loop gathers, eight times `value = value << 8 | next`; or
+- every read needs their low 64 bits alone, the closure of the mask form, also through another such place.
+
+A shift to the right needs the whole number, so its operand is a word or stays `PlyBigInt`. The round of
+SHA-512 as Cipher writes it, before and after:
+
+```cpp
+PlyBigInt s1 = xor_n(xor_n(rot_r64n(e, 14), rot_r64n(e, 18)), rot_r64n(e, 41));
+PlyBigInt temp2 = and_n(s0 + maj, ply_big_mask64);
+```
+
+```cpp
+std::uint64_t s1 = (rot_r64n(e, 14) ^ rot_r64n(e, 18)) ^ rot_r64n(e, 41);
+std::uint64_t temp2 = s0 + maj;
+```
+
+`x >> n | x << 64 - n` in `rot_r64n` is `std::rotr(x, n)`. Fields, globals, lists, methods and exported
+functions keep `PlyBigInt`. `--opt none` and `--disable-opt O0062` switch it off.
+
 ## When it must not fire
 
 - `2 ** n` for an unbounded `n` stays exact: `2 ** 64` is 18446744073709551616, not 0.
@@ -92,6 +125,8 @@ with the interpreter on the emitted JavaScript. No solver, no timeout path.
   (`... contains >>`).
 - `x << n` under a mask with a count that may reach the width: not narrowed (`shift count may reach
   width`); `(1 << 40) & 0xFFFFFFFF` is 0.
+- A conversion that traps, `u64(a * b)` of a checked language: it needs the exact product to know that it
+  does not fit. One of a right shift, a division, a remainder or a call keeps its exact operand.
 - A value used unmasked as well as masked (`p = a * b; return (p & 0xFFFFFFFF) + p`): `p` stays exact.
 - `-7 // 2` is -4 and `-7 % 2` is 1: the floor operations are the frontend's, which the pass keeps.
 - The result of a method, of a function used as a value, of a function with a lambda in it and of a
@@ -111,5 +146,5 @@ arbitrary-precision integer, ...`, `O0062 not applied (shape): 'F' statement 1: 
 ## Interactions with other passes
 
 Runs first, before the rules of the optimizer, on the module as the frontend made it; it touches only
-`bigint`, so modules of the C# and JavaScript frontends pass unchanged. What it narrows every later integer
+`bigint`, so a module without one passes unchanged. What it narrows every later integer
 pass sees as ordinary fixed-width arithmetic.
