@@ -1,0 +1,337 @@
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Tests.Frontends.JavaScript;
+
+/// <summary>
+/// A field that code the constructor runs reads before the constructor assigns it (#3432): <c>this</c> passed to a function, a
+/// method of <c>this</c> called and an arrow that captures <c>this</c> run before <c>this.n = n</c>, and read <c>undefined</c>, where the
+/// import read the 0 a field of integers starts at. Such a field is the stated type or undefined, as one declared without a value
+/// (#2375); one the constructor, or a method it calls as a statement, assigns before anything sees the object keeps its type.
+/// Every value as node gives it.
+/// </summary>
+[TestFixture]
+public sealed class JavaScriptEarlyFieldTests {
+
+  private const string Source = """
+    class Params {
+      /** @param {int32} n @param {int32} k */
+      constructor(n, k) {
+        /** @type {number} */
+        this.early = edge(this, [3, 5, 7, 9]);
+        /** @type {int32} */
+        this.n = n;
+        /** @type {int32} */
+        this.k = k;
+      }
+    }
+    /** @param {Params} p @param {int32[]} t */
+    function edge(p, t) { const nk = p.n - p.k; let s = 0; for (let j = 0; j < nk; ++j) s += t[j & 3]; return s + nk + 1; }
+    export function run(which) { const p = which === 0 ? new Params(5, 3) : new Params(40000, 2); return p.early + 1000 * edge(p, [3, 5, 7, 9]); }
+    export function late(which) { const p = which === 0 ? new Params(5, 3) : new Params(40000, 2); return edge(p, [3, 5, 7, 9]); }
+    class Method {
+      /** @param {int32} n */
+      constructor(n) {
+        /** @type {number} */
+        this.first = this.peek();
+        /** @type {int32} */
+        this.n = n;
+      }
+      peek() { return this.n + 1; }
+    }
+    export function method(n) { return new Method(n).first; }
+    export function peeked(n) { return new Method(n).peek(); }
+    class Arrow {
+      /** @param {int32} n */
+      constructor(n) {
+        const twice = () => this.n * 2;
+        /** @type {number} */
+        this.first = twice();
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    export function arrow(n) { return new Arrow(n).first; }
+    class Before {
+      /** @param {int32} n */
+      constructor(n) {
+        /** @type {int32} */
+        this.n = n;
+        /** @type {number} */
+        this.first = half(this);
+        /** @type {int32} */
+        this.k = 3;
+      }
+    }
+    /** @param {Before} b */
+    function half(b) { return b.n >> 1; }
+    export function before(n) { const b = new Before(n); return b.first + b.k; }
+    class Setup {
+      /** @param {int32} n */
+      constructor(n) {
+        this.init(n);
+        /** @type {int32} */
+        this.total = this.n + 1;
+      }
+      /** @param {int32} n */
+      init(n) {
+        if (n < 0) return;
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    export function setup(n) { return new Setup(n).total; }
+    class Plain {
+      /** @param {int32} n */
+      constructor(n) {
+        this.init(n);
+        /** @type {int32} */
+        this.total = this.n + 1;
+      }
+      /** @param {int32} n */
+      init(n) {
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    export function plain(n) { return new Plain(n).total; }
+    class Alias {
+      /** @param {int32} n */
+      constructor(n) {
+        const self = this;
+        /** @type {number} */
+        this.first = self.n + 1;
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    export function alias(n) { return new Alias(n).first; }
+    class Both {
+      /** @param {int32} n */
+      constructor(n) {
+        if (n > 0) {
+          /** @type {int32} */
+          this.n = n;
+        } else this.n = -n;
+        /** @type {number} */
+        this.total = this.n + 1;
+      }
+    }
+    export function both(n) { return new Both(n).total; }
+    class Thrown {
+      /** @param {int32} n */
+      constructor(n) {
+        if (n < 0) throw new Error("negative");
+        else {
+          /** @type {int32} */
+          this.n = n;
+        }
+        /** @type {number} */
+        this.total = this.n + 1;
+      }
+    }
+    export function thrown(n) { return new Thrown(n).total; }
+    class Once {
+      /** @param {int32} n */
+      constructor(n) {
+        if (n > 0) {
+          /** @type {int32} */
+          this.n = n;
+        }
+        /** @type {number} */
+        this.total = this.n + 1;
+      }
+    }
+    export function once(n) { return new Once(n).total; }
+    class Getter {
+      /** @param {int32} n */
+      constructor(n) {
+        /** @type {number} */
+        this.first = this.twice;
+        /** @type {int32} */
+        this.n = n;
+      }
+      get twice() { return this.n * 2; }
+    }
+    export function getter(n) { return new Getter(n).first; }
+    class Base {
+      /** @param {int32} n */
+      constructor(n) {
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    class Derived extends Base {
+      /** @param {int32} n */
+      constructor(n) {
+        super(n);
+        /** @type {number} */
+        this.k = this.n + 1;
+      }
+    }
+    export function derived(n) { return new Derived(n).k; }
+    class Box {
+      /** @param {Made} p */
+      constructor(p) {
+        /** @type {number} */
+        this.v = p.n;
+      }
+      size() { return this.v + 1; }
+    }
+    /** @param {Made} p */
+    function make(p) { return new Box(p).size(); }
+    class Made {
+      /** @param {int32} n */
+      constructor(n) {
+        /** @type {number} */
+        this.first = make(this);
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    export function made(n) { return new Made(n).first; }
+    /** @param {Passed} p */
+    function peekN(p) { return p.n + 1; }
+    /** @param {Passed} p @param {function(Passed): number} f */
+    function apply(p, f) { return f(p); }
+    class Passed {
+      /** @param {int32} n */
+      constructor(n) {
+        /** @type {number} */
+        this.first = apply(this, peekN);
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    export function passed(n) { return new Passed(n).first; }
+    const Helpers = {
+      /** @param {Held} p */
+      read(p) { return p.n + 1; }
+    };
+    class Held {
+      /** @param {int32} n */
+      constructor(n) {
+        /** @type {number} */
+        this.first = Helpers.read(this);
+        /** @type {int32} */
+        this.n = n;
+      }
+    }
+    export function held(n) { return new Held(n).first; }
+    /** @param {int32} n */
+    function Legacy(n) {
+      this.twice = function () { return 2; };
+      /** @type {number} */
+      this.first = this.peek();
+      /** @type {int32} */
+      this.n = n;
+    }
+    Legacy.prototype.peek = function () { return this.n + 1; };
+    export function legacy(n) { return new Legacy(n).first + new Legacy(n).twice(); }
+    class Store {
+      /** @param {int32} n */
+      constructor(n) {
+        this.v = n;
+        /** @type {number} */
+        this.first = this.k + 1;
+        /** @type {int32} */
+        this.k = 2;
+      }
+      /** @param {int32} x */
+      set v(x) { this.m = x; }
+    }
+    export function store(n) { const s = new Store(n); return s.first; }
+    """;
+
+  private static readonly System.Lazy<IrModule> _module = new(() => {
+    var imported = JavaScriptFrontend.Import("early.mjs", Source);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    return imported.Module!;
+  });
+
+  private static IrType Field(string type, string name)
+    => _module.Value.Types.OfType<IrClassType>().Single(candidate => candidate.Name == type).Fields.Single(candidate => candidate.Name == name).Type;
+
+  private static object? Call(string function, double argument) => IrInterpreter.Call(_module.Value, function, [argument]);
+
+  [TestCase(0)]
+  [TestCase(1)]
+  public void AFieldReadThroughThisHandedOnBeforeItIsStored_IsUndefined(int which)
+    => Assert.That(Call("run", which), Is.NaN);
+
+  [TestCase(0, 11d)]
+  [TestCase(1, 279983d)]
+  public void TheSameFieldReadOnceTheConstructorStoredIt_IsItsValue(int which, double expected)
+    => Assert.That(Call("late", which), Is.EqualTo(expected));
+
+  [TestCase("Params", "n")]
+  [TestCase("Params", "k")]
+  [TestCase("Setup", "n")]
+  public void AFieldReadBeforeItIsDefinitelyAssigned_IsTheTypeOrUndefined(string type, string name)
+    => Assert.That(Field(type, name).IsOptional, Is.True);
+
+  [TestCase("Before", "n")]
+  [TestCase("Before", "k")]
+  [TestCase("Plain", "n")]
+  [TestCase("Plain", "total")]
+  public void AFieldAssignedBeforeAnythingReadsIt_KeepsItsType(string type, string name)
+    => Assert.That(Field(type, name).IsOptional, Is.False);
+
+  [Test]
+  public void AMethodOfThisCalledBeforeTheStore_ReadsUndefined()
+    => Assert.That(Call("method", 4), Is.NaN);
+
+  [Test]
+  public void TheMethodCalledOnceTheObjectIsMade_ReadsTheValue()
+    => Assert.That(Call("peeked", 4), Is.EqualTo(5d));
+
+  [Test]
+  public void AnArrowThatCapturesThisCalledBeforeTheStore_ReadsUndefined()
+    => Assert.That(Call("arrow", 4), Is.NaN);
+
+  [Test]
+  public void AFieldStoredBeforeThisIsHandedOn_IsItsValue()
+    => Assert.That(Call("before", 9), Is.EqualTo(7d));
+
+  [TestCase(4, 5d)]
+  [TestCase(-1, double.NaN)]
+  public void AMethodTheConstructorCallsThatMayReturnBeforeTheStore_LeavesTheFieldUndefined(int n, double expected)
+    => Assert.That(Call("setup", n), Is.EqualTo(expected));
+
+  [TestCase(4, 5d)]
+  [TestCase(-1, 0d)]
+  public void AMethodTheConstructorCallsThatAlwaysStores_AssignsTheField(int n, double expected)
+    => Assert.That(Call("plain", n), Is.EqualTo(expected));
+
+
+  [TestCase("alias", 4, double.NaN)]
+  [TestCase("once", 4, 5d)]
+  [TestCase("once", -4, double.NaN)]
+  [TestCase("getter", 4, double.NaN)]
+  [TestCase("made", 4, double.NaN)]
+  [TestCase("passed", 4, double.NaN)]
+  [TestCase("held", 4, double.NaN)]
+  [TestCase("both", 4, 5d)]
+  [TestCase("both", -4, 5d)]
+  [TestCase("thrown", 4, 5d)]
+  [TestCase("derived", 4, 5d)]
+  [TestCase("legacy", 4, double.NaN)]
+  [TestCase("store", 4, double.NaN)]
+  public void EachWayThisReachesAReadBeforeTheStore_GivesTheValueNodeGives(string function, int n, double expected)
+    => Assert.That(Call(function, n), Is.EqualTo(expected));
+
+  [TestCase("Alias", true)]
+  [TestCase("Once", true)]
+  [TestCase("Getter", true)]
+  [TestCase("Made", true)]
+  [TestCase("Passed", true)]
+  [TestCase("Held", true)]
+  [TestCase("Legacy", true)]
+  [TestCase("Both", false)]
+  [TestCase("Thrown", false)]
+  public void AFieldIsTheTypeOrUndefinedExactlyWhereSomethingMayReadItEarly(string type, bool optional)
+    => Assert.That(Field(type, "n").IsOptional, Is.EqualTo(optional));
+
+}
