@@ -170,6 +170,19 @@ aload_1; arraylength; dload_3; d2i; invokestatic Integer.compareUnsigned; ifle; 
 aload_1; arraylength; lload_3; l2i; invokestatic Integer.compareUnsigned; ifle; aload_1; lload_3; l2i; iaload
 ```
 
+In front of that pass, a call of a function whose whole body returns its one `f64` parameter converted to an integer,
+such as `function ToUint32(value) { return value >>> 0; }`, is that conversion
+([#3460](https://github.com/Hawkynt/Polypiler/issues/3460), `JvmConversionCalls.cs`), so that both passes see that the sum
+it is given, or the variable that holds the sum, is converted. The argument has to be a tree of integers of at most 32 bits,
+whole constants and variables that stays below 2^53. Every other call stays, among them one of a product a double rounds.
+
+```text
+// ToUint32(a + b) of two unsigned words, before
+iload_0; i2l; ldc2_w 4294967295l; land; l2d; iload_1; i2l; ldc2_w 4294967295l; land; l2d; dadd; invokestatic ToUint32
+// after
+iload_0; iload_1; iadd
+```
+
 ## What it does
 
 JavaScript numerics arrive as doubles. [#255](https://github.com/Hawkynt/Polypiler/issues/255) types single operations whose operands are proven
