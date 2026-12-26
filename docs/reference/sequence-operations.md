@@ -185,7 +185,9 @@ array are joined where a value goes from one to another, in both directions and 
 it does not know, a function value, a thrown value - joins one place of every such value. Where a frozen
 Array may leave the file - a variable it exports, the result of a function or a member outside code may
 call, a field of a class outside code may hold an object of - outside code may hand it back, and the
-parameters of those functions may hold it; where none may leave, a caller from outside passes none. Where no Array a write may reach is
+parameters of those functions may hold it; where none may leave, a caller from outside passes none. A
+variable leaves only by an export of its own top-level declaration: what a script declares at its top
+level stays in the translation, as the locals of an UMD factory stay in node. Where no Array a write may reach is
 ever frozen, or where the write reads a fresh local of its own before the only freezes of it, in a block
 no loop repeats, the write is made as before. Where the variable it reads holds a frozen Array on every
 path - a `const` whose declaration freezes it, or one an earlier statement `Object.freeze(v)` of an
