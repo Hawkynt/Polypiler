@@ -219,8 +219,8 @@ public static partial class GoEmitter {
     /// calls of an expression in lexical order, but not the reads of an element, a field or a global
     /// around them, nor the statements an operand needs. Where a later operand calls or needs
     /// statements, an earlier one that reads what that could change, or may panic in front of what it does, is taken
-    /// into a temporary first (<see cref="IsSeenBy"/>, <see cref="IsOrdered"/>); a variable that none of them writes is
-    /// read where it stands.
+    /// into a temporary first (<see cref="IsSeenBy"/>, <see cref="IsOrdered"/>), as is one that reads a variable a closure
+    /// writes in front of any call (#3718), unless it is a call itself; a variable that none of them writes is read where it stands.
     /// </summary>
     private GoExpr[] Operands(params IReadOnlyList<IrExpr> operands) {
       var written = operands.Select(this.Capture).ToArray();
@@ -232,7 +232,7 @@ public static partial class GoEmitter {
         var hoist = !IsConstant(value) && operands[index] is not IrConst and not IrConstRef && !this.IsFixed(operands[index])
           && (IsPassed(operands, index) || (value is GoIdent && operands[index] is IrLocalRef { Local: { Type.IsStruct: false } local }
             ? later.Any(next => this.MayWrite(operands[next], local))
-            : later.Any(next => written[next].Prelude.Count > 0 && this.IsOrdered(operands[index], operands[next])) || (this.ReadsState(operands[index]) && later.Any(next => this.Calls(operands[next]) && this.IsSeenBy(operands[index], operands[next])))));
+            : (!this.IsCalled(operands[index]) && ReadBy(operands[index]).Any(this._shared.Contains) && later.Any(next => this.Calls(operands[next]))) || later.Any(next => written[next].Prelude.Count > 0 && this.IsOrdered(operands[index], operands[next])) || (this.ReadsState(operands[index]) && later.Any(next => this.Calls(operands[next]) && this.IsSeenBy(operands[index], operands[next])))));
         results[index] = hoist ? this.Hoist(value, operands[index].Type) : value;
       }
 
