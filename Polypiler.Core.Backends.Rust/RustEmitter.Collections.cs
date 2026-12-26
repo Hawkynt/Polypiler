@@ -302,14 +302,28 @@ public static partial class RustEmitter {
 
     /// <summary>
     /// Whether the rows of a list made of copies are only ever read: those of the variable it is declared with, wherever
-    /// it goes; for a list no variable of the function holds, those of every list of its type in the module.
+    /// it goes; for a list no variable of the function holds, those of every list of its type in the module. A variable
+    /// whose list goes where its rows cannot be followed - an element of an array, <c>keys[r] = pair</c> of
+    /// <c>block/darkcrypt-dfc.js</c> (#3161) - holds a list whose rows are only read where no list of its type in the
+    /// module gives a row but by its index, and every row so given is only read.
     /// </summary>
     private bool ListedRowsOnlyRead(IrCollection list) {
-      var fields = new HashSet<IrField>(ReferenceEqualityComparer.Instance);
       if (IrClosures.Within(this._function.Body).OfType<IrDeclare>().FirstOrDefault(declare => ReferenceEquals(declare.Initializer, list)) is { } declared)
-        return this.RowsOnlyRead(declared.Local, [this._function], [], fields);
+        return this.RowsOnlyRead(declared.Local, [this._function], [], new HashSet<IrField>(ReferenceEqualityComparer.Instance))
+          || this.RowsGivenOnlyByIndex(list.Type) && this.RowsOfTypeOnlyRead(list.Type);
 
-      return this.OnlyRead(value => value is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var other, _] } && other.Type == list.Type, this._module.Functions, [], fields);
+      return this.RowsOfTypeOnlyRead(list.Type);
+    }
+
+    /// <summary>Whether every row a list of the type gives anywhere in the module, by its index, is only read.</summary>
+    private bool RowsOfTypeOnlyRead(IrType type)
+      => this.OnlyRead(value => value is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var other, _] } && other.Type == type, this._module.Functions, [], new HashSet<IrField>(ReferenceEqualityComparer.Instance));
+
+    /// <summary>Whether no list of the type gives a row in the module but by its index: none is taken off its end, copied into an array or walked.</summary>
+    private bool RowsGivenOnlyByIndex(IrType type) {
+      var statements = this._module.Functions.SelectMany(function => IrClosures.Within(function.Body)).ToList();
+      return statements.All(statement => statement is not IrForEachCollection loop || loop.Collection.Type != type)
+        && statements.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).All(node => node is not IrCollection { Op: IrCollectionOp.ListRemoveLast or IrCollectionOp.ListCopyToArray, Arguments: [var other, ..] } || other.Type != type);
     }
 
     /// <summary>
