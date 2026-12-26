@@ -18,6 +18,7 @@ public sealed class VBScriptOneArrayTests {
     using System;
     using System.Collections.Generic;
     public sealed class H { public int[] A = new int[4]; public Memory<int> M; public Func<int> Read; }
+    public sealed class Taker { public int N; public Taker(int[] a) { a[1] = 6; N = 100; } }
     public struct S { public int[] A; public int N; public S(int[] a, int n) { A = a; N = n; } }
     public static class T {
       static int[] G = new int[3];
@@ -30,6 +31,10 @@ public sealed class VBScriptOneArrayTests {
       static int Call(int[] a, Action f) { f(); return a[0]; }
       static int[] Kept(H h) { var a = new int[2]; h.M = a.AsMemory(); return a; }
       static IEnumerable<int> Items(int[] a) { yield return a[0]; a[1] = 5; yield return a[1]; }
+      static void Set(int[] a) { a[0] = 7; }
+      static int Give(int[] a) { a[0] = 7; return a[1]; }
+      static void SetRaise(int[] a) { a[0] = 7; throw new InvalidOperationException("x"); }
+      static IEnumerable<int> OwnArray() { var a = new int[] { 1, 2 }; Func<int> g = () => a[0] * 10 + a[1]; Set(a); var t = new Taker(a); yield return g() + t.N; }
       static int Replace(int[] a) { Func<int> f = () => a[0]; a[0] = 7; a = new int[] { 3 }; return f(); }
       static int Sum(S s) { s.A[0] = 5; s.N = 9; return s.A[0] + s.N; }
       static S Make(int n) { var a = new int[2]; a[0] = n; return new S(a, n); }
@@ -50,6 +55,10 @@ public sealed class VBScriptOneArrayTests {
       public static int After() { var a = new int[] { 1, 2 }; var f = Later(a); f(); return a[0]; }
       public static int ArrayAndClosure() { var a = new int[] { 1, 2 }; return Call(a, () => a[0] = 7); }
       public static int IteratorLater() { var a = new int[2]; var q = Items(a); a[0] = 7; var n = 0; foreach (var x in q) n = n * 10 + x; return n * 10 + a[1]; }
+      public static int CalledAndReferenced() { var a = new int[] { 1, 2 }; var s = a.AsSpan(); Action<int[]> f = Set; Set(a); var r = s[0]; s[0] = 1; f(a); return r * 10 + s[0]; }
+      public static int GivenAndReferenced() { var a = new int[] { 1, 2 }; var s = a.AsSpan(); Func<int[], int> f = Give; return Give(a) * 100 + s[0] * 10 + f(a); }
+      public static int RaisedAndReferenced() { var a = new int[] { 1, 2 }; var s = a.AsSpan(); Action<int[]> f = SetRaise; try { SetRaise(a); } catch (InvalidOperationException) { } return s[0]; }
+      public static int InAnIterator() { var n = 0; foreach (var x in OwnArray()) n += x; return n; }
       public static int CapturedReplaced() { var a = new int[] { 1 }; return Replace(a) * 10 + a[0]; }
       public static int CapturedEachPass() { var l = new List<Func<int>>(); for (var i = 0; i < 2; ++i) { var a = new int[1]; l.Add(() => a[0]); var b = a; b[0] = i + 3; } return l[0]() * 10 + l[1](); }
       public static int InAStructure() { var a = new int[2]; var s = new S(a, 1); a[0] = 7; return s.A[0]; }
@@ -67,7 +76,7 @@ public sealed class VBScriptOneArrayTests {
 
   private static readonly (string Function, int Value)[] _values = [
     ("KeptField", 7), ("KeptGlobal", 7), ("KeptElement", 7), ("CopyIntoField", 4), ("FieldSeenByView", 73), ("ChosenView", 70), ("CapturedView", 7), ("ViewThenAlias", 7), ("ReturnedBesideItsMemory", 7),
-    ("ArrayAndView", 8778), ("ReadArrayAndView", 8), ("RaisedWithAView", 7), ("GlobalAndParameter", 7), ("OneArrayTwice", 7), ("After", 7), ("ArrayAndClosure", 7), ("IteratorLater", 755), ("CapturedReplaced", 37), ("CapturedEachPass", 34),
+    ("ArrayAndView", 8778), ("ReadArrayAndView", 8), ("RaisedWithAView", 7), ("GlobalAndParameter", 7), ("OneArrayTwice", 7), ("After", 7), ("ArrayAndClosure", 7), ("IteratorLater", 755), ("CalledAndReferenced", 77), ("GivenAndReferenced", 272), ("RaisedAndReferenced", 7), ("InAnIterator", 176), ("CapturedReplaced", 37), ("CapturedEachPass", 34),
     ("InAStructure", 7), ("CopiedStructure", 71), ("PassedStructure", 1451), ("OutOfAStructure", 7), ("ViewOfAStructure", 7), ("CapturedAlias", 7), ("CapturedLater", 1), ("CapturedOptional", 7), ("BytesOfAField", 1799), ("MovedIntoAStructure", 66)
   ];
 
