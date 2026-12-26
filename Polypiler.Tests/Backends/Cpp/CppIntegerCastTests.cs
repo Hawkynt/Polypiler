@@ -30,6 +30,7 @@ public sealed class CppIntegerCastTests {
   private static readonly IrLocal _l = L("l", IrType.I64);
   private static readonly IrLocal _w = L("w", IrType.U64);
   private static readonly IrLocal _t = L("t", IrType.Bool);
+  private static readonly IrLocal _x = L("x", IrType.List(IrType.U32));
 
   private static IrConvert To(IrType type, IrExpr operand) => new(type, operand);
 
@@ -39,51 +40,77 @@ public sealed class CppIntegerCastTests {
 
   private static IEnumerable<TestCaseData> Texts() {
     static TestCaseData Row(string name, IrExpr value, string text) => new TestCaseData(value, text).SetArgDisplayNames(name);
-    yield return Row("unsigned sum", Bin(IrBinaryOp.Add, R(_u), R(_v)), "(u + v)");
-    yield return Row("unsigned, nested", Bin(IrBinaryOp.Multiply, Bin(IrBinaryOp.Xor, R(_u), To(IrType.U32, R(_b))), U(16777619)), "((u ^ static_cast<std::uint32_t>(b)) * 16777619u)");
+    yield return Row("unsigned sum", Bin(IrBinaryOp.Add, R(_u), R(_v)), "u + v");
+    yield return Row("unsigned, nested", Bin(IrBinaryOp.Multiply, Bin(IrBinaryOp.Xor, R(_u), To(IrType.U32, R(_b))), U(16777619)), "(u ^ static_cast<std::uint32_t>(b)) * 16777619u");
     yield return Row("signed sum", Bin(IrBinaryOp.Add, R(_i), I(1)), "static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 1u)");
     yield return Row("signed, nested", Bin(IrBinaryOp.Subtract, Bin(IrBinaryOp.Multiply, R(_i), R(_j)), R(_i)),
       "static_cast<std::int32_t>((static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(j)) - static_cast<std::uint32_t>(i))");
     yield return Row("a negative constant added", Bin(IrBinaryOp.Add, R(_i), I(-5)), "static_cast<std::int32_t>(static_cast<std::uint32_t>(i) - 5u)");
     yield return Row("a negative constant subtracted", Bin(IrBinaryOp.Subtract, R(_l), I64(-5)), "static_cast<std::int64_t>(static_cast<std::uint64_t>(l) + 5ULL)");
     yield return Row("the smallest constant added", Bin(IrBinaryOp.Add, R(_i), I(int.MinValue)), "static_cast<std::int32_t>(static_cast<std::uint32_t>(i) - 2147483648u)");
-    yield return Row("signed mask", Bin(IrBinaryOp.And, R(_i), I(255)), "(i & 255)");
+    yield return Row("signed mask", Bin(IrBinaryOp.And, R(_i), I(255)), "i & 255");
     yield return Row("signed or of bytes", Bin(IrBinaryOp.Or, Bin(IrBinaryOp.ShiftLeft, To(IrType.I32, R(_b)), I(8)), To(IrType.I32, R(_b))),
       "static_cast<std::int32_t>((static_cast<std::uint32_t>(b) << 8) | static_cast<std::uint32_t>(b))");
     yield return Row("signed or around a sum", Bin(IrBinaryOp.Or, R(_i), Bin(IrBinaryOp.And, I(7), Bin(IrBinaryOp.Add, R(_i), R(_j)))),
       "static_cast<std::int32_t>(static_cast<std::uint32_t>(i) | (7u & (static_cast<std::uint32_t>(i) + static_cast<std::uint32_t>(j))))");
-    yield return Row("complement, signed", new IrUnary(IrUnaryOp.BitNot, R(_i)), "(~i)");
-    yield return Row("complement, unsigned", new IrUnary(IrUnaryOp.BitNot, R(_u)), "(~u)");
+    yield return Row("complement, signed", new IrUnary(IrUnaryOp.BitNot, R(_i)), "~i");
+    yield return Row("complement, unsigned", new IrUnary(IrUnaryOp.BitNot, R(_u)), "~u");
     yield return Row("complement of a sum", new IrUnary(IrUnaryOp.BitNot, Bin(IrBinaryOp.Add, R(_i), I(1))), "static_cast<std::int32_t>(~(static_cast<std::uint32_t>(i) + 1u))");
     yield return Row("negation", new IrUnary(IrUnaryOp.Negate, R(_i)), "static_cast<std::int32_t>(0u - static_cast<std::uint32_t>(i))");
-    yield return Row("shift by a constant", Bin(IrBinaryOp.ShiftLeft, R(_u), I(33)), "(u << 1)");
-    yield return Row("shift by a value", Bin(IrBinaryOp.ShiftRight, R(_u), R(_i)), "(u >> (i & 31))");
-    yield return Row("shift by a masked value", Bin(IrBinaryOp.ShiftRight, R(_u), Bin(IrBinaryOp.And, R(_i), I(31))), "(u >> (i & 31))");
-    yield return Row("shift by a wider mask", Bin(IrBinaryOp.ShiftRight, R(_u), Bin(IrBinaryOp.And, R(_i), I(63))), "(u >> ((i & 63) & 31))");
-    yield return Row("signed shift right", Bin(IrBinaryOp.ShiftRight, R(_i), I(4)), "(i >> 4)");
+    yield return Row("shift by a constant", Bin(IrBinaryOp.ShiftLeft, R(_u), I(33)), "u << 1");
+    yield return Row("shift by a value", Bin(IrBinaryOp.ShiftRight, R(_u), R(_i)), "u >> (i & 31)");
+    yield return Row("shift by a masked value", Bin(IrBinaryOp.ShiftRight, R(_u), Bin(IrBinaryOp.And, R(_i), I(31))), "u >> (i & 31)");
+    yield return Row("shift by a wider mask", Bin(IrBinaryOp.ShiftRight, R(_u), Bin(IrBinaryOp.And, R(_i), I(63))), "u >> ((i & 63) & 31)");
+    yield return Row("signed shift right", Bin(IrBinaryOp.ShiftRight, R(_i), I(4)), "i >> 4");
     yield return Row("signed shift right of a constant", Bin(IrBinaryOp.ShiftRight, I64(-9), R(_i)), "static_cast<std::int64_t>(-9LL >> (i & 63))");
     yield return Row("logical shift right of a signed value", Bin(IrBinaryOp.ShiftRightLogical, R(_i), I(4)), "static_cast<std::int32_t>(static_cast<std::uint32_t>(i) >> 4)");
-    yield return Row("64 bits", Bin(IrBinaryOp.Xor, R(_w), R(_w)), "(w ^ w)");
+    yield return Row("64 bits", Bin(IrBinaryOp.Xor, R(_w), R(_w)), "w ^ w");
     yield return Row("64 bits with a literal", Bin(IrBinaryOp.Multiply, R(_w), U64(3)), "static_cast<std::uint64_t>(w * 3ULL)");
     yield return Row("64 bits, a literal inside", Bin(IrBinaryOp.Add, R(_w), Bin(IrBinaryOp.Multiply, R(_w), U64(3))), "static_cast<std::uint64_t>(w + (w * 3ULL))");
     yield return Row("64 bits, signed mask", Bin(IrBinaryOp.And, R(_l), I64(255)), "static_cast<std::int64_t>(l & 255LL)");
-    yield return Row("64 bits with a literal, compared", Bin(IrBinaryOp.NotEqual, Bin(IrBinaryOp.And, R(_w), U64(1)), U64(0)), "((w & 1ULL) != 0ULL)");
-    yield return Row("64 bits, signed mask, compared", Bin(IrBinaryOp.Less, I64(0), Bin(IrBinaryOp.And, R(_l), I64(255))), "(0LL < (l & 255LL))");
-    yield return Row("signed sum, compared", Bin(IrBinaryOp.Less, Bin(IrBinaryOp.Add, R(_i), I(1)), R(_j)), "(static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 1u) < j)");
+    yield return Row("64 bits with a literal, compared", Bin(IrBinaryOp.NotEqual, Bin(IrBinaryOp.And, R(_w), U64(1)), U64(0)), "(w & 1ULL) != 0ULL");
+    yield return Row("64 bits, signed mask, compared", Bin(IrBinaryOp.Less, I64(0), Bin(IrBinaryOp.And, R(_l), I64(255))), "0LL < (l & 255LL)");
+    yield return Row("signed sum, compared", Bin(IrBinaryOp.Less, Bin(IrBinaryOp.Add, R(_i), I(1)), R(_j)), "static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 1u) < j");
     yield return Row("low half of a product", To(IrType.U32, Bin(IrBinaryOp.Multiply, R(_w), R(_w))), "static_cast<std::uint32_t>(w * w)");
     yield return Row("to the other sign", To(IrType.U32, R(_i)), "static_cast<std::uint32_t>(i)");
-    yield return Row("to the other sign, computed", To(IrType.U32, Bin(IrBinaryOp.Add, R(_i), I(1))), "(static_cast<std::uint32_t>(i) + 1u)");
+    yield return Row("to the other sign, computed", To(IrType.U32, Bin(IrBinaryOp.Add, R(_i), I(1))), "static_cast<std::uint32_t>(i) + 1u");
     yield return Row("there and back", To(IrType.I32, To(IrType.U32, R(_i))), "i");
     yield return Row("through a wider type", To(IrType.U8, To(IrType.I32, To(IrType.U32, R(_w)))), "static_cast<std::uint8_t>(w)");
     yield return Row("through a narrower type", To(IrType.U32, To(IrType.U8, R(_u))), "static_cast<std::uint32_t>(static_cast<std::uint8_t>(u))");
     yield return Row("the sign of a byte", To(IrType.U32, R(_s)), "static_cast<std::uint32_t>(s)");
     yield return Row("low byte of a signed product", To(IrType.U8, Bin(IrBinaryOp.Multiply, R(_i), R(_j))), "static_cast<std::uint8_t>(static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(j))");
-    yield return Row("a choice", Bin(IrBinaryOp.Add, R(_u), new IrConditional(R(_t), R(_u), U(0))), "(u + (t ? u : 0u))");
-    yield return Row("a choice of 64 bits", Bin(IrBinaryOp.Xor, R(_w), new IrConditional(R(_t), R(_w), U64(0))), "(w ^ static_cast<std::uint64_t>(t ? w : 0ULL))");
-    yield return Row("rotation", Rotl(Bin(IrBinaryOp.Add, R(_u), R(_v)), I(13)), "std::rotl((u + v), 13)");
+    yield return Row("a choice", Bin(IrBinaryOp.Add, R(_u), new IrConditional(R(_t), R(_u), U(0))), "u + (t ? u : 0u)");
+    yield return Row("a choice of 64 bits", Bin(IrBinaryOp.Xor, R(_w), new IrConditional(R(_t), R(_w), U64(0))), "w ^ static_cast<std::uint64_t>(t ? w : 0ULL)");
+    yield return Row("rotation", Rotl(Bin(IrBinaryOp.Add, R(_u), R(_v)), I(13)), "std::rotl(u + v, 13)");
     yield return Row("rotation of a signed value", Rotl(R(_i), R(_j)), "static_cast<std::int32_t>(std::rotl(static_cast<std::uint32_t>(i), j))");
     yield return Row("rotation of a byte", Rotl(R(_b), I(3)), "std::rotl(b, 3)");
     yield return Row("rotation of a literal", Rotl(U64(5), R(_i)), "static_cast<std::uint64_t>(std::rotl(5ULL, i))");
+    IrExpr Xor(IrExpr left, IrExpr right) => Bin(IrBinaryOp.Xor, left, right);
+    var (u, v) = (To(IrType.I32, R(_u)), To(IrType.I32, R(_v)));
+    yield return Row("rotations combined", Xor(Rotl(R(_u), I(1)), Rotl(R(_u), I(2))), "std::rotl(u, 1) ^ std::rotl(u, 2)");
+    yield return Row("bits of unsigned values, unsigned", To(IrType.U32, Xor(u, v)), "u ^ v");
+    yield return Row("bits of unsigned values, nested", To(IrType.U32, Bin(IrBinaryOp.And, u, Xor(v, new IrUnary(IrUnaryOp.BitNot, u)))), "u & (v ^ (~u))");
+    yield return Row("bits of unsigned values, signed", Xor(u, v), "static_cast<std::int32_t>(u ^ v)");
+    yield return Row("bits of unsigned values, wider", To(IrType.I64, Xor(u, v)), "static_cast<std::int64_t>(static_cast<std::int32_t>(u ^ v))");
+    yield return Row("bits of unsigned values, 64 bits", To(IrType.U64, Xor(To(IrType.I64, R(_w)), To(IrType.I64, R(_w)))), "w ^ w");
+    yield return Row("bits of both signs, unsigned", To(IrType.U32, Xor(R(_i), u)), "static_cast<std::uint32_t>(i) ^ u");
+    yield return Row("bits of both signs, signed", Xor(R(_i), u), "i ^ static_cast<std::int32_t>(u)");
+    yield return Row("bits of signed values, unsigned", To(IrType.U32, Xor(R(_i), R(_j))), "static_cast<std::uint32_t>(i ^ j)");
+    yield return Row("bits of signed values, one of them alone", To(IrType.U32, Bin(IrBinaryOp.And, R(_i), I(255))), "static_cast<std::uint32_t>(i & 255)");
+    yield return Row("complement of an unsigned value, unsigned", To(IrType.U32, new IrUnary(IrUnaryOp.BitNot, u)), "~u");
+    yield return Row("complement of an unsigned value, signed", new IrUnary(IrUnaryOp.BitNot, u), "~static_cast<std::int32_t>(u)");
+    yield return Row("low byte of unsigned bits", To(IrType.U8, Bin(IrBinaryOp.And, To(IrType.I32, Bin(IrBinaryOp.ShiftRightLogical, R(_u), I(8))), I(255))), "static_cast<std::uint8_t>((u >> 8) & 255u)");
+    yield return Row("bits of a wider value", To(IrType.U32, Xor(To(IrType.I32, R(_w)), u)), "static_cast<std::uint32_t>(w) ^ u");
+    var (b, s) = (To(IrType.I32, R(_b)), To(IrType.I32, R(_s)));
+    yield return Row("bytes combined", To(IrType.U8, Xor(b, b)), "static_cast<std::uint8_t>(b ^ b)");
+    yield return Row("bytes combined, unsigned", To(IrType.U32, Xor(b, b)), "static_cast<std::uint32_t>(b ^ b)");
+    yield return Row("a byte masked", Bin(IrBinaryOp.And, b, I(1)), "b & 1");
+    yield return Row("a byte widened twice", Xor(R(_i), To(IrType.I32, To(IrType.U32, R(_s)))), "i ^ s");
+    yield return Row("a byte beside unsigned bits", To(IrType.U32, Xor(b, u)), "static_cast<std::uint32_t>(b) ^ u");
+    yield return Row("complement of a byte", new IrUnary(IrUnaryOp.BitNot, s), "~static_cast<std::int32_t>(s)");
+    var element = new IrCollection(IrCollectionOp.ListGet, IrType.U32, [R(_x), R(_i)]);
+    yield return Row("elements of a list", Xor(element, element), "ply_at(x, i) ^ ply_at(x, i)");
+    yield return Row("a length masked", Bin(IrBinaryOp.And, new IrCollection(IrCollectionOp.ListCount, IrType.I32, [R(_x)]), I(7)), "static_cast<std::int32_t>(x.size()) & 7");
     yield return Row("set bits", Count(IrIntrinsicOp.PopCount, R(_u)), "std::popcount(u)");
     yield return Row("set bits of a signed byte", Count(IrIntrinsicOp.PopCount, R(_s)), "std::popcount(static_cast<std::uint8_t>(s))");
   }
@@ -126,7 +153,7 @@ public sealed class CppIntegerCastTests {
     // The parentheses in a literal are none of the text, which is left as it is then.
     static IrExpr First(string text) => new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [new IrStrConst(text), I(0)]);
     Assert.That(Source(To(IrType.I32, new IrConditional(R(_t), First("("), First(")"))), CppProfile.Cpp20),
-      Does.Contain("  return static_cast<std::int32_t>((t ? ply_str_at(std::string(\"(\"), 0) : ply_str_at(std::string(\")\"), 0)));\n"));
+      Does.Contain("  return static_cast<std::int32_t>(t ? ply_str_at(std::string(\"(\"), 0) : ply_str_at(std::string(\")\"), 0));\n"));
     Assert.That(Source(To(IrType.U8, Bin(IrBinaryOp.And, Bin(IrBinaryOp.Or, R(_i), R(_j)), Bin(IrBinaryOp.Xor, R(_i), R(_j)))), CppProfile.Cpp20), Does.Contain("  return static_cast<std::uint8_t>((i | j) & (i ^ j));\n"));
   }
 
@@ -139,12 +166,27 @@ public sealed class CppIntegerCastTests {
       foreach (var op in new[] { IrBinaryOp.Add, IrBinaryOp.Subtract, IrBinaryOp.Multiply, IrBinaryOp.And, IrBinaryOp.Or, IrBinaryOp.Xor }) {
         cases.Add(type, [a, b], Bin(op, R(a), R(b)));
         cases.Add(type, [a, b], new IrUnary(IrUnaryOp.BitNot, Bin(op, Bin(IrBinaryOp.Add, R(a), R(b)), Bin(IrBinaryOp.And, R(b), R(a)))));
+        // The bits of the other sign, taken in either type (#3510).
+        var other = type.Bits == 64 ? type.IsSigned ? IrType.U64 : IrType.I64 : type.IsSigned ? IrType.U32 : IrType.I32;
+        var bits = Bin(IrBinaryOp.Xor, new IrUnary(IrUnaryOp.BitNot, To(other, R(a))), Bin(op, To(other, R(b)), To(other, R(a))));
+        cases.Add(type, [a, b], To(type, bits));
+        cases.Add(other, [a, b], bits);
+        cases.Add(IrType.U8, [a, b], To(IrType.U8, bits));
+        cases.Add(IrType.I64, [a, b], To(IrType.I64, bits));
         foreach (var constant in Values(type))
           cases.Add(type, [a], Bin(op, R(a), C(type, constant)));
       }
 
       if (type.IsSigned)
         cases.Add(type, [a], new IrUnary(IrUnaryOp.Negate, R(a)));
+    }
+
+    // Values of fewer bits, which C++ promotes (#3510).
+    foreach (var type in _integers.Except(_wide)) {
+      var (a, b) = (L("a", type), L("b", type));
+      foreach (var op in new[] { IrBinaryOp.And, IrBinaryOp.Or, IrBinaryOp.Xor })
+        foreach (var result in _integers)
+          cases.Add(result, [a, b], To(result, Bin(op, To(IrType.I32, R(a)), Bin(IrBinaryOp.Xor, new IrUnary(IrUnaryOp.BitNot, To(IrType.I32, R(b))), To(IrType.I32, To(IrType.U32, R(a)))))));
     }
 
     cases.Check(standard);
@@ -215,12 +257,12 @@ public sealed class CppIntegerCastTests {
   }
 
   private static string Source(IrExpr value, CppProfile profile)
-    => Text(new("Casts", [Function("f", value.Type, [_u, _v, _i, _j, _b, _s, _l, _w, _t], new IrReturn(value))]), profile);
+    => Text(new("Casts", [Function("f", value.Type, [_u, _v, _i, _j, _b, _s, _l, _w, _t, _x], new IrReturn(value))]), profile);
 
   private static string Text(IrModule module, CppProfile profile) => CppEmitter.Emit(module, profile).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
 
   /// <summary>Functions of one expression, called with every combination of the values of their parameters.</summary>
-  private sealed class Cases {
+  internal sealed class Cases {
 
     private readonly List<IrFunction> _functions = [];
 

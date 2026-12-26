@@ -72,7 +72,7 @@ public sealed class CppSingleEvaluationTests {
     return cpp[start..cpp.IndexOf("\n}\n", start, StringComparison.Ordinal)];
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void AnOperandWithAnEffect_HasItOnce_InEveryStandard() {
     var module = ImportCSharp(Source);
     foreach (var (function, result) in _results)
@@ -97,9 +97,9 @@ public sealed class CppSingleEvaluationTests {
   /// <summary>The array a call makes becomes the copy, without a view; a part of one goes through the helper.</summary>
   [TestCase("copy_of_none", "std::vector<std::int32_t>(none())")]
   [TestCase("copy_of_part", "ply_to_vector<std::int32_t>(ply_view_of<")]
-  [TestCase("fill_of_view", "ply_fill((*held()), 7)")]
-  [TestCase("fill_of_array", "ply_fill((*held()), 6)")]
-  [TestCase("clear_of_array", "ply_fill((*held()), ")]
+  [TestCase("fill_of_view", "ply_fill(*held(), 7)")]
+  [TestCase("fill_of_array", "ply_fill(*held(), 6)")]
+  [TestCase("clear_of_array", "ply_fill(*held(), ")]
   [TestCase("text", "ply_str_of_units(units())")]
   [TestCase("flag", "(~static_cast<std::int32_t>(static_cast<Marks>(marks)) & static_cast<std::int32_t>(mark(static_cast<Marks>(flag)))) == 0")]
   public void AnOperandThatIsNotNamed_IsWrittenOnce(string function, string code)
@@ -110,12 +110,12 @@ public sealed class CppSingleEvaluationTests {
   public void ANamedOperand_KeepsTheAlgorithmsOfTheLibrary() {
     var cpp = Emit(ImportCSharp(Source), CppProfile.Cpp20);
     Assert.That(Body(cpp, "fill_of_named"), Does.Contain("std::fill(").And.Not.Contain("ply_fill"));
-    Assert.That(Body(cpp, "copy_of_named"), Does.Contain(".begin(), ").And.Not.Contain("ply_view_of").And.Not.Contain("ply_to_vector"));
+    Assert.That(Body(cpp, "copy_of_named"), Does.Contain("begin(), ").And.Not.Contain("ply_view_of").And.Not.Contain("ply_to_vector"));
   }
 
   /// <summary>A field of a named object is named, one of an object a call gives is not.</summary>
-  [TestCase("this.all.fill(2);", "std::fill(((*this->all)).begin(), ((*this->all)).end(), static_cast<std::uint8_t>(2u));")]
-  [TestCase("this.self().all.fill(2);", "ply_fill((*ply_nonnull(this->self())->all), static_cast<std::uint8_t>(2u));")]
+  [TestCase("this.all.fill(2);", "std::fill(this->all->begin(), this->all->end(), static_cast<std::uint8_t>(2u));")]
+  [TestCase("this.self().all.fill(2);", "ply_fill(*ply_nonnull(this->self())->all, static_cast<std::uint8_t>(2u));")]
   public void AFieldOfANamedObject_IsNamed(string statement, string code) {
     var script = $$"""
       export class Box {
@@ -139,7 +139,7 @@ public sealed class CppSingleEvaluationTests {
   }
 
   /// <summary>Bounds outside the array throw after one evaluation.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void BoundsOutsideTheArray_Throw() {
     var module = ImportCSharp("using System; public static class Snippet { private static int _calls; public static int Calls() { return _calls; } private static int[] Made() { ++_calls; return new int[] { 1, 2, 3 }; } public static int Run() { return Made().AsSpan(0, 9).ToArray().Length; } }");
     CompileAndRunAllStandards(module, """

@@ -1,7 +1,7 @@
 # O0030 — Narrow f64 values proven integral to integer types
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) and the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)), all four with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust and the JVM once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
+> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)) and C++ ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)), all five with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust, the JVM and C++ once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
 
 ## What runs today
 
@@ -132,6 +132,21 @@ panama's 12 KATs on Python take 6.44 s of CPU before and 5.65 s after (the least
 `IrIntegralFloatsTests` compares the interpreter on the floats and on both integer forms over the
 edges of `i32` and `u32`, the webs, the copies and the negative zeros included. In the Cipher corpus, darkcrypt-iraqi's KATs take 7.8 s of CPU before and
 5.3 s after. In panama, the index function's integer copy replaces the float function at 14 calls.
+
+### Counters a condition bounds
+
+A step such as `i += 2` grows without end when nobody looks at the condition of its loop. `FloatCounters`
+(`Polypiler.Core.Optimize/Target`, [#3593](https://github.com/Hawkynt/Polypiler/issues/3593)) looks: it follows the
+statements of a function, keeps the interval of each variable at each point and narrows it by the comparisons in the
+branch they choose. An `f64` variable whose every write is bounded, and that a conversion to an integer reads, becomes
+an `i32` or an `i64`. It is the pass of the JVM below, for every backend with integers of 32 and 64 bits, which runs it in
+front of `IntegralFloatNarrowing`; both are switched off as O0030. A counter of 64 bits steps in `i64` even where its
+condition shows an `i32`, so that a loop still ends with the step of its counter.
+
+```text
+let i: f64 = f64(n) - 1.0; while (i >= 0.0) { …; i = i - 1.0 }        before
+let i: i64 = i64(n) - 1;   while (i >= 0)   { …; i = i - 1 }          after
+```
 
 ### On the JVM
 
@@ -322,6 +337,59 @@ t[t2] = data[plyFloatToInt32Checked(offset+i)]
 ```
 
 A million blocks of `hash/sha256.js` take 0.60 s of CPU time after and 1.12 s before (go1.27.4, the best of 7 runs).
+
+### In C++
+
+`CppEmitter.Legalize` runs the pass with `i64` behind the conditions that are constants, and once more over the helpers
+of the library ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)). C++ leaves the overflow of a signed integer
+undefined, so `CppWideRanges` takes the range of a sum, a difference or a product of 64 bits from the types of its leaves
+and its constants. Where every partial result fits, it has the operators of the signed type; where a leaf is itself of 64
+bits it is computed in `std::uint64_t`, as before. A sum of `std::uint32_t` cut to 32 bits is one of
+`std::uint32_t`. Two integers of at most 32 bits compare without a detour through 64. A comparison the ranges decide
+is its answer, and so is one of an integer with itself, what `p !== p` becomes: g++ warns of it.
+
+```cpp
+// sha256.js, the message schedule, before
+ply_at(w, ply_float_to_int<std::int32_t, true>(static_cast<double>(t) - 7.0))
+// after
+ply_at(w, static_cast<std::int32_t>(t - 7LL))
+```
+
+The block function of `hash/sha256.js` does 68 MB/s of CPU time after and 37 MB/s before (g++ 16, `-O2`, the best of three
+runs of 25 rounds of 40,000 blocks, on a machine with other work).
+
+In front of it runs `FloatCounters` ([#3492](https://github.com/Hawkynt/Polypiler/issues/3492)). A signed step is `++i`
+or `i += 2LL` where the condition leaves room for it: the bound is a constant, a sum of 64 bits of known range, or any
+number of its type. Any other step wraps around as before (`ply_pre_inc(i)`).
+
+What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
+`CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,
+a difference or a product of 32 bits has the operator of `std::int32_t`, a conversion from 64 bits loses its test and is
+computed in 32 where every partial result fits, and a shift count below the width loses its mask. Conditions of loops,
+lambdas and functions that hand out a reference to an integer variable stay as they were.
+
+```cpp
+// ascon.js and gascon.js, two indexes, before
+ply_at(*bytes, static_cast<std::int32_t>(static_cast<std::uint32_t>(base) + 1u))
+ply_at(this->perm->b, static_cast<std::int32_t>(24LL + i))
+// after
+ply_at(*bytes, base + 1)
+ply_at(this->perm->b, 24 + i)
+```
+
+This is for the reader: g++ drops such casts and tests itself, and the vectors of six Cipher files take the same number of
+instructions before and after, within 0.03 % (callgrind, g++ 16, `-O2`).
+
+```cpp
+// speck.js, the key schedule, before
+for (double i = 0.0; i < (static_cast<double>(this->rounds) - 1.0); ++i) {
+  double idx = std::fmod(i, 3.0);
+  ply_at(l, ply_float_to_int<std::int32_t, true>(idx)) = std::rotr(ply_at(l, ply_float_to_int<std::int32_t, true>(idx)), this->alpha & 31);
+// after
+for (std::int32_t i = 0; i < (this->rounds - 1LL); ++i) {
+  std::int32_t idx = ply_rem<std::int32_t>(i, 3);
+  ply_at(l, idx) = std::rotr(ply_at(l, idx), this->alpha & 31);
+```
 
 ## When it applies
 
