@@ -953,6 +953,31 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(name, IrType.Bool, [collection, elements]);
   }
 
+  /// <summary>
+  /// <c>m.getOrPut(key) { value }</c> of a mutable map (#3428), inlined as the library inlines it: the key
+  /// evaluated once, the value it maps to where it has one, else the lambda's value, put and given; the
+  /// lambda runs only then, and a lambda that throws puts nothing. A key new to the map comes last in its
+  /// order. A map of nullable values, whose null Kotlin counts as missing, is refused where it is made.
+  /// </summary>
+  private IrExpr GetOrPut(IrExpr receiver, KExpression key, KLambda lambda) {
+    var (type, element) = (receiver.Type, receiver.Type.Element!);
+    var map = this.Once(receiver, "map");
+    var at = this.Once(this.Coerce(this.Value(this.Expression(key, type.Key!)), type.Key!, key), "key");
+    var saved = this._pending.ToList();
+    this._pending.Clear();
+    var made = new List<IrStmt>();
+    var produced = this.Inline(lambda, "getOrPut", [], element, made)!;
+    var result = this.NewLocal("value", element);
+    IrExpr present = new IrCollection(IrCollectionOp.MapContainsKey, IrType.Bool, [map, at]);
+    IrExpr held = new IrCollection(IrCollectionOp.MapGet, element, [map, at]);
+    // A lambda that always throws puts nothing and nothing follows its throw; its value, which Inline declares first, is left out.
+    List<IrStmt> missing = made is [.., IrThrow] ? [.. made.Skip(1)]
+      : [.. made, new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [map, at, Local(produced)])), new IrAssign(result, Local(produced))];
+    List<IrStmt> statements = [new IrDeclare(result, null), new IrIf(present, new IrBlock([new IrAssign(result, held)]), new IrBlock(missing))];
+    this.Restore(saved, statements);
+    return Local(result);
+  }
+
   /// <summary>The keys or the values of a map as a new list, in the map's order.</summary>
   private IrExpr MapPart(string part, IrExpr map) {
     var type = map.Type;
@@ -1118,6 +1143,8 @@ internal sealed partial class KotlinLowerer {
           return this.Previous("put", receiver, [Argument(0, key), Argument(1, element)], call);
         case ("remove", 1):
           return this.Previous("remove", receiver, [Argument(0, key)], call);
+        case ("getOrPut", 1) when call.Trailing is { } lambda:
+          return this.GetOrPut(receiver, arguments[0], lambda);
         case ("getOrDefault", 2): {
           var helper = this.Helper($"getOrDefault {type}", element, [new IrLocal("map", type), new IrLocal("key", key), new IrLocal("otherwise", element)], parameters => [
             new IrIf(new IrCollection(IrCollectionOp.MapContainsKey, IrType.Bool, [Local(parameters[0]), Local(parameters[1])]),
