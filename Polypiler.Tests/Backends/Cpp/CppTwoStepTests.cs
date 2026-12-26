@@ -234,6 +234,7 @@ public sealed class CppTwoStepTests {
   [TestCase(Called, 48, true)]
   [TestCase(Ordered, 12, true)]
   [TestCase(Plain, 10, false)]
+  [Category("Slow")]
   public void Construction_RunsAsTheSourceDoes(string source, int expected, bool inTwoSteps) {
     var module = Import(source);
     var function = module.Functions.Single(candidate => candidate.IsPublic && candidate.Parameters.Count == 0 && candidate.Name.EndsWith("run", StringComparison.OrdinalIgnoreCase)).Name;

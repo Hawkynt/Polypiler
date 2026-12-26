@@ -72,7 +72,7 @@ public sealed class CppSingleEvaluationTests {
     return cpp[start..cpp.IndexOf("\n}\n", start, StringComparison.Ordinal)];
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void AnOperandWithAnEffect_HasItOnce_InEveryStandard() {
     var module = ImportCSharp(Source);
     foreach (var (function, result) in _results)
@@ -139,7 +139,7 @@ public sealed class CppSingleEvaluationTests {
   }
 
   /// <summary>Bounds outside the array throw after one evaluation.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void BoundsOutsideTheArray_Throw() {
     var module = ImportCSharp("using System; public static class Snippet { private static int _calls; public static int Calls() { return _calls; } private static int[] Made() { ++_calls; return new int[] { 1, 2, 3 }; } public static int Run() { return Made().AsSpan(0, 9).ToArray().Length; } }");
     CompileAndRunAllStandards(module, """

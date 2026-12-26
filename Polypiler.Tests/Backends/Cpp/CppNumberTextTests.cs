@@ -64,7 +64,7 @@ public sealed class CppNumberTextTests {
     CompileAndRunAllStandards(_module, driver, output => Assert.That(output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'), Is.EqualTo(all.Select(row => row.Text))));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void TheReferenceVectors_AreWrittenAsDotNetAndNodeWriteThem() {
     var driver = $$"""
       #include "texts.hpp"
@@ -106,7 +106,7 @@ public sealed class CppNumberTextTests {
     CompileAndRunAllStandards(_module, driver, output => Assert.That(output.Trim(), Is.EqualTo("30000")));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void TheLayout_ChangesAtTheThresholdsOfEachLanguage()
     => Writes([
       .. NumberTextModules.Doubles.SelectMany(value => new[] {
@@ -116,7 +116,7 @@ public sealed class CppNumberTextTests {
     ]);
 
   /// <summary>The texts <c>String(x)</c> of node 22 gives.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void TheShortestDigits_AreNodes()
     => Writes(new[] {
       (0.1 + 0.2, "0.30000000000000004"), (1.0 / 3, "0.3333333333333333"), (123456789012345680000.0, "123456789012345680000"), (1e20, "100000000000000000000"),
@@ -125,7 +125,7 @@ public sealed class CppNumberTextTests {
     }.Select(row => ("ecma", row.Item1, row.Item2)));
 
   /// <summary>The texts <c>toFixed</c> of node 22 gives.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void ToFixed_WritesNodesText()
     => Writes(new[] {
       (0.5, 0, "1"), (1.5, 0, "2"), (2.5, 0, "3"), (-2.5, 0, "-3"), (99.5, 0, "100"), (0, 0, "0"), (0.125, 2, "0.13"), (0.375, 2, "0.38"), (-0.125, 2, "-0.13"),
@@ -136,7 +136,7 @@ public sealed class CppNumberTextTests {
     }.Select(row => ($"fixed{row.Item2}", row.Item1, row.Item3)));
 
   /// <summary>Every multiple of 1/64 up to 4, both signs, and the neighbours of the ties: a tie at up to five digits, and what is next to one.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void ToFixed_TakesATieToTheLargerMagnitude()
     => Writes([
       .. from step in Enumerable.Range(-256, 513)
