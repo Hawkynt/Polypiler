@@ -95,6 +95,26 @@ public sealed class CSharpNestedTypeTests {
     Assert.That(module.Types.Select(type => type.Name), Is.SupersetOf(names));
   }
 
+  /// <summary>Test design 1 and 2: nested types where they meet other constructs.</summary>
+  [TestCase("public class Codec { private sealed class BadData : Exception { public BadData(string m) : base(m) { } } public int G(int n) { try { if (n > 0) throw new BadData(\"x\"); return 1; } catch (BadData) { return 2; } } } public static class Snippet { public static int F(int n) => new Codec().G(n); }", TestName = "an exception class")]
+  [TestCase("public static class Snippet { public static int F(int n) => new A().G(n); public class A { public class Snippet { public int V = 5; } public int G(int n) => new Snippet().V + n; } }", TestName = "a type with the name of the module")]
+  [TestCase("public class A(int size) { private readonly int _s = 3; public int Size => size; private sealed class It(A a) { int _i; public bool Next() => _i++ < a._s; } public int Count() { var i = new It(this); var c = 0; while (i.Next()) ++c; return c + Size; } } public static class Snippet { public static int F(int n) => new A(n & 7).Count(); }", TestName = "primary constructors that keep their parameters")]
+  [TestCase("public class A { static int _made; private static int[] T = { 1, 2, 3 }; private class N { static int _own = 3; public N() { ++_made; T[0] += _own; } } public static int G(int n) { _made = 0; T[0] = 1; for (var i = 0; i < 3; ++i) { new N(); } return _made * 100 + T[0] + n; } } public static class Snippet { public static int F(int n) => A.G(n); }", TestName = "static state of both classes")]
+  [TestCase("public class A { private int _v = 4; public class B { public class C { public int G(A a) { a._v *= 2; return a._v; } } } private delegate int Op(int x); private int Do(Op f) => f(_v); public int H(int n) => Do(x => x + n) + new B.C().G(this); } public static class Snippet { public static int F(int n) => new A().H(n); }", TestName = "a delegate and two levels")]
+  [TestCase("public abstract class Shape { protected abstract int Area(); protected virtual int Sides() => 0; public sealed class Sq(int s) : Shape { protected override int Area() => s * s; protected override int Sides() => 4; } public static class Tool { public static int Of(Shape s) => s.Area() * 10 + s.Sides(); } } public static class Snippet { public static int F(int n) => Shape.Tool.Of(new Shape.Sq(n)); }", TestName = "a static class that calls protected overrides")]
+  public void Type_MeetsOtherConstructs(string source) {
+    source = "using System; " + source;
+    var module = PrototypeFixture.Import("Snippet.cs", source);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var original = GeneratedCSharp.Compile(source, false);
+    var written = GeneratedCSharp.CompileSource(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content);
+    foreach (var n in new[] { 0, 1, 5, -3 }) {
+      var call = new PrototypeCall("F", [n]);
+      Assert.That(PrototypeFixture.InterpretedOutcome(module, call), Is.EqualTo(original.Outcome(call)), call.ToString());
+      Assert.That(written.Outcome(call), Is.EqualTo(original.Outcome(call)), call.ToString());
+    }
+  }
+
   /// <summary>Test design 4: a class, an interface and an enum say where they stand; a struct does not.</summary>
   [Test]
   public void Nesting_IsKept() {

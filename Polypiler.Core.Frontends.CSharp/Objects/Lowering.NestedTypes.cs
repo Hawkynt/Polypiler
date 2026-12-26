@@ -81,6 +81,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Notes a member that code outside its class names, with the types in its signature, which must be as visible as it is.</summary>
   private void Share(ISymbol member) {
+    member = Overridden(member);
     if (member.DeclaringSyntaxReferences.IsEmpty || !this._shared.Add(member))
       return;
 
@@ -117,9 +118,16 @@ internal sealed partial class Lowering {
     _ => []
   };
 
-  /// <summary>Whether a member or a type the source keeps to a class is used outside it all the same; one that takes part in an override keeps its visibility.</summary>
+  /// <summary>The member that first declared what a member overrides, whose visibility every override shares; the member itself where it overrides none.</summary>
+  private static ISymbol Overridden(ISymbol member) {
+    while (member is IMethodSymbol { OverriddenMethod: { } replaced })
+      member = replaced;
+
+    return member;
+  }
+
+  /// <summary>Whether a member or a type the source keeps to a class is used outside it all the same.</summary>
   private bool IsWidened(ISymbol symbol) => this._namedByInitializers.Contains(symbol)
-    || this._shared.Contains(symbol) && symbol is INamedTypeSymbol or { IsVirtual: false, IsAbstract: false, IsOverride: false }
-      && symbol.DeclaredAccessibility is Accessibility.Private or Accessibility.Protected or Accessibility.ProtectedAndInternal;
+    || this._shared.Contains(Overridden(symbol)) && symbol.DeclaredAccessibility is Accessibility.Private or Accessibility.Protected or Accessibility.ProtectedAndInternal;
 
 }
