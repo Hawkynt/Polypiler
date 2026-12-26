@@ -21,6 +21,21 @@ Feature: VBScript keeps an array shared by two variables
       | var a = new int[2]; var b = a; var s = System.MemoryExtensions.AsSpan(b); s[0] = 7; return a[0];     |
       | var a = new int[2]; var t = (a, 1); a[0] = 7; return t.Item1[0];                                     |
 
+  Scenario Outline: A loop over a sequence sees the array as it is then
+    Given the C# method body "<body>"
+    When it is translated to VBScript and run by cscript
+    Then it prints <value> and no diagnostic is reported
+
+    Examples:
+      | body                                                                                                                                                                                    | value |
+      | var a = new int[2]; System.Collections.Generic.IEnumerable<int> q = a; a[0] = 7; var n = 0; foreach (var x in q) n += x; return n;                                                      | 7     |
+      | var a = new int[] { 1, 2 }; System.Collections.Generic.IEnumerable<int> q = a; var n = 0; foreach (var x in q) { a[1] = 9; n = n * 10 + x; } return n;                                  | 19    |
+
+  Scenario: A sequence of an array a lambda is given and changes is refused
+    Given the C# method body "System.Func<int[], int> g = a => { System.Collections.Generic.IEnumerable<int> q = a; a[0] = 7; var n = 0; foreach (var x in q) n += x; return n; }; return g(new int[2]);"
+    When it is translated to VBScript
+    Then the translation is refused with PLY2650 naming "the array a read as a sequence"
+
   Scenario: A copy of the array a lambda is given is refused
     Given the C# method body "System.Func<int[], int> g = a => { var b = a; b[0] = 7; return a[0]; }; return g(new int[2]);"
     When it is translated to VBScript

@@ -269,6 +269,10 @@ public static partial class VBScriptEmitter {
         case { Type.IsArray: true } when use is ArrayUse.Parameter { OnlyRead: false } parameter && this.IsSharedArray(expression) && !this.IsShared(parameter.Slot):
           this.ReportConstruct($"the shared array {SourceName(expression)} passed to {parameter.Description}, which VBScript would copy where the IR shares it");
           break;
+        case IrArraySequence sequence when !IsHandedOn(statement, sequence):
+          foreach (var source in Sources(sequence.Array).Where(source => !this.IsSharedArray(source) && this.Slot(source) is { } slot && this.IsChanged(slot) && IsHolder(source)))
+            this.ReportConstruct($"the array {SourceName(source)} read as a sequence, which VBScript would copy where the IR shares it");
+          break;
         case IrCollection collection:
           var direct = statement is IrExprStmt { Expression: var whole } && ReferenceEquals(whole, collection) ? statement : null;
           foreach (var value in Stored(collection))
@@ -290,7 +294,7 @@ public static partial class VBScriptEmitter {
     /// <summary>What an operand of an expression is used for.</summary>
     private ArrayUse UseOf(IrExpr parent, int index, IrExpr operand) => parent switch {
       IrArrayLoad load when ReferenceEquals(load.Array, operand) => new ArrayUse.Read(),
-      IrArrayLength => new ArrayUse.Read(),
+      IrArrayLength or IrArraySequence => new ArrayUse.Read(),
       // The view of an array that changes is one of its holder (#3386).
       _ when ReferenceEquals(ViewedArray(parent), operand) => new ArrayUse.Read(),
       IrCall call => this.Parameter(call.Function, index, call.Function),

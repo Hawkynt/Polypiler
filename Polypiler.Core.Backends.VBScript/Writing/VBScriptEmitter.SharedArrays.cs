@@ -196,11 +196,21 @@ public static partial class VBScriptEmitter {
         case IrIntrinsic when FilledOnTheSpot(node) is { } view:
           this.Changed(view.Arguments[0], observed, changed);
           break;
+        case IrArraySequence sequence when !IsHandedOn(statement, sequence):
+          // The sequence is one more holder: a loop over it reads the elements as they are then (#3490).
+          var places = Sources(sequence.Array).Where(IsHolder).Select(source => this.Slot(source)).OfType<object>().ToList();
+          foreach (var other in places.Skip(1))
+            this.JoinSlots(places[0], other);
+          observed.AddRange(places);
+          break;
         case IrIntrinsic when ViewedArray(node) is { } viewed && !this._droppedViews.Contains(node):
           this.JoinView(node, viewed, observed, changed);
           break;
       }
     }
+
+    /// <summary>Whether an iterator hands on every element of a sequence where it makes it, before anything can change them.</summary>
+    private static bool IsHandedOn(IrStmt? statement, IrArraySequence sequence) => statement is IrYieldFrom { Sequence: var given } && ReferenceEquals(given, sequence);
 
     /// <summary>Joins a copy of a value into a place; a copy of a variable or a field a run could tell is noted.</summary>
     private void JoinCopy(IrStmt? statement, IrExpr value, object target, List<object> observed) {

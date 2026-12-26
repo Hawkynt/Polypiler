@@ -143,7 +143,7 @@ internal static class VBScriptHelpers {
     [StrTrim] = [Space],
     [ParseInt] = [Space],
     [CollectionSupport] = [CheckNull],
-    [ArrSeq] = [CollectionSupport],
+    [ArrSeq] = [SharedArray],
     [TaskSupport] = [ErrSupport],
     [SpanSupport] = [I8, U8, I16, U16, I32, U32, Lo32, Hi32, Join64, NewArr],
     [PtrSupport] = [SpanSupport],
@@ -1793,19 +1793,23 @@ internal static class VBScriptHelpers {
       """,
     [ArrSeq] = """
       Class ply_ArrSeq
-        Public Arr
-        Public IsStructElem
+        Public Source
         Public Function Enumerate()
-          Set Enumerate = ply_list_from_arr(Arr, IsStructElem)
+          Set Enumerate = Me
+        End Function
+        Public Property Get Count
+          Count = Source.Length
+        End Property
+        Public Function GetAt(ByVal i)
+          If IsObject(Source.a(i)) Then Set GetAt = Source.a(i) Else GetAt = Source.a(i)
         End Function
       End Class
 
-      Function ply_arr_seq(ByRef arr, ByVal isStruct)
+      Function ply_arr_seq(ByVal h)
         Dim s
-        If IsNull(arr) Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
+        If h.IsNone Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
         Set s = New ply_ArrSeq
-        s.Arr = arr
-        s.IsStructElem = isStruct
+        Set s.Source = h
         Set ply_arr_seq = s
       End Function
       """,

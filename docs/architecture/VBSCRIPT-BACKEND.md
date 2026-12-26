@@ -140,6 +140,13 @@ These hold the same array as the variable (`Writing/VBScriptEmitter.ArrayViews.c
   the array, and `ply_clone` gives the holder on. An array nothing else reaches once the structure is
   made is moved into it and stays a VBScript array.
 
+- **A sequence** ([#3490](https://github.com/Hawkynt/Polypiler/issues/3490)).
+  An array read as an `IEnumerable<T>` is `ply_arr_seq(h)`, which keeps the `ply_Arr` and copies nothing.
+  A loop reads each element when it reaches it, so it sees what was stored since the sequence was made and
+  what its own body stores. `yield*` and a `yield` of every element take the array as it is there. An array
+  of a lambda's parameter or an iterator's local that changes is refused with `PLY2650`:
+  `the array a read as a sequence`.
+
 A view counts as a store into its array unless it is only read: a `ReadOnlySpan`, the source of a copy,
 an operand that is measured, compared or indexed. A module that stores through no view or pointer at
 all has no such store. An array the module never changes stays a VBScript array under all its names.

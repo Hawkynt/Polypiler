@@ -464,8 +464,8 @@ public static partial class VBScriptEmitter {
       text.Append(pad).Append("Set ").Append(seqTmp).Append(" = ").Append(seq).Append('\n');
       text.Append(pad).Append("Set ").Append(listTmp).Append(" = ").Append(seqTmp).Append(".Enumerate()\n");
       text.Append(pad).Append("For ").Append(idxTmp).Append(" = 0 To ").Append(listTmp).Append(".Count - 1\n");
-      text.Append(Indent(indent + 1)).Append("Call ").Append(this._iteratorResultListVar).Append(".AddItem(")
-        .Append(listTmp).Append(".GetAt(").Append(idxTmp).Append("))\n");
+      var element = this.CopyIfStruct(yieldFrom.Sequence.Type.Element!, $"{listTmp}.GetAt({idxTmp})", text, indent + 1);
+      text.Append(Indent(indent + 1)).Append("Call ").Append(this._iteratorResultListVar).Append(".AddItem(").Append(element).Append(")\n");
       text.Append(pad).Append("Next\n");
     }
 
@@ -493,12 +493,9 @@ public static partial class VBScriptEmitter {
       text.Append(pad).Append("Loop\n");
     }
 
-    private string EmitArraySequence(IrArraySequence arrSeq, StringBuilder pre, int indent) {
-      this.Use(VBScriptHelpers.ArrSeq);
-      var arr = this.EmitExpr(arrSeq.Array, pre, indent);
-      var isStruct = arrSeq.Type.Element!.IsStruct ? "True" : "False";
-      return $"ply_arr_seq({arr}, {isStruct})";
-    }
+    /// <summary>The sequence of an array: its holder, so that a loop reads the elements as they are then (#3490).</summary>
+    private string EmitArraySequence(IrArraySequence sequence, StringBuilder pre, int indent)
+      => $"{this.Use(VBScriptHelpers.ArrSeq)}({this.EmitHolder(sequence.Array, pre, indent)})";
 
     private string EmitAsyncExpr(IrAsync asyncExpr, StringBuilder pre, int indent) {
       this.Use(VBScriptHelpers.TaskSupport);
