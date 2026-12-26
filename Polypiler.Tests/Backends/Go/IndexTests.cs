@@ -141,6 +141,28 @@ public sealed class IndexTests {
     Assert.That(Done(new IrFieldStore(At(E, Checked(Sum)), Pair.Fields[0], Call("next"))), Does.Contain(_CHECK));
   });
 
+  /// <summary>What the arguments behind a reference do would come in front of Go's test of the index.</summary>
+  [Test]
+  public void AReferenceToAnElement_IsBoundBehindTheCheck() {
+    var place = new IrLocal("x", IrType.I32) { Mode = IrLocalMode.Ref };
+    var read = Function("read", IrType.I32, [place, N], new IrReturn(new IrRefLoad(place)));
+    var called = new IrCall("read", IrType.I32, [new IrRef(At(A, Checked(Sum))), Call("next")]);
+    var text = Emit(new IrModule("M", [Function("f", IrType.I32, [A, N], new IrReturn(called)), read, .. Callees]) { Globals = [G] });
+    Assert.That(text, Does.Contain($"&a[{_CHECK}int64(n)*4+1)]"));
+  }
+
+  /// <summary>An index clamped into 32 bits is outside every array where the number is outside them.</summary>
+  [Test]
+  public void AClampedIndex_IsWrittenAsItIs() {
+    IrExpr Cut(IrIntrinsic bounded) => new IrConvert(IrType.I32, bounded);
+    var unsigned = new IrConvert(IrType.U32, R(N));
+    Assert.Multiple(() => {
+      Assert.That(Value(At(A, Cut(new IrIntrinsic(IrIntrinsicOp.Clamp, IrType.I64, [R(W), C(IrType.I64, -1), C(IrType.I64, int.MaxValue)])))), Is.EqualTo("return a[w]"));
+      Assert.That(Value(At(A, Cut(new IrIntrinsic(IrIntrinsicOp.Min, IrType.U32, [unsigned, C(IrType.U32, int.MaxValue)])))), Is.EqualTo("return a[uint32(n)]"));
+      Assert.That(Value(At(A, Cut(new IrIntrinsic(IrIntrinsicOp.Min, IrType.I64, [R(W), C(IrType.I64, int.MaxValue)])))), Does.Contain("min("), "what is far below zero may wrap into the array");
+    });
+  }
+
   [Test]
   public void AConversionThatIsNoIndex_StaysChecked() {
     var shared = Checked(Sum);
