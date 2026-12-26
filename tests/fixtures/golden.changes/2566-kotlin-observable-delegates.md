@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_Delegates.kt.tree.golden: the tree of Delegates.kt with its observed, vetoable and own delegates and the imports they need (#2566) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)
