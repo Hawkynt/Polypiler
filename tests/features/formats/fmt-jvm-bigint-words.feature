@@ -145,3 +145,22 @@ Feature: BigInt words in a long on the JVM
     Given the JavaScript module of a function that reads at most 9 bytes of a seed as a BigInt
     When it is translated to JVM bytecode and run by java with 9
     Then java prints 3127038154858616825473
+
+  Scenario Outline: A state gathered from at most eight bytes in its field is a long
+    Given the JavaScript module of a generator that gathers at most 8 bytes of a seed in the field "_state"
+    When it is translated to JVM bytecode and run by java with <length>
+    Then java prints <word>
+    And the class "Generator" has the field "_state" of the type "long"
+
+    Examples:
+      | length | word                |
+      | 0      | 0                   |
+      | 3      | 8496843             |
+      | 8      | 9342378709035409284 |
+      | 40     | 9342378709035409284 |
+
+  Scenario: A state gathered from nine bytes stays a BigInteger
+    Given the JavaScript module of a generator that gathers at most 9 bytes of a seed in the field "_state"
+    When it is translated to JVM bytecode and run by java with 9
+    Then java prints 2391648949513064776873
+    And the class "Generator" has the field "_state" of the type "java.math.BigInteger"

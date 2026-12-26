@@ -40,6 +40,14 @@ internal sealed class JvmWordFacts {
   /// <summary>The names of the fields that no code outside of the module is meant to name.</summary>
   private readonly HashSet<string> _internal;
 
+  /// <summary>Those of them no reference is bound to, which a write through it would change unseen.</summary>
+  private readonly HashSet<string> _followed;
+
+  /// <summary>What the functions of the module write.</summary>
+  private readonly IrEffectTable _effects;
+
+  private readonly Dictionary<IrExpr, IrEffects> _writes = new(ReferenceEqualityComparer.Instance);
+
   private readonly Dictionary<string, JvmWholeRange?[]> _arguments = new(StringComparer.Ordinal);
   private readonly Dictionary<string, JvmWholeRange?> _results = new(StringComparer.Ordinal);
   private readonly Dictionary<string, JvmWordWalk> _walks = new(StringComparer.Ordinal);
@@ -67,6 +75,8 @@ internal sealed class JvmWordFacts {
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     var initial = module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).ToList();
     var nodes = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(initial).ToList();
+    this._followed = [.. this._internal.Except(nodes.OfType<IrRef>().Select(reference => reference.Place).OfType<IrFieldLoad>().Select(place => place.Field.Name))];
+    this._effects = IrEffectQuery.Of(module);
     this._values = nodes.Select(node => node switch {
       IrFunctionRef reference => reference.Function,
       IrBoundMethod bound => bound.Method.Function,
@@ -93,6 +103,19 @@ internal sealed class JvmWordFacts {
 
   /// <summary>Whether a field holds words alone and is no part of the interface of its class, so that it can be a <c>long</c> (#3577).</summary>
   public bool IsWordField(IrField field) => field.Type.IsBigInt && this._internal.Contains(field.Name) && this.Arrays.HasWords(field);
+
+  /// <summary>Whether the numbers of a field are known where the function that writes it goes on (#3607).</summary>
+  public bool IsFollowed(IrField field) => field.Type.IsBigInt && this._followed.Contains(field.Name);
+
+  /// <summary>What evaluating an expression may write, its operands aside; <see langword="null"/> for nothing but what the walk sees itself.</summary>
+  public IrEffects? WritesOf(IrExpr expression) {
+    // Neither runs code of the module, though a collection is the worst case to the analysis.
+    if (expression is IrStep or IrBind or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount })
+      return null;
+    if (!this._writes.TryGetValue(expression, out var writes))
+      this._writes[expression] = writes = this._effects.Node(expression);
+    return writes;
+  }
 
   /// <summary>Whether a function is a method or a constructor of a class.</summary>
   public bool IsMember(string function) => this._members.Contains(function);
@@ -182,10 +205,10 @@ internal sealed class JvmWordFacts {
     return range;
   }
 
-  /// <summary>Whether the body of a loop writes a variable of an arbitrary-precision integer, which more passes may show to be a word.</summary>
+  /// <summary>Whether the body of a loop writes a variable or a followed field of an arbitrary-precision integer, which more passes may show to be a word.</summary>
   public bool Gathers(IrBlock body) {
     if (!this._gathers.TryGetValue(body, out var gathers))
-      this._gathers[body] = gathers = JvmWordWalk.Written([body]).Any(local => local.Type.IsBigInt);
+      this._gathers[body] = gathers = JvmWordWalk.Written([body]).Any(local => local.Type.IsBigInt) || JvmWordWalk.Statements(body).OfType<IrFieldStore>().Any(store => this.IsFollowed(store.Field));
     return gathers;
   }
 

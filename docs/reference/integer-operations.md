@@ -377,6 +377,11 @@ it overrides has no copy, and neither has a constructor.
   word ([#3577](https://github.com/Hawkynt/Polypiler/issues/3577)): one that is private or internal in the source, or
   whose name begins with an underscore, as `_wState` of `random/romuquad`. Fields of one name are one, whatever class has
   them. Java code that reads such a field gets the 64 bits of the word, from 2^63 on a negative `long`.
+- The number such a field has is followed from a store on, as that of a variable
+  ([#3607](https://github.com/Hawkynt/Polypiler/issues/3607)): `_state` of `random/splitmix64`, which takes the bytes of
+  its seed one after the other, is a word after each of the eight. It is forgotten where other code may write a field of
+  that name: at a store into it through another object, at a call that writes it or of which nobody knows what it does,
+  in a handler and behind a `finally`, and around each element of a collection.
 - An array or a list of BigInt in such a field is a place of a group as one in a variable is
   ([#3588](https://github.com/Hawkynt/Polypiler/issues/3588)): `_state` of `random/xorshift1024star` is a `long[]`, and
   Java code that reads it gets the array itself. A method without a copy that gives the array away, a closure that uses

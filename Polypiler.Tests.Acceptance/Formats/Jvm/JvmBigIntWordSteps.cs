@@ -317,6 +317,27 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  [Given("^the JavaScript module of a generator that gathers at most (8|9) bytes of a seed in the field \"_state\"$")]
+  public void GatheredState(int bytes) => this.Import($$"""
+    class Generator {
+      constructor() { this._state = 0n; }
+      /** @param {uint8[]} seed */
+      seed(seed) {
+        this._state = 0n;
+        for (let i = 0; i < Math.min(seed.length, {{bytes}}); ++i) this._state = (this._state << 8n) | BigInt(seed[i]);
+      }
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      /** @type {uint8[]} */
+      const seed = [];
+      for (let i = 0; i < Number(BigInt(text)); i++) seed.push((i * 37 + 129) & 255);
+      const generator = new Generator();
+      generator.seed(seed);
+      return generator._state.toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);
