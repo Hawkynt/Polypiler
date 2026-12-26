@@ -226,8 +226,9 @@ public static class PbSyntaxReader {
       return Select(lines, ref position);
 
     ++position;
-    if (Starts(line, "LOCAL")) {
-      var tokens = new Tokens(line["LOCAL".Length..]);
+    if (Starts(line, "LOCAL") || Starts(line, "STATIC")) {
+      var isStatic = Starts(line, "STATIC");
+      var tokens = new Tokens(line[(isStatic ? "STATIC" : "LOCAL").Length..]);
       var variables = new List<PbVariable>();
       do {
         var name = tokens.Name();
@@ -246,7 +247,7 @@ public static class PbSyntaxReader {
       } while (tokens.Accept(","));
 
       tokens.End();
-      return new PbLocal(variables);
+      return new PbLocal(variables) { IsStatic = isStatic };
     }
 
     if (Starts(line, "EXIT"))
@@ -269,6 +270,8 @@ public static class PbSyntaxReader {
       return new PbRestore();
     if (Starts(line, "READ"))
       return new PbRead(Expression(After(line, "READ")));
+    if (Starts(line, "RANDOMIZE"))
+      return new PbRandomize(Expression(After(line, "RANDOMIZE")));
     if (Starts(line, "PRINT"))
       return new PbPrint(Expression(After(line, "PRINT")));
     if (Starts(line, "CALL")) {

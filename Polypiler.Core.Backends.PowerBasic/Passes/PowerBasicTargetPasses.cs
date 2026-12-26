@@ -76,6 +76,7 @@ public sealed class PowerBasicUnusedDeclarations : ITargetPass<PbModule, PowerBa
     PbShift shift => Names(shift.Target).Concat(Names(shift.Count)),
     PbError error => Names(error.Number),
     PbPrint print => Names(print.Value),
+    PbRandomize randomize => Names(randomize.Seed),
     PbRead read => Names(read.Target),
     _ => []
   };
