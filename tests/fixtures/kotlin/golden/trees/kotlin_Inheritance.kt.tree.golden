@@ -5,7 +5,7 @@ KFile(At: 0:0, Declarations: [
     KFunction(At: 13:5, Expression: KTemplate(At: 13:30, Parts: [
       KName(At: 13:30, Name: "name")
       KString(At: 13:30, Value: " of ")
-      KCall(At: 1:5, Callee: KName(At: 1:1, Name: "area"))]), Name: "describe", Result: KTypeRef(At: 13:21, Name: "String"))], Name: "Shape")
+      KCall(At: 13:46, Callee: KName(At: 13:42, Name: "area"))]), Name: "describe", Result: KTypeRef(At: 13:21, Name: "String"))], Name: "Shape")
   KClass(At: 16:1, IsInterface: true, Members: [
     KFunction(At: 17:5, Expression: KBinary(At: 17:42, Left: KCall(At: 17:39, Callee: KName(At: 17:35, Name: "area")), Operator: "*", Right: KName(At: 17:44, Name: "factor")), Name: "scale", Parameters: [
       KParameter(At: 17:15, Name: "factor", Type: KTypeRef(At: 17:23, Name: "Int"))], Result: KTypeRef(At: 17:29, Name: "Int"))], Name: "Scaled", Supertypes: [
@@ -126,7 +126,7 @@ KFile(At: 0:0, Declarations: [
     KVariable(At: 85:5, Initializer: KIs(At: 85:27, Negated: true, Type: KTypeRef(At: 85:31, Name: "Square"), Value: KName(At: 85:21, Name: "shape")), Name: "notSquare")
     KVariable(At: 86:5, Initializer: KIf(At: 86:16, Condition: KBinary(At: 86:36, Left: KIs(At: 86:26, Type: KTypeRef(At: 86:29, Name: "Square"), Value: KName(At: 86:20, Name: "shape")), Operator: "&&", Right: KBinary(At: 86:50, Left: KMember(At: 86:44, Name: "side", Receiver: KName(At: 86:39, Name: "shape")), Operator: ">", Right: KInteger(At: 86:52, Value: 2))), Else: KExpressionStatement(At: 86:71, Expression: KPrefix(At: 86:71, Operand: KInteger(At: 86:72, Value: 1), Operator: "-")), Then: KExpressionStatement(At: 86:55, Expression: KMember(At: 86:60, Name: "side", Receiver: KName(At: 86:55, Name: "shape")))), Name: "side")
     KReturn(At: 87:5, Value: KTemplate(At: 87:12, Parts: [
-      KMember(At: 1:7, Name: "side", Receiver: KName(At: 1:1, Name: "square"), Safe: true)
+      KMember(At: 87:21, Name: "side", Receiver: KName(At: 87:15, Name: "square"), Safe: true)
       KString(At: 87:12, Value: " ")
       KName(At: 87:12, Name: "isRect")
       KString(At: 87:12, Value: " ")
@@ -134,7 +134,7 @@ KFile(At: 0:0, Declarations: [
       KString(At: 87:12, Value: " ")
       KName(At: 87:12, Name: "side")
       KString(At: 87:12, Value: " ")
-      KCall(At: 1:11, Callee: KMember(At: 1:6, Name: "area", Receiver: KName(At: 1:1, Name: "shape")))]))]), Name: "tests", Parameters: [
+      KCall(At: 87:66, Callee: KMember(At: 87:61, Name: "area", Receiver: KName(At: 87:56, Name: "shape")))]))]), Name: "tests", Parameters: [
     KParameter(At: 81:11, Name: "index", Type: KTypeRef(At: 81:18, Name: "Int"))], Result: KTypeRef(At: 81:24, Name: "String"))
   KFunction(At: 90:1, Body: KBlock(At: 90:33, Statements: [
     KVariable(At: 91:5, Initializer: KCall(Arguments: [

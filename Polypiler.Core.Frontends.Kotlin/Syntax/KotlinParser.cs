@@ -25,9 +25,6 @@ public sealed partial class KotlinParser {
   /// <summary>Per token position, whether a line break stands before it and matters there; precomputed, as the counting is a prefix scan.</summary>
   private readonly bool[] _onNewLine;
 
-  /// <summary>The parse of a template: no line break ends anything within it.</summary>
-  private readonly bool _linesNever;
-
   /// <summary>The receiver the postfix chain is being built into; the chain of an inner expression sits above the outer one's.</summary>
   private readonly Stack<KExpression> _fold = new();
 
@@ -56,10 +53,9 @@ public sealed partial class KotlinParser {
 
   static KotlinParser() => _declarationStarts.UnionWith(_modifiers);
 
-  private KotlinParser(IReadOnlyList<KToken> tokens, bool linesNever = false)
+  private KotlinParser(IReadOnlyList<KToken> tokens)
     : base(new ListSource(tokens)) {
     this._tokens = tokens;
-    this._linesNever = linesNever;
     base.MaxNesting = MaxNesting;
     this._onNewLine = OnNewLineFlags(tokens);
   }
@@ -90,9 +86,15 @@ public sealed partial class KotlinParser {
   private static IReadOnlyList<KToken> InSource(IReadOnlyList<KToken> tokens, int source)
     => source == 0 ? tokens : [.. tokens.Select(token => token with { At = token.At with { Source = source } })];
 
-  /// <summary>Parses one expression, as the inside of <c>${…}</c> of a string template is.</summary>
+  /// <summary>
+  /// Parses one expression, as the inside of <c>${…}</c> of a string template is: read as code is
+  /// anywhere else, so that a line break ends a statement of a lambda in it, and one where the
+  /// expression cannot go on ends the expression, as Kotlin's grammar reads a template
+  /// (<c>lineStringExpression</c>: <c>${</c>, the expression and <c>}</c>, line breaks allowed only
+  /// next to the braces).
+  /// </summary>
   /// <param name="text">The expression.</param>
-  /// <param name="at">Where it stands in the file.</param>
+  /// <param name="at">Where its first character stands in the file, which every position in the tree and in an error is counted from.</param>
   /// <returns>The tree.</returns>
   /// <exception cref="KotlinSyntaxException">The text is not one expression.</exception>
   public static KExpression ParseExpression(string text, KPosition at) {
@@ -100,15 +102,34 @@ public sealed partial class KotlinParser {
     try {
       tokens = KotlinLexer.Tokens(text);
     } catch (KotlinSyntaxException exception) {
-      throw new KotlinSyntaxException(exception.Reason, at);
+      throw new KotlinSyntaxException(exception.Reason, From(at, exception.At));
     }
 
-    var parser = new KotlinParser(InSource(tokens, at.Source), linesNever: true);
+    var parser = new KotlinParser([.. tokens.Select(token => token with { At = From(at, token.At) })]);
     var expression = parser.ParseExpression();
     if (parser.Peek().Kind != KTokenKind.End)
-      throw new KotlinSyntaxException("a template holds one expression", at);
+      throw new KotlinSyntaxException("a template holds one expression", parser.Peek().At);
 
     return expression;
+  }
+
+  /// <summary>A position in a text that starts at <paramref name="start"/>, as a position in the file.</summary>
+  private static KPosition From(KPosition start, KPosition inside)
+    => new(start.Line + inside.Line - 1, inside.Line == 1 ? start.Column + inside.Column - 1 : inside.Column) { Source = start.Source };
+
+  /// <summary>Where the character at <paramref name="index"/> of a literal's text stands: the text starts after the quotes at <paramref name="at"/>.</summary>
+  private static KPosition Within(string text, int index, KPosition at, bool raw) {
+    var (line, column) = (at.Line, at.Column + (raw ? 3 : 1));
+    for (var step = 0; step < index; ++step) {
+      if (text[step] == '\n') {
+        ++line;
+        column = 1;
+      } else {
+        ++column;
+      }
+    }
+
+    return new(line, column) { Source = at.Source };
   }
 
   /// <summary>The type arguments of a call and the parenthesis after them, where the arguments start.</summary>
@@ -204,7 +225,7 @@ public sealed partial class KotlinParser {
 
   private bool Is(string text) => this.Peek() is { Kind: KTokenKind.Symbol or KTokenKind.Name } token && token.Text == text;
 
-  private bool OnNewLine(int index) => !this._linesNever && index < this._onNewLine.Length && this._onNewLine[index];
+  private bool OnNewLine(int index) => index < this._onNewLine.Length && this._onNewLine[index];
 
   private bool same_line() => !this.OnNewLine(this.Mark);
 
@@ -627,7 +648,7 @@ public sealed partial class KotlinParser {
         if (text[index + 1] == '{') {
           // The lexer ended the literal after every template it opens, so the brace closes.
           var end = KotlinLexer.TemplateEnd(text, index + 1);
-          parts.Add(ParseExpression(text[(index + 2)..end], at));
+          parts.Add(ParseExpression(text[(index + 2)..end], Within(text, index + 2, at, raw)));
           index = end;
         } else {
           var end = index + 1;

@@ -68,9 +68,9 @@ KFile(At: 0:0, Declarations: [
       "operator"], Name: "not", Result: KTypeRef(At: 29:25, Name: "Boolean"))], Name: "Vec")
   KFunction(At: 32:1, Expression: KTemplate(At: 32:36, Parts: [
     KString(At: 32:36, Value: "(")
-    KMember(At: 1:2, Name: "x", Receiver: KName(At: 1:1, Name: "v"))
+    KMember(At: 32:41, Name: "x", Receiver: KName(At: 32:40, Name: "v"))
     KString(At: 32:36, Value: ", ")
-    KMember(At: 1:2, Name: "y", Receiver: KName(At: 1:1, Name: "v"))
+    KMember(At: 32:49, Name: "y", Receiver: KName(At: 32:48, Name: "v"))
     KString(At: 32:36, Value: ")")]), Modifiers: [
     "private"], Name: "show", Parameters: [
     KParameter(At: 32:18, Name: "v", Type: KTypeRef(At: 32:21, Name: "Vec"))], Result: KTypeRef(At: 32:27, Name: "String"))
@@ -101,21 +101,21 @@ KFile(At: 0:0, Declarations: [
     KVariable(At: 56:5, Initializer: KPrefix(At: 56:17, Operand: KIndex(At: 56:24, Index: KInteger(At: 56:25, Value: 2), Receiver: KName(At: 56:19, Name: "plane"), Rest: [
       KInteger(At: 56:28, Value: 0)]), Operator: "--"), Name: "after")
     KReturn(At: 57:5, Value: KTemplate(At: 57:12, Parts: [
-      KIndex(At: 1:6, Index: KInteger(At: 1:7, Value: 0), Receiver: KName(At: 1:1, Name: "plane"), Rest: [
-        KInteger(At: 1:10, Value: 1)])
+      KIndex(At: 57:20, Index: KInteger(At: 57:21, Value: 0), Receiver: KName(At: 57:15, Name: "plane"), Rest: [
+        KInteger(At: 57:24, Value: 1)])
       KString(At: 57:12, Value: " ")
-      KIndex(At: 1:6, Index: KInteger(At: 1:7, Value: 3), Receiver: KName(At: 1:1, Name: "plane"), Rest: [
-        KInteger(At: 1:10, Value: 2)])
+      KIndex(At: 57:35, Index: KInteger(At: 57:36, Value: 3), Receiver: KName(At: 57:30, Name: "plane"), Rest: [
+        KInteger(At: 57:39, Value: 2)])
       KString(At: 57:12, Value: " ")
       KName(At: 57:12, Name: "before")
       KString(At: 57:12, Value: " ")
       KName(At: 57:12, Name: "after")
       KString(At: 57:12, Value: " ")
-      KIndex(At: 1:6, Index: KInteger(At: 1:7, Value: 1), Receiver: KName(At: 1:1, Name: "plane"), Rest: [
-        KInteger(At: 1:10, Value: 1)])
+      KIndex(At: 57:65, Index: KInteger(At: 57:66, Value: 1), Receiver: KName(At: 57:60, Name: "plane"), Rest: [
+        KInteger(At: 57:69, Value: 1)])
       KString(At: 57:12, Value: " ")
-      KIndex(At: 1:6, Index: KInteger(At: 1:7, Value: 2), Receiver: KName(At: 1:1, Name: "plane"), Rest: [
-        KInteger(At: 1:10, Value: 0)])
+      KIndex(At: 57:80, Index: KInteger(At: 57:81, Value: 2), Receiver: KName(At: 57:75, Name: "plane"), Rest: [
+        KInteger(At: 57:84, Value: 0)])
       KString(At: 57:12, Value: " ")
       KName(At: 57:12, Name: "n")]))]), Name: "planes", Parameters: [
     KParameter(At: 44:12, Name: "index", Type: KTypeRef(At: 44:19, Name: "Int"))], Result: KTypeRef(At: 44:25, Name: "String"))
@@ -137,33 +137,33 @@ KFile(At: 0:0, Declarations: [
     KExpressionStatement(At: 69:5, Expression: KPostfix(At: 69:6, Operand: KName(At: 69:5, Name: "c"), Operator: "--"))
     KReturn(At: 70:5, Value: KTemplate(At: 70:12, Parts: [
       KCall(Arguments: [
-        KName(At: 1:6, Name: "c")], At: 1:5, Callee: KName(At: 1:1, Name: "show"))
+        KName(At: 70:20, Name: "c")], At: 70:19, Callee: KName(At: 70:15, Name: "show"))
       KString(At: 70:12, Value: " ")
       KCall(Arguments: [
-        KName(At: 1:6, Name: "old")], At: 1:5, Callee: KName(At: 1:1, Name: "show"))
+        KName(At: 70:31, Name: "old")], At: 70:30, Callee: KName(At: 70:26, Name: "show"))
       KString(At: 70:12, Value: " ")
       KCall(Arguments: [
-        KName(At: 1:6, Name: "new")], At: 1:5, Callee: KName(At: 1:1, Name: "show"))
+        KName(At: 70:44, Name: "new")], At: 70:43, Callee: KName(At: 70:39, Name: "show"))
       KString(At: 70:12, Value: " ")
       KCall(Arguments: [
-        KBinary(At: 1:8, Left: KName(At: 1:6, Name: "a"), Operator: "%", Right: KInteger(At: 1:10, Value: 3))], At: 1:5, Callee: KName(At: 1:1, Name: "show"))
+        KBinary(At: 70:59, Left: KName(At: 70:57, Name: "a"), Operator: "%", Right: KInteger(At: 70:61, Value: 3))], At: 70:56, Callee: KName(At: 70:52, Name: "show"))
       KString(At: 70:12, Value: " ")
-      KBinary(At: 1:3, Left: KName(At: 1:1, Name: "a"), Operator: "<", Right: KName(At: 1:5, Name: "b"))
+      KBinary(At: 70:69, Left: KName(At: 70:67, Name: "a"), Operator: "<", Right: KName(At: 70:71, Name: "b"))
       KString(At: 70:12, Value: " ")
-      KBinary(At: 1:3, Left: KName(At: 1:1, Name: "a"), Operator: ">=", Right: KName(At: 1:6, Name: "b"))
+      KBinary(At: 70:78, Left: KName(At: 70:76, Name: "a"), Operator: ">=", Right: KName(At: 70:81, Name: "b"))
       KString(At: 70:12, Value: " ")
-      KBinary(At: 1:3, Left: KName(At: 1:1, Name: "k"), Operator: "in", Right: KName(At: 1:6, Name: "a"))
+      KBinary(At: 70:88, Left: KName(At: 70:86, Name: "k"), Operator: "in", Right: KName(At: 70:91, Name: "a"))
       KString(At: 70:12, Value: " ")
-      KBinary(At: 1:3, Left: KInteger(At: 1:1, Value: 3), Operator: "in", Right: KName(At: 1:6, Name: "b"))
+      KBinary(At: 70:98, Left: KInteger(At: 70:96, Value: 3), Operator: "in", Right: KName(At: 70:101, Name: "b"))
       KString(At: 70:12, Value: " ")
       KCall(Arguments: [
-        KName(At: 1:3, Name: "k")], At: 1:2, Callee: KName(At: 1:1, Name: "a"))
+        KName(At: 70:108, Name: "k")], At: 70:107, Callee: KName(At: 70:106, Name: "a"))
       KString(At: 70:12, Value: " ")
-      KPrefix(At: 1:1, Operand: KCall(Arguments: [
-        KInteger(At: 1:6, Value: 0)
-        KInteger(At: 1:9, Value: 0)], At: 1:5, Callee: KName(At: 1:2, Name: "Vec")), Operator: "!")
+      KPrefix(At: 70:114, Operand: KCall(Arguments: [
+        KInteger(At: 70:119, Value: 0)
+        KInteger(At: 70:122, Value: 0)], At: 70:118, Callee: KName(At: 70:115, Name: "Vec")), Operator: "!")
       KString(At: 70:12, Value: " ")
-      KPrefix(At: 1:1, Operand: KName(At: 1:2, Name: "a"), Operator: "!")]))]), Name: "vectors", Parameters: [
+      KPrefix(At: 70:128, Operand: KName(At: 70:129, Name: "a"), Operator: "!")]))]), Name: "vectors", Parameters: [
     KParameter(At: 60:13, Name: "index", Type: KTypeRef(At: 60:20, Name: "Int"))], Result: KTypeRef(At: 60:26, Name: "String"))
   KFunction(At: 73:1, Body: KBlock(At: 73:33, Statements: [
     KVariable(At: 74:5, Initializer: KCall(At: 74:22, Callee: KName(At: 74:17, Name: "Tally")), Name: "tally")
@@ -171,7 +171,7 @@ KFile(At: 0:0, Declarations: [
     KAssignment(At: 76:5, Operator: "+=", Target: KName(At: 76:5, Name: "tally"), Value: KInteger(At: 76:14, Value: 5))
     KAssignment(At: 77:5, Operator: "+=", Target: KName(At: 77:5, Name: "tally"), Value: KPrefix(At: 77:14, Operand: KInteger(At: 77:15, Value: 2), Operator: "-"))
     KReturn(At: 78:5, Value: KTemplate(At: 78:12, Parts: [
-      KMember(At: 1:6, Name: "count", Receiver: KName(At: 1:1, Name: "tally"))
+      KMember(At: 78:20, Name: "count", Receiver: KName(At: 78:15, Name: "tally"))
       KString(At: 78:12, Value: " ")
-      KMember(At: 1:6, Name: "sum", Receiver: KName(At: 1:1, Name: "tally"))]))]), Name: "tallies", Parameters: [
+      KMember(At: 78:35, Name: "sum", Receiver: KName(At: 78:30, Name: "tally"))]))]), Name: "tallies", Parameters: [
     KParameter(At: 73:13, Name: "index", Type: KTypeRef(At: 73:20, Name: "Int"))], Result: KTypeRef(At: 73:26, Name: "String"))], Package: "operators")

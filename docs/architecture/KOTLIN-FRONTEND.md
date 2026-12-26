@@ -38,7 +38,9 @@ block comments), the line state the newline rules read precomputed per token pos
 ends a statement unless it cannot end there, means nothing inside parentheses and brackets, and may
 stand before `.`, `?.`, `?:`, `&&`, `||`, `as` and `else` - the predicates of the decisions the grammar makes
 on the first token or two, and the messages. The `${…}` of a template may hold strings with templates of
-their own, to any depth, `"${n?.let { "[$it]" } ?: ""}"` (#2684); type arguments may stand before a trailing
+their own, to any depth, `"${n?.let { "[$it]" } ?: ""}"` (#2684), and is read as code is anywhere else, so a
+line break ends a statement of a lambda in it and, where the expression cannot go on, the expression, which a
+token after it then refuses, as kotlinc does; its positions are those of the file (#3483); type arguments may stand before a trailing
 lambda, `compareByDescending<Pair<String, Int>> { … }`, and a trailing lambda may carry a label,
 `run stages@{ … }`; a `where` clause and the annotations of a setter's parameter are read and dropped, as
 the bounds written in the type parameters and the annotations of a function's parameters are; and

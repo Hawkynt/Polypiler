@@ -20,7 +20,7 @@ KFile(At: 0:0, Declarations: [
     KReturn(At: 17:5, Value: KTemplate(At: 17:12, Parts: [
       KName(At: 17:12, Name: "tested")
       KString(At: 17:12, Value: " ")
-      KBinary(At: 1:15, Left: KMember(At: 1:7, Name: "width", Receiver: KName(At: 1:1, Name: "window"), Safe: true), Operator: "?:", Right: KPrefix(At: 1:18, Operand: KInteger(At: 1:19, Value: 1), Operator: "-"))
+      KBinary(At: 17:37, Left: KMember(At: 17:29, Name: "width", Receiver: KName(At: 17:23, Name: "window"), Safe: true), Operator: "?:", Right: KPrefix(At: 17:40, Operand: KInteger(At: 17:41, Value: 1), Operator: "-"))
       KString(At: 17:12, Value: " ")
-      KMember(At: 1:9, Name: "frames", Receiver: KName(At: 1:1, Name: "headless"))]))]), Name: "probeOutput", Parameters: [
+      KMember(At: 17:54, Name: "frames", Receiver: KName(At: 17:46, Name: "headless"))]))]), Name: "probeOutput", Parameters: [
     KParameter(At: 12:17, Name: "kind", Type: KTypeRef(At: 12:23, Name: "Int"))], Result: KTypeRef(At: 12:29, Name: "String"))], Package: "com.hawkynt.mediadroyd.engine")

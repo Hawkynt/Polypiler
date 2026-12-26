@@ -66,7 +66,7 @@ KFile(At: 0:0, Declarations: [
           KExpressionStatement(At: 50:13, Expression: KThrowExpression(At: 50:13, Value: KCall(Arguments: [
             KTemplate(At: 50:38, Parts: [
               KString(At: 50:38, Value: "again ")
-              KMember(At: 1:2, Name: "code", Receiver: KName(At: 1:1, Name: "e"))])], At: 50:37, Callee: KName(At: 50:19, Name: "NfoFormatException"))))]), Name: "e", Type: KTypeRef(At: 48:21, Name: "AppError"))], Finally: KBlock(At: 51:19, Statements: [
+              KMember(At: 50:48, Name: "code", Receiver: KName(At: 50:47, Name: "e"))])], At: 50:37, Callee: KName(At: 50:19, Name: "NfoFormatException"))))]), Name: "e", Type: KTypeRef(At: 48:21, Name: "AppError"))], Finally: KBlock(At: 51:19, Statements: [
         KAssignment(At: 52:13, Operator: "+=", Target: KName(At: 52:13, Name: "log"), Value: KString(At: 52:20, Value: "finally;"))])))]), Catches: [
       KCatch(At: 54:7, Body: KBlock(At: 54:43, Statements: [
         KAssignment(At: 55:9, Operator: "+=", Target: KName(At: 55:9, Name: "log"), Value: KBinary(At: 55:25, Left: KString(At: 55:16, Value: "outer "), Operator: "+", Right: KMember(At: 55:28, Name: "message", Receiver: KName(At: 55:27, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 54:17, Name: "IllegalArgumentException"))
