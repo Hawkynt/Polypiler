@@ -96,7 +96,10 @@ public sealed class JavaScriptRegexReplaceTests {
     => Assert.That(_imported.Module!.Functions.Count(function => function.Name.StartsWith("$replace", System.StringComparison.Ordinal)), Is.EqualTo(12));
 
   /// <summary>Error paths: every other pattern, replacement and flag is refused by name.</summary>
-  [TestCase("s.replace(/^a/g, '')", "replace with a regular expression that matches more than one class of code units")]
+  [TestCase("s.replace(/^a*ab/g, '')", "replace with a regular expression that matches more than one class of code units")]
+  [TestCase("s.replace(/ab$/, '')", "replace with a regular expression that matches more than one class of code units")]
+  [TestCase("s.replace(/^a$/, '')", "replace with a regular expression that matches more than one class of code units")]
+  [TestCase("s.replace(/^(a|b)/, '')", "replace with a regular expression that matches more than one class of code units")]
   [TestCase("s.replace(/ab/g, '')", "replace with a regular expression that matches more than one class of code units")]
   [TestCase("s.replace(/a*/g, '')", "replace with a regular expression that matches more than one class of code units")]
   [TestCase("s.replace(/a|b/g, '')", "replace with a regular expression that matches more than one class of code units")]
