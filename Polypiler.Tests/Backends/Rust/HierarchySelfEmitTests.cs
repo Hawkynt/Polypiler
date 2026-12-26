@@ -58,9 +58,64 @@ public sealed class HierarchySelfEmitTests {
   public void AnArrayOfASharedListReachedThroughFields_IsWrittenInPlace()
     => Assert.That(Emitted(), Does.Contain("let at = ply_list_index("));
 
+  /// <summary>Called directly by a method of a type with that type's own object, <c>super.make()</c>: it is given the method's Rc (#3167).</summary>
   [Test]
-  public void AMethodOfAHierarchyThatPassesItsObjectOn_CalledDirectly_IsRefused()
-    => Assert.That(RustCrates.Check(JavaScriptFrontend.Import("hierarchy.mjs", Source.Replace("make() { const i = new Inst(this); i.perm.S[1][0] = 7; return i; }", "make() { return super.make(); }", StringComparison.Ordinal)).Module!)
-      .Select(problem => problem.Message), Has.Some.Contain("'the object of a method that is no Rc'"));
+  public void AMethodOfAHierarchyThatPassesItsObjectOn_CalledDirectlyWithTheCallersOwnObject_TakesItsRc() {
+    var module = JavaScriptFrontend.Import("hierarchy.mjs", Source.Replace("make() { const i = new Inst(this); i.perm.S[1][0] = 7; return i; }", "make() { return super.make(); }", StringComparison.Ordinal)).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Contain("pub fn a_make(this: &Rc<A>) -> Rc<Inst> {\n    base_make(this)\n}"));
+  }
+
+  /// <summary>Called directly with another object, one of the trait: refused, as that is no Rc of a type.</summary>
+  [Test]
+  public void AMethodOfAHierarchyThatPassesItsObjectOn_CalledDirectlyWithAnotherObject_IsRefused() {
+    var source = Source.Replace("make() { return new Inst(this); }", "make() { return new Inst(this); }\n      /** @returns {Inst} */\n      again() { return this.make(); }", StringComparison.Ordinal)
+      .Replace("return b.make().run(k);", "return b.again().run(k);", StringComparison.Ordinal);
+    Assert.That(RustCrates.Check(JavaScriptFrontend.Import("hierarchy.mjs", source).Module!).Select(problem => problem.Message), Has.Some.Contain("'the object of a method that is no Rc'"));
+  }
+
+  /// <summary>The test vectors of <c>permutation/simpira-v2.js</c> (#3167): a constructor of a class something derives from calls a method that makes an instance of its algorithm.</summary>
+  private const string Vectors = """
+    class Base {
+      constructor() { /** @type {int32} */ this.size = 0; }
+      /** @param {boolean} inverse @returns {Inst} */
+      CreateInstance(inverse) { return null; }
+    }
+    class Inst {
+      /** @param {Base} algorithm @param {boolean} inverse */
+      constructor(algorithm, inverse) { this.algorithm = algorithm; /** @type {int32} */ this.n = algorithm.size + (inverse ? 1 : 0); }
+      /** @returns {int32} */
+      result() { return this.n * 2 + this.algorithm.size; }
+    }
+    class Alg extends Base {
+      /** @param {int32} size */
+      constructor(size) {
+        super();
+        this.size = size;
+        /** @type {int32} */
+        this.expected = this.compute();
+      }
+      /** @param {boolean} inverse @returns {Inst} */
+      CreateInstance(inverse) { return new Inst(this, inverse); }
+      /** @returns {int32} */
+      compute() { /** @type {Inst} */ const i = this.CreateInstance(false); return i.result(); }
+    }
+    class Alg8 extends Alg {
+      constructor() { super(8); }
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) { /** @type {Alg} */ let a = new Alg(k); if (k > 3) a = new Alg8(); return a.expected + a.CreateInstance(true).result(); }
+    """;
+
+  /// <summary>The constructor takes the Rc of a type of its own, which the maker gives, and so does the method it calls.</summary>
+  [Test]
+  public void AConstructorThatCallsAMethodWhichPassesItsObjectOn_TakesTheMakersRc() {
+    var module = JavaScriptFrontend.Import("vectors.mjs", Vectors).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    var text = RustCrates.ModuleText(RustCrates.Emit(module));
+    Assert.That(text, Does.Contain("pub fn alg_ctor<T: Alg + 'static>(this: &Rc<T>, size: i32) {"));
+    Assert.That(text, Does.Contain("pub fn alg_compute<T: Alg + 'static>(this: &Rc<T>) -> "));
+    Assert.That(text, Does.Contain("alg_ctor(&this, size);"));
+  }
 
 }

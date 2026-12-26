@@ -610,7 +610,8 @@ public static partial class RustEmitter {
       RsStatement run;
       if (this._free.TryGetValue(member.Constructor!.Function, out var owner)) {
         // The constructor of a hierarchy is a function of the module, generic over the class's trait where it has one.
-        var target = this._traits.Contains(owner) ? new RsReference(false, new RsUnary("*", self)) : new RsReference(false, self);
+        // One that takes the Rc of a type of its own is given the maker's (#3167).
+        var target = this._traits.Contains(owner) && !this._rcFree.Contains(member.Constructor.Function) ? new RsReference(false, new RsUnary("*", self)) : new RsReference(false, self);
         run = new RsExpressionStatement(new RsCall(new RsPath(this._functions[member.Constructor.Function]), [target, .. arguments]));
       } else {
         var init = this._members.First(pair => pair.Value.Kind == MemberKind.Instance && pair.Value.Constructor == member.Constructor).Value;
