@@ -75,6 +75,27 @@ public sealed class CSharpInterfacePropertyTests {
   public void Property_IsUsed(string members, string body)
     => AgreesWithDotNet(GetSet + $"public class A : I {{ public int P {{ get; set; }} = 1; {members} }} public class B : A {{ public int H() {{ P += 2; ++this.P; base.P = base.P * 2; return P; }} }}", body);
 
+  /// <summary>Test design 3: a property where its value, its class or its use is of another kind.</summary>
+  [TestCase("public struct V { public int X; public int Y; } public interface I { V P { get; } } public class A : I { public V P { get; } = new V { X = 2, Y = 3 }; public int G() => P.X * 10 + this.P.Y; }", "public static int F(int n) { var a = new A(); I i = a; return a.G() * 100 + i.P.X * 10 + a.P.Y + n; }", TestName = "a struct")]
+  [TestCase("public interface I { int P { get; } } public class A(int _p) : I { public int P { get; } = _p * 2; public int G() => _p + P; }", "public static int F(int n) { var a = new A(n); return a.G() * 10 + a.P; }", TestName = "a parameter with the name of the field")]
+  [TestCase("public interface I { int P { get; } } public abstract class A : I { public int P { get; protected set; } = 1; public abstract int M(); } public class B : A { public override int M() { P = 7; return P; } }", "public static int F(int n) { A a = new B(); I i = a; return i.P * 100 + a.M() * 10 + i.P + n; }", TestName = "an abstract class with a protected setter")]
+  [TestCase("public interface I { int P { get; } } public class A : I { public int P { get; } = 4; }", "static int G<T>(T t) where T : I => t.P * 2; public static int F(int n) => G(new A()) + n;", TestName = "through a type argument")]
+  [TestCase("public interface I { byte[] P { get; } } public class A : I { public byte[] P { get; } = { 1, 2, 3 }; public int G() { System.Span<byte> s = P; s[0] = 9; return P[0]; } }", "public static int F(int n) { var a = new A(); I i = a; var g = a.G(); i.P[1] += 5; return g * 100 + a.P[1] * 10 + a.P.AsSpan(1).Length + n; }", TestName = "an array viewed and written")]
+  [TestCase("public interface I { int P { get; } } public class A : I { public int P { get; } public A(int n) { P = n; P += 2; P++; } }", "public static int F(int n) { I i = new A(n); return i.P; }", TestName = "written and read in the constructor")]
+  [TestCase("public interface I { int P { get; } } public class A : I { public int P { get; set; } = 3; } public class B : A, I { public B() { P = 9; } }", "public static int F(int n) { I i = new B(); return i.P + n; }", TestName = "a derived class that names the interface again")]
+  public void Property_MeetsOtherConstructs(string types, string members) {
+    var source = $"using System; {types} public static class Snippet {{ {members} }}";
+    var module = PrototypeFixture.Import("Snippet.cs", source);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var original = GeneratedCSharp.Compile(source, false);
+    var written = GeneratedCSharp.CompileSource(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content);
+    foreach (var n in new[] { 0, 5, -3 }) {
+      var call = new PrototypeCall("F", [n]);
+      Assert.That(PrototypeFixture.InterpretedOutcome(module, call), Is.EqualTo(original.Outcome(call)), call.ToString());
+      Assert.That(written.Outcome(call), Is.EqualTo(original.Outcome(call)), call.ToString());
+    }
+  }
+
   /// <summary>An object made with an initializer for a variable of an interface or a base class, which has no field and no accessor of the object.</summary>
   [TestCase("I i = new A { P = n, Q = 2 }; return i.P;")]
   [TestCase("A a = new B { P = n, Q = 2, R = 3 }; a.P += a.Q; return a.P;")]
