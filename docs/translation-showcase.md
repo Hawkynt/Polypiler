@@ -20,7 +20,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Structs & Value Records](#structs--value-records) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY1682` | `PLY1250` |
 | [Classes, Properties & Reference Records](#classes-properties--reference-records) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1682` | `PLY1250` |
 | [Statics & Module State](#statics--module-state) | Core Language | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | `PLY2150` | `PLY1682` | ✅ |
+| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1682` | ✅ |
 | [Generics](#generics) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2657` | `PLY2151` | `PLY1682` | `PLY1251` |
 | [Lambdas & Closures](#lambdas--closures) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 9/14 | ✅ | `PLY1650` | `PLY1251` |
 | [Callbacks & Delegates](#callbacks--delegates) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -28,7 +28,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Collections](#collections) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` | `PLY1251` |
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | `PLY2150` | `PLY1658` | `PLY1255` |
 | [LINQ](#linq) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2655` | `PLY2150` | `PLY1682` | `PLY1255` |
+| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2655` | `PLY2160` | `PLY1682` | `PLY1255` |
 | [Tasks & Async/Await](#tasks--asyncawait) | Concurrency & Asynchrony | 1.00 | ⚠️ 4/5 | ⚠️ 7/9 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | `PLY2170` | `PLY1651` | `PLY1255` |
 | [Standard Output (Stdio)](#standard-output-stdio) | I/O & Interop | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` | `PLY1251` |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | Low-Level & Performance | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | `PLY2151` | `PLY1651` | `PLY1251` |
@@ -361,7 +361,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Structs & Value Records](#structs--value-records) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Classes, Properties & Reference Records](#classes-properties--reference-records) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Statics & Module State](#statics--module-state) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` |
+| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Generics](#generics) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
 | [Lambdas & Closures](#lambdas--closures) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -369,7 +369,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Collections](#collections) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` |
 | [LINQ](#linq) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` |
+| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | `PLY2160` | `PLY2160` | `PLY2160` | `PLY2160` | `PLY2160` |
 | [Tasks & Async/Await](#tasks--asyncawait) | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` |
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
@@ -71323,6 +71323,601 @@ End Module
 </details>
 
 <details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module inheritanceshowcase
+
+go 1.18
+```
+
+**`inheritance_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// InheritanceShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package inheritanceshowcase
+
+type IScalable interface {
+	Area() int32
+}
+
+type Shape struct {
+	self   shapeMethods
+	factor int32
+}
+
+// shapeMethods are the methods of Shape that a class embedding it may have its own of.
+type shapeMethods interface {
+	area() int32
+}
+
+func (s *Shape) Area() int32 {
+	return s.self.area()
+}
+
+// Object is the object as the pointer to its own type, for a type switch.
+func (s *Shape) Object() any {
+	return s.self
+}
+
+type Rect struct {
+	Shape
+	w int32
+	h int32
+}
+
+type Square struct {
+	Shape
+	side int32
+}
+
+func Measure(rect bool, a, b int32) int32 {
+	var item IScalable
+	if rect {
+		item = NewRect(a, b, 2)
+	} else {
+		item = NewSquare(a)
+	}
+	var bonus int32
+	if plyIScalableAsSquare(item) != nil {
+		bonus = 1
+	} else {
+		bonus = 0
+	}
+	return item.Area() + bonus
+}
+
+func shapeCtor(s *Shape, factor int32) {
+	s.factor = factor
+}
+
+func (r *Rect) area() int32 {
+	return r.w * r.h * r.factor
+}
+
+func NewRect(w, h, factor int32) *Rect {
+	r := &Rect{}
+	r.self = r
+	shapeCtor(&r.Shape, factor)
+	r.w = w
+	r.h = h
+	return r
+}
+
+func (s *Square) area() int32 {
+	return s.side * s.side
+}
+
+func NewSquare(side int32) *Square {
+	s := &Square{}
+	s.self = s
+	shapeCtor(&s.Shape, 1)
+	s.side = side
+	return s
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package inheritanceshowcase
+
+func plyIScalableAsSquare(o IScalable) *Square {
+	d, _ := o.(*Square)
+	return d
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module inheritanceshowcase
+
+go 1.21
+```
+
+**`inheritance_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// InheritanceShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package inheritanceshowcase
+
+type IScalable interface {
+	Area() int32
+}
+
+type Shape struct {
+	self   shapeMethods
+	factor int32
+}
+
+// shapeMethods are the methods of Shape that a class embedding it may have its own of.
+type shapeMethods interface {
+	area() int32
+}
+
+func (s *Shape) Area() int32 {
+	return s.self.area()
+}
+
+// Object is the object as the pointer to its own type, for a type switch.
+func (s *Shape) Object() any {
+	return s.self
+}
+
+type Rect struct {
+	Shape
+	w int32
+	h int32
+}
+
+type Square struct {
+	Shape
+	side int32
+}
+
+func Measure(rect bool, a, b int32) int32 {
+	var item IScalable
+	if rect {
+		item = NewRect(a, b, 2)
+	} else {
+		item = NewSquare(a)
+	}
+	var bonus int32
+	if plyIScalableAsSquare(item) != nil {
+		bonus = 1
+	} else {
+		bonus = 0
+	}
+	return item.Area() + bonus
+}
+
+func shapeCtor(s *Shape, factor int32) {
+	s.factor = factor
+}
+
+func (r *Rect) area() int32 {
+	return r.w * r.h * r.factor
+}
+
+func NewRect(w, h, factor int32) *Rect {
+	r := &Rect{}
+	r.self = r
+	shapeCtor(&r.Shape, factor)
+	r.w = w
+	r.h = h
+	return r
+}
+
+func (s *Square) area() int32 {
+	return s.side * s.side
+}
+
+func NewSquare(side int32) *Square {
+	s := &Square{}
+	s.self = s
+	shapeCtor(&s.Shape, 1)
+	s.side = side
+	return s
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package inheritanceshowcase
+
+func plyIScalableAsSquare(o IScalable) *Square {
+	d, _ := o.(*Square)
+	return d
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module inheritanceshowcase
+
+go 1.22
+```
+
+**`inheritance_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// InheritanceShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package inheritanceshowcase
+
+type IScalable interface {
+	Area() int32
+}
+
+type Shape struct {
+	self   shapeMethods
+	factor int32
+}
+
+// shapeMethods are the methods of Shape that a class embedding it may have its own of.
+type shapeMethods interface {
+	area() int32
+}
+
+func (s *Shape) Area() int32 {
+	return s.self.area()
+}
+
+// Object is the object as the pointer to its own type, for a type switch.
+func (s *Shape) Object() any {
+	return s.self
+}
+
+type Rect struct {
+	Shape
+	w int32
+	h int32
+}
+
+type Square struct {
+	Shape
+	side int32
+}
+
+func Measure(rect bool, a, b int32) int32 {
+	var item IScalable
+	if rect {
+		item = NewRect(a, b, 2)
+	} else {
+		item = NewSquare(a)
+	}
+	var bonus int32
+	if plyIScalableAsSquare(item) != nil {
+		bonus = 1
+	} else {
+		bonus = 0
+	}
+	return item.Area() + bonus
+}
+
+func shapeCtor(s *Shape, factor int32) {
+	s.factor = factor
+}
+
+func (r *Rect) area() int32 {
+	return r.w * r.h * r.factor
+}
+
+func NewRect(w, h, factor int32) *Rect {
+	r := &Rect{}
+	r.self = r
+	shapeCtor(&r.Shape, factor)
+	r.w = w
+	r.h = h
+	return r
+}
+
+func (s *Square) area() int32 {
+	return s.side * s.side
+}
+
+func NewSquare(side int32) *Square {
+	s := &Square{}
+	s.self = s
+	shapeCtor(&s.Shape, 1)
+	s.side = side
+	return s
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package inheritanceshowcase
+
+func plyIScalableAsSquare(o IScalable) *Square {
+	d, _ := o.(*Square)
+	return d
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module inheritanceshowcase
+
+go 1.23
+```
+
+**`inheritance_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// InheritanceShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package inheritanceshowcase
+
+type IScalable interface {
+	Area() int32
+}
+
+type Shape struct {
+	self   shapeMethods
+	factor int32
+}
+
+// shapeMethods are the methods of Shape that a class embedding it may have its own of.
+type shapeMethods interface {
+	area() int32
+}
+
+func (s *Shape) Area() int32 {
+	return s.self.area()
+}
+
+// Object is the object as the pointer to its own type, for a type switch.
+func (s *Shape) Object() any {
+	return s.self
+}
+
+type Rect struct {
+	Shape
+	w int32
+	h int32
+}
+
+type Square struct {
+	Shape
+	side int32
+}
+
+func Measure(rect bool, a, b int32) int32 {
+	var item IScalable
+	if rect {
+		item = NewRect(a, b, 2)
+	} else {
+		item = NewSquare(a)
+	}
+	var bonus int32
+	if plyIScalableAsSquare(item) != nil {
+		bonus = 1
+	} else {
+		bonus = 0
+	}
+	return item.Area() + bonus
+}
+
+func shapeCtor(s *Shape, factor int32) {
+	s.factor = factor
+}
+
+func (r *Rect) area() int32 {
+	return r.w * r.h * r.factor
+}
+
+func NewRect(w, h, factor int32) *Rect {
+	r := &Rect{}
+	r.self = r
+	shapeCtor(&r.Shape, factor)
+	r.w = w
+	r.h = h
+	return r
+}
+
+func (s *Square) area() int32 {
+	return s.side * s.side
+}
+
+func NewSquare(side int32) *Square {
+	s := &Square{}
+	s.self = s
+	shapeCtor(&s.Shape, 1)
+	s.side = side
+	return s
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package inheritanceshowcase
+
+func plyIScalableAsSquare(o IScalable) *Square {
+	d, _ := o.(*Square)
+	return d
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module inheritanceshowcase
+
+go 1.27
+```
+
+**`inheritance_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// InheritanceShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package inheritanceshowcase
+
+type IScalable interface {
+	Area() int32
+}
+
+type Shape struct {
+	self   shapeMethods
+	factor int32
+}
+
+// shapeMethods are the methods of Shape that a class embedding it may have its own of.
+type shapeMethods interface {
+	area() int32
+}
+
+func (s *Shape) Area() int32 {
+	return s.self.area()
+}
+
+// Object is the object as the pointer to its own type, for a type switch.
+func (s *Shape) Object() any {
+	return s.self
+}
+
+type Rect struct {
+	Shape
+	w int32
+	h int32
+}
+
+type Square struct {
+	Shape
+	side int32
+}
+
+func Measure(rect bool, a, b int32) int32 {
+	var item IScalable
+	if rect {
+		item = NewRect(a, b, 2)
+	} else {
+		item = NewSquare(a)
+	}
+	var bonus int32
+	if plyIScalableAsSquare(item) != nil {
+		bonus = 1
+	} else {
+		bonus = 0
+	}
+	return item.Area() + bonus
+}
+
+func shapeCtor(s *Shape, factor int32) {
+	s.factor = factor
+}
+
+func (r *Rect) area() int32 {
+	return r.w * r.h * r.factor
+}
+
+func NewRect(w, h, factor int32) *Rect {
+	r := &Rect{}
+	r.self = r
+	shapeCtor(&r.Shape, factor)
+	r.w = w
+	r.h = h
+	return r
+}
+
+func (s *Square) area() int32 {
+	return s.side * s.side
+}
+
+func NewSquare(side int32) *Square {
+	s := &Square{}
+	s.self = s
+	shapeCtor(&s.Shape, 1)
+	s.side = side
+	return s
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package inheritanceshowcase
+
+func plyIScalableAsSquare(o IScalable) *Square {
+	d, _ := o.(*Square)
+	return d
+}
+```
+
+</details>
+
+</details>
+
+<details>
 <summary><strong>PowerBASIC</strong> — 2 dialects (2 distinct outputs)</summary>
 
 <details>
@@ -71653,7 +72248,7 @@ END FUNCTION
 
 </details>
 
-> **Refused by:** `go` (`go1.18`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the interface 'IScalable' has no Kotlin form yet)
+> **Refused by:** `kotlin` (`PLY1682`: the interface 'IScalable' has no Kotlin form yet)
 
 ## Generics
 
@@ -137813,7 +138408,7 @@ End Sub
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb9' (function 'Evaluate'); `vbnet/vb10`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb10' (function 'Evaluate'); `vbnet/vb11`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb11' (function 'Evaluate'); `vbnet/vb12`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb12' (function 'Evaluate'); `vbnet/vb14`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb14' (function 'Evaluate'); `vbnet/vb15`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb15' (function 'Evaluate'); `vbnet/vb15.3`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb15.3' (function 'Evaluate'); `vbnet/vb15.5`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb15.5' (function 'Evaluate'); `vbnet/vb16`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb16' (function 'Evaluate'); `vbnet/vb16.9`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb16.9' (function 'Evaluate')); `go` (`go1.18`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the interface 'IDisposable' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'Using' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'Evaluate'); `powerbasic/pb36`: `PLY1255`: 'Using' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'Evaluate'))
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb9' (function 'Evaluate'); `vbnet/vb10`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb10' (function 'Evaluate'); `vbnet/vb11`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb11' (function 'Evaluate'); `vbnet/vb12`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb12' (function 'Evaluate'); `vbnet/vb14`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb14' (function 'Evaluate'); `vbnet/vb15`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb15' (function 'Evaluate'); `vbnet/vb15.3`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb15.3' (function 'Evaluate'); `vbnet/vb15.5`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb15.5' (function 'Evaluate'); `vbnet/vb16`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb16' (function 'Evaluate'); `vbnet/vb16.9`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb16.9' (function 'Evaluate')); `go` (`PLY2160`: control-flow construct 'Using' cannot be emitted as Go (function 'Evaluate')); `kotlin` (`PLY1682`: the interface 'IDisposable' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'Using' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'Evaluate'); `powerbasic/pb36`: `PLY1255`: 'Using' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'Evaluate'))
 
 ## Tasks & Async/Await
 
