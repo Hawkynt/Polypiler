@@ -103,11 +103,8 @@ internal sealed partial class Lowering {
     }
 
     NoAwaitUsing(method);
-    this.RefuseSkipLocalsInit(method);
     var symbol = model.GetDeclaredSymbol(method)!;
-    var function = this.StructFunction(symbol, symbol, method, method.ParameterList.Parameters, method.Body, method.ExpressionBody?.Expression);
-    RefuseDangling(function, method);
-    return function;
+    return this.StructFunction(symbol, symbol, method, method.ParameterList.Parameters, method.Body, method.ExpressionBody?.Expression);
   }
 
   /// <summary>The function a property computes its value with; <see langword="null"/> for one that is a field or a constant of the module.</summary>

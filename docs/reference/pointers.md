@@ -65,7 +65,7 @@ Related: [repository README](../../README.md) · [views](views.md) · [exception
 
 | C# | IR |
 | --- | --- |
-| `unsafe` classes, methods, fields and blocks | the context of the pointers |
+| `unsafe` classes, methods, constructors, properties, fields and blocks, static or of an object | the context of the pointers |
 | `byte*` … `double*`, `void*` | the pointer types |
 | `fixed (T* p = a)`, `fixed (T* p = &a[i])`, `fixed (T* p = span)`, several declarators, `fixed (void* v = a)` | a block that declares `p` with `Pin` and holds the body |
 | `&x` of a local or a parameter | `AddressOf` |
@@ -80,7 +80,8 @@ Related: [repository README](../../README.md) · [views](views.md) · [exception
 Refused with `PLY1002`, naming the construct: a cast between a pointer and an integer, `(byte*)0x1000`, `(long)p`,
 `(ulong)p` - the value is a machine address, which no target reproduces; `nint`/`IntPtr` (and so their arithmetic
 with pointers); `delegate*`; `char*`, `bool*` and a pointer to a struct; a pointer in a field, an array, a lambda
-or a local function, returned, or as a parameter of a public method; a pointer kept after its `fixed` block or the
+or a local function, returned, or as a parameter of a member another module can call - a public or protected method
+or constructor - or of a primary constructor; a pointer kept after its `fixed` block or the
 local it points into; a pointer in an iterator method, even in an `unsafe` block between two `yield`s; a step of a
 pointer whose value is used (`*p++`); a conditional of pointers;
 `[SkipLocalsInit]`, which would leave `stackalloc` unspecified; `Unsafe`, `GCHandle` and `Marshal` members as
@@ -100,7 +101,8 @@ Unsafe code exists since C# 1 in every framework, so every profile from `net2.0`
 | `AddressOf`, `PointerLoad`, `PointerStore`, `PointerAdd`, `PointerDifference`, comparisons, `PointerCast` | `&x`, `*p` or `p[i]`, `*p = v`, `p + n`, `p - q`, `==` …, `(U*)p`; to `void*` without a cast |
 
 A pinned variable the IR assigns is a copy of the `fixed` one, which C# makes read-only. Every method and
-constructor that holds pointer code is declared `unsafe` - no class, and no other member - and the header says that the project compiling the file must set
+constructor that holds pointer code is declared `unsafe` - no class, and no other member, so a property whose
+accessor holds some does not compile yet (#3720) - and the header says that the project compiling the file must set
 `AllowUnsafeBlocks`. No bounds check is written. Two rows of the capability table, `CSharpFeature.UnsafeCode` and
 `CSharpFeature.StackAllocPointer` from C# 1, let a profile without unsafe code refuse a module with pointers with
 `PLY1053` and one without `stackalloc` into a pointer pin an array instead; no profile of today lacks either.

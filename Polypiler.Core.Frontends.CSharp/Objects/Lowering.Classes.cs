@@ -113,7 +113,7 @@ internal sealed partial class Lowering {
     var parts = PartsOf(symbol);
     foreach (var part in parts)
       foreach (var modifier in part.Modifiers)
-        if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.SealedKeyword or SyntaxKind.AbstractKeyword or SyntaxKind.PartialKeyword))
+        if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.SealedKeyword or SyntaxKind.AbstractKeyword or SyntaxKind.PartialKeyword or SyntaxKind.UnsafeKeyword))
           throw new UnsupportedException(part, $"a {modifier.Text} class");
 
     if (parts.SelectMany(part => part.AttributeLists).SelectMany(list => list.Attributes).FirstOrDefault() is { } attribute)
@@ -172,7 +172,7 @@ internal sealed partial class Lowering {
       this.Enter(member);
       foreach (var modifier in member.Modifiers)
         if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ReadOnlyKeyword
-            or SyntaxKind.StaticKeyword or SyntaxKind.ConstKeyword or SyntaxKind.RequiredKeyword))
+            or SyntaxKind.StaticKeyword or SyntaxKind.ConstKeyword or SyntaxKind.RequiredKeyword or SyntaxKind.UnsafeKeyword))
           throw new UnsupportedException(member, $"a {modifier.Text} field");
 
       // A constant has been folded into every use of it by the compiler.
@@ -221,7 +221,7 @@ internal sealed partial class Lowering {
       this.Enter(member);
       foreach (var modifier in member.Modifiers)
         if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.StaticKeyword or SyntaxKind.ProtectedKeyword
-            or SyntaxKind.VirtualKeyword or SyntaxKind.AbstractKeyword or SyntaxKind.OverrideKeyword or SyntaxKind.SealedKeyword))
+            or SyntaxKind.VirtualKeyword or SyntaxKind.AbstractKeyword or SyntaxKind.OverrideKeyword or SyntaxKind.SealedKeyword or SyntaxKind.UnsafeKeyword))
           throw new UnsupportedException(member, modifier.IsKind(SyntaxKind.NewKeyword) ? "new member hiding" : $"a {modifier.Text} method");
 
       if (member.TypeParameterList is not null)
@@ -365,7 +365,7 @@ internal sealed partial class Lowering {
       List<IrMethod> methods, MemberNames names) {
     var symbol = model.GetDeclaredSymbol(member)!;
     foreach (var modifier in member.Modifiers)
-      if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ProtectedKeyword or SyntaxKind.RequiredKeyword))
+      if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ProtectedKeyword or SyntaxKind.RequiredKeyword or SyntaxKind.UnsafeKeyword))
         throw new UnsupportedException(member, modifier.Kind() switch {
           SyntaxKind.StaticKeyword => "a static property",
           SyntaxKind.NewKeyword => "new member hiding",

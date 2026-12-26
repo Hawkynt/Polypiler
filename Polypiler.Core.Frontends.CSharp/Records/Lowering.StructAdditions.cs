@@ -32,9 +32,7 @@ internal sealed partial class Lowering {
       IrFunction body;
       try {
         NoAwaitUsing(declaration);
-        this.RefuseSkipLocalsInit(declaration);
         body = this.Function(name, false, symbol, declaration, declaration.ParameterList.Parameters, null, null, declaration.Body, declaration.ExpressionBody?.Expression);
-        RefuseDangling(body, declaration);
       } catch (UnsupportedException unsupported) {
         this.Report(unsupported);
         continue;

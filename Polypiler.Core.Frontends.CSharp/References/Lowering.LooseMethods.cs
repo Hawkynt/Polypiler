@@ -28,11 +28,7 @@ internal sealed partial class Lowering {
   private void Loose(MethodDeclarationSyntax member, IMethodSymbol method, IrClassType owner) {
     this._loose[method] = this.Unused($"{owner.Name}_{method.Name}");
     var receiver = method.IsStatic ? null : new IrLocal(FreeName(member, char.ToLowerInvariant(owner.Name[0]) + owner.Name[1..]), IrType.Object(owner));
-    this.Body(owner, () => {
-      var function = this.Function(this._loose[method], false, method, member, member.ParameterList.Parameters, receiver, null, member.Body, member.ExpressionBody?.Expression);
-      RefuseDangling(function, member);
-      return function;
-    });
+    this.Body(owner, () => this.Function(this._loose[method], false, method, member, member.ParameterList.Parameters, receiver, null, member.Body, member.ExpressionBody?.Expression));
   }
 
   /// <summary>

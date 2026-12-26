@@ -18,7 +18,7 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// The IR type of a C# pointer type: a pointer to a number type other than <c>char</c>, or <c>void*</c>, held
-  /// in a local or a parameter of a method that is not public. <see langword="null"/> for any other type.
+  /// in a local or a parameter of a member no other module can call. <see langword="null"/> for any other type.
   /// </summary>
   private IrType? PointerType(ITypeSymbol? type, SyntaxNode node) {
     if (type is IFunctionPointerTypeSymbol)
@@ -41,14 +41,17 @@ internal sealed partial class Lowering {
 
     foreach (var place in node.AncestorsAndSelf())
       switch (place) {
-        case FieldDeclarationSyntax or PropertyDeclarationSyntax:
+        case FieldDeclarationSyntax:
+        case PropertyDeclarationSyntax property when property.Type.Contains(node):
           throw new UnsupportedException(node, $"the pointer {spelled} stored in a field");
         case AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or DelegateDeclarationSyntax:
           throw new UnsupportedException(node, $"the pointer {spelled} in a lambda or a local function");
         case MethodDeclarationSyntax method when method.ReturnType == node:
           throw new UnsupportedException(node, $"the pointer {spelled} returned");
-        case ParameterSyntax { Parent.Parent: MethodDeclarationSyntax method } when method.Modifiers.Any(SyntaxKind.PublicKeyword):
-          throw new UnsupportedException(node, $"the pointer {spelled} as a parameter of a public method");
+        case ParameterSyntax { Parent.Parent: TypeDeclarationSyntax }:
+          throw new UnsupportedException(node, $"the pointer {spelled} as a parameter of a primary constructor");
+        case ParameterSyntax { Parent.Parent: BaseMethodDeclarationSyntax member } when model.GetDeclaredSymbol(member) is { DeclaredAccessibility: not (Accessibility.Private or Accessibility.Internal) and var seen }:
+          throw new UnsupportedException(node, $"the pointer {spelled} as a parameter of a {(seen == Accessibility.Public ? "public" : "protected")} {(member is ConstructorDeclarationSyntax ? "constructor" : "method")}");
       }
 
     return IrType.Pointer(element);
@@ -271,11 +274,15 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// A <c>[SkipLocalsInit]</c> leaves what <c>stackalloc</c> gives unspecified, which the IR fixes as zeros: it is
-  /// refused on the method, its class and the module.
+  /// refused on the member, its accessor, its class and the module.
   /// </summary>
-  private void RefuseSkipLocalsInit(BaseMethodDeclarationSyntax method) {
-    var attributes = method.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().SelectMany(member => member.AttributeLists)
-      .Concat(method.SyntaxTree.GetCompilationUnitRoot().AttributeLists)
+  private static void RefuseSkipLocalsInit(SyntaxNode node) {
+    var attributes = node.AncestorsAndSelf().SelectMany(outer => outer switch {
+        MemberDeclarationSyntax member => member.AttributeLists,
+        AccessorDeclarationSyntax accessor => accessor.AttributeLists,
+        _ => []
+      })
+      .Concat(node.SyntaxTree.GetCompilationUnitRoot().AttributeLists)
       .SelectMany(list => list.Attributes);
     if (attributes.FirstOrDefault(attribute => attribute.Name.ToString().Split('.')[^1] is "SkipLocalsInit" or "SkipLocalsInitAttribute") is { } skipped)
       throw new UnsupportedException(skipped, "[SkipLocalsInit]");

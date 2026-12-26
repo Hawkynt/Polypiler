@@ -257,11 +257,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.StaticKeyword or SyntaxKind.UnsafeKeyword or SyntaxKind.AsyncKeyword))
         throw new UnsupportedException(method, modifier.Text);
 
-    this.RefuseSkipLocalsInit(method);
     var symbol = model.GetDeclaredSymbol(method)!;
     var name = symbol.IsGenericMethod ? IrGenerics.Mangle(this.BaseName(symbol), symbol.TypeArguments.Select(argument => this.Map(argument, method))) : this.NameOf(symbol);
     var function = this.Function(name, this.IsPublic(symbol), symbol, method, method.ParameterList.Parameters, null, null, method.Body, method.ExpressionBody?.Expression);
-    RefuseDangling(function, method);
     return function with { OverloadOf = this._overloads.GetValueOrDefault(symbol).OverloadOf };
   }
 
@@ -296,6 +294,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     string name, bool isPublic, IMethodSymbol symbol, SyntaxNode node, IEnumerable<ParameterSyntax> declared,
     IrLocal? receiver, Func<List<IrStmt>>? prologue, BlockSyntax? block, ExpressionSyntax? expressionBody) {
     this.Begin(name, receiver);
+    RefuseSkipLocalsInit(node);
     this.RefuseUnordered(node, symbol);
     var returnType = symbol.MethodKind == MethodKind.Constructor ? IrType.Void : this.Map(symbol.ReturnType, node is MethodDeclarationSyntax method ? method.ReturnType : node);
     var parameters = receiver is null ? new List<IrLocal>() : [receiver];
@@ -331,9 +330,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     this.DeclareBound(statements, node);
     this._receiver = null;
     // No call reaches the defaults of an explicit implementation, which is called through its interface.
-    return new IrFunction(name, isPublic, returnType, parameters, this._locals.ToList(), new IrBlock(statements)) {
+    var function = new IrFunction(name, isPublic, returnType, parameters, this._locals.ToList(), new IrBlock(statements)) {
       Defaults = symbol.ExplicitInterfaceImplementations.IsEmpty ? defaults : []
     };
+    RefuseDangling(function, node);
+    return function;
   }
 
   private IrType Map(ITypeSymbol? type, SyntaxNode node) {
