@@ -146,7 +146,8 @@ public sealed class JvmConversionCallTests {
     Stays(Module(Converting(IrType.I32, Bin(IrBinaryOp.Add, ToInt32(R(_v)), I(1))), _sum), "adds");
     Stays(Module(Function("conv", IrType.U32, [_v], new IrAssign(_v, F64(1)), new IrReturn(Unsigned(ToInt32(R(_v))))), _sum), "writes it");
     Stays(Module(Function("conv", IrType.I32, [_v, _w], new IrReturn(ToInt32(R(_v)))), _sum, _sum), "takes two");
-    Stays(Module(Function("conv", IrType.I32, [_i], new IrReturn(R(_i))), R(_i)), "takes an integer");
+    // O0006 writes a function of integers that is no more than one operator (#3652); O0030 leaves it.
+    Assert.That(Calls(Legal(Module(Function("conv", IrType.I32, [_i], new IrReturn(R(_i))), R(_i)), new TargetPassOptions { Disabled = new HashSet<string> { "O0006" } })), Is.True, "takes an integer");
   });
 
   /// <summary>Test design 6: the number that does not fit traps where the call did.</summary>
