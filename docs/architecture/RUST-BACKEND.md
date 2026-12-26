@@ -790,7 +790,10 @@ translates a Cipher algorithm file with `--to rust` into `crate/`, writes a test
 (`Cargo.toml` depending on the translation, `tests/kat.rs` with one `#[test]` per checkable vector)
 and runs `cargo test --offline`. Rust has no reflection, so `KatRustCrate` reads the translated files
 back with `RustSyntaxReader` and writes every call and every input as a literal of the type the
-translation declares, through the syntax tree and `RustPrinter`. A translation is reached through:
+translation declares, through the syntax tree and `RustPrinter`. Bytes longer than 64 KiB are no
+literal: they go to `tests/data/<SHA-256>.bin` and the test reads them with `include_bytes!`, since
+rustc runs past the time a run allows on an array literal of `hash/kangaroo.js`'s 24 MB input (#3654).
+A translation is reached through:
 
 | What the vector does | What the crate must have |
 | --- | --- |
