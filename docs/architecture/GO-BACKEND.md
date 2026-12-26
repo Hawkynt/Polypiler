@@ -145,7 +145,10 @@ outside an array, which is one trap: `t[2] = xor32(t[2], add32(t[1], t[0]))`. `x
 write `x`, `a[i] op= y` where `y` writes nothing (#3044). A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
-its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`.
+its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
+rejects as idle is not written either (#3493): a variable assigned to itself once the value is written, with `_ = x`
+in its place where nothing else uses the local, and a `return` of nothing or of a constant behind a loop without a
+`break` or another terminating statement.
 
 The fields, methods and embedded structs of a class and of those it derives from are one name space, in
 which the methods take their names first and a clash gets a number: a name of a derived class would hide

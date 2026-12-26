@@ -27,6 +27,9 @@ public static partial class GoEmitter {
     /// <summary>The conversions of a float in the function being written that a test proves to be exact, and the number each converts.</summary>
     private readonly Dictionary<IrExpr, IrExpr> _exact = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The parameters of the function being written, which Go lets go unused.</summary>
+    private IReadOnlyList<IrLocal> _parameters = [];
+
     private IrType _result = IrType.Void;
 
     /// <summary>The body of the function being written; empty for the initializers of the package.</summary>
@@ -51,6 +54,7 @@ public static partial class GoEmitter {
       this._enclosed = null;
       this._caught = null;
       this._body = function?.Body ?? new([]);
+      this._parameters = function?.Parameters ?? [];
       this._last = function?.Body.Statements.LastOrDefault();
       this._referenced.Clear();
       this._referenced.UnionWith(this._types.Values);
@@ -231,6 +235,10 @@ public static partial class GoEmitter {
       this._scopes.Add([]);
       var output = new List<GoStmt>();
       for (var index = 0; index < statements.Count; ++index) {
+        // Nothing reaches a return behind a statement that never ends, which go vet reports. One that reads variables stays: they may have no other use.
+        if (statements[index] is IrReturn { Value: null or IrConst or IrStrConst or IrNull or IrNone } && !this.Leaves(Way.Return) && Terminates(output))
+          continue;
+
         this._ahead = index > 0 ? statements[index - 1] : ahead;
         if (index + 1 < statements.Count && this.Counted(statements, index, output)) {
           ++index;
@@ -279,7 +287,7 @@ public static partial class GoEmitter {
         case IrAssign assignment:
           return this.Assign(assignment.Local, assignment.Value);
         case IrGlobalAssign assignment:
-          return [new GoAssign([Name(this._globals[assignment.Global])], "=", [this.Expression(this.As(assignment.Value, this.PlaceType(assignment.Global)))])];
+          return Assigned(Name(this._globals[assignment.Global]), this.Expression(this.As(assignment.Value, this.PlaceType(assignment.Global))));
         case IrStore store:
           return this.Store(store);
         case IrRefStore store:
@@ -386,19 +394,41 @@ public static partial class GoEmitter {
 
     /// <summary>An assignment: <c>x++</c>, <c>x += y</c> where the value is an operator on the variable itself, <c>x = value</c> otherwise.</summary>
     private IEnumerable<GoStmt> Assign(IrLocal local, IrExpr value) {
-      // A variable assigned to itself changes nothing, and go vet reports the self-assignment.
-      if (!this._read.Contains(local) || value is IrLocalRef { Local: var same } && same == local)
+      if (!this._read.Contains(local))
         return this.Effect(value);
 
       value = this.As(value, this.PlaceType(local));
       var target = Name(this.LocalName(local));
-      if (value is IrConditional choice)
-        return this.AssignChoice(target, choice);
+      if (value is IrConditional choice) {
+        var written = this.AssignChoice(target, choice).ToList();
+        return written is [GoIf { Else: null } kept] && GoSyntaxRewriter.Names(kept).Count(name => name == target.Name) == 1 ? [kept, .. this.OnlyUse(local)] : written;
+      }
 
       if (value is IrBinary { Left: IrLocalRef reference } binary && reference.Local == local && Compound(binary) is { } op && !this.MayWrite(binary.Right, local))
         return [this.Updated(target, binary, op)];
 
-      return [new GoAssign([target], "=", [this.Expression(value)])];
+      return Assigned(target, this.Expression(value)) is { Count: > 0 } assigned ? assigned : this.OnlyUse(local);
+    }
+
+    /// <summary><c>x = value</c>; nothing for a variable assigned to itself, which changes nothing and which <c>go vet</c> reports.</summary>
+    private static IReadOnlyList<GoStmt> Assigned(GoIdent target, GoExpr value) => Same(target, value) ? [] : [new GoAssign([target], "=", [value])];
+
+    /// <summary>Whether a value is the variable it is assigned to.</summary>
+    private static bool Same(GoExpr target, GoExpr value) => value is GoIdent name && target is GoIdent same && name.Name == same.Name;
+
+    /// <summary>
+    /// <c>_ = x</c> behind an assignment of a local to itself that is not written, where nothing but such assignments
+    /// reads the local: to Go the assignment was a use, and it refuses a variable without one.
+    /// </summary>
+    private IEnumerable<GoStmt> OnlyUse(IrLocal local) {
+      static int Reads(IEnumerable<IrExpr> nodes, IrLocal local) => nodes.Count(node => node is IrLocalRef reference && reference.Local == local);
+      var nodes = IrTree.Nodes(this._body).ToList();
+      if (this._parameters.Contains(local) || nodes.OfType<IrLambda>().Any(lambda => lambda.Parameters.Contains(local)))
+        return [];
+
+      var own = IrTreeStatements(this._body).Concat(nodes.OfType<IrLambda>().SelectMany(lambda => IrTreeStatements(lambda.Body)))
+        .OfType<IrAssign>().Where(assignment => assignment.Local == local).Sum(assignment => Reads(IrTree.Nodes(assignment.Value), local));
+      return Reads(nodes, local) == own ? [new GoAssign([Name("_")], "=", [Name(this.LocalName(local))])] : [];
     }
 
     /// <summary>The statement of <c>x = x op y</c>: <c>x++</c>, or <c>x op= y</c> with the count of a shift masked.</summary>
@@ -442,7 +472,7 @@ public static partial class GoEmitter {
       var (whenTrue, truePrelude) = this.Capture(this.As(choice.WhenTrue, choice.Type));
       var (whenFalse, falsePrelude) = this.Capture(this.As(choice.WhenFalse, choice.Type));
       // An arm that keeps the variable as it is has nothing to assign: go vet reports the self-assignment.
-      static bool Keeps(GoExpr target, GoExpr value, List<GoStmt> prelude) => prelude.Count == 0 && value is GoIdent name && target is GoIdent same && name.Name == same.Name;
+      static bool Keeps(GoExpr target, GoExpr value, List<GoStmt> prelude) => prelude.Count == 0 && Same(target, value);
       if (Keeps(target, whenFalse, falsePrelude))
         return [new GoIf(null, condition, new GoBlock([.. truePrelude, new GoAssign([target], "=", [whenTrue])]), null)];
 
@@ -735,7 +765,7 @@ public static partial class GoEmitter {
           return false;
         }
 
-        var init = declare ? new GoAssign([name], ":=", [this.Typed(value, local.Type)]) : new GoAssign([name], "=", [value]);
+        var init = declare ? new GoAssign([name], ":=", [this.Typed(value, local.Type)]) : Assigned(name, value).SingleOrDefault();
         var test = this.Expression(condition);
         this.Within(statements[index + 1], 1);
         var written = this.Statements(body);
