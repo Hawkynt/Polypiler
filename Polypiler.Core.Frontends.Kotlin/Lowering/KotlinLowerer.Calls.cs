@@ -104,6 +104,9 @@ internal sealed partial class KotlinLowerer {
           ?? throw Refuse(KotlinFrontend.Function, call, $"the call of '{name.Name}', a {variable.Local.Type} whose class has no operator function invoke of {call.Arguments.Count + (call.Trailing is null ? 0 : 1)} parameters");
       case KName name when this.Scope.FindFunction(name.Name) is { } local:
         return this.LocalCall(local, call);
+      // A function of the receiver of a run or an apply comes before those of the enclosing class and the file (#3145).
+      case KName name when this.ImplicitCall(name, call) is { } through:
+        return this.Call(through, expected);
       case KName name:
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:

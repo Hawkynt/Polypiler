@@ -511,6 +511,10 @@ internal sealed partial class KotlinLowerer {
       return (variable.Local.Type, value => new IrAssign(variable.Local, value));
     }
 
+    // A property of the receiver of a run or an apply comes before those of the enclosing class and the file (#3145).
+    if (this.ImplicitMember(name.Name, name) is { } implicitly && this.MemberPlace(implicitly, once: false) is var (type, store, _))
+      return (type, store);
+
     if (this.PropertyPlace(name) is { } place)
       return place;
 
