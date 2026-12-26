@@ -820,9 +820,12 @@ internal sealed partial class KotlinLowerer {
     yield return new KFunction("copy", copied, new KTypeRef(type.Name, [], false) { At = type.At }, null, made) { At = type.At };
   }
 
-  /// <summary>The data class a type names, or null for any other type.</summary>
+  /// <summary>
+  /// The data class a type names, or null for any other type and for a data class that was refused: its
+  /// properties are missing, and its refusal already stands where they are declared (#3516).
+  /// </summary>
   private Container? DataClassOf(IrType type)
-    => this.ContainerOf(type) is { Class: { } declared } container && declared.Modifiers.Contains("data") ? container : null;
+    => this.ContainerOf(type) is { Class: { } declared, Failed: false } container && declared.Modifiers.Contains("data") ? container : null;
 
   /// <summary>
   /// Whether two instances of a data class are equal as Kotlin's generated <c>equals</c> says: every
