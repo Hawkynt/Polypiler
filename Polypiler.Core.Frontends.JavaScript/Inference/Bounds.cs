@@ -56,7 +56,8 @@ internal static class Bounds {
     if (index is NumericLiteral { Value: var at })
       return least is { } bound && at >= 0 && at < bound;
 
-    if (index is not Identifier counted || model.Bindings.GetValueOrDefault(counted) is not Variable counter)
+    // A counter read after its loop holds the bound there, which is no index inside (#3685).
+    if (index is not Identifier counted || model.Bindings.GetValueOrDefault(counted) is not Variable { Outlives: false } counter)
       return false;
 
     foreach (var (update, loop) in model.Counters)
