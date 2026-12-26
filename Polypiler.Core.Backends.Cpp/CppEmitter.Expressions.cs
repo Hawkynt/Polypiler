@@ -121,6 +121,8 @@ public static partial class CppEmitter {
     }
 
     private string EmitBinary(IrBinary binary) {
+      if (this.EmitEmpty(binary) is { } empty)
+        return empty;
       if (WrapsAround(binary))
         return this.EmitIntegerBinary(binary);
       if (binary.Op == IrBinaryOp.ShiftRight && binary.Type.IsInteger)
@@ -135,6 +137,31 @@ public static partial class CppEmitter {
       }
 
       return this.EmitBinaryOp(binary, left, right);
+    }
+
+    /// <summary>
+    /// A comparison of the length of an array, a view or a list with zero as <c>empty()</c> or its negation (#3502);
+    /// <see langword="null"/> for any other. A <c>size()</c> cast to 32 bits lets g++ warn of a length of 2^32.
+    /// </summary>
+    private string? EmitEmpty(IrBinary binary) {
+      var (length, isEmpty) = binary switch {
+        { Op: IrBinaryOp.Equal, Left: var left, Right: IrConst { Value: 0 } } => (left, true),
+        { Op: IrBinaryOp.Equal, Left: IrConst { Value: 0 }, Right: var right } => (right, true),
+        { Op: IrBinaryOp.NotEqual or IrBinaryOp.Greater, Left: var left, Right: IrConst { Value: 0 } } => (left, false),
+        { Op: IrBinaryOp.NotEqual or IrBinaryOp.Less, Left: IrConst { Value: 0 }, Right: var right } => (right, false),
+        _ => (null, false)
+      };
+      var container = length switch {
+        IrArrayLength measured => this.EmitHeld(measured.Array),
+        IrIntrinsic { Op: IrIntrinsicOp.ViewLength } measured => this.EmitHeld(measured.Arguments[0]),
+        IrCollection { Op: IrCollectionOp.ListCount } counted => this.EmitCollectionArguments(counted)[0],
+        _ => null
+      };
+      if (container is null)
+        return null;
+
+      var test = CppText.Member(container, "empty()");
+      return isEmpty ? test : CppText.Not(test);
     }
 
     /// <summary>

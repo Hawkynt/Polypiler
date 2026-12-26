@@ -766,16 +766,19 @@ internal static partial class CppHelpers {
       """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
 
     [ArrayAt] = new("""
+      [[noreturn]] void ply_throw_index() {
+        throw std::out_of_range("index out of range");
+      }
       template <typename C>
-      auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+      inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
         if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-          throw std::out_of_range("index out of range");
+          ply_throw_index();
         return arr[static_cast<std::size_t>(index)];
       }
       template <typename C>
-      auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+      inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
         if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-          throw std::out_of_range("index out of range");
+          ply_throw_index();
         return arr[static_cast<std::size_t>(index)];
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>"]),
@@ -827,31 +830,37 @@ internal static partial class CppHelpers {
       """, ["<memory>", "<optional>", "<stdexcept>"]),
 
     [NonNull] = new("""
+      [[noreturn]] void ply_throw_null() {
+        throw std::runtime_error("null reference");
+      }
       template <typename T>
-      const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
+      inline const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
         if (!ptr)
-          throw std::runtime_error("null reference");
+          ply_throw_null();
         return ptr;
       }
       """, ["<memory>", "<stdexcept>"]),
 
     [Deref] = new("""
+      [[noreturn]] void ply_throw_absent() {
+        throw std::runtime_error("null reference");
+      }
       template <typename T>
-      T& ply_deref(const std::shared_ptr<T>& held) {
+      inline T& ply_deref(const std::shared_ptr<T>& held) {
         if (held == nullptr)
-          throw std::runtime_error("null reference");
+          ply_throw_absent();
         return *held;
       }
       template <typename T>
-      const T& ply_deref(const std::optional<T>& held) {
+      inline const T& ply_deref(const std::optional<T>& held) {
         if (!held.has_value())
-          throw std::runtime_error("null reference");
+          ply_throw_absent();
         return *held;
       }
       template <typename T>
-      T ply_deref(std::optional<T>&& held) {
+      inline T ply_deref(std::optional<T>&& held) {
         if (!held.has_value())
-          throw std::runtime_error("null reference");
+          ply_throw_absent();
         return *std::move(held);
       }
       """, ["<memory>", "<optional>", "<stdexcept>", "<utility>"]),
