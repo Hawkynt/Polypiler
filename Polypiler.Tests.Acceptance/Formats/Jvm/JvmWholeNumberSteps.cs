@@ -8,7 +8,7 @@ using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -42,14 +42,8 @@ public sealed class JvmWholeNumberSteps {
   [AfterScenario]
   public void Clean() => this._work?.Delete(true);
 
-  private string Succeeds(string tool, params string[] arguments) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, this._work!.FullName);
-    Assert.That(exitCode, Is.Zero, error);
-    return output.ReplaceLineEndings("\n").Trim();
-  }
-
   private int FloatingInstructions(string method) {
-    var code = Succeeds("javap", "-p", "-c", "-cp", ".", "Whole").ReplaceLineEndings("\n").Split("\n\n").Single(part => part.Contains($" {method}(int)", StringComparison.Ordinal));
+    var code = JvmTools.Listing(this._work!.FullName, "-p", "-c", "Whole.class").Split("\n\n").Single(part => part.Contains($" {method}(int)", StringComparison.Ordinal));
     Assert.That(code, Does.Contain("return"));
     return _floating.Count(code);
   }
@@ -64,8 +58,7 @@ public sealed class JvmWholeNumberSteps {
   public void Prints(string printed, string method, int first, int last) {
     File.WriteAllText(Path.Combine(this._work!.FullName, "Harness.java"),
       $"public class Harness {{ public static void main(String[] args) {{ for (int i = {first}; i <= {last}; i++) System.out.println(Whole.{method}(i)); }} }}\n");
-    this.Succeeds("javac", "-cp", ".", "Harness.java");
-    Assert.That(this.Succeeds("java", "-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness").Split('\n'), Is.EqualTo(printed.Split(' ')));
+    Assert.That(JvmTools.Harness(this._work!.FullName).Split('\n'), Is.EqualTo(printed.Split(' ')));
   }
 
 }

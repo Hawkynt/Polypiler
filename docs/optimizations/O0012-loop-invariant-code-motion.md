@@ -3,6 +3,8 @@
 <!-- status: planned -->
 > **Status: planned.** Not implemented yet — tracked in [#508](https://github.com/Hawkynt/Polypiler/issues/508). Once implemented it is switched off with `--disable-opt O0012`.
 >
+> One part runs in the Go backend ([#3335](https://github.com/Hawkynt/Polypiler/issues/3335)): the length of a string the condition of a `for` or `while` asks for is counted once in front of the loop where nothing in the loop writes the string. `--opt none` switches it off; `--disable-opt` does not know the number yet ([#3348](https://github.com/Hawkynt/Polypiler/issues/3348)).
+>
 > The effect summaries of the functions (`IrEffects`, [#1361](https://github.com/Hawkynt/Polypiler/issues/1361)) are ready for it: a call of a pure function that cannot trap and ends may be hoisted like arithmetic, and one of a read-only function where nothing in the loop writes what it reads (`WritesWhatIsRead`). [O0464](O0464-call-merging.md) already merges such calls within one expression.
 
 ## What it does

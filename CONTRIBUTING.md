@@ -244,6 +244,16 @@ for each request. A crash, a hang past 60 seconds or an answer outside its proto
 test and replaces the worker. A script that declares a global object, and a test about `node`
 itself, still gets a `node` of its own.
 
+The unit tests of the JVM backend and frontend share JVMs in the same way (#3450). `JvmWorker`
+(`tests/shared/Backends`) is a `java -Xverify:all` that compiles each harness with the `javac` of its
+own JDK and runs it in a class loader of its own, one at a time; properties, locale, time zone and
+standard streams are those of the start again after it. There are as many workers as tests that need
+one at the same time. A harness that ends the JVM, writes past `System.out` or runs longer than five
+minutes fails alone. A test about exit codes or the start of a jar uses `JvmTestRunner.RunJar`, which
+starts a `java` of its own. The unit tests take the JDK 21 a runner image names; the scenarios of
+`Polypiler.Tests.Acceptance/Formats/Jvm` go through `JvmTools`, whose workers, for the harness and for
+`javap`, are of the pinned JDK on the path.
+
 VBScript runs under `cscript.exe` on Windows and Wine's cscript elsewhere, always through
 `CScriptHost`. Wine keeps the user locale in its prefix and takes it from the process that starts it,
 so each run names its locale (en-US unless the test asks for another) and every locale has a prefix

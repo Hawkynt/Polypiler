@@ -5,7 +5,7 @@ using NUnit.Framework;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -51,18 +51,11 @@ public sealed class JvmEndlessLoopSteps {
         File.WriteAllBytes(Path.Combine(work, file.Path), file.BinaryContent!);
 
       File.WriteAllText(Path.Combine(work, "Harness.java"), "public class Harness { public static void main(String[] args) { System.out.print(Endless.Sum(5)); } }\n");
-      Succeeds("javac", ["-cp", ".", "Harness.java"], work);
-      this._printed = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness"], work).Trim();
-      this._listing = Succeeds("javap", ["-c", "Endless.class"], work);
+      this._printed = JvmTools.Harness(work);
+      this._listing = JvmTools.Listing(work, ["-c", "Endless.class"]);
     } finally {
       Directory.Delete(work, true);
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output;
   }
 
   [Then("^java prints what the interpreter gives$")]

@@ -1,7 +1,8 @@
 @EndToEnd @Layer.go
 Feature: Go backend: loops that append an array
-  A loop that appends every element of an array or a list is Go's one append of all of them (#3103); a
-  loop over a part of them stays, and one without passes never touches the list.
+  A loop that appends every element of an array or a list is Go's one append of all of them (#3103),
+  one over consecutive elements the append of a range, and one that fills a new array with all of them a copy
+  (#3378); a loop without passes never touches the list.
 
   Scenario: Feeding bytes to an object is one append
     Given the JavaScript source "class C { constructor() { this.b = []; } feed(d) { for (let i = 0; i < d.length; i++) this.b.push(d[i]); } } export function f(n) { const c = new C(); const d = [n | 0, 7]; c.feed(d); c.feed(d); return c.b.length * 100 + c.b[2]; }"
@@ -9,11 +10,29 @@ Feature: Go backend: loops that append an array
     Then the package contains "*c.B = append(*c.B, d...)"
     And "f" of 5 is 405 and of 0 is 400
 
-  Scenario: A loop that starts behind the first element stays
+  Scenario: A loop that starts behind the first element is one append of the rest
     Given the JavaScript source "export function g(n) { const d = [n | 0, 7, 8]; const l = []; for (let i = 1; i < d.length; i++) l.push(d[i]); return l.length * 100 + l[0]; }"
     When it is translated to Go
-    Then the package does not contain "...)"
+    Then the package contains "d[1:]...)"
     And "g" of 5 is 207 and of 0 is 207
+
+  Scenario: A loop up to a limit of its own is one append of a range
+    Given the JavaScript source "function part(d, n) { const l = []; for (let i = 0; i < n; i++) l.push(d[i]); return l; } export function p(n) { const d = new Uint8Array([4, 5, 6, 7]); const l = part(d, n | 0); return l.length * 100 + (l.length > 0 ? l[l.length - 1] : 0); }"
+    When it is translated to Go
+    Then the package contains "d[:n:len(d)]...)"
+    And "p" of 3 is 306 and of 0 is 0
+
+  Scenario: A copy of an array of bytes is Go's copy
+    Given the JavaScript source "export function c(n) { const d = new Uint8Array([n | 0, 5, 6]); const k = new Uint8Array(d); d[0] = 9; return k.length * 100 + k[0]; }"
+    When it is translated to Go
+    Then the package contains "copy(t1, d)"
+    And "c" of 5 is 305 and of 0 is 300
+
+  Scenario: A loop that leaves out elements stays
+    Given the JavaScript source "export function o(n) { const d = [n | 0, 7, 8, 9]; const l = []; for (let i = 0; i < d.length; i += 2) l.push(d[i]); return l.length * 100 + l[1]; }"
+    When it is translated to Go
+    Then the package does not contain "...)"
+    And "o" of 5 is 208 and of 0 is 208
 
   Scenario: No element leaves an absent list alone
     Given the JavaScript source "function add(l, d) { for (let i = 0; i < d.length; i++) l.push(d[i]); } export function h(n) { let l = null; const k = n | 0; if (k > 0) l = [1]; const d = []; for (let i = 0; i < k; i++) d.push(i); add(l, d); return d.length; }"

@@ -100,6 +100,21 @@ parameter: a parameter that arrays of two kinds reach is `PLY1105` ("'a' holds b
 A function of an object of functions of a required file - `OpCodes.ClearArray` - is copied in the same
 way, its calls naming the copy through the object (#1411).
 
+Such a function that only reads an `Array` parameter is copied per **shape** as well when its calls pass
+arrays of more than one element type and one of them is a typed array or an array JSDoc states (#2849):
+ed25519's `sha512Hash(data)` hashes a stated `uint8[]` key and the `Array` of doubles `concat` makes, so
+it becomes `sha512Hash<u8[]>` and `sha512Hash<f64[]>`. The parameter is not widened to an `Array` of
+doubles, which no typed array enters, and no copy is ever numbered. A function a caller outside the
+file may call - one the file exports, or any function of a script - keeps the signature it has and the
+calls of the file of that shape; the calls of another shape take copies, and none is made when no call
+keeps it. A member of a class is never copied: a narrower array reaches it as a copy of its elements (#2519).
+A copy that comes out with the signature and the body of the function it copies, or of another copy,
+is that function: its calls call the other, and no two functions of one name and one signature are
+left. An `Array` literal passed to a parameter JSDoc states the elements of takes those elements, the
+typed array's own type, and asks for no copy: `f([1])` and `f(new Uint8Array(1))` to a stated `uint8[]`
+would be one signature twice, which a target that overloads by types cannot tell apart, so
+`Array.isArray` and `ArrayBuffer.isView` of that parameter stay refused.
+
 JSDoc `@template T` with `@param {T[]} arr` states no more than that `arr` is an array (#1411): the
 parameter takes what the calls of the file pass, as a parameter without JSDoc does, so calls passing a
 `Uint32Array`, a `Uint8Array` and an `Array` of doubles to a function that is not exported each call a

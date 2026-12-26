@@ -1,0 +1,72 @@
+@EndToEnd @Layer.jvm
+Feature: BigInt words in a long on the JVM
+
+  Scenario Outline: A mixer of 64-bit words gives the value of node
+    Given the JavaScript module of a splitmix64 step written with BigInt helpers
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the methods "xor", "shift" and "times" of the class take and give "long"
+
+    Examples:
+      | seed                 | word                 |
+      | 0                    | 16294208416658607535 |
+      | 18446744073709551615 | 16490336266968443936 |
+
+  Scenario: A number of more than 64 bits stays a BigInteger
+    Given the JavaScript module of a factorial written with BigInt
+    When it is translated to JVM bytecode and run by java with 25
+    Then java prints 15511210043330985984000000
+    And no method of the class takes or gives "long"
+
+  Scenario Outline: A helper that cuts its argument takes the low word
+    Given the JavaScript module of a mixer whose helper cuts products to 64 bits
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the method "cut" of the class takes "long"
+
+    Examples:
+      | seed                 | word                |
+      | 1                    | 7082911618425721440 |
+      | 18446744073709551615 | 6776411728436726847 |
+
+  Scenario: A helper that reads the high half takes a BigInteger
+    Given the JavaScript module of a mixer whose helper takes the high half of a product
+    When it is translated to JVM bytecode and run by java with 12345678901234567890
+    Then java prints 9227663877100385701
+    And the method "half" of the class takes "java.math.BigInteger"
+
+  Scenario Outline: An exported mixer is called with words inside of the module
+    Given the JavaScript module of a mixer that is exported and called by the module itself
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the method "mix" of the class takes "java.math.BigInteger"
+    And the module calls "mix$word", which takes "long"
+
+    Examples:
+      | seed                 | word                 |
+      | 1                    | 14621070351064441635 |
+      | 18446744073709551615 | 15093513248435758501 |
+
+  Scenario: An exported function that needs whole numbers has no copy
+    Given the JavaScript module of a factorial whose product is exported
+    When it is translated to JVM bytecode and run by java with 25
+    Then java prints 15511210043330985984000000
+    And no method of the class takes or gives "long"
+
+  Scenario Outline: The working array of a hash is a list of long
+    Given the JavaScript module of an exported round over an array of BigInt that a function makes
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the method "round" of the class takes "java.util.ArrayList, java.math.BigInteger"
+    And the module calls "round$word", which takes "Words$LongList, long"
+
+    Examples:
+      | seed                 | word                 |
+      | 1                    | 1119913083244935237  |
+      | 18446744073709551615 | 16285166915750357824 |
+
+  Scenario: An array of powers over 64 bits keeps its numbers
+    Given the JavaScript module of an array of powers of BigInt
+    When it is translated to JVM bytecode and run by java with 12
+    Then java prints 26623333280885243904
+    And no method of the class takes or gives "long"

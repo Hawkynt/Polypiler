@@ -10,7 +10,7 @@ using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -39,7 +39,7 @@ public sealed class JvmByteOrderSteps {
 
   [Then("^its code loads and stores no single byte$")]
   public void NoSingleByte() => this.InDirectory(work => {
-    var listing = Succeeds("javap", ["-c", "-p", .. this._files.Select(file => file.Path)], work);
+    var listing = JvmTools.Listing(work, ["-c", "-p", .. this._files.Select(file => file.Path)]);
     Assert.That(listing, Does.Contain("java/lang/invoke/VarHandle.get").And.Contain("java/lang/invoke/VarHandle.set"));
     Assert.That(listing, Does.Not.Contain("baload").And.Not.Contain("bastore"));
   });
@@ -72,8 +72,7 @@ public sealed class JvmByteOrderSteps {
         }
       }
       """);
-    Succeeds("javac", ["-cp", ".", "Harness.java"], work);
-    var output = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness"], work).Replace("\r\n", "\n").Trim();
+    var output = JvmTools.Harness(work);
     Assert.That(output, Is.EqualTo($"{result}\n{bytes}"));
   });
 
@@ -88,12 +87,6 @@ public sealed class JvmByteOrderSteps {
     } finally {
       Directory.Delete(work, true);
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output;
   }
 
 }

@@ -474,7 +474,7 @@ public static partial class JavaScriptFrontend {
       return Refused(diagnostics);
 
     // The copies are named after their types last: the checks above find their calls in the module as lowered.
-    module = Named(module, redirects.Values);
+    module = Named(module, redirects.Values.Select(copy => copy.Name));
     var caveats = new List<ImportCaveat>();
     if (lowering.AccessesElements)
       caveats.Add(_outOfRangeAccess);
