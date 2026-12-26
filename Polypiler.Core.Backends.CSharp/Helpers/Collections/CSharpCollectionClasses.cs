@@ -13,6 +13,239 @@ public static class CSharpCollectionClasses {
   /// <summary>The name of <see cref="KeyedSlots"/>.</summary>
   public const string KeyedSlotsName = "KeyedSlots";
 
+  /// <summary>The name of <see cref="JavaSlots"/>.</summary>
+  public const string JavaSlotsName = "JavaSlots";
+
+  /// <summary>
+  /// A map - a set is one whose values nothing reads - in the order of the JVM's <c>HashMap</c> (#2777,
+  /// <c>MapOrder.JavaHash</c>), with the members of <see cref="KeyedSlots"/> the loops and operations
+  /// use. It keeps the table of the JVM as far as the order goes - its number of buckets, the count that
+  /// doubles it, every key's spread Java hash and the time it was inserted - and enumerates the buckets
+  /// in turn, each by the time of insertion. <c>kind</c> names the Java hash of the keys: 0
+  /// <c>String.hashCode</c>, 1 an integer of 32 bits or fewer, 2 a <c>long</c>, 3 a <c>boolean</c>.
+  /// A ninth key in one bucket of a table of 64 or more buckets, which the JVM keeps as a tree of
+  /// another order, throws <c>NotSupportedException</c>. Written for this repository from the Java SE
+  /// API specification of <c>java.util.HashMap</c> and the behavior of the JDK, checked against
+  /// kotlinc 2.4.21 on Temurin 27.
+  /// </summary>
+  public const string JavaSlots = """
+    public sealed class JavaSlots<TKey, TValue> {
+
+      private sealed class Node {
+
+        public TKey Key;
+        public TValue Value;
+        public int Hash;
+        public long Time;
+
+      }
+
+      private const int Maximum = 1 << 30;
+
+      private readonly global::System.Collections.Generic.Dictionary<TKey, Node> nodes = new global::System.Collections.Generic.Dictionary<TKey, Node>();
+      private global::System.Collections.Generic.List<Node> order = new global::System.Collections.Generic.List<Node>();
+      private int[] counts = new int[0];
+      private readonly int kind;
+      private int buckets;
+      private int threshold;
+      private long time;
+      private int version;
+
+      public JavaSlots(int capacity, int kind) {
+        if (capacity < 0) {
+          throw new global::System.ArgumentOutOfRangeException("capacity", "Illegal initial capacity: " + capacity);
+        }
+        this.kind = kind;
+        this.threshold = 1;
+        while (this.threshold < capacity && this.threshold < Maximum) {
+          this.threshold = this.threshold << 1;
+        }
+      }
+
+      public int Count {
+        get {
+          return this.nodes.Count;
+        }
+      }
+
+      public int Slots {
+        get {
+          return this.Ordered().Count;
+        }
+      }
+
+      public int Version {
+        get {
+          return this.version;
+        }
+      }
+
+      public bool IsUsed(int slot) {
+        return true;
+      }
+
+      public TKey KeyAt(int slot) {
+        return this.Ordered()[slot].Key;
+      }
+
+      public TValue ValueAt(int slot) {
+        return this.Ordered()[slot].Value;
+      }
+
+      public void Check(int expected) {
+        if (expected != this.version) {
+          throw new global::System.InvalidOperationException("Collection was modified; enumeration operation may not execute.");
+        }
+      }
+
+      public bool ContainsKey(TKey key) {
+        return this.nodes.ContainsKey(key);
+      }
+
+      public bool TryGetValue(TKey key, out TValue value) {
+        Node node;
+        if (this.nodes.TryGetValue(key, out node)) {
+          value = node.Value;
+          return true;
+        }
+        value = default(TValue);
+        return false;
+      }
+
+      public TValue Get(TKey key) {
+        Node node;
+        if (!this.nodes.TryGetValue(key, out node)) {
+          throw new global::System.Collections.Generic.KeyNotFoundException("The given key was not present in the dictionary.");
+        }
+        return node.Value;
+      }
+
+      public void Put(TKey key, TValue value) {
+        this.Insert(key, value, true);
+      }
+
+      public void Add(TKey key, TValue value) {
+        if (!this.Insert(key, value, false)) {
+          throw new global::System.ArgumentException("An item with the same key has already been added.");
+        }
+      }
+
+      public bool TryAdd(TKey key, TValue value) {
+        return this.Insert(key, value, false);
+      }
+
+      private int Spread(TKey key) {
+        object boxed = key;
+        int hash = 0;
+        if (this.kind == 0) {
+          string text = (string)boxed;
+          for (int index = 0; index < text.Length; ++index) {
+            hash = unchecked(31 * hash + text[index]);
+          }
+        } else if (this.kind == 2) {
+          long value = global::System.Convert.ToInt64(boxed);
+          hash = unchecked((int)(value ^ (long)((ulong)value >> 32)));
+        } else if (this.kind == 3) {
+          hash = (bool)boxed ? 1231 : 1237;
+        } else {
+          hash = global::System.Convert.ToInt32(boxed);
+        }
+        return hash ^ (int)((uint)hash >> 16);
+      }
+
+      private bool Insert(TKey key, TValue value, bool replace) {
+        Node present;
+        if (this.nodes.TryGetValue(key, out present)) {
+          if (replace) {
+            present.Value = value;
+          }
+          return false;
+        }
+        if (this.buckets == 0) {
+          this.Resize();
+        }
+        Node node = new Node();
+        node.Key = key;
+        node.Value = value;
+        node.Hash = this.Spread(key);
+        this.time = this.time + 1;
+        node.Time = this.time;
+        int bucket = node.Hash & (this.buckets - 1);
+        int before = this.counts[bucket];
+        this.nodes.Add(key, node);
+        this.counts[bucket] = before + 1;
+        this.order = null;
+        this.version = this.version + 1;
+        if (before >= 8) {
+          if (this.buckets >= 64) {
+            throw new global::System.NotSupportedException("A ninth key in one bucket of the JVM's HashMap makes the bucket a tree, whose order is not kept.");
+          }
+          this.Resize();
+        }
+        if (this.nodes.Count > this.threshold) {
+          this.Resize();
+        }
+        return true;
+      }
+
+      private void Resize() {
+        if (this.buckets >= Maximum) {
+          this.threshold = int.MaxValue;
+          return;
+        }
+        int doubled = this.buckets > 0 ? this.buckets << 1 : this.threshold;
+        if (this.buckets >= 16 && doubled < Maximum) {
+          this.threshold = this.threshold << 1;
+        } else {
+          this.threshold = doubled < Maximum ? (int)(doubled * 0.75f) : int.MaxValue;
+        }
+        this.buckets = doubled;
+        this.counts = new int[doubled];
+        foreach (Node node in this.nodes.Values) {
+          this.counts[node.Hash & (doubled - 1)] = this.counts[node.Hash & (doubled - 1)] + 1;
+        }
+        this.order = null;
+      }
+
+      public bool Remove(TKey key) {
+        Node node;
+        if (!this.nodes.TryGetValue(key, out node)) {
+          return false;
+        }
+        this.nodes.Remove(key);
+        this.counts[node.Hash & (this.buckets - 1)] = this.counts[node.Hash & (this.buckets - 1)] - 1;
+        this.order = null;
+        this.version = this.version + 1;
+        return true;
+      }
+
+      public void Clear() {
+        this.nodes.Clear();
+        global::System.Array.Clear(this.counts, 0, this.counts.Length);
+        this.order = null;
+        this.version = this.version + 1;
+      }
+
+      private global::System.Collections.Generic.List<Node> Ordered() {
+        if (this.order == null) {
+          this.order = new global::System.Collections.Generic.List<Node>(this.nodes.Values);
+          this.order.Sort(this.Compare);
+        }
+        return this.order;
+      }
+
+      private int Compare(Node left, Node right) {
+        int first = left.Hash & (this.buckets - 1);
+        int second = right.Hash & (this.buckets - 1);
+        if (first != second) {
+          return first < second ? -1 : 1;
+        }
+        return left.Time.CompareTo(right.Time);
+      }
+
+    }
+    """;
+
   /// <summary>The name of <see cref="FloatKeys"/>.</summary>
   public const string FloatKeysName = "FloatKeys";
 

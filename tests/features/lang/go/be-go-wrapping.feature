@@ -24,5 +24,5 @@ Feature: Go backend: bit operations on the type they end in
   Scenario: An arithmetic shift stays on int32
     Given the JavaScript source "function half(a) { return (a >> 1) >>> 0; } export function g(n) { return half(n | 0) % 1000; }"
     When it is translated to Go
-    Then the package contains ">> 1"
+    Then the package contains "uint32(n>>1)"
     And "g" of 5 is 2 and of -2 is 295

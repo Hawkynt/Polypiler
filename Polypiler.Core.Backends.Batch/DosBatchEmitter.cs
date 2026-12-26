@@ -82,6 +82,11 @@ public static partial class DosBatchEmitter {
     if (streams.Count > 0)
       return ([], [.. streams.Select(name => Diagnostic.Create(Unsupported, null, $"stream in {name}"))]);
 
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return ([], [.. javaHashed.Select(name => Diagnostic.Create(Unsupported, null, $"a map or a set in the JVM's order in {name}"))]);
+
     try {
       var lowered = SequenceFusion.Run(module);
       var writer = new Writer(lowered);
