@@ -70,7 +70,7 @@ public static partial class CppEmitter {
       var isShared = CppForm.IsContainer(expression.Type) && form is { IsShared: true };
       if (!isShared && !(CppForm.IsText(expression.Type) && form is { IsOptionalText: true }))
         return this.EmitExpr(expression);
-      if (!form!.MayBeNull)
+      if (!form!.MayBeNull || this.IsPresent(expression))
         return $"(*{this.EmitExpr(expression)})";
 
       this.UseHelper(CppHelpers.Deref);

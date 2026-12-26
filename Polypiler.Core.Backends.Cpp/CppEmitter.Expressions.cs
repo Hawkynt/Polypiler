@@ -155,7 +155,7 @@ public static partial class CppEmitter {
 
     /// <summary>The first value of a variable; that of the receiver of a call is tested for <c>null</c>.</summary>
     private string HeldValue(IrLocal local, IrExpr value) {
-      if (!this._order.Receivers.Contains(local))
+      if (!this._order.Receivers.Contains(local) || this.IsPresent(value))
         return this.EmitExpr(value);
 
       this.UseHelper(CppHelpers.NonNull);

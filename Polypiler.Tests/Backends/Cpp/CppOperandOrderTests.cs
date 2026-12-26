@@ -219,7 +219,7 @@ public sealed class CppOperandOrderTests {
   /// <summary>Test design 12: the receiver is held in front of the arguments, tested, and only when one of them is held or replaces it.</summary>
   [Test]
   public void AReceiver_IsTestedBeforeItsArguments() {
-    Assert.That(Written("var c = new Counter(); return c.Inner.Weigh(Next(), Next());"), Does.Match(@"receiver_\d+ = ply_nonnull\(ply_nonnull\(c\)->inner\);\n  std::int32_t held_\d+ = next\(\);"));
+    Assert.That(Written("var c = new Counter(); return c.Inner.Weigh(Next(), Next());"), Does.Match(@"receiver_\d+ = ply_nonnull\(c->inner\);\n  std::int32_t held_\d+ = next\(\);"));
     Assert.That(Written("var c = new Counter(); return c.Weigh(1, Next());"), Does.Not.Contain("receiver_"));
   }
 

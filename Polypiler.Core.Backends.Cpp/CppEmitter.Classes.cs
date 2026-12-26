@@ -418,8 +418,7 @@ public static partial class CppEmitter {
       if (load.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis))
         return $"this->{fname}";
 
-      this.UseHelper(CppHelpers.NonNull);
-      return $"{CppHelpers.NonNull}({this.EmitAlone(load.Target)})->{fname}";
+      return $"{this.EmitPresent(load.Target, this.EmitAlone(load.Target))}->{fname}";
     }
 
     private void EmitClassFieldStore(IrFieldStore store, StringBuilder text, int indent) {
@@ -431,9 +430,7 @@ public static partial class CppEmitter {
         return;
       }
 
-      this.UseHelper(CppHelpers.NonNull);
-      text.Append(pad).Append(CppHelpers.NonNull).Append('(').Append(this.EmitAlone(store.Target))
-        .Append(")->").Append(fname).Append(" = ").Append(val).Append(";\n");
+      text.Append(pad).Append(this.EmitPresent(store.Target, this.EmitAlone(store.Target))).Append("->").Append(fname).Append(" = ").Append(val).Append(";\n");
     }
 
     private string EmitObjectNew(IrNew objNew) {
@@ -460,9 +457,22 @@ public static partial class CppEmitter {
       if (call.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis))
         return $"this->{methodName}";
 
-      this.UseHelper(CppHelpers.NonNull);
-      return $"{CppHelpers.NonNull}({this.EmitCallee(call.Target, call.Method.Function)})->{methodName}";
+      return $"{this.EmitPresent(call.Target, this.EmitCallee(call.Target, call.Method.Function))}->{methodName}";
     }
+
+    /// <summary>A reference in front of its member: tested for <c>null</c>, unless it is known to hold an object (#3471).</summary>
+    /// <param name="reference">The reference.</param>
+    /// <param name="code">What is written for it.</param>
+    private string EmitPresent(IrExpr reference, string code) {
+      if (this.IsPresent(reference))
+        return CppText.Operand(code);
+
+      this.UseHelper(CppHelpers.NonNull);
+      return $"{CppHelpers.NonNull}({code})";
+    }
+
+    /// <summary>Whether a value is known not to be <c>null</c> where it is written: where it stands, or in front of the loop written as one call.</summary>
+    private bool IsPresent(IrExpr value) => this._appending is { } loop ? this._presence.HoldsBefore(loop, value) : this._presence.Holds(value);
 
     /// <summary>
     /// What a call is made on: the place itself, or a copy of the pointer or the function value, which lives until

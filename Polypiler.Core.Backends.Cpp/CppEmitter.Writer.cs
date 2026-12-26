@@ -41,6 +41,12 @@ public static partial class CppEmitter {
     /// <summary>What keeps the operands of the module in the order of the IR.</summary>
     private CppOperandOrder _order = null!;
 
+    /// <summary>What is known not to be <c>null</c> where it is read.</summary>
+    private CppPresence _presence = null!;
+
+    /// <summary>The loop being written as one call, in front of which its containers are read.</summary>
+    private IrStmt? _appending;
+
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
 
@@ -64,6 +70,7 @@ public static partial class CppEmitter {
       var ns = this._namespace = CppNaming.Namespace(module.Name, this._options.Namespace);
 
       this._forms = CppForms.Of(module);
+      this._presence = new(module, this._order.Receivers);
       this._tables = new(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
