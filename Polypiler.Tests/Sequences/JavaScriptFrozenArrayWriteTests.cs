@@ -180,6 +180,43 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   }
 
   /// <summary>
+  /// Boundary: what a script declares at its top level is internal to the translation, as the locals of an UMD factory are to node, and a
+  /// declaration nested in a top-level one is no top-level name: neither leaves the file, and the writes to the file's own Arrays and to
+  /// its public parameters are made as node makes them.
+  /// </summary>
+  [TestCase("""
+    "use strict";
+    const K = [16, 24];
+    Object.freeze(K);
+    class Box {
+      constructor() { /** @type {number[]} */ this.items = []; }
+      /** @param {number} n */
+      add(n) { for (let i = 0; i < K.length; i++) this.items.push(K[i] * n); return this.items.length; }
+    }
+    /** @param {number} n */
+    function f(n) { const b = new Box(); return b.add(n) * 100 + K.indexOf(24); }
+    /** @param {number[]} a */
+    function bump(a) { a[0] = 5; return a[0]; }
+    """, 201.0)]
+  [TestCase("""
+    "use strict";
+    const O = {
+      /** @param {number} n */
+      first(n) { const T = Object.freeze([1, 2]); return T[0] + n; }
+    };
+    /** @param {number} n */
+    function f(n) { return O.first(n); }
+    /** @param {number[]} a */
+    function bump(a) { a[0] = 5; return a[0]; }
+    """, 3.0)]
+  public void AFrozenArrayOfAScript_LeavesItsPublicParametersWritable(string source, double expected) {
+    var result = Translate(source, "m.js");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [2.0])), Is.EqualTo(expected));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "bump", [new double[] { 1.0 }])), Is.EqualTo(5.0));
+  }
+
+  /// <summary>
   /// Equivalence classes: a spread, a slice, Array.from and map of a frozen Array are new Arrays, which the writes change as node does;
   /// a frozen object freezes no Array.
   /// </summary>
