@@ -38,6 +38,9 @@ internal sealed partial class KotlinLowerer {
 
     public Loop? Exit { get; set; }
 
+    /// <summary>The values of the labelled returns to the lambda while <see cref="InferResult"/> probes its type (#3419), which their type waits for.</summary>
+    public List<KExpression?>? Probed { get; init; }
+
   }
 
   /// <summary>A statement the lowering puts into a loop it builds through <see cref="For"/>: the body of an inlined lambda.</summary>
@@ -190,14 +193,14 @@ internal sealed partial class KotlinLowerer {
       this._charLocals.Add(parameters[^1]);
 
     var (loops, flags) = (this._loops.Count, this._flags.Count);
-    var frame = new LambdaFrame(lambda.Label ?? name, IrType.Void, inline: true);
+    var frame = new LambdaFrame(lambda.Label ?? name, IrType.Void, inline: true) { Probed = [] };
     this._lambdas.Add(frame);
     try {
       var scratch = new List<IrStmt>();
       foreach (var statement in lambda.Body.Take(lambda.Body.Count - 1))
         this.Statement(statement, scratch);
 
-      return lambda.Body.LastOrDefault() switch {
+      var type = lambda.Body.LastOrDefault() switch {
         KExpressionStatement { Expression: KIf { Else: not null } or KWhen or KTry } branching => this.BranchType(((KExpressionStatement)branching).Expression) ?? IrType.Void,
         KExpressionStatement { Expression: KThrowExpression or KJumpExpression or KIf { Else: null } or KCall { Callee: KName { Name: "println" or "print" } } } => IrType.Void,
         // A safe call stays nullable: { x?.let(::C) } gives a C? (#2740); any other value is the one
@@ -206,6 +209,8 @@ internal sealed partial class KotlinLowerer {
         KExpressionStatement { Expression: var last } => this.Value(this.Expression(last, null)).Type,
         _ => IrType.Void
       };
+      // A return@label null makes the value nullable: if (x) return@let null; x * 2 is an Int?.
+      return type != IrType.Void && !type.IsOptional && frame.Probed.Any(value => value is KNull) ? IrType.Optional(type) : type;
     } finally {
       this._lambdas.RemoveAt(this._lambdas.Count - 1);
       this._loops.RemoveRange(loops, this._loops.Count - loops);
@@ -264,6 +269,12 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Function, result, $"a return to the lambda '{result.Label}' from inside another lambda");
 
       this.PlainReturn(result, into);
+      return;
+    }
+
+    // While the type of the lambda is probed, a value returned to it waits for that type: return@use emptyList().
+    if (frame.Probed is { } probed) {
+      probed.Add(result.Value);
       return;
     }
 
