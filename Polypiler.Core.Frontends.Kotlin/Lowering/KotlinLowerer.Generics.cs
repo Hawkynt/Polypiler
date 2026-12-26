@@ -10,9 +10,6 @@ internal sealed partial class KotlinLowerer {
 
   #region Generic functions
 
-  /// <summary>The generic functions of the file, by name: a call specializes one for its type arguments.</summary>
-  private readonly Dictionary<string, List<KFunction>> _generics = new(StringComparer.Ordinal);
-
   /// <summary>The specializations made so far, by the declaration and the names of the type arguments.</summary>
   private readonly Dictionary<(KFunction Function, string Arguments), Signature> _specialized = [];
 
@@ -20,13 +17,17 @@ internal sealed partial class KotlinLowerer {
   private Dictionary<string, IrType> _typeArguments = new(StringComparer.Ordinal);
 
   /// <summary>
-  /// A generic function of the file, <c>fun &lt;T&gt; f(x: T): T</c>: kept as it is written, as each
-  /// call specializes it (<see cref="GenericCall"/>). One of a class or an object, a generic extension
-  /// and one with a vararg parameter are refused.
+  /// A generic function, <c>fun &lt;T&gt; f(x: T): T</c>, of the file, an object, a companion or a class
+  /// (#2565): kept as it is written, as each call specializes it (<see cref="GenericCall"/>). One of an
+  /// interface or an enum class, an open, abstract or overriding one, a generic extension and one with a
+  /// vararg parameter are refused.
   /// </summary>
   private void DeclareGeneric(KFunction function, Container container, bool instance) {
-    if (instance || !ReferenceEquals(container, this._file))
-      throw Refuse(KotlinFrontend.Type, function, $"the generic function '{function.Name}' of '{container.Name}' is outside the imported subset; a generic function of the file is in it");
+    if (container.Interface is not null || container.Enum is not null)
+      throw Refuse(KotlinFrontend.Type, function, $"the generic function '{function.Name}' of the {(container.Interface is not null ? "interface" : "enum class")} '{container.Name}' is outside the imported subset");
+
+    if (function.Modifiers.FirstOrDefault(modifier => modifier is "open" or "abstract" or "override") is { } modifier)
+      throw Refuse(KotlinFrontend.Type, function, $"the {modifier} generic function '{function.Name}' is outside the imported subset; a generic function is specialized where it is called, never overridden");
 
     if (function.Receiver is not null)
       throw Refuse(KotlinFrontend.Type, function, $"the generic extension function '{function.Name}' is outside the imported subset");
@@ -37,27 +38,29 @@ internal sealed partial class KotlinLowerer {
     if (function.TypeParameters.Distinct(StringComparer.Ordinal).Count() != function.TypeParameters.Count)
       throw Refuse(KotlinFrontend.Type, function, $"the generic function '{function.Name}' names a type parameter twice");
 
-    if (!this._generics.TryGetValue(function.Name, out var templates))
-      this._generics[function.Name] = templates = [];
-
-    if (templates.Count > 0 || container.Functions.ContainsKey(function.Name))
+    if (container.Generics.ContainsKey(function.Name) || container.Functions.ContainsKey(function.Name) || container.Methods.ContainsKey(function.Name))
       throw Refuse(KotlinFrontend.Type, function, $"the generic function '{function.Name}' has an overload, which is outside the imported subset");
 
-    templates.Add(function);
+    container.Generics[function.Name] = (function, instance);
   }
 
   /// <summary>
   /// A call of a generic function: its type arguments as written, <c>f&lt;Int&gt;(x)</c>, or inferred
   /// from the types of the arguments, then the specialization for them - made once, its type
-  /// parameters standing for those types, and lowered there and then - called as any function.
+  /// parameters standing for those types, and lowered there and then - called as any function, or as
+  /// a method of <paramref name="owner"/> on <paramref name="self"/> where it is one of its instances.
   /// </summary>
-  private IrExpr GenericCall(KFunction function, KCall call) {
+  private IrExpr GenericCall(KFunction function, KCall call, Container owner, IrExpr? self) {
+    // A trailing lambda is the argument of the last parameter, of a member's call as of a function's.
+    if (call.Trailing is { } trailing)
+      call = call with { Arguments = [.. call.Arguments, trailing], Trailing = null };
+
     var arguments = this.TypeArguments(function, call);
     var key = string.Join(",", arguments.Select(type => type.ToString()));
     if (!this._specialized.TryGetValue((function, key), out var signature))
-      signature = this.Specialize(function, arguments, key);
+      signature = this.Specialize(function, arguments, key, owner);
 
-    return this.UserCall(function.Name, [signature], call, null);
+    return this.UserCall(function.Name, [signature], call, self);
   }
 
   /// <summary>The types the type parameters of a generic function stand for in a call, in their order.</summary>
@@ -70,21 +73,53 @@ internal sealed partial class KotlinLowerer {
 
     var bound = new Dictionary<string, IrType>(StringComparer.Ordinal);
     var parameters = function.Parameters;
+    var given = new List<(int Index, KExpression Value)>();
     for (var position = 0; position < call.Arguments.Count; ++position) {
       var argument = call.Arguments[position];
       var index = argument is KNamedArgument named ? Enumerable.Range(0, parameters.Count).FirstOrDefault(candidate => parameters[candidate].Name == named.Name, -1) : position;
-      var value = argument is KNamedArgument { Value: var inner } ? inner : argument;
-      // A lambda is typed by its parameter, which is what is being inferred: it takes the types the others give.
-      if (index < 0 || index >= parameters.Count || value is KLambda || this.TypeOfArgument(value) is not { } type)
-        continue;
-
-      this.Unify(parameters[index].Type!, type, names, bound, function, value);
+      if (index >= 0 && index < parameters.Count)
+        given.Add((index, argument is KNamedArgument { Value: var inner } ? inner : argument));
     }
+
+    // A lambda is typed by its parameter, which is what is being inferred: it takes the types the others give.
+    foreach (var (index, value) in given)
+      if (value is not KLambda && this.TypeOfArgument(value) is { } type)
+        this.Unify(parameters[index].Type!, type, names, bound, function, value);
+
+    // Then a lambda whose parameters the others fix gives the type of its result, run { 3 } (#2565).
+    foreach (var (index, value) in given)
+      if (value is KLambda lambda && this.LambdaResult(parameters[index].Type!, lambda, names, bound) is { } result)
+        this.Unify(parameters[index].Type!.Arguments[^1], result, names, bound, function, lambda);
 
     var missing = names.FirstOrDefault(name => !bound.ContainsKey(name));
     return missing is not null
       ? throw Refuse(KotlinFrontend.Type, call, $"the type argument '{missing}' of the call of '{function.Name}' is not inferred from its arguments; give it as f<…>(…)")
       : [.. names.Select(name => bound[name])];
+  }
+
+  /// <summary>
+  /// The type of the result of a lambda given for a parameter of a function type whose result is a type parameter
+  /// not bound yet, <c>(FTPClient) -&gt; T</c>: the lambda lowered aside with the types of its parameters, which must
+  /// be known already; <see langword="null"/> where the parameter is of no such type, a type of its parameters is
+  /// not known, or the lambda gives no value (#2565).
+  /// </summary>
+  private IrType? LambdaResult(KTypeRef parameter, KLambda lambda, IReadOnlyList<string> names, Dictionary<string, IrType> bound) {
+    if (!parameter.IsFunction || parameter.Arguments[^1] is not { Arguments.Count: 0, IsFunction: false } result || !names.Contains(result.Name) || bound.ContainsKey(result.Name))
+      return null;
+
+    var outer = this._typeArguments;
+    this._typeArguments = new Dictionary<string, IrType>(outer, StringComparer.Ordinal);
+    foreach (var (name, type) in bound)
+      this._typeArguments[name] = type;
+
+    try {
+      var types = this.ParameterTypes(lambda, new IrFunctionType([.. parameter.Arguments.SkipLast(1).Select(this.TypeOf)], IrType.Void));
+      return this.InferResult(lambda, types) is { } inferred && inferred != IrType.Void ? inferred : null;
+    } catch (KotlinRefusal) {
+      return null;
+    } finally {
+      this._typeArguments = outer;
+    }
   }
 
   /// <summary>The type of an argument, lowered aside and forgotten; <see langword="null"/> where it cannot be lowered alone.</summary>
@@ -117,36 +152,46 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
-  /// The specialization of a generic function for its type arguments: a function of the file named
-  /// after them, its signature and body lowered with each type parameter standing for its argument.
-  /// It is registered before its body is lowered, so a call of itself in it calls it. Inside a probe,
+  /// The specialization of a generic function for its type arguments: a function of the file, or a
+  /// method of the object or class that declares it (static, or of its instances), named after them,
+  /// <c>O.id_i32</c>; its signature and body lowered with each type parameter standing for its argument.
+  /// It is registered before its body is lowered, so a call of itself in it calls it; a method joins its
+  /// class there and then, the class's other members being defined already (#2565). Inside a probe,
   /// whose helpers go when it ends, only its signature is made, and the call after the probe makes it.
   /// </summary>
-  private Signature Specialize(KFunction function, IReadOnlyList<IrType> arguments, string key) {
+  private Signature Specialize(KFunction function, IReadOnlyList<IrType> arguments, string key, Container owner) {
     var outer = this._typeArguments;
     this._typeArguments = new Dictionary<string, IrType>(StringComparer.Ordinal);
     for (var index = 0; index < arguments.Count; ++index)
       this._typeArguments[function.TypeParameters[index]] = arguments[index];
 
     var container = this._container;
-    this._container = this._file;
+    this._container = owner;
     try {
       var parameters = function.Parameters.Select(this.ParameterType).ToList();
       var result = this.ResultOf(function);
-      var stem = function.Name + "_" + string.Join("_", arguments.Select(type => type.ToString()));
+      var own = function.Name + "_" + string.Join("_", arguments.Select(type => type.ToString()));
+      var stem = owner.Type is { } type ? $"{type.Name}.{own}" : own;
       var irName = this._probing > 0 ? stem : this.TakeName(stem);
-      var signature = new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, !function.Modifiers.Contains("private"), function) {
-        Owner = this._file, Infer = result is null ? this.Inferred : null
-      };
+      var isPublic = !function.Modifiers.Contains("private");
       if (function.Body is null && function.Expression is null)
         throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' has no body");
 
+      var method = owner.Type is null ? null : this.MethodOf(function, owner, owner.Generics[function.Name].Instance, irName, parameters, isPublic);
+      var signature = new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, isPublic, function) {
+        Owner = owner, Kind = method is null ? Callable.Function : Callable.Method, Method = method, Infer = result is null ? this.Inferred : null
+      };
       if (this._probing > 0) {
         this.Aside(() => _ = signature.Result);
         return signature;
       }
 
       this._specialized[(function, key)] = signature;
+      if (method is not null) {
+        owner.IrMethods.Add(method);
+        if (owner.Type!.HasMembers)
+          owner.Type.AddMethod(method);
+      }
 
       // The result is inferred and the body lowered while the type parameters stand for the arguments.
       this.Aside(() => {
