@@ -37,7 +37,7 @@ public static partial class RustEmitter {
     /// <summary>The variables a function walks the rows of lists of a type with.</summary>
     private static HashSet<object> WalkedRows(IrFunction function, IrType list)
       => IrClosures.Within(function.Body).OfType<IrForEachCollection>().Where(loop => loop.Collection.Type == list).Select(loop => loop.Element)
-        .OfType<object>()        .ToHashSet(ReferenceEqualityComparer.Instance);
+        .OfType<object>().ToHashSet(ReferenceEqualityComparer.Instance);
 
     /// <summary>The functions that may write a row of a list of a type, themselves or through what they call.</summary>
     private HashSet<string> RowWriters(IrType list) {
