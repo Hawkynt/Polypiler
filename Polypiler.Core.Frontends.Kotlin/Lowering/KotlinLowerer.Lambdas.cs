@@ -428,10 +428,12 @@ internal sealed partial class KotlinLowerer {
       // A safe call is the call of the map its receiver holds, which the safe call lowers (#2798).
       case "mapValues" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } probed && (probed.IsOptional ? probed.Underlying! : probed).Kind == IrTypeKind.Map:
         return this.MapValues(member, call, lambda);
+      case "filterKeys" or "filterValues" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { Kind: IrTypeKind.Map }:
+        return this.MapFiltered(member, call, lambda);
       case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
         or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
         or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
-        or "flatMap":
+        or "flatMap" or "associate":
         return this.Looping(member, call, lambda, others, expected);
       default:
         return null;
@@ -442,7 +444,7 @@ internal sealed partial class KotlinLowerer {
   private static readonly HashSet<string> _higherOrder = new(StringComparer.Ordinal) {
     "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
     "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "fold", "joinToString",
-    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap"
+    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap", "filterKeys", "filterValues", "associate"
   };
 
   /// <summary>
@@ -772,6 +774,21 @@ internal sealed partial class KotlinLowerer {
           body.Add(new IrAssign(text, new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrLocalRef(text), this.Text(new IrLocalRef(part), lambda)])));
         });
         result = new IrLocalRef(text);
+        break;
+      }
+      // associate { k to v } (#3758): a map of each pair the lambda gives, in order, a repeated key keeping its place.
+      case "associate": {
+        var produced = Result([element]);
+        if (this.ContainerOf(produced) is not { } pair || !this.IsTuple(pair) || this._entries.Contains(pair) || pair.Fields.Count != 2)
+          throw Refuse(KotlinFrontend.Function, lambda, $"associate of a lambda that gives a {Spelled(produced)}, not a Pair, is outside the imported subset");
+
+        var map = this.NewLocal("associated", this.PairMap(pair, call));
+        statements.Add(new IrDeclare(map, new IrCollection(IrCollectionOp.MapNew, map.Type, [])));
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var target = this.Inline(lambda, name, [this.Held(value, isChar)], produced, body)!;
+          body.Add(PutPair(new IrLocalRef(map), new IrLocalRef(target), pair));
+        });
+        result = new IrLocalRef(map);
         break;
       }
       default:
