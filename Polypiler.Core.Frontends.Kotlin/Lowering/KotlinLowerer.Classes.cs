@@ -956,6 +956,51 @@ internal sealed partial class KotlinLowerer {
     }
   }
 
+  /// <summary>The declarations of the file whose statics <see cref="LowerStaticsOf"/> has taken, done or under way.</summary>
+  private readonly HashSet<KDeclaration> _staticsTaken = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The statics of a declaration of the file in source order - a property of the file, or the
+  /// properties of a class's companion or of an object and of the objects in it - after those of
+  /// every top-level object their initializers read (#3862). Kotlin initialises an object when it is
+  /// first used, so the read initialises an object declared further down first; the module's
+  /// initializer computes its statics first in the same way. Two objects that read each other have
+  /// no such order: the one taken second finds the first unlowered and is refused where it stands.
+  /// </summary>
+  private void LowerStaticsOf(KDeclaration declaration) {
+    if (!this._staticsTaken.Add(declaration))
+      return;
+
+    var container = declaration switch {
+      KClass type => this._file.Nested.GetValueOrDefault(type.Name),
+      KObject { Name: { } name } => this._file.Nested.GetValueOrDefault(name),
+      _ => null
+    };
+    var initializers = container is null
+      ? declaration is KProperty { Receiver: null, Initializer: { } own } ? [own] : []
+      : this.AllContainers(container).SelectMany(inner => inner.Statics.OfType<KProperty>())
+        .Where(property => property.Receiver is null).Select(property => property.Initializer).OfType<KExpression>().ToList();
+    foreach (var read in initializers.SelectMany(this.ObjectsRead).Distinct())
+      this.LowerStaticsOf(read);
+
+    if (declaration is KProperty { Receiver: null } property && !this._constantsFirst.Contains(property))
+      this.Guard(declaration, () => this.LowerProperty(property, this._file));
+    else if (container is not null)
+      this.LowerStatics(container);
+  }
+
+  /// <summary>The top-level classes and objects of the file whose static property an initializer reads as <c>Owner.name</c>.</summary>
+  private IEnumerable<KDeclaration> ObjectsRead(KExpression initializer)
+    => KotlinAstWalker.Descendants(initializer).Select(pair => pair.Node)
+      .OfType<KMember>().Where(member => member.Receiver is KName)
+      .Select(member => (Owner: ((KName)member.Receiver).Name, member.Name))
+      .Where(read => this._file.Nested.GetValueOrDefault(read.Owner) is { } owner
+        && owner.Statics.OfType<KProperty>().Any(property => property.Receiver is null && property.Name == read.Name))
+      .Select(read => this._topLevel.GetValueOrDefault(read.Owner)).OfType<KDeclaration>();
+
+  /// <summary>The top-level classes and objects of the file by their names.</summary>
+  private readonly Dictionary<string, KDeclaration> _topLevel = [];
+
   /// <summary>The <c>const val</c>s lowered before every other property, which the source-order pass skips.</summary>
   private readonly HashSet<KProperty> _constantsFirst = new(ReferenceEqualityComparer.Instance);
 
