@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -83,6 +84,36 @@ public sealed class ToolchainRootIsolationTests {
 
     if (layout.Name == "no marker")
       Assert.That(log, Has.One.Contains("no root marker"), "the fallback says why");
+  }
+
+  /// <summary>
+  /// #3715: a temporary folder outside /tmp is hidden, but the run directory a runner makes in it is bound back in, readable and
+  /// writable, while a sibling of it stays hidden. The folder lies beside the test assembly, outside /tmp on every host.
+  /// </summary>
+  [Test]
+  public void ARunDirectoryInATemporaryFolderOutsideTmp_IsWritable_AndItsSiblingHidden() {
+    var bwrap = BubblewrapExecutable();
+    var temp = Path.Combine(AppContext.BaseDirectory, "sandbox-temp-" + Guid.NewGuid().ToString("N"));
+    var work = Directory.CreateDirectory(Path.Combine(temp, "polypiler-run-1")).FullName;
+    var sibling = Directory.CreateDirectory(Path.Combine(temp, "polypiler-run-2")).FullName;
+    File.WriteAllText(Path.Combine(sibling, "secret.txt"), "secret");
+    try {
+      var sandbox = new BubblewrapSandbox(bwrap, new ProcFileSystemTable(), this._directory, temp) { Log = _ => { } };
+      var script = "echo own > out.txt && cat out.txt && if cat ../polypiler-run-2/secret.txt 2>/dev/null; then echo shown; else echo hidden; fi";
+      var line = sandbox.CommandLine(new SandboxCommand("/bin/sh", ["-c", script], work));
+      var start = new ProcessStartInfo(line[0]) { RedirectStandardOutput = true, RedirectStandardError = true };
+      foreach (var argument in line.Skip(1))
+        start.ArgumentList.Add(argument);
+      using var shell = Process.Start(start)!;
+      var error = shell.StandardError.ReadToEndAsync();
+      var output = shell.StandardOutput.ReadToEnd();
+      shell.WaitForExit();
+
+      Assert.That((shell.ExitCode, output), Is.EqualTo((0, "own\nhidden\n")), error.GetAwaiter().GetResult());
+      Assert.That(File.ReadAllText(Path.Combine(work, "out.txt")), Is.EqualTo("own\n"), "the step wrote into the run directory itself");
+    } finally {
+      Directory.Delete(temp, true);
+    }
   }
 
   /// <summary>Test design 2: the toolchain of the lock, wherever this host installed it, runs untrusted in bubblewrap under the real home.</summary>
