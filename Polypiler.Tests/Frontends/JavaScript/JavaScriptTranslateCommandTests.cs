@@ -147,6 +147,23 @@ public sealed class JavaScriptTranslateCommandTests {
     Assert.That((TranslateCommand.InvalidSource, TranslateCommand.UnsupportedConstruct), Is.EqualTo((4, 3)));
   }
 
+  /// <summary>
+  /// #3753: a write the frontend made on the promise that the target types a frozen table it lets out read-only is refused by every backend
+  /// that does not - by name, at the write, exit code 3, nothing written - with the note naming the marked field and the write.
+  /// </summary>
+  [TestCase("csharp")]
+  [TestCase("javascript")]
+  [TestCase("python")]
+  public void AWriteMadeOnTheFrozenBoundary_IsRefusedByABackendThatTypesNoBoundary(string target) {
+    var source = "\"use strict\"; class G { constructor() { /** @type {number[]} */ this.S = Object.freeze([1, 2]); } /** @param {number[]} s */ t(s) { s[0] = 5; return s[0] + this.S[1]; } } function make() { return new G(); }";
+    var path = Path.Combine(this._directory, "snippet.js");
+    File.WriteAllText(path, source);
+    var (exitCode, output, error) = Invoke("translate", path, "--from", "javascript", "--to", target, "--output", this._out);
+    Assert.That((exitCode, output), Is.EqualTo((TranslateCommand.UnsupportedConstruct, "")), error);
+    Assert.That(error, Does.Contain("snippet.js(1,").And.Contain("error PLY1102: 'a store into an element of an Array that may be frozen' is not supported yet"));
+    Assert.That(error, Does.Contain("note js-frozen-boundary: read-only at the boundary: field G.S; writes safe only so: "));
+  }
+
   /// <summary>A command line that cannot be carried out is PLY0003, exit code 2, and names what exists.</summary>
   [TestCase(new[] { "A.js", "--from", "javascript", "--to", "javascript", "--output", "out", "--export" }, "option '--export' requires a value", TestName = "Misuse: --export without value")]
   [TestCase(new[] { "A.js", "--from", "javascript", "--to", "javascript", "--output", "out", "--export", " , " }, "the option '--export' names no function", TestName = "Misuse: --export without a name")]
