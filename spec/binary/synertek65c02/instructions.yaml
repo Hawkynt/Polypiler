@@ -9,7 +9,7 @@ tests:
   - tests/features/retro/isa-65c02-decode.feature
   - Polypiler.Tests.Acceptance/Retro/Cmos65C02DisassemblerOracleTests.cs
 introducedIn: P5
-compatibility: additive
+compatibility: none
 reviewedRevision: 1
 normative: >-
   The Synertek 65C02 (the base CMOS set, also sold as 65SC02) has 256 opcode values, every one an
