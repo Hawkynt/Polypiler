@@ -366,10 +366,6 @@ public sealed class DecoderTests {
     => Assert.That(Directory.GetFiles(Path.Combine(_singleStep, cpu), "*.json"), Has.Length.EqualTo(files));
 
   /// <summary>
-  /// Test design 2 against the published vectors: an instruction that does not change the flow advances the program
-  /// counter by its length in every case, and changes no flag its row does not list.
-  /// </summary>
-  /// <summary>
   /// The reserved opcodes whose length the vectors give otherwise than the table: on the Synertek part they make the
   /// bit-instruction columns x7 and xF NOPs of 2 and 3 bytes, on the Rockwell part DB a NOP of 2 bytes, where the
   /// issue's coverage table and the 6502.org opcode notes (one-byte, one-cycle NOPs) give one byte.
@@ -379,6 +375,10 @@ public sealed class DecoderTests {
     .Append((("rockwell65c02", 0xDB), 2)).Append((("synertek65c02", 0xDB), 2))
     .ToDictionary(pair => pair.Item1, pair => pair.Item2);
 
+  /// <summary>
+  /// Test design 2 against the published vectors: an instruction that does not change the flow advances the program
+  /// counter by its length in every case, and changes no flag its row does not list.
+  /// </summary>
   [TestCaseSource(nameof(Samples))]
   public void TheRow_AgreesWithThePublishedVectors(string cpu, int opcode) {
     var info = OpcodeTable.For(cpu)[opcode]!;
