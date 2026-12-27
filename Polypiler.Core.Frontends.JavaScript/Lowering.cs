@@ -864,7 +864,7 @@ internal sealed partial class Lowering(TypeInference types) {
       var value = links[^1].Right;
       // null takes the type of each place it goes to, as x = null does, so it is not held in a temporary of its own (#3711).
       var lowered = this.Expression(value);
-      var held = lowered is IrNull ? lowered : this.Once(lowered, into);
+      var held = lowered is IrNull { Type.Kind: IrTypeKind.Void } ? lowered : this.Once(lowered, into);
       Hold(value, held);
       for (var at = links.Count - 1; at >= 0; --at) {
         if (!this.ListEffect(links[at], into))
@@ -878,6 +878,21 @@ internal sealed partial class Lowering(TypeInference types) {
       foreach (var part in substituted)
         this._substitutes.Remove(part);
     }
+  }
+
+  /// <summary>
+  /// The stores of an assignment inside an expression whose value is <c>null</c> and has no type of its own (#3711):
+  /// <c>this.a = null</c>, or a link of a chain; <see langword="null"/> for any other expression. An assignment to a
+  /// variable outside a chain is not one: it yields the variable.
+  /// </summary>
+  private IrBlock? NullStores(Node node) {
+    if (this._substitutes.ContainsKey(node) || node is not AssignmentExpression assignment || !Binder.AssignsNull(node)
+        || assignment.Left is not MemberExpression && !this._model.NullLinks.Contains(node))
+      return null;
+
+    var into = new List<IrStmt>();
+    this.Effect(assignment, into);
+    return new IrBlock(into);
   }
 
   /// <summary>What a place evaluates before the value it takes: the object of a member, and the key of a computed one.</summary>

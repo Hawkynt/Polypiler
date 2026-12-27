@@ -105,7 +105,11 @@ internal sealed partial class Lowering {
         return new IrBlockValue(new IrBlock(assigning), this.Expression(target));
       case AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression } stored:
         // A store of an element or a field inside an expression yields its right-hand side, evaluated once after the
-        // reference it stores into (ECMA-262 §13.15.2, #2681).
+        // reference it stores into (ECMA-262 §13.15.2, #2681). A null has no type here: the place that takes it, or the test of
+        // it, lowers the store itself (#3711).
+        if (Binder.AssignsNull(stored))
+          throw this.Unsupported(stored, $"the null of {types.Text(stored)} inside an expression");
+
         var storing = new List<IrStmt>();
         var held = this.Chain(stored, storing);
         return new IrBlockValue(new IrBlock(storing), held);
@@ -1370,6 +1374,10 @@ internal sealed partial class Lowering {
   private IrExpr Value(Node node, IrType type) {
     if (this.Diverges(node))
       throw this.NoValue(node);
+
+    // The stores of null, then the null of the type of the place this one goes to (#3711).
+    if (this.NullStores(node) is { } stores)
+      return new IrBlockValue(stores, this.To(new Typed(AbsentValue, JsType.Null), type, node));
 
     // Object.freeze(a) is the array it is handed, a literal in the type of the place it goes to (#2343).
     if (node is CallExpression freeze && types.Names.Builtin(freeze) == "Object.freeze")

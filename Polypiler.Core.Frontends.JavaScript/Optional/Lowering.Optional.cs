@@ -225,6 +225,9 @@ internal sealed partial class Lowering {
     var isNull = literal is NullLiteral;
     if (strict && this.TakenAsNull(other) && (isNull || type.MayBeNull) && this._model.Bindings[other] is Variable { Declared.MayBeUndefined: true })
       throw this.Refuse(other, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(other)}' may be null or undefined, and the program tells them apart");
+    // The value of this.a = null is null, whatever the field holds (#3711).
+    if (this.NullStores(other) is { } stores)
+      return new IrBlockValue(stores, new IrConst(IrType.Bool, (!strict || isNull) == equal ? 1 : 0));
 
     var value = this.Expression(other);
     IrExpr test;

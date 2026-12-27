@@ -774,8 +774,15 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     }
   }
 
+  /// <summary>Whether an expression is an assignment whose value is <c>null</c>, itself or at the end of a chain (#3711).</summary>
+  public static bool AssignsNull(Node node)
+    => node is AssignmentExpression { Operator: Operator.Assignment, Right: var value } && (value is NullLiteral || AssignsNull(value));
+
   private void Assignment(AssignmentExpression assignment) {
     var op = Compound(assignment.Operator);
+    if (assignment.Operator == Operator.Assignment && AssignsNull(assignment.Right))
+      model.NullLinks.Add(assignment.Right);
+
     switch (assignment.Left) {
       case Identifier target:
         if (this.Lookup(target.Name, out var variable)) {
