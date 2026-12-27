@@ -43,13 +43,15 @@ internal static class Moves {
   /// Whether a read of a variable that is an argument of a call is its last, where the statement reads it again only in
   /// arguments of that call before it, which run first (#3170, asymmetric/hawk.js: <c>new HawkKeyPair(EncodePrivate(.., pub), pub)</c>).
   /// The kept-array check asks this, which needs no name of the array after the call; a move, which <see cref="IsLast"/>
-  /// answers, needs no other read in the statement at all.
+  /// answers, needs no other read in the statement at all. The earlier arguments must only read the array: one that keeps it or
+  /// hands it back leaves a second name of it (<see cref="ArrayReads"/>).
   /// </summary>
   /// <param name="body">The body of the function the statement is in.</param>
   /// <param name="statement">The statement, one of the body; its expressions hold the read.</param>
   /// <param name="local">The variable.</param>
   /// <param name="read">The read, an argument of a call in the statement.</param>
-  public static bool IsLastAfterEarlierArguments(IrBlock body, IrStmt statement, IrLocal local, IrExpr read) {
+  /// <param name="functions">The functions of the module by name.</param>
+  public static bool IsLastAfterEarlierArguments(IrBlock body, IrStmt statement, IrLocal local, IrExpr read, IReadOnlyDictionary<string, IrFunction> functions) {
     if (Path(body, statement) is not { } path)
       return false;
 
@@ -59,9 +61,13 @@ internal static class Moves {
     if (arguments is null || IrTree.Nodes(own).OfType<IrLambda>().Any(lambda => IrTree.Nodes(lambda.Body).Any(node => node is IrLocalRef other && other.Local == local)))
       return false;
 
-    var earlier = arguments.TakeWhile(argument => !ReferenceEquals(argument, read)).SelectMany(IrTree.Nodes).ToList();
+    var before = arguments.TakeWhile(argument => !ReferenceEquals(argument, read)).ToList();
+    if (!before.All(argument => ArrayReads.Only(argument, local, functions)))
+      return false;
+
+    var earlier = before.SelectMany(IrTree.Nodes).ToList();
     var others = IrTree.Nodes(own).Where(node => node is IrLocalRef other && other.Local == local && !ReferenceEquals(node, read));
-    if (others.Any(node => !earlier.Any(before => ReferenceEquals(before, node))))
+    if (others.Any(node => !earlier.Any(other => ReferenceEquals(other, node))))
       return false;
     if (own is IrReturn)
       return true;

@@ -77,6 +77,10 @@ internal sealed class Nullness {
             case IrAssign assign when IsReference(assign.Local.Type) && facts.MayBeNull(function.Name, assign.Value):
               changed |= facts._variables.Add((function.Name, assign.Local));
               break;
+            // A loop over a collection that may hold null meets it (#3188): a map's in its values.
+            case IrForEachCollection loop when (loop.Collection.Type.Kind == IrTypeKind.Map ? loop.Value : loop.Element) is { } met && IsReference(met.Type) && facts._elements.Contains(loop.Collection.Type):
+              changed |= facts._variables.Add((function.Name, met));
+              break;
             case IrReturn { Value: { } value } when IsReference(function.ReturnType.IsAsync ? function.ReturnType.Element! : function.ReturnType) && facts.MayBeNull(function.Name, value):
               changed |= facts._results.Add(function.Name);
               break;

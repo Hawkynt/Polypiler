@@ -104,4 +104,49 @@ public sealed class CollectionCopyEmitTests {
 
     """ + Leveled(before, after);
 
+  /// <summary>
+  /// A copied list has rows of its own: a row that leaves the list by any way another name could write it by keeps the list
+  /// refused (#3166), one only read does not.
+  /// </summary>
+  [TestCase("o.push(prev[0]); o[0][0] = n;", true, TestName = "ARowPutIntoAnotherList_KeepsTheListRefused")]
+  [TestCase("o[0] = prev[0]; o[0][0] = n;", true, TestName = "ARowSetInAnotherListThatIsWritten_KeepsTheListRefused")]
+  [TestCase("o.push(prev[0]); set(o[1]);", true, TestName = "ARowPutIntoAnotherListAFunctionWrites_KeepsTheListRefused")]
+  [TestCase("o.push(prev[0]);", false, TestName = "ARowPutIntoAnotherListOnlyRead_LetsTheListBeCopied")]
+  [TestCase("const r = prev[0], q = r; q[0] = n;", true, TestName = "ARowUnderTwoNames_KeepsTheListRefused")]
+  [TestCase("const r = n > 1 ? prev[0] : prev[1]; r[0] = n;", true, TestName = "OneOfTwoRowsWritten_KeepsTheListRefused")]
+  [TestCase("for (const r of prev) r[0] = n;", true, TestName = "ARowALoopWrites_KeepsTheListRefused")]
+  [TestCase("first(prev)[0] = n;", true, TestName = "ARowAFunctionPicks_KeepsTheListRefused")]
+  [TestCase("clear(prev);", true, TestName = "AListWhoseRowsAFunctionWrites_KeepsTheListRefused")]
+  [TestCase("set(prev[0]);", true, TestName = "ARowAFunctionWrites_KeepsTheListRefused")]
+  [TestCase("o[0][0] = total(prev) + read(prev[1]);", false, TestName = "RowsFunctionsOnlyRead_LetTheListBeCopied")]
+  [TestCase("const r = prev[1]; o[0][0] = r[0] + r.length;", false, TestName = "ARowReadUnderAName_LetsTheListBeCopied")]
+  public void ACopiedListOfRows(string use, bool refused) {
+    var problems = RustCrates.Check(JavaScriptFrontend.Import("rows.mjs", """
+      /** @param {int32[][]} l @returns {int32[]} */
+      function first(l) { return l[0]; }
+      /** @param {int32[][]} l */
+      function clear(l) { l[0][0] = 0; }
+      /** @param {int32[]} r */
+      function set(r) { r[0] = 7; }
+      /** @param {int32[]} r @returns {int32} */
+      function read(r) { return r[0]; }
+      /** @param {int32[][]} l @returns {int32} */
+      function total(l) { let s = 0; for (let i = 0; i < l.length; ++i) s = (s + l[i][0]) | 0; return s; }
+      /** @param {int32} n @returns {int32} */
+      export function f(n) {
+        /** @type {int32[][]} */
+        const base = [];
+        base.push(new Int32Array(2));
+        base.push(new Int32Array(2));
+        /** @type {int32[][]} */
+        const o = [];
+        o.push(new Int32Array(1));
+        const prev = base;
+        USE
+        return base[0][0] * 10 + prev[1][0] + o[0][0];
+      }
+      """.Replace("USE", use, System.StringComparison.Ordinal)).Module!).Select(problem => problem.Message).ToArray();
+    Assert.That(problems, refused ? Is.Not.Empty : Is.Empty);
+  }
+
 }

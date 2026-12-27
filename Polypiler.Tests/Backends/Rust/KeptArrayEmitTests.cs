@@ -409,4 +409,39 @@ public sealed class KeptArrayEmitTests {
 
     """ + "  " + tail + "\n}\n";
 
+  /// <summary>
+  /// An array the call reads before in an argument that keeps it or hands it back lies in two places after the call (#3170):
+  /// the copy a field takes would miss the write of the other, so the array stays refused.
+  /// </summary>
+  [TestCase("pub", TestName = "AnArrayGivenTwice_IsRefused")]
+  [TestCase("id(pub)", TestName = "AnArrayAFunctionHandsBack_IsRefused")]
+  [TestCase("again(pub)", TestName = "AnArrayAFunctionHandsBackThroughAVariable_IsRefused")]
+  [TestCase("new Inner(pub).p", TestName = "AnArrayAnotherObjectKeeps_IsRefused")]
+  [TestCase("pick(n, pub)", TestName = "AnArrayAFunctionMayHandBack_IsRefused")]
+  public void AnArrayAnEarlierArgumentKeeps(string earlier) => Assert.That(Twice(earlier), Has.Some.Contain("an array a field keeps that its caller writes after"));
+
+  [TestCase("copied(pub)", TestName = "AnArrayAFunctionCopies_IsGivenAway")]
+  [TestCase("new Uint8Array([pub[0], pub.length])", TestName = "AnArrayReadByElement_IsGivenAway")]
+  public void AnArrayAnEarlierArgumentOnlyReads(string earlier) => Assert.That(Twice(earlier), Is.Empty);
+
+  private static string[] Twice(string earlier) => [.. RustCrates.Check(JavaScriptFrontend.Import("twice.mjs", """
+    class Inner { /** @param {uint8[]} p */ constructor(p) { /** @type {uint8[]} */ this.p = p; } }
+    class Pair {
+      /** @param {uint8[]} a @param {uint8[]} b */
+      constructor(a, b) { /** @type {uint8[]} */ this.a = a; /** @type {uint8[]} */ this.b = b; }
+    }
+    /** @param {uint8[]} p @returns {uint8[]} */
+    function id(p) { return p; }
+    /** @param {uint8[]} p @returns {uint8[]} */
+    function again(p) { const q = p; return q; }
+    /** @param {int32} n @param {uint8[]} p @returns {uint8[]} */
+    function pick(n, p) { return n > 1 ? p : new Uint8Array(1); }
+    /** @param {uint8[]} p @returns {uint8[]} */
+    function copied(p) { const r = new Uint8Array(p.length); for (let i = 0; i < p.length; ++i) r[i] = p[i]; return r; }
+    /** @param {int32} n @returns {Pair} */
+    function make(n) { const pub = new Uint8Array([n, 2]); return new Pair(EARLIER, pub); }
+    /** @param {int32} n @returns {int32} */
+    export function f(n) { const k = make(n); k.b[0] += 1; return k.a[0] * 100 + k.b[0]; }
+    """.Replace("EARLIER", earlier, System.StringComparison.Ordinal)).Module!).Select(problem => problem.Message)];
+
 }

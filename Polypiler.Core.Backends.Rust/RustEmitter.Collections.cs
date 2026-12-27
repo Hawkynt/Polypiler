@@ -233,12 +233,12 @@ public static partial class RustEmitter {
     /// changes neither of the two, itself or through what it calls, and the elements are values, so the copy and the original stay
     /// alike, as the one list .NET has would (#2669). Where the copy is taken once, at the top of the function's body, only what
     /// follows it counts (#3166, compression/zstd.js filling its list first); and rows of values copy as well where no row of
-    /// either list is written, through the list or a variable that names it, or handed to anything that might write it.
+    /// either list is written, kept elsewhere or handed to anything that might (<see cref="ArrayReads"/>).
     /// </summary>
     private bool IsReadOnlyCopy(IrLocal held, IrLocal into) {
       if (held.Type.Kind != IrTypeKind.List || held.Type != into.Type || held.Type.Element is not { } element)
         return false;
-      if (!(IsValue(element) || element.IsBigInt || element.IsString) && !(element.IsArray && element.Element is { } cell && IsValue(cell) && !this.WritesRows(held, into)))
+      if (!(IsValue(element) || element.IsBigInt || element.IsString) && !(element.IsArray && element.Element is { } cell && IsValue(cell) && ArrayReads.OnlyRows(this._function, [held, into], this.FunctionsByName())))
         return false;
 
       var scope = this.Following() ?? this._function.Body;
@@ -253,33 +253,6 @@ public static partial class RustEmitter {
           return new IrBlock([.. statements.Skip(index + 1)]);
 
       return null;
-    }
-
-    /// <summary>
-    /// Whether the function may write a row of either list (#3166): an element stored, stepped, filled or copied into, of the list's
-    /// row or of a variable given one, or such a row handed to a call, which might write it.
-    /// </summary>
-    private bool WritesRows(IrLocal first, IrLocal second) {
-      bool Lists(IrExpr list) => list is IrLocalRef { Local: var local } && (local == first || local == second);
-      bool IsRow(IrExpr expression) => expression is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } && Lists(list);
-      var named = ArrayOwnership.Statements(this._function.Body).Select(statement => statement switch {
-        IrDeclare { Local: var local, Initializer: { } value } when IsRow(value) => local,
-        IrAssign { Local: var local, Value: var value } when IsRow(value) => local,
-        _ => null
-      }).OfType<IrLocal>().ToHashSet();
-      bool Row(IrExpr expression) => IsRow(expression) || expression is IrLocalRef { Local: var local } && named.Contains(local);
-      return ArrayOwnership.Statements(this._function.Body).Any(statement => statement is IrStore store && Row(store.Array))
-        || IrTree.Nodes(this._function.Body).Any(node => node switch {
-          IrStep { Target: IrArrayLoad stepped } => Row(stepped.Array),
-          IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } written => Row(written.Arguments[0]),
-          IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy or IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy } copy => Row(copy.Arguments[copy.Op == IrIntrinsicOp.ArrayCopy ? 2 : 1]),
-          // A function of the module that only reads the row, the helper of concat among them, leaves it as it is.
-          IrCall call => call.Arguments.Select((argument, position) => (argument, position)).Any(pair => Row(pair.argument)
-            && (!this._arrays.TryGetValue(call.Function, out var callee) || callee.MutableParameters.Contains(pair.position) || callee.ResultParameters.Contains(pair.position))),
-          IrMethodCall call => call.Arguments.Any(Row),
-          IrInvoke call => call.Arguments.Any(Row),
-          _ => false
-        });
     }
 
     /// <summary>Whether the function hands a collection variable to a callee that takes it, which may change it before it gives it back, or captures it in a closure.</summary>
@@ -550,11 +523,11 @@ public static partial class RustEmitter {
         case IrCollectionOp.MapContainsKey:
           return new RsMethodCall(this.Helper("ply_map_find", IrType.U64, this.CollectionArgument(collection, false), this.Key(arguments[1])), "is_some", []) { Type = IrType.Bool };
         case IrCollectionOp.MapPut:
-          return this.Helper("ply_map_put", type, this.CollectionArgument(collection, true), this.Entry(arguments[1]), this.Entry(arguments[2]));
+          return this.Helper("ply_map_put", type, this.CollectionArgument(collection, true), this.Entry(arguments[1]), this.Entry(arguments[2], collection.Type));
         case IrCollectionOp.MapAdd:
-          return this.Helper("ply_map_add", type, this.CollectionArgument(collection, true), this.Entry(arguments[1]), this.Entry(arguments[2]));
+          return this.Helper("ply_map_add", type, this.CollectionArgument(collection, true), this.Entry(arguments[1]), this.Entry(arguments[2], collection.Type));
         case IrCollectionOp.MapTryAdd:
-          return this.Helper("ply_map_try_add", type, this.CollectionArgument(collection, true), this.Entry(arguments[1]), this.Entry(arguments[2]));
+          return this.Helper("ply_map_try_add", type, this.CollectionArgument(collection, true), this.Entry(arguments[1]), this.Entry(arguments[2], collection.Type));
         // A map or a set in the order of insertion takes the entry out, so that a key added again comes last (#2788).
         case IrCollectionOp.MapRemove when collection.Type.Order == MapOrder.Insertion:
           return this.Helper("ply_map_delete", type, this.CollectionArgument(collection, true), this.Key(arguments[1]));
@@ -654,7 +627,7 @@ public static partial class RustEmitter {
       var statements = new List<RsStatement>();
       RsExpression Copied(RsExpression value, IrType type) => IsValue(type) ? new RsUnary("*", value) { Type = type } : new RsMethodCall(value, "clone", []) { Type = type };
       if (collection.Type.Kind == IrTypeKind.Map) {
-        RsExpression Part(string field, IrType type) => type.IsString ? new RsMethodCall(new RsField(new RsPath(entry), field), "clone", []) { Type = type } : new RsField(new RsPath(entry), field) { Type = type };
+        RsExpression Part(string field, IrType type) => type.IsString || type.IsObject && !this.IsPlain(type) ? new RsMethodCall(new RsField(new RsPath(entry), field), "clone", []) { Type = type } : new RsField(new RsPath(entry), field) { Type = type };
         if (loop.Element is { } key)
           statements.Add(new RsLet(this._locals[key], Assigns(loop.Body.Statements, key), null, Part("0", key.Type)));
         if (loop.Value is { } value)

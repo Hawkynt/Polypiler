@@ -133,4 +133,25 @@ public sealed class ViewPositionEmitTests {
   public void AFillOfALocalArray_KeepsItsPositionInline()
     => Assert.That(Flipped("const b = new Uint8Array(8); b.fill(1, n); this.buffer[1] = b[2];"), Does.Not.Contain("let position1"));
 
+  /// <summary>
+  /// A position is only bound before the statement where the statement always evaluates it (#3170): under a condition it may trap
+  /// where the program never reads it.
+  /// </summary>
+  [TestCase("const r = i < this.b.length ? this.b.slice(this.b[i], 4) : new Uint8Array(1); return r.length;", TestName = "APositionInAnArmOfAChoice_StaysThere")]
+  [TestCase("const r = i < this.b.length && this.b.slice(this.b[i], 4).length > 2; return r ? 1 : 0;", TestName = "APositionBehindAnAnd_StaysThere")]
+  [TestCase("const r = i >= this.b.length || this.b.slice(this.b[i], 4).length > 2; return r ? 1 : 0;", TestName = "APositionBehindAnOr_StaysThere")]
+  public void APositionOnlySometimesEvaluated(string body) {
+    var module = JavaScriptFrontend.Import("sometimes.mjs", $$"""
+      class Box {
+        constructor() { /** @type {uint8[]} */ this.b = new Uint8Array(4); }
+        /** @param {int32} i @returns {int32} */
+        part(i) { {{body}} }
+      }
+      /** @param {int32} n @returns {int32} */
+      export function f(n) { return new Box().part(n); }
+      """).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Not.Contain("let position"));
+  }
+
 }

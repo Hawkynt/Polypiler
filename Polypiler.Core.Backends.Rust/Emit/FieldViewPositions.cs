@@ -83,7 +83,8 @@ internal static class FieldViewPositions {
 
   /// <summary>
   /// The views of a simple statement - a declaration, an assignment, a store or an expression - that take a part of a field's
-  /// array at positions reading that field; none where anything in the statement changes anything or calls what may.
+  /// array at positions reading that field; none where anything in the statement changes anything or calls what may, and none
+  /// the statement evaluates only sometimes, whose positions may trap where it does not (<c>i &lt; n ? b.slice(b[i]) : c</c>).
   /// </summary>
   private static List<IrIntrinsic> Views(IrStmt statement, HashSet<string> pure) {
     if (statement is not (IrDeclare or IrAssign or IrStore or IrExprStmt))
@@ -93,10 +94,18 @@ internal static class FieldViewPositions {
     if (nodes.Any(node => node is IrCall call ? !pure.Contains(call.Function) : node is IrMethodCall or IrInvoke or IrStep or IrBind or IrLambda))
       return [];
 
-    return [.. nodes.OfType<IrIntrinsic>().Where(view => view.Op is IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice && view.Arguments.Count > 1
+    return [.. IrTree.Expressions(statement).SelectMany(Always).OfType<IrIntrinsic>().Where(view => view.Op is IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice && view.Arguments.Count > 1
       && view.Arguments[0] is IrFieldLoad { Target: IrLocalRef, Field: var field }
       && view.Arguments.Skip(1).SelectMany(IrTree.Nodes).Any(node => node is IrFieldLoad { Field: var read } && read == field))];
   }
+
+  /// <summary>The expressions evaluated whenever an expression is: not the arms of a choice, nor what <c>&amp;&amp;</c>, <c>||</c> and <c>??</c> may skip.</summary>
+  private static IEnumerable<IrExpr> Always(IrExpr expression) => (expression switch {
+    IrConditional choice => [choice.Condition],
+    IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } lazy => [lazy.Left],
+    IrCoalesce coalesce => [coalesce.Value],
+    _ => IrTree.Operands(expression)
+  }).SelectMany(Always).Prepend(expression);
 
   /// <summary>
   /// The functions of the module that change nothing: of value parameters, made of declarations, assignments of their own

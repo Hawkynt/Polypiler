@@ -17,14 +17,17 @@ public static partial class RustEmitter {
     private string ViewType(IrType type, bool written) => $"&{(written ? "mut " : "")}[{this.ElementType(type)}]";
 
     /// <summary>Whether the function being written stores into the elements of a view variable.</summary>
-    private bool WritesView(IrLocal local) {
+    private bool WritesView(IrLocal local) => Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.WritesView(this._function, local, this.FunctionsByName());
+
+    /// <summary>The functions of the module by name.</summary>
+    private Dictionary<string, IrFunction> FunctionsByName() {
       // The module changes while the writer prepares it: the functions are those of the one it writes now.
       if (!ReferenceEquals(this._functionsOf, this._module)) {
         this._functionsOf = this._module;
         this._functionsByName = this._module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
       }
 
-      return Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.WritesView(this._function, local, this._functionsByName);
+      return this._functionsByName;
     }
 
     private IrModule? _functionsOf;
