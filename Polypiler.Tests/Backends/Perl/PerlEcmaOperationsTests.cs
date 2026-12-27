@@ -94,8 +94,8 @@ public sealed class PerlEcmaOperationsTests {
   /// <summary>
   /// parseInt at radix 16 (#3197): 1 to 13 hex digits and nothing else take hex(), which gives them exactly below 2^52; the
   /// boundaries - 13 digits, 14 and 2^53 - 1, mixed case, leading zeros - and the other classes - a 0x prefix, a sign, white space
-  /// on either side, a trailing non-digit, the empty string, no digit, radix 10 - give what node gives (node 22 on the same
-  /// strings, parseInt(s, 16) and parseInt(s, 10)).
+  /// on either side, a trailing non-digit, the empty string, no digit, radix 10 and 2 - give what node gives (node 22 on the same
+  /// strings and radixes).
   /// </summary>
   [Test]
   public void HexDigits_TakeHex_EverythingElseTheGeneralParser() {
@@ -122,10 +122,13 @@ public sealed class PerlEcmaOperationsTests {
         is(EcmaOps::parse_int_radix(' ff', 16), 255, 'leading space');
         is(EcmaOps::parse_int_radix('+ff', 16), 255, 'plus');
         is(EcmaOps::parse_int_radix('-ff', 16), -255, 'minus');
+        is(EcmaOps::parse_int_radix("ff\n", 16), 255, 'a trailing line break');
         is(EcmaOps::parse_int_radix('12ff', 10), 12, 'radix 10');
+        is(EcmaOps::parse_int_radix('101', 2), 5, 'radix 2');
         nan(EcmaOps::parse_int_radix('ff', 10), 'hex digits at radix 10');
         nan(EcmaOps::parse_int_radix('', 16), 'empty');
         nan(EcmaOps::parse_int_radix('g', 16), 'no digit');
+        nan(EcmaOps::parse_int_radix('zz', 16), 'no digit, two characters');
         """);
   }
 
