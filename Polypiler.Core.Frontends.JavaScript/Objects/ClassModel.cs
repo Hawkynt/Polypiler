@@ -196,8 +196,14 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// <summary>Whether the file declares no such class: it is synthesized for a record or an extension.</summary>
   public bool IsSynthesized => this.RecordKeys is not null || this.IsExtension;
 
-  /// <summary>The keys of an object of the class in the order <c>Object.keys</c> gives them: a record's in its order, otherwise the fields that are no private ones, the base class first.</summary>
-  public IReadOnlyList<string> Keys => this.RecordKeys ?? [.. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => !item.IsPrivate).Select(item => item.Key)];
+  /// <summary>
+  /// The keys of an object of the class in the order <c>Object.keys</c> gives them: a record's in its order, and after them a
+  /// field a store adds to the objects of a class it derives from (#2378), <c>tests[i].key = k</c>, which every object of the
+  /// class holds as the objects of that class do; otherwise the fields that are no private ones, the base class first.
+  /// </summary>
+  public IReadOnlyList<string> Keys => this.RecordKeys is { } record
+    ? [.. record, .. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => item.Undefined is not null && !record.Contains(item.Key)).Select(item => item.Key)]
+    : [.. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => !item.IsPrivate).Select(item => item.Key)];
 
   /// <summary>
   /// Whether the class is that of a <c>@typedef {Object}</c> (#1409): its fields are read-only, its

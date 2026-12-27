@@ -139,8 +139,10 @@ internal sealed partial class TypeInference {
     var changed = false;
     foreach (var type in this.Shapes.Classes.Below(source)) {
       var lacking = type.Keys.Where(key => created.Field(key) is null && !created.HasInstanceMember(key)).ToList();
-      if (lacking.Count == 0)
+      if (lacking.Count == 0) {
+        this.Shapes.Classes.Unextend(creation, type);
         continue;
+      }
 
       var extension = this.Shapes.Classes.Extend(creation, created, flow.Source!, type, lacking);
       foreach (var key in lacking) {
