@@ -35452,12 +35452,12 @@ Public Module OverloadingShowcase
         End Sub
 
         Public Function Add(ByVal value As Integer) As Integer
-            Me._total = Me._total + value
+            Me._total += value
             Return Me._total
         End Function
 
         Public Function Add(ByVal a As Integer, ByVal b As Integer) As Integer
-            Me._total = Me._total + (a + b)
+            Me._total += a + b
             Return Me._total
         End Function
     End Class
@@ -54162,7 +54162,7 @@ Public Module ClassesShowcase
         End Property
 
         Public Sub Increment(ByVal by As Integer)
-            Me._Count = Me._Count + by
+            Me._Count += by
         End Sub
     End Class
 
@@ -54265,7 +54265,7 @@ Public Module ClassesShowcase
         End Property
 
         Public Sub Increment(ByVal by As Integer)
-            Me.Count = Me.Count + by
+            Me.Count += by
         End Sub
     End Class
 
@@ -61966,7 +61966,7 @@ Public Module StaticsShowcase
     Public Function NextWeighted(ByVal index As Integer) As Integer
         Dim slot As Integer = index And 3
         Dim value As Integer = counter * Weights(slot) + 7
-        counter = counter + 1
+        counter += 1
         Return value
     End Function
 
@@ -87245,11 +87245,11 @@ Public Module ClosuresShowcase
         Dim DoubleAcc As System.Func(Of Integer) = Nothing
         Dim acc As Integer = start
         DoubleAcc = Function() As Integer
-            acc = acc * 2
+            acc *= 2
             Return acc
         End Function
         Dim bump As System.Func(Of Integer, Integer) = Function(delta As Integer) As Integer
-            acc = acc + delta
+            acc += delta
             Return acc
         End Function
         Dim first As Integer = bump([step])
@@ -96095,12 +96095,9 @@ Public Module CallbacksShowcase
     Public Function Run(ByVal values As Integer(), ByVal seed As Integer) As Integer
         Dim applyTwice_Bound As Integer = Square(Square(seed))
         Dim sum As Integer = 0
-        Dim i As Integer = 0
-        Do While i < values.Length
-            Dim x As Integer = values(i)
-            sum = sum + (x + 1)
-            i = i + 1
-        Loop
+        For Each x As Integer In values
+            sum += x + 1
+        Next
         Return applyTwice_Bound + sum
     End Function
 
@@ -112494,9 +112491,7 @@ Public Module CollectionsShowcase
         Dim list As System.Collections.Generic.List(Of Integer) = New System.Collections.Generic.List(Of Integer)()
         Dim seen As System.Collections.Generic.HashSet(Of Integer) = New System.Collections.Generic.HashSet(Of Integer)()
         Dim counts As System.Collections.Generic.Dictionary(Of String, Integer) = New System.Collections.Generic.Dictionary(Of String, Integer)()
-        Dim t3 As Integer = 0
-        Do While t3 < values.Length
-            Dim v As Integer = values(t3)
+        For Each v As Integer In values
             If seen.Add(v) Then
                 list.Add(v)
             End If
@@ -112509,8 +112504,7 @@ Public Module CollectionsShowcase
                 current = 0
                 counts.Add(bucket, 1)
             End If
-            t3 = t3 + 1
-        Loop
+        Next
         Dim pos As Integer = 0
         Dim t8 As String = "pos"
         Dim p As Integer = 0
@@ -128594,23 +128588,20 @@ Public Module LinqShowcase
         Dim sum As Integer = 0
         If Not (count <= 0) Then
             Dim [stop] As Boolean = False
-            Dim i As Integer = 0
             Dim n As Integer = 0
-            Do While i < values.Length
-                Dim x As Integer = values(i)
-                i = i + 1
+            For Each x As Integer In values
                 If x > 0 Then
                     Dim y As Integer = x * x
-                    n = n + 1
+                    n += 1
                     sum = PlyAddChk(sum, y)
                     If n >= count Then
                         [stop] = True
                     End If
                 End If
                 If [stop] Then
-                    Exit Do
+                    Exit For
                 End If
-            Loop
+            Next
         End If
         Return sum
     End Function
@@ -154733,12 +154724,10 @@ Public Module StdioShowcase
 
     Public Function Run() As Integer
         Dim sum As Integer = 0
-        Dim i As Integer = 1
-        Do While i <= 3
-            sum = sum + i * i
+        For i As Integer = 1 To 3
+            sum += i * i
             System.Console.WriteLine(System.String.Concat("step ", i.ToString(System.Globalization.CultureInfo.InvariantCulture), ": sum=", sum.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-            i = i + 1
-        Loop
+        Next
         Return sum
     End Function
 
