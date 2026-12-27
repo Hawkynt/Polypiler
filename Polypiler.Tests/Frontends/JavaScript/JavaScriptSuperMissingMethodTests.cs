@@ -86,12 +86,16 @@ public sealed class JavaScriptSuperMissingMethodTests {
   [TestCase("this.n, a + 1, [a], `${a}`", "(intermediate value).q is not a function1")]
   [TestCase("this.n = 8, this.n++, null", "(intermediate value).q is not a function9")]
   [TestCase("this.n = 4, this.bad(a), this.n = 5", "mine4")]
+  [TestCase("-1, 1 + 2, !0, NaN, typeof a, a > 0 ? 1 : 2, { x: a }, new Uint8Array(3), new B()", "(intermediate value).q is not a function1")]
+  [TestCase("a > 0 ? this.up(2) : this.up(3), this.up(a)", "(intermediate value).q is not a function4")]
   public void TheArguments_AreEvaluatedInOrder(string arguments, string expected) {
     var (interpreted, compiled) = Run($$"""
       class B { constructor() { /** @type {int32} */ this.n = 1; } }
       class D extends B {
         /** @param {int32} a @returns {int32} */
         bad(a) { if (a > 0) throw new Error("mine"); return a; }
+        /** @param {int32} a @returns {int32} */
+        up(a) { this.n += a; return this.n; }
         /** @param {int32} a */
         m(a) { super.q({{arguments}}); }
       }
@@ -140,6 +144,28 @@ public sealed class JavaScriptSuperMissingMethodTests {
   public void TheCall_OfAMemberTheFileDoesNotDeclareButNodeFinds_IsRefused(string classes) {
     var imported = JavaScriptFrontend.Import("refused.mjs", $"class B {{ constructor() {{ this.n = 1; }} }} {classes} export function f() {{ new D().m(); return 1; }}");
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message), Has.Some.Contains("which it does not have").Or.Some.Contains("super outside a method"));
+  }
+
+  /// <summary>
+  /// An argument that is no call goes into a variable: as a statement of its own Perl warns of a useless use, and rustc refuses a
+  /// <c>?:</c> of two numbers (E0308).
+  /// </summary>
+  [Test]
+  public void AnArgumentThatIsNoCall_IsNoStatementOfItsOwn() {
+    var imported = JavaScriptFrontend.Import("supermissing.mjs", """
+      class B { constructor() { /** @type {int32} */ this.n = 1; } }
+      class D extends B {
+        /** @param {int32} a @returns {int32} */
+        up(a) { this.n += a; return this.n; }
+        /** @param {int32} a */
+        m(a) { super.q(this.n, a + 1, [a], a > 0 ? this.up(2) : this.up(3), this.up(4)); }
+      }
+      /** @param {int32} k */
+      export function f(k) { new D().m(k); }
+      """);
+    var body = imported.Module!.Functions.Single(function => function.Name == "D.m").Body;
+    Assert.That(body.Statements.OfType<IrExprStmt>().Select(statement => statement.Expression), Is.All.InstanceOf<IrCall>().Or.InstanceOf<IrMethodCall>());
+    Assert.That(body.Statements.OfType<IrExprStmt>().Count(), Is.EqualTo(2));
   }
 
   private static (object? Interpreted, object? Compiled) Run(string source) {

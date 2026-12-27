@@ -345,10 +345,20 @@ internal sealed partial class Lowering {
         || MayInherit(reference.Owner, reference.Key, this._model.Candidate.IsStatic))
       return false;
 
-    // An argument that does nothing - a constant, a function, a variable read - is not written as a statement of its own.
-    foreach (var argument in call.Arguments.Where(argument => argument is not (Acornima.Ast.Literal or FunctionExpression or ArrowFunctionExpression or ThisExpression) && types.Names.Callee(argument) is null))
-      if (this.Expression(argument) is var effect and not (IrConst or IrBigConst or IrStrConst or IrNull or IrLocalRef))
+    // An argument that does nothing - a constant, a function, a read - is left out. An assignment and a call are statements of their
+    // own; the value of anything else goes into a variable, as not every target takes an operator or a ?: as a statement.
+    foreach (var argument in call.Arguments.Where(argument => argument is not (Acornima.Ast.Literal or FunctionExpression or ArrowFunctionExpression or ThisExpression) && types.Names.Callee(argument) is null)) {
+      if (argument is AssignmentExpression or UpdateExpression) {
+        this.Effect(argument, into);
+        continue;
+      }
+
+      var effect = this.Expression(argument);
+      if (effect is IrCall or IrMethodCall)
         into.Add(new IrExprStmt(effect));
+      else if (effect is not (IrNull or IrStrConst) && !IrPurity.IsPure(effect))
+        this.Once(effect, into);
+    }
 
     var name = $"$notFunction_{reference.Key}";
     if (this._notFunctions.Add(name))
