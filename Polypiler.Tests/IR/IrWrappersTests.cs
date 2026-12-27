@@ -67,21 +67,21 @@ public sealed class IrWrappersTests {
   }
 
   /// <summary>
-  /// A call whose arguments are all constant integers stays a call: O0002 puts its value there, and the passes after it look into a
-  /// function because a call in it was evaluated. One argument that is no constant, or a BigInt, which O0002 does not evaluate, is inlined.
+  /// A complement or a negation of constant integers stays a call: O0002 puts its value there, and the passes after it look into a
+  /// function because a call in it was evaluated. A wrapper of binary operators alone is inlined as ever, <c>Shl32(1, 3)</c> of a
+  /// module's table included, which O0002 does not look into.
   /// </summary>
   [Test]
-  public void ACallOfConstantIntegers_StaysForO0002() {
+  public void AUnaryWrapperOfConstantIntegers_StaysForO0002_ABinaryOneDoesNot() {
     var a = new IrLocal("a", IrType.I32);
     var not32 = Function("not32", new IrConvert(IrType.U32, new IrUnary(IrUnaryOp.BitNot, R(a)), IrConversion.Wrap), a);
     var add = Function("add32", new IrBinary(IrBinaryOp.Add, R(A), R(B)), A, B);
+    var andNot = Function("andNot", new IrBinary(IrBinaryOp.And, R(A), new IrUnary(IrUnaryOp.BitNot, R(B))), A, B);
     var seven = new IrConst(IrType.U32, 7);
     Assert.That(Rewritten(not32, new IrCall("not32", IrType.U32, [new IrConst(IrType.I32, 7)])), Is.Null);
-    Assert.That(Rewritten(add, Call("add32", seven, seven)), Is.Null);
-    Assert.That(Rewritten(add, Call("add32", R(A), seven)), Is.EqualTo(new IrBinary(IrBinaryOp.Add, R(A), seven)));
-
-    var five = Function("five", new IrConst(IrType.U32, 5));
-    Assert.That(Rewritten(five, Call("five")), Is.EqualTo(new IrConst(IrType.U32, 5)));
+    Assert.That(Rewritten(andNot, Call("andNot", seven, seven)), Is.Null);
+    Assert.That(Rewritten(andNot, Call("andNot", R(A), seven)), Is.EqualTo(new IrBinary(IrBinaryOp.And, R(A), new IrUnary(IrUnaryOp.BitNot, seven))));
+    Assert.That(Rewritten(add, Call("add32", seven, seven)), Is.EqualTo(new IrBinary(IrBinaryOp.Add, seven, seven)));
   }
 
   [Test]

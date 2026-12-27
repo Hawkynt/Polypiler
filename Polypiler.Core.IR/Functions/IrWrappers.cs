@@ -14,7 +14,8 @@ namespace Polypiler.Core.IR;
 /// difference and the product of the arbitrary-precision integer. Its
 /// arguments are then evaluated as the call evaluates them, once each and in the same order; the
 /// emitter writes the operators for the function they now stand in (in Perl under its <c>use integer</c>
-/// or without). A call whose arguments are all constant integers stays a call: O0002 puts its value there.
+/// or without). A complement or a negation called with constant integers alone stays a call: O0002 puts its
+/// value there.
 /// </summary>
 public sealed class IrWrappers {
 
@@ -30,19 +31,21 @@ public sealed class IrWrappers {
     return new(module.Functions.Where(IsWrapper).ToDictionary(function => function.Name, StringComparer.Ordinal));
   }
 
-  /// <summary>A call of a wrapper as the wrapper's expression of the call's arguments; <see langword="null"/> for any other expression and for a call of constant integers alone.</summary>
+  /// <summary>A call of a wrapper as the wrapper's expression of the call's arguments; <see langword="null"/> for any other expression and for a complement or a negation of constant integers.</summary>
   /// <param name="expression">An expression whose operands are rewritten already.</param>
   /// <returns>The replacement, or <see langword="null"/>.</returns>
   public IrExpr? Rewrite(IrExpr expression) {
     if (expression is not IrCall call || !this._wrappers.TryGetValue(call.Function, out var wrapper))
       return null;
 
-    // O0002 evaluates this call, and the passes after it fold on in a function only where such a call was evaluated.
-    if (call.Arguments.Count > 0 && call.Arguments.All(argument => argument is IrConst { Type.IsInteger: true }))
+    var value = ((IrReturn)wrapper.Body.Statements[0]).Value!;
+    // Not32(7): O0002 evaluates the call, and the passes fold on in a function only where a call was evaluated (#3355). The wrappers
+    // of binary operators alone are inlined all the same: they stand in the tables of a module, which O0002 does not look into.
+    if (call.Arguments.All(argument => argument is IrConst { Type.IsInteger: true }) && IrTree.Nodes(value).Any(node => node is IrUnary))
       return null;
 
     var arguments = wrapper.Parameters.Zip(call.Arguments).ToDictionary(pair => pair.First, pair => pair.Second);
-    return Substitute(((IrReturn)wrapper.Body.Statements[0]).Value!, arguments);
+    return Substitute(value, arguments);
   }
 
   private static IrExpr Substitute(IrExpr expression, Dictionary<IrLocal, IrExpr> arguments)
