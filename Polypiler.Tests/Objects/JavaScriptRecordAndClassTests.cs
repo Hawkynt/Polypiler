@@ -171,6 +171,39 @@ public sealed class JavaScriptRecordAndClassTests {
     + "export function f() { const list = [new C(), { a: 2, b: 3 }]; const o = list[1]; const t = new C(); Object.keys(o).forEach(key => { t[key] = 7; }); return Object.keys(t).join(',') + t.a; }", "a,b7")]
   public void LiteralsMeetingClasses_ComputeWhatNodeComputes(string source, string expected) => Agrees(source, expected);
 
+  /// <summary>
+  /// A key a store adds to one vector after the literals, as faest's <c>vectors[vectors.length - 1].key = Hex(first.sk)</c>
+  /// (#3832): TestCase takes the field (#2378), the classes made below it keep none of their own, and the copy takes it from
+  /// the vector that got it. On the faest shape main refused it; on the others it lost the key. The expected values are node's.
+  /// </summary>
+  [TestCase("const v = []; for (let i = 0; i < 2; i++) v.push({ text: 's' + i, input: [1], expected: [2], key: [5 + i] });\n"
+    + "const verdict = function (text, x) { return { text: text, input: [1], expected: [x], inverse: true }; };\n"
+    + "v.push(verdict('v', 1)); v.push(verdict('w', 0)); v[v.length - 2].key = [7];", "5,6,7,-", TestName = "LateKey_OnOneVerdict")]
+  [TestCase("const v = []; v.push({ text: 'v', input: [1], expected: [1], inverse: true }); v.push({ text: 's', input: [1], expected: [2], key: [5] }); v[0].key = [7];",
+    "7,5", TestName = "LateKey_OnTheFirstVector")]
+  [TestCase("const v = []; v.push({ text: 'v', input: [1], expected: [1], inverse: true }); v[0].key = [7];", "7", TestName = "LateKey_OnTheOnlyVector")]
+  public void AKeyAStoreAddsAfterTheLiteral_IsCopied(string vectors, string expected)
+    => Agrees(Framework + "class A extends Algorithm { constructor() { super(); " + vectors + " this.tests = v; } }\n" + "export function f() { const a = new A(); register(a); return a.tests.map(t => t.key === undefined ? \"-\" : `${t.key[0]}`).join(\",\"); }", expected);
+
+  /// <summary>A store of a key on a literal that has it adds no field (#3832): TestCase stays without it.</summary>
+  [Test]
+  public void AKeyAStoreSetsOnALiteralThatHasIt_AddsNoField() {
+    const string source = Framework + "class A extends Algorithm { constructor() { super(); const v = []; v.push({ text: 's', input: [1], expected: [2], key: [5] });"
+      + " v.push({ text: 't', input: [1], expected: [2], key: [6] }); v[1].key = [7]; this.tests = v; } }\n"
+      + "export function f() { const a = new A(); register(a); return `${a.tests.length}`; }";
+    Agrees(source, "2");
+    Assert.That(Import(source).Types.OfType<IrClassType>().Single(type => type.Name == "TestCase").Fields.Select(field => field.Name), Does.Not.Contain("key"));
+  }
+
+  /// <summary>A key a store adds with another type than the literals give it is refused by name (#3832).</summary>
+  [Test]
+  public void AKeyAStoreAddsOfAnotherType_IsRefused() {
+    var refusal = Refusal(Framework + "class A extends Algorithm { constructor() { super(); const v = []; v.push({ text: 's', input: [1], expected: [2], key: [5] });"
+      + " v.push({ text: 'v', input: [1], expected: [1], inverse: true }); v[1].key = 'k'; this.tests = v; } }\n"
+      + "export function f() { const a = new A(); register(a); return `${a.tests.length}`; }");
+    Assert.That((refusal.Code, refusal.Message), Is.EqualTo(("PLY1105", "'key' holds both int32[] and string")));
+  }
+
   /// <summary>Scenario and test design 4: a key of two kinds is refused, in one array and in two; what stays out is refused by name.</summary>
   [TestCase("class A extends Algorithm { constructor() { super(); this.tests = [{ text: 'a', input: [1], expected: [2], key: 'k' }, { text: 'b', input: [1], expected: [2], key: [3] }]; } }\n"
     + "export function f() { const a = new A(); register(a); return a.tests.length; }", "PLY1105", "'test' holds both { text, input, expected, key } and { text, input, expected, key }")]

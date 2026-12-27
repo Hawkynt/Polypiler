@@ -37,6 +37,14 @@ internal sealed partial class TypeInference {
     };
     starting.Fields.Add(field);
     this.Reach(field.Variable, JsType.UndefinedValue, store);
+    // A class made for literals or for copied keys below it that has a field of the key already - a literal that has the key, a
+    // copy that found the class without it - has that one field from now on, which holds what the own field held.
+    foreach (var below in this.Shapes.Classes.Below(starting).Where(below => below != starting && below.OwnField(key) is not null)) {
+      var own = below.OwnField(key)!;
+      below.Fields.Remove(own);
+      this.Reach(field.Variable, own.Variable.Type, store);
+    }
+
     // A derived class whose getter and setter of the key no base class has makes the field a virtual property, as at
     // a field its constructor starts (#1402): the store runs the setter of the object's class (#2412).
     foreach (var derived in this.Classes.Values.Distinct().Where(type => type.Base?.Lineage.Contains(starting) == true)) {
