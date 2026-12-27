@@ -72,6 +72,17 @@ public sealed class KotlinJavaXmlTests {
   public void TheReadOfADocument_IsKotlincs(string source, string text, string expected)
     => Assert.That(Run(source, text), Is.EqualTo(expected));
 
+  private const string Children = "fun f(s: String): String { val l = parse(s).documentElement.childNodes\n return ";
+
+  /// <summary>Scenario: a lambda whose value is <c>as? Element</c> gives null for every other node, which <c>mapNotNull</c> drops and <c>let</c> keeps.</summary>
+  [TestCase(Children + "(0 until l.length).mapNotNull { l.item(it) as? Element }.joinToString(\",\") { it.tagName } }", "<m>t<a/><!--c--><b/></m>", "a,b")]
+  [TestCase(Children + "(0 until l.length).mapNotNull { l.item(it) as? Element }.joinToString(\",\") { it.tagName } }", "<m>t</m>", "")]
+  [TestCase(Children + "(0 until l.length).mapNotNull { l.item(it) as? Element }.joinToString(\",\") { it.tagName } }", "<m/>", "")]
+  [TestCase(Children + "l.item(0).let { it as? Element }?.tagName ?: \"none\" }", "<m>t</m>", "none")]
+  [TestCase(Children + "l.item(0).let { it as? Element }?.tagName ?: \"none\" }", "<m><a/></m>", "a")]
+  public void ALambdaOfASafeCast_KeepsItsNull(string source, string text, string expected)
+    => Assert.That(Run(source, text), Is.EqualTo(expected));
+
   /// <summary>The UTF-8 bytes of a literal read as the JDK reads them: a byte order mark removed, a declaration of UTF-8 in any case accepted.</summary>
   [TestCase("fun f(s: String): String = \"\" + DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(\"\\uFEFF<m>x</m>\".byteInputStream()).documentElement.textContent + s", "x")]
   [TestCase("fun f(s: String): String = \"\" + DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(\"<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?><m>\\u00e9</m>\".byteInputStream(Charsets.UTF_8)).documentElement.textContent + s", "\u00e9")]

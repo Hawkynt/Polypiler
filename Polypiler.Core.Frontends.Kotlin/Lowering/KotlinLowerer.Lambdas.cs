@@ -200,9 +200,9 @@ internal sealed partial class KotlinLowerer {
       return lambda.Body.LastOrDefault() switch {
         KExpressionStatement { Expression: KIf { Else: not null } or KWhen or KTry } branching => this.BranchType(((KExpressionStatement)branching).Expression) ?? IrType.Void,
         KExpressionStatement { Expression: KThrowExpression or KJumpExpression or KIf { Else: null } or KCall { Callee: KName { Name: "println" or "print" } } } => IrType.Void,
-        // A safe call stays nullable: { x?.let(::C) } gives a C? (#2740); any other value is the one
+        // A safe call stays nullable: { x?.let(::C) } gives a C? (#2740), and so does a safe cast, { it as? C } (#2746); any other value is the one
         // kotlinc proved it holds, a smart cast of a nullable variable included.
-        KExpressionStatement { Expression: var last } when IsSafeAccess(last) => this.Expression(last, null).Type,
+        KExpressionStatement { Expression: var last } when IsNullableByForm(last) => this.Expression(last, null).Type,
         KExpressionStatement { Expression: var last } => this.Value(this.Expression(last, null)).Type,
         _ => IrType.Void
       };
@@ -213,8 +213,12 @@ internal sealed partial class KotlinLowerer {
     }
   }));
 
-  /// <summary>Whether an expression is a safe call or a safe read of a member, <c>x?.f()</c> or <c>x?.p</c>, whose value is nullable by its form.</summary>
-  private static bool IsSafeAccess(KExpression expression) => expression is KMember { Safe: true } or KCall { Callee: KMember { Safe: true } };
+  /// <summary>
+  /// Whether an expression's value is nullable by its form: a safe call or a safe read of a member,
+  /// <c>x?.f()</c> or <c>x?.p</c>, a safe cast <c>x as? T</c> or a cast to a nullable type, <c>x as T?</c>.
+  /// </summary>
+  private static bool IsNullableByForm(KExpression expression)
+    => expression is KMember { Safe: true } or KCall { Callee: KMember { Safe: true } } or KAs { Safe: true } or KAs { Type.Nullable: true };
 
   /// <summary>The statements of a lambda's body, the last expression handed to <paramref name="last"/>.</summary>
   private void LambdaBody(KLambda lambda, LambdaFrame frame, List<IrStmt> into, Action<KExpression> last) {
