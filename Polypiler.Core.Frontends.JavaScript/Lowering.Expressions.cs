@@ -1397,9 +1397,14 @@ internal sealed partial class Lowering {
       return this.Memoried(value.Expr, type, node);
 
     // A typed array where a view of its elements is expected is the view of all of it, through which a write reaches the array (#2757).
-    // One that may be null reaches a view that may be none instead (#2848), so what arrives here is present.
-    if (from.IsArray && (type.IsView || type.IsMemory) && from.Element == type.Element && value.Expr is not IrNull)
+    // One that may be null reaches a view that may be none instead (#2848); one that may be undefined has no such view, and as a view
+    // of no elements a test for undefined would miss it.
+    if (from.IsArray && (type.IsView || type.IsMemory) && from.Element == type.Element && value.Expr is not IrNull) {
+      if (value.Type.IsAbsent)
+        throw this.Unsupported(node, $"{value.Type.Describe()} where a view is expected");
+
       return type.IsMemory ? this.Memoried(AsView(value.Expr), type, node) : AsView(value.Expr);
+    }
 
     if (type.IsStruct && this.Reshaped(value, type, node) is { } reshaped)
       return reshaped;

@@ -205,6 +205,22 @@ public sealed class JavaScriptViewArgumentTests {
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("uint8 view where uint8[] is expected"));
   }
 
+  /// <summary>
+  /// Error path: a typed array that may be undefined where a view is expected is refused, as an optional memory holds null alone
+  /// (#2848); as a view of no elements the function would take 0 where node takes 7.
+  /// </summary>
+  [Test]
+  public void ATypedArrayThatMayBeUndefined_WhereAViewIsExpected_IsRefused() {
+    var result = JavaScriptFrontend.Import("e.mjs", """
+      /** @param {Uint8Array} x @returns {int32} */
+      function g(x) { if (x === undefined) return 7; x[0] = 1; return x.length; }
+      /** @param {int32} k @returns {int32} */
+      export function e(k) { const b = new Uint8Array(3); const m = k > 0 ? new Uint8Array(2) : undefined; return g(b.subarray(1)) + g(m); }
+      """);
+    Assert.That(result.Module, Is.Null);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("where a view is expected"));
+  }
+
   private const string ShapesAndViews = """
     /** @param {Uint8Array} out @returns {number} */
     export function mix(out, data) { let t = 0; for (let i = 0; i < data.length; i++) t += data[i]; out[0] = out[0] + 1; return t; }
