@@ -370,7 +370,7 @@ public sealed class DecoderTests {
     var undocumented = Refused(0x8001, "CB 30");
     var noByte = Refused(0x8001, "");
     Assert.DoesNotThrow(() => Z80DecodeFuzzTarget.Check([ret], [undocumented], 0x8000));
-    Assert.DoesNotThrow(() => Z80DecodeFuzzTarget.Check([ret], [Refused(0x8001, "DD"), ], 0x8000));
+    Assert.DoesNotThrow(() => Z80DecodeFuzzTarget.Check([ret], [Refused(0x8001, "DD")], 0x8000));
     Assert.DoesNotThrow(() => Z80DecodeFuzzTarget.Check([ret], [Refused(0x8001, "DD 00")], 0x8000));
     Assert.Throws<InvalidOperationException>(() => Z80DecodeFuzzTarget.Check([ret], [undocumented, undocumented], 0x8000));
     Assert.Throws<InvalidOperationException>(() => Z80DecodeFuzzTarget.Check([ret], [noByte], 0x8000));
