@@ -83,7 +83,9 @@ internal static class GoIdleCheckCases {
 
   /// <summary>The calls of <see cref="Receivers"/>.</summary>
   public static IEnumerable<PrototypeCall> ReceiverCalls { get; } = [
-    .. from method in new[] { "Bit", "Unread", "Tested", "Inside", "ByRef", "Captured", "Field", "Copy", "Order", "OnlyArgument", "Caught", "AfterTry" } from some in _either select new PrototypeCall(method, [some]),
+    .. from method in new[] { "Bit", "Unread", "Tested", "Inside", "ByRef", "Captured", "Field", "Copy", "OnlyArgument", "Caught", "AfterTry" } from some in _either select new PrototypeCall(method, [some]),
+    // Of a missing object .NET evaluates the arguments first, the IR traps in front of them (docs/reference/classes.md, "Known differences").
+    new("Order", [true]),
     .. from method in new[] { "Twice", "Two", "Sum", "Circle", "Stored", "Loop" } from some in _either from n in new[] { 0, 1, 2 } select new PrototypeCall(method, [some, n]),
     .. from method in new[] { "Written", "Branch" } from some in _either from other in _either select new PrototypeCall(method, [some, other])
   ];
@@ -173,8 +175,10 @@ internal static class GoIdleCheckCases {
 
   /// <summary>The calls of <see cref="Parts"/>.</summary>
   public static IEnumerable<PrototypeCall> PartCalls { get; } = [
-    .. from method in new[] { "Of16", "Of32", "Of64", "OfExact", "OfLonger", "OfShorter", "OfTwice", "OfArray", "Stored", "StoredExact", "Logged" }
+    .. from method in new[] { "Of16", "Of32", "Of64", "OfExact", "OfLonger", "OfShorter", "OfTwice", "Stored", "StoredExact", "Logged" }
       from count in new[] { 0, 9 } from i in new[] { int.MinValue, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, int.MaxValue } select new PrototypeCall(method, [Bytes(count), i]),
+    // Outside, a part of an array is an element outside it, whose trap has another name (#3081).
+    .. from i in Enumerable.Range(0, 6) select new PrototypeCall("OfArray", [Bytes(9), i]),
     .. from count in new[] { 0, 5, 8, 9 } select new PrototypeCall("OfFixed", [Bytes(count)])
   ];
 

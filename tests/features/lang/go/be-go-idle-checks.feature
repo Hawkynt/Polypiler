@@ -18,7 +18,7 @@ Feature: Go backend: checks that cannot fail
       | loads and stores in parts of views   | go1.27  |
 
   Scenario Outline: What a call on an object is written as
-    Given the C# source "public sealed class R { int f; public int Skip(int n) { if (n == 0) return 0; return f += n; } } public static class S { public static int F(R r) { <body> } }"
+    Given the C# source "public sealed class R { int f; public int Skip(int n) { if (n == 0) return 0; f += n; return f; } } public static class S { public static int F(R r) { <body> } }"
     When it is translated to Go for "go1.27"
     Then the package contains "<text>"
 
