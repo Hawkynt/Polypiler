@@ -204,4 +204,35 @@ public sealed class JavaScriptViewArgumentTests {
     Assert.That(result.Module, Is.Null);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("uint8 view where uint8[] is expected"));
   }
+
+  private const string ShapesAndViews = """
+    /** @param {Uint8Array} out @returns {number} */
+    export function mix(out, data) { let t = 0; for (let i = 0; i < data.length; i++) t += data[i]; out[0] = out[0] + 1; return t; }
+    /** @param {Uint8Array} out @param {uint8[]} key @returns {number} */
+    export function relay(out, key) { return mix(out, key) * 2 + mix(out, [0.5, 1]); }
+    /** @param {uint8[]} key @returns {number} */
+    export function run(key) {
+      const b = new Uint8Array([1, 2, 3]);
+      const n = mix(b, [0.25, 1]) + mix(b, key) * 10 + mix(b.subarray(1), [0.5]) * 100 + relay(b.subarray(2), key) * 1000 + relay(b, key) * 10000;
+      return n * 1000 + b[0] * 100 + b[1] * 10 + b[2];
+    }
+    """;
+
+  /// <summary>
+  /// Equivalence class: calls of one function called from outside that differ in the shape of one argument (#2849) and in a view passed
+  /// for another call copies of both kinds, also from a copy for views, and the function keeps what it states.
+  /// </summary>
+  [TestCase(new byte[0], 16551785.0)]
+  [TestCase(new byte[] { 3, 4 }, 170621785.0)]
+  [TestCase(new byte[] { 255 }, 5629101785.0)]
+  public void ShapesAndViewsOfOneFunction_EachCallTheirCopy(byte[] key, double node) {
+    var result = JavaScriptFrontend.Import("m.mjs", ShapesAndViews);
+    Assert.That(result.Module, Is.Not.Null, string.Join("; ", result.Diagnostics));
+    Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
+    var mixes = result.Module!.Functions.Where(function => IrGenerics.SourceName(function.Name) == "mix").ToList();
+    Assert.That(mixes.Single(function => function.Name == "mix").Parameters.Select(parameter => parameter.Type), Is.EqualTo(new[] { IrType.Array(IrType.U8), IrType.Array(IrType.F64) }));
+    Assert.That(mixes.Select(function => (function.Parameters[0].Type.IsView, function.Parameters[1].Type)), Is.SupersetOf(new[] { (false, IrType.Array(IrType.U8)), (true, IrType.Array(IrType.F64)) }));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(result.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.That(Convert.ToDouble(compiled.Method("run").Invoke(null, [key])), Is.EqualTo(node));
+  }
 }
