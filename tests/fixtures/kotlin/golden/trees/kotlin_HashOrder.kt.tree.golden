@@ -68,7 +68,7 @@ KFile(At: 0:0, Declarations: [
       KString(At: 44:12, Value: " ")
       KName(At: 44:12, Name: "before")
       KString(At: 44:12, Value: " ")
-      KCall(At: 1:13, Callee: KMember(At: 1:7, Name: "count", Receiver: KName(At: 1:1, Name: "shapes")))]))]), Name: "marked", Parameters: [
+      KCall(At: 44:50, Callee: KMember(At: 44:44, Name: "count", Receiver: KName(At: 44:38, Name: "shapes")))]))]), Name: "marked", Parameters: [
     KParameter(At: 37:12, Name: "a", Type: KTypeRef(At: 37:15, Name: "Int"))], Result: KTypeRef(At: 37:21, Name: "String"))
   KFunction(At: 47:1, Body: KBlock(At: 47:26, Statements: [
     KVariable(At: 48:5, Initializer: KCall(At: 48:37, Callee: KName(At: 48:17, Name: "HashMap"), TypeArguments: [

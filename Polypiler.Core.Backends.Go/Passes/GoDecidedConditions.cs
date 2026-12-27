@@ -47,7 +47,7 @@ public static class GoDecidedConditions {
 
   /// <summary>Whether a block never runs to its end.</summary>
   private static bool Leaves(IReadOnlyList<IrStmt> statements) => statements.Count > 0 && statements[^1] switch {
-    IrReturn or IrThrow or IrRethrow or IrBreak or IrContinue => true,
+    IrReturn or IrYieldBreak or IrThrow or IrRethrow or IrBreak or IrContinue => true,
     IrBlock block => Leaves(block.Statements),
     IrIf { Else: { } otherwise } conditional => Leaves(conditional.Then.Statements) && Leaves(otherwise.Statements),
     _ => false
@@ -73,6 +73,7 @@ public static class GoDecidedConditions {
     private static IEnumerable<IrLocal> Declared(IrStmt statement) => statement switch {
       IrDeclare declaration => [declaration.Local],
       IrForEachCollection loop => new[] { loop.Element, loop.Value }.OfType<IrLocal>(),
+      IrForEachSequence loop => [loop.Element],
       IrTry attempt => attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>(),
       _ => []
     };

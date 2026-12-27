@@ -26,12 +26,12 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Callbacks & Delegates](#callbacks--delegates) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | `PLY2151` | `PLY1650` | `PLY1250` |
 | [Collections](#collections) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` | `PLY1251` |
-| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | `PLY2150` | `PLY1658` | `PLY1255` |
+| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | ✅ | `PLY1658` | `PLY1255` |
 | [LINQ](#linq) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2655` | ✅ | `PLY1682` | `PLY1255` |
 | [Tasks & Async/Await](#tasks--asyncawait) | Concurrency & Asynchrony | 1.00 | ⚠️ 4/5 | ⚠️ 7/9 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | `PLY2170` | `PLY1651` | `PLY1255` |
 | [Standard Output (Stdio)](#standard-output-stdio) | I/O & Interop | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` | `PLY1251` |
-| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | Low-Level & Performance | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | `PLY2151` | `PLY1651` | `PLY1251` |
+| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | Low-Level & Performance | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | ✅ | `PLY1651` | `PLY1251` |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | I/O & Interop | 1.00 | `PLY1152` | ✅ | ✅ | ✅ | `PLY1751` | `PLY2850`/`PLY2851` | ✅ | ✅ | ✅ | `PLY2650` | `PLY2657` | `PLY2170` | `PLY1666` | `PLY1251` |
 | [User-Defined Addition](#user-defined-addition) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY1250` |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -367,12 +367,12 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
 | [Collections](#collections) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` |
+| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [LINQ](#linq) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Exceptions & Resource Scopes](#exceptions--resource-scopes) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Tasks & Async/Await](#tasks--asyncawait) | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` |
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
+| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` |
 | [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -35452,12 +35452,12 @@ Public Module OverloadingShowcase
         End Sub
 
         Public Function Add(ByVal value As Integer) As Integer
-            Me._total = Me._total + value
+            Me._total += value
             Return Me._total
         End Function
 
         Public Function Add(ByVal a As Integer, ByVal b As Integer) As Integer
-            Me._total = Me._total + (a + b)
+            Me._total += a + b
             Return Me._total
         End Function
     End Class
@@ -54162,7 +54162,7 @@ Public Module ClassesShowcase
         End Property
 
         Public Sub Increment(ByVal by As Integer)
-            Me._Count = Me._Count + by
+            Me._Count += by
         End Sub
     End Class
 
@@ -54265,7 +54265,7 @@ Public Module ClassesShowcase
         End Property
 
         Public Sub Increment(ByVal by As Integer)
-            Me.Count = Me.Count + by
+            Me.Count += by
         End Sub
     End Class
 
@@ -61966,7 +61966,7 @@ Public Module StaticsShowcase
     Public Function NextWeighted(ByVal index As Integer) As Integer
         Dim slot As Integer = index And 3
         Dim value As Integer = counter * Weights(slot) + 7
-        counter = counter + 1
+        counter += 1
         Return value
     End Function
 
@@ -79421,17 +79421,201 @@ std::int64_t run(std::int32_t a, std::int64_t b);
 ```vbscript
 Option Explicit
 
-Function ply_i64(ByVal x)
-  Dim m
-  m = Fix(CDbl(x))
-  If m >= 9223372036854775808.0 Then m = m - 18446744073709551616.0
-  If m < -9223372036854775808.0 Then m = m + 18446744073709551616.0
-  ply_i64 = m
+Function ply_lo32(ByRef x)
+  Dim v
+  If IsArray(x) Then
+    v = x(1) + (x(2) - Int(x(2) / 256.0) * 256.0) * 16777216.0
+    If x(0) < 0 And v > 0 Then v = 4294967296.0 - v
+  Else
+    v = CDbl(x) - Int(x / 4294967296.0) * 4294967296.0
+  End If
+  ply_lo32 = v
+End Function
+
+Function ply_hi32(ByRef x)
+  Dim v
+  If IsArray(x) Then
+    v = Int(x(2) / 256.0) + (x(3) - Int(x(3) / 65536.0) * 65536.0) * 65536.0
+    If x(0) < 0 Then
+      v = 4294967295.0 - v
+      If x(1) = 0 And x(2) - Int(x(2) / 256.0) * 256.0 = 0 Then v = v + 1
+      If v = 4294967296.0 Then v = 0.0
+    End If
+  Else
+    v = Int(x / 4294967296.0)
+    v = v - Int(v / 4294967296.0) * 4294967296.0
+  End If
+  ply_hi32 = v
+End Function
+
+Function ply_join64(ByVal hi, ByVal lo, ByVal signed)
+  Dim s, k
+  s = 1
+  If signed And hi >= 2147483648.0 Then
+    s = -1
+    hi = 4294967295.0 - hi
+    lo = 4294967296.0 - lo
+    If lo = 4294967296.0 Then
+      lo = 0.0
+      hi = hi + 1
+    End If
+  End If
+  If hi < 2097152.0 Then
+    ply_join64 = s * (hi * 4294967296.0 + lo)
+  Else
+    k = Int(lo / 16777216.0)
+    ply_join64 = Array(s, lo - k * 16777216.0, k + (hi - Int(hi / 65536.0) * 65536.0) * 256.0, Int(hi / 65536.0))
+  End If
+End Function
+
+Function ply_i64(ByRef x)
+  If IsArray(x) Then ply_i64 = ply_join64(ply_hi32(x), ply_lo32(x), True) Else ply_i64 = x
 End Function
 
 Function ply_chk_null(ByVal o)
   If o Is Nothing Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
   Set ply_chk_null = o
+End Function
+
+Function ply_big_limbs(ByVal x)
+  Dim s, h
+  If IsArray(x) Then
+    ply_big_limbs = x
+    Exit Function
+  End If
+  s = 1
+  x = CDbl(x)
+  If x < 0 Then
+    s = -1
+    x = -x
+  End If
+  If x = 0 Then
+    ply_big_limbs = Array(1)
+  ElseIf x < 16777216.0 Then
+    ply_big_limbs = Array(s, x)
+  Else
+    h = Int(x / 16777216.0)
+    x = x - h * 16777216.0
+    If h < 16777216.0 Then
+      ply_big_limbs = Array(s, x, h)
+    Else
+      ply_big_limbs = Array(s, x, h - Int(h / 16777216.0) * 16777216.0, Int(h / 16777216.0))
+    End If
+  End If
+End Function
+
+Function ply_big_norm(ByRef r, ByVal s)
+  Dim n
+  n = UBound(r)
+  Do While n > 0
+    If r(n) <> 0 Then Exit Do
+    n = n - 1
+  Loop
+  If n = 0 Then
+    ply_big_norm = 0
+  ElseIf n = 1 Then
+    ply_big_norm = s * CDbl(r(1))
+  ElseIf n = 2 Then
+    ply_big_norm = s * (r(2) * 16777216.0 + r(1))
+  ElseIf n = 3 And r(3) < 32 Then
+    ply_big_norm = s * ((r(3) * 16777216.0 + r(2)) * 16777216.0 + r(1))
+  Else
+    If n < UBound(r) Then ReDim Preserve r(n)
+    r(0) = s
+    ply_big_norm = r
+  End If
+End Function
+
+Function ply_big_ucmp(ByRef a, ByRef b)
+  Dim i
+  ply_big_ucmp = 0
+  If UBound(a) <> UBound(b) Then
+    ply_big_ucmp = Sgn(UBound(a) - UBound(b))
+    Exit Function
+  End If
+  For i = UBound(a) To 1 Step -1
+    If a(i) <> b(i) Then
+      ply_big_ucmp = Sgn(a(i) - b(i))
+      Exit Function
+    End If
+  Next
+End Function
+
+Function ply_big_cmp(ByRef a, ByRef b)
+  If Not IsArray(a) Then
+    If IsArray(b) Then ply_big_cmp = -b(0) Else ply_big_cmp = Sgn(CDbl(a) - b)
+  ElseIf Not IsArray(b) Then
+    ply_big_cmp = a(0)
+  ElseIf a(0) <> b(0) Then
+    ply_big_cmp = a(0)
+  Else
+    ply_big_cmp = a(0) * ply_big_ucmp(a, b)
+  End If
+End Function
+
+Function ply_big_sum(ByRef a, ByRef b)
+  Dim r, i, n, m, t, c
+  n = UBound(a)
+  m = UBound(b)
+  If a(0) <> b(0) Then
+    t = ply_big_ucmp(a, b)
+    If t = 0 Then
+      ply_big_sum = 0
+      Exit Function
+    End If
+    If t < 0 Then
+      ply_big_sum = ply_big_sum(b, a)
+      Exit Function
+    End If
+  End If
+  If n < m Then
+    ply_big_sum = ply_big_sum(b, a)
+    Exit Function
+  End If
+  ReDim r(n + 1)
+  c = 0
+  If a(0) = b(0) Then
+    For i = 1 To n
+      t = a(i) + c
+      If i <= m Then t = t + b(i)
+      c = 0
+      If t >= 16777216.0 Then
+        t = t - 16777216.0
+        c = 1
+      End If
+      r(i) = t
+    Next
+  Else
+    For i = 1 To n
+      t = a(i) - c
+      If i <= m Then t = t - b(i)
+      c = 0
+      If t < 0 Then
+        t = t + 16777216.0
+        c = 1
+      End If
+      r(i) = t
+    Next
+    c = 0
+  End If
+  r(n + 1) = c
+  ply_big_sum = ply_big_norm(r, a(0))
+End Function
+
+Function ply_big_add(ByRef a, ByRef b)
+  Dim r, x, y
+  If Not IsArray(a) Then
+    If Not IsArray(b) Then
+      r = CDbl(a) + b
+      If Abs(r) <= 9007199254740991.0 Then
+        ply_big_add = r
+        Exit Function
+      End If
+    End If
+  End If
+  x = ply_big_limbs(a)
+  y = ply_big_limbs(b)
+  ply_big_add = ply_big_sum(x, y)
 End Function
 
 
@@ -79475,9 +79659,9 @@ Function Run(ByVal a, ByVal b)
   Set intBox = new_Box_i32__0(Clamp_i32_(a, 0, 100))
   Set longBox = new_Box_i64__0(Clamp_i64_(b, -50, 50))
   Set ply_o1 = ply_chk_null(intBox)
-  ply_l3 = ply_i64(ply_o1.Value)
+  ply_l3 = ply_o1.Value
   Set ply_o2 = ply_chk_null(longBox)
-  Run = ply_i64(CDbl(ply_l3) + CDbl(ply_o2.Value))
+  Run = ply_i64(ply_big_add(ply_l3, ply_o2.Value))
   Exit Function
 End Function
 
@@ -79526,30 +79710,11 @@ Function Clamp_i32_(ByVal value, ByVal min, ByVal max)
 End Function
 
 Function Clamp_i64_(ByVal value, ByVal min, ByVal max)
-  Dim ply_cl1, ply_cr2, ply_cm3, ply_cl4, ply_cr5, ply_cm6
-  ply_cl1 = value
-  ply_cr2 = min
-  If ply_cl1 < ply_cr2 Then
-    ply_cm3 = -1
-  ElseIf ply_cl1 > ply_cr2 Then
-    ply_cm3 = 1
-  Else
-    ply_cm3 = 0
-  End If
-  If ((ply_cm3) < (0)) Then
+  If ((CLng(ply_big_cmp(value, min))) < (0)) Then
     Clamp_i64_ = min
     Exit Function
   End If
-  ply_cl4 = value
-  ply_cr5 = max
-  If ply_cl4 < ply_cr5 Then
-    ply_cm6 = -1
-  ElseIf ply_cl4 > ply_cr5 Then
-    ply_cm6 = 1
-  Else
-    ply_cm6 = 0
-  End If
-  If ((ply_cm6) > (0)) Then
+  If ((CLng(ply_big_cmp(value, max))) > (0)) Then
     Clamp_i64_ = max
     Exit Function
   End If
@@ -87245,11 +87410,11 @@ Public Module ClosuresShowcase
         Dim DoubleAcc As System.Func(Of Integer) = Nothing
         Dim acc As Integer = start
         DoubleAcc = Function() As Integer
-            acc = acc * 2
+            acc *= 2
             Return acc
         End Function
         Dim bump As System.Func(Of Integer, Integer) = Function(delta As Integer) As Integer
-            acc = acc + delta
+            acc += delta
             Return acc
         End Function
         Dim first As Integer = bump([step])
@@ -95976,13 +96141,11 @@ Function Run(ByRef values, ByVal seed)
   Dim value, applyTwice_Bound, values2, sum, i, mapSum_Bound, x, run_Lambda
   applyTwice_Bound = Square(Square(seed))
   sum = 0
-  i = 0
-  Do While ((i) < ((UBound(values) + 1)))
+  For i = 0 To UBound(values)
     Call ply_chk_idx(values, i)
     x = values(i)
     sum = ply_i32(CDbl(sum) + CDbl(ply_i32(CDbl(x) + CDbl(1))))
-    i = ply_i32(CDbl(i) + CDbl(1))
-  Loop
+  Next
   Run = ply_i32(CDbl(applyTwice_Bound) + CDbl(sum))
   Exit Function
 End Function
@@ -96095,12 +96258,9 @@ Public Module CallbacksShowcase
     Public Function Run(ByVal values As Integer(), ByVal seed As Integer) As Integer
         Dim applyTwice_Bound As Integer = Square(Square(seed))
         Dim sum As Integer = 0
-        Dim i As Integer = 0
-        Do While i < values.Length
-            Dim x As Integer = values(i)
-            sum = sum + (x + 1)
-            i = i + 1
-        Loop
+        For Each x As Integer In values
+            sum += x + 1
+        Next
         Return applyTwice_Bound + sum
     End Function
 
@@ -112423,8 +112583,7 @@ Function Run(ByRef values)
   Set list = ply_new_list()
   Set seen = ply_new_set(1)
   Set counts = ply_new_map(1)
-  v__t3 = 0
-  Do While ((v__t3) < ((UBound(values) + 1)))
+  For v__t3 = 0 To UBound(values)
     Call ply_chk_idx(values, v__t3)
     v = values(v__t3)
     Set ply_col1 = ply_chk_null(seen)
@@ -112450,8 +112609,7 @@ Function Run(ByRef values)
       Set ply_col7 = ply_chk_null(counts)
       Call ply_col7.AddEntry(bucket, 1)
     End If
-    v__t3 = ply_i32(CDbl(v__t3) + CDbl(1))
-  Loop
+  Next
   pos = 0
   v__t8 = "pos"
   p = 0
@@ -112494,9 +112652,7 @@ Public Module CollectionsShowcase
         Dim list As System.Collections.Generic.List(Of Integer) = New System.Collections.Generic.List(Of Integer)()
         Dim seen As System.Collections.Generic.HashSet(Of Integer) = New System.Collections.Generic.HashSet(Of Integer)()
         Dim counts As System.Collections.Generic.Dictionary(Of String, Integer) = New System.Collections.Generic.Dictionary(Of String, Integer)()
-        Dim t3 As Integer = 0
-        Do While t3 < values.Length
-            Dim v As Integer = values(t3)
+        For Each v As Integer In values
             If seen.Add(v) Then
                 list.Add(v)
             End If
@@ -112509,8 +112665,7 @@ Public Module CollectionsShowcase
                 current = 0
                 counts.Add(bucket, 1)
             End If
-            t3 = t3 + 1
-        Loop
+        Next
         Dim pos As Integer = 0
         Dim t8 As String = "pos"
         Dim p As Integer = 0
@@ -119261,7 +119416,244 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vb6' (function 'EvensUpTo'); `visualbasic/vba6`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba6' (function 'EvensUpTo'); `visualbasic/vba7`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba7' (function 'EvensUpTo'); `visualbasic/vba7-64`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba7-64' (function 'EvensUpTo'); `vbnet/vb9`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'EvensUpTo'); `vbnet/vb10`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'EvensUpTo'); `vbnet/vb11`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'EvensUpTo'); `vbnet/vb12`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'EvensUpTo'); `vbnet/vb14`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'EvensUpTo'); `vbnet/vb15`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'EvensUpTo'); `vbnet/vb15.3`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'EvensUpTo'); `vbnet/vb15.5`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'EvensUpTo'); `vbnet/vb16`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'EvensUpTo'); `vbnet/vb16.9`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'EvensUpTo')); `go` (`go1.18`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.18' (function 'EvensUpTo'); `go1.21`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.21' (function 'EvensUpTo'); `go1.22`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.22' (function 'EvensUpTo'); `go1.23`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.23' (function 'EvensUpTo'); `go1.27`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.27' (function 'EvensUpTo')); `kotlin` (`PLY1658`: the statement 'YieldBreak' has no Kotlin form yet (function 'EvensUpTo')); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'YieldBreak' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'EvensUpTo'); `powerbasic/pb36`: `PLY1255`: 'YieldBreak' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'EvensUpTo'))
+<details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module iteratorsshowcase
+
+go 1.18
+```
+
+**`iterators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// IteratorsShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package iteratorsshowcase
+
+func evensUpTo(limit int32) func(yield func(int32) bool) {
+	return func(yield func(int32) bool) {
+		for i := int32(0); i <= limit; i += 2 {
+			if i > 100 {
+				return
+			}
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func SumEvens(limit int32) int32 {
+	var sum int32
+	evensUpTo(limit)(func(value int32) bool {
+		sum += value
+		return true
+	})
+	return sum
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module iteratorsshowcase
+
+go 1.21
+```
+
+**`iterators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// IteratorsShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package iteratorsshowcase
+
+func evensUpTo(limit int32) func(yield func(int32) bool) {
+	return func(yield func(int32) bool) {
+		for i := int32(0); i <= limit; i += 2 {
+			if i > 100 {
+				return
+			}
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func SumEvens(limit int32) int32 {
+	var sum int32
+	evensUpTo(limit)(func(value int32) bool {
+		sum += value
+		return true
+	})
+	return sum
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module iteratorsshowcase
+
+go 1.22
+```
+
+**`iterators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// IteratorsShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package iteratorsshowcase
+
+func evensUpTo(limit int32) func(yield func(int32) bool) {
+	return func(yield func(int32) bool) {
+		for i := int32(0); i <= limit; i += 2 {
+			if i > 100 {
+				return
+			}
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func SumEvens(limit int32) int32 {
+	var sum int32
+	evensUpTo(limit)(func(value int32) bool {
+		sum += value
+		return true
+	})
+	return sum
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module iteratorsshowcase
+
+go 1.23
+```
+
+**`iterators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// IteratorsShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package iteratorsshowcase
+
+import "iter"
+
+func evensUpTo(limit int32) iter.Seq[int32] {
+	return func(yield func(int32) bool) {
+		for i := int32(0); i <= limit; i += 2 {
+			if i > 100 {
+				return
+			}
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func SumEvens(limit int32) int32 {
+	var sum int32
+	for value := range evensUpTo(limit) {
+		sum += value
+	}
+	return sum
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module iteratorsshowcase
+
+go 1.27
+```
+
+**`iterators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// IteratorsShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package iteratorsshowcase
+
+import "iter"
+
+func evensUpTo(limit int32) iter.Seq[int32] {
+	return func(yield func(int32) bool) {
+		for i := int32(0); i <= limit; i += 2 {
+			if i > 100 {
+				return
+			}
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func SumEvens(limit int32) int32 {
+	var sum int32
+	for value := range evensUpTo(limit) {
+		sum += value
+	}
+	return sum
+}
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vb6' (function 'EvensUpTo'); `visualbasic/vba6`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba6' (function 'EvensUpTo'); `visualbasic/vba7`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba7' (function 'EvensUpTo'); `visualbasic/vba7-64`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba7-64' (function 'EvensUpTo'); `vbnet/vb9`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'EvensUpTo'); `vbnet/vb10`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'EvensUpTo'); `vbnet/vb11`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'EvensUpTo'); `vbnet/vb12`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'EvensUpTo'); `vbnet/vb14`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'EvensUpTo'); `vbnet/vb15`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'EvensUpTo'); `vbnet/vb15.3`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'EvensUpTo'); `vbnet/vb15.5`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'EvensUpTo'); `vbnet/vb16`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'EvensUpTo'); `vbnet/vb16.9`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'EvensUpTo')); `kotlin` (`PLY1658`: the statement 'YieldBreak' has no Kotlin form yet (function 'EvensUpTo')); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'YieldBreak' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'EvensUpTo'); `powerbasic/pb36`: `PLY1255`: 'YieldBreak' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'EvensUpTo'))
 
 ## LINQ
 
@@ -128594,23 +128986,20 @@ Public Module LinqShowcase
         Dim sum As Integer = 0
         If Not (count <= 0) Then
             Dim [stop] As Boolean = False
-            Dim i As Integer = 0
             Dim n As Integer = 0
-            Do While i < values.Length
-                Dim x As Integer = values(i)
-                i = i + 1
+            For Each x As Integer In values
                 If x > 0 Then
                     Dim y As Integer = x * x
-                    n = n + 1
+                    n += 1
                     sum = PlyAddChk(sum, y)
                     If n >= count Then
                         [stop] = True
                     End If
                 End If
                 If [stop] Then
-                    Exit Do
+                    Exit For
                 End If
-            Loop
+            Next
         End If
         Return sum
     End Function
@@ -154699,12 +155088,10 @@ End Function
 Function Run()
   Dim sum, i
   sum = 0
-  i = 1
-  Do While ((i) <= (3))
+  For i = 1 To 3
     sum = ply_i32(CDbl(sum) + CDbl(ply_mul32(i, i)))
     WScript.Echo ("step " & CStr(i) & ": sum=" & CStr(sum))
-    i = ply_i32(CDbl(i) + CDbl(1))
-  Loop
+  Next
   Run = sum
   Exit Function
 End Function
@@ -154733,12 +155120,10 @@ Public Module StdioShowcase
 
     Public Function Run() As Integer
         Dim sum As Integer = 0
-        Dim i As Integer = 1
-        Do While i <= 3
-            sum = sum + i * i
+        For i As Integer = 1 To 3
+            sum += i * i
             System.Console.WriteLine(System.String.Concat("step ", i.ToString(System.Globalization.CultureInfo.InvariantCulture), ": sum=", sum.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-            i = i + 1
-        Loop
+        Next
         Return sum
     End Function
 
@@ -176639,20 +177024,51 @@ Function ply_u32(ByVal x)
   ply_u32 = m - Int(m / 4294967296.0) * 4294967296.0
 End Function
 
-Function ply_i64(ByVal x)
-  Dim m
-  m = Fix(CDbl(x))
-  If m >= 9223372036854775808.0 Then m = m - 18446744073709551616.0
-  If m < -9223372036854775808.0 Then m = m + 18446744073709551616.0
-  ply_i64 = m
+Function ply_lo32(ByRef x)
+  Dim v
+  If IsArray(x) Then
+    v = x(1) + (x(2) - Int(x(2) / 256.0) * 256.0) * 16777216.0
+    If x(0) < 0 And v > 0 Then v = 4294967296.0 - v
+  Else
+    v = CDbl(x) - Int(x / 4294967296.0) * 4294967296.0
+  End If
+  ply_lo32 = v
 End Function
 
-Function ply_u64(ByVal x)
-  Dim m
-  m = Fix(CDbl(x))
-  If m < 0 Then m = m + 18446744073709551616.0
-  If m >= 18446744073709551616.0 Then m = m - 18446744073709551616.0
-  ply_u64 = m
+Function ply_hi32(ByRef x)
+  Dim v
+  If IsArray(x) Then
+    v = Int(x(2) / 256.0) + (x(3) - Int(x(3) / 65536.0) * 65536.0) * 65536.0
+    If x(0) < 0 Then
+      v = 4294967295.0 - v
+      If x(1) = 0 And x(2) - Int(x(2) / 256.0) * 256.0 = 0 Then v = v + 1
+      If v = 4294967296.0 Then v = 0.0
+    End If
+  Else
+    v = Int(x / 4294967296.0)
+    v = v - Int(v / 4294967296.0) * 4294967296.0
+  End If
+  ply_hi32 = v
+End Function
+
+Function ply_join64(ByVal hi, ByVal lo, ByVal signed)
+  Dim s, k
+  s = 1
+  If signed And hi >= 2147483648.0 Then
+    s = -1
+    hi = 4294967295.0 - hi
+    lo = 4294967296.0 - lo
+    If lo = 4294967296.0 Then
+      lo = 0.0
+      hi = hi + 1
+    End If
+  End If
+  If hi < 2097152.0 Then
+    ply_join64 = s * (hi * 4294967296.0 + lo)
+  Else
+    k = Int(lo / 16777216.0)
+    ply_join64 = Array(s, lo - k * 16777216.0, k + (hi - Int(hi / 65536.0) * 65536.0) * 256.0, Int(hi / 65536.0))
+  End If
 End Function
 
 Function ply_pext_u32(ByVal val, ByVal mask, ByVal bits)
@@ -176699,8 +177115,8 @@ Function ply_wrap_kind(ByVal kind, ByVal lo, ByVal hi)
     Case 4 : ply_wrap_kind = ply_u16(lo)
     Case 5 : ply_wrap_kind = ply_i32(lo)
     Case 6 : ply_wrap_kind = ply_u32(lo)
-    Case 7 : ply_wrap_kind = ply_i64(hi * 4294967296.0 + lo)
-    Case Else : ply_wrap_kind = ply_u64(hi * 4294967296.0 + lo)
+    Case 7 : ply_wrap_kind = ply_join64(hi, lo, True)
+    Case Else : ply_wrap_kind = ply_join64(hi, lo, False)
   End Select
 End Function
 
@@ -176745,11 +177161,10 @@ Class ply_Buf
     subIdx = bytePos - idx * ElemSize
     v = Data(idx)
     If ElemSize = 8 Then
-      u = ply_u64(v)
       If subIdx < 4 Then
-        u = ply_u32(u)
+        u = ply_lo32(v)
       Else
-        u = ply_u32(Int(u / 4294967296.0))
+        u = ply_hi32(v)
         subIdx = subIdx - 4
       End If
     Else
@@ -176766,8 +177181,8 @@ Class ply_Buf
     v = Data(idx)
     nb = ply_u8(bVal)
     If ElemSize = 8 Then
-      lo = ply_u32(v)
-      hi = ply_u32(Int(ply_u64(v) / 4294967296.0))
+      lo = ply_lo32(v)
+      hi = ply_hi32(v)
       If subIdx < 4 Then
         scale = 256.0 ^ subIdx
         oldB = Int(lo / scale)
@@ -176845,8 +177260,8 @@ Sub ply_raw_write(ByVal buf, ByVal bytePos, ByVal v, ByVal elemKind, ByVal elemS
     Exit Sub
   End If
   If elemSize = 8 Then
-    lo = ply_u32(v)
-    hi = ply_u32(Int(ply_u64(v) / 4294967296.0))
+    lo = ply_lo32(v)
+    hi = ply_hi32(v)
   Else
     lo = ply_u32(v)
     hi = 0.0
@@ -176950,10 +177365,12 @@ Class ply_Span
       Exit Function
     End If
     For i = 0 To Length - 1
-      If GetAt(i) <> other.GetAt(i) Then
-        SeqEqual = False
-        Exit Function
+      If ElemKind = 7 Or ElemKind = 8 Then
+        SeqEqual = (ply_lo32(GetAt(i)) = ply_lo32(other.GetAt(i)) And ply_hi32(GetAt(i)) = ply_hi32(other.GetAt(i)))
+      Else
+        SeqEqual = (GetAt(i) = other.GetAt(i))
       End If
+      If Not SeqEqual Then Exit Function
     Next
     SeqEqual = True
   End Function
@@ -177163,11 +177580,9 @@ Function SumSlice(ByRef ply_p_data, ByVal offset, ByVal length)
   Set view = ply_span_from_buf(data, offset, length)
   total = 0
   Set ptr = ply_ptr_pin_span(view, False, 0)
-  i = 0
-  Do While ((i) < (view.Length))
+  For i = 0 To view.Length - 1
     total = ply_i32(CDbl(total) + CDbl(ply_ptr_load(ply_ptr_add(ptr, i, 4), 5, 4)))
-    i = ply_i32(CDbl(i) + CDbl(1))
-  Loop
+  Next
   SumSlice = total
   If Not data.IsNullArr Then ply_p_data = data.Data
   Exit Function
@@ -177177,7 +177592,497 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'SumSlice'); `visualbasic/vba6`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'SumSlice'); `visualbasic/vba7`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'SumSlice'); `visualbasic/vba7-64`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'SumSlice'); `vbnet/vb9`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'SumSlice'); `vbnet/vb10`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'SumSlice'); `vbnet/vb11`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'SumSlice'); `vbnet/vb12`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'SumSlice'); `vbnet/vb14`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'SumSlice'); `vbnet/vb15`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'SumSlice'); `vbnet/vb15.3`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'SumSlice'); `vbnet/vb15.5`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'SumSlice'); `vbnet/vb16`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'SumSlice'); `vbnet/vb16.9`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'SumSlice')); `go` (`go1.18`: `PLY2151`: operation 'Pin of readonly span<i32>' cannot be emitted as Go in profile 'go1.18' (function 'SumSlice'); `go1.21`: `PLY2151`: operation 'Pin of readonly span<i32>' cannot be emitted as Go in profile 'go1.21' (function 'SumSlice'); `go1.22`: `PLY2151`: operation 'Pin of readonly span<i32>' cannot be emitted as Go in profile 'go1.22' (function 'SumSlice'); `go1.23`: `PLY2151`: operation 'Pin of readonly span<i32>' cannot be emitted as Go in profile 'go1.23' (function 'SumSlice'); `go1.27`: `PLY2151`: operation 'Pin of readonly span<i32>' cannot be emitted as Go in profile 'go1.27' (function 'SumSlice')); `kotlin` (`kotlin2.0`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'SumSlice'); `kotlin2.0-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'SumSlice'); `kotlin2.0-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'SumSlice'); `kotlin2.0-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'SumSlice'); `kotlin2.1`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'SumSlice'); `kotlin2.1-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'SumSlice'); `kotlin2.1-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'SumSlice'); `kotlin2.1-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'SumSlice'); `kotlin2.2`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'SumSlice'); `kotlin2.2-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'SumSlice'); `kotlin2.2-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'SumSlice'); `kotlin2.2-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'SumSlice'); `kotlin2.3`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'SumSlice'); `kotlin2.3-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'SumSlice'); `kotlin2.3-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'SumSlice'); `kotlin2.3-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'SumSlice'); `kotlin2.4`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'SumSlice'); `kotlin2.4-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'SumSlice'); `kotlin2.4-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'SumSlice'); `kotlin2.4-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'SumSlice')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'ViewOf' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'SumSlice'); `powerbasic/pb36`: `PLY1251`: 'ViewOf' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'SumSlice'))
+<details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module lowlevelshowcase
+
+go 1.18
+```
+
+**`low_level_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LowLevelShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package lowlevelshowcase
+
+func ExtractBits(source, mask uint32) uint32 {
+	return parallelBitExtract32(source, mask, 32)
+}
+
+func SumSlice(data []int32, offset, length int32) int32 {
+	view := plySliceInt32(data, int(offset), int(length))
+	var total int32
+	for _, x := range view {
+		total += x
+	}
+	return total
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package lowlevelshowcase
+
+func parallelBitExtract32(value, mask uint32, bits_ int32) uint32 {
+	m := mask
+	x := value & m
+	mk := ^m << 1
+	mp := prefixXor32(mk)
+	mv := mp & m
+	m = m ^ mv | mv>>1
+	t := x & mv
+	x = x ^ t | t>>1
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>2
+	t = x & mv
+	x = x ^ t | t>>2
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>4
+	t = x & mv
+	x = x ^ t | t>>4
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>8
+	t = x & mv
+	x = x ^ t | t>>8
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	t = x & mv
+	return x ^ t | t>>16
+}
+
+func prefixXor32(value uint32) uint32 {
+	v := value ^ value<<1
+	v ^= v << 2
+	v ^= v << 4
+	v ^= v << 8
+	return v ^ v<<16
+}
+
+func plySliceInt32(v []int32, start, n int) []int32 {
+	if start < 0 || n < 0 || n > len(v)-start {
+		panic("argument out of range")
+	}
+	return v[start : start+n]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module lowlevelshowcase
+
+go 1.21
+```
+
+**`low_level_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LowLevelShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package lowlevelshowcase
+
+func ExtractBits(source, mask uint32) uint32 {
+	return parallelBitExtract32(source, mask, 32)
+}
+
+func SumSlice(data []int32, offset, length int32) int32 {
+	view := plySliceInt32(data, int(offset), int(length))
+	var total int32
+	for _, x := range view {
+		total += x
+	}
+	return total
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package lowlevelshowcase
+
+func parallelBitExtract32(value, mask uint32, bits_ int32) uint32 {
+	m := mask
+	x := value & m
+	mk := ^m << 1
+	mp := prefixXor32(mk)
+	mv := mp & m
+	m = m ^ mv | mv>>1
+	t := x & mv
+	x = x ^ t | t>>1
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>2
+	t = x & mv
+	x = x ^ t | t>>2
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>4
+	t = x & mv
+	x = x ^ t | t>>4
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>8
+	t = x & mv
+	x = x ^ t | t>>8
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	t = x & mv
+	return x ^ t | t>>16
+}
+
+func prefixXor32(value uint32) uint32 {
+	v := value ^ value<<1
+	v ^= v << 2
+	v ^= v << 4
+	v ^= v << 8
+	return v ^ v<<16
+}
+
+func plySliceInt32(v []int32, start, n int) []int32 {
+	if start < 0 || n < 0 || n > len(v)-start {
+		panic("argument out of range")
+	}
+	return v[start : start+n]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module lowlevelshowcase
+
+go 1.22
+```
+
+**`low_level_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LowLevelShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package lowlevelshowcase
+
+func ExtractBits(source, mask uint32) uint32 {
+	return parallelBitExtract32(source, mask, 32)
+}
+
+func SumSlice(data []int32, offset, length int32) int32 {
+	view := plySliceInt32(data, int(offset), int(length))
+	var total int32
+	for _, x := range view {
+		total += x
+	}
+	return total
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package lowlevelshowcase
+
+func parallelBitExtract32(value, mask uint32, bits_ int32) uint32 {
+	m := mask
+	x := value & m
+	mk := ^m << 1
+	mp := prefixXor32(mk)
+	mv := mp & m
+	m = m ^ mv | mv>>1
+	t := x & mv
+	x = x ^ t | t>>1
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>2
+	t = x & mv
+	x = x ^ t | t>>2
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>4
+	t = x & mv
+	x = x ^ t | t>>4
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>8
+	t = x & mv
+	x = x ^ t | t>>8
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	t = x & mv
+	return x ^ t | t>>16
+}
+
+func prefixXor32(value uint32) uint32 {
+	v := value ^ value<<1
+	v ^= v << 2
+	v ^= v << 4
+	v ^= v << 8
+	return v ^ v<<16
+}
+
+func plySliceInt32(v []int32, start, n int) []int32 {
+	if start < 0 || n < 0 || n > len(v)-start {
+		panic("argument out of range")
+	}
+	return v[start : start+n]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module lowlevelshowcase
+
+go 1.23
+```
+
+**`low_level_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LowLevelShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package lowlevelshowcase
+
+func ExtractBits(source, mask uint32) uint32 {
+	return parallelBitExtract32(source, mask, 32)
+}
+
+func SumSlice(data []int32, offset, length int32) int32 {
+	view := plySliceInt32(data, int(offset), int(length))
+	var total int32
+	for _, x := range view {
+		total += x
+	}
+	return total
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package lowlevelshowcase
+
+func parallelBitExtract32(value, mask uint32, bits_ int32) uint32 {
+	m := mask
+	x := value & m
+	mk := ^m << 1
+	mp := prefixXor32(mk)
+	mv := mp & m
+	m = m ^ mv | mv>>1
+	t := x & mv
+	x = x ^ t | t>>1
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>2
+	t = x & mv
+	x = x ^ t | t>>2
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>4
+	t = x & mv
+	x = x ^ t | t>>4
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>8
+	t = x & mv
+	x = x ^ t | t>>8
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	t = x & mv
+	return x ^ t | t>>16
+}
+
+func prefixXor32(value uint32) uint32 {
+	v := value ^ value<<1
+	v ^= v << 2
+	v ^= v << 4
+	v ^= v << 8
+	return v ^ v<<16
+}
+
+func plySliceInt32(v []int32, start, n int) []int32 {
+	if start < 0 || n < 0 || n > len(v)-start {
+		panic("argument out of range")
+	}
+	return v[start : start+n]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module lowlevelshowcase
+
+go 1.27
+```
+
+**`low_level_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LowLevelShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package lowlevelshowcase
+
+func ExtractBits(source, mask uint32) uint32 {
+	return parallelBitExtract32(source, mask, 32)
+}
+
+func SumSlice(data []int32, offset, length int32) int32 {
+	view := plySliceInt32(data, int(offset), int(length))
+	var total int32
+	for _, x := range view {
+		total += x
+	}
+	return total
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package lowlevelshowcase
+
+func parallelBitExtract32(value, mask uint32, bits_ int32) uint32 {
+	m := mask
+	x := value & m
+	mk := ^m << 1
+	mp := prefixXor32(mk)
+	mv := mp & m
+	m = m ^ mv | mv>>1
+	t := x & mv
+	x = x ^ t | t>>1
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>2
+	t = x & mv
+	x = x ^ t | t>>2
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>4
+	t = x & mv
+	x = x ^ t | t>>4
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>8
+	t = x & mv
+	x = x ^ t | t>>8
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	t = x & mv
+	return x ^ t | t>>16
+}
+
+func prefixXor32(value uint32) uint32 {
+	v := value ^ value<<1
+	v ^= v << 2
+	v ^= v << 4
+	v ^= v << 8
+	return v ^ v<<16
+}
+
+func plySliceInt32(v []int32, start, n int) []int32 {
+	if start < 0 || n < 0 || n > len(v)-start {
+		panic("argument out of range")
+	}
+	return v[start : start+n]
+}
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'SumSlice'); `visualbasic/vba6`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'SumSlice'); `visualbasic/vba7`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'SumSlice'); `visualbasic/vba7-64`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'SumSlice'); `vbnet/vb9`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'SumSlice'); `vbnet/vb10`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'SumSlice'); `vbnet/vb11`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'SumSlice'); `vbnet/vb12`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'SumSlice'); `vbnet/vb14`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'SumSlice'); `vbnet/vb15`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'SumSlice'); `vbnet/vb15.3`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'SumSlice'); `vbnet/vb15.5`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'SumSlice'); `vbnet/vb16`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'SumSlice'); `vbnet/vb16.9`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'SumSlice')); `kotlin` (`kotlin2.0`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'SumSlice'); `kotlin2.0-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'SumSlice'); `kotlin2.0-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'SumSlice'); `kotlin2.0-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'SumSlice'); `kotlin2.1`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'SumSlice'); `kotlin2.1-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'SumSlice'); `kotlin2.1-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'SumSlice'); `kotlin2.1-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'SumSlice'); `kotlin2.2`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'SumSlice'); `kotlin2.2-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'SumSlice'); `kotlin2.2-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'SumSlice'); `kotlin2.2-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'SumSlice'); `kotlin2.3`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'SumSlice'); `kotlin2.3-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'SumSlice'); `kotlin2.3-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'SumSlice'); `kotlin2.3-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'SumSlice'); `kotlin2.4`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'SumSlice'); `kotlin2.4-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'SumSlice'); `kotlin2.4-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'SumSlice'); `kotlin2.4-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'SumSlice')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'ViewOf' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'SumSlice'); `powerbasic/pb36`: `PLY1251`: 'ViewOf' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'SumSlice'))
 
 ## Native Interop (P/Invoke)
 
