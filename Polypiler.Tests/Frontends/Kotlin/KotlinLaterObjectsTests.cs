@@ -1,6 +1,10 @@
 using System;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -69,6 +73,27 @@ public sealed class KotlinLaterObjectsTests {
       Assert.That(result.Module, Is.Null);
       Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'Q' has no property 'b'"), string.Join(Environment.NewLine, result.Diagnostics));
     });
+  }
+
+  // Initializers that print: the object read prints first, then the one that reads it, as kotlinc 2.4.21
+  // prints "N.b 41", "E.a 41" and 42 for main() { println(E.a) }. When they run - at load, not at the first use -
+  // is the difference import-differences.md names; the order of the two is Kotlin's.
+  [Test, NonParallelizable]
+  public void InitializersThatPrint_PrintInKotlinsOrder() {
+    const string Source = "object E {\n  val a = N.b.also { println(\"E.a \" + it) } + 1\n}\n\nobject N {\n  val b = 41.also { println(\"N.b \" + it) }\n}\n\nfun f(): Int = E.a";
+    var module = KotlinFrontend.Import("Snippet.kt", Source).Module!;
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "~" };
+    var previous = Console.Out;
+    object? value;
+    try {
+      Console.SetOut(output);
+      value = compiled.Method("f").Invoke(null, []);
+    } finally {
+      Console.SetOut(previous);
+    }
+
+    Assert.That((value, output.ToString()), Is.EqualTo(((object?)42, "N.b 41~E.a 41~")));
   }
 
 }
