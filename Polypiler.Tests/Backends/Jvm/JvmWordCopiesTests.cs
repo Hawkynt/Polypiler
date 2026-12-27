@@ -107,14 +107,15 @@ public sealed class JvmWordCopiesTests {
 
   /// <summary>
   /// Test design 14: a step on an array, given elements of another one, computes on <c>long</c> already and makes the
-  /// numbers it stores in either case: a copy would only be longer. One given what was just computed saves that number.
+  /// numbers it stores in either case: a copy would only be longer. One given what was just computed saves that number,
+  /// and where every call has a copy the array itself is one of <c>long</c> (#3420).
   /// </summary>
   [TestCase("element", false, false)]
   [TestCase("constant", false, false)]
   [TestCase("computed", false, true)]
   [TestCase("number", false, true)]
-  [TestCase("element", true, false)]
-  [TestCase("constant", true, false)]
+  [TestCase("element", true, true)]
+  [TestCase("constant", true, true)]
   [TestCase("computed", true, true)]
   public void ACopyThatSavesNoNumber_IsDropped(string argument, bool isThroughAnother, bool isCopied) {
     var array = IrType.Array(IrType.BigInt);
@@ -197,7 +198,8 @@ public sealed class JvmWordCopiesTests {
       function own(v) { let word = v & M; word = word ^ (word >> 9n); return word; }
       export function f(n) { return (own(BigInt(n)) ^ mix(BigInt(n) & M)).toString(); }
       """);
-    var found = Enumerable.Range(1, 60).Select(step => JvmWords.Run(module, step * 50)).ToList();
+    // Between the two limits are 18 visits, wherever they are; a step has to be shorter.
+    var found = Enumerable.Range(1, 200).Select(step => JvmWords.Run(module, step * 10)).ToList();
     var kinds = found.Select(words => ReferenceEquals(words, module) ? 0 : Names(words).Contains("mix$word") ? 2 : 1).ToArray();
     Assert.That(kinds, Is.Ordered, string.Join("", kinds));
     Assert.That(kinds.Distinct(), Is.EqualTo(new[] { 0, 1, 2 }), string.Join("", kinds));

@@ -16,7 +16,11 @@ public static partial class GoEmitter {
       var arguments = intrinsic.Arguments;
       switch (intrinsic.Op) {
         case IrIntrinsicOp.StrLength:
-          return this.CallHelper(GoHelpers.Utf16Length, intrinsic.Type, this.Expression(arguments[0]));
+          return this.BytesOf(intrinsic) ?? this.CallHelper(GoHelpers.Utf16Length, intrinsic.Type, this.Expression(arguments[0]));
+        case IrIntrinsicOp.StrCodeUnitAt when this.IsOfBytes(intrinsic):
+          return this.ByteAt(intrinsic);
+        case IrIntrinsicOp.StrSubstring when this.IsOfBytes(intrinsic):
+          return this.PartOf(intrinsic);
         case IrIntrinsicOp.StrCodeUnitAt:
           return this.CallHelper(GoHelpers.CodeUnitAt, intrinsic.Type, this.Operands(arguments));
         case IrIntrinsicOp.FormatEcma when arguments[0].Type.IsFloat:

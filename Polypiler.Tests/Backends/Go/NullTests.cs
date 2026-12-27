@@ -132,7 +132,7 @@ public sealed class NullTests {
       }
       public static class S { public static int F() => new Box().Sizes(); }
       """);
-    Assert.That(text, Does.Contain("int32(len(b.Set))*100 + int32(len(b.Chained))*10\n\treturn t + int32(len(plyNotNilUint8s(b.Unset)))"));
+    Assert.That(text, Does.Contain("return int32(len(b.Set))*100 + int32(len(b.Chained))*10 + int32(len(plyNotNilUint8s(b.Unset)))"));
   }
 
   /// <summary>A constructor sets a field itself or through the constructor it begins with; a store to another field, to another object or under a condition does not count.</summary>

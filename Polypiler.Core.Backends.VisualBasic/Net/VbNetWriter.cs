@@ -76,6 +76,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
 
     var members = new List<VnDeclaration>(structures);
     members.AddRange(this.RegexFields(module));
+    members.AddRange(this.SharedFields(module));
     members.AddRange(this.BigFields(module));
     foreach (var constant in module.Constants)
       members.Add(this.Constant(constant));
@@ -220,6 +221,8 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
         return VbNetHelpers.SegmentOf(this.TypeName(viewed));
       case { IsList: true, Element: { } item }:
         return VbNetHelpers.ListOf(this.TypeName(item));
+      case { Kind: IrTypeKind.Map or IrTypeKind.Set } when this.KeyedName(type) is { } name:
+        return name;
       case { IsString: true }:
         return "String";
       case { IsOptional: true, Underlying: { IsOptionalReference: true } held }:
@@ -299,10 +302,17 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
 
   /// <summary>The statements of a function or a lambda, a value returned at the end where the compiler does not see that none is needed.</summary>
   private List<VnStatement> Ended(List<VnStatement> body, IrType result) {
-    if (result.Representation != IrType.Void && body is not [.., VnReturn or VnThrow])
+    if (result.Representation != IrType.Void && !Leaves(body))
       body.Add(new VnReturn(this.Default(result)));
     return body;
   }
+
+  /// <summary>Whether control never reaches the end of a block: it returns or throws there, or in both branches of an <c>If</c> (#3300).</summary>
+  private static bool Leaves(IReadOnlyList<VnStatement> body) => body is [.., var last] && last switch {
+    VnReturn or VnThrow => true,
+    VnIf { Else: { } otherwise } branch => Leaves(branch.Then) && Leaves(otherwise),
+    _ => false
+  };
 
   private List<VnStatement> Body(IrFunction function) {
     this._captured = IrClosures.Captured(function.Body);

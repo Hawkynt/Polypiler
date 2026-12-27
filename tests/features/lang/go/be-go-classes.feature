@@ -29,7 +29,7 @@ Feature: Go backend: classes
     And the package contains "func (b *B) SetKey2(k int32)"
     And the package contains "func (a *A) SetKeyProperty(value int32)"
 
-  Scenario: A class that implements an interface is refused
-    Given the C# source "public interface I { int M(); } public class A : I { public int M() => 1; } public static class S { public static int F() { I i = new A(); return i.M(); } }"
+  Scenario: A method that gives a lazy sequence is refused
+    Given the C# source "public class A { public System.Collections.Generic.IEnumerable<int> M() { yield return 1; } } public static class S { public static int F() { var sum = 0; foreach (var x in new A().M()) sum += x; return sum; } }"
     When it is checked for Go
     Then it is refused with "PLY2150"

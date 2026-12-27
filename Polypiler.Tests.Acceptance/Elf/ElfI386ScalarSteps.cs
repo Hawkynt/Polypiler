@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Acceptance.Support;
 using Reqnroll;
 
 namespace Polypiler.Tests.Acceptance.Elf;
@@ -139,17 +140,9 @@ public sealed class ElfI386ScalarSteps {
       var copy = Path.Combine(directory.FullName, Path.GetFileName(file));
       File.Copy(file, copy);
       File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-      using var process = Process.Start(new ProcessStartInfo(copy) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false })!;
-      using var stdout = new MemoryStream();
-      process.StandardOutput.BaseStream.CopyTo(stdout);
-      var stderr = process.StandardError.ReadToEnd();
-      if (!process.WaitForExit(30_000)) {
-        process.Kill();
-        Assert.Fail("the native process did not finish");
-      }
-
-      Assert.That(stderr, Is.Empty);
-      return (process.ExitCode, stdout.ToArray());
+      var run = ChildProcess.Run(new ProcessStartInfo(copy), TimeSpan.FromSeconds(30));
+      Assert.That(run.Stderr, Is.Empty);
+      return (run.ExitCode, run.StdoutBytes);
     } catch (Win32Exception exception) {
       TestContext.Out.WriteLine($"native i386 execution unavailable ({exception.Message}); using the recorded observation");
       return null;
