@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
@@ -46,6 +47,12 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   private static ImportResult Translate(string source, string path = "m.mjs") => JavaScriptFrontend.Import(path, source);
 
   /// <summary>A script imported as the command line imports it: linked as a module graph, its wrapper and its exports read and blanked.</summary>
+  /// <summary>
+  /// What a translation refuses of the frozen writes: its errors, and the writes it made on the promise that the target types what it lets
+  /// out read-only (#3753), which every target that does not refuses.
+  /// </summary>
+  private static IEnumerable<Diagnostic> Refusals(ImportResult result) => [.. result.Diagnostics, .. result.Module?.FrozenBoundary.Writes ?? []];
+
   private static ImportResult Linked(string source) => JavaScriptFrontend.Import("m.js", source, read: _ => null);
 
   [OneTimeSetUp]
@@ -173,7 +180,7 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   [TestCase("const T = Object.freeze([1, 2]); /** @param {function(number[]): number} f */ export function give(f) { return f(T); } export function run() { return give(a => a.length); } /** @param {number[]} a */ export function bump(a) { a[0] = 5; return a[0]; }", "a store into an element")]
   public void AFrozenArrayThatLeavesTheFile_MakesExportedParametersPossiblyFrozen(string source, string write) {
     var result = Translate(source);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains($"'{write} of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
+    Assert.That(Refusals(result).Select(diagnostic => diagnostic.Message), Has.Some.Contains($"'{write} of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
   }
 
   /// <summary>
@@ -190,7 +197,7 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   [TestCase("(function (root, factory) { if (typeof module === \"object\" && module.exports) { module.exports = factory(); } else { root.R = factory(); } })(this, function () { \"use strict\"; const T = Object.freeze([1, 2]); /** @param {number[]} a */ function bump(a) { a[0] = 5; return a[0]; } return { T, bump }; });")]
   public void AFrozenArrayAScriptExports_MakesPublicParametersPossiblyFrozen(string source) {
     var result = Linked(source);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'a store into an element of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
+    Assert.That(Refusals(result).Select(diagnostic => diagnostic.Message), Has.Some.Contains("'a store into an element of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
   }
 
   /// <summary>Error path: an export the script computes with Object.freeze, which the link blanks with the rest, is refused by name.</summary>
@@ -320,10 +327,59 @@ public sealed class JavaScriptFrozenArrayWriteTests {
     """.ReplaceLineEndings("\n"), read: path => path.EndsWith("ops.js", StringComparison.Ordinal) || path.EndsWith("ops", StringComparison.Ordinal) ? Ops : null);
 
   /// <summary>
+  /// Happy path, the shape of block/gost.js (#3753): a frozen table in a public field leaves the module, so outside code may hand it to
+  /// the public method - in JavaScript. The field is marked read-only at the boundary, the method's write is made (7, as node gives), and
+  /// it is listed as made on that promise, which the note names.
+  /// </summary>
+  [Test]
+  public void AFrozenTableOfAPublicField_IsMarkedAndThePublicWriteIsMadeOnThatPromise() {
+    var result = Translate("export class G { constructor() { /** @type {number[]} */ this.S = Object.freeze([1, 2]); } /** @param {number[]} s */ t(s) { s[0] = 5; return s[0] + this.S[1]; } } export function run() { return new G().t([0, 0]); }");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    var boundary = result.Module!.FrozenBoundary;
+    Assert.That(boundary.Fields.Select(field => field.Name), Is.EqualTo(new[] { "S" }));
+    Assert.That(boundary.Writes.Select(write => write.Message), Is.EqualTo(new[] { "'a store into an element of an Array that may be frozen' is not supported yet" }));
+    Assert.That(boundary.Writes[0].Line, Is.EqualTo(1));
+    Assert.That(result.Caveats.Single(caveat => caveat.Id == JavaScriptFrontend.FrozenBoundaryCaveat).Description, Does.StartWith("read-only at the boundary: field G.S; writes safe only so: "));
+    Assert.That(IrVerifier.Verify(result.Module), Is.Empty);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module, "run", [])), Is.EqualTo(7.0));
+  }
+
+  /// <summary>
+  /// Equivalence, one per place a frozen table leaves by: an exported variable, a static field and the result of an exported function
+  /// are marked, and the public write is made on that promise.
+  /// </summary>
+  [TestCase("export class S { static T = Object.freeze([1, 2]); }", "global", 7.0)]
+  [TestCase("const K = Object.freeze([1, 2]); export function table() { return K; }", "result", 7.0)]
+  public void AFrozenTableEachWayItLeaves_IsMarked(string table, string kind, double expected) {
+    var result = Translate(table + " /** @param {number[]} s */ export function t(s) { s[0] = 5; return s[0] + 2; } export function run() { return t([0, 0]); }");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    var boundary = result.Module!.FrozenBoundary;
+    var marked = kind switch {
+      "global" => boundary.Globals.Count, _ => boundary.Results.Count
+    };
+    Assert.That(marked, Is.EqualTo(1), IrFrozenBoundary.Describe(result.Module));
+    Assert.That(boundary.Writes, Has.Count.EqualTo(1));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module, "run", [])), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Boundary: a frozen table that stays inside and an exported table nothing freezes mark nothing and list no write; a frozen table
+  /// handed to a function the module does not know may come back through any public parameter, which stays refused by name.
+  /// </summary>
+  [Test]
+  public void ATableThatLeavesUnfrozenOrOnlyThroughAnUnknownCallee_IsNotMarked() {
+    var inside = Translate("export const T = [1, 2]; const U = Object.freeze([3]); /** @param {number[]} s */ export function t(s) { s[0] = U[0]; return s[0] + T[1]; } export function run() { return t([0, 0]); }");
+    Assert.That(inside.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", inside.Diagnostics));
+    Assert.That(inside.Module!.FrozenBoundary.IsEmpty, Is.True, IrFrozenBoundary.Describe(inside.Module));
+    Assert.That(inside.Caveats.Select(caveat => caveat.Id), Does.Not.Contain(JavaScriptFrontend.FrozenBoundaryCaveat));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(inside.Module, "run", [])), Is.EqualTo(5.0));
+  }
+
+  /// <summary>
   /// A bcrypt-pbkdf-shaped entry: an exported class with a frozen table, an internal class <c>Box</c> whose method writes its parameter,
   /// and an exported <c>f</c> with the body given.
   /// </summary>
-  private static ImportResult Boxed(string box, string body) => JavaScriptFrontend.Import("m.js", $$"""
+  private static ImportResult Boxed(string box, string body, string exports = "Algo, f") => JavaScriptFrontend.Import("m.js", $$"""
     (function (root, factory) { if (typeof module === "object" && module.exports) { module.exports = factory(); } else { root.M = factory(); } })(this, function () {
       "use strict";
       class Algo { constructor() { /** @type {number[]} */ this.TABLE = Object.freeze([1, 2]); } }
@@ -333,7 +389,7 @@ public sealed class JavaScriptFrozenArrayWriteTests {
         {{box}}
       }
       function f() { {{body}} }
-      return { Algo, f };
+      return { {{exports}} };
     });
     """.ReplaceLineEndings("\n"), read: _ => null);
 
@@ -345,21 +401,22 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   public void AClassWhoseObjectsStayInside_WritesItsParameters() {
     var result = Boxed("", "const box = new Box(); return box.put([0, 2]);");
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(result.Module!.FrozenBoundary.Writes, Is.Empty);
     Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(7.0));
   }
 
   /// <summary>
   /// Error paths, one per route an object of the class leaves by: returned from an exported function, kept in an Array that is, the class
-  /// itself handed on as a value, and a method handing on <c>this</c> - outside code may then call the method with the exported frozen
-  /// table, and the write is refused by name.
+  /// itself exported, and a method handing on <c>this</c> - outside code may then call the method with the exported frozen table, and the
+  /// write is refused by name, or made on the promise that the target types the table read-only at the boundary (#3753).
   /// </summary>
   [TestCase("", "const box = new Box(); box.put([0, 2]); return box;")]
   [TestCase("", "const box = new Box(); box.put([0, 2]); return [box];")]
-  [TestCase("", "const kind = Box; return new kind().put([0, 2]);")]
+  [TestCase("", "const box = new Box(); return box.put([0, 2]);", "Algo, f, Box")]
   [TestCase("self() { return this; }", "const box = new Box(); return box.put([0, 2]);")]
-  public void AClassWhoseObjectsMayLeave_IsRefused(string box, string body) {
-    var result = Boxed(box, body);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'a store into an element of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
+  public void AClassWhoseObjectsMayLeave_IsRefused(string box, string body, string exports = "Algo, f") {
+    var result = Boxed(box, body, exports);
+    Assert.That(Refusals(result).Select(diagnostic => diagnostic.Message), Has.Some.Contains("'a store into an element of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
   }
 
   /// <summary>
@@ -382,7 +439,7 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   [TestCase("/** @param {number[]} data */ feed(data) { this._buf = data; O.clear(this._buf); return this._buf.length; }", "ops")]
   public void AnOutsideTableThatReachesAWrite_IsRefused(string feed, string file) {
     var result = Hashed(feed);
-    var refused = result.Diagnostics.Where(diagnostic => diagnostic.Message.Contains("'a store into an element of an Array that may be frozen' is not supported yet")).ToList();
+    var refused = Refusals(result).Where(diagnostic => diagnostic.Message.Contains("'a store into an element of an Array that may be frozen' is not supported yet")).ToList();
     Assert.That(refused, Has.Count.EqualTo(1), string.Join("; ", result.Diagnostics));
     Assert.That(refused[0].File, Does.Contain(file), string.Join("; ", result.Diagnostics));
   }
@@ -394,10 +451,10 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   /// pad beside the parameter, as ecdsa.js's hmac joins them; a row a loop body declares, fills and then freezes is a new one each time,
   /// as lucifer.js builds its diffusion rows.
   /// </summary>
-  [TestCase("export const T = Object.freeze([1]); /** @param {number[]} salt */ export function f(salt) { let s = salt; if (salt.length === 0) { s = []; for (let i = 0; i < 2; i++) s.push(0); } return s.length; } export function run() { return f([]); }", 2.0)]
-  [TestCase("export const T = Object.freeze([1]); const EMPTY = Object.freeze([0]); /** @param {number[]} d */ function pick(d) { const x = d.length > 1 ? d : EMPTY; return x.length; } /** @param {number[]} salt */ export function f(salt) { const pad = new Array(2); pad[0] = pick(pad); return pad[0] + salt.length; } export function run() { return f([]); }", 2.0)]
+  [TestCase("const T = Object.freeze([1]); export function table() { return T; } /** @param {number[]} salt */ export function f(salt) { let s = salt; if (salt.length === 0) { s = []; for (let i = 0; i < 2; i++) s.push(0); } return s.length; } export function run() { return f([]); }", 2.0)]
+  [TestCase("const T = Object.freeze([1]); export function table() { return T; } const EMPTY = Object.freeze([0]); /** @param {number[]} d */ function pick(d) { const x = d.length > 1 ? d : EMPTY; return x.length; } /** @param {number[]} salt */ export function f(salt) { const pad = new Array(2); pad[0] = pick(pad); return pad[0] + salt.length; } export function run() { return f([]); }", 2.0)]
   [TestCase("export function f() { const rows = []; for (let r = 0; r < 2; r++) { const p = []; for (let m = 0; m < 3; m++) p.push(m + r); rows.push(Object.freeze(p)); } return rows.length * 10 + rows[1][2]; } export function run() { return f(); }", 23.0)]
-  [TestCase("export const T = Object.freeze([1]); /** @param {number[]} message */ export function f(message) { const pad = new Array(2); for (let i = 0; i < 2; i++) pad[i] = i + 1; const parts = [pad, message]; pad.push(3); return parts.length + pad[1] + message.length; } export function run() { return f([5]); }", 5.0)]
+  [TestCase("const T = Object.freeze([1]); export function table() { return T; } /** @param {number[]} message */ export function f(message) { const pad = new Array(2); for (let i = 0; i < 2; i++) pad[i] = i + 1; const parts = [pad, message]; pad.push(3); return parts.length + pad[1] + message.length; } export function run() { return f([5]); }", 5.0)]
   public void AnArrayJustMadeOrOnlyMetByANewFreeze_IsWritten(string source, double expected) {
     var result = Translate(source);
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
@@ -409,13 +466,13 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   /// statement that hands it on, in a loop that gives it the parameter back, as an element of an Array literal beside it - and the write
   /// is refused by name.
   /// </summary>
-  [TestCase("export const T = Object.freeze([1]); /** @param {number[]} salt */ export function f(salt) { let s = salt; if (salt.length === 0) { s = []; } s.push(0); return s.length; }")]
-  [TestCase("export const T = Object.freeze([1]); /** @param {number[]} salt */ export function f(salt) { let s = salt; let t = s; s = []; t = s; s.push(0); return s.length + t.length; }")]
-  [TestCase("export const T = Object.freeze([1]); /** @param {number[]} salt */ export function f(salt) { let s = salt; s = []; for (let i = 0; i < 2; i++) { s.push(0); s = salt; } return s.length; }")]
-  [TestCase("export const T = Object.freeze([1]); /** @param {number[]} message */ export function f(message) { const pad = [1]; const parts = [pad, message]; parts[1].push(0); return parts.length; }")]
+  [TestCase("const T = Object.freeze([1]); export function table() { return T; } /** @param {number[]} salt */ export function f(salt) { let s = salt; if (salt.length === 0) { s = []; } s.push(0); return s.length; }")]
+  [TestCase("const T = Object.freeze([1]); export function table() { return T; } /** @param {number[]} salt */ export function f(salt) { let s = salt; let t = s; s = []; t = s; s.push(0); return s.length + t.length; }")]
+  [TestCase("const T = Object.freeze([1]); export function table() { return T; } /** @param {number[]} salt */ export function f(salt) { let s = salt; s = []; for (let i = 0; i < 2; i++) { s.push(0); s = salt; } return s.length; }")]
+  [TestCase("const T = Object.freeze([1]); export function table() { return T; } /** @param {number[]} message */ export function f(message) { const pad = [1]; const parts = [pad, message]; parts[1].push(0); return parts.length; }")]
   public void ALocalThatMayStillHoldTheParameter_IsRefused(string source) {
     var result = Translate(source);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'push of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
+    Assert.That(Refusals(result).Select(diagnostic => diagnostic.Message), Has.Some.Contains("'push of an Array that may be frozen' is not supported yet"), string.Join("; ", result.Diagnostics));
   }
 
   /// <summary>
