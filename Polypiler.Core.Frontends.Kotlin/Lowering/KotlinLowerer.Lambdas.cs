@@ -455,6 +455,9 @@ internal sealed partial class KotlinLowerer {
     var saved = this._pending.ToList();
     this._pending.Clear();
     var map = this.Value(this.Expression(member.Receiver, null));
+    // What the receiver set pending, a map a call before it made among them, comes before the loop, not inside the lambda's body.
+    statements.AddRange(this._pending);
+    this._pending.Clear();
     var entry = this.Entry(map.Type.Key!, map.Type.Element!, call);
     var entryType = IrType.Object(entry.Type!);
     var produced = this.InferResult(lambda, [entryType], "mapValues");
