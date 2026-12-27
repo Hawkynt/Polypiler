@@ -106,8 +106,8 @@ internal sealed partial class Lowering {
   /// <summary>The <c>new ArrayBuffer(n)</c> of a <c>const</c> that only <c>new DataView</c> reads (#2530): an array of n bytes.</summary>
   private readonly HashSet<NewExpression> _viewedBuffers = new(ReferenceEqualityComparer.Instance);
 
-  /// <summary>The variables that hold such a buffer.</summary>
-  private readonly HashSet<Variable> _buffers = new(ReferenceEqualityComparer.Instance);
+  /// <summary>The variables that hold such a buffer, with the length it is made of.</summary>
+  private readonly Dictionary<Variable, Node?> _buffers = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>
   /// Whether a <c>const</c> declared as <c>new ArrayBuffer(n)</c> is read nowhere but as the one argument of <c>new DataView</c>
@@ -136,7 +136,7 @@ internal sealed partial class Lowering {
       return false;
 
     this._viewedBuffers.Add(creation);
-    this._buffers.Add(variable);
+    this._buffers[variable] = creation.Arguments.FirstOrDefault();
     return true;
   }
 
@@ -151,7 +151,7 @@ internal sealed partial class Lowering {
 
     var array = creation.Arguments switch {
       [MemberExpression { Computed: false, Object: Identifier bytes, Property: Identifier { Name: "buffer" } }] => bytes,
-      [Identifier buffer] when this._model.Bindings.GetValueOrDefault(buffer) is Variable { Local: not null } owner && this._buffers.Contains(owner) => buffer,
+      [Identifier buffer] when this._model.Bindings.GetValueOrDefault(buffer) is Variable { Local: not null } owner && this._buffers.ContainsKey(owner) => buffer,
       [MemberExpression { Computed: false, Object: Identifier bytes, Property: Identifier { Name: "buffer" } },
         MemberExpression { Computed: false, Object: Identifier offset, Property: Identifier { Name: "byteOffset" } },
         MemberExpression { Computed: false, Object: Identifier length, Property: Identifier { Name: "byteLength" } }]
@@ -186,37 +186,84 @@ internal sealed partial class Lowering {
   private (IrExpr Bytes, IrType Element)? BufferView(Node? node) {
     if (node is not NewExpression { Callee: Identifier { Name: var name } constructor, Arguments: [Identifier buffer] } || this._model.Bindings.ContainsKey(constructor)
         || !TypeInference.TypedArrays.TryGetValue(name, out var element) || this._model.Bindings.GetValueOrDefault(buffer) is not Variable { Local: { } bytes } owner
-        || !this._buffers.Contains(owner))
+        || !this._buffers.TryGetValue(owner, out var length))
       return null;
+
+    if (length is NumericLiteral { Value: var count } && count % element.Size != 0)
+      throw this.Unsupported(node, $"a {name} over an ArrayBuffer of {count} bytes, no multiple of its {element.Size}, which throws a RangeError");
 
     return (new IrLocalRef(bytes), element);
   }
+
+  /// <summary>Whether the length of the buffer a <see cref="BufferView"/> is made over is a literal, which its lowering has checked.</summary>
+  private bool KnownLength(NewExpression view) => this._buffers[(Variable)this._model.Bindings[(Identifier)view.Arguments[0]]] is NumericLiteral;
 
   /// <summary>
   /// The typed array, other than a <c>Uint8Array</c>, over a buffer of the function that the elements of an expression are read
   /// and written through (#2926): a <c>const</c> declared so, or a <c>new</c> of one; <see langword="null"/> for anything else.
   /// </summary>
-  private (IrExpr Bytes, IrType Element)? ElementsOver(Node node)
-    => node is Identifier view && this._model.Bindings.GetValueOrDefault(view) is Variable variable && this._typedViews.TryGetValue(variable, out var held) ? held
-      : this.BufferView(node) is { Element: var element } made && element != IrType.U8 ? made : null;
+  private (IrExpr Bytes, IrType Element)? ElementsOver(Node node) {
+    if (node is Identifier view && this._model.Bindings.GetValueOrDefault(view) is Variable variable && this._typedViews.TryGetValue(variable, out var held))
+      return held;
+
+    if (this.BufferView(node) is not { } made || made.Element == IrType.U8)
+      return null;
+
+    var creation = (NewExpression)node;
+    if (made.Element.Size > 1 && !this.KnownLength(creation))
+      throw this.Unsupported(node, $"a {((Identifier)creation.Callee).Name} read at once over an ArrayBuffer of a length that is no literal");
+
+    return made;
+  }
+
+  /// <summary>
+  /// Whether an expression is a <c>Uint8Array</c> over a buffer of the function (#2926), which is the bytes themselves: two of
+  /// them are two objects in JavaScript and one array here, so their identity is not kept.
+  /// </summary>
+  private bool IsBytesOver(Node node)
+    => node is Identifier id && this._model.Bindings.GetValueOrDefault(id) is Variable variable && this._byteViews.Contains(variable) || this.BufferView(node) is not null;
+
+  /// <summary>The variables declared as a <c>Uint8Array</c> over a buffer of the function.</summary>
+  private readonly HashSet<Variable> _byteViews = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>
   /// A <c>const</c> declared as a typed array over a buffer of the function (#2926). A <c>Uint8Array</c> is the bytes themselves
   /// and declared as any array is; any other is no variable of the IR, and its elements are the loads and stores of the bytes.
   /// </summary>
-  private bool TypedView(VariableDeclarator declarator, Variable variable) {
-    if (this.BufferView(declarator.Init) is not { } view || view.Element == IrType.U8)
+  private bool TypedView(VariableDeclarator declarator, Variable variable, List<IrStmt> into) {
+    if (this.BufferView(declarator.Init) is not { } view)
       return false;
+
+    if (view.Element == IrType.U8) {
+      this._byteViews.Add(variable);
+      return false;
+    }
 
     if (!variable.IsConstant)
       throw this.Unsupported(declarator, $"a typed array over an ArrayBuffer in a variable that is not const");
+
+    // A length that is no multiple of the width throws the RangeError where the view is made (ECMA-262 §23.2.5.1.3).
+    var creation = (NewExpression)declarator.Init!;
+    if (view.Element.Size > 1 && !this.KnownLength(creation)) {
+      var message = $"byte length of {((Identifier)creation.Callee).Name} should be a multiple of {view.Element.Size}";
+      var rest = new IrBinary(IrBinaryOp.Remainder, new IrArrayLength(view.Bytes), I32(view.Element.Size));
+      into.Add(new IrIf(new IrBinary(IrBinaryOp.NotEqual, rest, I32(0)), new IrBlock([new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException),
+        IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 1), [new IrStrConst(message)]))]), null));
+    }
 
     this._typedViews[variable] = view;
     return true;
   }
 
-  /// <summary>The byte position of an element wider than a byte of a typed array over a buffer: its index times the width.</summary>
-  private static IrExpr BytePosition(IrExpr index, IrType element) => new IrBinary(IrBinaryOp.Multiply, Convert(index, IrType.I32), I32(element.Size));
+  /// <summary>
+  /// The byte position of an element wider than a byte of a typed array over a buffer: its index times the width. An index whose
+  /// product leaves the int32 names no element and traps, rather than wrapping onto one: 2^30 times 4 is not 0.
+  /// </summary>
+  private static IrExpr BytePosition(IrExpr index, IrType element) {
+    var at = Convert(index, IrType.I32);
+    var fits = at is IrConst { Value: var value } && value is >= 0 and <= int.MaxValue / 8;
+    return new IrBinary(fits ? IrBinaryOp.Multiply : IrBinaryOp.MultiplyChecked, at, I32(element.Size));
+  }
 
   /// <summary>
   /// An element of a typed array over a buffer (#2926), as ECMA-262 §25.1.3.15 GetValueFromBuffer reads it in the byte order of

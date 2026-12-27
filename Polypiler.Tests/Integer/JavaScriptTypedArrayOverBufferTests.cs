@@ -77,6 +77,19 @@ public sealed class JavaScriptTypedArrayOverBufferTests {
       const w = new Uint32Array(buffer);
       return w[at];
     }
+    /** @param {int32} at @returns {number} */
+    export function store(at) {
+      const buffer = new ArrayBuffer(8);
+      const w = new Uint32Array(buffer);
+      w[at] = 3;
+      return w[0] * 10 + w[1];
+    }
+    /** @param {int32} n @returns {number} */
+    export function sized(n) {
+      const buffer = new ArrayBuffer(n);
+      const w = new Uint32Array(buffer);
+      return w.length;
+    }
     """;
 
   private static ImportResult _imported = null!;
@@ -137,6 +150,37 @@ public sealed class JavaScriptTypedArrayOverBufferTests {
     Assert.That(() => IrInterpreter.Call(_imported.Module!, "past", [2]), Throws.Exception);
   }
 
+  /// <summary>
+  /// Boundaries: an index whose byte position is past the int32 - 2^30 times 4 is 2^32, which wraps to 0 - names no element
+  /// either: it traps and never reads or writes the first one.
+  /// </summary>
+  [TestCase("past", 1 << 29)]
+  [TestCase("past", 1 << 30)]
+  [TestCase("past", -1)]
+  [TestCase("past", int.MinValue)]
+  [TestCase("store", 2)]
+  [TestCase("store", 1 << 30)]
+  [TestCase("store", int.MinValue)]
+  public void AnIndexWhoseBytePositionWraps_Traps(string function, int at) {
+    Assert.That(() => IrInterpreter.Call(_imported.Module!, function, [at]), Throws.Exception, "interpreter");
+    Assert.That(() => _compiled.Method(function).Invoke(null, [at]), Throws.Exception, "C#");
+  }
+
+  /// <summary>Boundaries: a buffer of whole elements, none among them, has its length; any other throws, as node's RangeError.</summary>
+  [TestCase(0, 0.0)]
+  [TestCase(4, 1.0)]
+  [TestCase(12, 3.0)]
+  public void ABufferOfWholeElements_HasItsLength(int n, double expected) => AssertBoth("sized", [n], expected);
+
+  /// <summary>Error path: a buffer whose length is no multiple of the width, a RangeError in JavaScript (ECMA-262 §23.2.5.1.3).</summary>
+  [TestCase(1)]
+  [TestCase(3)]
+  [TestCase(7)]
+  public void ABufferOfAPartOfAnElement_Throws(int n) {
+    Assert.That(() => IrInterpreter.Call(_imported.Module!, "sized", [n]), Throws.Exception, "interpreter");
+    Assert.That(() => _compiled.Method("sized").Invoke(null, [n]), Throws.Exception, "C#");
+  }
+
   /// <summary>Error paths: a typed array over a part of the buffer, in a let, handed on, or written by a compound assignment is refused.</summary>
   [TestCase("const buffer = new ArrayBuffer(8); const w = new Uint32Array(buffer, 4, 1); return w[0];", "new ArrayBuffer")]
   [TestCase("const buffer = new ArrayBuffer(8); let w = new Uint32Array(buffer); return w[0];", "in a variable that is not const")]
@@ -144,6 +188,11 @@ public sealed class JavaScriptTypedArrayOverBufferTests {
   [TestCase("const buffer = new ArrayBuffer(8); return g(new Uint32Array(buffer));", "over an ArrayBuffer used other than for its elements")]
   [TestCase("const buffer = new ArrayBuffer(8); const w = new Uint32Array(buffer); w[0] += 1; return w[0];", "a compound assignment of an element of a typed array over an ArrayBuffer")]
   [TestCase("const buffer = new ArrayBuffer(8); const w = new Uint32Array(buffer); return w.byteLength;", "w.byteLength")]
+  [TestCase("const buffer = new ArrayBuffer(7); const w = new Uint32Array(buffer); return w.length;", "a Uint32Array over an ArrayBuffer of 7 bytes")]
+  [TestCase("const buffer = new ArrayBuffer(7); return new Float64Array(buffer)[0];", "a Float64Array over an ArrayBuffer of 7 bytes")]
+  [TestCase("const buffer = new ArrayBuffer(n); return new Float64Array(buffer)[0];", "a Float64Array read at once over an ArrayBuffer of a length that is no literal")]
+  [TestCase("const buffer = new ArrayBuffer(8); const a = new Uint8Array(buffer); const b = new Uint8Array(buffer); return a === b ? 1 : 0;", "a comparison of a typed array over an ArrayBuffer by identity")]
+  [TestCase("const buffer = new ArrayBuffer(8); const a = new Uint8Array(buffer); return a !== new Uint8Array(buffer) ? 1 : 0;", "a comparison of a typed array over an ArrayBuffer by identity")]
   public void AnyOtherUse_IsRefused(string body, string expected) {
     var result = JavaScriptFrontend.Import("m.mjs", $$"""
       /** @param {uint32[]} a @returns {number} */

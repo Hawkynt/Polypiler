@@ -748,7 +748,7 @@ internal sealed partial class Lowering(TypeInference types) {
     if (init is ObjectExpression && types.IsTable(id))
       return;
 
-    if (declarator is not null && (this.View(declarator, variable, into) || this.TypedView(declarator, variable)))
+    if (declarator is not null && (this.View(declarator, variable, into) || this.TypedView(declarator, variable, into)))
       return;
 
     this.ViewedBuffer(id, init, variable);
