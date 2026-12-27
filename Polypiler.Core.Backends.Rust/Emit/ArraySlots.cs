@@ -17,19 +17,21 @@ namespace Polypiler.Core.Backends.Rust.Emit;
 /// A function is rewritten only where every use of such a variable is one of those - an element read, written
 /// or stepped as a statement, the length, the identity of one of them and another or the parameter, a declaration or
 /// an assignment of the parameter, another of them or a new array - and where some variable takes the array of
-/// another, the parameter is not assigned and no lambda names them. Any other function stays as it is.
+/// another, the parameter is not assigned and no lambda names them. Positions of two parameters are compared only where
+/// every call gives them two arrays (<see cref="DistinctArguments"/>) and the function writes through the variables, so that a
+/// caller outside borrows two as well: one array under two positions would compare as two. Any other function stays as it is.
 /// </remarks>
 internal static class ArraySlots {
 
   /// <summary>The module with every function that hands an array parameter and new arrays back and forth rewritten.</summary>
   public static IrModule Run(IrModule module) {
-    var functions = module.Functions.Select(Function).ToList();
+    var functions = module.Functions.Select(function => Function(module, function)).ToList();
     return functions.SequenceEqual(module.Functions, ReferenceEqualityComparer.Instance) ? module : module with { Functions = functions };
   }
 
-  private static IrFunction Function(IrFunction function) {
+  private static IrFunction Function(IrModule module, IrFunction function) {
     foreach (var parameter in function.Parameters.Where(parameter => parameter.Type.IsArray && !parameter.IsReference))
-      if (Slots.Of(function, parameter) is { } rewritten)
+      if (Slots.Of(module, function, parameter) is { } rewritten)
         function = rewritten;
 
     return function;
@@ -44,25 +46,36 @@ internal static class ArraySlots {
     private readonly Dictionary<IrLocal, IrLocal> _positions = [];
     private readonly IrLocal _list;
     private bool _failed;
+    private bool _compared;
+    private bool _written;
 
-    private Slots(IrLocal parameter, List<IrLocal> others, bool made, HashSet<IrLocal> group) {
+    private Slots(IrFunction function, IrLocal parameter, List<IrLocal> others, bool made, HashSet<IrLocal> group) {
       this._parameter = parameter;
       this._others = others;
       this._made = made;
       this._group = group;
+      // A variable of the source may have the name already, and one name and type is one variable.
+      var taken = function.Parameters.Concat(function.Locals).Select(local => local.Name).ToHashSet(System.StringComparer.Ordinal);
       foreach (var local in group)
-        this._positions[local] = new IrLocal(local.Name + "At", IrType.I32);
-      this._list = new IrLocal(parameter.Name + "Slots", IrType.List(parameter.Type));
+        this._positions[local] = new IrLocal(Free(local.Name + "At", taken), IrType.I32);
+      this._list = new IrLocal(Free(parameter.Name + "Slots", taken), IrType.List(parameter.Type));
+    }
+
+    private static string Free(string name, HashSet<string> taken) {
+      var free = name;
+      for (var number = 2; !taken.Add(free); ++number)
+        free = name + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+      return free;
     }
 
     /// <summary>The function rewritten for the variables of one parameter, or <see langword="null"/> where it is not one to rewrite.</summary>
-    public static IrFunction? Of(IrFunction function, IrLocal parameter) {
+    public static IrFunction? Of(IrModule module, IrFunction function, IrLocal parameter) {
       var statements = ArrayOwnership.Statements(function.Body).ToList();
       if (statements.Any(statement => statement is IrAssign assign && assign.Local == parameter))
         return null;
 
-      // The other parameters of its type a variable may be given: never assigned themselves, and before the parameter, each
-      // pair of parameters is rewritten once, from the first of them.
+      // The other parameters of its type a variable may be given, never assigned themselves. Two parameters are rewritten
+      // once, from the first of them.
       var index = function.Parameters.ToList().IndexOf(parameter);
       var candidates = function.Parameters.Where(other => other != parameter && other.Type == parameter.Type && !other.IsReference
         && !statements.Any(statement => statement is IrAssign assign && assign.Local == other)).ToHashSet();
@@ -108,9 +121,14 @@ internal static class ArraySlots {
           || IrTree.Nodes(function.Body).OfType<IrStep>().Any(step => step.Target is IrArrayLoad { Array: IrLocalRef { Local: var stepped } } && group.Contains(stepped) && !steps.Contains(step)))
         return null;
 
-      var slots = new Slots(parameter, others, made, group);
+      var slots = new Slots(function, parameter, others, made, group);
       var body = slots.Block(function.Body);
       if (slots._failed || IrTree.Nodes(body).Any(node => node is IrLocalRef reference && group.Contains(reference.Local)))
+        return null;
+
+      // One array given as two of the parameters is one array under two positions.
+      if (slots._compared && others.Count > 0
+          && !(slots._written && DistinctArguments.Of(module, function, [index, .. others.Select(other => function.Parameters.ToList().IndexOf(other))])))
         return null;
 
       // Without a new array no list holds any: the positions are those of the parameters alone.
@@ -154,8 +172,11 @@ internal static class ArraySlots {
     private IrExpr ChosenValue(IrExpr array, System.Func<IrExpr, IrExpr> of)
       => this.Chosen(array, of, (test, then, otherwise) => new IrConditional(test, then, otherwise));
 
-    private IrStmt ChosenStatement(IrExpr array, System.Func<IrExpr, IrStmt> of)
-      => this.Chosen(array, of, (test, then, otherwise) => new IrIf(test, new IrBlock([then]), new IrBlock([otherwise])));
+    /// <summary>A write, to the array the position names: every array a variable may hold is written as far as Rust knows.</summary>
+    private IrStmt ChosenStatement(IrExpr array, System.Func<IrExpr, IrStmt> of) {
+      this._written = true;
+      return this.Chosen(array, of, (test, then, otherwise) => new IrIf(test, new IrBlock([then]), new IrBlock([otherwise])));
+    }
 
     /// <summary>The new array a position names: the element of the list one before it.</summary>
     private IrExpr Made(IrExpr array)
@@ -202,6 +223,7 @@ internal static class ArraySlots {
         case IrArrayLength length when this.Named(length.Array):
           return this.ChosenValue(length.Array, place => new IrArrayLength(place));
         case IrReferenceEquals same when this.Member(same.Left) && this.Member(same.Right):
+          this._compared = true;
           return new IrBinary(IrBinaryOp.Equal, this.Position(same.Left), this.Position(same.Right));
         default:
           if (IrTree.Operands(node).Any(this.Named))

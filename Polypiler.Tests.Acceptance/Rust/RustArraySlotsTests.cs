@@ -101,4 +101,22 @@ public sealed class RustArraySlotsTests {
     Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
   }
 
+  /// <summary>One array as both parameters where no variable is compared: two positions, one array, read and written as one.</summary>
+  [Test]
+  public async Task OneArrayAsBothParameters_IsWrittenAsTheInterpreterDoes() {
+    var module = JavaScriptFrontend.Import("one.mjs", TwoParameters.Replace("if (src !== p) {", "if (n > 2) {").Replace("sort(a, b, n);", "sort(a, a, n); sort(a, b, n);")).Module!;
+    PrototypeCall[] calls = [new("run", [1, 2]), new("run", [3, 4]), new("run", [5, 8]), new("run", [7, 1])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
+  }
+
+  /// <summary>A variable named as the position of another would be is no position: both keep their values.</summary>
+  [Test]
+  public async Task AVariableNamedAsAPosition_KeepsItsValue() {
+    var module = JavaScriptFrontend.Import("named.mjs", TwoParameters.Replace("let dst = q;", "let dst = q; let srcAt = 5; let dstAt = 9;").Replace("* 2 + width;", "* 2 + srcAt; srcAt += dstAt;")).Module!;
+    PrototypeCall[] calls = [new("run", [1, 2]), new("run", [3, 4]), new("run", [5, 8]), new("run", [7, 1])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
+  }
+
 }
