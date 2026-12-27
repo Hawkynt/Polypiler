@@ -21,9 +21,11 @@ public sealed class KotlinProbedLocalFunctionsTests {
   }
 
   private const string ProbedLet = "fun f(p: String): String = File(p, \"b.txt\").let {\n  fun t() = it.name + it.name\n  t()\n}";
+  private const string ProbedRun = "fun f(p: String): String = File(p, \"c.md\").run {\n  fun t() = name + extension\n  t()\n}";
   private const string ProbedJoin = "fun f(p: String): String = listOf(1, 2).let {\n  fun t() = it.joinToString(\"-\") + p.isEmpty()\n  t()\n}";
 
   [TestCase(ProbedLet, "/fixed/o", "b.txtb.txt", TestName = "ProbedLet")]
+  [TestCase(ProbedRun, "/fixed/o", "c.mdmd", TestName = "ProbedRun")]
   [TestCase(ProbedJoin, "/fixed/o", "1-2false", TestName = "ProbedJoin")]
   public void ALocalFunctionOfAnInferredLambda_KeepsTheHelpersItCalls(string source, string path, string expected)
     => Assert.That(Run(source, path), Is.EqualTo(expected));

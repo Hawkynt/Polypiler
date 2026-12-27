@@ -166,6 +166,9 @@ internal sealed partial class KotlinLowerer {
     if (!mathOnly && this.Scope.Find(name) is null && this.BuiltString(name, call) is { } text)
       return text;
 
+    if (!mathOnly && this.Scope.Find(name) is null && this.WithCall(name, call) is { } with)
+      return with;
+
     if (!mathOnly && this.ContainerCall(name, folded) is { } called)
       return called;
 
