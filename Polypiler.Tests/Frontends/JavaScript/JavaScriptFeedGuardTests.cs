@@ -133,6 +133,30 @@ public sealed class JavaScriptFeedGuardTests {
     Assert.That(imported.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(refusal), string.Join("; ", imported.Diagnostics));
   }
 
+  private const string Cache = """
+    class Box { constructor(v) { /** @type {int32} */ this.v = v; } }
+    const CACHE = [new Box(7)];
+    /** @param {int32} k */
+    export function local(k) { const cached = CACHE[k]; if (cached) return cached.v; const box = new Box(k); CACHE.push(box); return box.v + 100; }
+    /** @param {Box} cached @param {int32} k */
+    function written(cached, k) { cached = CACHE[k]; if (cached) return cached.v; return k + 200; }
+    export function viaWritten() { return written(new Box(1), 0); }
+    """;
+
+  /// <summary>
+  /// Error path (classic-mceliece.js, <c>GetField</c>): the truth of a local that an element of an Array gives, and of a parameter
+  /// the function writes, is not decided by the type: an element JavaScript reads past the end is undefined, which the type of the
+  /// elements does not say, so the branch behind the test stays (node gives 7 for an element there).
+  /// </summary>
+  [TestCase("local", "100")]
+  [TestCase("viaWritten", "200")]
+  public void TheTruthOfALocalOrOfAWrittenParameter_KeepsTheBranch(string function, string behind) {
+    var module = Imported(Cache);
+    Assert.That(CSharp(module), Does.Contain(behind));
+    var argument = function == "local" ? new object[] { 0 } : [];
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, function, argument)), Is.EqualTo(7));
+  }
+
   /// <summary>
   /// Boundary: null handed from outside to the entry point, which its C# signature does not take, is no input that succeeds - the
   /// branch left out is not run as if it were: the C# throws at the length of the array before it pushes anything.

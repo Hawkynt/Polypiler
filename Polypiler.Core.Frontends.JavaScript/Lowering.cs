@@ -421,22 +421,43 @@ internal sealed partial class Lowering(TypeInference types) {
         }
 
         return decided;
-      case Identifier name when this._model.Bindings.GetValueOrDefault(name) is Variable:
+      case Identifier name when this.ByCallers(name):
         return TypeInference.Truthy(types.Of(name));
       case CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" } holder, Property: Identifier { Name: "isArray" } }, Arguments: [Identifier tested] }
-        when !this._model.Bindings.ContainsKey(holder):
+        when !this._model.Bindings.ContainsKey(holder) && this.ByCallers(tested):
         return TypeInference.IsArray(types.Of(tested));
       case BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality or Operator.StrictInequality or Operator.Inequality } comparison
         when (comparison.Left is StringLiteral ? (comparison.Right, comparison.Left) : (comparison.Left, comparison.Right)) is (UnaryExpression { Operator: Operator.TypeOf, Argument: var operand }, StringLiteral { Value: var kind }):
         var said = operand switch {
-          Identifier name => TypeInference.Typeof(types.Of(name)),
-          MemberExpression { Computed: false, Object: Identifier name, Property: Identifier { Name: "length" } } => TypeInference.TypeofLength(types.Of(name)),
+          Identifier name when this.ByCallers(name) => TypeInference.Typeof(types.Of(name)),
+          MemberExpression { Computed: false, Object: Identifier name, Property: Identifier { Name: "length" } } when this.ByCallers(name) => TypeInference.TypeofLength(types.Of(name)),
           _ => null
         };
         return said is null ? null : (said == kind) == (comparison.Operator is Operator.StrictEquality or Operator.Equality);
       default:
         return null;
     }
+  }
+
+  /// <summary>
+  /// Whether a name is a parameter the function never writes, whose type is what its callers pass: a local, or a parameter written
+  /// in the body, may hold an element JavaScript reads past the end of an Array, which is undefined where the type of the elements
+  /// says nothing of it (classic-mceliece.js, <c>const cached = FIELD_CACHE[m]; if (cached) return cached;</c>).
+  /// </summary>
+  private bool ByCallers(Identifier name) {
+    if (this._model.Bindings.GetValueOrDefault(name) is not Variable { IsParameter: true } parameter)
+      return false;
+
+    bool Writes(Node target) => target is Identifier written ? this._model.Bindings.GetValueOrDefault(written) == parameter
+      : target is not MemberExpression && target.ChildNodes.Any(Writes);
+    bool Written(Node node) => node switch {
+      AssignmentExpression assignment => Writes(assignment.Left),
+      UpdateExpression step => Writes(step.Argument),
+      ForInStatement each => Writes(each.Left),
+      ForOfStatement each => Writes(each.Left),
+      _ => false
+    } || node.ChildNodes.Any(Written);
+    return !Written(this._model.Candidate.Function.Body);
   }
 
   /// <summary>The variables a part of a test names.</summary>
