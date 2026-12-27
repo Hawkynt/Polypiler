@@ -227,6 +227,9 @@ internal sealed partial class Lowering {
       throw this.Refuse(other, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(other)}' may be null or undefined, and the program tells them apart");
 
     var value = this.Expression(other);
+    if (TestsClass(value))
+      throw this.Unsupported(other, $"a test for null or undefined of {types.Text(other)}, which only some of the classes below declare");
+
     IrExpr test;
     if (this.TakenAsNull(other) && value.Type.IsNullable) {
       // A stated reference its function tests for null or undefined takes either from a caller, and holds both as its null (#2818),
@@ -287,8 +290,7 @@ internal sealed partial class Lowering {
 
   /// <summary>The test of a value the absent value it is compared with never reaches: false, where nothing else happens in it.</summary>
   private IrConst Never(IrExpr value, Node node)
-    => TestsClass(value) ? throw this.Unsupported(node, $"a test for null or undefined of {types.Text(node)}, which only some of the classes below declare")
-      : IrShapeFree(value) ? new IrConst(IrType.Bool, 0) : throw this.Unsupported(node, $"a test for null or undefined of {types.Text(node)}, which is never either");
+    => IrShapeFree(value) ? new IrConst(IrType.Bool, 0) : throw this.Unsupported(node, $"a test for null or undefined of {types.Text(node)}, which is never either");
 
   /// <summary>
   /// Whether a value is read as the class its object is, chosen by a test (#3556): an object of none of the classes reads undefined in

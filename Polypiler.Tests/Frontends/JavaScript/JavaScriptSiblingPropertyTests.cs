@@ -159,6 +159,8 @@ public sealed class JavaScriptSiblingPropertyTests {
   [TestCase("return b.n === undefined;", "a test for null or undefined of b.n")]
   [TestCase("return b.n != null;", "a test for null or undefined of b.n")]
   [TestCase("return b.k === undefined;", "a test for null or undefined of b.k")]
+  [TestCase("return b.s == null;", "a test for null or undefined of b.s")]
+  [TestCase("return b?.k === undefined;", "a test for null or undefined of b?.k")]
   [TestCase("return undefined !== b.s;", "a test for null or undefined of b.s")]
   [TestCase("return Array.isArray(b.k);", "Array.isArray of b.k")]
   public void ATestTheKindWouldDecide_IsRefused(string body, string named) {
