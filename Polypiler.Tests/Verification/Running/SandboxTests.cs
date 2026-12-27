@@ -61,6 +61,11 @@ public sealed class SandboxTests {
   /// <summary>Neither the temporary folder nor a folder above it is shown as an extra root; one inside it is (#3715).</summary>
   [Test]
   public void Bubblewrap_ShowsNeitherTheTemporaryFolderNorOneAboveIt() {
+    if (OperatingSystem.IsWindows()) {
+      Assert.Pass("bubblewrap is Linux only, and Windows reads these paths with its own separator");
+      return;
+    }
+
     var log = new List<string>();
     var sandbox = new BubblewrapSandbox("/usr/bin/bwrap", new ProcFileSystemTable(), "/home/user", "/var/scratch") { Log = log.Add };
     var roots = sandbox.Roots(_command with { ReadOnlyRoots = ["/var/scratch", "/var", "/var/scratch/sysroot"] });
