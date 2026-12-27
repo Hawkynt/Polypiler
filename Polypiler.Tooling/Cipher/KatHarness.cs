@@ -115,8 +115,30 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
   /// <summary>How long one translation may take.</summary>
   public static readonly TimeSpan TranslateTimeout = TimeSpan.FromMinutes(5);
 
-  /// <summary>How long building and running one test project may take.</summary>
+  /// <summary>
+  /// How long building and running one test project may take: wall-clock time for a build, and for a test run in one process -
+  /// Perl, Python, the JVM, a C++ program - the processor time it uses, user plus system (#3786).
+  /// </summary>
   public static readonly TimeSpan TestTimeout = TimeSpan.FromMinutes(15);
+
+  /// <summary>The wall-clock ceiling of a test run under a processor budget, the guard against a run that hangs without computing (#3786).</summary>
+  public static readonly TimeSpan TestWallCeiling = TestTimeout * 4;
+
+  /// <summary>Runs the tests of one process under the processor budget <see cref="TestTimeout"/> and the ceiling <see cref="TestWallCeiling"/>.</summary>
+  private ProcessResult RunTests(IReadOnlyList<string> argv) => runner.Run(argv, TestTimeout, TestWallCeiling);
+
+  /// <summary>What a run that was killed says: which limit it passed, or that it timed out where the runner does not say (#3786).</summary>
+  /// <param name="run">The run, killed.</param>
+  /// <param name="what">What ran, <c>the tests</c> or <c>the build and the tests</c>.</param>
+  /// <returns>The text.</returns>
+  public static string TimedOut(ProcessResult run, string what = "the tests") {
+    ArgumentNullException.ThrowIfNull(run);
+    return run.Limit switch {
+      ProcessLimit.Cpu => $"{what} used their {TestTimeout.TotalMinutes:0} min of CPU time",
+      ProcessLimit.Wall => $"{what} outlived their {TestWallCeiling.TotalMinutes:0} min wall-clock ceiling (hang guard)",
+      _ => $"{what} timed out"
+    };
+  }
 
   private static readonly JsonSerializerOptions _json = new() { WriteIndented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
