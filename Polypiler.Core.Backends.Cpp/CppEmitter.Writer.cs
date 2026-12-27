@@ -29,6 +29,9 @@ public static partial class CppEmitter {
     private readonly Dictionary<IrLocal, string> _locals = new();
     private HashSet<IrLocal> _capturedLocals = [];
 
+    /// <summary>The variables of the function that are never read.</summary>
+    private HashSet<IrLocal> _unread = [];
+
     private IrModule _module = null!;
     private IrFunction? _currentFunction;
     private IrType? _asyncElementType;
@@ -451,6 +454,7 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._locals.Clear();
       this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
+      this._unread = CppUnread.Of(fn.Body);
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
