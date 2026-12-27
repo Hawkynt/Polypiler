@@ -136,6 +136,57 @@ public static partial class JavaScriptFrontend {
   public const string IntegerParameter = "js-param-integer-inferred";
 
   /// <summary>
+  /// The caveat that names the frozen Arrays the module lets out and the writes made on the promise that the target types them read-only
+  /// at the boundary (#3753); a target that does not refuses those writes.
+  /// </summary>
+  public const string FrozenBoundaryCaveat = "js-frozen-boundary";
+
+  /// <summary>
+  /// The marks of the frozen boundary of a lowered module, or <see langword="null"/> where a marked place has no counterpart in it.
+  /// </summary>
+  private static IrFrozenBoundary? FrozenBoundary(IrModule module, TypeInference inference, Dictionary<Candidate, IrFunction> functions,
+      Dictionary<Candidate, List<IrFunction>> shapes, IEnumerable<ClassModel> classes, IEnumerable<Variable> state, IEnumerable<ModuleConstant> constants) {
+    var marked = inference.FrozenAtBoundary;
+    if (marked.Count == 0 && inference.BoundaryWrites.Count == 0)
+      return IrFrozenBoundary.None;
+
+    var found = new HashSet<object>(ReferenceEqualityComparer.Instance);
+    var fields = new List<IrField>();
+    foreach (var field in classes.SelectMany(owner => owner.Fields).Where(field => marked.Contains(field.Variable)))
+      if (field.Ir is not { } ir)
+        found.Add(field.Variable);
+      else if (IrFrozenBoundary.Holds(ir.Type) && found.Add(field.Variable))
+        fields.Add(ir);
+
+    var globals = new List<IrGlobal>();
+    foreach (var variable in state.Concat(classes.SelectMany(owner => owner.Statics.Values)).Where(marked.Contains))
+      if (variable.Global is not { } global)
+        found.Add(variable);
+      else if (IrFrozenBoundary.Holds(global.Type) && found.Add(variable))
+        globals.Add(global);
+
+    var tables = new List<IrModuleConst>();
+    foreach (var constant in constants.Where(marked.Contains))
+      if (!module.Constants.Contains(constant.Constant))
+        found.Add(constant);
+      else if (constant.Constant.Type.IsArray && found.Add(constant))
+        tables.Add(constant.Constant);
+
+    var names = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
+    var results = new List<string>();
+    // What the translation does not hold - a function, a field, a variable or a constant nothing lowered - lets nothing out of it.
+    foreach (var model in marked.OfType<FunctionModel>())
+      if (!functions.TryGetValue(model.Candidate, out var function) || !names.TryGetValue(function.Name, out var kept))
+        found.Add(model);
+      else if (IrFrozenBoundary.Holds(kept.ReturnType)) {
+        found.Add(model);
+        results.AddRange(shapes.GetValueOrDefault(model.Candidate, []).Select(copy => copy.Name).Prepend(function.Name).Where(names.ContainsKey));
+      }
+
+    return marked.All(found.Contains) ? new IrFrozenBoundary(fields, globals, tables, [.. results.Distinct()], [.. inference.BoundaryWrites]) : null;
+  }
+
+  /// <summary>
   /// The caveat of a module with a parameter that has no JSDoc type and is used as an array: it has
   /// the type of the arrays the file itself passes to it, which is what a caller has to pass as well.
   /// </summary>
@@ -254,6 +305,15 @@ public static partial class JavaScriptFrontend {
       return Imported(path, source, exports, 0, contracts);
 
     var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine, contracts, linked.Exported);
+    // The writes made on the promise of a read-only boundary point into the files they stand in, as every other diagnostic (#3753).
+    if (result.Module is { FrozenBoundary.Writes.Count: > 0 } module) {
+      var located = module with { FrozenBoundary = module.FrozenBoundary with { Writes = [.. module.FrozenBoundary.Writes.Select(linked.Locate)] } };
+      result = result with {
+        Module = located,
+        Caveats = [.. result.Caveats.Select(caveat => caveat.Id == FrozenBoundaryCaveat ? caveat with { Description = IrFrozenBoundary.Describe(located) } : caveat)]
+      };
+    }
+
     return result with { Diagnostics = [.. result.Diagnostics.Select(linked.Locate)] };
   }
 
@@ -469,7 +529,16 @@ public static partial class JavaScriptFrontend {
 
     // The copies are named after their types last: the checks above find their calls in the module as lowered.
     module = Named(module, redirects.Values.Select(copy => copy.Name));
+    // The frozen Arrays the module lets out, and the writes made on the promise that a target types them read-only (#3753). A place the
+    // IR has no counterpart of breaks that promise: its writes are refused here.
+    var boundary = FrozenBoundary(module, inference, functions, shapes, classes, state, constants);
+    if (boundary is null)
+      return Refused([.. inference.BoundaryWrites]);
+
+    module = module with { FrozenBoundary = boundary };
     var caveats = new List<ImportCaveat>();
+    if (!boundary.IsEmpty)
+      caveats.Add(new ImportCaveat(FrozenBoundaryCaveat, IrFrozenBoundary.Describe(module)));
     if (lowering.AccessesElements)
       caveats.Add(_outOfRangeAccess);
 

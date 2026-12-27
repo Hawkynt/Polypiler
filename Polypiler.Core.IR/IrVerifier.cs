@@ -58,6 +58,7 @@ public static partial class IrVerifier {
     var members = Members(module, types, functions, diagnostics);
     var signatures = Hierarchy(types, functions, diagnostics);
     var foreign = Foreign(module, names, types, diagnostics);
+    FrozenBoundary(module, functions, diagnostics);
     // The initializer runs once at load: it takes nothing, gives nothing and nothing outside calls it.
     if (module.Initializer is { } initializer
         && !(functions.TryGetValue(initializer, out var start) && start is { IsPublic: false, Parameters.Count: 0, IsAsync: false } && start.ReturnType.Representation == IrType.Void))

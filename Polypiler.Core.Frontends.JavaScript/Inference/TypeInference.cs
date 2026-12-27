@@ -51,6 +51,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>The names the entry file of a linked script exports, whose assignments the script blanks (#3477).</summary>
   public IReadOnlyCollection<string> Exported { get; init; } = [];
 
+  /// <summary>The refusals of the writes made on the promise of a read-only boundary (#3753), each once, in the order they were lowered.</summary>
+  public List<Diagnostic> BoundaryWrites { get; } = [];
+
   /// <summary>2^53, the largest integer from which a Number counts by one: Number.MAX_SAFE_INTEGER + 1.</summary>
   private static readonly System.Int128 Safe = System.Int128.One << 53;
 
