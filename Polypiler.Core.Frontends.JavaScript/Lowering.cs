@@ -352,8 +352,7 @@ internal sealed partial class Lowering(TypeInference types) {
     if (this._model.Taken.TryGetValue(conditional, out var decided))
       return this.Taken(decided ? conditional.Consequent : conditional.Alternate);
     // A test of whether an array has a method is decided by its type: only the branch taken is lowered (#3019).
-    if (this.TakenBranch(conditional.Test, has => (has ? conditional.Consequent : conditional.Alternate) is { } branch ? this.Body(branch) : new IrBlock([]),
-        (isNull, thrown, taken) => new IrBlock([new IrIf(isNull, new IrBlock([new IrThrow(thrown)]), null), .. taken.Statements])) is { } feature)
+    if (this.FeatureBranch(conditional.Test, has => this.Taken(has ? conditional.Consequent : conditional.Alternate)) is { } feature)
       return feature;
 
     var condition = this.Condition(conditional.Test);
@@ -486,6 +485,9 @@ internal sealed partial class Lowering(TypeInference types) {
   /// branch, as if it were spelt with <c>if</c> and <c>else</c>; no value of either arm is made.
   /// </summary>
   private IrStmt Choice(ConditionalExpression choice) {
+    if (this.FeatureBranch(choice.Test, has => this.Dropped(has ? choice.Consequent : choice.Alternate)) is { } feature)
+      return feature;
+
     var condition = this.Condition(choice.Test);
     var (whenTrue, whenFalse) = this.Narrowed(choice.Test);
     var before = this._assigned;

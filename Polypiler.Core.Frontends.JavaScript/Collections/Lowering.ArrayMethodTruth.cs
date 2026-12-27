@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Acornima;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
@@ -27,54 +28,67 @@ internal sealed partial class Lowering {
     "toReversed", "toSorted", "toString", "values", "with"];
 
   /// <summary>
-  /// Whether an array has the method <c>a.method</c> reads, where <c>a</c> is an array and <c>method</c> a method of an Array or of a
-  /// typed array, and the array the read is of where it may be null, which throws a TypeError there as any read of null does;
-  /// <see langword="null"/> for any other node.
+  /// A test the types of arrays decide: what it comes out as, and the reads of a method of an array that may be absent it makes on the
+  /// way, in their order, each of which throws a TypeError where the array is.
   /// </summary>
-  private (bool Has, Node? Nullable)? ArrayMethodTest(Node node) {
-    if (node is UnaryExpression { Operator: Operator.LogicalNot } not)
-      return this.ArrayMethodTest(not.Argument) is { } inner ? (!inner.Has, inner.Nullable) : null;
+  private sealed record FeatureTest(bool Holds, IReadOnlyList<MemberExpression> Reads);
 
-    if (node is not MemberExpression { Computed: false, Object: Identifier or ThisExpression } member || Binder.KeyOf(member) is not { } key
-        || types.Of(member.Object) is not { Kind: JsKind.Array } array)
-      return null;
+  /// <summary>
+  /// What a test of whether arrays have methods comes out as: <c>a.method</c> of an array and a method of an Array or of a typed array,
+  /// alone or under <c>!</c>, <c>&amp;&amp;</c> and <c>||</c>, where an operand the one before it rules out may be anything;
+  /// <see langword="null"/> for any other test, and for a method only one of the two kinds has where the array may be of either (#2344)
+  /// or is a stated <c>uint8[]</c> nothing decided (#1374).
+  /// </summary>
+  private FeatureTest? ArrayMethodTest(Node node) {
+    switch (node) {
+      case UnaryExpression { Operator: Operator.LogicalNot } not:
+        return this.ArrayMethodTest(not.Argument) is { } inner ? inner with { Holds = !inner.Holds } : null;
+      case LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } logical:
+        var first = this.ArrayMethodTest(logical.Left);
+        if (first is null || first.Holds == (logical.Operator == Operator.LogicalOr))
+          return first;
 
-    var plain = array.IsPlain || array.IsGrowable;
-    bool? has = _both.Contains(key) ? true : _typedOnly.Contains(key) ? !plain : _plainOnly.Contains(key) ? plain : null;
-    return has is { } known ? (known, array.IsAbsent ? member.Object : null) : null;
-  }
-
-  /// <summary>The truth of <see cref="ArrayMethodTest"/> in the IR, or <see langword="null"/> for any other node.</summary>
-  private IrExpr? ArrayMethodTruth(Node node) {
-    if (this.ArrayMethodTest(node) is not { } test)
-      return null;
-
-    var truth = new IrConst(IrType.Bool, test.Has ? 1 : 0);
-    return test.Nullable is { } held ? new IrConditional(new IrIsNull(this.Expression(held)), new IrThrowExpression(IrType.Bool, NullRead(node)), truth) : truth;
+        return this.ArrayMethodTest(logical.Right) is { } second ? new(second.Holds, [.. first.Reads, .. second.Reads]) : null;
+      case MemberExpression { Computed: false, Object: Identifier or ThisExpression } member when Binder.KeyOf(member) is { } key && types.Of(member.Object) is { Kind: JsKind.Array } array:
+        bool? plain = array.IsMixed || array is { IsStated: true, IsPlain: false } ? null : array.IsPlain;
+        var has = _both.Contains(key) ? true : _typedOnly.Contains(key) ? !plain : _plainOnly.Contains(key) ? plain : null;
+        return has is { } known ? new(known, array.IsAbsent ? [member] : []) : null;
+      default:
+        return null;
+    }
   }
 
   /// <summary>
-  /// The branch a test of <see cref="ArrayMethodTest"/> takes, lowered by <paramref name="lower"/>, behind the TypeError of reading
-  /// the method of null where the array may be null; <see langword="null"/> for any other test (#3019).
+  /// The truth of an <see cref="ArrayMethodTest"/> in the IR, and that of <c>&amp;&amp;</c> and <c>||</c> whose left operand is one that
+  /// leaves the right to say; <see langword="null"/> for any other node.
   /// </summary>
-  private T? TakenBranch<T>(Node test, System.Func<bool, T> lower, System.Func<IrExpr, IrExpr, T, T> guarded) where T : class {
-    if (this.ArrayMethodTest(test) is not { } decided)
-      return null;
+  private IrExpr? ArrayMethodTruth(Node node) {
+    if (this.ArrayMethodTest(node) is { } test)
+      return this.Checked(test, new IrConst(IrType.Bool, test.Holds ? 1 : 0));
 
-    var held = decided.Nullable is { } nullable ? this.Expression(nullable) : null;
-    var taken = lower(decided.Has);
-    return held is null ? taken : guarded(new IrIsNull(held), NullRead(test), taken);
+    return node is LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } logical && this.ArrayMethodTest(logical.Left) is { } left
+      ? this.Checked(left, this.Condition(logical.Right))
+      : null;
   }
 
-  /// <summary>The TypeError node throws reading the method of null, as the NullReferenceException that stands for it.</summary>
-  private static IrNew NullRead(Node node) => new(IrType.Object(IrExceptionClass.NullReferenceException), IrExceptionClass.Constructor(IrExceptionClass.NullReferenceException, 1),
-    [new IrStrConst(NullMessage(node))]);
+  /// <summary>A value behind the TypeErrors of the reads a test makes of an absent array.</summary>
+  private IrExpr Checked(FeatureTest test, IrExpr value)
+    => test.Reads.Reverse().Aggregate(value, (rest, read) => new IrConditional(new IrIsNull(this.Expression(read.Object)), new IrThrowExpression(rest.Type, this.AbsentRead(read)), rest));
 
-  /// <summary>node's message for reading the method of null.</summary>
-  private static string NullMessage(Node node) => node switch {
-    UnaryExpression unary => NullMessage(unary.Argument),
-    MemberExpression { Property: Identifier { Name: var key } } => $"Cannot read properties of null (reading '{key}')",
-    _ => "Cannot read properties of null"
-  };
+  /// <summary>
+  /// The branch of an <c>if</c>, or the arm of a <c>?:</c> whose value is dropped, that an <see cref="ArrayMethodTest"/> takes, behind the
+  /// TypeErrors of its reads; <see langword="null"/> for any other test (#3019).
+  /// </summary>
+  private IrBlock? FeatureBranch(Node test, System.Func<bool, IrBlock> lower)
+    => this.ArrayMethodTest(test) is { } decided
+      ? new IrBlock([
+        .. decided.Reads.Select(read => new IrIf(new IrIsNull(this.Expression(read.Object)), new IrBlock([new IrThrow(this.AbsentRead(read))]), null)),
+        .. lower(decided.Holds).Statements
+      ])
+      : null;
+
+  /// <summary>The TypeError node throws reading a method of null or of undefined, as the NullReferenceException that stands for it.</summary>
+  private IrNew AbsentRead(MemberExpression read) => new(IrType.Object(IrExceptionClass.NullReferenceException), IrExceptionClass.Constructor(IrExceptionClass.NullReferenceException, 1),
+    [new IrStrConst($"Cannot read properties of {(types.Of(read.Object).MayBeNull ? "null" : "undefined")} (reading '{Binder.KeyOf(read)}')")]);
 
 }

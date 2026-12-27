@@ -91,6 +91,109 @@ public sealed class JavaScriptArrayFeatureTestTests {
     Assert.That(() => Run("nullable", 0, false), Throws.Exception.With.InnerException.Message.EqualTo("Cannot read properties of null (reading 'subarray')"), "C#");
   }
 
+  private static readonly System.Lazy<(IrModule Module, GeneratedCSharp Compiled)> _combined = new(() => Translate(Combined));
+
+  private const string Combined = """
+    function and(s) { if (s.push && s.push(3)) return 1; return 2; }
+    function andOn(s, o) { if (s.subarray && s.subarray(o).length > 1) return 1; return 2; }
+    function or(s) { if (s.subarray || s.push(3)) return 1; return 2; }
+    function orOn(s, n) { return s.push || n > 0 ? 3 : 4; }
+    function choice(s, n) { return s.push && n > 0 ? s.push(3) : s.length; }
+    function both(s) { if (s.slice && !s.push) return 5; return s.push(1); }
+    function dropped(s, k) { s.push ? s.push(k) : s.set([k & 7], 1); return s.length * 10 + s[1]; }
+    /** @param {int32} k @returns {number} */
+    export function logical(k) {
+      return and(new Uint8Array(3)) + 10 * andOn(new Uint8Array(3), k) + 100 * or(new Uint8Array(3)) + 1000 * orOn(new Uint8Array(1), k)
+        + 10000 * choice(new Uint8Array(4), k) + 100000 * both(new Uint8Array(1));
+    }
+    /** @param {int32} k @returns {number} */
+    export function statement(k) { return dropped(new Uint8Array(3), k); }
+    /** @param {int32} k @returns {number} */
+    export function grown(k) { return dropped([1, 2], k); }
+    function ends(s) { if (s.subarray) return s.subarray(1).length; return s.push(4) + 50; }
+    /** @param {int32} k @returns {number} */
+    export function behind(k) { return ends(new Uint8Array(k)); }
+    /** @param {Uint8Array|null} s @param {int32} n @returns {number} */
+    function guarded(s, n) { s.subarray ? s.fill(n) : s.push(n); if (s.subarray && n > 1) return s[0]; return 7; }
+    /** @param {int32} k @returns {number} */
+    export function nullableLogical(k) { return guarded(k > 0 ? new Uint8Array(2) : null, k); }
+    /** @param {Uint8Array|null} s @param {int32} n @returns {number} */
+    function first(s, n) { if (s.push || n > 1) return 1; return 2; }
+    /** @param {int32} k @returns {number} */
+    export function nullableFirst(k) { return first(k > 0 ? new Uint8Array(2) : null, k); }
+    """;
+
+  /// <summary>
+  /// Equivalence classes: a test under <c>&amp;&amp;</c> and <c>||</c> leaves the operand it rules out unlowered, a <c>?:</c> whose value is
+  /// dropped the arm, and an <c>if</c> that returns what stands behind it. The expected values are node's.
+  /// </summary>
+  [TestCase("logical", 0, 544112.0)]
+  [TestCase("logical", 1, 543112.0)]
+  [TestCase("logical", 2, 543122.0)]
+  [TestCase("statement", 13, 35.0)]
+  [TestCase("grown", 13, 32.0)]
+  [TestCase("behind", 1, 0.0)]
+  [TestCase("behind", 4, 3.0)]
+  [TestCase("nullableLogical", 1, 7.0)]
+  [TestCase("nullableLogical", 2, 2.0)]
+  [TestCase("nullableFirst", 1, 2.0)]
+  [TestCase("nullableFirst", 2, 1.0)]
+  public void AFeatureTestUnderOthers_LowersOnlyWhatRuns(string name, int k, double expected) {
+    var (module, compiled) = _combined.Value;
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(module, name, [k])), Is.EqualTo(expected), "interpreter");
+    Assert.That(System.Convert.ToDouble(compiled.Method(name).Invoke(null, [k])), Is.EqualTo(expected), "C#");
+  }
+
+  /// <summary>Error path: under <c>&amp;&amp;</c>, <c>||</c> and in a dropped <c>?:</c> the method of null throws node's TypeError, of the name read first.</summary>
+  [TestCase("nullableLogical", "Cannot read properties of null (reading 'subarray')")]
+  [TestCase("nullableFirst", "Cannot read properties of null (reading 'push')")]
+  public void AFeatureTestOfNullUnderOthers_Throws(string name, string message) {
+    var (module, compiled) = _combined.Value;
+    Assert.That(() => IrInterpreter.Call(module, name, [0]), Throws.Exception, "interpreter");
+    Assert.That(() => compiled.Method(name).Invoke(null, [0]), Throws.Exception.With.InnerException.Message.EqualTo(message), "C#");
+  }
+
+  /// <summary>Error path: the method of undefined throws node's TypeError, which names undefined.</summary>
+  [Test]
+  public void AFeatureTestOfUndefined_NamesUndefined() {
+    var (_, compiled) = Translate("""
+      function has(s) { return s.subarray ? 1 : 2; }
+      /** @param {int32} k @returns {number} */
+      export function run(k) { return k > 0 ? has(new Uint8Array(2)) : has(); }
+      """);
+    Assert.That(compiled.Method("run").Invoke(null, [1]), Is.EqualTo(1.0));
+    Assert.That(() => compiled.Method("run").Invoke(null, [0]), Throws.Exception.With.InnerException.Message.EqualTo("Cannot read properties of undefined (reading 'subarray')"));
+  }
+
+  /// <summary>
+  /// Error path: a value that is an Array in one call and a typed array in another is refused by name for a method only one of them has,
+  /// and decided for one both have.
+  /// </summary>
+  [TestCase("subarray", false)]
+  [TestCase("push", false)]
+  [TestCase("slice", true)]
+  public void AFeatureTestOfAValueOfBothKinds_IsRefusedUnlessBothHaveIt(string method, bool accepted) {
+    var result = JavaScriptFrontend.Import("mixed.mjs", $$"""
+      /** @param {number[]} x @returns {number} */
+      function f(x) { return x.{{method}} ? 1 : 2; }
+      /** @returns {number} */
+      export function run() { return f(new Float64Array(2)) * 10 + f([1, 2]); }
+      """);
+    var errors = result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message).ToList();
+    if (accepted) {
+      Assert.That(errors, Is.Empty);
+      Assert.That(IrInterpreter.Call(result.Module!, "run", []), Is.EqualTo(11.0));
+    } else
+      Assert.That(errors, Has.Some.EqualTo($"'x.{method}' is not supported yet"));
+  }
+
+  private static (IrModule Module, GeneratedCSharp Compiled) Translate(string source) {
+    var result = JavaScriptFrontend.Import("translated.mjs", source);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
+    return (result.Module!, GeneratedCSharp.Compile(LegalizedCSharp.Emit(result.Module!, CSharpProfile.Default)[0].Content, false));
+  }
+
   /// <summary>Error path: a key that is no method of an Array or a typed array is refused by name, as before.</summary>
   [Test]
   public void AKeyOfNeither_IsRefused() {

@@ -484,9 +484,8 @@ internal sealed partial class Lowering {
     }
 
     // A test of whether an array has a method is decided by its type: only the branch taken is lowered (#3019).
-    if (this.TakenBranch(choice.Test, has => this.Value(has ? choice.Consequent : choice.Alternate, type),
-        (isNull, thrown, taken) => new IrConditional(isNull, new IrThrowExpression(type, thrown), taken)) is { } decided)
-      return decided;
+    if (this.ArrayMethodTest(choice.Test) is { } decided)
+      return this.Checked(decided, this.Value(decided.Holds ? choice.Consequent : choice.Alternate, type));
 
     var condition = this.Condition(choice.Test);
     var (whenTrue, whenFalse) = this.Narrowed(choice.Test);
@@ -1050,6 +1049,10 @@ internal sealed partial class Lowering {
     if (node is LogicalExpression loose && this.EitherAbsent(loose) is { } absent)
       return absent;
 
+    // Before the operands are lowered: one that whether an array has a method rules out is not (#3019).
+    if (this.ArrayMethodTruth(node) is { } feature)
+      return feature;
+
     if (node is LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } logical) {
       var or = logical.Operator == Operator.LogicalOr;
       var (whenTrue, whenFalse) = this.Narrowed(logical.Left);
@@ -1057,7 +1060,7 @@ internal sealed partial class Lowering {
       return new IrBinary(or ? IrBinaryOp.LogicalOr : IrBinaryOp.LogicalAnd, first, this.Within(or ? whenFalse : whenTrue, logical.Right, () => this.Condition(logical.Right)));
     }
 
-    return this.ElementTruth(node) ?? this.MethodTruth(node) ?? this.ArrayMethodTruth(node) ?? this.Truth(this.Evaluate(node), node);
+    return this.ElementTruth(node) ?? this.MethodTruth(node) ?? this.Truth(this.Evaluate(node), node);
   }
 
   /// <summary>
