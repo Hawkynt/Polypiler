@@ -369,6 +369,23 @@ public sealed class UnionTests {
     Assert.Throws<ArgumentNullException>(() => IrUnions.Named(null!));
   }
 
+  /// <summary>No search compares two unions: a target's own would find the BigInt 5 as the Number 5, or a NaN, or neither (#3015).</summary>
+  [TestCase(IrCollectionOp.ListContains)]
+  [TestCase(IrCollectionOp.ListIncludesSameValueZero)]
+  [TestCase(IrCollectionOp.ListIndexOfEquals)]
+  [TestCase(IrCollectionOp.ListIndexOfStrict)]
+  public void ASearchOfAListOfAUnion_IsRefusedByName(IrCollectionOp search) {
+    IReadOnlyList<string> Searched(IrType element) {
+      var (list, value) = (new IrLocal("l", IrType.List(element)), new IrLocal("v", element));
+      var (_, result) = IrCollections.Signature(search, list.Type);
+      return Problems(Module(IrType.Void, [list, value], [], new IrExprStmt(new IrCollection(search, result!, [new IrLocalRef(list), new IrLocalRef(value)]))));
+    }
+
+    var union = IrType.Union(IrType.BigInt, IrType.F64);
+    Assert.That(Searched(union), Has.Exactly(1).Items.And.Some.EndsWith($"{search} of a {IrType.List(union)}, whose elements no search compares"));
+    Assert.That(Searched(IrType.BigInt), Is.Empty);
+  }
+
   [TestCase("i32", false)]
   [TestCase("bool", false)]
   [TestCase("bigint", false)]
