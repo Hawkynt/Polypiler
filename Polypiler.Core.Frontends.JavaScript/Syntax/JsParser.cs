@@ -111,8 +111,8 @@ internal partial class JsParser {
   /// <summary>The stack of the thread <see cref="ParseFileOnItsOwnStack"/> parses on, as deep as Go's.</summary>
   public const int ParseStackSize = 64 * 1024 * 1024;
 
-  /// <summary>The rules that thread's stack lets nest: some thousand brackets, each a chain of precedence levels.</summary>
-  public new const int MaxNesting = 200_000;
+  /// <summary>The rules that thread's stack lets nest: some two thousand brackets, each a chain of precedence levels.</summary>
+  public new const int MaxNesting = 50_000;
 
   /// <summary>Parses a source on a thread of its own with a stack of <see cref="ParseStackSize"/>.</summary>
   /// <param name="source">The source.</param>
