@@ -231,3 +231,66 @@ public sealed class ChunkedStreamModel : IrStreamModel {
   protected override void CloseCore() => this._inner.Close();
 
 }
+
+/// <summary>
+/// A file of the host opened to read as a stream of bytes (#2745, <see cref="IrHostOp.StreamOpen"/>): it reads
+/// the file, sets and reads its position and knows its length, as a <c>FileStream</c> opened to read does; a
+/// position past the end reads nothing, a negative one traps with <see cref="IrTrap.ArgumentOutOfRange"/>.
+/// The bytes are taken from the host at the first operation that needs them.
+/// </summary>
+/// <param name="file">The file the host opened.</param>
+internal sealed class HostReadStreamModel(IIrHostFile file) : IrStreamModel(IrType.U8, IrHostFiles.ReadStreamType.Capabilities) {
+
+  private byte[]? _content;
+  private long _position;
+
+  private byte[] Content => this._content ??= file.Read();
+
+  /// <inheritdoc/>
+  protected override int ReadCore(object[] buffer) {
+    var count = (int)Math.Clamp(this.Content.Length - this._position, 0, buffer.Length);
+    for (var index = 0; index < count; ++index)
+      buffer[index] = (long)this.Content[this._position + index];
+
+    this._position += count;
+    return count;
+  }
+
+  /// <inheritdoc/>
+  protected override void SeekCore(long position)
+    => this._position = position >= 0 ? position : throw new IrTrapException(IrTrap.ArgumentOutOfRange);
+
+  /// <inheritdoc/>
+  protected override long PositionCore => this._position;
+
+  /// <inheritdoc/>
+  protected override long LengthCore => this.Content.Length;
+
+  /// <inheritdoc/>
+  protected override void CloseCore() => file.Close();
+
+}
+
+/// <summary>
+/// A file of the host created to write as a stream of bytes (#2745, <see cref="IrHostOp.StreamCreate"/>): what
+/// is written goes to the end of what was written, in order.
+/// </summary>
+/// <param name="file">The file the host created or emptied.</param>
+internal sealed class HostWriteStreamModel(IIrHostFile file) : IrStreamModel(IrType.U8, IrHostFiles.WriteStreamType.Capabilities) {
+
+  /// <inheritdoc/>
+  protected override int ReadCore(object[] buffer) => throw new IrTrapException(IrTrap.UnsupportedOperation);
+
+  /// <inheritdoc/>
+  protected override void WriteCore(IReadOnlyList<object> values) {
+    var bytes = new byte[values.Count];
+    for (var index = 0; index < bytes.Length; ++index)
+      bytes[index] = unchecked((byte)(long)values[index]);
+
+    file.Write(bytes);
+  }
+
+  /// <inheritdoc/>
+  protected override void CloseCore() => file.Close();
+
+}

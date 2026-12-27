@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.Cpp;
 
@@ -53,10 +54,9 @@ public sealed class CppAcceptanceTests {
     foreach (var arg in args)
       psi.ArgumentList.Add(arg);
 
-    using var proc = Process.Start(psi)!;
-    var stdout = proc.StandardOutput.ReadToEnd();
-    var stderr = proc.StandardError.ReadToEnd();
-    proc.WaitForExit();
+    var proc = ChildProcess.Run(psi);
+    var stdout = proc.Stdout;
+    var stderr = proc.Stderr;
     return (proc.ExitCode, stdout, stderr);
   }
 

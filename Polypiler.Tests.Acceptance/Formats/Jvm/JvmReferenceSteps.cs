@@ -10,7 +10,7 @@ using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -57,14 +57,7 @@ public sealed class JvmReferenceSteps {
 
     var body = string.Concat(calls.Select(call => $"    try {{ System.out.println(Refs.{call.Method}({call.Argument})); }} catch (RuntimeException problem) {{ System.out.println(problem.getClass().getName()); }}\n"));
     File.WriteAllText(Path.Combine(this._work.FullName, "Harness.java"), $"public class Harness {{\n  public static void main(String[] args) {{\n{body}  }}\n}}\n");
-    this.Succeeds("javac", "-cp", ".", "Harness.java");
-    this._printed = this.Succeeds("java", "-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness").Split('\n');
-  }
-
-  private string Succeeds(string tool, params string[] arguments) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, this._work!.FullName);
-    Assert.That(exitCode, Is.Zero, error);
-    return output.ReplaceLineEndings("\n").Trim();
+    this._printed = JvmTools.Harness(this._work!.FullName).Split('\n');
   }
 
   [Then("^every method of it has the outcome of the compiled fixture$")]
@@ -82,7 +75,7 @@ public sealed class JvmReferenceSteps {
   public void Prints(string printed) => Assert.That(this._printed, Is.EqualTo(new[] { printed }));
 
   [Then("^javap shows the method \"(.*)\"$")]
-  public void Declares(string method) => Assert.That(this.Succeeds("javap", "-p", "-cp", ".", "Refs"), Does.Contain(method));
+  public void Declares(string method) => Assert.That(JvmTools.Listing(this._work!.FullName, "-p", "Refs.class"), Does.Contain(method));
 
   [Then("^the translation makes no closure$")]
   public void NoClosure() => Assert.That(this._work!.EnumerateFiles("Refs*.class").Select(file => file.Name), Is.EqualTo(new[] { "Refs.class" }));

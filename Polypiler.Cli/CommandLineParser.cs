@@ -267,6 +267,10 @@ internal sealed class CommandLineParser {
       if (option.Required && !counts.ContainsKey(option.Name))
         return Grammar(CliDiagnostics.Required, option.Name);
 
+    foreach (var (required, unless) in OptionRules.RequiredUnlessPairs(symbol))
+      if (!counts.ContainsKey(required.Name) && !counts.ContainsKey(unless.Name))
+        return Grammar(CliDiagnostics.Required, required.Name);
+
     foreach (var (first, second) in OptionRules.ExclusivePairs(symbol))
       if (counts.ContainsKey(first.Name) && counts.ContainsKey(second.Name))
         return Diagnostic.Create(CliDiagnostics.ExclusiveOptions, null, first.Name, second.Name);
