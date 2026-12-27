@@ -21,6 +21,7 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 [Scope(Feature = "Translate wider C# to JavaScript")]
 [Scope(Feature = "Unsafe members of classes in C# sources")]
 [Scope(Feature = "Steps of pointers as values in C# sources")]
+[Scope(Feature = "Assignments whose value is used in C# sources")]
 public sealed class CSharpToJavaScriptSteps(PrototypeScenario scenario) {
 
   private PrototypeCall? _call;
