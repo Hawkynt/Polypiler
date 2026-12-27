@@ -95,13 +95,22 @@ holds an object.
 | --- | --- | --- |
 | `sealed class`, a class nothing in the file derives from, `record` / `record class` | `IrClassType` (sealed) | supported |
 | files of such types without a static class | a module named after the first public type, `Rc4Module` ([rules](../architecture/CSHARP-FRONTEND.md#parsing-binding-and-the-import-boundary)) | supported |
-| instance, static and `readonly` fields, field initializers; `const` | fields, owned globals; a constant is folded into every use | supported |
+| a class, a record, an interface or an enum in a class, to any depth (#3667) | a type of the module with its `Nesting`, under its own name or, where another type has that too, with the class around it in front, `Tree_Node` | supported |
+| a struct, a `ref struct`, a delegate, a static class or a generic class in a class (#3667) | as beside it, without `Nesting`; the static class is never the one the module is named after | supported |
+| a class, a record class or a generic class in one or more `partial` parts, in one file or several (#3684) | one `IrClassType` with the members, bases and modifiers of all parts, in the order of the files and, in each, of the text; the initializers run in that order, as the C# compiler has them. A diagnostic names the file of the part | supported |
+| a `partial` struct, interface, method or property | - | `PLY1002`: "a partial struct", "a partial interface", "a partial method", "a partial property" |
+| a private or `protected` member of a class around used by a type nested in it (#3667) | the member is `Internal`, and so are the private types its signature shows, as few targets let a nested type reach it; a virtual member and its overrides are so together | supported |
+| a type nested in a generic class, in an interface or in a struct; a `protected` type | - | `PLY1002`: "a type nested in a generic class", "a type nested in an interface", "a type nested in a struct", "a protected class" |
+| instance, static and `readonly` fields, field initializers, `{ 1, 2 }` without `new int[]` among them; `const` | fields, owned globals; a constant is folded into every use | supported |
 | constructors, overloads, `this(…)` | `IrConstructor`s; the chained call first | supported |
 | `record R { … }` and `record R;` without a parameter list, a copy constructor `R(R other)` (#3608) | the `IrConstructor` without parameters, which stays beside a copy constructor; the copy constructor runs its body and no initializers, as in C# | supported |
 | `record R(int A, int B = 3)` (#3608) | the constant at every `new` that leaves the argument out | supported |
 | `record R(int A) { public int A { get; init; } = A & 7; }`, a member written out in place of a positional parameter (#3608) | a member like any other, whose initializer reads the parameter | supported |
 | `required` properties and fields (#3608) | members as without it: the C# compiler has checked every `new`, and the C# that is written does not repeat the modifier | supported |
 | instance and static methods, overloads | `IrMethod`s (overloads share the name); the function of each further one is `Class.Get2`, with the first number that names no other member of the class (#3070) | supported |
+| a `private` or `internal` method, static or not, with a `ref`, `out` or `in` parameter (#3702) | a function of the module, `Cpu_Step`, that takes the object first, and no `IrMethod`; the members and private types it uses are `Internal` ([storage references](storage-references.md#frontends-and-backends)) | supported |
+| such a method called on another object than `this`; a `public`, `protected`, virtual or overriding method, one of an interface or of a generic class, and a constructor with such a parameter (#2150) | - | `PLY1002`: "a call on another object than this of M, which takes a parameter by reference", `ref`, `out`, `in` |
+| `base.V()` of a virtual method in a method that is such a function (#3702) | - | `PLY1002`: "a call of the virtual base.V in a method that takes a parameter by reference" |
 | auto-properties (`get`/`set`/`init`, initializers), computed properties (blocks, `=>`) | `IrProperty` with a backing field, or accessor methods | supported |
 | `this`, `null`, `==`/`!=`/`is null`/`is not null`/`ReferenceEquals` on references | `IrLocalRef` of the receiver, `IrNull`, `IrReferenceEquals` | supported |
 | `==`, `!=`, `Equals(T)` of a record | `IrStructEquals` | supported |
@@ -109,6 +118,10 @@ holds an object.
 | `class B : A`, `abstract class`, `abstract`/`virtual`/`override`/`sealed override` methods | `Base`, `IrMethod.Dispatch` | supported |
 | `interface I { … }` with methods and properties, `class C : A, I`, implicit and explicit implementation, interface inheritance | `IrInterfaceType`, `Interface` calls | supported |
 | `T I.M() …`, `T I.P => …`, `T I.P { get … set … }`: explicit implementations | a public method or property with the name of the member of the interface (#3313) | supported |
+| `T P { get; } = v;` and any other automatic property that implements a property of an interface, implicitly or explicitly (#3651) | a private field `_p` - `_p2` where the class, a base class or a derived class has that name - and accessors with `Implements`: the class itself reads and writes the field, other code calls the accessors; a private setter is none; `init` is a setter | supported |
+| `class B : A, I { }` where members of `A`, which does not name `I`, implement it (#3657) | the member of `A` is `Virtual`; `B` has an override with `Implements`: a method calls it, `base.M(…)`, an accessor returns or writes the field of an automatic property or repeats the code of a written one, whose private members are `Internal` then. An abstract member needs none: the class that overrides it implements the interface | supported |
+| such a member that is a `sealed override`, an iterator, a property whose code names `base` or a private type, or one of a class the file does not declare | - | `PLY1002`: "a sealed override of a base class that implements I.M", "an iterator of a base class that implements a member of an interface", "a property of a base class that implements I.P with 'base' or a private type", "a member of Exception that implements I.Message" |
+| `readonly T[] F;`, `T[] P { get; }` that a constructor may leave without an array, for no statement at the top of its body gives it one (#3680) | a field that is not read-only and may be `null` | supported |
 | an explicit implementation beside a member of its name (for two methods: of the same parameter types), or over or under one in a base class | - | `PLY1002`: "an explicit implementation beside a member of its name, P", "new member hiding" |
 | `base.M(…)`, `: base(…)`, `protected`, `private protected` and `protected internal` (as protected) | `Base` calls, the base constructor first | supported |
 | static abstract methods and properties of an interface | nothing of the module; a [strategy](generics.md#strategies) calls those of its type argument | supported |
@@ -118,7 +131,7 @@ holds an object.
 | any other `string F;` or `string P { get; set; }`, which is `null` until it is assigned; a string field or automatic property of a record, which compares it. These are the string fields the last row names | - | `PLY1002`: "a string field that may be null, F"; "a field of the type str" |
 | a virtual or interface call on `this` reachable from a constructor | - | `PLY1002`: "a virtual call on 'this' during construction" |
 | `new` or silent member hiding, a default interface method, a static interface member with a body, a generic interface, overriding a member of `object`, a virtual or abstract property, a record in a hierarchy, a base class or interface the file does not declare, a field initializer of a derived class that is not a constant, a conditional of objects of two classes | - | `PLY1002` naming it |
-| a generic method of a class, a generic class in a hierarchy ([generics](generics.md)), an event, an indexer, an operator, a finalizer, a static constructor, a static property, an accessor with its own accessibility, `with`, a string field, an object initializer inside an expression | - | `PLY1002` naming it |
+| a generic method of a class, a generic class in a hierarchy ([generics](generics.md)), an event, an indexer, an operator, a finalizer, a static constructor of a generic class or one that shows when it runs ([module state](module-state.md), #3737), a static property, an accessor with its own accessibility, `with`, a string field, an object initializer inside an expression | - | `PLY1002` naming it |
 
 ## JavaScript frontend
 

@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.store-byte",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "store-byte.s: MOV r/m8, imm8 writes one byte and leaves its neighbour, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [],
+    "flags": [],
+    "memory": [
+      {
+        "address": "0x20000",
+        "length": 2
+      }
+    ],
+    "events": [],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "store",
+      "initial": {
+        "registers": {},
+        "flags": {},
+        "memory": [
+          {
+            "address": "0x20000",
+            "hex": "0000"
+          }
+        ]
+      },
+      "expected": {
+        "registers": {},
+        "flags": {},
+        "memory": [
+          {
+            "address": "0x20000",
+            "hex": "4D00"
+          }
+        ],
+        "events": [],
+        "outcome": "returned"
+      }
+    }
+  ]
+}

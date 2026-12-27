@@ -121,6 +121,8 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   entry is never accepted with a problem attached. The index is built from `spec/catalog/`, never edited by hand:
   after changing a document run `polypiler-tooling catalog build` and commit `catalog/index.json`; CI runs
   `catalog build --check` and refuses a stale index (`PLY0902`, [docs/catalog/store.md](docs/catalog/store.md)).
+  Documents of a whole source family are not written by hand but imported from a reviewed descriptor with
+  `polypiler-tooling catalog import --family tooling/catalog/families/<family>.yaml` ([docs/catalog/import.md](docs/catalog/import.md)).
 - Generated and foreign code is built and run only through the cross-language runner
   (`Polypiler.Core.Verification/Running`), under the limits of
   [`tooling/ci/runner.yaml`](tooling/ci/runner.yaml). On Linux with a working `bwrap` (bubblewrap) the
@@ -179,6 +181,11 @@ lists - and selects:
   `Polypiler.Tests.Acceptance`, or each folder named `<B>` where there is none
   (`Polypiler.Core.Frontends.Kotlin` selects `Polypiler.Tests.Frontends.Kotlin` and
   `Polypiler.Tests.Acceptance.Kotlin`);
+- for a frontend or a backend, also every test folder with a file that imports its namespace (`using`
+  it or a namespace below it): the JavaScript frontend's class tests live in `Objects`, its collection
+  tests in `Collections`;
+- for a frontend or the IR, also every backend folder of `Polypiler.Tests` (`Polypiler.Tests.Backends.`),
+  since what they lower decides what every backend emits;
 - for a file of a test project, the namespace of its folder; for a feature file of `tests/features`,
   the class Reqnroll generates for it; for `tests/fixtures/<name>`, every test folder named `<name>`;
 - the `Layer.<x>` category of every layer whose `paths` match, unless one of its toolchains is missing
@@ -250,10 +257,16 @@ The unit tests of the JVM backend and frontend share JVMs in the same way (#3450
 own JDK and runs it in a class loader of its own, one at a time; properties, locale, time zone and
 standard streams are those of the start again after it. There are as many workers as tests that need
 one at the same time. A harness that ends the JVM, writes past `System.out` or runs longer than five
-minutes fails alone. A test about exit codes or the start of a jar uses `JvmTestRunner.RunJar`, which
-starts a `java` of its own. The unit tests take the JDK 21 a runner image names; the scenarios of
-`Polypiler.Tests.Acceptance/Formats/Jvm` go through `JvmTools`, whose workers, for the harness and for
-`javap`, are of the pinned JDK on the path.
+minutes fails alone. A worker starts from its class, compiled once per test process by the `javac`
+beside its `java`, not from its source, which would compile it on every start (#3692). A test about
+exit codes or the start of a jar uses `JvmTestRunner.RunJar`, which starts a `java` of its own. The
+unit tests take the JDK 21 a runner image names; the scenarios of `Polypiler.Tests.Acceptance/Formats/Jvm`
+go through `JvmTools`, whose workers, for the harness and for `javap`, are of the pinned JDK on the path.
+
+The Kotlin differential tests run each batch of calls through `KotlinDriver` in workers of the pinned
+JDK started with the options a `java` of their own had, `-XX:-UsePerfData -Xss64m`, and without
+compiling: the worker loads the driver from the shared jar in a class loader of its own (#3692). A
+worker of other options is never taken for them, nor theirs for a harness.
 
 VBScript runs under `cscript.exe` on Windows and Wine's cscript elsewhere, always through
 `CScriptHost`. Wine keeps the user locale in its prefix and takes it from the process that starts it,
@@ -407,17 +420,22 @@ same attributes:
 Six times the cost for an identical answer. A fast tier written with `Category!=` looks correct in
 every way except the clock, which is the one thing it exists for.
 
-**Filter by category, never by `FullyQualifiedName`, once a suite is large.** With the NUnit3 VSTest
-adapter, an FQN filter selecting more than roughly two thousand tests makes the adapter **execute the
-whole assembly and discard the results of the tests the filter excluded**. Measured on a 27,555-case
-suite: a 3,707-case FQN selection charged 183s of test time and took **870s of wall clock**, with 681s
-of it in pauses no test duration accounts for. Stack samples of the test host during those pauses
-showed it running tests that were not in the selection and had no entry in the results file. A
-`Category` filter does not do this at any size — the same suite filtered by category runs 22,342 cases
-in 215s with no gaps at all.
+**A `FullyQualifiedName` filter selects what it names here, but only because of the run settings.**
+NUnit3TestAdapter runs a filter made of `FullyQualifiedName` or `Name` clauses alone as a list of test
+ids, and when that list is longer than its `AssemblySelectLimit` (2000 by default) it empties the
+filter: it **executes the whole assembly and discards the results of the tests the filter excluded**.
+The adapter says so only in its own log (`Setting filter to empty due to number of testcases`). On this
+repository `FullyQualifiedName~Polypiler.Tests.Tooling.` (4,473 tests) ran every tier of the whole
+assembly, Slow, Sweep and the JVM workers included, and looked like a test host that never exits
+(#3811). A filter with a `TestCategory` clause takes another path and is not affected at any size.
 
-The practical rule: shard by category or by assembly. An FQN shard of a large suite costs more than
-running everything.
+`tests/polypiler.runsettings` raises the limit to a million, and `Directory.Build.props` points every
+test project at it (`RunSettingsFilePath`), so `dotnet test` on a project or on the solution selects
+exactly. Running a built `Polypiler.Tests.dll` directly, or from another repository, needs
+`--settings tests/polypiler.runsettings` or `-- NUnit.AssemblySelectLimit=1000000`; without it, give a
+hand-written filter a `TestCategory` clause. The two scenarios of `infra-ci-core.feature` on the
+`select-limit` fixture check both sides: 2,001 tests selected by namespace run alone with the settings,
+and the test beside them runs too without.
 
 Two rules that make the difference real:
 
@@ -745,7 +763,7 @@ polypiler-tooling ci matrix --changed changed.txt       # the layers a list of c
 polypiler-tooling ci matrix --changed changed.txt --tier push   # the layers the push tier runs for them
 polypiler-tooling ci explain --changed changed.txt      # a Markdown table: the layers of each path in either tier
 polypiler-tooling ci env --layer core                   # <key>=<version> per toolchain, for $GITHUB_OUTPUT
-polypiler-tooling ci coverage --reports coverage --shards 4   # merge the shards' coverlet JSON reports, gate at 95 %
+polypiler-tooling ci coverage --reports coverage --shards 6   # merge the shards' coverlet JSON reports, gate at 95 %
 ```
 
 The **coverage gate** runs the unit tests under the collector as shards side by side, one job each
@@ -755,7 +773,12 @@ a new namespace lands there by itself. The job `coverage gate` merges the shards
 reports with `ci coverage` and fails below 95 % of the lines or of the branches. A line counts as
 covered when any shard ran it, and a branch when any shard took it. The job also fails when a shard
 did not succeed or did not report. To move a namespace into a shard of its own, add it to the
-shard's `namespaces` and to `SHARDED`. `CoverageShardTests` checks that the two agree.
+shard's `namespaces` and to `SHARDED`. To split a namespace that grew too long, give a nested one
+(`Backends.Cpp`) a shard and name it in `without` of the parent's shard. `CoverageShardTests` checks
+that every unit test runs in exactly one shard.
+
+`layer-core` runs the unit tests on each OS as two halves as well: `unit-backends` runs `Backends` and
+`Recognize`, `unit` every other namespace. `CoreUnitPartTests` checks that the halves cover every test.
 
 ### When the package-README check fails
 

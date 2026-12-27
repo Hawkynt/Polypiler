@@ -354,7 +354,8 @@ public sealed class ControlEmissionTests {
     Assert.That(shared, Does.Contain("\tvar hold func() int32\n\tvar i int32\n\tfor ; i < 3; i++ {"));
     var own = Emit(new IrModule("M", [Function("f", IrType.I32, [], Loop([_i]))]), "go1.22");
     Assert.That(own, Does.Contain("\tfor i := int32(0); i < 3; i++ {"));
-    Assert.That(Problems(new IrModule("M", [Function("f", IrType.I32, [], Loop([_i]))]), "go1.21"), Has.Some.Contains("PLY2160").And.Some.Contains("per-iteration loop variable i"));
+    var before = Emit(new IrModule("M", [Function("f", IrType.I32, [], Loop([_i]))]), "go1.21");
+    Assert.That(before, Does.Contain("\tfor i := int32(0); i < 3; i++ {\n\t\ti := i\n\t\thold = func() int32 {"));
   }
 
   [Test]
