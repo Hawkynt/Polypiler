@@ -183,7 +183,7 @@ public sealed class CSharpAssignmentValueTests {
   [TestCase("var n = 0; k &= 1023; while ((k >>= 1) != 0) ++n; return n;")]
   [TestCase("var n = 0; k &= 63; while ((k -= 8) > 0) n += k; return n * 100 + k;")]
   [TestCase("var n = 0; k &= 63; do ++n; while ((k -= 8) > 0); return n * 100 + k;")]
-  [TestCase("var n = 0; for (; (n += 3) < k;) { } return n;")]
+  [TestCase("var n = 0; for (k &= 63; (n += 3) < k;) { } return n;")]
   [TestCase("var n = 0; for (n = 1; k > 5 && (n <<= 1) < 100; ) { } return n;")]
   [TestCase("return 1 + (k += 2) * k;"), TestCase("return k + (k -= 2) + k;"), TestCase("return (k *= 3) - 1;"), TestCase("return (k /= 3) - 1;"), TestCase("return (k %= 3) - 1;")]
   [TestCase("return (k &= 3) - 1;"), TestCase("return (k |= 3) - 1;"), TestCase("return (k ^= 3) - 1;"), TestCase("return (k <<= 3) - 1;"), TestCase("return (k >>= 1) - 1;"), TestCase("return (k >>>= 1) - 1;")]
