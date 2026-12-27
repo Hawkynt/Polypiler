@@ -9,7 +9,7 @@ namespace Polypiler.Tests.Acceptance.IR;
 /// The outcomes of the compiled storage reference fixture stay what one caller sees when the
 /// scenarios ask for them at once (#2718): its <c>Static</c> writes a static field they all share.
 /// </summary>
-[TestFixture]
+[TestFixture, Layer("core")]
 public sealed class StorageReferenceStepsTests {
 
   [TestCase(0, "3")]
