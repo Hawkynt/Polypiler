@@ -6,98 +6,60 @@ using Polypiler.Core.Frontends.JavaScript;
 namespace Polypiler.Tests.Backends.Rust;
 
 /// <summary>
-/// A row of a shared list written by a call that reads another row of the same list, <c>copyWord(T[i], T[i - 1])</c>
-/// (aead/tiaoxin.js, #3160): where the two positions cannot meet and the callee only reads the second row, that row is
-/// copied before the list is borrowed for the first; otherwise it stays refused.
+/// A copy into a whole row of a list of arrays that is shared, as a field keeps lists of its type (block/darkcrypt-khufu512.js,
+/// <c>table.set(rawSeed)</c> of a row of <c>octets</c>): the source is bound first, then the position, and the list is borrowed
+/// exclusive for the copy alone. A source that names the list, or calls what might, keeps it refused.
 /// </summary>
 [TestFixture]
 public sealed class SharedRowCopyEmitTests {
 
-  private static string Source(string call) => """
-    /** @param {uint8[]} dest @param {uint8[]} src */
-    function copyWord(dest, src) { for (let i = 0; i < 4; ++i) dest[i] = src[i]; }
-    /** @param {uint8[]} dest @param {uint8[]} src */
-    function copyOrZero(dest, src) { for (let i = 0; i < 4; ++i) dest[i] = src ? src[i] : 0; }
-    /** @param {uint8[]} a @param {uint8[]} b */
-    function swapWord(a, b) { for (let i = 0; i < 4; ++i) { const t = a[i]; a[i] = b[i]; b[i] = t; } }
-    class Box {
-      constructor() {
-        /** @type {uint8[][]} */
-        this.T3 = [];
-        for (let i = 0; i < 3; ++i) this.T3.push(new Uint8Array(4));
-        /** @type {uint8[][]} */
-        this.T4 = [];
-        for (let i = 0; i < 4; ++i) this.T4.push(new Uint8Array(4));
+  private const string Source = """
+    class Keeper {
+      /** @param {uint32[][]} t */
+      constructor(t) {
+        /** @type {uint32[][]} */
+        this.t = t;
       }
-      /** @param {uint8[][]} T @param {uint8[]} M */
-      round(T, M) {
-        const s = T.length;
-        let j = 0;
-        for (let i = s - 1; i > 0; --i) { CALL; j = i; }
-        for (let i = 0; i < 4; ++i) T[0][i] ^= M[i];
-      }
-      /** @param {int32} n @returns {int32} */
-      step(n) {
-        const m = new Uint8Array(4);
-        m[0] = n;
-        this.round(this.T3, m);
-        this.round(this.T4, m);
-        return this.T3[1][0] + this.T4[0][0];
+      /** @returns {uint32} */
+      sum() {
+        let s = 0;
+        for (let i = 0; i < this.t.length; i++) s = (s * 31 + this.t[i][0] + this.t[i][1] * 7 + this.t[i][2]) >>> 0;
+        return s;
       }
     }
-    /** @param {int32} n @returns {int32} */
-    export function f(n) { const b = new Box(); b.step(n); return b.step(n + 1); }
-    """.Replace("CALL", call, System.StringComparison.Ordinal);
+    /** @param {int32} k @returns {uint32[][]} */
+    function build(k) {
+      /** @type {uint32[][]} */
+      const rows = [new Uint32Array(3), new Uint32Array(3)];
+      const src = new Uint32Array([k, k * 2, k * 3]);
+      for (let r = 1; r >= 0; r--) {
+        const row = rows[r];
+        row.set(src);
+        row[r] = (row[r] + r + 7) >>> 0;
+        src[2] = (src[2] + row[0]) >>> 0;
+      }
+      return rows;
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) { return new Keeper(build(k)).sum() | 0; }
+    """;
 
-  private static string[] Problems(string call)
-    => [.. RustCrates.Check(JavaScriptFrontend.Import("rows.mjs", Source(call)).Module!).Select(problem => problem.Message)];
-
-  [TestCase("copyWord(T[i], T[i - 1])", Description = "the row before")]
-  [TestCase("copyWord(T[i - 1], T[i])", Description = "the row after")]
-  public void AnotherRowRead_IsCopiedFirst(string call) {
-    var module = JavaScriptFrontend.Import("rows.mjs", Source(call)).Module!;
-    Assert.That(RustCrates.Check(module), Is.Empty);
-    var text = RustCrates.ModuleText(RustCrates.Emit(module));
-    Assert.That(text, Does.Match(@"let row =\s+\w+\.borrow\(\)\["));
-    Assert.That(text, Does.Contain("ply_list_row_mut("));
-    Assert.That(text, Does.Match(@",\s+&row,?\s*\)"));
-  }
-
-  [Test]
-  public void AnotherRowReadByAParameterThatMayBeNull_IsCopiedFirstAsSome() {
-    var module = JavaScriptFrontend.Import("rows.mjs", Source("copyOrZero(T[i], T[i - 1]); copyOrZero(M, null)")).Module!;
-    Assert.That(RustCrates.Check(module), Is.Empty);
-    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Match(@"Some\(&row\)"));
-  }
+  private static string[] Problems(string source)
+    => [.. RustCrates.Check(JavaScriptFrontend.Import("rows.mjs", source).Module!).Select(problem => problem.Message)];
 
   [Test]
-  public void RowsOfTwoConstants_AreCopiedFirst() {
-    var module = JavaScriptFrontend.Import("rows.mjs", Source("copyWord(T[1], T[0])")).Module!;
-    Assert.That(RustCrates.Check(module), Is.Empty);
-    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Match(@"let row =\s+\w+\.borrow\(\)\["));
+  public void ACopyIntoARowOfASharedList_BorrowsTheListForTheCopy() {
+    Assert.That(Problems(Source), Is.Empty);
+    var text = RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("rows.mjs", Source).Module!));
+    Assert.That(text, Does.Match(@"let source = &?src;\s+let at = ply_list_index\(r, rows\.borrow\(\)\.len\(\)\);\s+ply_view_mut\(&mut rows\.borrow_mut\(\)\[at\], 0, source\.len\(\) as i32\)\s*\.copy_from_slice\(source\)"));
   }
 
-  [TestCase("copyWord(T[i], T[i])", Description = "the same position")]
-  [TestCase("copyWord(T[1], T[1])", Description = "the same constant")]
-  [TestCase("copyWord(T[i], T[j])", Description = "two variables, which may meet")]
-  [TestCase("copyWord(T[i], T[0])", Description = "a variable and a constant, which may meet")]
-  [TestCase("swapWord(T[i], T[i - 1])", Description = "the second row written too")]
-  public void AnotherRowThatMayBeTheSameOrIsWritten_IsRefused(string call)
-    => Assert.That(Problems(call), Has.Some.Contain("an array a shared list holds written in place"));
-
-  [TestCase("T[0].fill(0)", Description = "a row of a constant position")]
-  [TestCase("T[i].fill(7)", Description = "a row of a variable position")]
-  [TestCase("T[i - 1].fill(s)", Description = "a value of a variable")]
-  public void ARowFilled_IsFilledInPlace(string call) {
-    // aead/tiaoxin.js: this.T6[4].fill(0) of a list the object keeps and hands to its rounds.
-    var module = JavaScriptFrontend.Import("rows.mjs", Source(call)).Module!;
-    Assert.That(RustCrates.Check(module), Is.Empty);
-    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Match(@"ply_list_row_mut\(&mut t\.borrow_mut\(\), [^;]+\)\s*\.fill\("));
+  [TestCase("row.set(rows[1 - r]);", TestName = "ACopyOfARowOfTheSameSharedList_IsRefused")]
+  [TestCase("row.set(made(k));", TestName = "ACopyOfWhatACallMakes_IntoARowOfASharedList_IsRefused")]
+  public void ACopyIntoARowOfASharedListFromWhatMayBorrowIt_IsRefused(string copy) {
+    var source = Source.Replace("row.set(src);", copy, System.StringComparison.Ordinal)
+      + "\n/** @param {int32} k @returns {uint32[]} */\nfunction made(k) { return new Uint32Array([k, 1, 2]); }\n";
+    Assert.That(Problems(source), Has.Some.Contains("an array a shared list holds written in place"));
   }
-
-  [TestCase("T[T[0][0]].fill(0)", Description = "a position that reads the list")]
-  [TestCase("T[0].fill(T[1][0])", Description = "a value that reads the list")]
-  public void ARowFilledFromTheListItself_IsRefused(string call)
-    => Assert.That(Problems(call), Has.Some.Contain("an array a shared list holds written in place"));
 
 }

@@ -126,6 +126,7 @@ public sealed class CppTableTests {
   [TestCase("unused", false)]
   [TestCase("initializer", false)]
   [TestCase("computed", false)]
+  [Category("Slow")]
   public void AGlobal_IsATableWhereItIsOnlyRead(string use, bool isTable) {
     var array = IrType.Array(IrType.U32);
     var table = new IrGlobal("table", array, new IrIntrinsic(IrIntrinsicOp.ArrayOf, array, [U(3), use == "computed" ? new IrUnary(IrUnaryOp.BitNot, U(5)) : U(5)]));
@@ -156,7 +157,7 @@ public sealed class CppTableTests {
   }
 
   /// <summary>Test design 1: truth values, of which no frontend of the tests makes a table.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void ATableOfTruthValues_IsAConstant([Values] CppStandard standard) {
     var profile = AllProfiles.Single(candidate => candidate.Standard == standard);
     var flags = new IrModuleConst("flags", IrType.Array(IrType.Bool), [1, 0, 1]);
@@ -168,7 +169,7 @@ public sealed class CppTableTests {
   }
 
   /// <summary>A static field is declared in the header and stays what it is, for a copy from it too.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void AStaticFieldOfAClass_StaysAnArray([Values] CppStandard standard) {
     var profile = AllProfiles.Single(candidate => candidate.Standard == standard);
     var array = IrType.Array(IrType.I32);

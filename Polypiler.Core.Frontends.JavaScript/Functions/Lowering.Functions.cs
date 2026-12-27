@@ -26,6 +26,9 @@ internal sealed partial class Lowering {
   private IrLambda Lambda(Candidate candidate) {
     var model = types.ModelOf(candidate);
     var (outerModel, locals, returnType, receiver, assigned) = (this._model, this._locals.ToList(), this._returnType, this._receiver, this._assigned);
+    // The temporaries of the body are the lambda's own, declared at its start, not in the function around it (#3825).
+    var outerBound = this._bound.ToList();
+    this._bound.Clear();
     this._model = model;
     this._locals.Clear();
     if (candidate.Function is not ArrowFunctionExpression)
@@ -72,7 +75,7 @@ internal sealed partial class Lowering {
         statements.AddRange(this.Block(((FunctionBody)candidate.Function.Body).Body).Statements);
       }
 
-      var body = new IrBlock(statements);
+      var body = new IrBlock([.. this.TakeBound(), .. statements]);
       if (this._returnType != IrType.Void && !AlwaysReturns(body))
         throw this.Unsupported(candidate.Anchor, "a function that can end without returning its value");
 
@@ -87,6 +90,8 @@ internal sealed partial class Lowering {
       this._model = outerModel;
       this._locals.Clear();
       this._locals.AddRange(locals);
+      this._bound.Clear();
+      this._bound.AddRange(outerBound);
       (this._returnType, this._receiver, this._assigned) = (returnType, receiver, assigned);
       types.Enter(outerModel);
     }

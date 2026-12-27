@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/probes.golden: the probe of a class, an interface, an object and a type alias reads the alias as KTypeAlias with its target type, as the grammar imports type aliases since #3830 (source: the generated KotlinParser of kotlin.pgram on this branch, run on the probe as it is now)

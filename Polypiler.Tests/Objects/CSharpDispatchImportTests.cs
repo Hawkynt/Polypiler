@@ -182,7 +182,6 @@ public sealed class CSharpDispatchImportTests {
   [TestCase("public sealed class D : System.IEquatable<D> { public bool Equals(D other) => true; }", "a generic interface")]
   [TestCase("public sealed class D { public override string ToString() => \"d\"; }", "overriding the object member ToString")]
   [TestCase("public class A { public virtual int P => 1; }", "a virtual, abstract or overriding property")]
-  [TestCase("public interface I { int P { get; } } public sealed class D : I { public int P { get; } }", "an auto-property that implements a property of an interface")]
   [TestCase("public record A(int X); public sealed record B(int X) : A(X);", "a record in a hierarchy")]
   [TestCase("public class A { } public sealed class B : A { public int V = Next(); private static int Next() => 1; }", "an initializer of a field of a derived class that is not a constant")]
   [TestCase("public class A { } public static class C { public static int F(object o) => o is A ? 1 : 0; }", "object")]

@@ -87,6 +87,45 @@ public sealed class KeptArrayEmitTests {
   public void ACallerThatUsesTheArrayAfter_ThroughTheField_IsNotRefused(string tail)
     => Assert.That(Problems(Body(tail)), Has.None.Contain(Refusal));
 
+  /// <summary>
+  /// An element of a local list of arrays handed to a constructor that keeps it (#3807, asymmetric/sike.js's
+  /// <c>ladder3pt(pk[0], ..)</c>): the list's arrays nobody writes after stay alike with the field's copy; a write of one of
+  /// them after the call, through the list or a variable, or the list handed on, keeps the refusal.
+  /// </summary>
+  [TestCase("const h = new Holder(rows[0]);\n  return h.at(1) + rows[0][1] + rows[1][0];", false, TestName = "AnElementOfAListNobodyWritesAfter_IsCopied")]
+  [TestCase("const h = new Holder(rows[k & 1]);\n  return h.at(1) + rows[1][1];", false, TestName = "AnElementAtAVariableIndex_IsCopied")]
+  [TestCase("rows[0][2] = k;\n  const h = new Holder(rows[0]);\n  return h.at(2) + rows[0][1];", false, TestName = "AnElementWrittenBeforeTheCallOnly_IsCopied")]
+  [TestCase("const h = wrap(rows[0]);\n  return h.at(1) + rows[0][1];", false, TestName = "AnElementAFunctionHandsOn_IsCopied")]
+  [TestCase("const h = new Holder(rows[0]);\n  rows[0][1] = k;\n  return h.at(1);", true, TestName = "AnElementWrittenAfter_IsRefused")]
+  [TestCase("const h = new Holder(rows[0]);\n  const r = rows[0];\n  r[2] = k;\n  return h.at(2);", true, TestName = "AnElementWrittenAfterThroughAVariable_IsRefused")]
+  [TestCase("const h = new Holder(rows[0]);\n  zero(rows[1]);\n  return h.at(0);", true, TestName = "AnElementAFunctionWritesAfter_IsRefused")]
+  [TestCase("const h = new Holder(rows[0]);\n  zeroAll(rows);\n  return h.at(0);", true, TestName = "TheListHandedOnAfter_IsRefused")]
+  public void AnElementOfALocalList(string tail, bool refused) {
+    var problems = Problems("""
+
+      /** @param {int32[][]} list */
+      function zeroAll(list) { list[0][0] = 0; }
+      /** @param {int32} k @returns {int32} */
+      export function run(k) {
+        /** @type {int32[][]} */
+        const rows = [fresh(), fresh()];
+
+      """ + "  " + tail + "\n}\n");
+    Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
+  }
+
+  [Test]
+  public void AnElementOfAListParameter_IsRefused()
+    => Assert.That(Problems("""
+
+      /** @param {int32[][]} rows @param {int32} k @returns {int32} */
+      export function run(rows, k) {
+        const h = new Holder(rows[0]);
+        rows[0][1] = k;
+        return h.at(1);
+      }
+      """), Has.Some.Contain(Refusal));
+
   /// <summary>An array variable assigned again after the construction is not the field's array any more, so it is not forwarded.</summary>
   [Test]
   public void AnArrayVariableAssignedAgain_IsRefused()
