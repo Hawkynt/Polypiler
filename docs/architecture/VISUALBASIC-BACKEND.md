@@ -258,3 +258,23 @@ clocks (`PLY2657`).
   `dotnet build` of the pinned SDK, offline, and runs it: the prototype fixtures in every language
   version, the Visual Basic .NET fixtures as written and after the round trip, the generated project, and
   the bytes of `console.log` and `console.error` on their streams.
+
+## Cipher known-answer tests
+
+`polypiler-tooling cipher kat --targets visualbasic` ([#3238](https://github.com/Hawkynt/Polypiler/issues/3238))
+translates a Cipher algorithm file for `vbnet/vb16.9` into `src/`, writes a C# test project that
+references the generated `.vbproj` (`Templates/Kat.Tests.VisualBasic.csproj.txt`) and runs
+`dotnet test`. The library is compiled by the project the backend writes, warnings as errors. The
+driver is the one of the C# target (`Templates/KatTests.cs.txt`): it works on the compiled assembly by
+reflection, so names count with their case. What it reaches a translation through:
+
+| What the vector does | What the driver uses |
+| --- | --- |
+| names its algorithm | an element of a list or an array a field of the module holds, whose `name` is the name |
+| makes the instance | `CreateInstance` |
+| sets a property | the property, else the field, else the method `set_<name>` of a setter with a type of its own, else the one member named so with a number after it, where another differs from the name by case alone |
+| calls a method | the method of the name, optional parameters left out, else the one numbered as a property is |
+| gives a value | the declared type: numbers with a range check, `String`, `BigInteger`, arrays, `List(Of T)`, `Nothing` for null and undefined |
+| expects bytes | a sequence of whole numbers from 0 to 255 |
+
+`--targets vbscript` translates and runs nothing yet.
