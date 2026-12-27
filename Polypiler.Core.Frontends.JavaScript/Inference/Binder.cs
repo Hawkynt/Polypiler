@@ -544,7 +544,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   }
 
   /// <summary>The <c>/** … */</c> comment that ends right before a node, with nothing but white space between the two, or <see langword="null"/>.</summary>
-  private string? Documentation(Node node) {
+  private string? Documentation(Node node) => DocumentationOf(source, node);
+
+  /// <summary>The <c>/** … */</c> comment in a source that ends right before a node, with nothing but white space between the two, or <see langword="null"/>.</summary>
+  internal static string? DocumentationOf(string source, Node node) {
     var before = source[..node.Start].TrimEnd();
     var open = before.LastIndexOf("/**", System.StringComparison.Ordinal);
     return before.EndsWith("*/", System.StringComparison.Ordinal) && open >= 0 && before.IndexOf("*/", open + 3, System.StringComparison.Ordinal) == before.Length - 2

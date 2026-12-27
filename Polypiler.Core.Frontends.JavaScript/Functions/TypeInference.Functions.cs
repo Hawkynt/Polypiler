@@ -10,13 +10,17 @@ namespace Polypiler.Core.Frontends.JavaScript.Inference;
 /// function declaration inside a function - is a function of its own whose parameters take what the
 /// calls through its values pass, as the parameters of a function of the file take what its calls
 /// pass; the functions a value may be share one signature (<see cref="FunctionShape"/>): a
-/// parameter of a nested function is a double unless the program proves an integer (#1137).
+/// parameter of a nested function is a double unless the program proves an integer (#1137), or what the JSDoc of a
+/// nested function declaration states (#2916).
 /// </summary>
 internal sealed partial class TypeInference {
 
   /// <summary>Makes the candidate of a nested function, with the variables of the functions around it, and binds its body.</summary>
   private Candidate Nest(FunctionModel parent, IFunction function, string name, IReadOnlyDictionary<string, Variable> scope) {
-    var candidate = new Candidate(name, (Node)function, function) { Parent = parent, Scope = scope };
+    // A function declaration inside a function states its parameters and its result in its JSDoc, as one of the file does (#2916).
+    var candidate = new Candidate(name, (Node)function, function) {
+      Parent = parent, Scope = scope, Documentation = function is FunctionDeclaration declaration ? Binder.DocumentationOf(source, declaration) : null
+    };
     this.ModelOf(candidate);
     return candidate;
   }
@@ -42,7 +46,7 @@ internal sealed partial class TypeInference {
         if (parameters[index] is { Declared: null } parameter)
           changed |= this.Pass(parameter, this.Of(call.Arguments[index]), call.Arguments[index]) | this.Alias(model, call.Arguments[index], parameter.Type);
         else
-          changed |= this.Nulled(parameters[index], this.Of(call.Arguments[index]));
+          changed |= this.Stated(model, this.ModelOf(member), this.ModelOf(member), parameters[index], call.Arguments[index]);
     }
 
     return changed;

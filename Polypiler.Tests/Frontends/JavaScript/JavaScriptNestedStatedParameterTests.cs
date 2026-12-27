@@ -1,0 +1,117 @@
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Cli;
+using Polypiler.Core;
+using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Backends.Perl;
+using Polypiler.Core.Backends.Python;
+using Polypiler.Core.Backends.Rust;
+using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+
+namespace Polypiler.Tests.Frontends.JavaScript;
+
+/// <summary>
+/// A function declaration inside a function states its parameters in its JSDoc, as one of the file does (#2916): the
+/// <c>evalEvenStrategy(Echall, [], …)</c> of asymmetric/sqisign.js, whose <c>@param {XzPoint[]} points</c> took the
+/// <c>float64[]</c> of the empty literal before and was refused. The expected values are node's.
+/// </summary>
+[TestFixture]
+public sealed class JavaScriptNestedStatedParameterTests {
+
+  private const string Source = """
+    class P { constructor(x) { this.x = x; } }
+    /** @param {P} p @returns {P} doubled */
+    function twice(p) { return new P(p.x * 2); }
+    class Q {
+      /** @param {P[]} points @returns {int32} count */
+      count(points) { return points.length; }
+    }
+    /** @param {int32} k @returns {number} result */
+    export function f(k) {
+      /** @param {P[]} points @returns {number} sum */
+      function scale(points) { let s = 0; for (let i = 0; i < points.length; ++i) { points[i] = twice(points[i]); s += points[i].x; } return s + points.length; }
+      /** @param {P[]} points @returns {number} grown */
+      function grow(points) { points.push(new P(k)); return points.length * 10 + points[0].x; }
+      /** @param {string[]} names @returns {int32} count */
+      function words(names) { return names.length; }
+      return scale([]) * 100000 + scale([new P(k)]) * 1000 + grow([]) * 10 + words([]) + new Q().count([]);
+    }
+    """;
+
+  private static ImportResult Import(string source) => JavaScriptFrontend.Import("nested.mjs", source);
+
+  private static IrModule Imported() {
+    var result = Import(Source);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
+    return result.Module!;
+  }
+
+  /// <summary>
+  /// Happy path, boundaries and equivalence classes: an empty literal and one of an element where a nested function states an array
+  /// of a class - read for its elements, stored into, pushed into - one where it states an array of strings, and one where a method
+  /// states an array of a class, in the interpreter and in C#.
+  /// </summary>
+  [TestCase(3, 7130.0)]
+  [TestCase(0, 1100.0)]
+  public void AnEmptyLiteral_WhereANestedFunctionStatesAnArray_IsAnEmptyOneOfIt(int k, double node) {
+    var module = Imported();
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(module, "f", [k])), Is.EqualTo(node));
+    Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [k])), Is.EqualTo(node));
+  }
+
+  /// <summary>
+  /// Equivalence class: a list the file makes by pushes, passed on where a nested function states <c>uint8[]</c>, takes the rules a
+  /// call of a function of the file does - the stated Array a list, the stated bytes a hint - as the <c>decodeSignature(signedMessage)</c>
+  /// of asymmetric/sqisign.js does (node gives 41032 and 41002).
+  /// </summary>
+  [TestCase(3, 41032.0)]
+  [TestCase(0, 41002.0)]
+  public void AListPassedOn_WhereANestedFunctionStatesAnArray_IsTheList(int k, double node) {
+    var result = Import("""
+      /** @param {uint8[]} data @returns {number} r */
+      function outer(data) {
+        /** @param {uint8[]} bytes @returns {number} first */
+        function head(bytes) { return bytes[0] * 10 + bytes.length; }
+        return head(data);
+      }
+      /** @param {int32} k @returns {number} result */
+      export function f(k) { const sm = []; sm.push(k); sm.push(2); return outer(sm) + outer([4]) * 1000; }
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    var module = result.Module!;
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(module, "f", [k])), Is.EqualTo(node));
+    Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [k])), Is.EqualTo(node));
+  }
+
+  /// <summary>Python, Perl and Rust write the module.</summary>
+  [Test]
+  public void EveryTarget_WritesTheModule() {
+    var module = Imported();
+    Assert.That(PythonEmitter.Check(IrBlockValues.Lower(module, PythonEmitter.BlockValueForms), PythonProfile.Default), Is.Empty);
+    Assert.That(PerlEmitter.Check(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), Is.Empty);
+    Assert.That(RustEmitter.Check(RustEmitter.Legalize(module, () => PrecomputedImplementations.Module, RustProfile.Default), RustProfile.Default), Is.Empty);
+  }
+
+  /// <summary>Error path: a literal of numbers where a nested function states an array of a class stays refused, by name.</summary>
+  [Test]
+  public void ALiteralOfNumbers_WhereANestedFunctionStatesAnArrayOfAClass_IsRefused() {
+    var result = Import("""
+      class P { constructor(x) { this.x = x; } }
+      /** @param {int32} k @returns {number} result */
+      export function f(k) {
+        /** @param {P[]} points @returns {int32} count */
+        function count(points) { return points.length; }
+        return count([1]) + k;
+      }
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
+      Has.Some.Contains("int32 where P is expected"));
+  }
+}
