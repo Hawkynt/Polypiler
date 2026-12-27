@@ -1,9 +1,14 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Cli;
 using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -126,6 +131,129 @@ public sealed class JavaScriptKeptViewTests {
     Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, function, arguments)), Is.EqualTo(node));
     var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
     Assert.That(Convert.ToDouble(compiled.Method(function).Invoke(null, arguments)), Is.EqualTo(node), "C#");
+  }
+
+  /// <summary>
+  /// More ways a kept view and its array are read and written after: the view assigned again before and after it is kept, captured
+  /// by a function, kept in a loop, written by another function, kept in part, kept beside the array it is of, kept by an exported
+  /// function and of 32-bit elements. Each entry is <c>f(4)</c> of node.
+  /// </summary>
+  private const string Shapes = """
+    class Key {
+      /** @param {uint8[]} seed */
+      constructor(seed) { /** @type {uint8[]} */ this.seed = seed; }
+    }
+    class Part {
+      /** @param {uint8[]} seed */
+      constructor(seed) { /** @type {uint8[]} */ this.seed = seed.subarray(1); }
+    }
+    class Wide {
+      /** @param {int32[]} v */
+      constructor(v) { /** @type {int32[]} */ this.v = v; }
+    }
+    class Box { constructor() { /** @type {uint8[]} */ this.v = new Uint8Array(1); } }
+    /** @param {int32} n @returns {uint8[]} */
+    function made(n) { const d = new Uint8Array(n + 6); for (let i = 0; i < d.length; ++i) d[i] = i + 1; return d; }
+    /** @param {uint8[]} x */
+    function written(x) { x[0] = 66; x.fill(3, 1); }
+    /** @param {Box} b @param {uint8[]} v */
+    export function put(b, v) { b.v = v; }
+    /** @param {int32} n @returns {int32} */
+    export function before(n) { const d = made(n); let s = d.subarray(1, 5); s = d.subarray(2, 4); const k = new Key(s); k.seed[0] = 77; return d[2] * 100 + s[0] + k.seed.length; }
+    /** @param {int32} n @returns {int32} */
+    export function after(n) { const d = made(n); let s = d.subarray(1, 5); const k = new Key(s); s = d.subarray(3); s[0] = 55; k.seed[2] += 1; return d[3] * 100 + k.seed.length * 10 + s.length; }
+    /** @param {int32} n @returns {int32} */
+    export function captured(n) { const d = made(n); const s = d.subarray(1, 5); const g = () => s[0]; const k = new Key(s); k.seed[0] = 77; return g() * 100 + k.seed.length; }
+    /** @param {int32} n @returns {int32} */
+    export function loop(n) {
+      const d = made(n), keys = [];
+      for (let i = 0; i < 3; ++i) { const s = d.subarray(i, i + 2); keys.push(new Key(s)); }
+      keys[1].seed[0] = 77;
+      let t = 0;
+      for (const k of keys) t += k.seed[0] + k.seed[1];
+      return t;
+    }
+    /** @param {int32} n @returns {int32} */
+    export function writer(n) { const d = made(n); const s = d.subarray(1, 5); const k = new Key(s); written(s); return k.seed[0] * 100 + k.seed[1] * 10 + d[5]; }
+    /** @param {int32} n @returns {int32} */
+    export function part(n) { const d = made(n); const s = d.subarray(1, 5); const k = new Part(s); k.seed[0] = 77; return d[2] * 100 + k.seed.length * 10 + s.length; }
+    /** @param {int32} n @returns {int32} */
+    export function beside(n) { const d = made(n); const s = d.subarray(1, 5); const k = new Key(s), l = new Key(d); l.seed[1] = 99; return k.seed[0] * 100 + l.seed.length + k.seed.length; }
+    /** @param {int32} n @returns {int32} */
+    export function outside(n) { const d = made(n); const s = d.subarray(1, 5); const b = new Box(); put(b, s); b.v[0] = 77; return d[1] * 100 + b.v.length; }
+    /** @param {int32} n @returns {int32} */
+    export function wide(n) { const d = new Int32Array(n + 4); const s = d.subarray(2, 6); const k = new Wide(s); k.v[1] = -5; s[0] = 1000; return d[3] * 100 + d[2] + k.v.length; }
+    """;
+
+  private static readonly (string Name, int Node)[] _shapes = [
+    ("before", 7779), ("after", 5647), ("captured", 7704), ("loop", 165), ("writer", 6636), ("part", 7734), ("beside", 9914), ("outside", 7704), ("wide", 504),
+  ];
+
+  private static readonly Lazy<IrModule> _shaped = new(() => {
+    var imported = JavaScriptFrontend.Import("shapes.mjs", Shapes);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(IrVerifier.Verify(imported.Module!), Is.Empty);
+    return imported.Module!;
+  });
+
+  private static readonly Lazy<GeneratedCSharp> _shapedCSharp = new(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(_shaped.Value, CSharpProfile.Default)[0].Content, false));
+
+  private static IEnumerable<TestCaseData> ShapeCases() => _shapes.Select(shape => new TestCaseData(shape.Name, shape.Node));
+
+  /// <summary>Equivalence: the kept view and the array it is of stay one memory whatever is done with the variable beside it.</summary>
+  [TestCaseSource(nameof(ShapeCases))]
+  public void AKeptView_StaysTheMemoryOfItsArray(string function, int node) {
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(_shaped.Value, function, [4])), Is.EqualTo(node));
+    Assert.That(Convert.ToDouble(_shapedCSharp.Value.Method(function).Invoke(null, [4])), Is.EqualTo(node), "C#");
+  }
+
+  /// <summary>Happy path in the targets themselves: CPython and perl compute what node computes.</summary>
+  [TestCase("python", "py"), TestCase("perl", "pm"), Category("EndToEnd")]
+  public void TheTargets_ComputeWhatNodeComputes(string target, string extension) {
+    var directory = Directory.CreateTempSubdirectory("polypiler-kept-view-").FullName;
+    try {
+      var source = Path.Combine(directory, "shapes.mjs");
+      File.WriteAllText(source, Shapes);
+      using var messages = new StringWriter();
+      Assert.That(Program.Run(["translate", source, "--from", "javascript", "--to", target, "--output", directory], messages, messages), Is.Zero, messages.ToString());
+      var written = Directory.GetFiles(directory, "*." + extension, SearchOption.AllDirectories).Single();
+      var text = File.ReadAllText(written);
+      var names = _shapes.Select(shape => shape.Name);
+      var run = target == "python"
+        ? Run("python3", ["-I", "-c", text + "\n\nprint(" + string.Join(", ", names.Select(name => $"int({name}(4))")) + ")\n"])
+        : Run(Polypiler.Tests.Backends.Perl.PerlTool.Executable, ["-e", $"require '{written.Replace('\\', '/')}'; print join(' ', {string.Join(", ", names.Select(name => $"{PerlPackage(text)}::{name}(4)"))});"]);
+      Assert.That(run, Is.EqualTo(string.Join(" ", _shapes.Select(shape => shape.Node))), text);
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  private static string PerlPackage(string text) => text.Split('\n').First(line => line.StartsWith("package ", StringComparison.Ordinal))["package ".Length..].Trim(' ', ';', '\r', '{');
+
+  private static string Run(string program, IEnumerable<string> arguments) {
+    var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true };
+    foreach (var argument in arguments)
+      start.ArgumentList.Add(argument);
+    using var process = Process.Start(start)!;
+    var errors = process.StandardError.ReadToEndAsync();
+    var output = process.StandardOutput.ReadToEnd();
+    process.WaitForExit();
+    Assert.That(process.ExitCode, Is.Zero, errors.Result);
+    return output.Trim();
+  }
+
+  /// <summary>Equivalence class: Rust, which has no type for a memory, refuses the kept view by name.</summary>
+  [Test]
+  public void Rust_RefusesTheKeptViewByName()
+    => Assert.That(RustEmitter.Check(_shaped.Value, RustProfile.Default).Select(problem => problem.Message), Has.Some.Contains("memory<u8>"));
+
+  /// <summary>Error path: a view given by a conditional, a view of an Array and the identity of two views are refused by name, never copied.</summary>
+  [TestCase("const d = made(n); const s = n > 0 ? d.subarray(1, 3) : d; const k = new Key(s, 1); return k.seed.length;", "kept in a field, which is a view not made of a typed array here")]
+  [TestCase("const d = made(n); const s = d.subarray(1, 3); const k = new Key(s, 1); return k.seed === s ? 1 : 0;", "===")]
+  [TestCase("/** @type {float64[]} */ const d = [1, 2, 3]; const s = d.subarray(1); const k = new Key(s, 1); return k.seed.length;", "subarray")]
+  public void WhatIsNoViewOfATypedArray_IsRefusedByName(string body, string named) {
+    var imported = JavaScriptFrontend.Import("refused.mjs", Source + "\n/** @param {int32} n @returns {int32} */\nexport function refused(n) { " + body + " }\n");
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message), Has.Some.Contains(named));
   }
 
 }
