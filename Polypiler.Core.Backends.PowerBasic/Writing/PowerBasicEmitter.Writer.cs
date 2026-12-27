@@ -82,6 +82,7 @@ public static partial class PowerBasicEmitter {
       foreach (var global in module.Globals)
         this._globals[global.Name] = this.Take(PowerBasicNaming.Valid(global.Name, "Global"));
 
+      this._escape = this.Releases ? AllocationEscape.Of(module) : null;
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
       var procedures = new List<PbProcedure>();
       var needsInit = module.Globals.Count > 0 || module.Constants.Any(constant => constant.Type.IsArray);
@@ -110,8 +111,10 @@ public static partial class PowerBasicEmitter {
         shared.Add(new PbShared(new(PendingName, new("INTEGER"))));
         procedures.Add(this.Caught());
       }
+      procedures = this.Released(procedures);
       shared.InsertRange(0, [.. this.PoolDeclarations(), .. this.ListDeclarations()]);
       procedures.AddRange(this.PoolProcedures());
+      procedures.AddRange(this.ReleaseProcedures());
       procedures.AddRange(this.ListProcedures());
       declarations.AddRange(shared.Select((declaration, index) => declaration with { Leading = index == 0 ? PbTrivia.Blank : PbTrivia.None }));
       declarations.AddRange(procedures.Select(procedure => procedure with { Leading = PbTrivia.Blank }));

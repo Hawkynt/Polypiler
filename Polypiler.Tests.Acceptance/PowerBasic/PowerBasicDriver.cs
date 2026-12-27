@@ -70,7 +70,8 @@ internal static class PowerBasicDriver {
   /// <param name="names">The PowerBASIC name of each function.</param>
   /// <param name="calls">The calls, each of which <see cref="Crosses"/>.</param>
   /// <param name="profile">The profile, which names the dialect.</param>
-  public static IReadOnlyList<string> Outcomes(PowerBasicRunner runner, IReadOnlyList<GeneratedFile> files, IrModule module, IReadOnlyDictionary<string, string> names, IReadOnlyList<PrototypeCall> calls, string profile) {
+  /// <param name="passes">The target passes the files were written with, which a program cut to a batch is written with again; all by default.</param>
+  public static IReadOnlyList<string> Outcomes(PowerBasicRunner runner, IReadOnlyList<GeneratedFile> files, IrModule module, IReadOnlyDictionary<string, string> names, IReadOnlyList<PrototypeCall> calls, string profile, TargetPassOptions? passes = null) {
     var functions = calls.Select(call => module.Functions.First(function => function.Name == call.Method)).ToList();
     var outcomes = new string[calls.Count];
     var pending = new Stack<IrFunction[]>(functions.Distinct().Chunk(ProceduresPerProgram).Reverse());
@@ -81,7 +82,7 @@ internal static class PowerBasicDriver {
       // PB-Compiler builds a standalone program into one 64 KiB segment, and a large module fills it.
       var pruned = Pruned(module, batch);
       var (batchFiles, batchNames) = pruned.Functions.Count == module.Functions.Count ? (files, names)
-        : (PowerBasicEmitter.Emit(pruned, dialect, TargetPassOptions.Default).Files, PowerBasicEmitter.FunctionNames(pruned, dialect));
+        : (PowerBasicEmitter.Emit(pruned, dialect, passes ?? TargetPassOptions.Default).Files, PowerBasicEmitter.FunctionNames(pruned, dialect));
       var lines = Run(runner, batchFiles, batch, batchNames, [.. indexes.Select(index => calls[index])], [.. indexes.Select(index => functions[index])], profile);
       if (lines is null) {
         // Too large a program to run: its procedures go into two programs.
