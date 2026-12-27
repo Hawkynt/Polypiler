@@ -9,8 +9,9 @@ namespace Polypiler.Core.IR;
 /// costs more than the operators and hides the expression it stands in from the emitter (a product of
 /// 64-bit words masked to 64 bits). A wrapper returns one expression of its parameters, each read once and in their order,
 /// built only of constants and of operators that cannot trap: the wrapping arithmetic, the bitwise
-/// operators and the shifts of integers, their complement and wrapping negation (#3355), the wrapping conversions between them, and the bitwise
-/// operators, the sum, the difference and the product of the arbitrary-precision integer. Its
+/// operators and the shifts of integers, their complement and wrapping negation (#3355), the wrapping
+/// conversions between them, and the bitwise operators, the complement, the negation, the sum, the
+/// difference and the product of the arbitrary-precision integer. Its
 /// arguments are then evaluated as the call evaluates them, once each and in the same order; the
 /// emitter writes the operators for the function they now stand in (in Perl under its <c>use integer</c>
 /// or without).

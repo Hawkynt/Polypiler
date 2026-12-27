@@ -55,7 +55,8 @@ def mix(a: int, b: int) -> int:
 
 Under a mask by a non-negative integer constant, through any depth of the operators above. With the
 operator wrappers the IR inlines at their calls (`IrWrappers`, shared with the Perl backend), the
-Cipher corpus's `OpCodes.Add32(a, b)` and friends reach the pass as plain operators.
+Cipher corpus's `OpCodes.Add32(a, b)` and friends reach the pass as plain operators, `OpCodes.Not32(a)`
+(a complement, #3355) among them.
 
 ## When it must not fire
 
