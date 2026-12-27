@@ -85,16 +85,31 @@ public sealed class ErrorMakerEmitTests {
       export function f(n) { if (n < 0) { throw bad('x'); } return n + FIRST.message.length; }
       """), Is.Not.Empty);
 
-  /// <summary>An exported maker goes as well: no Rust signature gives an exception out, so it could not be written anyway.</summary>
+  /// <summary>An exported maker goes as well, since no Rust signature gives an exception out; the crate's header names it, so the export is not lost without a word.</summary>
   [Test]
-  public void AnExportedMaker_IsMadeInPlace_AndNotWritten() {
-    var text = Emitted("""
+  public void AnExportedMaker_IsMadeInPlace_AndNamedAsACaveat() {
+    var module = JavaScriptFrontend.Import("maker.mjs", """
       /** @param {string} s @returns {Error} */
       export function bad(s) { return new Error('bad ' + s); }
       /** @param {number} n @returns {number} */
       export function f(n) { if (n < 0) { throw bad('x'); } return n; }
-      """);
-    Assert.That(text, Does.Not.Contain("fn bad"));
+      """).Module!;
+    Assert.That(RustCrates.Check(module).Select(problem => problem.Message), Is.Empty);
+    var files = RustCrates.Emit(module);
+    Assert.That(RustCrates.ModuleText(files), Does.Not.Contain("fn bad"));
+    Assert.That(RustCrates.Text(files, "src/lib.rs"), Does.Contain("Caveat: the exported function 'bad' is not written"));
+  }
+
+  /// <summary>A maker the module keeps to itself goes without a caveat: no export is lost.</summary>
+  [Test]
+  public void APrivateMaker_IsNoCaveat() {
+    var module = JavaScriptFrontend.Import("maker.mjs", """
+      /** @param {string} s @returns {Error} */
+      function bad(s) { return new Error('bad ' + s); }
+      /** @param {number} n @returns {number} */
+      export function f(n) { if (n < 0) { throw bad('x'); } return n; }
+      """).Module!;
+    Assert.That(RustCrates.Text(RustCrates.Emit(module), "src/lib.rs"), Does.Not.Contain("Caveat: the exported function"));
   }
 
 }

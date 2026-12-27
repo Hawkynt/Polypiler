@@ -10,7 +10,7 @@ namespace Polypiler.Core.Backends.Rust.Emit;
 /// thrown wherever it is called, <c>throw unknownGroup(selector)</c> (asymmetric/diffie-hellman.js, #3798): a crate has no exception
 /// value to hand back, but it has the throw of a new one. Each throw takes the function's construction, its parameters standing for
 /// the call's arguments, and the function goes - also one the module exports, as a function of a script is (FunctionCollector),
-/// since no Rust signature gives an exception out. Only where that changes nothing: every argument of every call gives its value and
+/// since no Rust signature gives an exception out; the crate's header names such an export as a caveat. Only where that changes nothing: every argument of every call gives its value and
 /// does nothing else and cannot trap (a variable, a constant, their text, a concatenation of them), so reading it once, twice or
 /// never is the same, and the function is called nowhere else and is no method, global initializer or value.
 /// </summary>
@@ -51,7 +51,10 @@ internal static class ErrorMakers {
       var body = Block(function.Body, makers);
       return ReferenceEquals(body, function.Body) ? function : function with { Body = body };
     }).ToList();
-    return module with { Functions = functions };
+    // An exported maker is not lost without a word: the crate's header names it (#3783 makes such notes PLY1108).
+    var dropped = makers.Values.Where(maker => maker.IsPublic)
+      .Select(maker => $"the exported function '{maker.Name}' is not written, as it only makes an exception and no Rust signature gives one out; each throw of its call throws that exception in place");
+    return module with { Functions = functions, Caveats = [.. module.Caveats, .. dropped] };
   }
 
   /// <summary>The construction a function gives back as its only statement: a new exception of the library; <see langword="null"/> for any other body.</summary>
