@@ -54,6 +54,56 @@ public sealed class JavaScriptVoidCallbackTests {
       const s = apply(function (b) { return b + 1; }, a);
       return (r === undefined ? -100 : r * 100) + (s === undefined ? -1 : s * 1);
     }
+    function hand(f, x) { return f(x); }
+    function late(x) { return later(x); }
+    function later(x) { return latest(x); }
+    function latest(x) { return [x, x + 1]; }
+    /** @param {number} a @returns {number} */
+    export function typedLate(a) {
+      let total = 0;
+      hand((b) => { total += b; }, a);
+      const r = hand((b) => late(b), a);
+      return total + r.length + r[1];
+    }
+    class Holder {
+      constructor() { this.call = null; }
+      hold(f) { this.call = f; }
+      run(x) { return this.call(x); }
+    }
+    /** @param {number} a @returns {number} */
+    export function held(a) {
+      let total = 0;
+      const first = new Holder();
+      first.hold((b) => { total += b; });
+      const nothing = first.run(a);
+      const second = new Holder();
+      second.hold((b) => b + 1);
+      const r = second.run(a);
+      return total * 100 + (nothing === undefined ? 10 : 20) + (r === undefined ? -1 : r * 1);
+    }
+    function either(f, x) { return f(x); }
+    /** @param {number} a @returns {number} */
+    export function neverEnds(a) {
+      let total = 0;
+      either((b) => { total += b; }, a);
+      if (a < 0) either((b) => { throw new Error('negative'); }, a);
+      return total;
+    }
+    let logged = 0;
+    function log(x) { logged += x; }
+    function big(x) { if (x > 1) return x; }
+    function choose(x) { if (x > 4) return log(x); return big(x); }
+    function call(f, x) { return f(x); }
+    /** @param {number} a @returns {number} */
+    export function yieldsACall(a) {
+      logged = 0;
+      const r = call((b) => log(b), a);
+      const s = call((b) => b + 1, a);
+      const chosen = choose(a);
+      let kept = big(a);
+      if (a > 4) kept = log(a);
+      return logged * 100 + (r === undefined ? 7 : 1) + (s === undefined ? -1 : s * 1) + (chosen === undefined ? 10 : 20) + (kept === undefined ? 30 : 60);
+    }
     """;
 
   private static ImportResult _imported = null!;
@@ -90,6 +140,47 @@ public sealed class JavaScriptVoidCallbackTests {
   public void ANestedFunctionThatCanEndWithoutItsValue_ReturnsUndefined(double a, double expected) {
     Assert.That(System.Convert.ToDouble(IrInterpreter.Call(_imported.Module!, "through", [a])), Is.EqualTo(expected), "interpreter");
     Assert.That(System.Convert.ToDouble(_compiled.Method("through").Invoke(null, [a])), Is.EqualTo(expected), "C#");
+  }
+
+  /// <summary>
+  /// Boundary: the value-returning callback's type is known only after the one that returns nothing is, through three functions of the
+  /// file; the place still holds the list or undefined.
+  /// </summary>
+  [TestCase(-1.0, 1.0)]
+  [TestCase(0.0, 3.0)]
+  [TestCase(5.0, 13.0)]
+  public void AValueTypedAfterTheCallbackThatReturnsNothing_SharesTheParameter(double a, double expected) => BothYield("typedLate", a, expected);
+
+  /// <summary>Equivalence class: the callbacks reach their call through a field of an object, and the result is a number.</summary>
+  [TestCase(-1.0, -90.0)]
+  [TestCase(0.0, 11.0)]
+  [TestCase(5.0, 516.0)]
+  public void CallbacksAFieldHolds_ShareTheResult(double a, double expected) => BothYield("held", a, expected);
+
+  /// <summary>Equivalence class: a callback that never ends but by throwing, beside one that returns nothing, says nothing about the result.</summary>
+  [TestCase(0.0, 0.0)]
+  [TestCase(5.0, 5.0)]
+  public void ACallbackThatOnlyThrows_LeavesTheResultNothing(double a, double expected) => BothYield("neverEnds", a, expected);
+
+  /// <summary>
+  /// Equivalence class: what is returned or assigned is a call of a function that returns nothing, which runs and yields undefined - of
+  /// a concise arrow, of a function of the file beside one that returns a value, and into a variable that may be undefined.
+  /// </summary>
+  [TestCase(-1.0, -53.0)]
+  [TestCase(2.0, 290.0)]
+  [TestCase(5.0, 1553.0)]
+  public void ACallThatReturnsNothing_RunsAndYieldsUndefined(double a, double expected) => BothYield("yieldsACall", a, expected);
+
+  /// <summary>Error path: the undefined of a call inside an expression is refused by name, which the IR has no expression for.</summary>
+  [Test]
+  public void ACallThatReturnsNothingInsideAnExpression_IsRefusedByName() {
+    var result = JavaScriptFrontend.Import("snippet.mjs", "let t = 0; function log(x) { t += x; } function big(x) { if (x > 1) return x; } /** @param {number} a */ export function f(a) { const r = a > 4 ? log(a) : big(a); return r === undefined ? -1 : t; }");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'the undefined of log(a) inside an expression' is not supported yet"));
+  }
+
+  private static void BothYield(string function, double a, double expected) {
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(_imported.Module!, function, [a])), Is.EqualTo(expected), "interpreter");
+    Assert.That(System.Convert.ToDouble(_compiled.Method(function).Invoke(null, [a])), Is.EqualTo(expected), "C#");
   }
 
 }

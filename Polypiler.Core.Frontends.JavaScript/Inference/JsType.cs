@@ -529,13 +529,17 @@ internal sealed record JsType {
 
     // An absent value joins any value to that value, which may then be absent as well (#1322).
     if (first.IsAbsent || second.IsAbsent) {
-      var present = first.Kind == JsKind.Null ? second.Present : second.Kind == JsKind.Null ? first.Present : Join(first.Present, second.Present);
       var isNull = first.MayBeNull || second.MayBeNull;
+      var isUndefined = first.MayBeUndefined || second.MayBeUndefined;
+      // The undefined of a function that returns nothing is one of the absent values where the other side may be undefined too (#2999).
+      var present = first.Kind == JsKind.Null || (isUndefined && first.Kind == JsKind.Undefined && second.Kind != JsKind.Null) ? second.Present
+        : second.Kind == JsKind.Null || (isUndefined && second.Kind == JsKind.Undefined) ? first.Present
+        : Join(first.Present, second.Present);
       // A record that null reaches is an object of a class made for its keys, which may be null as a struct may not (#2793).
       if (isNull && present is { Kind: JsKind.Record, Shape: { } shape } && shape.Registry.Classes.Alone(shape) is { } made)
         present = Object(made);
 
-      var absent = Absent(present, isNull, first.MayBeUndefined || second.MayBeUndefined);
+      var absent = Absent(present, isNull, isUndefined);
       // A hole stays one whatever else an element is (#2732).
       return (first.IsHole || second.IsHole) && absent is { Kind: JsKind.Number, MayBeUndefined: true } ? absent with { IsHole = true } : absent;
     }
