@@ -56,10 +56,11 @@ public static class IrViews {
       return null;
 
     var first = arguments.Count > 0 ? arguments[0] : IrType.Void;
-    bool Numbers(IrType type) => (type.IsSequence || type.IsMemory) && type.Element!.IsNumeric;
-    bool View(IrType type) => type.IsView && type.Element!.IsNumeric;
-    bool Memory(IrType type) => type.IsMemory && type.Element!.IsNumeric;
-    bool Writable(IrType type) => type.Kind == IrTypeKind.Span && type.Element!.IsNumeric;
+    // A type that may be null has no element of its own: it is no view, which the operations refuse rather than read (#3842).
+    bool Numbers(IrType type) => (type.IsSequence || type.IsMemory) && type.Element is { IsNumeric: true };
+    bool View(IrType type) => type.IsView && type.Element is { IsNumeric: true };
+    bool Memory(IrType type) => type.IsMemory && type.Element is { IsNumeric: true };
+    bool Writable(IrType type) => type.Kind == IrTypeKind.Span && type.Element is { IsNumeric: true };
     bool Words() => arguments.Skip(1).All(type => type.IsWord);
     bool Pair() => arguments.Count == 2 && View(first) && arguments[1].Element == first.Element;
     // A memory is made of an array or of a memory, never of a span, which lives on the stack only.
