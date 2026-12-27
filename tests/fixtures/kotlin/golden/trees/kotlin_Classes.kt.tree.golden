@@ -169,7 +169,7 @@ KFile(At: 0:0, Declarations: [
       KAssignment(At: 162:9, Operator: "=", Target: KMember(At: 162:13, Name: "outHeight", Receiver: KName(At: 162:9, Name: "this")), Value: KBinary(At: 162:33, Left: KName(At: 162:26, Name: "height"), Operator: "/", Right: KName(At: 162:35, Name: "s")))]))
     KProperty(At: 165:5, Initializer: KBinary(At: 165:27, Left: KName(At: 165:18, Name: "outWidth"), Operator: "*", Right: KName(At: 165:29, Name: "outHeight")), Name: "pixels")
     KFunction(At: 167:5, Expression: KTemplate(At: 167:30, Parts: [
-      KName(At: 1:1, Name: "outWidth")
+      KName(At: 167:33, Name: "outWidth")
       KString(At: 167:30, Value: "x")
       KName(At: 167:30, Name: "outHeight")
       KString(At: 167:30, Value: " by ")

@@ -68,6 +68,30 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  [Given("^the JavaScript module of a mixer that adds to a word inside of an argument$")]
+  public void AssignedInAnArgument() => this.Import("""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} x @param {number} n @param {bigint} y @returns {bigint} */
+    function rot(x, n, y) { const cut = x & M; return (((cut << BigInt(n)) | (cut >> BigInt(64 - n))) & M) ^ (y & M); }
+    /** @param {bigint} seed @returns {bigint} */
+    function mix(seed) {
+      let a = seed & M, b = (seed ^ 0x9E3779B97F4A7C15n) & M;
+      for (let i = 0; i < 4; i++) { b = rot(b, 46, a += b); b = rot(b, 36, a += b); }
+      return (a & M) ^ b;
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) { return mix(BigInt(text)).toString(); }
+    """);
+
+  [Given("^the JavaScript module of a mixer that gives the whole value of such an addition$")]
+  public void AssignedAndGiven() => this.Import("""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} seed @returns {bigint} */
+    function twice(seed) { let a = seed & M; const sum = (a += seed & M); return sum; }
+    /** @param {string} text @returns {string} */
+    export function run(text) { return twice(BigInt(text)).toString(); }
+    """);
+
   [Given("^the JavaScript module of a mixer that is exported and called by the module itself$")]
   public void Exported() => this.Import("""
     const M = 0xFFFFFFFFFFFFFFFFn;
@@ -133,6 +157,14 @@ public sealed class JvmBigIntWordSteps {
       z = half(z * 0xBF58476D1CE4E5B9n);
       return z.toString();
     }
+    """);
+
+  [Given("^the JavaScript module of a helper that adds 8 bytes of a number of BigInt from bit (0|8) on$")]
+  public void Bytes(int first) => this.Import($$"""
+    /** @param {bigint} x @returns {number} */
+    function bytes(x) { let sum = 0; for (let i = 0; i < 8; i++) sum += Number((x >> BigInt(8 * i + {{first}})) & 0xffn); return sum; }
+    /** @param {string} text @returns {string} */
+    export function run(text) { return bytes(BigInt(text)).toString(); }
     """);
 
   [Given("^the JavaScript module of a hash whose rounds are methods over an array of BigInt$")]
@@ -394,13 +426,38 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  // The step of lehmer64 by Daniel Lemire (Apache-2.0), as Cipher writes it; the values of the scenarios are those of node.
+  [Given("^the JavaScript module of a multiplicative generator (with a state of 128 bits|that also gives its whole state)$")]
+  public void GivenAStateOf128Bits(string what) => this.Import($$"""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    const W = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
+    export class Generator {
+      /** @param {bigint} seed */
+      constructor(seed) {
+        const word = seed & M;
+        /** @type {bigint} */
+        this._state = ((word << 64n) | (word ^ M)) & W;
+      }
+      /** @returns {bigint} */
+      next() { this._state = (this._state * 0xda942042e4dd58b5n) & W; return (this._state >> 64n) & M; }
+      {{(what.StartsWith("that", StringComparison.Ordinal) ? "/** @returns {bigint} */ whole() { return this._state; }" : "")}}
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const generator = new Generator(BigInt(text));
+      let word = 0n;
+      for (let i = 0; i < 10; i++) word = generator.next();
+      return {{(what.StartsWith("that", StringComparison.Ordinal) ? "generator.whole()" : "word")}}.toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);
     this._module = JvmEmitter.Legalize(imported.Module! with { Name = "Words" }, () => PrecomputedImplementations.Module);
   }
 
-  [When("^it is translated to JVM bytecode and run by java with ([0-9]+)$")]
+  [When("^it is translated to JVM bytecode and run by java with (-?[0-9]+)$")]
   public void Run(string argument) {
     new RequiresToolchainAttribute("jdk").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
     var work = Directory.CreateTempSubdirectory("polypiler-jvm-bigint-words-").FullName;
@@ -450,6 +507,22 @@ public sealed class JvmBigIntWordSteps {
   /// <summary>Looks at the methods written in the module; the helpers, whose names begin with $, may multiply, the one that reads a text does.</summary>
   [Then("^the functions of the module (multiply|never multiply) \"(.+)\"$")]
   public void Multiplies(string how, string type) {
+    var own = this.Own();
+    Assert.That(own, Has.Some.Contains(" fold"));
+    var product = own.Where(line => line.Contains(type.Replace('.', '/') + ".multiply:", StringComparison.Ordinal));
+    Assert.That(product, how == "multiply" ? Is.Not.Empty : Is.Empty);
+  }
+
+  [Then("^the functions of the module (add|never add) \"(.+)\"$")]
+  public void Adds(string how, string type) {
+    var own = this.Own();
+    Assert.That(own, Has.Some.Contains(how == "add" ? " twice(" : " mix("));
+    var sums = own.Where(line => line.Contains(type.Replace('.', '/') + ".add:", StringComparison.Ordinal));
+    Assert.That(sums, how == "add" ? Is.Not.Empty : Is.Empty);
+  }
+
+  /// <summary>The code without the helpers of the backend.</summary>
+  private List<string> Own() {
     var own = new List<string>();
     var helper = false;
     foreach (var line in this._code.Split('\n')) {
@@ -459,9 +532,7 @@ public sealed class JvmBigIntWordSteps {
         own.Add(line);
     }
 
-    Assert.That(own, Has.Some.Contains(" fold"));
-    var product = own.Where(line => line.Contains(type.Replace('.', '/') + ".multiply:", StringComparison.Ordinal));
-    Assert.That(product, how == "multiply" ? Is.Not.Empty : Is.Empty);
+    return own;
   }
 
 }

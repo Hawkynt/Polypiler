@@ -10,7 +10,7 @@ namespace Polypiler.Core.Backends.Go;
 /// a place of one that may be is a <c>*string</c>; a slice has, but its length is 0 then, where the IR
 /// traps. A place may hold <c>null</c> where it is given <c>null</c> or a value that may be, where the module
 /// tests it, or where a constructor leaves the field of an object unset; the facts are the smallest set
-/// closed under what the module gives where. The methods of a virtual slot share their parameters and their result.
+/// closed under what the module gives where. The methods of a slot (<see cref="GoSlots"/>) share their parameters and their result.
 /// Like the Rust backend's analysis, an exported parameter nothing tests is taken to be given a value.
 /// </summary>
 internal sealed partial class GoNullness {
@@ -83,6 +83,9 @@ internal sealed partial class GoNullness {
         case IrForEachCollection loop:
           others.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
           break;
+        case IrForEachSequence loop:
+          others.Add(loop.Element);
+          break;
       }
 
     if (declared.Count == 0)
@@ -153,8 +156,8 @@ internal sealed partial class GoNullness {
         this._parameters.TryAdd((function.Name, function.Parameters[index]), index);
     }
 
-    foreach (var method in module.Types.OfType<IrClassType>().SelectMany(type => type.Methods))
-      this._slots[method.Function] = method.Root.Function;
+    foreach (var (function, slot) in GoSlots.Of(module))
+      this._slots[function] = slot;
 
     this.JoinArrays(module);
 
@@ -228,8 +231,8 @@ internal sealed partial class GoNullness {
     }
 
     var statements = GoProvenNull.Statements(body).ToList();
-    // The element of a list of strings, a key and a value of a map is never null, so a test of it says nothing about the variable.
-    var elements = statements.OfType<IrForEachCollection>().SelectMany(loop => new[] { loop.Element, loop.Value }).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
+    // The element of a list or a sequence of strings, a key and a value of a map is never null, so a test of it says nothing about the variable.
+    var elements = statements.OfType<IrForEachCollection>().SelectMany(loop => new[] { loop.Element, loop.Value }).Concat(statements.OfType<IrForEachSequence>().Select(loop => loop.Element)).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
     foreach (var statement in statements) {
       switch (statement) {
         case IrDeclare declaration:
