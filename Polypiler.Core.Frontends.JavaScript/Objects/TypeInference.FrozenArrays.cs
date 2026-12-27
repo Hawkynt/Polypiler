@@ -76,8 +76,8 @@ internal sealed partial class TypeInference {
     /// <summary>Whether each call of a function returns an Array of its own making, which it keeps nowhere (<see cref="ReturnsFresh"/>).</summary>
     public readonly Dictionary<FunctionModel, bool> Fresh = new(ReferenceEqualityComparer.Instance);
 
-  /// <summary>The object each <c>new</c> of a class of the file makes, by its class.</summary>
-  public readonly List<(ClassModel Type, Cell Instance)> Instances = [];
+    /// <summary>The object each <c>new</c> of a class of the file makes, by its class.</summary>
+    public readonly List<(ClassModel Type, Cell Instance)> Instances = [];
 
     public FrozenPlaces() => this.Unknown.Element = this.Unknown;
 
