@@ -50,4 +50,33 @@ public sealed class KotlinCharPropertiesTests {
   public void AnIntOfChars_StaysANumber(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
+  // Made of a choice between characters: an if, a when, a branch that throws, the larger and the smaller one.
+  [TestCase("val c = if (\"x\".length > 0) 'a' else 'b'\nfun f(a: Int): String = \"\" + c + a", 1, "a1")]
+  [TestCase("val c = when (\"x\".length) { 1 -> 'a'\n  2 -> 'b'\n  else -> 'z' }\nfun f(a: Int): String = \"\" + c + a", 1, "a1")]
+  [TestCase("val c = if (\"\".length > 0) throw IllegalStateException(\"no\") else 'b'\nfun f(a: Int): String = \"\" + c + a", 1, "b1")]
+  [TestCase("private val c = 'a'\nfun f(a: Int): String { val x = if (a > 0) c else 'z'; return \"\" + x + (if (a > 1) c else 'y') }", 1, "ay")]
+  [TestCase("private val c = 'a'\nfun f(a: Int): String = \"\" + maxOf(c, 'b') + minOf(c, 'b')", 0, "ba")]
+  [TestCase("fun f(a: Int): String { val x = if (a > 0) 'a' else null; return \"\" + x }", 1, "a")]
+  [TestCase("fun f(a: Int): String { val x = if (a > 0) 'a' else null; return \"\" + x }", 0, "null")]
+  [TestCase("fun f(a: Int): String { val x = if (a > 0) null else 'a'; return \"\" + x }", 0, "a")]
+  [TestCase("fun f(a: Int): String = \"\" + (if (a > 0) null else 'a')", 1, "null")]
+  public void AChoiceOfChars_IsACharacter(string source, int a, string expected)
+    => Assert.That(Run(source, a), Is.EqualTo(expected));
+
+  // A choice between numbers stays one.
+  [TestCase("val n = if (\"x\".length > 0) 'c' - 'a' else 7\nfun f(a: Int): String = \"\" + n + a", 1, "21")]
+  [TestCase("val n: UShort = 97u\nfun f(a: Int): String { val x = if (a > 0) n else n; return \"\" + x }", 1, "97")]
+  public void AChoiceOfNumbers_StaysANumber(string source, int a, string expected)
+    => Assert.That(Run(source, a), Is.EqualTo(expected));
+
+  // A property of a class without a declared type, of a literal, of a parameter and of another property.
+  [TestCase("class K { val c = 'a' }\nfun f(a: Int): String = \"\" + K().c + a", 1, "a1")]
+  [TestCase("class K(val c: Char) { val d = c }\nfun f(a: Int): String = \"\" + K('a').d + a", 1, "a1")]
+  [TestCase("class K(val c: Char) { val d = c + 1\n  val e = d }\nfun f(a: Int): String = \"\" + K('a').d + K('a').e", 1, "bb")]
+  [TestCase("class K { var c = 'a'\n  fun g(): String { c++; return \"\" + c } }\nfun f(a: Int): String = K().g()", 1, "b")]
+  [TestCase("class K(val c: Char) { val n = c - 'a' }\nfun f(a: Int): String = \"\" + K('c').n", 1, "2")]
+  [TestCase("class K(n: UShort) { val m = n }\nfun f(a: Int): String = \"\" + K(97u).m", 1, "97")]
+  public void AnInferredPropertyOfAClass_IsACharacterWhereItsValueIsOne(string source, int a, string expected)
+    => Assert.That(Run(source, a), Is.EqualTo(expected));
+
 }
