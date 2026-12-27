@@ -97,6 +97,8 @@ internal sealed partial class VbNetWriter {
         return this.Optional(expression);
       case IrCollection operation:
         return this.Collection(operation);
+      case IrHost operation:
+        return this.Host(operation);
       default:
         return this.Inexpressible(expression.GetType().Name[2..]);
     }

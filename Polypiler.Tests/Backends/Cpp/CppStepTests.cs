@@ -30,8 +30,8 @@ public sealed class CppStepTests {
     var x = L("x", type);
     Assert.That(Returned(x, new IrStep(R(x), true, true, false)), Is.EqualTo("x++"));
     Assert.That(Returned(x, new IrStep(R(x), false, true, false)), Is.EqualTo("x--"));
-    Assert.That(Returned(x, new IrStep(R(x), true, false, false)), Is.EqualTo("(++x)"));
-    Assert.That(Returned(x, new IrStep(R(x), false, false, false)), Is.EqualTo("(--x)"));
+    Assert.That(Returned(x, new IrStep(R(x), true, false, false)), Is.EqualTo("++x"));
+    Assert.That(Returned(x, new IrStep(R(x), false, false, false)), Is.EqualTo("--x"));
   }
 
   [TestCaseSource(nameof(_byHelper))]
@@ -47,7 +47,7 @@ public sealed class CppStepTests {
   public void AStepOfAnElement_HasTheSameForms() {
     var (bytes, words) = (L("bytes", IrType.Array(IrType.U8)), L("words", IrType.Array(IrType.I32)));
     Assert.That(Returned(bytes, new IrStep(Element(bytes, I(1)), true, true, false)), Is.EqualTo("ply_at(bytes, 1)++"));
-    Assert.That(Returned(bytes, new IrStep(Element(bytes, I(1)), false, false, false)), Is.EqualTo("(--ply_at(bytes, 1))"));
+    Assert.That(Returned(bytes, new IrStep(Element(bytes, I(1)), false, false, false)), Is.EqualTo("--ply_at(bytes, 1)"));
     Assert.That(Returned(words, new IrStep(Element(words, I(1)), true, true, false)), Is.EqualTo("ply_post_inc(ply_at(words, 1))"));
     Assert.That(Returned(words, new IrStep(Element(words, I(1)), false, false, false)), Is.EqualTo("ply_pre_dec(ply_at(words, 1))"));
   }
@@ -56,7 +56,7 @@ public sealed class CppStepTests {
   public void ACheckedStep_ExchangesTheVariable() {
     var x = L("x", IrType.I32);
     Assert.That(Returned(x, new IrStep(R(x), true, true, true)), Is.EqualTo("std::exchange(x, ply_checked_add<std::int32_t>(x, 1))"));
-    Assert.That(Returned(x, new IrStep(R(x), false, false, true)), Is.EqualTo("(x = ply_checked_sub<std::int32_t>(x, 1))"));
+    Assert.That(Returned(x, new IrStep(R(x), false, false, true)), Is.EqualTo("x = ply_checked_sub<std::int32_t>(x, 1)"));
   }
 
   [Test]
@@ -64,7 +64,7 @@ public sealed class CppStepTests {
     var x = L("x", IrType.Enum(_flags));
     const string next = "static_cast<Flags>(static_cast<std::int32_t>(static_cast<std::uint32_t>(x) + 1u))";
     Assert.That(Returned(x, new IrStep(R(x), true, true, false)), Is.EqualTo($"std::exchange(x, {next})"));
-    Assert.That(Returned(x, new IrStep(R(x), true, false, false)), Is.EqualTo($"(x = {next})"));
+    Assert.That(Returned(x, new IrStep(R(x), true, false, false)), Is.EqualTo($"x = {next}"));
   }
 
   /// <summary>Steps of elements over the ends of their type: the value and the element afterwards.</summary>
