@@ -3,8 +3,9 @@
 A pointer of the IR is a *bounded* pointer: a region of memory and a byte offset in it. Pre-`Span` C# walks
 memory with `byte*`, `fixed` and `*(uint*)(p + i)`; a pointer that stays inside the array it was taken from is
 exactly a typed array and an index, which JavaScript has. The IR has such pointers (`IrTypeKind.Pointer`, #1331),
-the C# frontend imports the unsafe subset of C#, the C# backend keeps it unsafe code in every profile and the
-JavaScript backend lowers it to a region and an offset in every profile. Whatever means a machine address is refused.
+the C# frontend imports the unsafe subset of C#, the C# backend keeps it unsafe code in every profile, the
+JavaScript backend lowers it to a region and an offset in every profile and the Go backend to a slice and a position.
+Whatever means a machine address is refused.
 Related: [repository README](../../README.md) · [views](views.md) · [exceptions](exceptions.md) ·
 [IR and analysis](../architecture/IR.md).
 
@@ -133,7 +134,37 @@ A trap is the error of its class: `IndexOutOfRangeError` ("index out of range"),
 JavaScript's own class of a null reference - for the null pointer, `ArithmeticError` ("invalid operation") for an
 ordering across regions. No profile refuses a pointer operation (`PLY1152`).
 
+## Go backend
+
+Go has pointers, but none that is moved. Before anything else of the backend runs, the pointers of a module become the
+arrays and views they point into and a position in them, counted in elements (#3696); no package uses `unsafe`:
+
+| IR | Go |
+| --- | --- |
+| a pointer that is never moved | the slice it points into, `a[i]` |
+| one that is moved, in one region | that slice and an `int32`, `a[p]`, `p++` |
+| one that moves between regions, or may be null and something else | a slice and a position of its own, `q`, `qAt` |
+| a pointer parameter | `p []int16, pAt int32`; no position where every call passes the start of a region. The function is not exported, except one that takes a pointer from outside, which has both |
+| `Pin` of an array or a view; of an element | nothing, or a variable where the source is no variable or is assigned; `_ = a[i]` where nothing reads the element |
+| `StackAlloc` | `make([]T, n)` |
+| `AddressOf(x)` | `x` itself where the pointer is only read and written through; `x` lives in a slice of one element, `xCell`, where it is passed on, kept or moved |
+| `PointerLoad`, `PointerStore` of a wider number in bytes | `binary.LittleEndian.Uint32(d[p:])`, `binary.LittleEndian.PutUint32(d[p:], v)` |
+| of another number of the same width | the bits converted, `math.Float32frombits(uint32(a[p]))` |
+| `PointerDifference`, comparisons | of the positions; of two arrays, first whether they are one |
+| `p == null` | `len(p) == 0`, with the position where there is one; `false` for the address of a variable and memory nothing else goes into |
+
+An access outside panics with Go's own `index out of range`; an ordering or a difference across two arrays with
+`invalid operation`. Refused with `PLY2151`, naming the function: a pointer of a narrower or wider type into an array
+that is not of bytes, one pointer into arrays of two element types, or into a view and an array that may be `null`; a
+comparison across two views, which have no identity; a store into a read-only view; a pointer parameter of a virtual
+method, of a function used as a value or of a foreign function; volatile memory.
+
 ## Known differences
+
+- In Go an access through the null pointer of an empty array panics with `index out of range`, as an element of a
+  `null` array does; a module with a clause that tells the two exceptions apart is `PLY2160` where the array of a `fixed` may be `null`
+  or empty. A wide access past the end of a view panics with `argument out of range`. A position is an `int32`: one moved by 2^31 elements or more wraps. A variable
+  that may be null and is given a `stackalloc` of no elements equals `null`, as it does in .NET.
 
 - `stackalloc` of no elements is a pointer to no elements, not `null`, in the IR, in JavaScript and in C#: C# gives
   `null` both for `stackalloc T[0]` and for `fixed` of an empty array, so the C# backend pins an array of one
