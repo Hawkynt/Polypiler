@@ -115,6 +115,74 @@ public sealed class LintShapeEmitTests {
     => Assert.That(Shaped(Tail(new RsMethodCall(new RsLiteral(bound), name, [new RsPath("n")]))), Does.Contain("    " + expected + "\n"));
 
   /// <summary>
+  /// What a bound of its type leaves is in parentheses where it binds looser than what takes it, and bare where any
+  /// expression may stand: <c>0u32.max(a | b) &amp; 6</c> is <c>(a | b) &amp; 6</c> (#2897).
+  /// </summary>
+  [Test]
+  public void OperandABoundLeaves_KeepsItsPlaceInTheExpressionAround() {
+    RsExpression Bounded() => new RsMethodCall(new RsLiteral("0u32"), "max", [new RsBinary(new RsPath("a"), "|", new RsPath("b"))]);
+    var text = Shaped(new RsBlock([
+      new RsLet("masked", false, null, new RsBinary(Bounded(), "&", new RsLiteral("6"))),
+      new RsLet("called", false, null, new RsMethodCall(Bounded(), "count_ones", [])),
+      new RsLet("cast", false, null, new RsCast(Bounded(), "u64")),
+      new RsLet("alone", false, null, Bounded()),
+      new RsLet("handed", false, null, new RsCall(new RsPath("g"), [Bounded()]))], Bounded()));
+    Assert.That(text, Does.Contain("    let masked = (a | b) & 6;\n    let called = (a | b).count_ones();\n    let cast = (a | b) as u64;\n    let alone = a | b;\n    let handed = g(a | b);\n    a | b\n"), text);
+  }
+
+  /// <summary>A literal and a choice take their type from the bound, so the call stays: <c>(-1).max(x)</c> has none.</summary>
+  [Test]
+  public void OperandWithoutATypeOfItsOwn_KeepsTheBound() {
+    var choice = new RsIf(new RsPath("c"), Tail(new RsLiteral("1")), new RsBlockExpression(Tail(new RsLiteral("2"))));
+    Assert.That(Shaped(Tail(new RsMethodCall(new RsLiteral("2147483647i32"), "min", [new RsLiteral("-1")]))), Does.Contain("2147483647i32.min(-1)"));
+    Assert.That(Shaped(Tail(new RsMethodCall(new RsLiteral("2147483647i32"), "min", [choice]))), Does.Contain("2147483647i32.min(if c { 1 } else { 2 })"));
+  }
+
+  /// <summary>
+  /// The copy stays where the call may write what it was made of (#2897): another argument that lends or hands on the
+  /// same variable to be written. An argument that only reads the variable, its length or another one leaves the slice.
+  /// </summary>
+  [TestCase("&mut a", true)]
+  [TestCase("a", true)]
+  [TestCase("ply_view_mut(&mut a, 0, 2)", true)]
+  [TestCase("&g(&mut a)", true)]
+  [TestCase("&a", false)]
+  [TestCase("&mut b", false)]
+  [TestCase("a.len()", false)]
+  [TestCase("n", false)]
+  public void CopyOfWhatTheCallMayWrite_IsKept(string other, bool kept) {
+    RsExpression[] sources = [
+      new RsIndex(new RsPath("a"), new RsCall(new RsPath("ply_range"), [new RsLiteral("0"), new RsPath("n"), new RsLiteral("4")])),
+      new RsCall(new RsPath("ply_view"), [new RsReference(false, new RsPath("a")), new RsLiteral("0"), new RsPath("n")])
+    ];
+    foreach (var source in sources) {
+      var text = Shaped(Tail(new RsCall(new RsPath("put"), [new RsReference(false, new RsMethodCall(source, "to_vec", [])), Other(other)])));
+      Assert.That(text.Contains(".to_vec()", System.StringComparison.Ordinal), Is.EqualTo(kept), text);
+    }
+
+    static RsExpression Other(string text) {
+      RsExpression Lent() => new RsReference(true, new RsPath("a"));
+      return text switch {
+        "&mut a" => Lent(),
+        "&mut b" => new RsReference(true, new RsPath("b")),
+        "&a" => new RsReference(false, new RsPath("a")),
+        "&g(&mut a)" => new RsReference(false, new RsCall(new RsPath("g"), [Lent()])),
+        "ply_view_mut(&mut a, 0, 2)" => new RsCall(new RsPath("ply_view_mut"), [Lent(), new RsLiteral("0"), new RsLiteral("2")]),
+        "a.len()" => new RsMethodCall(new RsPath("a"), "len", []),
+        _ => new RsPath(text)
+      };
+    }
+  }
+
+  /// <summary>A slice handed on in an option is weighed against the other arguments of the call that takes the option.</summary>
+  [TestCase("a", "put(Some(&a[0..2].to_vec()), &mut a)")]
+  [TestCase("b", "put(Some(&a[0..2]), &mut b)")]
+  public void CopyInAnOption_IsWeighedWithTheCallAround(string written, string expected) {
+    var copy = new RsReference(false, new RsMethodCall(new RsIndex(new RsPath("a"), new RsRange(new RsLiteral("0"), new RsLiteral("2"), false)), "to_vec", []));
+    Assert.That(Shaped(Tail(new RsCall(new RsPath("put"), [new RsCall(new RsPath("Some"), [copy]), new RsReference(true, new RsPath(written))]))), Does.Contain(expected));
+  }
+
+  /// <summary>
   /// A slice handed on dereferenced, <c>*ply_non_null(&amp;key)</c> of an <c>Option&lt;&amp;[u8]&gt;</c>, is handed on as the
   /// reference to it, which Rust dereferences (<c>explicit_auto_deref</c>, siphash, #2897); any other dereference is kept.
   /// </summary>
@@ -131,7 +199,7 @@ public sealed class LintShapeEmitTests {
 
   /// <summary>
   /// A test for None that returns None is the <c>?</c> of what it tests (<c>question_mark</c>, luby-transform-enhanced,
-  /// #2897): of a call's value itself, of a place by reference; a test that does anything else is kept.
+  /// #2897): of a value a call makes itself, of a place, a cell's guard among them, by reference; a test that does anything else is kept.
   /// </summary>
   [Test]
   public void ReturnOfNoneWhereSomethingIsNone_IsTheTry() {
@@ -143,10 +211,13 @@ public sealed class LintShapeEmitTests {
     var text = Shaped(new RsBlock([
       Test(call, none),
       Test(new RsPath("key"), tail),
+      Test(new RsMethodCall(new RsField(new RsPath("this"), "rows"), "borrow", []), none),
+      Test(new RsCall(new RsPath("ply_slot"), [new RsPath("rows")]), none),
+      Test(new RsCall(new RsPath("find"), [new RsPath("rows")]), none),
       Test(new RsPath("a"), new RsBlock([new RsExpressionStatement(new RsReturn(new RsPath("Some(1)")))], null)),
       Test(new RsPath("b"), none, new RsBlockExpression(Tail(new RsLiteral("1")))),
       Test(new RsPath("c"), new RsBlock([new RsExpressionStatement(new RsCall(new RsPath("g"), [])), new RsExpressionStatement(new RsReturn(new RsPath("None")))], null))], null));
-    Assert.That(text, Does.Contain("    this.graph.borrow().clone()?;\n    key.as_ref()?;\n    if a.is_none() {\n"), text);
+    Assert.That(text, Does.Contain("    this.graph.borrow().clone()?;\n    key.as_ref()?;\n    this.rows.borrow().as_ref()?;\n    ply_slot(rows).as_ref()?;\n    find(rows)?;\n    if a.is_none() {\n"), text);
     Assert.That(text, Does.Contain("if b.is_none() {"), text);
     Assert.That(text, Does.Contain("if c.is_none() {"), text);
   }
