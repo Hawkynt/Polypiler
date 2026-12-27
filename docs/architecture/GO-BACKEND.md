@@ -473,7 +473,7 @@ typed ones of the slice, none boxed; the operations are Go's own on the slice, w
 | IR | Go |
 | --- | --- |
 | a new list; of elements | `&[]T{}`; `&[]T{a, b}` |
-| of an array; an array of a list | `t := slices.Clone(a)` and `&t`; `slices.Clone(*l)`; before 1.21 `append([]T{}, a...)`, which is never `nil`. An array made in place is not copied, nor is a slice the expression itself makes, `append([]T{}, x...)` (#3114) |
+| of an array; an array of a list | `t := slices.Clone(a)` and `&t`; `slices.Clone(*l)`; before 1.21 `append([]T{}, a...)`, which is never `nil`. An array made in place is not copied, nor is a slice the expression itself makes, `append([]T{}, x...)` (#3114), nor what nobody else holds (#3906, below) |
 | count, get, set | `int32(len(*l))`, `(*l)[i]`, `(*l)[i] = v`, `(*l)[i] ^= v`, `(*l)[i]++` |
 | add, clear | `*l = append(*l, v)`, `*l = (*l)[:0]` |
 | insert | `*l = slices.Insert(*l, int(i), v)`, before 1.21 `*l = append((*l)[:i], append([]T{v}, (*l)[i:]...)...)` |
@@ -561,6 +561,19 @@ the length it asks for. An end the program is only given does not count - all of
 loop may panic long before that end - nor does a constant above 65536 elements, or more than 256 for one of a length. A slice with one more append under a
 condition, or whose address a function or a variable is given, is made without a capacity, and so is one with a single
 append, which allocates once by itself.
+
+A copy between the two is left out where nobody needs it (#3906, `Passes/GoIdleCopies.cs`, over the finished tree):
+
+| Go before | Go after | where |
+| --- | --- | --- |
+| `slices.Clone(*hexToBytes(s))` | `*hexToBytes(s)` | the function gives only slices it has made, or a parameter that was made for it (`Passes/GoOwnedSlices.cs`) |
+| `t := make([]T, n)`, `u := slices.Clone(t)` | `u := make([]T, n)` | nobody else holds `t`, and nothing names it again |
+| `t := slices.Clone(*p)`, `*l = append(*l, t...)` | `*l = append(*l, *p...)` | the next statement alone reads the copy |
+| `concat0(slices.Clone(*p), b)` | `concat0(*p, b)` | the function writes nothing but what it made, and neither keeps nor gives back the parameter |
+
+A slice is held by whoever is given it as a field, an element or a variable, by a closure, by `defer`, by a method and by
+a function value, which may be any. The last two rows evaluate a source later than its copy, so another trap of the statement
+may come first: a module that asks for a class of the library ([exceptions](#exceptions)) keeps those copies.
 
 ## Indexes
 
