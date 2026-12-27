@@ -117,6 +117,13 @@ internal sealed partial class Lowering {
     if (!type.IsOptional)
       return from.IsOptional ? this.To(this.Present(value, node), type, node) : null;
 
+    // A reference that may be null - a typed array where an optional memory is expected (#2848) - is none where it is null.
+    if (!from.IsOptional && from.IsNullable && value.Type.IsAbsent && !type.Underlying!.IsNullable) {
+      var (reference, read) = this.Bound(value.Expr);
+      return new IrConditional(new IrIsNull(reference), None(type, IsUndefined(value.Type)),
+        new IrSome(this.To(new Typed(read, value.Type.Present), type.Underlying!, node), type.Missing));
+    }
+
     if (!from.IsOptional)
       return new IrSome(this.To(value with { Type = value.Type.Present }, type.Underlying!, node), type.Missing);
 
@@ -125,6 +132,64 @@ internal sealed partial class Lowering {
     // An optional of both keeps which one it holds; one of a single absent value is the one its type says.
     var none = HoldsBoth(from) && HoldsBoth(type) ? new IrConditional(IsNull(again), None(type, false), None(type, true)) : (IrExpr)None(type, IsUndefined(value.Type));
     return new IrConditional(new IrIsNone(first), none, new IrSome(this.To(held, type.Underlying!, node), type.Missing));
+  }
+
+  /// <summary>The variable a strict comparison of an operator with an absent value tests, and that value; <see langword="null"/> for anything else.</summary>
+  private (Identifier Variable, Node Absent)? AbsentOperand(Expression test, Operator strict) {
+    if (test is not BinaryExpression { Left: var first, Right: var second } compared || compared.Operator != strict)
+      return null;
+
+    var names = types.Names;
+    return (first, second) switch {
+      (Identifier variable, _) when names.IsAbsentLiteral(second) && !names.IsAbsentLiteral(variable) => (variable, second),
+      (_, Identifier variable) when names.IsAbsentLiteral(first) && !names.IsAbsentLiteral(variable) => (variable, first),
+      _ => null
+    };
+  }
+
+  /// <summary>
+  /// Whether a node is a parameter JSDoc states as a string, an array or an object that its function compares with <c>null</c> or
+  /// <c>undefined</c> (#2818): a caller may pass it as either, which the IR holds as the one null of its type, so the test is one for
+  /// that null and never folded.
+  /// </summary>
+  private bool TakenAsNull(Node node)
+    => node is Identifier && this._model.Bindings.GetValueOrDefault(node) is Variable { IsParameter: true, Declared: not null, ComparedWithAbsent: true } parameter
+      // Where a call leaves it out, undefined itself reaches it, which a place that holds both absent values tells from null (#2828).
+      && !(parameter.IsLeftOut && parameter.Local is { } local && HoldsBoth(local.Type))
+      && parameter.Declared.Ir is { IsNullable: true };
+
+  /// <summary>
+  /// Whether the function lowered tests a variable strictly for <c>null</c> and strictly for <c>undefined</c> other than as the two
+  /// halves of one loose test, <c>x === null || x === undefined</c> (#2864): then it tells the two apart.
+  /// </summary>
+  private bool TellsApart(Variable variable) {
+    var (forNull, forUndefined) = (false, false);
+    void Visit(Node node) {
+      if (node is LogicalExpression logical && this.BothAbsentTest(logical, variable))
+        return;
+
+      if (node is BinaryExpression { Operator: Operator.StrictEquality or Operator.StrictInequality, Left: var first, Right: var second }) {
+        var (tested, absent) = types.Names.IsAbsentLiteral(second) ? (first, second) : (second, first);
+        if (tested is Identifier && this._model.Bindings.GetValueOrDefault(tested) == variable && types.Names.IsAbsentLiteral(absent)) {
+          forNull |= absent is NullLiteral;
+          forUndefined |= absent is not NullLiteral;
+        }
+      }
+
+      foreach (var child in node.ChildNodes)
+        Visit(child);
+    }
+
+    Visit(this._model.Candidate.Function.Body);
+    return forNull && forUndefined;
+  }
+
+  /// <summary>Whether a logical expression is the loose test of a variable spelt as two strict ones (#2864).</summary>
+  private bool BothAbsentTest(LogicalExpression logical, Variable variable) {
+    Operator? strict = logical.Operator switch { Operator.LogicalOr => Operator.StrictEquality, Operator.LogicalAnd => Operator.StrictInequality, _ => null };
+    return strict is { } op && this.AbsentOperand(logical.Left, op) is { } left && this.AbsentOperand(logical.Right, op) is { } right
+      && this._model.Bindings.GetValueOrDefault(left.Variable) == variable && this._model.Bindings.GetValueOrDefault(right.Variable) == variable
+      && left.Absent is NullLiteral != right.Absent is NullLiteral;
   }
 
   /// <summary>
@@ -148,17 +213,20 @@ internal sealed partial class Lowering {
       return null;
 
     var equal = op is Operator.Equality or Operator.StrictEquality;
-    var takenAsNull = this.TakenAsNull(other);
-    if (strict && type.MayBeNull && type.MayBeUndefined && !(type.Ir is { } both && HoldsBoth(both)) && !takenAsNull)
+    if (strict && type.MayBeNull && type.MayBeUndefined && !(type.Ir is { } both && HoldsBoth(both)))
       throw this.Refuse(other, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(other)}' holds both null and undefined, and the program tells them apart");
 
     var value = this.Expression(other);
     var isNull = literal is NullLiteral;
     IrExpr test;
-    if (takenAsNull && (value.Type.IsOptional || value.Type.IsNullable))
-      // A stated parameter its function tests for null or undefined takes either from a caller, and holds both as null (#2818).
-      test = value.Type.IsOptional ? new IrIsNone(value) : new IrIsNull(value);
-    else if (value is IrNull { Type.Kind: IrTypeKind.Void })
+    if (this.TakenAsNull(other) && value.Type.IsNullable) {
+      // A stated reference its function tests for null or undefined takes either from a caller, and holds both as its null (#2818),
+      // unless strict tests of both tell them apart, which one null cannot (#2864).
+      if (strict && this.TellsApart((Variable)this._model.Bindings[other]))
+        throw this.Refuse(other, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(other)}' holds both null and undefined, and the program tells them apart");
+
+      test = new IrIsNull(value);
+    } else if (value is IrNull { Type.Kind: IrTypeKind.Void })
       // null == undefined; null === undefined is not.
       test = new IrConst(IrType.Bool, !strict || (other is NullLiteral) == isNull ? 1 : 0);
     else if (value.Type.IsOptional)
@@ -178,18 +246,6 @@ internal sealed partial class Lowering {
 
     return equal ? test : new IrUnary(IrUnaryOp.LogicalNot, test);
   }
-
-  /// <summary>
-  /// Whether a node is a parameter JSDoc states that its function compares with <c>null</c> or <c>undefined</c> (#2818): a caller
-  /// may pass it as either, as the test shows the function expects, and the IR holds both as the null of its type, so the test is
-  /// one for that null and never folded.
-  /// </summary>
-  private bool TakenAsNull(Node node)
-    => node is Identifier && this._model.Bindings.GetValueOrDefault(node) is Variable { IsParameter: true, Declared: not null, ComparedWithAbsent: true } parameter
-      // Where a call leaves it out, undefined itself reaches it, which a place that holds both absent values tells from null (#2828).
-      && !(parameter.IsLeftOut && parameter.Local is { } local && HoldsBoth(local.Type))
-      // A number or a truth value holds a null only where it took one, which calls of the file decide where they reach it.
-      && (parameter.Declared.Ir is { IsNullable: true } || parameter.Type.MayBeNull);
 
   /// <summary>
   /// <c>a === b</c>, <c>a !== b</c>, <c>==</c> and <c>!=</c> of an optional truth value or integer and a value
