@@ -7,6 +7,9 @@
 # number otherwise. `throws: true` says that the original rejects some inputs, by an exception, and a
 # translation has to reject the same ones; `expected: throws` is a published one of them. `decodes` names
 # the encoder in the fixture's files whose streams are the inputs, whole and, with `throws`, damaged (#2944).
+# `values` lists the arguments of a parameter that does not take any value - the size of a hash, a key, an
+# escape byte -, each of which goes with every other input; an encoder gets those of its decoder. `uses`
+# names the other types of the fixture's files the class needs, which are translated with it (#3858).
 schema: 1
 entries:
   - id: checksum.adler

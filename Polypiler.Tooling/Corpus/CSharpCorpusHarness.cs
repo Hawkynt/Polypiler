@@ -19,7 +19,7 @@ public sealed record CSharpCorpusRow(CSharpCorpusEntry Entry, int Vectors, int C
 /// files of the fixture are compiled and run by <c>dotnet</c> on every case, then the class is
 /// translated to each target, run on the same cases, and every result compared. Where the original may
 /// reject an input, a translation has to reject the same ones; a decoder gets the streams the original's
-/// own encoder makes (#2944).
+/// own encoder makes (#2944), with the same listed values where both take some (#3858).
 /// </summary>
 /// <param name="runner">Starts polypiler and the toolchains.</param>
 /// <param name="polypiler">The command line that starts polypiler.</param>
@@ -41,7 +41,7 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
     if (files.FirstOrDefault(file => !File.Exists(file)) is { } missing)
       throw CSharpCorpusList.Problem($"entry '{entry.Id}': '{missing}' is not imported; run '{Program.Name} corpus import --fixture {fixture.Id}'");
 
-    var source = CSharpCorpusSource.Cut(entry, File.ReadAllText(files[0]), fixture.Licence);
+    var source = CSharpCorpusSource.Cut(entry, File.ReadAllText(files[0]), fixture.Licence, [.. files.Skip(1).Select(File.ReadAllText)]);
     var folder = Path.Combine(work, entry.Id);
     if (Directory.Exists(folder))
       Directory.Delete(folder, true);
@@ -49,7 +49,7 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
     var streams = new Dictionary<string, IReadOnlyList<CSharpCorpusStream>>(StringComparer.Ordinal);
     foreach (var (method, signature) in entry.Methods.Zip(source.Methods))
       if (method.Decodes is { } encoder)
-        streams[method.Name] = this.Streams(entry, signature, encoder, files, folder);
+        streams[method.Name] = this.Streams(entry, method, signature, encoder, files, folder);
 
     var cases = CSharpCorpusCases.Of(entry, source.Methods, streams);
 
@@ -59,10 +59,10 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
     return new(entry, cases.Count(checking => checking.Vector is not null), cases.Count, [.. targets.Select(target => this.Translated(target, source, cases, expected, input, Path.Combine(folder, target.Name)))]);
   }
 
-  /// <summary>What an encoder of the original makes of every generated span.</summary>
-  private List<CSharpCorpusStream> Streams(CSharpCorpusEntry entry, CSharpCorpusSignature decoder, string encoder, IReadOnlyList<string> files, string folder) {
-    if (decoder.Parameters is not ([CSharpCorpusSource.Span] or [CSharpCorpusSource.Span, "int"]))
-      throw CSharpCorpusList.Problem($"entry '{entry.Id}': {entry.Type}.{decoder.Name} takes no stream: a decoder has the parameters {CSharpCorpusSource.Span} and, where it takes the decoded length, int");
+  /// <summary>What an encoder of the original makes of every generated span, with every listed value of a parameter it shares with the decoder.</summary>
+  private List<CSharpCorpusStream> Streams(CSharpCorpusEntry entry, CSharpCorpusMethod method, CSharpCorpusSignature decoder, string encoder, IReadOnlyList<string> files, string folder) {
+    if (decoder.Parameters.Where((_, index) => !CSharpCorpusCases.IsListed(method, decoder, index)).ToList() is not ([CSharpCorpusSource.Span] or [CSharpCorpusSource.Span, "int"]))
+      throw CSharpCorpusList.Problem($"entry '{entry.Id}': {entry.Type}.{decoder.Name} takes no stream: a decoder has the parameters {CSharpCorpusSource.Span} and, where it takes the decoded length, int, besides those with listed values");
 
     CorpusException Problem(string reason) => CSharpCorpusList.Problem($"entry '{entry.Id}': {decoder.Name} names the encoder '{encoder}', {reason}");
 
@@ -72,11 +72,14 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
     var text = files.Select(File.ReadAllText).FirstOrDefault(file => CSharpCorpusSource.Declares(file, type)) ?? throw Problem($"whose class no file of '{entry.Fixture}' declares");
     var encoding = entry with { Type = type, Methods = [new(name, [])] };
     var source = CSharpCorpusSource.Cut(encoding, text, "");
-    if (source.Methods[0] is not { Parameters: [CSharpCorpusSource.Span], Returns: CSharpCorpusSource.Bytes })
-      throw Problem($"which does not make {CSharpCorpusSource.Bytes} of {CSharpCorpusSource.Span}");
+    var made = source.Methods[0];
+    if (made is not { Parameters: [CSharpCorpusSource.Span, ..], Returns: CSharpCorpusSource.Bytes } || made.Names.Skip(1).Any(parameter => method.Values?.ContainsKey(parameter) != true))
+      throw Problem($"which does not make {CSharpCorpusSource.Bytes} of {CSharpCorpusSource.Span} and parameters whose values {decoder.Name} lists");
 
-    var cases = CSharpCorpusCases.Spans().Select(span => new CSharpCorpusCase(name, [span], null)).ToList();
-    return [.. cases.Zip(this.Original(encoding, source, cases, files, Path.Combine(folder, encoder)), (made, stream) => new CSharpCorpusStream(stream, made.Arguments[0] == "-" ? 0 : made.Arguments[0].Length / 2))];
+    var shared = new CSharpCorpusMethod(name, [], Values: made.Names.Skip(1).ToDictionary(parameter => parameter, parameter => method.Values![parameter]));
+    var calls = CSharpCorpusCases.Listed(encoding, shared, made).SelectMany(_ => CSharpCorpusCases.Spans(), (values, span) => (Values: values, Span: span)).ToList();
+    var cases = calls.Select(call => new CSharpCorpusCase(name, [call.Span, .. made.Names.Skip(1).Select(parameter => call.Values[parameter])], null)).ToList();
+    return [.. calls.Zip(this.Original(encoding, source, cases, files, Path.Combine(folder, encoder)), (call, stream) => new CSharpCorpusStream(stream, call.Span == "-" ? 0 : call.Span.Length / 2) { Values = call.Values })];
   }
 
   /// <summary>The results of the original, the published ones as published; one that throws is a result only where its method may.</summary>

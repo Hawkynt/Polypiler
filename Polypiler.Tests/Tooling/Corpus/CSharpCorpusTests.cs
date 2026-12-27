@@ -69,7 +69,7 @@ public sealed class CSharpCorpusTests {
     }
 
     /// <summary>The sum of the bytes, which is right for <c>Sum</c>, a stream of a codec, and a number for every other method.</summary>
-    public static string Answer(string line) => line.StartsWith("Encode", StringComparison.Ordinal) ? "0307" : line.Split(' ')[1] is var data && data.Length % 2 == 0 ? $"{Convert.FromHexString(data).Sum(value => value)}" : "0";
+    public static string Answer(string line) => line.StartsWith("Encode", StringComparison.Ordinal) || line.StartsWith("Pack", StringComparison.Ordinal) ? "0307" : line.Split(' ')[1] is var data && data.Length % 2 == 0 ? $"{Convert.FromHexString(data).Sum(value => value)}" : "0";
 
   }
 
