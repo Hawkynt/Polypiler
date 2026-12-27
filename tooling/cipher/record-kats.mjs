@@ -76,6 +76,33 @@ const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0'
 const isByte = value => Number.isInteger(value) && value >= 0 && value <= 255;
 
 /**
+ * The instances of registered algorithms that the test engine makes while it configures one - the block
+ * cipher of a mode (#2439) - each with the file that registers its algorithm and what configures it, in
+ * order, until it is handed on; and the configuration they are made in, while one runs.
+ */
+const made = new WeakMap();
+const wrapped = new WeakSet();
+let configuring = null;
+
+/** Makes the instances an algorithm creates while the engine configures another one recorded: the file, the algorithm and their steps. */
+const trace = (algorithm, file) => {
+  const create = algorithm.CreateInstance;
+  if (typeof create !== 'function' || wrapped.has(algorithm))
+    return;
+  wrapped.add(algorithm);
+  algorithm.CreateInstance = function (...args) {
+    const instance = create.apply(this, args);
+    if (configuring === null || instance === null || typeof instance !== 'object')
+      return instance;
+    const steps = [];
+    const { proxy, stop } = recording(instance, steps);
+    configuring.push(stop);
+    made.set(proxy, { file, algorithm: String(algorithm.name), inverse: args[0] === true, steps, stop });
+    return proxy;
+  };
+};
+
+/**
  * A value as JSON that says what it is: bytes as hexadecimal - an array whose every element is an
  * integer from 0 to 255, or a Uint8Array - other typed arrays and arrays element by element, and an
  * object or a function only by the name of its class, which no translation can be given.
@@ -98,6 +125,12 @@ export const encode = value => {
     return { t: 'typed', kind: value.constructor.name, v: Array.from(value, element => (typeof element === 'bigint' ? element.toString() : element)) };
   if (Array.isArray(value))
     return value.every(isByte) ? { t: 'bytes', v: hex(value) } : { t: 'array', v: value.map(encode) };
+  // An instance the engine made of a registered algorithm is that algorithm's instance, configured as it was until it was handed on.
+  const instance = made.get(value);
+  if (instance !== undefined) {
+    instance.stop();
+    return { t: 'instance', file: instance.file, algorithm: instance.algorithm, inverse: instance.inverse, steps: [...instance.steps] };
+  }
   return { t: 'object', v: value.constructor?.name ?? 'Object' };
 };
 
@@ -157,13 +190,18 @@ const runVector = (engine, algorithm, vector) => {
   if (!instance)
     return { steps, outcome: 'threw', error: 'Failed to create algorithm instance' };
   const { proxy, stop } = recording(instance, steps);
+  configuring = [];
   try {
     engine.ConfigureInstance(algorithm, proxy, vector);
     stop();
+    configuring.forEach(made => made());
+    configuring = null;
     proxy.Feed(vector.input);
     return { steps, outcome: 'returned', output: proxy.Result() };
   } catch (error) {
     stop();
+    configuring?.forEach(made => made());
+    configuring = null;
     return { steps, outcome: 'threw', error: String(error && error.message !== undefined ? error.message : error) };
   }
 };
@@ -218,7 +256,10 @@ export const recordFile = (corpus, file) => {
   const original = framework.RegisterAlgorithm;
   framework.RegisterAlgorithm = function (algorithm) {
     const result = original.apply(this, arguments);
-    registered.push({ algorithm, file: callers(algorithms)[0] });
+    const file = callers(algorithms)[0];
+    registered.push({ algorithm, file });
+    if (file !== undefined)
+      trace(algorithm, relative(algorithms, file).split(sep).join('/'));
     return result;
   };
   globalThis.AlgorithmFramework = framework;

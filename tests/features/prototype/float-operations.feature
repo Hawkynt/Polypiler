@@ -37,7 +37,7 @@ Feature: The complete floating-point operation set
     Given the JavaScript function "export function f(x) { return Math.round(x); }"
     Then f(-2.5) returns -2 and f(2.5) returns 3 in node, in the interpreter and in every C# profile
 
-  Scenario: Random numbers are refused
-    Given the JavaScript function "export function f() { return Math.random(); }"
+  Scenario: A random number takes no arguments
+    Given the JavaScript function "export function f() { return Math.random(1); }"
     When I run the translate command
-    Then the exit code is 3 and the output contains "PLY1102" and "Math.random"
+    Then the exit code is 3 and the output contains "PLY1102" and "Math.random with 1 arguments"

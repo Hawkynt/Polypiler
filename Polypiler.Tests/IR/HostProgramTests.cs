@@ -62,10 +62,13 @@ public sealed class HostProgramTests {
   public void EveryOperation_IsOfExactlyOneGroup() {
     var groups = new Dictionary<IrHostOp, string> {
       [IrHostOp.Arguments] = "process", [IrHostOp.WriteOutput] = "process", [IrHostOp.WriteError] = "process", [IrHostOp.Exit] = "process",
-      [IrHostOp.Environment] = "process", [IrHostOp.Platform] = "process", [IrHostOp.Program] = "process",
+      [IrHostOp.Environment] = "process", [IrHostOp.Platform] = "process", [IrHostOp.Program] = "process", [IrHostOp.Random] = "process",
+      [IrHostOp.SecureRandomBytes] = "process",
       [IrHostOp.Open] = "file", [IrHostOp.Read] = "file", [IrHostOp.ReadLine] = "file", [IrHostOp.WriteFile] = "file", [IrHostOp.Close] = "file",
       [IrHostOp.Exists] = "file", [IrHostOp.Remove] = "file", [IrHostOp.Input] = "file",
       [IrHostOp.MakeDirectory] = "file", [IrHostOp.RemoveDirectory] = "file", [IrHostOp.List] = "file", [IrHostOp.Size] = "file",
+      [IrHostOp.IsDirectory] = "file", [IrHostOp.Modified] = "file", [IrHostOp.Rename] = "file", [IrHostOp.WorkingDirectory] = "file",
+      [IrHostOp.StreamOpen] = "file", [IrHostOp.StreamCreate] = "file",
       [IrHostOp.WallClock] = "clock", [IrHostOp.LocalOffset] = "clock", [IrHostOp.MonotonicClock] = "clock", [IrHostOp.Sleep] = "clock",
       [IrHostOp.LocalIsDst] = "clock", [IrHostOp.LocalAbbreviation] = "clock"
     };

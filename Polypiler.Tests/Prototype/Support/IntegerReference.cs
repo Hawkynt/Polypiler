@@ -172,6 +172,17 @@ internal static class IntegerReference {
         return Host(result, A()[32..]);
       case IrIntrinsicOp.JoinWords:
         return Host(result, [.. B(), .. A()]);
+      case IrIntrinsicOp.Limb or IrIntrinsicOp.WithLimb:
+        // A limb of 1 to 8 bits from a position inside the type: bits above the type read 0 and are dropped; anything else reads 0 and writes nothing.
+        var (whole, position, limbWidth) = (A(), Int(1), Int(2));
+        var inside = position >= 0 && position < width && limbWidth is >= 1 and <= 8;
+        if (op == IrIntrinsicOp.Limb)
+          return Host(result, Enumerable.Range(0, 8).Select(bit => inside && bit < limbWidth && position + bit < width && whole[position + bit]).ToArray());
+
+        var limb = BitsOf(arguments[3], 8);
+        for (var bit = 0; inside && bit < limbWidth && position + bit < width; ++bit)
+          whole[position + bit] = limb[bit];
+        return Host(type, whole);
       case IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig:
         var bytes = (byte[])arguments[0];
         var size = Bytes(result, bytes, Int(1));

@@ -157,9 +157,10 @@ internal static class CppTestHarness {
   /// <summary>
   /// Emits <paramref name="module"/> for <paramref name="profile"/>, compiles it together with
   /// <paramref name="driverCpp"/> using <c>g++</c>/<c>clang++ -std=c++XX -Wall -Wextra -Werror</c>,
-  /// runs the resulting native executable, and returns its standard output.
+  /// runs the resulting native executable, and returns its standard output. <paramref name="flags"/> are
+  /// further options of the compiler.
   /// </summary>
-  public static string CompileAndRun(IrModule module, CppProfile profile, string driverCpp, CppEmitOptions? options = null, string? companionCpp = null) {
+  public static string CompileAndRun(IrModule module, CppProfile profile, string driverCpp, CppEmitOptions? options = null, string? companionCpp = null, string[]? flags = null) {
     var files = CppEmitter.Emit(module, profile, options);
     Assert.That(files, Has.Count.EqualTo(2));
     var compiler = _compiler.Value;
@@ -185,6 +186,7 @@ internal static class CppTestHarness {
       };
       var exePath = Path.Combine(dir, OperatingSystem.IsWindows() ? "runner.exe" : "runner");
       var compilerArgs = new List<string> { stdFlag, "-Wall", "-Wextra", "-Werror", "-O1", "-o", exePath, Path.Combine(dir, cppFile), driverPath };
+      compilerArgs.AddRange(flags ?? []);
       if (companionCpp is not null) {
         var companionPath = Path.Combine(dir, "companion.cpp");
         File.WriteAllText(companionPath, companionCpp);

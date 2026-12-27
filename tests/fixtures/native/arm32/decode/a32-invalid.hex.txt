@@ -1,0 +1,19 @@
+# One refused word per line (#920), decoded with no features unless the line names them: word | features | diagnostic.
+# llvm-mc --disassemble -triple=armv7a refuses every word: as an invalid encoding or as potentially undefined
+# (UNPREDICTABLE); with -mattr=-hwdiv-arm it refuses the SDIV word too.
+E1000010 | | PLY3800
+F0000000 | | PLY3800
+EC000000 | | PLY3800
+07F000F0 | | PLY3800
+01200070 | | PLY3803
+E8BD0000 | | PLY3803
+E00F0090 | | PLY3803
+E0000F91 | | PLY3803
+E8B10003 | | PLY3803
+E1101000 | | PLY3803
+E080008D | | PLY3803
+E05000F1 | | PLY3803
+E7C30211 | | PLY3803
+E6BF0271 | | PLY3803
+E300FFFF | | PLY3803
+E710F110 | | PLY3805

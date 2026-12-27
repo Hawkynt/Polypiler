@@ -1,0 +1,29 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Expression: KCall(Arguments: [
+    KName(At: 5:108, Name: "positionMs")
+    KName(At: 5:120, Name: "fps")
+    KName(At: 5:125, Name: "forward")
+    KName(At: 5:134, Name: "durationMs")], At: 5:107, Callee: KMember(At: 5:100, Name: "target", Receiver: KName(At: 5:91, Name: "FrameStep"))), Name: "probeTarget", Parameters: [
+    KParameter(At: 5:17, Name: "positionMs", Type: KTypeRef(At: 5:29, Name: "Long"))
+    KParameter(At: 5:35, Name: "fps", Type: KTypeRef(At: 5:40, Name: "Float"))
+    KParameter(At: 5:47, Name: "forward", Type: KTypeRef(At: 5:56, Name: "Boolean"))
+    KParameter(At: 5:65, Name: "durationMs", Type: KTypeRef(At: 5:77, Name: "Long"))], Result: KTypeRef(At: 5:84, Name: "Long"))
+  KFunction(At: 7:1, Expression: KCall(Arguments: [
+    KCall(At: 7:92, Callee: KMember(At: 7:85, Name: "toLong", Receiver: KName(At: 7:75, Name: "positionMs")))
+    KFloat(At: 7:96, Single: true, Value: 23.97599983215332)
+    KName(At: 7:105, Name: "forward")
+    KInteger(At: 7:114, Long: true, Value: 0)], At: 7:74, Callee: KMember(At: 7:67, Name: "target", Receiver: KName(At: 7:58, Name: "FrameStep"))), Name: "probeStep", Parameters: [
+    KParameter(At: 7:15, Name: "positionMs", Type: KTypeRef(At: 7:27, Name: "Int"))
+    KParameter(At: 7:32, Name: "forward", Type: KTypeRef(At: 7:41, Name: "Boolean"))], Result: KTypeRef(At: 7:51, Name: "Long"))
+  KFunction(At: 9:1, Body: KBlock(At: 9:45, Statements: [
+    KVariable(At: 10:5, Initializer: KBinary(At: 10:35, Left: KCall(At: 10:32, Callee: KMember(At: 10:25, Name: "toLong", Receiver: KName(At: 10:20, Name: "start"))), Operator: "and", Right: KInteger(At: 10:39, Long: true, Value: 16777215)), Mutable: true, Name: "position")
+    KExpressionStatement(At: 11:5, Expression: KCall(Arguments: [
+      KBinary(At: 11:18, Left: KName(At: 11:12, Name: "steps"), Operator: "and", Right: KInteger(At: 11:22, Value: 15))], At: 11:11, Callee: KName(At: 11:5, Name: "repeat"), Trailing: KLambda(At: 11:26, Body: [
+      KAssignment(At: 11:28, Operator: "=", Target: KName(At: 11:28, Name: "position"), Value: KCall(Arguments: [
+        KName(At: 11:56, Name: "position")
+        KMember(At: 11:75, Name: "FALLBACK_FPS", Receiver: KName(At: 11:66, Name: "FrameStep"))
+        KBoolean(At: 11:90, Value: true)
+        KInteger(At: 11:96, Long: true, Value: 1000000)], At: 11:55, Callee: KMember(At: 11:48, Name: "target", Receiver: KName(At: 11:39, Name: "FrameStep"))))])))
+    KReturn(At: 12:5, Value: KName(At: 12:12, Name: "position"))]), Name: "probeWalk", Parameters: [
+    KParameter(At: 9:15, Name: "start", Type: KTypeRef(At: 9:22, Name: "Int"))
+    KParameter(At: 9:27, Name: "steps", Type: KTypeRef(At: 9:34, Name: "Int"))], Result: KTypeRef(At: 9:40, Name: "Long"))], Package: "com.hawkynt.mediadroyd.player")

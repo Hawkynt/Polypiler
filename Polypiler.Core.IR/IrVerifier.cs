@@ -76,6 +76,7 @@ public static partial class IrVerifier {
     Overlays(module, diagnostics);
     PackedFields(module, diagnostics);
     Streams(module, diagnostics);
+    Unchecked(module, bodies, diagnostics);
     Timed(module, diagnostics);
 
     if (diagnostics.Count == 0)
@@ -84,6 +85,14 @@ public static partial class IrVerifier {
 
     diagnostics.AddRange(OriginRule.Check(module, bodies));
     return diagnostics;
+  }
+
+  /// <summary>Every unchecked string operation outside the helpers of the library (#1358, <see cref="UncheckedStringOperations"/>).</summary>
+  private static void Unchecked(IrModule module, IReadOnlySet<string>? bodies, List<Diagnostic> diagnostics) {
+    foreach (var function in module.Functions.Where(function => bodies?.Contains(function.Name) ?? true))
+      foreach (var intrinsic in function.Body.Statements.SelectMany(IrTree.Nodes).OfType<IrIntrinsic>())
+        if (UncheckedStringOperations.Problem(intrinsic, module) is { } problem)
+          diagnostics.Add(Error(function.Name, problem));
   }
 
   /// <summary>What the verifier says of a view that would outlive the stack: in a field, a constant or an array.</summary>

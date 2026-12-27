@@ -27,6 +27,9 @@ public sealed class RustCoverageSyntaxTests {
   [TestCase("fn f() -> u32 {\n    -a as u32\n}\n", TestName = "Reader_ReadsACastOfANegation")]
   [TestCase("fn f() {\n    let v = vec![1, 2];\n}\n", TestName = "Reader_ReadsABracketedMacro")]
   [TestCase("fn f() -> char {\n    '\\n'\n}\n", TestName = "Reader_ReadsAnEscapedCharacter")]
+  [TestCase("fn f() -> u16 {\n    u16::from(b'0')\n}\n", TestName = "Reader_ReadsAByte")]
+  [TestCase("fn f() -> u8 {\n    b'\\n'\n}\n", TestName = "Reader_ReadsAnEscapedByte")]
+  [TestCase("fn f(b: u8) -> u8 {\n    b\n}\n", TestName = "Reader_ReadsANamedB")]
   [TestCase("impl S {\n    fn f(mut self) {}\n}\n", TestName = "Reader_ReadsAMutableReceiver")]
   public void Reader_ReadsWhatThePrinterWritesBack(string text) => Assert.That(RustPrinter.Print(RustSyntaxReader.Read(text)), Is.EqualTo(text));
 

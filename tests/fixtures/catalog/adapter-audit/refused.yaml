@@ -1,6 +1,6 @@
 # A refused clearance: every touch is refused, even of a usable file.
 schema: 1
-repository: Hawkynt/MediaDroid
+repository: Hawkynt/MediaDroyd
 commit: 7f8b6b995cbe54a6afb290a900748393bf01e272
 clearance: { status: refused, adr: docs/adr/0033-ncnn-licence-clearance.md, date: 2026-11-14 }
 records:

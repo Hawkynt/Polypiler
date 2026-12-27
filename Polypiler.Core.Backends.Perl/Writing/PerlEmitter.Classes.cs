@@ -15,6 +15,7 @@ public static partial class PerlEmitter {
     private readonly Dictionary<IrClassType, string> _classPackages = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrInterfaceType, string> _interfacePackages = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrMethod, string> _methodNames = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IrMethod, (string Name, List<IrMethod> Specialisations)> _dispatchers = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrConstructor, string> _ctorNames = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, IrClassType> _classFunctionOwners = new(StringComparer.Ordinal);
     private readonly HashSet<string> _interfaceFunctionNames = new(StringComparer.Ordinal);
@@ -42,8 +43,13 @@ public static partial class PerlEmitter {
         }
       }
 
+      this._fieldKeys.Clear();
+      foreach (var st in module.Types.OfType<IrStructType>())
+        this.AssignFieldKeys(st.Fields, []);
+
       var classes = OrderClassesByHierarchy(module.Types.OfType<IrClassType>().Where(IsUserClass).ToList());
       foreach (var cls in classes) {
+        this.AssignFieldKeys(cls.Fields, [.. cls.AllFields.Take(cls.AllFields.Count - cls.Fields.Count).Select(this.FieldKey)]);
         this._classPackages[cls] = $"{package}::{PerlNaming.Package(cls.Name)}";
         for (var i = 0; i < cls.Constructors.Count; ++i) {
           var ctor = cls.Constructors[i];
@@ -85,8 +91,42 @@ public static partial class PerlEmitter {
           taken.Add(assigned);
           this._methodNames[method] = assigned;
         }
+
+        // The specialisations of one method of the source (#2744): the name is a sub that tests the
+        // argument they differ in and goes to the one of its kind, each of them a private name of its own.
+        foreach (var group in cls.Methods.Where(method => method is { Kind: IrMethodKind.Method, IsSpecialisation: true }).GroupBy(method => method.Name).Where(group => group.Count() > 1)) {
+          var specialisations = group.ToList();
+          this._dispatchers[specialisations[^1]] = (this._methodNames[specialisations[0]], specialisations);
+          foreach (var specialisation in specialisations) {
+            var assigned = PerlNaming.Free($"_{MethodBaseName(specialisation).TrimStart('_')}_{specialisations.IndexOf(specialisation) + 1}", taken.Contains);
+            taken.Add(assigned);
+            this._methodNames[specialisation] = assigned;
+          }
+        }
       }
     }
+
+    /// <summary>
+    /// Gives each field its hash key: its name in snake_case, unless a field of a base class or an earlier
+    /// field already has that key - <c>KeySize</c> and <c>_keySize</c> are both <c>key_size</c> - when it
+    /// keeps its underscores, and failing that gets a number.
+    /// </summary>
+    private void AssignFieldKeys(IReadOnlyList<IrField> fields, IEnumerable<string> inherited) {
+      var taken = new HashSet<string>(inherited, StringComparer.Ordinal);
+      foreach (var field in fields) {
+        var key = PerlNaming.HashKey(field.Name);
+        if (taken.Contains(key)) {
+          var full = PerlNaming.HashKeyOf(PerlNaming.Snake(field.Name));
+          key = !taken.Contains(full) ? full : PerlNaming.HashKeyOf(PerlNaming.Free(PerlNaming.Snake(field.Name).Trim('_'), name => taken.Contains(PerlNaming.HashKeyOf(name))));
+        }
+
+        taken.Add(key);
+        this._fieldKeys[field] = key;
+      }
+    }
+
+    /// <summary>The hash key of a field, as <see cref="AssignFieldKeys"/> gave it; the key of its name for a field of no type of the module.</summary>
+    private string FieldKey(IrField field) => this._fieldKeys.TryGetValue(field, out var key) ? key : PerlNaming.HashKey(field.Name);
 
     private static bool IsUserClass(IrClassType cls)
       => !cls.IsLibrary && !IrExceptionClass.IsException(cls);
@@ -381,7 +421,7 @@ public static partial class PerlEmitter {
         text.Append("        my $self = bless \\(my $_id), $class;\n");
         text.Append("        $self->_ply_init_fields();\n");
       } else {
-        var fields = cls.AllFields.Select(f => $"{PerlNaming.HashKey(f.Name)} => {this.DefaultValue(f.Type)}");
+        var fields = cls.AllFields.Select(f => $"{this.FieldKey(f)} => {this.DefaultValue(f.Type)}");
         text.Append("        my $self = bless { ").Append(string.Join(", ", fields)).Append(" }, $class;\n");
       }
       text.Append("        ").Append(this.ClassPackage(cls)).Append("::").Append(initSub).Append("($self, @_);\n");
@@ -389,17 +429,60 @@ public static partial class PerlEmitter {
       text.Append("    }\n\n");
 
       // 2. Initializer body `_init_ctor_N($self, @args)` (also callable by derived constructors / `this(...)` chaining!)
-      this.EmitClassSubBody(initSub, function, text);
+      this.EmitClassSubBody(initSub, function, text, true);
     }
 
     private void EmitClassMethod(IrClassType cls, IrMethod method, IrFunction function, StringBuilder text) {
-      _ = cls;
       var subName = this.MethodPerlName(method);
-      this.EmitClassSubBody(subName, function, text);
+      this.EmitClassSubBody(subName, function, text, !method.IsStatic);
+      if (this._dispatchers.TryGetValue(method, out var dispatched))
+        this.EmitDispatcher(cls, dispatched.Name, dispatched.Specialisations, text);
     }
 
-    private void EmitClassSubBody(string subName, IrFunction function, StringBuilder text) {
+    /// <summary>
+    /// The sub that stands for the specialisations of one method of the source (#2744): it tests the argument they differ in - a
+    /// plain scalar, or a reference to an array - and goes to the specialisation of its kind with the arguments it was given, the
+    /// last one where no test holds. Specialisations that differ in more than one parameter, or in one these tests do not tell
+    /// apart, are refused.
+    /// </summary>
+    private void EmitDispatcher(IrClassType cls, string name, List<IrMethod> specialisations, StringBuilder text) {
+      var functions = specialisations.Select(specialisation => this._module.Functions.First(function => function.Name == specialisation.Function)).ToList();
+      var skipped = specialisations[0].IsStatic ? 0 : 1;
+      var differing = Enumerable.Range(skipped, functions[0].Parameters.Count - skipped)
+        .Where(index => functions.Select(function => function.Parameters[index].Type).Distinct().Count() > 1).ToList();
+      var kinds = differing.Count == 1 ? functions.Select(function => Kind(function.Parameters[differing[0]].Type)).ToList() : [];
+      if (differing.Count != 1 || kinds.Contains(null) || kinds.Distinct().Count() != kinds.Count) {
+        this.Problems.Add(Diagnostic.Create(OperationUnsupported, null, $"the specialisations of the method '{specialisations[0].Name}' of '{cls.Name}', which no test of ref tells apart") with { Cause = this._module.Name });
+        return;
+      }
+
+      text.Append("    sub ").Append(name).Append(" {\n");
+      for (var index = 0; index < specialisations.Count - 1; ++index)
+        text.Append("        goto &").Append(this.MethodPerlName(specialisations[index])).Append(" if ").Append(kinds[index] == "ARRAY" ? $"ref($_[{differing[0]}]) eq 'ARRAY'" : $"!ref($_[{differing[0]}])").Append(";\n");
+      text.Append("        goto &").Append(this.MethodPerlName(specialisations[^1])).Append(";\n    }\n\n");
+    }
+
+    /// <summary>What <c>ref</c> tells of the values of a type: a plain scalar, an array reference, or <see langword="null"/> for any other.</summary>
+    private static string? Kind(IrType type)
+      => type.IsString || type.IsInteger || type.IsFloat || type.Kind == IrTypeKind.Bool ? "SCALAR"
+      : type.IsArray || type.IsList ? "ARRAY"
+      : null;
+
+    /// <summary>
+    /// The receiver of an instance method or a constructor's initializer, which the calls the module
+    /// makes never pass undefined - a method call dispatches on it, a direct call checks it first - and
+    /// which the IR never assigns (<see cref="IrVerifier"/>): a field and a method of it are reached
+    /// without the check of null.
+    /// </summary>
+    private static IrLocal? Receiver(IrFunction function, bool hasReceiver)
+      => hasReceiver && function.Parameters.Count > 0 && function.Parameters[0].Type.IsObject ? function.Parameters[0] : null;
+
+    /// <summary>Whether an expression is the receiver of the sub written now, which is never undefined.</summary>
+    private bool IsReceiver(IrExpr expression) => this._receiver is { } receiver && expression is IrLocalRef reference && reference.Local == receiver;
+
+    private void EmitClassSubBody(string subName, IrFunction function, StringBuilder text, bool hasReceiver) {
       this._currentFunction = function;
+      this._receiver = Receiver(function, hasReceiver);
       this._locals.Clear();
       this._loops.Clear();
       this._tryFrames.Clear();
@@ -438,6 +521,7 @@ public static partial class PerlEmitter {
       this._asyncResultVar = null;
       this._seqReturnFrame = null;
       this._ranges = null;
+      this._receiver = null;
     }
 
     private string EmitClassFieldLoad(IrFieldLoad load) {
@@ -447,6 +531,9 @@ public static partial class PerlEmitter {
 
       var cls = load.Target.Type.ClassType!;
       var owner = cls.OwnerOf(load.Field)!;
+      if (this.IsReceiver(load.Target))
+        return this.CopyIfStruct(load.Type, this.FormatObjectFieldRead(owner, load.Field, target));
+
       var access = this.FormatObjectFieldRead(owner, load.Field, "$_o");
       return $"do {{ my $_o = {target}; die \"NullReference: null object\\n\" unless defined $_o; {this.CopyIfStruct(load.Type, access)} }}";
     }
@@ -457,6 +544,11 @@ public static partial class PerlEmitter {
       var value = this.CopyIfStruct(store.Field.Type, this.EmitExpr(store.Value));
       var cls = store.Target.Type.ClassType!;
       var owner = cls.OwnerOf(store.Field)!;
+      if (this.IsReceiver(store.Target)) {
+        text.Append(pad).Append(this.FormatObjectFieldWrite(owner, store.Field, target, value)).Append(";\n");
+        return;
+      }
+
       var write = this.FormatObjectFieldWrite(owner, store.Field, "$_o", "$_v");
       text.Append(pad).Append("do { my ($_o, $_v) = (").Append(target).Append(", ").Append(value)
         .Append("); die \"NullReference: null object\\n\" unless defined $_o; ").Append(write).Append("; };\n");
@@ -474,7 +566,7 @@ public static partial class PerlEmitter {
         return $"{objVar}->{FieldPerlIdentifier(field)}()";
       }
 
-      return $"{objVar}->{{{PerlNaming.HashKey(field.Name)}}}";
+      return $"{objVar}->{{{this.FieldKey(field)}}}";
     }
 
     private string FormatObjectFieldWrite(IrClassType owner, IrField field, string objVar, string valVar) {
@@ -492,7 +584,7 @@ public static partial class PerlEmitter {
         return $"{objVar}->{FieldPerlIdentifier(field)}({valVar})";
       }
 
-      return $"{objVar}->{{{PerlNaming.HashKey(field.Name)}}} = {valVar}";
+      return $"{objVar}->{{{this.FieldKey(field)}}} = {valVar}";
     }
 
     private string EmitClassObjectNew(IrNew objNew) {
@@ -522,6 +614,9 @@ public static partial class PerlEmitter {
         var allArgs = string.Join(", ", evalArgs.Prepend("$_r"));
         return $"do {{ my $_r = {receiver}; die \"NullReference: null receiver\\n\" unless defined $_r; {owner}::{methodName}({allArgs}) }}";
       }
+
+      if (this.IsReceiver(call.Target))
+        return $"{receiver}->{methodName}({argsJoined})";
 
       return $"do {{ my $_r = {receiver}; die \"NullReference: null receiver\\n\" unless defined $_r; $_r->{methodName}({argsJoined}) }}";
     }

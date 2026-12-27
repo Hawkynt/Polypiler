@@ -51,7 +51,7 @@ namespaces:
     source: "Delphi and Free Pascal (mode objfpc/delphi) ordinal types, as BitBench lists them; Integer is 32 bits there"
     aliases: {Boolean: bool, ShortInt: i8, Byte: u8, SmallInt: i16, Word: u16, Integer: i32, Cardinal: u32, Int64: i64, QWord: u64, Extended: f80}
   pb:
-    source: "PowerBASIC scalar types, after PB-Compiler's IrType (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76)"
+    source: "PowerBASIC scalar types, after PB-Compiler's IrType (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e)"
     aliases: {SBYTE: i8, BYTE: u8, INTEGER: i16, WORD: u16, LONG: i32, DWORD: u32, QUAD: i64, QWORD: u64, EXT: f80}
   python:
     source: "The Python Language Reference, 3.2 The standard type hierarchy: str is a sequence of code points, held here as UTF-8 and indexed by scalar (#379)"

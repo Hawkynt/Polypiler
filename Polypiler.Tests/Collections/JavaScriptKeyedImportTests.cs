@@ -63,7 +63,7 @@ public sealed class JavaScriptKeyedImportTests {
   /// <summary>Test design 11: what maps and sets do not take is refused by name.</summary>
   [TestCase("export function f() { const m = new Map(); m.set({ x: 1 }, 1); return m.size; }", "'a Map keyed by objects of an object literal' is not supported yet")]
   [TestCase("export function f() { const s = new Set(); s.add({ x: 1 }); return s.size; }", "a Set by objects of an object literal")]
-  [TestCase("export function f() { const m = new Map(); m.set(1, \"a\"); return m.get(1); }", "a string that may be undefined")]
+  [TestCase("export function f() { const m = new Map(); m.set(1, \"a\"); return m.get(1); }", "the value of get of a Map of string, which may be undefined")]
   [TestCase("export function f() { const m = new Map(); return m.set(1, 2).size; }", "m.set(1, 2).size")]
   [TestCase("export function f() { const m = new Map(); m.set(1, 2); m.forEach(x => x); return 0; }", "m.forEach of a Map")]
   [TestCase("export function f() { const m = new Map(); m.set(1, 2); for (const e of m) { } return 0; }", "a for...of over a Map that does not destructure its entry into [key, value]")]

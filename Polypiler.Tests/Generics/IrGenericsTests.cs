@@ -252,4 +252,19 @@ public sealed class IrGenericsTests {
     Assert.That(IrInterpreter.Call(renamed, "F", []), Is.EqualTo(8));
   }
 
+  /// <summary>A rename reaches a call among the statements of a value computed by a block, whose local stays the function's (#2477).</summary>
+  [Test]
+  public void Rename_ReachesACallInABlockValue() {
+    var t = new IrLocal("t", IrType.I32);
+    var module = new IrModule("M", [
+      new IrFunction("a<1>", false, IrType.I32, [], [], new IrBlock([new IrReturn(new IrConst(IrType.I32, 4))])),
+      new IrFunction("F", true, IrType.I32, [], [t], new IrBlock([
+        new IrReturn(new IrBlockValue(new IrBlock([new IrDeclare(t, new IrCall("a<1>", IrType.I32, []))]), new IrBinary(IrBinaryOp.Add, new IrLocalRef(t), new IrLocalRef(t))))
+      ]))
+    ]);
+    var renamed = IrGenerics.Rename(module, new Dictionary<string, string> { ["a<1>"] = "a<i32>" });
+    Assert.That(Problems(renamed), Is.Empty);
+    Assert.That(IrInterpreter.Call(renamed, "F", []), Is.EqualTo(8));
+  }
+
 }

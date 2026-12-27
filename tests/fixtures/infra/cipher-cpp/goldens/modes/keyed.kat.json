@@ -1,0 +1,51 @@
+{
+ "schema": 1,
+ "file": "algorithms/modes/keyed.js",
+ "algorithms": [
+  {
+   "name": "Keyed",
+   "vectors": [
+    {
+     "text": "a key through the method",
+     "inverse": false,
+     "steps": [
+      {"call":"setKey","args":[{"t":"bytes","v":"010203"}]}
+     ],
+     "input": {"t":"bytes","v":"a0a0a0a0"},
+     "expected": {"t":"bytes","v":"a3a2a1a3"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a key through the property",
+     "inverse": false,
+     "steps": [
+      {"set":"key","value":{"t":"bytes","v":"010203"}}
+     ],
+     "input": {"t":"bytes","v":"a0a0a0a0"},
+     "expected": {"t":"bytes","v":"a1a2a3a1"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "one key through each",
+     "inverse": false,
+     "steps": [
+      {"set":"key","value":{"t":"bytes","v":"10"}},
+      {"call":"setKey","args":[{"t":"bytes","v":"010203"}]}
+     ],
+     "input": {"t":"bytes","v":"a0a0a0a0"},
+     "expected": {"t":"bytes","v":"b3b2b1b3"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    }
+   ]
+  }
+ ]
+}

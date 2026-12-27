@@ -331,6 +331,9 @@ public sealed class IrModuleFormatFeatureTests {
       writer.Write(Block);
       writer.Write7BitEncodedInt(0);
       writer.Write7BitEncodedInt(0);
+      // No defaults and no function it is an overload of (#2601).
+      writer.Write7BitEncodedInt(0);
+      writer.Write("");
       writer.Write(true);
       writer.Write("F");
       writer.Write7BitEncodedInt(0);

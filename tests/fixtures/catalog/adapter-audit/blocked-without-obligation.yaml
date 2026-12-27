@@ -1,6 +1,6 @@
 # A blocked record without a no-redistribution or research-only obligation.
 schema: 1
-repository: Hawkynt/MediaDroid
+repository: Hawkynt/MediaDroyd
 commit: 7f8b6b995cbe54a6afb290a900748393bf01e272
 clearance: { status: pending, adr: null, date: null }
 records:

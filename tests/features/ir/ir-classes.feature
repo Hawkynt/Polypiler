@@ -44,7 +44,7 @@ Feature: Sealed classes and instances
     Given the C# method "public static int F() { Counter c = null; return c.Next(); }" next to the class Counter
     Then .NET throws NullReferenceException, the interpreter traps with NullReference, every C# profile throws NullReferenceException and node at es5 and es2022 throws a TypeError
 
-  Scenario: A property added outside the constructor is refused
-    Given the JavaScript module "export class P { constructor() { this.a = 1; } } export function f() { const p = new P(); p.b = 2; return p.a; }"
+  Scenario: An assignment to a method is refused
+    Given the JavaScript module "export class P { constructor() { this.a = 1; } m() { return 1; } } export function f() { const p = new P(); p.m = 2; return p.a; }"
     When I run the translate command to C#
-    Then the exit code is 3 and the output contains "PLY1102" and "a property added outside the constructor"
+    Then the exit code is 3 and the output contains "PLY1102" and "an assignment to the method or getter m"

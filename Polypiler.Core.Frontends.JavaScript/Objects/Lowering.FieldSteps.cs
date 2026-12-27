@@ -18,8 +18,11 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>The functions that step a field and yield a value, by the field, the direction and the form.</summary>
-  private readonly Dictionary<(IrField Field, bool Increment, bool Postfix), string> _fieldSteps = [];
+  /// <summary>
+  /// The functions that step a field and yield a value, by the class that declares the field, the field, the direction and
+  /// the form: fields of two classes that are alike are equal records, and each class has functions of its own (#2643).
+  /// </summary>
+  private readonly Dictionary<(IrType Receiver, IrField Field, bool Increment, bool Postfix), string> _fieldSteps = [];
 
   /// <summary>A step of a field of an object or of a static field as a value; <see langword="null"/> for an element or a member of no object.</summary>
   private IrExpr? FieldStepValue(UpdateExpression step, MemberExpression member) {
@@ -55,11 +58,11 @@ internal sealed partial class Lowering {
   /// from before the step or after it: <c>v = o.f; o.f = v ± 1; return v</c> or <c>v ± 1</c>.
   /// </summary>
   private string FieldStepper(IrType receiver, IrField field, bool increment, bool postfix) {
-    if (this._fieldSteps.TryGetValue((field, increment, postfix), out var known))
+    if (this._fieldSteps.TryGetValue((receiver, field, increment, postfix), out var known))
       return known;
 
     var name = $"$step{this._fieldSteps.Count}";
-    this._fieldSteps[(field, increment, postfix)] = name;
+    this._fieldSteps[(receiver, field, increment, postfix)] = name;
     var (target, before, after) = (new IrLocal("o", receiver), new IrLocal("v", IrType.F64), new IrLocal("w", IrType.F64));
     var one = new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1));
     this.Callbacks.Add(new IrFunction(name, false, IrType.F64, [target], [before, after], new IrBlock([

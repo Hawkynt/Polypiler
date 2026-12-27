@@ -9,7 +9,7 @@
      "text": "Crypto++ Test Vector #1 - Empty plaintext",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"233952dee4d5ed5f9b9c6d6ff80ff478"}}]}]},
       {"set":"key","value":{"t":"bytes","v":"233952dee4d5ed5f9b9c6d6ff80ff478"}},
       {"call":"setNonce","args":[{"t":"bytes","v":"62ec67f9c3a4a407fcb2a8c49031a8b3"}]},
       {"call":"setAAD","args":[{"t":"bytes","v":"6bfb914fd07eae6b"}]},
@@ -26,7 +26,7 @@
      "text": "Crypto++ Test Vector #2 - 2-byte plaintext",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"91945d3f4dcbee0bf45ef52255f095a4"}}]}]},
       {"set":"key","value":{"t":"bytes","v":"91945d3f4dcbee0bf45ef52255f095a4"}},
       {"call":"setNonce","args":[{"t":"bytes","v":"becaf043b0a23d843194ba972c66debd"}]},
       {"call":"setAAD","args":[{"t":"bytes","v":"fa3bfd4806eb53fa"}]},
@@ -43,7 +43,7 @@
      "text": "Crypto++ Test Vector #3 - 5-byte plaintext",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"01f74ad64077f2e704c0f60ada3dd523"}}]}]},
       {"set":"key","value":{"t":"bytes","v":"01f74ad64077f2e704c0f60ada3dd523"}},
       {"call":"setNonce","args":[{"t":"bytes","v":"70c3db4f0d26368400a10ed05d2bff5e"}]},
       {"call":"setAAD","args":[{"t":"bytes","v":"234a3463c1264ac6"}]},
@@ -60,7 +60,7 @@
      "text": "Crypto++ Test Vector #4 - 5-byte plaintext",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"d07cf6cbb7f313bdde66b727afd3c5e8"}}]}]},
       {"set":"key","value":{"t":"bytes","v":"d07cf6cbb7f313bdde66b727afd3c5e8"}},
       {"call":"setNonce","args":[{"t":"bytes","v":"8408dfff3c1a2b1292dc199e46b7d617"}]},
       {"call":"setAAD","args":[{"t":"bytes","v":"33cce2eabff5a79d"}]},
@@ -77,7 +77,7 @@
      "text": "Crypto++ Test Vector #5 - 6-byte plaintext",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"35b6d0580005bbc12b0587124557d2c2"}}]}]},
       {"set":"key","value":{"t":"bytes","v":"35b6d0580005bbc12b0587124557d2c2"}},
       {"call":"setNonce","args":[{"t":"bytes","v":"fdb6b06676eedc5c61d74276e1f8e816"}]},
       {"call":"setAAD","args":[{"t":"bytes","v":"aeb96eaebe2970e9"}]},

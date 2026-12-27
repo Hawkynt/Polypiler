@@ -132,7 +132,7 @@ public sealed class JavaScriptDispatchImportTests {
     + "B.prototype.m = function () { A.call(this); return 1; }; function f() { return new B().m(); }", "a call of the constructor of the base class outside a constructor")]
   [TestCase("function A() { } function B() { } B.prototype.m = function () { return 1; }; B.prototype = Object.create(A.prototype); function f() { return 1; }",
     "a method put on the prototype before Object.create replaces it")]
-  [TestCase("export class A { m(x) { return x; } } export class B extends A { m(x, y) { return y; } } export function f() { return 1; }", "an override with another number of parameters")]
+  [TestCase("export class A { m(x) { return x; } run() { return this.m(1); } } export class B extends A { m(x, y) { return y; } } export function f() { return 1; }", "a call of m through A, whose objects may be B, which takes 2 parameters for its 1")]
   [TestCase("export class A { } export class B extends A { } export class C extends A { } export function f(k) { const a = k > 0 ? new B() : new C(); return a instanceof B; }",
     "a conditional expression whose branches are objects of two classes")]
   public void Construct_IsRefusedByName(string source, string what) {

@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.Cpp;
 
@@ -27,7 +28,7 @@ public sealed class CppAcceptanceTests {
       Directory.Delete(this._dir, true);
   }
 
-  private static string? FindCppCompiler() {
+  internal static string? FindCppCompiler() {
     if (File.Exists("/usr/bin/g++"))
       return "/usr/bin/g++";
 
@@ -43,7 +44,7 @@ public sealed class CppAcceptanceTests {
     return null;
   }
 
-  private static (int ExitCode, string Stdout, string Stderr) RunProcess(string fileName, string workingDir, params string[] args) {
+  internal static (int ExitCode, string Stdout, string Stderr) RunProcess(string fileName, string workingDir, params string[] args) {
     var psi = new ProcessStartInfo(fileName) {
       WorkingDirectory = workingDir,
       RedirectStandardOutput = true,
@@ -53,14 +54,13 @@ public sealed class CppAcceptanceTests {
     foreach (var arg in args)
       psi.ArgumentList.Add(arg);
 
-    using var proc = Process.Start(psi)!;
-    var stdout = proc.StandardOutput.ReadToEnd();
-    var stderr = proc.StandardError.ReadToEnd();
-    proc.WaitForExit();
+    var proc = ChildProcess.Run(psi);
+    var stdout = proc.Stdout;
+    var stderr = proc.Stderr;
     return (proc.ExitCode, stdout, stderr);
   }
 
-  private static (int ExitCode, string Stdout, string Stderr) RunPolypiler(params string[] args) {
+  internal static (int ExitCode, string Stdout, string Stderr) RunPolypiler(params string[] args) {
     using var output = new StringWriter();
     using var error = new StringWriter();
     var code = Program.Run(args, output, error);

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Acornima.Ast;
+using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.JavaScript.Inference;
 
@@ -21,7 +22,30 @@ internal sealed partial class TypeInference {
 
   /// <summary>Makes the new array of a call of map, filter or flatMap a list; says whether it was not one yet.</summary>
   private bool GrowCall(Node source)
-    => source is CallExpression call && this.CallbackCall(call) is (_, "map" or "filter" or "flatMap") && this._grownCalls.Add(call) && this.Forget();
+    => source is CallExpression call && (this.CallbackCall(call) is (_, "map" or "filter" or "flatMap") || this.LengthFrom(call) is not null)
+      && this._grownCalls.Add(call) && this.Forget();
+
+  /// <summary>
+  /// The length and the callback of <c>Array.from({ length: n }, f)</c> (#2392), the array ECMA-262 §23.1.2.1
+  /// makes of an object with a length and no elements, <c>f(undefined, i)</c> at every index; <see langword="null"/>
+  /// for any other call.
+  /// </summary>
+  public (Node Length, Node Callback)? LengthFrom(CallExpression call)
+    => this.Names.Builtin(call) == "Array.from"
+      && call.Arguments is [ObjectExpression { Properties: [Property { Computed: false, Method: false, Kind: PropertyKind.Init, Key: Identifier { Name: "length" }, Value: var length }] }, not SpreadElement and var callback]
+      ? (length, callback) : null;
+
+  /// <summary>
+  /// The index the callback of <c>Array.from({ length: n }, f)</c> takes: of the narrowest unsigned type that
+  /// holds every index below an integer length, a 32-bit integer for any other.
+  /// </summary>
+  private JsType FromIndex(Node length)
+    => this.Of(length) is { IsInteger: true, High: var high } ? high <= 256 ? JsType.Of(IrType.U8) : high <= 65536 ? JsType.Of(IrType.U16) : JsType.I32 : JsType.I32;
+
+  /// <summary>Whether the callback of <c>Array.from({ length: n }, f)</c> reads its first parameter, the element, which is <c>undefined</c>.</summary>
+  public bool ReadsElement(CallExpression call)
+    => this.LengthFrom(call) is var (_, callback) && this.Of(callback) is { Kind: JsKind.Function } function
+      && function.Callable!.Members.Any(member => this.ModelOf(member).Parameters is [var element, ..] && element.Uses.Count > 0);
 
   /// <summary>Forgets every type computed from the old types; always true.</summary>
   private bool Forget() {
@@ -43,8 +67,11 @@ internal sealed partial class TypeInference {
   private static JsType Read(JsType array) => array.Element!.Float == 32 ? JsType.F64 : array.Element!;
 
   /// <summary>What the callback of a call returns, joined over every function its value may be; unknown for no function.</summary>
-  private JsType CallbackResult(CallExpression call)
-    => call.Arguments.Count > 0 && this.Of(call.Arguments[0]) is { Kind: JsKind.Function } function
+  private JsType CallbackResult(CallExpression call) => call.Arguments.Count > 0 ? this.CallbackResult(call.Arguments[0]) : JsType.Unknown;
+
+  /// <summary>What a function value returns, joined over every function it may be; unknown for no function.</summary>
+  private JsType CallbackResult(Node given)
+    => this.Of(given) is { Kind: JsKind.Function } function
       ? function.Callable!.Members.Select(member => this.ResultOf(this.ModelOf(member))).Aggregate(JsType.Join)
       : JsType.Unknown;
 
@@ -54,6 +81,12 @@ internal sealed partial class TypeInference {
 
   /// <summary>The type of a call of a callback method, or <see langword="null"/> for any other call.</summary>
   private JsType? CallbackType(CallExpression call) {
+    // A callback of only literals makes elements of no width of their own, which take the type of the place they go to.
+    if (this.LengthFrom(call) is var (_, callback))
+      return this.Made(call, this.Of(callback) is { Kind: JsKind.Function } function
+        && function.Callable!.Members.Select(member => this.ModelOf(member).Result).ToList() is var results && results.All(result => result is { IsInteger: true, IsLiteral: true })
+        ? results.Aggregate(JsType.Join) : this.CallbackResult(callback));
+
     if (this.CallbackCall(call) is not var (array, method))
       return null;
 
@@ -76,6 +109,9 @@ internal sealed partial class TypeInference {
   /// <c>sort</c> - as far as its parameters reach. Says whether a type changed.
   /// </summary>
   private bool Callback(CallExpression call, int index) {
+    if (this.LengthFrom(call) is var (length, callback))
+      return index == 1 && this.Of(callback) is { Kind: JsKind.Function } called && this.Pass(called, [JsType.UndefinedValue, this.FromIndex(length)], callback);
+
     if (index != 0 || this.CallbackCall(call) is not var (array, method) || this.Of(call.Arguments[0]) is not { Kind: JsKind.Function } function)
       return false;
 
@@ -85,12 +121,20 @@ internal sealed partial class TypeInference {
       "sort" => [element, element],
       _ => [element, JsType.I32, array]
     };
+    return this.Pass(function, passed, call.Arguments[0]);
+  }
+
+  /// <summary>
+  /// Lets every function a value may be take what a method passes it, as far as its parameters reach. A
+  /// parameter of <c>undefined</c> that nothing reads takes no type of its own: a 32-bit integer stands in. Says whether a type changed.
+  /// </summary>
+  private bool Pass(JsType function, JsType[] passed, Node given) {
     var changed = false;
     foreach (var member in function.Callable!.Members.ToList()) {
       var parameters = this.ModelOf(member).Parameters;
       for (var at = 0; at < parameters.Count && at < passed.Length; ++at)
         if (parameters[at] is { Declared: null } parameter)
-          changed |= this.Pass(parameter, passed[at], call.Arguments[0]);
+          changed |= this.Pass(parameter, passed[at] == JsType.UndefinedValue && parameter.Uses.Count == 0 ? JsType.I32 : passed[at], given);
     }
 
     return changed;

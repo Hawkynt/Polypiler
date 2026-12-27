@@ -86,7 +86,7 @@ public sealed class SharedStateEmitTests {
       + "public static class S { public static int Hold(int y, bool d) { var h = new Holder(); h.Bytes.Add((byte)y); if (d) h.Year = y; if (d) h.Data = new byte[] { 1 }; "
       + "return h.Bytes.Count + (h.Year ?? 7) + (h.Data == null ? 0 : h.Data.Length); } }");
     var text = RustCrates.ModuleText(files);
-    Assert.That(text, Does.Contain("    bytes: RefCell<Rc<RefCell<Vec<u8>>>>,\n    year: Cell<Option<i32>>,\n    data: RefCell<Option<Vec<u8>>>,"));
+    Assert.That(text, Does.Contain("    pub bytes: RefCell<Rc<RefCell<Vec<u8>>>>,\n    pub year: Cell<Option<i32>>,\n    pub data: RefCell<Option<Vec<u8>>>,"));
     Assert.That(text, Does.Contain("let value = y as u8;\n    h.bytes.borrow().clone().borrow_mut().push(value);"), "the element is made before the exclusive borrow");
     Assert.That(text, Does.Contain("h.year.set(Some(y));"));
     Assert.That(text, Does.Contain("*h.data.borrow_mut() = Some(vec![1]);"));
@@ -131,6 +131,20 @@ public sealed class SharedStateEmitTests {
   public void ConstFirstValueOfAStaticOfEachThread_FromRust159() {
     Assert.That(RustCrates.ModuleText(RustCrates.Emit(JavaScript(Registry), Profile("rust2021"))), Does.Contain("static PLY_LOADED: Cell<bool> = Cell::new(false);"));
     Assert.That(RustCrates.ModuleText(RustCrates.Emit(JavaScript(Registry), Profile("rust2021", "1.59"))), Does.Contain("static PLY_LOADED: Cell<bool> = const { Cell::new(false) };"));
+  }
+
+  /// <summary>
+  /// An override of a class without a trait of its own takes the Rc of the slot, and its function the struct: the Rc
+  /// is lent as it is, which Rust derefs, not as <c>&amp;*self</c> (clippy's <c>explicit_auto_deref</c>, #2897).
+  /// </summary>
+  [Test]
+  public void OverrideOfALeafClass_LendsTheRcAsItIs() {
+    var source = Registry.Replace("const all = [];", "class Other extends Base {\n      constructor() { super(); this.name = \"o\"; }\n      make() { return new Maker(new Thing(\"c\")); }\n    }\n    const all = [];")
+      .Replace("register(new Thing(\"bb\"));", "register(new Thing(\"bb\"));\n    register(new Other());");
+    var text = RustCrates.ModuleText(RustCrates.Emit(JavaScript(source)));
+    Assert.That(text, Does.Contain("        other_make(&self)\n"), text);
+    Assert.That(text, Does.Not.Contain("other_make(&*self)"), text);
+    Assert.That(text, Does.Contain("        base_make(&*self)\n"), "the trait's own slot keeps the deref");
   }
 
   [Test]
@@ -183,8 +197,17 @@ public sealed class SharedStateEmitTests {
   }
 
   [Test]
-  public void ArrayOfASharedList_WrittenInPlace_IsRefused()
-    => Assert.That(RustCrates.Check(JavaScript(Tables)).Select(problem => problem.Message), Has.Some.Contain("'an array a shared list holds written in place'"));
+  public void ArrayOfASharedList_WrittenInPlace_IsTheElementOfTheBorrowedList() {
+    Assert.That(RustCrates.Check(JavaScript(Tables)), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(JavaScript(Tables))),
+      Does.Contain("let at = ply_list_index(0, self.table.borrow().clone().borrow().len());\n        self.table.borrow().clone().borrow_mut()[at][1] = 5;"));
+  }
+
+  [Test]
+  public void ArrayOfASharedListThatIsNoVariable_WrittenInPlace_IsRefused()
+    => Assert.That(RustCrates.Check(JavaScript(Tables.Replace("this.table[0][1] = 5;", "this.made()[0][1] = 5;", System.StringComparison.Ordinal)
+      .Replace("check(i) {", "made() { return this.table; } check(i) {", System.StringComparison.Ordinal))).Select(problem => problem.Message),
+      Has.Some.Contain("'an array a shared list holds written in place'"));
 
   [Test]
   public void StaticOfEachThread_IsPrintedAndReadBack() {

@@ -195,6 +195,11 @@ public static partial class JavaScriptEmitter {
     if (streams.Count > 0)
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {name}" })];
 
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {name}" })];
+
     var writer = new Writer(profile, capabilities ?? JavaScriptCapabilities.Standard);
     writer.Module(module);
     return writer.Problems;
@@ -327,6 +332,12 @@ public static partial class JavaScriptEmitter {
 
     /// <summary>Whether a 64-bit integer is a pair of halves, because the profile has no <c>BigInt</c>.</summary>
     private bool Halves => !this.Native("BigInt");
+
+    /// <summary>Whether elements of a type are kept in the typed array of their type: a BigInt of no bound has none, and is kept in an Array (#2383).</summary>
+    private bool TypedStorage(IrType element) => !element.IsBigInt && !Referenced(element) && this.Native(Storage(element));
+
+    /// <summary>Whether an element is a reference - an object, an array, a list or one of them that may be null - which only an Array holds.</summary>
+    private static bool Referenced(IrType element) => IrType.Array(element).IsReferenceArray;
 
     /// <summary>The keyword that declares a variable.</summary>
     private string Let => this.Native("let") ? "let" : "var";
@@ -493,7 +504,7 @@ public static partial class JavaScriptEmitter {
     /// <summary>An array of the given elements: the typed array of the element type, or a plain array where the profile has none.</summary>
     private JsExpression ArrayOf(IrType element, IReadOnlyList<JsExpression> elements, bool tabulated = false) {
       var array = new JsArray(elements) { Tabulated = tabulated };
-      return this.Native(Storage(element)) ? new JsNew(Id(Storage(element)), [array]) : array;
+      return this.TypedStorage(element) ? new JsNew(Id(Storage(element)), [array]) : array;
     }
 
     /// <summary>The zero of an element type, which a new or a cleared array holds.</summary>
@@ -507,7 +518,7 @@ public static partial class JavaScriptEmitter {
         case IrTypeKind.Bool:
           return "boolean";
         case IrTypeKind.Array:
-          return !type.Element!.IsStruct && !type.Element.IsString && !type.Element.IsFunction && !type.Element.IsVariant && this.Native(Storage(type.Element!)) ? Storage(type.Element!) : $"Array<{this.Describe(type.Element!)}>";
+          return !type.Element!.IsStruct && !type.Element.IsString && !type.Element.IsFunction && !type.Element.IsVariant && this.TypedStorage(type.Element!) ? Storage(type.Element!) : $"Array<{this.Describe(type.Element!)}>";
         case IrTypeKind.String:
           return "string";
         case IrTypeKind.Function:

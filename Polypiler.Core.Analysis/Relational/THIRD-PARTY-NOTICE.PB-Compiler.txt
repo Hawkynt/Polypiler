@@ -1,8 +1,8 @@
-Origin: https://github.com/Hawkynt/PB-Compiler/tree/0d73acbea185a2597357d53f7ce9acb44758ba76/docs/optimizations
+Origin: https://github.com/Hawkynt/PB-Compiler/tree/8e2e306416a9cc53b55e049126cdb5bb4563e66e/docs/optimizations
 Licence: LGPL-3.0-or-later
 
 RelationalAnalysis.cs follows the relational range propagation of PB-Compiler, part of Hawkynt/PB-Compiler
-(https://github.com/Hawkynt/PB-Compiler), commit 0d73acbea185a2597357d53f7ce9acb44758ba76:
+(https://github.com/Hawkynt/PB-Compiler), commit 8e2e306416a9cc53b55e049126cdb5bb4563e66e:
 
   docs/optimizations/O0157-relational-range-propagation.md (its example ported to RelationalAnalysisTests)
   docs/optimizations/O0217-bounds-check-elimination.md

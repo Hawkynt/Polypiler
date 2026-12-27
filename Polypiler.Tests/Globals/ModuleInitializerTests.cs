@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript;
@@ -103,9 +104,10 @@ public sealed class ModuleInitializerTests {
     var initializer = module.Functions.Single(function => function.Name == module.Initializer);
     Assert.That(initializer.Body.Statements, Has.Count.EqualTo(1));
     Assert.That(IrInterpreter.Instantiate(module).Call("f"), Is.EqualTo(1));
-    // An immediately invoked function stays what it was: no statement of the initializer, refused where the module has state.
+    // A function invoked on the spot runs as the module loads (#2572).
     var wrapped = JavaScriptFrontend.Import("m.mjs", "let count = 0;\n(function () { count = 1; })();\nexport function f() { return count; }");
-    Assert.That(wrapped.Diagnostics.Single().Message, Is.EqualTo("'a statement at the top level of the module' is not supported yet"));
+    Assert.That(wrapped.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", wrapped.Diagnostics));
+    Assert.That(IrInterpreter.Instantiate(wrapped.Module!).Call("f"), Is.EqualTo(1));
   }
 
   /// <summary>A global of an object that only the initializer of the module assigns and reads starts as null; one of a list is a new list.</summary>

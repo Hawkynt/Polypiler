@@ -9,7 +9,7 @@
      "text": "RFC 3962 CTS - 17 bytes (one byte past a block boundary)",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"636869636b656e207465726979616b69"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"00000000000000000000000000000000"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"00000000000000000000000000000000"}]}
      ],
@@ -24,7 +24,7 @@
      "text": "RFC 3962 CTS - 31 bytes (partial final block)",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"636869636b656e207465726979616b69"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"00000000000000000000000000000000"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"00000000000000000000000000000000"}]}
      ],
@@ -39,7 +39,7 @@
      "text": "RFC 3962 CTS - 32 bytes (exact multiple, last two blocks swapped)",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"636869636b656e207465726979616b69"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"00000000000000000000000000000000"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"00000000000000000000000000000000"}]}
      ],
@@ -54,7 +54,7 @@
      "text": "RFC 3962 CTS - 47 bytes (three blocks, partial final)",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"636869636b656e207465726979616b69"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"00000000000000000000000000000000"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"00000000000000000000000000000000"}]}
      ],
@@ -69,7 +69,7 @@
      "text": "RFC 3962 CTS - 48 bytes (three exact blocks)",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"636869636b656e207465726979616b69"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"00000000000000000000000000000000"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"00000000000000000000000000000000"}]}
      ],
@@ -84,7 +84,7 @@
      "text": "RFC 3962 CTS - 64 bytes (four exact blocks)",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"636869636b656e207465726979616b69"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"00000000000000000000000000000000"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"00000000000000000000000000000000"}]}
      ],

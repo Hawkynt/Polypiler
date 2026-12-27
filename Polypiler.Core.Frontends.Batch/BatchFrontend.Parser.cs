@@ -159,6 +159,15 @@ public static partial class BatchFrontend {
       var reachableSource = this.CollectFrameLines(startSourceIndex, args.Length);
       var ordered = reachableSource.Order().ToArray();
 
+      // A label on the last line starts a subroutine without lines, which returns at once, as one that falls off the end.
+      if (ordered.Length == 0) {
+        var last = this._lines[^1].Number;
+        this.Mark(entryLabel);
+        this.Emit(new FrameUnwind(last, frameId));
+        this.Emit(new Jump(last, returnLabel!, null));
+        return;
+      }
+
       // Ensure the frame starts at startSourceIndex when entered.
       if (ordered[0] != startSourceIndex)
         this.Emit(new Jump(this._lines[startSourceIndex].Number, entryLabel, null));

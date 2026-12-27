@@ -23,7 +23,7 @@
     <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
     <PackageReference Include="Gherkin" Version="35.0.0" />
     <PackageReference Include="Reqnroll.NUnit" Version="3.3.4" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <!-- Every feature file of the repository is a Reqnroll feature of this project: one NUnit test per
@@ -42,6 +42,7 @@
     <Compile Include="..\tests\fixtures\prototype\**\*.cs" LinkBase="Prototype\Fixtures" />
     <Compile Include="..\Polypiler.Tests\Prototype\Support\*.cs" LinkBase="Prototype\Support" />
     <Compile Include="..\Polypiler.Tests\Backends\Support\*.cs" LinkBase="Backends\Support" />
+    <Compile Include="..\tests\shared\DataFlow\*.cs" LinkBase="DataFlow\Support" />
     <Compile Include="..\Polypiler.Tests\Verification\Validation\Support\*.cs" LinkBase="Verification\Validation\Support" />
     <Compile Include="..\Polypiler.Tests\Backends\VisualBasic\VisualBasicFixtures.cs" LinkBase="Backends\VisualBasic" />
     <Compile Include="..\Polypiler.Tests\Frontends\VisualBasic\ClassicCases.cs" LinkBase="Frontends\VisualBasic" />
@@ -81,6 +82,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Polypiler.Cli\Polypiler.Cli.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Analysis\Polypiler.Core.Analysis.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.DataFlow\Polypiler.Core.DataFlow.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Cpp\Polypiler.Core.Backends.Cpp.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.CSharp\Polypiler.Core.Backends.CSharp.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.DosCom\Polypiler.Core.Backends.DosCom.csproj" />
@@ -93,6 +95,7 @@
     <ProjectReference Include="..\Polypiler.Core.Backends.Rust\Polypiler.Core.Backends.Rust.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.VBScript\Polypiler.Core.Backends.VBScript.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.VisualBasic\Polypiler.Core.Backends.VisualBasic.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.PowerBasic\Polypiler.Core.Backends.PowerBasic.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Go\Polypiler.Core.Backends.Go.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Cpp\Polypiler.Core.Frontends.Cpp.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.CSharp\Polypiler.Core.Frontends.CSharp.csproj" />
@@ -101,12 +104,15 @@
     <ProjectReference Include="..\Polypiler.Core.Frontends.Jvm\Polypiler.Core.Frontends.Jvm.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Msil\Polypiler.Core.Frontends.Msil.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Perl\Polypiler.Core.Frontends.Perl.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.PowerBasic\Polypiler.Core.Frontends.PowerBasic.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Python\Polypiler.Core.Frontends.Python.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Rust\Polypiler.Core.Frontends.Rust.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.VBScript\Polypiler.Core.Frontends.VBScript.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.VisualBasic\Polypiler.Core.Frontends.VisualBasic.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Go\Polypiler.Core.Frontends.Go.csproj" />
     <ProjectReference Include="..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.AArch64\Polypiler.Core.Frontends.AArch64.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Arm32\Polypiler.Core.Frontends.Arm32.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.X86\Polypiler.Core.Frontends.X86.csproj" />
     <ProjectReference Include="..\Polypiler.Core.MachineSemantics\Polypiler.Core.MachineSemantics.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Recovery\Polypiler.Core.Recovery.csproj" />

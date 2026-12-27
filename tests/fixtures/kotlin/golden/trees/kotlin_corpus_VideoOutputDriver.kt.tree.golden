@@ -1,0 +1,26 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 6:1, Constructor: [
+    KClassParameter(At: 6:22, Binding: "val", Name: "width", Type: KTypeRef(At: 6:33, Name: "Int"))], Modifiers: [
+    "private"], Name: "Window", Supertypes: [
+    KSupertype(At: 6:40, Type: KTypeRef(At: 6:40, Name: "VideoOutput"))])
+  KClass(At: 8:1, Constructor: [
+    KClassParameter(At: 8:24, Binding: "val", Name: "frames", Type: KTypeRef(At: 8:36, Name: "Int"))], Modifiers: [
+    "private"], Name: "Headless")
+  KFunction(At: 10:1, Expression: KIf(At: 10:49, Condition: KBinary(At: 10:62, Left: KBinary(At: 10:58, Left: KName(At: 10:53, Name: "kind"), Operator: "%", Right: KInteger(At: 10:60, Value: 3)), Operator: "==", Right: KInteger(At: 10:65, Value: 0)), Else: KExpressionStatement(At: 10:78, Expression: KCall(Arguments: [
+    KName(At: 10:85, Name: "kind")], At: 10:84, Callee: KName(At: 10:78, Name: "Window"))), Then: KExpressionStatement(At: 10:68, Expression: KNull(At: 10:68))), Modifiers: [
+    "private"], Name: "outputOf", Parameters: [
+    KParameter(At: 10:22, Name: "kind", Type: KTypeRef(At: 10:28, Name: "Int"))], Result: KTypeRef(At: 10:34, Name: "VideoOutput", Nullable: true))
+  KFunction(At: 12:1, Body: KBlock(At: 12:36, Statements: [
+    KVariable(At: 13:5, Initializer: KCall(Arguments: [
+      KName(At: 13:27, Name: "kind")], At: 13:26, Callee: KName(At: 13:18, Name: "outputOf")), Name: "output")
+    KVariable(At: 14:5, Initializer: KIs(At: 14:25, Type: KTypeRef(At: 14:28, Name: "Window"), Value: KName(At: 14:18, Name: "output")), Name: "tested")
+    KVariable(At: 15:5, Initializer: KAs(At: 15:25, Safe: true, Type: KTypeRef(At: 15:29, Name: "Window"), Value: KName(At: 15:18, Name: "output")), Name: "window")
+    KVariable(At: 16:5, Initializer: KCall(Arguments: [
+      KName(At: 16:29, Name: "kind")], At: 16:28, Callee: KName(At: 16:20, Name: "Headless")), Name: "headless")
+    KReturn(At: 17:5, Value: KTemplate(At: 17:12, Parts: [
+      KName(At: 17:12, Name: "tested")
+      KString(At: 17:12, Value: " ")
+      KBinary(At: 1:15, Left: KMember(At: 1:7, Name: "width", Receiver: KName(At: 1:1, Name: "window"), Safe: true), Operator: "?:", Right: KPrefix(At: 1:18, Operand: KInteger(At: 1:19, Value: 1), Operator: "-"))
+      KString(At: 17:12, Value: " ")
+      KMember(At: 1:9, Name: "frames", Receiver: KName(At: 1:1, Name: "headless"))]))]), Name: "probeOutput", Parameters: [
+    KParameter(At: 12:17, Name: "kind", Type: KTypeRef(At: 12:23, Name: "Int"))], Result: KTypeRef(At: 12:29, Name: "String"))], Package: "com.hawkynt.mediadroyd.engine")

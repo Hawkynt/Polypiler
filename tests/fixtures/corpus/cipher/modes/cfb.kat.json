@@ -9,7 +9,7 @@
      "text": "NIST SP 800-38A CFB128 test vector",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3c"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}]}
      ],
@@ -24,7 +24,7 @@
      "text": "NIST SP 800-38A CFB128 multi-block",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3c"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}]}
      ],

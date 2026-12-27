@@ -83,6 +83,17 @@ public sealed record IrModuleConst(string Name, IrType Type, IReadOnlyList<long>
   /// <summary>The value or the elements of a constant of strings, otherwise empty.</summary>
   public IReadOnlyList<string> Strings { get; init; } = [];
 
+  /// <summary>Whether code outside the module may read the constant, as the source declares it public (#2601); a target keeps any other to the module.</summary>
+  public bool IsPublic { get; init; }
+
+  /// <summary>
+  /// Whether the source declares a value that is not a constant of the language, which a caller reads
+  /// where it runs rather than copies where it is compiled (#2601, a Kotlin <c>val</c> that is no
+  /// <c>const val</c>): a target with such constants writes it as a variable that nothing writes, as
+  /// C#'s <c>static readonly</c>. A table is always one.
+  /// </summary>
+  public bool IsValue { get; init; }
+
 }
 
 /// <summary>
@@ -732,6 +743,9 @@ public enum IrIntrinsicOp {
   /// <summary><c>(x, n)</c>: the <c>n</c>-th root of IEEE 754 §9.2 for an <c>i32</c> <c>n</c>; contract <c>ulp(1)</c>.</summary>
   RootN,
 
+  /// <summary><c>(x, n)</c>: <c>x</c> raised to an <c>i32</c> <c>n</c>, <see cref="Pow"/> at the exponent's value (#649); contract <c>ulp(1)</c>.</summary>
+  PowInteger,
+
   // The views of #1325: docs/reference/views.md.
 
   /// <summary>
@@ -1255,7 +1269,37 @@ public enum IrIntrinsicOp {
   StreamClose,
 
   /// <summary><c>stream&lt;T, c&gt; → stream&lt;T, c'&gt;</c>: the same stream as a type with a subset <c>c'</c> of its capabilities.</summary>
-  StreamRestrict
+  StreamRestrict,
+
+  /// <summary>
+  /// <c>(T value, i32 position, i32 width) → u8</c> for <c>T</c> of <c>u32</c> or <c>u64</c>: the limb of
+  /// <c>width</c> bits (1 to 8) from bit <c>position</c> on, at the bottom of the byte; bits above the
+  /// type read as 0, and a position outside the type or a width outside 1 to 8 gives 0. A profile whose
+  /// widest native integer is narrower than the type reads its limbs with it (ADR 0303); it never traps.
+  /// </summary>
+  Limb,
+
+  /// <summary>
+  /// <c>(T value, i32 position, i32 width, u8 limb) → T</c> for <c>T</c> of <c>u32</c> or <c>u64</c>: the
+  /// value with its <c>width</c> bits from bit <c>position</c> on replaced by the lowest bits of
+  /// <c>limb</c>, the inverse of <see cref="Limb"/>; bits above the type are dropped, and a position
+  /// outside the type or a width outside 1 to 8 gives the value unchanged. It never traps.
+  /// </summary>
+  WithLimb,
+
+  /// <summary>
+  /// <c>(str, i32) → u16</c>: the code unit at an index the caller has checked lies in <c>[0, length)</c>
+  /// (#1358). Only a helper of the library writes it, right after the check that
+  /// <see cref="StrCodeUnitAt"/> makes, so that a target whose own operation does not trap writes the
+  /// check once and its operation as it is; <see cref="UncheckedStringOperations"/> says where it may stand.
+  /// </summary>
+  UnitAtUnchecked,
+
+  /// <summary><c>(str, i32 start, i32 length) → str</c>: the code units of a range the caller has checked lies in the string; the unchecked form of <see cref="StrSubstring"/> (#1358).</summary>
+  SubstringUnchecked,
+
+  /// <summary><c>(str, str, i32 from) → i32</c>: the first start at or after a position the caller has checked lies in <c>[0, length]</c>; the unchecked form of <see cref="StrIndexOf"/> (#1358).</summary>
+  IndexOfUnchecked
 
 }
 
@@ -1432,6 +1476,22 @@ public sealed record IrFunction(
   /// of those types (ADR 0300 decision 3); <see langword="null"/> for a function of its own.
   /// </summary>
   public string? SpecialisedFrom { get; init; }
+
+  /// <summary>
+  /// The values of the last parameters that a caller in another language may leave out, in the order
+  /// of those parameters (#2599, #2601): each a constant of the parameter's type - a number, a truth
+  /// value, a string, or none or null - which a parameter left out holds. Every call inside the module
+  /// passes them all, so they change nothing the IR computes. A target with optional parameters (C# 4)
+  /// writes them as such, any other as overloads that pass the values. Empty for none.
+  /// </summary>
+  public IReadOnlyList<IrExpr> Defaults { get; init; } = [];
+
+  /// <summary>
+  /// The function of the module whose name a target with overloads gives this one (#2601): an overload
+  /// that takes fewer parameters, which the source gave defaults that are no constants, and computes
+  /// them where it is called. <see langword="null"/> for a function of its own name.
+  /// </summary>
+  public string? OverloadOf { get; init; }
 
   /// <summary>Whether the function is async: its result is an <see cref="IrTypeKind.Async"/>, which its body may <see cref="IrAwait"/> in (#1330).</summary>
   public bool IsAsync => this.ReturnType.IsAsync;

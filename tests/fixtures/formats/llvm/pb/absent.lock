@@ -11,7 +11,7 @@ toolchains:
     licence: Apache-2.0 WITH LLVM-exception
     source: https://github.com/llvm/llvm-project/releases
   pb-compiler:
-    version: "0d73acbea185a2597357d53f7ce9acb44758ba76"
+    version: "8e2e306416a9cc53b55e049126cdb5bb4563e66e"
     probe: [no-such-pbc-polypiler, --version]
     versionPattern: '(?<version>[0-9a-f]{40})'
     platforms: [linux, windows, macos]

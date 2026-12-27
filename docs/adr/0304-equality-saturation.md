@@ -134,6 +134,29 @@ hashes, mismatches per fixture and engine), [extraction cost](evidence/0304/extr
 - Work grows with the region: the budget, not the engine, bounds compile time, and the stop is
   reported.
 
+## As implemented (#2229)
+
+- **Regions.** A region is a maximal expression tree within one statement whose nodes are wrapping
+  integer operations of 32 or 64 bits (`+ - · & | ^`, shifts, negation, complement, a wrapping
+  conversion, rotates, population count) over constants and locals. It is stricter than decision 2:
+  every operation that can trap - checked arithmetic, division, remainder - ends the region, so no
+  extracted form can trap where the region did not. Values are not substituted forward across
+  statements: writing a region that spans statements back needs the DIR of #2212.
+- **Recognizers.** A recognizer is offered a class as one expression, its operand classes shown by
+  their first node to six levels and below that as locals standing for the class; it is offered each
+  shown form once. The forms it proves are added with its own proof class.
+- **Replacement.** A region is replaced only where its cheapest form costs less, and keeps the region
+  as the original part of an `IrAlternative` (ADR 0400).
+- **Stop.** A function with a region stopped at a limit is reported as PLY0352 for the stage
+  `saturation`, whose message says the regions keep the cheapest form found so far.
+- **Verification.** The identities are checked for every 16-bit low part and 32 768 random values at
+  32 and 64 bits against an evaluator of their own, and the fixtures of `recognize/` and `bits/`
+  compute the same with and without O0602 on both test profiles. The test profiles `narrow` and `wide`
+  price the 32-bit multiplication (a helper call on `narrow`, native on `wide`); before, both priced
+  it at the default and the profile dependence of the issue could not show.
+- **Reach.** `translate` passes no cost model yet, so O0602 runs only where the optimizer is given
+  one; #2323 brings the measured profiles of #2201 to the command line.
+
 ## Rejected alternatives
 
 - **Cranelift's acyclic e-graph.** Cheaper (result 2) and deterministic, but it misses every

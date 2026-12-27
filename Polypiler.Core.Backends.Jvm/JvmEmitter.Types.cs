@@ -13,7 +13,7 @@ public static partial class JvmEmitter {
 
     private void EmitStructClass(IrStructType st) {
       var internalName = this._names.DeclarationInternalName(st);
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
 
@@ -182,7 +182,7 @@ public static partial class JvmEmitter {
 
     private void EmitInterfaceClass(IrInterfaceType iface) {
       var internalName = this._names.DeclarationInternalName(iface);
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var baseIfaces = iface.BaseInterfaces.Select(this._names.DeclarationInternalName).ToList();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
         ClassFileWriter.AccPublic | ClassFileWriter.AccInterface | ClassFileWriter.AccAbstract,
@@ -205,14 +205,14 @@ public static partial class JvmEmitter {
       var flags = (ushort)(ClassFileWriter.AccPublic | ClassFileWriter.AccSuper);
       if (cls.IsAbstract)
         flags |= ClassFileWriter.AccAbstract;
-      else if (cls.IsSealed)
+      else if (cls.IsSealed || cls.IsShape)
         flags |= ClassFileWriter.AccFinal;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName, flags, superInternal, ifaces);
 
       foreach (var field in cls.Fields)
-        writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic, JvmTypeMapper.SanitizeIdentifier(field.Name), this._names.Descriptor(field.Type)));
+        writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic, JvmTypeMapper.SanitizeIdentifier(field.Name), this._names.Descriptor(this._wordFields.IsHeld(field) ? IrType.U64 : field.Type)));
 
       // Constructors
       if (cls.Constructors.Count == 0) {
@@ -220,12 +220,16 @@ public static partial class JvmEmitter {
         var ctorCode = new JvmCodeBuilder(pool, [thisType], isConstructor: true);
         ctorCode.EmitLoad(0, thisType);
         ctorCode.EmitInvoke(JvmOpcode.Invokespecial, superInternal, "<init>", "()V", 0);
+        this.EmitBigFieldDefaults(ctorCode, cls, internalName, thisType);
         ctorCode.EmitReturn(JvmOpcode.Return);
         writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic, "<init>", "()V", ctorCode.Build()));
       } else {
         foreach (var ctor in cls.Constructors)
           this.EmitClassConstructor(writer, pool, cls, internalName, superInternal, ctor);
       }
+
+      if (this._skippedBases.Contains(cls))
+        this.EmitSkippedConstructor(writer, pool, cls, internalName);
 
       // Methods
       foreach (var method in cls.Methods) {
@@ -251,6 +255,36 @@ public static partial class JvmEmitter {
         this.EmitStructuralEqualsMethod(writer, pool, internalName, cls.AllFields, nullCheck: true);
 
       this.RegisterExtraClass(internalName, writer.ToBytes());
+    }
+
+    /// <summary>
+    /// The constructor of a class that a derived class's constructor skips (<see cref="IrConstructor.SkipsBase"/>):
+    /// it leaves the fields at their defaults and runs nothing of the source. Its parameter, always null, is of the
+    /// module's class, which no constructor of the source can take, so none of them is mistaken for it.
+    /// </summary>
+    private void EmitSkippedConstructor(ClassFileWriter writer, ConstantPool pool, IrClassType cls, string internalName) {
+      var thisType = VType.Object(pool.AddClass(internalName));
+      var ctx = new MethodContext(this, pool, [], IrType.Void, receiver: (internalName, null), isConstructor: true);
+      // The place of the parameter, which nothing reads.
+      ctx.Code.AllocateLocal(VType.Object(pool.AddClass(this._internalClassName)));
+      this.EmitSkippingInvoke(ctx.Code, cls, thisType);
+      this.EmitClassDefaultFieldInits(ctx, cls, internalName, thisType);
+      ctx.Code.EmitReturn(JvmOpcode.Return);
+      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccSynthetic, "<init>", this.SkippedConstructorDescriptor, ctx.Code.Build()));
+    }
+
+    private string SkippedConstructorDescriptor => $"(L{this._internalClassName};)V";
+
+    /// <summary>The call of the base class's constructor that runs nothing of the source; <c>Object</c>'s for a class without a base.</summary>
+    private void EmitSkippingInvoke(JvmCodeBuilder code, IrClassType cls, VType thisType) {
+      code.EmitLoad(0, thisType);
+      if (cls.Base is null) {
+        code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/Object", "<init>", "()V", 0);
+        return;
+      }
+
+      code.EmitNull();
+      code.EmitInvoke(JvmOpcode.Invokespecial, this._names.DeclarationInternalName(cls.Base), "<init>", this.SkippedConstructorDescriptor, 1);
     }
 
     private void EmitClassConstructor(
@@ -280,8 +314,8 @@ public static partial class JvmEmitter {
       }
 
       if (initCallIdx < 0) {
-        ctx.Code.EmitLoad(0, thisType);
-        ctx.Code.EmitInvoke(JvmOpcode.Invokespecial, superInternal, "<init>", "()V", 0);
+        this.EmitSkippingInvoke(ctx.Code, cls, thisType);
+        ctx.EmitReceiverCell(fn.Parameters[0]);
         this.EmitClassDefaultFieldInits(ctx, cls, internalName, thisType);
         ctx.EmitStmt(fn.Body);
       } else {
@@ -289,6 +323,7 @@ public static partial class JvmEmitter {
           ctx.EmitStmt(stmts[i]);
 
         this.EmitConstructorChainingInvoke(ctx, cls, internalName, superInternal, thisType, initCall!, isThisChain);
+        ctx.EmitReceiverCell(fn.Parameters[0]);
         if (!isThisChain)
           this.EmitClassDefaultFieldInits(ctx, cls, internalName, thisType);
         for (var i = initCallIdx + 1; i < stmts.Count; ++i)
@@ -341,7 +376,7 @@ public static partial class JvmEmitter {
         } else if (argCount == 1) {
           ctx.EmitExpr(initCall.Arguments[1]);
           ctx.Code.EmitInvoke(JvmOpcode.Invokespecial, targetClass, "<init>", "(Ljava/lang/String;)V", 1);
-        } else if (JvmTypeMapper.HasMessageAndCauseCtor(targetClass)) {
+        } else if (this._names.HasMessageAndCauseCtor(targetClass)) {
           ctx.EmitExpr(initCall.Arguments[1]);
           ctx.EmitExpr(initCall.Arguments[2]);
           ctx.Code.EmitInvoke(JvmOpcode.Invokespecial, targetClass, "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V", 2);
@@ -368,6 +403,7 @@ public static partial class JvmEmitter {
     }
 
     private void EmitClassDefaultFieldInits(MethodContext ctx, IrClassType cls, string internalName, VType thisType) {
+      this.EmitBigFieldDefaults(ctx.Code, cls, internalName, thisType);
       foreach (var field in cls.Fields) {
         if (field.Type.StructType is { HasDefault: true } nested) {
           var nestedInternal = this._names.DeclarationInternalName(nested);
@@ -476,7 +512,20 @@ public static partial class JvmEmitter {
         this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", ctorDesc, argSlots.Count);
       }
 
+      /// <summary>Reads a field of BigInt that is a <c>long</c>.</summary>
+      private void EmitWordField(IrFieldLoad load) {
+        this.EmitExpr(load.Target);
+        this.Code.EmitField(JvmOpcode.Getfield, this.FieldOwnerInternalName(load.Target.Type, load.Field),
+          JvmTypeMapper.SanitizeIdentifier(load.Field.Name), this.Names.Descriptor(IrType.U64), VType.Long);
+      }
+
       private void EmitFieldLoad(IrFieldLoad load) {
+        if (this._owner._wordFields.IsHeldLoad(load)) {
+          this.EmitWordField(load);
+          this.EmitToBig(IrType.U64);
+          return;
+        }
+
         if (load.Target.Type.ClassType is { } cls && IrExceptionClass.IsException(cls)
             && (load.Field == IrExceptionClass.Message || load.Field == IrExceptionClass.InnerException)) {
           this.EmitExceptionFieldLoad(load);
@@ -505,10 +554,12 @@ public static partial class JvmEmitter {
         else
           this.EmitStructPlace(store.Target);
 
-        this.EmitExpr(store.Value);
+        // A field of BigInt that is a long gets the word its value is made of.
+        var (value, type) = this._owner._wordFields.IsHeld(store.Field) ? (((IrConvert)store.Value).Operand, IrType.U64) : (store.Value, store.Field.Type);
+        this.EmitExpr(value);
         var ownerInternal = this.FieldOwnerInternalName(store.Target.Type, store.Field);
         this.Code.EmitField(JvmOpcode.Putfield, ownerInternal, JvmTypeMapper.SanitizeIdentifier(store.Field.Name),
-          this.Names.Descriptor(store.Field.Type), this.VTypeOf(store.Field.Type));
+          this.Names.Descriptor(type), this.VTypeOf(type));
       }
 
       private void EmitMethodCall(IrMethodCall call) {
@@ -543,19 +594,6 @@ public static partial class JvmEmitter {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         }
-      }
-
-      private void EmitReferenceEquals(IrExpr left, IrExpr right) {
-        var trueLabel = this.Code.DefineLabel();
-        var endLabel = this.Code.DefineLabel();
-        this.EmitExpr(left);
-        this.EmitExpr(right);
-        this.Code.EmitBranch(JvmOpcode.IfAcmpeq, trueLabel);
-        this.Code.EmitConstInt(0);
-        this.Code.EmitGoto(endLabel);
-        this.Code.MarkLabel(trueLabel);
-        this.Code.EmitConstInt(1);
-        this.Code.MarkLabel(endLabel);
       }
 
       private void EmitAsCast(IrAsCast asCast) {
@@ -660,6 +698,26 @@ public static partial class JvmEmitter {
         } else {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
         }
+      }
+
+      /// <summary>
+      /// Evaluates the arguments of a constructor before its object is on the stack, and gives what loads each: an
+      /// argument with a branch would need stack map frames that name the uninitialized object below it, which
+      /// <see cref="JvmCodeBuilder"/> does not write. A text constant has no branch and is loaded where it is used.
+      /// </summary>
+      private List<Action> EvaluateBeforeConstruction(IReadOnlyList<IrExpr> arguments) {
+        var loads = new List<Action>(arguments.Count);
+        foreach (var argument in arguments) {
+          if (argument is IrStrConst) {
+            loads.Add(() => this.EmitExpr(argument));
+            continue;
+          }
+
+          var (slot, type) = this.EvaluateToTempLocals([argument])[0];
+          loads.Add(() => this.Code.EmitLoad(slot, type));
+        }
+
+        return loads;
       }
 
       private List<(ushort Slot, VType Type)> EvaluateToTempLocals(IReadOnlyList<IrExpr> exprs) {

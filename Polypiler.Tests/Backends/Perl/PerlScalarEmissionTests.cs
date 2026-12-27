@@ -179,7 +179,8 @@ public sealed class PerlScalarEmissionTests {
   [Test]
   public void UnsupportedTypeAndOperation_ReportPLY1750AndPLY1751() {
     var bi = L("bi", IrType.BigInt);
-    Assert.That(Problems(Returning(IrType.BigInt, [bi], R(bi))), Has.Some.Contains("PLY1750"));
+    Assert.That(Problems(Returning(IrType.BigInt, [bi], R(bi)), PerlProfile.Perl58), Has.Some.Contains("PLY1750"));
+    Assert.That(Problems(Returning(IrType.BigInt, [bi], R(bi))), Has.None.Contains("PLY1750"));
 
     var a = L("a", IrType.String);
     var badIntrinsic = Returning(IrType.I32, [a], new IrIntrinsic(IrIntrinsicOp.StrCodePointAt, IrType.I32, [R(a), I(0)]));

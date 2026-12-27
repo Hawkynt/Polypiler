@@ -1,9 +1,9 @@
-Origin: https://github.com/Hawkynt/PB-Compiler/tree/0d73acbea185a2597357d53f7ce9acb44758ba76/PowerBasic.Compiler/Ir/Analysis
+Origin: https://github.com/Hawkynt/PB-Compiler/tree/8e2e306416a9cc53b55e049126cdb5bb4563e66e/PowerBasic.Compiler/Ir/Analysis
 Licence: LGPL-3.0-or-later
 
 KnownBits.cs, KnownBitsTransfer.cs and KnownBitsAnalysis.cs are converted from PB-Compiler, part of
 Hawkynt/PB-Compiler (https://github.com/Hawkynt/PB-Compiler), commit
-0d73acbea185a2597357d53f7ce9acb44758ba76:
+8e2e306416a9cc53b55e049126cdb5bb4563e66e:
 
   PowerBasic.Compiler/Ir/Analysis/IrKnownBitsAnalysis.cs
   PowerBasic.Compiler.Tests/Ir/IrKnownBitsAnalysisTests.cs (the cases ported to KnownBitsAnalysisTests)

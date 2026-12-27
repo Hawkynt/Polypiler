@@ -14,9 +14,9 @@ BCL's `Math.Sign`.
 
 The work order's pinned upstream context is:
 
-- [PB-Compiler O0077](https://github.com/Hawkynt/PB-Compiler/blob/0d73acbea185a2597357d53f7ce9acb44758ba76/docs/optimizations/O0077-negation-idioms.md),
+- [PB-Compiler O0077](https://github.com/Hawkynt/PB-Compiler/blob/8e2e306416a9cc53b55e049126cdb5bb4563e66e/docs/optimizations/O0077-negation-idioms.md),
   LGPL-3.0-or-later: the forward sign-related negation idioms.
-- [PB-Compiler tests/ARITH.BAS](https://github.com/Hawkynt/PB-Compiler/blob/0d73acbea185a2597357d53f7ce9acb44758ba76/tests/ARITH.BAS),
+- [PB-Compiler tests/ARITH.BAS](https://github.com/Hawkynt/PB-Compiler/blob/8e2e306416a9cc53b55e049126cdb5bb4563e66e/tests/ARITH.BAS),
   LGPL-3.0-or-later: the PowerBASIC `SGN` built-in, the target spelling.
 
 They supply context, not expected outputs from Polypiler.

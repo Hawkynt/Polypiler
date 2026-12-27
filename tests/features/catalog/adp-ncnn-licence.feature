@@ -2,7 +2,7 @@
 Feature: File-level licence audit of the NCNN adapter's native inputs
 
   Background:
-    Given the corpus holds Hawkynt/MediaDroid at 7f8b6b995cbe54a6afb290a900748393bf01e272
+    Given the corpus holds Hawkynt/MediaDroyd at 7f8b6b995cbe54a6afb290a900748393bf01e272
 
   Scenario: The committed audit validates against the pinned corpus
     When "polypiler-tooling catalog audit-adapter --audit spec/adapters/ncnn/licence-audit.yaml" runs
@@ -47,7 +47,7 @@ Feature: File-level licence audit of the NCNN adapter's native inputs
       | zero-bytes.yaml                 | 8    | PLY0950 | (6848 bytes, recorded 0 bytes)                                                 |
       | blocked-without-obligation.yaml | 8    | PLY0950 | is blocked without a no-redistribution or research-only obligation            |
       | missing-reason.yaml             | 8    | PLY0950 | record 'native/src/networks.cpp' is reference-only without a reason            |
-      | unknown-notice.yaml             | 1    | PLY0025 | 'app/THIRD-PARTY-NOTICE.NOPE.txt' does not exist in Hawkynt/MediaDroid         |
+      | unknown-notice.yaml             | 1    | PLY0025 | 'app/THIRD-PARTY-NOTICE.NOPE.txt' does not exist in Hawkynt/MediaDroyd         |
       | contradiction.yaml              | 8    | PLY0950 | record 'native/src/networks.cpp' says 'MIT', the licence scanner detects       |
       | not-yaml.yaml                   | 8    | PLY0950 | licence audit: not valid YAML                                                  |
       | duplicate.yaml                  | 8    | PLY0950 | two records for 'native/src/networks.h'                                        |

@@ -147,7 +147,7 @@ public sealed class PythonSysFixtureTests {
 
   [Test, Category("EndToEnd")]
   public void TheEmittedJavaScript_OnNode_DoesWhatCPythonDid() {
-    var source = JavaScriptEmitter.Emit(Imported, JavaScriptProfile.Parse("es2022", "esm")).Single().Content;
+    var source = LegalizedJavaScript.Emit(Imported, JavaScriptProfile.Parse("es2022", "esm")).Single().Content;
     var build = System.IO.Directory.CreateTempSubdirectory("polypiler-python-sys-build-").FullName;
     try {
       File.WriteAllText(Path.Combine(build, "sys_tool.mjs"), source + "\nPyEntry();\n");

@@ -112,7 +112,7 @@ public sealed class SearchCommandTests {
     Assert.That(run.Error, Does.Contain("error PLY0003: unknown language 'klingon'"));
   }
 
-  [Test]
+  [Test, NonParallelizable]
   public void WithoutCatalogOption_TheLocatorDecides() {
     var directory = Directory.CreateTempSubdirectory("polypiler-search-").FullName;
     var before = Environment.GetEnvironmentVariable(CatalogLocator.Variable);
@@ -129,7 +129,7 @@ public sealed class SearchCommandTests {
     }
   }
 
-  [Test]
+  [Test, NonParallelizable]
   public void WithoutCatalogOption_TheCatalogueOfTheWorkingDirectoryIsRead() {
     var directory = Directory.CreateTempSubdirectory("polypiler-search-").FullName;
     var before = Environment.GetEnvironmentVariable(CatalogLocator.Variable);

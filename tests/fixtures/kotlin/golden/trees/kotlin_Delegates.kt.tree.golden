@@ -1,0 +1,65 @@
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 9:1, Initializer: KInteger(At: 9:20, Value: 0), Modifiers: [
+    "private"], Mutable: true, Name: "runs")
+  KProperty(At: 11:1, Initializer: KInteger(At: 11:27, Value: 0), Modifiers: [
+    "private"], Mutable: true, Name: "nothingRuns")
+  KProperty(At: 13:1, Initializer: KInteger(At: 13:21, Value: 0), Modifiers: [
+    "private"], Mutable: true, Name: "reads")
+  KProperty(At: 15:1, Delegate: KCall(At: 15:39, Callee: KName(At: 15:34, Name: "lazy"), Trailing: KLambda(At: 15:39, Body: [
+    KExpressionStatement(At: 16:5, Expression: KPostfix(At: 16:9, Operand: KName(At: 16:5, Name: "runs"), Operator: "++"))
+    KVariable(At: 17:5, Initializer: KCall(Arguments: [
+      KInteger(At: 17:26, Value: 16)], At: 17:25, Callee: KName(At: 17:17, Name: "IntArray")), Name: "table")
+    KFor(At: 18:5, Body: KAssignment(At: 18:27, Operator: "=", Target: KIndex(At: 18:32, Index: KName(At: 18:33, Name: "i"), Receiver: KName(At: 18:27, Name: "table")), Value: KBinary(At: 18:40, Left: KName(At: 18:38, Name: "i"), Operator: "*", Right: KName(At: 18:42, Name: "i"))), Range: KBinary(At: 18:17, Left: KInteger(At: 18:15, Value: 0), Operator: "until", Right: KInteger(At: 18:23, Value: 16)), Variable: "i")
+    KExpressionStatement(At: 19:5, Expression: KName(At: 19:5, Name: "table"))])), Modifiers: [
+    "private"], Name: "squares", Type: KTypeRef(At: 15:22, Name: "IntArray"))
+  KProperty(At: 22:1, Delegate: KCall(At: 22:38, Callee: KName(At: 22:33, Name: "lazy"), Trailing: KLambda(At: 22:38, Body: [
+    KAssignment(At: 23:5, Operator: "+=", Target: KName(At: 23:5, Name: "nothingRuns"), Value: KInteger(At: 23:20, Value: 10))
+    KExpressionStatement(At: 24:5, Expression: KNull(At: 24:5))])), Modifiers: [
+    "private"], Name: "nothing", Type: KTypeRef(At: 22:22, Name: "String", Nullable: true))
+  KProperty(At: 27:1, Initializer: KInteger(At: 27:24, Value: 0), Modifiers: [
+    "private"], Mutable: true, Name: "attempts")
+  KProperty(At: 29:1, Delegate: KCall(At: 29:32, Callee: KName(At: 29:27, Name: "lazy"), Trailing: KLambda(At: 29:32, Body: [
+    KExpressionStatement(At: 30:5, Expression: KPostfix(At: 30:13, Operand: KName(At: 30:5, Name: "attempts"), Operator: "++"))
+    KExpressionStatement(At: 31:5, Expression: KIf(At: 31:5, Condition: KBinary(At: 31:22, Left: KBinary(At: 31:18, Left: KName(At: 31:9, Name: "attempts"), Operator: "%", Right: KInteger(At: 31:20, Value: 2)), Operator: "==", Right: KInteger(At: 31:25, Value: 1)), Then: KExpressionStatement(At: 31:28, Expression: KThrowExpression(At: 31:28, Value: KCall(Arguments: [
+      KString(At: 31:56, Value: "not yet")], At: 31:55, Callee: KName(At: 31:34, Name: "IllegalStateException"))))))
+    KExpressionStatement(At: 32:5, Expression: KBinary(At: 32:14, Left: KName(At: 32:5, Name: "attempts"), Operator: "*", Right: KInteger(At: 32:16, Value: 100)))])), Modifiers: [
+    "private"], Name: "flaky", Type: KTypeRef(At: 29:20, Name: "Int"))
+  KProperty(At: 35:1, Getter: KAccessor(At: 36:5, Body: KBlock(At: 36:11, Statements: [
+    KAssignment(At: 37:9, Operator: "+=", Target: KName(At: 37:9, Name: "reads"), Value: KInteger(At: 37:18, Value: 1000))
+    KReturn(At: 38:9, Value: KName(At: 38:16, Name: "reads"))]), Kind: "get"), Modifiers: [
+    "private"], Name: "counted", Type: KTypeRef(At: 35:22, Name: "Int"))
+  KObject(At: 41:1, Members: [
+    KProperty(At: 42:5, Initializer: KInteger(At: 42:16, Value: 3), Name: "seed")
+    KProperty(At: 43:5, Initializer: KInteger(At: 43:16, Value: 3), Mutable: true, Name: "base")
+    KProperty(At: 44:5, Delegate: KCall(At: 44:29, Callee: KName(At: 44:24, Name: "lazy"), Trailing: KLambda(At: 44:29, Body: [
+      KExpressionStatement(At: 44:31, Expression: KBinary(At: 44:36, Left: KName(At: 44:31, Name: "seed"), Operator: "*", Right: KInteger(At: 44:38, Value: 7)))])), Name: "scaled", Type: KTypeRef(At: 44:17, Name: "Int"))
+    KProperty(At: 45:5, Getter: KAccessor(At: 45:17, Expression: KBinary(At: 45:30, Left: KName(At: 45:25, Name: "base"), Operator: "*", Right: KInteger(At: 45:32, Value: 2)), Kind: "get"), Name: "doubled")], Name: "Settings")
+  KClass(At: 48:1, Constructor: [
+    KClassParameter(At: 48:15, Binding: "val", Modifiers: [
+      "private"], Name: "width", Type: KTypeRef(At: 48:34, Name: "Int"))], Members: [
+    KProperty(At: 49:5, Initializer: KInteger(At: 49:16, Value: 0), Mutable: true, Name: "made")
+    KProperty(At: 50:5, Delegate: KCall(At: 50:28, Callee: KName(At: 50:23, Name: "lazy"), Trailing: KLambda(At: 50:28, Body: [
+      KExpressionStatement(At: 51:9, Expression: KPostfix(At: 51:13, Operand: KName(At: 51:9, Name: "made"), Operator: "++"))
+      KExpressionStatement(At: 52:9, Expression: KBinary(At: 52:24, Left: KCall(At: 52:21, Callee: KMember(At: 52:14, Name: "toLong", Receiver: KName(At: 52:9, Name: "width"))), Operator: "*", Right: KName(At: 52:26, Name: "width")))])), Name: "area", Type: KTypeRef(At: 50:15, Name: "Long"))], Name: "Picture")
+  KFunction(At: 56:1, Expression: KBinary(At: 56:58, Left: KBinary(At: 56:45, Left: KIndex(At: 56:34, Index: KBinary(At: 56:37, Left: KName(At: 56:35, Name: "a"), Operator: "and", Right: KInteger(At: 56:41, Value: 15)), Receiver: KName(At: 56:27, Name: "squares")), Operator: "+", Right: KIndex(At: 56:54, Index: KInteger(At: 56:55, Value: 1), Receiver: KName(At: 56:47, Name: "squares"))), Operator: "+", Right: KName(At: 56:60, Name: "runs")), Name: "square", Parameters: [
+    KParameter(At: 56:12, Name: "a", Type: KTypeRef(At: 56:15, Name: "Int"))], Result: KTypeRef(At: 56:21, Name: "Int"))
+  KFunction(At: 58:1, Expression: KBinary(At: 58:93, Left: KBinary(At: 58:79, Left: KBinary(At: 58:54, Left: KMember(At: 58:46, Name: "length", Receiver: KBinary(At: 58:36, Left: KName(At: 58:28, Name: "nothing"), Operator: "?:", Right: KString(At: 58:39, Value: "none"))), Operator: "+", Right: KMember(At: 58:71, Name: "length", Receiver: KBinary(At: 58:65, Left: KName(At: 58:57, Name: "nothing"), Operator: "?:", Right: KString(At: 58:68, Value: "")))), Operator: "+", Right: KName(At: 58:81, Name: "nothingRuns")), Operator: "+", Right: KName(At: 58:95, Name: "a")), Name: "absent", Parameters: [
+    KParameter(At: 58:12, Name: "a", Type: KTypeRef(At: 58:15, Name: "Int"))], Result: KTypeRef(At: 58:21, Name: "Int"))
+  KFunction(At: 60:1, Body: KBlock(At: 60:26, Statements: [
+    KVariable(At: 61:5, Initializer: KTry(At: 61:17, Body: KBlock(At: 61:21, Statements: [
+      KExpressionStatement(At: 62:9, Expression: KName(At: 62:9, Name: "flaky"))]), Catches: [
+      KCatch(At: 63:7, Body: KBlock(At: 63:40, Statements: [
+        KExpressionStatement(At: 64:9, Expression: KPrefix(At: 64:9, Operand: KInteger(At: 64:10, Value: 1), Operator: "-"))]), Name: "e", Type: KTypeRef(At: 63:17, Name: "IllegalStateException"))]), Name: "first")
+    KReturn(At: 66:5, Value: KBinary(At: 66:40, Left: KBinary(At: 66:22, Left: KBinary(At: 66:18, Left: KName(At: 66:12, Name: "flaky"), Operator: "+", Right: KName(At: 66:20, Name: "a")), Operator: "+", Right: KBinary(At: 66:33, Left: KName(At: 66:24, Name: "attempts"), Operator: "*", Right: KInteger(At: 66:35, Value: 1000))), Operator: "+", Right: KIf(At: 66:43, Condition: KBinary(At: 66:59, Left: KBinary(At: 66:53, Left: KName(At: 66:47, Name: "first"), Operator: "==", Right: KPrefix(At: 66:56, Operand: KInteger(At: 66:57, Value: 1), Operator: "-")), Operator: "||", Right: KBinary(At: 66:68, Left: KName(At: 66:62, Name: "first"), Operator: "==", Right: KInteger(At: 66:71, Value: 200))), Else: KExpressionStatement(At: 66:83, Expression: KInteger(At: 66:83, Value: 1)), Then: KExpressionStatement(At: 66:76, Expression: KInteger(At: 66:76, Value: 0)))))]), Name: "retried", Parameters: [
+    KParameter(At: 60:13, Name: "a", Type: KTypeRef(At: 60:16, Name: "Int"))], Result: KTypeRef(At: 60:22, Name: "Int"))
+  KFunction(At: 69:1, Expression: KBinary(At: 69:46, Left: KBinary(At: 69:36, Left: KName(At: 69:28, Name: "counted"), Operator: "-", Right: KName(At: 69:38, Name: "counted")), Operator: "+", Right: KName(At: 69:48, Name: "a")), Name: "getters", Parameters: [
+    KParameter(At: 69:13, Name: "a", Type: KTypeRef(At: 69:16, Name: "Int"))], Result: KTypeRef(At: 69:22, Name: "Int"))
+  KFunction(At: 71:1, Body: KBlock(At: 71:27, Statements: [
+    KAssignment(At: 72:5, Operator: "=", Target: KMember(At: 72:13, Name: "base", Receiver: KName(At: 72:5, Name: "Settings")), Value: KBinary(At: 72:23, Left: KName(At: 72:21, Name: "a"), Operator: "and", Right: KInteger(At: 72:27, Value: 7)))
+    KReturn(At: 73:5, Value: KBinary(At: 73:28, Left: KMember(At: 73:20, Name: "scaled", Receiver: KName(At: 73:12, Name: "Settings")), Operator: "+", Right: KMember(At: 73:38, Name: "doubled", Receiver: KName(At: 73:30, Name: "Settings"))))]), Name: "settings", Parameters: [
+    KParameter(At: 71:14, Name: "a", Type: KTypeRef(At: 71:17, Name: "Int"))], Result: KTypeRef(At: 71:23, Name: "Int"))
+  KFunction(At: 76:1, Body: KBlock(At: 76:27, Statements: [
+    KVariable(At: 77:5, Initializer: KCall(Arguments: [
+      KBinary(At: 77:23, Left: KName(At: 77:21, Name: "a"), Operator: "and", Right: KInteger(At: 77:27, Value: 1023))], At: 77:20, Callee: KName(At: 77:13, Name: "Picture")), Name: "p")
+    KReturn(At: 78:5, Value: KBinary(At: 78:28, Left: KBinary(At: 78:19, Left: KMember(At: 78:13, Name: "area", Receiver: KName(At: 78:12, Name: "p")), Operator: "+", Right: KMember(At: 78:22, Name: "area", Receiver: KName(At: 78:21, Name: "p"))), Operator: "+", Right: KMember(At: 78:31, Name: "made", Receiver: KName(At: 78:30, Name: "p"))))]), Name: "picture", Parameters: [
+    KParameter(At: 76:13, Name: "a", Type: KTypeRef(At: 76:16, Name: "Int"))], Result: KTypeRef(At: 76:22, Name: "Long"))], Package: "delegates")

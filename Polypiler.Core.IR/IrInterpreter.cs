@@ -242,7 +242,7 @@ public static partial class IrInterpreter {
   private static Array ArrayOf(IrType element, IReadOnlyList<object> values) {
     var array = Array.CreateInstance(HostType(element), values.Count);
     for (var index = 0; index < values.Count; ++index)
-      array.SetValue(External(array.GetType().GetElementType()!, values[index]), index);
+      array.SetValue(ToElement(array.GetType().GetElementType()!, values[index]), index);
 
     return array;
   }
@@ -343,16 +343,23 @@ public static partial class IrInterpreter {
     IrTypeKind.F32 => typeof(float),
     IrTypeKind.F64 => typeof(double),
     IrTypeKind.String => typeof(string),
+    IrTypeKind.Bool => typeof(bool),
     _ => typeof(object)
   };
 
   /// <summary>A .NET value as the interpreter carries it: every integer as a <see cref="long"/>.</summary>
   private static object Internal(object value) => value switch {
-    Array or bool or float or double or BigInteger or Record or string or Instance or Closure or FunctionReference or BoundMethod or NullReference or Tagged or Held => value,
+    Array or bool or float or double or BigInteger or Record or string or Instance or Closure or FunctionReference or BoundMethod or NullReference or Absent or ListValue or TableValue or Tagged or Held => value,
     ulong large => (long)large,
     char unit => (long)unit,
     _ => Convert.ToInt64(value, CultureInfo.InvariantCulture)
   };
+
+  /// <summary>A carried value as an element of a .NET array of the given element type: the null reference as .NET's <see langword="null"/> where that type is a reference type, strings among them (#3572).</summary>
+  private static object? ToElement(Type host, object value) => value is NullReference && host != typeof(object) && !host.IsValueType ? null : External(host, value);
+
+  /// <summary>An element of a .NET array as a carried value: .NET's <see langword="null"/> as the null reference (#3572).</summary>
+  private static object FromElement(object? element) => element is null ? NullReference.Value : Internal(element);
 
   /// <summary>A carried number as a .NET value of the given type.</summary>
   private static object External(Type host, object value) => Type.GetTypeCode(host) switch {
@@ -656,6 +663,8 @@ public static partial class IrInterpreter {
               created.SetValue(Default(element), index);
           else if (creation.Type.Element.IsFunction)
             Array.Fill((object[])created, NullReference.Value);
+          else if (creation.Type.Element.IsOptional)
+            Array.Fill((object[])created, Absent.Default(creation.Type.Element));
           else if (creation.Type.Element.IsVariant)
             Array.Fill((object[])created, EmptyVariant);
 
@@ -774,6 +783,8 @@ public static partial class IrInterpreter {
             return Strings.StringEvaluators.Evaluate(intrinsic, arguments);
           if (StringOperations.IsString(intrinsic.Op))
             return StringOperations.Evaluate(intrinsic, arguments);
+          if (UncheckedStringOperations.IsUnchecked(intrinsic.Op))
+            return UncheckedStringOperations.Evaluate(intrinsic, arguments);
           if (NumberTextOperations.IsNumberText(intrinsic.Op))
             return NumberTextOperations.Evaluate(intrinsic, arguments);
           if (intrinsic.Op == IrIntrinsicOp.EnumValues)
@@ -1112,10 +1123,10 @@ public static partial class IrInterpreter {
       return (int)index;
     }
 
-    private static object Load(Array array, int index) => Internal(array.GetValue(index)!);
+    private static object Load(Array array, int index) => FromElement(array.GetValue(index));
 
     private static void Store(Array array, int index, object value)
-      => array.SetValue(External(array.GetType().GetElementType()!, value), index);
+      => array.SetValue(ToElement(array.GetType().GetElementType()!, value), index);
 
   }
 

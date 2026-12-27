@@ -6,7 +6,7 @@ repository with <feature>=<lines>/<files>; hits.json lists every hit as [path, l
 starts as a comment is skipped; patterns are per language (case-insensitive for BASIC only).
 """
 import re, sys, json, os
-repos=[("Hawkynt/PB-Compiler","PB-Compiler.Hawkynt","0d73acbea185a2597357d53f7ce9acb44758ba76"),
+repos=[("Hawkynt/PB-Compiler","PB-Compiler.Hawkynt","8e2e306416a9cc53b55e049126cdb5bb4563e66e"),
 ("Hawkynt/Hawkynt.github.io","Hawkynt.github.io","b3a8a8e92cbca83475986391c3cac56f0b185d29"),
 ("Hawkynt/MediaDroid","MediaDroyd.Hawkynt","7f8b6b995cbe54a6afb290a900748393bf01e272"),
 ("Hawkynt/CompressionWorkbench","CompressionWorkbench.Hawkynt","21e609396e8fceb80e49185cc34cab7bce7f6483"),

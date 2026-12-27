@@ -163,6 +163,33 @@ public sealed class IrPassTests {
     SameOutcomes(module, result, _inputs);
   }
 
+  /// <summary>
+  /// A copy at a constant that keeps its check is no copy worth making (#1358): the bounds of an index
+  /// against a length nothing knows stay, throw and all, where the call was one line. A check the
+  /// constant decides goes, and the copy with it.
+  /// </summary>
+  [TestCase(false, true)]
+  [TestCase(true, false)]
+  public void Inlining_CopiesAtAConstantNoCheckItLeavesStanding(bool bounded, bool inlined) {
+    IrExpr large = P;
+    for (var index = 0; index < 12; ++index)
+      large = Op(IrBinaryOp.Add, Op(IrBinaryOp.Multiply, large, Int(3)), Int(index));
+
+    IrExpr check = Op(IrBinaryOp.Less, P, Int(0));
+    if (bounded)
+      check = Op(IrBinaryOp.GreaterOrEqual, P, new IrCall("G", IrType.I32, [P]));
+    var failure = new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException), IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 0), []));
+    var helper = Block(new IrIf(check, Block(failure), null), new IrReturn(large));
+    Assert.That(IrPassSupportProbe.Size(helper), Is.GreaterThan(O0006Inlining.Small).And.LessThanOrEqualTo(O0006Inlining.Budget));
+    var y = new IrLocal("y", IrType.I32);
+    var module = Module(Block(new IrReturn(Op(IrBinaryOp.Add, CallH(Int(1)), CallH(X)))), helper);
+    module = module with { Functions = [.. module.Functions, new IrFunction("G", false, IrType.I32, [y], [], Block(new IrReturn(Op(IrBinaryOp.Add, new IrLocalRef(y), Int(7)))))] };
+    var (result, _) = Run(new O0006Inlining(), module);
+    var left = result.Functions[0].Body.Statements.SelectMany(IrTree.Nodes).OfType<IrCall>().Count(call => call.Function == "H");
+    Assert.That(left, Is.EqualTo(inlined ? 1 : 2));
+    SameOutcomes(module, result, _inputs);
+  }
+
   [Test]
   public void Inlining_NeverInlinesARecursiveHelper() {
     var module = Module(Block(new IrReturn(CallH(X))), Block(
@@ -567,6 +594,42 @@ public sealed class IrPassTests {
     SameOutcomes(stepped, steps, _inputs);
   }
 
+  /// <summary>A byte counter is compared and stepped through conversions to a wider integer, as a frontend widens it (#2234).</summary>
+  [Test]
+  public void Unrolling_ReadsACounterThroughConversions() {
+    var b = new IrLocal("b", IrType.U8);
+    IrExpr Wide() => new IrConvert(IrType.I32, new IrLocalRef(b), IrConversion.Wrap);
+    var step = new IrAssign(b, new IrConvert(IrType.U8, Op(IrBinaryOp.Add, Wide(), Int(1)), IrConversion.Wrap));
+    var module = Module(Block(new IrDeclare(b, new IrConst(IrType.U8, 0)),
+      new IrWhile(Op(IrBinaryOp.Less, Wide(), Int(3)), Block(new IrAssign(_x, Op(IrBinaryOp.Add, X, Wide())), step)), new IrReturn(X)),
+      Block(new IrReturn(P)), [b]);
+    var (result, _) = Run(new O0023Unrolling(), module);
+    Assert.That(result.Functions[0].Body.Statements.OfType<IrWhile>().Any(), Is.False);
+    Assert.That(result.Functions[0].Body.Statements.OfType<IrBlock>().Count(), Is.EqualTo(3));
+    SameOutcomes(module, result, _inputs);
+  }
+
+  /// <summary>
+  /// A variable the body declares and an expression binds for its later reads, as call merging binds a call it reads twice, is a
+  /// new variable in every copy, in its declaration and in the bind alike (#2518).
+  /// </summary>
+  [Test]
+  public void Unrolling_GivesEveryCopyItsOwnBoundValue() {
+    var i = new IrLocal("i", IrType.I32);
+    var b = new IrLocal("$b", IrType.I32);
+    var read = Op(IrBinaryOp.Add, new IrBind(b, Op(IrBinaryOp.Multiply, new IrLocalRef(i), X)), new IrLocalRef(b));
+    var module = Module(Block(new IrDeclare(i, Int(0)),
+      new IrWhile(Op(IrBinaryOp.Less, new IrLocalRef(i), Int(3)), Block(new IrDeclare(b, Int(0)), new IrAssign(_x, Op(IrBinaryOp.Add, X, read)), Up)), new IrReturn(X)),
+      Block(new IrReturn(P)), [i, b]);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var (result, _) = Run(new O0023Unrolling(), module);
+    Assert.That(result.Functions[0].Body.Statements.OfType<IrBlock>().Count(), Is.EqualTo(3));
+    Assert.That(IrVerifier.Verify(result), Is.Empty);
+    var bound = result.Functions[0].Body.Statements.SelectMany(IrTree.Nodes).OfType<IrBind>().Select(bind => bind.Local).ToList();
+    Assert.That(bound.Distinct().Count(), Is.EqualTo(3));
+    SameOutcomes(module, result, [0, 1, -1, 7]);
+  }
+
   [Test]
   public void Unrolling_KeepsALoopThatBreaksOrHasNoConstantBound() {
     var breaks = Counted(0, IrBinaryOp.Less, 3, Up, breaks: true);
@@ -609,6 +672,33 @@ public sealed class IrPassTests {
     return new IrModule("M", [f, r]) { Implementations = [("R", "Library")] };
   }
 
+  /// <summary>
+  /// A module where the interprocedural passes have something to do: <c>Main</c> calls the private
+  /// <c>Draw</c> with the mode 1 at both call sites - propagated (O0380) - and <c>Twice</c> calls
+  /// <c>Work</c>, the only function that touches <c>@temp</c>, which it stores before it reads -
+  /// localized (O0389).
+  /// </summary>
+  private static IrModule Interprocedural() {
+    var mode = new IrLocal("mode", IrType.I32);
+    var x = new IrLocal("x", IrType.I32);
+    var a = new IrLocal("a", IrType.I32);
+    var i = new IrLocal("i", IrType.I32);
+    var temp = new IrGlobal("temp", IrType.I32, Int(0));
+    IrExpr Temp() => new IrGlobalRef(temp);
+    var draw = new IrFunction("Draw", false, IrType.I32, [mode, x], [], Block(
+      new IrIf(Op(IrBinaryOp.Equal, new IrLocalRef(mode), Int(1)), Block(new IrReturn(new IrLocalRef(x))), Block(new IrReturn(new IrUnary(IrUnaryOp.Negate, new IrLocalRef(x)))))));
+    IrExpr Draw(int value) => new IrCall("Draw", IrType.I32, [Int(1), Int(value)]);
+    var main = new IrFunction("Main", true, IrType.I32, [a], [], Block(new IrReturn(Op(IrBinaryOp.Add, Draw(10), Draw(20)))));
+    var work = new IrFunction("Work", false, IrType.I32, [], [i], Block(
+      new IrGlobalAssign(temp, Int(0)),
+      new IrDeclare(i, Int(0)),
+      new IrWhile(Op(IrBinaryOp.Less, new IrLocalRef(i), Int(100)), Block(new IrGlobalAssign(temp, Op(IrBinaryOp.Add, Temp(), new IrLocalRef(i))), new IrAssign(i, Op(IrBinaryOp.Add, new IrLocalRef(i), Int(1))))),
+      new IrReturn(Temp())));
+    IrExpr Work() => new IrCall("Work", IrType.I32, []);
+    var twice = new IrFunction("Twice", true, IrType.I32, [], [], Block(new IrReturn(Op(IrBinaryOp.Add, Op(IrBinaryOp.Multiply, Work(), Int(10000)), Work()))));
+    return new IrModule("M", [draw, main, work, twice]) { Globals = [temp] };
+  }
+
   [Test]
   public void Pipeline_RunsEveryPassAndKeepsTheResult() {
     var original = Everything();
@@ -618,7 +708,8 @@ public sealed class IrPassTests {
     };
     var result = IrPassPipeline.Default.Run(module, new OptimizerOptions { Verify = true });
     var effects = IrPassPipeline.Default.Run(Effects(), new OptimizerOptions { Verify = true });
-    Assert.That(result.Applications.Concat(effects.Applications).Select(application => application.Id).Distinct().Order(), Is.EqualTo(IrPassPipeline.Default.Ids.Order()));
+    var interprocedural = IrPassPipeline.Default.Run(Interprocedural(), new OptimizerOptions { Verify = true });
+    Assert.That(result.Applications.Concat(effects.Applications).Concat(interprocedural.Applications).Select(application => application.Id).Distinct().Order(), Is.EqualTo(IrPassPipeline.Default.Ids.Order()));
     SameOutcomes(Effects(), effects.Module, 0, 1, 5, 100);
     Assert.That(result.Module.Functions.Select(function => function.Name), Is.EqualTo(new[] { "F" }));
     Assert.That(result.Module.Functions[0].Body.Statements, Is.EqualTo(new IrStmt[] { new IrReturn(Op(IrBinaryOp.Add, X, Int(12))) }));

@@ -1,0 +1,12 @@
+probeWall(0) => Posters/POSTERS/3
+probeWall(1) => List/LIST/3
+probeWall(-1) => List/LIST/3
+probeWall(2) => Details/DETAILS/3
+probeWall(7) => List/LIST/3
+probeWall(-7) => List/LIST/3
+probeWall(31) => List/LIST/3
+probeWall(32) => Details/DETAILS/3
+probeWall(33) => Posters/POSTERS/3
+probeWall(65521) => List/LIST/3
+probeWall(2147483647) => List/LIST/3
+probeWall(-2147483648) => Posters/POSTERS/3

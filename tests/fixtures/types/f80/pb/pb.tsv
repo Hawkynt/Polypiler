@@ -1,4 +1,4 @@
-# PB-Compiler Extended80 (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, LGPL-3.0-or-later) on the value sets of Extended80Tests,
+# PB-Compiler Extended80 (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, LGPL-3.0-or-later) on the value sets of Extended80Tests,
 # run by tests/fixtures/types/f80/pb/generate/regenerate.sh. Columns: operation, mode, a, b, result.
 FloatConvert.f80	rne	0000000000000000	-	00000000000000000000
 FloatConvert.f80	rne	8000000000000000	-	80000000000000000000

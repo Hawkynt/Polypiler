@@ -1,6 +1,9 @@
 import gzip, sys, os, re
 
 ucd, out = sys.argv[1], sys.argv[2]
+# The case tables are shared with the JavaScript frontend and live in Polypiler.Core.IR/String/Unicode,
+# the directory the optional third argument names.
+casing_out = sys.argv[3] if len(sys.argv) > 3 else out
 
 def ranges(path, prop):
     result = []
@@ -22,9 +25,9 @@ def ranges(path, prop):
             merged.append((lo, hi))
     return merged
 
-def write(name, lines):
+def write(name, lines, directory=None):
     data = ("\n".join(lines) + "\n").encode("utf-8")
-    with open(os.path.join(out, name), "wb") as f:
+    with open(os.path.join(directory or out, name), "wb") as f:
         with gzip.GzipFile(fileobj=f, mode="wb", mtime=0, compresslevel=9, filename="") as g:
             g.write(data)
 
@@ -141,5 +144,5 @@ for lo, hi in ranges("DerivedCoreProperties.txt", "Cased"):
     casing.append("A %X %X" % (lo, hi))
 for lo, hi in ranges("DerivedCoreProperties.txt", "Case_Ignorable"):
     casing.append("I %X %X" % (lo, hi))
-write("casing.txt.gz", casing)
+write("casing.txt.gz", casing, casing_out)
 print(len(names), len(patterns), len(props), len(casing))

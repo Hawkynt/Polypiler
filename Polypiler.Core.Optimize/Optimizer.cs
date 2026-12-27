@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Cost;
+using Polypiler.Core.Optimize.Saturation;
 using Polypiler.Core.Recognize;
 
 namespace Polypiler.Core.Optimize;
@@ -42,6 +44,9 @@ public sealed record OptimizationResult(IrModule Module, IReadOnlyList<RuleAppli
 
   /// <summary>With <see cref="OptimizerOptions.ValidateRewrites"/>: the verdict on every changed region, in the order the changes happened (#2240).</summary>
   public IReadOnlyList<RewriteValidation> Validations { get; init; } = [];
+
+  /// <summary>The functions the DataFlow stage converted to DIR (#2212), in module order: those some enabled pass wanted.</summary>
+  public IReadOnlyList<string> Converted { get; init; } = [];
 
 }
 
@@ -92,10 +97,8 @@ public static class Optimizer {
     var changed = false;
     for (var pass = 0; pass < options.PassLimit; ++pass) {
       var before = applications.Count;
-      // The rules do not look into the body of a block value, nor know what it writes (#1994): a function
-      // that holds one stays as it is until legalization takes its block values out.
       for (var index = 0; index < functions.Count; ++index) {
-        if (exhausted[index] || IrBlockValues.Holds(functions[index]))
+        if (exhausted[index])
           continue;
 
         if (spent[index] > budgets[index]) {
@@ -117,10 +120,47 @@ public static class Optimizer {
     if (changed)
       stops.Add(OptimizationStop.Cap(OptimizationStop.RulesStage, options.PassLimit));
 
+    if (options.Costs is { } costs && !options.Disabled.Contains(O0602EqualitySaturation.Id))
+      Saturate(module, functions, costs, rules, options, applications, notes, remarks, stops);
+
     if (!options.KeepAlternatives)
       functions = [.. functions.Select(IrAlternatives.Chosen)];
 
-    return new(module with { Functions = functions }, applications) { Notes = [.. notes], Remarks = remarks.All, Stops = stops, Validations = validations };
+    var converted = new List<string>();
+    DataFlow.DataFlowStage.Run(module, functions, options, applications, remarks.Add, stops, converted);
+    return new(module with { Functions = functions }, applications) { Notes = [.. notes], Remarks = remarks.All, Stops = stops, Validations = validations, Converted = converted };
+  }
+
+  /// <summary>
+  /// The saturation stage (O0602, ADR 0304): after the rule fixpoint, every function a stage may change
+  /// has its pure expression regions saturated and extracted under the cost model, the rules of the
+  /// table offered as recognizers, within the function's budget.
+  /// </summary>
+  private static void Saturate(IrModule module, List<IrFunction> functions, ICostModel costs, IReadOnlyList<IrRule> rules, OptimizerOptions options,
+    List<RuleApplication> applications, HashSet<string> notes, Remarks remarks, List<OptimizationStop> stops) {
+    for (var index = 0; index < functions.Count; ++index) {
+      var function = functions[index];
+      if (IrBlockValues.Holds(function))
+        continue;
+
+      var result = O0602EqualitySaturation.Run(function, costs, options.Objective, options.Budget.For(function), rules, () => new RuleContext(IrAlternatives.Chosen(function), options.Target) {
+        Prover = options.Prover, Contract = options.Contract, Note = note => notes.Add(note),
+        Facts = options.Facts.GetValueOrDefault(function.Name) ?? [], Authorised = options.Authorised
+      });
+      if (result.Stopped > 0)
+        stops.Add(OptimizationStop.Budget(OptimizationStop.SaturationStage, function.Name));
+      if (result.Regions.Count == 0)
+        continue;
+
+      foreach (var region in result.Regions) {
+        applications.Add(new(O0602EqualitySaturation.Id, O0602EqualitySaturation.Name, function.Name, region.Position));
+        remarks.Add(new AppliedRemark(O0602EqualitySaturation.Id, new(function.Name, region.Position), region.Proof, region.Detail));
+      }
+
+      functions[index] = result.Function;
+      if (options.Verify && IrVerifier.Verify(module with { Functions = functions }, new HashSet<string>(StringComparer.Ordinal) { function.Name }) is { Count: > 0 } problems)
+        throw new PassVerificationException(O0602EqualitySaturation.Id, function.Name, [.. problems.Select(problem => problem.Message)]);
+    }
   }
 
   /// <summary>The remarks of a run: every application as it happened, and each refusal once, in order.</summary>
@@ -210,7 +250,8 @@ public static class Optimizer {
         var rule = rules.FirstOrDefault(candidate => {
           this._context.BeginAttempt(() => this.Position(at), candidate.Id);
           return this.Checked(candidate, () => candidate.TryApply(statements, position, this._context, out rewrite))
-            && !this._context.Lacks(candidate.Id, statements.Skip(position).Take(rewrite!.Count).SelectMany(IrStatements.AllExpressions), rewrite.Statements.SelectMany(IrStatements.AllExpressions));
+            && !this._context.Lacks(candidate.Id, statements.Skip(position).Take(rewrite!.Count).SelectMany(IrStatements.AllExpressions), rewrite.Statements.SelectMany(IrStatements.AllExpressions))
+            && !HoldsBlockValue(statements.Skip(position).Take(rewrite.Count));
         });
         if (rule is null || rewrite is null) {
           ++position;
@@ -281,7 +322,7 @@ public static class Optimizer {
       var rule = rules.FirstOrDefault(candidate => {
         this._context.BeginAttempt(() => this.Position(node), candidate.Id);
         return this.Checked(candidate, () => candidate.TryApply(expression, this._context, out replacement)) && !IrShape.Same(replacement!, expression)
-          && !this._context.Lacks(candidate.Id, [expression], [replacement!]);
+          && !this._context.Lacks(candidate.Id, [expression], [replacement!]) && !HoldsBlockValue(expression);
       });
       if (rule is null || replacement is null)
         return false;
@@ -296,6 +337,16 @@ public static class Optimizer {
       this.Applied(rule, this.Position(node), previous);
       return true;
     }
+
+    /// <summary>
+    /// Whether a rewrite would take a block value with what it replaces (#2019). A rule may move, merge or
+    /// drop an expression only as its effects allow, and a block value runs statements: one stays where it
+    /// is, evaluated once, in its order among its neighbours. The rules still apply beside it and inside its value.
+    /// </summary>
+    private static bool HoldsBlockValue(IrExpr expression) => IrShape.Nodes(expression).OfType<IrBlockValue>().Any();
+
+    private static bool HoldsBlockValue(IEnumerable<IrStmt> statements)
+      => statements.SelectMany(IrStatements.AllExpressions).Any(HoldsBlockValue);
 
     /// <summary>
     /// Runs the check of a rule. An exception out of it - other than a prover's stop - is an internal error of

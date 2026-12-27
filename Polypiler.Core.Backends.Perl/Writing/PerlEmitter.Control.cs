@@ -33,11 +33,14 @@ public static partial class PerlEmitter {
     private void EmitStatement(IrStmt statement, StringBuilder text, int indent) {
       var pad = Indent(indent);
       switch (statement) {
-        case IrBlock inner:
-          text.Append(pad).Append("{\n");
-          this.EmitBlockStatements(inner, text, indent + 1);
-          text.Append(pad).Append("}\n");
+        case IrBlock inner: {
+          // An empty block is left out: perl reads a bare '{ }' as an anonymous hash in void context.
+          var body = new StringBuilder();
+          this.EmitBlockStatements(inner, body, indent + 1);
+          if (body.Length > 0)
+            text.Append(pad).Append("{\n").Append(body).Append(pad).Append("}\n");
           break;
+        }
 
         case IrDeclare declare: {
           var name = this.LocalName(declare.Local);
@@ -572,7 +575,7 @@ public static partial class PerlEmitter {
 
     private string EmitCondition(IrExpr condition) {
       if (condition is IrBinary cmp && TryComparisonOperator(cmp.Op, out var op))
-        return $"{this.EmitExpr(cmp.Left)} {op} {this.EmitExpr(cmp.Right)}";
+        return this.EmitComparison(cmp, op);
       return this.EmitExpr(condition);
     }
 

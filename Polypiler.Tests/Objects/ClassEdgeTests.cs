@@ -47,13 +47,10 @@ public sealed class ClassEdgeTests {
   /// <summary>Test design 10: the C# refusals the construct table names, one each.</summary>
   [TestCase("public sealed class D { } public static class C { public struct D { public int X; } public static int F() => 0; }", "a second type named D")]
   [TestCase("[System.Serializable] public sealed class D { } public static class C { public static int F() => 0; }", "the attribute System.Serializable")]
-  [TestCase("public sealed record D(int A = 1); public static class C { public static int F() => 0; }", "a positional parameter with a modifier, an attribute or a default value")]
+  [TestCase("public sealed record D([property: System.Obsolete] int A = 1); public static class C { public static int F() => 0; }", "a positional parameter with a modifier or an attribute")]
   [TestCase("public sealed class D { public volatile int V; } public static class C { public static int F() => 0; }", "a volatile field")]
   [TestCase("public sealed class D { public int P { get; set { field = value; } } } public static class C { public static int F() => 0; }", "a property with an automatic and a written accessor")]
   [TestCase("public sealed class D { public int P { get => 1; init { } } } public static class C { public static int F() => 0; }", "an init accessor that is not automatic")]
-  [TestCase("public sealed class D { public D(int a) { } public D() : this(a: 1) { } } public static class C { public static int F() => 0; }", "a named argument")]
-  [TestCase("public sealed class D { public int M(int x) => x; } public static class C { public static int F() => new D().M(x: 1); }", "a named or ref argument")]
-  [TestCase("public sealed class D { public D(int a) { } } public static class C { public static int F() { new D(a: 1); return 0; } }", "a named argument")]
   [TestCase("public sealed class D { public int V; } public static class C { static int Use(D d) => d.V; public static int F() => Use(new D { V = 1 }); }", "an object initializer inside an expression")]
   [TestCase("public sealed class D { } public sealed class E { } public static class C { public static bool F() => ReferenceEquals(new D(), new E()); }", "a comparison of D with E")]
   [TestCase("public sealed record R(int A); public static class C { public static int F() => new R(1).GetHashCode(); }", "R.GetHashCode")]
@@ -110,14 +107,14 @@ public sealed class ClassEdgeTests {
   /// <summary>Test design 11: the JavaScript refusals the construct table names, one each.</summary>
   [TestCase("export class P { constructor() { this.a = 1; } } export function f(a) { return new P(...a).a; }", "a spread argument")]
   [TestCase("export class P { constructor() { this.a = 1; } } export function f() { return new P().nope(); }", "the method nope of P, which it does not have")]
-  [TestCase("export class P { m() { return 1; } } export function f() { return new P().m(1, 2); }", "a call with 2 arguments for 0 parameters")]
+  [TestCase("export class P { m() { return 1; } } export function f() { return new P().m(1, Math.random()); }", "a call with 2 arguments for 0 parameters")]
   [TestCase("export class P { m() { return 1; } } export function f() { const p = new P(); p.m = 1; return 1; }", "an assignment to the method or getter m")]
   [TestCase("export class P { m() { return 1; } } export function f() { const p = new P(); p.m++; return 1; }", "++ of p.m, which is no field")]
-  [TestCase("export class P { static get x() { return 1; } } export function f() { return 1; }", "a static accessor")]
+  [TestCase("export class P { static set x(v) { } } export function f() { return 1; }", "a static setter")]
   [TestCase("export class P { } P.prototype.m = function () { return 1; }; export function f() { return 1; }", "prototype mutation")]
   [TestCase("function F() { this.a = 1; } Object.defineProperty(F.prototype, \"x\", { value: 1 }); export function f() { return new F().a; }", "a property descriptor other than get, set, configurable and enumerable")]
   [TestCase("function F() { this.a = 1; } Object.defineProperty(F.prototype, \"x\", descriptor()); function descriptor() { return 1; } export function f() { return new F().a; }", "prototype mutation")]
-  [TestCase("export class P { x = 1; } export function f() { return new P().x; }", "a class field with a value in a class without a constructor")]
+  [TestCase("export class B { constructor() { this.b = 1; } } export class P extends B { x = 1; } export function f() { return new P().x; }", "a declared class field in a derived class without a constructor")]
   [TestCase("export class P { constructor() { this.a = 1; } } export function f() { return new P().a.b; }", "new P().a.b")]
   public void JavaScriptConstruct_IsRefusedByName(string source, string what)
     => Assert.That(JavaScriptRefusal(source).Message, Is.EqualTo($"'{what}' is not supported yet"));

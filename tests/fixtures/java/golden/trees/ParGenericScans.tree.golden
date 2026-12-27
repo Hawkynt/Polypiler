@@ -1,0 +1,106 @@
+(CompilationUnit 1:1
+  (Class 1:1 "ParGenericScans"
+    (Modifiers 1:1)
+    (Body 1:23
+      (AnnotationType 2:3 "A"
+        (Modifiers 2:3)
+        (Body 2:16)
+      )
+      (Method 3:8 "f"
+        (Modifiers 3:3)
+        (PrimitiveType 3:3 "void")
+        (Parameters 3:9
+          (Parameter 3:14 "a"
+            (Modifiers 3:10)
+            (PrimitiveType 3:10 "int")
+          )
+          (Parameter 3:21 "b"
+            (Modifiers 3:17)
+            (PrimitiveType 3:17 "int")
+          )
+          (Parameter 3:28 "c"
+            (Modifiers 3:24)
+            (PrimitiveType 3:24 "int")
+          )
+          (Parameter 3:35 "d"
+            (Modifiers 3:31)
+            (PrimitiveType 3:31 "int")
+          )
+        )
+        (Block 3:38
+          (LocalVariable 4:5
+            (Modifiers 4:5)
+            (ClassType 4:5 "a"
+              (TypeArguments 4:6
+                (ClassType 4:10 "b"
+                  (Annotation 4:7 "A")
+                )
+              )
+            )
+            (Variable 4:13 "d")
+          )
+          (LocalVariable 5:5
+            (Modifiers 5:5)
+            (ClassType 5:5 "a"
+              (TypeArguments 5:7
+                (Wildcard 5:9 "? extends"
+                  (ClassType 5:19 "b")
+                )
+              )
+            )
+            (Variable 5:23 "d")
+          )
+          (LocalVariable 6:5
+            (Modifiers 6:5)
+            (ClassType 6:5 "a"
+              (TypeArguments 6:7
+                (Wildcard 6:9 "? super"
+                  (ClassType 6:17 "b")
+                )
+              )
+            )
+            (Variable 6:21 "d")
+          )
+          (LocalVariable 7:5
+            (Modifiers 7:5)
+            (ClassType 7:5 "a"
+              (TypeArguments 7:7
+                (ClassType 7:9 "b.c"
+                  (TypeArguments 7:12 "c"
+                    (ClassType 7:13 "d")
+                  )
+                )
+              )
+            )
+            (Variable 7:17 "e")
+          )
+          (LocalVariable 8:5
+            (Modifiers 8:5)
+            (ClassType 8:5 "a"
+              (TypeArguments 8:6
+                (ClassType 8:7 "b"
+                  (TypeArguments 8:8
+                    (ClassType 8:9 "c")
+                  )
+                )
+                (ClassType 8:13 "d")
+              )
+            )
+            (Variable 8:16 "e")
+          )
+          (LocalVariable 9:5
+            (Modifiers 9:5)
+            (ClassType 9:5 "a"
+              (TypeArguments 9:6
+                (ArrayType 9:10
+                  (PrimitiveType 9:7 "int")
+                )
+              )
+            )
+            (Variable 9:14 "e")
+          )
+        )
+      )
+    )
+  )
+)

@@ -94,12 +94,27 @@ the elements of an Array, a list or a typed array `String.fromCharCode.apply(nul
 `undefined` as the receiver) and `String.fromCharCode(...a)` (#1400): each element through
 `ToUint16` into a `u16[]` by a function of the module per type of the codes, then `StrFromCodeUnits`;
 `codePointAt` (which traps outside); `for (const ch of s)` over the code points; a `switch` on a
-string, the first of two equal labels winning. An operand that the translation reads twice has to
-be free of effects.
+string, the first of two equal labels winning; `toUpperCase` and `toLowerCase` (#2470) as Unicode's
+default full case mapping (ECMA-262 §22.1.3.28, §22.1.3.30) from the tables of the Unicode Character
+Database 16.0.0 - a mapping may grow the string (`"ß".toUpperCase()` is `"SS"`), a capital sigma lowers
+to `ς` after a cased letter with none following, case-ignorable marks skipped, and a lone surrogate stays
+as it is. The mapping is a set of functions of the module over two sorted tables, the same
+`IrCaseMapping` builds for Python's `str.lower` and `upper`; no target's own case mapping is used,
+because its Unicode version and its special casings differ. `replace` and `replaceAll` with a regular-expression
+literal every match of which is one code unit of a class or a maximal run of them - a class or a
+character, alone, in a group, with `{1}`, a lazy `+?` or a greedy `+` (#2473), the flag `i` included -
+and a constant replacement whose only pattern is `$$`: a function of the module per pattern walks the
+code units and replaces every match with `g` and the first without, so no backend needs a
+regular-expression engine for it; `replaceAll` without `g` is refused, as node throws a `TypeError`. `split` by such a literal
+without a limit is a function of the module per pattern as well, which collects the pieces between the matches,
+an empty one before a match at the start and after one at the end, the whole string where nothing matches (#2743). An operand that the translation reads twice - the
+receiver and the position of `charAt`, the positions of `substring`, a needle `$&` repeats - is
+evaluated once into a local where it has an effect, the receiver first where an argument has one, so
+every effect happens once and in JavaScript's order (#2477).
 
-Refused, each by name (`PLY1102`): `localeCompare` and the locale methods, `toUpperCase`,
-`toLowerCase`, `normalize`, tagged templates (`String.raw`), regular expressions but the test of a
-literal ([below](#regular-expressions)), the patterns
+Refused, each by name (`PLY1102`): `localeCompare` and the locale methods (`toLocaleUpperCase`,
+`toLocaleLowerCase`), `normalize`, tagged templates (`String.raw`), regular expressions but the test of a
+literal and the replace of one class ([below](#regular-expressions)), the patterns
 `` $` ``, `$'` and `$n` and a replacement that is no constant, `replaceAll` with a needle that may be
 empty (JavaScript inserts between every two code units), `String.fromCodePoint`, `new String`, and
 a number given to a method that takes a string. A number joined to text is a [conversion between
@@ -153,6 +168,30 @@ A helper checks what the IR traps on and JavaScript would clamp or answer with `
 String literals are written in ASCII with `\uXXXX` escapes in both backends, so an unpaired surrogate
 survives the file.
 
+## JVM backend
+
+A `str` is a `java.lang.String`, a `u16[]` a `char[]` and a `str[]` a `String[]`. The bytecode is the same in
+`jvm/8`, `jvm/17` and `jvm/21` but for `StrRepeat`, whose member `String` has from Java 11 on. A helper is a static
+method of the module's class, written only where it is called.
+
+| IR | JVM |
+| --- | --- |
+| `StrConcat`, `StrEquals`, `StrCompareOrdinal` | `concat`, `Objects.equals`, the sign of `compareTo` |
+| `StrRepeat` | `repeat` for a constant count from 0 on; else helper `$strRepeat`, which checks the count first and on `jvm/8` fills a `StringBuilder` of the final length |
+| `StrFromCodeUnit`, `StrFromCodeUnits`, `StrToCodeUnits` | `String.valueOf` of the `char`, of the array or of its range, `toCharArray` |
+| `StrPadStart`, `StrPadEnd` | helper `$strPad`, a `StringBuilder` of the final length |
+| `StrCodePointAt`, `StrNextCodePoint` | `codePointAt`, `Character.charCount` of it |
+| `StrTrim`, `StrTrimStart`, `StrTrimEnd` | helper `$strTrim` with the table of the set; `trim` and `strip` of Java have others |
+| `StrSplit` | helper `$strSplit`; `split` of Java takes a regular expression |
+
+A negative count is an `ArithmeticException`, an index or a range outside an `IndexOutOfBoundsException`.
+
+## Go backend
+
+A `str` is a Go `string` in UTF-8, which has no form for half of a surrogate pair: an operation whose operand or
+result would be one panics with `half of a surrogate pair`. Every operation has a form ([Go backend](../architecture/GO-BACKEND.md)):
+`strings` where it answers the same question, a helper where a position, a width or a trap counts code units.
+
 ## Interpretations
 
 - A trap is the exception each backend already throws (`IndexOutOfRangeException`,
@@ -203,7 +242,21 @@ module-level `_PATTERN_1 = re.compile(…)` per distinct pattern and flags using
 the expanded sets) and tests with `_PATTERN_N.search(s) is not None`. The Rust backend compiles each
 distinct pattern and flags into static Thompson NFA bytecode and UTF-16 range tables (`PLY_REGEX_OPS_N`,
 `PLY_REGEX_RANGES_N`) executed by the dependency-free helper `ply_regex_test`, refusing oversized
-repetitions that exceed the instruction cap by name (`PLY1550`).
+repetitions that exceed the instruction cap by name (`PLY1550`). The JVM backend walks the same
+program over the UTF-16 code units in the helper `$regexTest`, its instructions and ranges string constants
+of the class: `java.util.regex` matches code points, so `^[^]$` would match a surrogate pair there. A pattern
+of more than 4096 states, or whose ranges fill more than one constant, is refused (`PLY3152`). The Go
+backend writes `var plyPattern = regexp.MustCompile(…)` per pattern and flags and tests with `MatchString`,
+and refuses a pattern that `regexp`, which matches code points, would decide otherwise (`PLY2151`,
+[Go backend](../architecture/GO-BACKEND.md#regular-expressions)).
+The C++ backend (#3207) writes a pattern that is a run of one class as a loop over the text:
+`ply_all_units(s, n, ply_unitsN)`, which is `std::all_of`, for `^c*$`, `^c+$` and `^c{n,}$`, and
+`ply_any_unit(s, ply_unitsN)`, which is `std::any_of`, for `c` and `c+`, with one `constexpr` predicate per class.
+Any other pattern is its program in `constexpr` tables, `ply_regexN` and `ply_regexN_units`, walked by
+`ply_regex_test` without heap and without backtracking. A pattern of more than 4096 instructions is refused
+(`PLY1452`). A `std::string` holds one code unit per byte there, so a class matches its units up to U+00FF.
+The VBScript backend (#3379) makes one `RegExp` of the script engine per pattern and flags,
+`Set ply_rx1 = ply_regex("…")`, from .NET's form of the pattern with `$` for `\z`, and tests with `ply_rx1.Test(s)`.
 
 ### A pattern made when the program runs
 

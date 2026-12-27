@@ -81,6 +81,16 @@ public sealed class IntegerCSharpTests {
     var @case = IntegerCases.All.Single(candidate => candidate.Function == function);
     var row = RowOf(@case);
     Assert.That(row, Is.Not.Null);
+    if (@case.Op is IrIntrinsicOp.Limb or IrIntrinsicOp.WithLimb) {
+      // The limb access of the narrow test profiles (#2233) is their representation, which no helper of the library may
+      // compute - its arithmetic would be legalized into limbs again - but a helper of the backend, the documented exception.
+      Assert.That(row.Since, Is.EqualTo(CSharpProfile.Net20));
+      Assert.That(row.Library, Is.Null);
+      Assert.That(row.Native, Is.Not.Null);
+      Assert.That(row.Helper, Is.Not.Null);
+      return;
+    }
+
     Assert.That(row.Since?.Name ?? "never", Is.EqualTo(First(@case)), row.Name);
     Assert.That(row.Native is not null || row.Library is not null, Is.True);
     Assert.That(row.Since is null || row.Native is not null, Is.True, "a row with a first profile has a native form");

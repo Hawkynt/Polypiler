@@ -47,3 +47,4 @@ Feature: Closed tagged unions
       | javascript |
       | python     |
       | go         |
+      | jvm        |

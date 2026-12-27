@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Core.Backends.CSharp;
@@ -256,6 +257,49 @@ internal sealed class EffectSummaryTests {
     Assert.That(table.IsPure(Call("G")), Is.False, "reads");
     Assert.That(table.IsPure(new IrConst(IrType.I32, 1)), Is.True);
     Assert.That(table.Expression(new IrBind(new IrLocal("t", IrType.I32), Call("G"))).ToString(), Is.EqualTo("writes reading g writing t"));
+  }
+
+  /// <summary>
+  /// The table of a module is shared by everybody who asks about the same module, so it is asked from
+  /// many threads at once when one module is emitted to several targets in parallel (#2596): every thread
+  /// gets the summaries a single thread gets, and none fails on the table it shares.
+  /// </summary>
+  [Test]
+  public void TheTableOfAModule_AskedFromManyThreadsAtOnce_GivesEachTheSummariesOfOne() {
+    const int count = 120;
+    var methods = string.Concat(Enumerable.Range(0, count).Select(index => (index % 3) switch {
+      0 => $"static int g{index}; static int F{index}(int x) {{ g{index} = x; return F{index + 1}(x) + 1; }} ",
+      1 => $"static int F{index}(int x) => x < 0 ? F{index - 1}(x + 1) : F{index + 1}(x) * 2; ",
+      _ => $"static int F{index}(int x) => 10 / x + F{index + 1}(x); "
+    })) + $"static int F{count}(int x) => x; ";
+    var legalized = Legalized(methods);
+    var alone = IrEffectQuery.Of(legalized with { Functions = [.. legalized.Functions] });
+    var expected = Enumerable.Range(0, count + 1).Select(index => alone.Function("F" + index).ToString()).ToList();
+    // A list of its own for each round, so each round starts from a table that has made no summary yet.
+    const int rounds = 24;
+    var modules = Enumerable.Range(0, rounds).Select(_ => legalized with { Functions = [.. legalized.Functions] }).ToList();
+    var seen = new string?[16, rounds][];
+    using var start = new Barrier(16);
+    var threads = Enumerable.Range(0, 16).Select(thread => new Thread(() => {
+      var order = Enumerable.Range(0, count + 1).OrderBy(index => (index * 7919 + thread * 104729) % (count + 1)).ToList();
+      for (var round = 0; round < rounds; ++round) {
+        var results = new string?[count + 1];
+        start.SignalAndWait();
+        try {
+          var table = IrEffectQuery.Of(modules[round]);
+          foreach (var index in order)
+            results[index] = table.Function("F" + index).ToString();
+        } catch (Exception exception) when (exception is not OutOfMemoryException) {
+          // An exception on a thread of its own would end the test run: it is what the thread saw instead.
+          results[0] = exception.Message;
+        }
+
+        seen[thread, round] = results;
+      }
+    })).ToList();
+    threads.ForEach(thread => thread.Start());
+    threads.ForEach(thread => thread.Join());
+    Assert.That(seen, Has.All.EqualTo(expected));
   }
 
 }

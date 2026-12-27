@@ -62,7 +62,33 @@ internal sealed class BoundModel {
     return new(this.Close(info.Type), this.Close(info.ConvertedType));
   }
 
-  public BoundSymbol GetSymbolInfo(SyntaxNode node) => new(this.Close(ModelExtensions.GetSymbolInfo(this.Inner, node).Symbol));
+  public BoundSymbol GetSymbolInfo(SyntaxNode node) {
+    var symbol = this.Close(ModelExtensions.GetSymbolInfo(this.Inner, node).Symbol);
+    return new(this.OfArgument(node, symbol) ?? symbol);
+  }
+
+  /// <summary>
+  /// The member of the type argument that a member of an interface of the source means where it is reached through
+  /// a type parameter (#3479): a static one, <c>T.M</c>, of any argument, and one of a value whose argument is a
+  /// struct, which is neither boxed nor dispatched; <see langword="null"/> for anything else.
+  /// </summary>
+  private ISymbol? OfArgument(SyntaxNode node, ISymbol? symbol) {
+    if (this._arguments.Count == 0 || symbol is not { ContainingType: { TypeKind: TypeKind.Interface, DeclaringSyntaxReferences.IsEmpty: false } })
+      return null;
+
+    var access = node switch {
+      InvocationExpressionSyntax invocation => invocation.Expression,
+      SimpleNameSyntax { Parent: MemberAccessExpressionSyntax parent } name when parent.Name == name => parent,
+      _ => node
+    };
+    if (access is not MemberAccessExpressionSyntax { Expression: var owner })
+      return null;
+
+    var reached = symbol.IsStatic ? ModelExtensions.GetSymbolInfo(this.Inner, owner).Symbol : ModelExtensions.GetTypeInfo(this.Inner, owner).Type;
+    return reached is ITypeParameterSymbol parameter && this._arguments.TryGetValue(parameter, out var argument) && (symbol.IsStatic || argument.IsValueType)
+      ? argument.FindImplementationForInterfaceMember(symbol)
+      : null;
+  }
 
   public Optional<object?> GetConstantValue(SyntaxNode node) => this.Inner.GetConstantValue(node);
 
@@ -115,7 +141,7 @@ internal sealed class BoundModel {
   /// <summary>
   /// A symbol of a member of an open type - a method, a constructor, a field, a property or a
   /// parameter - as the member of the closed type, and a generic method with its type arguments
-  /// closed; a local and a closed symbol stay as they are.
+  /// closed; a local, <c>this</c> and a closed symbol stay as they are.
   /// </summary>
   /// <param name="symbol">The symbol.</param>
   /// <returns>The closed symbol.</returns>
@@ -126,10 +152,13 @@ internal sealed class BoundModel {
     switch (symbol) {
       case ITypeSymbol type:
         return this.Close(type);
-      case IParameterSymbol { ContainingSymbol: IMethodSymbol method } parameter:
+      case IParameterSymbol { IsThis: false, ContainingSymbol: IMethodSymbol method } parameter:
         return this.Close(method) is IMethodSymbol closed && !SymbolEqualityComparer.Default.Equals(closed, method) ? closed.Parameters[parameter.Ordinal] : parameter;
       case IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction }:
         return symbol;
+      // The names of its elements are lost where a tuple is closed; those every tuple has are not.
+      case IFieldSymbol { ContainingType.IsTupleType: true } element:
+        return ((INamedTypeSymbol)this.Close(element.ContainingType)!).GetMembers(element.CorrespondingTupleField!.Name).OfType<IFieldSymbol>().First();
       case IMethodSymbol or IFieldSymbol or IPropertySymbol when symbol.ContainingType is { } owner:
         var member = symbol;
         if (this.Close(owner) is INamedTypeSymbol closedOwner && !SymbolEqualityComparer.Default.Equals(closedOwner, owner))

@@ -56,10 +56,10 @@ internal sealed class ExceptionImportTests {
     return text;
   }
 
-  /// <summary>Test design 10: a library exception class outside the table, a constructor that takes no message, a member other than Message and InnerException.</summary>
+  /// <summary>Test design 10: a library exception class outside the table, an object initializer, a member other than Message and InnerException.</summary>
   [TestCase("public static class C { public static int F() { try { return 1; } catch (System.TimeoutException) { return 2; } } }", "the library exception class TimeoutException")]
   [TestCase("public static class C { public static void F() { throw new System.TimeoutException(); } }", "the library exception class TimeoutException")]
-  [TestCase("public static class C { public static void F() { throw new System.ArgumentOutOfRangeException(\"p\"); } }", "the constructor ArgumentOutOfRangeException(String)")]
+  [TestCase("public static class C { public static void F() { throw new System.NotSupportedException(\"p\") { Source = \"q\" }; } }", "an object initializer of an exception")]
   [TestCase("public static class C { public static string F(System.Exception e) => e.StackTrace; }", "Exception.StackTrace")]
   [TestCase("public sealed class X : System.Exception { public string F() => this.Source; } public static class C { }", "Exception.Source")]
   public void CSharp_RefusesByName(string source, string what) {
@@ -97,12 +97,11 @@ internal sealed class ExceptionImportTests {
   public void JavaScript_AcceptsAValueNothingObserves(string source)
     => Assert.That(IrInterpreter.Call(Script(source), "f", []), Is.EqualTo(2.0));
 
-  /// <summary>Test design 10: return, break and continue in finally, instanceof an unknown native error, new of an error other than Error.</summary>
+  /// <summary>Test design 10: return, break and continue in finally, instanceof an unknown native error, the arguments of an Error.</summary>
   [TestCase("export function f() { try { return 1; } finally { return 2; } }", "return in finally")]
   [TestCase("export function f() { while (true) { try { return 1; } finally { break; } } return 0; }", "break in finally")]
   [TestCase("export function f() { for (let i = 0; i < 2; i++) { try { } finally { if (i > 0) continue; } } return 0; }", "continue in finally")]
   [TestCase("export function f() { try { return 1; } catch (e) { if (e instanceof SyntaxError) return 2; return 3; } }", "instanceof SyntaxError")]
-  [TestCase("export function f() { throw new RangeError('r'); }", "new RangeError")]
   [TestCase("export function f() { throw new Error('a', 'b'); }", "the arguments of an Error")]
   public void JavaScript_RefusesByName(string source, string what) {
     var refusal = ScriptRefusal(source);

@@ -1,0 +1,288 @@
+{
+ "schema": 1,
+ "file": "algorithms/checksum/xorsum.js",
+ "algorithms": [
+  {
+   "name": "XorSum-0",
+   "vectors": [
+    {
+     "text": "numbers of every kind",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeNumbers",
+       "args": [
+        {
+         "t": "number",
+         "v": 3
+        },
+        {
+         "t": "number",
+         "v": 1.5
+        },
+        {
+         "t": "bool",
+         "v": true
+        },
+        {
+         "t": "string",
+         "v": "abc"
+        },
+        {
+         "t": "bigint",
+         "v": "258"
+        },
+        {
+         "t": "bigint",
+         "v": "18446744073709551616"
+        },
+        {
+         "t": "undefined"
+        },
+        {
+         "t": "null"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "010203"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "the numbers JSON has no form for",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeSpecials",
+       "args": [
+        {
+         "t": "number",
+         "v": "Infinity"
+        },
+        {
+         "t": "number",
+         "v": "-Infinity"
+        },
+        {
+         "t": "number",
+         "v": "NaN"
+        },
+        {
+         "t": "number",
+         "v": "-0"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "010203"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "sequences of every kind",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeSequences",
+       "args": [
+        {
+         "t": "bytes",
+         "v": "0506"
+        },
+        {
+         "t": "typed",
+         "v": [
+          7,
+          0.5,
+          "NaN"
+         ]
+        },
+        {
+         "t": "array",
+         "v": [
+          {
+           "t": "bytes",
+           "v": "09"
+          },
+          {
+           "t": "number",
+           "v": 4
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "010203"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a setter and a hash key",
+     "inverse": false,
+     "steps": [
+      {
+       "set": "mask",
+       "value": {
+        "t": "bytes",
+        "v": "10"
+       }
+      },
+      {
+       "set": "passes",
+       "value": {
+        "t": "number",
+        "v": 2
+       }
+      },
+      {
+       "call": "checkProperties",
+       "args": []
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "010203"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a property the translation does not have",
+     "inverse": false,
+     "steps": [
+      {
+       "set": "size",
+       "value": {
+        "t": "number",
+        "v": 1
+       }
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "010203"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a method the translation does not have",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "shrink",
+       "args": [
+        {
+         "t": "number",
+         "v": 1
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "010203"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a kind no translation takes",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "setKey",
+       "args": [
+        {
+         "t": "symbol",
+         "v": "s"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "010203"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "the inverse",
+     "inverse": true,
+     "steps": [
+      {
+       "call": "checkInverse",
+       "args": []
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "010203"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    }
+   ]
+  }
+ ]
+}

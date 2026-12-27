@@ -1,0 +1,329 @@
+(CompilationUnit 2:1
+  (Class 2:1 "Patterns"
+    (Modifiers 2:1)
+    (Body 2:16
+      (Interface 3:10 "Shape"
+        (Modifiers 3:3
+          (Modifier 3:3 "sealed")
+        )
+        (Permits 3:26
+          (ClassType 3:34 "Circle")
+          (ClassType 3:42 "Square")
+          (ClassType 3:50 "Rect")
+        )
+        (Body 3:55)
+      )
+      (Record 4:3 "Circle"
+        (Modifiers 4:3)
+        (Parameters 4:16
+          (RecordComponent 4:24 "r"
+            (Modifiers 4:17)
+            (PrimitiveType 4:17 "double")
+          )
+        )
+        (Implements 4:27
+          (ClassType 4:38 "Shape")
+        )
+        (Body 4:44)
+      )
+      (Record 5:3 "Square"
+        (Modifiers 5:3)
+        (Parameters 5:16
+          (RecordComponent 5:24 "side"
+            (Modifiers 5:17)
+            (PrimitiveType 5:17 "double")
+          )
+        )
+        (Implements 5:30
+          (ClassType 5:41 "Shape")
+        )
+        (Body 5:47)
+      )
+      (Record 6:3 "Rect"
+        (Modifiers 6:3)
+        (Parameters 6:14
+          (RecordComponent 6:21 "a"
+            (Modifiers 6:15)
+            (ClassType 6:15 "Point")
+          )
+          (RecordComponent 6:30 "b"
+            (Modifiers 6:24)
+            (ClassType 6:24 "Point")
+          )
+        )
+        (Implements 6:33
+          (ClassType 6:44 "Shape")
+        )
+        (Body 6:50)
+      )
+      (Record 7:3 "Point"
+        (Modifiers 7:3)
+        (Parameters 7:15
+          (RecordComponent 7:20 "x"
+            (Modifiers 7:16)
+            (PrimitiveType 7:16 "int")
+          )
+          (RecordComponent 7:27 "y"
+            (Modifiers 7:23)
+            (PrimitiveType 7:23 "int")
+          )
+        )
+        (Body 7:30)
+      )
+      (Method 9:17 "area"
+        (Modifiers 9:3
+          (Modifier 9:3 "static")
+        )
+        (PrimitiveType 9:10 "double")
+        (Parameters 9:21
+          (Parameter 9:28 "shape"
+            (Modifiers 9:22)
+            (ClassType 9:22 "Shape")
+          )
+        )
+        (Block 9:35
+          (Return 10:5
+            (SwitchExpression 10:12
+              (Name 10:20 "shape")
+              (Case 11:7 "->"
+                (Labels 11:7
+                  (TypePattern 11:12 "c"
+                    (Modifiers 11:12)
+                    (ClassType 11:12 "Circle")
+                  )
+                  (Guard 11:21
+                    (Binary 11:32 ">"
+                      (MethodCall 11:28 "r"
+                        (Name 11:26 "c")
+                        (Arguments 11:29)
+                      )
+                      (Literal 11:34 "10")
+                    )
+                  )
+                )
+                (ExpressionStatement 11:40
+                  (Literal 11:40 "-1")
+                )
+              )
+              (Case 12:7 "->"
+                (Labels 12:7
+                  (TypePattern 12:12 "c"
+                    (Modifiers 12:12)
+                    (ClassType 12:12 "Circle")
+                  )
+                )
+                (ExpressionStatement 12:40
+                  (Binary 12:40 "*"
+                    (Binary 12:32 "*"
+                      (FieldAccess 12:29 "PI"
+                        (Name 12:24 "Math")
+                      )
+                      (MethodCall 12:36 "r"
+                        (Name 12:34 "c")
+                        (Arguments 12:37)
+                      )
+                    )
+                    (MethodCall 12:44 "r"
+                      (Name 12:42 "c")
+                      (Arguments 12:45)
+                    )
+                  )
+                )
+              )
+              (Case 13:7 "->"
+                (Labels 13:7
+                  (RecordPattern 13:12
+                    (ClassType 13:12 "Square")
+                    (TypePattern 13:19 "side"
+                      (Modifiers 13:19)
+                      (PrimitiveType 13:19 "double")
+                    )
+                  )
+                )
+                (ExpressionStatement 13:40
+                  (Binary 13:40 "*"
+                    (Name 13:35 "side")
+                    (Name 13:42 "side")
+                  )
+                )
+              )
+              (Case 14:7 "->"
+                (Labels 14:7
+                  (RecordPattern 14:12
+                    (ClassType 14:12 "Rect")
+                    (RecordPattern 14:17
+                      (ClassType 14:17 "Point")
+                      (TypePattern 14:23 "x1"
+                        (Modifiers 14:23)
+                        (ClassType 14:23 "var")
+                      )
+                      (TypePattern 14:31 "y1"
+                        (Modifiers 14:31)
+                        (ClassType 14:31 "var")
+                      )
+                    )
+                    (RecordPattern 14:40
+                      (ClassType 14:40 "Point")
+                      (TypePattern 14:46 "x2"
+                        (Modifiers 14:46)
+                        (PrimitiveType 14:46 "int")
+                      )
+                      (TypePattern 14:54 "y2"
+                        (Modifiers 14:54)
+                        (PrimitiveType 14:54 "int")
+                      )
+                    )
+                  )
+                )
+                (ExpressionStatement 14:71
+                  (MethodCall 14:71 "abs"
+                    (Name 14:66 "Math")
+                    (Arguments 14:74
+                      (Binary 14:85 "*"
+                        (Parenthesized 14:75
+                          (Binary 14:79 "-"
+                            (Name 14:76 "x2")
+                            (Name 14:81 "x1")
+                          )
+                        )
+                        (Parenthesized 14:87
+                          (Binary 14:91 "-"
+                            (Name 14:88 "y2")
+                            (Name 14:93 "y1")
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+      (Method 18:17 "describe"
+        (Modifiers 18:3
+          (Modifier 18:3 "static")
+        )
+        (ClassType 18:10 "String")
+        (Parameters 18:25
+          (Parameter 18:33 "o"
+            (Modifiers 18:26)
+            (ClassType 18:26 "Object")
+          )
+        )
+        (Block 18:36
+          (If 19:5
+            (Binary 19:42 "&&"
+              (InstanceOf 19:11
+                (Name 19:9 "o")
+                (RecordPattern 19:22
+                  (ClassType 19:22 "Point")
+                  (TypePattern 19:28 "x"
+                    (Modifiers 19:28)
+                    (PrimitiveType 19:28 "int")
+                  )
+                  (TypePattern 19:35 "y"
+                    (Modifiers 19:35)
+                    (PrimitiveType 19:35 "int")
+                  )
+                )
+              )
+              (Binary 19:47 "=="
+                (Name 19:45 "x")
+                (Name 19:50 "y")
+              )
+            )
+            (Return 19:53
+              (Literal 19:60 "\"diagonal\"")
+            )
+          )
+          (Switch 20:5
+            (Name 20:13 "o")
+            (Case 21:7 "->"
+              (Labels 21:7
+                (Literal 21:12 "null")
+              )
+              (Block 21:20
+                (Return 21:22
+                  (Literal 21:29 "\"null\"")
+                )
+              )
+            )
+            (Case 22:7 "->"
+              (Labels 22:7
+                (TypePattern 22:12 "s"
+                  (Modifiers 22:12)
+                  (ClassType 22:12 "String")
+                )
+                (Guard 22:21
+                  (MethodCall 22:28 "isEmpty"
+                    (Name 22:26 "s")
+                    (Arguments 22:35)
+                  )
+                )
+              )
+              (Block 22:41
+                (Return 22:43
+                  (Literal 22:50 "\"empty\"")
+                )
+              )
+            )
+            (Case 23:7 "->"
+              (Labels 23:7
+                (TypePattern 23:12 "i"
+                  (Modifiers 23:12)
+                  (ClassType 23:12 "Integer")
+                )
+              )
+              (Block 23:25
+                (Return 23:27
+                  (Binary 23:41 "+"
+                    (Literal 23:34 "\"int \"")
+                    (Name 23:43 "i")
+                  )
+                )
+              )
+            )
+            (Case 24:7 "->"
+              (Default 24:7)
+              (Block 24:18
+                (Return 24:20
+                  (Literal 24:27 "\"other\"")
+                )
+              )
+            )
+          )
+        )
+      )
+      (Method 28:14 "fallback"
+        (Modifiers 28:3
+          (Modifier 28:3 "static")
+        )
+        (PrimitiveType 28:10 "int")
+        (Parameters 28:22
+          (Parameter 28:30 "o"
+            (Modifiers 28:23)
+            (ClassType 28:23 "Object")
+          )
+        )
+        (Block 28:33
+          (Return 29:5
+            (SwitchExpression 29:12
+              (Name 29:20 "o")
+              (Case 30:7 "->"
+                (Labels 30:7
+                  (Literal 30:12 "null")
+                  (Default 30:18)
+                )
+                (ExpressionStatement 30:29
+                  (Literal 30:29 "0")
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+)

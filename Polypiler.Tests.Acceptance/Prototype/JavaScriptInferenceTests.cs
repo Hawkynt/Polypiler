@@ -34,12 +34,12 @@ public sealed class JavaScriptInferenceTests {
   [TearDown]
   public void DeleteWorkingDirectory() => Directory.Delete(this._directory, true);
 
-  /// <summary>The scenario "An unbounded BigInt is refused, a bounded one is a 64-bit integer" with the executable: the whole diagnostic, its position included.</summary>
+  /// <summary>The scenario "A BigInt multiplied by a Number is refused, a bounded one is a 64-bit integer" with the executable: the whole diagnostic, its position included.</summary>
   [Test]
-  public void UnboundedBigInt_IsRefused_ABoundedOneIsA64BitInteger() {
+  public void BigIntTimesNumber_IsRefused_ABoundedOneIsA64BitInteger() {
     var (exitCode, output) = this.Translate("export function f(a) { return a * 1099511628211n; }");
     Assert.That(exitCode, Is.EqualTo(3));
-    Assert.That(output, Does.Contain("snippet.mjs(1,31): error PLY1103: the result of 'a * 1099511628211n' has no bounded type"));
+    Assert.That(output, Does.Contain("snippet.mjs(1,31): error PLY1102: '* on number and bigint' is not supported yet"));
     Assert.That(Directory.Exists(Path.Combine(this._directory, "out")), Is.False);
 
     const string bounded = "/** @param {uint64} a */ export function f(a) { return BigInt.asUintN(64, a * 1099511628211n); }";

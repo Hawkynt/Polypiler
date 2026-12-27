@@ -584,6 +584,7 @@ public static partial class ShowcaseGenerator {
     "jvm" => "JVM",
     "go" => "Go",
     "kotlin" => "Kotlin",
+    "powerbasic" => "PowerBASIC",
     _ => backend
   };
 
@@ -598,6 +599,7 @@ public static partial class ShowcaseGenerator {
     ".hpp" or ".cpp" or ".h" => "cpp",
     ".vbs" => "vbscript",
     ".bas" => "vb",
+    ".BAS" => "basic",
     ".bat" or ".cmd" => "bat",
     ".go" => "go",
     _ => "text"

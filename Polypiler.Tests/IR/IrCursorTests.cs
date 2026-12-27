@@ -14,6 +14,7 @@ using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Backends.Kotlin;
 using Polypiler.Core.Backends.Msil;
 using Polypiler.Core.Backends.Perl;
+using Polypiler.Core.Backends.PowerBasic;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.Backends.VBScript;
@@ -242,6 +243,7 @@ public sealed class IrCursorTests {
     yield return new TestCaseData("perl", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PerlEmitter.Check(module, PerlProfile.Default)));
     yield return new TestCaseData("vbscript", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VBScriptEmitter.Check(module)));
     yield return new TestCaseData("visualbasic", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VisualBasicEmitter.Check(module, VisualBasicProfile.Default)));
+    yield return new TestCaseData("powerbasic", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PowerBasicEmitter.Check(module, PowerBasicProfile.Default)));
     yield return new TestCaseData("vbnet", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VisualBasicEmitter.Check(module, VisualBasicProfile.VbNetLatest)));
     yield return new TestCaseData("batch", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => BatchEmitter.Check(module)));
     yield return new TestCaseData("dos622", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => DosBatchEmitter.Check(module)));

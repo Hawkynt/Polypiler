@@ -1,0 +1,7 @@
+fn f(a: i32) -> i32 {
+entry:
+  c = lt.i32 a, 0
+  branch c, again(), done()
+again(): jump entry(a)
+done(): return a
+}

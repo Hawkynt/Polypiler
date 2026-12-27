@@ -13,9 +13,10 @@ public static partial class RustEmitter {
     /// <c>to_string</c> writes them, which .NET and ECMA-262 agree with; a truth value as .NET or
     /// ECMA-262 spells it; a floating-point number by the shortest digits Rust's <c>{:e}</c> gives, laid
     /// out as .NET or ECMA-262 does (<c>ply_layout</c>); a fixed notation by <c>{:.n}</c>, which rounds
-    /// the exact value with a tie to the even digit as .NET's <c>F</c> does; the digits of a radix by
+    /// the exact value with a tie to the even digit as .NET's <c>F</c> does, and ECMA-262's <c>toFixed</c>
+    /// by <c>ply_fixed_ecma</c>, which rounds the exact digits <c>{:.1074}</c> gives with a tie away from zero; the digits of a radix by
     /// <c>{:x}</c>, <c>{:o}</c> and <c>{:b}</c>, which write a negative number's bits; a parse by the
-    /// helpers of .NET's syntax. Every other one is refused by name.
+    /// helpers of .NET's syntax, ECMA-262's <c>parseInt</c> by <c>ply_parse_int_ecma</c>. Every other one is refused by name.
     /// </summary>
     private RsExpression NumberText(IrIntrinsic operation) {
       var arguments = operation.Arguments;
@@ -37,8 +38,8 @@ public static partial class RustEmitter {
           return Call("ply_utf16", new RsIf(this.Expression(value!), new RsBlock([], new RsString(dotNet ? "True" : "true")),
             new RsBlockExpression(new RsBlock([], new RsString(dotNet ? "False" : "false")))));
         }
-        case IrIntrinsicOp.FixedDotNet when NumberTextOperations.DigitsOf(operation) is { } digits:
-          return Call("ply_fixed", this.Expression(value!), new RsLiteral(digits.ToString(CultureInfo.InvariantCulture)));
+        case IrIntrinsicOp.FixedDotNet or IrIntrinsicOp.FixedEcma when NumberTextOperations.DigitsOf(operation) is { } digits:
+          return Call(operation.Op == IrIntrinsicOp.FixedEcma ? "ply_fixed_ecma" : "ply_fixed", this.Expression(value!), new RsLiteral(digits.ToString(CultureInfo.InvariantCulture)));
         case IrIntrinsicOp.FormatRadix when NumberTextOperations.RadixOf(operation) is { } radix: {
           var minimum = radix.MinDigits.ToString(CultureInfo.InvariantCulture);
           if (radix.Mode == RadixMode.SignMagnitude && radix.Radix == 10)
@@ -48,13 +49,17 @@ public static partial class RustEmitter {
             return Text(Format(radix.MinDigits > 1 ? $"{{:0{minimum}{kind}}}" : $"{{:{kind}}}", this.Expression(value!)));
           }
 
-          break;
+          // JavaScript's toString(radix): a minus sign in front of the digits of the magnitude.
+          return Call("ply_radix_digits", new RsCall(new RsPath("i128::from"), [this.Expression(value!)]), new RsLiteral(radix.Radix.ToString(CultureInfo.InvariantCulture)),
+            new RsLiteral(minimum), new RsLiteral(radix.Upper ? "true" : "false"));
         }
         case IrIntrinsicOp.ParseDotNet when operation.Type.IsInteger: {
           var parsed = Call("ply_parse_integer", this.StringArgument(value!), new RsLiteral(IrOperators.Minimum(operation.Type).ToString(CultureInfo.InvariantCulture)),
             new RsLiteral(IrOperators.Maximum(operation.Type).ToString(CultureInfo.InvariantCulture)));
           return this.Cast(parsed with { Type = IrType.I64 }, operation.Type);
         }
+        case IrIntrinsicOp.ParseIntEcma:
+          return Call("ply_parse_int_ecma", this.StringArgument(value!), arguments.Count > 1 ? this.Expression(arguments[1]) : new RsLiteral("0"));
         case IrIntrinsicOp.ParseDotNet:
           return Call(operation.Type == IrType.F32 ? "ply_parse_f32" : "ply_parse_f64", this.StringArgument(value!));
       }

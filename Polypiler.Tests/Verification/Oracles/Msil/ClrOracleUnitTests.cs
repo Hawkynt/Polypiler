@@ -106,6 +106,18 @@ public sealed class ClrOracleUnitTests {
   }
 
   [Test]
+  public async Task TheBuilds_RunUnderTheBuildLimit_AndTheCallsUnderTheRunnersDefaults() {
+    var replay = new Replay(Result(RunOutcome.Completed, 0) with {
+      Collected = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal) { ["out/A.dll"] = new byte[] { 7 } }
+    }, Harness(), Ok("data in seq<u8> -> u32\n"), Ok("27014d02\n"));
+    _ = ClrOracle.Build(replay, new Dictionary<string, ReadOnlyMemory<byte>> { ["A.cs"] = Encoding.UTF8.GetBytes("class A {}") }, "A");
+    _ = await Oracle(replay).EvaluateAsync(Request("03000000616263"));
+
+    Assert.That(replay.Plans.Select(plan => plan.Limits.WallTime), Is.EqualTo(new[] { TimeSpan.FromSeconds(ClrOracle.BuildWallTimeSeconds), TimeSpan.FromSeconds(300), RunLimits.Default.WallTime, RunLimits.Default.WallTime }));
+    Assert.That(ClrOracle.BuildLimits, Is.EqualTo(new RunLimits(TimeSpan.FromSeconds(300), RunLimits.Default.MemoryBytes, RunLimits.Default.OutputBytes, RunLimits.Default.Processes)));
+  }
+
+  [Test]
   public async Task EachVector_GivesItsImageOrItsTrapLine() {
     var replay = new Replay(Harness(), Ok("data in seq<u8> -> u32\n"), Ok("27014d02\n!raw System.DivideByZeroException\n"));
     var result = await Oracle(replay).EvaluateAsync(Request("03000000616263", "00000000"));

@@ -102,7 +102,7 @@ public sealed class PythonFilesFixtureTests {
   [Test, Category("EndToEnd")]
   public void TheEmittedJavaScript_OnNode_DoesWhatCPythonDid() {
     var profile = JavaScriptProfile.Parse("es2022", "esm");
-    var source = JavaScriptEmitter.Emit(Imported, profile).Single().Content;
+    var source = LegalizedJavaScript.Emit(Imported, profile).Single().Content;
     AgreesWithCPython(NativeCalls(Calls(), source, "node"));
   }
 

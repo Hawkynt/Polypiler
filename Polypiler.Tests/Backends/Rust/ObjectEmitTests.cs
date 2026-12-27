@@ -24,8 +24,8 @@ public sealed class ObjectEmitTests {
   [Test]
   public void Class_IsAnRcOfCells() {
     var text = Emitted(Node + "public static class S { public static int F(int v) { var n = new Node(v); n.Value = v + 1; return n.Twice() + n.Items.Length; } }");
-    // Next, which nothing here reads or writes, is left out.
-    Assert.That(text, Does.Contain("#[derive(Default)]\npub struct Node {\n    value: Cell<i32>,\n    items: RefCell<Vec<i32>>,\n}"));
+    // Next, which nothing here reads or writes, is left out; the public fields are pub, as code outside the module may set them (#2563).
+    Assert.That(text, Does.Contain("#[derive(Default)]\npub struct Node {\n    pub value: Cell<i32>,\n    pub items: RefCell<Vec<i32>>,\n}"));
     Assert.That(text, Does.Contain("pub fn new(value: i32) -> Rc<Self> {\n        let this = Rc::new(Self::default());\n        this.init(value);\n        this\n    }"));
     Assert.That(text, Does.Contain("pub fn twice(&self) -> i32"));
     Assert.That(text, Does.Contain("pub fn self_(self: &Rc<Self>) -> Rc<Node>").Or.Contain("self: &Rc<Self>"));

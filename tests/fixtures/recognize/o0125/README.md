@@ -16,9 +16,9 @@ exhaustive evaluation, Z3 and the BCL's wrapping multiplication.
 
 The work order's pinned upstream context is:
 
-- [PB-Compiler O0078](https://github.com/Hawkynt/PB-Compiler/blob/0d73acbea185a2597357d53f7ce9acb44758ba76/docs/optimizations/O0078-multiply-decomposition.md),
+- [PB-Compiler O0078](https://github.com/Hawkynt/PB-Compiler/blob/8e2e306416a9cc53b55e049126cdb5bb4563e66e/docs/optimizations/O0078-multiply-decomposition.md),
   LGPL-3.0-or-later: the forward decomposition whose output this rule recovers.
-- [PB-Compiler O0004](https://github.com/Hawkynt/PB-Compiler/blob/0d73acbea185a2597357d53f7ce9acb44758ba76/docs/optimizations/O0004-strength-reduction.md),
+- [PB-Compiler O0004](https://github.com/Hawkynt/PB-Compiler/blob/8e2e306416a9cc53b55e049126cdb5bb4563e66e/docs/optimizations/O0004-strength-reduction.md),
   LGPL-3.0-or-later: shift-for-multiply strength reduction.
 
 They supply context, not expected outputs from Polypiler.

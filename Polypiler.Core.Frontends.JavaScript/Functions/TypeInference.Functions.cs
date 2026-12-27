@@ -24,8 +24,11 @@ internal sealed partial class TypeInference {
   /// <summary>The value a <c>return</c> yields - the concise body of an arrow is one - or <see langword="null"/> for none.</summary>
   private static Node? Returned(Flow flow) => flow.Node is ReturnStatement result ? result.Argument : flow.Node;
 
-  /// <summary>Lets the arguments of a call of a function value reach the parameters of every function the value may be; says whether a type changed.</summary>
-  private bool Invoke(CallExpression call) {
+  /// <summary>
+  /// Lets the arguments of a call of a function value reach the parameters of every function the value may be; says whether a type changed.
+  /// An argument is the array the parameter is: one a parameter holds as a list is that list where it is made (#2453).
+  /// </summary>
+  private bool Invoke(FunctionModel model, CallExpression call) {
     if (this.Of(call.Callee) is not { Kind: JsKind.Function } callee)
       return false;
 
@@ -37,7 +40,7 @@ internal sealed partial class TypeInference {
       var parameters = this.ModelOf(member).Parameters;
       for (var index = 0; index < call.Arguments.Count && index < parameters.Count; ++index)
         if (parameters[index] is { Declared: null } parameter)
-          changed |= this.Pass(parameter, this.Of(call.Arguments[index]), call.Arguments[index]);
+          changed |= this.Pass(parameter, this.Of(call.Arguments[index]), call.Arguments[index]) | this.Alias(model, call.Arguments[index], parameter.Type);
     }
 
     return changed;

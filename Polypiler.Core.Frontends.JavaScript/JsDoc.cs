@@ -15,7 +15,8 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// </summary>
 internal static class JsDoc {
 
-  private static readonly Regex _parameter = new(@"@param\s*\{(?<type>(?:[^{}]|\{[^{}]*\})*)\}\s*(?<name>[^\s*]+)", RegexOptions.CultureInvariant);
+  // An optional parameter is [name] or [name=default] (#2525); the default the code gives, not the comment, is the one it gets.
+  private static readonly Regex _parameter = new(@"@param\s*\{(?<type>(?:[^{}]|\{[^{}]*\})*)\}\s*(?:(?<optional>\[)\s*(?<name>[^\s=\]]+)\s*(?:=[^\]]*)?\]|(?<name>[^\s*]+))", RegexOptions.CultureInvariant);
   private static readonly Regex _result = new(@"@returns?\s*\{(?<type>[^{}]*)\}", RegexOptions.CultureInvariant);
   private static readonly Regex _type = new(@"@type\s*\{(?<type>[^{}]*)\}", RegexOptions.CultureInvariant);
   private static readonly Regex _typedef = new(@"@typedef\s*\{(?<form>[^{}]*)\}\s*(?<name>[A-Za-z_$][\w$]*)", RegexOptions.CultureInvariant);
@@ -56,13 +57,53 @@ internal static class JsDoc {
   /// <param name="comment">The comment, or <see langword="null"/>.</param>
   /// <param name="name">The parameter.</param>
   /// <param name="classes">The class of the file a name names, or <see langword="null"/> when none does.</param>
-  public static (bool Stated, JsType? Type) ParameterType(string? comment, string name, System.Func<string, ClassModel?> classes) {
+  /// <param name="defaulted">
+  /// Whether the code gives the parameter a default. An optional parameter, <c>[name]</c>, that it does not give one may be
+  /// undefined, which no stated number, string or array holds: it takes what the calls pass, as one without JSDoc does (#2525). So
+  /// does an optional one of a spelling that is not supported. One stated as an object of a class is the object or undefined, which
+  /// a reference holds, so that a call that leaves it out still finds the class stated (#2879).
+  /// </param>
+  public static (bool Stated, JsType? Type) ParameterType(string? comment, string name, System.Func<string, ClassModel?> classes, bool defaulted = true) {
     foreach (Match tag in _parameter.Matches(comment ?? ""))
-      if (tag.Groups["name"].Value == name)
+      if (tag.Groups["name"].Value == name) {
         // T[] of a @template T says no more than that the parameter is an array: it takes what the calls pass, as one without JSDoc (#1411).
-        return IsTemplateArray(tag.Groups["type"].Value, comment!) ? (false, null) : (true, Declared(tag.Groups["type"].Value, classes));
+        if (IsTemplateArray(tag.Groups["type"].Value, comment!))
+          return (false, null);
+
+        var type = Declared(tag.Groups["type"].Value, classes);
+        if (tag.Groups["optional"].Success && !defaulted && type is { Kind: JsKind.Object, Class: not null })
+          return (true, type.OrUndefined());
+
+        return tag.Groups["optional"].Success && (!defaulted || type is null) ? (false, null) : (true, type);
+      }
 
     return (false, null);
+  }
+
+  /// <summary>The spelling of the type the comment states for a parameter, or <see langword="null"/> where it states none.</summary>
+  public static string? ParameterSpelling(string? comment, string name)
+    => _parameter.Matches(comment ?? "").FirstOrDefault(tag => tag.Groups["name"].Value == name)?.Groups["type"].Value.Trim();
+
+  /// <summary>
+  /// The alternatives of a union spelling, <c>string|uint8[]</c>, split at every <c>|</c> outside brackets and parentheses; a single
+  /// alternative for a spelling that is no union.
+  /// </summary>
+  public static List<string> Alternatives(string spelling) {
+    var alternatives = new List<string>();
+    var (depth, start) = (0, 0);
+    for (var index = 0; index < spelling.Length; ++index) {
+      if (spelling[index] is '(' or '<' or '[' or '{')
+        ++depth;
+      else if (spelling[index] is ')' or '>' or ']' or '}')
+        --depth;
+      else if (spelling[index] == '|' && depth == 0) {
+        alternatives.Add(spelling[start..index].Trim());
+        start = index + 1;
+      }
+    }
+
+    alternatives.Add(spelling[start..].Trim());
+    return alternatives;
   }
 
   /// <summary>The type the comment states for the result as the values it admits, or <see langword="null"/> when it states none or no type (#1413).</summary>
@@ -126,6 +167,10 @@ internal static class JsDoc {
   /// </summary>
   private static JsType? Declared(string spelling, System.Func<string, ClassModel?> classes) {
     spelling = spelling.Trim();
+    // Array<T> is the generic spelling of T[] (#2529).
+    if (spelling.StartsWith("Array<", System.StringComparison.Ordinal) && spelling.EndsWith('>'))
+      return Declared($"{spelling[6..^1].Trim()}[]", classes);
+
     if (spelling.EndsWith("|null", System.StringComparison.Ordinal) && Declared(spelling[..^5], classes) is { } present)
       return JsType.Join(present, JsType.Null);
 
@@ -133,8 +178,16 @@ internal static class JsDoc {
     if (spelling.EndsWith("[]", System.StringComparison.Ordinal) && !spelling[..^2].EndsWith("[]", System.StringComparison.Ordinal) && TypeOf(spelling) is { } array)
       return array.Element!.IsNumeric ? JsType.Of(array).AsStated().AdmittingWhole() : JsType.Of(array);
 
+    // A BigInt JSDoc states without a range is one of any magnitude, and an array of them an Array (#2383). Like a stated 64-bit
+    // integer it is a hint the values decide: a helper of a ^ b the file calls with Numbers computes on Numbers (#2677).
+    if (spelling is "BigInt" or "bigint")
+      return JsType.UnboundedBigInt.AsStated();
+
     if (spelling.EndsWith("[]", System.StringComparison.Ordinal))
-      return Declared(spelling[..^2], classes) is { } element && element.Kind is JsKind.Object or JsKind.Array ? JsType.ArrayOf(element, true) : null;
+      // An array of stated arrays is one the calls decide as well, its elements to the arrays they pass (#2431).
+      return Declared(spelling[..^2], classes) is { } element && element.Kind is JsKind.Object or JsKind.Array or JsKind.BigInt && !element.IsAbsent
+        // An Array of BigInts is one too: an Array or a list (#2527).
+        ? element is { Kind: JsKind.Array, IsStated: true } or { Kind: JsKind.BigInt } ? JsType.ArrayOf(element, true).AsStated() : JsType.ArrayOf(element, true) : null;
 
     // int64 and uint64 state a range, which Numbers or BigInts fill as the values decide (#1401).
     return TypeOf(spelling) is { } scalar ? (scalar.IsLong ? JsType.Of(scalar).AsStated() : JsType.Of(scalar)) : classes(spelling) is { } owner ? JsType.Object(owner) : null;
@@ -143,7 +196,7 @@ internal static class JsDoc {
   private static IrType? TypeOf(string spelling) {
     spelling = spelling.Trim();
     if (spelling.EndsWith("[]", System.StringComparison.Ordinal))
-      return Scalar(spelling[..^2]) is { } element && (element.IsNumeric || element.IsString) ? IrType.Array(element) : null;
+      return Scalar(spelling[..^2]) is { } element && (element.IsNumeric || element.IsString || element == IrType.Bool) ? IrType.Array(element) : null;
 
     return TypeInference.TypedArrays.TryGetValue(spelling, out var typed) ? IrType.Array(typed) : Scalar(spelling);
   }
