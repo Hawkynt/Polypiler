@@ -204,7 +204,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   /// Binds the initializers of the variables of the module, in source order. Each sees the variables
   /// declared before it and the constants; a later variable it names is in its temporal dead zone.
   /// </summary>
-  public void BindInitializers(IReadOnlyList<Variable> globals) {
+  public void BindInitializers(IReadOnlyList<Variable> globals, IReadOnlyDictionary<string, Variable>? aliases = null) {
     foreach (var global in globals) {
       if (global.Initializer is { } initializer) {
         this.Expression(initializer);
@@ -212,6 +212,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       }
 
       this._scope[global.Name] = global;
+      // Another name of the variable names it from here on (#3810).
+      foreach (var (alias, _) in (aliases ?? new Dictionary<string, Variable>()).Where(alias => alias.Value == global))
+        this._scope.TryAdd(alias, global);
     }
   }
 

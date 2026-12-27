@@ -330,7 +330,7 @@ public static partial class JavaScriptFrontend {
       Contracts = contracts
     };
     var globals = collector.Globals;
-    inference.DeclareGlobals(globals, program);
+    inference.DeclareGlobals(globals, program, collector.Aliases);
     var diagnostics = new List<Diagnostic>();
     List<Candidate> chosen;
     if (exports is null) {
