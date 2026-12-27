@@ -332,7 +332,15 @@ internal sealed record KindGuard(Variable Tested, bool Holds, string? Typeof = n
 /// <param name="Name">The name.</param>
 /// <param name="Type">The type of the value, an array type for a table.</param>
 /// <param name="Constant">The constant in the IR.</param>
-internal sealed record ModuleConstant(string Name, JsType Type, IrModuleConst Constant);
+internal sealed record ModuleConstant(string Name, JsType Type, IrModuleConst Constant) {
+
+  /// <summary>
+  /// The declarator of the <c>const</c>, before which the module finds it in its temporal dead zone (#3841); <see langword="null"/>
+  /// for a constant no declaration of the source makes.
+  /// </summary>
+  public Node? Declaration { get; init; }
+
+}
 
 /// <summary>What the inference knows about one function.</summary>
 /// <param name="candidate">The function.</param>
