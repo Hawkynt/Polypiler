@@ -38,6 +38,9 @@ internal sealed partial class Lowering {
       foreach (var method in type.Members.Where(IsForeignDeclaration).Cast<MethodDeclarationSyntax>()) {
         try {
           var symbol = (IMethodSymbol)model.GetDeclaredSymbol(method)!;
+          if (!this.IsHost(symbol.ContainingType))
+            throw new UnsupportedException(method, $"the native function {symbol.Name} of a static class beside the host");
+
           this._foreign[symbol] = this.ForeignFunction(method, symbol);
         } catch (UnsupportedException unsupported) {
           this.Report(unsupported);

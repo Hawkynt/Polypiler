@@ -238,7 +238,7 @@ public static class PbPrinter {
         text.Append(label.Name).Append(":\n");
         break;
       case PbReDim redim:
-        Line(text, depth, "REDIM " + Expression(redim.Target) + "(" + Bounds(redim.Bounds) + ")");
+        Line(text, depth, (redim.Preserve ? "REDIM PRESERVE " : "REDIM ") + Expression(redim.Target) + "(" + Bounds(redim.Bounds) + ")");
         break;
       case PbShift shift:
         Line(text, depth, "SHIFT " + (shift.Left ? "LEFT " : "RIGHT ") + Expression(shift.Target) + ", " + Expression(shift.Count));

@@ -264,7 +264,7 @@ public sealed class PowerBasicIrTests {
     Assert.That(Problems(Module(Function(IrType.I32, [], new IrReturn(new IrArrayLoad(made, I32(0)))))), Is.Empty);
     Assert.That(Problems(Module(Function(IrType.I32, [], new IrReturn(new IrCall("G", IrType.I32, [made]))), helper)), Is.Empty);
     Assert.That(Problems(Module(Function(IrType.Void, [array], new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [made, I32(1)]))))), Does.Contain("'ArrayFill' cannot be expressed"));
-    Assert.That(Problems(Module(new IrFunction("F", true, IrType.Void, [array], [other], new IrBlock([new IrDeclare(other, Ref(array))])))), Does.Contain("assigned from another array"));
+    Assert.That(Problems(Module(new IrFunction("F", true, IrType.Void, [array], [other], new IrBlock([new IrDeclare(other, Ref(array))])))), Is.Empty, "an array assigned from another is a handle");
     Assert.That(Problems(Module(Function(IrType.Void, [array], new IrAssign(array, made)))), Does.Contain("the array parameter 'arr' is assigned"));
     Assert.That(Problems(Module(Function(IrType.Void, [array], new IrIf(Const(IrType.Bool, 1), new IrBlock([new IrAssign(array, made)]), null)))), Does.Contain("the array parameter 'arr' is assigned"));
     Assert.That(Problems(Module(Function(IrType.Array(IrType.I32), [], new IrReturn(made)))), Is.Empty);

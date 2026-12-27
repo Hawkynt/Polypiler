@@ -118,7 +118,7 @@ public sealed class JavaScriptNestedListTests {
     Assert.That(_imported.Module!.Functions.Where(function => function.Name.StartsWith("clear", System.StringComparison.Ordinal)).Select(function => function.Parameters[0].Type).Distinct().Count(), Is.GreaterThan(1));
   }
 
-  /// <summary>Error path: typed arrays in an Array that meet a list at a helper the module exports, which has no copies, stay refused by name.</summary>
+  /// <summary>Error path: typed arrays an Array holds that meet a list at a helper the module exports, which has no copies, stay refused.</summary>
   [Test]
   public void TypedArraysMeetingAList_AreRefused()
     => Assert.That(JavaScriptFrontend.Import("t.mjs", """
@@ -132,6 +132,6 @@ public sealed class JavaScriptNestedListTests {
         clear(list);
         return ts.length;
       }
-      """).Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'arr' holds both uint8[] and a list of number"));
+      """).Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("uint8[] another place may hold where a list is expected"));
 
 }

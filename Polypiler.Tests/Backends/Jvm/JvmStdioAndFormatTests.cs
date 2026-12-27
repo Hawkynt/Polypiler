@@ -125,13 +125,6 @@ public sealed class JvmStdioAndFormatTests {
       """);
     Assert.That(output, Is.EqualTo(
       "-42\n255\n-12345\n65535\n-2147483648\n4294967295\n-9223372036854775808\n18446744073709551615\n-3.5\n1234.5\n-99\n18446744073709551615"));
-
-    // FormatEcma on f64 is still diagnosed as unsupported intrinsic (PLY3152).
-    var dParam = L("d", IrType.F64);
-    var badMod = new IrModule("BadEcmaF64", [
-      Function("F", IrType.String, [dParam], new IrReturn(Fmt(IrIntrinsicOp.FormatEcma, R(dParam))))
-    ]);
-    Assert.That(JvmEmitter.Check(badMod).Select(d => d.Code), Does.Contain(JvmEmitter.UnsupportedIntrinsicCode));
   }
 
 }

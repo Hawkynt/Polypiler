@@ -38,7 +38,7 @@ public sealed partial class RustCoverageEmitTests {
   [TestCase("p[i].X = checked(v + 1);", TestName = "FieldOfAnElement_SetToACheckedSum_IsRefused")]
   [TestCase("p[G()].X = v;", TestName = "FieldOfAnElement_AtACalledIndex_IsRefused")]
   [TestCase("p[i].X = G();", TestName = "FieldOfAnElement_SetToACall_IsRefused")]
-  [TestCase("p[i].X = checked((int)(double)v);", TestName = "FieldOfAnElement_SetToATrappingConversion_IsRefused")]
+  [TestCase("p[i].X = checked((int)(v * 0.5));", TestName = "FieldOfAnElement_SetToATrappingConversion_IsRefused")]
   public void FieldOfAnElement_SetToAValueThatMayTrapOrActFirst_IsRefused(string store)
     => Assert.That(ProblemsOfFile(Points + $"public static class S {{ static int G() => 1; public static void F(P[] p, int i, int v) {{ {store} }} }}"),
       Has.Some.StartWith("PLY1550 'a field of an array element written with a value that may trap or have an effect' cannot be expressed"));

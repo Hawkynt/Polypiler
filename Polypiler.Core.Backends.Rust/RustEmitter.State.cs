@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -19,6 +20,99 @@ public static partial class RustEmitter {
 
     /// <summary>The effects of the module's functions, found when a first value made later needs them.</summary>
     private IrEffectTable? _effects;
+
+    /// <summary>
+    /// Whether a table a function makes gives on first use what it gives at the module's start (#2622). The IR keeps an
+    /// initializer's functions off the globals; the call is handed constants and tables nothing writes, reads nothing but
+    /// those, and writes only the elements of arrays its functions make or are handed new. A trap or a loop without end is
+    /// the one difference: where the start of the module would throw or hang, the first use panics or hangs.
+    /// </summary>
+    private bool MadeAlike(IrCall made) {
+      var tables = new HashSet<string>(StringComparer.Ordinal);
+      foreach (var argument in made.Arguments) {
+        if (argument is IrGlobalRef { Global: var table } && this.IsUnwrittenTable(table))
+          tables.Add(table.Name);
+        else if (argument is not IrConst)
+          return false;
+      }
+
+      var effects = (this._effects ??= IrEffectQuery.Of(this._module)).Expression(made);
+      if (effects.ReadsEverything || effects.WritesEverything || effects.Writes.Any(place => place.Kind != IrPlaceKind.Elements)
+        || effects.Reads.Any(place => place.Kind != IrPlaceKind.Elements && !(place.Kind == IrPlaceKind.Global && tables.Contains(place.Name))))
+        return false;
+
+      // The elements written are those of arrays the functions make themselves, in variables never given another, or
+      // handed to a parameter by every call the first value makes of the function (the low part of a double-double).
+      var byName = this._module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
+      var reached = new HashSet<string>(StringComparer.Ordinal);
+      var pending = new Stack<string>([made.Function]);
+      // What the calls hand a parameter that is no new array: a parameter of the caller, as new as what that is handed, or anything else.
+      var handed = new Dictionary<(string Function, int Index), List<(string Function, int Index)?>>();
+      var written = new List<(string Function, int Index)>();
+      while (pending.TryPop(out var name)) {
+        if (!reached.Add(name))
+          continue;
+
+        var function = byName[name];
+        var statements = IrClosures.Within(function.Body).ToList();
+        bool Kept(IrLocal local) => !statements.Any(statement => statement is IrAssign assign && assign.Local == local);
+        int Parameter(IrExpr array) => array is IrLocalRef { Local: var local } && Kept(local) ? function.Parameters.ToList().IndexOf(local) : -1;
+        bool Fresh(IrExpr array) => array is IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf }
+          || array is IrLocalRef { Local: var local } && Kept(local) && !function.Parameters.Contains(local)
+          && statements.Any(statement => statement is IrDeclare { Initializer: IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } } declare && declare.Local == local);
+        bool Writable(IrExpr array) {
+          if (Fresh(array))
+            return true;
+          if (Parameter(array) is not (>= 0 and var index))
+            return false;
+          written.Add((name, index));
+          return true;
+        }
+
+        if (!statements.All(statement => statement is not IrStore store || Writable(store.Array))
+          || IrTree.Nodes(function.Body).Any(node => node is IrStep { Target: IrArrayLoad stepped } && !Writable(stepped.Array)))
+          return false;
+        foreach (var call in IrTree.Nodes(function.Body).OfType<IrCall>()) {
+          pending.Push(call.Function);
+          for (var index = 0; index < call.Arguments.Count; ++index) {
+            var argument = call.Arguments[index];
+            if (!argument.Type.IsArray || Fresh(argument))
+              continue;
+            if (!handed.TryGetValue((call.Function, index), out var sources))
+              handed[(call.Function, index)] = sources = [];
+            sources.Add(Parameter(argument) is >= 0 and var at ? (name, at) : null);
+          }
+        }
+      }
+
+      // The parameters of the first call are handed what the initializer gives, tables its writes would change; a parameter
+      // handed one of those, or anything else that is no new array, drops out, until none does.
+      var stale = new HashSet<(string Function, int Index)>(handed.Where(entry => entry.Value.Any(source => source is null)).Select(entry => entry.Key)
+        .Concat(made.Arguments.Select((_, index) => (made.Function, index))));
+      for (var changed = true; changed;) {
+        changed = false;
+        foreach (var (parameter, sources) in handed)
+          if (!stale.Contains(parameter) && sources.Any(source => source is { } from && stale.Contains(from)))
+            changed |= stale.Add(parameter);
+      }
+
+      return written.All(parameter => !stale.Contains(parameter));
+    }
+
+    /// <summary>
+    /// Whether a first value writes nothing and reads only other globals of the module that no statement assigns and
+    /// whose first values read and write nothing: made on first use, it gives what it gives at the module's start.
+    /// </summary>
+    private bool ReadsOnlyFixed(IrGlobal global, IrExpr first) {
+      var effects = this._effects!;
+      if (effects.Expression(first) is not { WritesAnything: false, ReadsEverything: false, Reads: var reads } || reads.Any(place => place.Kind != IrPlaceKind.Global))
+        return false;
+
+      var assigned = this._module.Functions.SelectMany(function => IrClosures.Within(function.Body)).OfType<IrGlobalAssign>().Select(assign => assign.Global.Name).ToHashSet();
+      var read = IrTree.Nodes(first).OfType<IrGlobalRef>().Select(reference => reference.Global).ToList();
+      return read.Count > 0 && read.All(other => other != global && !assigned.Contains(other.Name)
+        && (this.FirstValue(other) is not { } value || effects.Expression(value) is { WritesAnything: false, ReadsAnything: false }));
+    }
 
     /// <summary>
     /// A global that has no atomic form, as a static of the process behind a <c>Mutex</c> (Rust 1.63 made
@@ -48,6 +142,13 @@ public static partial class RustEmitter {
             this._globalLengths[global.Name] = values.Count;
             type = $"[{elementType}; {values.Count.ToString(CultureInfo.InvariantCulture)}]";
             initial = new RsArray(values);
+            break;
+          case IrCall made when !element.IsString && this.MadeAlike(made):
+            // A table a function makes, `const SQUASH = buildSquashTable();`: made on first use, which gives what the
+            // module's start gives where the call reads and writes nothing that changes (#2622).
+            type = $"Vec<{elementType}>";
+            initial = this.Vector(made);
+            lazy = true;
             break;
           default:
             this.Refuse($"a global array of the type {global.Type} without a first value of a known length");
@@ -79,6 +180,9 @@ public static partial class RustEmitter {
           null => this.BigLiteral(0),
           // Made later than the source makes it: only a value that reads and writes nothing is the same then.
           _ when (this._effects ??= IrEffectQuery.Of(this._module)).Expression(first) is { WritesAnything: false, ReadsAnything: false } => this.Expression(first),
+          // Or one that reads only globals nothing assigns, whose own first values read nothing, P_MINUS_2 = P - 2n (#2625):
+          // those hold the value the module's start gave them whenever this one is made, and no two wait on each other.
+          _ when this.ReadsOnlyFixed(global, first) => this.Expression(first),
           _ => this.Refuse("a global with a computed first value")
         };
       } else {

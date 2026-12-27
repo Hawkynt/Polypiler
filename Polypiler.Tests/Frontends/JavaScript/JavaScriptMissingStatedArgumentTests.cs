@@ -80,11 +80,17 @@ public sealed class JavaScriptMissingStatedArgumentTests {
     Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "e", [1.0])), Is.NaN);
   }
 
-  /// <summary>Error path: a function called from outside keeps the contract it states, and a call of the file that leaves its parameter out is refused.</summary>
+  /// <summary>
+  /// Error path: a function called from outside keeps the contract it states (#2828); the call of the file that leaves its parameter
+  /// out calls a copy without it, an overload of the function, where it is undefined.
+  /// </summary>
   [Test]
   public void AnExportedFunction_KeepsItsContract() {
     var result = JavaScriptFrontend.Import("exported.mjs", "/** @param {int32} k @returns {number} */\nexport function twice(k) { return k * 2; }\nexport function e(n) { return twice() + n; }");
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("a call of twice with 0 arguments for 1 parameters"));
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(result.Module!.Functions.Single(function => function.Name == "twice").Parameters.Select(parameter => parameter.Type), Is.EqualTo(new[] { IrType.I32 }));
+    Assert.That(result.Module.Functions.Single(function => function.Name == "twice_without_k").OverloadOf, Is.EqualTo("twice"));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module, "e", [1.0])), Is.NaN);
   }
 
 }

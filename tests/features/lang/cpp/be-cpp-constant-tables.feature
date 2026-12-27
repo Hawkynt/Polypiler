@@ -1,0 +1,23 @@
+@EndToEnd @Layer.native
+Feature: C++ keeps a table that is only read as a constant
+  An array of numbers written down in the source that is only read is a constexpr std::array: it needs no
+  storage of its own when the program runs, and the compiler knows its length. An index is still checked.
+
+  Scenario Outline: A table of numbers is a constexpr array
+    Given the C# class body "static readonly uint[] T = { 7u, 11u, 13u, 17u }; public static uint F(int i) => T[i];"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::uint32_t, 4>"
+    And the program prints "13" for 2
+    And the program prints "out of range" for 4
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A table that is written stays an array of its own
+    Given the C# class body "public static uint F(int i) { uint[] t = { 7u, 11u, 13u, 17u }; t[2] = 5u; return t[i]; }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "constexpr std::array"
+    And the program prints "5" for 2

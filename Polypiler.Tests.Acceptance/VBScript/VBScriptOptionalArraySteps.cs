@@ -45,21 +45,17 @@ public sealed class VBScriptOptionalArraySteps(ScenarioWorkspace workspace) {
     if (!windows)
       start.Environment["WINEDEBUG"] = "-all";
 
-    Process? process;
+    ChildRun? run;
     try {
-      process = Process.Start(start);
+      run = ChildProcess.Run(start);
     } catch (System.ComponentModel.Win32Exception) {
-      process = null;
+      run = null;
     }
 
-    if (process is null)
+    if (run is null)
       Assert.Ignore("No cscript runs on this host.");
-    using (process) {
-      this._output = process!.StandardOutput.ReadToEnd();
-      var error = process.StandardError.ReadToEnd();
-      process.WaitForExit();
-      Assert.That(process.ExitCode, Is.Zero, error);
-    }
+    this._output = run!.Stdout;
+    Assert.That(run.ExitCode, Is.Zero, run.Stderr);
   }
 
   [Then("^the translation is refused with (PLY\\d{4}) naming \"(.*)\"$")]

@@ -84,13 +84,13 @@ public sealed class JavaScriptFreezeAndFromTests {
   }
 
   /// <summary>
-  /// Error paths and boundaries: a typed array, which JavaScript freezes only when empty, an object, no
+  /// Error paths and boundaries: a typed array, which JavaScript freezes only when empty, an object a method writes once it is frozen (#2879), no
   /// argument and two; Array.from of a number, of an object of a length, with a mapping function; a
   /// property a method the constructor does not call adds, and one a function inside a called method adds; slice and
   /// Array.isArray of a value that is an Array or a typed array, which tell the two apart.
   /// </summary>
   [TestCase("export function f() { return Object.freeze(new Uint8Array(2)).length; }", "Object.freeze of uint8[]")]
-  [TestCase("class P { constructor() { this.x = 1; Object.freeze(this); } } export function f() { return new P().x; }", "Object.freeze of P")]
+  [TestCase("class P { constructor() { this.x = 1; Object.freeze(this); } bump() { this.x++; } } export function f() { const p = new P(); p.bump(); return p.x; }", "Object.freeze of P")]
   [TestCase("export function f() { Object.freeze(); return 1; }", "Object.freeze with 0 arguments")]
   [TestCase("const A = [1]; export function f() { return Object.freeze(A, A).length; }", "Object.freeze with 2 arguments")]
   [TestCase("export function f() { return Array.from(3).length; }", "Array.from of number")]

@@ -212,7 +212,7 @@ public sealed class ForeignFrontendTests {
   [TestCase("[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)] public struct A { public int X; }", "StructLayout with CharSet")]
   [TestCase("public struct A { public bool X; }", "the field X of the type bool")]
   [TestCase("public enum A { B }", "the enum A passed to a native function")]
-  [TestCase("[StructLayout(LayoutKind.Explicit)] public struct A { public static int S; [FieldOffset(0)] public int X; }", "a static field of a struct")]
+  [TestCase("[StructLayout(LayoutKind.Explicit)] public struct A { public static int S; [FieldOffset(0)] public int X; }", "a public mutable static field S")]
   public void LayoutOutsideTheTable_IsRefusedByName(string type, string named) {
     var message = Refused("[DllImport(\"lib\")] static extern int f(A a); public static int G() => f(default);", type);
     Assert.That(message, Does.Contain("PLY1002"));

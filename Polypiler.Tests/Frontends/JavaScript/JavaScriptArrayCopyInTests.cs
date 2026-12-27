@@ -156,11 +156,14 @@ public sealed class JavaScriptArrayCopyInTests {
     Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(2.0));
   }
 
-  /// <summary>Error path: a typed array and a list both reaching a parameter that writes an element stay refused.</summary>
+  /// <summary>
+  /// Error path: a typed array another place holds - an element of an Array - and a list both reaching a parameter that writes an
+  /// element stay refused, since a copy would hide the write.
+  /// </summary>
   [Test]
   public void WrittenParameter_IsRefused()
     => Assert.That(JavaScriptFrontend.Import("m.mjs", Written("new Uint8Array(2).fill(3)", "Uint8Array[]")).Diagnostics.Select(diagnostic => diagnostic.Message),
-      Has.Some.EqualTo("'a' holds both uint8[] and a list of number"));
+      Has.Some.EqualTo("'uint8[] another place may hold where a list is expected' is not supported yet"));
 
   private static string Written(string row, string rows) => $$"""
     /** @param {uint8[]} a @param {uint8[]} b */

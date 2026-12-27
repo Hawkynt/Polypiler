@@ -68,6 +68,12 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   /// <summary>The field in the IR, once the types are known.</summary>
   public IrField? Ir { get; set; }
 
+  /// <summary>
+  /// The field beside it in the IR that says whether its value is an Array rather than a typed array, where <c>Array.isArray</c>
+  /// tells the two apart (#2792); <see langword="null"/> for any other field.
+  /// </summary>
+  public IrField? Kind { get; set; }
+
 }
 
 /// <summary>

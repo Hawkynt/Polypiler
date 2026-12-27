@@ -55,6 +55,12 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
   /// </summary>
   public Candidate? Hides { get; set; }
 
+  /// <summary>
+  /// The alternative of a JSDoc union each parameter of a specialisation takes (#2744), by name, which stands for the union the comment
+  /// states; <see langword="null"/> for a function that is no specialisation.
+  /// </summary>
+  public IReadOnlyDictionary<string, string>? Alternatives { get; init; }
+
   /// <summary>Whether a method of a class derived from this one's replaces it.</summary>
   public bool IsOverridden { get; set; }
 
@@ -164,6 +170,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
   public List<Candidate> Collect(Program program) {
     this.Escapes(program, null, null);
+    this._classNames.UnionWith(ClassNames(program));
     this.ReadInFunctions(program, null, false);
     this.ReadByState(program);
     // A file that exports nothing is a script, whose declarations are all visible to whoever loads it.
@@ -300,7 +307,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
   /// <summary>
   /// Takes the variables a declaration at the top level of the file declares: those of a <c>let</c> or
-  /// a <c>var</c>, and those of a <c>const</c> that holds an array. An exported one is taken as well,
+  /// a <c>var</c>, and those of a <c>const</c> that holds an array, a computed value or an object a function reads. An exported one is taken as well,
   /// so that a function that uses it is refused for it rather than for an unknown name.
   /// </summary>
   private void Global(Statement statement) {
@@ -314,7 +321,9 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         continue;
 
       var constant = declaration.Kind == VariableDeclarationKind.Const;
-      if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator))
+      // A const a function reads that new makes - a parameter set of a class of the file - is state the module makes when it loads (#2752).
+      if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator)
+          && !(declarator.Init is NewExpression { Callee: Identifier { Name: var made } } && this._classNames.Contains(made) && this._readInFunctions.Contains(name)))
         continue;
 
       // An object a var or let of the top level makes with new, which no function names, is a local of the module's initializer,
@@ -332,6 +341,12 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       });
     }
   }
+
+  /// <summary>The names of the classes the file declares, wherever it declares them (#2752).</summary>
+  private readonly HashSet<string> _classNames = [];
+
+  private static IEnumerable<string> ClassNames(Node node)
+    => (node is ClassDeclaration { Id: { Name: var name } } ? [name] : System.Array.Empty<string>()).Concat(node.ChildNodes.SelectMany(ClassNames));
 
   /// <summary>The names a function of the file reads, which a top-level <c>const</c> of them has to be state of the module for.</summary>
   private readonly HashSet<string> _readInFunctions = [];
@@ -401,13 +416,14 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
   /// <summary>
   /// Whether a top-level <c>const</c> is a value the module computes when it is loaded (#1410): a call,
-  /// an operation, a template or a key of another value - no literal or table, which are constants, no
+  /// an object a class of the file makes with <c>new</c>, a <c>new Map()</c> or <c>new Set()</c> (#2787) - no other built-in and no Array -, an operation, a template or a key of another value - no literal or table, which are constants, no
   /// enum object, object, function, class or <c>require</c> - that a function of the file reads. It is then
   /// a read-only variable of the module, which its initializer gives its value once, in source order; one
   /// that only the top level reads stays a local of the module's initializer.
   /// </summary>
   private bool IsComputed(string name, VariableDeclarator declarator)
-    => declarator.Init is CallExpression or BinaryExpression or LogicalExpression or ConditionalExpression or MemberExpression or TemplateLiteral or UnaryExpression or BigIntLiteral
+    => (declarator.Init is CallExpression or BinaryExpression or LogicalExpression or ConditionalExpression or MemberExpression or TemplateLiteral or UnaryExpression or BigIntLiteral
+      || declarator.Init is NewExpression { Callee: Identifier { Name: not ("WeakMap" or "WeakSet" or "Date" or "RegExp" or "Promise" or "Object" or "Error" or "TypeError" or "RangeError") } } && !IsArray(declarator.Init))
       && declarator.Init is not CallExpression { Callee: Identifier { Name: "require" } }
       && ConstantOf(name, declarator.Init) is null
       && EnumObject.Of(name, declarator, declarator.Init, false) is null
@@ -454,9 +470,11 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     if (items.Contains(null))
       return null;
 
-    var element = typed ?? items.Select(item => item!.Value.Type).Aggregate(JsType.Join).Ir;
+    // The elements of a table of listed numbers keep the range of the numbers, which nothing writes (#2732).
+    var joined = items.Select(item => item!.Value.Type).Aggregate(JsType.Join);
+    var element = typed ?? joined.Ir;
     var values = items.Select(item => element is null ? null : Encode(item!.Value, element)).ToList();
-    return values.Contains(null) ? null : new ModuleConstant(name, JsType.ArrayOf(JsType.Of(element!), false), new IrModuleConst(name, IrType.Array(element!), values.Select(item => item!.Value).ToList()));
+    return values.Contains(null) ? null : new ModuleConstant(name, JsType.ArrayOf(typed is null ? joined : JsType.Of(element!), false), new IrModuleConst(name, IrType.Array(element!), values.Select(item => item!.Value).ToList()));
   }
 
   /// <summary>A numeric or <c>BigInt</c> literal, negated or not: its type and its value.</summary>

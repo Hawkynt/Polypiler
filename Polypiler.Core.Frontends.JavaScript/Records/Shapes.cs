@@ -41,6 +41,9 @@ internal sealed class RecordShape : IEquatable<RecordShape> {
   /// <summary>The keys, in source order.</summary>
   public IReadOnlyList<string> Keys { get; }
 
+  /// <summary>The first object literal of the shape, which the class made for a shape that null reaches is declared at (#2793).</summary>
+  public Acornima.Ast.Node? Origin { get; init; }
+
   /// <summary>The type of the value of each key.</summary>
   public IReadOnlyList<JsType> Types { get; }
 

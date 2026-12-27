@@ -23,7 +23,6 @@ internal static class Moves {
     if (path is null)
       return false;
 
-    bool Refers(IrStmt statement) => IrTree.Nodes(statement).Any(node => node is IrLocalRef other && other.Local == local);
     bool Declares(IrStmt statement) => ArrayOwnership.Statements(new IrBlock([statement])).Any(inner => inner is IrDeclare declare && declare.Local == local);
     static bool IsLoop(IrStmt statement) => statement is IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence;
 
@@ -37,6 +36,23 @@ internal static class Moves {
     if (IsLoop(own) && !Declares(own))
       return false;
 
+    return Unread(path, local);
+  }
+
+  /// <summary>
+  /// Whether no statement after a statement reads a variable before it ends or is given a new value, on every path: a loop
+  /// over a list whose rows it writes and that nothing reads after it (modes/xts.js clearing its tweaks, #2863).
+  /// </summary>
+  /// <param name="body">The body of the function the statement is in.</param>
+  /// <param name="statement">The statement, one of the body.</param>
+  /// <param name="local">The variable.</param>
+  public static bool IsUnreadAfter(IrBlock body, IrStmt statement, IrLocal local)
+    => Path(body, statement) is { } path && Unread(path, local);
+
+  private static bool Unread(List<(IrBlock Block, int Index)> path, IrLocal local) {
+    bool Refers(IrStmt statement) => IrTree.Nodes(statement).Any(node => node is IrLocalRef other && other.Local == local);
+    bool Declares(IrStmt statement) => ArrayOwnership.Statements(new IrBlock([statement])).Any(inner => inner is IrDeclare declare && declare.Local == local);
+    static bool IsLoop(IrStmt statement) => statement is IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence;
     for (var level = path.Count - 1; level >= 0; --level) {
       var (block, index) = path[level];
       foreach (var next in block.Statements.Skip(index + 1)) {

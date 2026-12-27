@@ -1,0 +1,76 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 7:1, Constructor: [
+    KClassParameter(At: 7:26, Name: "message", Type: KTypeRef(At: 7:35, Name: "String"))], Name: "NfoFormatException", Supertypes: [
+    KSupertype(Arguments: [
+      KName(At: 7:70, Name: "message")], At: 7:45, Type: KTypeRef(At: 7:45, Name: "IllegalArgumentException"))])
+  KClass(At: 8:1, Constructor: [
+    KClassParameter(At: 8:21, Binding: "val", Name: "code", Type: KTypeRef(At: 8:31, Name: "Int"))], Modifiers: [
+    "open"], Name: "AppError", Supertypes: [
+    KSupertype(Arguments: [
+      KTemplate(At: 8:55, Parts: [
+        KString(At: 8:55, Value: "app ")
+        KName(At: 8:55, Name: "code")])], At: 8:38, Type: KTypeRef(At: 8:38, Name: "RuntimeException"))])
+  KClass(At: 9:1, Constructor: [
+    KClassParameter(At: 9:17, Name: "code", Type: KTypeRef(At: 9:23, Name: "Int"))], Name: "DeepError", Supertypes: [
+    KSupertype(Arguments: [
+      KName(At: 9:39, Name: "code")], At: 9:30, Type: KTypeRef(At: 9:30, Name: "AppError"))])
+  KClass(At: 10:1, Name: "Silent", Supertypes: [
+    KSupertype(At: 10:16, Type: KTypeRef(At: 10:16, Name: "IllegalStateException"))])
+  KFunction(At: 12:1, Body: KBlock(At: 12:35, Statements: [
+    KExpressionStatement(At: 13:5, Expression: KIf(At: 13:5, Condition: KBinary(At: 13:11, Left: KName(At: 13:9, Name: "i"), Operator: "<", Right: KInteger(At: 13:13, Value: 0)), Then: KExpressionStatement(At: 13:16, Expression: KThrowExpression(At: 13:16, Value: KCall(Arguments: [
+      KTemplate(At: 13:41, Parts: [
+        KString(At: 13:41, Value: "negative ")
+        KName(At: 13:41, Name: "i")])], At: 13:40, Callee: KName(At: 13:22, Name: "NfoFormatException"))))))
+    KExpressionStatement(At: 14:5, Expression: KIf(At: 14:5, Condition: KBinary(At: 14:11, Left: KName(At: 14:9, Name: "i"), Operator: "==", Right: KInteger(At: 14:14, Value: 0)), Then: KExpressionStatement(At: 14:17, Expression: KThrowExpression(At: 14:17, Value: KCall(Arguments: [
+      KInteger(At: 14:33, Value: 7)], At: 14:32, Callee: KName(At: 14:23, Name: "DeepError"))))))
+    KExpressionStatement(At: 15:5, Expression: KIf(At: 15:5, Condition: KBinary(At: 15:11, Left: KName(At: 15:9, Name: "i"), Operator: "==", Right: KInteger(At: 15:14, Value: 1)), Then: KExpressionStatement(At: 15:17, Expression: KThrowExpression(At: 15:17, Value: KCall(Arguments: [
+      KInteger(At: 15:32, Value: 3)], At: 15:31, Callee: KName(At: 15:23, Name: "AppError"))))))
+    KExpressionStatement(At: 16:5, Expression: KIf(At: 16:5, Condition: KBinary(At: 16:11, Left: KName(At: 16:9, Name: "i"), Operator: "==", Right: KInteger(At: 16:14, Value: 2)), Then: KExpressionStatement(At: 16:17, Expression: KThrowExpression(At: 16:17, Value: KCall(At: 16:29, Callee: KName(At: 16:23, Name: "Silent"))))))
+    KExpressionStatement(At: 17:5, Expression: KIf(At: 17:5, Condition: KBinary(At: 17:11, Left: KName(At: 17:9, Name: "i"), Operator: "==", Right: KInteger(At: 17:14, Value: 3)), Then: KExpressionStatement(At: 17:17, Expression: KThrowExpression(At: 17:17, Value: KCall(Arguments: [
+      KString(At: 17:48, Value: "plain")], At: 17:47, Callee: KName(At: 17:23, Name: "IllegalArgumentException"))))))
+    KReturn(At: 18:5, Value: KTemplate(At: 18:12, Parts: [
+      KString(At: 18:12, Value: "ok ")
+      KName(At: 18:12, Name: "i")]))]), Modifiers: [
+    "private"], Name: "parse", Parameters: [
+    KParameter(At: 12:19, Name: "i", Type: KTypeRef(At: 12:22, Name: "Int"))], Result: KTypeRef(At: 12:28, Name: "String"))
+  KFunction(At: 21:1, Expression: KTry(At: 21:29, Body: KBlock(At: 21:33, Statements: [
+    KExpressionStatement(At: 22:5, Expression: KCall(Arguments: [
+      KName(At: 22:11, Name: "i")], At: 22:10, Callee: KName(At: 22:5, Name: "parse")))]), Catches: [
+    KCatch(At: 23:3, Body: KBlock(At: 23:33, Statements: [
+      KExpressionStatement(At: 24:5, Expression: KBinary(At: 24:12, Left: KString(At: 24:5, Value: "nfo "), Operator: "+", Right: KMember(At: 24:15, Name: "message", Receiver: KName(At: 24:14, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 23:13, Name: "NfoFormatException"))
+    KCatch(At: 25:3, Body: KBlock(At: 25:24, Statements: [
+      KExpressionStatement(At: 26:5, Expression: KBinary(At: 26:28, Left: KBinary(At: 26:22, Left: KBinary(At: 26:13, Left: KString(At: 26:5, Value: "deep "), Operator: "+", Right: KMember(At: 26:16, Name: "code", Receiver: KName(At: 26:15, Name: "e"))), Operator: "+", Right: KString(At: 26:24, Value: " ")), Operator: "+", Right: KMember(At: 26:31, Name: "message", Receiver: KName(At: 26:30, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 25:13, Name: "DeepError"))
+    KCatch(At: 27:3, Body: KBlock(At: 27:23, Statements: [
+      KExpressionStatement(At: 28:5, Expression: KBinary(At: 28:12, Left: KString(At: 28:5, Value: "app "), Operator: "+", Right: KMember(At: 28:15, Name: "code", Receiver: KName(At: 28:14, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 27:13, Name: "AppError"))
+    KCatch(At: 29:3, Body: KBlock(At: 29:39, Statements: [
+      KExpressionStatement(At: 30:5, Expression: KBinary(At: 30:12, Left: KString(At: 30:5, Value: "iae "), Operator: "+", Right: KMember(At: 30:15, Name: "message", Receiver: KName(At: 30:14, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 29:13, Name: "IllegalArgumentException"))
+    KCatch(At: 31:3, Body: KBlock(At: 31:36, Statements: [
+      KExpressionStatement(At: 32:5, Expression: KBinary(At: 32:12, Left: KString(At: 32:5, Value: "ise "), Operator: "+", Right: KIs(At: 32:17, Type: KTypeRef(At: 32:20, Name: "Silent"), Value: KName(At: 32:15, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 31:13, Name: "IllegalStateException"))]), Name: "tryIt", Parameters: [
+    KParameter(At: 21:11, Name: "i", Type: KTypeRef(At: 21:14, Name: "Int"))], Result: KTypeRef(At: 21:20, Name: "String"))
+  KFunction(At: 35:1, Expression: KTry(At: 35:29, Body: KBlock(At: 35:33, Statements: [
+    KExpressionStatement(At: 36:5, Expression: KCall(Arguments: [
+      KName(At: 36:11, Name: "i")], At: 36:10, Callee: KName(At: 36:5, Name: "parse")))]), Catches: [
+    KCatch(At: 37:3, Body: KBlock(At: 37:39, Statements: [
+      KExpressionStatement(At: 38:5, Expression: KBinary(At: 38:12, Left: KString(At: 38:5, Value: "iae "), Operator: "+", Right: KIs(At: 38:17, Type: KTypeRef(At: 38:20, Name: "NfoFormatException"), Value: KName(At: 38:15, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 37:13, Name: "IllegalArgumentException"))
+    KCatch(At: 39:3, Body: KBlock(At: 39:31, Statements: [
+      KExpressionStatement(At: 40:5, Expression: KBinary(At: 40:11, Left: KString(At: 40:5, Value: "rt "), Operator: "+", Right: KMember(At: 40:29, Name: "code", Receiver: KAs(At: 40:16, Safe: true, Type: KTypeRef(At: 40:20, Name: "AppError"), Value: KName(At: 40:14, Name: "e")), Safe: true)))]), Name: "e", Type: KTypeRef(At: 39:13, Name: "RuntimeException"))]), Name: "broad", Parameters: [
+    KParameter(At: 35:11, Name: "i", Type: KTypeRef(At: 35:14, Name: "Int"))], Result: KTypeRef(At: 35:20, Name: "String"))
+  KFunction(At: 43:1, Body: KBlock(At: 43:28, Statements: [
+    KVariable(At: 44:5, Initializer: KString(At: 44:15, Value: ""), Mutable: true, Name: "log")
+    KExpressionStatement(At: 45:5, Expression: KTry(At: 45:5, Body: KBlock(At: 45:9, Statements: [
+      KExpressionStatement(At: 46:9, Expression: KTry(At: 46:9, Body: KBlock(At: 46:13, Statements: [
+        KExpressionStatement(At: 47:13, Expression: KCall(Arguments: [
+          KName(At: 47:19, Name: "i")], At: 47:18, Callee: KName(At: 47:13, Name: "parse")))]), Catches: [
+        KCatch(At: 48:11, Body: KBlock(At: 48:31, Statements: [
+          KAssignment(At: 49:13, Operator: "+=", Target: KName(At: 49:13, Name: "log"), Value: KString(At: 49:20, Value: "inner app;"))
+          KExpressionStatement(At: 50:13, Expression: KThrowExpression(At: 50:13, Value: KCall(Arguments: [
+            KTemplate(At: 50:38, Parts: [
+              KString(At: 50:38, Value: "again ")
+              KMember(At: 1:2, Name: "code", Receiver: KName(At: 1:1, Name: "e"))])], At: 50:37, Callee: KName(At: 50:19, Name: "NfoFormatException"))))]), Name: "e", Type: KTypeRef(At: 48:21, Name: "AppError"))], Finally: KBlock(At: 51:19, Statements: [
+        KAssignment(At: 52:13, Operator: "+=", Target: KName(At: 52:13, Name: "log"), Value: KString(At: 52:20, Value: "finally;"))])))]), Catches: [
+      KCatch(At: 54:7, Body: KBlock(At: 54:43, Statements: [
+        KAssignment(At: 55:9, Operator: "+=", Target: KName(At: 55:9, Name: "log"), Value: KBinary(At: 55:25, Left: KString(At: 55:16, Value: "outer "), Operator: "+", Right: KMember(At: 55:28, Name: "message", Receiver: KName(At: 55:27, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 54:17, Name: "IllegalArgumentException"))
+      KCatch(At: 56:7, Body: KBlock(At: 56:28, Statements: [
+        KAssignment(At: 57:9, Operator: "+=", Target: KName(At: 57:9, Name: "log"), Value: KString(At: 57:16, Value: "other"))]), Name: "e", Type: KTypeRef(At: 56:17, Name: "Exception"))]))
+    KReturn(At: 59:5, Value: KName(At: 59:12, Name: "log"))]), Name: "nested", Parameters: [
+    KParameter(At: 43:12, Name: "i", Type: KTypeRef(At: 43:15, Name: "Int"))], Result: KTypeRef(At: 43:21, Name: "String"))], Package: "exceptionclasses")

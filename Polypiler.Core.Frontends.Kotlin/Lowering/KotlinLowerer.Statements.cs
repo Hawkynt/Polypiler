@@ -35,6 +35,8 @@ internal sealed partial class KotlinLowerer {
       case KBlock block:
         this.Block(block, into);
         break;
+      case KVariable { Delegate: not null } delegated:
+        throw Refuse(KotlinFrontend.Function, delegated, $"the local delegated property '{delegated.Name}' is outside the imported subset");
       case KVariable variable:
         this.Declare(variable, into);
         break;
@@ -65,8 +67,11 @@ internal sealed partial class KotlinLowerer {
       case Spliced spliced:
         spliced.Emit(into);
         break;
+      case KLocalClass:
+        // Declared with the classes of the file, before any body is lowered.
+        break;
       default:
-        this.DeclareLocalFunction(((KLocalFunction)statement).Function);
+        this.DeclareLocalFunction(((KLocalFunction)statement).Function, into);
         break;
     }
   }
@@ -155,7 +160,7 @@ internal sealed partial class KotlinLowerer {
   private static bool IsStatements(KNode? branch)
     => branch is KBlock { Statements.Count: not 1 } or KBlock { Statements: [not KExpressionStatement] } or KReturn or KBreak or KContinue;
 
-  /// <summary>The type of the value of a branching <c>if</c> or <c>when</c>: that of its first branch that has one.</summary>
+  /// <summary>The type of the value of a branching <c>if</c> or <c>when</c>: the nearest supertype its branches of objects share, else that of its first branch that has one.</summary>
   private IrType? BranchType(KExpression value) {
     value = Caught(value) ?? value;
     var branches = value switch {
@@ -166,6 +171,7 @@ internal sealed partial class KotlinLowerer {
     };
     // A branch of null anywhere makes the value nullable: if (c) x else null.
     var nullable = branches.Any(branch => Last(branch) is KNull);
+    var found = new List<IrType>();
     foreach (var branch in branches) {
       if (Last(branch) is not { } last || Throws(last) || last is KJumpExpression)
         continue;
@@ -176,8 +182,12 @@ internal sealed partial class KotlinLowerer {
         continue;
       }
 
-      if (Branching(last))
-        return this.BranchType(last) is { } inner && nullable ? Nullable(inner, value) : this.BranchType(last);
+      if (Branching(last)) {
+        if (this.BranchType(last) is { } inner)
+          found.Add(inner);
+
+        continue;
+      }
 
       // Typing the last expression must leave nothing behind: no local, no statement.
       var type = this.Probe(() => this.Scoped(() => {
@@ -196,10 +206,24 @@ internal sealed partial class KotlinLowerer {
 
         return this.Expression(last, null).Type;
       }));
-      return nullable ? Nullable(type, value) : type;
+      found.Add(type);
+
+      // Branches of objects have the nearest supertype they share (#2921); other branches the first one's type.
+      if (!type.IsObject && !(type.IsOptional && type.Underlying!.IsObject))
+        break;
     }
 
-    return null;
+    if (found.Count == 0)
+      return null;
+
+    var plain = found.Select(type => type.IsOptional ? type.Underlying! : type).ToList();
+    var common = plain.All(type => type.IsObject) ? this.CommonType(plain) : plain[0];
+    if (!plain.All(type => type.IsAssignableTo(common)))
+      common = plain[0];
+
+    var optional = found.FirstOrDefault(type => type.IsOptional);
+    var result = optional is null ? common : optional.Underlying == common ? optional : IrType.Optional(common, optional.Missing);
+    return nullable && !result.IsOptional ? Nullable(result, value) : result;
   }
 
   /// <summary>Whether an expression always throws: <c>throw e</c>, <c>error(message)</c>.</summary>
@@ -268,6 +292,9 @@ internal sealed partial class KotlinLowerer {
     }
   }
 
+  /// <summary>The call of the statement being lowered, whose value nothing reads; <see langword="null"/> elsewhere.</summary>
+  private KCall? _discarded;
+
   /// <summary>An expression evaluated for its effect: a call, an increment, a branching statement, a <c>println</c>.</summary>
   private void ExpressionStatement(KExpression expression, List<IrStmt> into) {
     switch (expression) {
@@ -322,7 +349,7 @@ internal sealed partial class KotlinLowerer {
       case KCall { Callee: KName { Name: "println" or "print" } } call:
         this.Print(call, into);
         return;
-      case KCall { Callee: KName { Name: "require" or "check" } } call when call.Arguments.Count == 1:
+      case KCall { Callee: KName { Name: ("require" or "check") and var named } } call when call.Arguments.Count == 1 && !this.DeclaresFunction(named):
         this.Requirement(call, into);
         return;
       case KCall { Callee: KName { Name: "repeat" }, Trailing: { } body } call when call.Arguments.Count == 1:
@@ -330,7 +357,16 @@ internal sealed partial class KotlinLowerer {
         return;
     }
 
-    var lowered = this.Expression(expression, null);
+    // A call whose value nothing reads may lower to a plainer form (#2775).
+    var discarded = this._discarded;
+    this._discarded = expression as KCall;
+    IrExpr lowered;
+    try {
+      lowered = this.Expression(expression, null);
+    } finally {
+      this._discarded = discarded;
+    }
+
     this.Flush(into);
     if (lowered is IrThrowExpression raised)
       into.Add(new IrThrow(raised.Exception));

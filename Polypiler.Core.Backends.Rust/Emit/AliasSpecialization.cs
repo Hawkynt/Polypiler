@@ -7,7 +7,7 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Rust.Emit;
 
 /// <summary>
-/// Calls that pass one array variable to two parameters, as an operation in place does
+/// Calls that pass one array variable, or one field of one object, to two parameters, as an operation in place does
 /// (<c>Multiply(p, p, z)</c>): safe Rust cannot borrow one buffer twice where one borrow writes it.
 /// The call goes to a copy of the callee whose second parameter is the first one, every use of it
 /// named by the first: the same array under one name, which is what the call meant. A callee that
@@ -46,14 +46,19 @@ internal static class AliasSpecialization {
   /// <summary>A function with its calls that pass one array twice going to the copies made for them.</summary>
   private static IrFunction Rewritten(IrFunction function, Dictionary<string, IrFunction> byName, Dictionary<string, IrFunction> copies, IReadOnlyDictionary<string, FunctionArrays> facts) {
     var body = Rewrite(function.Body, expression => {
-      if (expression is not IrCall call || !byName.TryGetValue(call.Function, out var callee) || Merged(call, callee, facts[callee.Name]) is not { Count: > 0 } merged)
+      if (expression is not IrCall call || !byName.TryGetValue(call.Function, out var callee) || Merged(call, callee, facts[callee.Name], byName) is not { Count: > 0 } merged)
         return expression;
 
-      var name = $"{callee.Name}Aliased{string.Concat(merged.Select(pair => pair.Kept.ToString(CultureInfo.InvariantCulture) + pair.Dropped.ToString(CultureInfo.InvariantCulture)))}";
+      // The object whose field a call passes twice is dropped where the callee never names it: Rust would borrow the object
+      // and its field at once (mac/pelican.js, this.aesEncrypt(this.state, this.state)).
+      var unused = merged.Select(pair => call.Arguments[pair.Dropped]).OfType<IrFieldLoad>().Select(load => ((IrLocalRef)load.Target).Local)
+        .SelectMany(owner => call.Arguments.Select((argument, index) => (argument, index)).Where(pair => pair.argument is IrLocalRef reference && reference.Local == owner).Select(pair => pair.index))
+        .Where(index => !IrTree.Nodes(callee.Body).Any(node => node is IrLocalRef reference && reference.Local == callee.Parameters[index])).ToHashSet();
+      var name = $"{callee.Name}Aliased{string.Concat(merged.Select(pair => pair.Kept.ToString(CultureInfo.InvariantCulture) + pair.Dropped.ToString(CultureInfo.InvariantCulture)))}{string.Concat(unused.Order().Select(index => "Without" + index.ToString(CultureInfo.InvariantCulture)))}";
       if (!copies.ContainsKey(name))
-        copies[name] = Copy(callee, name, merged);
+        copies[name] = Copy(callee, name, merged, unused);
 
-      var dropped = merged.Select(pair => pair.Dropped).ToHashSet();
+      var dropped = merged.Select(pair => pair.Dropped).Concat(unused).ToHashSet();
       return call with { Function = name, Arguments = [.. call.Arguments.Where((_, index) => !dropped.Contains(index))] };
     });
     return ReferenceEquals(body, function.Body) ? function : function with { Body = body };
@@ -63,17 +68,21 @@ internal static class AliasSpecialization {
   /// The pairs of parameters a call passes one array variable to where the callee writes one of the
   /// two, the later one dropped; none where the callee assigns one of them.
   /// </summary>
-  private static List<(int Kept, int Dropped)> Merged(IrCall call, IrFunction callee, FunctionArrays facts) {
+  private static List<(int Kept, int Dropped)> Merged(IrCall call, IrFunction callee, FunctionArrays facts, Dictionary<string, IrFunction> byName) {
     var pairs = new List<(int, int)>();
     var dropped = new HashSet<int>();
     for (var later = 1; later < call.Arguments.Count; ++later) {
-      if (call.Arguments[later] is not IrLocalRef { Type.IsArray: true } second)
+      var second = call.Arguments[later];
+      if (!second.Type.IsArray || second is not (IrLocalRef or IrFieldLoad { Target: IrLocalRef }))
         continue;
 
       for (var earlier = 0; earlier < later; ++earlier) {
-        if (dropped.Contains(earlier) || call.Arguments[earlier] is not IrLocalRef first || first.Local != second.Local
+        if (dropped.Contains(earlier) || !Same(call.Arguments[earlier], second)
           || !facts.MutableParameters.Contains(earlier) && !facts.MutableParameters.Contains(later))
           continue;
+
+        if (second is IrFieldLoad { Field: var field } && Touches(callee, field, byName, []))
+          return [];
 
         if (Assigned(callee, callee.Parameters[earlier]) || Assigned(callee, callee.Parameters[later]))
           return [];
@@ -87,17 +96,41 @@ internal static class AliasSpecialization {
     return pairs;
   }
 
+  /// <summary>Whether two arguments name one array: one variable, or one field of one variable's object (<c>this.state</c> twice, mac/pelican.js).</summary>
+  private static bool Same(IrExpr first, IrExpr second) => (first, second) switch {
+    (IrLocalRef one, IrLocalRef other) => one.Local == other.Local,
+    (IrFieldLoad { Target: IrLocalRef one } load, IrFieldLoad { Target: IrLocalRef other } again) => one.Local == other.Local && load.Field == again.Field,
+    _ => false
+  };
+
+  /// <summary>
+  /// Whether a function may reach a field of that name other than through its parameters: it names the field, or calls what
+  /// may, or calls through an object or a function value. The copy borrows the field's cell for the whole call, which another
+  /// reach of the field would find held.
+  /// </summary>
+  internal static bool Touches(IrFunction function, IrField field, Dictionary<string, IrFunction> byName, HashSet<string> seen) {
+    if (!seen.Add(function.Name))
+      return false;
+
+    return IrTree.Nodes(function.Body).Any(node => node switch {
+      IrFieldLoad load => load.Field.Name == field.Name,
+      IrMethodCall or IrInvoke or IrLambda => true,
+      IrCall inner => byName.TryGetValue(inner.Function, out var callee) && Touches(callee, field, byName, seen),
+      _ => false
+    }) || ArrayOwnership.Statements(function.Body).Any(statement => statement is IrFieldStore store && store.Field.Name == field.Name);
+  }
+
   private static bool Assigned(IrFunction function, IrLocal parameter)
     => ArrayOwnership.Statements(function.Body).Any(statement => statement is IrAssign assign && assign.Local == parameter);
 
-  /// <summary>The copy of a function with the dropped parameters gone and every use of one named by the parameter it was merged into.</summary>
-  private static IrFunction Copy(IrFunction callee, string name, List<(int Kept, int Dropped)> merged) {
+  /// <summary>The copy of a function with the dropped parameters and the unused ones gone and every use of a dropped one named by the parameter it was merged into.</summary>
+  private static IrFunction Copy(IrFunction callee, string name, List<(int Kept, int Dropped)> merged, HashSet<int> unused) {
     var renamed = merged.ToDictionary(pair => callee.Parameters[pair.Dropped], pair => callee.Parameters[pair.Kept]);
     var body = Rewrite(callee.Body, expression => expression is IrLocalRef reference && renamed.TryGetValue(reference.Local, out var kept) ? new IrLocalRef(kept) : expression);
     return callee with {
       Name = name,
       IsPublic = false,
-      Parameters = [.. callee.Parameters.Where(parameter => !renamed.ContainsKey(parameter))],
+      Parameters = [.. callee.Parameters.Where((parameter, index) => !renamed.ContainsKey(parameter) && !unused.Contains(index))],
       Body = body
     };
   }

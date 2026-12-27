@@ -17,7 +17,7 @@
 #     position - the same counting the parser used to keep on a stack, as a prefix scan of the token
 #     list - so ?same_line and ?statement_ends read it where the parser read its stack, and no rule's
 #     result depends on the path that reached the position.
-#   - ?same_line guards the operators a line break ends; ?:, ||, &&, the member access '.' and '?.',
+#   - ?same_line guards the operators a line break ends; ?:, ||, &&, as, the member access '.' and '?.',
 #     and 'else' stand at the start of a line; an 'else' before '->' is the entry of the enclosing when, never
 #     the else of an if in the branch before it.
 #   - Constructs outside the imported subset are refused with the message the frontend has always
@@ -93,22 +93,29 @@ DeclRest[KDeclaration]:
     | h=HERE { throw this.Error("a declaration expected, found " + this.Found()) }
 
 Function[KFunction]:
-    | at='fun' tp=[TypeParameters] r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, rt, null, e) { At = at.At, Receiver = r, TypeParameters = tp ?? [] } }
-    | at='fun' tp=[TypeParameters] r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] b=&&(Block) { new KFunction(n.Text, ps, rt, b, null) { At = at.At, Receiver = r, TypeParameters = tp ?? [] } }
-    | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, r, null, e) { At = at.At, TypeParameters = tp ?? [] } }
-    | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] b=Block { new KFunction(n.Text, ps, r, b, null) { At = at.At, TypeParameters = tp ?? [] } }
-    | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] ?bodiless_end { new KFunction(n.Text, ps, r, null, null) { At = at.At, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] w=[WhereClause] '=' e=&&(Expression) { new KFunction(n.Text, ps, rt, null, e) { At = at.At, Receiver = r, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] w=[WhereClause] b=&&(Block) { new KFunction(n.Text, ps, rt, b, null) { At = at.At, Receiver = r, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] w=[WhereClause] '=' e=&&(Expression) { new KFunction(n.Text, ps, r, null, e) { At = at.At, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] w=[WhereClause] b=Block { new KFunction(n.Text, ps, r, b, null) { At = at.At, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] w=[WhereClause] ?bodiless_end { new KFunction(n.Text, ps, r, null, null) { At = at.At, TypeParameters = tp ?? [] } }
 
-# The type an extension extends and the dot after it (spec: receiverType): String., List<Int>., Text?.
+# The constraints of the type parameters (spec: typeConstraints), fun <T> f(x: T) where T : A, T : B: read and
+# dropped, as the bounds written in the type parameters are.
+WhereClause[object]: ?where_ahead 'where' c=&&(TypeConstraint) cs=(',' x=&&(TypeConstraint) { x })* { Dummy }
+TypeConstraint[object]: an=Annotations n=&&(NAME) &&':' t=&&(Type) { Dummy }
+
+# The type an extension extends and the dot after it (spec: receiverType): String., List<Int>., Text?.,
+# Outer.Inner. - the name after the last dot is the extension's.
 ExtensionReceiver[KTypeRef]:
-    | at=HERE n=NAME a=['<' u=&&(TypeArgs) &&'>' { u }] q=['?'] '.' { new KTypeRef(n.Text, a ?? [], q is not null) { At = at.At } }
-    | at=HERE n=NAME a=['<' u=&&(TypeArgs) &&'>' { u }] '?.' { new KTypeRef(n.Text, a ?? [], true) { At = at.At } }
+    | at=HERE n=NAME ns=ReceiverQualifier* a=['<' u=&&(TypeArgs) &&'>' { u }] q=['?'] '.' { new KTypeRef(this.Dotted(n, ns), a ?? [], q is not null) { At = at.At } }
+    | at=HERE n=NAME ns=ReceiverQualifier* a=['<' u=&&(TypeArgs) &&'>' { u }] '?.' { new KTypeRef(this.Dotted(n, ns), a ?? [], true) { At = at.At } }
+ReceiverQualifier[KToken]: ?receiver_dot_ahead '.' m=NAME { m }
 
 Params[List<KParameter>]: ')' { [] } | ps=ParamSeq tc=[','] &&')' { OneVararg(ps) }
 ParamSeq[List<KParameter>]: p=&&(Param) ps=(',' !')' q=&&(Param) { q })* { Gathered(p, ps) }
 Param[KParameter]:
-    | at=HERE an=Annotations ?at_vararg v=NAME n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, VarargType(t), d) { At = at.At, Vararg = true } }
-    | at=HERE an=Annotations n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, t, d) { At = at.At } }
+    | at=HERE an=Annotations ?at_vararg v=NAME n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, VarargType(t), Received(t, d)) { At = at.At, Vararg = true } }
+    | at=HERE an=Annotations n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, t, Received(t, d)) { At = at.At } }
 
 # A property of a file, an object or a class (spec: propertyDeclaration) with its getter and setter
 # (spec: getter, setter) or its delegate (spec: propertyDelegate); a local variable is the same without accessors (LocalProperty).
@@ -117,13 +124,13 @@ Property[KProperty]:
     | at=('val' | 'var') n=&&(NAME) t=[':' x=&&(Type) { x }] 'by' d=&&(Expression) { new KProperty(at.Text == "var", n.Text, t, null) { At = at.At, Delegate = d } }
     | p=LocalProperty g=Accessors { this.WithAccessors(p, g) }
 LocalProperty[KProperty]:
-    | at=('val' | 'var') n=&&(NAME) t=[':' x=&&(Type) { x }] i=['=' e=&&(Expression) { e }] { new KProperty(at.Text == "var", n.Text, t, i) { At = at.At } }
+    | at=('val' | 'var') n=&&(NAME) t=[':' x=&&(Type) { x }] i=['=' e=&&(Expression) { e }] { new KProperty(at.Text == "var", n.Text, t, Received(t, i)) { At = at.At } }
 Accessors[List<KAccessor>]: a=(?accessor_ahead x=&&(Accessor) { x })* { a }
 Accessor[KAccessor]:
     | an=Annotations at=HERE ms=AccessorModifiers k=NAME '(' ')' r=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KAccessor(k.Text, ms, null, null, e) { At = at.At, Annotations = an } }
     | an=Annotations at=HERE ms=AccessorModifiers k=NAME '(' ')' r=[':' x=&&(Type) { x }] b=&&(Block) { new KAccessor(k.Text, ms, null, b, null) { At = at.At, Annotations = an } }
-    | an=Annotations at=HERE ms=AccessorModifiers k=NAME '(' p=&&(NAME) t=[':' x=&&(Type) { x }] [','] &&')' '=' e=&&(Expression) { new KAccessor(k.Text, ms, p.Text, null, e) { At = at.At, Annotations = an } }
-    | an=Annotations at=HERE ms=AccessorModifiers k=NAME '(' p=&&(NAME) t=[':' x=&&(Type) { x }] [','] &&')' b=&&(Block) { new KAccessor(k.Text, ms, p.Text, b, null) { At = at.At, Annotations = an } }
+    | an=Annotations at=HERE ms=AccessorModifiers k=NAME '(' pa=Annotations p=&&(NAME) t=[':' x=&&(Type) { x }] [','] &&')' '=' e=&&(Expression) { new KAccessor(k.Text, ms, p.Text, null, e) { At = at.At, Annotations = an } }
+    | an=Annotations at=HERE ms=AccessorModifiers k=NAME '(' pa=Annotations p=&&(NAME) t=[':' x=&&(Type) { x }] [','] &&')' b=&&(Block) { new KAccessor(k.Text, ms, p.Text, b, null) { At = at.At, Annotations = an } }
     | an=Annotations at=HERE ms=AccessorModifiers k=NAME { new KAccessor(k.Text, ms, null, null, null) { At = at.At, Annotations = an } }
 AccessorModifiers[List<string>]: ms=(?accessor_modifier m=NAME { m })* { Texts(ms) }
 
@@ -133,11 +140,11 @@ ObjectDeclaration[KDeclaration]:
     | at='object' n=[?same_line x=NAME { x }] st=[Supertypes] b=[ClassBody] { new KObject(n?.Text, false, st ?? [], b?.Members ?? []) { At = at.At } }
 
 ClassDeclaration[KDeclaration]:
-    | at='class' n=&&(NAME) tp=[TypeParameters] pc=[PrimaryConstructor] st=[Supertypes] b=[ClassBody] { this.Class(n.Text, tp, pc, st, b, at.At) }
+    | at='class' n=&&(NAME) tp=[TypeParameters] pc=[PrimaryConstructor] st=[Supertypes] w=[WhereClause] b=[ClassBody] { this.Class(n.Text, tp, pc, st, b, at.At) }
 
 # An interface (spec: classDeclaration with 'interface'): a class of the tree marked as one.
 InterfaceDeclaration[KDeclaration]:
-    | at='interface' n=&&(NAME) tp=[TypeParameters] st=[Supertypes] b=[ClassBody] { ((KClass)this.Class(n.Text, tp, null, st, b, at.At)) with { IsInterface = true } }
+    | at='interface' n=&&(NAME) tp=[TypeParameters] st=[Supertypes] w=[WhereClause] b=[ClassBody] { ((KClass)this.Class(n.Text, tp, null, st, b, at.At)) with { IsInterface = true } }
 
 TypeParameters[List<string>]: '<' t=&&(TypeParameter) ts=(',' x=&&(TypeParameter) { x })* &&'>' { Gathered(t, ts) }
 TypeParameter[string]: v=[?variance_ahead x=NAME { x }] n=&&(NAME) b=[':' x=&&(Type) { x }] { n.Text }
@@ -148,7 +155,7 @@ PrimaryConstructor[PrimaryConstructorParts]:
 ClassParameters[List<KClassParameter>]: ')' { [] } | ps=ClassParameterSeq [','] &&')' { ps }
 ClassParameterSeq[List<KClassParameter>]: p=&&(ClassParameter) ps=(',' !')' q=&&(ClassParameter) { q })* { Gathered(p, ps) }
 ClassParameter[KClassParameter]:
-    | an=Annotations at=HERE ms=(?parameter_modifier m=NAME { m })* b=[('val' | 'var')] n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KClassParameter(n.Text, b?.Text, t, d) { At = at.At, Modifiers = Texts(ms), Annotations = an } }
+    | an=Annotations at=HERE ms=(?parameter_modifier m=NAME { m })* b=[('val' | 'var')] n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KClassParameter(n.Text, b?.Text, t, Received(t, d)) { At = at.At, Modifiers = Texts(ms), Annotations = an } }
 
 Supertypes[List<KSupertype>]: ':' s=&&(Supertype) ss=(',' x=&&(Supertype) { x })* { Gathered(s, ss) }
 Supertype[KSupertype]: at=HERE t=&&(Type) a=[?same_line '(' x=&&(Arguments) { x }] d=[?same_line 'by' e=&&(Expression) { e }] { new KSupertype(t, a, d is not null) { At = at.At } }
@@ -176,7 +183,12 @@ UnsupportedPiece: t=ParenTree { t } | ?not_decl_boundary x=NOTEND { x }
 Type[KTypeRef]:
     | ?parenthesized_type at='(' t=&&(Type) &&')' q=[?same_line m='?' { m }] { t with { Nullable = t.Nullable || q is not null } }
     | at='(' ps=[!')' x=FunctionTypeParameters { x }] &&')' &&'->' r=&&(Type) { new KTypeRef("->", [.. ps ?? [], r], false) { At = at.At, IsFunction = true } }
+    | ?receiver_type_ahead at=HERE rc=ReceiverType '(' ps=[!')' x=FunctionTypeParameters { x }] &&')' &&'->' r=&&(Type) { new KTypeRef("->", [.. ps ?? [], r], false) { At = at.At, IsFunction = true, Receiver = rc } }
     | at=HERE n=&&(QualifiedDotName) a=['<' u=&&(TypeArgs) &&'>' { u }] q=[?same_line m='?' { m }] { new KTypeRef(n, a ?? [], q is not null) { At = at.At } }
+# The receiver of a function type with one (spec: functionType), Outer.Inner.() -> Unit, and the dot after it.
+ReceiverType[KTypeRef]:
+    | at=HERE n=QualifiedDotName a=['<' u=&&(TypeArgs) &&'>' { u }] q=['?'] '.' { new KTypeRef(n, a ?? [], q is not null) { At = at.At } }
+    | at=HERE n=QualifiedDotName a=['<' u=&&(TypeArgs) &&'>' { u }] '?.' { new KTypeRef(n, a ?? [], true) { At = at.At } }
 # The parameters of a function type, (Int, String) -> Unit, each with a name or without: (index: Int) -> Unit.
 FunctionTypeParameters[List<KTypeRef>]: p=FunctionTypeParameter ps=(',' q=&&(FunctionTypeParameter) { q })* { Gathered(p, ps) }
 FunctionTypeParameter[KTypeRef]: [?named_type_parameter NAME ':'] t=Type { t }
@@ -191,6 +203,9 @@ TypeArgSoft[KTypeRef]: t='*' { new KTypeRef("*", [], true) { At = t.At } } | t=T
 # The type arguments of a call: only a parenthesis after them makes them those of a call; without it
 # nothing is read, as the parser's own fallback read nothing.
 TypeCallArgs[TypeCall]: '<' t=TypeSoft ts=(',' u=TypeSoft { u })* '>' p='(' { new TypeCall(p, Gathered(t, ts)) }
+
+# The type arguments of a call whose only argument is a trailing lambda: compareBy<Pair<A, B>> { … }.
+TypeLambdaArgs[List<KTypeRef>]: '<' t=TypeSoft ts=(',' u=TypeSoft { u })* '>' &'{' { Gathered(t, ts) }
 
 QualifiedDotName[string]: h=&&(NAME) t=(?dot_name_ahead '.' n=&&(NAME) { n })* { this.Dotted(h, t) }
 
@@ -207,7 +222,9 @@ Statement[KStatement]: an=Annotations at=HERE lb=[LoopLabel] s=&&(StatementRest)
 LoopLabel[string]: ?loop_label_ahead n=&&(NAME) '@' { n.Text }
 StatementRest[KStatement]:
     | at=('val' | 'var') '(' n=&&(DestructuredName) ns=(',' !')' x=&&(DestructuredName) { x })* tc=[','] &&')' &&'=' e=&&(Expression) { new KDestructuring(at.Text == "var", Gathered(n, ns), e) { At = at.At } }
+    | at=('val' | 'var') n=NAME t=[':' x=&&(Type) { x }] 'by' d=&&(Expression) { new KVariable(at.Text == "var", n.Text, t, null) { At = at.At, Delegate = d } }
     | p=LocalProperty { new KVariable(p.Mutable, p.Name, p.Type, p.Initializer) { At = p.At } }
+    | ?local_class_ahead d=&&(Declaration) { new KLocalClass((KClass)d) { At = d.At } }
     | &'fun' f=&&(Function) { new KLocalFunction(f) }
     | 'while' c=&&(Parenthesized) b=&&(LoopBody) { new KWhile(null, c, b) }
     | 'do' b=&&(Body) 'while' c=&&(Parenthesized) { new KDoWhile(null, b, c) }
@@ -237,7 +254,7 @@ Infix[KExpression]: l=Range r=(?infix_name_ahead t=&&(NAME) e=&&(Range) { new Op
 Range[KExpression]: l=Additive r=(?same_line o=('..' | '..<') e=&&(Additive) { new OpVal(o.Text, e, o.At) })* { this.Left(l, r) }
 Additive[KExpression]: l=Multiplicative r=(?same_line o=('+' | '-') e=&&(Multiplicative) { new OpVal(o.Text, e, o.At) })* { this.Left(l, r) }
 Multiplicative[KExpression]: l=TypeOperator r=(?same_line o=('*' | '/' | '%') e=&&(TypeOperator) { new OpVal(o.Text, e, o.At) })* { this.Left(l, r) }
-TypeOperator[KExpression]: l=Prefix r=(?same_line t='as' q=['?'] ty=&&(Type) { new AsVal(ty, q is not null, t.At) })* { this.Left(l, r) }
+TypeOperator[KExpression]: l=Prefix r=(t='as' q=['?'] ty=&&(Type) { new AsVal(ty, q is not null, t.At) })* { this.Left(l, r) }
 
 Prefix[KExpression]:
     | t=('-' | '+' | '!' | '++' | '--') p=&&(Prefix) { new KPrefix(t.Text, p) { At = t.At } }
@@ -251,12 +268,15 @@ PrimaryStart[object]: p=Primary { this.BeginFold(p) }
 PostfixSuffix[object]:
     | t='.' n=&&(NAME) { this.Replace(new KMember(this.Top(), n.Text, false) { At = t.At }) }
     | t='?.' n=&&(NAME) { this.Replace(new KMember(this.Top(), n.Text, true) { At = t.At }) }
-    | ?same_line t='(' a=&&(Arguments) l=[Lambda] { this.Replace(new KCall(this.Top(), a, l) { At = t.At }) }
-    | ?same_line ?fold_is_name_or_member ta=TypeCallArgs a=&&(Arguments) l=[Lambda] { this.Replace(new KCall(this.Top(), a, l) { At = ta.Paren.At, TypeArguments = ta.Types }) }
-    | ?same_line ?fold_is_name_or_member l=Lambda { this.Replace(new KCall(this.Top(), [], l) { At = l.At }) }
+    | ?same_line t='(' a=&&(Arguments) l=[TrailingLambda] { this.Replace(new KCall(this.Top(), a, l) { At = t.At }) }
+    | ?same_line ?fold_is_name_or_member ta=TypeCallArgs a=&&(Arguments) l=[TrailingLambda] { this.Replace(new KCall(this.Top(), a, l) { At = ta.Paren.At, TypeArguments = ta.Types }) }
+    | ?same_line ?fold_is_name_or_member ta=TypeLambdaArgs l=&&(TrailingLambda) { this.Replace(new KCall(this.Top(), [], l) { At = l.At, TypeArguments = ta }) }
+    | ?same_line ?fold_is_name_or_member l=TrailingLambda { this.Replace(new KCall(this.Top(), [], l) { At = l.At }) }
     | ?same_line t='[' e=&&(Expression) r=(',' !']' x=&&(Expression) { x })* tc=[','] &&']' { this.Replace(new KIndex(this.Top(), e) { At = t.At, Rest = r }) }
     | ?same_line t=('++' | '--' | '!!') { this.Replace(new KPostfix(this.Top(), t.Text) { At = t.At }) }
     | ?same_line t='::' n=&&(ReferenceName) { this.Replace(new KReference(this.Top(), n.Text) { At = t.At }) }
+# The lambda after the arguments of a call, with its label where it has one: run outer@{ … }.
+TrailingLambda[KLambda]: l=Lambda { l } | ?lambda_label_ahead n=NAME '@' l=Lambda { l with { Label = n.Text } }
 ReferenceName[KToken]: n=NAME { n } | n='class' { n }
 
 Arguments[List<KExpression>]: ')' { [] } | a=ArgSeq tc=[','] &&')' { a }
@@ -286,6 +306,7 @@ Primary[KExpression]:
     | at='super' q=[?same_line '<' x=&&(Type) &&'>' { x }] { new KSuper(q) { At = at.At } }
     | TryExpression
     | at='object' st=[Supertypes] b=&&(ClassBody) { new KObjectExpression(st ?? [], b.Members) { At = at.At } }
+    | ?this_label_ahead t=NAME '@' n=NAME { new KName("this@" + n.Text) { At = t.At } }
     | t=NAME { new KName(t.Text) { At = t.At } }
     | t='::' n=&&(NAME) { new KReference(null, n.Text) { At = t.At } }
     | h=HERE { throw this.Error("an expression expected, found " + this.Found()) }

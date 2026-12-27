@@ -74,6 +74,20 @@ public static int low(byte[] b, int i) => ((uint)b.Length > (uint)i) ? b[i] : (b
 | `BigInt` `/` and `%` | announced: `js-div-zero` | traps where JavaScript throws a `RangeError`, and the quotient that does not fit traps where `asIntN` wraps |
 | a division of doubles | behaves like the original | IEEE 754 |
 
+## C#: the scalar path beside vector code
+
+`IsSupported` of the instruction sets in `System.Runtime.Intrinsics` and `IsHardwareAccelerated` of
+`Vector`, `Vector64` to `Vector512` are answered with `false`, and so is a `static bool` property of the
+source whose body is such a question (#3091). The module behaves like the original on a machine without
+those instructions, or under `DOTNET_EnableHWIntrinsic=0`: a source whose two paths compute different
+values, as vector code over floating-point numbers may, gives those of the scalar one.
+
+What `if` and `?:` on these questions never run is not imported, nor are the statements behind an arm
+that always leaves, and the private and internal methods, local functions and tables such code alone
+uses. An operand that has an effect or can throw is still evaluated where .NET evaluates it. The whole
+source is compiled first, so an error in vector code is reported. Vector code behind no such question,
+or behind one in a `while` or `for`, is refused with `PLY1002`.
+
 ## Go: conversions to integers and fused multiply-add
 
 The Go frontend parses and type-checks the source itself; where its verdict differs from Go's it

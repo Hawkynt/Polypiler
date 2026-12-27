@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using Polypiler.Core.Backends.VisualBasic;
 using Polypiler.Core.Backends.VisualBasic.Net;
+using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.Frontends.VisualBasic.Net;
 using Polypiler.Core.IR;
 using Polypiler.Core.Verification.Runners;
@@ -155,6 +156,29 @@ public sealed class VbNetOracleTests {
     var limits = new RunLimits(VbNetRunner.WallTime, RunLimits.Default.MemoryBytes, RunLimits.Default.OutputBytes, RunLimits.Default.Processes);
     var result = await new CrossLanguageRunner(Host, Toolchains).RunAsync(new RunPlan(files, [build], new(VbNetRunner.Toolchain, "--version"), limits, TrustLevel.Trusted));
     Assert.That(result.Outcome, Is.EqualTo(RunOutcome.Completed), System.Text.Encoding.UTF8.GetString(result.Stdout.Span) + translation.Source);
+  }
+
+  /// <summary>#3316: <c>console.log</c> and <c>console.error</c> write the bytes node writes, each on its own stream and in the order of the calls.</summary>
+  [Test, RequiresToolchain(VbNetRunner.Toolchain)]
+  public async Task ConsoleOutput_IsUtf8OnTheStreamNamed() {
+    var imported = JavaScriptFrontend.Import("script.mjs", """
+      /** @param {string} text @returns {string} */
+      export function said(text) { console.log(text); console.error("!" + text); console.log(text, "2"); return "done"; }
+      """);
+    var translation = VbNetFixtures.Translate(imported.Module!);
+    Assert.That(translation.Problems, Is.Empty, string.Join("\n", translation.Problems));
+    static ReadOnlyMemory<byte> Bytes(string text) => System.Text.Encoding.UTF8.GetBytes(text);
+    var files = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal) {
+      ["Script.vb"] = Bytes(translation.Source!),
+      ["PlyDriver.vb"] = Bytes(VbNetRunner.Driver([new("said(ChrW(233) & ChrW(8364))")])),
+      ["PlyDriver.vbproj"] = Bytes(VbNetRunner.Project("16.9", true)),
+      ["NuGet.config"] = Bytes(VbNetRunner.OfflineFeed)
+    };
+    var limits = new RunLimits(VbNetRunner.WallTime, RunLimits.Default.MemoryBytes, RunLimits.Default.OutputBytes, RunLimits.Default.Processes);
+    var result = await new CrossLanguageRunner(Host, Toolchains).RunAsync(new RunPlan(files, [VbNetRunner.Commands.Build], VbNetRunner.Commands.Run, limits, TrustLevel.Trusted));
+    Assert.That(result.Outcome, Is.EqualTo(RunOutcome.Completed), System.Text.Encoding.UTF8.GetString(result.Stdout.Span) + translation.Source);
+    Assert.That(result.Stdout.ToArray(), Is.EqualTo(Bytes("\u00E9\u20AC\n\u00E9\u20AC 2\ndone" + Environment.NewLine).ToArray()));
+    Assert.That(result.Stderr.ToArray(), Is.EqualTo(Bytes("!\u00E9\u20AC\n").ToArray()));
   }
 
   [Test, RequiresToolchain(VbNetRunner.Toolchain)]

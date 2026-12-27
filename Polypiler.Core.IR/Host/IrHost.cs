@@ -125,11 +125,60 @@ public enum IrHostOp {
   /// A random number (#2574): an <c>f64</c> drawn from [0, 1) with an approximately uniform distribution, without operands,
   /// as ECMA-262's <c>Math.random</c> gives it. It moves the state of the host's source, so it is never merged, hoisted or folded.
   /// </summary>
-  Random
+  Random,
+
+  /// <summary>
+  /// Bytes of the host's cryptographically secure source (#2687): a new <c>u8[]</c> of as many bytes as its one <c>i32</c>
+  /// operand says, as Web Crypto's <c>getRandomValues</c> fills a view; a negative count traps with an integer overflow, as
+  /// an array of that length does. Like <see cref="Random"/> it moves the state of the source, so it is never merged or folded.
+  /// </summary>
+  SecureRandomBytes,
+
+  /// <summary>
+  /// Whether the path of its one string operand names a directory, a <c>bool</c> (#2720): false for a
+  /// file and for nothing; it raises nothing.
+  /// </summary>
+  IsDirectory,
+
+  /// <summary>
+  /// When the file or directory its one string operand names last changed, an <c>i64</c> count of
+  /// nanoseconds since 1970-01-01T00:00Z as <see cref="WallClock"/> counts them (#2720), at the precision
+  /// the host keeps. It raises <see cref="IrExceptionClass.IoError"/> for a path that names nothing.
+  /// </summary>
+  Modified,
+
+  /// <summary>
+  /// Renames the file or directory its first string operand names to the path of its second (#2720),
+  /// replacing a file there as POSIX <c>rename</c> does; it stands in an <see cref="IrExprStmt"/> and raises
+  /// <see cref="IrExceptionClass.IoError"/> where the host cannot: a missing source, a missing directory
+  /// of the target.
+  /// </summary>
+  Rename,
+
+  /// <summary>
+  /// The working directory of the process, the absolute path a relative path is resolved against, a
+  /// string (#2720); without operands.
+  /// </summary>
+  WorkingDirectory,
+
+  /// <summary>
+  /// Opens the file its one string operand names for reading as a stream of bytes (#2745, ADR 0010): a
+  /// <see cref="IrHostFiles.ReadStreamType"/>, <c>stream&lt;u8, rsl&gt;</c>, whose position is set and read
+  /// and whose length is the file's; a position past the end reads nothing. It raises
+  /// <see cref="IrExceptionClass.IoError"/> where <see cref="Open"/> to read would.
+  /// </summary>
+  StreamOpen,
+
+  /// <summary>
+  /// Creates the file its one string operand names, or empties it, as a stream of bytes written in order
+  /// (#2745): a <see cref="IrHostFiles.WriteStreamType"/>, <c>stream&lt;u8, w&gt;</c>. It raises
+  /// <see cref="IrExceptionClass.IoError"/> where <see cref="Open"/> to write would.
+  /// </summary>
+  StreamCreate
 
 }
 
-/// <summary>An operation of the process a program runs in or of its files (<see cref="IrHostOp"/>); a write, the exit, a close, a removal and a sleep stand in an <see cref="IrExprStmt"/>.</summary>
+/// <summary>An operation of the process a program runs in or of its files (<see cref="IrHostOp"/>); a write, the exit, a close, a removal, a renaming and a sleep stand in an <see cref="IrExprStmt"/>.</summary>
 /// <param name="Op">The operation.</param>
 /// <param name="Type">Its type (<see cref="IrHostOperations.TypeOf(IrHostOp, IReadOnlyList{IrExpr})"/>).</param>
 /// <param name="Arguments">The operands.</param>
@@ -171,10 +220,13 @@ public static class IrHostOperations {
   public static IrType TypeOf(IrHostOp op) => op switch {
     IrHostOp.Arguments or IrHostOp.List => IrType.List(IrType.String),
     IrHostOp.Size or IrHostOp.Random => IrType.F64,
-    IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Program or IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.LocalAbbreviation => IrType.String,
-    IrHostOp.Exists or IrHostOp.LocalIsDst => IrType.Bool,
-    IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock => IrType.I64,
+    IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Program or IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.LocalAbbreviation or IrHostOp.WorkingDirectory => IrType.String,
+    IrHostOp.Exists or IrHostOp.LocalIsDst or IrHostOp.IsDirectory => IrType.Bool,
+    IrHostOp.SecureRandomBytes => IrType.Array(IrType.U8),
+    IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock or IrHostOp.Modified => IrType.I64,
     IrHostOp.Open or IrHostOp.Input => IrHostFiles.TextFileType,
+    IrHostOp.StreamOpen => IrHostFiles.ReadStreamType,
+    IrHostOp.StreamCreate => IrHostFiles.WriteStreamType,
     _ => IrType.Void
   };
 
@@ -187,9 +239,15 @@ public static class IrHostOperations {
 
   /// <summary>Whether an operation is one of the files (#1760), which a target without a file system cannot express.</summary>
   /// <param name="op">The operation.</param>
-  /// <returns><see langword="true"/> for the open, read, write, close, test and removal of a file, for standard input, which is read as one, and for the operations on directories.</returns>
+  /// <returns><see langword="true"/> for the open, read, write, close, test and removal of a file, for standard input, which is read as one, for the operations on directories, for the status, the renaming and the working directory (#2720), and for a file opened or created as a stream (#2745).</returns>
   public static bool IsFile(IrHostOp op) => op is IrHostOp.Open or IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.WriteFile or IrHostOp.Close
-    or IrHostOp.Exists or IrHostOp.Remove or IrHostOp.Input or IrHostOp.MakeDirectory or IrHostOp.RemoveDirectory or IrHostOp.List or IrHostOp.Size;
+    or IrHostOp.Exists or IrHostOp.Remove or IrHostOp.Input or IrHostOp.MakeDirectory or IrHostOp.RemoveDirectory or IrHostOp.List or IrHostOp.Size
+    or IrHostOp.StreamOpen or IrHostOp.StreamCreate || IsFileStatus(op);
+
+  /// <summary>Whether an operation is one of the status of a path (#2720), which a host may have files without: the test of a directory, the time of the last change, the renaming and the working directory.</summary>
+  /// <param name="op">The operation.</param>
+  /// <returns><see langword="true"/> for <see cref="IrHostOp.IsDirectory"/>, <see cref="IrHostOp.Modified"/>, <see cref="IrHostOp.Rename"/> and <see cref="IrHostOp.WorkingDirectory"/>.</returns>
+  public static bool IsFileStatus(IrHostOp op) => op is IrHostOp.IsDirectory or IrHostOp.Modified or IrHostOp.Rename or IrHostOp.WorkingDirectory;
 
   /// <summary>Whether an operation is one of the clock (#2067), which reads or waits for the time.</summary>
   /// <param name="op">The operation.</param>
@@ -205,9 +263,10 @@ public static class IrHostOperations {
   /// <param name="op">The operation.</param>
   /// <returns>Their types, in order; a text file for an operation on a file.</returns>
   public static IReadOnlyList<IrType> OperandsOf(IrHostOp op) => op switch {
-    IrHostOp.Arguments or IrHostOp.Platform or IrHostOp.Input or IrHostOp.Program or IrHostOp.WallClock or IrHostOp.MonotonicClock or IrHostOp.Random => [],
+    IrHostOp.Arguments or IrHostOp.Platform or IrHostOp.Input or IrHostOp.Program or IrHostOp.WallClock or IrHostOp.MonotonicClock or IrHostOp.Random or IrHostOp.WorkingDirectory => [],
+    IrHostOp.Rename => [IrType.String, IrType.String],
     IrHostOp.LocalOffset or IrHostOp.Sleep or IrHostOp.LocalIsDst or IrHostOp.LocalAbbreviation => [IrType.I64],
-    IrHostOp.Exit => [IrType.I32],
+    IrHostOp.Exit or IrHostOp.SecureRandomBytes => [IrType.I32],
     IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.Close => [IrHostFiles.TextFileType],
     IrHostOp.WriteFile => [IrHostFiles.TextFileType, IrType.String],
     _ => [IrType.String]
@@ -253,6 +312,12 @@ public static class IrHostOperations {
   /// <param name="profile">The name of the profile.</param>
   /// <returns>The message.</returns>
   public static string Refusal(IrHostOp op, string profile) => $"host operation '{Name(op)}' cannot be expressed in profile '{profile}': it has no {(IsFile(op) ? "file system" : IsZoneRecord(op) ? "zone record" : IsClock(op) ? "clock" : "process")}";
+
+  /// <summary>What a backend says of an operation of the status of a path (#2720) that it does not write yet.</summary>
+  /// <param name="op">The operation.</param>
+  /// <param name="backend">The name of the backend.</param>
+  /// <returns>The message.</returns>
+  public static string StatusRefusal(IrHostOp op, string backend) => $"host operation '{Name(op)}' is not written by the {backend} backend: the status of a path (#2720)";
 
   /// <summary>What a backend says of an operation of the clock that it does not write yet.</summary>
   /// <param name="op">The operation.</param>

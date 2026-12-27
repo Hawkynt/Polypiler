@@ -52,7 +52,11 @@ public static partial class GoEmitter {
       { Declaration: { } declaration } => GoNaming.Mixed(declaration.Name, true),
       { IsString: true } => "String",
       { Kind: IrTypeKind.Bool } => "Bool",
+      { IsBigInt: true } => "BigInt",
       { IsArray: true, Element: { } element } => "ArrayOf" + ReadableName(element),
+      { IsList: true, Element: { } element } => "ListOf" + ReadableName(element),
+      { Kind: IrTypeKind.Map } => $"MapOf{ReadableName(type.Key!)}To{ReadableName(type.Element!)}",
+      { Kind: IrTypeKind.Set } => "SetOf" + ReadableName(type.Element!),
       _ => GoNaming.Mixed(GoHelpers.GoName(type), true)
     };
 
@@ -118,7 +122,7 @@ public static partial class GoEmitter {
       switch (expression) {
         case IrUnionOf made: {
           var union = made.Union.UnionType!;
-          var value = this.Expression(made.Value);
+          var value = this.Expression(this.As(made.Value, union.Members[made.Member]));
           if (IsTaggedStruct(union))
             return new GoComposite(Name(this._unions[union]), [new GoKeyValue(Name("Tag"), new GoInt(made.Member)), new GoKeyValue(Name($"Value{made.Member}"), value)]) { Type = made.Type };
 

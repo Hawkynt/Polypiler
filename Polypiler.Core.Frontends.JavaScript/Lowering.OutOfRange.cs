@@ -62,24 +62,74 @@ internal sealed partial class Lowering {
   /// fraction, at a NaN and at -1 alike.
   /// </summary>
   private (IrExpr Inside, IrArrayLoad Element) Guard(IrExpr array, IrExpr index) {
+    IrExpr Length(IrExpr of) => of.Type.IsView ? new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [of]) : new IrArrayLength(of);
+    var (inside, again, at) = this.Guarded(array, index, Length);
+    return (inside, new IrArrayLoad(again, at));
+  }
+
+  /// <summary>
+  /// <see cref="Guard"/> of a list (#2803): whether an index names one of its elements, the list and the index each evaluated
+  /// once and in that order, and the read of that element.
+  /// </summary>
+  private (IrExpr Inside, IrExpr Element) ListGuard(IrType list, IrExpr items, IrExpr index) {
+    var (inside, again, at) = this.Guarded(items, index, of => ListOp(IrCollectionOp.ListCount, list, of));
+    return (inside, ListOp(IrCollectionOp.ListGet, list, again, at));
+  }
+
+  /// <summary>The test of <see cref="Guard"/> against the length <paramref name="length"/> measures, the holder to read from and the index to read at.</summary>
+  private (IrExpr Inside, IrExpr Holder, IrExpr Index) Guarded(IrExpr holder, IrExpr index, System.Func<IrExpr, IrExpr> length) {
     // A total index is computed again rather than bound to a temporary: the access stays one expression without an effect.
     // An array read without an effect - a field, an element of a list - is read again rather than bound when
     // the index has no effect either: nothing can change it in between, and a read that traps traps the first time.
-    var reread = Fixed(array) || (Steady(array) && Steady(index is IrConvert { Contract: IrConversion.Trap, Operand: var operand } ? operand : index));
-    var (first, again) = reread ? (array, array) : this.Bound(array);
-    IrExpr Length(IrExpr of) => new IrConvert(IrType.U32, of.Type.IsView ? new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [of]) : new IrArrayLength(of));
+    var reread = Fixed(holder) || (Steady(holder) && Steady(index is IrConvert { Contract: IrConversion.Trap, Operand: var operand } ? operand : index));
+    var (first, again) = reread ? (holder, holder) : this.Bound(holder);
+    IrExpr Length(IrExpr of) => new IrConvert(IrType.U32, length(of));
     if (index is IrConvert { Contract: IrConversion.Trap, Operand: { Type.Kind: IrTypeKind.F64 } number }) {
       var (tested, held) = Total(number) ? (number, number) : this.Bound(number);
       IrExpr Whole(IrExpr of) => new IrConvert(IrType.I32, of, IrConversion.Saturate);
       var inside = new IrBinary(IrBinaryOp.LogicalAnd,
         new IrBinary(IrBinaryOp.Greater, Length(first), new IrConvert(IrType.U32, Whole(tested))),
         new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.F64, Whole(held)), held));
-      return (inside, new IrArrayLoad(again, Whole(held)));
+      return (inside, again, Whole(held));
     }
 
     var (at, atAgain) = Total(index) ? (index, index) : this.Bound(index);
     // The length is compared first: the array is evaluated before the index.
-    return (new IrBinary(IrBinaryOp.Greater, Length(first), at.Type == IrType.U32 ? at : new IrConvert(IrType.U32, at)), new IrArrayLoad(again, atAgain));
+    return (new IrBinary(IrBinaryOp.Greater, Length(first), at.Type == IrType.U32 ? at : new IrConvert(IrType.U32, at)), again, atAgain);
+  }
+
+  /// <summary>
+  /// The truth of an element read of an Array whose index nothing proves inside it (#2803): false outside, where JavaScript
+  /// reads <c>undefined</c>, else the truth of the element - <c>if (grid[row][col])</c> skips the cells a short row lacks.
+  /// <see langword="null"/> where the node is no such read.
+  /// </summary>
+  private IrExpr? ElementTruth(Node node) {
+    if (node is not MemberExpression { Computed: true } member || this._substitutes.ContainsKey(node) || types.Of(member.Object).Kind != JsKind.Array
+        || types.Of(node).IsAbsent)
+      return null;
+
+    var value = this.Evaluate(node);
+    var (read, widened) = value.Expr switch {
+      IrConvert { Operand: var inner, Type.Kind: IrTypeKind.F64 } when inner is IrArrayLoad or IrCollection { Op: IrCollectionOp.ListGet } => (inner, true),
+      _ => (value.Expr, false)
+    };
+    (IrExpr Inside, IrExpr Element)? guarded = read switch {
+      IrArrayLoad load when this._trappingReads.Remove(load) => this.Guard(load.Array, load.Index),
+      IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var items, var index] } get when !get.Type.IsOptional => this.ListGuard(items.Type, items, index),
+      _ => null
+    };
+    if (guarded is not { } found)
+      return this.Truth(value, node);
+
+    var (inside, element) = found;
+    var held = widened ? new IrConvert(IrType.F64, element) : element;
+    // An object, a record, an array or a function that is never null counts as true wherever it is; so does a list, a map or a set
+    // that nothing absent reaches, which the IR never holds as null.
+    if (value.Type.Kind is JsKind.Object or JsKind.Record or JsKind.Array or JsKind.Function or JsKind.Map or JsKind.Set
+        && (!held.Type.IsNullable || held.Type.IsCollection && !value.Type.IsAbsent))
+      return inside;
+
+    return new IrBinary(IrBinaryOp.LogicalAnd, inside, this.Truth(value with { Expr = held }, node));
   }
 
   /// <summary>
