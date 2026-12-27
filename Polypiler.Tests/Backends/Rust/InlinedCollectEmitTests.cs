@@ -55,7 +55,6 @@ public sealed class InlinedCollectEmitTests {
   private static string Compared() {
     var module = JavaScriptFrontend.Import("variant.mjs", """
       const SPEC = "specification";
-      /** @param {string} s @returns {number} */
       const OTHER = "other";
       /** @param {string} s @returns {number} */
       function size(s) { return s.length; }
