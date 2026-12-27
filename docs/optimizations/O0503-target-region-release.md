@@ -15,7 +15,7 @@ stopped with error 7, where .NET's or JavaScript's collector would have reclaime
 
 A function is a **region** when it allocates, directly or through a call, returns no reference, is not
 async, and nothing allocated during a call of it can outlive the call. Its procedure copies every top
-into a `LOCAL` mark after its declarations and the call of the initializer, and sets every top back
+into a `LOCAL` mark of a `LOCAL` line of its own after its declarations and the call of the initializer, and sets every top back
 before each `EXIT FUNCTION`/`EXIT SUB` and at its end:
 
 - an object pool through `PlyFree<Root>(mark)`, which zeroes each released record and empties its
@@ -77,7 +77,8 @@ By default; `--explain-opt` prints `O0503 region release: region: Instance relea
 
 ```basic
 FUNCTION Instance&(BYVAL seed AS DWORD)
-  LOCAL t AS LONG, tmp3 AS LONG, PlyMarkTopTable AS LONG, PlyMarkEStrTop AS LONG, ...
+  LOCAL PlyMarkTopTable AS LONG, PlyMarkEStrTop AS LONG, ...
+  LOCAL t AS LONG, tmp3 AS LONG
   IF NOT PlyReady THEN
     CALL PlyInit
   END IF

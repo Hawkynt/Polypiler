@@ -43,6 +43,10 @@ public sealed class PowerBasicRegionTests {
       public static int FeedShared() { Demo.Shared.Feed(1); return Demo.Shared.Result(); }
       public static int Pure(int x) => x * 2 + 1;
       public static int Caught(int i) { var l = new List<int> { 1 }; try { return l[i]; } catch (ArgumentOutOfRangeException) { return -1; } }
+      public static int Switched(int n) { var l = new List<int> { n }; switch (n) { case 1: return 5; case 2: return 6; default: break; } return l.Count; }
+      public static int Find(int n) { var l = new List<int> { n }; var i = 0; while (i < 10) { if (i == n) return i; i++; } return l.Count; }
+      public static void Quit(int n) { var l = new List<int> { n }; if (n > 0) return; l.Add(1); }
+      public static void Touch() { Demo.Make(); }
       public static int Rec(int n) { var l = new List<int> { n }; return n <= 0 ? l.Count : Demo.Rec(n - 1) + l.Count; }
     }
     """;
@@ -146,7 +150,7 @@ public sealed class PowerBasicRegionTests {
   public void BothDialects_HaveTheSameRegions() {
     var pb35 = Marking(Emission(Shapes, PowerBasicProfile.Pb35).Files.Single().Content.Replace("\r\n", "\n"));
     var pb36 = Marking(Emission(Shapes, PowerBasicProfile.Pb36).Files.Single().Content.Replace("\r\n", "\n"));
-    Assert.That(pb35, Is.EquivalentTo(new[] { "Instance&", "Early&", "Words&", "CaughtBody&", "Rec&" }));
+    Assert.That(pb35, Is.EquivalentTo(new[] { "Instance&", "Early&", "Words&", "CaughtBody&", "Rec&", "Switched&", "Find&", "Quit", "Touch" }));
     Assert.That(pb36, Is.EquivalentTo(pb35));
   }
 
@@ -157,6 +161,29 @@ public sealed class PowerBasicRegionTests {
       Assert.That(emission.Files.Single().Content, Does.Not.Contain("PlyMark").And.Not.Contain("PlyFree"));
       Assert.That(emission.Applications.Select(application => application.Id), Has.None.EqualTo("O0503"));
     }
+  }
+
+  [TestCase("FUNCTION", "Switched&")]
+  [TestCase("FUNCTION", "Find&")]
+  [TestCase("SUB", "Quit")]
+  public void EveryEarlyExit_IsPrecededByTheRollback(string kind, string name) {
+    var match = Regex.Match(Text, $@"^{kind} {Regex.Escape(name)}\(.*?^END {kind}$", RegexOptions.Multiline | RegexOptions.Singleline);
+    Assert.That(match.Success, Is.True, Text);
+    var exits = Regex.Matches(match.Value, $@"^\s*EXIT {kind}$", RegexOptions.Multiline);
+    Assert.That(exits, Is.Not.Empty, match.Value);
+    foreach (Match exit in exits)
+      Assert.That(match.Value[..exit.Index].TrimEnd(), Does.EndWith("PlySeqTop = PlyMarkSeqTop"), match.Value);
+    Assert.That(match.Value, Does.EndWith($"PlySeqTop = PlyMarkSeqTop\nEND {kind}"));
+  }
+
+  [Test]
+  public void TheMarks_AreDeclaredOnALocalLineOfTheirOwn_BeforeTheProcedures()
+    => Assert.That(Procedure("Instance&"), Does.StartWith("FUNCTION Instance&(BYVAL seed AS DWORD)\n  LOCAL PlyMarkTopTable AS LONG, ").And.Contain("\n  LOCAL t AS LONG"));
+
+  [Test]
+  public void ARegionThatOnlyAllocatesNativeArrays_HasNothingToMark() {
+    var text = Emitted("public static class Demo { public static int Native(int n) { var a = new int[3]; a[0] = n; return a[0]; } }");
+    Assert.That(text, Does.Not.Contain("PlyMark"));
   }
 
   [Test]

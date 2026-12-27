@@ -85,14 +85,22 @@ public sealed class AllocationEscapeTests {
   private const string Edges = """
     public abstract class Shape {
       public abstract int Area();
+      public abstract List<int> Parts();
     }
     public sealed class Square : Shape {
       public List<int> Sides;
       public Square() { this.Sides = new List<int>(); }
       public override int Area() { this.Sides.Add(1); return this.Sides.Count; }
+      public override List<int> Parts() { var l = new List<int>(); return l; }
+      public List<int> Own() => this.Sides;
     }
     public sealed class Circle : Shape {
       public override int Area() => 3;
+      public override List<int> Parts() { var l = new List<int>(); return l; }
+    }
+    public sealed class Ring : Shape {
+      public override int Area() => 4;
+      public override List<int> Parts() { var l = new List<int>(); return l; }
     }
     public interface IArea {
       int Size();
@@ -101,6 +109,21 @@ public sealed class AllocationEscapeTests {
       public int Size() => 2;
     }
     public static class Edge {
+      public static int Rounds() { Shape s = new Circle(); var l = s.Parts(); l.Add(1); return l.Count; }
+      public static int Pieces() { var q = new Square(); var l = q.Own(); l.Add(1); return l.Count; }
+      public static int Reassigned(List<int> given) { var x = new List<int>(); x = given; x.Add(1); return 0; }
+      public static List<int> Pick(List<int> given) { var l = new List<int>(); return given.Count > 0 ? given : l; }
+      public static int Picked() { var l = Edge.Pick(new List<int>()); l.Add(1); return l.Count; }
+      public static int Either(bool b, List<int> given) { var l = b ? new List<int>() : given; l.Add(1); return l.Count; }
+      public static int CastFeed(Shape given) { ((Square)given).Sides.Add(1); return 0; }
+      public static int AsFeed(Shape given) { (given as Square)!.Sides.Add(1); return 0; }
+      public static int Collections() {
+        var d = new Dictionary<int, int>(); d.Add(1, 2); d.TryAdd(3, 4);
+        var h = new HashSet<int>(); h.Add(1);
+        var l = new List<int>(); l.Insert(0, 1);
+        return d.Count + h.Count + l.Count;
+      }
+      public static int Walked() { var l = new List<int> { 1 }; var s = 0; foreach (var n in Edge.Numbers()) s += n; return s + l.Count; }
       public static int Interface() { IArea a = new Patch(); var l = new List<int> { a.Size() }; return l.Count; }
       public static int Named() { var l = new List<int> { 1 }; try { return l[3]; } catch (ArgumentOutOfRangeException e) { return e.Message.Length; } }
       public static int Keys() { var d = new Dictionary<int, int>(); d[1] = 2; var s = 0; foreach (var pair in d) s += pair.Value; return s; }
@@ -125,6 +148,8 @@ public sealed class AllocationEscapeTests {
     """;
 
   [TestCase("Virtual")]
+  [TestCase("Rounds")]
+  [TestCase("Collections")]
   [TestCase("Interface")]
   [TestCase("Named")]
   [TestCase("Keys")]
@@ -146,8 +171,33 @@ public sealed class AllocationEscapeTests {
   [TestCase("Square.Area", "stores into an object reachable from parameter")]
   [TestCase("Inner", "throws an exception that carries a reference")]
   [TestCase("Numbers", "is a generator")]
+  [TestCase("Pieces", "grows a list older than the call")]
+  [TestCase("Reassigned", "grows a list older than the call")]
+  [TestCase("Pick", "returns a reference")]
+  [TestCase("Picked", "grows a list older than the call")]
+  [TestCase("Either", "grows a list older than the call")]
+  [TestCase("CastFeed", "stores into an object reachable from parameter 'given'")]
+  [TestCase("AsFeed", "stores into an object reachable from parameter 'given'")]
   public void AnEdgeThatLetsAnAllocationOutliveTheCall_IsNoRegion_AndSaysWhy(string function, string reason)
     => Assert.That(Analysed(Edges).Reason(function), Does.Contain(reason));
+
+  /// <summary>Calls and host operations a module built by hand can hold, which no frontend writes into a verified module.</summary>
+  [Test]
+  public void ACallOutsideTheModule_OrAHostOperationGivenAReference_IsNoRegion() {
+    var list = new IrLocal("l", IrType.List(IrType.I32));
+    IrFunction Function(string name, IrExpr use) => new(name, true, IrType.I32, [], [list], new IrBlock([
+      new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, list.Type, [])),
+      new IrExprStmt(use),
+      new IrReturn(new IrConst(IrType.I32, 0))
+    ]));
+    var module = new IrModule("Hand", [
+      Function("Outside", new IrCall("Missing", IrType.I32, [new IrLocalRef(list)])),
+      Function("Hosted", new IrHost(IrHostOp.WriteOutput, IrType.Void, [new IrLocalRef(list)]))
+    ]);
+    var analysis = AllocationEscape.Of(module);
+    Assert.That(analysis.Reason("Outside"), Is.EqualTo("calls 'Missing', which is not in the module"));
+    Assert.That(analysis.Reason("Hosted"), Is.EqualTo("passes a reference to 'IrHost', whose effect on it is not known"));
+  }
 
   [Test]
   public void AFunctionNotOfTheModule_IsNoRegion()

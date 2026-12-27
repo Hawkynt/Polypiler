@@ -81,8 +81,9 @@ public sealed class AllocationEscape {
   }
 
   /// <summary>
-  /// Whether a function is a region: it allocates, directly or through a call, returns no reference,
-  /// and nothing allocated during a call of it outlives the call.
+  /// Whether a function is a region: it allocates, directly or through a call, returns no reference
+  /// (an async function returns a task, which is one), and nothing allocated during a call of it
+  /// outlives the call.
   /// </summary>
   /// <param name="function">The name of a function of the module.</param>
   /// <returns><see langword="true"/> for a region.</returns>
@@ -99,10 +100,9 @@ public sealed class AllocationEscape {
       return global;
     if (sinks.Parameters.Count > 0)
       return $"stores into an object reachable from parameter '{declared.Parameters[sinks.Parameters.Min()].Name}', which is older than the call";
+    // An async function returns its task, which carries a reference, so it is never a region.
     if (Carries(declared.ReturnType))
       return "returns a reference";
-    if (declared.IsAsync)
-      return "is async";
     return sinks.Allocates ? null : "allocates nothing";
   }
 
@@ -199,8 +199,8 @@ public sealed class AllocationEscape {
     IrNull or IrNew or IrNewArray => true,
     IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListFromArray or IrCollectionOp.ListOf or IrCollectionOp.ListCopyToArray or IrCollectionOp.MapNew or IrCollectionOp.SetNew } => true,
     IrLocalRef { Local: var local } => this._young[function.Name].Contains(local),
-    IrCall call => this._functions.ContainsKey(call.Function) && this._returnsYoung.Contains(call.Function),
-    IrMethodCall call => this.Callees(call) is { } callees && callees.All(callee => this._returnsYoung.Contains(callee)),
+    IrCall call => this._returnsYoung.Contains(call.Function),
+    IrMethodCall call => this.Callees(call).All(callee => this._returnsYoung.Contains(callee)),
     IrFieldLoad load => this._owned.Contains(load.Field) && this.IsYoung(function, load.Target),
     IrConditional choice => this.IsYoung(function, choice.WhenTrue) && this.IsYoung(function, choice.WhenFalse),
     IrCast cast => this.IsYoung(function, cast.Value),
@@ -208,8 +208,8 @@ public sealed class AllocationEscape {
     _ => false
   };
 
-  /// <summary>The functions of the module a call of a method may run: the one it names, or for a virtual or interface call every implementation in the module; <see langword="null"/> when one is not in the module.</summary>
-  private List<string>? Callees(IrMethodCall call) {
+  /// <summary>The functions a call of a method may run: the one it names, and for a virtual or interface call every implementation in the module.</summary>
+  private List<string> Callees(IrMethodCall call) {
     var named = new List<string>();
     if (call.Kind is IrMethodCallKind.Virtual or IrMethodCallKind.Interface) {
       foreach (var type in this._classes.Where(type => !type.IsAbstract)) {
@@ -222,7 +222,7 @@ public sealed class AllocationEscape {
     }
 
     named.Add(call.Method.Function);
-    return named.All(this._functions.ContainsKey) ? [.. named.Distinct(StringComparer.Ordinal)] : null;
+    return [.. named.Distinct(StringComparer.Ordinal)];
   }
 
   #endregion
@@ -270,8 +270,13 @@ public sealed class AllocationEscape {
 
     void Escape(string what) => sinks.Global ??= what;
 
+    // A callee outside the module - which a verified module does not have - may do anything with what it is given.
     void Call(string callee, IReadOnlyList<IrExpr> arguments, int skipped, string name) {
-      var known = this._sinks[callee];
+      if (!this._sinks.TryGetValue(callee, out var known)) {
+        Escape($"calls '{name}', which is not in the module");
+        return;
+      }
+
       if (known.Global is not null)
         Escape($"calls '{name}', which {known.Global}");
       if (known.Allocates)
@@ -342,20 +347,11 @@ public sealed class AllocationEscape {
 
           break;
         case IrCall call:
-          if (this._functions.ContainsKey(call.Function))
-            Call(call.Function, call.Arguments, 0, call.Function);
-          else if (call.Arguments.Any(argument => Carries(argument.Type)))
-            Escape($"passes a reference to '{call.Function}', which is not in the module");
+          Call(call.Function, call.Arguments, 0, call.Function);
           break;
         case IrMethodCall call:
-          if (this.Callees(call) is not { } callees) {
-            if (call.Arguments.Any(argument => Carries(argument.Type)) || call.Target is not null)
-              Escape($"calls '{call.Method.Name}', which is not in the module");
-            break;
-          }
-
           IReadOnlyList<IrExpr> passed = call.Target is { } receiver ? [receiver, .. call.Arguments] : call.Arguments;
-          foreach (var callee in callees)
+          foreach (var callee in this.Callees(call))
             Call(callee, passed, 0, call.Method.Name);
           break;
         case IrLambda or IrFunctionRef or IrBoundMethod or IrInvoke:

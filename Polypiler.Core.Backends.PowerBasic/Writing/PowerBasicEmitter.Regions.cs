@@ -134,13 +134,10 @@ public static partial class PowerBasicEmitter {
         var head = body.Take(region.At).ToList();
         var marks = tops.Select(top => (PbStatement)new PbAssign(new PbName(top.Mark), new PbName(top.Top))).ToList();
         var locals = tops.Select(top => new PbVariable(top.Mark, new("LONG"))).ToList();
-        if (head.FirstOrDefault() is PbLocal declared)
-          head[0] = declared with { Variables = [.. declared.Variables, .. locals] };
-        else
-          head.Insert(0, new PbLocal(locals));
+        // A LOCAL line of its own: PowerBASIC takes several, and the procedure's own stays as it was.
+        head.Insert(0, new PbLocal(locals));
         var rest = Exits(body.Skip(region.At).ToList());
-        var ends = rest.Count > 0 && rest[^1] is PbExit { Kind: "SUB" or "FUNCTION" };
-        result.Add(procedure with { Body = [.. head, .. marks, .. rest, .. ends ? [] : Rollback()] });
+        result.Add(procedure with { Body = [.. head, .. marks, .. rest, .. Rollback()] });
         this.RegionReport.Add($"region: {region.Function} released {string.Join(", ", tops.Select(top => top.Top))}");
       }
 
