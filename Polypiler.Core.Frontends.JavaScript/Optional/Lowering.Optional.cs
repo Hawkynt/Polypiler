@@ -287,7 +287,14 @@ internal sealed partial class Lowering {
 
   /// <summary>The test of a value the absent value it is compared with never reaches: false, where nothing else happens in it.</summary>
   private IrConst Never(IrExpr value, Node node)
-    => IrShapeFree(value) ? new IrConst(IrType.Bool, 0) : throw this.Unsupported(node, $"a test for null or undefined of {types.Text(node)}, which is never either");
+    => TestsClass(value) ? throw this.Unsupported(node, $"a test for null or undefined of {types.Text(node)}, which only some of the classes below declare")
+      : IrShapeFree(value) ? new IrConst(IrType.Bool, 0) : throw this.Unsupported(node, $"a test for null or undefined of {types.Text(node)}, which is never either");
+
+  /// <summary>
+  /// Whether a value is read as the class its object is, chosen by a test (#3556): an object of none of the classes reads undefined in
+  /// JavaScript, so what the kind of the value alone would decide - a test for undefined, typeof, Array.isArray - is not decided.
+  /// </summary>
+  private static bool TestsClass(IrExpr value) => IrTree.Nodes(value).Any(node => node is IrTypeTest);
 
   private static bool IrShapeFree(IrExpr value) => IrTree.Nodes(value).All(node => node is not (IrCall or IrStep or IrBind or IrNew or IrMethodCall));
 

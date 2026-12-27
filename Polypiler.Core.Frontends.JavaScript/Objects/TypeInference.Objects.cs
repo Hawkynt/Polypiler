@@ -227,11 +227,7 @@ internal sealed partial class TypeInference {
   /// for the property is one of that class - <c>this.algorithm.LC</c> of the instance of an algorithm whose field states
   /// the framework's base class - and an object of no such class, which JavaScript reads undefined of, traps.
   /// </summary>
-  public ClassModel? Declaring(ClassModel owner, string key) {
-    var declaring = this.Classes.Values.Where(type => type != owner && type.Lineage.Contains(owner)
-      && (type.Field(key) is not null || type.Member(MemberKind.Getter, key) is not null)).ToList();
-    return declaring.Where(type => !declaring.Exists(other => other != type && type.Lineage.Contains(other))).ToList() is [var nearest] ? nearest : null;
-  }
+  public ClassModel? Declaring(ClassModel owner, string key) => this.Declarings(owner, key) is [var nearest] ? nearest : null;
 
   /// <summary>
   /// Every class below a class that declares a property the class itself lacks, nearest first (#3556): those no other declaring
@@ -242,6 +238,20 @@ internal sealed partial class TypeInference {
     var declaring = this.Classes.Values.Where(type => type != owner && type.Lineage.Contains(owner)
       && (type.Field(key) is not null || type.Member(MemberKind.Getter, key) is not null)).ToList();
     return [.. declaring.Where(type => !declaring.Exists(other => other != type && type.Lineage.Contains(other)))];
+  }
+
+  /// <summary>
+  /// The fields a read of a property may reach, which what is stored into the Array it reads widens or grows (#3556): the field of
+  /// the class the object is of, else that of every nearest class below that declares it. Empty where it reads no field.
+  /// </summary>
+  private List<ClassField> FieldsOf(MemberExpression read) {
+    if (this.Of(read.Object).Class is not { } owner || Binder.KeyOf(read) is not { } key)
+      return [];
+
+    if (owner.Field(key) is { } own)
+      return [own];
+
+    return [.. this.Declarings(owner, key).Select(type => type.Field(key)).OfType<ClassField>()];
   }
 
   /// <summary>

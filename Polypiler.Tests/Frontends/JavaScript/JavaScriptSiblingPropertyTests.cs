@@ -88,4 +88,98 @@ public sealed class JavaScriptSiblingPropertyTests {
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("which the classes below declare as"));
   }
 
+  private const string Classes = """
+    class Base { constructor() { this.name = "b"; } }
+    class A extends Base { constructor() { super(); this.k = [1]; this.rows = [[1], [2]]; this.n = 1; this.s = "a"; } }
+    class B extends Base { constructor() { super(); this.k = [2, 3]; this.rows = [[3, 4]]; this.n = 2; this.s = "bc"; } }
+
+    """;
+
+  private const string Alone = """
+    class Base { constructor() { this.name = "b"; } }
+    class A extends Base { constructor() { super(); this.k = [1]; this.rows = [[1], [2]]; } }
+
+    """;
+
+  /// <summary>
+  /// Equivalence classes of a store into the Array a read through the base gives: the elements of the field of every class that
+  /// declares it widen, or the Array becomes a list, as where the field is read of its own class (#2438). Before, 2.5 was stored
+  /// as 2 without a word through a variable, and trapped at the read itself.
+  /// </summary>
+  [TestCase("b.k[0] = 2.5; return b.k[0];", 2.5, 2.5)]
+  [TestCase("b.k[0] += 0.5; return b.k[0];", 1.5, 2.5)]
+  [TestCase("b.k[0] = 5000000000; return b.k[0];", 5000000000.0, 5000000000.0)]
+  [TestCase("const k = b.k; k[0] = 2.5; return b.k[0];", 2.5, 2.5)]
+  [TestCase("half(b.k); return b.k[0];", 2.5, 2.5)]
+  [TestCase("b.k.push(7.5); return b.k.length * 10 + b.k[b.k.length - 1];", 27.5, 37.5)]
+  [TestCase("const k = b.k; k.push(7.5); return b.k[b.k.length - 1];", 7.5, 7.5)]
+  [TestCase("b.k.pop(); return b.k.length;", 0.0, 1.0)]
+  [TestCase("b.rows[0].push(9.5); return b.rows[0][b.rows[0].length - 1];", 9.5, 9.5)]
+  [TestCase("const r = b.rows[0]; r[0] = 2.5; return b.rows[0][0];", 2.5, 2.5)]
+  public void AStoreThroughTheBase_ReachesTheFieldOfEverySibling(string body, double first, double second) {
+    var module = Compiled(Classes, body, "export function first() { return g(new A()); } export function second() { return g(new B()); }", out var compiled);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "first", [])), Is.EqualTo(first));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "second", [])), Is.EqualTo(second));
+    Assert.That(Convert.ToDouble(compiled.Method("first").Invoke(null, [])), Is.EqualTo(first));
+    Assert.That(Convert.ToDouble(compiled.Method("second").Invoke(null, [])), Is.EqualTo(second));
+  }
+
+  /// <summary>Boundary: one class below that declares the field (#2437) takes the stores as two do.</summary>
+  [TestCase("b.k[0] = 2.5; return b.k[0];", 2.5)]
+  [TestCase("const k = b.k; k[0] = 2.5; return b.k[0];", 2.5)]
+  [TestCase("b.k.push(2.5); return b.k[1];", 2.5)]
+  [TestCase("b.rows[0].push(2.5); return b.rows[0][1];", 2.5)]
+  public void AStoreThroughTheBase_ReachesTheFieldOfTheOneClassBelow(string body, double expected) {
+    var module = Compiled(Alone, body, "export function first() { return g(new A()); }", out var compiled);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "first", [])), Is.EqualTo(expected));
+    Assert.That(Convert.ToDouble(compiled.Method("first").Invoke(null, [])), Is.EqualTo(expected));
+  }
+
+  /// <summary>Boundary: the object a store goes through is evaluated once, though its class is tested.</summary>
+  [Test]
+  public void TheObjectOfAStore_IsEvaluatedOnce() {
+    var module = Compiled(Classes, "return 0;", """
+      let made = 0;
+      /** @param {Base} o @returns {Base} */
+      function through(o) { made++; return o; }
+      export function first() { made = 0; const a = new A(); through(a).k[0] += 4.5; return made * 100 + a.k[0]; }
+      """, out var compiled);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "first", [])), Is.EqualTo(105.5));
+    Assert.That(Convert.ToDouble(compiled.Method("first").Invoke(null, [])), Is.EqualTo(105.5));
+  }
+
+  /// <summary>
+  /// Error path: a test the kind of the property would decide, where an object of another class reads undefined, is refused by name
+  /// rather than decided: <c>typeof b.n</c> gave "number" of a <c>new Base()</c>, of which node gives "undefined".
+  /// </summary>
+  [TestCase("return typeof b.n;", "typeof of b.n")]
+  [TestCase("return typeof b.k;", "typeof of b.k")]
+  [TestCase("return typeof b.k.length;", "typeof of b.k.length")]
+  [TestCase("return typeof b.s === \"undefined\";", "typeof of b.s")]
+  [TestCase("return b.n === undefined;", "a test for null or undefined of b.n")]
+  [TestCase("return b.n != null;", "a test for null or undefined of b.n")]
+  [TestCase("return b.k === undefined;", "a test for null or undefined of b.k")]
+  [TestCase("return undefined !== b.s;", "a test for null or undefined of b.s")]
+  [TestCase("return Array.isArray(b.k);", "Array.isArray of b.k")]
+  public void ATestTheKindWouldDecide_IsRefused(string body, string named) {
+    var result = Written(Classes, body, "export function first() { return g(new A()); } export function second() { return g(new Base()); }");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(named + ", which only some of the classes below declare"));
+  }
+
+  private static ImportResult Written(string classes, string body, string calls) => JavaScriptFrontend.Import("stores.mjs", $$"""
+    {{classes}}
+    {{(body.Contains("half(", StringComparison.Ordinal) ? "function half(a) { a[0] = 2.5; }" : "")}}
+    /** @param {Base} b */
+    function g(b) { {{body}} }
+    {{calls}}
+    """);
+
+  private static IrModule Compiled(string classes, string body, string calls, out GeneratedCSharp compiled) {
+    var imported = Written(classes, body, calls);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(IrVerifier.Verify(imported.Module!), Is.Empty);
+    compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
+    return imported.Module!;
+  }
+
 }
