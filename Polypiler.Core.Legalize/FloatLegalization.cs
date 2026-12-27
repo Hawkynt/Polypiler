@@ -50,7 +50,23 @@ public static class FloatLegalization {
   /// <returns>The rewrite.</returns>
   public static LibraryRewrite Rewrite(Func<IrIntrinsic, bool> native)
     => (expression, calls) => expression is IrIntrinsic intrinsic && IsReplaceable(intrinsic) && !native(intrinsic)
-      ? calls.Call(Implementation(intrinsic), intrinsic.Type, intrinsic.Arguments)
+      ? (PowerOfTwo(intrinsic) is { } exp2
+        ? native(exp2) ? exp2 : calls.Call(Implementation(exp2), exp2.Type, exp2.Arguments)
+        : calls.Call(Implementation(intrinsic), intrinsic.Type, intrinsic.Arguments))
+      : null;
+
+  /// <summary>
+  /// <c>Exp2(y)</c> for a power whose base is the constant 2, <c>pow(2, y)</c> or ECMA-262's
+  /// <c>2 ** y</c>: both are correctly rounded, so they give the same bits for every <c>y</c>, the
+  /// special cases included, and <c>2^y</c> needs no logarithm of the base. An integral <c>y</c> gives
+  /// the exact power; packing code computes <c>Math.pow(2, k)</c> per element (#3180).
+  /// </summary>
+  /// <param name="intrinsic">The intrinsic.</param>
+  /// <returns>The <c>Exp2</c> of the exponent; <see langword="null"/> for another operation or another base.</returns>
+  public static IrIntrinsic? PowerOfTwo(IrIntrinsic intrinsic)
+    => intrinsic is { Op: IrIntrinsicOp.Pow or IrIntrinsicOp.PowEcma, Arguments: [IrConst { Type: var type } two, var exponent] }
+      && type.IsFloat && two.Value == IrOperators.Bits(type, 2.0)
+      ? new IrIntrinsic(IrIntrinsicOp.Exp2, intrinsic.Type, [exponent])
       : null;
 
   /// <summary>Whether an intrinsic is one the legalization replaces where the target lacks it.</summary>

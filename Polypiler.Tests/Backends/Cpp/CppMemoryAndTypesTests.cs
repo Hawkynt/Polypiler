@@ -13,7 +13,7 @@ namespace Polypiler.Tests.Backends.Cpp;
 [TestFixture]
 public sealed class CppMemoryAndTypesTests {
 
-  [Test]
+  [Test, Category("Slow")]
   public void ArraysEndianAndGlobals_ParityAcrossAllStandards() {
     var tableConst = new IrModuleConst("Table", IrType.Array(IrType.I32), [10, 20, 30]);
     var scalarConst = new IrModuleConst("Magic", IrType.I32, [7]);
@@ -126,7 +126,7 @@ public sealed class CppMemoryAndTypesTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void StructsEnumsOptionalsAndLists_ParityAcrossAllStandards() {
     var pt = new IrStructType("Point", [new IrField("X", IrType.F64, false), new IrField("Y", IrType.I32, false)]) { IsEquatable = true };
     var emptySt = new IrStructType("Empty", []) { IsEquatable = true };
@@ -239,7 +239,7 @@ public sealed class CppMemoryAndTypesTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void StringIntrinsics_ParityAcrossAllStandards() {
     var s = L("s", IrType.String);
     var t = L("t", IrType.String);
