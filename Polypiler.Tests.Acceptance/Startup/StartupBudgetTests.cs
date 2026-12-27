@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using NUnit.Framework;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.Startup;
 
@@ -106,11 +107,10 @@ public sealed class StartupBudgetTests {
     foreach (var name in removed)
       start.Environment.Remove(name);
 
-    using var process = Process.Start(start)!;
-    var error = process.StandardError.ReadToEndAsync();
-    var output = process.StandardOutput.ReadToEnd();
-    process.WaitForExit();
-    return (process.ExitCode, output + error.Result);
+    var process = ChildProcess.Run(start);
+    var error = process.Stderr;
+    var output = process.Stdout;
+    return (process.ExitCode, output + error);
   }
 
 }

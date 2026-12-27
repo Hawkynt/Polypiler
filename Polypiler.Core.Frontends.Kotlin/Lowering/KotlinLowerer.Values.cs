@@ -10,8 +10,8 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// so that a target makes them the class's own equality and text, as C#'s <c>Equals</c>,
 /// <c>GetHashCode</c> and <c>ToString</c>. A data class's equality compares the primary constructor's
 /// properties as Kotlin's <c>equals</c> does; a data object's stays identity and its text is its name.
-/// A class that declares <c>equals</c> or <c>toString</c> itself, and a text the JVM writes as no
-/// translation can (an array's), keep the target's own.
+/// A class that declares <c>equals</c>, <c>hashCode</c> or <c>toString</c> itself calls them (#2834); a text the
+/// JVM writes as no translation can (an array's) keeps the target's own.
 /// </summary>
 internal sealed partial class KotlinLowerer {
 
@@ -24,10 +24,14 @@ internal sealed partial class KotlinLowerer {
         continue;
 
       var self = IrType.Object(type);
+      var own = this.OwnValue(type);
       if (this.DataClassOf(self) is { } data) {
-        var equality = container.Methods.ContainsKey("equals") ? null : this.DataEquals(data);
+        var equality = this.AnyMember(self, "equals") is not null ? own!.Value.Equality : this.DataEquals(data);
         IReadOnlyList<IrField> fields = equality is null ? [] : [.. data.Class!.Constructor!.Select(parameter => data.Members[parameter.Name].Field!).Where(field => this.Hashed(field.Type))];
-        type.DefineValue(equality, fields, container.Methods.ContainsKey("toString") ? null : this.Attempted(() => this.DataTextFunction(data, data.Class!)));
+        var text = this.AnyMember(self, "toString") is not null ? own!.Value.Text : this.Attempted(() => this.DataTextFunction(data, data.Class!));
+        type.DefineValue(equality, fields, text, own?.Hash);
+      } else if (own is { } value) {
+        type.DefineValue(value.Equality, [], value.Text, value.Hash);
       } else if (this.DataObjectOf(self) is { } named) {
         type.DefineValue(null, [], this.DataObjectText(named));
       }

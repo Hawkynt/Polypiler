@@ -18,17 +18,17 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Recursion](#recursion) | Control Flow & Functions | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Method & Constructor Overloading](#method--constructor-overloading) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1682` | ✅ |
 | [Structs & Value Records](#structs--value-records) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY1682` | `PLY1250` |
-| [Classes, Properties & Reference Records](#classes-properties--reference-records) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | `PLY2151` | `PLY1682` | `PLY1250` |
+| [Classes, Properties & Reference Records](#classes-properties--reference-records) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1682` | `PLY1250` |
 | [Statics & Module State](#statics--module-state) | Core Language | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | `PLY2150` | `PLY1682` | ✅ |
-| [Generics](#generics) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2657` | `PLY2151` | `PLY1682` | `PLY1251` |
+| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1682` | ✅ |
+| [Generics](#generics) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2657` | ✅ | `PLY1682` | `PLY1251` |
 | [Lambdas & Closures](#lambdas--closures) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 9/14 | ✅ | `PLY1650` | `PLY1251` |
 | [Callbacks & Delegates](#callbacks--delegates) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | `PLY2151` | `PLY1650` | `PLY1250` |
-| [Collections](#collections) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | ✅ | `PLY1651` | `PLY1251` |
+| [Collections](#collections) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` | `PLY1251` |
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | `PLY2150` | `PLY1658` | `PLY1255` |
 | [LINQ](#linq) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2655` | `PLY2150` | `PLY1682` | `PLY1255` |
+| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2655` | ✅ | `PLY1682` | `PLY1255` |
 | [Tasks & Async/Await](#tasks--asyncawait) | Concurrency & Asynchrony | 1.00 | ⚠️ 4/5 | ⚠️ 7/9 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | `PLY2170` | `PLY1651` | `PLY1255` |
 | [Standard Output (Stdio)](#standard-output-stdio) | I/O & Interop | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` | `PLY1251` |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | Low-Level & Performance | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | `PLY2151` | `PLY1651` | `PLY1251` |
@@ -335,7 +335,7 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Lambdas & Closures](#lambdas--closures) | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` |
-| [Collections](#collections) | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` |
+| [Collections](#collections) | `PLY2657` | `PLY2657` | `PLY2657` | `PLY2657` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | `PLY2655` | `PLY2655` | `PLY2655` | `PLY2655` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` |
 | [LINQ](#linq) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Exceptions & Resource Scopes](#exceptions--resource-scopes) | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2656` | `PLY2655` | `PLY2655` | `PLY2655` | `PLY2655` | `PLY2655` | `PLY2655` | `PLY2655` | `PLY2655` | `PLY2655` | `PLY2655` |
@@ -359,17 +359,17 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Recursion](#recursion) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Method & Constructor Overloading](#method--constructor-overloading) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Structs & Value Records](#structs--value-records) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Classes, Properties & Reference Records](#classes-properties--reference-records) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
+| [Classes, Properties & Reference Records](#classes-properties--reference-records) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Statics & Module State](#statics--module-state) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` |
-| [Generics](#generics) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
+| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Generics](#generics) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Lambdas & Closures](#lambdas--closures) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
 | [Collections](#collections) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` |
 | [LINQ](#linq) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` |
+| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Tasks & Async/Await](#tasks--asyncawait) | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` |
 | [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
@@ -17443,7 +17443,7 @@ T ply_rotl(T value, std::int32_t count) {
 
 std::uint32_t mix(std::uint32_t value, std::int32_t shift) {
   std::uint32_t rotated = ply_rotl<std::uint32_t>(value, shift);
-  return ((rotated ^ 2654435769u) * 2246822507u);
+  return (rotated ^ 2654435769u) * 2246822507u;
 }
 
 std::int32_t safe_add(std::int32_t a, std::int32_t b) {
@@ -17505,7 +17505,7 @@ T ply_checked_add(T a, T b) {
 
 std::uint32_t mix(std::uint32_t value, std::int32_t shift) {
   std::uint32_t rotated = std::rotl(value, shift);
-  return ((rotated ^ 2654435769u) * 2246822507u);
+  return (rotated ^ 2654435769u) * 2246822507u;
 }
 
 std::int32_t safe_add(std::int32_t a, std::int32_t b) {
@@ -17725,7 +17725,8 @@ Option Compare Binary
 Public Module OperatorsShowcase
 
     Public Function Mix(ByVal value As UInteger, ByVal shift As Integer) As UInteger
-        Return (value << shift Or value >> (-shift And 31) Xor 2654435769UI) * 2246822507UI
+        Dim rotated As UInteger = System.Numerics.BitOperations.RotateLeft(value, shift)
+        Return (rotated Xor 2654435769UI) * 2246822507UI
     End Function
 
     Public Function SafeAdd(ByVal a As Integer, ByVal b As Integer) As Integer
@@ -29583,14 +29584,14 @@ T ply_rem(T a, T b) {
 } // namespace
 
 std::int32_t gcd(std::int32_t a, std::int32_t b) {
-  if ((b == 0)) {
-    return ((a < 0) ? static_cast<std::int32_t>(0u - static_cast<std::uint32_t>(a)) : a);
+  if (b == 0) {
+    return (a < 0) ? static_cast<std::int32_t>(0u - static_cast<std::uint32_t>(a)) : a;
   }
   return gcd(b, ply_rem<std::int32_t>(a, b));
 }
 
 std::int32_t fib(std::int32_t n) {
-  if ((n <= 1)) {
+  if (n <= 1) {
     return n;
   }
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(fib(static_cast<std::int32_t>(static_cast<std::uint32_t>(n) - 1u))) + static_cast<std::uint32_t>(fib(static_cast<std::int32_t>(static_cast<std::uint32_t>(n) - 2u))));
@@ -35451,12 +35452,12 @@ Public Module OverloadingShowcase
         End Sub
 
         Public Function Add(ByVal value As Integer) As Integer
-            Me._total = Me._total + value
+            Me._total += value
             Return Me._total
         End Function
 
         Public Function Add(ByVal a As Integer, ByVal b As Integer) As Integer
-            Me._total = Me._total + (a + b)
+            Me._total += a + b
             Return Me._total
         End Function
     End Class
@@ -35542,15 +35543,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -35598,15 +35595,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -35654,15 +35647,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -35710,15 +35699,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -35766,15 +35751,11 @@ func (accumulator *Accumulator) Add2(a, b int32) int32 {
 }
 
 func NewAccumulator() *Accumulator {
-	a := &Accumulator{}
-	a.total = 0
-	return a
+	return &Accumulator{}
 }
 
 func NewAccumulator2(seed int32) *Accumulator {
-	a := &Accumulator{}
-	a.total = seed
-	return a
+	return &Accumulator{total: seed}
 }
 ```
 
@@ -44786,13 +44767,13 @@ public final class Vec2 {
 namespace structs_and_records_showcase {
 
 std::int32_t dot(Vec2 a, Vec2 b) {
-  return static_cast<std::int32_t>((static_cast<std::uint32_t>((a).x) * static_cast<std::uint32_t>((b).x)) + (static_cast<std::uint32_t>((a).y) * static_cast<std::uint32_t>((b).y)));
+  return static_cast<std::int32_t>((static_cast<std::uint32_t>(a.x) * static_cast<std::uint32_t>(b.x)) + (static_cast<std::uint32_t>(a.y) * static_cast<std::uint32_t>(b.y)));
 }
 
 bool are_equal(std::int32_t x, std::int32_t y) {
   Vec2 left = Vec2{x, y};
   Vec2 right = Vec2{x, y};
-  return (left == right);
+  return left == right;
 }
 
 std::int32_t copy_value(std::int32_t x) {
@@ -44801,7 +44782,7 @@ std::int32_t copy_value(std::int32_t x) {
   original.second = 10;
   MutablePair copy = original;
   copy.first = static_cast<std::int32_t>(static_cast<std::uint32_t>(x) + 1u);
-  return static_cast<std::int32_t>((static_cast<std::uint32_t>((original).first) * 100u) + static_cast<std::uint32_t>((copy).first));
+  return static_cast<std::int32_t>((static_cast<std::uint32_t>(original.first) * 100u) + static_cast<std::uint32_t>(copy.first));
 }
 
 } // namespace structs_and_records_showcase
@@ -53924,7 +53905,7 @@ std::int32_t measure(std::int32_t scale, std::int32_t steps) {
   std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, ply_nonnull(meter)->get_total());
   std::int32_t held_2 = ply_nonnull(meter)->count;
   std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, ply_nonnull(meter)->get_total());
-  return ([&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? ply_nonnull(meter)->get_total() : -1);
+  return [&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? ply_nonnull(meter)->get_total() : -1;
 }
 
 } // namespace classes_showcase
@@ -54181,7 +54162,7 @@ Public Module ClassesShowcase
         End Property
 
         Public Sub Increment(ByVal by As Integer)
-            Me._Count = Me._Count + by
+            Me._Count += by
         End Sub
     End Class
 
@@ -54284,7 +54265,7 @@ Public Module ClassesShowcase
         End Property
 
         Public Sub Increment(ByVal by As Integer)
-            Me.Count = Me.Count + by
+            Me.Count += by
         End Sub
     End Class
 
@@ -54341,7 +54322,387 @@ End Module
 
 </details>
 
-> **Refused by:** `go` (`go1.18`: `PLY2151`: operation 'StructEquals of PointRecord' cannot be emitted as Go in profile 'go1.18' (function 'Measure'); `go1.21`: `PLY2151`: operation 'StructEquals of PointRecord' cannot be emitted as Go in profile 'go1.21' (function 'Measure'); `go1.22`: `PLY2151`: operation 'StructEquals of PointRecord' cannot be emitted as Go in profile 'go1.22' (function 'Measure'); `go1.23`: `PLY2151`: operation 'StructEquals of PointRecord' cannot be emitted as Go in profile 'go1.23' (function 'Measure'); `go1.27`: `PLY2151`: operation 'StructEquals of PointRecord' cannot be emitted as Go in profile 'go1.27' (function 'Measure')); `kotlin` (`PLY1682`: the class 'Meter' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'PointRecord' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'PointRecord' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb36')
+<details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>classes_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`classes_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ClassesShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package classesshowcase
+
+type Meter struct {
+	Count int32
+	Scale int32
+}
+
+type PointRecord struct {
+	X int32
+	Y int32
+}
+
+func Measure(scale, steps int32) int32 {
+	meter := NewMeter(scale)
+	meter.Increment(steps)
+	p1 := NewPointRecord(meter.Count, meter.Total())
+	p2 := NewPointRecord(meter.Count, meter.Total())
+	if plyEqualPointRecord(p1, p2) {
+		return meter.Total()
+	}
+	return -1
+}
+
+func (m *Meter) Total() int32 {
+	return m.Count * m.Scale
+}
+
+func (m *Meter) Increment(by int32) {
+	m.Count = m.Count + by
+}
+
+func NewMeter(scale int32) *Meter {
+	return &Meter{Scale: scale}
+}
+
+func NewPointRecord(x, y int32) *PointRecord {
+	return &PointRecord{X: x, Y: y}
+}
+```
+
+**`go.mod`**
+
+```text
+module classesshowcase
+
+go 1.18
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package classesshowcase
+
+func plyEqualPointRecord(a, b *PointRecord) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>classes_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`classes_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ClassesShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package classesshowcase
+
+type Meter struct {
+	Count int32
+	Scale int32
+}
+
+type PointRecord struct {
+	X int32
+	Y int32
+}
+
+func Measure(scale, steps int32) int32 {
+	meter := NewMeter(scale)
+	meter.Increment(steps)
+	p1 := NewPointRecord(meter.Count, meter.Total())
+	p2 := NewPointRecord(meter.Count, meter.Total())
+	if plyEqualPointRecord(p1, p2) {
+		return meter.Total()
+	}
+	return -1
+}
+
+func (m *Meter) Total() int32 {
+	return m.Count * m.Scale
+}
+
+func (m *Meter) Increment(by int32) {
+	m.Count = m.Count + by
+}
+
+func NewMeter(scale int32) *Meter {
+	return &Meter{Scale: scale}
+}
+
+func NewPointRecord(x, y int32) *PointRecord {
+	return &PointRecord{X: x, Y: y}
+}
+```
+
+**`go.mod`**
+
+```text
+module classesshowcase
+
+go 1.21
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package classesshowcase
+
+func plyEqualPointRecord(a, b *PointRecord) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>classes_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`classes_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ClassesShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package classesshowcase
+
+type Meter struct {
+	Count int32
+	Scale int32
+}
+
+type PointRecord struct {
+	X int32
+	Y int32
+}
+
+func Measure(scale, steps int32) int32 {
+	meter := NewMeter(scale)
+	meter.Increment(steps)
+	p1 := NewPointRecord(meter.Count, meter.Total())
+	p2 := NewPointRecord(meter.Count, meter.Total())
+	if plyEqualPointRecord(p1, p2) {
+		return meter.Total()
+	}
+	return -1
+}
+
+func (m *Meter) Total() int32 {
+	return m.Count * m.Scale
+}
+
+func (m *Meter) Increment(by int32) {
+	m.Count = m.Count + by
+}
+
+func NewMeter(scale int32) *Meter {
+	return &Meter{Scale: scale}
+}
+
+func NewPointRecord(x, y int32) *PointRecord {
+	return &PointRecord{X: x, Y: y}
+}
+```
+
+**`go.mod`**
+
+```text
+module classesshowcase
+
+go 1.22
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package classesshowcase
+
+func plyEqualPointRecord(a, b *PointRecord) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>classes_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`classes_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ClassesShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package classesshowcase
+
+type Meter struct {
+	Count int32
+	Scale int32
+}
+
+type PointRecord struct {
+	X int32
+	Y int32
+}
+
+func Measure(scale, steps int32) int32 {
+	meter := NewMeter(scale)
+	meter.Increment(steps)
+	p1 := NewPointRecord(meter.Count, meter.Total())
+	p2 := NewPointRecord(meter.Count, meter.Total())
+	if plyEqualPointRecord(p1, p2) {
+		return meter.Total()
+	}
+	return -1
+}
+
+func (m *Meter) Total() int32 {
+	return m.Count * m.Scale
+}
+
+func (m *Meter) Increment(by int32) {
+	m.Count = m.Count + by
+}
+
+func NewMeter(scale int32) *Meter {
+	return &Meter{Scale: scale}
+}
+
+func NewPointRecord(x, y int32) *PointRecord {
+	return &PointRecord{X: x, Y: y}
+}
+```
+
+**`go.mod`**
+
+```text
+module classesshowcase
+
+go 1.23
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package classesshowcase
+
+func plyEqualPointRecord(a, b *PointRecord) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>classes_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`classes_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ClassesShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package classesshowcase
+
+type Meter struct {
+	Count int32
+	Scale int32
+}
+
+type PointRecord struct {
+	X int32
+	Y int32
+}
+
+func Measure(scale, steps int32) int32 {
+	meter := NewMeter(scale)
+	meter.Increment(steps)
+	p1 := NewPointRecord(meter.Count, meter.Total())
+	p2 := NewPointRecord(meter.Count, meter.Total())
+	if plyEqualPointRecord(p1, p2) {
+		return meter.Total()
+	}
+	return -1
+}
+
+func (m *Meter) Total() int32 {
+	return m.Count * m.Scale
+}
+
+func (m *Meter) Increment(by int32) {
+	m.Count = m.Count + by
+}
+
+func NewMeter(scale int32) *Meter {
+	return &Meter{Scale: scale}
+}
+
+func NewPointRecord(x, y int32) *PointRecord {
+	return &PointRecord{X: x, Y: y}
+}
+```
+
+**`go.mod`**
+
+```text
+module classesshowcase
+
+go 1.27
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package classesshowcase
+
+func plyEqualPointRecord(a, b *PointRecord) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `kotlin` (`PLY1682`: the class 'Meter' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'PointRecord' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'PointRecord' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb36')
 
 ## Statics & Module State
 
@@ -61409,7 +61770,7 @@ std::int32_t ply_g_counter = 1;
 } // namespace
 
 std::int32_t next_weighted(std::int32_t index) {
-  std::int32_t slot = (index & 3);
+  std::int32_t slot = index & 3;
   std::int32_t value = static_cast<std::int32_t>((static_cast<std::uint32_t>(ply_g_counter) * static_cast<std::uint32_t>(ply_at(ply_c_weights, slot))) + 7u);
   ply_g_counter = static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_g_counter) + 1u);
   return value;
@@ -61605,7 +61966,7 @@ Public Module StaticsShowcase
     Public Function NextWeighted(ByVal index As Integer) As Integer
         Dim slot As Integer = index And 3
         Dim value As Integer = counter * Weights(slot) + 7
-        counter = counter + 1
+        counter += 1
         Return value
     End Function
 
@@ -70462,7 +70823,7 @@ std::int32_t measure(bool rect, std::int32_t a, std::int32_t b) {
   } else {
     item = std::make_shared<Square>(a);
   }
-  std::int32_t bonus = ((std::dynamic_pointer_cast<Square>(item) != nullptr) ? 1 : 0);
+  std::int32_t bonus = (std::dynamic_pointer_cast<Square>(item) != nullptr) ? 1 : 0;
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_nonnull(item)->area()) + static_cast<std::uint32_t>(bonus));
 }
 
@@ -70917,6 +71278,591 @@ End Module
 </details>
 
 <details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module inheritanceshowcase
+
+go 1.18
+```
+
+**`inheritance_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// InheritanceShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package inheritanceshowcase
+
+type IScalable interface {
+	Area() int32
+}
+
+type Shape struct {
+	self   shapeMethods
+	factor int32
+}
+
+// shapeMethods are the methods of Shape that a class embedding it may have its own of.
+type shapeMethods interface {
+	area() int32
+}
+
+func (s *Shape) Area() int32 {
+	return s.self.area()
+}
+
+// Object is the object as the pointer to its own type, for a type switch.
+func (s *Shape) Object() any {
+	return s.self
+}
+
+type Rect struct {
+	Shape
+	w int32
+	h int32
+}
+
+type Square struct {
+	Shape
+	side int32
+}
+
+func Measure(rect bool, a, b int32) int32 {
+	var item IScalable
+	if rect {
+		item = NewRect(a, b, 2)
+	} else {
+		item = NewSquare(a)
+	}
+	var bonus int32
+	if plyIScalableAsSquare(item) != nil {
+		bonus = 1
+	}
+	return item.Area() + bonus
+}
+
+func shapeCtor(s *Shape, factor int32) {
+	s.factor = factor
+}
+
+func (r *Rect) area() int32 {
+	return r.w * r.h * r.factor
+}
+
+func NewRect(w, h, factor int32) *Rect {
+	r := &Rect{}
+	r.self = r
+	shapeCtor(&r.Shape, factor)
+	r.w = w
+	r.h = h
+	return r
+}
+
+func (s *Square) area() int32 {
+	return s.side * s.side
+}
+
+func NewSquare(side int32) *Square {
+	s := &Square{}
+	s.self = s
+	shapeCtor(&s.Shape, 1)
+	s.side = side
+	return s
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package inheritanceshowcase
+
+func plyIScalableAsSquare(o IScalable) *Square {
+	d, _ := o.(*Square)
+	return d
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module inheritanceshowcase
+
+go 1.21
+```
+
+**`inheritance_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// InheritanceShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package inheritanceshowcase
+
+type IScalable interface {
+	Area() int32
+}
+
+type Shape struct {
+	self   shapeMethods
+	factor int32
+}
+
+// shapeMethods are the methods of Shape that a class embedding it may have its own of.
+type shapeMethods interface {
+	area() int32
+}
+
+func (s *Shape) Area() int32 {
+	return s.self.area()
+}
+
+// Object is the object as the pointer to its own type, for a type switch.
+func (s *Shape) Object() any {
+	return s.self
+}
+
+type Rect struct {
+	Shape
+	w int32
+	h int32
+}
+
+type Square struct {
+	Shape
+	side int32
+}
+
+func Measure(rect bool, a, b int32) int32 {
+	var item IScalable
+	if rect {
+		item = NewRect(a, b, 2)
+	} else {
+		item = NewSquare(a)
+	}
+	var bonus int32
+	if plyIScalableAsSquare(item) != nil {
+		bonus = 1
+	}
+	return item.Area() + bonus
+}
+
+func shapeCtor(s *Shape, factor int32) {
+	s.factor = factor
+}
+
+func (r *Rect) area() int32 {
+	return r.w * r.h * r.factor
+}
+
+func NewRect(w, h, factor int32) *Rect {
+	r := &Rect{}
+	r.self = r
+	shapeCtor(&r.Shape, factor)
+	r.w = w
+	r.h = h
+	return r
+}
+
+func (s *Square) area() int32 {
+	return s.side * s.side
+}
+
+func NewSquare(side int32) *Square {
+	s := &Square{}
+	s.self = s
+	shapeCtor(&s.Shape, 1)
+	s.side = side
+	return s
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package inheritanceshowcase
+
+func plyIScalableAsSquare(o IScalable) *Square {
+	d, _ := o.(*Square)
+	return d
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module inheritanceshowcase
+
+go 1.22
+```
+
+**`inheritance_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// InheritanceShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package inheritanceshowcase
+
+type IScalable interface {
+	Area() int32
+}
+
+type Shape struct {
+	self   shapeMethods
+	factor int32
+}
+
+// shapeMethods are the methods of Shape that a class embedding it may have its own of.
+type shapeMethods interface {
+	area() int32
+}
+
+func (s *Shape) Area() int32 {
+	return s.self.area()
+}
+
+// Object is the object as the pointer to its own type, for a type switch.
+func (s *Shape) Object() any {
+	return s.self
+}
+
+type Rect struct {
+	Shape
+	w int32
+	h int32
+}
+
+type Square struct {
+	Shape
+	side int32
+}
+
+func Measure(rect bool, a, b int32) int32 {
+	var item IScalable
+	if rect {
+		item = NewRect(a, b, 2)
+	} else {
+		item = NewSquare(a)
+	}
+	var bonus int32
+	if plyIScalableAsSquare(item) != nil {
+		bonus = 1
+	}
+	return item.Area() + bonus
+}
+
+func shapeCtor(s *Shape, factor int32) {
+	s.factor = factor
+}
+
+func (r *Rect) area() int32 {
+	return r.w * r.h * r.factor
+}
+
+func NewRect(w, h, factor int32) *Rect {
+	r := &Rect{}
+	r.self = r
+	shapeCtor(&r.Shape, factor)
+	r.w = w
+	r.h = h
+	return r
+}
+
+func (s *Square) area() int32 {
+	return s.side * s.side
+}
+
+func NewSquare(side int32) *Square {
+	s := &Square{}
+	s.self = s
+	shapeCtor(&s.Shape, 1)
+	s.side = side
+	return s
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package inheritanceshowcase
+
+func plyIScalableAsSquare(o IScalable) *Square {
+	d, _ := o.(*Square)
+	return d
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module inheritanceshowcase
+
+go 1.23
+```
+
+**`inheritance_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// InheritanceShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package inheritanceshowcase
+
+type IScalable interface {
+	Area() int32
+}
+
+type Shape struct {
+	self   shapeMethods
+	factor int32
+}
+
+// shapeMethods are the methods of Shape that a class embedding it may have its own of.
+type shapeMethods interface {
+	area() int32
+}
+
+func (s *Shape) Area() int32 {
+	return s.self.area()
+}
+
+// Object is the object as the pointer to its own type, for a type switch.
+func (s *Shape) Object() any {
+	return s.self
+}
+
+type Rect struct {
+	Shape
+	w int32
+	h int32
+}
+
+type Square struct {
+	Shape
+	side int32
+}
+
+func Measure(rect bool, a, b int32) int32 {
+	var item IScalable
+	if rect {
+		item = NewRect(a, b, 2)
+	} else {
+		item = NewSquare(a)
+	}
+	var bonus int32
+	if plyIScalableAsSquare(item) != nil {
+		bonus = 1
+	}
+	return item.Area() + bonus
+}
+
+func shapeCtor(s *Shape, factor int32) {
+	s.factor = factor
+}
+
+func (r *Rect) area() int32 {
+	return r.w * r.h * r.factor
+}
+
+func NewRect(w, h, factor int32) *Rect {
+	r := &Rect{}
+	r.self = r
+	shapeCtor(&r.Shape, factor)
+	r.w = w
+	r.h = h
+	return r
+}
+
+func (s *Square) area() int32 {
+	return s.side * s.side
+}
+
+func NewSquare(side int32) *Square {
+	s := &Square{}
+	s.self = s
+	shapeCtor(&s.Shape, 1)
+	s.side = side
+	return s
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package inheritanceshowcase
+
+func plyIScalableAsSquare(o IScalable) *Square {
+	d, _ := o.(*Square)
+	return d
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module inheritanceshowcase
+
+go 1.27
+```
+
+**`inheritance_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// InheritanceShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package inheritanceshowcase
+
+type IScalable interface {
+	Area() int32
+}
+
+type Shape struct {
+	self   shapeMethods
+	factor int32
+}
+
+// shapeMethods are the methods of Shape that a class embedding it may have its own of.
+type shapeMethods interface {
+	area() int32
+}
+
+func (s *Shape) Area() int32 {
+	return s.self.area()
+}
+
+// Object is the object as the pointer to its own type, for a type switch.
+func (s *Shape) Object() any {
+	return s.self
+}
+
+type Rect struct {
+	Shape
+	w int32
+	h int32
+}
+
+type Square struct {
+	Shape
+	side int32
+}
+
+func Measure(rect bool, a, b int32) int32 {
+	var item IScalable
+	if rect {
+		item = NewRect(a, b, 2)
+	} else {
+		item = NewSquare(a)
+	}
+	var bonus int32
+	if plyIScalableAsSquare(item) != nil {
+		bonus = 1
+	}
+	return item.Area() + bonus
+}
+
+func shapeCtor(s *Shape, factor int32) {
+	s.factor = factor
+}
+
+func (r *Rect) area() int32 {
+	return r.w * r.h * r.factor
+}
+
+func NewRect(w, h, factor int32) *Rect {
+	r := &Rect{}
+	r.self = r
+	shapeCtor(&r.Shape, factor)
+	r.w = w
+	r.h = h
+	return r
+}
+
+func (s *Square) area() int32 {
+	return s.side * s.side
+}
+
+func NewSquare(side int32) *Square {
+	s := &Square{}
+	s.self = s
+	shapeCtor(&s.Shape, 1)
+	s.side = side
+	return s
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package inheritanceshowcase
+
+func plyIScalableAsSquare(o IScalable) *Square {
+	d, _ := o.(*Square)
+	return d
+}
+```
+
+</details>
+
+</details>
+
+<details>
 <summary><strong>PowerBASIC</strong> — 2 dialects (2 distinct outputs)</summary>
 
 <details>
@@ -71247,7 +72193,7 @@ END FUNCTION
 
 </details>
 
-> **Refused by:** `go` (`go1.18`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the interface 'IScalable' has no Kotlin form yet)
+> **Refused by:** `kotlin` (`PLY1682`: the interface 'IScalable' has no Kotlin form yet)
 
 ## Generics
 
@@ -78405,20 +79351,20 @@ BoxI64::BoxI64(std::int64_t initial) {
 }
 
 static std::int32_t clamp_of_i32(std::int32_t value, std::int32_t min, std::int32_t max) {
-  if ((ply_compare(value, min) < 0)) {
+  if (ply_compare(value, min) < 0) {
     return min;
   }
-  if ((ply_compare(value, max) > 0)) {
+  if (ply_compare(value, max) > 0) {
     return max;
   }
   return value;
 }
 
 static std::int64_t clamp_of_i64(std::int64_t value, std::int64_t min, std::int64_t max) {
-  if ((ply_compare(value, min) < 0)) {
+  if (ply_compare(value, min) < 0) {
     return min;
   }
-  if ((ply_compare(value, max) > 0)) {
+  if (ply_compare(value, max) > 0) {
     return max;
   }
   return value;
@@ -78614,7 +79560,342 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'Clamp<i32>'); `vbnet/vb10`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'Clamp<i32>'); `vbnet/vb11`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'Clamp<i32>'); `vbnet/vb12`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'Clamp<i32>'); `vbnet/vb14`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'Clamp<i32>'); `vbnet/vb15`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'Clamp<i32>'); `vbnet/vb15.3`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'Clamp<i32>'); `vbnet/vb15.5`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'Clamp<i32>'); `vbnet/vb16`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'Clamp<i32>'); `vbnet/vb16.9`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'Clamp<i32>')); `go` (`go1.18`: `PLY2151`: operation 'GenericCompare' cannot be emitted as Go in profile 'go1.18' (function 'Clamp<i32>'); `go1.21`: `PLY2151`: operation 'GenericCompare' cannot be emitted as Go in profile 'go1.21' (function 'Clamp<i32>'); `go1.22`: `PLY2151`: operation 'GenericCompare' cannot be emitted as Go in profile 'go1.22' (function 'Clamp<i32>'); `go1.23`: `PLY2151`: operation 'GenericCompare' cannot be emitted as Go in profile 'go1.23' (function 'Clamp<i32>'); `go1.27`: `PLY2151`: operation 'GenericCompare' cannot be emitted as Go in profile 'go1.27' (function 'Clamp<i32>')); `kotlin` (`PLY1682`: the class 'Box<i32>' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'GenericCompare' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Clamp<i32>'); `powerbasic/pb36`: `PLY1251`: 'GenericCompare' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Clamp<i32>'))
+<details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`generics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// GenericsShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package genericsshowcase
+
+type BoxI32 struct {
+	Value int32
+}
+
+type BoxI64 struct {
+	Value int64
+}
+
+func Run(a int32, b int64) int64 {
+	intBox := NewBoxI32(clampOfI32(a, 0, 100))
+	longBox := NewBoxI64(clampOfI64(b, -50, 50))
+	return int64(intBox.Value) + longBox.Value
+}
+
+func NewBoxI32(initial int32) *BoxI32 {
+	return &BoxI32{Value: initial}
+}
+
+func NewBoxI64(initial int64) *BoxI64 {
+	return &BoxI64{Value: initial}
+}
+
+func clampOfI32(value, min_, max_ int32) int32 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+
+func clampOfI64(value, min_, max_ int64) int64 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+```
+
+**`go.mod`**
+
+```text
+module genericsshowcase
+
+go 1.18
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`generics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// GenericsShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package genericsshowcase
+
+type BoxI32 struct {
+	Value int32
+}
+
+type BoxI64 struct {
+	Value int64
+}
+
+func Run(a int32, b int64) int64 {
+	intBox := NewBoxI32(clampOfI32(a, 0, 100))
+	longBox := NewBoxI64(clampOfI64(b, -50, 50))
+	return int64(intBox.Value) + longBox.Value
+}
+
+func NewBoxI32(initial int32) *BoxI32 {
+	return &BoxI32{Value: initial}
+}
+
+func NewBoxI64(initial int64) *BoxI64 {
+	return &BoxI64{Value: initial}
+}
+
+func clampOfI32(value, min_, max_ int32) int32 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+
+func clampOfI64(value, min_, max_ int64) int64 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+```
+
+**`go.mod`**
+
+```text
+module genericsshowcase
+
+go 1.21
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`generics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// GenericsShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package genericsshowcase
+
+type BoxI32 struct {
+	Value int32
+}
+
+type BoxI64 struct {
+	Value int64
+}
+
+func Run(a int32, b int64) int64 {
+	intBox := NewBoxI32(clampOfI32(a, 0, 100))
+	longBox := NewBoxI64(clampOfI64(b, -50, 50))
+	return int64(intBox.Value) + longBox.Value
+}
+
+func NewBoxI32(initial int32) *BoxI32 {
+	return &BoxI32{Value: initial}
+}
+
+func NewBoxI64(initial int64) *BoxI64 {
+	return &BoxI64{Value: initial}
+}
+
+func clampOfI32(value, min_, max_ int32) int32 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+
+func clampOfI64(value, min_, max_ int64) int64 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+```
+
+**`go.mod`**
+
+```text
+module genericsshowcase
+
+go 1.22
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`generics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// GenericsShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package genericsshowcase
+
+type BoxI32 struct {
+	Value int32
+}
+
+type BoxI64 struct {
+	Value int64
+}
+
+func Run(a int32, b int64) int64 {
+	intBox := NewBoxI32(clampOfI32(a, 0, 100))
+	longBox := NewBoxI64(clampOfI64(b, -50, 50))
+	return int64(intBox.Value) + longBox.Value
+}
+
+func NewBoxI32(initial int32) *BoxI32 {
+	return &BoxI32{Value: initial}
+}
+
+func NewBoxI64(initial int64) *BoxI64 {
+	return &BoxI64{Value: initial}
+}
+
+func clampOfI32(value, min_, max_ int32) int32 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+
+func clampOfI64(value, min_, max_ int64) int64 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+```
+
+**`go.mod`**
+
+```text
+module genericsshowcase
+
+go 1.23
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`generics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// GenericsShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package genericsshowcase
+
+type BoxI32 struct {
+	Value int32
+}
+
+type BoxI64 struct {
+	Value int64
+}
+
+func Run(a int32, b int64) int64 {
+	intBox := NewBoxI32(clampOfI32(a, 0, 100))
+	longBox := NewBoxI64(clampOfI64(b, -50, 50))
+	return int64(intBox.Value) + longBox.Value
+}
+
+func NewBoxI32(initial int32) *BoxI32 {
+	return &BoxI32{Value: initial}
+}
+
+func NewBoxI64(initial int64) *BoxI64 {
+	return &BoxI64{Value: initial}
+}
+
+func clampOfI32(value, min_, max_ int32) int32 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+
+func clampOfI64(value, min_, max_ int64) int64 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+```
+
+**`go.mod`**
+
+```text
+module genericsshowcase
+
+go 1.27
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'Clamp<i32>'); `vbnet/vb10`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'Clamp<i32>'); `vbnet/vb11`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'Clamp<i32>'); `vbnet/vb12`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'Clamp<i32>'); `vbnet/vb14`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'Clamp<i32>'); `vbnet/vb15`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'Clamp<i32>'); `vbnet/vb15.3`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'Clamp<i32>'); `vbnet/vb15.5`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'Clamp<i32>'); `vbnet/vb16`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'Clamp<i32>'); `vbnet/vb16.9`: `PLY2657`: 'GenericCompare' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'Clamp<i32>')); `kotlin` (`PLY1682`: the class 'Box<i32>' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'GenericCompare' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Clamp<i32>'); `powerbasic/pb36`: `PLY1251`: 'GenericCompare' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Clamp<i32>'))
 
 ## Lambdas & Closures
 
@@ -85821,11 +87102,11 @@ std::int32_t run(std::int32_t start, std::int32_t step) {
   auto acc = std::make_shared<std::int32_t>(start);
   double_acc = [acc]() -> std::int32_t {
   (*acc) = static_cast<std::int32_t>(static_cast<std::uint32_t>(*acc) * 2u);
-  return (*acc);
+  return *acc;
 };
   std::function<std::int32_t(std::int32_t)> bump = [acc](std::int32_t delta) -> std::int32_t {
   (*acc) = static_cast<std::int32_t>(static_cast<std::uint32_t>(*acc) + static_cast<std::uint32_t>(delta));
-  return (*acc);
+  return *acc;
 };
   std::int32_t first = [&]() { auto ply_fn1 = bump; auto ply_a2 = step; return ply_nonnull_fn(ply_fn1)(ply_a2); }();
   std::int32_t second = ply_nonnull_fn(double_acc)();
@@ -85964,11 +87245,11 @@ Public Module ClosuresShowcase
         Dim DoubleAcc As System.Func(Of Integer) = Nothing
         Dim acc As Integer = start
         DoubleAcc = Function() As Integer
-            acc = acc * 2
+            acc *= 2
             Return acc
         End Function
         Dim bump As System.Func(Of Integer, Integer) = Function(delta As Integer) As Integer
-            acc = acc + delta
+            acc += delta
             Return acc
         End Function
         Dim first As Integer = bump([step])
@@ -94608,27 +95889,8 @@ public class CallbacksShowcase {
 
 ```cpp
 #include "callbacks_showcase.hpp"
-#include <cstddef>
-#include <stdexcept>
 
 namespace callbacks_showcase {
-
-namespace {
-
-template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
-  return arr[static_cast<std::size_t>(index)];
-}
-template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
-  return arr[static_cast<std::size_t>(index)];
-}
-
-} // namespace
 
 static std::int32_t square(std::int32_t);
 
@@ -94639,8 +95901,7 @@ static std::int32_t square(std::int32_t x) {
 std::int32_t run(const std::vector<std::int32_t>& values, std::int32_t seed) {
   std::int32_t apply_twice_bound = square(square(seed));
   std::int32_t sum = 0;
-  for (std::int32_t i = 0; i < static_cast<std::int32_t>((values).size()); ++i) {
-    std::int32_t x = ply_at(values, i);
+  for (std::int32_t x : values) {
     sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(x) + 1u));
   }
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(apply_twice_bound) + static_cast<std::uint32_t>(sum));
@@ -94834,12 +96095,9 @@ Public Module CallbacksShowcase
     Public Function Run(ByVal values As Integer(), ByVal seed As Integer) As Integer
         Dim applyTwice_Bound As Integer = Square(Square(seed))
         Dim sum As Integer = 0
-        Dim i As Integer = 0
-        Do While i < values.Length
-            Dim x As Integer = values(i)
-            sum = sum + (x + 1)
-            i = i + 1
-        Loop
+        For Each x As Integer In values
+            sum += x + 1
+        Next
         Return applyTwice_Bound + sum
     End Function
 
@@ -94894,8 +96152,7 @@ func square(x int32) int32 {
 func Run(values []int32, seed int32) int32 {
 	applyTwiceBound := square(square(seed))
 	var sum int32
-	for i := int32(0); i < int32(len(values)); i++ {
-		x := values[i]
+	for _, x := range values {
 		sum += x + 1
 	}
 	return applyTwiceBound + sum
@@ -94932,8 +96189,7 @@ func square(x int32) int32 {
 func Run(values []int32, seed int32) int32 {
 	applyTwiceBound := square(square(seed))
 	var sum int32
-	for i := int32(0); i < int32(len(values)); i++ {
-		x := values[i]
+	for _, x := range values {
 		sum += x + 1
 	}
 	return applyTwiceBound + sum
@@ -94970,8 +96226,7 @@ func square(x int32) int32 {
 func Run(values []int32, seed int32) int32 {
 	applyTwiceBound := square(square(seed))
 	var sum int32
-	for i := int32(0); i < int32(len(values)); i++ {
-		x := values[i]
+	for _, x := range values {
 		sum += x + 1
 	}
 	return applyTwiceBound + sum
@@ -95008,8 +96263,7 @@ func square(x int32) int32 {
 func Run(values []int32, seed int32) int32 {
 	applyTwiceBound := square(square(seed))
 	var sum int32
-	for i := int32(0); i < int32(len(values)); i++ {
-		x := values[i]
+	for _, x := range values {
 		sum += x + 1
 	}
 	return applyTwiceBound + sum
@@ -95046,8 +96300,7 @@ func square(x int32) int32 {
 func Run(values []int32, seed int32) int32 {
 	applyTwiceBound := square(square(seed))
 	var sum int32
-	for i := int32(0); i < int32(len(values)); i++ {
-		x := values[i]
+	for _, x := range values {
 		sum += x + 1
 	}
 	return applyTwiceBound + sum
@@ -99360,9 +100613,9 @@ public class EnumsAndOptionalsShowcase {
 namespace enums_and_optionals_showcase {
 
 std::int32_t resolve(Permissions flags, std::optional<std::int32_t> override_value) {
-  std::int32_t base_score = (((static_cast<std::int32_t>(flags) & static_cast<std::int32_t>(Permissions::Write)) == static_cast<std::int32_t>(Permissions::Write)) ? 10 : 1);
-  std::optional<std::int32_t> adjusted = ((!(override_value).has_value()) ? std::optional<std::int32_t>{} : std::optional<std::int32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(*(override_value)) + static_cast<std::uint32_t>(base_score))));
-  return [&]() { auto ply_opt = adjusted; return ply_opt.has_value() ? *ply_opt : (base_score); }();
+  std::int32_t base_score = ((static_cast<std::int32_t>(flags) & static_cast<std::int32_t>(Permissions::Write)) == static_cast<std::int32_t>(Permissions::Write)) ? 10 : 1;
+  std::optional<std::int32_t> adjusted = !override_value.has_value() ? std::optional<std::int32_t>{} : std::optional<std::int32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(*override_value) + static_cast<std::uint32_t>(base_score)));
+  return [&]() { auto ply_opt = adjusted; return ply_opt.has_value() ? *ply_opt : base_score; }();
 }
 
 } // namespace enums_and_optionals_showcase
@@ -110607,50 +111860,36 @@ struct PlySet {
   }
 };
 
-template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
-  return arr[static_cast<std::size_t>(index)];
-}
-template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
-  return arr[static_cast<std::size_t>(index)];
-}
-
 } // namespace
 
 std::int32_t run(const std::vector<std::int32_t>& values) {
   std::vector<std::int32_t> list = std::vector<std::int32_t>{};
   PlySet<std::int32_t, true> seen = PlySet<std::int32_t, true>{};
   PlyMap<std::string, std::int32_t, true> counts = PlyMap<std::string, std::int32_t, true>{};
-  for (std::int32_t t3 = 0; t3 < static_cast<std::int32_t>((values).size()); ++t3) {
-    std::int32_t v = ply_at(values, t3);
-    if ((seen).add(v)) {
-      (list).push_back(v);
+  for (std::int32_t v : values) {
+    if (seen.add(v)) {
+      list.push_back(v);
     }
-    std::string bucket = ((v >= 0) ? std::string("pos") : std::string("neg"));
+    std::string bucket = (v >= 0) ? std::string("pos") : std::string("neg");
     std::int32_t current = static_cast<std::int32_t>(0);
-    if ((counts).contains_key(bucket)) {
-      current = (counts).get(bucket);
-      (counts).put(bucket, static_cast<std::int32_t>(static_cast<std::uint32_t>(current) + 1u));
+    if (counts.contains_key(bucket)) {
+      current = counts.get(bucket);
+      counts.put(bucket, static_cast<std::int32_t>(static_cast<std::uint32_t>(current) + 1u));
     } else {
       current = 0;
-      (counts).add(bucket, 1);
+      counts.add(bucket, 1);
     }
   }
   std::int32_t pos = 0;
   std::string t8 = std::string("pos");
   std::int32_t p = static_cast<std::int32_t>(0);
-  if ((counts).contains_key(t8)) {
-    p = (counts).get(t8);
+  if (counts.contains_key(t8)) {
+    p = counts.get(t8);
     pos = p;
   } else {
     p = 0;
   }
-  return static_cast<std::int32_t>((static_cast<std::uint32_t>(static_cast<std::int32_t>((list).size())) * 10u) + static_cast<std::uint32_t>(pos));
+  return static_cast<std::int32_t>((static_cast<std::uint32_t>(static_cast<std::int32_t>(list.size())) * 10u) + static_cast<std::uint32_t>(pos));
 }
 
 } // namespace collections_showcase
@@ -111230,6 +112469,85 @@ End Function
 </details>
 
 <details>
+<summary><strong>Visual Basic (VB6/VBA, VB.NET)</strong> — 10/14 dialects (1 output)</summary>
+
+<details>
+<summary>Dialects: <code>vbnet/vb9</code>, <code>vbnet/vb10</code>, <code>vbnet/vb11</code>, <code>vbnet/vb12</code>, <code>vbnet/vb14</code>, <code>vbnet/vb15</code>, <code>vbnet/vb15.3</code>, <code>vbnet/vb15.5</code>, <code>vbnet/vb16</code>, <code>vbnet/vb16.9</code> (<code>CollectionsShowcase.vb</code>, <code>CollectionsShowcase.vbproj</code>)</summary>
+
+**`CollectionsShowcase.vb`**
+
+```text
+' CollectionsShowcase: generated by polypiler. Change the source, not this file.
+' Visual Basic profile: vbnet/vb9 (Visual Basic 9 on .NET 10), compiled with RemoveIntegerChecks.
+
+Option Explicit On
+Option Strict On
+Option Infer On
+Option Compare Binary
+
+Public Module CollectionsShowcase
+
+    Public Function Run(ByVal values As Integer()) As Integer
+        Dim list As System.Collections.Generic.List(Of Integer) = New System.Collections.Generic.List(Of Integer)()
+        Dim seen As System.Collections.Generic.HashSet(Of Integer) = New System.Collections.Generic.HashSet(Of Integer)()
+        Dim counts As System.Collections.Generic.Dictionary(Of String, Integer) = New System.Collections.Generic.Dictionary(Of String, Integer)()
+        For Each v As Integer In values
+            If seen.Add(v) Then
+                list.Add(v)
+            End If
+            Dim bucket As String = If(v >= 0, "pos", "neg")
+            Dim current As Integer = 0
+            If counts.ContainsKey(bucket) Then
+                current = counts(bucket)
+                counts(bucket) = current + 1
+            Else
+                current = 0
+                counts.Add(bucket, 1)
+            End If
+        Next
+        Dim pos As Integer = 0
+        Dim t8 As String = "pos"
+        Dim p As Integer = 0
+        If counts.ContainsKey(t8) Then
+            p = counts(t8)
+            pos = p
+        Else
+            p = 0
+        End If
+        Return list.Count * 10 + pos
+    End Function
+
+End Module
+```
+
+**`CollectionsShowcase.vbproj`**
+
+```text
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <RootNamespace></RootNamespace>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <OptionCompare>Binary</OptionCompare>
+    <RemoveIntegerChecks>true</RemoveIntegerChecks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+</Project>
+```
+
+</details>
+
+> **Refused dialects:** `visualbasic/vb6` (`PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Run')); `visualbasic/vba6` (`PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Run')); `visualbasic/vba7` (`PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Run')); `visualbasic/vba7-64` (`PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Run'))
+
+</details>
+
+<details>
 <summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
 
 <details>
@@ -111249,8 +112567,7 @@ func Run(values []int32) int32 {
 	list := &[]int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
-	for t3 := int32(0); t3 < int32(len(values)); t3++ {
-		v := values[t3]
+	for _, v := range values {
 		if plyMapTryAdd(seen, v, struct{}{}) {
 			*list = append(*list, v)
 		}
@@ -111348,8 +112665,7 @@ func Run(values []int32) int32 {
 	list := &[]int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
-	for t3 := int32(0); t3 < int32(len(values)); t3++ {
-		v := values[t3]
+	for _, v := range values {
 		if plyMapTryAdd(seen, v, struct{}{}) {
 			*list = append(*list, v)
 		}
@@ -111447,8 +112763,7 @@ func Run(values []int32) int32 {
 	list := &[]int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
-	for t3 := int32(0); t3 < int32(len(values)); t3++ {
-		v := values[t3]
+	for _, v := range values {
 		if plyMapTryAdd(seen, v, struct{}{}) {
 			*list = append(*list, v)
 		}
@@ -111546,8 +112861,7 @@ func Run(values []int32) int32 {
 	list := &[]int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
-	for t3 := int32(0); t3 < int32(len(values)); t3++ {
-		v := values[t3]
+	for _, v := range values {
 		if plyMapTryAdd(seen, v, struct{}{}) {
 			*list = append(*list, v)
 		}
@@ -111645,8 +112959,7 @@ func Run(values []int32) int32 {
 	list := &[]int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
-	for t3 := int32(0); t3 < int32(len(values)); t3++ {
-		v := values[t3]
+	for _, v := range values {
 		if plyMapTryAdd(seen, v, struct{}{}) {
 			*list = append(*list, v)
 		}
@@ -111729,7 +113042,7 @@ func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Run'); `visualbasic/vba6`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Run'); `visualbasic/vba7`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Run'); `visualbasic/vba7-64`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Run'); `vbnet/vb9`: `PLY2657`: 'SetNew' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'Run'); `vbnet/vb10`: `PLY2657`: 'SetNew' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'Run'); `vbnet/vb11`: `PLY2657`: 'SetNew' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'Run'); `vbnet/vb12`: `PLY2657`: 'SetNew' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'Run'); `vbnet/vb14`: `PLY2657`: 'SetNew' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'Run'); `vbnet/vb15`: `PLY2657`: 'SetNew' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'Run'); `vbnet/vb15.3`: `PLY2657`: 'SetNew' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'Run'); `vbnet/vb15.5`: `PLY2657`: 'SetNew' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'Run'); `vbnet/vb16`: `PLY2657`: 'SetNew' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'Run'); `vbnet/vb16.9`: `PLY2657`: 'SetNew' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'Run')); `kotlin` (`kotlin2.0`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
+> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
 
 ## Iterators & Lazy Sequences
 
@@ -117383,7 +118696,7 @@ static std::function<std::vector<std::int32_t>()> evens_up_to(std::int32_t limit
     auto limit = ply_cap2;
     std::vector<std::int32_t> ply_seq1{};
     for (std::int32_t i = 0; i <= limit; i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 2u)) {
-      if ((i > 100)) {
+      if (i > 100) {
         return ply_seq1;
       }
       ply_seq1.push_back(i);
@@ -117394,7 +118707,7 @@ static std::function<std::vector<std::int32_t>()> evens_up_to(std::int32_t limit
 
 std::int32_t sum_evens(std::int32_t limit) {
   std::int32_t sum = 0;
-  for (std::int32_t value : (evens_up_to(limit))()) {
+  for (std::int32_t value : evens_up_to(limit)()) {
     sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + static_cast<std::uint32_t>(value));
   }
   return sum;
@@ -127037,18 +128350,18 @@ auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::s
 
 std::int32_t top_squared_sum(const std::vector<std::int32_t>& values, std::int32_t count) {
   std::int32_t sum = 0;
-  if ((!((count <= 0)))) {
+  if (!(count <= 0)) {
     bool stop = false;
     std::int32_t i = 0;
     std::int32_t n = 0;
-    while ((i < static_cast<std::int32_t>((values).size()))) {
+    while (i < static_cast<std::int32_t>(values.size())) {
       std::int32_t x = ply_at(values, i);
       i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 1u);
-      if ((x > 0)) {
+      if (x > 0) {
         std::int32_t y = static_cast<std::int32_t>(static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x));
         n = static_cast<std::int32_t>(static_cast<std::uint32_t>(n) + 1u);
         sum = ply_checked_add<std::int32_t>(sum, y);
-        if ((n >= count)) {
+        if (n >= count) {
           stop = true;
         }
       }
@@ -127275,23 +128588,20 @@ Public Module LinqShowcase
         Dim sum As Integer = 0
         If Not (count <= 0) Then
             Dim [stop] As Boolean = False
-            Dim i As Integer = 0
             Dim n As Integer = 0
-            Do While i < values.Length
-                Dim x As Integer = values(i)
-                i = i + 1
+            For Each x As Integer In values
                 If x > 0 Then
                     Dim y As Integer = x * x
-                    n = n + 1
+                    n += 1
                     sum = PlyAddChk(sum, y)
                     If n >= count Then
                         [stop] = True
                     End If
                 End If
                 If [stop] Then
-                    Exit Do
+                    Exit For
                 End If
-            Loop
+            Next
         End If
         Return sum
     End Function
@@ -137018,13 +138328,13 @@ std::int32_t evaluate(std::int32_t value) {
       {
         std::shared_ptr<ScopeTracker> t2 = tracker;
         auto ply_dispose2 = ply_finally([&]() { if (t2 != nullptr) t2->dispose(); });
-        if ((value < 0)) {
+        if (value < 0) {
           throw DomainException(std::string("negative"));
         }
         result = static_cast<std::int32_t>(static_cast<std::uint32_t>(value) * 2u);
       }
     } catch (const DomainException& e) {
-      if (!((static_cast<std::int32_t>((std::string((e).what())).size()) > 0))) throw;
+      if (!(static_cast<std::int32_t>(std::string(e.what()).size()) > 0)) throw;
       result = -1;
     }
   }
@@ -137325,7 +138635,547 @@ End Sub
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb9' (function 'Evaluate'); `vbnet/vb10`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb10' (function 'Evaluate'); `vbnet/vb11`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb11' (function 'Evaluate'); `vbnet/vb12`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb12' (function 'Evaluate'); `vbnet/vb14`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb14' (function 'Evaluate'); `vbnet/vb15`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb15' (function 'Evaluate'); `vbnet/vb15.3`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb15.3' (function 'Evaluate'); `vbnet/vb15.5`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb15.5' (function 'Evaluate'); `vbnet/vb16`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb16' (function 'Evaluate'); `vbnet/vb16.9`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb16.9' (function 'Evaluate')); `go` (`go1.18`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the interface 'IDisposable' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'Using' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'Evaluate'); `powerbasic/pb36`: `PLY1255`: 'Using' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'Evaluate'))
+<details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>exceptions_and_using_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`exceptions_and_using_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ExceptionsAndUsingShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package exceptionsandusingshowcase
+
+type IDisposable interface {
+	Dispose()
+}
+
+type DomainException struct {
+	message string
+}
+
+func (d *DomainException) Error() string {
+	return d.message
+}
+
+type ScopeTracker struct {
+	Closed int32
+}
+
+func Evaluate(value int32) int32 {
+	tracker := NewScopeTracker()
+	var result int32
+	func() {
+		defer func() {
+			result += tracker.Closed
+		}()
+		if err := plyTry(func() {
+			t2 := tracker
+			defer t2.Dispose()
+			if value < 0 {
+				panic(NewDomainException("negative"))
+			}
+			result = value * 2
+		}); err != nil {
+			if e, ok := err.(*DomainException); ok && e.Error() != "" {
+				result = -1
+			} else {
+				panic(err)
+			}
+		}
+	}()
+	return result
+}
+
+func (s *ScopeTracker) Dispose() {
+	s.Closed = s.Closed + 1
+}
+
+func NewScopeTracker() *ScopeTracker {
+	return &ScopeTracker{}
+}
+
+func NewDomainException(message string) *DomainException {
+	return &DomainException{message: message}
+}
+```
+
+**`go.mod`**
+
+```text
+module exceptionsandusingshowcase
+
+go 1.18
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package exceptionsandusingshowcase
+
+import (
+	"errors"
+	"fmt"
+)
+
+func plyTry(body func()) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			e, ok := v.(error)
+			if !ok {
+				e = errors.New(fmt.Sprint(v))
+			}
+			err = e
+		}
+	}()
+	body()
+	return nil
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>exceptions_and_using_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`exceptions_and_using_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ExceptionsAndUsingShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package exceptionsandusingshowcase
+
+type IDisposable interface {
+	Dispose()
+}
+
+type DomainException struct {
+	message string
+}
+
+func (d *DomainException) Error() string {
+	return d.message
+}
+
+type ScopeTracker struct {
+	Closed int32
+}
+
+func Evaluate(value int32) int32 {
+	tracker := NewScopeTracker()
+	var result int32
+	func() {
+		defer func() {
+			result += tracker.Closed
+		}()
+		if err := plyTry(func() {
+			t2 := tracker
+			defer t2.Dispose()
+			if value < 0 {
+				panic(NewDomainException("negative"))
+			}
+			result = value * 2
+		}); err != nil {
+			if e, ok := err.(*DomainException); ok && e.Error() != "" {
+				result = -1
+			} else {
+				panic(err)
+			}
+		}
+	}()
+	return result
+}
+
+func (s *ScopeTracker) Dispose() {
+	s.Closed = s.Closed + 1
+}
+
+func NewScopeTracker() *ScopeTracker {
+	return &ScopeTracker{}
+}
+
+func NewDomainException(message string) *DomainException {
+	return &DomainException{message: message}
+}
+```
+
+**`go.mod`**
+
+```text
+module exceptionsandusingshowcase
+
+go 1.21
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package exceptionsandusingshowcase
+
+import (
+	"errors"
+	"fmt"
+)
+
+func plyTry(body func()) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			e, ok := v.(error)
+			if !ok {
+				e = errors.New(fmt.Sprint(v))
+			}
+			err = e
+		}
+	}()
+	body()
+	return nil
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>exceptions_and_using_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`exceptions_and_using_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ExceptionsAndUsingShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package exceptionsandusingshowcase
+
+type IDisposable interface {
+	Dispose()
+}
+
+type DomainException struct {
+	message string
+}
+
+func (d *DomainException) Error() string {
+	return d.message
+}
+
+type ScopeTracker struct {
+	Closed int32
+}
+
+func Evaluate(value int32) int32 {
+	tracker := NewScopeTracker()
+	var result int32
+	func() {
+		defer func() {
+			result += tracker.Closed
+		}()
+		if err := plyTry(func() {
+			t2 := tracker
+			defer t2.Dispose()
+			if value < 0 {
+				panic(NewDomainException("negative"))
+			}
+			result = value * 2
+		}); err != nil {
+			if e, ok := err.(*DomainException); ok && e.Error() != "" {
+				result = -1
+			} else {
+				panic(err)
+			}
+		}
+	}()
+	return result
+}
+
+func (s *ScopeTracker) Dispose() {
+	s.Closed = s.Closed + 1
+}
+
+func NewScopeTracker() *ScopeTracker {
+	return &ScopeTracker{}
+}
+
+func NewDomainException(message string) *DomainException {
+	return &DomainException{message: message}
+}
+```
+
+**`go.mod`**
+
+```text
+module exceptionsandusingshowcase
+
+go 1.22
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package exceptionsandusingshowcase
+
+import (
+	"errors"
+	"fmt"
+)
+
+func plyTry(body func()) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			e, ok := v.(error)
+			if !ok {
+				e = errors.New(fmt.Sprint(v))
+			}
+			err = e
+		}
+	}()
+	body()
+	return nil
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>exceptions_and_using_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`exceptions_and_using_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ExceptionsAndUsingShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package exceptionsandusingshowcase
+
+type IDisposable interface {
+	Dispose()
+}
+
+type DomainException struct {
+	message string
+}
+
+func (d *DomainException) Error() string {
+	return d.message
+}
+
+type ScopeTracker struct {
+	Closed int32
+}
+
+func Evaluate(value int32) int32 {
+	tracker := NewScopeTracker()
+	var result int32
+	func() {
+		defer func() {
+			result += tracker.Closed
+		}()
+		if err := plyTry(func() {
+			t2 := tracker
+			defer t2.Dispose()
+			if value < 0 {
+				panic(NewDomainException("negative"))
+			}
+			result = value * 2
+		}); err != nil {
+			if e, ok := err.(*DomainException); ok && e.Error() != "" {
+				result = -1
+			} else {
+				panic(err)
+			}
+		}
+	}()
+	return result
+}
+
+func (s *ScopeTracker) Dispose() {
+	s.Closed = s.Closed + 1
+}
+
+func NewScopeTracker() *ScopeTracker {
+	return &ScopeTracker{}
+}
+
+func NewDomainException(message string) *DomainException {
+	return &DomainException{message: message}
+}
+```
+
+**`go.mod`**
+
+```text
+module exceptionsandusingshowcase
+
+go 1.23
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package exceptionsandusingshowcase
+
+import (
+	"errors"
+	"fmt"
+)
+
+func plyTry(body func()) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			e, ok := v.(error)
+			if !ok {
+				e = errors.New(fmt.Sprint(v))
+			}
+			err = e
+		}
+	}()
+	body()
+	return nil
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>exceptions_and_using_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`exceptions_and_using_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ExceptionsAndUsingShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package exceptionsandusingshowcase
+
+type IDisposable interface {
+	Dispose()
+}
+
+type DomainException struct {
+	message string
+}
+
+func (d *DomainException) Error() string {
+	return d.message
+}
+
+type ScopeTracker struct {
+	Closed int32
+}
+
+func Evaluate(value int32) int32 {
+	tracker := NewScopeTracker()
+	var result int32
+	func() {
+		defer func() {
+			result += tracker.Closed
+		}()
+		if err := plyTry(func() {
+			t2 := tracker
+			defer t2.Dispose()
+			if value < 0 {
+				panic(NewDomainException("negative"))
+			}
+			result = value * 2
+		}); err != nil {
+			if e, ok := err.(*DomainException); ok && e.Error() != "" {
+				result = -1
+			} else {
+				panic(err)
+			}
+		}
+	}()
+	return result
+}
+
+func (s *ScopeTracker) Dispose() {
+	s.Closed = s.Closed + 1
+}
+
+func NewScopeTracker() *ScopeTracker {
+	return &ScopeTracker{}
+}
+
+func NewDomainException(message string) *DomainException {
+	return &DomainException{message: message}
+}
+```
+
+**`go.mod`**
+
+```text
+module exceptionsandusingshowcase
+
+go 1.27
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package exceptionsandusingshowcase
+
+import (
+	"errors"
+	"fmt"
+)
+
+func plyTry(body func()) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			e, ok := v.(error)
+			if !ok {
+				e = errors.New(fmt.Sprint(v))
+			}
+			err = e
+		}
+	}()
+	body()
+	return nil
+}
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb9' (function 'Evaluate'); `vbnet/vb10`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb10' (function 'Evaluate'); `vbnet/vb11`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb11' (function 'Evaluate'); `vbnet/vb12`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb12' (function 'Evaluate'); `vbnet/vb14`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb14' (function 'Evaluate'); `vbnet/vb15`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb15' (function 'Evaluate'); `vbnet/vb15.3`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb15.3' (function 'Evaluate'); `vbnet/vb15.5`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb15.5' (function 'Evaluate'); `vbnet/vb16`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb16' (function 'Evaluate'); `vbnet/vb16.9`: `PLY2655`: 'Using' has no form in Visual Basic profile 'vbnet/vb16.9' (function 'Evaluate')); `kotlin` (`PLY1682`: the interface 'IDisposable' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'Using' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'Evaluate'); `powerbasic/pb36`: `PLY1255`: 'Using' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'Evaluate'))
 
 ## Tasks & Async/Await
 
@@ -144549,7 +146399,7 @@ static PlyTask<std::int32_t> compute_async(std::int32_t);
 
 static PlyTask<std::int32_t> compute_async(std::int32_t x) {
   try {
-    return PlyTask<std::int32_t>::from_result((PlyTask<std::int32_t>::from_result(static_cast<std::int32_t>((static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x)) + 1u))).await());
+    return PlyTask<std::int32_t>::from_result(PlyTask<std::int32_t>::from_result(static_cast<std::int32_t>((static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x)) + 1u)).await());
   } catch (...) {
     return PlyTask<std::int32_t>::from_exception(std::current_exception());
   }
@@ -144558,7 +146408,7 @@ static PlyTask<std::int32_t> compute_async(std::int32_t x) {
 PlyTask<std::int32_t> combine_async(std::int32_t a, std::int32_t b) {
   try {
     PlyTask<std::int32_t> held_1 = compute_async(a);
-    std::vector<std::int32_t> parts = (ply_when_all_list<std::int32_t>({held_1, compute_async(b)})).await();
+    std::vector<std::int32_t> parts = ply_when_all_list<std::int32_t>({held_1, compute_async(b)}).await();
     return PlyTask<std::int32_t>::from_result(static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_at(parts, 0)) + static_cast<std::uint32_t>(ply_at(parts, 1))));
   } catch (...) {
     return PlyTask<std::int32_t>::from_exception(std::current_exception());
@@ -152874,12 +154724,10 @@ Public Module StdioShowcase
 
     Public Function Run() As Integer
         Dim sum As Integer = 0
-        Dim i As Integer = 1
-        Do While i <= 3
-            sum = sum + i * i
+        For i As Integer = 1 To 3
+            sum += i * i
             System.Console.WriteLine(System.String.Concat("step ", i.ToString(System.Globalization.CultureInfo.InvariantCulture), ": sum=", sum.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-            i = i + 1
-        Loop
+        Next
         Return sum
     End Function
 
@@ -174586,7 +176434,7 @@ std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offse
   std::int32_t total = 0;
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
-    for (std::int32_t i = 0; i < static_cast<std::int32_t>((view).size()); ++i) {
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>(view.size()); ++i) {
       total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
     }
   }
@@ -174702,7 +176550,7 @@ std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offse
   std::int32_t total = 0;
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
-    for (std::int32_t i = 0; i < static_cast<std::int32_t>((view).size()); ++i) {
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>(view.size()); ++i) {
       total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
     }
   }
@@ -179987,11 +181835,11 @@ namespace operator_overloading {
 static Money money_op_addition0(Money, Money);
 
 static Money money_op_addition0(Money a, Money b) {
-  return Money{static_cast<std::int32_t>(static_cast<std::uint32_t>((a).cents) + static_cast<std::uint32_t>((b).cents))};
+  return Money{static_cast<std::int32_t>(static_cast<std::uint32_t>(a.cents) + static_cast<std::uint32_t>(b.cents))};
 }
 
 std::int32_t total(std::int32_t a, std::int32_t b) {
-  return (money_op_addition0(Money{a}, Money{b})).cents;
+  return money_op_addition0(Money{a}, Money{b}).cents;
 }
 
 } // namespace operator_overloading

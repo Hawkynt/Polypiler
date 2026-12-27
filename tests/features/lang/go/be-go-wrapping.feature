@@ -9,6 +9,18 @@ Feature: Go backend: bit operations on the type they end in
     Then the package does not contain "uint32(int32("
     And "f" of 1 is 513 and of -1 is 767
 
+  Scenario: Four bytes in a row are read as one word
+    Given the JavaScript source "function pack(a, b, c, d) { return (((d & 255) << 24) | ((c & 255) << 16) | ((b & 255) << 8) | (a & 255)) >>> 0; } export function w(i) { const b = new Uint8Array([1, 2, 3, 4, 5, 6]); const k = i | 0; return pack(b[k], b[k + 1], b[k + 2], b[k + 3]) % 65537; }"
+    When it is translated to Go
+    Then the package contains "binary.LittleEndian.Uint32(b[k:])"
+    And "w" of 0 is 65023 and of 2 is 65023
+
+  Scenario: Bytes that are not in a row are read one by one
+    Given the JavaScript source "function pack(a, b, c, d) { return (((d & 255) << 24) | ((c & 255) << 16) | ((b & 255) << 8) | (a & 255)) >>> 0; } export function v(i) { const b = new Uint8Array([1, 2, 3, 4, 5, 6]); const k = i | 0; return pack(b[k], b[k + 1], b[k + 3], b[k + 2]) % 65537; }"
+    When it is translated to Go
+    Then the package does not contain "encoding/binary"
+    And "v" of 0 is 65278 and of 2 is 65278
+
   Scenario: An arithmetic shift stays on int32
     Given the JavaScript source "function half(a) { return (a >> 1) >>> 0; } export function g(n) { return half(n | 0) % 1000; }"
     When it is translated to Go
