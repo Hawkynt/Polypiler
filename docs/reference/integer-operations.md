@@ -409,6 +409,9 @@ it overrides has no copy, and neither has a constructor.
   bits of `x >> k` for `k` up to 64 are a part of whatever `x` is; for a larger `k`, and for a `>>` inside of `x`, the number
   shifted must be known to lie in `[0, 2^128)`. Every part has to be a word, a signed `long`, a constant or such a variable.
   One read of the whole number takes the variable back. Arrays and what a closure computes are never two `long`.
+- `===`, `!==`, `<`, `<=`, `>` and `>=` of two such numbers, or of one and a word, a constant or a field, compare the high
+  words, and the low ones where those are the same ([#3866](https://github.com/Hawkynt/Polypiler/issues/3866)). Both numbers
+  have to be known to lie in `[0, 2^128)`; any other comparison reads the whole numbers.
 - Such a number stays two `long` across the calls inside of the module
   ([#3645](https://github.com/Hawkynt/Polypiler/issues/3645)). The copy `<name>$word` takes a parameter of 128 bits as
   `<parameter>$low` and `<parameter>$high`, as `_permute` of `random/pcg` does, where every call gives it a pair. The JVM
@@ -423,7 +426,10 @@ it overrides has no copy, and neither has a constructor.
 - An internal field that is read that way is two fields ([#3630](https://github.com/Hawkynt/Polypiler/issues/3630)):
   `_state` of `random/lehmer64` is `_state$low` and `_state$high`, both `public long`, which hold the number modulo 2^128.
   Every number the module stores there has to be computed as such a pair, and the object has to be in a variable, as
-  `this` is, but where the low 64 bits are enough. A field that only gets numbers in `[0, 2^128)` is known to hold one.
+  `this` is, but where the low 64 bits are enough. What a field holds is known as the range of all numbers the module
+  puts there, a word at least ([#3866](https://github.com/Hawkynt/Polypiler/issues/3866)): the components of
+  `random/lfsr258` go up to 93 bits, and shifted to the left they still are below 2^128. A range that has grown eight
+  times goes on in large steps.
   The field stays one `BigInteger` where a class cannot be declared anew (see the next point), where a closure needs more
   than its low 64 bits, and where a field `<name>$low` or `<name>$high` exists already.
 - A global of the module that nothing writes and whose first value is a constant of BigInt, as the mask of 128 bits

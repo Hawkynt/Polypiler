@@ -22,7 +22,7 @@ namespace Polypiler.Core.Backends.Jvm;
 /// Arrays and lists that never leave the module hold words (<see cref="JvmWordArrays"/>, #3420), and so do the internal
 /// fields of a class (<see cref="JvmWordFields"/>, #3577), also those of arrays (#3588) and those of which only the low
 /// 64 bits are read (#3611), as <c>x &gt;&gt; 56 &amp; 255</c> does (#3713). A number of which the 64 bits above are wanted too, as those of a product of two words, is two
-/// words (#3629), in an internal field as well (#3630). Other ones keep their <c>BigInteger</c>: they are part of the
+/// words (#3629), in an internal field as well (#3630), and so is one that is compared (#3866). Other ones keep their <c>BigInteger</c>: they are part of the
 /// interface of the generated classes. That what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so
 /// that another number, which only a caller can have put there, is an <c>ArithmeticException</c> and no wrong result.
 /// </summary>
@@ -307,6 +307,7 @@ internal static partial class JvmWords {
       IrBinary { Op: IrBinaryOp.And } or IrConvert { Contract: IrConversion.Wrap, Operand.Type.Integral.IsInteger: true } or IrIntrinsic { Op: IrIntrinsicOp.SignExtend or IrIntrinsicOp.ZeroExtend } when expression.Type.Integral.IsInteger => this.Cut(expression, expression.Type.Integral.Bits),
       IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual, Left: { Type.IsBigInt: true } left, Right: var right } comparison when this.IsWord(left) && this.IsWord(right) && (this.IsComputed(left) || this.IsComputed(right))
         => comparison with { Left = this.Low(left), Right = this.Low(right) },
+      IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual, Left.Type.IsBigInt: true } comparison => this.OfPairs(comparison) ?? this.Inside(expression),
       _ => this.Inside(expression)
     };
 

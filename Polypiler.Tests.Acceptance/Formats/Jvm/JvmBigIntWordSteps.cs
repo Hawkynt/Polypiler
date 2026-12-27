@@ -482,6 +482,38 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  // Two of the five components of LFSR258 by Pierre L'Ecuyer, as Cipher writes them; the values of the scenarios are those of node.
+  [Given("^the JavaScript module of a generator that checks its seed (word by word|by a difference)$")]
+  public void GivenACheckedState(string what) => this.Import($$"""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    export class Generator {
+      /** @param {bigint} seed */
+      constructor(seed) {
+        /** @type {bigint} */
+        this._a = seed & M;
+        /** @type {bigint} */
+        this._b = (seed ^ 0x9E3779B97F4A7C15n) & M;
+      }
+      /** @returns {boolean} */
+      small() { return {{(what.StartsWith("word", StringComparison.Ordinal) ? "this._a < 2n || this._b < 512n" : "this._a - this._b < -512n")}}; }
+      /** @returns {bigint} */
+      next() {
+        let b = ((this._a << 1n) ^ this._a) >> 53n;
+        this._a = ((this._a & 0xFFFFFFFFFFFFFFFEn) << 10n) ^ b;
+        b = ((this._b << 24n) ^ this._b) >> 50n;
+        this._b = ((this._b & 0xFFFFFFFFFFFFFE00n) << 5n) ^ b;
+        return (this._a ^ this._b) & M;
+      }
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const generator = new Generator(BigInt(text));
+      let word = generator.small() ? 1n : 2n;
+      for (let i = 0; i < 6; i++) word = ((word * 31n) ^ generator.next()) & M;
+      return (generator.small() ? word ^ 1n : word).toString();
+    }
+    """);
+
   // The values of the scenarios are those of node.
   [Given("^the JavaScript module of a mixer that shifts (words|numbers of 80 bits) by any count$")]
   public void GivenAnyCount(string what) => this.Import($$"""

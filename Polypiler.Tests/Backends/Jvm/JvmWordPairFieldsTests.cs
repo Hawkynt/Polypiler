@@ -103,7 +103,7 @@ public sealed class JvmWordPairFieldsTests {
     yield return Of("Read_ByAComplementAndANegation", Reads(Cut, "cut((~a._x ^ -a._x) >> 60n)"), Pair);
     yield return Of("Read_IntoAVariable", $"class A {{ constructor(n) {{ this._x = {Cut}; }} }}\nexport function f(n) {{ const a = new A(n); let v = a._x; v = v ^ 1n; return cut(v >> 9n).toString(); }}", Pair);
     yield return Of("Read_Whole", Reads(Cut, "a._x"), Big);
-    yield return Of("Read_ByAComparison", Reads(Cut, "cut(a._x >> 64n) + (a._x > 5n ? 1n : 2n)"), Big);
+    yield return Of("Read_ByAComparison", Reads(Cut, "cut(a._x >> 64n) + (a._x > 5n ? 1n : 2n)"), Pair);
     yield return Of("Read_ByADivision", Reads(Cut, "cut(a._x / 3n)"), Big);
     yield return Of("Read_OfAnObjectThatIsNoVariable", $"class A {{ constructor(n) {{ this._x = {Cut}; }} }}\nexport function f(n) {{ return cut(new A(n)._x >> 9n).toString(); }}", Big);
     yield return Of("Read_LowOfAnObjectThatIsNoVariable", Reads(Cut, "cut(a._x >> 9n) + cut(new A(3)._x)"), Pair);

@@ -180,6 +180,7 @@ public sealed class JvmWordPairsTests {
   [TestCase("let p = 1n; for (let i = 0; i < 9; i++) { const q = p * a + b; p = cut(q ^ (q >> 64n)); }", "p ^ a", "q")]
   [TestCase("let p = 0n; for (let i = 0; i < 9; i++) { p += a; if ((p & 1n) === 1n) continue; p *= b; }", "p >> 64n", "p")]
   [TestCase("let p = a; if (a > b) p = a * b; else p = b - a;", "p >> 64n", "p")]
+  [TestCase("const p = a * b;", "p > 5n ? p >> 64n : 1n", "p")]
   [TestCase("const p = a * b; const low = Number(p & 0xFFn);", "(p >> 64n) + BigInt(low)", "p")]
   public void AVariableReadInHalves_IsTwoLongs(string statements, string result, string variables) {
     var module = Two(statements, result);
@@ -190,7 +191,6 @@ public sealed class JvmWordPairsTests {
   }
 
   /// <summary>Test design 7: a variable that is read whole or that something else writes.</summary>
-  [TestCase("const p = a * b;", "p > 5n ? p >> 64n : 1n")]
   [TestCase("const p = a * b + a * b;", "p >> 65n")]
   [TestCase("const p = a * b;", "(p >> 64n) + BigInt(p.toString().length)")]
   [TestCase("const p = a * b; const q = p + 1n;", "(p >> 64n) + q / 3n")]
