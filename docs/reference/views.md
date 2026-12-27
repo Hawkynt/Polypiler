@@ -154,10 +154,12 @@ A typed array and a view of the same elements that reach one place - a parameter
 a conditional - make it a view, and the typed array goes in as the view of all of it (#2757): a write
 through the parameter is seen by the array, as it is in node, and no copy is made. A parameter JSDoc
 states as `uint8[]` and its kin is a view where a view of the stated elements reaches it. Two views that
-reach one place join what they view, whichever comes first. An array that may be `null` or `undefined`
-where a view is expected is refused with `PLY1102`, and so is a view that genuinely shares a buffer with
-another, as two views over one `ArrayBuffer` do. A view that escapes into a variable of the module
-or a closure is not imported yet. `for…of` over a plain `Array` is refused.
+reach one place join what they view, whichever comes first. An array or a view that may be `null`
+where a view is expected makes the place an optional memory, which traps on a read where it holds none, as
+node throws there (#2848, [ADR 0305](../adr/0305-optional-memory.md)). An array that may be `undefined`
+there is refused with `PLY1102`, and so is a view that genuinely shares a buffer with another, as two
+views over one `ArrayBuffer` do. A view that escapes into a variable of the module or a closure is not
+imported yet. `for…of` over a plain `Array` is refused.
 
 ## C# backend
 

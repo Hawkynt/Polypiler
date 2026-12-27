@@ -325,6 +325,7 @@ to `f32`, which would round twice.
 | C# `net2.0`, `net3.5` | none: `PLY1053` |
 | Visual Basic .NET, .NET Framework 4 and later | `System.Numerics.BigInteger` (#3280), a constant past 64 bits a `Private ReadOnly` field of the module; to `Double` the helper `PlyBigToDouble`; `PLY2656` on .NET Framework 2.0 and 3.5 |
 | C++, every profile | the value type `PlyBigInt` (#3239), a sign and 32-bit digits, allocated only where a result needs room for more than 288 bits (#3255), with the operators of C++'s own integers, converted from num-bigint (MIT); a parameter is `const PlyBigInt&` unless the function assigns it or a call may replace the place its argument is read from (#3350); a constant is one of the source file, `/` and `%` throw `std::domain_error` for a zero divisor, `fit<T>()` and `of_double` `std::overflow_error` |
+| VBScript 5.8 | a number up to 2^53 - 1, beyond it an array of the sign and limbs of 24 bits (#3499), the form of `i64` and `u64` as well (#3504); see [the VBScript backend](../architecture/VBSCRIPT-BACKEND.md#integers-past-253) |
 | JavaScript ES2020 and later | `BigInt`; division through `$udiv64`/`$urem64`, a trapping conversion through `$bigfit` |
 | JavaScript below ES2020 | none: `PLY1152` |
 | JVM bytecode, every profile | `java.math.BigInteger` (#2919), a constant a `static final` field of the module's class; the helpers `$bigOfU64` and `$bigToU64`, because it has no unsigned 64-bit conversion (a word from 2^63 on is made of its eight bytes, #3485), and `$bigOfDouble`, which traps for a NaN and an infinity with `ArithmeticException` |
@@ -375,8 +376,17 @@ it overrides has no copy, and neither has a constructor.
   most 16 bytes is at its end then.
 - `+`, `-`, `*`, `&`, `|`, `^`, the complement, the negation and `<<` by 0 to 63 are computed modulo 2^64 where
   a mask or a conversion keeps the low bits alone. `>>`, `/`, `%` and comparisons need operands that are words.
+- `x >> k` needs the low 64 bits of `x` alone where nothing above them is wanted
+  ([#3713](https://github.com/Hawkynt/Polypiler/issues/3713)): in `(x >> k) & 0xffn` for `k` up to 56, in a conversion to
+  32 bits for `k` up to 32. The count must be known to stay below that, as `8 * (7 - i)` in a loop over 8 bytes does. The
+  arithmetic, the shifts, the choices and the values behind an assignment between the shift and the mask hand on how
+  many bits are wanted. `S64$word` of
+  `block/darkcrypt-e2`, which takes its argument apart into bytes, is called with a `long`.
 - A variable that is read by one of those, by a conversion to text or to a `double`, or by a place outside of the
   function, and that may be no word there, stays a `BigInteger`, and so does what is assigned to it.
+- The value of an assignment that is used where it stands, as in `b = rot(b, 46, a += b)`, is read as the variable
+  behind the assignment is ([#3723](https://github.com/Hawkynt/Polypiler/issues/3723)): under a mask or as a parameter that
+  is a `long` its low 64 bits are enough, and `a` is a `long`. As a part of a number that is two `long` it is a `BigInteger`.
 - An array or a list of which every element is a word is a `long[]`, or a list of `long`, when only variables of the
   module's functions, parameters of functions only the module calls and results of such functions hold it
   ([#3420](https://github.com/Hawkynt/Polypiler/issues/3420)). Places between which the program carries a reference
