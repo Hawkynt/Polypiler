@@ -44,6 +44,15 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
   `ViewToArray`, `ViewLength`, `LoadLittle` and `LoadBig`, with the slices and reinterpretations between (#3563).
   Its container counts as read: a parameter is `const std::vector<T>&`, which takes a temporary, and an array
   nothing else writes is a `constexpr std::array`. A view kept in a variable and a volatile one stay as they are.
+- **What keeps the elements.** In .NET a view keeps its array alive. A `std::span` of C++ owns nothing, so an
+  array that nothing else keeps while a view of it is in scope - a new one, what a call returns, a variable of an
+  inner block or one written later - stands in a variable declared beside the view, `p_array` for `p` (#3870). A
+  view given another view takes over its array as a second `std::shared_ptr`; `stackalloc` that is one side of a
+  choice is a new array. A read-only view of constants written down in the source is made of a `static constexpr
+  std::array`, which a function may return a view of. A returned view of any other array the function made, a view
+  assigned inside an expression that would take over another one's array, and a view a call may make of either of
+  two such arrays are refused with `PLY1450`. An array that a called function replaces in a field, a global or an
+  element while a view of it is in use is not held.
 - **Endian access.** `LoadLittle`, `LoadBig`, `StoreLittle` and `StoreBig` take a view of bytes
   wherever they take a `u8[]`. On a view, a value outside it traps with `ArgumentOutOfRange`, as
   `BinaryPrimitives` on a span throws.

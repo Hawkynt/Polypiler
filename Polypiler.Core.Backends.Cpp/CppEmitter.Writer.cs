@@ -61,6 +61,10 @@ public static partial class CppEmitter {
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
       module = CppOperandOrder.Keep(CppReadViews.Narrow(module), this._steps, out this._order);
+      module = CppViewOwners.Hold(module, (function, construct) => {
+        this._currentFunction = function;
+        this.ReportUnsupportedConstruct(construct);
+      });
       this._module = module;
       this._functionMap.Clear();
       foreach (var fn in module.Functions)
