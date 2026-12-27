@@ -45,6 +45,14 @@ public sealed class JavaScriptLoopCounterTests {
     export function halfBy(n) { let c = 0; for (let i = 0; i < 3; i += 0.5) c++; return c + n; }
     export function byN(n) { let c = 0; for (let i = 0; i < 10; i += (n | 0) + 1) c++; return c; }
     export function lanes(n) { const t = new Array(50).fill(0); for (let x = 0; x < 5; ++x) for (let y = 0; y < 25; y += 5) { const i = 2 * (x + y); t[i] = x + y; t[i + 1] = x; } return t[n] + t[n + 1]; }
+    export function wrapped(n) { const t = new Array(50).fill(0); for (let y = 0; y < 25; y += 5) { const i = 2 * ((y + 5) % 25); t[i] = y; } return t[n]; }
+    export function belowBy(n) { let c = 0; for (let i = 2147483640; i < 2147483646; i += 2) c += i - 2147483640; return c + n; }
+    export function pastBelowBy(n) { let c = 0; for (let i = 2147483640; i < 2147483647; i += 2) c += i - 2147483640; return c + n; }
+    export function aboveBy(n) { let c = 0; for (let i = -2147483640; i > -2147483647; i -= 2) c++; return c + n; }
+    export function pastAboveBy(n) { let c = 0; for (let i = -2147483640; i > -2147483648; i -= 2) c++; return c + n; }
+    export function negativeBy(n) { let c = 0; for (let i = 0; i < 9; i += -3) { c++; if (c > n) break; } return c; }
+    export function againstBy(n) { let c = 0; for (let i = 10; i > 0; i += 3) { c++; if (c > n) break; } return c; }
+    export function bigBy(n) { let c = 0; for (let i = 0n; i < 10n; i += 3n) c++; return c + n; }
     """;
 
   private static ImportResult _imported = null!;
@@ -78,6 +86,8 @@ public sealed class JavaScriptLoopCounterTests {
   [TestCase("fives", 3, 53.0)]
   [TestCase("downBy", 0, 77.0)]
   [TestCase("edgeBy", 0, 6.0)]
+  [TestCase("belowBy", 0, 6.0)]
+  [TestCase("aboveBy", 0, 4.0)]
   public void TheCounterOfABoundedLoop_IsAnInt32(string function, int argument, double expected) {
     Assert.That(Function(function).Locals.Single(local => local.Name == "i").Type, Is.EqualTo(IrType.I32));
     Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, function, Typed(function, argument))), Is.EqualTo(expected));
@@ -112,6 +122,11 @@ public sealed class JavaScriptLoopCounterTests {
   [TestCase("halfBy", 0, 6.0)]
   [TestCase("byN", 0, 10.0)]
   [TestCase("byN", 2, 4.0)]
+  [TestCase("pastBelowBy", 0, 12.0)]
+  [TestCase("pastAboveBy", 0, 4.0)]
+  [TestCase("negativeBy", 1, 2.0)]
+  [TestCase("againstBy", 1, 2.0)]
+  [TestCase("bigBy", 0, 4.0)]
   public void AnyOtherCounter_StaysADouble(string function, int argument, double expected) {
     Assert.That(Function(function).Locals.Where(local => local.Name == "i").Select(local => local.Type), Has.None.EqualTo(IrType.I32));
     Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, function, Typed(function, argument))), Is.EqualTo(expected));
@@ -131,21 +146,24 @@ public sealed class JavaScriptLoopCounterTests {
 
   /// <summary>
   /// The lanes of a Keccak state (#3196, Cipher's asymmetric/cross.js KeccakF): a counter stepped by 5 is an int32, so the
-  /// index <c>2 * (x + y)</c> made of it is an integral tree, and O0030 makes the two variables named <c>i</c> of the
+  /// index <c>2 * (x + y)</c> or <c>2 * ((y + 5) % 25)</c> made of it is an integral tree, and O0030 makes the variables named <c>i</c> of the
   /// function integers.
   /// </summary>
-  [TestCase(0, 0.0)]
-  [TestCase(22, 12.0)]
-  [TestCase(48, 28.0)]
-  public void TheIndexOfALane_IsAnInteger(int argument, double expected) {
-    Assert.That(Function("lanes").Locals.Single(local => local.Name == "y").Type, Is.EqualTo(IrType.I32));
+  [TestCase("lanes", 0, 0.0)]
+  [TestCase("lanes", 22, 12.0)]
+  [TestCase("lanes", 48, 28.0)]
+  [TestCase("wrapped", 0, 20.0)]
+  [TestCase("wrapped", 10, 0.0)]
+  [TestCase("wrapped", 40, 15.0)]
+  public void TheIndexOfALane_IsAnInteger(string function, int argument, double expected) {
+    Assert.That(Function(function).Locals.Single(local => local.Name == "y").Type, Is.EqualTo(IrType.I32));
     var narrowed = IrIntegralFloats.Lower(_imported.Module!, IrType.I64);
-    var indices = narrowed.Functions.Single(function => function.Name == "lanes").Locals.Where(local => local.Name == "i").Select(local => local.Type).ToList();
+    var indices = narrowed.Functions.Single(lowered => lowered.Name == function).Locals.Where(local => local.Name == "i").Select(local => local.Type).ToList();
     Assert.That(indices, Is.Not.Empty);
     Assert.That(indices, Is.All.EqualTo(IrType.I32));
-    Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, "lanes", Typed("lanes", argument))), Is.EqualTo(expected));
-    Assert.That(Convert.ToDouble(IrInterpreter.Call(narrowed, "lanes", Typed("lanes", argument))), Is.EqualTo(expected));
-    Assert.That(Convert.ToDouble(_compiled.Method("lanes").Invoke(null, Typed("lanes", argument))), Is.EqualTo(expected));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, function, Typed(function, argument))), Is.EqualTo(expected));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(narrowed, function, Typed(function, argument))), Is.EqualTo(expected));
+    Assert.That(Convert.ToDouble(_compiled.Method(function).Invoke(null, Typed(function, argument))), Is.EqualTo(expected));
   }
 
   /// <summary>Happy path: a list filled from the counter is one of integers, not of doubles.</summary>
