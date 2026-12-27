@@ -29,6 +29,9 @@ public sealed class VBScriptArraySharingSteps(ScenarioWorkspace workspace) {
   public void TheMethodBody(string body)
     => this._module = PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap($"public static int F() {{ {body} }}"));
 
+  [Given("^the C# class body \"(.*)\"$")]
+  public void TheClassBody(string body) => this._module = PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap(body));
+
   [When("^it is translated to VBScript$")]
   public void Translated() => this._problems = VBScriptEmitter.Check(this._module!);
 
