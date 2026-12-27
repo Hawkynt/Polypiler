@@ -76,6 +76,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
 
     var members = new List<VnDeclaration>(structures);
     members.AddRange(this.RegexFields(module));
+    members.AddRange(this.SharedFields(module));
     members.AddRange(this.BigFields(module));
     foreach (var constant in module.Constants)
       members.Add(this.Constant(constant));
@@ -124,7 +125,7 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
 
     header.AddRange(FloatManifest.Lines(module, mode, VisualBasicEmitter.NetRuntime));
     header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
-    return new VnModule(moduleName, header, members);
+    return new VnModule(moduleName, header, members) { Imports = this._importsConstants ? ["Microsoft.VisualBasic"] : [] };
   }
 
   private void NameFunctions(IrModule module) {
@@ -220,6 +221,8 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
         return VbNetHelpers.SegmentOf(this.TypeName(viewed));
       case { IsList: true, Element: { } item }:
         return VbNetHelpers.ListOf(this.TypeName(item));
+      case { Kind: IrTypeKind.Map or IrTypeKind.Set } when this.KeyedName(type) is { } name:
+        return name;
       case { IsString: true }:
         return "String";
       case { IsOptional: true, Underlying: { IsOptionalReference: true } held }:
@@ -277,15 +280,15 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
     _ => new VnLiteral("Nothing")
   };
 
-  /// <summary>A module constant: a scalar or a string as <c>Const</c> where its literal is constant, a table as a read-only array.</summary>
+  /// <summary>A module constant: a string as <c>Const</c>, a scalar too where its literal is constant, a table as a read-only array.</summary>
   private VnDeclaration Constant(IrModuleConst constant) {
     var name = this._constants[constant.Name];
     if (constant.Type.Element is not { } element) {
       var value = constant.Type.IsString ? this.Text(constant.Strings.Count > 0 ? constant.Strings[0] : "") : Literal(constant.Type, constant.Values.Count > 0 ? constant.Values[0] : 0);
-      return new VnField(value is VnLiteral { IsConstant: false } or VnBinary ? "Private ReadOnly" : "Private Const", name, this.TypeName(constant.Type), value);
+      return new VnField(value is VnLiteral { IsConstant: false } ? "Private ReadOnly" : "Private Const", name, this.TypeName(constant.Type), value);
     }
 
-    var elements = element.IsString ? constant.Strings.Select(this.Text).ToList() : constant.Values.Select(value => Literal(element, value)).ToList();
+    var elements = element.IsString ? constant.Strings.Select(text => this.Text(text, true)).ToList() : constant.Values.Select(value => Literal(element, value)).ToList();
     return new VnField("Private ReadOnly", name, this.TypeName(constant.Type), new VnNewArray(this.TypeName(element), null, elements));
   }
 
@@ -299,13 +302,21 @@ internal sealed partial class VbNetWriter(VisualBasicProfile profile, VbNetCapab
 
   /// <summary>The statements of a function or a lambda, a value returned at the end where the compiler does not see that none is needed.</summary>
   private List<VnStatement> Ended(List<VnStatement> body, IrType result) {
-    if (result.Representation != IrType.Void && body is not [.., VnReturn or VnThrow])
+    if (result.Representation != IrType.Void && !Leaves(body))
       body.Add(new VnReturn(this.Default(result)));
     return body;
   }
 
+  /// <summary>Whether control never reaches the end of a block: it returns or throws there, or in both branches of an <c>If</c> (#3300).</summary>
+  private static bool Leaves(IReadOnlyList<VnStatement> body) => body is [.., var last] && last switch {
+    VnReturn or VnThrow => true,
+    VnIf { Else: { } otherwise } branch => Leaves(branch.Then) && Leaves(otherwise),
+    _ => false
+  };
+
   private List<VnStatement> Body(IrFunction function) {
     this._captured = IrClosures.Captured(function.Body);
+    this.Measure(function.Body);
     return this.Ended(this.Statements(function.Body), function.ReturnType);
   }
 

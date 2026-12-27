@@ -6,7 +6,7 @@ using NUnit.Framework;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -56,18 +56,11 @@ public sealed class JvmLowWordSteps {
           public static void main(String[] args) { System.out.println(LowWords.Run({{this._arguments}}{{value}})); }
         }
         """);
-      Succeeds("javac", ["-cp", ".", "Harness.java"], work);
-      this._printed = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness"], work).Trim();
-      this._listing = Succeeds("javap", ["-p", "-c", "LowWords.class"], work).Split('\n');
+      this._printed = JvmTools.Harness(work);
+      this._listing = JvmTools.Listing(work, ["-p", "-c", "LowWords.class"]).Split('\n');
     } finally {
       Directory.Delete(work, true);
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output;
   }
 
   [Then("^java prints (-?[0-9]+)$")]

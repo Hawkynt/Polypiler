@@ -212,7 +212,7 @@ public static partial class JvmEmitter {
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName, flags, superInternal, ifaces);
 
       foreach (var field in cls.Fields)
-        writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic, JvmTypeMapper.SanitizeIdentifier(field.Name), this._names.Descriptor(field.Type)));
+        writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic, JvmTypeMapper.SanitizeIdentifier(field.Name), this._names.Descriptor(this._wordFields.IsHeld(field) ? IrType.U64 : field.Type)));
 
       // Constructors
       if (cls.Constructors.Count == 0) {
@@ -512,7 +512,20 @@ public static partial class JvmEmitter {
         this.Code.EmitInvoke(JvmOpcode.Invokespecial, internalName, "<init>", ctorDesc, argSlots.Count);
       }
 
+      /// <summary>Reads a field of BigInt that is a <c>long</c>.</summary>
+      private void EmitWordField(IrFieldLoad load) {
+        this.EmitExpr(load.Target);
+        this.Code.EmitField(JvmOpcode.Getfield, this.FieldOwnerInternalName(load.Target.Type, load.Field),
+          JvmTypeMapper.SanitizeIdentifier(load.Field.Name), this.Names.Descriptor(IrType.U64), VType.Long);
+      }
+
       private void EmitFieldLoad(IrFieldLoad load) {
+        if (this._owner._wordFields.IsHeldLoad(load)) {
+          this.EmitWordField(load);
+          this.EmitToBig(IrType.U64);
+          return;
+        }
+
         if (load.Target.Type.ClassType is { } cls && IrExceptionClass.IsException(cls)
             && (load.Field == IrExceptionClass.Message || load.Field == IrExceptionClass.InnerException)) {
           this.EmitExceptionFieldLoad(load);
@@ -541,10 +554,12 @@ public static partial class JvmEmitter {
         else
           this.EmitStructPlace(store.Target);
 
-        this.EmitExpr(store.Value);
+        // A field of BigInt that is a long gets the word its value is made of.
+        var (value, type) = this._owner._wordFields.IsHeld(store.Field) ? (((IrConvert)store.Value).Operand, IrType.U64) : (store.Value, store.Field.Type);
+        this.EmitExpr(value);
         var ownerInternal = this.FieldOwnerInternalName(store.Target.Type, store.Field);
         this.Code.EmitField(JvmOpcode.Putfield, ownerInternal, JvmTypeMapper.SanitizeIdentifier(store.Field.Name),
-          this.Names.Descriptor(store.Field.Type), this.VTypeOf(store.Field.Type));
+          this.Names.Descriptor(type), this.VTypeOf(type));
       }
 
       private void EmitMethodCall(IrMethodCall call) {

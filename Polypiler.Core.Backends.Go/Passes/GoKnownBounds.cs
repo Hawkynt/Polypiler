@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.Analysis;
+using Polypiler.Core.Analysis.Dataflow;
+using Polypiler.Core.Analysis.Range;
+using Polypiler.Core.Analysis.Relational;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Go.Passes;
+
+/// <summary>
+/// The part of O0008 the Go backend runs (#3334): the lower or the higher of two integers is the one that always is,
+/// <c>min(int32(i), length)</c> behind the test <c>i &lt; length</c> of a loop. JavaScript clamps every start and count
+/// of a part of a string. The answer comes from the intervals of the operands, or from what the range and
+/// relational analyses know in front of the statement.
+/// </summary>
+public sealed class GoKnownBounds {
+
+  /// <summary>The most statements an analysis visits: one repeats a loop for every pass over the loops around it.</summary>
+  private const long Budget = 20_000;
+
+  private static readonly ValueRange _lengths = new(0, int.MaxValue);
+
+  /// <summary>The variables that hold a length for as long as they live.</summary>
+  private readonly HashSet<IrLocal> _held;
+
+  private readonly Func<IrLocal, bool> _mayBeNull;
+
+  /// <summary>What holds in front of a statement; <see langword="null"/> in a function whose variables change where no assignment stands.</summary>
+  private (RangeAnalysis Ranges, RelationalAnalysis Relations)? _facts;
+
+  private GoKnownBounds(IrFunction function, Lazy<GoNullness> nulls) {
+    this._mayBeNull = local => nulls.Value.MayBeNull(function.Name, local);
+    var nodes = IrTree.Nodes(function.Body).ToList();
+    var blocks = Blocks(function.Body).ToList();
+    var bound = IrReferences.Bound(function);
+    var isPlain = bound.Count == 0 && !nodes.Any(node => node is IrBlockValue) && blocks.Distinct(ReferenceEqualityComparer.Instance).Count() == blocks.Count;
+    if (isPlain)
+      this._facts = (new RangeAnalysis(function, Budget), new RelationalAnalysis(function, Budget));
+
+    var written = isPlain ? TreeDataflow<ValueRange>.Assigned(function.Body).Concat(nodes.OfType<IrLambda>().SelectMany(lambda => lambda.Captures.Concat(lambda.Parameters).Concat(lambda.Locals))).CountBy(local => local).ToDictionary() : [];
+    this._held = [.. blocks.SelectMany(block => block.Statements).OfType<IrDeclare>().Where(declaration => declaration.Initializer is { } value && IsLength(value) && written.GetValueOrDefault(declaration.Local) == 1).Select(declaration => declaration.Local)];
+  }
+
+  /// <summary>The module without the bounds whose answer is known.</summary>
+  /// <param name="module">The module.</param>
+  /// <returns>The module rebuilt, or itself where it has none.</returns>
+  public static IrModule Run(IrModule module) {
+    ArgumentNullException.ThrowIfNull(module);
+    var nulls = new Lazy<GoNullness>(() => GoNullness.Of(module));
+    var functions = module.Functions.Select(function => {
+      if (!IrTree.Nodes(function.Body).Any(node => node is IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Type.IsInteger: true }))
+        return function;
+
+      var body = new GoKnownBounds(function, nulls).Block(function.Body, true);
+      return ReferenceEquals(body, function.Body) ? function : function with { Body = body };
+    }).ToList();
+    return Same(functions, module.Functions) ? module : module with { Functions = functions };
+  }
+
+  private static bool Same<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : class
+    => left.Zip(right).All(pair => ReferenceEquals(pair.First, pair.Second));
+
+  private static IEnumerable<IrBlock> Blocks(IrBlock block)
+    => block.Statements.SelectMany(statement => statement is IrBlock inner ? [inner] : IrTree.Blocks(statement)).SelectMany(Blocks).Prepend(block);
+
+  private static bool IsLength(IrExpr expression)
+    => expression is IrArrayLength or IrIntrinsic { Op: IrIntrinsicOp.StrLength or IrIntrinsicOp.ViewLength } or IrCollection { Op: IrCollectionOp.ListCount };
+
+  /// <summary>A block without such bounds; the block itself where it has none.</summary>
+  /// <param name="block">The block.</param>
+  /// <param name="isOwn">Whether it is one of the function, not of a closure.</param>
+  private IrBlock Block(IrBlock block, bool isOwn) {
+    var statements = block.Statements.Select((statement, index) => this.Statement(statement, isOwn ? new ProgramPoint(block, index) : null)).ToList();
+    return Same(statements, block.Statements) ? block : new IrBlock(statements);
+  }
+
+  private IrStmt Statement(IrStmt statement, ProgramPoint? point) {
+    if (statement is IrBlock inner)
+      return this.Block(inner, point is not null);
+
+    var expressions = IrTree.Expressions(statement);
+    // The condition of a loop and a filter run again behind the statement's own blocks.
+    var before = statement is IrWhile or IrFor or IrDoWhile or IrTry || expressions.Any(expression => TreeDataflow<ValueRange>.Writes(expression).Count > 0) ? null : point;
+    var written = expressions.Select(expression => this.Expression(expression, before)).ToList();
+    var blocks = IrTree.Blocks(statement);
+    var bodies = blocks.Select(block => this.Block(block, point is not null)).ToList();
+    return Same(written, expressions) && Same(bodies, blocks) ? statement : IrTree.With(statement, written, bodies);
+  }
+
+  private IrExpr Expression(IrExpr expression, ProgramPoint? point) {
+    if (expression is IrLambda lambda)
+      return this.Block(lambda.Body, false) is var body && ReferenceEquals(body, lambda.Body) ? lambda : lambda with { Body = body };
+
+    var operands = IrTree.Operands(expression);
+    var written = operands.Select(operand => this.Expression(operand, point)).ToList();
+    if (!Same(written, operands))
+      expression = IrTree.With(expression, written);
+
+    return expression is IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Type.IsInteger: true } bound ? this.Chosen(bound, point) ?? bound : expression;
+  }
+
+  /// <summary>The operand a bound always is; <see langword="null"/> where that is open, or the other one has to be evaluated.</summary>
+  private IrExpr? Chosen(IrIntrinsic bound, ProgramPoint? point) {
+    var (left, right) = bound.Op == IrIntrinsicOp.Min ? (bound.Arguments[0], bound.Arguments[1]) : (bound.Arguments[1], bound.Arguments[0]);
+    // left is the result where left <= right: the lower one, or for the higher one the operands exchanged.
+    if (this.IsIdle(bound.Arguments[1]) && this.Holds(left, right, point))
+      return bound.Arguments[0];
+
+    return this.IsIdle(bound.Arguments[0]) && this.Holds(right, left, point) ? bound.Arguments[1] : null;
+  }
+
+  /// <summary>Whether an expression has no effect and never traps.</summary>
+  private bool IsIdle(IrExpr expression)
+    => expression is IrIntrinsic { Op: IrIntrinsicOp.StrLength, Arguments: [IrLocalRef text] } ? !this._mayBeNull(text.Local) : IrPurity.IsTrapFreeNode(expression) && IrPurity.Operands(expression).All(this.IsIdle);
+
+  /// <summary>Whether one integer is never above another.</summary>
+  private bool Holds(IrExpr low, IrExpr high, ProgramPoint? point) {
+    if (this.Range(low, point).Max <= this.Range(high, point).Min)
+      return true;
+
+    // Behind the conversions that keep the value, on 64 bits: a relation of i says nothing of int32(i) by itself.
+    return point is { } at && this.Wide(low, at) is { } below && this.Wide(high, at) is { } above
+      && this.Known(at, [low, high], facts => facts.Relations.Decide(new IrBinary(IrBinaryOp.LessOrEqual, below, above), at) == Truth.True, false);
+  }
+
+  /// <summary>An integer without the conversions that keep it, as an <c>i64</c>; <see langword="null"/> for one that may be none.</summary>
+  private IrExpr? Wide(IrExpr expression, ProgramPoint point) {
+    while (expression is IrConvert { Operand: { Type.IsInteger: true } operand } && ValueRange.Of(expression.Type).Covers(this.Range(operand, point)))
+      expression = operand;
+
+    return expression.Type == IrType.I64 ? expression : ValueRange.Of(IrType.I64).Covers(ValueRange.Of(expression.Type)) ? new IrConvert(IrType.I64, expression) : null;
+  }
+
+  /// <summary>The interval of an integer.</summary>
+  private ValueRange Range(IrExpr expression, ProgramPoint? point) {
+    var type = ValueRange.Of(expression.Type);
+    switch (expression) {
+      case IrLocalRef read when this._held.Contains(read.Local):
+        return _lengths;
+      case var _ when IsLength(expression):
+        return _lengths;
+      case IrConvert { Operand: { Type.IsInteger: true } operand }:
+        return this.Range(operand, point) is var kept && type.Covers(kept) ? kept : type;
+      case IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Arguments: [var first, var second] } bound:
+        var (left, right) = (this.Range(first, point), this.Range(second, point));
+        return bound.Op == IrIntrinsicOp.Min ? new(Int128.Min(left.Min, right.Min), Int128.Min(left.Max, right.Max)) : new(Int128.Max(left.Min, right.Min), Int128.Max(left.Max, right.Max));
+      case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract } sum:
+        var (one, other) = (this.Range(sum.Left, point), this.Range(sum.Right, point));
+        var exact = sum.Op == IrBinaryOp.Add ? new ValueRange(one.Min + other.Min, one.Max + other.Max) : new ValueRange(one.Min - other.Max, one.Max - other.Min);
+        return type.Covers(exact) ? exact : type;
+      case IrConst constant:
+        return ValueRange.Of(IrOperators.Number(constant.Type, constant.Value));
+      default:
+        return point is { } at && this.Known(at, [expression], facts => facts.Ranges.At(expression, at), type) is { IsEmpty: false } known ? known : type;
+    }
+  }
+
+  /// <summary>What the analyses answer at a point; the fallback where they do not reach.</summary>
+  private T Known<T>(ProgramPoint point, IReadOnlyList<IrExpr> values, Func<(RangeAnalysis Ranges, RelationalAnalysis Relations), T> ask, T fallback) {
+    if (this._facts is not { } facts || !values.SelectMany(IrTree.Nodes).OfType<IrLocalRef>().All(read => facts.Ranges.Layout.Defined(read.Local, point)))
+      return fallback;
+
+    try {
+      return ask(facts);
+    } catch (FactBudgetException) {
+      this._facts = null;
+      return fallback;
+    }
+  }
+
+}

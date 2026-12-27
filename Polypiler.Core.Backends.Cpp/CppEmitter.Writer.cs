@@ -401,7 +401,7 @@ public static partial class CppEmitter {
 
         var form = this._forms.Of(global);
         var type = this.CppType(global.Type, inHeader: false, form);
-        var init = global.Initializer is { } expr ? this.EmitExpr(expr) : this.DefaultValue(global.Type, form);
+        var init = global.Initializer is { } expr ? this.EmitAlone(expr) : this.DefaultValue(global.Type, form);
         text.Append(type).Append(' ').Append(name).Append(" = ").Append(init).Append(";\n");
       }
     }
@@ -731,6 +731,14 @@ public static partial class CppEmitter {
         return;
       foreach (var header in CppHelpers.Get(name).Headers)
         this._sourceIncludes.Add(header);
+    }
+
+    /// <summary>Uses the last of the helpers, with the ones it calls in front of it.</summary>
+    private string Helper(params ReadOnlySpan<string> names) {
+      foreach (var name in names)
+        this.UseHelper(name);
+
+      return names[^1];
     }
 
     private string Temp(string prefix = "ply_t")

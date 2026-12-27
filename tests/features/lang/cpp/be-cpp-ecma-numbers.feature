@@ -14,7 +14,7 @@ Feature: C++ backend: ECMA-262 number conversions
       | cpp/cpp20 |
       | cpp/cpp23 |
 
-  Scenario: parseFloat is still refused
-    Given the JavaScript source "export function f(s) { return parseFloat(s); }" of a string s
+  Scenario: parseInt with a radix that is no literal is refused
+    Given the JavaScript source "export function f(s) { return parseInt(s, s.length); }" of a string s
     When it is translated to C++ for "cpp/cpp20"
-    Then it is refused with "PLY1452"
+    Then it is refused with "PLY1102"
