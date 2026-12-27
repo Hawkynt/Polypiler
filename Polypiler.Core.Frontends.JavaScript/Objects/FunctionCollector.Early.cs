@@ -151,6 +151,16 @@ internal sealed partial class FunctionCollector {
           this.Scan(assignment.Right, assignment);
           this._assigned.Add(key);
           break;
+        // A store through a setter of the class no class overrides runs the setter: what it assigns is assigned.
+        case ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Object: ThisExpression, Computed: false } stored } store }
+            when Binder.KeyOf(stored) is { } key && owner.Member(MemberKind.Setter, key) is { IsOverridden: false, Function.Body: { } body } setter && !inlining.Contains(setter):
+          this.Scan(store.Right, store);
+          inlining.Add(setter);
+          if (this.Run(body, inlining) is { } stops)
+            this._assigned = stops;
+
+          inlining.Remove(setter);
+          break;
         case ExpressionStatement { Expression: CallExpression { Callee: MemberExpression { Object: ThisExpression, Computed: false } callee } call }
             when Binder.KeyOf(callee) is { } called && owner.Member(MemberKind.Method, called) is { IsOverridden: false, Function.Body: { } run } method && !inlining.Contains(method):
           foreach (var argument in call.Arguments)
@@ -549,6 +559,9 @@ internal sealed partial class FunctionCollector {
 
     private readonly Dictionary<Candidate, (HashSet<string> Reads, List<Candidate> Callees)> _functions = [];
 
+    /// <summary>The local functions whose bodies <see cref="IsSafe"/> is looking into, so that one calling itself is not safe.</summary>
+    private readonly HashSet<IFunction> _entered = [];
+
     public Reach(IReadOnlyList<Candidate> candidates, IReadOnlyList<ClassModel> classes) {
       this._named = candidates.Where(candidate => candidate is { Class: null, IsProperty: false })
         .Concat(classes.Select(type => type.Initial).OfType<Candidate>()).ToLookup(candidate => candidate.Class is { } type ? type.Name : candidate.Name);
@@ -589,9 +602,23 @@ internal sealed partial class FunctionCollector {
           && Library.Contains(library) && !this._keyed.Contains(library) && ordinary(receiver))
         return true;
 
+      // A call of an arrow or a function the constructor declares in a local runs its body: safe where that throws nothing and calls only what is safe.
+      if (call is CallExpression { Callee: Identifier local } && !this._named.Contains(local.Name) && owner.Constructor?.Function is Node constructor
+          && Descendants(constructor, true).OfType<VariableDeclarator>().Where(declarator => declarator.Id is Identifier { Name: var declared } && declared == local.Name).ToList() is [{ Init: IFunction body }]
+          && this._entered.Add(body)) {
+        try {
+          var inner = Descendants((Node)body, true).Skip(1).ToList();
+          return !inner.Any(node => node is ThrowStatement) && inner.Where(node => node is CallExpression or NewExpression).All(node => this.IsSafe(node, owner, ordinary));
+        } finally {
+          this._entered.Remove(body);
+        }
+      }
+
       List<Candidate> callees = (call is CallExpression invoked ? invoked.Callee : ((NewExpression)call).Callee) switch {
         Identifier named => [.. this._named[named.Name]],
         Super when owner.Base?.Initial is { } initial => [initial],
+        // Base.call(this, …) of ECMAScript 5 runs the function Base.
+        MemberExpression { Computed: false, Object: Identifier function, Property: Identifier { Name: "call" or "apply" } } when this._named.Contains(function.Name) => [.. this._named[function.Name]],
         MemberExpression member when Binder.KeyOf(member) is { } key => [.. this._keyed[key]],
         _ => []
       };
@@ -610,6 +637,9 @@ internal sealed partial class FunctionCollector {
         switch (inner) {
           case CallExpression { Callee: Super } when owner?.Base?.Initial is { } initial:
             found.Add(initial);
+            break;
+          case CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier function, Property: Identifier { Name: "call" or "apply" } } } call:
+            found.AddRange(call.Arguments.Prepend(function).OfType<Identifier>().SelectMany(named => this._named[named.Name]));
             break;
           case CallExpression call:
             found.AddRange(call.Arguments.Prepend(call.Callee).OfType<Identifier>().SelectMany(named => this._named[named.Name]));
