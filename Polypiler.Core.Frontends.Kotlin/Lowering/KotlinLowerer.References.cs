@@ -86,6 +86,17 @@ internal sealed partial class KotlinLowerer {
 
     if (reference.Receiver is null) {
       var callee = new KName(name) { At = at };
+      // A local function (#3759): the lambda calls it as a call of its name does, passing the values it reads as they are then.
+      // Its signature ends with the values it reads, which the call passes and the reference does not take.
+      if (this.Scope.FindFunction(name) is { } local) {
+        var own = local.Signature.Parameters.Count - local.Captures.Count;
+        var declared = local.Signature with {
+          Parameters = [.. local.Signature.Parameters.Take(own)],
+          Declaration = local.Signature.Declaration with { Parameters = [.. local.Signature.Declaration.Parameters.Take(own)] }
+        };
+        return new Referent([declared], null, null, (_, arguments) => Call(callee, arguments));
+      }
+
       foreach (var container in this.Containers) {
         if (this.MethodsOf(container, name) is { } methods && this.ThisOf(container) is not null)
           return new Referent(methods, null, null, (_, arguments) => Call(callee, arguments));
