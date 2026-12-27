@@ -107,7 +107,7 @@ public sealed class KotlinLaterDeclarationsTests {
     + "class Pass {\n  val a = M(DoubleArray(9) { it * 1.0 }).let { m -> m[1, 2] }\n  val b = M(DoubleArray(9) { it + 0.5 })[2, 0]\n  val c = M(DoubleArray(3) { 1.0 }).total()\n  val d = B().g()\n}\n"
     + "object T {\n  internal fun printed(value: Float): Float = printed(value.toDouble())\n  internal fun printed(value: Double): Float = BigDecimal(value).setScale(6, RoundingMode.HALF_EVEN).toFloat()\n"
     + "  class Pass {\n    val luma = M(DoubleArray(9) { it / 7.0 }).let { m -> FloatArray(3) { printed(m[1, it]) } }\n  }\n}\n"
-    + "fun f(k: Int): String = Pass().run { \"${a.toInt()} ${(b * 2).toInt()} ${c.toInt()} $d\" } + \" \" + T.Pass().luma.joinToString(\",\") { \"${(it * 1000000).toInt()}\" }";
+    + "fun f(k: Int): String = Pass().let { p -> \"${p.a.toInt()} ${(p.b * 2).toInt()} ${p.c.toInt()} ${p.d}\" } + \" \" + T.Pass().luma.joinToString(\",\") { \"${(it * 1000000).toInt()}\" }";
 
   // An initializer that calls a method of another class, plain, as an operator and an override, in a lambda and with an object's overloads (#3365).
   [Test]
