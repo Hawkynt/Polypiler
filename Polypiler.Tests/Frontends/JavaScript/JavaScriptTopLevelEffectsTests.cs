@@ -132,6 +132,75 @@ public sealed class JavaScriptTopLevelEffectsTests {
   }
 
   /// <summary>
+  /// Error path: a function of the language or a timer is no host the file registers with, and an argument that calls, stores or
+  /// counts does something itself: node runs each of them, so none is left out - it is refused by name.
+  /// </summary>
+  [TestCase("Number(run());")]
+  [TestCase("BigInt('x');")]
+  [TestCase("setTimeout(run, 0);")]
+  [TestCase("Register(run());")]
+  [TestCase("let count = 0; Register(count = 5);")]
+  [TestCase("let count = 0; Register(count++);")]
+  [TestCase("Register([run()]);")]
+  public void CallsThatDoSomethingThemselves_AreNoHostCalls(string statement) {
+    var imported = JavaScriptFrontend.Import("called.js", "function run() {\nconsole.log('ran'); return 5; }\n" + statement);
+    Assert.That(imported.Caveats.Select(caveat => caveat.Id), Does.Not.Contain(JavaScriptFrontend.HostCall));
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => (diagnostic.Code, diagnostic.Line)),
+      Has.Some.EqualTo(("PLY1102", 3)));
+  }
+
+  /// <summary>Happy path: a conversion of the language around a call runs the call; it was left out as a host's. Node writes ran.</summary>
+  [Test]
+  public void AConversionAroundACall_RunsTheCall()
+    => Assert.That(Written(Imported("converted.js", "function run() { console.log('ran'); return 5; }\nString(run());").Module!), Is.EqualTo("ran\n"));
+
+  /// <summary>Equivalence class: what a host call is handed - a function written there, an object, a literal of names - does nothing by itself.</summary>
+  [TestCase("Register(() => twice(2));")]
+  [TestCase("Register({ twice, size: -1 }, [1, 2]);")]
+  [TestCase("Register(new Box());")]
+  public void HostCalls_MayBeHandedWhatDoesNothing(string statement) {
+    var imported = Imported("handed.js", "class Box { constructor() { this.side = 1; } }\nfunction twice(n) { return n * 2; }\n" + statement);
+    Assert.That(imported.Caveats.Select(caveat => caveat.Id), Does.Contain(JavaScriptFrontend.HostCall));
+  }
+
+  /// <summary>
+  /// Boundary: a name read before its <c>const</c>, <c>let</c> or <c>class</c> is a ReferenceError in node, so the statement is
+  /// not left out; after it, and for a function or a <c>var</c>, which are there from the start, it does nothing.
+  /// </summary>
+  [TestCase("if (!later) { }\nconst later = 1;", false)]
+  [TestCase("void later;\nlet later = 1;", false)]
+  [TestCase("void later;\nclass later { }", false)]
+  [TestCase("const later = 1;\nif (!later) { }", true)]
+  [TestCase("void later;\nvar later = 1;", true)]
+  [TestCase("void later;\nfunction later() { return 1; }", true)]
+  public void ANameReadBeforeItIsDeclared_IsNotLeftOut(string statements, bool leftOut) {
+    var imported = JavaScriptFrontend.Import("early.js", "function f(n) { return n; }\n" + statements);
+    var refused = imported.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+    Assert.That(!refused && imported.Module!.Initializer is null, Is.EqualTo(leftOut), string.Join("; ", imported.Diagnostics));
+  }
+
+  /// <summary>Error path: a name the file imports is declared, so a call of it is no host's; a module the translation does not link is refused by name.</summary>
+  [TestCase("import { g } from './lib.mjs';\ng(1);")]
+  [TestCase("import g from './lib.mjs';\ng(1);")]
+  [TestCase("import * as g from './lib.mjs';\ng(1);")]
+  public void ACallOfAnImportedName_IsNoHostCall(string source) {
+    var imported = JavaScriptFrontend.Import("importing.mjs", source + "\nexport function f(n) { return n; }");
+    Assert.That(imported.Caveats.Select(caveat => caveat.Id), Does.Not.Contain(JavaScriptFrontend.HostCall));
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Code), Has.Some.EqualTo("PLY1102"));
+  }
+
+  /// <summary>Freezing a literal nothing reads does nothing; freezing what the file calls for runs or is refused.</summary>
+  [TestCase("const D = Object.freeze({ A: 'a' });", true)]
+  [TestCase("Object.freeze([1, 2]);", true)]
+  [TestCase("const D = Object.freeze({ A: missing });", false)]
+  [TestCase("const D = Object.freeze({ A: 'a' });\nconsole.log(D.A);", false)]
+  public void AFrozenLiteral_IsLeftOutWhereNothingReadsIt(string statements, bool leftOut) {
+    var imported = JavaScriptFrontend.Import("frozen.js", "function f(n) { return n; }\n" + statements);
+    var refused = imported.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+    Assert.That(!refused && imported.Module!.Initializer is null, Is.EqualTo(leftOut), string.Join("; ", imported.Diagnostics));
+  }
+
+  /// <summary>
   /// A store at the top level runs as the module loads, as it would in a function: into an element of a list and a field of
   /// an object of a class of the file. Node writes 11. One into an object literal after it is built is refused by name, in a
   /// function as at the top level.
