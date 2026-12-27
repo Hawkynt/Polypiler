@@ -118,4 +118,13 @@ public sealed class HierarchySelfEmitTests {
     Assert.That(text, Does.Contain("alg_ctor(&this, size);"));
   }
 
+  /// <summary>A method called directly with another object too, or by itself, stays refused by name.</summary>
+  [TestCase("if (this.size > 0) { this.size = this.size - 1; return this.compute(); } return this.CreateInstance(false).result();", TestName = "AMethodThatCallsItself_IsRefused")]
+  [TestCase("const other = new Alg8(); return other.compute() + this.CreateInstance(false).result();", TestName = "AnotherObjectBesideTheOwn_IsRefused")]
+  public void AMethodTheConstructorRuns_NotAlwaysGivenItsCallersOwnObject(string body) {
+    var source = Vectors.Replace("/** @type {Inst} */ const i = this.CreateInstance(false); return i.result();", body, StringComparison.Ordinal);
+    Assert.That(source, Is.Not.EqualTo(Vectors));
+    Assert.That(RustCrates.Check(JavaScriptFrontend.Import("vectors.mjs", source).Module!).Select(problem => problem.Message), Has.Some.Contain("'the object of a method that is no Rc'"));
+  }
+
 }
