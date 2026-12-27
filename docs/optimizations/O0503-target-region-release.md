@@ -140,7 +140,7 @@ with array and list fields, calls through objects, parameters and holders, globa
 lambdas, virtual calls, throws, catches, generators and recursion. `PowerBasicRegionTests` checks the
 marks, the rollback before an early exit, at the end and on the way an error leaves a procedure with a
 handler, the release procedures, the report, both dialects and the switch.
-`PowerBasicRegionScenarioTests` runs the translation under the pinned PB-Compiler and DOSBox-X: 400
+The steps of `be-pb-region-release.feature` (`PowerBasicRegionScenarioSteps`) run the translation under the pinned PB-Compiler and DOSBox-X: 400
 calls that each make a table of 256 DWORDs give the C# result under pb35 and pb36, the same loop runs
 out of array space with the pass off, and a list a function returns or stores into an older list stays
 readable.
