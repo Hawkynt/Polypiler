@@ -29,6 +29,13 @@ public sealed class JavaScriptPresentBranchTests {
     export function text(a) { const r = named(a); return r === undefined ? '-' : r; }
     export function count(a) { const r = listed(a); return (r === undefined ? [] : r).length; }
     export function kept(a) { const r = twice(a); const s = r === undefined ? r : r; return s === undefined ? -1 : s; }
+    export function still(a) { const r = twice(a); return r === undefined ? r : r; }
+    export function reversed(a) { const r = twice(a); return undefined === r ? -1 : r; }
+    export function chained(a) { const r = first(a); return r === undefined ? -1 : r; }
+    function first(b) { return second(b); }
+    function second(b) { if (b > 0) return b * 2; }
+    function deep(b) { if (b <= 0) return undefined; const r = deep(b - 1); return r === undefined ? 1 : r; }
+    export function recursive(a) { const r = deep(a); return r === undefined ? -1 : r; }
     """;
 
   private static ImportResult _imported = null!;
@@ -46,7 +53,8 @@ public sealed class JavaScriptPresentBranchTests {
 
   /// <summary>
   /// Happy path, boundaries and equivalence classes: <c>===</c> and <c>!==</c> of undefined, <c>==</c> and <c>!=</c> of null, of a
-  /// number result present (3), absent on the bound (0) and below it (-1); each function keeps a double result.
+  /// number result present (3), absent on the bound (0) and below it (-1); each function keeps a double result, also where the
+  /// literal stands on the left, the result comes through functions declared later, or the function calls itself.
   /// </summary>
   [TestCase("strictUndefined", 3.0, 6.0)]
   [TestCase("strictUndefined", 0.0, -1.0)]
@@ -57,6 +65,12 @@ public sealed class JavaScriptPresentBranchTests {
   [TestCase("looseNull", 0.0, -1.0)]
   [TestCase("loosePresent", 3.0, 6.0)]
   [TestCase("loosePresent", -1.0, -1.0)]
+  [TestCase("reversed", 3.0, 6.0)]
+  [TestCase("reversed", 0.0, -1.0)]
+  [TestCase("chained", 3.0, 6.0)]
+  [TestCase("chained", 0.0, -1.0)]
+  [TestCase("recursive", 3.0, 1.0)]
+  [TestCase("recursive", 0.0, -1.0)]
   public void APresentBranchOfANumber_IsANumber(string name, double a, double expected) {
     Assert.That(ResultOf(name), Is.EqualTo(IrType.F64));
     Assert.That(System.Convert.ToDouble(IrInterpreter.Call(_imported.Module!, name, [a])), Is.EqualTo(expected), "interpreter");
@@ -81,6 +95,16 @@ public sealed class JavaScriptPresentBranchTests {
     Assert.That(ResultOf("kept"), Is.EqualTo(IrType.F64));
     Assert.That(System.Convert.ToDouble(IrInterpreter.Call(_imported.Module!, "kept", [a])), Is.EqualTo(expected), "interpreter");
     Assert.That(System.Convert.ToDouble(_compiled.Method("kept").Invoke(null, [a])), Is.EqualTo(expected), "C#");
+  }
+
+  /// <summary>Error path: both branches read the value, one of them absent, so the result is an optional double and never a variant.</summary>
+  [TestCase(3.0, 6.0)]
+  [TestCase(0.0, null)]
+  public void BothBranchesReadingTheValue_YieldAnOptional(double a, double? expected) {
+    var type = ResultOf("still");
+    Assert.That(type.IsOptional, Is.True);
+    Assert.That(type.Underlying, Is.EqualTo(IrType.F64));
+    Assert.That(_compiled.Method("still").Invoke(null, [a]), Is.EqualTo(expected), "C#");
   }
 
 }
