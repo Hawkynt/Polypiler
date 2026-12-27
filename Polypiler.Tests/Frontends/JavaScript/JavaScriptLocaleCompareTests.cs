@@ -9,6 +9,7 @@ using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Backends.Perl;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript.Semantics;
@@ -109,6 +110,72 @@ public sealed class JavaScriptLocaleCompareTests {
     Assert.That(pairs, Has.Count.EqualTo(300000));
     var method = _compiled.Method("compare");
     Assert.That(pairs.Where(pair => Convert.ToInt32(method.Invoke(null, [pair.A, pair.B])) != pair.Node).Take(5), Is.Empty);
+  }
+
+  /// <summary>
+  /// <c>localeCompare</c> in a comparator of <c>sort</c>: the collation writes nothing, so the order of the calls, which ECMA-262
+  /// leaves to the engine, shows nowhere. The expected orders are node's.
+  /// </summary>
+  [TestCase("(x, y) => x.localeCompare(y)", "b,Z,a,_,B,A,9", "_,9,a,A,b,B,Z")]
+  [TestCase("(x, y) => y.localeCompare(x)", "b,Z,a,_,B,A,9", "Z,B,b,A,a,9,_")]
+  [TestCase("(x, y) => { if (x.length !== y.length) return x.length - y.length; return x.localeCompare(y); }", "bb,a,B,ab,A", "a,A,B,ab,bb")]
+  public void SortComparator_OrdersAsNode(string comparator, string list, string node) {
+    var module = Sorting(comparator).Module!;
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    Assert.That(IrInterpreter.Call(module, "sorted", [list]), Is.EqualTo(node));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(compiled.Method("sorted").Invoke(null, [list]), Is.EqualTo(node));
+  }
+
+  /// <summary>Error path: a comparator that calls anything beside the collation stays refused.</summary>
+  [Test]
+  public void SortComparator_ThatCallsAFunctionToo_StaysRefused() {
+    var imported = Sorting("(x, y) => own(x).localeCompare(y)");
+    Assert.That(imported.Module, Is.Null);
+    Assert.That(imported.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("a sort comparator with effects"));
+  }
+
+  private static ImportResult Sorting(string comparator) => JavaScriptFrontend.Import("sorting.mjs", $$"""
+    /** @param {string} s @returns {string} */
+    function own(s) { return s; }
+    /** @param {string} s @returns {string} */
+    export function sorted(s) { const a = s.split(","); a.sort({{comparator}}); return own(a.join(",")); }
+    """);
+
+  /// <summary>The Python and the Perl written give node's results on 200 of the recorded pairs and raise the named error beyond ASCII.</summary>
+  [Test, Category("EndToEnd")]
+  public void PythonAndPerlWritten_GiveWhatNodeGave() {
+    var pairs = Pairs(File.ReadLines(Path.Combine(Fixture, "golden", "pairs.golden"))).Take(200).ToList();
+    string Text(string text, string escape, string end) => "\"" + string.Concat(text.Select(unit => escape + ((int)unit).ToString("x4", System.Globalization.CultureInfo.InvariantCulture) + end)) + "\"";
+    var expected = string.Concat(pairs.Select(pair => pair.Node + ";")) + JsHelpers.CollationMessage;
+    var module = _imported.Module!;
+    var directory = Directory.CreateTempSubdirectory("ply-collate-").FullName;
+    try {
+      var python = PythonEmitter.Emit(IrBlockValues.Lower(module, PythonEmitter.BlockValueForms), PythonProfile.Default)[0].Content;
+      File.WriteAllText(Path.Combine(directory, "run.py"), $"{python}\nout = ''\nfor a, b in [{string.Join(", ", pairs.Select(pair => $"({Text(pair.A, "\\u", "")}, {Text(pair.B, "\\u", "")})"))}]:\n  out += str(int(compare(a, b))) + ';'\ntry:\n  compare('a', '\\u00e9')\nexcept Exception as error:\n  out += str(error)\nprint(out)\n");
+      Assert.That(Run(directory, OperatingSystem.IsWindows() ? "python" : "python3", "run.py"), Is.EqualTo(expected), "Python");
+
+      foreach (var file in PerlEmitter.Emit(module)) {
+        var path = Path.Combine(directory, file.Path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, file.Content);
+      }
+
+      File.WriteAllText(Path.Combine(directory, "run.pl"), $"use strict; use lib 'lib'; use Collate; my $out = '';\nfor my $pair ({string.Join(", ", pairs.Select(pair => $"[{Text(pair.A, "\\x{", "}")}, {Text(pair.B, "\\x{", "}")}]"))}) {{ $out .= Collate::compare(@$pair) . ';' }}\neval {{ Collate::compare('a', \"\\x{{e9}}\") }}; my $error = $@; $error =~ s/^NotSupportedException: //; print $out . $error;\n");
+      Assert.That(Run(directory, "perl", "run.pl"), Is.EqualTo(expected), "Perl");
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  private static string Run(string directory, string program, string script) {
+    var start = new ProcessStartInfo(program, [script]) { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
+    using var process = Process.Start(start)!;
+    var error = process.StandardError.ReadToEndAsync();
+    var output = process.StandardOutput.ReadToEnd();
+    process.WaitForExit();
+    Assert.That(process.ExitCode, Is.Zero, error.Result);
+    return output.Trim();
   }
 
   /// <summary>The module announces the caveat of the strings beyond ASCII; one without localeCompare does not.</summary>
