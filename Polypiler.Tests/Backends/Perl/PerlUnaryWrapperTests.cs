@@ -5,6 +5,8 @@ using Polypiler.Cli;
 using Polypiler.Core.Backends.Perl;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize;
+using Polypiler.Core.Optimize.Passes;
 
 namespace Polypiler.Tests.Backends.Perl;
 
@@ -40,6 +42,30 @@ public sealed class PerlUnaryWrapperTests {
     var start = perl.IndexOf("sub _f ", StringComparison.Ordinal);
     Assert.That(start, Is.GreaterThanOrEqualTo(0));
     Assert.That(perl[start..][..perl[start..].IndexOf("\n}", StringComparison.Ordinal)], Does.Not.Contain("not32("));
+  }
+
+  /// <summary>
+  /// Not32(7), the mask of siphash128.js: the value stands in the caller, and the passes fold on in it, as before the complement was
+  /// a wrapper - the function is one they look into only because its call was evaluated.
+  /// </summary>
+  [Test]
+  public void TheComplementOfAConstant_IsItsValue_AndTheCallerIsFolded() {
+    const string source = """
+      /** @param {int32} a @returns {uint32} */
+      function Not32(a) { return (~a) >>> 0; }
+      /** @param {int32} n @returns {uint32} */
+      export function run(n) { return (n & Not32(7)) >>> 0; }
+      """;
+    var legalized = PerlEmitter.Legalize(JavaScriptFrontend.Import("mask.mjs", source).Module!, () => PrecomputedImplementations.Module);
+    var optimized = IrPassPipeline.Default.Run(legalized, new OptimizerOptions());
+    Assert.That(optimized.Applications.Select(application => application.Id), Does.Contain("O0002"));
+    var body = IrTree.Nodes(optimized.Module.Functions.Single(function => function.Name == "run").Body).ToList();
+    Assert.That(body.OfType<IrUnary>(), Is.Empty);
+    Assert.That(body.OfType<IrCall>(), Is.Empty);
+    foreach (var (argument, expected) in new[] { (0, 0L), (15, 8L), (-1, 4294967288L), (int.MinValue, 2147483648L) }) {
+      var parameter = optimized.Module.Functions.Single(function => function.Name == "run").Parameters[0].Type;
+      Assert.That(Convert.ToInt64(IrInterpreter.Call(optimized.Module, "run", [parameter.IsInteger ? (object)argument : (double)argument])), Is.EqualTo(expected), $"run({argument})");
+    }
   }
 
   [TestCase(0, 4294967290.0)]
