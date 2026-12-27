@@ -1128,6 +1128,14 @@ internal sealed partial class Lowering {
   private IrExpr IsArray(Node node, bool view = false) {
     var name = view ? "ArrayBuffer.isView" : "Array.isArray";
     var value = this.Evaluate(node);
+    // A field of both that carries the kind of its value says which it holds (#2792); a constructor sets it only once the object is made.
+    if (!view && value.Type.IsMixed && node is MemberExpression { Object: Identifier or ThisExpression } held && KindTags.FieldOf(types, held) is { Kind: { } kind }) {
+      if (held.Object is ThisExpression && this._model.Candidate.Member == MemberKind.Constructor)
+        throw this.Unsupported(node, $"{name} of a field of an Array or a typed array in a constructor");
+
+      return new IrFieldLoad(this.Expression(held.Object), kind);
+    }
+
     // A typed array is no Array, but JSDoc's uint8[] that nothing decided may have meant one (#1374); a place both reach may hold either (#2344).
     if (value.Type.IsMixed)
       throw this.Unsupported(node, value.Type.IsStated ? $"{name} of {value.Type.Describe()}, which JSDoc may have meant as an Array" : $"{name} of a value that is an Array or a typed array");

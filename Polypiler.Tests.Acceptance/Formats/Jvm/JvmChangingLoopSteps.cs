@@ -10,7 +10,7 @@ using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -50,15 +50,9 @@ public sealed class JvmChangingLoopSteps {
   [AfterScenario]
   public void Clean() => this._work?.Delete(true);
 
-  private string Succeeds(string tool, params string[] arguments) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, this._work!.FullName);
-    Assert.That(exitCode, Is.Zero, error);
-    return output.ReplaceLineEndings("\n").Trim();
-  }
-
   [Then("^no class of it calls an iterator$")]
   public void NoIterator()
-    => Assert.That(this.Succeeds("javap", "-p", "-c", "-cp", ".", "Loops"), Does.Contain("ArrayList.get").And.Not.Contain("java/util/Iterator"));
+    => Assert.That(JvmTools.Listing(this._work!.FullName, "-p", "-c", "Loops.class"), Does.Contain("ArrayList.get").And.Not.Contain("java/util/Iterator"));
 
   [Then("^the translation has no table class of its own$")]
   public void NoTableClass() => Assert.That(this._work!.EnumerateFiles("*.class").Select(file => file.Name), Is.EqualTo(new[] { "Loops.class" }));
@@ -68,8 +62,7 @@ public sealed class JvmChangingLoopSteps {
     var calls = string.Concat(arguments.Replace("and", ",", StringComparison.Ordinal).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
       .Select(argument => $"    try {{ show(Loops.f({argument})); }} catch (RuntimeException problem) {{ System.out.println(problem); }}\n"));
     File.WriteAllText(Path.Combine(this._work!.FullName, "Harness.java"), $"public class Harness {{\n  static void show(Object value) {{ System.out.println(value instanceof Double ? (Object)((Double)value).longValue() : value); }}\n  public static void main(String[] args) {{\n{calls}  }}\n}}\n");
-    this.Succeeds("javac", "-cp", ".", "Harness.java");
-    Assert.That(this.Succeeds("java", "-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness").Split('\n'), Is.EqualTo(printed.Split(' ')));
+    Assert.That(JvmTools.Harness(this._work!.FullName).Split('\n'), Is.EqualTo(printed.Split(' ')));
   }
 
 }

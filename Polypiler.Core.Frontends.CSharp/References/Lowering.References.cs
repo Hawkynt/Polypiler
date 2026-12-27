@@ -30,7 +30,7 @@ internal sealed partial class Lowering {
   /// passed by reference is still refused: a write of its field through the reference has no form yet.
   /// </summary>
   private bool TakesByReference(IMethodSymbol method, IrLocal? receiver, ParameterSyntax parameter, IParameterSymbol symbol)
-    => receiver is null && (method.MethodKind == MethodKind.Ordinary && this.IsOwn(method) || this._lifted.ContainsKey(method))
+    => receiver is null && (method.MethodKind == MethodKind.Ordinary && (this.IsOwn(method) || this._cursors.ContainsKey(method.ContainingType)) || this._lifted.ContainsKey(method))
       && symbol.Type is not { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None }
       && parameter.Modifiers.All(modifier => modifier.Kind() is SyntaxKind.RefKeyword or SyntaxKind.OutKeyword or SyntaxKind.InKeyword or SyntaxKind.ReadOnlyKeyword);
 
