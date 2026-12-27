@@ -118,6 +118,11 @@ public sealed class JvmWordPairCallsTests {
     yield return Of("BesideOneThatIsWritten", "/** @param {number} a @param {bigint} v @param {number} b @returns {string} */ function g(a, v, b) { let r = v; r = cut(r >> 64n); return a + ' ' + r + ' ' + b; }\nexport function f(n) { let k = 1; return g(k, (" + Wide + " << BigInt(k = 3)) & W, k); }", "a:other v:big b:other");
     yield return Of("Two", "/** @param {bigint} v @param {bigint} w @returns {bigint} */ function g(v, w) { let r = v; r = cut((r * w) >> 64n); return r; }\nexport function f(n) { return g(" + Cut + ", (" + Wide + " * 3n) & W).toString(); }", Pair + " w$low:word w$high:word");
     yield return Of("WithoutAResult", "class A { constructor() { this._x = 0n; } }\n/** @param {A} a @param {bigint} v */ function g(a, v) { a._x = cut(v ^ (v >> 64n)); }\nexport function f(n) { const a = new A(); g(a, " + Cut + "); return a._x.toString(); }", "a:other " + Pair);
+    yield return Of("BesideATextAndNothing", "/** @param {string} a @param {bigint} v @param {string|null} b @returns {string} */ function g(a, v, b) { return a + cut(v >> 64n) + (b === null ? '-' : b); }\nexport function f(n) { return g('x', " + Cut + ", null) + g('y', " + Cut + ", 'z'); }", "a:other " + Pair + " b:other");
+    yield return Of("BesideNothingInFront", "/** @param {string|null} a @param {bigint} v @returns {string} */ function g(a, v) { return (a === null ? '-' : a) + cut(v >> 64n); }\nexport function f(n) { return g(null, " + Cut + ") + g('y', " + Cut + "); }", "a:other " + Pair);
+    yield return Of("BesideAVariable", "/** @param {number} a @param {bigint} v @returns {string} */ function g(a, v) { return a + ' ' + cut(v >> 64n); }\nexport function f(n) { const k = n + 1; return g(k, " + Cut + "); }", "a:other " + Pair);
+    yield return Of("BesideAWord", "/** @param {bigint} w @param {bigint} v @returns {bigint} */ function g(w, v) { return cut(cut(w) ^ (v >> 64n)); }\nexport function f(n) { return g(BigInt(n) * 5n, " + Cut + ").toString(); }", "w:word " + Pair);
+    yield return Of("WithAnArrayAsResult", "/** @param {bigint} v @returns {bigint[]} */ function g(v) { return [cut(v), cut(v >> 64n)]; }\nexport function f(n) { const words = g(" + Cut + "); return cut(words[0] ^ words[1]).toString(); }", Pair);
     // Test design 6: what fails.
     yield return Of("AnArgument_ThatThrows", "/** @param {number} n @returns {number} */ function check(n) { if (n > 1) throw new Error('large'); return n; }\n/** @param {bigint} v @param {number} b @returns {bigint} */ function g(v, b) { return cut(v >> 64n) + BigInt(b); }\nexport function f(n) { try { return g(" + Cut + ", check(n)).toString(); } catch (e) { return e.message; } }", Pair + " b:other");
   }
@@ -135,6 +140,13 @@ public sealed class JvmWordPairCallsTests {
     Assert.That(RunHarness(JvmEmitter.Emit(Legal(module)), $$"""
       public class Harness { public static void main(String[] args) { for (int n : new int[] { {{string.Join(", ", numbers)}} }) System.out.println(Words.f(n)); } }
       """).Split('\n'), Is.EqualTo(numbers.Select(n => Called(module, "f", (double)n))));
+  }
+
+  /// <summary>Test design 5: a call that awaits an argument takes the whole number, as nothing in front of it may await.</summary>
+  [Test]
+  public void AnArgumentThatAwaits_KeepsTheNumberWhole() {
+    var module = Script(Helpers + $"/** @param {{bigint}} v @param {{number}} k @returns {{string}} */ function g(v, k) {{ return cut(v >> 64n).toString() + k; }}\n/** @param {{number}} n @returns {{Promise<number>}} */ async function later(n) {{ return n + 1; }}\n/** @param {{number}} n @returns {{Promise<string>}} */ export async function f(n) {{ return g({Wide} & W, await later(n)); }}");
+    Assert.That(Parameters(Of(Run(module), "g")), Is.EqualTo("v:big k:other"));
   }
 
   private static IEnumerable<TestCaseData> Results() {
@@ -159,6 +171,14 @@ public sealed class JvmWordPairCallsTests {
     OnJava(module);
   }
 
+  /// <summary>Test design 7: the variables of a closure are its own, so a call in one stays a call.</summary>
+  [Test]
+  public void AResultOf128Bits_InAClosure_IsCalled() {
+    var module = Script(Helpers + $"/** @param {{bigint}} v @returns {{bigint}} */ function g(v) {{ const b = (v * 3n + 5n) & W; return b; }}\nexport function f(n) {{ let s = 0n; [1, 2].forEach(k => {{ s = cut(s + (g(BigInt(k + n)) >> 1n)); }}); return s.toString(); }}");
+    Assert.That(IrTree.Nodes(Of(Same(module), "f").Body).Any(node => node is IrCall { Function: "g" }), Is.True);
+    OnJava(module);
+  }
+
   /// <summary>Test design 8: a function too large for its calls is not written there.</summary>
   [TestCase(0, true)]
   [TestCase(40, false)]
@@ -172,6 +192,7 @@ public sealed class JvmWordPairCallsTests {
   [TestCase("cut((a.x * a.x) >> 64n)", 2)]
   [TestCase("cut(a.x >> 64n)", 1)]
   [TestCase("cut((a.x ^ 5n) >> 9n)", 1)]
+  [TestCase("cut((a.x ^ 5n) >> 64n)", 1)]
   public void APublicField_IsReadAsTwoWords(string read, int shifts) {
     var module = Script(Helpers + $"class A {{ constructor(n) {{ this.x = {Wide}; }} }}\n/** @param {{A}} a @returns {{string}} */ function read(a) {{ return ({read}).toString(); }}\nexport function f(n) {{ return read(new A(n)); }}");
     var words = Same(module);
@@ -187,6 +208,9 @@ public sealed class JvmWordPairCallsTests {
     yield return Of("InCapitals", "{ constructor(n) { this.k = n; this.BIG = (1n << 100n) - 1n; }" + Read, false);
     yield return Of("WithSmallLetters", "{ constructor(n) { this.big = (1n << 100n) - 1n; } /** @returns {bigint} */ read() { return this.big * 3n; } }", true);
     yield return Of("NoConstant", "{ constructor(n) { this.BIG = BigInt(n) << 100n; }" + Read, true);
+    yield return Of("NoBigInt", "{ constructor(n) { this.BIG = 7; } /** @returns {number} */ read() { return this.BIG * 3; } }", true);
+    yield return Of("OfAClassWithoutAConstructor", "{ constructor(n) { this.BIG = 1n << 100n; this.other = new C(); }" + Read, true, "class C { BIG = 1n << 101n; }\n");
+    yield return Of("BehindACallThatTakesTheObject", "{ constructor(n) { touch(this); this.BIG = 1n << 100n; }" + Read, true, "/** @param {A} a */ function touch(a) { a.k = 1; }\n");
     yield return Of("WrittenByAMethod", "{ constructor(n) { this.BIG = 1n << 100n; } set(n) { this.BIG = 1n << 101n; }" + Read, true);
     yield return Of("WrittenTwice", "{ constructor(n) { this.BIG = 0n; this.BIG = 1n << 101n; }" + Read, false);
     yield return Of("ReadBetweenTwoWrites", "{ constructor(n) { this.BIG = 0n; this.k = this.BIG; this.BIG = 1n << 101n; }" + Read, true);
