@@ -845,7 +845,7 @@ jobs:
         env:
           KOTLINC: ${{ steps.env.outputs.kotlinc }}
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/kotlinc.zip" "https://github.com/JetBrains/kotlin/releases/download/v$KOTLINC/kotlin-compiler-$KOTLINC.zip"
+          curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/kotlinc.zip" "https://github.com/JetBrains/kotlin/releases/download/v$KOTLINC/kotlin-compiler-$KOTLINC.zip"
           sudo unzip -q "$RUNNER_TEMP/kotlinc.zip" -d /opt
           echo /opt/kotlinc/bin >> "$GITHUB_PATH"
       - name: install junit
@@ -853,7 +853,7 @@ jobs:
           JUNIT: ${{ steps.env.outputs.junit }}
         run: |
           sudo mkdir -p /opt/junit/bin
-          sudo curl -fsSL -o /opt/junit/junit-platform-console-standalone.jar "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/$JUNIT/junit-platform-console-standalone-$JUNIT.jar"
+          sudo curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o /opt/junit/junit-platform-console-standalone.jar "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/$JUNIT/junit-platform-console-standalone-$JUNIT.jar"
           printf '#!/bin/sh\nexec "$JAVA_HOME/bin/java" -jar "$(dirname "$0")/../junit-platform-console-standalone.jar" "$@"\n' | sudo tee /opt/junit/bin/junit > /dev/null
           sudo chmod +x /opt/junit/bin/junit
           echo JUNIT_HOME=/opt/junit >> "$GITHUB_ENV"
@@ -1131,7 +1131,7 @@ jobs:
           ruby-version: ${{ steps.env.outputs.ruby }}
       - name: perl distribution
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/perl.tar.gz" "https://www.cpan.org/src/5.0/perl-${{ steps.env.outputs.perl }}.tar.gz"
+          curl -sSfL --retry 3 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/perl.tar.gz" "https://www.cpan.org/src/5.0/perl-${{ steps.env.outputs.perl }}.tar.gz"
           echo "1137740985837b5cdf15f0cfab932279dcb4352f912fed6fc144e8b4f0823627  $RUNNER_TEMP/perl.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/perl-dist"
           tar xzf "$RUNNER_TEMP/perl.tar.gz" -C "$RUNNER_TEMP/perl-dist" --strip-components=1
