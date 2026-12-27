@@ -126,7 +126,7 @@ internal sealed partial class TypeInference {
 
         return owner.Member(MemberKind.Setter, key) is { } setter && this.ModelOf(setter).Parameters.ElementAtOrDefault(0) is { } parameter
           && ((parameter.Declared is null ? this.Pass(parameter, value, store.Right) : parameter.Declared.IsStated && this.Shape(parameter, value, store.Right))
-            | this.Alias(model, store.Right, parameter.Type));
+            | this.Nulled(parameter, value) | this.Alias(model, store.Right, parameter.Type));
       case FlowKind.FieldStep:
         var step = (UpdateExpression)flow.Node;
         var stepped = (MemberExpression)step.Argument;
@@ -148,6 +148,7 @@ internal sealed partial class TypeInference {
           && this.ModelOf(method).Parameters.ElementAtOrDefault(flow.Index) is { } argument
           && ((argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node))
             | (argument.Declared is not null && this.Hint(argument, this.Of(flow.Node)))
+            | this.Nulled(argument, this.Of(flow.Node))
             | (argument.Declared is { Kind: JsKind.Array, IsStated: false } && this.Listed(argument, this.Of(flow.Node)))
             | this.Alias(model, flow.Node, argument.Type));
     }
@@ -310,6 +311,10 @@ internal sealed partial class TypeInference {
           // A stated T[] takes the kind of array the overrides are passed, its elements staying the stated ones (#1374).
           changed |= parameter.Declared is null ? this.Pass(parameter, entry, parameter.Declaration)
             : parameter.Declared.IsStated && this.Shape(parameter, entry, parameter.Declaration);
+        // A null passed for an optional parameter of one of them may reach every other one (#2936).
+        if (parameters.Exists(parameter => parameter.Entry.MayBeNull))
+          foreach (var parameter in parameters)
+            changed |= this.Nulled(parameter, JsType.Null);
       }
     }
 

@@ -93,4 +93,76 @@ public sealed class JavaScriptOptionalStatedParameterTests {
     Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Message.Contains("where uint8[] is expected")), Is.True, string.Join("; ", result.Diagnostics));
   }
 
+  /// <summary>
+  /// Error path: an optional parameter is null or undefined in the IR's one null, so a strict test for one of the two that the
+  /// other may reach is refused instead of answered wrongly - whichever way the null gets there: as a literal, in a variable,
+  /// through a function that passes its own parameter on, a method, an override or a function value.
+  /// </summary>
+  [TestCase("/** @param {uint8[]} [m] @returns {number} */ export function h(m) { return m === undefined ? 2 : 3; } /** @returns {number} */ export function f() { return h(null); }")]
+  [TestCase("/** @param {uint8[]} [m] @returns {number} */ export function h(m) { if (m !== undefined) return 2; return 3; } /** @returns {number} */ export function f() { return h(null) + h([1]); }")]
+  [TestCase("/** @param {uint8[]} [m] @returns {number} */ export function h(m) { return m === null ? 2 : 3; } /** @returns {number} */ export function f() { return h() + h([1]); }")]
+  [TestCase("/** @param {uint8[]} [m] @returns {number} */ export function h(m) { return m === null ? 2 : 3; } /** @returns {number} */ export function f() { return h(undefined) + h([1]); }")]
+  [TestCase("/** @param {string} [m] @returns {number} */ export function h(m) { return m === undefined ? 2 : 3; } /** @returns {number} */ export function f() { return h(null) + h(\"a\"); }")]
+  [TestCase("/** @param {string} [m] @returns {number} */ export function h(m) { return m === null ? 2 : 3; } /** @returns {number} */ export function f() { return h() + h(\"a\"); }")]
+  [TestCase("/** @param {uint8[]} [m] @returns {number} */ export function h(m) { return m === undefined ? 2 : 3; } /** @param {int32} k @returns {number} */ export function f(k) { const x = k > 5 ? [1] : null; return h(x); }")]
+  [TestCase("/** @param {string} [m] @returns {number} */ export function h(m) { return m === undefined ? 2 : 3; } /** @param {string} [q] @returns {number} */ export function g(q) { return h(q); } /** @returns {number} */ export function f() { return g(null); }")]
+  [TestCase("class C { /** @param {string} [m] @returns {number} */ h(m) { return m === undefined ? 2 : 3; } } /** @returns {number} */ export function f() { return new C().h(null); }")]
+  [TestCase("class C { /** @param {string} [m] @returns {number} */ h(m) { return 1; } } class D extends C { /** @param {string} [m] @returns {number} */ h(m) { return m === undefined ? 2 : 3; } } /** @param {C} c @returns {number} */ function g(c) { return c.h(null); } /** @returns {number} */ export function f() { return g(new D()) + g(new C()); }")]
+  [TestCase("/** @param {string} [m] @returns {number} */ function h(m) { return m === undefined ? 2 : 3; } /** @param {string} [m] @returns {number} */ function g(m) { return m === undefined ? 4 : 5; } /** @param {int32} k @returns {number} */ export function f(k) { const q = k > 1 ? h : g; return q(null); }")]
+  public void AStrictTestTheOtherAbsentValueReaches_IsRefused(string source) => AssertTellsApart(source);
+
+  /// <summary>Error path: typeof and the text of an optional parameter tell null from undefined as well.</summary>
+  [TestCase("/** @param {string} [m] @returns {string} */ export function h(m) { return typeof m; } /** @returns {string} */ export function f() { return h(null); }")]
+  [TestCase("/** @param {string} [m] @returns {string} */ export function h(m) { return \"a\" + m; } /** @returns {string} */ export function f() { return h(null) + h(); }")]
+  [TestCase("/** @param {string} [m] @returns {string} */ export function h(m) { return `<${m}>`; } /** @returns {string} */ export function f() { return h(null); }")]
+  [TestCase("/** @param {string} [a] @param {string} [b] @returns {number} */ export function h(a, b) { return a === b ? 1 : 0; } /** @returns {number} */ export function f() { return h(null); }")]
+  public void AUseThatTellsNullFromUndefined_IsRefused(string source) => AssertTellsApart(source);
+
+  private static void AssertTellsApart(string source) {
+    var result = JavaScriptFrontend.Import("m.mjs", source);
+    Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Message.Contains("null") && diagnostic.Message.Contains("undefined")), Is.True, string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>
+  /// Boundary: a test that takes both absent values alike needs not tell them apart, in either order and spelling, where the calls
+  /// leave the array out, pass null and pass one of wider elements that is copied where it enters. The values are node's.
+  /// </summary>
+  [TestCase("if (m === null || m === undefined) return 1; return m.length + 5;", 117.0)]
+  [TestCase("if (m !== undefined && m !== null) return m.length + 5; return 1;", 117.0)]
+  [TestCase("if (m == null) return 1; return m.length + 5;", 117.0)]
+  [TestCase("if (!m) return 1; return m.length + 5;", 117.0)]
+  [TestCase("return (m ?? [1, 2, 3]).length;", 332.0)]
+  public void ATestOfBothAbsentValues_TakesEither(string body, double expected) {
+    var result = JavaScriptFrontend.Import("m.mjs", $$"""
+      /** @param {uint8[]} [m] @returns {number} */
+      export function h(m) { {{body}} }
+      /** @param {int32} k @returns {number} */
+      export function f(k) { return h(null) * 100 + h() * 10 + h([k, 1]); }
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [3])), Is.EqualTo(expected), "interpreter");
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(result.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [3])), Is.EqualTo(expected), "C#");
+  }
+
+  /// <summary>
+  /// Error path: a string of a function only the file calls that both absent values reach is refused by name, stated optional or not;
+  /// its inference used to go round for ever.
+  /// </summary>
+  [TestCase("m", "h(null) + h()")]
+  [TestCase("[m]", "h(null) + h()")]
+  [TestCase("m", "h() + h(null)")]
+  [TestCase("[m]", "h() + h(null)")]
+  public void AStringOfAPrivateFunctionBothReach_IsRefused(string name, string calls) {
+    var import = System.Threading.Tasks.Task.Run(() => JavaScriptFrontend.Import("m.mjs", $$"""
+      /** @param {string} {{name}} @returns {number} */
+      function h(m) { return m === undefined ? 2 : 3; }
+      /** @returns {number} */
+      export function f() { return {{calls}}; }
+      """));
+    Assert.That(import.Wait(System.TimeSpan.FromSeconds(60)), Is.True, "the inference ends");
+    Assert.That(import.Result.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Message.Contains("a call of h with 0 arguments")), Is.True, string.Join("; ", import.Result.Diagnostics));
+  }
+
 }
