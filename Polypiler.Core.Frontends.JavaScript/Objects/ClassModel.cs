@@ -208,6 +208,12 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// <summary>Whether the fields are read-only and the constructor takes one value per field: the class of a frozen object's members or of a typedef.</summary>
   public bool IsValue => this.Frozen is not null || this.IsTypedef;
 
+  /// <summary>
+  /// Whether the top level hands the class or its prototype to other code - <c>Object.assign(C.prototype, …)</c>,
+  /// <c>const p = C.prototype</c>, <c>mix(C)</c> - which may give it members that <see cref="Members"/> does not list (#3691).
+  /// </summary>
+  public bool IsHandedOn { get; set; }
+
   /// <summary>Why the class cannot be imported whatever its members are, or <see langword="null"/>.</summary>
   public string? Problem { get; set; }
 

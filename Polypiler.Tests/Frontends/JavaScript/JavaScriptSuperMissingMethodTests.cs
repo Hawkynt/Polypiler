@@ -75,4 +75,79 @@ public sealed class JavaScriptSuperMissingMethodTests {
     var imported = JavaScriptFrontend.Import("refused.mjs", source);
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Not.Empty);
   }
+
+  /// <summary>
+  /// The other forms of an argument: one that does nothing - null, undefined, a function, a function's name - is left out, any
+  /// other is evaluated in order, and one that throws throws before the TypeError.
+  /// </summary>
+  [TestCase("null, undefined, void 0", "(intermediate value).q is not a function1")]
+  [TestCase("() => a, function () { return 1; }", "(intermediate value).q is not a function1")]
+  [TestCase("f, this, 'x', 1n", "(intermediate value).q is not a function1")]
+  [TestCase("this.n, a + 1, [a], `${a}`", "(intermediate value).q is not a function1")]
+  [TestCase("this.n = 8, this.n++, null", "(intermediate value).q is not a function9")]
+  [TestCase("this.n = 4, this.bad(a), this.n = 5", "mine4")]
+  public void TheArguments_AreEvaluatedInOrder(string arguments, string expected) {
+    var (interpreted, compiled) = Run($$"""
+      class B { constructor() { /** @type {int32} */ this.n = 1; } }
+      class D extends B {
+        /** @param {int32} a @returns {int32} */
+        bad(a) { if (a > 0) throw new Error("mine"); return a; }
+        /** @param {int32} a */
+        m(a) { super.q({{arguments}}); }
+      }
+      /** @param {int32} k @returns {string} */
+      export function f(k) { const d = new D(); try { d.m(k); } catch (e) { return e.message + d.n; } return "none"; }
+      """);
+    Assert.That((interpreted, compiled), Is.EqualTo((expected, expected)));
+  }
+
+  /// <summary>
+  /// Equivalence classes of the class above: a static method that misses in a static one, a static method above an instance
+  /// call, a method that the class between has and one that no class has, and two methods that call one missing name.
+  /// </summary>
+  [TestCase("class B { static a() { return 1; } } class D extends B { static s() { super.s(); } m() { D.s(); } }", "s")]
+  [TestCase("class B { static q() { return 1; } } class D extends B { m() { super.q(); } }", "q")]
+  [TestCase("class B { } class C extends B { q() { } } class D extends C { m() { super.q(); super.r(); } }", "r")]
+  [TestCase("class B { } class C extends B { q() { super.z(); } } class D extends C { m() { super.q(); } z() { super.z(); } }", "z")]
+  public void TheKey_IsSoughtAmongTheMembersOfTheSameKind(string classes, string missing) {
+    var (interpreted, compiled) = Run($$"""
+      {{classes}}
+      /** @param {int32} k @returns {string} */
+      export function f(k) { try { new D().m(); } catch (e) { return e.message; } return "none"; }
+      """);
+    var expected = $"(intermediate value).{missing} is not a function";
+    Assert.That((interpreted, compiled), Is.EqualTo((expected, expected)));
+  }
+
+  /// <summary>
+  /// Error paths: what no class of the file declares may still be there, and node calls it or runs code first - a method of
+  /// <c>Object.prototype</c> or, for a static call, of <c>Function.prototype</c>; a static getter; a static field, which may hold a
+  /// function; and a method that other code puts on the prototype, which the class or its prototype is handed to.
+  /// </summary>
+  [TestCase("class D extends B { m() { super.toString(); } }")]
+  [TestCase("class D extends B { m() { super.hasOwnProperty('n'); } }")]
+  [TestCase("class D extends B { m() { super.valueOf(); } }")]
+  [TestCase("class D extends B { m() { super.constructor(); } }")]
+  [TestCase("class D extends B { static s() { super.toString(); } m() { D.s(); } }")]
+  [TestCase("class D extends B { static s() { super.bind(null); } m() { D.s(); } }")]
+  [TestCase("class S { static get q() { return 1; } } class D extends S { static s() { super.q(); } m() { D.s(); } }")]
+  [TestCase("function g() { return 2; } B.q = g; class D extends B { static s() { super.q(); } m() { D.s(); } }")]
+  [TestCase("B.q = function () { return 2; }; class D extends B { static s() { super.q(); } m() { D.s(); } }")]
+  [TestCase("Object.assign(B.prototype, { q() { return 1; } }); class D extends B { m() { super.q(); } }")]
+  [TestCase("const p = B.prototype; p.q = function () { return 1; }; class D extends B { m() { super.q(); } }")]
+  [TestCase("class C extends B { } Object.assign(B.prototype, { q() { return 1; } }); class D extends C { m() { super.q(); } }")]
+  [TestCase("Object.assign(B, { q() { return 1; } }); class D extends B { static s() { super.q(); } m() { D.s(); } }")]
+  public void TheCall_OfAMemberTheFileDoesNotDeclareButNodeFinds_IsRefused(string classes) {
+    var imported = JavaScriptFrontend.Import("refused.mjs", $"class B {{ constructor() {{ this.n = 1; }} }} {classes} export function f() {{ new D().m(); return 1; }}");
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message), Has.Some.Contains("which it does not have").Or.Some.Contains("super outside a method"));
+  }
+
+  private static (object? Interpreted, object? Compiled) Run(string source) {
+    var imported = JavaScriptFrontend.Import("supermissing.mjs", source);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(IrVerifier.Verify(imported.Module!), Is.Empty);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
+    return (IrInterpreter.Call(imported.Module!, "f", [1]), compiled.Method("f").Invoke(null, [1]));
+  }
+
 }

@@ -336,18 +336,19 @@ internal sealed partial class Lowering {
   /// <summary>
   /// <c>super.m(…)</c> as a statement where no class of the file above has <c>m</c> (#3691): <c>super.m</c> is <c>undefined</c>, so
   /// the call evaluates its arguments, in order, and then throws node's TypeError (ECMA-262 §13.3.7.1, §13.3.6.2). The throw is
-  /// a call of a function of the module, as no target sees a statement behind it it would call unreachable. A class of the
-  /// library above may have the method, and a getter or a setter of the key gives a value: either is refused as before.
+  /// a call of a function of the module, as no target sees a statement behind it it would call unreachable. Where node may find
+  /// something under the key it is refused as before (<see cref="MayInherit"/>).
   /// </summary>
   private bool MissingSuper(CallExpression call, List<IrStmt> into) {
     if (call.Callee is not MemberExpression { Object: Super, Computed: false }
         || Inheritance.Of(call, this._model.Candidate.Class, types.Names.ClassNamed) is not { Member: null, IsConstructor: false, Receiver: null } reference
-        || reference.Owner.Lineage.Any(type => type.IsLibrary || type.Members.Any(member => member.Key == reference.Key && !member.IsStatic)))
+        || MayInherit(reference.Owner, reference.Key, this._model.Candidate.IsStatic))
       return false;
 
-    // An argument that does nothing - a constant, a variable read - is not written as a statement of its own.
-    foreach (var effect in call.Arguments.Select(argument => this.Expression(argument)).Where(effect => effect is not (IrConst or IrBigConst or IrStrConst or IrLocalRef)))
-      into.Add(new IrExprStmt(effect));
+    // An argument that does nothing - a constant, a function, a variable read - is not written as a statement of its own.
+    foreach (var argument in call.Arguments.Where(argument => argument is not (Acornima.Ast.Literal or FunctionExpression or ArrowFunctionExpression or ThisExpression) && types.Names.Callee(argument) is null))
+      if (this.Expression(argument) is var effect and not (IrConst or IrBigConst or IrStrConst or IrNull or IrLocalRef))
+        into.Add(new IrExprStmt(effect));
 
     var name = $"$notFunction_{reference.Key}";
     if (this._notFunctions.Add(name))
@@ -358,6 +359,18 @@ internal sealed partial class Lowering {
     into.Add(new IrExprStmt(new IrCall(name, IrType.Void, [])));
     return true;
   }
+
+  /// <summary>
+  /// Whether <c>super.key</c> may be something although no class above declares the method: a class of the library has members of
+  /// its own, a class handed to other code may have been given some, an accessor runs, a static field may hold a function, and
+  /// every prototype ends at <c>Object.prototype</c>, every class at <c>Function.prototype</c>.
+  /// </summary>
+  private static bool MayInherit(ClassModel above, string key, bool isStatic)
+    => _prototypeNames.Contains(key) || isStatic && _functionNames.Contains(key)
+      || above.Lineage.Any(type => type.IsLibrary || type.IsHandedOn || isStatic && type.Statics.ContainsKey(key) || type.Members.Any(member => member.Key == key && member.IsStatic == isStatic));
+
+  /// <summary>The names of <c>Function.prototype</c> whose read gives a function or throws an error of its own.</summary>
+  private static readonly string[] _functionNames = ["call", "apply", "bind", "caller", "arguments"];
 
   /// <summary>The functions that throw the TypeError of a call of a method no class above has, by name (#3691).</summary>
   private readonly HashSet<string> _notFunctions = [];
