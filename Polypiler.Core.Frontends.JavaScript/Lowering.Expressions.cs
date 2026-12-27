@@ -906,17 +906,18 @@ internal sealed partial class Lowering {
       return this.ShapedCall(call, callee.Name, target);
 
     var given = System.Math.Min(call.Arguments.Count, target.Parameters.Count);
+    var handed = new HandOver([.. call.Arguments], target);
     var arguments = new List<IrExpr>();
     if (call.Arguments is [.., SpreadElement spread]) {
       for (var index = 0; index < call.Arguments.Count - 1; ++index)
-        arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index]));
+        arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index], call: handed));
 
       arguments.AddRange(this.Spread(spread, target.Parameters.Skip(call.Arguments.Count - 1).ToList()));
       return new IrCall(callee.Name, target.ReturnType, arguments);
     }
 
     for (var index = 0; index < given; ++index)
-      arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index]));
+      arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index], call: handed));
 
     // A parameter no argument is given for is undefined.
     arguments.AddRange(this.Missing(call, target, given));
@@ -1421,7 +1422,7 @@ internal sealed partial class Lowering {
   /// reads only under <c>ToInt32</c> or <c>ToUint32</c> any integer of up to 32 bits wrapped into it,
   /// which leaves the low 32 bits those coercions see as they are.
   /// </summary>
-  private IrExpr Argument(Node argument, Variable parameter, IrType? stated = null) {
+  private IrExpr Argument(Node argument, Variable parameter, IrType? stated = null, HandOver? call = null) {
     var type = stated ?? parameter.Parameter?.Type ?? this.Storable(parameter.Entry, argument);
     // A view passed for an array of the same elements that the function only reads is a copy of the view: nobody writes the copy,
     // so nobody sees it is one (#2839).
@@ -1433,7 +1434,8 @@ internal sealed partial class Lowering {
     // Rows that are lists, where a plain Array reaches them as well, take each typed array and view as the list of its elements (#3131).
     if (type is { IsArray: true } or { IsList: true } && type.Element is { IsArray: true } or { IsList: true } && type.Element.Element is { } parts && argument is ArrayExpression ofViews
         && ofViews.Elements.All(item => item is not null and not SpreadElement) && types.OnlyReadsElements(parameter)
-        && ofViews.Elements.Any(item => types.Of(item!) is { IsView: true } || type.Element.IsList && types.Of(item!) is { Kind: JsKind.Array, IsPlain: false })) {
+        && ofViews.Elements.Where(item => types.Of(item!) is { IsView: true } || type.Element.IsList && types.Of(item!) is { Kind: JsKind.Array, IsPlain: false }).ToList() is { Count: > 0 } rows
+        && this.RowsStay(ofViews, rows!, call)) {
       var inner = type.Element;
       IrExpr Row(Node item) {
         if (types.Of(item) is { IsView: true } && Spanned(this.Expression(item)) is { Type.IsView: true, Type.Element: var part } partView && part == parts) {

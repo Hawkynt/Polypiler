@@ -1052,6 +1052,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       if (node is Identifier { Name: var name } && name == parameter.Name && scope.Bindings.GetValueOrDefault(node) is var bound && (bound is not Variable || bound == parameter))
         return parent switch {
           MemberExpression { Computed: false } named when named.Property == node => true,
+          // A function declared inside may run after the call and read what the arrays hold then (#3131).
+          _ when scope != model => false,
           MemberExpression { Computed: false, Property: Identifier { Name: "length" } } counted when counted.Object == node => true,
           // The new Array of a slice holds the rows themselves, and a write through it reaches them (#3542).
           MemberExpression { Computed: false, Property: Identifier { Name: "slice" } } sliced when sliced.Object == node => false,

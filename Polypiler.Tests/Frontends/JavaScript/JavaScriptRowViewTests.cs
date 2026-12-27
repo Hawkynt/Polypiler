@@ -119,4 +119,49 @@ public sealed class JavaScriptRowViewTests {
     Assert.That(Convert.ToDouble(compiled.Method("run").Invoke(null, [n])), Is.EqualTo(node), "C#");
   }
 
+  private const string Made = "/** @param {int32} n @returns {uint8[]} */ function made(n) { const d = new Uint8Array(n); for (let i = 0; i < n; ++i) d[i] = i + 1; return d; }\n";
+
+  private static ImportResult Rows(string source) => JavaScriptFrontend.Import("rows.mjs", Made + source);
+
+  /// <summary>
+  /// Error paths: where the array a row views is written while the function runs - through another argument, a name of it, a field, a
+  /// variable of the module, a function declared beside it or a later argument - or read after the call by a closure, node reads the
+  /// new value and the copy would hold the old one, so the call is refused.
+  /// </summary>
+  [TestCase("function t(p, o) { o[1] = 99; return p[0][0]; }", "return t([d.subarray(1)], d);", TestName = "ARowWrittenElsewhere_IsRefused(argument)")]
+  [TestCase("function t(p, o) { o[1] = 99; const r = p[0]; return r[0]; }", "return t([d.subarray(1)], d);", TestName = "ARowWrittenElsewhere_IsRefused(argument, row held)")]
+  [TestCase("function t(p, o) { o[1] = 99; return p[0][0]; }", "const e = d; const v = d.subarray(1); return t([v], e);", TestName = "ARowWrittenElsewhere_IsRefused(names)")]
+  [TestCase("function t(p, o) { o[0] = 99; return p[0][0]; }", "return t([d.subarray(1)], d.subarray(1));", TestName = "ARowWrittenElsewhere_IsRefused(view)")]
+  [TestCase("/** @param {uint8[]} o */ function z(o) { o[1] = 99; }\nfunction t(p, o) { z(o); return p[0][0]; }", "return t([d.subarray(1)], d);", TestName = "ARowWrittenElsewhere_IsRefused(handed on)")]
+  [TestCase("/** @param {uint8[]} o @returns {int32} */ function z(o) { o[1] = 99; return 1; }\n/** @param {uint8[][]} p @param {int32} k @returns {int32} */ function t(p, k) { return p[0][0] + k; }", "return t([d.subarray(1)], z(d));", TestName = "ARowWrittenElsewhere_IsRefused(later argument)")]
+  [TestCase("const G = new Uint8Array(4);\n/** @param {uint8[][]} p @returns {int32} */ function t(p) { G[1] = 99; return p[0][0]; }", "return t([G.subarray(1)]) + d[0];", TestName = "ARowWrittenElsewhere_IsRefused(module variable)")]
+  [TestCase("class K { constructor() { this.b = new Uint8Array(4); }\n/** @param {uint8[][]} p @returns {int32} */ t(p) { this.b[1] = 99; return p[0][0]; }\n/** @returns {int32} */ go() { return this.t([this.b.subarray(1)]); } }", "const k = new K(); return k.go() + d[0];", TestName = "ARowWrittenElsewhere_IsRefused(field)")]
+  [TestCase("class K { constructor() { this.b = new Uint8Array(4); }\n/** @param {uint8[][]} p @returns {int32} */ t(p) { this.b[1] = 99; return p[0][0]; }\n/** @returns {int32} */ go() { const h = this.b; return this.t([h.subarray(1)]); } }", "const k = new K(); return k.go() + d[0];", TestName = "ARowWrittenElsewhere_IsRefused(name of a field)")]
+  [TestCase("class K { constructor() { this.b = new Uint8Array(4); }\n/** @param {uint8[][]} p @returns {int32} */ t(p) { this.b[1] = 99; return p[0][0]; } }", "const k = new K(); k.b = d; return k.t([d.subarray(1)]);", TestName = "ARowWrittenElsewhere_IsRefused(kept in a field)")]
+  [TestCase("class K { constructor() { this.b = new Uint8Array(4); }\n/** @param {uint8[][]} p @returns {int32} */ t(p) { this.b[1] = 99; return p[0][0]; }\n/** @param {boolean} c @returns {int32} */ go(c) { let h = this.b; return this.t([h.subarray(1)]); } }", "const k = new K(); return k.go(true) + d[0];", TestName = "ARowWrittenElsewhere_IsRefused(let of a field)")]
+  [TestCase("class K { constructor() { this.b = new Uint8Array(4); }\n/** @param {uint8[][]} p @returns {int32} */ t(p) { this.b[1] = 99; return p[0][0]; }\n/** @param {boolean} c @returns {int32} */ go(c) { let h = new Uint8Array(4); if (c) h = this.b; return this.t([h.subarray(1)]); } }", "const k = new K(); return k.go(true) + d[0];", TestName = "ARowWrittenElsewhere_IsRefused(let assigned a field)")]
+  [TestCase("class K { constructor() { this.b = new Uint8Array(4); }\n/** @param {uint8[][]} p @returns {int32} */ t(p) { this.b[1] = 99; return p[0][0]; }\n/** @param {boolean} c @returns {int32} */ go(c) { const h = c ? this.b : new Uint8Array(4); return this.t([h.subarray(1)]); } }", "const k = new K(); return k.go(true) + d[0];", TestName = "ARowWrittenElsewhere_IsRefused(choice of a field)")]
+  [TestCase("function t(p, o) { o[1] = 99; return p[0][0]; }", "return t([d.subarray(1)], new Uint8Array(d.buffer));", TestName = "ARowWrittenElsewhere_IsRefused(typed array over the buffer)")]
+  [TestCase("function t(p, o) { o[1] = 99; return p[0][0]; }", "const o = new Uint8Array(d.buffer); return t([d.subarray(1)], o);", TestName = "ARowWrittenElsewhere_IsRefused(name of a typed array over the buffer)")]
+  [TestCase("function t(p, o) { o[1] = 99; return p[0][0]; }", "let e = new Uint8Array(4); if (n > 2) e = d; return t([d.subarray(1)], e);", TestName = "ARowWrittenElsewhere_IsRefused(let assigned the array)")]
+  [TestCase("/** @param {uint8[]} o @returns {uint8[]} */ function id(o) { return o; }\nfunction t(p, o) { o[1] = 99; return p[0][0]; }", "const e = id(d); return t([d.subarray(1)], e);", TestName = "ARowWrittenElsewhere_IsRefused(result of a call)")]
+  [TestCase("class K {\n/** @param {uint8[][]} p @param {uint8[]} o */ constructor(p, o) { o[1] = 99; this.r = p[0][0]; } }", "const k = new K([d.subarray(1)], d); return k.r;", TestName = "ARowWrittenElsewhere_IsRefused(constructor)")]
+  [TestCase("/** @param {uint8[][]} p */ function t(p) { return () => p[0][0]; }", "const g = t([d.subarray(1)]); d[1] = 91; return g();", TestName = "ARowWrittenElsewhere_IsRefused(closure)")]
+  public void ARowWrittenElsewhere_IsRefused(string callee, string body) {
+    if (!callee.Contains("@param {uint8[][]}"))
+      callee = callee.Replace("function t(p, o)", "/** @param {uint8[][]} p @param {uint8[]} o @returns {int32} */ function t(p, o)");
+    var imported = Rows(callee + "\n/** @param {int32} n @returns {int32} */ export function f(n) { const d = made(n); " + body + " }");
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Code), Has.Some.EqualTo("PLY1102"));
+  }
+
+  /// <summary>Equivalence: an array of its own the function writes beside the rows, and one it only reads, change no row: node's values.</summary>
+  [TestCase("o[1] = 99; return p[0][0] + o[1];", "const o = new Uint8Array(4); return t([d.subarray(1)], o);", 101)]
+  [TestCase("return p[0][0] * 10 + o[1];", "return t([d.subarray(1)], d);", 22)]
+  public void AnotherArrayBesideTheRows(string callee, string body, int node) {
+    var imported = Rows("/** @param {uint8[][]} p @param {uint8[]} o @returns {int32} */ function t(p, o) { " + callee + " }\n"
+      + "/** @param {int32} n @returns {int32} */ export function f(n) { const d = made(n); " + body + " }");
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, "f", [4])), Is.EqualTo(node));
+  }
+
 }
