@@ -1,7 +1,7 @@
 # O0030 — Narrow f64 values proven integral to integer types
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)) and C++ ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)), all five with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust, the JVM and C++ once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
+> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)), the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)) and C++ ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)), all five with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust, the JVM and C++ once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
 
 ## What runs today
 
@@ -465,6 +465,25 @@ runs of 25 rounds of 40,000 blocks, on a machine with other work).
 In front of it runs `FloatCounters` ([#3492](https://github.com/Hawkynt/Polypiler/issues/3492)). A signed step is `++i`
 or `i += 2LL` where the condition leaves room for it: the bound is a constant, a sum of 64 bits of known range, or any
 number of its type. Any other step wraps around as before (`ply_pre_inc(i)`).
+
+Two rewritings run in front of both. `CppConversionCalls` writes the conversion in the place of a call of a function that
+only converts its number, `function ToUint32(value) { return value >>> 0; }`
+([#3868](https://github.com/Hawkynt/Polypiler/issues/3868)), by the rules of [Go](#in-go); an argument that is an integer
+of at most 32 bits or a whole constant is that word at once, and a function nothing calls any more is not written.
+`CppMissingWords` puts the test of an index in front of the sum its element is added in
+([#3869](https://github.com/Hawkynt/Polypiler/issues/3869)), since the word of a NaN is 0.
+
+```cpp
+// darkcrypt-xtea-tw.js, before
+v0 = to_uint32(static_cast<double>(v0) + static_cast<double>(static_cast<std::uint32_t>(held_1) ^ to_uint32(static_cast<double>(sum)
+  + ((held_2 > static_cast<std::uint32_t>(t5 = static_cast<std::int32_t>(sum) & 3)) ? static_cast<double>(ply_at(k, t5)) : std::numeric_limits<double>::quiet_NaN()))));
+sum = to_uint32(static_cast<double>(sum) + static_cast<double>(ply_c_delta));
+// after
+v0 += held_1 ^ static_cast<std::int32_t>((held_2 > static_cast<std::uint32_t>(t5 = static_cast<std::int32_t>(sum) & 3)) ? (sum + ply_at(k, t5)) : 0u);
+sum += ply_c_delta;
+```
+
+A product a double may round, `ToUint32(a * b)` of two words, stays a call, and so does a fraction.
 
 What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
 `CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,
