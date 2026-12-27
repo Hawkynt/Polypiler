@@ -287,6 +287,9 @@ internal sealed partial class KotlinLowerer {
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
 
+    if (member.Receiver is KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var boxed } && this.Scope.Find("java") is null)
+      return this.JavaLangConstant(boxed, member);
+
     if (this.SingletonValue(member) is { } instance)
       return instance;
 
@@ -367,6 +370,31 @@ internal sealed partial class KotlinLowerer {
     }
 
     throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of {type} is outside the imported subset");
+  }
+
+  /// <summary>
+  /// A constant of <c>java.lang.Double</c>, <c>Float</c>, <c>Integer</c> or <c>Long</c> by its full name (#3829):
+  /// <c>MIN_NORMAL</c>, the smallest normal value, and <c>SIZE</c> and <c>BYTES</c>, beside those Kotlin's
+  /// own types have, as the Java SE API defines them.
+  /// </summary>
+  private IrExpr JavaLangConstant(string boxed, KMember member) {
+    static int Width(IrType type) => type == IrType.F64 ? 64 : type == IrType.F32 ? 32 : type.Bits;
+
+    var type = boxed switch {
+      "Double" => IrType.F64,
+      "Float" => IrType.F32,
+      "Integer" => IrType.I32,
+      "Long" => IrType.I64,
+      _ => throw Refuse(KotlinFrontend.Function, member, $"the constants of java.lang.{boxed} are outside the imported subset: those of Double, Float, Integer and Long are in it")
+    };
+    return member.Name switch {
+      "MIN_NORMAL" when type == IrType.F64 => new IrConst(type, 0x0010_0000_0000_0000L),
+      "MIN_NORMAL" when type == IrType.F32 => new IrConst(type, 0x0080_0000L),
+      "SIZE" => new IrConst(IrType.I32, Width(type)),
+      "BYTES" => new IrConst(IrType.I32, Width(type) / 8),
+      "MAX_VALUE" or "MIN_VALUE" or "POSITIVE_INFINITY" or "NEGATIVE_INFINITY" or "NaN" => this.TypeConstant(type, member),
+      _ => throw Refuse(KotlinFrontend.Function, member, $"the constant '{member.Name}' of java.lang.{boxed} is outside the imported subset")
+    };
   }
 
   /// <summary>The absolute value as Kotlin's <c>abs</c> gives it: of the smallest signed value the value itself, which the IR's checked <c>Abs</c> would trap on.</summary>
