@@ -181,6 +181,11 @@ lists - and selects:
   `Polypiler.Tests.Acceptance`, or each folder named `<B>` where there is none
   (`Polypiler.Core.Frontends.Kotlin` selects `Polypiler.Tests.Frontends.Kotlin` and
   `Polypiler.Tests.Acceptance.Kotlin`);
+- for a frontend or a backend, also every test folder with a file that imports its namespace (`using`
+  it or a namespace below it): the JavaScript frontend's class tests live in `Objects`, its collection
+  tests in `Collections`;
+- for a frontend or the IR, also every backend folder of `Polypiler.Tests` (`Polypiler.Tests.Backends.`),
+  since what they lower decides what every backend emits;
 - for a file of a test project, the namespace of its folder; for a feature file of `tests/features`,
   the class Reqnroll generates for it; for `tests/fixtures/<name>`, every test folder named `<name>`;
 - the `Layer.<x>` category of every layer whose `paths` match, unless one of its toolchains is missing
