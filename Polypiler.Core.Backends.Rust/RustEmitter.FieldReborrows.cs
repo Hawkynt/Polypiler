@@ -226,10 +226,7 @@ public static partial class RustEmitter {
           && ArrayOwnership.Statements(scope).All(statement => IrTree.Expressions(statement).All(root => !root.Equals(list)));
         // A list in a list, or one other places share, may change through another name of it: an element put in, moved or taken out.
         // Appending moves none.
-        var changed = (list is IrCollection || list.Type.IsList && this.IsSharedCollection(list.Type)) && nodes.Any(node => node is IrCollection {
-          Op: IrCollectionOp.ListSet or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear,
-          Arguments: [var other, ..]
-        } && other.Type == list.Type);
+        var changed = (list is IrCollection || list.Type.IsList && this.IsSharedCollection(list.Type)) && NamedAfterAChange(scope, list.Type, Names);
         if (!Stable(list) || Touched(list) || !readOnly || changed)
           continue;
         if (Stable(index)) {
@@ -240,6 +237,32 @@ public static partial class RustEmitter {
           yield return (local, element with { Arguments = [list, new IrLocalRef(position)] }, new IrDeclare(position, index));
         }
       }
+    }
+
+    /// <summary>
+    /// Whether a block may name a variable after it changes a list of a type, an element put in, moved or taken out (#2852). The
+    /// value a list takes is read before the list changes, and what one branch of a condition does the other does not see; any other
+    /// statement that holds both, a loop among them, counts as naming the variable after the change.
+    /// </summary>
+    private static bool NamedAfterAChange(IrBlock block, IrType list, Func<IrStmt, bool> names) {
+      bool IsChange(IrExpr node) => node is IrCollection {
+        Op: IrCollectionOp.ListSet or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear,
+        Arguments: [var changed, ..]
+      } && changed.Type == list;
+      var after = false;
+      foreach (var statement in block.Statements) {
+        var named = names(statement);
+        var changes = IrTree.Nodes(new IrBlock([statement])).Count(IsChange);
+        if (named && (after || changes > 0 && !(statement switch {
+          IrIf choice => !IrTree.Nodes(choice.Condition).Any(IsChange) && IrTree.Blocks(choice).All(branch => !NamedAfterAChange(branch, list, names)),
+          IrExprStmt { Expression: var root } => changes == 1 && IsChange(root),
+          _ => false
+        })))
+          return true;
+        after |= changes > 0;
+      }
+
+      return false;
     }
 
     /// <summary>

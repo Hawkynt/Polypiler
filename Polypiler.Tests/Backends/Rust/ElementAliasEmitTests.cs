@@ -383,6 +383,15 @@ public sealed class ElementAliasEmitTests {
   public void ARowWhoseListChangesUnderAnotherName_IsRefused(string body)
     => Assert.That(Problems(Held(body)), Has.Some.Contain(Copied));
 
+  /// <summary>A row put into another list is read before that list changes: it is copied once, from where it stands (hash/sha3.js).</summary>
+  [TestCase("const a = l[m]; if (m > 0) p[0] = a; else p[1] = a;", 0, TestName = "ARowOfASharedList_PutIntoAnotherOnEitherBranch_IsCopiedOnce")]
+  [TestCase("const a = l[m]; p[0] = a; t = a[0];", 1, TestName = "ARowOfASharedList_ReadAfterItIsPutIntoAnother_IsAVariable")]
+  [TestCase("const a = l[m]; for (let i = 0; i < 2; i++) p[i] = a;", 1, TestName = "ARowOfASharedList_PutIntoAnotherInALoop_IsAVariable")]
+  public void ARowOfASharedList_PutIntoAnother(string body, int variables) {
+    var text = Emitted(Held("const p = k[0]; " + body));
+    Assert.That(System.Text.RegularExpressions.Regex.Count(text, @"let a\b[^=]*="), Is.EqualTo(variables), text);
+  }
+
   /// <summary>What only reads a row where it stands, copies its elements or puts a new array in its place leaves it to its list.</summary>
   [TestCase("const a = new Uint8Array(2); a[0] = m; k[0][0] = a; k[0][0][1] = 3;", TestName = "ARowOfAListInAList_FilledBeforeItIsPutThere_IsWrittenInPlace")]
   [TestCase("for (let i = 0; i < 2; i++) { const a = new Uint8Array(2); k[i][0] = a; } k[0][0][0] = 7;", TestName = "ARowOfAListInAList_MadeInEachRound_IsWrittenInPlace")]
