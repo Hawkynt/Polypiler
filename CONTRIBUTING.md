@@ -118,7 +118,9 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   restricted asset of the policy, needs the audit's clearance granted as well.
 - A catalogue directory (`catalog/index.json` and the vector files it names, [docs/catalog/model.md](docs/catalog/model.md))
   is checked by `polypiler-tooling catalog check [--catalog <path>]`: every broken model rule is `PLY0900`, and an
-  entry is never accepted with a problem attached.
+  entry is never accepted with a problem attached. The index is built from `spec/catalog/`, never edited by hand:
+  after changing a document run `polypiler-tooling catalog build` and commit `catalog/index.json`; CI runs
+  `catalog build --check` and refuses a stale index (`PLY0902`, [docs/catalog/store.md](docs/catalog/store.md)).
 - Generated and foreign code is built and run only through the cross-language runner
   (`Polypiler.Core.Verification/Running`), under the limits of
   [`tooling/ci/runner.yaml`](tooling/ci/runner.yaml). On Linux with a working `bwrap` (bubblewrap) the
@@ -151,11 +153,69 @@ dotnet test Polypiler.slnx -c Release                         # everything
 dotnet test Polypiler.Tests -c Release                        # the unit tests, which carry the coverage
 dotnet test Polypiler.Tests.Acceptance -c Release             # the executable, node and the C# compiler
 dotnet test Polypiler.slnx -c Release --filter "TestCategory!=Slow&TestCategory!=EndToEnd&TestCategory!=OsIntegration&TestCategory!=ExternalInterop&TestCategory!=PolyglotInterop&TestCategory!=Performance"   # the fast tier
+polypiler-tooling test focus --run                            # the tests of what your branch changed
 ```
 
 Tests are [NUnit](https://nunit.org). New behaviour is test-first: add the failing test, then make it
 pass. Keep test data deterministic (fixed seeds/strings) and generate it in setup rather than
 committing large binary fixtures.
+
+### The three tiers
+
+Each tier answers its own question, and only the last one runs everything:
+
+| Tier | Where | Runs | Answers |
+|---|---|---|---|
+| Focused | your machine, before you push | `polypiler-tooling test focus --run` | does my change work, in minutes |
+| Push | `smoke.yml`, on every push to a working branch | the fast tier, the layers the branch selects, the focused core tests, `dotnet format`, the structural jobs | will my pull request pass the train |
+| Train | `ci.yml` on `merge-train`, once per batch | the full battery | is `main` still reliable |
+
+**Focused.** `test focus` compares the working tree with the merge base of `--base` (`origin/main` by
+default) and `HEAD` - committed, uncommitted and untracked files alike, or the paths a `--changed` file
+lists - and selects:
+
+- for a source project `Polypiler.[Core.]<A>.<B>`, the test folder `<A>/<B>` of `Polypiler.Tests` and of
+  `Polypiler.Tests.Acceptance`, or each folder named `<B>` where there is none
+  (`Polypiler.Core.Frontends.Kotlin` selects `Polypiler.Tests.Frontends.Kotlin` and
+  `Polypiler.Tests.Acceptance.Kotlin`);
+- for a file of a test project, the namespace of its folder; for a feature file of `tests/features`,
+  the class Reqnroll generates for it; for `tests/fixtures/<name>`, every test folder named `<name>`;
+- the `Layer.<x>` category of every layer whose `paths` match, unless one of its toolchains is missing
+  here: then its tests are left out and a notice says so, and the push tier runs them;
+- always, the structural tests that `focus` lists in `tooling/ci/layers/core.yaml`: module rules,
+  the documents and decision records, the diagnostics registry and the error catalogue, the golden
+  files, the CI layers and their audit.
+
+The slow categories of those areas are included; only `Sweep` and `UnderLoad`, which have jobs of
+their own, are not. A changed project without a test folder (`Polypiler.Core`, for one) selects
+nothing and gets a notice: the push tier and the train cover it.
+
+```bash
+polypiler-tooling test focus                     # the dotnet test command line, notices on stderr
+polypiler-tooling test focus --print-filter      # the --filter expression alone
+polypiler-tooling test focus --run               # run it (builds first)
+polypiler-tooling test focus --base upstream/main --layer core --print-filter   # what core-focus runs
+```
+
+**Push.** `smoke.yml` runs the fast tier and, in the same run, calls `ci.yml` with `tier: push` and
+the layers `ci matrix --tier push` selects for the paths changed since the merge base with `main`. A
+layer file's `push` decides: `paths` (the default) runs the layer's job when a changed path matches its
+`paths`, `always` on every push, `never` on none, `focus` runs the job `core-focus` instead - format,
+spec validation, the CI audit and the focused selection of `test focus --layer core`, on Linux and
+Windows. `always: true` is the train's setting and plays no part here: `core` is `focus`, and `corpus`
+runs on push only when its `paths` match. The structural jobs `golden integrity`, `generated documents`
+and `licence fence` run on every push. Every push-tier job belongs to the Smoke run, so a failure in
+one fails Smoke, the check the train boards on. The job summary of `push tier selection` lists the
+layers each changed path selects; `ci explain` prints the same table for a pull request's description.
+
+**Train.** The train dispatches `ci.yml` without inputs, and so does `release.yml`: every job runs, as
+it always did.
+
+**When the train fails where the push tier did not look.** A batch that fails in a layer the push tier
+did not run for the failing pull request shows a gap in that layer's `paths` (or `push`). The pull
+request that fixes the failure also widens them, so that the next such change fails on its own push:
+add the paths of the change to the layer file, check with `ci explain` that they select it, and say so
+in the pull request.
 
 ### Every test runs in parallel
 
@@ -183,6 +243,16 @@ JavaScript runs in a `NodeWorker`: one long-lived `node` per test thread that lo
 for each request. A crash, a hang past 60 seconds or an answer outside its protocol fails that one
 test and replaces the worker. A script that declares a global object, and a test about `node`
 itself, still gets a `node` of its own.
+
+The unit tests of the JVM backend and frontend share JVMs in the same way (#3450). `JvmWorker`
+(`tests/shared/Backends`) is a `java -Xverify:all` that compiles each harness with the `javac` of its
+own JDK and runs it in a class loader of its own, one at a time; properties, locale, time zone and
+standard streams are those of the start again after it. There are as many workers as tests that need
+one at the same time. A harness that ends the JVM, writes past `System.out` or runs longer than five
+minutes fails alone. A test about exit codes or the start of a jar uses `JvmTestRunner.RunJar`, which
+starts a `java` of its own. The unit tests take the JDK 21 a runner image names; the scenarios of
+`Polypiler.Tests.Acceptance/Formats/Jvm` go through `JvmTools`, whose workers, for the harness and for
+`javap`, are of the pinned JDK on the path.
 
 VBScript runs under `cscript.exe` on Windows and Wine's cscript elsewhere, always through
 `CScriptHost`. Wine keeps the user locale in its prefix and takes it from the process that starts it,
@@ -245,6 +315,12 @@ file that is not Gherkin fails the build.
   The current directory is never changed, so the scenarios run in parallel like every other test.
   An `IScenarioObserver` registered in the Reqnroll container is told about every scenario —
   feature, scenario, passed or not, the command lines and their results — before the workspace goes.
+- **A child process starts through `ChildProcess`** (`Polypiler.Tests.Acceptance/Support/`), never
+  `Process.Start` and `ReadToEnd`: reading stdout to its end before stderr stalls when the child fills
+  the stderr pipe first (#3548). `ChildProcess.Run` drains both streams at once, gives the child an
+  empty standard input unless the test passes one, kills the whole tree at the limit (10 minutes
+  unless the test names one) and fails the test with the time to the first output byte, each stream's
+  state and its last characters. `ChildProcess.Start` returns the timed-out run instead of failing.
 - **Every scenario leaves an evidence bundle** (PRD §6.6): `artifacts/evidence/<feature-slug>/<scenario-slug>/`
   with `evidence.json` ([`spec/schemas/evidence.schema.json`](spec/schemas/evidence.schema.json)) and
   byte-for-byte copies of what was attached, written after the last step whether the scenario passed
@@ -545,9 +621,9 @@ Workflows live in `.github/workflows/`:
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| `smoke.yml` | push to a working branch | The fast tier. One OS, fast tests only, no coverage, no package-README check. Minutes. |
+| `smoke.yml` | push to a working branch | The push tier: the fast tier on one OS, and in the same run the jobs of `ci.yml` the branch's changes select ("The three tiers"). |
 | `generate.yml` | push to a working branch | Refreshes derived files (screenshots, references) and commits them onto the branch. |
-| `ci.yml` | PR to `main` | The gate. Every OS, every category, coverage; the tests run in its layer jobs, the category `Sweep` once in `target-sweep`. |
+| `ci.yml` | the merge train on `merge-train`; `release.yml`; `smoke.yml` with `tier: push` | The full battery without inputs: every OS, every category, coverage; the tests run in its layer jobs, the category `Sweep` once in `target-sweep`. |
 | `_build.yml` | called by release/nightly | Shared build/pack step so both paths produce identical artifacts. |
 | `nightly.yml` | automatically after green CI on `main` | Dated `nightly-YYYYMMDD` prerelease, GFS-pruned. |
 | `release.yml` | manual dispatch | Cuts a dated `vYYYYMMDD` release; publishes NuGet packages when configured. |
@@ -556,9 +632,10 @@ Workflows live in `.github/workflows/`:
 ### Fast on push, comprehensive on the pull request
 
 ```
-push to a working branch  ->  smoke.yml + generate.yml     fast, one OS, derived files refreshed
-pull request              ->  ci.yml                       the gate: every OS, every category
-push to main              ->  nothing                      the pull request was already green
+your machine              ->  test focus --run                     the tests of what the branch changed
+push to a working branch  ->  smoke.yml (+ ci.yml, tier: push)     the fast tier, the selected layers, focused core
+merge-train batch         ->  ci.yml                               the full battery: every OS, every category
+push to main              ->  nothing                              the batch was already green
 ```
 
 Both branch-push workflows call shared reusable workflows, so a repo declares intent rather than
@@ -608,7 +685,8 @@ actionlint .github/workflows/*.yml
 
 The tests of a pull request run in **layer jobs**, one per file of `tooling/ci/layers/`
 (format: `spec/schemas/ci-layer.schema.json`): the toolchains of `tooling/toolchains.lock` the layer
-installs, the runners it uses, the changed paths that select it and whether it runs always. The job
+installs, the runners it uses, the changed paths that select it, whether the train runs it always and
+when the push tier runs it (`push`, see "The three tiers"). The job
 `layer-<name>` runs the layer. `layer-core` builds with `-warnaserror`, checks
 `dotnet format --verify-no-changes` (the fixtures under `tests/fixtures` excepted, whose exact text
 the tests read), runs every test that belongs to no other layer
@@ -636,7 +714,8 @@ system code page, `WinDLL` and `get_last_error`; Perl and py65 are not installed
 number of tests, or when the audit `tests/fixtures/bitperm-audit/audit.json` no longer names the tests it
 ran ([test audit](docs/bitperm/test-audit.md)).
 
-`layer-corpus` is the full cross-corpus layer (#30), run on every change: it imports the pinned corpus
+`layer-corpus` is the full cross-corpus layer (#30), run on every batch of the train and on a push whose
+changes match its `paths`: it imports the pinned corpus
 (the only step that reaches the network), `corpus verify`, `licenses scan --mode corpus` and
 `integrity check`, then runs `--filter "TestCategory=Layer.corpus"` - one test per entry of
 `tooling/corpus/matrix.yaml` (format: `spec/schemas/corpus-matrix.schema.json`): the fixture's own
@@ -662,6 +741,8 @@ that every fixture runs in at least two languages: a notice on standard error wh
 dotnet build Polypiler.slnx -c Release
 polypiler-tooling ci audit                              # one line per layer, then "<n> categories, <m> problems"
 polypiler-tooling ci matrix --changed changed.txt       # the layers a list of changed paths selects, as JSON
+polypiler-tooling ci matrix --changed changed.txt --tier push   # the layers the push tier runs for them
+polypiler-tooling ci explain --changed changed.txt      # a Markdown table: the layers of each path in either tier
 polypiler-tooling ci env --layer core                   # <key>=<version> per toolchain, for $GITHUB_OUTPUT
 polypiler-tooling ci coverage --reports coverage --shards 4   # merge the shards' coverlet JSON reports, gate at 95 %
 ```

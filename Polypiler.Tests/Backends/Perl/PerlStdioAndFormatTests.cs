@@ -27,11 +27,9 @@ public sealed class PerlStdioAndFormatTests {
       Assert.That(PerlEmitter.Check(mod, profile), Is.Empty, profile.Name);
       var source = Emit(mod, profile);
       Assert.That(source, Does.Contain("print("), profile.Name);
-      if (File.Exists("/usr/bin/perl")) {
-        var stdout = RunPerl(source, "StdioShowcase", "my $r = StdioShowcase::run(); die \"bad $r\" unless $r == 14;");
-        var lines = stdout.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
-        Assert.That(lines, Is.EqualTo(new[] { "step 1: sum=1", "step 2: sum=5", "step 3: sum=14" }), profile.Name);
-      }
+      var stdout = RunPerl(source, "StdioShowcase", "my $r = StdioShowcase::run(); die \"bad $r\" unless $r == 14;");
+      var lines = stdout.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
+      Assert.That(lines, Is.EqualTo(new[] { "step 1: sum=1", "step 2: sum=5", "step 3: sum=14" }), profile.Name);
     }
   }
 
@@ -66,30 +64,81 @@ public sealed class PerlStdioAndFormatTests {
     foreach (var profile in _allProfiles) {
       Assert.That(PerlEmitter.Check(mod, profile), Is.Empty, profile.Name);
       var source = Emit(mod, profile);
-      if (File.Exists("/usr/bin/perl")) {
-        var check = """
-          StdioFmt::write_all(undef);
-          die 'i32' unless StdioFmt::fmt_i32_dot_net(-42) eq '-42';
-          die 'i32e' unless StdioFmt::fmt_i32_ecma(123) eq '123';
-          die 'u64' unless StdioFmt::fmt_u64_dot_net(18446744073709551615) eq '18446744073709551615';
-          my $nan = unpack('d', pack('Q', 9221120237041090560));
-          my $neg0 = unpack('d', pack('Q', 9223372036854775808));
-          die 'nan' unless StdioFmt::fmt_f64_dot_net($nan) eq 'NaN';
-          die 'inf' unless StdioFmt::fmt_f64_dot_net(9**9**9) eq 'Infinity';
-          die 'ninf' unless StdioFmt::fmt_f64_dot_net(-9**9**9) eq '-Infinity';
-          die 'neg0dn' unless StdioFmt::fmt_f64_dot_net($neg0) eq '-0';
-          die 'pos0dn' unless StdioFmt::fmt_f64_dot_net(0.0) eq '0';
-          die 'neg0ec' unless StdioFmt::fmt_f64_ecma($neg0) eq '0';
-          die 'f64' unless StdioFmt::fmt_f64_dot_net(1.5) eq '1.5';
-          die 'f64e' unless StdioFmt::fmt_f64_ecma(1e-7) eq '1e-7';
-          die 'f32' unless StdioFmt::fmt_f32_dot_net(3.5) eq '3.5';
-          die 'bdn' unless StdioFmt::fmt_bool_dot_net(1) eq 'True' && StdioFmt::fmt_bool_dot_net(0) eq 'False';
-          die 'bec' unless StdioFmt::fmt_bool_ecma(1) eq 'true' && StdioFmt::fmt_bool_ecma(0) eq 'false';
-          """;
-        var stdout = RunPerl(source, "StdioFmt", check);
-        var lines = stdout.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
-        Assert.That(lines, Is.EqualTo(new[] { "first", "", "", "", "last" }), profile.Name);
-      }
+      var check = """
+        StdioFmt::write_all(undef);
+        die 'i32' unless StdioFmt::fmt_i32_dot_net(-42) eq '-42';
+        die 'i32e' unless StdioFmt::fmt_i32_ecma(123) eq '123';
+        die 'u64' unless StdioFmt::fmt_u64_dot_net(18446744073709551615) eq '18446744073709551615';
+        my $nan = unpack('d', pack('Q', 9221120237041090560));
+        my $neg0 = unpack('d', pack('Q', 9223372036854775808));
+        die 'nan' unless StdioFmt::fmt_f64_dot_net($nan) eq 'NaN';
+        die 'inf' unless StdioFmt::fmt_f64_dot_net(9**9**9) eq 'Infinity';
+        die 'ninf' unless StdioFmt::fmt_f64_dot_net(-9**9**9) eq '-Infinity';
+        die 'neg0dn' unless StdioFmt::fmt_f64_dot_net($neg0) eq '-0';
+        die 'pos0dn' unless StdioFmt::fmt_f64_dot_net(0.0) eq '0';
+        die 'neg0ec' unless StdioFmt::fmt_f64_ecma($neg0) eq '0';
+        die 'f64' unless StdioFmt::fmt_f64_dot_net(1.5) eq '1.5';
+        die 'f64e' unless StdioFmt::fmt_f64_ecma(1e-7) eq '1e-7';
+        die 'f32' unless StdioFmt::fmt_f32_dot_net(3.5) eq '3.5';
+        die 'bdn' unless StdioFmt::fmt_bool_dot_net(1) eq 'True' && StdioFmt::fmt_bool_dot_net(0) eq 'False';
+        die 'bec' unless StdioFmt::fmt_bool_ecma(1) eq 'true' && StdioFmt::fmt_bool_ecma(0) eq 'false';
+        """;
+      var stdout = RunPerl(source, "StdioFmt", check);
+      var lines = stdout.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
+      Assert.That(lines, Is.EqualTo(new[] { "first", "", "", "", "last" }), profile.Name);
+    }
+  }
+
+  /// <summary>
+  /// ECMA-262's text of a number: the shortest digits that read back as the same double, plain up to
+  /// 21 integer digits and down to six zeros after the point, else with an exponent. The doubles are
+  /// given by their bits; the texts are node's <c>String(x)</c> of the same doubles.
+  /// </summary>
+  [Test]
+  public void EcmaNumberText_IsTheShortestRoundTrip_AsNodeWritesIt() {
+    var d = L("d", IrType.F64);
+    var mod = new IrModule("EcmaText", [
+      Function("text", IrType.String, [d], new IrReturn(new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [R(d)])))
+    ]);
+    foreach (var profile in _allProfiles) {
+      Assert.That(PerlEmitter.Check(mod, profile), Is.Empty, profile.Name);
+      const string check = """
+        my %node = (
+          '4599075939470750516' => '0.30000000000000004',
+          '4599676419421066581' => '0.3333333333333333',
+          '4922434392715952128' => '1.1805916207174113e+21',
+          '4638387860618067575' => '123.456',
+          '4906019910204099648' => '100000000000000000000',
+          '4921056587992461136' => '1e+21',
+          '4907451598986591450' => '123456789012345680000',
+          '4517329193108106637' => '0.000001',
+          '4502148214488346440' => '1e-7',
+          '4518434226865098134' => '0.000001234',
+          '1' => '5e-324',
+          '4503599627370496' => '2.2250738585072014e-308',
+          '9218868437227405311' => '1.7976931348623157e+308',
+          '9098812276759104569' => '1.7976931348623156e+300',
+          '4845873199050653696' => '9007199254740992',
+          '4845873199050653697' => '9007199254740994',
+          '13832806255468478464' => '-1.5',
+          '13740701229962882445' => '-0.000001',
+          '14145806429570727936' => '-1.1805916207174113e+21',
+          '4636737291354636288' => '100',
+          '4602678819172646912' => '0.5',
+          '4616583683022153318' => '4.35',
+          '4591870180066957722' => '0.1',
+          '126121232842798723' => '3e-300',
+          '4508321993853365645' => '2.5e-7',
+          '4338849366666414990' => '1.23e-18',
+          '4931706363925353874' => '5e+21',
+          '4743778670850904649' => '1428571428.5714285',
+        );
+        for my $bits (sort keys %node) {
+          my $t = EcmaText::text(unpack('d', pack('Q', $bits)));
+          die "$bits: got $t, want $node{$bits}\n" unless $t eq $node{$bits};
+        }
+        """;
+      RunPerl(Emit(mod, profile), "EcmaText", check);
     }
   }
 
@@ -117,8 +166,6 @@ public sealed class PerlStdioAndFormatTests {
     foreach (var profile in _allProfiles) {
       Assert.That(PerlEmitter.Check(mod, profile), Is.Empty, profile.Name);
       var source = Emit(mod, profile);
-      if (!File.Exists("/usr/bin/perl"))
-        continue;
       // The expected texts and numbers are .NET's FormatVisualBasic and node's Number() of the same inputs.
       const string check = """
         my $b = Dyn::box(-5);
@@ -157,9 +204,7 @@ public sealed class PerlStdioAndFormatTests {
     foreach (var profile in _allProfiles) {
       Assert.That(PerlEmitter.Check(mod, profile), Is.Empty, profile.Name);
       var source = Emit(mod, profile);
-      if (File.Exists("/usr/bin/perl")) {
-        RunPerl(source, "ClosuresShowcase", "my $r = ClosuresShowcase::run(10, 5); die \"got $r\" unless $r == 45;");
-      }
+      RunPerl(source, "ClosuresShowcase", "my $r = ClosuresShowcase::run(10, 5); die \"got $r\" unless $r == 45;");
     }
   }
 
@@ -180,7 +225,7 @@ public sealed class PerlStdioAndFormatTests {
       File.WriteAllText(Path.Combine(dir, packageName + ".pm"), moduleSource);
       var script = Path.Combine(dir, "run.pl");
       File.WriteAllText(script, $"use strict;\nuse warnings;\nuse lib '.';\nuse {packageName};\n{driverBody}\n");
-      var psi = new ProcessStartInfo("/usr/bin/perl") {
+      var psi = new ProcessStartInfo(PerlTool.Executable) {
         WorkingDirectory = dir,
         RedirectStandardOutput = true,
         RedirectStandardError = true,

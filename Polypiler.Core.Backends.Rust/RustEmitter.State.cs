@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -17,6 +18,102 @@ public static partial class RustEmitter {
     /// <summary>Whether a global has no atomic type and is held in a <c>Mutex</c>.</summary>
     private static bool IsLocked(IrGlobal global) => Atomic(global.Type) is null && !IsThreadLocalType(global.Type);
 
+    /// <summary>The effects of the module's functions, found when a first value made later needs them.</summary>
+    private IrEffectTable? _effects;
+
+    /// <summary>
+    /// Whether a table a function makes gives on first use what it gives at the module's start (#2622). The IR keeps an
+    /// initializer's functions off the globals; the call is handed constants and tables nothing writes, reads nothing but
+    /// those, and writes only the elements of arrays its functions make or are handed new. A trap or a loop without end is
+    /// the one difference: where the start of the module would throw or hang, the first use panics or hangs.
+    /// </summary>
+    private bool MadeAlike(IrCall made) {
+      var tables = new HashSet<string>(StringComparer.Ordinal);
+      foreach (var argument in made.Arguments) {
+        if (argument is IrGlobalRef { Global: var table } && this.IsUnwrittenTable(table))
+          tables.Add(table.Name);
+        else if (argument is not IrConst)
+          return false;
+      }
+
+      var effects = (this._effects ??= IrEffectQuery.Of(this._module)).Expression(made);
+      if (effects.ReadsEverything || effects.WritesEverything || effects.Writes.Any(place => place.Kind != IrPlaceKind.Elements)
+        || effects.Reads.Any(place => place.Kind != IrPlaceKind.Elements && !(place.Kind == IrPlaceKind.Global && tables.Contains(place.Name))))
+        return false;
+
+      // The elements written are those of arrays the functions make themselves, in variables never given another, or
+      // handed to a parameter by every call the first value makes of the function (the low part of a double-double).
+      var byName = this._module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
+      var reached = new HashSet<string>(StringComparer.Ordinal);
+      var pending = new Stack<string>([made.Function]);
+      // What the calls hand a parameter that is no new array: a parameter of the caller, as new as what that is handed, or anything else.
+      var handed = new Dictionary<(string Function, int Index), List<(string Function, int Index)?>>();
+      var written = new List<(string Function, int Index)>();
+      while (pending.TryPop(out var name)) {
+        if (!reached.Add(name))
+          continue;
+
+        var function = byName[name];
+        var statements = IrClosures.Within(function.Body).ToList();
+        bool Kept(IrLocal local) => !statements.Any(statement => statement is IrAssign assign && assign.Local == local);
+        int Parameter(IrExpr array) => array is IrLocalRef { Local: var local } && Kept(local) ? function.Parameters.ToList().IndexOf(local) : -1;
+        bool Fresh(IrExpr array) => array is IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf }
+          || array is IrLocalRef { Local: var local } && Kept(local) && !function.Parameters.Contains(local)
+          && statements.Any(statement => statement is IrDeclare { Initializer: IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } } declare && declare.Local == local);
+        bool Writable(IrExpr array) {
+          if (Fresh(array))
+            return true;
+          if (Parameter(array) is not (>= 0 and var index))
+            return false;
+          written.Add((name, index));
+          return true;
+        }
+
+        if (!statements.All(statement => statement is not IrStore store || Writable(store.Array))
+          || IrTree.Nodes(function.Body).Any(node => node is IrStep { Target: IrArrayLoad stepped } && !Writable(stepped.Array)))
+          return false;
+        foreach (var call in IrTree.Nodes(function.Body).OfType<IrCall>()) {
+          pending.Push(call.Function);
+          for (var index = 0; index < call.Arguments.Count; ++index) {
+            var argument = call.Arguments[index];
+            if (!argument.Type.IsArray || Fresh(argument))
+              continue;
+            if (!handed.TryGetValue((call.Function, index), out var sources))
+              handed[(call.Function, index)] = sources = [];
+            sources.Add(Parameter(argument) is >= 0 and var at ? (name, at) : null);
+          }
+        }
+      }
+
+      // The parameters of the first call are handed what the initializer gives, tables its writes would change; a parameter
+      // handed one of those, or anything else that is no new array, drops out, until none does.
+      var stale = new HashSet<(string Function, int Index)>(handed.Where(entry => entry.Value.Any(source => source is null)).Select(entry => entry.Key)
+        .Concat(made.Arguments.Select((_, index) => (made.Function, index))));
+      for (var changed = true; changed;) {
+        changed = false;
+        foreach (var (parameter, sources) in handed)
+          if (!stale.Contains(parameter) && sources.Any(source => source is { } from && stale.Contains(from)))
+            changed |= stale.Add(parameter);
+      }
+
+      return written.All(parameter => !stale.Contains(parameter));
+    }
+
+    /// <summary>
+    /// Whether a first value writes nothing and reads only other globals of the module that no statement assigns and
+    /// whose first values read and write nothing: made on first use, it gives what it gives at the module's start.
+    /// </summary>
+    private bool ReadsOnlyFixed(IrGlobal global, IrExpr first) {
+      var effects = this._effects!;
+      if (effects.Expression(first) is not { WritesAnything: false, ReadsEverything: false, Reads: var reads } || reads.Any(place => place.Kind != IrPlaceKind.Global))
+        return false;
+
+      var assigned = this._module.Functions.SelectMany(function => IrClosures.Within(function.Body)).OfType<IrGlobalAssign>().Select(assign => assign.Global.Name).ToHashSet();
+      var read = IrTree.Nodes(first).OfType<IrGlobalRef>().Select(reference => reference.Global).ToList();
+      return read.Count > 0 && read.All(other => other != global && !assigned.Contains(other.Name)
+        && (this.FirstValue(other) is not { } value || effects.Expression(value) is { WritesAnything: false, ReadsAnything: false }));
+    }
+
     /// <summary>
     /// A global that has no atomic form, as a static of the process behind a <c>Mutex</c> (Rust 1.63 made
     /// <c>Mutex::new</c> const): an array as the fixed array it always is, <c>Mutex&lt;[u32; 4]&gt;</c>, a
@@ -29,10 +126,11 @@ public static partial class RustEmitter {
       string type;
       RsExpression initial;
       var lazy = false;
+      var first = this.FirstValue(global);
       if (global.Type.IsArray && global.Type.Element is { } element && (IsValue(element) || element.IsString)) {
         var elementType = this.Type(element);
         List<RsExpression> values;
-        switch (global.Initializer) {
+        switch (first) {
           case IrNewArray { Length: IrConst { Value: >= 0 } length } when !element.IsString:
             this._globalLengths[global.Name] = (int)length.Value;
             type = $"[{elementType}; {length.Value.ToString(CultureInfo.InvariantCulture)}]";
@@ -45,6 +143,13 @@ public static partial class RustEmitter {
             type = $"[{elementType}; {values.Count.ToString(CultureInfo.InvariantCulture)}]";
             initial = new RsArray(values);
             break;
+          case IrCall made when !element.IsString && this.MadeAlike(made):
+            // A table a function makes, `const SQUASH = buildSquashTable();`: made on first use, which gives what the
+            // module's start gives where the call reads and writes nothing that changes (#2622).
+            type = $"Vec<{elementType}>";
+            initial = this.Vector(made);
+            lazy = true;
+            break;
           default:
             this.Refuse($"a global array of the type {global.Type} without a first value of a known length");
             return null;
@@ -55,16 +160,29 @@ public static partial class RustEmitter {
         initial = global.Initializer is null or IrStrConst { Value.Length: 0 } ? new RsCall(new RsPath("Vec::new"), []) : this.StringValue(global.Initializer);
       } else if (global.Type.IsFloat) {
         type = TypeName(global.Type)!;
-        initial = global.Initializer switch {
+        initial = first switch {
           null => Literal(new IrConst(global.Type, 0)),
           IrConst constant => Literal(constant),
           _ => this.Refuse("a global with a computed first value")
         };
       } else if (global.Type.IsEnum) {
         type = this.Type(global.Type);
-        initial = global.Initializer switch {
+        initial = first switch {
           null => this.EnumConstant(new IrConst(global.Type, 0)),
           IrConst constant => this.EnumConstant(constant),
+          _ => this.Refuse("a global with a computed first value")
+        };
+      } else if (global.Type.IsBigInt) {
+        // No function of the struct is const: the first value is made on first use (#2502).
+        type = this.BigType();
+        lazy = true;
+        initial = first switch {
+          null => this.BigLiteral(0),
+          // Made later than the source makes it: only a value that reads and writes nothing is the same then.
+          _ when (this._effects ??= IrEffectQuery.Of(this._module)).Expression(first) is { WritesAnything: false, ReadsAnything: false } => this.Expression(first),
+          // Or one that reads only globals nothing assigns, whose own first values read nothing, P_MINUS_2 = P - 2n (#2625):
+          // those hold the value the module's start gave them whenever this one is made, and no two wait on each other.
+          _ when this.ReadsOnlyFixed(global, first) => this.Expression(first),
           _ => this.Refuse("a global with a computed first value")
         };
       } else {
@@ -99,7 +217,9 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression WithLocked(IrGlobal global, System.Func<RsExpression, RsExpression> access) {
       var own = global.Name[(global.Name.LastIndexOf('.') + 1)..].TrimStart('_');
-      var name = this.Fresh(own.Length == 0 ? "value" : RustNames.Snake(own, this.Edition).Replace("r#", "", System.StringComparison.Ordinal));
+      // A keyword is no name of a closure's parameter, raw or not: it takes a trailing underscore (gen_ of GEN).
+      var snake = own.Length == 0 ? "value" : RustNames.Snake(own, this.Edition);
+      var name = this.Fresh(snake.StartsWith("r#", System.StringComparison.Ordinal) ? snake[2..] + "_" : snake);
       var value = new RsPath(name) { Type = global.Type };
       return new RsCall(new RsPath(this.StringHelper("ply_with")), [new RsReference(false, new RsPath(this._globals[global.Name])), new RsClosure(false, [new RsParameter(name, "")], access(value))]);
     }
@@ -127,9 +247,9 @@ public static partial class RustEmitter {
       return new RsPath(name) { Type = value.Type };
     }
 
-    /// <summary>The value of a locked global that is no array: a copy, <c>ply_with(&amp;TEXT, |text| text.clone())</c>.</summary>
+    /// <summary>The value of a locked global that is no array: a copy, <c>ply_with(&amp;TEXT, |text| text.clone())</c> of a string or a <c>bigint</c>.</summary>
     private RsExpression LockedValue(IrGlobal global)
-      => this.WithLocked(global, value => global.Type.IsString ? new RsMethodCall(value, "clone", []) { Type = global.Type } : new RsUnary("*", value) { Type = global.Type });
+      => this.WithLocked(global, value => global.Type.IsString || global.Type.IsBigInt ? new RsMethodCall(value, "clone", []) { Type = global.Type } : new RsUnary("*", value) { Type = global.Type });
 
     /// <summary>An element of a locked global array: <c>ply_with(&amp;TABLE, |table| table[i])</c>, a string cloned.</summary>
     private RsExpression LockedElement(IrGlobal global, IrExpr index) {

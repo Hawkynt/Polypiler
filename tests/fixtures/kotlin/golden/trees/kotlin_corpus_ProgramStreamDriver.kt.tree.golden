@@ -1,0 +1,15 @@
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 5:1, Initializer: KCall(Arguments: [
+    KInteger(At: 5:32, Value: 0)
+    KInteger(At: 5:38, Value: 0)
+    KInteger(At: 5:44, Value: 1)
+    KCall(At: 5:61, Callee: KMember(At: 5:54, Name: "toByte", Receiver: KInteger(At: 5:50, Value: 186)))], At: 5:31, Callee: KName(At: 5:20, Name: "byteArrayOf")), Modifiers: [
+    "private"], Name: "PACK")
+  KFunction(At: 7:1, Body: KBlock(At: 7:50, Statements: [
+    KVariable(At: 8:5, Initializer: KCall(Arguments: [
+      KBinary(At: 8:35, Left: KName(At: 8:28, Name: "length"), Operator: "and", Right: KInteger(At: 8:39, Value: 7))], At: 8:27, Callee: KName(At: 8:18, Name: "ByteArray"), Trailing: KLambda(At: 8:42, Body: [
+      KExpressionStatement(At: 8:44, Expression: KIf(At: 8:44, Condition: KBinary(At: 8:51, Left: KName(At: 8:48, Name: "it"), Operator: "==", Right: KBinary(At: 8:62, Left: KName(At: 8:55, Name: "change"), Operator: "and", Right: KInteger(At: 8:66, Value: 7))), Else: KExpressionStatement(At: 8:99, Expression: KIndex(At: 8:103, Index: KBinary(At: 8:107, Left: KName(At: 8:104, Name: "it"), Operator: "%", Right: KInteger(At: 8:109, Value: 4)), Receiver: KName(At: 8:99, Name: "PACK"))), Then: KExpressionStatement(At: 8:70, Expression: KCall(At: 8:91, Callee: KMember(At: 8:84, Name: "toByte", Receiver: KBinary(At: 8:78, Left: KName(At: 8:71, Name: "change"), Operator: "shr", Right: KInteger(At: 8:82, Value: 3)))))))])), Name: "header")
+    KReturn(At: 9:5, Value: KCall(Arguments: [
+      KName(At: 9:40, Name: "header")], At: 9:39, Callee: KMember(At: 9:25, Name: "opensWithPack", Receiver: KName(At: 9:12, Name: "ProgramStream"))))]), Name: "probePack", Parameters: [
+    KParameter(At: 7:15, Name: "length", Type: KTypeRef(At: 7:23, Name: "Int"))
+    KParameter(At: 7:28, Name: "change", Type: KTypeRef(At: 7:36, Name: "Int"))], Result: KTypeRef(At: 7:42, Name: "Boolean"))], Package: "com.hawkynt.mediadroyd.player")

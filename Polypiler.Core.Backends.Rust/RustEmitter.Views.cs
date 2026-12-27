@@ -22,7 +22,8 @@ public static partial class RustEmitter {
     /// An operation on a view: a view of an array or of another view as a slice of it, the whole one
     /// borrowed, a part through <c>ply_view</c>, which traps on a range outside it as .NET does; its
     /// length; a copy into another view (<c>copy_from_slice</c> of the same length, so that the source
-    /// may overlap the target only where it is the same slice), a fill, the equality of two, a new array of one.
+    /// may overlap the target only where it is the same slice), a fill, the equality of two, a new array of one - of a part of a global array taken while the lock
+    /// holds it.
     /// </summary>
     private RsExpression ViewOperation(IrIntrinsic operation) {
       var arguments = operation.Arguments;
@@ -31,10 +32,14 @@ public static partial class RustEmitter {
           return this.View(operation, operation.Type.Kind == IrTypeKind.Span);
         case IrIntrinsicOp.ViewLength:
           return this.Cast(new RsMethodCall(this.ViewSource(arguments[0], false), "len", []) { Type = IrType.U64 }, IrType.I32);
+        case IrIntrinsicOp.ViewToArray when LockedRoot(arguments[0]) is { } global:
+          return this.WithLocked(global, table => new RsMethodCall(this.LockedView(arguments[0], table), "to_vec", []) { Type = operation.Type });
         case IrIntrinsicOp.ViewToArray:
           return new RsMethodCall(this.Receiver(this.ViewSource(arguments[0], false)), "to_vec", []) { Type = operation.Type };
         case IrIntrinsicOp.ViewEqual when !arguments[0].Type.Element!.IsFloat:
           return this.Binary(this.ViewSource(arguments[0], false), "==", this.ViewSource(arguments[1], false), IrType.Bool);
+        case IrIntrinsicOp.ViewFill when LockedRoot(arguments[0]) is { } global:
+          return this.LockedFill(global, arguments[0], arguments[1]);
         case IrIntrinsicOp.ViewFill:
           return new RsMethodCall(this.ViewSource(arguments[0], true), "fill", [this.ElementValue(arguments[1])]);
         case IrIntrinsicOp.ViewCopy:
@@ -65,7 +70,28 @@ public static partial class RustEmitter {
       var bound = new RsPath(name) { Type = source.Type };
       var measured = this.Cast(new RsMethodCall(bound, "len", []) { Type = IrType.U64 }, IrType.I32);
       var into = this.HelperCall("ply_view_mut", target.Type, [this.ViewSource(target, true), new RsLiteral("0"), measured]);
-      return new RsBlockExpression(new RsBlock([new RsLet(name, false, null, value)], new RsMethodCall(into, "copy_from_slice", [bound])));
+      var statements = new List<RsStatement>();
+      statements.Add(new RsLet(name, false, null, this.Guarded(value, statements)));
+      return new RsBlockExpression(new RsBlock(statements, new RsMethodCall(into, "copy_from_slice", [bound])));
+    }
+
+    /// <summary>
+    /// A value whose borrows of a cell, <c>&amp;cell.borrow()</c> among the arguments of its calls, are bound first: the guard
+    /// of a borrow taken in a binding's value is dropped at the end of the binding, while what the call gives still borrows it
+    /// (E0716, #2866; <c>ply_non_null(&amp;this.nonce.borrow())</c> of aead/orange.js's <c>state.set(this._nonce, 0)</c>).
+    /// </summary>
+    private RsExpression Guarded(RsExpression value, List<RsStatement> statements) {
+      switch (value) {
+        case RsReference { Operand: RsMethodCall { Name: "borrow" or "borrow_mut", Arguments.Count: 0 } borrow } reference: {
+          var guard = this.Temporary("guard");
+          statements.Add(new RsLet(guard, reference.Mutable, null, borrow));
+          return reference with { Operand = new RsPath(guard) { Type = borrow.Type } };
+        }
+        case RsCall call:
+          return call with { Arguments = [.. call.Arguments.Select(argument => this.Guarded(argument, statements))] };
+        default:
+          return value;
+      }
     }
 
     /// <summary>A part of one variable a view expression names directly: the variable, and the start and length of the part where it has them.</summary>
@@ -200,6 +226,48 @@ public static partial class RustEmitter {
       _ => this.Refuse("a view of " + view.GetType().Name[2..])
     };
 
+    /// <summary>
+    /// The global array whose part a view takes, where the positions of every part read no global and
+    /// call nothing, so that they may be evaluated while the global is locked; <see langword="null"/> for any other view.
+    /// </summary>
+    private static IrGlobal? LockedRoot(IrExpr view) {
+      for (var part = view; ; part = ((IrIntrinsic)part).Arguments[0]) {
+        switch (part) {
+          case IrGlobalRef { Global: var global } when global.Type.IsArray && IsLocked(global):
+            return global;
+          case IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice } operation
+            when operation.Arguments.Skip(1).SelectMany(IrTree.Nodes).All(node => node is IrConst or IrLocalRef or IrBinary or IrUnary or IrConvert):
+            continue;
+          default:
+            return null;
+        }
+      }
+    }
+
+    /// <summary>A view of a locked global array (<see cref="LockedRoot"/>) as a slice of the array the lock gives.</summary>
+    private RsExpression LockedView(IrExpr view, RsExpression table, bool mutable = false) {
+      if (view is not IrIntrinsic operation)
+        return table;
+
+      var source = this.LockedView(operation.Arguments[0], table, mutable);
+      return operation.Arguments.Count == 1 ? source
+        : this.HelperCall((operation.Arguments.Count == 2 ? "ply_view_from" : "ply_view") + (mutable ? "_mut" : ""), operation.Type, [source, .. operation.Arguments.Skip(1).Select(this.Expression)]);
+    }
+
+    /// <summary>
+    /// A fill of a view of a locked global array, the scratch buffer kdf/argon2.js clears and the table block/darkcrypt-ideanxt.js's
+    /// start fills (#2668): the fill under the global's lock, a value that may take a lock or have an effect evaluated before it.
+    /// </summary>
+    private RsExpression LockedFill(IrGlobal global, IrExpr view, IrExpr value) {
+      var element = this.ElementValue(value);
+      if (!MayLock(value))
+        return this.WithLocked(global, table => new RsMethodCall(this.LockedView(view, table, true), "fill", [element]));
+
+      var name = this.Temporary("value");
+      var bound = new RsPath(name) { Type = element.Type };
+      return new RsBlockExpression(new RsBlock([new RsLet(name, false, null, element)], this.WithLocked(global, table => new RsMethodCall(this.LockedView(view, table, true), "fill", [bound])))) { Type = IrType.Void };
+    }
+
     /// <summary><c>ViewOf(source)</c>, <c>ViewOf(source, start)</c>, <c>ViewOf(source, start, length)</c> and the same of <c>Slice</c>.</summary>
     private RsExpression View(IrIntrinsic operation, bool mutable) {
       var source = this.ViewSource(operation.Arguments[0], mutable);
@@ -207,8 +275,28 @@ public static partial class RustEmitter {
         return source;
 
       var helper = (operation.Arguments.Count == 2 ? "ply_view_from" : "ply_view") + (mutable ? "_mut" : "");
+      // A writable view borrows its array for the whole call; positions that read the array, the clamp of subarray(begin, end)
+      // that asks for its length (crypto/rfc3211wrap.js, #2845), are bound before it.
+      if (mutable && ViewedLocal(operation) is { } viewed
+          && operation.Arguments.Skip(1).SelectMany(IrTree.Nodes).Any(node => node is IrLocalRef { Local: var named } && named == viewed)) {
+        var statements = new List<RsStatement>();
+        var positions = operation.Arguments.Skip(1).Select((position, index) => {
+          var name = this.Temporary(index == 0 ? "start" : "length");
+          statements.Add(new RsLet(name, false, null, this.Expression(position)));
+          return (RsExpression)new RsPath(name) { Type = position.Type };
+        }).ToList();
+        return new RsBlockExpression(new RsBlock(statements, this.HelperCall(helper, operation.Type, [source, .. positions]))) { Type = operation.Type };
+      }
+
       return this.HelperCall(helper, operation.Type, [source, .. operation.Arguments.Skip(1).Select(this.Expression)]);
     }
+
+    /// <summary>The variable whose array a view, or a view of a view, takes a part of; <see langword="null"/> for any other.</summary>
+    private static IrLocal? ViewedLocal(IrExpr view) => view switch {
+      IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice } operation => ViewedLocal(operation.Arguments[0]),
+      IrLocalRef { Local: var local } => local,
+      _ => null
+    };
 
   }
 

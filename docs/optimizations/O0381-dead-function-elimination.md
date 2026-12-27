@@ -84,6 +84,6 @@ an independent breadth-first search over a textual edge list checks survivors; e
 compare interpreter results, traps and global writes before and after removal.
 
 Converted from PB-Compiler's `GlobalDce` and its tests at
-`0d73acbea185a2597357d53f7ce9acb44758ba76` (LGPL-3.0-or-later), which describe dead procedures as
+`8e2e306416a9cc53b55e049126cdb5bb4563e66e` (LGPL-3.0-or-later), which describe dead procedures as
 O0022 and fully inlined procedures as O0201. Marking roots also removes cycles the upstream use-count
 sweep leaves alive. See `Polypiler.Core.Optimize/THIRD_PARTY_NOTICES.md` and `spec/rewrites/O0381.yaml`.

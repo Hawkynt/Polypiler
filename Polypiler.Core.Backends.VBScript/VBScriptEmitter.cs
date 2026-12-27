@@ -63,6 +63,8 @@ public static partial class VBScriptEmitter {
   /// <returns>The legalized module.</returns>
   /// <remarks>An optional of several missing values (#2029) or of one other than Null is written as the Variant it was in VBScript.</remarks>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, VBScriptProfile? profile = null, FloatMode floatMode = FloatMode.Accurate) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     module = IrMissingSets.ToVariants(module, type => type.Missing == IrMissing.Null);
@@ -81,6 +83,9 @@ public static partial class VBScriptEmitter {
   /// <param name="profile">The VBScript profile, or <see langword="null"/> for default.</param>
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, VBScriptProfile? profile = null) {
+    if (AlternativeSelection.Refusals(module, "VBScript") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
@@ -91,7 +96,7 @@ public static partial class VBScriptEmitter {
     if (volatiles.Count > 0)
       return [.. volatiles.Select(use => Diagnostic.Create(UnsupportedType, null, use.Type.ToString(), (profile ?? VBScriptProfile.Default).Name) with { Cause = $"function {use.Function}" })];
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return [.. references.Select(function => Diagnostic.Create(UnsupportedConstruct, null, "reference to storage") with { Cause = $"function {function}" })];
@@ -109,6 +114,11 @@ public static partial class VBScriptEmitter {
     var streams = IrStreams.Of(module);
     if (streams.Count > 0)
       return [.. streams.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "stream") with { Cause = $"in {name}" })];
+
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "a map or a set in the JVM's order") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile ?? VBScriptProfile.Default, VBScriptEmitOptions.Default);
     writer.EmitModule(module);

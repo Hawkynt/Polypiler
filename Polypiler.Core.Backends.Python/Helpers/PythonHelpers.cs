@@ -75,6 +75,12 @@ internal static partial class PythonHelpers {
   /// <summary>A double without its fraction, with its sign.</summary>
   public const string Truncate = "_ply_trunc";
 
+  /// <summary>Writes a string to a stream of <c>sys</c> without a line terminator; a null string writes nothing.</summary>
+  public const string Write = "_ply_write";
+
+  /// <summary>A list of as many bytes of <c>os.urandom</c>, the operating system's secure source, as a count says (#2687); a negative count overflows.</summary>
+  public const string SecureBytes = "_ply_secure_bytes";
+
   /// <summary>The nearest integral double, a tie to the even one.</summary>
   public const string RoundEven = "_ply_round_even";
 
@@ -286,6 +292,15 @@ internal static partial class PythonHelpers {
         if not math.isfinite(value):
             raise OverflowError("integer overflow")
         return int(value)
+
+
+    def _ply_write(stream: object, text: str) -> None:
+        if text is not None:
+            stream.write(text)
+
+
+    def _ply_secure_bytes(count: int) -> list:
+        return list(os.urandom(_ply_length(count)))
 
 
     def _ply_round_half_up(value: float) -> float:

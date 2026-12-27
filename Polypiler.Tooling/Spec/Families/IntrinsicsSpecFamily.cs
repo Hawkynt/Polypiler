@@ -58,7 +58,10 @@ public sealed class IntrinsicsSpecFamily : ISpecFamily {
 
     problems.AddRange(References(document, body, tree));
     var typeParameters = ((JsonArray)body["typeParameters"]!).ToDictionary(parameter => (string)parameter!["name"]!, parameter => (string)parameter!["constraint"]!, StringComparer.Ordinal);
+    // A vector lists the values of the attributes after the inputs of the parameters.
     var parameters = Values(document, body, "parameters", typeParameters, tree, problems);
+    if (body["attributes"] is JsonArray attributes)
+      parameters.AddRange(attributes.Select(attribute => new ValueType((string)attribute!["type"]!, false)));
     var returns = Values(document, body, "returns", typeParameters, tree, problems);
     var vectors = (JsonArray)body["vectors"]!;
     for (var index = 0; index < vectors.Count; ++index)

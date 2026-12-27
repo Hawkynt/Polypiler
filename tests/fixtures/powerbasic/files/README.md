@@ -1,0 +1,12 @@
+# PowerBASIC file programs
+
+Programs written for the files of the PowerBASIC frontend (#2352): sequential, `RANDOM` and `BINARY`
+access, `WRITE` and `INPUT #`, `FREEFILE`, `KILL`, `NAME`, the older form of `OPEN` and the bytes of
+`MKI$` to `CVD`, and `FIELDS`: `FIELD` windows filled with `LSET` and `RSET`, a bare `PUT` and `GET`, a
+window cut at the end of the record, a record past the end of the file, a `FIELD` variable read in a `SUB`
+that shares it, and `SETEOF` cutting and lengthening a file. Each `.expected` is what the program prints when it is built by the pinned
+PB-Compiler (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for Linux with
+`pbc --platform x64` and run in an empty directory, except `RND.expected`: PB-Compiler builds no
+`GET` or `PUT` of a whole record for that platform, so its output is worked out from the layout a
+record has in memory (two bytes of an `INTEGER`, four of a `LONG`, … in the order of the fields) and
+the rules of `RANDOM` access, and checked by hand.

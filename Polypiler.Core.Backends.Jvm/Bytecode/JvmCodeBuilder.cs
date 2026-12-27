@@ -19,10 +19,12 @@ internal sealed class JvmLabel {
 /// <summary>
 /// Two-pass symbolic JVM bytecode builder that tracks exact operand-stack types, computes exact
 /// <c>max_stack</c> and <c>max_locals</c>, prunes unreachable code after unconditional transfers,
-/// patches branch and switch offsets (with 4-byte alignment), and emits verifier-clean JVMS §4.7.4
-/// <c>StackMapTable</c> (<c>full_frame</c>) entries for every branch target and exception handler.
+/// patches branch and switch offsets (with 4-byte alignment), writes a jump that 16 bits do not reach
+/// in its long form (JVMS §6.5 <c>goto_w</c>, #2988), and emits verifier-clean JVMS §4.7.4
+/// <c>StackMapTable</c> (<c>full_frame</c>) entries for every branch target and exception handler. A local has no type
+/// in a frame before every path wrote it, and a zero to start with only where a path reads it before that (#3119).
 /// </summary>
-internal sealed class JvmCodeBuilder {
+internal sealed partial class JvmCodeBuilder {
 
   private readonly ConstantPool _pool;
   private readonly List<VType> _paramTypes;
@@ -31,6 +33,7 @@ internal sealed class JvmCodeBuilder {
   private readonly List<JvmLabel> _labels = [];
   private readonly List<(JvmLabel Start, JvmLabel End, JvmLabel Handler, ushort CatchType)> _exceptions = [];
   private readonly List<VType> _stack = [];
+  private readonly Dictionary<int, (bool IsThisUninitialized, VType[] Stack)> _conditions = [];
   private ushort _nextLocalSlot;
   private int _maxStack;
   private bool _reachable = true;
@@ -51,7 +54,7 @@ internal sealed class JvmCodeBuilder {
   /// <summary>Whether control can currently reach the emission cursor.</summary>
   public bool IsReachable => this._reachable;
 
-  /// <summary>Allocates a typed local-variable slot (zero-initialized in the method prologue).</summary>
+  /// <summary>Allocates a typed local-variable slot. A read that comes before the first write gives the zero of the type.</summary>
   public ushort AllocateLocal(VType type) {
     var slot = this._nextLocalSlot;
     this._allocatedLocals.Add((slot, type));
@@ -88,6 +91,7 @@ internal sealed class JvmCodeBuilder {
   public void MarkHandler(JvmLabel label, ushort catchTypeCpIndex) {
     var exType = VType.Object(catchTypeCpIndex == 0 ? this._pool.AddClass("java/lang/Throwable") : catchTypeCpIndex);
     label.IsBranchTarget = true;
+    label.IsThisUninitialized = this._thisUninitialized;
     label.ExpectedStack = [exType];
     this._reachable = true;
     this._stack.Clear();
@@ -164,13 +168,19 @@ internal sealed class JvmCodeBuilder {
     this.Push(VType.Double);
   }
 
-  /// <summary>Emits <c>ldc</c>/<c>ldc_w</c> for a string literal.</summary>
+  /// <summary>Emits <c>ldc</c>/<c>ldc_w</c> for a string literal, or the read of its field where a constant does not hold it (#3029).</summary>
   public void EmitConstString(string value) {
     if (!this._reachable)
       return;
 
+    var type = VType.Object(this._pool.AddClass("java/lang/String"));
+    if (this._pool.LongTexts is { } texts && JvmLongTexts.IsLong(value)) {
+      this.EmitStaticField(JvmOpcode.Getstatic, texts.Owner, texts.FieldOf(value), JvmLongTexts.Descriptor, type);
+      return;
+    }
+
     this.EmitLdcIndex(this._pool.AddString(value));
-    this.Push(VType.Object(this._pool.AddClass("java/lang/String")));
+    this.Push(type);
   }
 
   /// <summary>Emits <c>ldc</c>/<c>ldc_w</c> of a class literal, such as <c>int[].class</c> for the descriptor <c>[I</c>.</summary>
@@ -225,6 +235,12 @@ internal sealed class JvmCodeBuilder {
     this.Append(MakeLocalInstruction(baseOp, compactBase, slot));
   }
 
+  /// <summary>Emits <c>iinc</c>, which adds a constant to an <c>int</c> in a slot, in its <c>wide</c> form where a byte cannot hold the slot or the constant (#3308).</summary>
+  public void EmitIncrement(ushort slot, short amount) {
+    if (this._reachable)
+      this.Append(Instruction.Increment(slot, amount));
+  }
+
   /// <summary>Emits a simple 1-byte opcode with explicit stack pop/push effects.</summary>
   public void EmitOp(JvmOpcode opcode, int popCount, VType? pushType = null) {
     if (!this._reachable)
@@ -244,6 +260,28 @@ internal sealed class JvmCodeBuilder {
     var top = this._stack[^1];
     this.Append(Instruction.Op(top.Slots == 2 ? JvmOpcode.Dup2 : JvmOpcode.Dup));
     this.Push(top);
+  }
+
+  /// <summary>Emits <c>dup2</c> for the two values on top, each of one slot, such as an array and an index (#3530).</summary>
+  public void EmitDupPair() {
+    if (!this._reachable)
+      return;
+
+    var (below, top) = (this._stack[^2], this._stack[^1]);
+    this.Append(Instruction.Op(JvmOpcode.Dup2));
+    this.Push(below);
+    this.Push(top);
+  }
+
+  /// <summary>Copies the top value below the two one-slot values under it (#3530): <c>dup_x2</c>, or <c>dup2_x2</c> where it has two slots.</summary>
+  public void EmitDupBelowPair() {
+    if (!this._reachable)
+      return;
+
+    var top = this._stack[^1];
+    this.Append(Instruction.Op(top.Slots == 2 ? JvmOpcode.Dup2X2 : JvmOpcode.DupX2));
+    this._stack.Insert(this._stack.Count - 3, top);
+    this.UpdateMaxStack();
   }
 
   /// <summary>Emits <c>pop</c> (1-slot top value) or <c>pop2</c> (2-slot top value).</summary>
@@ -298,6 +336,7 @@ internal sealed class JvmCodeBuilder {
     var popCount = opcode is >= JvmOpcode.IfIcmpeq and <= JvmOpcode.IfAcmpne ? 2 : 1;
     this.Pop(popCount);
     this.RecordBranchTarget(target);
+    this._conditions.Add(this._instructions.Count, (this._thisUninitialized, [.. this._stack]));
     this.Append(Instruction.Branch(opcode, target));
   }
 
@@ -403,6 +442,37 @@ internal sealed class JvmCodeBuilder {
       this._stack[^1] = targetType;
   }
 
+  /// <summary>
+  /// Moves every entry of the operand stack into a local variable of its own, the top first. The object under
+  /// construction has its place in local 0 already and is only popped (JVMS 4.10.1.9 lets nobody copy it into a typed local).
+  /// </summary>
+  /// <returns>The locals in the order <see cref="RestoreStack"/> loads them; empty when nothing was on the stack.</returns>
+  public IReadOnlyList<(ushort Slot, VType Type)> SpillStack() {
+    var spilled = new List<(ushort Slot, VType Type)>(this._stack.Count);
+    while (this._stack.Count > 0) {
+      var type = this._stack[^1];
+      if (type.Tag == VType.UninitializedThisTag) {
+        this.EmitPop();
+        spilled.Add((0, type));
+        continue;
+      }
+
+      var slot = this.AllocateLocal(type);
+      this.EmitStore(slot, type);
+      spilled.Add((slot, type));
+    }
+
+    spilled.Reverse();
+    return spilled;
+  }
+
+  /// <summary>Loads what <see cref="SpillStack"/> moved away, in its order.</summary>
+  /// <param name="spilled">The locals it gave.</param>
+  public void RestoreStack(IReadOnlyList<(ushort Slot, VType Type)> spilled) {
+    foreach (var (slot, type) in spilled)
+      this.EmitLoad(slot, type);
+  }
+
   /// <summary>Emits <c>new</c> for an internal class name.</summary>
   public void EmitNew(string internalClassName) {
     if (!this._reachable)
@@ -446,7 +516,8 @@ internal sealed class JvmCodeBuilder {
 
   /// <summary>Finalizes the method body, laying out offsets, patching jumps, and building the <c>StackMapTable</c>.</summary>
   public JvmMethodCode Build() {
-    var prologue = this.BuildPrologue(out var prologueStack);
+    var assignment = new LocalAssignment(this);
+    var prologue = this.BuildPrologue(assignment, out var prologueStack);
     var hasZeroTarget = prologue.Count == 0 && this._labels.Any(l => l.IsBranchTarget && l.InstructionIndex == 0);
     if (hasZeroTarget)
       prologue.Add(Instruction.Op(JvmOpcode.Nop));
@@ -456,16 +527,8 @@ internal sealed class JvmCodeBuilder {
     all.AddRange(prologue);
     all.AddRange(this._instructions);
 
-    var offsets = new int[all.Count + 1];
-    var pc = 0;
-    for (var i = 0; i < all.Count; ++i) {
-      offsets[i] = pc;
-      pc += all[i].SizeAt(pc);
-    }
-
-    offsets[all.Count] = pc;
-
-    var bytecode = new byte[pc];
+    var offsets = LayOut(all, shift);
+    var bytecode = new byte[offsets[^1]];
     for (var i = 0; i < all.Count; ++i)
       all[i].Write(bytecode, offsets[i], label => offsets[label.InstructionIndex + shift]);
 
@@ -478,28 +541,77 @@ internal sealed class JvmCodeBuilder {
         exceptions.Add(new JvmExceptionEntry((ushort)startPc, (ushort)endPc, (ushort)handlerPc, catchType));
     }
 
-    VType[] fullLocals = [.. this._paramTypes, .. this._allocatedLocals.Select(l => l.Type)];
     var framesByOffset = new SortedDictionary<int, (VType[] Locals, VType[] Stack)>();
     foreach (var label in this._labels) {
       if (!label.IsBranchTarget || label.ExpectedStack is null || label.InstructionIndex < 0)
         continue;
 
       var targetPc = offsets[label.InstructionIndex + shift];
-      if (targetPc > 0 && targetPc < bytecode.Length) {
-        var locals = label.IsThisUninitialized ? [VType.UninitializedThis, .. fullLocals.Skip(1)] : fullLocals;
-        framesByOffset[targetPc] = (locals, label.ExpectedStack);
-      }
+      if (targetPc > 0 && targetPc < bytecode.Length)
+        framesByOffset[targetPc] = (LocalsAt(label.InstructionIndex, label.IsThisUninitialized), label.ExpectedStack);
     }
+
+    // The opposite condition of a long form jumps to the next instruction. A label there has merged this stack already.
+    foreach (var (index, (isThisUninitialized, stack)) in this._conditions)
+      if (all[index + shift].IsLongCondition)
+        framesByOffset.TryAdd(offsets[index + shift + 1], (LocalsAt(index + 1, isThisUninitialized), stack));
 
     var frames = framesByOffset.Select(kvp => new JvmStackMapFrame(kvp.Key, kvp.Value.Locals, kvp.Value.Stack)).ToList();
     var maxStack = (ushort)Math.Max(this._maxStack, prologueStack);
     return new JvmMethodCode(maxStack, this._nextLocalSlot, bytecode, exceptions, frames);
+
+    VType[] LocalsAt(int index, bool isThisUninitialized) {
+      var locals = new List<VType>(this._paramTypes);
+      if (isThisUninitialized)
+        locals[0] = VType.UninitializedThis;
+
+      var end = locals.Count;
+      for (var i = 0; i < this._allocatedLocals.Count; ++i) {
+        var type = this._allocatedLocals[i].Type;
+        if (assignment.IsAssignedAt(index, i)) {
+          locals.Add(type);
+          end = locals.Count;
+        } else {
+          locals.AddRange(Enumerable.Repeat(VType.Top, type.Slots));
+        }
+      }
+
+      // What follows the last type is top without being written (JVMS §4.10.1.4).
+      return [.. locals.Take(end)];
+    }
   }
 
-  private List<Instruction> BuildPrologue(out int prologueStack) {
+  /// <summary>
+  /// The offset of every instruction and of the end. A jump that 16 bits do not reach gets its long form, which moves
+  /// what follows it, until every jump reaches its target; a long form stays, so the passes end.
+  /// </summary>
+  private static int[] LayOut(List<Instruction> all, int shift) {
+    var offsets = new int[all.Count + 1];
+    bool changed;
+    do {
+      for (var i = 0; i < all.Count; ++i)
+        offsets[i + 1] = offsets[i] + all[i].SizeAt(offsets[i]);
+
+      changed = false;
+      for (var i = 0; i < all.Count; ++i)
+        if (all[i].ShortTarget is { } target && offsets[target.InstructionIndex + shift] - offsets[i] is < short.MinValue or > short.MaxValue) {
+          all[i] = all[i].ToLong();
+          changed = true;
+        }
+    } while (changed);
+
+    return offsets;
+  }
+
+  /// <summary>The zeros of the locals a path reads before it writes them.</summary>
+  private List<Instruction> BuildPrologue(LocalAssignment assignment, out int prologueStack) {
     var list = new List<Instruction>();
     prologueStack = 0;
-    foreach (var (slot, type) in this._allocatedLocals) {
+    for (var i = 0; i < this._allocatedLocals.Count; ++i) {
+      if (!assignment.IsReadBeforeWrite(i))
+        continue;
+
+      var (slot, type) = this._allocatedLocals[i];
       var (constOp, storeOp, compactStore, slots) = type.Tag switch {
         VType.IntegerTag => (JvmOpcode.Iconst0, JvmOpcode.Istore, JvmOpcode.Istore0, 1),
         VType.LongTag => (JvmOpcode.Lconst0, JvmOpcode.Lstore, JvmOpcode.Lstore0, 2),
@@ -603,6 +715,39 @@ internal sealed class JvmCodeBuilder {
     public static Instruction LookupSwitch(JvmLabel def, (int, JvmLabel)[] pairs) => new(JvmOpcode.Lookupswitch, 6, target: def, lookupPairs: pairs);
     public static Instruction InvokeInterface(ushort cpIndex, byte count) => new(JvmOpcode.Invokeinterface, 7, operand: cpIndex, low: count);
 
+    public static Instruction Increment(ushort slot, short amount) => new(JvmOpcode.Iinc, (byte)(slot <= byte.MaxValue && amount is >= sbyte.MinValue and <= sbyte.MaxValue ? 10 : 11), slot, low: amount);
+
+    /// <summary>The target of a jump in its short form, whose offset has 16 bits; <see langword="null"/> for any other instruction.</summary>
+    public JvmLabel? ShortTarget => this._kind == 4 ? this._target : null;
+
+    /// <summary>Whether this is a conditional jump in its long form.</summary>
+    public bool IsLongCondition => this._kind == 9;
+
+    /// <summary>The labels this jump or switch may go to.</summary>
+    public IEnumerable<JvmLabel> Targets => this._kind switch {
+      4 => [this._target!],
+      5 => [this._target!, .. this._tableTargets!],
+      6 => [this._target!, .. this._lookupPairs!.Select(pair => pair.Target)],
+      _ => []
+    };
+
+    /// <summary>Whether control never runs on to the next instruction.</summary>
+    public bool EndsFlow => this._opcode is JvmOpcode.Goto or JvmOpcode.Tableswitch or JvmOpcode.Lookupswitch or JvmOpcode.Athrow
+      or (>= JvmOpcode.Ireturn and <= JvmOpcode.Return);
+
+    /// <summary>The local a load or a store works on; <see langword="null"/> for any other instruction. An increment reads first: behind it nothing is known that was not before.</summary>
+    public (int Slot, bool IsWrite)? LocalAccess => this._opcode switch {
+      JvmOpcode.Iinc => (this._operand, false),
+      >= JvmOpcode.Iload and <= JvmOpcode.Aload => (this._operand, false),
+      >= JvmOpcode.Iload0 and < JvmOpcode.Iaload => ((this._opcode - JvmOpcode.Iload0) & 3, false),
+      >= JvmOpcode.Istore and <= JvmOpcode.Astore => (this._operand, true),
+      >= JvmOpcode.Istore0 and < JvmOpcode.Iastore => ((this._opcode - JvmOpcode.Istore0) & 3, true),
+      _ => null
+    };
+
+    /// <summary>The jump with an offset of 32 bits: <c>goto_w</c>, or the opposite condition over one.</summary>
+    public Instruction ToLong() => new(this._opcode, (byte)(this._opcode == JvmOpcode.Goto ? 8 : 9), target: this._target);
+
     public int SizeAt(int pc) => this._kind switch {
       0 => 1,
       1 => 2,
@@ -611,6 +756,9 @@ internal sealed class JvmCodeBuilder {
       4 => 3,
       5 => 1 + Padding(pc) + 12 + (this._tableTargets!.Length * 4),
       6 => 1 + Padding(pc) + 8 + (this._lookupPairs!.Length * 8),
+      9 => 8,
+      10 => 3,
+      11 => 6,
       _ => 5
     };
 
@@ -635,6 +783,17 @@ internal sealed class JvmCodeBuilder {
         case 4:
           code[pc] = (byte)this._opcode;
           BinaryPrimitives.WriteInt16BigEndian(code.AsSpan(pc + 1, 2), (short)(resolve(this._target!) - pc));
+          break;
+        case 10:
+          code[pc] = (byte)this._opcode;
+          code[pc + 1] = (byte)this._operand;
+          code[pc + 2] = (byte)(sbyte)this._low;
+          break;
+        case 11:
+          code[pc] = (byte)JvmOpcode.Wide;
+          code[pc + 1] = (byte)this._opcode;
+          BinaryPrimitives.WriteUInt16BigEndian(code.AsSpan(pc + 2, 2), this._operand);
+          BinaryPrimitives.WriteInt16BigEndian(code.AsSpan(pc + 4, 2), (short)this._low);
           break;
         case 5: {
           code[pc] = (byte)JvmOpcode.Tableswitch;
@@ -664,6 +823,14 @@ internal sealed class JvmCodeBuilder {
 
           break;
         }
+        case 8:
+          WriteGotoW(code, pc, resolve(this._target!));
+          break;
+        case 9:
+          code[pc] = (byte)Opposite(this._opcode);
+          BinaryPrimitives.WriteInt16BigEndian(code.AsSpan(pc + 1, 2), 8);
+          WriteGotoW(code, pc + 3, resolve(this._target!));
+          break;
         default:
           code[pc] = (byte)JvmOpcode.Invokeinterface;
           BinaryPrimitives.WriteUInt16BigEndian(code.AsSpan(pc + 1, 2), this._operand);
@@ -672,6 +839,15 @@ internal sealed class JvmCodeBuilder {
           break;
       }
     }
+
+    private static void WriteGotoW(byte[] code, int pc, int target) {
+      code[pc] = (byte)JvmOpcode.GotoW;
+      BinaryPrimitives.WriteInt32BigEndian(code.AsSpan(pc + 1, 4), target - pc);
+    }
+
+    /// <summary>The conditions come in pairs of opposites (JVMS §6.5): from the odd <c>ifeq</c> on, and from the even <c>ifnull</c> on.</summary>
+    private static JvmOpcode Opposite(JvmOpcode condition)
+      => condition >= JvmOpcode.Ifnull ? (JvmOpcode)((int)condition ^ 1) : (JvmOpcode)((((int)condition - 1) ^ 1) + 1);
 
     private static int Padding(int pc) => (4 - ((pc + 1) % 4)) % 4;
 

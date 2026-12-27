@@ -53,6 +53,8 @@ public static class MsilEmitter {
   /// <param name="floatMode">The floating-point mode.</param>
   /// <returns>The legalized module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, MsilProfile? profile = null, FloatMode floatMode = FloatMode.Accurate) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
@@ -69,13 +71,16 @@ public static class MsilEmitter {
   /// <param name="profile">The MSIL profile, or <see langword="null"/> for default.</param>
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, MsilProfile? profile = null) {
+    if (AlternativeSelection.Refusals(module, "MSIL") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     _ = profile;
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "MSIL").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "MSIL").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return [.. references.Select(function => Diagnostic.Create(UnsupportedConstruct, null, "reference to storage") with { Cause = $"function {function}" })];
@@ -93,6 +98,11 @@ public static class MsilEmitter {
     var streams = IrStreams.Of(module);
     if (streams.Count > 0)
       return [.. streams.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "stream") with { Cause = $"in {name}" })];
+
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "a map or a set in the JVM's order") with { Cause = $"in {name}" })];
 
     return MsilChecker.Check(module);
   }

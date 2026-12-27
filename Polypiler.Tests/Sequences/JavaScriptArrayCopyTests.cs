@@ -84,7 +84,7 @@ public sealed class JavaScriptArrayCopyTests {
   }
 
   /// <summary>Error path: a list, a typed array and a part filled as a value stay refused by name.</summary>
-  [TestCase("export function f() { const a = []; a.push(1); return a.splice(0).length; }", "a.splice(0)")]
+  [TestCase("export function f() { const a = []; a.push(1); return a.splice(0, 1, 2).length; }", "a.splice(0, 1, 2)")]
   [TestCase("export function f() { const a = [1]; return a.concat(new Uint8Array(1)).length; }", "concat of")]
   [TestCase("export function f() { const a = new Array(3).fill(0, 1); return a.length; }", "fill of a part of an array as a value")]
   [TestCase("export function f() { const a = [1]; return a.subarray(0).length; }", "subarray on a plain Array")]

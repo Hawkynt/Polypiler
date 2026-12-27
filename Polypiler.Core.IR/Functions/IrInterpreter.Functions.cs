@@ -39,7 +39,7 @@ public static partial class IrInterpreter {
       switch (expression) {
         case IrLambda lambda:
           this.Allocated();
-          return new Closure(lambda, [.. lambda.Captures.Select(variable => frame.Locals[variable])]);
+          return new Closure(lambda, [.. lambda.Captures.Select(variable => { frame.Touch(variable); return frame.Locals[variable]; })]);
         case IrFunctionRef reference:
           return new FunctionReference(program.Functions[reference.Function]);
         case IrBoundMethod bound:

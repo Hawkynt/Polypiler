@@ -1,0 +1,79 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 8:1, Constructor: [
+    KClassParameter(At: 8:17, Binding: "val", Name: "label", Type: KTypeRef(At: 8:28, Name: "String"))
+    KClassParameter(At: 8:36, Binding: "val", Name: "weight", Type: KTypeRef(At: 8:48, Name: "Int"))], Entries: [
+    KEnumEntry(Arguments: [
+      KString(At: 9:9, Value: "Off")
+      KInteger(At: 9:16, Value: 0)], At: 9:5, Name: "OFF")
+    KEnumEntry(Arguments: [
+      KString(At: 10:9, Value: "Low")
+      KInteger(At: 10:16, Value: 1)], At: 10:5, Name: "LOW")
+    KEnumEntry(Arguments: [
+      KString(At: 11:12, Value: "Motion")
+      KInteger(At: 11:22, Value: 3)], At: 11:5, Name: "MOTION")], Members: [
+    KProperty(At: 14:5, Getter: KAccessor(At: 14:25, Expression: KBinary(At: 14:38, Left: KName(At: 14:33, Name: "this"), Operator: "==", Right: KName(At: 14:41, Name: "MOTION")), Kind: "get"), Name: "moving", Type: KTypeRef(At: 14:17, Name: "Boolean"))
+    KProperty(At: 16:5, Initializer: KMember(At: 16:21, Name: "length", Receiver: KName(At: 16:16, Name: "label")), Name: "size")
+    KProperty(At: 18:5, Getter: KAccessor(At: 19:9, Body: KBlock(At: 19:15, Statements: [
+      KReturn(At: 20:13, Value: KBinary(At: 20:27, Left: KName(At: 20:20, Name: "weight"), Operator: ">", Right: KInteger(At: 20:29, Value: 1)))]), Kind: "get"), Name: "heavy", Type: KTypeRef(At: 18:16, Name: "Boolean"))
+    KProperty(At: 23:5, Getter: KAccessor(At: 23:14, Expression: KBinary(At: 23:28, Left: KName(At: 23:22, Name: "label"), Operator: "+", Right: KName(At: 23:30, Name: "weight")), Kind: "get"), Name: "code")
+    KFunction(At: 25:5, Expression: KIf(At: 25:34, Condition: KName(At: 25:38, Name: "heavy"), Else: KExpressionStatement(At: 25:73, Expression: KBinary(At: 25:80, Left: KName(At: 25:73, Name: "frames"), Operator: "+", Right: KName(At: 25:82, Name: "size"))), Then: KExpressionStatement(At: 25:45, Expression: KBinary(At: 25:61, Left: KBinary(At: 25:52, Left: KName(At: 25:45, Name: "frames"), Operator: "*", Right: KName(At: 25:54, Name: "weight")), Operator: "+", Right: KName(At: 25:63, Name: "size")))), Name: "cost", Parameters: [
+      KParameter(At: 25:14, Name: "frames", Type: KTypeRef(At: 25:22, Name: "Int"))], Result: KTypeRef(At: 25:28, Name: "Int"))], Modifiers: [
+    "enum"], Name: "Mode")
+  KClass(At: 28:1, Constructor: [
+    KClassParameter(At: 28:18, Binding: "val", Name: "label", Type: KTypeRef(At: 28:29, Name: "String"))
+    KClassParameter(At: 28:37, Binding: "val", Name: "ratio", Type: KTypeRef(At: 28:48, Name: "Float", Nullable: true))
+    KClassParameter(At: 28:56, Binding: "val", Name: "hint", Type: KTypeRef(At: 28:66, Name: "String"))], Entries: [
+    KEnumEntry(Arguments: [
+      KString(At: 29:10, Value: "Auto")
+      KNull(At: 29:18)
+      KString(At: 29:24, Value: "As its pixels")], At: 29:5, Name: "AUTO")
+    KEnumEntry(Arguments: [
+      KString(At: 30:16, Value: "4:3")
+      KBinary(At: 30:26, Left: KFloat(At: 30:23, Single: true, Value: 4), Operator: "/", Right: KFloat(At: 30:28, Single: true, Value: 3))
+      KBinary(At: 30:43, Left: KString(At: 30:32, Value: "The old "), Operator: "+", Right: KString(At: 31:9, Value: "television"))], At: 30:5, Name: "FOUR_THREE")
+    KEnumEntry(Arguments: [
+      KString(At: 32:10, Value: "16:9")
+      KBinary(At: 32:22, Left: KFloat(At: 32:18, Single: true, Value: 16), Operator: "/", Right: KFloat(At: 32:24, Single: true, Value: 9))
+      KString(At: 32:28, Value: "Wide")], At: 32:5, Name: "WIDE")], Members: [
+    KProperty(At: 35:5, Getter: KAccessor(At: 35:20, Expression: KCall(At: 35:56, Callee: KMember(At: 35:50, Name: "toInt", Receiver: KBinary(At: 35:43, Left: KBinary(At: 35:36, Left: KName(At: 35:30, Name: "ratio"), Operator: "?:", Right: KFloat(At: 35:39, Single: true, Value: 1)), Operator: "*", Right: KFloat(At: 35:45, Single: true, Value: 900)))), Kind: "get"), Name: "width", Type: KTypeRef(At: 35:16, Name: "Int"))], Modifiers: [
+    "enum"], Name: "Shape")
+  KFunction(At: 38:1, Body: KBlock(At: 38:31, Statements: [
+    KVariable(At: 39:5, Initializer: KIndex(At: 39:26, Index: KBinary(At: 39:41, Left: KBinary(At: 39:34, Left: KName(At: 39:28, Name: "index"), Operator: "and", Right: KInteger(At: 39:38, Value: 3)), Operator: "%", Right: KInteger(At: 39:43, Value: 3)), Receiver: KMember(At: 39:18, Name: "entries", Receiver: KName(At: 39:13, Name: "Shape"))), Name: "s")
+    KReturn(At: 40:5, Value: KTemplate(At: 40:12, Parts: [
+      KMember(At: 1:2, Name: "label", Receiver: KName(At: 1:1, Name: "s"))
+      KString(At: 40:12, Value: " ")
+      KMember(At: 1:2, Name: "width", Receiver: KName(At: 1:1, Name: "s"))
+      KString(At: 40:12, Value: " ")
+      KMember(At: 1:2, Name: "hint", Receiver: KName(At: 1:1, Name: "s"))
+      KString(At: 40:12, Value: " ")
+      KBinary(At: 1:9, Left: KMember(At: 1:2, Name: "ratio", Receiver: KName(At: 1:1, Name: "s")), Operator: "==", Right: KNull(At: 1:12))]))]), Name: "shape", Parameters: [
+    KParameter(At: 38:11, Name: "index", Type: KTypeRef(At: 38:18, Name: "Int"))], Result: KTypeRef(At: 38:24, Name: "String"))
+  KFunction(At: 43:1, Expression: KIndex(At: 43:50, Index: KBinary(At: 43:65, Left: KBinary(At: 43:58, Left: KName(At: 43:52, Name: "index"), Operator: "and", Right: KInteger(At: 43:62, Value: 3)), Operator: "%", Right: KInteger(At: 43:67, Value: 3)), Receiver: KMember(At: 43:42, Name: "entries", Receiver: KName(At: 43:38, Name: "Mode"))), Modifiers: [
+    "private"], Name: "mode", Parameters: [
+    KParameter(At: 43:18, Name: "index", Type: KTypeRef(At: 43:25, Name: "Int"))], Result: KTypeRef(At: 43:31, Name: "Mode"))
+  KFunction(At: 45:1, Expression: KMember(At: 45:46, Name: "moving", Receiver: KCall(Arguments: [
+    KName(At: 45:40, Name: "index")], At: 45:39, Callee: KName(At: 45:35, Name: "mode"))), Name: "moving", Parameters: [
+    KParameter(At: 45:12, Name: "index", Type: KTypeRef(At: 45:19, Name: "Int"))], Result: KTypeRef(At: 45:25, Name: "Boolean"))
+  KFunction(At: 47:1, Expression: KBinary(At: 47:46, Left: KMember(At: 47:40, Name: "size", Receiver: KCall(Arguments: [
+    KName(At: 47:34, Name: "index")], At: 47:33, Callee: KName(At: 47:29, Name: "mode"))), Operator: "+", Right: KMember(At: 47:56, Name: "size", Receiver: KMember(At: 47:52, Name: "LOW", Receiver: KName(At: 47:48, Name: "Mode")))), Name: "size", Parameters: [
+    KParameter(At: 47:10, Name: "index", Type: KTypeRef(At: 47:17, Name: "Int"))], Result: KTypeRef(At: 47:23, Name: "Int"))
+  KFunction(At: 49:1, Expression: KTemplate(At: 49:32, Parts: [
+    KString(At: 49:32, Value: "mode ")
+    KMember(At: 1:12, Name: "code", Receiver: KCall(Arguments: [
+      KName(At: 1:6, Name: "index")], At: 1:5, Callee: KName(At: 1:1, Name: "mode")))]), Name: "code", Parameters: [
+    KParameter(At: 49:10, Name: "index", Type: KTypeRef(At: 49:17, Name: "Int"))], Result: KTypeRef(At: 49:23, Name: "String"))
+  KFunction(At: 51:1, Expression: KCall(Arguments: [
+    KName(At: 51:59, Name: "frames")], At: 51:58, Callee: KMember(At: 51:53, Name: "cost", Receiver: KCall(Arguments: [
+    KName(At: 51:47, Name: "index")], At: 51:46, Callee: KName(At: 51:42, Name: "mode")))), Name: "cost", Parameters: [
+    KParameter(At: 51:10, Name: "index", Type: KTypeRef(At: 51:17, Name: "Int"))
+    KParameter(At: 51:22, Name: "frames", Type: KTypeRef(At: 51:30, Name: "Int"))], Result: KTypeRef(At: 51:36, Name: "Int"))
+  KFunction(At: 53:1, Body: KBlock(At: 53:27, Statements: [
+    KVariable(At: 54:5, Initializer: KCall(Arguments: [
+      KName(At: 54:18, Name: "index")], At: 54:17, Callee: KName(At: 54:13, Name: "mode")), Name: "m")
+    KReturn(At: 55:5, Value: KWhen(At: 55:12, Entries: [
+      KWhenEntry(At: 56:9, Body: KExpressionStatement(At: 56:21, Expression: KInteger(At: 56:21, Value: 1)), Conditions: [
+        KMember(At: 56:10, Name: "moving", Receiver: KName(At: 56:9, Name: "m"))])
+      KWhenEntry(At: 57:9, Body: KExpressionStatement(At: 57:20, Expression: KInteger(At: 57:20, Value: 2)), Conditions: [
+        KMember(At: 57:10, Name: "heavy", Receiver: KName(At: 57:9, Name: "m"))])
+      KWhenEntry(At: 58:9, Body: KExpressionStatement(At: 58:17, Expression: KInteger(At: 58:17, Value: 3)))]))]), Name: "rank", Parameters: [
+    KParameter(At: 53:10, Name: "index", Type: KTypeRef(At: 53:17, Name: "Int"))], Result: KTypeRef(At: 53:23, Name: "Int"))], Package: "enumbodies")

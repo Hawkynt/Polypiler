@@ -4,7 +4,8 @@ using System;
 namespace Polypiler.Core.IR;
 
 /// <summary>
-/// The parallel bit extract and deposit, and the byte shuffle. Extract and deposit are the
+/// The parallel bit extract and deposit, the byte shuffle, and the interleave of two halves and its
+/// inverse, which deposit and extract under the mask of the even groups. Extract and deposit are the
 /// parallel-suffix method of Warren, <i>Hacker's Delight</i>, 2nd ed., §7-4 (compress) and §7-5
 /// (expand), written out step by step: no loop, no branch and no table depends on the value or the
 /// mask, so the time they take does not either. A pattern of up to 32 bits is worked on as a
@@ -211,6 +212,50 @@ public static partial class HelperOperations {
     }
 
     return result;
+  }
+
+  /// <summary>
+  /// The groups of <paramref name="group"/> bits of the lowest <paramref name="bits"/> bits of two values,
+  /// alternately, the first value's in the even, lower groups: each value deposited at the ones of the
+  /// mask of its groups.
+  /// </summary>
+  /// <param name="a">The value of the even groups.</param>
+  /// <param name="b">The value of the odd groups.</param>
+  /// <param name="group">The bits of a group, a divisor of the width.</param>
+  /// <param name="bits">The width of a half: 8, 16 or 32.</param>
+  /// <exception cref="ArithmeticException">The group size does not divide the width.</exception>
+  public static ulong Interleave64(ulong a, ulong b, int group, int bits) {
+    var even = EvenGroups64(group, bits);
+    var whole = bits == 32 ? ulong.MaxValue : (1UL << (2 * bits)) - 1UL;
+    return ParallelBitDeposit64(a, even) | ParallelBitDeposit64(b, whole & ~even);
+  }
+
+  /// <summary>
+  /// The two halves an interleave in groups of <paramref name="group"/> bits makes of the lowest
+  /// <paramref name="bits"/> times 2 bits of a value, packed: the even groups extracted into the lower
+  /// half, the odd ones into the upper half.
+  /// </summary>
+  /// <param name="value">The interleaved value.</param>
+  /// <param name="group">The bits of a group, a divisor of the width of a half.</param>
+  /// <param name="bits">The width of a half: 8, 16 or 32.</param>
+  /// <exception cref="ArithmeticException">The group size does not divide the width of a half.</exception>
+  public static ulong Deinterleave64(ulong value, int group, int bits) {
+    var even = EvenGroups64(group, bits);
+    var whole = bits == 32 ? ulong.MaxValue : (1UL << (2 * bits)) - 1UL;
+    return ParallelBitExtract64(value, even) | (ParallelBitExtract64(value, whole & ~even) << bits);
+  }
+
+  /// <summary>The mask of the even groups of <paramref name="group"/> bits within twice <paramref name="bits"/> bits.</summary>
+  /// <exception cref="ArithmeticException">The group size does not divide the width.</exception>
+  private static ulong EvenGroups64(int group, int bits) {
+    if (group < 1 || group > bits || bits % group != 0)
+      throw new ArithmeticException("invalid operation");
+
+    var ones = (1UL << group) - 1UL;
+    var mask = 0UL;
+    for (var start = 0; start < bits; start += group)
+      mask = mask | (ones << (2 * start));
+    return mask;
   }
 
   /// <summary>Every bit XORed with all bits below it: the parallel suffix of a <c>uint</c>.</summary>

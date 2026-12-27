@@ -197,4 +197,30 @@ public sealed class AdrNumberingTests {
   [Test]
   public void Supersessions_OfNull_Throws() => Assert.That(() => AdrNumbering.Supersessions(null!), Throws.ArgumentNullException);
 
+  /// <summary>Test design 1 of #2205: an evidence folder named after an existing record is fine.</summary>
+  [Test]
+  public void EvidenceFolder_OfAnExistingRecord_IsFine() {
+    using var tree = new CiTree();
+    tree.Write("docs/adr/0150-dir.md", "# ADR 0150\n\nArea: ir\n").Write("docs/adr/README.md", "| [0150](0150-dir.md) | DIR | accepted | - |\n")
+      .Write("docs/adr/evidence/0150/measurements.md", "| x |\n");
+    Assert.That(Check(tree), Is.Empty);
+  }
+
+  /// <summary>Test design 2 of #2205: an evidence folder without its record, and one not named after a number.</summary>
+  [TestCase("docs/adr/evidence/0150/measurements.md", "PLY0075: docs/adr/evidence/0150 holds the evidence of no record: there is no record 0150")]
+  [TestCase("docs/adr/evidence/dir/measurements.md", "PLY0075: docs/adr/evidence/dir is not named after the four-digit number of a record")]
+  public void EvidenceFolder_WithoutItsRecord_IsReported(string file, string problem) {
+    using var tree = new CiTree();
+    tree.Write("docs/adr/0001-one.md", "# ADR 0001\n\nArea: foundation\n").Write("docs/adr/README.md", "| [0001](0001-one.md) | One |\n").Write(file, "x\n");
+    Assert.That(Check(tree), Is.EqualTo(new[] { problem }));
+  }
+
+  /// <summary>A file directly in the evidence folder belongs to no record either.</summary>
+  [Test]
+  public void EvidenceFile_OutsideARecordFolder_IsReported() {
+    using var tree = new CiTree();
+    tree.Write("docs/adr/0001-one.md", "# ADR 0001\n\nArea: foundation\n").Write("docs/adr/README.md", "| [0001](0001-one.md) | One |\n").Write("docs/adr/evidence/notes.md", "x\n");
+    Assert.That(Check(tree), Is.EqualTo(new[] { "PLY0075: docs/adr/evidence/notes.md is not in a folder named after a record" }));
+  }
+
 }

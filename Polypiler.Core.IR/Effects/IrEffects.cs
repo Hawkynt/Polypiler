@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace Polypiler.Core.IR;
 
@@ -248,12 +250,15 @@ public static class IrEffectQuery {
 /// <summary>
 /// The effect summaries of the functions of one list, each computed once when it is first asked for:
 /// the functions that call each other (a strongly connected part of the call graph) together, from the
-/// worst-free start until nothing changes, after every function they call.
+/// worst-free start until nothing changes, after every function they call. One table serves everybody
+/// who asks about the same list, from any thread: a summary once made is read without a lock, and
+/// summaries are made by one thread at a time, so a strongly connected part is always made whole.
 /// </summary>
 public sealed class IrEffectTable {
 
   private readonly Dictionary<string, IrFunction> _functions;
-  private readonly Dictionary<string, IrEffects> _done = new(StringComparer.Ordinal);
+  private readonly ConcurrentDictionary<string, IrEffects> _done = new(StringComparer.Ordinal);
+  private readonly Lock _making = new();
   private readonly ConditionalWeakTable<IrExpr, StrongBox<bool>> _purity = [];
 
   internal IrEffectTable(IReadOnlyList<IrFunction> functions) {
@@ -272,7 +277,11 @@ public sealed class IrEffectTable {
     if (!this._functions.ContainsKey(name))
       return IrEffects.Unknown;
 
-    new Components(this).Visit(name);
+    lock (this._making) {
+      if (!this._done.ContainsKey(name))
+        new Components(this).Visit(name);
+    }
+
     return this._done[name];
   }
 

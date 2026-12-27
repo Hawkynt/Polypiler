@@ -137,6 +137,28 @@ public sealed class BigIntEmitTests {
     Assert.That(helpers.Select(helper => (helper.Licence, helper.Origin)).Distinct(), Is.EqualTo(new[] { ("MIT", "Hawkynt/Polypiler:Polypiler.Core.Backends.Rust/Helpers/BigInts.cs") }));
   }
 
+  /// <summary>
+  /// A crate whose only arbitrary-precision integer is the value in the middle of a conversion - a
+  /// number made a big integer and cut to 64 bits, as <c>BigInt.asUintN(64, BigInt(x))</c> - names no
+  /// variable of the type, yet carries the struct and its order, and with them the helper the order
+  /// calls (#2882).
+  /// </summary>
+  [Test]
+  public void ConversionThroughTheType_CarriesTheHelperOfItsOrder() {
+    var x = new IrLocal("x", IrType.F64);
+    var text = Emitted(Single(IrType.U64, [x], new IrConvert(IrType.U64, new IrConvert(IrType.BigInt, new IrLocalRef(x), IrConversion.Trap))));
+    Assert.That(text, Does.Contain("ply_big_low(&ply_big_of_f64(x))"));
+    Assert.That(text, Does.Contain("impl Ord for PlyBigInt {"));
+    Assert.That(text, Does.Contain("\nfn ply_big_compare("));
+  }
+
+  /// <summary>A crate that names the type and calls the helper of its order carries that helper once.</summary>
+  [Test]
+  public void TypeAndComparison_CarryTheHelperOnce() {
+    var text = Emitted(Single(IrType.Bool, [A, B], new IrBinary(IrBinaryOp.Less, new IrLocalRef(A), new IrLocalRef(B))));
+    Assert.That(text.Split("\nfn ply_big_compare(").Length - 1, Is.EqualTo(1));
+  }
+
   /// <summary>A crate without the type has neither the struct nor the notice.</summary>
   [Test]
   public void CrateWithoutTheType_HasNoneOfIt() {
@@ -166,9 +188,9 @@ public sealed class BigIntEmitTests {
 
   /// <summary>Test design 4, the error path: a place the type has no form in yet is refused with PLY1550, naming it.</summary>
   [Test]
-  public void ListOfTheType_IsRefused()
-    => Assert.That(Problems(Single(IrType.I32, [new IrLocal("a", IrType.List(IrType.BigInt))], new IrConst(IrType.I32, 0))),
-      Has.Some.Contains("'a list of bigint' cannot be expressed in Rust profile 'rust2024'"));
+  public void MapOfTheType_IsRefused()
+    => Assert.That(Problems(Single(IrType.I32, [new IrLocal("a", IrType.Map(IrType.I32, IrType.BigInt, MapOrder.SlotReuse))], new IrConst(IrType.I32, 0))),
+      Has.Some.Contains("'the collection map"));
 
   /// <summary>Scenario: Python's <c>2**100 + n</c> is written, the power folded by the frontend into the constant the literal holds.</summary>
   [Test]
@@ -179,11 +201,12 @@ public sealed class BigIntEmitTests {
     Assert.That(IrInterpreter.Call(module, "big", [BigInteger.One]), Is.EqualTo(BigInteger.Parse("1267650600228229401496703205377", System.Globalization.CultureInfo.InvariantCulture)));
   }
 
-  /// <summary>Scenario: a Python list of <c>int</c> is still refused, by name.</summary>
+  /// <summary>Scenario: a Python list of <c>int</c> is a vector of the struct (#2502), an element cloned out.</summary>
   [Test]
-  public void PythonListOfInt_IsRefusedByName() {
+  public void PythonListOfInt_IsAVectorOfTheStruct() {
     var module = PythonFixture.Module(PythonFixture.Import("first.py", "def first(n: int) -> int:\n    values = [n, 2 ** 70]\n    return values[0]\n"));
-    Assert.That(Problems(module), Has.Some.Contains("'a list of bigint' cannot be expressed in Rust profile 'rust2024'"));
+    Assert.That(Problems(module), Is.Empty);
+    Assert.That(Emitted(module, level: OptimizationLevel.Default), Does.Contain("Vec<PlyBigInt>"));
   }
 
   /// <summary>The patterns the helpers of the type are written with: a tuple in a <c>for</c>, a reference as a closure's parameter.</summary>

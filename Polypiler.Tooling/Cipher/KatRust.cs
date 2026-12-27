@@ -4,10 +4,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Polypiler.Core.Backends.Rust.Naming;
 using Polypiler.Core.Backends.Rust.Printing;
 using Polypiler.Core.Backends.Rust.Syntax;
+using Polypiler.Tooling.Toolchains;
 
 namespace Polypiler.Tooling.Cipher;
 
@@ -33,6 +35,8 @@ public sealed class KatRustApi {
 
   private readonly Dictionary<string, RsTrait> _traits = new(StringComparer.Ordinal);
   private readonly List<RsImpl> _impls = [];
+  private readonly Dictionary<string, RsStruct> _structs = new(StringComparer.Ordinal);
+  private readonly Dictionary<string, RsFunction> _functions = new(StringComparer.Ordinal);
 
   private KatRustApi(string crate, int edition) {
     this.Crate = crate;
@@ -53,6 +57,9 @@ public sealed class KatRustApi {
 
   /// <summary>The element type of the registry, <c>Rc&lt;dyn Algorithm&gt;</c>.</summary>
   public string Registered { get; private set; } = "";
+
+  /// <summary>Whether the registry gives the algorithms as <c>Option</c>s, <c>Vec&lt;Option&lt;Rc&lt;dyn Algorithm&gt;&gt;&gt;</c>, of which the tests take those that are not none.</summary>
+  public bool Optional { get; private set; }
 
   /// <summary>The type of the name accessor of an algorithm.</summary>
   public string NameType { get; private set; } = "";
@@ -90,8 +97,14 @@ public sealed class KatRustApi {
           case RsImpl impl:
             api._impls.Add(impl);
             break;
+          case RsStruct structure:
+            api._structs.TryAdd(structure.Name, structure);
+            break;
           case RsFunction { Name: "algorithms", Visibility: "pub", Parameters.Count: 0 } function:
             registry ??= (path, function);
+            break;
+          case RsFunction { Visibility: "pub", Parameters: [{ Name: "this" or "_this" }, ..] } function:
+            api._functions.TryAdd(function.Name, function);
             break;
         }
       }
@@ -104,6 +117,12 @@ public sealed class KatRustApi {
       throw new KatRustException("the translation has no registry the tests can reach, a pub fn algorithms()");
 
     var element = Generic(registry.Value.Function.Returns ?? "", "Vec");
+    // A registry whose list may hold null holds Options of the objects, the ones that are not none registered (#2563).
+    if (element is not null && Generic(element, "Option") is { } held && ObjectType(held) is not null) {
+      element = held;
+      api.Optional = true;
+    }
+
     var algorithm = element is null ? null : ObjectType(element);
     if (element is null || algorithm is null)
       throw new KatRustException($"the registry algorithms() gives {registry.Value.Function.Returns ?? "nothing"}, not a Vec of objects");
@@ -147,6 +166,86 @@ public sealed class KatRustApi {
     }
 
     return null;
+  }
+
+  /// <summary>
+  /// A method or an accessor of a type that the translation writes as a function of the module,
+  /// <c>owner_name(this, …)</c>: a method no class overrides, the getter or the setter of a property
+  /// (#2381); of the type itself, or of a trait it implements, its own or one of their supertraits.
+  /// </summary>
+  /// <param name="type">The trait or the struct.</param>
+  /// <param name="name">The method in <c>snake_case</c>, <c>feed</c> or <c>set_key</c>.</param>
+  /// <param name="arguments">The number of parameters besides the object.</param>
+  /// <returns>The function, or <see langword="null"/> where there is none of the name with that many parameters.</returns>
+  public RsFunction? Function(string type, string name, int arguments) {
+    foreach (var owner in this.Lineage(type)) {
+      if (this._functions.GetValueOrDefault(RustNames.Snake(owner, this.Edition) + "_" + name) is { } function && function.Parameters.Count == arguments + 1)
+        return function;
+
+      // The type's Rust name drops the underscores of the class's name, ForkSkinny128256Instance of ForkSkinny128_256Instance,
+      // which the names of its functions keep: fork_skinny128_256_instance_set_fork_output.
+      var squeezed = (RustNames.Snake(owner, this.Edition) + "_" + name).Replace("_", "", StringComparison.Ordinal);
+      if (this._functions.Values.FirstOrDefault(candidate => candidate.Parameters.Count == arguments + 1 && candidate.Name.Replace("_", "", StringComparison.Ordinal) == squeezed) is { } spelled)
+        return spelled;
+    }
+
+    return null;
+  }
+
+  /// <summary>
+  /// A method of a class that the translation writes as a function of the module, <c>owner_name(this, …)</c>, where
+  /// none of the class's <c>impl</c> blocks has a method of the name: the class's own method that its trait does not
+  /// dispatch to, <c>cmc_mode_instance_set_key</c> of <c>setKey</c> beside the trait's setter of <c>key</c> (#2563).
+  /// </summary>
+  public RsFunction? OwnFunction(string type, string name, int arguments) {
+    if (this._impls.Any(impl => impl.TypeName == type && Find(impl.Items, name, arguments) is not null))
+      return null;
+
+    var squeezed = (RustNames.Snake(type, this.Edition) + "_" + name).Replace("_", "", StringComparison.Ordinal);
+    return this._functions.Values.FirstOrDefault(candidate => candidate.Parameters.Count == arguments + 1
+      && candidate.Name.Replace("_", "", StringComparison.Ordinal) == squeezed);
+  }
+
+  /// <summary>The type of a public field of a struct, <c>pub iv1: RefCell&lt;Option&lt;Vec&lt;u8&gt;&gt;&gt;</c>; <see langword="null"/> where it has none of the name (#2563).</summary>
+  public string? Field(string type, string name)
+    => this._structs.GetValueOrDefault(type)?.Fields.FirstOrDefault(field => field.Name == name && field.Visibility == "pub")?.TypeName;
+
+  /// <summary>Whether a type is a struct of the crate, a class an object is of itself, not a trait an object of many classes may be (#2671).</summary>
+  public bool IsStruct(string type) => this._structs.ContainsKey(type);
+
+  /// <summary>Whether a type is another or implements it, itself or through a supertrait.</summary>
+  public bool Is(string type, string ancestor) => this.Lineage(type).Contains(ancestor, StringComparer.Ordinal);
+
+  /// <summary>A type and the traits it implements, then their supertraits, nearest first.</summary>
+  private IEnumerable<string> Lineage(string type) {
+    var seen = new HashSet<string>(StringComparer.Ordinal);
+    var pending = new Queue<string>();
+    pending.Enqueue(type);
+    while (pending.TryDequeue(out var next)) {
+      if (!seen.Add(next))
+        continue;
+
+      yield return next;
+      foreach (var impl in this._impls.Where(impl => impl.TypeName == next && impl.Trait is not null))
+        pending.Enqueue(impl.Trait!);
+      if (this._traits.TryGetValue(next, out var trait))
+        foreach (var super in trait.Supertraits)
+          pending.Enqueue(super);
+    }
+  }
+
+  /// <summary>
+  /// The classes a trait object of the translation may be told apart as: each <c>into_c</c> of the trait <c>PlyObject</c>
+  /// that gives a class, no trait, with the class.
+  /// </summary>
+  public IEnumerable<(string Type, string Conversion)> Conversions() {
+    if (!this._traits.TryGetValue("PlyObject", out var root))
+      yield break;
+
+    foreach (var conversion in root.Items.OfType<RsFunction>())
+      if (conversion.Name.StartsWith("into_", StringComparison.Ordinal) && Generic(conversion.Returns ?? "", "Option") is { } held
+          && ObjectType(held) is { } type && !held.Contains("dyn ", StringComparison.Ordinal))
+        yield return (type, conversion.Name);
   }
 
   /// <summary>The type of the objects a type of the translation holds: <c>T</c> of <c>Rc&lt;dyn T&gt;</c> or <c>Rc&lt;T&gt;</c>; <see langword="null"/> of any other.</summary>
@@ -207,6 +306,40 @@ public static partial class KatRustCrate {
     ["u128"] = (UInt128.MinValue, UInt128.MaxValue), ["i128"] = (Int128.MinValue, Int128.MaxValue)
   };
 
+  /// <summary>
+  /// The most bytes a recorded value is written as a literal in <c>tests/kat.rs</c>: 64 KiB. Longer
+  /// bytes - kangaroo's 24 MB input among them (#3654) - go to a file of <see cref="DataFolder"/> that
+  /// <c>include_bytes!</c> reads, since rustc takes longer than the run allows on an array literal that long.
+  /// </summary>
+  public const int LiteralBytes = 64 * 1024;
+
+  /// <summary>The folder below <c>tests/</c> that holds the bytes longer than <see cref="LiteralBytes"/>.</summary>
+  public const string DataFolder = "data";
+
+  /// <summary>The file below <c>tests/</c> that holds bytes: the SHA-256 of them as its name, so equal bytes share one file.</summary>
+  public static string DataFile(byte[] bytes) => $"{DataFolder}/{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes))}.bin";
+
+  /// <summary>The bytes of a vector longer than <see cref="LiteralBytes"/>: of its steps, its input and its answer, also inside arrays and instances.</summary>
+  public static IEnumerable<byte[]> Data(KatVector vector)
+    => vector.Steps.SelectMany(step => step.Values).Append(vector.Input).Concat(vector.Answer is { } answer ? [answer] : []).SelectMany(Data);
+
+  private static IEnumerable<byte[]> Data(KatValue value) => value.Kind switch {
+    "bytes" when value.Bytes is { Length: > LiteralBytes } bytes => [bytes],
+    "array" => value.Json.GetProperty("v").EnumerateArray().SelectMany(item => Data(KatValue.Of(item))),
+    "instance" => value.Steps.SelectMany(step => step.Values).SelectMany(Data),
+    _ => []
+  };
+
+  /// <summary>The number types every byte converts to with <c>From</c>.</summary>
+  private static readonly HashSet<string> _widened = new(StringComparer.Ordinal) { "u16", "u32", "u64", "u128", "usize", "i16", "i32", "i64", "i128", "isize", "f32", "f64" };
+
+  /// <summary>Bytes longer than <see cref="LiteralBytes"/> as a vector of a wider number: <c>include_bytes!(..).iter().copied().map(f64::from).collect::&lt;Vec&lt;f64&gt;&gt;()</c>.</summary>
+  private static RsExpression Widened(byte[] bytes, string type)
+    => new RsMethodCall(new RsMethodCall(new RsMethodCall(new RsMethodCall(Included(bytes), "iter", []), "copied", []), "map", [new RsPath(type + "::from")]), $"collect::<Vec<{type}>>", []);
+
+  /// <summary>Bytes longer than <see cref="LiteralBytes"/> as what <c>include_bytes!</c> reads of their file: a <c>&amp;[u8; N]</c>.</summary>
+  private static RsExpression Included(byte[] bytes) => new RsMacro("include_bytes", [new RsString(DataFile(bytes))]);
+
   /// <summary>The name of the test of the vector at an index: <c>kat_1</c> for the first.</summary>
   public static string TestName(int index) => $"kat_{index + 1}";
 
@@ -221,6 +354,11 @@ public static partial class KatRustCrate {
     Directory.CreateDirectory(Path.Combine(folder, "tests"));
     File.WriteAllText(Path.Combine(folder, "Cargo.toml"), Manifest(api.Crate));
     File.WriteAllText(Path.Combine(folder, "tests", "kat.rs"), Source(api, checkable));
+    foreach (var bytes in checkable.SelectMany(entry => Data(entry.Vector))) {
+      var file = Path.Combine(folder, "tests", DataFile(bytes));
+      Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+      File.WriteAllBytes(file, bytes);
+    }
     return [.. checkable.Select(entry => Id(entry.Algorithm, entry.Vector))];
   }
 
@@ -263,7 +401,7 @@ public static partial class KatRustCrate {
     var found = new RsIf(new RsBinary(name, "==", new RsPath("wanted")), new RsBlock([new RsExpressionStatement(new RsReturn(new RsPath("algorithm")))], null), null);
     return new RsFunction("registered", "", [new RsParameter("name", "&str")], api.Registered, new RsBlock([
       new RsLet("wanted", false, null, wanted),
-      new RsExpressionStatement(new RsFor(null, "algorithm", new RsCall(new RsPath("algorithms"), []), new RsBlock([new RsExpressionStatement(found)], null))),
+      new RsExpressionStatement(new RsFor(null, "algorithm", api.Optional ? new RsMethodCall(new RsMethodCall(new RsCall(new RsPath("algorithms"), []), "into_iter", []), "flatten", []) : new RsCall(new RsPath("algorithms"), []), new RsBlock([new RsExpressionStatement(found)], null))),
       new RsExpressionStatement(new RsMacro("panic", [new RsString("the translation registers no algorithm named '{name}'")]))
     ], null));
   }
@@ -278,18 +416,7 @@ public static partial class KatRustCrate {
       new RsLet("algorithm", false, null, new RsCall(new RsPath("registered"), [new RsString(algorithm.Name)]))
     };
     try {
-      var create = api.Member(api.Algorithm, "create_instance", 1) ?? api.Member(api.Algorithm, "create_instance", 0)
-        ?? throw new KatRustException($"the translation of {api.Algorithm} has no method 'CreateInstance' of 1 arguments");
-      var arguments = KatRustApi.Arguments(create).Count == 1
-        ? [Value(KatValueOf("{\"t\":\"bool\",\"v\":" + (vector.Inverse ? "true" : "false") + "}"), KatRustApi.Arguments(create)[0].TypeName)]
-        : new List<RsExpression>();
-      var (made, type) = Unwrapped(new RsMethodCall(new RsPath("algorithm"), "create_instance", arguments), create.Returns, "CreateInstance");
-      if (KatRustApi.Generic(type, "Option") is { } optional) {
-        made = new RsMethodCall(made, "expect", [new RsString("CreateInstance gave no instance")]);
-        type = optional;
-      }
-
-      var instance = KatRustApi.ObjectType(type) ?? throw new KatRustException($"CreateInstance gives {type}, not an object");
+      var (made, instance) = Created(api, new RsPath("algorithm"), vector.Inverse);
       statements.Add(new RsLet("instance", false, null, made));
       foreach (var step in vector.Steps)
         statements.Add(Statement(step.IsCall ? Call(api, instance, step.Name, step.Values).Expression : Set(api, instance, step.Name, step.Values[0])));
@@ -297,7 +424,9 @@ public static partial class KatRustCrate {
       var (result, shape) = Call(api, instance, "Result", []);
       statements.Add(new RsExpressionStatement(new RsCall(new RsPath("check"), [
         new RsReference(false, new RsIndex(Sequence(result, shape), new RsRange(null, null, false))),
-        new RsReference(false, new RsArray([.. vector.Answer!.Bytes!.Select(item => (RsExpression)new RsLiteral(item.ToString(CultureInfo.InvariantCulture)))]))
+        vector.Answer!.Bytes! is { Length: > LiteralBytes } answer
+          ? Included(answer)
+          : new RsReference(false, new RsArray([.. vector.Answer!.Bytes!.Select(item => (RsExpression)new RsLiteral(item.ToString(CultureInfo.InvariantCulture)))]))
       ])));
     } catch (KatRustException problem) {
       statements.Add(new RsExpressionStatement(Panic(problem.Message)));
@@ -309,20 +438,79 @@ public static partial class KatRustCrate {
     };
   }
 
+  /// <summary>The instance an algorithm's <c>CreateInstance</c> makes, and the type of the objects it is; a panic of the test where it gives none.</summary>
+  private static (RsExpression Made, string Type) Created(KatRustApi api, RsExpression algorithm, bool inverse) {
+    var create = api.Member(api.Algorithm, "create_instance", 1) ?? api.Member(api.Algorithm, "create_instance", 0)
+      ?? throw new KatRustException($"the translation of {api.Algorithm} has no method 'CreateInstance' of 1 arguments");
+    var arguments = KatRustApi.Arguments(create).Count == 1
+      ? [Value(KatValueOf("{\"t\":\"bool\",\"v\":" + (inverse ? "true" : "false") + "}"), KatRustApi.Arguments(create)[0].TypeName)]
+      : new List<RsExpression>();
+    var (made, type) = Unwrapped(new RsMethodCall(algorithm, "create_instance", arguments), create.Returns, "CreateInstance");
+    if (KatRustApi.Generic(type, "Option") is { } optional) {
+      made = new RsMethodCall(made, "expect", [new RsString("CreateInstance gave no instance")]);
+      type = optional;
+    }
+
+    return (made, KatRustApi.ObjectType(type) ?? throw new KatRustException($"CreateInstance gives {type}, not an object"));
+  }
+
+  /// <summary>
+  /// An instance a step is given, the block cipher of a mode (#2439), made as node made it - by the <c>CreateInstance</c> of the
+  /// algorithm the translation registers under its name, then set and called as the recorded steps say - on the class it is, which
+  /// the conversions of <c>PlyObject</c> tell: <c>{ let made = registered("…").create_instance(false); match Rc::clone(&amp;made).into_c()
+  /// { Some(concrete) =&gt; { …; concrete as Rc&lt;dyn T&gt; } None =&gt; … } }</c> for every class that is the type the parameter
+  /// takes and can do the steps (#2563).
+  /// </summary>
+  private static RsExpression Instance(KatRustApi api, KatValue value, string type) {
+    var wanted = KatRustApi.ObjectType(type) ?? throw new KatRustException($"an instance cannot be given as {type}");
+    var (made, _) = Created(api, new RsCall(new RsPath("registered"), [new RsString(value.Json.GetProperty("algorithm").GetString()!)]), value.Json.GetProperty("inverse").GetBoolean());
+    var steps = value.Steps;
+    RsExpression chain = Panic($"the instance of {value.Json.GetProperty("algorithm").GetString()} is none of the classes {type} takes");
+    foreach (var (concrete, conversion) in api.Conversions().Reverse()) {
+      if (!api.Is(concrete, wanted))
+        continue;
+
+      List<RsStatement> done;
+      try {
+        done = [.. steps.Select(step => Statement(step.IsCall ? Call(api, concrete, step.Name, step.Values, "concrete").Expression : Set(api, concrete, step.Name, step.Values[0], "concrete")))];
+      } catch (KatRustException) {
+        continue;
+      }
+
+      RsExpression given = type.Contains("dyn ", StringComparison.Ordinal) ? new RsCast(new RsPath("concrete"), $"Rc<dyn {wanted}>") : new RsPath("concrete");
+      chain = new RsMatch(new RsMethodCall(new RsCall(new RsPath("Rc::clone"), [new RsReference(false, new RsPath("made"))]), conversion, []), [
+        new RsMatchArm(["Some(concrete)"], new RsBlockExpression(new RsBlock(done, given))),
+        new RsMatchArm(["None"], chain)
+      ]);
+    }
+
+    return new RsBlockExpression(new RsBlock([new RsLet("made", false, null, made)], chain));
+  }
+
   /// <summary>
   /// A call whose value is dropped: as a statement; <c>let _ = match … { … };</c> where the call hands
   /// back a <c>Result</c>, whose <c>match</c> would otherwise be a statement that must give nothing.
   /// </summary>
   private static RsStatement Statement(RsExpression call) => call is RsMatch ? new RsLet("_", false, null, call) : new RsExpressionStatement(call);
 
-  /// <summary>What a method gives as a sequence of numbers: a vector, a slice or an array of numbers, also behind an <c>Option</c>; a panic of the test for anything else.</summary>
+  /// <summary>What a method gives as a sequence of numbers: a vector, a slice or an array of numbers or of <c>Option</c>s of numbers, also behind an <c>Option</c>; a panic of the test for anything else.</summary>
   private static RsExpression Sequence(RsExpression result, string type) {
     if (KatRustApi.Generic(type, "Option") is { } optional) {
       result = new RsMethodCall(result, "expect", [new RsString("Result gave nothing, not a sequence of bytes")]);
       type = optional;
     }
 
+    // A list the translation shares, Rc<RefCell<Vec<T>>>, is read as a copy of its elements (#2381).
+    if (KatRustApi.Generic(type, "Rc") is { } shared && KatRustApi.Generic(shared, "RefCell") is { } held) {
+      result = new RsMethodCall(new RsMethodCall(result is RsMatch ? new RsParenthesized(result) : result, "borrow", []), "clone", []);
+      type = held;
+    }
+
     var element = KatRustApi.Generic(type, "Vec") ?? KatRustApi.Generic(type.TrimStart('&'), "Vec") ?? Slice(type.TrimStart('&').Trim());
+    // An element JavaScript may leave null, solution.push(null) filled in later, is an Option of a number (#2984).
+    if (element is not null && KatRustApi.Generic(element, "Option") is { } present)
+      element = present;
+
     return element is not null && Scalar(element)
       ? result is RsMatch ? new RsParenthesized(result) : result
       : throw new KatRustException($"Result gives {(type.Length == 0 ? "nothing" : type)}, not a sequence of bytes");
@@ -339,27 +527,117 @@ public static partial class KatRustCrate {
   }
 
   /// <summary>A call of a method of the instance by its JavaScript name, with its value and the type of that value.</summary>
-  private static (RsExpression Expression, string Type) Call(KatRustApi api, string type, string name, IReadOnlyList<KatValue> values) {
+  private static (RsExpression Expression, string Type) Call(KatRustApi api, string type, string name, IReadOnlyList<KatValue> values, string holder = "instance") {
+    if (api.Member(type, RustNames.Snake(name, api.Edition), values.Count) is null && api.Function(type, RustNames.Snake(name, api.Edition), values.Count) is { } function)
+      return Unwrapped(Free(function, values, holder, api), function.Returns, name);
+
+    // A method a class has of its own beside a member of the trait of that name, the setter of a property: called on
+    // the class the object is, as JavaScript calls the class's method; an object of another class takes the trait's (#2563).
+    var snake = RustNames.Snake(name, api.Edition);
+    if (holder == "instance" && api.Member(type, snake, values.Count) is { } member
+        && api.Conversions().Any(conversion => api.Is(conversion.Type, type) && api.OwnFunction(conversion.Type, snake, values.Count) is not null)) {
+      return (Concretely(api, type, concrete => api.Is(concrete, type) && api.OwnFunction(concrete, snake, values.Count) is { } own
+        ? Unwrapped(Free(own, values, "concrete", api), own.Returns, name).Expression
+        : throw new KatRustException($"{concrete} has no method '{name}' of its own"), MemberCall(api, member, values, holder, name).Expression)!, "");
+    }
+
+    // A method a trait object's classes have, not the trait: called on the class the object is (#2563), as Set does;
+    // an instance of a struct is of that class alone (#2671).
+    if (api.Member(type, RustNames.Snake(name, api.Edition), values.Count) is null && holder == "instance" && !api.IsStruct(type)
+        && Concretely(api, type, concrete => Call(api, concrete, name, values, "concrete").Expression) is { } converted)
+      return (converted, "");
+
     var method = api.Member(type, RustNames.Snake(name, api.Edition), values.Count)
       ?? throw new KatRustException($"the translation of {type} has no method '{name}' of {values.Count} arguments");
-    var parameters = KatRustApi.Arguments(method);
-    var arguments = values.Select((value, index) => Value(value, parameters[index].TypeName)).ToList();
-    return Unwrapped(new RsMethodCall(new RsPath("instance"), method.Name, arguments), method.Returns, name);
+    return MemberCall(api, method, values, holder, name);
   }
 
-  /// <summary>A property of the instance set through its accessor: <c>instance.field_key().set(v)</c> of a <c>Cell</c>, <c>*instance.field_key().borrow_mut() = v</c> of a <c>RefCell</c>.</summary>
-  private static RsExpression Set(KatRustApi api, string type, string name, KatValue value) {
+  /// <summary>A call of a method of the instance's type or trait, <c>instance.feed(…)</c>, with the values as its parameters take them.</summary>
+  private static (RsExpression Expression, string Type) MemberCall(KatRustApi api, RsFunction method, IReadOnlyList<KatValue> values, string holder, string name) {
+    var parameters = KatRustApi.Arguments(method);
+    var arguments = values.Select((value, index) => Value(value, parameters[index].TypeName, api)).ToList();
+    return Unwrapped(new RsMethodCall(Receiver(method, holder), method.Name, arguments), method.Returns, name);
+  }
+
+  /// <summary>The instance a method is called on: <c>Rc::clone(&amp;instance)</c> where it takes <c>self: Rc&lt;Self&gt;</c>, which would move it.</summary>
+  private static RsExpression Receiver(RsFunction method, string holder = "instance")
+    => method.Parameters is [{ Name: "self", TypeName: var type }, ..] && KatRustApi.Generic(type, "Rc") is not null
+      ? new RsCall(new RsPath("Rc::clone"), [new RsReference(false, new RsPath(holder))])
+      : new RsPath(holder);
+
+  /// <summary>
+  /// A property of the instance set as JavaScript sets it: through its setter where it has one, the method <c>instance.set_key(v)</c>
+  /// of a trait or the function of the module; else through the accessor of its field, <c>instance.field_key().set(v)</c> of a
+  /// <c>Cell</c>, <c>*instance.field_key().borrow_mut() = v</c> of a <c>RefCell</c>.
+  /// </summary>
+  private static RsExpression Set(KatRustApi api, string type, string name, KatValue value, string holder = "instance") {
+    if (api.Member(type, "set_" + RustNames.Snake(name, api.Edition), 1) is { } method)
+      return Unwrapped(new RsMethodCall(Receiver(method, holder), method.Name, [Value(value, KatRustApi.Arguments(method)[0].TypeName, api)]), method.Returns, name).Expression;
+
+    // A property of accessors is a function of the module that its setter is (#2381); it wins over a field whose
+    // Rust name is the same, BlockSize beside blockSize, as JavaScript runs the setter.
+    if (api.Function(type, "set_" + RustNames.Snake(name, api.Edition), 1) is { } setter)
+      return Free(setter, [value], holder, api);
+
+    // A trait object whose classes have the property, not the trait: set on the class the object is, which the
+    // conversions of PlyObject tell (#2487), as JavaScript finds the setter on the object's own class. An instance
+    // create_instance gives as its struct is of that class alone: a class beside it with the property is no way to it,
+    // as the key of a test case is not the key of a SipHashInstance (#2671).
+    // Only a class the instance may be takes part: a test case's aad is not the aad of an AEAD instance (#3561).
+    if (holder == "instance" && !api.IsStruct(type) && Concretely(api, type, concrete => api.Is(concrete, type)
+      ? Set(api, concrete, name, value, "concrete")
+      : throw new KatRustException($"{concrete} is not a {type}")) is { } converted)
+      return converted;
+
+    // The accessor of a field of a trait, else the public field of the class itself, concrete.iv1 (#2563).
     var accessor = api.Member(type, "field_" + RustNames.Snake(name, api.Edition), 0);
-    var cell = accessor?.Returns is { } returns ? KatRustApi.Generic(returns.TrimStart('&'), "Cell") : null;
-    var shared = accessor?.Returns is { } held ? KatRustApi.Generic(held.TrimStart('&'), "RefCell") : null;
-    if (accessor is null || (cell ?? shared) is null)
+    var own = accessor is null ? api.Field(type, RustNames.Snake(name, api.Edition)) : null;
+    var held = accessor?.Returns ?? own;
+    var cell = held is null ? null : KatRustApi.Generic(held.TrimStart('&'), "Cell");
+    var shared = held is null ? null : KatRustApi.Generic(held.TrimStart('&'), "RefCell");
+
+    if (held is null || (cell ?? shared) is null)
       throw new KatRustException($"the translation of {type} has no property '{name}' to set");
 
-    var field = new RsMethodCall(new RsPath("instance"), accessor.Name, []);
+    RsExpression field = accessor is null ? new RsField(new RsPath(holder), RustNames.Snake(name, api.Edition)) : new RsMethodCall(new RsPath(holder), accessor.Name, []);
     return cell is not null
-      ? new RsMethodCall(field, "set", [Value(value, cell)])
-      : new RsAssign(new RsUnary("*", new RsMethodCall(field, "borrow_mut", [])), "=", Value(value, shared!));
+      ? new RsMethodCall(field, "set", [Value(value, cell, api)])
+      : new RsAssign(new RsUnary("*", new RsMethodCall(field, "borrow_mut", [])), "=", Value(value, shared!, api));
   }
+
+  /// <summary>
+  /// A step on a trait object done on the class it is: <c>match Rc::clone(&amp;instance).into_c() { Some(concrete) =&gt; …, None =&gt; … }</c>
+  /// for every class a conversion of <c>PlyObject</c> names that can do it, the last <c>None</c> a panic naming the step;
+  /// <see langword="null"/> where no class can.
+  /// </summary>
+  private static RsExpression? Concretely(KatRustApi api, string type, Func<string, RsExpression> step, RsExpression? otherwise = null) {
+    RsExpression? chain = null;
+    foreach (var (concrete, conversion) in api.Conversions().Reverse()) {
+      RsExpression done;
+      try {
+        done = step(concrete);
+      } catch (KatRustException) {
+        continue;
+      }
+
+      chain = new RsMatch(new RsMethodCall(new RsCall(new RsPath("Rc::clone"), [new RsReference(false, new RsPath("instance"))]), conversion, []), [
+        new RsMatchArm(["Some(concrete)"], done),
+        new RsMatchArm(["None"], chain ?? otherwise ?? Panic($"the instance of {type} is none of the classes that have the step"))
+      ]);
+    }
+
+    return chain;
+  }
+
+  /// <summary>
+  /// A call of a function of the module on the instance: <c>f(&amp;*instance, …)</c> of one that takes the object
+  /// behind the <c>Rc</c>, <c>f(&amp;instance, …)</c> of one that takes the <c>Rc</c> to pass it on.
+  /// </summary>
+  private static RsExpression Free(RsFunction function, IReadOnlyList<KatValue> values, string holder = "instance", KatRustApi? api = null)
+    => new RsCall(new RsPath(function.Name), [
+      new RsReference(false, KatRustApi.Generic(function.Parameters[0].TypeName.TrimStart('&'), "Rc") is null ? new RsUnary("*", new RsPath(holder)) : new RsPath(holder)),
+      .. values.Select((value, index) => Value(value, function.Parameters[index + 1].TypeName, api))
+    ]);
 
   /// <summary>The value of a call whose method may hand back an exception as a <c>Result</c>, which fails the test.</summary>
   private static (RsExpression Expression, string Type) Unwrapped(RsExpression call, string? returns, string name) {
@@ -404,15 +682,22 @@ public static partial class KatRustCrate {
   /// <summary>
   /// A recorded value as a Rust literal of the type a parameter, a cell or an element has: a number of
   /// an integer type where it is a whole number in its range, of a floating-point type, a truth value,
-  /// a text as its UTF-16 code units, a sequence as an array, a slice borrowed from one or a vector, a
-  /// null as <c>None</c> of an <c>Option</c>.
+  /// a text as its UTF-16 code units, a sequence as an array, a slice borrowed from one, a vector or a shared
+  /// list (<c>Rc::new(RefCell::new(vec![..]))</c>), a null as <c>None</c> of an <c>Option</c>.
   /// </summary>
   /// <exception cref="KatRustException">The value cannot be one of the type.</exception>
-  public static RsExpression Value(KatValue value, string type) {
+  public static RsExpression Value(KatValue value, string type, KatRustApi? api = null) {
     type = type.Trim();
-    var json = value.Json.GetProperty("v");
     if (KatRustApi.Generic(type, "Option") is { } optional)
-      return value.Kind is "null" or "undefined" ? new RsPath("None") : new RsCall(new RsPath("Some"), [Value(value, optional)]);
+      return value.Kind is "null" or "undefined" ? new RsPath("None") : new RsCall(new RsPath("Some"), [Value(value, optional, api)]);
+    // An instance of an algorithm the translation registers, which only the translation's API can make.
+    if (value.Kind == "instance" && api is not null)
+      return Instance(api, value, type);
+    // An absent value - undefined - may record no "v"; no type but an Option takes it.
+    var json = value.Json.TryGetProperty("v", out var recorded) ? recorded : default;
+    // A shared list: the list made, in its Rc and RefCell.
+    if (KatRustApi.Generic(type, "Rc") is { } shared && KatRustApi.Generic(shared, "RefCell") is { } held)
+      return new RsCall(new RsPath("Rc::new"), [new RsCall(new RsPath("std::cell::RefCell::new"), [Value(value, held)])]);
     if (type.StartsWith("&mut ", StringComparison.Ordinal))
       return new RsReference(true, Owned(value, type[5..].Trim(), json));
     if (type.StartsWith('&'))
@@ -428,11 +713,20 @@ public static partial class KatRustCrate {
         return new RsLiteral(json.GetBoolean() ? "true" : "false");
       case "number" when Scalar(type):
         return Number(NumberOf(json), type);
+      case "bigint" when type == "PlyBigInt":
+        return Big(BigInteger.Parse(json.GetString()!, CultureInfo.InvariantCulture));
       case "bigint" when Scalar(type):
         var big = BigInteger.Parse(json.GetString()!, CultureInfo.InvariantCulture);
         return _integers.ContainsKey(type) ? Integer(big, type, big.ToString(CultureInfo.InvariantCulture)) : Number((double)big, type);
       case "string" when (element ?? vector) == "u16":
         return Text(Units(json.GetRawText()), vector is not null);
+      // Bytes too long for a literal, given as bytes: read from their file.
+      case "bytes" when (element ?? vector) == "u8" && value.Bytes is { Length: > LiteralBytes } bytes:
+        return vector is null ? new RsUnary("*", Included(bytes)) : new RsMethodCall(Included(bytes), "to_vec", []);
+      // Given as a vector or a slice of a wider number, each byte converted: kangaroo's Feed takes Vec<f64> (#3654).
+      case "bytes" when (element ?? vector) is { } wider && _widened.Contains(wider) && (vector is not null || type.StartsWith("[") && !type.Contains(';'))
+          && value.Bytes is { Length: > LiteralBytes } bytes:
+        return Widened(bytes, wider);
       case "bytes" or "typed" or "array" when (element ?? vector) is { } item:
         var items = value.Kind switch {
           "bytes" => Convert.FromHexString(json.GetString()!).Select(octet => Number(octet, item)).ToList(),
@@ -444,6 +738,18 @@ public static partial class KatRustCrate {
       default:
         throw new KatRustException($"a recorded value of the kind '{value.Kind}' cannot be given as {type}");
     }
+  }
+
+  /// <summary>
+  /// An integer of any magnitude as the struct of the translation holds it, its fields public:
+  /// <c>PlyBigInt { negative: false, magnitude: vec![..] }</c>, the 32-bit digits the least significant first.
+  /// </summary>
+  private static RsExpression Big(BigInteger value) {
+    var digits = new List<RsExpression>();
+    for (var rest = BigInteger.Abs(value); !rest.IsZero; rest >>= 32)
+      digits.Add(new RsLiteral(((uint)(rest & uint.MaxValue)).ToString(CultureInfo.InvariantCulture)));
+    var magnitude = digits.Count == 0 ? (RsExpression)new RsCall(new RsPath("Vec::new"), []) : new RsMacro("vec", [new RsArray(digits)]) { Bracketed = true };
+    return new RsStructLiteral("PlyBigInt", [new RsFieldValue("negative", new RsLiteral(value.Sign < 0 ? "true" : "false")), new RsFieldValue("magnitude", magnitude)]);
   }
 
   private static bool Scalar(string type) => _integers.ContainsKey(type) || type is "f32" or "f64";
@@ -547,6 +853,49 @@ public static partial class KatRustCrate {
 
     return outcomes;
   }
+
+  /// <summary>
+  /// What <c>cargo clippy --message-format json -- -D warnings</c> and <c>cargo fmt --check</c> found in a crate (#2897):
+  /// <c>clippy: 2 findings, first clippy::needless_borrow at sha3.rs:40; fmt: 1 hunk, first at sha3.rs:12</c>, each
+  /// finding by its lint, each hunk of the diff once. <see langword="null"/> where neither finds anything.
+  /// </summary>
+  public static string? Lint(ProcessResult clippy, ProcessResult fmt) {
+    var findings = clippy.StandardOutput.Split('\n').Select(Finding).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+    var hunks = FmtHunk().Matches(fmt.StandardOutput).Select(match => $"{Path.GetFileName(match.Groups["file"].Value)}:{match.Groups["line"].Value}").ToList();
+    string?[] parts = [
+      clippy.TimedOut ? "clippy: timed out" : findings.Count == 0 ? null : $"clippy: {Count(findings.Count, "finding")}, first {findings[0]}",
+      fmt.TimedOut ? "fmt: timed out" : hunks.Count == 0 ? null : $"fmt: {Count(hunks.Count, "hunk")}, first at {hunks[0]}"
+    ];
+    var found = parts.OfType<string>().ToList();
+    return found.Count == 0 ? null : string.Join("; ", found);
+
+    static string Count(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
+  }
+
+  /// <summary>A diagnostic of a lint in a line of Cargo's JSON messages, <c>clippy::needless_borrow at sha3.rs:40</c>.</summary>
+  private static string? Finding(string line) {
+    if (!line.TrimStart().StartsWith('{'))
+      return null;
+
+    try {
+      using var json = JsonDocument.Parse(line);
+      var root = json.RootElement;
+      if (!root.TryGetProperty("reason", out var reason) || reason.GetString() != "compiler-message"
+          || !root.TryGetProperty("message", out var message)
+          || !message.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.Object || code.GetProperty("code").GetString() is not { } lint)
+        return null;
+
+      var span = message.GetProperty("spans").EnumerateArray().FirstOrDefault(candidate => candidate.GetProperty("is_primary").GetBoolean());
+      return span.ValueKind == JsonValueKind.Object
+        ? $"{lint} at {Path.GetFileName(span.GetProperty("file_name").GetString())}:{span.GetProperty("line_start").GetInt32()}"
+        : lint;
+    } catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException) {
+      return null;
+    }
+  }
+
+  [GeneratedRegex(@"^Diff in (?<file>.+?):(?<line>\d+):", RegexOptions.Multiline)]
+  private static partial Regex FmtHunk();
 
   /// <summary>
   /// The first error of a build Cargo gave up on: <c>E0599: no method named …</c> of

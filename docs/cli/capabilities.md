@@ -27,13 +27,19 @@ computes or upgrades a state, starts no toolchain and reads nothing else.
   one row says the pair is `planned`. Its profiles are shown as given, or `-`, and its evidence is `-`.
 - **States.** The state is the report's: `planned`, or one of `parsed`, `lifted`, `recognized`,
   `proved`, `legalized`, `emitted`, `compiled`, `executed`, `verified` and `performance-validated`.
+- **Rung and evidence class** (#2241). `RUNG` is the weakest fallback rung of the functions in the
+  manifests the pair's gate record gives as evidence: `native`, `recovered`, `synthesized`, `emulated`
+  or `interpreted`, so one emulated function makes the pair `emulated`, never `native`.
+  `EVIDENCE-CLASS` is the weakest evidence class of those manifests' verification chains: `tested`,
+  `bounded-checked` or `proved` ([verification chain](../quality/VERIFICATION.md#verification-chain)).
+  Both are `-` for a planned pair and for one whose evidence holds no manifest.
 
 ## Output
 
 ```text
 $ polypiler capabilities --from csharp --to javascript
-FROM    SOURCE-PROFILE  TO          TARGET-PROFILE  STATE     EVIDENCE
-csharp  net10           javascript  es2022          verified  artifacts/gates/csharp-net10--javascript-es2022.json
+FROM    SOURCE-PROFILE  TO          TARGET-PROFILE  STATE     RUNG    EVIDENCE-CLASS  EVIDENCE
+csharp  net10           javascript  es2022          verified  native  tested          artifacts/gates/csharp-net10--javascript-es2022.json
 
 1 pair(s) with evidence; every other pair is planned
 ```
@@ -41,7 +47,8 @@ csharp  net10           javascript  es2022          verified  artifacts/gates/cs
 - **Text** (the default) is a header, one line per row with each column padded to its widest cell plus
   two spaces, then an empty line and the summary.
 - **JSON** is `{"reportCommit": "<sha>", "pairs": [{"from", "sourceProfile", "to", "targetProfile",
-  "state", "evidence"}]}`, where `evidence` is `null` for a planned row.
+  "state", "fallbackRung", "evidenceClass", "evidence"}]}`, where `evidence` is `null` for a planned
+  row and `fallbackRung` and `evidenceClass` are `null` where the text shows `-`.
 
 ## Exit codes
 

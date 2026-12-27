@@ -25,13 +25,30 @@ public sealed class HelperSourceTests {
     double.NegativeInfinity, double.Epsilon, -double.Epsilon, 123.456789, -98765.4321, 2147483647.0, -2147483649.0, 127.5, -128.5, 255.5, 65535.5
   ];
 
+  /// <summary>The strings of the string helpers: empty, repeated needles, both white-space sets, a pair of surrogates and lone ones.</summary>
+  private static readonly string[] _texts = [
+    "", "a", "b", "ab", "abc", "abcabc", "a,b,,c", ",", "bc", "aaaa", " \t a b \u00A0", "\u0085x\u0085", "\uFEFFx\uFEFF",
+    "\uD83D\uDE00", "x\uD83D\uDE00y", "\uD800", "\uDC00a", "a\uD800"
+  ];
+
+  private static readonly ushort[] _units = [0, 0x20, 0x2C, 0x61, 0x62, 0x85, 0xA0, 0xD800, 0xDC00, 0xFEFF, 0xFFFF];
+
   private static IEnumerable<TestCaseData> Methods()
     => typeof(HelperOperations).GetMethods(BindingFlags.Public | BindingFlags.Static)
       .Where(method => !method.Name.StartsWith("Intrinsic", StringComparison.Ordinal))
       // A helper that takes a function value is checked by the tests of its operation, which pass one (StableSort: IrSequenceOpsTests).
       .Where(method => !method.GetParameters().Any(parameter => typeof(Delegate).IsAssignableFrom(parameter.ParameterType)))
       .OrderBy(method => method.Name, StringComparer.Ordinal)
-      .Select(method => new TestCaseData(method.Name).SetArgDisplayNames(method.Name));
+      .Select(method => Heavy(method.Name)
+        ? new TestCaseData(method.Name).SetArgDisplayNames(method.Name).SetCategory("Slow").SetCategory("Exhaustive")
+        : new TestCaseData(method.Name).SetArgDisplayNames(method.Name));
+
+  /// <summary>
+  /// The products, quotients and remainders of the limb library (#2233), whose interpreted import takes
+  /// minutes under the coverage collector; NarrowIntegerLegalizationTests interprets them on a slice.
+  /// </summary>
+  private static bool Heavy(string name)
+    => name.Contains("Limbs", StringComparison.Ordinal) && (name.StartsWith("Multiply", StringComparison.Ordinal) || name.StartsWith("Divide", StringComparison.Ordinal) || name.StartsWith("Remainder", StringComparison.Ordinal));
 
   [TestCaseSource(nameof(Methods))]
   public void CompiledHelper_ComputesWhatItsImportComputes(string name) {
@@ -68,11 +85,35 @@ public sealed class HelperSourceTests {
     if (type == typeof(ulong[]))
       return [.. new[] { 0, 1, 3 }.Select(length => (object)Enumerable.Range(0, length).Select(_ => (ulong)random.NextInt64(long.MinValue, long.MaxValue)).Append(ulong.MaxValue).Append(0UL).ToArray())];
 
+    if (type == typeof(string))
+      return [.. _texts];
+
+    if (type == typeof(ushort))
+      return [.. _units.Select(unit => (object)unit)];
+
+    if (type == typeof(ushort[]))
+      return [.. new[] { 0, 1, 3, 8 }.Select(length => (object)Enumerable.Range(0, length).Select(index => _units[(index + length) % _units.Length]).ToArray())];
+
+    if (type == typeof(char[]))
+      return [.. new[] { 0, 1, 3, 8 }.Select(length => (object)Enumerable.Range(0, length).Select(index => (char)_units[(index + length) % _units.Length]).ToArray())];
+
     if (type == typeof(double))
       return [.. _numbers.Select(number => (object)number)];
 
     if (type == typeof(float))
       return [.. _numbers.Select(number => (object)(float)number)];
+
+    // The limb library of the runtime (#2233): a limb width divides 8, a source width is a multiple of it.
+    // The interpreted import runs 1- and 2-bit limbs 16 to 64 times longer than 4-bit ones on the same
+    // code; IntegerLimbsTests checks every width of the library against .NET.
+    if (type == typeof(byte) && parameter.Name is "width")
+      return [(byte)8, (byte)4];
+
+    if (type == typeof(byte) && parameter.Name is "from")
+      return [(byte)8, (byte)16, (byte)32];
+
+    if (type == typeof(byte))
+      return [.. new[] { 0, 1, 2, 3, 7, 8, 15, 16, 31, 32, 63, 64, 127, 128, 200, 255 }.Select(value => (object)(byte)value)];
 
     if (type == typeof(int) && parameter.Name is "bits" or "width")
       return [8, 16];
@@ -80,7 +121,7 @@ public sealed class HelperSourceTests {
     if (type == typeof(int) && parameter.Name is "size")
       return [2, 4];
 
-    if (type == typeof(int) && parameter.Name is "count" or "position" or "start" or "length" or "index" or "shift")
+    if (type == typeof(int) && parameter.Name is "count" or "position" or "start" or "length" or "index" or "shift" or "from" or "limit")
       return [.. Enumerable.Range(-2, 70).Select(value => (object)value)];
 
     var values = new List<long> { 0, 1, -1, 2, 3, 7, 8, 0x55, 0x80, 0xFF, 0x7FFF, 0x8000, 0xFFFF, int.MaxValue, int.MinValue, uint.MaxValue, long.MaxValue, long.MinValue };
@@ -115,6 +156,10 @@ public sealed class HelperSourceTests {
     null => "void",
     double number => number.ToString("R", CultureInfo.InvariantCulture),
     float number => number.ToString("R", CultureInfo.InvariantCulture),
+    string text => "\"" + string.Join("", text.Select(unit => unit is >= ' ' and <= '~' ? unit.ToString() : $"\\u{(int)unit:X4}")) + "\"",
+    // C#'s char and the IR's u16 are one code unit (ADR 0011): both show as the number.
+    char unit => ((int)unit).ToString(CultureInfo.InvariantCulture),
+    Array array => Show(array),
     _ => System.Convert.ToString(value, CultureInfo.InvariantCulture)!
   };
 

@@ -101,9 +101,10 @@ public static class RustSyntaxReader {
         continue;
       }
 
-      // A character literal, 'x' or '\x', reads as the literal it is; anything else after a quote is a lifetime.
-      var quote = index + 1 < text.Length && text[index + 1] == '\\' ? index + 3 : index + 2;
-      if (c == '\'' && quote < text.Length && text[quote] == '\'') {
+      // A character literal, 'x' or '\x', and a byte literal, b'x', read as the literal they are; anything else after a quote is a lifetime.
+      var bytes = c == 'b' && index + 1 < text.Length && text[index + 1] == '\'' ? 1 : 0;
+      var quote = index + bytes + 1 < text.Length && text[index + bytes + 1] == '\\' ? index + bytes + 3 : index + bytes + 2;
+      if (text[index + bytes] == '\'' && quote < text.Length && text[quote] == '\'') {
         tokens.Add(new(Kind.Number, text[index..(quote + 1)]));
         index = quote + 1;
         continue;
@@ -474,8 +475,12 @@ public static class RustSyntaxReader {
           continue;
         }
 
-        // An expression statement that starts with a block ends with it (The Rust Reference, "Expression statements").
+        // An expression statement that starts with a block ends with it (The Rust Reference, "Expression statements"), unless a
+        // method call, a field or `?` follows, which no expression starts with: rustc reads the postfix forms on, as in
+        // `if c { a } else { b }.expect(m);`. An operator after the block starts the next statement, as `*x = 1;` does.
         var expression = this.StartsBlock() ? this.Primary() : this.Expression();
+        if (this.StartsBlock(expression) && (this.Is(".") || this.Is("?")))
+          expression = this.Postfix(expression);
         if (this.StartsBlock(expression) && !this.Is("}") && !this.Is(";") && !this.Is("."))
           statements.Add(new RsExpressionStatement(expression));
         else if (this.Accept(";"))

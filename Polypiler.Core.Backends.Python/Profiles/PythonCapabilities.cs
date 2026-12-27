@@ -50,6 +50,15 @@ public sealed class PythonCapabilities {
   /// <summary>A dataclass with <c>__slots__</c>, <c>@dataclass(slots=True)</c> (Python 3.10), which the record of a shape is.</summary>
   public const string SlotsDataclass = "@dataclass(slots=True)";
 
+  /// <summary>The draw of a random number in [0, 1): <c>random.random()</c>, in every Python 3.</summary>
+  public const string Random = "random.random";
+
+  /// <summary>The nanoseconds of the monotonic clock: <c>time.perf_counter_ns()</c> (PEP 564, Python 3.7).</summary>
+  public const string MonotonicClock = "time.perf_counter_ns";
+
+  /// <summary>The nanoseconds since 1970 of the wall clock: <c>time.time_ns()</c> (PEP 564, Python 3.7).</summary>
+  public const string WallClock = "time.time_ns";
+
   /// <summary>The table of the language as the documentation of each version states it.</summary>
   public static PythonCapabilities Standard { get; } = new([
     new(AssignmentExpression, 8),
@@ -57,7 +66,10 @@ public sealed class PythonCapabilities {
     new(BuiltinGenerics, 9, "typing.List[int]"),
     new(Match, 10, "if/elif chain"),
     new(BitCount, 10, "the library's PopCount helper"),
-    new(SlotsDataclass, 10, "a class with __slots__ and an __init__")
+    new(SlotsDataclass, 10, "a class with __slots__ and an __init__"),
+    new(Random, 0),
+    new(MonotonicClock, 7),
+    new(WallClock, 7)
   ]);
 
   /// <summary>The entries, in the order given.</summary>

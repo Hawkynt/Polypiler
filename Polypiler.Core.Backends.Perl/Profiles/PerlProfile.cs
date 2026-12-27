@@ -93,6 +93,9 @@ public sealed record PerlProfile {
   /// <summary>Whether <c>Scalar::Util</c> is in core (Perl 5.8+).</summary>
   public bool HasScalarUtil => this.Dialect != PerlDialect.Perl5_6;
 
+  /// <summary>Whether the arbitrary-precision integer is written as a core <c>Math::BigInt</c>, whose two's complement bitwise operators the old dialects' versions lack.</summary>
+  public bool HasBigInt => this.Dialect == PerlDialect.Perl5;
+
   /// <summary>Whether Moose is supported on this dialect (Perl 5.8+).</summary>
   public bool SupportsMoose => this.Dialect != PerlDialect.Perl5_6;
 

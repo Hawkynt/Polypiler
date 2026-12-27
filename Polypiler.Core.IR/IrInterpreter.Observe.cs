@@ -40,9 +40,10 @@ public sealed class IrObservation {
   internal IrObservation(Func<IrExpr, object?> evaluate) => this._evaluate = evaluate;
 
   /// <summary>
-  /// The value of an expression at the point: an <see cref="IrConst"/> for an integer or a truth value,
-  /// an <see cref="IrObservedPointer"/> for a pointer. The expression is evaluated in the call, so it
-  /// should change nothing: variables, constants and the operators over them.
+  /// The value of an expression at the point: an <see cref="IrConst"/> for an integer, a truth value or a
+  /// floating-point number (its bits, as a constant carries them), an <see cref="IrObservedPointer"/> for
+  /// a pointer. The expression is evaluated in the call, so it should change nothing: variables,
+  /// constants and the operators over them.
   /// </summary>
   /// <param name="expression">The expression.</param>
   /// <returns>The value; <see langword="null"/> when it reads a variable without a value, traps, or is of another type.</returns>
@@ -58,6 +59,8 @@ public sealed class IrObservation {
   private static object? Observed(IrType type, object? value) => value switch {
     bool truth when type.Representation == IrType.Bool => new IrConst(IrType.Bool, truth ? 1 : 0),
     long number when type.IsInteger => new IrConst(type, number),
+    float single when type.Representation == IrType.F32 => new IrConst(type, IrOperators.Bits(type, single)),
+    double number when type.Representation == IrType.F64 => new IrConst(type, IrOperators.Bits(type, number)),
     _ when type.IsPointer => IrInterpreter.Observe(value),
     _ => null
   };

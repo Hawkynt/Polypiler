@@ -38,11 +38,13 @@ public sealed class DosBatchTranslationTests {
     Assert.That(lines.Count(line => line.StartsWith("ECHO PLYRESULT=", StringComparison.Ordinal)), Is.EqualTo(1));
     foreach (var line in lines) {
       Assert.That(line, Does.StartWith(":").Or.EqualTo("@ECHO OFF").Or.StartWith("SET ")
-        .Or.StartWith("IF ").Or.StartWith("GOTO ").Or.StartWith("FOR ").Or.StartWith("ECHO PLYRESULT="));
+        .Or.StartWith("IF ").Or.StartWith("GOTO ").Or.StartWith("FOR ").Or.StartWith("ECHO PLYRESULT=")
+        .Or.EqualTo("ECHO PLYERR=UnknownEntryPoint").Or.EqualTo("SHIFT"));
       Assert.That(line.Length, Is.LessThanOrEqualTo(127));
       Assert.That(line.IndexOfAny(['\r', '\n']), Is.EqualTo(-1));
     }
-    Assert.That(lines.Length, Is.LessThan(450), "Compacted DosWrap should not emit a 512-label adder table.");
+    // The addition is AddLimbs32 of the limb library, unrolled over its eight digits (#2234, ADR 0303).
+    Assert.That(lines.Length, Is.LessThan(3000), "Compacted DosWrap should not emit a 512-label adder table.");
 
     var sim = Dos622Simulator.Run(script);
     Assert.That(sim.ResultHex, Is.EqualTo("80000000"));
@@ -419,6 +421,35 @@ public sealed class DosBatchTranslationTests {
   }
 
   [Test]
+  public void MultipliesThroughTheLimbLibraryWithoutAHelperOfItsOwn() {
+    var script = EmitCSharp("public static class K { public static uint M(uint a, uint b) => a * b; public static long N(long a, long b) => checked(a * b); }");
+    Assert.That(script.Split("\r\n"), Has.None.EqualTo(":PMUL").And.None.EqualTo(":PM64"));
+    Assert.That(Dos622Simulator.Run(script, $"M {HexArg(65537u)} {HexArg(65537u)}").ResultU32, Is.EqualTo(131073u));
+    Assert.That(Dos622Simulator.Run(script, $"N {HexArg64(-3L)} {HexArg64(1L << 20)}").ResultI64, Is.EqualTo(-3L << 20));
+    Assert.That(Dos622Simulator.Run(script, $"N {HexArg64(1L << 40)} {HexArg64(1L << 30)}").Trap, Is.EqualTo("IntegerOverflow"));
+  }
+
+  [Test]
+  public void TheTablesComeBeforeTheProgramsCode_AsGotoSearchesFromTheTop() {
+    var script = EmitCSharp("public static class K { public static uint M(uint a, uint b) => a * b; }");
+    var lines = script.Split("\r\n").ToList();
+    var table = lines.IndexOf(":PLMB");
+    Assert.That(table, Is.Positive);
+    Assert.That(table, Is.LessThan(lines.IndexOf(":F000")));
+    Assert.That(lines[table - 1], Does.StartWith("GOTO "), "nothing falls through into the tables");
+    Assert.That(lines[lines.IndexOf(":F000") - 1], Does.StartWith("GOTO "), "nothing falls through out of the tables");
+    Assert.That(Dos622Simulator.Run(script, $"M {HexArg(65537u)} {HexArg(65537u)}").ResultU32, Is.EqualTo(131073u));
+  }
+
+  [Test]
+  public void AddsWrappingAndTrapsADivisionByZeroThroughTheLimbLibrary() {
+    var script = EmitCSharp("public static class K { public static uint A(uint a, uint b) => a + b; public static int D(int a, int b) => a / b; }");
+    Assert.That(Dos622Simulator.Run(script, $"A {HexArg(0xFFFFFFFFu)} {HexArg(1u)}").ResultU32, Is.Zero);
+    Assert.That(Dos622Simulator.Run(script, $"D {HexArg(-7)} {HexArg(2)}").ResultI32, Is.EqualTo(-3));
+    Assert.That(Dos622Simulator.Run(script, $"D {HexArg(5)} {HexArg(0)}").Trap, Is.EqualTo("DivideByZero"));
+  }
+
+  [Test]
   public void ExecutesCraftedIrConstructsInPureDos622() {
     var pIter = new IrLocal("i", IrType.I32);
     var capLam = IrLambda.Of([], IrType.I32, [], new([new IrReturn(new IrLocalRef(pIter))]));
@@ -470,7 +501,7 @@ public sealed class DosBatchTranslationTests {
       Globals = [globalInit],
       Initializer = "__init"
     };
-    var files = DosBatchEmitter.Emit(crafted);
+    var files = DosBatchEmitter.Emit(DosBatchEmitter.Legalize(crafted, () => PrecomputedImplementations.Module));
     var res = Dos622Simulator.Run(files[0].Content, "Exercise");
     Assert.That(res.Trap, Is.Null);
     Assert.That(res.RawResult, Is.EqualTo("hi"));
@@ -545,18 +576,6 @@ public sealed class DosBatchTranslationTests {
           int[] sa = [1];
           int saStep = sa[0]++;
 
-          uint cu1 = checked((uint)p1);
-          byte cb1 = checked((byte)p1);
-          sbyte csb1 = checked((sbyte)p1);
-          short cs1 = checked((short)p1);
-          ushort cus1 = checked((ushort)p1);
-          uint cul1 = checked((uint)l);
-          ulong cul2 = checked((ulong)l);
-          int cui = checked((int)u);
-          int cuul = checked((int)ul);
-          long clu = checked((long)u);
-          int ui = unchecked((int)l);
-
           int? oi = p1;
           int uoi = oi.Value;
           long? ol = l;
@@ -585,7 +604,6 @@ public sealed class DosBatchTranslationTests {
           int mv = 0;
           if (imap.TryGetValue(1, out var found)) mv = found;
           int rcnt = Enumerable.Range(1, 4).Count();
-          int b64 = BitOperations.PopCount(ul) + BitOperations.LeadingZeroCount(ul) + BitOperations.TrailingZeroCount(ul);
 
           UninitPair up = default;
           int finLoops = 0;
@@ -609,8 +627,8 @@ public sealed class DosBatchTranslationTests {
           _g64 += 1L;
           _gUninit = 1;
           return capParam() + p2 + (int)fCap64() + (int)addr64 + inv32 + s1 + s2 + s3 + s4 + (int)ls1 + (int)ls2 + saStep
-            + (int)cu1 + cb1 + csb1 + cs1 + cus1 + (int)cul1 + (int)cul2 + cui + cuul + (int)clu + ui + uoi + (int)uol1 + (int)uol2
-            + (int)lv + r0 + ibound() + sref(3) + lg + mv + rcnt + b64 + up.X + finLoops + (int)seqSum + (int)rf + _gUninit
+            + uoi + (int)uol1 + (int)uol2
+            + (int)lv + r0 + ibound() + sref(3) + lg + mv + rcnt + up.X + finLoops + (int)seqSum + (int)rf + _gUninit
             + (nf || ne || eq || uc || l64eq || peq ? 1 : 0);
         }
 
@@ -627,6 +645,33 @@ public sealed class DosBatchTranslationTests {
     var r2 = Dos622Simulator.Run(script, $"TakeWideArgs {HexArg64(10L)} {HexArg(1)} {HexArg64(20L)} hello {HexArg(5)} {HexArg64(30L)} {HexArg(4)}");
     Assert.That(r2.Trap, Is.Null);
     Assert.That(r2.ResultI64, Is.EqualTo(69L));
+
+    // The checked conversions and the bit counts take helpers of the library of their own: a program of
+    // their own keeps each within the environment.
+    const string conversions = """
+      using System.Numerics;
+      public static class ConversionCoverage {
+        public static int Convert(int p1, long l, ulong ul, uint u) {
+          uint cu1 = checked((uint)p1);
+          byte cb1 = checked((byte)p1);
+          sbyte csb1 = checked((sbyte)p1);
+          short cs1 = checked((short)p1);
+          ushort cus1 = checked((ushort)p1);
+          uint cul1 = checked((uint)l);
+          ulong cul2 = checked((ulong)l);
+          int cui = checked((int)u);
+          int cuul = checked((int)ul);
+          long clu = checked((long)u);
+          int ui = unchecked((int)l);
+          int b64 = BitOperations.PopCount(ul) + BitOperations.LeadingZeroCount(ul) + BitOperations.TrailingZeroCount(ul);
+          return (int)cu1 + cb1 + csb1 + cs1 + cus1 + (int)cul1 + (int)cul2 + cui + cuul + (int)clu + ui + b64;
+        }
+      }
+      """;
+    var converted = Dos622Simulator.Run(EmitCSharp(conversions), $"Convert {HexArg(5)} {HexArg64(4L)} {HexArg64(7L)} {HexArg(9u)}");
+    Assert.That(converted.Trap, Is.Null);
+    Assert.That(converted.ResultI32, Is.EqualTo(5 + 5 + 5 + 5 + 5 + 4 + 4 + 9 + 7 + 9 + 4 + 3 + 61 + 0));
+    Assert.That(Dos622Simulator.Run(EmitCSharp(conversions), $"Convert {HexArg(300)} {HexArg64(4L)} {HexArg64(7L)} {HexArg(9u)}").Trap, Is.EqualTo("IntegerOverflow"));
 
     const string smallExtras = """
       using System;
@@ -683,9 +728,10 @@ public sealed class DosBatchTranslationTests {
     var lines02 = s02.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
     var lines12 = s12.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
 
-    Assert.That(lines01.Length, Is.LessThan(1600), $"01-operators-and-checked grew to {lines01.Length} lines.");
-    Assert.That(lines02.Length, Is.LessThan(2200), $"02-recursion grew to {lines02.Length} lines.");
-    Assert.That(lines12.Length, Is.LessThan(3800), $"12-collections grew to {lines12.Length} lines.");
+    // The integer arithmetic is the limb library's (#2234, ADR 0303): its helpers, unoptimized here, are most of each script.
+    Assert.That(lines01.Length, Is.LessThan(9500), $"01-operators-and-checked grew to {lines01.Length} lines.");
+    Assert.That(lines02.Length, Is.LessThan(6000), $"02-recursion grew to {lines02.Length} lines.");
+    Assert.That(lines12.Length, Is.LessThan(7800), $"12-collections grew to {lines12.Length} lines.");
 
     Assert.That(s12, Does.Contain(":MR\r\n").And.Contain(":MW\r\n").And.Contain(":DC\r\n").And.Contain(":A\r\n")
       .And.Contain("CALL _PLY.BAT\r\n").And.Contain("IF EXIST _PLY.BAT DEL _PLY.BAT\r\n"));
@@ -716,9 +762,10 @@ public sealed class DosBatchTranslationTests {
   private static string EmitCSharp(string source) {
     var imported = CSharpFrontend.Import("Test.cs", source);
     Assert.That(imported.Diagnostics, Is.Empty, () => string.Join("\n", imported.Diagnostics.Select(d => d.Message)));
-    var checks = DosBatchEmitter.Check(imported.Module!);
+    var legalized = DosBatchEmitter.Legalize(imported.Module!, () => PrecomputedImplementations.Module);
+    var checks = DosBatchEmitter.Check(legalized);
     Assert.That(checks, Is.Empty, () => string.Join("\n", checks.Select(d => d.Message)));
-    var files = DosBatchEmitter.Emit(imported.Module!);
+    var files = DosBatchEmitter.Emit(legalized);
     Assert.That(files, Has.Count.EqualTo(1));
     Assert.That(files[0].Path, Is.EqualTo("kernel.bat"));
     return files[0].Content;

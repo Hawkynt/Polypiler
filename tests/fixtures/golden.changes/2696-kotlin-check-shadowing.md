@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_LocalWrites.kt.tree.golden: the fixture gains a local check function called as a statement (#2696) (source: kotlin.pgram parser on this branch)

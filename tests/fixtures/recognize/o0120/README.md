@@ -20,7 +20,7 @@ comes from exhaustive evaluation, Z3 and the BCL's `Math.Min` and `Math.Max`.
 
 The work order's pinned upstream context is:
 
-- [PB-Compiler O0108](https://github.com/Hawkynt/PB-Compiler/blob/0d73acbea185a2597357d53f7ce9acb44758ba76/docs/optimizations/O0108-branchless-select.md),
+- [PB-Compiler O0108](https://github.com/Hawkynt/PB-Compiler/blob/8e2e306416a9cc53b55e049126cdb5bb4563e66e/docs/optimizations/O0108-branchless-select.md),
   LGPL-3.0-or-later: the forward branchless selection whose output this rule recovers.
 - [MediaDroyd Deinterlacer](https://github.com/Hawkynt/MediaDroyd/blob/7f8b6b995cbe54a6afb290a900748393bf01e272/core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/Deinterlacer.kt),
   LGPL-3.0-or-later: `minOf`/`maxOf` chains, the target spelling.

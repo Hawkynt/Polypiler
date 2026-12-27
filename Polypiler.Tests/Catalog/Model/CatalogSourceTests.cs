@@ -102,7 +102,7 @@ public sealed class CatalogSourceTests {
     Assert.That(() => CatalogLocator.Find(null, deep, null!), Throws.ArgumentNullException);
   }
 
-  [Test]
+  [Test, NonParallelizable]
   public void TheDefaultLocator_ReadsTheEnvironment() {
     var before = Environment.GetEnvironmentVariable(CatalogLocator.Variable);
     try {

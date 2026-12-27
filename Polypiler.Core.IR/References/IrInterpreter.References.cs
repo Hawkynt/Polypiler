@@ -83,6 +83,7 @@ public static partial class IrInterpreter {
     private Reference Bind(IrExpr place, Frame frame) {
       switch (place) {
         case IrLocalRef local:
+          frame.Touch(local.Local);
           return new VariableReference(frame.Locals[local.Local]);
         case IrGlobalRef global:
           return new GlobalReference(globals, global.Global);

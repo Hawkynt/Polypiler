@@ -33,25 +33,25 @@
           "state": "emitted",
           "kind": "manifest",
           "path": "evidence/manifests/generated.json",
-          "sha256": "701c2a4d5f5eaf7c7324baac855465c9780e54be9cfcfc6d3d82f249673e9a58"
+          "sha256": "5f563d08f7b5b7faae973688329b0769bdd079b6a6692011035b8fc977512a72"
         },
         {
           "state": "compiled",
           "kind": "manifest",
           "path": "evidence/manifests/built.json",
-          "sha256": "6bac1ada3cc914fd89c1429604493cc86c6fd018ecc30b3ac89a283ad09532d0"
+          "sha256": "96931aec03b3d7e39f2893100100091bf3fc73ffaf3bae332a964acbe2eb324f"
         },
         {
           "state": "executed",
           "kind": "manifest",
           "path": "evidence/manifests/executed.json",
-          "sha256": "79bc183034cb02c705847995d6847fe63c0ee35ab187e0aad4631dd2a246e6c5"
+          "sha256": "39ef9bbefabfcac04612f64407a1dc3de9689b1c028f1d85149bb971909ae881"
         },
         {
           "state": "verified",
           "kind": "manifest",
           "path": "evidence/manifests/built.json",
-          "sha256": "6bac1ada3cc914fd89c1429604493cc86c6fd018ecc30b3ac89a283ad09532d0"
+          "sha256": "96931aec03b3d7e39f2893100100091bf3fc73ffaf3bae332a964acbe2eb324f"
         }
       ]
     }

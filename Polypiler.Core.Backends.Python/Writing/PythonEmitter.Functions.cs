@@ -144,6 +144,9 @@ public static partial class PythonEmitter {
       ++this._lambdaDepth;
       var frames = this._frames.ToList();
       this._frames.Clear();
+      // A global the nested function assigns is declared global in it, not only in the function around it.
+      var globals = this._assignedGlobals.ToList();
+      this._assignedGlobals.Clear();
       try {
         var parameters = lambda.Parameters.Select(parameter => {
           var local = this.LocalName(parameter);
@@ -165,8 +168,13 @@ public static partial class PythonEmitter {
         if (lambda.Type.Signature!.Result.Representation == IrType.Void && body.Count > 0 && body[^1] is PyReturn { Value: null })
           body.RemoveAt(body.Count - 1);
 
+        if (this._assignedGlobals.Count > 0)
+          body.Insert(0, new PyGlobal([.. this._assignedGlobals.Order(StringComparer.Ordinal)]));
+
         return new PyFunctionDef(name, parameters, this.Annotation(lambda.Type.Signature!.Result), body);
       } finally {
+        this._assignedGlobals.Clear();
+        this._assignedGlobals.UnionWith(globals);
         this._frames.AddRange(frames);
         --this._lambdaDepth;
       }

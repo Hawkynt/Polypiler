@@ -51,8 +51,18 @@ internal sealed partial class Lowering {
     if (receiver.IsView || (!receiver.IsPlain && method is "map" or "flatMap" && receiver.Element!.Ir != IrType.F64))
       throw this.Unsupported(call, $"{method} of {receiver.Describe()}");
 
-    if (method == "sort" && call.Arguments.Count == 0)
-      throw this.Unsupported(call, "sort() without a comparator, which orders the elements by their text");
+    if (method == "sort" && call.Arguments.Count == 0) {
+      if (receiver.IsPlain)
+        throw this.Unsupported(call, "sort() without a comparator, which orders the elements by their text");
+
+      // A typed array sorts by number, not by text (ECMA-262 23.2.4.7 TypedArraySortCompare).
+      var sorted = this.Expression(member.Object);
+      var order = NumericOrder(sorted.Type.Element!);
+      var sorter = this.CallbackName(method);
+      var type = this.Storable(types.Of(call), call);
+      this.Callbacks.Add(ArrayCallbacks.Build(sorter, method, sorted.Type, order.Type, type, null));
+      return new IrCall(sorter, type, [sorted, order]);
+    }
 
     var reduces = method is "reduce" or "reduceRight";
     if (call.Arguments.Count == 0 || call.Arguments.Any(argument => argument is SpreadElement))
@@ -129,6 +139,38 @@ internal sealed partial class Lowering {
     };
     if (!fits)
       throw this.Unsupported(node, $"a callback of {method} that returns {JsType.Spell(returned)}");
+  }
+
+  /// <summary>
+  /// The comparator ECMA-262 23.2.4.7 (TypedArraySortCompare) gives a typed array's <c>sort()</c>: numeric order, -0 before +0 and a NaN
+  /// after every number. An integer has neither, so its order is the comparison alone.
+  /// </summary>
+  private static IrLambda NumericOrder(IrType element) {
+    var a = new IrLocal("a", element);
+    var b = new IrLocal("b", element);
+    // An integer narrower than 32 bits compares as the int32 that holds every value of it.
+    IrExpr Ref(IrLocal local) => element.IsInteger && element.Bits < 32 ? new IrConvert(IrType.I32, new IrLocalRef(local)) : new IrLocalRef(local);
+    IrExpr Sign(long value) => new IrConst(IrType.I32, value);
+    var order = element.IsFloat
+      ? NumericFloatOrder(element, a, b)
+      : new IrConditional(new IrBinary(IrBinaryOp.Less, Ref(a), Ref(b)), Sign(-1),
+        new IrConditional(new IrBinary(IrBinaryOp.Greater, Ref(a), Ref(b)), Sign(1), Sign(0)));
+    return new IrLambda(IrType.Function(IrType.I32, element, element), [], [a, b], [], new IrBlock([new IrReturn(order)]));
+  }
+
+  /// <summary>The order of two floating-point numbers <see cref="NumericOrder"/> gives, where the sign of a zero and NaN count.</summary>
+  private static IrExpr NumericFloatOrder(IrType element, IrLocal a, IrLocal b) {
+    IrExpr Ref(IrLocal local) => new IrLocalRef(local);
+    IrExpr Sign(long value) => new IrConst(IrType.I32, value);
+    IrExpr Nan(IrLocal local) => new IrBinary(IrBinaryOp.NotEqual, Ref(local), Ref(local));
+    IrExpr Negative(IrLocal local)
+      => new IrBinary(IrBinaryOp.Less, new IrIntrinsic(IrIntrinsicOp.CopySign, element, [new IrConst(element, IrOperators.Bits(element, 1.0)), Ref(local)]), new IrConst(element, IrOperators.Bits(element, 0.0)));
+    var zeros = new IrConditional(Negative(a), new IrConditional(Negative(b), Sign(0), Sign(-1)), new IrConditional(Negative(b), Sign(1), Sign(0)));
+    var equal = new IrConditional(new IrBinary(IrBinaryOp.Equal, Ref(a), new IrConst(element, IrOperators.Bits(element, 0.0))), zeros, Sign(0));
+    var unordered = new IrConditional(Nan(a), new IrConditional(Nan(b), Sign(0), Sign(1)), Sign(-1));
+    return new IrConditional(new IrBinary(IrBinaryOp.Less, Ref(a), Ref(b)), Sign(-1),
+      new IrConditional(new IrBinary(IrBinaryOp.Greater, Ref(a), Ref(b)), Sign(1),
+        new IrConditional(new IrBinary(IrBinaryOp.Equal, Ref(a), Ref(b)), equal, unordered)));
   }
 
   /// <summary>

@@ -1,0 +1,30 @@
+id: TYPES.quarter
+title: FrameworkExtensions Quarter, IEEE-style 8-bit float (1/5/2)
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-AIFLOAT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: "Hawkynt/C--FrameworkExtensions Quarter (ml_dtypes float8_e5m2): 1/5/2, bias 15, IEEE 754 special values"
+spec:
+  family: float
+  parameters: []
+  bits: 8
+  signedness: signed
+  rounding: [nearest-even, nearest-away, toward-zero, toward-positive, toward-negative]
+  nan: quiet-and-signaling
+  subnormals: true
+  layout: {sizeBytes: 1, alignment: 1, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x00", value: "0"}
+    - {bits: "0x80", value: "-0"}
+    - {bits: "0x3C", value: "1"}
+    - {bits: "0x01", value: "0.0000152587890625"}
+    - {bits: "0x7B", value: "57344"}
+    - {bits: "0x7C", value: "+Infinity"}
+    - {bits: "0xFC", value: "-Infinity"}
+    - {bits: "0x7E", value: "NaN"}

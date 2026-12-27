@@ -7,7 +7,7 @@ namespace Polypiler.Core.Backends.Rust.Emit;
 
 /// <summary>
 /// The objects of a module as calls, so that every analysis of the backend - which arrays a function
-/// writes, which references may be null - sees one kind of call: a method called directly is a call
+/// writes, which references may be null - sees one kind of call: a method called directly, in a lambda too, is a call
 /// of its function with the receiver as the first argument, and <c>new T(...)</c> is a call of a
 /// function the lowering adds per constructor, named <see cref="NewPrefix"/> and the constructor's
 /// function, which makes the object, runs the constructor on it and returns it. A call that selects
@@ -54,7 +54,7 @@ internal static class ObjectLowering {
       IrNew creation when creation.Type.ClassType is { IsLibrary: false } created && !IrExceptionClass.IsException(created)
         => new IrCall(NewPrefix + creation.Constructor.Function, creation.Type, creation.Arguments),
       _ => expression
-    });
+    }, lambdas: true);
     return ReferenceEquals(body, function.Body) ? function : function with { Body = body };
   }
 

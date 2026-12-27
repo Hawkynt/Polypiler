@@ -12,7 +12,7 @@ namespace Polypiler.Core.IR;
 /// that has no result for its operands throws the <see cref="IrTrapException"/> the IR names for it.
 /// <para>
 /// Each family of operations - rotates, counts, reordering, powers of two, wide multiplication,
-/// division, bounds, saturation, carries, overflow tests, bit fields, masks and endian access -
+/// division, bounds, saturation, carries, overflow tests, bit fields, masks, endian access and interleaving -
 /// lives in a file of its own and registers its typing rules in <see cref="_families"/>.
 /// </para>
 /// </summary>
@@ -36,7 +36,7 @@ public static partial class IntegerOperations {
   /// </summary>
   private static readonly IReadOnlyDictionary<IrIntrinsicOp, IntegerOperation> _families = Register(
     Rotate, Counts, Reordering, PowersOfTwo, WideMultiply, Division, Bounds, Saturating, Carry, Overflow, BitFields, Masks, EndianAccess, Limbs, Roots, Boolean,
-    Permutations, Crc);
+    Permutations, Interleaving, Crc);
 
   /// <summary>The operations of this class.</summary>
   public static IReadOnlyCollection<IrIntrinsicOp> Operations => (IReadOnlyCollection<IrIntrinsicOp>)_families.Keys;

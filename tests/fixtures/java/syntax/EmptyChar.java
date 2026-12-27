@@ -1,0 +1,3 @@
+class EmptyChar {
+  char a = '';
+}

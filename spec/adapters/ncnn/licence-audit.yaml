@@ -14,7 +14,7 @@
 # their licence: kind 'model' marks them, and they may be touched only once ADP-NCNN-CLEARANCE
 # grants the clearance below.
 schema: 1
-repository: Hawkynt/MediaDroid
+repository: Hawkynt/MediaDroyd
 commit: 7f8b6b995cbe54a6afb290a900748393bf01e272
 
 # ADP-NCNN-CLEARANCE (#285): docs/adr/0033-ncnn-licence-clearance.md records the evidence per item and use

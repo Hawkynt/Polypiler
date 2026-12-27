@@ -55,7 +55,7 @@ internal sealed partial class FunctionLowering {
       return new IrCollection(IrCollectionOp.ListNew, listType, []);
 
     // An array holds numbers, strings and structs; a list of lists or of objects is built by appending.
-    if (IrType.Array(element).IsStorable)
+    if (IrType.Array(element) is { IsStorable: true, IsReferenceArray: false })
       return new IrCollection(IrCollectionOp.ListFromArray, listType, [Intrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(element), values)]);
 
     return this.Effect(this.Helpers.ListOf(values, listType));
@@ -464,7 +464,7 @@ internal sealed partial class FunctionLowering {
         throw this.DictRefusal(at, "iteration over a set, whose order Python leaves to the hash,", "; sorted(s) iterates it in order");
       case PyKind.Object:
         return this.Effect(ObjectIterator(source.Value, source.Type.Class!));
-      case PyKind.Tuple when source.Type.Items.Count > 0 && source.Type.Items.All(item => item == source.Type.Items[0]) && IrType.Array(PyTypes.Held(source.Type.Items[0])).IsStorable:
+      case PyKind.Tuple when source.Type.Items.Count > 0 && source.Type.Items.All(item => item == source.Type.Items[0]) && IrType.Array(PyTypes.Held(source.Type.Items[0])) is { IsStorable: true, IsReferenceArray: false }:
         var fields = PyTypes.Ir(source.Type).Declaration!.Fields;
         var element = PyTypes.Held(source.Type.Items[0]);
         var held = this.Kept(at, source, this._effects);

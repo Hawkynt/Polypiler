@@ -458,12 +458,19 @@ internal sealed partial class PerlLowerer {
       this._loops.Pop();
       this._topicVar = prevTopic;
 
-      bodyStmts.AddRange(loweredBody.Statements);
-      if (IsVarWritten(loweredBody, elemVar)) {
+      if (IsVarWritten(loweredBody, elemVar) && Aliased(elemVar, readElem, loweredBody) is { } aliased) {
+        // perl's foreach aliases its variable to each element (#1997 step 3, ADR 0013): a reference local
+        // bound to the element, so every write reaches the array at once, also before a next or a last.
+        bodyStmts[^1] = aliased.Declaration;
+        bodyStmts.AddRange(aliased.Body.Statements);
+      } else if (IsVarWritten(loweredBody, elemVar)) {
+        bodyStmts.AddRange(loweredBody.Statements);
         if (arrExpr.Type.IsList)
           bodyStmts.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListSet, IrType.Void, [new IrLocalRef(arrTemp), new IrLocalRef(idx), new IrLocalRef(elemVar)])));
         else
           bodyStmts.Add(new IrStore(new IrLocalRef(arrTemp), new IrLocalRef(idx), new IrLocalRef(elemVar)));
+      } else {
+        bodyStmts.AddRange(loweredBody.Statements);
       }
 
       var lenExpr = arrExpr.Type.IsList

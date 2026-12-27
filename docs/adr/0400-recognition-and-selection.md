@@ -4,7 +4,7 @@ Area: recognition
 
 | | |
 | --- | --- |
-| Status | proposed |
+| Status | accepted |
 | Index | [decision records](README.md) |
 | Date | 2026-12-11 |
 | Issue | [#2193](https://github.com/Hawkynt/Polypiler/issues/2193) (epic [#2192](https://github.com/Hawkynt/Polypiler/issues/2192)) |

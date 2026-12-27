@@ -1,6 +1,6 @@
 // The control flow of Kotlin (#421): if and when as statements and values, while and do-while, for
 // loops over ranges and progressions - up to the largest value, down, with a step - and labelled
-// jumps out of nested loops. Written for this repository.
+// jumps out of nested loops, and when with a subject variable (#2554). Written for this repository.
 package control
 
 fun sign(a: Int): Int = if (a > 0) 1 else if (a < 0) -1 else 0
@@ -125,4 +125,30 @@ fun repeated(n: Int): Int {
         total += it * it
     }
     return total
+}
+
+fun bucket(a: Int): Int = when (val rest = a % 4) {
+    0 -> 100
+    1, -1 -> rest * 10
+    else -> rest
+}
+
+fun scaled(a: Int): Long {
+    val result = when (val wide: Long = a.toLong() * 3) {
+        in 0L..30L -> {
+            val doubled = wide * 2
+            doubled + 1
+        }
+        else -> wide
+    }
+    return result
+}
+
+fun shadowed(a: Int): Int {
+    val x = 7
+    val inner = when (val x = a and 3) {
+        0 -> x * 1000
+        else -> x * 100
+    }
+    return inner + x
 }

@@ -47,7 +47,7 @@ operation is one the contract admits.
 
 | Property | Meaning |
 | --- | --- |
-| `attributes` | compile-time immediates after the parameters: each node operand there is a constant of the attribute's type within `[low, high]` |
+| `attributes` | compile-time immediates after the parameters: each node operand there is a constant of the attribute's type within `[low, high]`, and with `divides: <parameter>` (and `parts: n`) a divisor of that parameter's width (divided by `n` first), as the group size of `Interleave`; a vector lists their values after the inputs of the parameters |
 | `algebra` | `commutative`, `associative`, `idempotent`, `involution`, `identity-element`, `absorbing-element` |
 | `lowersTo` | the `INTRINSICS.` and `IR.` documents a decomposition may use, in lowering order; the registry refuses a cycle among the `INTRINSICS.` ones |
 | `facts` | `resultRange` `[low, high]`, `knownZeroBits`, `knownOneBits` |
@@ -71,7 +71,7 @@ one result, and `Check` leaves the type of a node with several results unchecked
 | `PLY0252` | a node has an operand, attribute or result of a type its contract does not admit, or the wrong number of operands |
 | `PLY0253` | two contracts of one name |
 | `PLY0254` | a contract with neither a decomposition nor `requiresRuntime: true` |
-| `PLY0255` | an attribute operand outside its range |
+| `PLY0255` | an attribute operand outside its range, or not a divisor of the width it has to divide |
 | `PLY0256` | the `lowersTo` lists form a cycle; the message gives the path |
 
 `PLY0250`, `PLY0252` and `PLY0255` say that IR is invalid; the others stop a registry from being built.

@@ -115,16 +115,24 @@ public static partial class PerlEmitter {
   /// <param name="implementations">Supplies the precomputed float and integer library module.</param>
   /// <param name="profile">The target Perl profile.</param>
   /// <param name="mode">The floating-point mode.</param>
+  /// <param name="passes">Whether O0030 (<see cref="IntegralFloatNarrowing"/>) runs; it does by default.</param>
   /// <returns>The legalized module.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, PerlProfile? profile = null, FloatMode mode = FloatMode.Accurate) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, PerlProfile? profile = null, FloatMode mode = FloatMode.Accurate, TargetPassOptions? passes = null) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
+    // O0030 before the floats are legalized: integral float arithmetic as perl's integers.
+    module = IntegralFloatNarrowing.Run(module, IrType.I64, passes);
     _ = profile;
     _ = mode;
     var floats = FloatLegalization.Rewrite(Writes);
     var integers = PerlLibrary.Rewrite();
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
-      (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    var wrappers = IrWrappers.Of(module);
+    // A statement inside an expression is the call of a closure made where it stands: perl's closures
+    // share the variables they capture with the sub around them (#1994).
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations,
+      (expression, calls) => wrappers.Rewrite(expression) ?? floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>Checks whether a module can be emitted for the chosen Perl profile.</summary>
@@ -133,6 +141,9 @@ public static partial class PerlEmitter {
   /// <param name="options">Optional emission options.</param>
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, PerlProfile? profile = null, PerlEmitOptions? options = null) {
+    if (AlternativeSelection.Refusals(module, "Perl") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).Concat(IrCursors.Refusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).ToList();
     if (problems.Count > 0)
@@ -143,7 +154,7 @@ public static partial class PerlEmitter {
     if (volatiles.Count > 0)
       return [.. volatiles.Select(use => Diagnostic.Create(TypeUnsupported, null, use.Type.ToString(), (profile ?? PerlProfile.Default).Name) with { Cause = $"function {use.Function}" })];
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return [.. references.Select(function => Diagnostic.Create(OperationUnsupported, null, "reference to storage") with { Cause = $"function {function}" })];
@@ -161,6 +172,11 @@ public static partial class PerlEmitter {
     var streams = IrStreams.Of(module);
     if (streams.Count > 0)
       return [.. streams.Select(name => Diagnostic.Create(OperationUnsupported, null, "stream") with { Cause = $"in {name}" })];
+
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => Diagnostic.Create(OperationUnsupported, null, "a map or a set in the JVM's order") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile ?? PerlProfile.Default, options ?? PerlEmitOptions.Default);
     writer.EmitModule(module);

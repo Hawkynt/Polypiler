@@ -47,7 +47,7 @@ internal sealed record KeyLoop(Identifier Key, Expression Object, Node Body) {
   /// </summary>
   public static IReadOnlyList<string>? KeysOf(JsType type) => type switch {
     { Kind: JsKind.Object, IsAbsent: false, Class: { } owner } when !owner.Lineage.SelectMany(ancestor => ancestor.Fields).Any(field => field.IsVirtual) => owner.Keys,
-    { Kind: JsKind.Record, IsAbsent: false, Shape: { } shape } => [.. shape.Keys],
+    { Kind: JsKind.Record, IsAbsent: false, Shape: { IsPartial: false } shape } => [.. shape.Keys],
     _ => null
   };
 

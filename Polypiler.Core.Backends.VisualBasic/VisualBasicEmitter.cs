@@ -86,7 +86,7 @@ public static partial class VisualBasicEmitter {
 
   /// <summary>Every fixed helper of the backend a module can carry, by its name, with its licence and origin.</summary>
   public static IReadOnlyDictionary<string, (string Licence, string Origin)> HelperOrigins { get; }
-    = VisualBasicHelpers.Order.Concat(VbNetHelpers.Order).Distinct(StringComparer.Ordinal)
+    = VisualBasicHelpers.Order.Concat(VbNetHelpers.Order).Append(VbNetHelpers.Uninitialized).Distinct(StringComparer.Ordinal)
       .ToDictionary(name => name, _ => (EmittedHelper.OwnLicence, EmittedHelper.OriginOf(VisualBasicHelpers.Folder)), StringComparer.Ordinal);
 
   /// <summary>The name of the file a module is written to: <c>&lt;module&gt;.bas</c>.</summary>
@@ -180,7 +180,8 @@ public static partial class VisualBasicEmitter {
     var table = capabilities ?? VbNetCapabilities.Standard;
     var (tree, helpers) = BuiltNet(module, profile, mode, table);
     var text = VnPrinter.Print(tree, table.Has(VbNetCapabilities.ImplicitLineContinuation, profile));
-    var texts = tree.Members.OfType<VnMethod>().GroupBy(method => method.Name, StringComparer.Ordinal)
+    static string? HelperName(VnDeclaration member) => member switch { VnMethod method => method.Name, VnClass { Name: VbNetHelpers.Uninitialized } type => type.Name, _ => null };
+    var texts = tree.Members.Where(member => HelperName(member) is not null).GroupBy(member => HelperName(member)!, StringComparer.Ordinal)
       .ToDictionary(group => group.Key, group => VnPrinter.Print(group.First(), table.Has(VbNetCapabilities.ImplicitLineContinuation, profile)), StringComparer.Ordinal);
     var measured = EmittedHelper.Measure([.. helpers.Select(helper => helper with { Text = texts.GetValueOrDefault(helper.Name, "") })], text);
     var file = NetFileName(module);
@@ -250,6 +251,9 @@ public static partial class VisualBasicEmitter {
   /// type, operation, control construct or name Visual Basic cannot carry. Empty when the module can be emitted.
   /// </returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, VisualBasicProfile profile, VisualBasicCapabilities? capabilities = null) {
+    if (AlternativeSelection.Refusals(module, "Visual Basic") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(module);
@@ -257,7 +261,7 @@ public static partial class VisualBasicEmitter {
     if (problems.Count > 0)
       return problems;
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"function {function}" })];
@@ -275,6 +279,11 @@ public static partial class VisualBasicEmitter {
     var streams = IrStreams.Of(module);
     if (streams.Count > 0)
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
     if (profile.IsNet) {
       var net = new VbNetWriter(profile, VbNetCapabilities.Standard, FloatMode.Accurate);
@@ -311,12 +320,28 @@ public static partial class VisualBasicEmitter {
   /// <returns>The module to emit.</returns>
   /// <remarks>In classic Visual Basic an optional (#2029) other than one of Null alone over a string, an array or an object is written as a Variant.</remarks>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, VisualBasicProfile profile, FloatMode mode) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = IrMissingSets.ToVariants(module, profile.IsNet ? null : type => type.Missing == IrMissing.Null && type.Underlying!.IsNullable);
+    // A conditional that is the whole value of its statement is an If (#3300); Visual Basic .NET writes any
+    // other statement inside an expression as the call of a lambda of statements (#3293).
+    var forms = profile.IsNet && VbNetCapabilities.Standard.Has(VbNetCapabilities.StatementLambda, profile) ? IrBlockValueForms.Lambda : IrBlockValueForms.None;
     var floats = FloatLegalization.Rewrite(Writes);
-    LibraryRewrite integers = (expression, calls) => expression is IrIntrinsic intrinsic && intrinsic.Arguments.Count > 0 && IntegerLibrary.Operand(intrinsic).IsInteger
-      ? IntegerLibrary.Call(intrinsic, calls) : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    var tellsBoundsApart = new Lazy<bool>(() => VbNetWriter.TellsBoundsApart(module));
+    bool Has(string capability) => VbNetCapabilities.Standard.Has(capability, profile);
+    IrExpr? Integers(IrExpr expression, LibraryCalls calls) {
+      if (expression is not IrIntrinsic { Arguments.Count: > 0 } intrinsic || (profile.IsNet && VbNetWriter.WritesInteger(intrinsic, Has)
+        && !(VbNetWriter.IsByteAccess(intrinsic.Op) && intrinsic.Arguments[0].Type.IsArray && tellsBoundsApart.Value)))
+        return null;
+      if (IntegerLibrary.Operand(intrinsic).IsInteger)
+        return IntegerLibrary.Call(intrinsic, calls);
+
+      // A floating-point number in the bytes of an array goes by its bits (#3358); one of a view is the writer's.
+      return profile.IsNet && VbNetWriter.IsByteAccess(intrinsic.Op) && intrinsic.Arguments[0].Type.IsArray ? calls.Legalize(VbNetWriter.OfBits(intrinsic)) : null;
+    }
+
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(VisualBasicSplitConditionals.Run(module), forms)), implementations, (expression, calls) => floats(expression, calls) ?? Integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>The Visual Basic name of every function of a module, by its name in the IR.</summary>

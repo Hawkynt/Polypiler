@@ -191,11 +191,15 @@ public static partial class RustEmitter {
         && literal.Contains(name));
     }
 
-    /// <summary>Whether a type is a function value that takes or gives another one, <c>Rc&lt;dyn Fn() -&gt; Rc&lt;dyn Fn() -&gt; i32&gt;&gt;</c>, which the source spelled as one name and clippy finds too complex.</summary>
+    /// <summary>
+    /// Whether a type is a function value that takes or gives another one, <c>Rc&lt;dyn Fn() -&gt; Rc&lt;dyn Fn() -&gt; i32&gt;&gt;</c>,
+    /// or one a field holds, <c>RefCell&lt;Option&lt;Rc&lt;dyn Fn(f64)&gt;&gt;&gt;</c>, which the source spelled as one name and clippy finds too complex.
+    /// </summary>
     private static bool IsComplex(string type) {
       var first = type.IndexOf("dyn Fn", StringComparison.Ordinal);
       // A field or a global holding a shared collection of objects (#1422): the source named it List<T>.
-      return first >= 0 && type.IndexOf("dyn Fn", first + 1, StringComparison.Ordinal) > first || !type.Contains("dyn Fn", StringComparison.Ordinal) && Complexity(type) > 250;
+      return first >= 0 && (type.IndexOf("dyn Fn", first + 1, StringComparison.Ordinal) > first || type[..first].Count(character => character == '<') >= 3)
+        || !type.Contains("dyn Fn", StringComparison.Ordinal) && Complexity(type) > 250;
     }
 
     /// <summary>

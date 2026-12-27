@@ -8,6 +8,7 @@ using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.Batch;
 
@@ -258,31 +259,22 @@ public sealed class BatchBackendTests {
     Verify(source, 50);
   }
 
-  [Test, RequiresToolchain("cmd")]
-  public void SoftwareFloatAndLegalizedMathMatchCSharpOnNativeWindows() {
-    const string source = """
-      using System;
-      public static class Kernel {
-        public static int Run() {
-          double a = 1.5;
-          double b = 2.25;
-          double sum = a + b;
-          double prod = sum * 4.0;
-          double quot = prod / 3.0;
-          double sq = Math.Sqrt(9.0);
-          double fl = Math.Floor(-1.25);
-          double cl = Math.Ceiling(1.25);
-          double rn = Math.Round(2.5);
-          double parsed = double.Parse(" 4.5 ");
-          float f = (float)a + 0.5f;
-          double sin0 = Math.Sin(0.0);
-          double cos0 = Math.Cos(0.0);
-          return (int)quot + (int)sq + (int)fl + (int)cl + (int)rn + (int)(parsed * 2.0) + (int)f + (int)sin0 + (int)cos0;
-        }
-      }
-      """;
-    Verify(source, 22);
-  }
+  /// <summary>
+  /// The pure-cmd IEEE 754 soft float and the legalized math of #1762, one kernel per case so that each
+  /// <c>cmd.exe</c> run stays well inside <see cref="NativeRunLimit"/> (#3376). Each kernel returns a value
+  /// that depends on every result it computes, so none of them can be dropped. <see cref="NativeRun"/> writes each
+  /// run's time to the test output. Measured on windows-latest (Windows Server 2025, image win25-vs2026
+  /// 20261213.340) in run 51895342349, job 160454487921, as the <c>cmd.exe</c> run and the whole test:
+  /// arithmetic 269 ms and 0.40 s; <c>Sqrt</c>, <c>Floor</c>, <c>Ceiling</c> and <c>Round</c> 277 ms and 0.37 s;
+  /// <c>double.Parse</c> and <c>float</c> 478 ms and 0.60 s; <c>Sin</c> and <c>Cos</c> 1398 ms and 1.60 s.
+  /// </summary>
+  [TestCase("double a = 1.5; double b = 2.25; double sum = a + b; double prod = sum * 4.0; double quot = prod / 3.0; return (int)quot + (int)prod + (int)sum;", 23, TestName = "SoftwareFloatArithmeticMatchesCSharpOnNativeWindows")]
+  [TestCase("return (int)Math.Sqrt(9.0) + (int)Math.Floor(-1.25) + (int)Math.Ceiling(1.25) + (int)Math.Round(2.5);", 5, TestName = "LegalizedSqrtFloorCeilingRoundMatchCSharpOnNativeWindows")]
+  [TestCase("double parsed = double.Parse(\" 4.5 \"); float f = (float)1.5 + 0.5f; return (int)(parsed * 2.0) + (int)f;", 11, TestName = "SoftwareDoubleParseAndFloatMatchCSharpOnNativeWindows")]
+  [TestCase("return (int)Math.Sin(0.0) + (int)Math.Cos(0.0);", 1, TestName = "SoftwareSinAndCosMatchCSharpOnNativeWindows")]
+  [RequiresToolchain("cmd")]
+  public void SoftwareFloatAndLegalizedMathMatchCSharp(string body, int expected)
+    => Verify($"using System; public static class Kernel {{ public static int Run() {{ {body} }} }}", expected);
 
   [Test, RequiresToolchain("cmd")]
   public void ArbitraryPrecisionBigIntMatchesExpectedOnNativeWindows() {
@@ -348,7 +340,8 @@ public sealed class BatchBackendTests {
     var output = Directory.CreateTempSubdirectory();
     try {
       var script = TranslateToCmd(source, output.FullName);
-      Assert.That(NativeStatus(output.FullName, Path.GetFileName(script)), Is.EqualTo(expected).And.EqualTo(knownResult));
+      var run = NativeRun(output.FullName, Path.GetFileName(script));
+      Assert.That(run.ExitCode, Is.EqualTo(expected).And.EqualTo(knownResult), $"exit code {run.ExitCode}, stderr '{run.StandardError}'");
     } finally {
       output.Delete(recursive: true);
     }
@@ -356,32 +349,29 @@ public sealed class BatchBackendTests {
 
   internal static int NativeStatus(string directory, string file) => NativeRun(directory, file).ExitCode;
 
+  /// <summary>
+  /// How long a native <c>cmd.exe</c> run may take: the soft-float kernels of #1762 run IEEE-754 arithmetic in
+  /// pure cmd, which a loaded Windows runner needs more than 45 s for (#2973).
+  /// </summary>
+  private static readonly TimeSpan NativeRunLimit = TimeSpan.FromMilliseconds(180_000);
+
+  /// <summary>
+  /// Runs a script in a native <c>cmd.exe</c> with an empty standard input, both streams drained at once (#3548),
+  /// and logs how long it ran and when its first output came, which tells a stall before the first byte (start-up,
+  /// console) from a slow script.
+  /// </summary>
   internal static (int ExitCode, byte[] StandardOutput, string StandardError) NativeRun(string directory, string file) {
     var command = Path.Combine(Environment.SystemDirectory, "cmd.exe");
     TestContext.Out.WriteLine($"{Environment.OSVersion}; cmd.exe {FileVersionInfo.GetVersionInfo(command).FileVersion}");
-    var start = new ProcessStartInfo(command) {
-      WorkingDirectory = directory,
-      UseShellExecute = false,
-      RedirectStandardOutput = true,
-      RedirectStandardError = true
-    };
+    var start = new ProcessStartInfo(command) { WorkingDirectory = directory };
     start.Environment.Remove("ERRORLEVEL");
     foreach (var argument in new[] { "/d", "/e:on", "/v:off", "/c", file })
       start.ArgumentList.Add(argument);
-    using var shell = Process.Start(start)!;
-    using var stdoutBuffer = new MemoryStream();
-    var stdoutTask = shell.StandardOutput.BaseStream.CopyToAsync(stdoutBuffer);
-    var stderrTask = shell.StandardError.ReadToEndAsync();
-    if (!shell.WaitForExit(45000)) {
-      shell.Kill(entireProcessTree: true);
-      shell.WaitForExit();
-      stdoutTask.GetAwaiter().GetResult();
-      var err = stderrTask.GetAwaiter().GetResult();
-      var outText = System.Text.Encoding.UTF8.GetString(stdoutBuffer.ToArray());
-      Assert.Fail($"Native cmd.exe timed out. stdout='{outText}' stderr='{err}'");
-    }
-    stdoutTask.GetAwaiter().GetResult();
-    return (shell.ExitCode, stdoutBuffer.ToArray(), stderrTask.GetAwaiter().GetResult());
+    var run = ChildProcess.Start(start, NativeRunLimit);
+    TestContext.Out.WriteLine(run.Timing);
+    if (run.TimedOut)
+      Assert.Fail("Native cmd.exe timed out. " + run.Report());
+    return (run.ExitCode, run.StdoutBytes, run.Stderr);
   }
 
 }

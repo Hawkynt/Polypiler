@@ -87,6 +87,16 @@ holds both of, such as a number and an array, are still `PLY1105`. A `++` of a v
 expression and the `undefined` of a call of a function that returns nothing inside an expression are
 refused by name (`PLY1102`): the IR has no expression that both runs the effect and yields the value.
 
+A translated class is closed (#2849). A concrete class the file defines, and every method of it the
+file does not override itself, is no extension point of the translated API: code outside cannot
+subclass it to change what its methods do. The C# backend seals a class nothing in the file derives
+from and keeps a method no override reaches non-virtual, and a JVM backend makes them final. So
+a call of such a method reaches only the overrides the file defines, and an array handed to it is
+only read when every one of them only reads it (#2756); the copy of narrower numbers a caller takes
+for it (#2519) is decided in the function that hands the array on, whichever function asks. Dispatch
+stays open, and the call is no read, only through an interface or an abstract base class that is
+public and that the file never fully implements itself: one outside code is meant to implement.
+
 The distinction between a number and its integer coercion matters. A double addition is not
 silently changed to wrapping `i32` arithmetic. An inferred integer parameter also narrows the
 caller contract: JavaScript could coerce a fractional or non-finite number at its use, while the
@@ -120,7 +130,7 @@ claim that every JavaScript input has the same behavior after translation.
 
 | Caveat | Boundary |
 | --- | --- |
-| `js-oob-read` | Invalid/fractional indexes, out-of-range writes and uninitialized array elements: the imported typed array model traps, truncates an index or reads its initialized zero instead of all JavaScript behaviors |
+| `js-oob-read` | Invalid/fractional indexes, out-of-range writes and uninitialized array elements: the imported typed array model traps, truncates an index or reads its initialized zero (an empty string for strings) instead of all JavaScript behaviors |
 | `js-div-zero` | Integer division/remainder under coercion can trap where JavaScript produces a non-finite number or a wrapped result |
 | `js-param-integer-inferred` | An unannotated parameter inferred from integer-only uses requires the inferred integer contract |
 | `js-param-array-inferred` | An unannotated array parameter takes the element/type contract of the arrays its calls supply |
@@ -134,7 +144,7 @@ claim that every JavaScript input has the same behavior after translation.
 | `PLY1100` | JavaScript syntax error; exit 4 |
 | `PLY1101` | A required type cannot be established or its stated contract is unsupported; exit 3 |
 | `PLY1102` | A construct outside the subset; exit 3 |
-| `PLY1103` | A `BigInt` value is not proven bounded for the IR; exit 3 |
+| `PLY1103` | No longer raised: a `BigInt` nothing bounds is the IR's arbitrary-precision `bigint` (#2383) |
 | `PLY1104` | A requested export does not name a function; exit 3 |
 | `PLY1105` | Value kinds no variant holds both of reach one typed value (a number and an array, say); exit 3 |
 | `PLY1106` | A read may precede definite assignment; exit 3 |

@@ -54,6 +54,20 @@ public static class CatalogLoader {
       return Failed(new("index-format", $"catalogue index '{index}' cannot be read: {exception.Message}", null));
     }
 
+    return Parse(text, directory, rules);
+  }
+
+  /// <summary>Loads a catalogue whose index is given as text; the vector files it names are read from a directory.</summary>
+  /// <param name="text">The text of <c>index.json</c>.</param>
+  /// <param name="directory">The catalogue directory the vector set files are relative to.</param>
+  /// <param name="rules">The licence policy the source use and the output licence are computed with.</param>
+  /// <returns>The catalogue or its problems.</returns>
+  /// <exception cref="ArgumentNullException">An argument is null.</exception>
+  public static CatalogLoadResult Parse(string text, string directory, ILicenceRules rules) {
+    ArgumentNullException.ThrowIfNull(text);
+    ArgumentNullException.ThrowIfNull(directory);
+    ArgumentNullException.ThrowIfNull(rules);
+    directory = Path.GetFullPath(directory);
     JsonDocument document;
     try {
       document = JsonDocument.Parse(text);

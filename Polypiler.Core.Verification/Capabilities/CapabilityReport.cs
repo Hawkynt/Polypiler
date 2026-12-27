@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Json.Schema;
 using Polypiler.Core.Verification.Gates;
+using Polypiler.Core.Verification.Manifests;
 
 namespace Polypiler.Core.Verification.Capabilities;
 
@@ -111,9 +112,16 @@ public sealed partial class CapabilityReport {
         if (key is not null && gates.Pairs.Contains(key))
           used.Add(key);
 
-        pairs.Add(state == GateState.Planned
-          ? new(source.Language, source.Profile, target.Language, target.Profile, state, 0, null, source.Limitations)
-          : new(source.Language, source.Profile, target.Language, target.Profile, state, gates.FixturesOf(key!).Count, directory + "/" + key!.FileName, source.Limitations));
+        if (state == GateState.Planned) {
+          pairs.Add(new(source.Language, source.Profile, target.Language, target.Profile, state, 0, null, source.Limitations));
+          continue;
+        }
+
+        var manifests = gates.ManifestsOf(key!);
+        pairs.Add(new(source.Language, source.Profile, target.Language, target.Profile, state, gates.FixturesOf(key!).Count, directory + "/" + key!.FileName, source.Limitations) {
+          FallbackRung = EvidenceNames.Weakest(manifests.SelectMany(manifest => manifest.Functions).Select(function => function.FallbackRung)),
+          EvidenceClass = EvidenceNames.Weakest(manifests.SelectMany(manifest => manifest.Chain).Select(boundary => boundary.EvidenceClass))
+        });
       }
 
     foreach (var orphan in gates.Pairs.Where(pair => !used.Contains(pair)))
@@ -192,7 +200,10 @@ public sealed partial class CapabilityReport {
       GateStates.TryParse(Text(node!["state"]), out var state);
       return new CapabilityPair(Text(node["from"]), Text(node["sourceProfile"]), Text(node["to"]), Text(node["targetProfile"]), state,
         node["fixtures"]!.GetValue<int>(), node["evidence"]?.GetValue<string>(),
-        [.. node["limitations"]!.AsArray().Select(limitation => new CapabilityLimitation(Text(limitation!["construct"]), Text(limitation["diagnostic"])))]);
+        [.. node["limitations"]!.AsArray().Select(limitation => new CapabilityLimitation(Text(limitation!["construct"]), Text(limitation["diagnostic"])))]) {
+        FallbackRung = EvidenceNames.TryParse(node["fallbackRung"]?.GetValue<string>(), out FallbackRung rung) ? rung : null,
+        EvidenceClass = EvidenceNames.TryParse(node["evidenceClass"]?.GetValue<string>(), out EvidenceClass evidence) ? evidence : null
+      };
     }).ToList();
 
     var seen = new HashSet<(string, string, string, string)>();

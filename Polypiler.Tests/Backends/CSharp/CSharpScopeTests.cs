@@ -90,7 +90,8 @@ public sealed class CSharpScopeTests {
     => Profiles("later", "f", 3, 3.5).Concat(Profiles("later", "f", 0, 0.5))
       .Concat(Profiles("loop", "g", 4, 16)).Concat(Profiles("loop", "g", 0, 10))
       .Concat(Profiles("later2", "f", 3, 6)).Concat(Profiles("later2", "f", 1, 1))
-      .Concat(Profiles("records", "f", 4, 14)).Concat(Profiles("records", "f", 0, 0));
+      .Concat(Profiles("records", "f", 4, 14)).Concat(Profiles("records", "f", 0, 0))
+      .Concat(Profiles("setter", "f", 3, 7)).Concat(Profiles("setter", "f", -5, -9));
 
   /// <summary>
   /// Test design 1, 2 and 4: a block-local <c>let</c> or a loop variable followed by a <c>let</c> of
@@ -123,6 +124,16 @@ public sealed class CSharpScopeTests {
       "double t_1 = 0.5;",
       "return s + t_1;"
     }));
+  }
+
+  /// <summary>
+  /// A local of a setter named like the value C# gives the setter is renamed, and the value set is
+  /// still read as <c>value</c>; a getter has no such parameter and keeps the name.
+  /// </summary>
+  [Test]
+  public void SetterLocalNamedValue_IsRenamed() {
+    var text = this.Translate(Path.Combine(_scripts, "setter.js"), "javascript", "net10.0");
+    Assert.That(text, Does.Contain("var value_1 = value + (double)i;").And.Contain("this.total = this.total + value_1;"));
   }
 
   /// <summary>A record-typed local is renamed like any other, and its fields are read through the new name.</summary>

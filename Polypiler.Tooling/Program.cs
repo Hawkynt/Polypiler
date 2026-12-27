@@ -57,14 +57,16 @@ public static class Program {
       output.WriteLine($"       {Name} {CorpusCommand.Verb} import [--source <dir>]... [--update-lock] [--fixture <id>]...");
       output.WriteLine($"       {Name} {CorpusCommand.Verb} verify");
       output.WriteLine($"       {Name} {CorpusCommand.Verb} discover --repository <owner/repo> --glob <pattern> [--source <dir>]...");
-      output.WriteLine($"       {Name} {CipherCommand.Verb} kat (<file>... | --all) [--targets csharp,rust] [--require <target>,...] [--jobs <n>] [--polypiler <path>] [--report <file.md>] [--work <dir>]");
+      output.WriteLine($"       {Name} {CipherCommand.Verb} kat (<file>... | --all) [--targets csharp,rust,python,perl] [--require <target>,...] [--jobs <n>] [--polypiler <path>] [--report <file.md>] [--work <dir>]");
       output.WriteLine($"       {Name} {FuzzCommand.Verb} run --target <id> [--seed <n>] [--iterations <n>] [--engine inprocess|afl] [--duration <seconds>] [--assembly <path>]...");
       output.WriteLine($"       {Name} {FuzzCommand.Verb} minimize --target <id> --input <file> [--assembly <path>]...");
       output.WriteLine($"       {Name} {FuzzCommand.Verb} replay [--target <id>] [--assembly <path>]...");
       output.WriteLine($"       {Name} {CiCommand.Verb} audit [--root <dir>]");
-      output.WriteLine($"       {Name} {CiCommand.Verb} matrix (--changed <file> | --all) [--root <dir>]");
+      output.WriteLine($"       {Name} {CiCommand.Verb} matrix (--changed <file> | --all) [--tier full|push] [--root <dir>]");
+      output.WriteLine($"       {Name} {CiCommand.Verb} explain --changed <file> [--root <dir>]");
       output.WriteLine($"       {Name} {CiCommand.Verb} env --layer <name> [--root <dir>]");
       output.WriteLine($"       {Name} {CiCommand.Verb} coverage --reports <dir> [--shards <n>] [--min-line <percent>] [--min-branch <percent>]");
+      output.WriteLine($"       {Name} {TestCommand.Verb} focus [--root <dir>] [--base <ref> | --changed <file>] [--layer <name>] [--print-filter | --run]");
       output.WriteLine($"       {Name} {IntegrityCommand.Verb} check [--base <git ref>]");
       output.WriteLine($"       {Name} {IntegrityCommand.Verb} seal <path>...");
       output.WriteLine($"       {Name} {LicensesCommand.Verb} scan --mode corpus|distribution [--root <dir>] [--report <file>] [--policy <file>]");
@@ -75,6 +77,7 @@ public static class Program {
       output.WriteLine($"       {Name} {BenchCommand.Verb} {ParserBenchCommand.Verb} --language <go|python> --corpus <dir> [--rounds <n>] [--out <file.json>]");
       output.WriteLine($"       {Name} {CostCommand.Verb} {CostCommand.Derive} --report <json> --profile <language>/<profile> --out <cost.yaml>");
       output.WriteLine($"       {Name} {CatalogCommand.Verb} audit-adapter --audit <file> [--touch <path>]... [--corpus <dir>]");
+      output.WriteLine($"       {Name} {CatalogCommand.Verb} build [--spec <dir>] [--catalog <dir>] [--check]");
       output.WriteLine($"       {Name} {CatalogCommand.Verb} check [--catalog <path>]");
       output.WriteLine($"       {Name} {ImportBitPermCommand.Verb} {ImportBitPermCommand.Import} [--fixtures <dir>] [--out <dir>] [--check]");
       output.WriteLine($"       {Name} {RebuildCommand.Verb} check --output <dir> [--runs <n>] [--input <path>]... [--wall-time <seconds>] [--memory <MiB>] -- <toolchain key> <args>");
@@ -144,6 +147,8 @@ public static class Program {
 
     if (args[0] == CiCommand.Verb)
       return CiCommand.Run(args[1..], output, error);
+    if (args[0] == TestCommand.Verb)
+      return TestCommand.Run(args[1..], output, error);
     if (args[0] == RebuildCommand.Verb)
       return new RebuildCommand().Run(args[1..], output, error);
     if (args[0] == GrammarCommand.Verb)

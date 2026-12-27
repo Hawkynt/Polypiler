@@ -239,7 +239,7 @@ public sealed class CatalogSpecFamilyTests {
   public void ASourceOrAlternateOffThePin_IsRefused() {
     var stranger = Seeded("repository: Hawkynt/Hawkynt.github.io", "repository: someone/else");
     var alternate = Seeded("  determinism: deterministic", "  alternates: [{repository: Hawkynt/PB-Compiler, commit: \"1111111111111111111111111111111111111111\", path: a.cs, language: LANGUAGES.javascript, licence: MIT}]\n  determinism: deterministic");
-    var pinned = alternate.Replace("\"1111111111111111111111111111111111111111\"", "0d73acbea185a2597357d53f7ce9acb44758ba76", StringComparison.Ordinal);
+    var pinned = alternate.Replace("\"1111111111111111111111111111111111111111\"", "8e2e306416a9cc53b55e049126cdb5bb4563e66e", StringComparison.Ordinal);
     Assert.Multiple(() => {
       Assert.That(Entry(stranger), Has.Some.Contains(Rule("repository someone/else is not listed in tooling/corpus/corpus.yaml", "pin-matches-corpus")));
       Assert.That(Entry(alternate), Has.Some.Contains(Rule("commit 1111111111111111111111111111111111111111 is not the pin of Hawkynt/PB-Compiler in tooling/corpus/corpus.yaml", "pin-matches-corpus")));
@@ -300,10 +300,10 @@ public sealed class CatalogSpecFamilyTests {
   [TestCase("  aliases: [adler, adler-32]\n", true)]
   [TestCase("  tags: [checksum, zlib]\n", true)]
   [TestCase("  vectorSets: [{export: adler32, file: tests/vectors/adler32.json, origin: published, reference: RFC 1950}]\n", true)]
-  [TestCase("  alternates: [{repository: Hawkynt/PB-Compiler, commit: 0d73acbea185a2597357d53f7ce9acb44758ba76, path: a.cs, language: LANGUAGES.javascript, licence: MIT}]\n", true)]
+  [TestCase("  alternates: [{repository: Hawkynt/PB-Compiler, commit: 8e2e306416a9cc53b55e049126cdb5bb4563e66e, path: a.cs, language: LANGUAGES.javascript, licence: MIT}]\n", true)]
   [TestCase("  aliases: [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]\n", false)]
   [TestCase("  tags: [zlib, zlib]\n", false)]
-  [TestCase("  alternates: [{repository: Hawkynt/PB-Compiler, commit: 0d73acbea185a2597357d53f7ce9acb44758ba76, path: a.cs, language: LANGUAGES.javascript}]\n", false)]
+  [TestCase("  alternates: [{repository: Hawkynt/PB-Compiler, commit: 8e2e306416a9cc53b55e049126cdb5bb4563e66e, path: a.cs, language: LANGUAGES.javascript}]\n", false)]
   public void AnOptionalProperty_IsCheckedWhenPresent(string line, bool valid)
     => Assert.That(Entry(Seeded("  determinism: deterministic\n", line + "  determinism: deterministic\n")), valid ? Is.Empty : Has.Some.Contains("error PLY0040: "));
 

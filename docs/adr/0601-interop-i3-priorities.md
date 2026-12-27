@@ -50,7 +50,7 @@ C/C++ (`JNIEXPORT`, `extern "C"`, `va_list`, `...)`, `dlopen`, `LoadLibrary`, `l
 skipped. Every hit, with its path and line, is in [`hits.tsv`](evidence/0601/survey/hits.tsv) (280 lines);
 each was read and classified by hand.
 
-Pins: `Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76`,
+Pins: `Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e`,
 `Hawkynt/Hawkynt.github.io@b3a8a8e92cbca83475986391c3cac56f0b185d29`,
 `Hawkynt/MediaDroid@7f8b6b995cbe54a6afb290a900748393bf01e272`,
 `Hawkynt/CompressionWorkbench@21e609396e8fceb80e49185cc34cab7bce7f6483`,

@@ -23,7 +23,7 @@ public sealed class SourceMapTests {
 
   private static readonly string _fixtures = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "ir", "sourcemap");
 
-  private static readonly SourceArtifact _source = new("Hawkynt/PB-Compiler", "0d73acbea185a2597357d53f7ce9acb44758ba76", "tests/idioms/FIXBCD.BAS",
+  private static readonly SourceArtifact _source = new("Hawkynt/PB-Compiler", "8e2e306416a9cc53b55e049126cdb5bb4563e66e", "tests/idioms/FIXBCD.BAS",
     "3cbfc6e96157a8d450632afa44b4637c302f3ab84099beb50079025b159ef7ce", "pb/3.5");
 
   /// <summary>The schema of the map, built once: the registry of the validator refuses a second schema of the same ID.</summary>
@@ -189,7 +189,7 @@ public sealed class SourceMapTests {
     var other = new SourceArtifact("Hawkynt/Polypiler", "main", "tests/a.cs", new string('0', 64), "csharp/14");
     var text = SourceArtifact.FormatTable([_source, other]);
     Assert.That(text, Is.EqualTo("sources {\n"
-      + "  0: \"Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76:tests/idioms/FIXBCD.BAS\" sha256:3cbfc6e96157a8d450632afa44b4637c302f3ab84099beb50079025b159ef7ce dialect:\"pb/3.5\"\n"
+      + "  0: \"Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e:tests/idioms/FIXBCD.BAS\" sha256:3cbfc6e96157a8d450632afa44b4637c302f3ab84099beb50079025b159ef7ce dialect:\"pb/3.5\"\n"
       + "  1: \"Hawkynt/Polypiler@main:tests/a.cs\" sha256:0000000000000000000000000000000000000000000000000000000000000000 dialect:\"csharp/14\"\n}"));
     Assert.That(SourceArtifact.TryParseTable(text, out var sources, out var diagnostic), Is.True, diagnostic?.ToString());
     Assert.That(sources, Is.EqualTo(new[] { _source, other }));
@@ -408,7 +408,7 @@ public sealed class SourceMapTests {
       new IrExprStmt(new IrCall("G", IrType.Void, [Constant(1) with { Origins = [new SourceSpan(0, 5, 9, 5, 3)] }])) { Origins = [new AddressSpan(1, 0, 1)] },
       new IrReturn(null) { Origins = [new Synthetic("")] });
     Assert.That(OriginRule.Check(module).Select(problem => problem.ToString()), Is.EqualTo(new[] {
-      "error PLY0116: malformed location 'Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76:/home/me/FIXBCD.BAS'",
+      "error PLY0116: malformed location 'Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e:/home/me/FIXBCD.BAS'",
       "error PLY0117: location refers to source 1, but the module declares 1 sources",
       "error PLY0116: malformed location '!loc(0:5:9-5:3)'",
       "error PLY0116: malformed location '!synthetic(\"\")'"

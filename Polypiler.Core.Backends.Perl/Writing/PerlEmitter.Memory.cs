@@ -27,7 +27,7 @@ public static partial class PerlEmitter {
       var arr = this.EmitExpr(length.Array);
       return this.IsStringBytes(length.Array.Type)
         ? $"length(${{{arr}}})"
-        : $"scalar(@{{{arr}}})";
+        : $"scalar(@{{{Deref(arr)}}})";
     }
 
     private string EmitArrayLoad(IrArrayLoad load) {
@@ -37,8 +37,24 @@ public static partial class PerlEmitter {
         return $"do {{ my ($_v, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i >= $_v->[2]; $_v->[0]->[$_v->[1] + $_i] }}";
       if (this.IsStringBytes(load.Array.Type))
         return $"do {{ my ($_b, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i >= length($$_b); vec($$_b, $_i, 8) }}";
+      if (!load.Type.IsStruct && IsPlain(arr) && IsPlain(idx))
+        return CheckedElement(arr, idx, "IndexOutOfRange");
       return $"do {{ my ($_a, $_i) = ({arr}, {idx}); die \"IndexOutOfRange: index $_i\\n\" if $_i < 0 || $_i > $#$_a; {this.CopyIfStruct(load.Type, "$_a->[$_i]")} }}";
     }
+
+    /// <summary>
+    /// Whether the Perl text of an operand reads a variable, a field of the receiver or a non-negative
+    /// integer constant: an operand evaluated twice as cheaply as once and with no effect, which an
+    /// element read checks and reads without a <c>do</c> block and its lexicals, half the cost in a loop.
+    /// </summary>
+    private static bool IsPlain(string text) => PlainOperand().IsMatch(text);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(\$\w+(->\{'?\w+'?\})?|\d+)$")]
+    private static partial System.Text.RegularExpressions.Regex PlainOperand();
+
+    /// <summary>The element of a plain array at a plain index, or the trap of the kind given where the index lies outside it.</summary>
+    private static string CheckedElement(string array, string index, string trap)
+      => $"({index} >= 0 && {index} <= $#{{{array}}} ? {array}->[{index}] : die \"{trap}: index {index}\\n\")";
 
     private void EmitStoreStatement(IrStore store, StringBuilder text, int indent) {
       var pad = Indent(indent);
@@ -119,7 +135,7 @@ public static partial class PerlEmitter {
           return $"{this.HelperCall(PerlHelpers.ViewEqual)}({args[0]}, {args[1]})";
 
         case IrIntrinsicOp.ViewToArray:
-          return $"do {{ my ($_b, $_o, $_l) = @{{{args[0]}}}; $_l > 0 ? [@$_b[$_o .. $_o + $_l - 1]] : [] }}";
+          return $"do {{ my ($_b, $_o, $_l) = @{{{Deref(args[0])}}}; $_l > 0 ? [@$_b[$_o .. $_o + $_l - 1]] : [] }}";
 
         case IrIntrinsicOp.Reinterpret:
           this.Problems.Add(Diagnostic.Create(OverlayUnsupported, null,
@@ -277,7 +293,7 @@ public static partial class PerlEmitter {
           return $"chr({args[0]})";
         case IrIntrinsicOp.StrFromCodeUnits:
           return args.Length == 1
-            ? $"join('', map {{ chr($_) }} @{{{args[0]}}})"
+            ? $"join('', map {{ chr($_) }} @{{{Deref(args[0])}}})"
             : $"do {{ my ($_a, $_i, $_n) = ({args[0]}, {args[1]}, {args[2]}); die \"IndexOutOfRange: invalid range\\n\" if $_i < 0 || $_n < 0 || $_i + $_n > scalar(@$_a); $_n == 0 ? '' : join('', map {{ chr($_) }} @$_a[$_i .. $_i + $_n - 1]) }}";
         case IrIntrinsicOp.StrToCodeUnits:
           return $"[ map {{ ord($_) }} split(//, {args[0]}) ]";
@@ -329,7 +345,7 @@ public static partial class PerlEmitter {
           return $"do {{ my ($_s, $_p, $_l) = ({args[0]}, {sep}, {args[2]}); [ length($_p) == 0 ? split(//, $_s, $_l < 0 ? -1 : $_l) : split(/\\Q$_p\\E/, $_s, $_l < 0 ? -1 : $_l) ] }}";
         }
         case IrIntrinsicOp.StrJoin:
-          return $"join({args[0]}, @{{{args[1]}}})";
+          return $"join({args[0]}, @{{{Deref(args[1])}}})";
         case IrIntrinsicOp.StrTrim:
           return $"{this.HelperCall(PerlHelpers.StrTrim)}({args[0]}, 0)";
         case IrIntrinsicOp.StrTrimStart:

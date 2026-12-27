@@ -160,6 +160,11 @@ parameters, so the place is evaluated once. A local whose reference is passed be
 target already shares between the function and its closures. The box is exact under aliasing: two
 accessors of one place see each other's writes.
 
+The JVM backend writes the box only where it has to (#3104): a reference to a number or truth value that
+every call binds to an element of an array, a variable or a value is the array and the index themselves,
+two parameters. That is the runtime pair of decision 6, exact under aliasing, without a closure or an
+object per reference.
+
 An exported function keeps its native signature for callers outside the module, by the pattern #2055
 uses for optional sets: on a box target the public function of that name takes the target's native
 form of the parameter and calls a private implementation `<name>Refs` that takes the box, binding the
@@ -204,10 +209,14 @@ The work lands in three steps, and nothing produces references before the first 
 2. **The C# frontend.** `ref`, `out` and `in` of methods and native calls replace the one-element
    arrays. `static void Inc(ref int x) => x++;` on a local, an element and a field runs in C# as a
    real `ref`, and in JavaScript and Python through the accessor.
+   - Status: landed with #1997 for static methods of the class being translated. Methods of objects
+     and constructors (#2150) and native calls (#2151) follow under their own issues.
 3. **Perl.**
    - `foreach` binds a reference local to each element, so `$_ *= 2 for @a` is perl's aliasing, not a
      copy and a store back.
    - A write of `$_[k]` makes the k-th parameter `Ref`.
+     - Status: the `foreach` aliasing landed with #1997. `$_[k]` is still refused by name; its typing
+       of the callers' places, value arguments and list calls are open in #2277.
    - Visual Basic `ByRef` (#2053) and the MSIL `ByRefLocal` (#2054) follow under their own issues,
      blocked by this one, so that neither grows another emulation in the meantime.
 

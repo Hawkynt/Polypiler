@@ -6,18 +6,18 @@ Feature: SBOM and licence/provenance notices
 
   Scenario: A package derived from a pinned PB-Compiler file gets a valid CycloneDX SBOM
     Given the inventory "arith" with subject "pb-arith-csharp" version "1.0.0"
-    And a Source component "tests/ARITH.BAS" from "Hawkynt/PB-Compiler" at commit "0d73acbea185a2597357d53f7ce9acb44758ba76" with licence "LGPL-3.0-or-later"
+    And a Source component "tests/ARITH.BAS" from "Hawkynt/PB-Compiler" at commit "8e2e306416a9cc53b55e049126cdb5bb4563e66e" with licence "LGPL-3.0-or-later"
     And its SHA-256 "d704c9abf317c777d1da383b8bf80a0075ffd905f0dfceb70b0a47c2242dc359"
     When I run "sbom generate --inventory arith.inventory.json --out out"
     Then the exit code is 0
     And "out/sbom.cdx.json" validates against the CycloneDX 1.6 JSON schema
-    And its only component has purl "pkg:github/hawkynt/pb-compiler@0d73acbea185a2597357d53f7ce9acb44758ba76#tests/ARITH.BAS"
+    And its only component has purl "pkg:github/hawkynt/pb-compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e#tests/ARITH.BAS"
     And that component has the licence id "LGPL-3.0-or-later" and the SHA-256 hash above
 
   Scenario: Notices and provenance name the upstream source and reproduce its licence
     Given the inventory "arith"
     When I run "sbom generate --inventory arith.inventory.json --out out"
-    Then "out/THIRD_PARTY_NOTICES.md" contains "Hawkynt/PB-Compiler" and "0d73acbea185a2597357d53f7ce9acb44758ba76"
+    Then "out/THIRD_PARTY_NOTICES.md" contains "Hawkynt/PB-Compiler" and "8e2e306416a9cc53b55e049126cdb5bb4563e66e"
     And it contains the line "GNU LESSER GENERAL PUBLIC LICENSE"
     And "out/PROVENANCE.md" has exactly 1 table row, for "tests/ARITH.BAS"
 

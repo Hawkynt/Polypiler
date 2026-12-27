@@ -34,6 +34,8 @@ public static partial class BatchEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     LibraryRewrite integers = static (expression, calls) =>
@@ -77,7 +79,8 @@ public static partial class BatchEmitter {
   /// <summary>Checks that a verified module can be emitted as Windows cmd.exe Batch.</summary>
   /// <param name="module">The IR module to check.</param>
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
-  public static IReadOnlyList<Diagnostic> Check(IrModule module) => Build(module).Diagnostics;
+  public static IReadOnlyList<Diagnostic> Check(IrModule module)
+    => AlternativeSelection.Refusals(module, "Batch") is { Count: > 0 } alternatives ? alternatives : Build(module).Diagnostics;
 
   /// <summary>Emits a single standalone batch file for a module accepted by <see cref="Check"/>.</summary>
   /// <param name="module">The IR module to emit.</param>
@@ -102,7 +105,7 @@ public static partial class BatchEmitter {
     if (volatiles.Count > 0)
       return ([], [.. volatiles.Select(use => Diagnostic.Create(Unsupported, null, $"volatile access through {use.Type} in {use.Function}"))]);
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return ([], [.. references.Select(function => Diagnostic.Create(Unsupported, null, $"reference to storage in {function}"))]);
@@ -120,6 +123,11 @@ public static partial class BatchEmitter {
     var streams = IrStreams.Of(module);
     if (streams.Count > 0)
       return ([], [.. streams.Select(name => Diagnostic.Create(Unsupported, null, $"stream in {name}"))]);
+
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return ([], [.. javaHashed.Select(name => Diagnostic.Create(Unsupported, null, $"a map or a set in the JVM's order in {name}"))]);
 
     try {
       var lowered = SequenceFusion.Run(module);

@@ -24,6 +24,13 @@ macro_rules! kat_number {
 
 kat_number!(u8, i8, u16, i16, u32, i32, u64, i64, u128, i128, usize, isize, f32, f64);
 
+/// An element the translation may leave empty: an empty one is NaN, which check reports as no byte at its index.
+impl<T: KatNumber> KatNumber for Option<T> {
+    fn number(self) -> f64 {
+        self.map_or(f64::NAN, KatNumber::number)
+    }
+}
+
 /// Compares what result gave with the recorded bytes: every element a byte, every byte the same.
 pub fn check<T: KatNumber>(result: &[T], expected: &[u8]) {
     let mut bytes = Vec::with_capacity(result.len());

@@ -1,0 +1,276 @@
+sizes(0) => 6
+sizes(1) => 100
+sizes(-1) => 1696
+sizes(2) => 201
+sizes(7) => 736
+sizes(-7) => 964
+sizes(31) => 1696
+sizes(32) => 6
+sizes(33) => 100
+sizes(65521) => 100
+sizes(2147483647) => 1696
+sizes(-2147483648) => 6
+lookup(0) => zero/zero/24
+lookup(1) => one/one/24
+lookup(-1) => three/none/24
+lookup(2) => two/two/24
+lookup(7) => three/none/24
+lookup(-7) => one/none/24
+lookup(31) => three/none/24
+lookup(32) => zero/none/24
+lookup(33) => one/none/24
+lookup(65521) => one/none/24
+lookup(2147483647) => three/none/24
+lookup(-2147483648) => zero/none/24
+outside(0) => 4
+outside(1) => 3
+outside(-1) => trap: index out of range
+outside(2) => 3
+outside(7) => trap: index out of range
+outside(-7) => trap: index out of range
+outside(31) => trap: index out of range
+outside(32) => trap: index out of range
+outside(33) => trap: index out of range
+outside(65521) => trap: index out of range
+outside(2147483647) => trap: index out of range
+outside(-2147483648) => trap: index out of range
+search(0) => 1010
+search(1) => 1010
+search(-1) => 1110
+search(2) => 1101
+search(7) => 1101
+search(-7) => 1010
+search(31) => 1110
+search(32) => 1010
+search(33) => 1010
+search(65521) => 1010
+search(2147483647) => 1110
+search(-2147483648) => 1010
+counts(0) => 0
+counts(1) => 11
+counts(-1) => 45
+counts(2) => 22
+counts(7) => 45
+counts(-7) => 45
+counts(31) => 45
+counts(32) => 0
+counts(33) => 11
+counts(65521) => 45
+counts(2147483647) => 45
+counts(-2147483648) => 0
+keys(0) => z=0/1/-1/9/true
+keys(1) => k0z=1/2/-1/9/true
+keys(-1) => k0k1k2z=14/4/4/9/true
+keys(2) => k0k1z=3/3/1/9/true
+keys(7) => k0k1k2z=22/4/4/9/true
+keys(-7) => k0z=-7/2/-1/9/true
+keys(31) => k0k1k2z=46/4/4/9/true
+keys(32) => z=32/1/-1/9/true
+keys(33) => k0z=33/2/-1/9/true
+keys(65521) => k0z=65521/2/-1/9/true
+keys(2147483647) => k0k1k2z=-2147483634/4/4/9/true
+keys(-2147483648) => z=-2147483648/1/-1/9/true
+values(0) => 453
+values(1) => trap: key not found
+values(-1) => 453
+values(2) => trap: key not found
+values(7) => trap: key not found
+values(-7) => 453
+values(31) => trap: key not found
+values(32) => trap: key not found
+values(33) => trap: key not found
+values(65521) => trap: key not found
+values(2147483647) => trap: key not found
+values(-2147483648) => 453
+removal(0) => []
+removal(1) => []
+removal(-1) => [e1, e2, e4, e6]
+removal(2) => [e1]
+removal(7) => [e1, e2, e4, e6]
+removal(-7) => []
+removal(31) => [e1, e2, e4, e6]
+removal(32) => []
+removal(33) => []
+removal(65521) => []
+removal(2147483647) => [e1, e2, e4, e6]
+removal(-2147483648) => []
+stores(0) => 53
+stores(1) => 54
+stores(-1) => 52
+stores(2) => 55
+stores(7) => 60
+stores(-7) => 46
+stores(31) => 84
+stores(32) => 85
+stores(33) => 86
+stores(65521) => 65574
+stores(2147483647) => -2147483596
+stores(-2147483648) => -2147483595
+storeOutside(0) => 5
+storeOutside(1) => 1
+storeOutside(-1) => trap: index out of range
+storeOutside(2) => 1
+storeOutside(7) => trap: index out of range
+storeOutside(-7) => trap: index out of range
+storeOutside(31) => trap: index out of range
+storeOutside(32) => trap: index out of range
+storeOutside(33) => trap: index out of range
+storeOutside(65521) => trap: index out of range
+storeOutside(2147483647) => trap: index out of range
+storeOutside(-2147483648) => trap: index out of range
+looping(0) => 2060
+looping(1) => 2060
+looping(-1) => 2043
+looping(2) => 2058
+looping(7) => 2043
+looping(-7) => 2060
+looping(31) => 2043
+looping(32) => 2060
+looping(33) => 2060
+looping(65521) => 2060
+looping(2147483647) => 2043
+looping(-2147483648) => 2060
+changed(0) => 10
+changed(1) => trap: collection modified
+changed(-1) => 10
+changed(2) => trap: collection modified
+changed(7) => 10
+changed(-7) => trap: collection modified
+changed(31) => 10
+changed(32) => 10
+changed(33) => trap: collection modified
+changed(65521) => trap: collection modified
+changed(2147483647) => 10
+changed(-2147483648) => 10
+equality(0) => 10000
+equality(1) => 10000
+equality(-1) => 10000
+equality(2) => 10000
+equality(7) => 10000
+equality(-7) => 10000
+equality(31) => 10000
+equality(32) => 10000
+equality(33) => 10000
+equality(65521) => 10000
+equality(2147483647) => 10000
+equality(-2147483648) => 10000
+tiles(0) => 11101
+tiles(1) => 11101
+tiles(-1) => 11101
+tiles(2) => 11101
+tiles(7) => 11101
+tiles(-7) => 11101
+tiles(31) => 11101
+tiles(32) => 11101
+tiles(33) => 11101
+tiles(65521) => 11101
+tiles(2147483647) => 11101
+tiles(-2147483648) => 11101
+texts(0) => [0, 2] [a, b] {1=x, 2=y} [] (0, p) (1, true, LINE)
+texts(1) => [1, 2] [a, b] {1=x, 2=y} [] (1, p) (1, true, LINE)
+texts(-1) => [-1, 2] [a, b] {1=x, 2=y} [] (-1, p) (1, true, LINE)
+texts(2) => [2, 2] [a, b] {1=x, 2=y} [] (2, p) (1, true, LINE)
+texts(7) => [7, 2] [a, b] {1=x, 2=y} [] (7, p) (1, true, LINE)
+texts(-7) => [-7, 2] [a, b] {1=x, 2=y} [] (-7, p) (1, true, LINE)
+texts(31) => [31, 2] [a, b] {1=x, 2=y} [] (31, p) (1, true, LINE)
+texts(32) => [32, 2] [a, b] {1=x, 2=y} [] (32, p) (1, true, LINE)
+texts(33) => [33, 2] [a, b] {1=x, 2=y} [] (33, p) (1, true, LINE)
+texts(65521) => [65521, 2] [a, b] {1=x, 2=y} [] (65521, p) (1, true, LINE)
+texts(2147483647) => [2147483647, 2] [a, b] {1=x, 2=y} [] (2147483647, p) (1, true, LINE)
+texts(-2147483648) => [-2147483648, 2] [a, b] {1=x, 2=y} [] (-2147483648, p) (1, true, LINE)
+pairs(0) => 324
+pairs(1) => 327
+pairs(-1) => 321
+pairs(2) => 1330
+pairs(7) => 345
+pairs(-7) => 303
+pairs(31) => 417
+pairs(32) => 420
+pairs(33) => 423
+pairs(65521) => 196887
+pairs(2147483647) => -2147483327
+pairs(-2147483648) => -2147483324
+placed(0) => f:3fe0000000000000
+placed(1) => f:3ff8000000000000
+placed(-1) => 1
+placed(2) => f:4004000000000000
+placed(7) => f:401e000000000000
+placed(-7) => 1
+placed(31) => f:403f800000000000
+placed(32) => f:4040400000000000
+placed(33) => f:4040c00000000000
+placed(65521) => f:40effe3000000000
+placed(2147483647) => 2147483648
+placed(-2147483648) => 1
+shelf(0) => -1
+shelf(1) => 99
+shelf(-1) => 703
+shelf(2) => 199
+shelf(7) => 703
+shelf(-7) => 99
+shelf(31) => 703
+shelf(32) => -1
+shelf(33) => 99
+shelf(65521) => 99
+shelf(2147483647) => 703
+shelf(-2147483648) => -1
+copies(0) => [3, 1, 3, 0] [3, 1, 0] [3, 1, 0, 0] []
+copies(1) => [3, 1, 3, 1] [3, 1] [3, 1, 0] []
+copies(-1) => [3, 1, 3, -1] [3, 1, -1] [3, 1, -1, 0] []
+copies(2) => [3, 1, 3, 2] [3, 1, 2] [3, 1, 2, 0] []
+copies(7) => [3, 1, 3, 7] [3, 1, 7] [3, 1, 7, 0] []
+copies(-7) => [3, 1, 3, -7] [3, 1, -7] [3, 1, -7, 0] []
+copies(31) => [3, 1, 3, 31] [3, 1, 31] [3, 1, 31, 0] []
+copies(32) => [3, 1, 3, 32] [3, 1, 32] [3, 1, 32, 0] []
+copies(33) => [3, 1, 3, 33] [3, 1, 33] [3, 1, 33, 0] []
+copies(65521) => [3, 1, 3, 65521] [3, 1, 65521] [3, 1, 65521, 0] []
+copies(2147483647) => [3, 1, 3, 2147483647] [3, 1, 2147483647] [3, 1, 2147483647, 0] []
+copies(-2147483648) => [3, 1, 3, -2147483648] [3, 1, -2147483648] [3, 1, -2147483648, 0] []
+firstOfEmpty(0) => 0
+firstOfEmpty(1) => trap: key not found
+firstOfEmpty(-1) => -1
+firstOfEmpty(2) => trap: key not found
+firstOfEmpty(7) => trap: key not found
+firstOfEmpty(-7) => -7
+firstOfEmpty(31) => trap: key not found
+firstOfEmpty(32) => trap: key not found
+firstOfEmpty(33) => trap: key not found
+firstOfEmpty(65521) => trap: key not found
+firstOfEmpty(2147483647) => trap: key not found
+firstOfEmpty(-2147483648) => -2147483648
+floors(0) => 0
+floors(1) => -389
+floors(-1) => -1049
+floors(2) => -277
+floors(7) => 716
+floors(-7) => -1154
+floors(31) => 3634
+floors(32) => 3746
+floors(33) => 3854
+floors(65521) => 9408751
+floors(2147483647) => 308393990446
+floors(-2147483648) => -308393991995
+floorsAtTheEdge(0) => trap: divide by zero
+floorsAtTheEdge(1) => -2147483648
+floorsAtTheEdge(-1) => -2147483648
+floorsAtTheEdge(2) => -1073741824
+floorsAtTheEdge(7) => -1533916888
+floorsAtTheEdge(-7) => 1533916889
+floorsAtTheEdge(31) => -346368303
+floorsAtTheEdge(32) => -67108864
+floorsAtTheEdge(33) => -325376281
+floorsAtTheEdge(65521) => 2140109032
+floorsAtTheEdge(2147483647) => 2147483641
+floorsAtTheEdge(-2147483648) => 1
+marks(0) => Mark(name=null, letter=a, next=null, shape=DOT, pair=(0, false)) a Mark(name=n, letter=a, next=null, shape=DOT, pair=(0, false)) Tile(x=0, y=2, tags=[t])
+marks(1) => Mark(name=m1, letter=b, next=null, shape=LINE, pair=(1, false)) b Mark(name=n, letter=b, next=null, shape=LINE, pair=(1, false)) Tile(x=1, y=2, tags=[t])
+marks(-1) => Mark(name=null, letter=h, next=z, shape=LINE, pair=(-1, false)) h Mark(name=n, letter=h, next=z, shape=LINE, pair=(-1, false)) Tile(x=-1, y=2, tags=[t])
+marks(2) => Mark(name=m2, letter=c, next=null, shape=DOT, pair=(2, false)) c Mark(name=n, letter=c, next=null, shape=DOT, pair=(2, false)) Tile(x=2, y=2, tags=[t])
+marks(7) => Mark(name=m7, letter=h, next=null, shape=LINE, pair=(7, true)) h Mark(name=n, letter=h, next=null, shape=LINE, pair=(7, true)) Tile(x=7, y=2, tags=[t])
+marks(-7) => Mark(name=null, letter=b, next=z, shape=LINE, pair=(-7, false)) b Mark(name=n, letter=b, next=z, shape=LINE, pair=(-7, false)) Tile(x=-7, y=2, tags=[t])
+marks(31) => Mark(name=m31, letter=h, next=null, shape=LINE, pair=(31, true)) h Mark(name=n, letter=h, next=null, shape=LINE, pair=(31, true)) Tile(x=31, y=2, tags=[t])
+marks(32) => Mark(name=m32, letter=a, next=null, shape=DOT, pair=(32, true)) a Mark(name=n, letter=a, next=null, shape=DOT, pair=(32, true)) Tile(x=32, y=2, tags=[t])
+marks(33) => Mark(name=m33, letter=b, next=null, shape=LINE, pair=(33, true)) b Mark(name=n, letter=b, next=null, shape=LINE, pair=(33, true)) Tile(x=33, y=2, tags=[t])
+marks(65521) => Mark(name=m65521, letter=b, next=null, shape=LINE, pair=(65521, true)) b Mark(name=n, letter=b, next=null, shape=LINE, pair=(65521, true)) Tile(x=65521, y=2, tags=[t])
+marks(2147483647) => Mark(name=m2147483647, letter=h, next=null, shape=LINE, pair=(2147483647, true)) h Mark(name=n, letter=h, next=null, shape=LINE, pair=(2147483647, true)) Tile(x=2147483647, y=2, tags=[t])
+marks(-2147483648) => Mark(name=null, letter=a, next=z, shape=DOT, pair=(-2147483648, false)) a Mark(name=n, letter=a, next=z, shape=DOT, pair=(-2147483648, false)) Tile(x=-2147483648, y=2, tags=[t])

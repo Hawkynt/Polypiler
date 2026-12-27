@@ -27,7 +27,8 @@ public sealed class JavaScriptOptionalImportTests {
   public void Fixture_ImportsIntoWellTypedIr() {
     var module = Imported("find.js");
     Assert.That(IrVerifier.Verify(module), Is.Empty);
-    Assert.That(Function("find").ReturnType, Is.EqualTo(IrType.Optional(IrType.F64)));
+    // The index the loop counts is an int32 (#2398).
+    Assert.That(Function("find").ReturnType, Is.EqualTo(IrType.Optional(IrType.I32)));
     Assert.That(Function("coerced").Locals.Single(local => local.Name == "v").Type, Is.EqualTo(IrType.Optional(IrType.F64)));
   }
 
@@ -135,7 +136,7 @@ public sealed class JavaScriptOptionalImportTests {
     Assert.That(PrototypeFixture.InterpretedOutcome(result.Module!, new PrototypeCall("f", [argument!])), Is.EqualTo(expected));
   }
 
-  /// <summary>A missing argument is undefined; a test for null of a value that never is one is false.</summary>
+  /// <summary>A missing argument is undefined, a stated one too; a test for null of a value that never is one is false.</summary>
   [Test]
   public void MissingArgument_IsUndefined() {
     var result = JavaScriptFrontend.Import("snippet.mjs", "function g(a, b) { return b === undefined ? a : a + b; } export function f(x) { return g(x) + g(x, 1); }");
@@ -143,8 +144,10 @@ public sealed class JavaScriptOptionalImportTests {
     Assert.That(PrototypeFixture.InterpretedOutcome(result.Module!, new PrototypeCall("f", [2.0])), Is.EqualTo("5"));
     var never = JavaScriptFrontend.Import("snippet.mjs", "/** @param {int32} a */ export function f(a) { return a === null ? 1 : 2; }");
     Assert.That(PrototypeFixture.InterpretedOutcome(never.Module!, new PrototypeCall("f", [3])), Is.EqualTo("2"));
-    var tooFew = JavaScriptFrontend.Import("snippet.mjs", "/** @param {int32} b */ function g(a, b) { return b; } export function f(x) { return g(x); }");
-    Assert.That(tooFew.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("with 1 arguments for 2 parameters"));
+    var tooFew = JavaScriptFrontend.Import("snippet.mjs", "/** @param {int32} b */ function g(a, b) { return b; } export function f(x) { return g(x) === undefined ? 1 : 0; }");
+    // A stated parameter a call of the file leaves out is undefined as well (#2407).
+    Assert.That(tooFew.Module, Is.Not.Null, string.Join("\n", tooFew.Diagnostics));
+    Assert.That(PrototypeFixture.InterpretedOutcome(tooFew.Module!, new PrototypeCall("f", [3.0])), Is.EqualTo("1"));
   }
 
 }

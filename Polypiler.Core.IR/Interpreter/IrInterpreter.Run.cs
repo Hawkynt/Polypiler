@@ -48,7 +48,7 @@ public static partial class IrInterpreter {
     var target = module.Functions.FirstOrDefault(candidate => candidate.Name == function)
       ?? throw new ArgumentException($"The module '{module.Name}' has no function '{function}'.", nameof(function));
 
-    var problems = IrVerifier.Verify(module);
+    var problems = _verified.GetValue(module, IrVerifier.Verify);
     if (problems.Count > 0)
       return Refused([Diagnostic.Create(InterpreterDiagnostics.Unverified, null, problems.Count), .. problems]);
 
@@ -74,6 +74,9 @@ public static partial class IrInterpreter {
     failure?.Throw();
     return result!;
   }
+
+  /// <summary>What the verifier found in each module run, kept for as long as the module lives: a module does not change, and a sweep of many runs of one module checks it once.</summary>
+  private static readonly ConditionalWeakTable<IrModule, IReadOnlyList<Diagnostic>> _verified = new();
 
   private static ExecutionResult Refused(ImmutableArray<Diagnostic> diagnostics) => new() { Outcome = Outcome.Aborted, Diagnostics = diagnostics };
 

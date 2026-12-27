@@ -45,6 +45,7 @@ public static partial class CSharpEmitter {
       foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method)) {
         var function = functions[method.Function];
         var parameters = function.Parameters.Skip(1).Select(parameter => new CsParameter(new CsType(this.TypeName(parameter.Type)), Names([parameter.Name], [])[parameter.Name])).ToList();
+        parameters = this.WithDefaults(function, parameters);
         members.Add(new CsMethod([], new CsType(this.TypeName(function.ReturnType)), this.InterfaceMemberName(method), [], parameters, null, null));
       }
 
@@ -52,7 +53,7 @@ public static partial class CSharpEmitter {
         members.Add(new CsProperty([], new CsType(this.TypeName(property.Type)), this.InterfaceMemberName(property.Getter ?? property.Setter!),
           [.. property.Getter is null ? [] : (CsAccessor[])[new CsAccessor("get", null, null)], .. property.Setter is null ? [] : (CsAccessor[])[new CsAccessor("set", null, null)]], null));
 
-      return new CsTypeDeclaration([Visibility(type.Visibility)], "interface", this._typeNames[type.Name], null,
+      return new CsTypeDeclaration([TypeVisibility(type.Visibility)], "interface", this._typeNames[type.Name], null,
         [.. type.BaseInterfaces.Select(inherited => new CsType(this._typeNames[inherited.Name]))], [.. members.Select(member => member with { Leading = CsTrivia.Blank })]);
     }
 
@@ -87,7 +88,7 @@ public static partial class CSharpEmitter {
       if (conditional.Else is null)
         return new CsIf(condition, then, null);
 
-      return new CsIf(condition, then, conditional.Else.Statements is [IrIf chained] ? this.If(chained) : new CsBlock(this.Statements(conditional.Else)));
+      return new CsIf(condition, then, this.Otherwise(conditional.Else));
     }
 
   }

@@ -41,8 +41,19 @@ public sealed class CSharpProfile {
   /// <summary>.NET 10 with C# 14.</summary>
   public static CSharpProfile Net100 { get; } = new(8, "net10.0", ".NET 10", new Version(14, 0));
 
+  /// <summary>
+  /// The test profile <c>narrow8</c>: .NET 10 as a target whose widest native integer is a byte (ADR
+  /// 0303). Every integer operation of 32 or 64 bits is legalized into 8-bit limbs of the runtime library,
+  /// so that the generated code computes on bytes alone and proves the path of an 8-bit target without
+  /// its toolchain. It is no framework and stands outside <see cref="All"/>.
+  /// </summary>
+  public static CSharpProfile Narrow8 { get; } = new(9, "narrow8", ".NET 10 with integer arithmetic on bytes only", new Version(14, 0)) { LimbWidth = 8 };
+
   /// <summary>Every profile, oldest first.</summary>
   public static IReadOnlyList<CSharpProfile> All { get; } = [Net20, Net35, Net46, Net48, NetStandard20, NetStandard21, NetCoreApp31, Net80, Net100];
+
+  /// <summary>The test profiles, which <c>--profile</c> takes besides <see cref="All"/>.</summary>
+  public static IReadOnlyList<CSharpProfile> Tests { get; } = [Narrow8];
 
   /// <summary>The profile that is used when none is named.</summary>
   public static CSharpProfile Default => Net100;
@@ -79,6 +90,13 @@ public sealed class CSharpProfile {
   /// <summary>The position among <see cref="All"/>: a later framework has what an earlier one has.</summary>
   internal int Rank { get; }
 
+  /// <summary>
+  /// The width of the limbs the integer arithmetic of 32 and 64 bits is legalized into, for a test
+  /// profile whose widest native integer is narrow; <see langword="null"/> for a profile that computes
+  /// on the integers of .NET.
+  /// </summary>
+  public int? LimbWidth { get; private init; }
+
   /// <summary>A language version as it is written, without a minor version of zero.</summary>
   /// <param name="version">The version.</param>
   /// <returns><c>7.3</c> for 7.3 and <c>8</c> for 8.0.</returns>
@@ -94,7 +112,7 @@ public sealed class CSharpProfile {
   public static bool TryParse(string name, string? languageVersion, out CSharpProfile profile, out string problem) {
     profile = Default;
     problem = "";
-    var found = All.FirstOrDefault(candidate => candidate.Name == name);
+    var found = All.Concat(Tests).FirstOrDefault(candidate => candidate.Name == name);
     if (found is null) {
       problem = $"unknown C# profile '{name}'; the profiles are {string.Join(", ", All.Select(candidate => $"'{candidate.Name}'"))}";
       return false;
@@ -115,7 +133,7 @@ public sealed class CSharpProfile {
       return false;
     }
 
-    profile = new CSharpProfile(found.Rank, found.Name, found.Framework, found.MinimumLanguageVersion, version);
+    profile = new CSharpProfile(found.Rank, found.Name, found.Framework, found.MinimumLanguageVersion, version) { LimbWidth = found.LimbWidth };
     return true;
   }
 

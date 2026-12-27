@@ -24,7 +24,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0015](PLY0015.md) (reserved) | error | 2 (UsageError) | `unknown facet '<facet>'` | CLI-INSPECT |
 | [PLY0016](PLY0016.md) | error | 1 (EnvironmentError) | `no manifest in '<path>'` | CLI-VERIFY |
 | [PLY0017](PLY0017.md) | error | 2 (UsageError) | `'<path>' holds no test vectors: <reason>` | CLI-VERIFY |
-| [PLY0018](PLY0018.md) (reserved) | error | 1 (EnvironmentError) | `catalogue index '<path>' not found` | CLI-SEARCH |
+| [PLY0018](PLY0018.md) | error | 1 (EnvironmentError) | `catalogue index '<path>' not found` | CLI-SEARCH |
 | [PLY0019](PLY0019.md) (reserved) | error | 2 (UsageError) | `unknown algorithm '<id>'` | CLI-GENERATE |
 | [PLY0020](PLY0020.md) | error | 1 (EnvironmentError) | `<reason>` | INFRA-TOOLCHAINS |
 | [PLY0021](PLY0021.md) | error | 1 (EnvironmentError) | `toolchain '<key>' is not installed (probe: <command>)[: <cause>]` | INFRA-TOOLCHAINS |
@@ -92,7 +92,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | --- | --- | --- | --- | --- |
 | [PLY0100](PLY0100.md) | error | 70 (InternalError) | `ill-typed IR in '<member>': <reason>` | PROTOTYPE |
 | [PLY0101](PLY0101.md) | error | 70 (InternalError) | `<reason>` | PROTOTYPE |
-| [PLY0102](PLY0102.md) | error | 3 (UnsupportedConstruct) | `'<function>': <language> has no form yet for a statement inside an expression that does not run first in its statement` | #1994 |
+| [PLY0102](PLY0102.md) | error | 3 (UnsupportedConstruct) | `'<function>': <language> has no form yet for <construct>` | #1994 |
 | [PLY0103](PLY0103.md) | error | 3 (UnsupportedConstruct) | `'<type>', an optional of several missing values, cannot be written by the <backend> backend` | #2029 |
 | [PLY0115](PLY0115.md) | error | 70 (InternalError) | `instruction <number> (<kind>) in '@<function>' has no origin and is not marked synthetic` | IR-SOURCEMAP |
 | [PLY0116](PLY0116.md) | error | 4 (InvalidSource) | `malformed location '<text>'` | IR-SOURCEMAP |
@@ -102,6 +102,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0122](PLY0122.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
 | [PLY0123](PLY0123.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
 | [PLY0124](PLY0124.md) | error | 70 (InternalError) | `module does not verify: <count> diagnostics` | IR-INTERP |
+| [PLY0138](PLY0138.md) | error | 70 (InternalError) | `'<operation>' mixes float formats <format> and <other>` | TYPE-HALFQUAD |
+| [PLY0141](PLY0141.md) | error | 70 (InternalError) | `<reason>` | TYPE-HALFQUAD |
 | [PLY0142](PLY0142.md) | error | 70 (InternalError) | `'<operation>' accesses <access>, outside its region` | IR-INTERP |
 | [PLY0159](PLY0159.md) | error | 4 (InvalidSource) | `'<operation>' from <type> (<bits> bits) to <type> (<bits> bits): widths differ` | #375 |
 | [PLY0160](PLY0160.md) | error | 4 (InvalidSource) | `overlay of <type> at offset <offset> exceeds the <size> bytes of '<union>'` | #375 |
@@ -122,6 +124,11 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0202](PLY0202.md) | error | 70 (InternalError) | `invalid descriptor for '<spelling>': <reason>` | TYPE-REGISTRY |
 | [PLY0203](PLY0203.md) | error | 3 (UnsupportedConstruct) | `no conversion from <from> to <to> is defined` | TYPE-REGISTRY |
 | [PLY0204](PLY0204.md) | error | 4 (InvalidSource) | `alias '<name>' is ambiguous without a namespace: <namespace>:<name>, ...` | TYPE-REGISTRY |
+| [PLY0206](PLY0206.md) | error | 4 (InvalidSource) | `f80 constant <bits> is an unsupported x87 encoding (<kind>)` | TYPE-EXTENDED80 |
+| [PLY0208](PLY0208.md) | error | 4 (InvalidSource) | `vaxf constant <bits> is a reserved operand` | TYPE-LEGACYFLOAT |
+| [PLY0211](PLY0211.md) | error | 4 (InvalidSource) | `netdec constant has scale <scale>, allowed 0..28 \| reserved flag bits are set in netdec constant <bits>` | TYPE-NETDECIMAL |
+| [PLY0214](PLY0214.md) | error | 4 (InvalidSource) | `invalid posit parameters n=<n>, es=<es>` | TYPE-POSIT |
+| [PLY0215](PLY0215.md) | error | 4 (InvalidSource) | `<reason>` | TYPE-AIFLOAT |
 | [PLY0250](PLY0250.md) | error | 70 (InternalError) | `unknown intrinsic '<name>'` | INT-REGISTRY |
 | [PLY0251](PLY0251.md) | error | 70 (InternalError) | `intrinsic contract '<file>': <finding>` | INT-REGISTRY |
 | [PLY0252](PLY0252.md) | error | 70 (InternalError) | `intrinsic '<name>' does not admit <type> as <position>` | INT-REGISTRY |
@@ -129,6 +136,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0254](PLY0254.md) | error | 70 (InternalError) | `intrinsic '<name>' has no fallback` | INT-REGISTRY |
 | [PLY0255](PLY0255.md) | error | 70 (InternalError) | `intrinsic '<name>': attribute '<attribute>' = <value> is outside [<low>, <high>]` | INT-REGISTRY |
 | [PLY0256](PLY0256.md) | error | 70 (InternalError) | `intrinsic '<name>' lowers to itself through <path>` | INT-REGISTRY |
+| [PLY0262](PLY0262.md) | error | 3 (UnsupportedConstruct) | `<op>.<format>: accuracy contract '<contract>' is not available (<reason>)` | INT-FLOATREF |
 
 ## PLY0300–PLY0399 · optimization
 
@@ -140,7 +148,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0303](PLY0303.md) | error | 70 (InternalError) | `analysis '<analysis>' depends on itself through <path>` | ANA-MANAGER |
 | [PLY0304](PLY0304.md) | error | 70 (InternalError) | `stale fact: '<analysis>' result for '<function>' was read after the IR changed without invalidation` | ANA-MANAGER |
 | [PLY0309](PLY0309.md) | error | 70 (InternalError) | `rewrite by '<rule>' in '<function>' is not equivalent: <counterexample>` | #2240 |
-| [PLY0352](PLY0352.md) | warning | — | `stage '<stage>' stopped after <n> iterations without reaching a fixed point \| function '<function>' exceeded its optimization budget in stage '<stage>'; it is left as it is` | #157 |
+| [PLY0352](PLY0352.md) | warning | — | `stage '<stage>' stopped after <n> iterations without reaching a fixed point \| function '<function>' exceeded its optimization budget in stage '<stage>'; it is left as it is \| function '<function>' exceeded its optimization budget in stage 'saturation'; its regions keep the cheapest form found so far` | #157 |
 | [PLY0353](PLY0353.md) | error | 70 (InternalError) | `pass '<id>' produced invalid IR in '<function>': <verifier messages>` | #157 |
 | [PLY0354](PLY0354.md) | error | 70 (InternalError) | `pass '<id>' declared analysis '<analysis>' preserved but changed its result in '<function>'` | #157 |
 | [PLY0355](PLY0355.md) | error | 3 (UnsupportedConstruct) | `target profile '<language>/<profile>' has no cost profile` | OPT-COST |
@@ -183,6 +191,9 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
 | [PLY0900](PLY0900.md) | error | 1 (EnvironmentError) | `<subject> violates rule '<rule>': <detail>` | CAT-MODEL |
+| [PLY0901](PLY0901.md) | error | 1 (EnvironmentError) | `selector '<selector>' <is not valid: <reason>\|matches no catalogue entry>` | CAT-NAMING |
+| [PLY0902](PLY0902.md) | error | 1 (EnvironmentError) | `catalogue index '<path>' is stale or inconsistent: <reason>` | CAT-STORE |
+| [PLY0908](PLY0908.md) | error | 1 (EnvironmentError) | `'<id>' and '<id>' both map to '<name>' for <language>` | CAT-NAMING |
 | [PLY0950](PLY0950.md) | error | 8 (LicenseBlocker) | `'<path>' has no licence audit record` | ADP-NCNN-LICENCE |
 
 ## PLY1000–PLY1099 · csharp
@@ -221,6 +232,15 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY1200](PLY1200.md) | error | 4 (InvalidSource) | `PowerBASIC syntax error: <detail>` | #2348 |
+| [PLY1201](PLY1201.md) | error | 3 (UnsupportedConstruct) | `PowerBASIC construct '<construct>' is not supported` | #2348 |
+| [PLY1202](PLY1202.md) | error | 4 (InvalidSource) | `unresolved PowerBASIC symbol: <detail>` | #2348 |
+| [PLY1203](PLY1203.md) | error | 4 (InvalidSource) | `the $INCLUDE file '<file>' is not found` | #2348 |
+| [PLY1250](PLY1250.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1251](PLY1251.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1255](PLY1255.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1265](PLY1265.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| ~~[PLY1267](PLY1267.md)~~ (retired) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
 | [PLY1291](PLY1291.md) | error | 6 (TargetBuildFailure) | `PB-Compiler rejected the input: <file>(<line>,<column>): <message>` | #248 |
 | [PLY1292](PLY1292.md) | error | 7 (OracleFailure) | `the PowerBASIC program ended outside its error handler: <how>` | #248 |
 | [PLY1294](PLY1294.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #248 |
@@ -302,6 +322,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1620](PLY1620.md) | error | 3 (UnsupportedConstruct) | `<the construct and why>` | #423 |
 | [PLY1630](PLY1630.md) | error | 3 (UnsupportedConstruct) | `<the function or name and why>` | #422 |
 | [PLY1640](PLY1640.md) | error | 3 (UnsupportedConstruct) | `<the class, interface, object or nullable type>` | #425 |
+| [PLY1641](PLY1641.md) | warning | — (3 with --strict) | `the lock of '@Synchronized' is dropped: the translated code does not synchronize` | #2361 |
 | [PLY1650](PLY1650.md) | error | 3 (UnsupportedConstruct) | `type '<type>' has no Kotlin representation in profile '<profile>'` | #419 |
 | [PLY1651](PLY1651.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in Kotlin profile '<profile>'` | #419 |
 | [PLY1658](PLY1658.md) | error | 3 (UnsupportedConstruct) | `<the statement or jump and why>` | #416 |
@@ -393,6 +414,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY2000](PLY2000.md) | error | 4 (InvalidSource) | `Java syntax error: <javac's reason>, at javac's line and column` | #1683 |
+| [PLY2001](PLY2001.md) | error | 3 (UnsupportedConstruct) | `Java construct not supported: <the construct named>` | #1683 |
 | [PLY2091](PLY2091.md) | error | 6 (TargetBuildFailure) | `javac rejected the input: <every error as file:line:column: javac key: text>` | #713 |
 | [PLY2092](PLY2092.md) | error | 7 (OracleFailure) | `the Java driver died with exit code <code>: <standard error>` | #713 |
 | [PLY2094](PLY2094.md) | error | 7 (OracleFailure) | `call <call>: expected <expected>, actual <actual>` | #713 |
@@ -551,6 +574,22 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3704](PLY3704.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' is not a mode of ISA 'x86'` | ISA-X86-DECODE-CORE |
 | [PLY3705](PLY3705.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>', which the profile does not enable` | ISA-X86-DECODE-EXT |
 
+## PLY3800–PLY3899 · arm
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY3800](PLY3800.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is not a defined <set> instruction` | ISA-ARM32-DECODE-A32 |
+| [PLY3801](PLY3801.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> is truncated (<count> of <length> byte(s))` | ISA-ARM32-DECODE-A32 |
+| [PLY3802](PLY3802.md) | warning | — | `'<instruction>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-ARM32-DECODE-A32 |
+| [PLY3803](PLY3803.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is UNPREDICTABLE (<reason>)` | ISA-ARM32-DECODE-A32 |
+| [PLY3804](PLY3804.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' or byte order '<order>' is not supported for ISA 'arm32'` | ISA-ARM32-DECODE-A32 |
+| [PLY3805](PLY3805.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>'` | ISA-ARM32-DECODE-A32 |
+| [PLY3850](PLY3850.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is not an allocated A64 instruction` | ISA-A64-DECODE |
+| [PLY3851](PLY3851.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> is truncated (<count> of 4 byte(s))` | ISA-A64-DECODE |
+| [PLY3852](PLY3852.md) | warning | — | `'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-A64-DECODE |
+| [PLY3853](PLY3853.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>'` | ISA-A64-DECODE |
+| [PLY3854](PLY3854.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' or byte order '<order>' is not supported for ISA 'aarch64'` | ISA-A64-DECODE |
+
 ## PLY3900–PLY3999 · tokenized-basic
 
 | Code | Severity | Exit code | Message | Owner |
@@ -618,3 +657,17 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY4080](PLY4080.md) | error | 3 (UnsupportedConstruct) | `'<construct>' cannot be emitted as a linked Linux ELF kernel` | MACH-BIN-ELF |
 | [PLY4090](PLY4090.md) | error | 4 (InvalidSource) | `invalid x86-64 instruction in '<file>' at <address>` | #1575 |
 | [PLY4091](PLY4091.md) | error | 3 (UnsupportedConstruct) | `ELF scalar recovery of '<file>' cannot continue: <detail>` | #1575 |
+
+## PLY4100–PLY4199 · dataflow
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY4100](PLY4100.md) | error | 70 (InternalError) | `DIR '<function>' block <b> instruction <i>: operand <n> of '<operation>' has type <actual>, expected <expected>` | #130 |
+| [PLY4101](PLY4101.md) | error | 70 (InternalError) | `DIR '<function>': use of <value> in block <b> is not dominated by its definition` | #130 |
+| [PLY4102](PLY4102.md) | error | 70 (InternalError) | `DIR '<function>': edge <e> of block <b> to block <t> passes <k> arguments, the target has <m> parameters` | #130 |
+| [PLY4103](PLY4103.md) | info | — | `'<function>': structured through a dispatch loop (<reason>)` | #2209 |
+| [PLY4104](PLY4104.md) | error | 70 (InternalError) | `DIR '<function>' block <b>: <reason>` | #130 |
+| [PLY4105](PLY4105.md) | error | 70 (InternalError) | `DIR interpreter step budget of <n> exhausted in '<function>'` | #2207 |
+| [PLY4106](PLY4106.md) | error | 4 (InvalidSource) | `DIR text line <n>: <reason>` | #2206 |
+| [PLY4107](PLY4107.md) | warning | — | `'<function>' stays a tree: <construct> has no DIR form yet` | #2208 |
+| [PLY4108](PLY4108.md) | error | 70 (InternalError) | `DIR '<function>': call of '<callee>' with <k> arguments, it takes <m>` | #130 |

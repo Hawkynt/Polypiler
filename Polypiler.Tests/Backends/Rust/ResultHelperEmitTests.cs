@@ -103,7 +103,7 @@ public sealed class ResultHelperEmitTests {
 
   [Test]
   public void TrapInsideAClosure_StaysRefused()
-    => Assert.That(RustCrates.Check(RustCrates.Import("public static int F(System.Collections.Generic.List<int> l, int i) { System.Func<int, int> g = x => l[x]; return g(i); }"), Result)
+    => Assert.That(RustCrates.Check(RustCrates.Import("public static int F(System.Collections.Generic.List<int> l, int i) { System.Func<int, int> g = x => l[x]; if (i > 9) g = x => l[x] + 1; return g(i); }"), Result)
       .Select(problem => problem.Message), Has.Some.Contains("a trap inside a closure"));
 
   [Test]

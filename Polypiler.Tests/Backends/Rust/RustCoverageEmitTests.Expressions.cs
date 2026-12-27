@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Polypiler.Core.IR;
 using Polypiler.Core.Optimize;
 
 namespace Polypiler.Tests.Backends.Rust;
@@ -105,9 +106,15 @@ public sealed partial class RustCoverageEmitTests {
     Assert.That(Emitted(Count + "public static int F(int[] a, bool c) => Count(c ? a : null);"), Does.Contain("count(if c { Some(a) } else { None })"));
   }
 
-  [TestCase("public static int[] F(int[] a, bool c) { int[] b = c ? a : null; return b; }", "a borrowed array result that may be null", TestName = "NullableArray_ReturnedBorrowed_IsRefused")]
-  [TestCase("static int[] Make(int n) => n > 0 ? new int[n] : null; static int Count(int[] a) => a == null ? 0 : a.Length; public static int F(int n) => Count(Make(n));",
-    "a borrow of an array that may be null and is made in place", TestName = "NullableArray_MadeInPlaceAndBorrowed_IsRefused")]
+  [Test]
+  public void NullableArray_ReturnedBorrowedOrMadeAndLent_IsTheOptionOfTheBorrow() {
+    Assert.That(Emitted("public static int[] F(int[] a, bool c) { int[] b = c ? a : null; return b; }"), Does.Contain("pub fn f(a: &[i32], c: bool) -> Option<&[i32]> {\n    if c { Some(a) } else { None }\n}"));
+    Assert.That(Emitted("static int[] Make(int n) => n > 0 ? new int[n] : null; static int Count(int[] a) => a == null ? 0 : a.Length; public static int F(int n) => Count(Make(n));"),
+      Does.Contain("count(make(n).as_deref())"));
+  }
+
+  [TestCase("static int[] Make(int n) => n > 0 ? new int[n] : null; static int[] Id(int[] a) => a; public static int F(int n) { int[] k = Id(Make(n)); return k == null ? 0 : k.Length; }",
+    "a borrow of an array that may be null and is made in place", TestName = "NullableArray_MadeInPlaceAndBorrowedByTheResult_IsRefused")]
   [TestCase("public static bool F() => new int[3] == null;", "a test for null of an array that is made", TestName = "NullTest_OfAnArrayThatIsMade_IsRefused")]
   public void NullableArray_ThatRustCannotHold_IsRefused(string methods, string what)
     => Assert.That(Problems(methods), Has.Some.StartWith($"PLY1550 '{what}' cannot be expressed in Rust profile 'rust2024'"));
@@ -120,6 +127,46 @@ public sealed partial class RustCoverageEmitTests {
     Assert.That(text, Does.Contain("&ply_utf16(&format!(\"{:04X}\", x))[..],\n        &ply_utf16(&format!(\"{:x}\", x))[..],\n        &ply_signed_digits(i128::from(x), 3)[..],\n        &ply_utf16(&format!(\"{:b}\", x))[..],\n        &ply_utf16(&format!(\"{:o}\", x))[..],"));
     Assert.That(Emitted("public static string F(float x) => x.ToString();"), Does.Contain("pub fn f(x: f32) -> Vec<u16> {\n    ply_format_f32(x)\n}"));
     Assert.That(Emitted("public static string F(double x) => x.ToString(\"F2\");"), Does.Contain("pub fn f(x: f64) -> Vec<u16> {\n    ply_fixed(x, 2)\n}"));
+  }
+
+  /// <summary>JavaScript's <c>toString(radix)</c> of an integer, a minus sign in front of the digits of the magnitude (#2456): <c>ply_radix_digits</c>.</summary>
+  [Test]
+  public void SignAndMagnitude_InAnyRadix_IsItsHelper() {
+    var x = new IrLocal("x", IrType.I32);
+    IrExpr Radix(int radix, int digits, bool upper) => new IrIntrinsic(IrIntrinsicOp.FormatRadix, IrType.String,
+      [new IrLocalRef(x), new IrConst(IrType.I32, radix), new IrConst(IrType.I32, digits), new IrConst(IrType.Bool, upper ? 1 : 0), new IrConst(IrType.I32, (long)RadixMode.SignMagnitude)]);
+    var emitted = EmittedModule(new IrModule("Radix", [
+      new IrFunction("Hex", true, IrType.String, [x], [], new IrBlock([new IrReturn(Radix(16, 0, false))])),
+      new IrFunction("Base36", true, IrType.String, [x], [], new IrBlock([new IrReturn(Radix(36, 4, true))]))
+    ]));
+    Assert.That(emitted, Does.Contain("ply_radix_digits(i128::from(x), 16, 0, false)"), emitted);
+    Assert.That(emitted, Does.Contain("ply_radix_digits(i128::from(x), 36, 4, true)"), emitted);
+    Assert.That(emitted, Does.Contain("fn ply_radix_digits(value: i128, radix: u32, digits: usize, upper: bool) -> Vec<u16> {"), emitted);
+  }
+
+  /// <summary>ECMA-262's <c>toFixed</c>, a tie away from zero: <c>ply_fixed_ecma</c>, which gives ECMA-262's text from 1e21 on.</summary>
+  [Test]
+  public void FixedEcma_IsItsHelper_WithECMAScriptsTextOfANumber() {
+    var x = new IrLocal("x", IrType.F64);
+    IrFunction Fixed(string name, IrExpr count)
+      => new(name, true, IrType.String, [x], [], new IrBlock([new IrReturn(new IrIntrinsic(IrIntrinsicOp.FixedEcma, IrType.String, [new IrLocalRef(x), count]))]));
+    var emitted = EmittedModule(new IrModule("Fixed", [Fixed("Two", new IrConst(IrType.I32, 2)), Fixed("Most", new IrConst(IrType.I32, 100))]));
+    Assert.That(emitted, Does.Contain("ply_fixed_ecma(x, 2)").And.Contain("ply_fixed_ecma(x, 100)"), emitted);
+    Assert.That(emitted, Does.Contain("fn ply_fixed_ecma(x: f64, digits: usize) -> Vec<u16> {").And.Contain("fn ply_format_f64(x: f64, ecma: bool) -> Vec<u16> {"), emitted);
+  }
+
+  [Test]
+  public void ParseIntEcma_WithAndWithoutRadix_IsItsHelper() {
+    var text = new IrLocal("x", IrType.String);
+    var radix = new IrLocal("r", IrType.I32);
+    IrFunction Parse(string name, params IrExpr[] arguments)
+      => new(name, true, IrType.F64, [text, radix], [], new IrBlock([new IrReturn(new IrIntrinsic(IrIntrinsicOp.ParseIntEcma, IrType.F64, arguments))]));
+    var emitted = EmittedModule(new IrModule("Parse", [
+      Parse("Decimal", new IrLocalRef(text)), Parse("Given", new IrLocalRef(text), new IrLocalRef(radix)), Parse("Hex", new IrLocalRef(text), new IrConst(IrType.I32, 16))
+    ]));
+    Assert.That(emitted, Does.Contain("pub fn decimal(x: &[u16], _r: i32) -> f64 {\n    ply_parse_int_ecma(x, 0)\n}"));
+    Assert.That(emitted, Does.Contain("ply_parse_int_ecma(x, r)"));
+    Assert.That(emitted, Does.Contain("ply_parse_int_ecma(x, 16)"));
   }
 
   // Module state.

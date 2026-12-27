@@ -124,7 +124,7 @@ internal sealed partial class FunctionCollector {
 
   /// <summary>An ECMAScript 2015 class: its constructor, methods, accessors, fields and static fields.</summary>
   private void Class(ClassDeclaration declaration, Node statement, bool isPublic) {
-    var owner = new ClassModel(declaration.Id!.Name, declaration) { IsPublic = isPublic };
+    var owner = new ClassModel(declaration.Id!.Name, declaration) { IsPublic = isPublic, IsHelper = declaration.Location.Start.Line < this.EntryLine };
     this._classes.Add(owner);
     this.ClassStatements.Add(statement);
     if (declaration.SuperClass is Identifier { Name: var inherited })
@@ -142,15 +142,20 @@ internal sealed partial class FunctionCollector {
             _ => MemberKind.Method
           };
           var candidate = this.Member(owner, kind, key, method.Static, method, (IFunction)method.Value);
-          if (method.Static && kind is MemberKind.Getter or MemberKind.Setter)
-            candidate.Problem ??= "a static accessor";
+          // A static getter is read as a static method is called (#2494); a static setter is refused.
+          if (method.Static && kind is MemberKind.Setter)
+            candidate.Problem ??= "a static setter";
 
           break;
         case PropertyDefinition { Computed: false, Static: true } field when KeyOf(field.Key) is { } key:
           this.Static(owner, key, field.Key, field.Value);
           break;
         case PropertyDefinition { Computed: false } field when KeyOf(field.Key) is { } key:
-          owner.Fields.Add(new ClassField(key, new Variable(ClassModel.IrName(key), field.Key, false), field.Value) { IsDeclared = true });
+          // A field declared without a value holds undefined until something stores into it (#2375).
+          owner.Fields.Add(new ClassField(key, new Variable(ClassModel.IrName(key), field.Key, false), field.Value) {
+            IsDeclared = true,
+            Undefined = field.Value is null ? new Identifier("undefined") { Range = field.Range, Location = field.Location } : null
+          });
           break;
         case StaticBlock:
           owner.Problem ??= "a static block";
@@ -165,8 +170,70 @@ internal sealed partial class FunctionCollector {
       }
     }
 
-    if (owner.Constructor is { } constructor)
-      this.Assigned(owner, constructor.Function.Body);
+    // A class of its own with fields and no constructor has the empty one, which starts the fields (#2375).
+    if (owner.Constructor is null && owner.BaseName is null && owner.Problem is null && owner.Fields.Count > 0) {
+      var body = new FunctionBody(NodeList.From<Statement>([]), true) { Range = declaration.Range, Location = declaration.Location };
+      this.Member(owner, MemberKind.Constructor, "constructor", false, declaration, new FunctionExpression(null, NodeList.From<Node>([]), body, false, false) { Range = declaration.Range, Location = declaration.Location });
+    }
+
+    if (owner.Constructor is { } constructor) {
+      this.Initialized(owner, constructor.Function.Body, []);
+      // A field the constructor assigns before anything else sees the object never reads undefined.
+      var first = Leading(constructor.Function.Body);
+      foreach (var field in owner.Fields.Where(field => field.Undefined is not null && first.Contains(field.Key)))
+        field.Undefined = null;
+    }
+  }
+
+  /// <summary>
+  /// The keys the first statements of a constructor assign through <c>this</c>, <c>this.k = v</c>, before a
+  /// statement other than such an assignment uses <c>this</c>, the value assigned included.
+  /// </summary>
+  private static HashSet<string> Leading(Node body) {
+    var keys = new HashSet<string>();
+    foreach (var statement in (body as FunctionBody)?.Body ?? []) {
+      if (statement is ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Object: ThisExpression, Computed: false } target } assignment }
+          && KeyOf(target.Property) is { } key && !UsesThis(assignment.Right)) {
+        keys.Add(key);
+        continue;
+      }
+
+      if (UsesThis(statement))
+        break;
+    }
+
+    return keys;
+  }
+
+  /// <summary>Whether a node reads <c>this</c> or <c>super</c>, also in an arrow function inside it, which sees the same object.</summary>
+  private static bool UsesThis(Node node)
+    => node is ThisExpression or Super || node is not (FunctionExpression or FunctionDeclaration) && node.ChildNodes.Any(UsesThis);
+
+  /// <summary>
+  /// The fields a constructor assigns, and those the methods of the class it calls through <c>this</c>
+  /// assign while it runs - <c>this._initializeTables()</c> - in the order of the calls, each method once (#2345).
+  /// </summary>
+  private void Initialized(ClassModel owner, Node body, HashSet<Candidate> visited) {
+    this.Assigned(owner, body);
+    foreach (var (called, kind) in Calls(body))
+      if (owner.OwnMember(kind, called) is { } method && visited.Add(method) && method.Function.Body is { } run)
+        this.Initialized(owner, run, visited);
+  }
+
+  /// <summary>
+  /// The keys of the methods a body calls through <c>this</c>, <c>this.m(…)</c>, and of the setters it runs, <c>this.k = v</c>
+  /// (#2644), outside any function inside it, in source order.
+  /// </summary>
+  private static IEnumerable<(string Key, MemberKind Kind)> Calls(Node node) {
+    if (node is CallExpression { Callee: MemberExpression { Object: ThisExpression, Computed: false } callee } && KeyOf(callee.Property) is { } key)
+      yield return (key, MemberKind.Method);
+
+    if (node is AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Object: ThisExpression, Computed: false } target } && KeyOf(target.Property) is { } set)
+      yield return (set, MemberKind.Setter);
+
+    foreach (var child in node.ChildNodes.Where(child => child is not (FunctionExpression or FunctionDeclaration or ArrowFunctionExpression)))
+      foreach (var inner in Calls(child))
+        yield return inner;
   }
 
   /// <summary>A constructor function of ECMAScript 5; its methods follow at the top level of the file.</summary>
@@ -175,8 +242,51 @@ internal sealed partial class FunctionCollector {
     this._classes.Add(owner);
     this.ClassStatements.Add(statement);
     this.Member(owner, MemberKind.Constructor, "constructor", false, statement, declaration);
+    this.Defined(owner, declaration);
     this.Assigned(owner, declaration.Body);
   }
+
+  /// <summary>
+  /// A constructor function an object holds, <c>OpCodes._BitStream</c> (#2521): a class named after the property, which a
+  /// <c>new</c> names by its path. Its methods are those it gives each instance.
+  /// </summary>
+  private void ObjectConstructor(string owner, string name, Property property, FunctionExpression function) {
+    var type = new ClassModel(name, function) { IsPublic = property.Location.Start.Line >= this.EntryLine, Path = $"{owner}.{name}" };
+    if (this.ClassNamed(name) is not null)
+      type.Problem = $"a second class named {name}";
+
+    this._classes.Add(type);
+    this.Member(type, MemberKind.Constructor, "constructor", false, property, function);
+    this.Defined(type, function);
+    this.Assigned(type, function.Body);
+  }
+
+  /// <summary>
+  /// The methods a constructor function gives each instance at the top of its body, <c>this.m = function (…) { … }</c> (#2521): a
+  /// function that names no parameter and no variable of the constructor is the same for every instance, a method of the class.
+  /// One that names them closes over the call that made the instance and stays a statement of the constructor.
+  /// </summary>
+  private void Defined(ClassModel owner, IFunction constructor) {
+    var own = constructor.Params.OfType<Identifier>().Select(parameter => parameter.Name)
+      .Concat(((BlockStatement)constructor.Body).Body.OfType<VariableDeclaration>().SelectMany(declaration => declaration.Declarations).Select(declarator => declarator.Id).OfType<Identifier>().Select(name => name.Name))
+      .Concat(((BlockStatement)constructor.Body).Body.OfType<FunctionDeclaration>().Select(function => function.Id!.Name))
+      .ToHashSet();
+    foreach (var statement in ((BlockStatement)constructor.Body).Body)
+      if (statement is ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Object: ThisExpression, Computed: false } member, Right: FunctionExpression method } }
+          && KeyOf(member.Property) is { } key && !key.StartsWith('#') && owner.Members.All(other => other.Key != key)
+          && !Names(method).Any(own.Contains)) {
+        // A method a constructor function an object holds gives its instances, and that nothing names, is left out, whatever it
+        // would need (#2521): the object's functions the module imports are those it calls.
+        if (owner.Path is null || this._named.Contains(key))
+          this.Member(owner, MemberKind.Method, key, false, statement, method);
+
+        owner.Defining.Add(statement);
+      }
+  }
+
+  /// <summary>Every name a function reads or writes, at any depth.</summary>
+  private static IEnumerable<string> Names(Node node)
+    => (node is Identifier { Name: var name } ? [name] : System.Array.Empty<string>()).Concat(node.ChildNodes.SelectMany(Names));
 
   /// <summary>
   /// The fields a constructor assigns through <c>this</c>, at any depth of its body but inside another
@@ -185,6 +295,9 @@ internal sealed partial class FunctionCollector {
   /// that assigns a field first states its type.
   /// </summary>
   private void Assigned(ClassModel owner, Node node, Node? statement = null) {
+    if (owner.Defining.Contains(node))
+      return;
+
     if (node is AssignmentExpression { Left: MemberExpression { Object: ThisExpression, Computed: false } member } assignment
         && KeyOf(member.Property) is { } key && owner.Field(key) is null && !(key == "name" && assignment.Right is StringLiteral && owner.BaseName is not null))
       owner.Fields.Add(new ClassField(key, new Variable(ClassModel.IrName(key), member.Property, false), null) {
@@ -215,7 +328,7 @@ internal sealed partial class FunctionCollector {
 
           break;
         case ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Computed: false, Object: Identifier { Name: var name }, Property: Identifier { Name: var member } } target, Right: var value } }
-          when this.ClassNamed(name) is { Declaration: FunctionDeclaration } owner:
+          when this.ClassNamed(name) is { Declaration: FunctionDeclaration or ClassDeclaration } owner && Settable(owner, member):
           this.ClassStatements.Add(statement);
           if (member == "prototype" && value is CallExpression {
             Callee: MemberExpression { Object: Identifier { Name: "Object" }, Property: Identifier { Name: "create" } },
@@ -267,7 +380,80 @@ internal sealed partial class FunctionCollector {
     }
 
     this.Hierarchy();
+    this.Specialise();
   }
+
+  /// <summary>
+  /// Replaces every method with a parameter JSDoc states as a union - <c>string|uint8[]</c> - that a <c>typeof</c>,
+  /// <c>Array.isArray</c> or <c>ArrayBuffer.isView</c> test of the body separates by a specialisation per alternative (#2744),
+  /// each of which takes one alternative and folds the test. The one of the alternative the method of the base class takes
+  /// replaces that method, and comes first; the others are methods of their own of the same key, whose functions
+  /// are named with a <c>$</c> no name of the source has. A method without such a test,
+  /// one a derived class overrides, and one that replaces a method of a base class none of whose alternatives that method takes
+  /// stay one: the union is refused, never narrowed to one alternative.
+  /// </summary>
+  private void Specialise() {
+    foreach (var owner in this._classes)
+      foreach (var member in owner.Members.Where(member => member is { Member: MemberKind.Method, IsOverridden: false }).ToList()) {
+        if (Union(member, this.ClassNamed) is not var (parameter, alternatives))
+          continue;
+
+        if (member.Overrides is { } inherited) {
+          var position = member.Function.Params.ToList().FindIndex(declared => declared is Identifier { Name: var name } && name == parameter);
+          var taken = inherited.Function.Params[position] is Identifier { Name: var named } && JsDoc.ParameterSpelling(inherited.Documentation, named) is { } spelling
+            ? JsDoc.Stated(spelling, this.ClassNamed)?.Describe()
+            : null;
+          var matching = alternatives.FindIndex(alternative => JsDoc.Stated(alternative, this.ClassNamed)!.Describe() == taken);
+          if (matching < 0)
+            continue;
+
+          alternatives.Insert(0, alternatives[matching]);
+          alternatives.RemoveAt(matching + 1);
+        }
+
+        var specialised = alternatives.Select((alternative, index) => new Candidate(index == 0 ? member.Name : $"{member.Name}${index + 1}", member.Anchor, member.Function) {
+          Class = owner, Member = member.Member, Key = member.Key, IsStatic = member.IsStatic, IsPublic = member.IsPublic, Documentation = member.Documentation,
+          Problem = member.Problem, Hides = member.Hides, Overrides = index == 0 ? member.Overrides : null,
+          Alternatives = new Dictionary<string, string> { [parameter] = alternative }
+        }).ToList();
+        owner.Members.InsertRange(owner.Members.IndexOf(member), specialised);
+        owner.Members.Remove(member);
+        this._candidates.InsertRange(this._candidates.IndexOf(member), specialised);
+        this._candidates.Remove(member);
+      }
+  }
+
+  /// <summary>
+  /// The first parameter of a function that JSDoc states as a union no single type is, every alternative of which is a supported
+  /// type of its own, and that a test of the body separates; with the alternatives, each of them nullable where the union admits
+  /// <c>null</c> or <c>undefined</c>. <see langword="null"/> where no parameter is one.
+  /// </summary>
+  private static (string Parameter, List<string> Alternatives)? Union(Candidate function, System.Func<string, ClassModel?> classes) {
+    foreach (var declared in function.Function.Params) {
+      if (declared is not Identifier { Name: var name } || JsDoc.ParameterSpelling(function.Documentation, name) is not { } spelling || JsDoc.Stated(spelling, classes) is not null)
+        continue;
+
+      var alternatives = JsDoc.Alternatives(spelling);
+      var present = alternatives.Where(alternative => alternative is not ("null" or "undefined")).ToList();
+      if (present.Count != alternatives.Count)
+        present = [.. present.Select(alternative => alternative + "|null")];
+
+      if (present.Count < 2 || present.Exists(alternative => JsDoc.Stated(alternative, classes) is null)
+          || present.Select(alternative => JsDoc.Stated(alternative, classes)!.Describe()).Distinct().Count() != present.Count || !Separates((Node)function.Function, name))
+        continue;
+
+      return (name, present);
+    }
+
+    return null;
+  }
+
+  /// <summary>Whether a node tests what a variable is: <c>typeof name</c>, <c>Array.isArray(name)</c> or <c>ArrayBuffer.isView(name)</c>.</summary>
+  private static bool Separates(Node node, string name) => node switch {
+    UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier { Name: var tested } } when tested == name => true,
+    CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" or "ArrayBuffer" }, Property: Identifier { Name: "isArray" or "isView" } }, Arguments: [Identifier { Name: var tested }] } when tested == name => true,
+    _ => node.ChildNodes.Any(child => Separates(child, name))
+  };
 
   /// <summary>
   /// Gives every class the class of the file it extends, refusing one that is no class of the file or
@@ -316,10 +502,14 @@ internal sealed partial class FunctionCollector {
         var inherited = ancestors.SelectMany(ancestor => ancestor.Members).FirstOrDefault(other => other.Key == member.Key && !other.IsStatic);
         var field = ancestors.Select(ancestor => ancestor.OwnField(member.Key)).FirstOrDefault(found => found is not null);
         if (inherited is not null && member.Member == MemberKind.Method && inherited.Member == MemberKind.Method) {
-          member.Overrides = inherited;
-          inherited.IsOverridden = true;
-          if (member.Function.Params.Count != inherited.Function.Params.Count)
-            owner.Problem ??= "an override with another number of parameters";
+          // A method of another number of parameters is a method of its own, which hides the inherited one: a call
+          // that may reach it through a base class is refused at the call (#2371).
+          if (member.Function.Params.Count != inherited.Function.Params.Count) {
+            member.Hides = inherited;
+          } else {
+            member.Overrides = inherited;
+            inherited.IsOverridden = true;
+          }
         } else if (member.Member is MemberKind.Getter or MemberKind.Setter && inherited is not null && Nearer(inherited, field)
             && ancestors.SelectMany(ancestor => ancestor.Members).FirstOrDefault(other => other.Key == member.Key && other.Member == member.Member && !other.IsStatic) is { } replaced) {
           // A getter or a setter replaces the one of its key and kind of the nearest base class that has one (#1368); a pair stays a pair.
@@ -354,6 +544,16 @@ internal sealed partial class FunctionCollector {
   /// <summary>The accessors of a key a class declares itself: 1 for a getter, 2 for a setter, 3 for both.</summary>
   private static int Kinds(ClassModel owner, string key)
     => (owner.OwnMember(MemberKind.Getter, key) is null ? 0 : 1) | (owner.OwnMember(MemberKind.Setter, key) is null ? 0 : 2);
+
+  /// <summary>
+  /// Whether the top level may give a class a static member by assigning <c>Class.member</c>: a
+  /// constructor function takes any, an ECMAScript 2015 class only one its body does not declare
+  /// already and none of the own properties every class has - <c>name</c>, <c>length</c> and
+  /// <c>prototype</c> are not writable there, which strict code reports as a TypeError (#2807).
+  /// </summary>
+  private static bool Settable(ClassModel owner, string member)
+    => owner.Declaration is FunctionDeclaration
+      || member is not ("name" or "length" or "prototype") && !owner.Statics.ContainsKey(member) && !owner.Members.Any(declared => declared.IsStatic && declared.Key == member);
 
   private ClassModel? ClassNamed(string name) => this._classes.FirstOrDefault(owner => owner.Name == name);
 

@@ -1,0 +1,919 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Jvm;
+
+/// <summary>
+/// The part of O0030 that reads conditions (#3198): an <c>f64</c> variable that the conditions around its writes
+/// bound, such as <c>offset</c> in <c>while (offset &lt; data.length) … data[offset++]</c>, holds the whole numbers of
+/// an interval and becomes an <c>i32</c> or <c>i64</c>; the conversions and comparisons that read it are computed on
+/// integers. <see cref="IrIntegralFloats"/>, which runs behind it, takes the trees without such a variable.
+/// <para>
+/// The intervals follow the statements: each point of a function has one for every variable known there, a
+/// comparison narrows it in the branch it chooses, and the one at the head of a loop is a fixed point, widened
+/// and then narrowed as far as another pass confirms. An interval holds whole numbers and no negative zero.
+/// Inside <c>±2^53</c> a double holds each of them exactly, so no operation on doubles rounded.
+/// </para>
+/// </summary>
+internal static class JvmCounters {
+
+  /// <summary>The most expressions the search for the fixed points visits in a function; behind it a loop knows nothing of its variables.</summary>
+  private const int Budget = 200_000;
+
+  /// <summary>The module with those variables made integers.</summary>
+  /// <param name="module">The module, its alternatives selected.</param>
+  /// <returns>The module rebuilt, or itself where no function has one.</returns>
+  public static IrModule Run(IrModule module) {
+    var functions = module.Functions.Select(Lowered).ToList();
+    return functions.Zip(module.Functions).All(pair => ReferenceEquals(pair.First, pair.Second)) ? module : module with { Functions = functions };
+  }
+
+  private static IrFunction Lowered(IrFunction function) {
+    var taken = function.Locals.Concat(function.Parameters).ToHashSet();
+    var floats = function.Locals.Where(local => local.Type == IrType.F64 && !local.IsReference && !function.Parameters.Contains(local)).ToHashSet();
+    if (floats.Count == 0)
+      return function;
+
+    var uses = new Uses(function.Body);
+    floats.ExceptWith(uses.Placed);
+    var search = new Walk(uses, new Dictionary<IrLocal, (IrLocal, Interval)>());
+    search.Body(function.Body);
+    var retyped = new Dictionary<IrLocal, (IrLocal Integer, Interval Range)>();
+    foreach (var local in search.Converted(floats))
+      if (search.Written.GetValueOrDefault(local) is { IsExact: true } range && new IrLocal(local.Name, range.Storage) is var integer && !taken.Contains(integer))
+        retyped[local] = (integer, range);
+
+    return retyped.Count == 0
+      ? function
+      : function with { Locals = [.. function.Locals.Select(local => retyped.TryGetValue(local, out var integer) ? integer.Integer : local)], Body = new Walk(uses, retyped).Body(function.Body) };
+  }
+
+  /// <summary>The whole numbers from one to another, without a negative zero; one end may be open.</summary>
+  private readonly record struct Interval(Int128 Low, Int128 High) {
+
+    private static readonly Int128 Open = Int128.One << 120;
+
+    /// <summary>From here on a double skips integers.</summary>
+    private static readonly Int128 Limit = Int128.One << 53;
+
+    /// <summary>The ends a growing interval goes to before it is open: every index, a step behind the last one, and more.</summary>
+    private static readonly Int128[] _ends = [int.MaxValue, (Int128.One << 31) + (1 << 20), Int128.One << 40, Open];
+
+    /// <summary>What a condition that is no whole number's leaves: everything.</summary>
+    public static Interval All { get; } = new(-Open, Open);
+
+    /// <summary>The lengths of arrays, strings and lists.</summary>
+    public static Interval Length { get; } = new(0, int.MaxValue);
+
+    /// <summary>Whether a double holds each value exactly.</summary>
+    public bool IsExact => this.Low > -Limit && this.High < Limit;
+
+    /// <summary>The type of the JVM that holds each value of an exact interval.</summary>
+    public IrType Storage => this.IsIn(IrType.I32) ? IrType.I32 : IrType.I64;
+
+    public static Interval Of(IrType type) => new(IrOperators.Minimum(type), IrOperators.Maximum(type));
+
+    public bool IsIn(IrType type) => this.IsIn(Of(type));
+
+    public bool IsIn(Interval other) => this.Low >= other.Low && this.High <= other.High;
+
+    public Interval With(Interval other) => new(Int128.Min(this.Low, other.Low), Int128.Max(this.High, other.High));
+
+    /// <summary>What both hold; <see langword="null"/> for nothing.</summary>
+    public Interval? And(Interval other) => new Interval(Int128.Max(this.Low, other.Low), Int128.Min(this.High, other.High)) is var both && both.Low <= both.High ? both : null;
+
+    /// <summary>The interval, or the one of a type where some value lies outside it.</summary>
+    public Interval Wrapped(IrType type) => this.IsIn(type) ? this : Of(type);
+
+    /// <summary>An interval that holds this one and a further one, and that grows only a few times.</summary>
+    public Interval Widened(Interval other) => new(
+      other.Low >= this.Low ? this.Low : -_ends.First(end => -end <= other.Low),
+      other.High <= this.High ? this.High : _ends.First(end => end >= other.High));
+
+    /// <summary>The values the doubles nearest to these are: those a double rounds have no bound.</summary>
+    public Interval Rounded() => new(this.Low <= -Limit ? -Open : this.Low, this.High >= Limit ? Open : this.High);
+
+    /// <summary>The values <c>x</c> with <c>x op y</c> for some <c>y</c> of this interval.</summary>
+    public Interval Bound(IrBinaryOp op, Interval current) => op switch {
+      IrBinaryOp.Less => new(-Open, Shifted(this.High, -1)),
+      IrBinaryOp.LessOrEqual => new(-Open, this.High),
+      IrBinaryOp.Greater => new(Shifted(this.Low, 1), Open),
+      IrBinaryOp.GreaterOrEqual => new(this.Low, Open),
+      IrBinaryOp.Equal => this,
+      // Another value than one: only an end of the interval can go.
+      _ when this.Low != this.High => All,
+      _ => new(current.Low == this.Low ? current.Low + 1 : -Open, current.High == this.High ? current.High - 1 : Open)
+    };
+
+    private static Int128 Shifted(Int128 end, Int128 by) => Int128.Abs(end) >= Open ? end : end + by;
+
+    public static Interval operator +(Interval left, Interval right) => new(Sum(left.Low, right.Low), Sum(left.High, right.High));
+
+    public static Interval operator -(Interval left, Interval right) => left + -right;
+
+    public static Interval operator -(Interval value) => new(-value.High, -value.Low);
+
+    /// <summary>The products; everything where a factor is too large for them.</summary>
+    public static Interval operator *(Interval left, Interval right) {
+      if (!left.IsExact || !right.IsExact)
+        return All;
+
+      Int128[] products = [left.Low * right.Low, left.Low * right.High, left.High * right.Low, left.High * right.High];
+      return new(products.Min(), products.Max());
+    }
+
+    /// <summary>The remainders of a dividend and a divisor that is not zero: smaller than the divisor, with the sign of the dividend.</summary>
+    public static Interval operator %(Interval left, Interval right) {
+      var most = Int128.Max(Int128.Abs(right.Low), Int128.Abs(right.High)) - 1;
+      return new(left.Low >= 0 ? 0 : Int128.Max(left.Low, -most), left.High <= 0 ? 0 : Int128.Min(left.High, most));
+    }
+
+    private static Int128 Sum(Int128 left, Int128 right) => Int128.Abs(left) >= Open ? left : Shifted(right, left);
+
+  }
+
+  /// <summary>What a function does with its variables, wherever it does it.</summary>
+  private sealed class Uses {
+
+    /// <summary>The variables something else than a declaration, an assignment, a binding or a step may write, or a closure sees.</summary>
+    public HashSet<IrLocal> Placed { get; } = [];
+
+    /// <summary>The variables each block writes, the blocks and expressions inside it included.</summary>
+    private readonly Dictionary<IrBlock, HashSet<IrLocal>> _written = new(ReferenceEqualityComparer.Instance);
+
+    public Uses(IrBlock body) => this.Visit(body, []);
+
+    public IEnumerable<IrLocal> Written(IEnumerable<IrBlock> blocks) => blocks.SelectMany(block => this._written[block]);
+
+    private void Visit(IrBlock block, HashSet<IrLocal> outer) {
+      var written = this._written[block] = [];
+      foreach (var statement in block.Statements) {
+        switch (statement) {
+          case IrDeclare declare:
+            written.Add(declare.Local);
+            break;
+          case IrAssign assign:
+            written.Add(assign.Local);
+            break;
+          case IrForEachCollection loop:
+            this.Placed.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
+            break;
+          case IrForEachSequence loop:
+            this.Placed.Add(loop.Element);
+            break;
+        }
+
+        foreach (var expression in IrTree.Expressions(statement))
+          this.Visit(expression, written);
+        foreach (var inner in IrTree.Blocks(statement))
+          this.Visit(inner, written);
+      }
+
+      outer.UnionWith(written);
+    }
+
+    private void Visit(IrExpr expression, HashSet<IrLocal> written) {
+      switch (expression) {
+        case IrStep { Target: IrLocalRef target }:
+          written.Add(target.Local);
+          break;
+        case IrBind bind:
+          written.Add(bind.Local);
+          break;
+        case IrRef { Place: IrLocalRef place }:
+          this.Placed.Add(place.Local);
+          break;
+        case IrIntrinsic intrinsic when IrPointers.IsPointerOperation(intrinsic.Op):
+          this.Placed.UnionWith(intrinsic.Arguments.OfType<IrLocalRef>().Select(argument => argument.Local));
+          break;
+        case IrLambda lambda:
+          this.Placed.UnionWith(lambda.Captures);
+          this.Placed.UnionWith(lambda.Locals);
+          this.Placed.UnionWith(lambda.Parameters);
+          break;
+        case IrBlockValue value:
+          this.Visit(value.Body, written);
+          break;
+      }
+
+      foreach (var operand in IrTree.Operands(expression))
+        this.Visit(operand, written);
+    }
+
+  }
+
+  /// <summary>An expression visited.</summary>
+  /// <param name="Expression">The expression rebuilt, of the type it had.</param>
+  /// <param name="Range">Its values; <see langword="null"/> where it may be something else than a whole number.</param>
+  /// <param name="Whole">An integer expression of the same value, where the range of an <c>f64</c> is exact and there is one.</param>
+  /// <param name="Counts">Whether <paramref name="Whole"/> reads a variable made an integer.</param>
+  private readonly record struct Visited(IrExpr Expression, Interval? Range, IrExpr? Whole = null, bool Counts = false);
+
+  /// <summary>What <c>break</c> and <c>continue</c> bring out of a loop or a switch, or a <c>finally</c> they pass.</summary>
+  private sealed class Frame {
+
+    public bool IsLoop { get; init; }
+
+    /// <summary>What the <c>finally</c> writes, when the frame is one.</summary>
+    public IReadOnlyList<IrLocal>? Finally { get; init; }
+
+    public ImmutableDictionary<IrLocal, Interval>? Broken { get; set; }
+
+    public ImmutableDictionary<IrLocal, Interval>? Continued { get; set; }
+
+  }
+
+  /// <summary>
+  /// One walk over a function in the order it runs. It collects the intervals written to the variables, and rebuilds
+  /// the function with some of them made integers.
+  /// </summary>
+  private sealed class Walk(Uses uses, IReadOnlyDictionary<IrLocal, (IrLocal Integer, Interval Range)> retyped) {
+
+    private static readonly ImmutableDictionary<IrLocal, Interval> _nothing = ImmutableDictionary<IrLocal, Interval>.Empty;
+
+    /// <summary>The intervals written to each variable; <see langword="null"/> where one is unknown.</summary>
+    public Dictionary<IrLocal, Interval?> Written { get; } = [];
+
+    /// <summary>The variables a conversion to an integer reads.</summary>
+    private readonly HashSet<IrLocal> _converted = [];
+
+    /// <summary>The variables whose values a variable takes, or that it is compared with.</summary>
+    private readonly HashSet<(IrLocal Reader, IrLocal Read)> _links = [];
+
+    private readonly List<Frame> _frames = [];
+
+    /// <summary>The intervals known here; <see langword="null"/> where the function never gets to.</summary>
+    private ImmutableDictionary<IrLocal, Interval>? _state = _nothing;
+
+    /// <summary>Whether a fixed point is still looked for, so that what is seen need not be true.</summary>
+    private bool _searching;
+
+    private int _visits;
+
+    public IrBlock Body(IrBlock body) => this.Block(body);
+
+    /// <summary>The variables among some that a conversion to an integer reads, those they are computed from or compared with included.</summary>
+    public IReadOnlyList<IrLocal> Converted(IReadOnlySet<IrLocal> among) {
+      var found = new HashSet<IrLocal>(this._converted);
+      while (true) {
+        var more = this._links.Where(link => found.Contains(link.Reader)).Select(link => link.Read).Except(found).ToList();
+        if (more.Count == 0)
+          return [.. among.Where(found.Contains)];
+        found.UnionWith(more);
+      }
+    }
+
+    private static ImmutableDictionary<IrLocal, Interval>? Join(ImmutableDictionary<IrLocal, Interval>? left, ImmutableDictionary<IrLocal, Interval>? right)
+      => left is null ? right
+        : right is null || ReferenceEquals(left, right) ? left
+        : left.RemoveRange(left.Keys.Where(local => !right.ContainsKey(local))).SetItems(left.Where(pair => right.ContainsKey(pair.Key)).Select(pair => KeyValuePair.Create(pair.Key, pair.Value.With(right[pair.Key]))));
+
+    /// <summary>Whether everything one state allows, another one allows too.</summary>
+    private static bool IsIn(ImmutableDictionary<IrLocal, Interval> inner, ImmutableDictionary<IrLocal, Interval> outer)
+      => outer.All(pair => inner.TryGetValue(pair.Key, out var range) && range.IsIn(pair.Value));
+
+    // The statements.
+
+    private IrBlock Block(IrBlock block) => new(block.Statements.Select(this.Statement).ToList()) { Origins = block.Origins };
+
+    private IrStmt Statement(IrStmt statement) {
+      switch (statement) {
+        case IrBlock block:
+          return this.Block(block);
+        case IrDeclare { Initializer: null } declare:
+          this.Write(declare.Local, new Interval(0, 0));
+          this._state = this._state?.Remove(declare.Local);
+          return declare with { Local = this.Renamed(declare.Local) };
+        case IrDeclare declare:
+          return declare with { Local = this.Renamed(declare.Local), Initializer = this.Assigned(declare.Local, declare.Initializer) };
+        case IrAssign assign:
+          return assign with { Local = this.Renamed(assign.Local), Value = this.Assigned(assign.Local, assign.Value) };
+        case IrIf choice:
+          return this.If(choice);
+        case IrWhile loop: {
+          var (condition, bodies) = this.Loop(loop.Condition, [loop.Body], false);
+          return loop with { Condition = condition!, Body = bodies[0] };
+        }
+        case IrDoWhile loop: {
+          var (condition, bodies) = this.Loop(loop.Condition, [loop.Body], true);
+          return loop with { Condition = condition!, Body = bodies[0] };
+        }
+        case IrFor loop: {
+          var (condition, bodies) = this.Loop(loop.Condition, [loop.Body, loop.Step], false);
+          return loop with { Condition = condition!, Body = bodies[0], Step = bodies[1], PerIteration = [.. loop.PerIteration.Select(this.Renamed)] };
+        }
+        case IrForEachCollection or IrForEachSequence: {
+          var source = this.Visit(IrTree.Expressions(statement)[0]).Expression;
+          return IrTree.With(statement, [source], this.Loop(null, IrTree.Blocks(statement), false).Bodies);
+        }
+        case IrSwitch choice:
+          return this.Switch(choice);
+        case IrTry attempt:
+          return this.Try(attempt);
+        case IrBreak:
+          this.Leave(false);
+          return statement;
+        case IrContinue:
+          this.Leave(true);
+          return statement;
+        default: {
+          // A scope of a resource, whose block runs once, among them.
+          var expressions = IrTree.Expressions(statement).Select(expression => this.Visit(expression).Expression).ToList();
+          var blocks = IrTree.Blocks(statement).Select(this.Block).ToList();
+          if (statement is IrReturn or IrThrow or IrRethrow or IrYieldBreak)
+            this._state = null;
+          return IrTree.With(statement, expressions, blocks);
+        }
+      }
+    }
+
+    private IrLocal Renamed(IrLocal local) => retyped.TryGetValue(local, out var integer) ? integer.Integer : local;
+
+    /// <summary>Takes a value for a variable, and gives the value to write.</summary>
+    private IrExpr Assigned(IrLocal local, IrExpr expression) {
+      var value = this.Visit(expression);
+      this.Write(local, value.Range);
+      if (local.Type == IrType.F64)
+        this.Read(expression, read => this._links.Add((local, read)));
+      return retyped.TryGetValue(local, out var integer) ? Whole(value, integer.Integer.Type) : value.Expression;
+    }
+
+    private void Write(IrLocal local, Interval? range) {
+      if (this._state is null || uses.Placed.Contains(local))
+        return;
+
+      this._state = range is { } known ? this._state.SetItem(local, known) : this._state.Remove(local);
+      if (!this._searching)
+        this.Written[local] = this.Written.TryGetValue(local, out var before) ? before is { } some && range is { } more ? some.With(more) : null : range;
+    }
+
+    /// <summary>The integer a value is: a double whose tree has no integer form is one all the same, or never computed.</summary>
+    private static IrExpr Whole(Visited value, IrType type) => value.Whole is { } whole ? To(type, whole) : new IrConvert(type, value.Expression, IrConversion.Saturate);
+
+    private IrIf If(IrIf choice) {
+      var (condition, holds, fails) = this.Condition(choice.Condition);
+      this._state = holds;
+      var then = this.Block(choice.Then);
+      var after = this._state;
+      this._state = fails;
+      var otherwise = choice.Else is null ? null : this.Block(choice.Else);
+      this._state = Join(after, this._state);
+      return choice with { Condition = condition.Expression, Then = then, Else = otherwise };
+    }
+
+    private IrSwitch Switch(IrSwitch choice) {
+      var value = this.Visit(choice.Value).Expression;
+      var entry = this._state;
+      var frame = new Frame();
+      this._frames.Add(frame);
+      var after = choice.Sections.Any(section => section.IsDefault) ? null : entry;
+      var sections = new List<IrSwitchSection>();
+      foreach (var section in choice.Sections) {
+        this._state = entry;
+        sections.Add(section with { Body = this.Block(section.Body) });
+        after = Join(after, this._state);
+      }
+
+      this._frames.RemoveAt(this._frames.Count - 1);
+      this._state = Join(after, frame.Broken);
+      return choice with { Value = value, Sections = sections };
+    }
+
+    /// <summary>An exception may come from anywhere: behind it nothing is known of the variables the statements in front of it write.</summary>
+    private IrStmt Try(IrTry attempt) {
+      var entry = this._state;
+      var final = attempt.Finally;
+      if (final is not null)
+        this._frames.Add(new() { Finally = [.. uses.Written([final])] });
+
+      var body = this.Block(attempt.Body);
+      var after = this._state;
+      var caught = entry?.RemoveRange(uses.Written([attempt.Body]));
+      var filters = new List<IrExpr>();
+      foreach (var clause in attempt.Catches) {
+        this._state = caught;
+        if (clause.Filter is not null)
+          filters.Add(this.Visit(clause.Filter).Expression);
+      }
+
+      var handlers = new List<IrBlock>();
+      foreach (var clause in attempt.Catches) {
+        this._state = caught;
+        handlers.Add(this.Block(clause.Body));
+        after = Join(after, this._state);
+      }
+
+      if (final is null) {
+        this._state = after;
+        return IrTree.With(attempt, filters, [body, .. handlers]);
+      }
+
+      this._frames.RemoveAt(this._frames.Count - 1);
+      this._state = entry?.RemoveRange(uses.Written([attempt.Body, .. attempt.Catches.Select(clause => clause.Body)]));
+      var last = this.Block(final);
+      this._state = this._state is null ? null : after?.RemoveRange(uses.Written([final]));
+      return IrTree.With(attempt, filters, [body, .. handlers, last]);
+    }
+
+    /// <summary>Takes the state to the loop or switch a <c>break</c> or <c>continue</c> leaves, past every <c>finally</c> on the way.</summary>
+    private void Leave(bool continues) {
+      for (var index = this._frames.Count - 1; ; --index) {
+        var frame = this._frames[index];
+        if (frame.Finally is { } written)
+          this._state = this._state?.RemoveRange(written);
+        if (frame.Finally is not null || (continues && !frame.IsLoop))
+          continue;
+
+        if (continues)
+          frame.Continued = Join(frame.Continued, this._state);
+        else
+          frame.Broken = Join(frame.Broken, this._state);
+        this._state = null;
+        return;
+      }
+    }
+
+    // The loops.
+
+    /// <summary>A loop: its condition, if it has one, and its blocks, the step last.</summary>
+    private (IrExpr? Condition, List<IrBlock> Bodies) Loop(IrExpr? condition, IReadOnlyList<IrBlock> blocks, bool runsFirst) {
+      if (this._state is { } entry) {
+        var searching = this._searching;
+        this._searching = true;
+        this._state = this.Head(entry, () => this.Pass(condition, blocks, runsFirst));
+        this._searching = searching;
+      }
+
+      var (rebuilt, bodies, after) = this.Pass(condition, blocks, runsFirst);
+      this._state = after;
+      return (rebuilt, bodies);
+    }
+
+    /// <summary>What holds whenever a pass begins.</summary>
+    private ImmutableDictionary<IrLocal, Interval> Head(ImmutableDictionary<IrLocal, Interval> entry, Func<object> pass) {
+      ImmutableDictionary<IrLocal, Interval> Next(ImmutableDictionary<IrLocal, Interval> head) {
+        this._state = head;
+        pass();
+        return Join(entry, this._state)!;
+      }
+
+      var head = entry;
+      while (true) {
+        if (this._visits > Budget)
+          return _nothing;
+
+        var next = Next(head);
+        if (IsIn(next, head))
+          break;
+        head = _nothing.SetItems(head.Where(pair => next.ContainsKey(pair.Key)).Select(pair => KeyValuePair.Create(pair.Key, pair.Value.Widened(next[pair.Key]))));
+      }
+
+      // Narrower, if that holds of a further pass as well.
+      var narrower = Next(head);
+      return IsIn(Next(narrower), narrower) ? narrower : head;
+    }
+
+    /// <summary>One pass from the state at the head: it leaves the state at its end, and gives the one behind the loop.</summary>
+    private (IrExpr? Condition, List<IrBlock> Bodies, ImmutableDictionary<IrLocal, Interval>? After) Pass(IrExpr? condition, IReadOnlyList<IrBlock> blocks, bool runsFirst) {
+      var frame = new Frame { IsLoop = true };
+      this._frames.Add(frame);
+      IrExpr? rebuilt = null;
+      var after = this._state;
+      void Test() {
+        if (condition is null)
+          return;
+        var (tested, holds, fails) = this.Condition(condition);
+        (rebuilt, this._state, after) = (tested.Expression, holds, fails);
+      }
+
+      if (!runsFirst)
+        Test();
+      var bodies = new List<IrBlock> { this.Block(blocks[0]) };
+      this._state = Join(this._state, frame.Continued);
+      if (runsFirst)
+        Test();
+      bodies.AddRange(blocks.Skip(1).Select(this.Block));
+      this._frames.RemoveAt(this._frames.Count - 1);
+      if (condition is null)
+        after = Join(after, this._state);
+      return (rebuilt, bodies, Join(after, frame.Broken));
+    }
+
+    // The conditions.
+
+    /// <summary>Visits a truth value: the states in which it holds and in which it does not, <see langword="null"/> where it never does.</summary>
+    private (Visited Value, ImmutableDictionary<IrLocal, Interval>? Holds, ImmutableDictionary<IrLocal, Interval>? Fails) Condition(IrExpr expression) {
+      switch (expression) {
+        case IrConst constant:
+          return (new(expression, null), constant.Value != 0 ? this._state : null, constant.Value != 0 ? null : this._state);
+        case IrUnary { Op: IrUnaryOp.LogicalNot } negation: {
+          var (value, holds, fails) = this.Condition(negation.Operand);
+          return (value with { Expression = negation with { Operand = value.Expression } }, fails, holds);
+        }
+        case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } both:
+          return this.Both(both, both.Op == IrBinaryOp.LogicalAnd);
+        case IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual } comparison: {
+          var (left, right) = (this.Visit(comparison.Left), this.Visit(comparison.Right));
+          this.Link(comparison);
+          var value = new Visited(Compared(comparison, left, right), null, null, left.Counts || right.Counts);
+          // A whole number is itself: the test of an index for being one.
+          if (value is { Counts: true, Expression: IrBinary { Op: IrBinaryOp.Equal } same } && same.Left == same.Right && IsPure(same.Left))
+            return (value, this._state, null);
+
+          return left.Range is { } low && right.Range is { } high && !Writes(comparison)
+            ? (value, this.Bounded(comparison.Op, comparison, low, high), this.Bounded(Opposite(comparison.Op), comparison, low, high))
+            : (value, this._state, this._state);
+        }
+        default: {
+          var value = this.Visit(expression);
+          return (value, this._state, this._state);
+        }
+      }
+    }
+
+    /// <summary>Two conditions, the second one visited where the first one leaves the result open; one the intervals decide is left out.</summary>
+    private (Visited Value, ImmutableDictionary<IrLocal, Interval>? Holds, ImmutableDictionary<IrLocal, Interval>? Fails) Both(IrBinary both, bool and) {
+      var reached = this._state is not null;
+      var (left, holds, fails) = this.Condition(both.Left);
+      // For "and" the second one runs where the first one holds, for "or" where it does not.
+      var (open, closed) = and ? (holds, fails) : (fails, holds);
+      this._state = open;
+      var (right, rightHolds, rightFails) = this.Condition(both.Right);
+      var (goes, ends) = and ? (rightHolds, rightFails) : (rightFails, rightHolds);
+      var value = new Visited(both with { Left = left.Expression, Right = right.Expression }, null, null, left.Counts || right.Counts);
+      if (reached && closed is null && left.Counts && IsPure(left.Expression))
+        value = right with { Counts = true };
+      else if (open is not null && ends is null && right.Counts && IsPure(right.Expression))
+        value = left with { Counts = true };
+      closed = Join(closed, ends);
+      return and ? (value, goes, closed) : (value, closed, goes);
+    }
+
+    private static IrBinaryOp Opposite(IrBinaryOp op) => op switch {
+      IrBinaryOp.Equal => IrBinaryOp.NotEqual,
+      IrBinaryOp.NotEqual => IrBinaryOp.Equal,
+      IrBinaryOp.Less => IrBinaryOp.GreaterOrEqual,
+      IrBinaryOp.LessOrEqual => IrBinaryOp.Greater,
+      IrBinaryOp.Greater => IrBinaryOp.LessOrEqual,
+      _ => IrBinaryOp.Less
+    };
+
+    /// <summary>The same comparison with its sides exchanged.</summary>
+    private static IrBinaryOp Mirrored(IrBinaryOp op) => op switch {
+      IrBinaryOp.Less => IrBinaryOp.Greater,
+      IrBinaryOp.LessOrEqual => IrBinaryOp.GreaterOrEqual,
+      IrBinaryOp.Greater => IrBinaryOp.Less,
+      IrBinaryOp.GreaterOrEqual => IrBinaryOp.LessOrEqual,
+      _ => op
+    };
+
+    /// <summary>The state with what a comparison that holds says of the variables on its sides.</summary>
+    private ImmutableDictionary<IrLocal, Interval>? Bounded(IrBinaryOp op, IrBinary comparison, Interval left, Interval right)
+      => this.Narrowed(this.Narrowed(this._state, comparison.Left, left, right.Bound(op, left)), comparison.Right, right, left.Bound(Mirrored(op), right));
+
+    /// <summary>The state in which an expression, whose values are known, has one of some values only.</summary>
+    private ImmutableDictionary<IrLocal, Interval>? Narrowed(ImmutableDictionary<IrLocal, Interval>? state, IrExpr expression, Interval range, Interval values) {
+      if (state is null || range.And(values) is not { } left)
+        return null;
+      if (left == range)
+        return state;
+
+      switch (expression) {
+        case IrLocalRef { Local: var local }:
+          return uses.Placed.Contains(local) ? state : state.SetItem(local, left);
+        case IrConvert { Operand: var operand } convert when this.Values(operand) is { } converted: {
+          // The conversion of a value the type holds is that value; one beyond an end saturates to that end alone,
+          // and one that wraps to a type of the same width is the same number where both types hold it.
+          var isKept = convert.Type.IsInteger
+            ? converted.IsIn(convert.Type) || convert.Contract == IrConversion.Trap || (operand.Type.IsInteger && operand.Type.Bits == convert.Type.Bits && left.IsIn(operand.Type))
+            : converted.IsExact;
+          return isKept ? this.Narrowed(state, operand, converted, left)
+            : convert.Contract == IrConversion.Saturate ? this.Narrowed(state, operand, converted, Unsaturated(left, Interval.Of(convert.Type)))
+            : state;
+        }
+        case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract } sum when this.Values(sum.Left) is { } a && this.Values(sum.Right) is { } b
+          && (sum.Op == IrBinaryOp.Add ? a + b : a - b) is var exact && (sum.Type.IsInteger ? exact.IsIn(sum.Type) : exact.IsExact):
+          return sum.Op == IrBinaryOp.Add
+            ? this.Narrowed(this.Narrowed(state, sum.Left, a, left - b), sum.Right, b, left - a)
+            : this.Narrowed(this.Narrowed(state, sum.Left, a, left + b), sum.Right, b, a - left);
+        default:
+          return state;
+      }
+    }
+
+    /// <summary>The values that saturate to some of a type.</summary>
+    private static Interval Unsaturated(Interval values, Interval type) => new(values.Low > type.Low ? values.Low : Interval.All.Low, values.High < type.High ? values.High : Interval.All.High);
+
+    /// <summary>
+    /// The values of an operand without an effect, as the walk finds them here. Of one with a condition inside only the
+    /// type is asked: each condition would visit its operands again, and those inside them again.
+    /// </summary>
+    private Interval? Values(IrExpr expression) => (IrTree.Nodes(expression).Any(node => node.Type == IrType.Bool) ? Opaque(expression) : this.Visit(expression)).Range;
+
+    // The expressions.
+
+    private static bool IsPure(IrExpr expression) => expression switch {
+      IrConst or IrLocalRef => true,
+      IrConvert { Contract: not IrConversion.Trap } or IrConditional or IrUnary { Op: not IrUnaryOp.NegateChecked }
+        or IrBinary { Op: not (IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder) } => IrTree.Operands(expression).All(IsPure),
+      _ => false
+    };
+
+    private static bool Writes(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrStep or IrBlockValue or IrBind);
+
+    /// <summary>The variables whose integers the integer of a tree is computed from.</summary>
+    private void Read(IrExpr expression, Action<IrLocal> found) {
+      if (this._searching)
+        return;
+
+      switch (expression) {
+        case IrLocalRef { Type.Kind: IrTypeKind.F64 } reference:
+          found(reference.Local);
+          break;
+        case IrStep { Type.Kind: IrTypeKind.F64, Target: IrLocalRef stepped }:
+          found(stepped.Local);
+          break;
+        case IrBind { Type.Kind: IrTypeKind.F64 } bind:
+          found(bind.Local);
+          break;
+        case IrUnary { Type.Kind: IrTypeKind.F64 } or IrBinary { Type.Kind: IrTypeKind.F64 }:
+          foreach (var operand in IrTree.Operands(expression))
+            this.Read(operand, found);
+          break;
+        case IrConditional { Type.Kind: IrTypeKind.F64 } choice:
+          this.Read(choice.WhenTrue, found);
+          this.Read(choice.WhenFalse, found);
+          break;
+      }
+    }
+
+    private void Link(IrBinary comparison)
+      => this.Read(comparison.Left, left => this.Read(comparison.Right, right => {
+        this._links.Add((left, right));
+        this._links.Add((right, left));
+      }));
+
+    /// <summary>
+    /// An integer expression as one of <c>i32</c> or <c>i64</c>, whose value the type holds, or that never runs: a
+    /// constant the function never gets to may be any.
+    /// </summary>
+    private static IrExpr To(IrType type, IrExpr whole) => whole switch {
+      _ when whole.Type == type => whole,
+      IrConst constant when new Interval(constant.Value, constant.Value).IsIn(type) => constant with { Type = type },
+      // A long read as the int its value is, and made a long again.
+      IrConvert { Type: var narrow, Operand: IrLocalRef { Local.Type: var wide } variable } when narrow == IrType.I32 && wide == IrType.I64 && type == wide => variable,
+      _ => new IrConvert(type, whole)
+    };
+
+    private static IrExpr Compared(IrBinary comparison, Visited left, Visited right) {
+      if (!(left.Counts || right.Counts) || left.Whole is not { } a || right.Whole is not { } b)
+        return comparison with { Left = left.Expression, Right = right.Expression };
+
+      var type = left.Range!.Value.With(right.Range!.Value).Storage;
+      return comparison with { Left = To(type, a), Right = To(type, b) };
+    }
+
+    private Visited Visit(IrExpr expression) {
+      ++this._visits;
+      switch (expression) {
+        case IrConst constant:
+          return Constant(constant);
+        case IrLocalRef reference:
+          return this.Local(reference, reference.Local);
+        case IrStep { Target: IrLocalRef target } step:
+          return this.Step(step, target);
+        case IrBind bind:
+          return this.Bind(bind);
+        case IrConvert convert:
+          return this.Convert(convert);
+        case IrUnary { Op: IrUnaryOp.LogicalNot } or IrBinary { Op: >= IrBinaryOp.Equal }: {
+          var (value, holds, fails) = this.Condition(expression);
+          this._state = Join(holds, fails);
+          return value;
+        }
+        case IrUnary unary:
+          return this.Unary(unary);
+        case IrBinary binary:
+          return this.Binary(binary);
+        case IrConditional choice:
+          return this.Conditional(choice);
+        case IrCoalesce coalesce: {
+          var value = this.Visit(coalesce.Value).Expression;
+          var known = this._state;
+          var fallback = this.Visit(coalesce.Fallback).Expression;
+          this._state = Join(known, this._state);
+          return Opaque(coalesce with { Value = value, Fallback = fallback });
+        }
+        case IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32, Arguments: [var argument] }: {
+          var value = this.Visit(argument);
+          this.Conversion(expression);
+          return value is { Counts: true, Whole: { } whole, Range: { } range }
+            ? new(whole.Type == expression.Type ? whole : new IrConvert(expression.Type, whole) { Origins = expression.Origins }, range.Wrapped(expression.Type), null, true)
+            : Opaque(IrTree.With(expression, [value.Expression]));
+        }
+        case IrBlockValue value: {
+          var body = this.Block(value.Body);
+          return Opaque(value with { Body = body, Value = this.Visit(value.Value).Expression });
+        }
+        default: {
+          var operands = IrTree.Operands(expression).Select(operand => this.Visit(operand).Expression).ToList();
+          if (expression is IrThrowExpression)
+            this._state = null;
+          return Opaque(IrTree.With(expression, operands));
+        }
+      }
+    }
+
+    /// <summary>An expression of which its type says all there is to know, but for a length.</summary>
+    private static Visited Opaque(IrExpr expression) => new(expression, expression switch {
+      IrArrayLength
+        or IrIntrinsic { Op: IrIntrinsicOp.StrLength or IrIntrinsicOp.ViewLength }
+        or IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.MapCount or IrCollectionOp.SetCount } => Interval.Length,
+      { Type: { IsInteger: true, Bits: <= 64 } type } => Interval.Of(type),
+      _ => null
+    });
+
+    private static Visited Constant(IrConst constant) {
+      if (constant.Type is { IsInteger: true, Bits: <= 64 }) {
+        Int128 number = constant.Type == IrType.U64 ? (ulong)constant.Value : constant.Value;
+        return new(constant, new(number, number));
+      }
+
+      if (constant.Type != IrType.F64 || BitConverter.Int64BitsToDouble(constant.Value) is var value && (Math.Truncate(value) != value || Math.Abs(value) >= 1L << 53 || (value == 0 && double.IsNegative(value))))
+        return new(constant, null);
+
+      var range = new Interval((long)value, (long)value);
+      return new(constant, range, new IrConst(range.Storage, (long)value));
+    }
+
+    private Visited Local(IrExpr expression, IrLocal local) {
+      var known = this._state?.TryGetValue(local, out var found) == true ? found : (Interval?)null;
+      if (!retyped.TryGetValue(local, out var integer))
+        return known is { } range ? new(expression, range) : Opaque(expression);
+
+      // Behind a test the value may be an int though the variable is a long; behind a handler it is still one of those written.
+      var here = known ?? integer.Range;
+      IrExpr whole = new IrLocalRef(integer.Integer) { Origins = expression.Origins };
+      if (here.Storage == IrType.I32)
+        whole = To(IrType.I32, whole);
+      return new(new IrConvert(IrType.F64, whole), here, whole, true);
+    }
+
+    private Visited Step(IrStep step, IrLocalRef target) {
+      var before = this.Local(target, target.Local);
+      var one = new Interval(1, 1);
+      Interval? after = before.Range is not { } range ? null : step.Increment ? range + one : range - one;
+      if (step.Type is { IsInteger: true, Bits: <= 64 })
+        after = Fitted(after ?? Interval.Of(step.Type), step.Type, step.Trap);
+      else
+        after = after?.Rounded();
+      this.Write(target.Local, after);
+      var value = step.Postfix ? before.Range : after;
+      if (!retyped.TryGetValue(target.Local, out var integer))
+        return new(step, value);
+
+      var whole = new IrStep(new IrLocalRef(integer.Integer) { Origins = target.Origins }, step.Increment, step.Postfix, false) { Origins = step.Origins };
+      return new(new IrConvert(IrType.F64, whole), value ?? integer.Range, whole, true);
+    }
+
+    private Visited Bind(IrBind bind) {
+      var value = this.Assigned(bind.Local, bind.Value);
+      var known = this._state?.TryGetValue(bind.Local, out var found) == true ? found : (Interval?)null;
+      if (!retyped.TryGetValue(bind.Local, out var integer))
+        return known is { } range ? new(bind with { Value = value }, range) : Opaque(bind with { Value = value });
+
+      var whole = new IrBind(integer.Integer, value) { Origins = bind.Origins };
+      return new(new IrConvert(IrType.F64, whole), known ?? integer.Range, whole, true);
+    }
+
+    /// <summary>The values an integer operation leaves in a type: one that traps has no other, one that wraps may have any.</summary>
+    private static Interval Fitted(Interval range, IrType type, bool traps) => traps ? range.And(Interval.Of(type)) ?? Interval.Of(type) : range.Wrapped(type);
+
+    /// <summary>Notes the variables a conversion to an integer reads.</summary>
+    private void Conversion(IrExpr expression) {
+      if (expression is IrConvert { Type.IsInteger: true, Operand: var operand })
+        this.Read(operand, local => this._converted.Add(local));
+      else if (expression is IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32, Arguments: [var argument] })
+        this.Read(argument, local => this._converted.Add(local));
+    }
+
+    private Visited Convert(IrConvert convert) {
+      var value = this.Visit(convert.Operand);
+      this.Conversion(convert);
+      var type = convert.Type;
+      var rebuilt = convert with { Operand = value.Expression };
+      if (type == IrType.F64) {
+        if (!convert.Operand.Type.IsInteger || value.Range is not { } numbers)
+          return new(rebuilt, null);
+        numbers = numbers.Rounded();
+        return new(rebuilt, numbers, numbers.IsExact ? To(numbers.Storage, value.Expression) : null, value.Counts);
+      }
+
+      if (type is not { IsInteger: true, Bits: <= 64 })
+        return new(rebuilt, null);
+
+      var every = Interval.Of(type);
+      if (value.Range is not { } range)
+        return new(rebuilt, every);
+
+      var result = range.IsIn(every) || convert.Contract == IrConversion.Wrap ? range.Wrapped(type)
+        : convert.Contract == IrConversion.Trap ? Fitted(range, type, true)
+        : new(Int128.Clamp(range.Low, every.Low, every.High), Int128.Clamp(range.High, every.Low, every.High));
+      if (convert.Operand.Type != IrType.F64 || !value.Counts || value.Whole is not { } whole)
+        return new(rebuilt, result, null, value.Counts);
+
+      if (range.IsIn(every))
+        return new(whole.Type == type ? whole : new IrConvert(type, whole) { Origins = convert.Origins }, result, null, true);
+      if (convert.Contract == IrConversion.Trap)
+        return new(convert with { Operand = whole }, result, null, true);
+
+      // Integers have no conversion that saturates: the nearer end first.
+      var ended = To(IrType.I64, whole);
+      if (range.High > every.High)
+        ended = new IrIntrinsic(IrIntrinsicOp.Min, IrType.I64, [ended, new IrConst(IrType.I64, (long)every.High)]);
+      if (range.Low < every.Low)
+        ended = new IrIntrinsic(IrIntrinsicOp.Max, IrType.I64, [ended, new IrConst(IrType.I64, (long)every.Low)]);
+      return new(new IrConvert(type, ended) { Origins = convert.Origins }, result, null, true);
+    }
+
+    private Visited Unary(IrUnary unary) {
+      var value = this.Visit(unary.Operand);
+      var rebuilt = unary with { Operand = value.Expression };
+      if (unary.Type != IrType.F64)
+        return Opaque(rebuilt);
+
+      // The negation of a zero is a negative one.
+      if (value.Range is not { } range || range.And(new(0, 0)) is not null)
+        return new(rebuilt, null);
+      return new(rebuilt, -range, value.Whole is { } whole ? new IrUnary(IrUnaryOp.Negate, To((-range).With(range).Storage, whole)) : null, value.Counts);
+    }
+
+    private Visited Binary(IrBinary binary) {
+      var (left, right) = (this.Visit(binary.Left), this.Visit(binary.Right));
+      var rebuilt = binary with { Left = left.Expression, Right = right.Expression };
+      if (left.Range is not { } a || right.Range is not { } b)
+        return Opaque(rebuilt);
+
+      if (binary.Type != IrType.F64)
+        return binary.Type is { IsInteger: true, Bits: <= 64 } type ? new(rebuilt, Integers(binary.Op, type, a, b), null, left.Counts || right.Counts) : new(rebuilt, null);
+
+      var zero = new Interval(0, 0);
+      Interval? result = binary.Op switch {
+        IrBinaryOp.Add when IsBounded(a.Low, b.High) && IsBounded(b.Low, a.High) => a + b,
+        IrBinaryOp.Subtract when IsBounded(a.Low, -b.Low) && IsBounded(-b.High, a.High) => a - b,
+        // A zero times a negative number is a negative zero, and so is the remainder of a negative multiple.
+        IrBinaryOp.Multiply when a.IsExact && b.IsExact && !(a.And(zero) is not null && b.Low < 0) && !(b.And(zero) is not null && a.Low < 0) => a * b,
+        IrBinaryOp.Remainder when a.Low >= 0 && a.IsExact && b.IsExact && b.And(zero) is null => a % b,
+        _ => null
+      };
+      if (result?.Rounded() is not { } range)
+        return new(rebuilt, null);
+      if (!range.IsExact || left.Whole is not { } x || right.Whole is not { } y)
+        return new(rebuilt, range);
+
+      var storage = range.With(a).With(b).Storage;
+      return new(rebuilt, range, new IrBinary(binary.Op, To(storage, x), To(storage, y)) { Origins = binary.Origins }, left.Counts || right.Counts);
+    }
+
+    /// <summary>Whether two ends are not both open to opposite sides, where two infinities would give no number.</summary>
+    private static bool IsBounded(Int128 low, Int128 high) => low > Interval.All.Low || high < Interval.All.High;
+
+    private static Interval Integers(IrBinaryOp op, IrType type, Interval a, Interval b) => op switch {
+      IrBinaryOp.Add => (a + b).Wrapped(type),
+      IrBinaryOp.Subtract => (a - b).Wrapped(type),
+      IrBinaryOp.Multiply => (a * b).Wrapped(type),
+      IrBinaryOp.AddChecked => Fitted(a + b, type, true),
+      IrBinaryOp.SubtractChecked => Fitted(a - b, type, true),
+      IrBinaryOp.And when a.Low >= 0 || b.Low >= 0 => new(0, a.Low < 0 ? b.High : b.Low < 0 ? a.High : Int128.Min(a.High, b.High)),
+      IrBinaryOp.Remainder when b.And(new(0, 0)) is null => a % b,
+      _ => Interval.Of(type)
+    };
+
+    private Visited Conditional(IrConditional choice) {
+      var reached = this._state is not null;
+      var (condition, holds, fails) = this.Condition(choice.Condition);
+      this._state = holds;
+      var whenTrue = this.Visit(choice.WhenTrue);
+      var after = this._state;
+      this._state = fails;
+      var whenFalse = this.Visit(choice.WhenFalse);
+      this._state = Join(after, this._state);
+      if (reached && condition.Counts && IsPure(condition.Expression) && (holds is null || fails is null))
+        return fails is null ? whenTrue : whenFalse;
+
+      var rebuilt = choice with { Condition = condition.Expression, WhenTrue = whenTrue.Expression, WhenFalse = whenFalse.Expression };
+      if (whenTrue.Range is not { } a || whenFalse.Range is not { } b)
+        return Opaque(rebuilt);
+
+      var range = a.With(b);
+      return new(rebuilt, range, choice.Type == IrType.F64 && whenTrue.Whole is { } x && whenFalse.Whole is { } y
+        ? new IrConditional(condition.Expression, To(range.Storage, x), To(range.Storage, y)) { Origins = choice.Origins }
+        : null, whenTrue.Counts || whenFalse.Counts);
+    }
+
+  }
+
+}

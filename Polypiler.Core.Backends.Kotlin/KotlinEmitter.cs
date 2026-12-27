@@ -169,6 +169,9 @@ public static partial class KotlinEmitter {
   /// type, operation, control construct or name Kotlin cannot carry. Empty when the module can be emitted.
   /// </returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, KotlinProfile profile, KotlinCapabilities? capabilities = null) {
+    if (AlternativeSelection.Refusals(module, "Kotlin") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(module);
@@ -176,7 +179,7 @@ public static partial class KotlinEmitter {
     if (problems.Count > 0)
       return problems;
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in Kotlin profile '{profile.Name}'") with { Cause = $"function {function}" })];
@@ -194,6 +197,11 @@ public static partial class KotlinEmitter {
     var streams = IrStreams.Of(module);
     if (streams.Count > 0)
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in Kotlin profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in Kotlin profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile, capabilities ?? KotlinCapabilities.Standard, FloatMode.Accurate);
     writer.Module(module);
@@ -230,6 +238,8 @@ public static partial class KotlinEmitter {
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, KotlinProfile profile, FloatMode mode, KotlinCapabilities? capabilities = null) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
     var table = capabilities ?? KotlinCapabilities.Standard;
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, table));

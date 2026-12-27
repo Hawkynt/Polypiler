@@ -1,0 +1,21 @@
+(CompilationUnit 1:1
+  (Class 1:1 "LexUnicodeEscape"
+    (Modifiers 1:1)
+    (Body 1:24
+      (Field 1:26
+        (Modifiers 1:26)
+        (PrimitiveType 1:26 "char")
+        (Variable 1:31 "c"
+          (Literal 1:35 "'A'")
+        )
+      )
+      (Field 1:47
+        (Modifiers 1:47)
+        (PrimitiveType 1:47 "int")
+        (Variable 1:51 "b"
+          (Literal 1:60 "1")
+        )
+      )
+    )
+  )
+)

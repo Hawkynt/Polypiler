@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Backends.CSharp.Syntax;
@@ -26,6 +27,14 @@ public static class CSharpHostRows {
 }
 
 public static partial class CSharpEmitter {
+
+  /// <summary>A host operation as the writer writes it, outside any module: how a test reaches the arms of its switches (#2978).</summary>
+  internal static CsExpression HostOperation(IrHost operation) => Bare().HostNode(operation)!.Value.Node;
+
+  /// <summary>An operation as the writer writes one of the files, outside any module (#2978).</summary>
+  internal static CsExpression FileOperation(IrHost operation) => Bare().FileNode(operation);
+
+  private static Writer Bare() => new(new IrModule("Host", []), CSharpProfile.Net100, CSharpCapabilities.Default, [], FloatMode.Accurate);
 
   private const string Environment = "global::System.Environment.";
 
@@ -65,9 +74,11 @@ public static partial class CSharpEmitter {
     /// <summary>
     /// A host operation, or <see langword="null"/> for any other expression: the arguments after the
     /// program, a write in UTF-8 to standard output or error through the nested class <c>HostStreams</c>, <c>Environment.Exit</c>, an
-    /// environment variable, the platform and the program's full path; the files through the nested class <c>HostFile</c>.
+    /// environment variable, the platform and the program's full path, a random number through the nested class <c>HostRandom</c>,
+    /// secure random bytes through <c>HostSecureRandom</c> (#2687);
+    /// the files through the nested class <c>HostFile</c>.
     /// </summary>
-    private (CsExpression Node, int Binding)? HostNode(IrExpr expression) {
+    internal (CsExpression Node, int Binding)? HostNode(IrExpr expression) {
       if (expression is not IrHost operation)
         return null;
 
@@ -80,8 +91,12 @@ public static partial class CSharpEmitter {
         IrHostOp.Environment => new CsInvocation(CSharpFragments.Expression(Environment + "GetEnvironmentVariable"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Platform => CSharpFragments.Expression(this._table.HasApi(CSharpHostRows.RuntimeInformation, this._profile) ? RuntimePlatform : FrameworkPlatform),
         IrHostOp.Program => CSharpFragments.Expression($"global::System.IO.Path.GetFullPath({Environment}GetCommandLineArgs()[0])"),
+        IrHostOp.Random => new CsInvocation(new CsMemberAccess(CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostRandomName)), "Next"), []),
+        IrHostOp.SecureRandomBytes => new CsInvocation(new CsMemberAccess(CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostSecureRandomName)), "Bytes"), [this.Stored(operation.Arguments[0])]),
         _ when IrHostOperations.IsClock(operation.Op) => this.ClockNode(operation),
-        _ => this.FileNode(operation)
+        _ when IrHostOperations.IsFile(operation.Op) => this.FileNode(operation),
+        // An operation without an arm is a defect of this switch, never an operation of the files (#2978).
+        _ => throw Unwritten(operation)
       };
       return (node with { Type = operation.Type }, Primary);
     }
@@ -103,14 +118,16 @@ public static partial class CSharpEmitter {
     /// <summary>
     /// An operation of the files: <c>HostFile.Open</c> with the mode, the encoding and the newline
     /// handling as numbers, the read and write of text or bytes by the kind of the file, its close,
-    /// <c>HostFile.Exists</c>, <c>HostFile.Remove</c>, standard input as <c>HostFile.Input</c>, and the
+    /// <c>HostFile.Exists</c>, <c>HostFile.Remove</c>, standard input as <c>HostFile.Input</c>, the
     /// directories' <c>HostFile.MakeDirectory</c>, <c>HostFile.RemoveDirectory</c>, <c>HostFile.List</c>
-    /// and <c>HostFile.Size</c> (#1942).
+    /// and <c>HostFile.Size</c> (#1942), and the status of a path, <c>HostFile.IsDirectory</c>,
+    /// <c>HostFile.Modified</c>, <c>HostFile.Rename</c> and <c>HostFile.WorkingDirectory</c> (#2720), and a
+    /// file as a stream of bytes, <c>HostFile.StreamOpen</c> and <c>HostFile.StreamCreate</c> (#2745).
     /// </summary>
-    private CsExpression FileNode(IrHost operation) {
+    internal CsExpression FileNode(IrHost operation) {
       var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostFileName));
-      if (operation.Op == IrHostOp.Input)
-        return new CsInvocation(new CsMemberAccess(type, "Input"), []);
+      if (operation.Op is IrHostOp.Input or IrHostOp.WorkingDirectory or IrHostOp.Rename or IrHostOp.StreamOpen or IrHostOp.StreamCreate)
+        return new CsInvocation(new CsMemberAccess(type, operation.Op.ToString()), [.. operation.Arguments.Select(this.Stored)]);
 
       var binary = operation.Arguments[0].Type == IrHostFiles.BinaryFileType;
       return operation.Op switch {
@@ -123,9 +140,15 @@ public static partial class CSharpEmitter {
         IrHostOp.Read or IrHostOp.ReadLine => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "ReadBytes" : "ReadText"), [new CsBooleanLiteral(operation.Op == IrHostOp.ReadLine)]),
         IrHostOp.WriteFile => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "WriteBytes" : "WriteText"), [this.Stored(operation.Arguments[1])]),
         IrHostOp.Close => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), "Close"), []),
-        _ => new CsInvocation(new CsMemberAccess(type, operation.Op.ToString()), [this.Stored(operation.Arguments[0])])
+        IrHostOp.Exists or IrHostOp.Remove or IrHostOp.MakeDirectory or IrHostOp.RemoveDirectory or IrHostOp.List or IrHostOp.Size or IrHostOp.IsDirectory or IrHostOp.Modified
+          => new CsInvocation(new CsMemberAccess(type, operation.Op.ToString()), [this.Stored(operation.Arguments[0])]),
+        _ => throw Unwritten(operation)
       };
     }
+
+    /// <summary>The failure of a host operation the switches have no arm for (#2978): a defect of the backend, which writes no other operation in its place.</summary>
+    private static ArgumentException Unwritten(IrHost operation)
+      => new($"The host operation '{IrHostOperations.Name(operation.Op)}' has no form in the C# backend.", nameof(operation));
 
   }
 

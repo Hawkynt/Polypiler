@@ -1,0 +1,21 @@
+(CompilationUnit 1:1
+  (Class 1:1 "LexEscapes"
+    (Modifiers 1:1)
+    (Body 1:18
+      (Field 1:20
+        (Modifiers 1:20)
+        (ClassType 1:20 "String")
+        (Variable 1:27 "s"
+          (Literal 1:31 "\"\\b\\t\\n\\f\\r\\s\\\"\\'\\\\\\0\\12\\377\\400\"")
+        )
+      )
+      (Field 1:66
+        (Modifiers 1:66)
+        (PrimitiveType 1:66 "char")
+        (Variable 1:71 "c"
+          (Literal 1:75 "'\\t'")
+        )
+      )
+    )
+  )
+)

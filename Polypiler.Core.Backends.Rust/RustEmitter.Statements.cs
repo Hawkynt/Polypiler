@@ -17,38 +17,47 @@ public static partial class RustEmitter {
     /// </summary>
     private void Statements(IReadOnlyList<IrStmt> statements, List<RsStatement> into) {
       for (var index = 0; index < statements.Count; ++index) {
-        if (this.ValueLoop(statements, index) is { } valued) {
-          into.Add(valued);
+        var start = index;
+        if (this.StatementsAt(statements, ref index, into))
           return;
-        }
 
-        if (this.InclusiveLoop(statements, index) is { } inclusive) {
-          into.Add(inclusive);
-          index += 2;
-          continue;
-        }
-
-        if (this.CountedLoop(statements, index) is { } counted) {
-          into.Add(counted);
-          ++index;
-          continue;
-        }
-
-        if (this.ParallelLoop(statements, index, out var consumed) is { } parallel) {
-          into.Add(parallel);
-          index += consumed - 1;
-          continue;
-        }
-
-        if (this.SplitViews(statements, index) is { } split) {
-          into.Add(split);
-          ++index;
-          continue;
-        }
-
-        if (this.Statement(statements[index], into))
-          return;
+        if (this._dropsAfter.Count > 0)
+          this.DropGuards(statements.Skip(start).Take(index - start + 1), into);
       }
+    }
+
+    /// <summary>Writes the statement at a position, or the run of statements one Rust statement stands for, leaving the position at the last of them; <see langword="true"/> when control never goes on after it.</summary>
+    private bool StatementsAt(IReadOnlyList<IrStmt> statements, ref int index, List<RsStatement> into) {
+      if (this.ValueLoop(statements, index) is { } valued) {
+        into.Add(valued);
+        return true;
+      }
+
+      if (this.InclusiveLoop(statements, index) is { } inclusive) {
+        into.Add(inclusive);
+        index += 2;
+        return false;
+      }
+
+      if (this.CountedLoop(statements, index) is { } counted) {
+        into.Add(counted);
+        ++index;
+        return false;
+      }
+
+      if (this.ParallelLoop(statements, index, out var consumed) is { } parallel) {
+        into.Add(parallel);
+        index += consumed - 1;
+        return false;
+      }
+
+      if (this.SplitViews(statements, index) is { } split) {
+        into.Add(split);
+        ++index;
+        return false;
+      }
+
+      return this.Statement(statements[index], into);
     }
 
     private RsBlock Block(IReadOnlyList<IrStmt> statements) {
@@ -68,11 +77,24 @@ public static partial class RustEmitter {
       }
     }
 
+    /// <summary>
+    /// Whether a block declares a variable that names a field's array, which holds the field's cell borrowed while it lives
+    /// (stream/darkcrypt-dicing.js, <c>{ const c1 = this.ckey1; ... }</c>): the block is a Rust block, the borrow ending
+    /// with it as the variable's scope does. The verifier keeps every variable a block declares inside it.
+    /// </summary>
+    private bool HoldsBorrow(IrBlock block) => block.Statements.OfType<IrDeclare>().Any(declare => this.IsFieldAlias(declare.Local));
+
     /// <summary>The statement of the IR being written, the innermost one, for the analyses that ask where in the function a read stands.</summary>
     private IrStmt? _statement;
 
     private bool StatementOf(IrStmt statement, List<RsStatement> into) {
       switch (statement) {
+        case IrBlock block when this.HoldsBorrow(block): {
+          var inner = new List<RsStatement>();
+          this.Statements(block.Statements, inner);
+          into.Add(new RsExpressionStatement(new RsBlockExpression(new RsBlock(inner, null))));
+          return Diverges(into[^1]);
+        }
         case IrBlock block: {
           var before = into.Count;
           this.Statements(block.Statements, into);
@@ -104,15 +126,21 @@ public static partial class RustEmitter {
         case IrExprStmt { Expression: IrStep { Target: IrLocalRef { Local: var stepped } } step } when this._shared.Contains(stepped):
           into.Add(new RsExpressionStatement(this.SharedStep(stepped, step, true)));
           return false;
+        // A closure gives a string as a vector of its own: a borrow would outlive the temporary it borrows, the character
+        // s.charAt(k++) of classical/bazeries.js gives in a closure called at once (#2813).
         case IrReturn result when this._closureResults.Count > 0:
-          into.Add(new RsExpressionStatement(new RsReturn(result.Value is null ? null : this.Argument(result.Value))));
+          into.Add(new RsExpressionStatement(new RsReturn(result.Value switch {
+            null => null,
+            { Type.IsString: true } text => this.StringValue(text),
+            var value => this.Argument(value)
+          })));
           return true;
         case IrDeclare { Local.Type.IsLazySequence: true } declare:
           this.SequenceDeclaration(declare, into);
           return false;
         case IrDeclare declare:
           into.Add(new RsLet(this._locals[declare.Local], this._mutable.Contains(declare) || this.IsWrittenVector(declare.Local) || this._fieldWritten.Contains(declare.Local) || this.IsChangedCollection(declare.Local) && !this.IsBorrowedCollection(declare.Local)
-            || this.IsFieldAlias(declare.Local) && this._arrayFacts.MutableLocals.Contains(declare.Local) && this._arrayFacts.FieldAliases[declare.Local].Target.Type is { IsObject: true } owner && !this.IsPlain(owner)
+            || this.IsFieldAlias(declare.Local) && this._arrayFacts.MutableLocals.Contains(declare.Local) && (this._takenAliases.Contains(declare.Local) || this._arrayFacts.FieldAliases[declare.Local].Target.Type is { IsObject: true } owner && !this.IsPlain(owner))
             || this.IsMutatedObject(declare.Local), this.LocalType(declare.Local),
             declare.Initializer switch {
               null => null,
@@ -124,7 +152,7 @@ public static partial class RustEmitter {
               var value when declare.Local.Type.IsView => this.ViewSource(value, this.WritesView(declare.Local)),
               var value when declare.Local.Type.IsFunction => this.FunctionValue(value),
               var value when declare.Local.Type.IsCollection && this.IsBorrowedCollection(declare.Local) => this.BorrowedCollection(declare.Local, value),
-              var value when declare.Local.Type.IsCollection => this.CollectionValue(value),
+              var value when declare.Local.Type.IsCollection => this.CollectionValue(value, declare.Local),
               var value => this.Expression(value)
             }));
           return false;
@@ -164,6 +192,14 @@ public static partial class RustEmitter {
         case IrAssign { Local.Type.IsString: true } assign when !this.IsNullableString(assign.Local) && this.Appended(assign.Local, assign.Value) is { } appended:
           into.AddRange(appended);
           return false;
+        case IrAssign assign when this.BorrowsWhatItAssigns(assign) && this.Assignment(assign.Local, assign.Value) is RsAssign stepped: {
+          // `node = node.next`, `temp = [SBOX[temp[1]], ..]`: the borrow of the field or of the shared vector lives to the end
+          // of the statement, which may not assign the variable it borrows (E0506); the value is bound first.
+          var next = this.Temporary("next");
+          into.Add(new RsLet(next, false, null, stepped.Value));
+          into.Add(new RsExpressionStatement(stepped with { Value = new RsPath(next) { Type = assign.Local.Type } }));
+          return false;
+        }
         case IrAssign assign:
           into.Add(new RsExpressionStatement(this.Assignment(assign.Local, assign.Value)));
           return false;
@@ -175,6 +211,9 @@ public static partial class RustEmitter {
         case IrExprStmt { Expression: IrAwait { Operand: IrAsync { Op: IrAsyncOp.WhenAll } all, Type.Kind: IrTypeKind.Void } }:
           foreach (var task in all.Arguments)
             into.Add(new RsExpressionStatement(this.AwaitCall((IrCall)task)));
+          return false;
+        case IrExprStmt { Expression: IrHost { Op: IrHostOp.WriteOutput or IrHostOp.WriteError, Arguments: [{ Type.IsString: true }] } host }:
+          this.HostWrite(host, into);
           return false;
         case IrExprStmt expression: {
           var written = this.Expression(expression.Expression);
@@ -285,6 +324,16 @@ public static partial class RustEmitter {
     private RsExpression Leaving(RsExpression? value) => this.FinallyReturn(value) ?? this.Returned(value);
 
     /// <summary>
+    /// Whether a variable is given a value that borrows what it holds: an object read through one of its fields,
+    /// <c>node = node.left</c>, or a shared collection read, <c>temp = [SBOX[temp[1]], ..]</c>.
+    /// </summary>
+    private bool BorrowsWhatItAssigns(IrAssign assign) {
+      bool Names(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrLocalRef reference && reference.Local == assign.Local);
+      return assign.Local.Type.IsObject ? IrTree.Nodes(assign.Value).OfType<IrFieldLoad>().Any(load => Names(load.Target))
+        : this.IsSharedCollection(assign.Local.Type) && Names(assign.Value);
+    }
+
+    /// <summary>
     /// An assignment; where the value is an operator on the variable itself that Rust has a compound
     /// form for and that is not an integer's wrapping arithmetic - a bitwise operator, or arithmetic on
     /// floating-point numbers - the compound assignment <c>x ^= v</c>, as clippy's <c>assign_op_pattern</c> asks.
@@ -302,17 +351,21 @@ public static partial class RustEmitter {
       if (local.Type.IsFunction)
         return new RsAssign(place, "=", this.FunctionValue(value));
       if (local.Type.IsCollection)
-        return new RsAssign(place, "=", this.CollectionValue(value));
+        return new RsAssign(place, "=", this.CollectionValue(value, local));
       if (value is IrBinary { Left: IrLocalRef self } binary && self.Local == local && Compound(binary) is { } op)
-        return new RsAssign(place, op + "=", this.Operand(this.Expression(binary.Right), 2));
+        return new RsAssign(place, op + "=", this.CompoundOperand(this.Expression(binary.Right)));
       if (value is IrBinary { Right: IrLocalRef other } swapped && other.Local == local && Compound(swapped) is { } bitwise && bitwise is "&" or "|" or "^")
-        return new RsAssign(place, bitwise + "=", this.Operand(this.Expression(swapped.Left), 2));
+        return new RsAssign(place, bitwise + "=", this.CompoundOperand(this.Expression(swapped.Left)));
 
       return new RsAssign(place, "=", this.Expression(value));
     }
 
-    /// <summary>The operator of a compound assignment for a binary node, or <see langword="null"/>.</summary>
+    /// <summary>The operator of a compound assignment for a binary node, or <see langword="null"/>; none of a <c>bigint</c>, whose operators are helpers.</summary>
+    /// <summary>The operand of a compound assignment: a choice or a block as it is, which needs no parentheses there (rustc's <c>unused_parens</c>), anything else as precedence asks.</summary>
+    private RsExpression CompoundOperand(RsExpression operand) => operand is RsIf or RsMatch or RsBlockExpression ? operand : this.Operand(operand, 2);
+
     private static string? Compound(IrBinary binary) => binary.Op switch {
+      _ when binary.Type.IsBigInt => null,
       IrBinaryOp.And => "&",
       IrBinaryOp.Or => "|",
       IrBinaryOp.Xor => "^",

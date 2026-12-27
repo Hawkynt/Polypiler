@@ -26,6 +26,8 @@
       "state": "planned",
       "fixtures": 0,
       "evidence": null,
+      "fallbackRung": null,
+      "evidenceClass": null,
       "limitations": []
     }
   ]

@@ -13,7 +13,7 @@ namespace Polypiler.Core.Backends.Mos6502.Assembly;
 /// </summary>
 /// <remarks>
 /// The relaxation loop converts the one of <c>Mos6502Assembler.Assemble</c> in Hawkynt's PB-Compiler
-/// (commit <c>0d73acbea185a2597357d53f7ce9acb44758ba76</c>, LGPL-3.0-or-later; see <c>THIRD_PARTY_NOTICES.md</c>).
+/// (commit <c>8e2e306416a9cc53b55e049126cdb5bb4563e66e</c>, LGPL-3.0-or-later; see <c>THIRD_PARTY_NOTICES.md</c>).
 /// </remarks>
 public sealed class BranchRelaxation {
 

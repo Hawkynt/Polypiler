@@ -17,7 +17,8 @@ public static partial class VBScriptEmitter {
         if (own.Contains(captured))
           this._boxedLocals.Add(captured);
 
-      foreach (var expr in DirectExpressions(body)) {
+      var filled = DirectExpressions(body).Select(FilledOnTheSpot).OfType<IrExpr>().ToHashSet(ReferenceEqualityComparer.Instance);
+      foreach (var expr in DirectExpressions(body).Where(expr => !filled.Contains(expr))) {
         if (expr is IrIntrinsic { Op: IrIntrinsicOp.AddressOf, Arguments: [IrLocalRef target] } && own.Contains(target.Local))
           this._addrBoxedLocals.Add(target.Local);
         else if (expr is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Pin, Arguments: [IrLocalRef arrTarget, ..] }
@@ -143,6 +144,7 @@ public static partial class VBScriptEmitter {
       this._tryBodyDepth = 0;
       this._activeCatchErrVar = null;
       this._localTaken.Add("Invoke");
+      this.ReserveUsedNames(lambda.Body);
 
       var cls = new StringBuilder();
       cls.Append("Class ").Append(className).Append('\n');
@@ -343,6 +345,7 @@ public static partial class VBScriptEmitter {
       this._localTaken.Add("Enumerate");
       this._localTaken.Add("ply_yields");
       this._localTaken.Add("m_done");
+      this.ReserveUsedNames(function.Body);
 
       if (!this.CheckType(function.ReturnType, function.Name))
         return "";

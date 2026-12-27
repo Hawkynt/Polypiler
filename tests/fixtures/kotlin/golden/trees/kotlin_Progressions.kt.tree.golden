@@ -1,0 +1,55 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 7:1, Body: KBlock(At: 7:46, Statements: [
+    KVariable(At: 8:5, Initializer: KInteger(At: 8:13, Value: 0), Mutable: true, Name: "s")
+    KFor(At: 9:5, Body: KAssignment(At: 9:25, Operator: "=", Target: KName(At: 9:25, Name: "s"), Value: KBinary(At: 9:35, Left: KBinary(At: 9:31, Left: KName(At: 9:29, Name: "s"), Operator: "*", Right: KInteger(At: 9:33, Value: 3)), Operator: "+", Right: KName(At: 9:37, Name: "line"))), Range: KName(At: 9:18, Name: "lines"), Variable: "line")
+    KReturn(At: 10:5, Value: KName(At: 10:12, Name: "s"))]), Modifiers: [
+    "private"], Name: "fold", Parameters: [
+    KParameter(At: 7:18, Name: "lines", Type: KTypeRef(At: 7:25, Name: "IntProgression"))], Result: KTypeRef(At: 7:42, Name: "Int"))
+  KFunction(At: 13:1, Body: KBlock(At: 13:72, Statements: [
+    KVariable(At: 14:5, Initializer: KMember(At: 14:22, Name: "first", Receiver: KName(At: 14:17, Name: "lines")), Mutable: true, Name: "start")
+    KVariable(At: 15:5, Initializer: KInteger(At: 15:16, Value: 0), Mutable: true, Name: "seen")
+    KFor(At: 16:5, Body: KBlock(At: 16:25, Statements: [
+      KExpressionStatement(At: 17:9, Expression: KIf(At: 17:9, Condition: KCall(Arguments: [
+        KName(At: 17:20, Name: "line")], At: 17:19, Callee: KName(At: 17:13, Name: "bright")), Else: KBlock(At: 19:16, Statements: [
+        KAssignment(At: 20:13, Operator: "=", Target: KName(At: 20:13, Name: "start"), Value: KBinary(At: 20:26, Left: KName(At: 20:21, Name: "line"), Operator: "+", Right: KMember(At: 20:33, Name: "step", Receiver: KName(At: 20:28, Name: "lines"))))]), Then: KBlock(At: 17:27, Statements: [
+        KExpressionStatement(At: 18:13, Expression: KIf(At: 18:13, Condition: KBinary(At: 18:24, Left: KPrefix(At: 18:17, Operand: KName(At: 18:19, Name: "seen"), Operator: "++"), Operator: ">", Right: KInteger(At: 18:26, Value: 1)), Then: KReturn(At: 18:29, Value: KName(At: 18:36, Name: "start"))))])))]), Range: KName(At: 16:18, Name: "lines"), Variable: "line")
+    KReturn(At: 23:5, Value: KPrefix(At: 23:12, Operand: KInteger(At: 23:13, Value: 1), Operator: "-"))]), Modifiers: [
+    "private"], Name: "edge", Parameters: [
+    KParameter(At: 13:18, Name: "lines", Type: KTypeRef(At: 13:25, Name: "IntProgression"))
+    KParameter(At: 13:41, Name: "bright", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 13:50, Name: "Int")
+      KTypeRef(At: 13:58, Name: "Boolean")], At: 13:49, IsFunction: true, Name: "->"))], Result: KTypeRef(At: 13:68, Name: "Int"))
+  KFunction(At: 26:1, Expression: KBinary(At: 26:69, Left: KBinary(At: 26:48, Left: KCall(Arguments: [
+    KBinary(At: 26:30, Left: KInteger(At: 26:28, Value: 0), Operator: "until", Right: KBinary(At: 26:39, Left: KName(At: 26:37, Name: "a"), Operator: "and", Right: KInteger(At: 26:43, Value: 15)))], At: 26:27, Callee: KName(At: 26:23, Name: "fold")), Operator: "+", Right: KCall(Arguments: [
+    KBinary(At: 26:56, Left: KInteger(At: 26:55, Value: 0), Operator: "..", Right: KBinary(At: 26:61, Left: KName(At: 26:59, Name: "a"), Operator: "and", Right: KInteger(At: 26:65, Value: 7)))], At: 26:54, Callee: KName(At: 26:50, Name: "fold"))), Operator: "+", Right: KCall(Arguments: [
+    KBinary(At: 26:78, Left: KInteger(At: 26:76, Value: 1), Operator: "..<", Right: KBinary(At: 26:85, Left: KName(At: 26:83, Name: "a"), Operator: "and", Right: KInteger(At: 26:89, Value: 7)))], At: 26:75, Callee: KName(At: 26:71, Name: "fold"))), Name: "up", Parameters: [
+    KParameter(At: 26:8, Name: "a", Type: KTypeRef(At: 26:11, Name: "Int"))], Result: KTypeRef(At: 26:17, Name: "Int"))
+  KFunction(At: 28:1, Expression: KBinary(At: 28:51, Left: KCall(Arguments: [
+    KBinary(At: 28:41, Left: KBinary(At: 28:33, Left: KName(At: 28:31, Name: "a"), Operator: "and", Right: KInteger(At: 28:37, Value: 15)), Operator: "downTo", Right: KInteger(At: 28:48, Value: 0))], At: 28:29, Callee: KName(At: 28:25, Name: "fold")), Operator: "+", Right: KCall(Arguments: [
+    KBinary(At: 28:79, Left: KBinary(At: 28:61, Left: KInteger(At: 28:58, Value: 20), Operator: "downTo", Right: KBinary(At: 28:71, Left: KName(At: 28:69, Name: "a"), Operator: "and", Right: KInteger(At: 28:75, Value: 15))), Operator: "step", Right: KInteger(At: 28:84, Value: 3))], At: 28:57, Callee: KName(At: 28:53, Name: "fold"))), Name: "down", Parameters: [
+    KParameter(At: 28:10, Name: "a", Type: KTypeRef(At: 28:13, Name: "Int"))], Result: KTypeRef(At: 28:19, Name: "Int"))
+  KFunction(At: 30:1, Expression: KBinary(At: 30:85, Left: KBinary(At: 30:55, Left: KCall(Arguments: [
+    KBinary(At: 30:47, Left: KBinary(At: 30:34, Left: KInteger(At: 30:33, Value: 0), Operator: "..", Right: KBinary(At: 30:39, Left: KName(At: 30:37, Name: "a"), Operator: "and", Right: KInteger(At: 30:43, Value: 31))), Operator: "step", Right: KInteger(At: 30:52, Value: 4))], At: 30:32, Callee: KName(At: 30:28, Name: "fold")), Operator: "+", Right: KMember(At: 30:79, Name: "last", Receiver: KBinary(At: 30:72, Left: KBinary(At: 30:59, Left: KInteger(At: 30:58, Value: 0), Operator: "..", Right: KBinary(At: 30:64, Left: KName(At: 30:62, Name: "a"), Operator: "and", Right: KInteger(At: 30:68, Value: 31))), Operator: "step", Right: KInteger(At: 30:77, Value: 4)))), Operator: "+", Right: KMember(At: 30:115, Name: "last", Receiver: KBinary(At: 30:108, Left: KBinary(At: 30:99, Left: KBinary(At: 30:91, Left: KName(At: 30:89, Name: "a"), Operator: "and", Right: KInteger(At: 30:95, Value: 31)), Operator: "downTo", Right: KInteger(At: 30:106, Value: 0)), Operator: "step", Right: KInteger(At: 30:113, Value: 5)))), Name: "stepped", Parameters: [
+    KParameter(At: 30:13, Name: "a", Type: KTypeRef(At: 30:16, Name: "Int"))], Result: KTypeRef(At: 30:22, Name: "Int"))
+  KFunction(At: 32:1, Expression: KBinary(At: 32:52, Left: KCall(At: 32:49, Callee: KMember(At: 32:41, Name: "isEmpty", Receiver: KBinary(At: 32:33, Left: KName(At: 32:31, Name: "a"), Operator: "until", Right: KInteger(At: 32:39, Value: 3)))), Operator: "||", Right: KCall(At: 32:75, Callee: KMember(At: 32:67, Name: "isEmpty", Receiver: KBinary(At: 32:58, Left: KName(At: 32:56, Name: "a"), Operator: "downTo", Right: KInteger(At: 32:65, Value: 9))))), Name: "empty", Parameters: [
+    KParameter(At: 32:11, Name: "a", Type: KTypeRef(At: 32:14, Name: "Int"))], Result: KTypeRef(At: 32:20, Name: "Boolean"))
+  KFunction(At: 34:1, Expression: KBinary(At: 34:127, Left: KBinary(At: 34:72, Left: KCall(Arguments: [
+    KBinary(At: 34:55, Left: KBinary(At: 34:44, Left: KMember(At: 34:33, Name: "MAX_VALUE", Receiver: KName(At: 34:30, Name: "Int")), Operator: "-", Right: KBinary(At: 34:49, Left: KName(At: 34:47, Name: "a"), Operator: "and", Right: KInteger(At: 34:53, Value: 3))), Operator: "..", Right: KMember(At: 34:60, Name: "MAX_VALUE", Receiver: KName(At: 34:57, Name: "Int")))], At: 34:29, Callee: KName(At: 34:25, Name: "fold")), Operator: "+", Right: KCall(Arguments: [
+    KBinary(At: 34:105, Left: KBinary(At: 34:93, Left: KMember(At: 34:82, Name: "MIN_VALUE", Receiver: KName(At: 34:79, Name: "Int")), Operator: "+", Right: KBinary(At: 34:98, Left: KName(At: 34:96, Name: "a"), Operator: "and", Right: KInteger(At: 34:102, Value: 3))), Operator: "downTo", Right: KMember(At: 34:115, Name: "MIN_VALUE", Receiver: KName(At: 34:112, Name: "Int")))], At: 34:78, Callee: KName(At: 34:74, Name: "fold"))), Operator: "+", Right: KCall(Arguments: [
+    KBinary(At: 34:136, Left: KName(At: 34:134, Name: "a"), Operator: "until", Right: KMember(At: 34:145, Name: "MIN_VALUE", Receiver: KName(At: 34:142, Name: "Int")))], At: 34:133, Callee: KName(At: 34:129, Name: "fold"))), Name: "ends", Parameters: [
+    KParameter(At: 34:10, Name: "a", Type: KTypeRef(At: 34:13, Name: "Int"))], Result: KTypeRef(At: 34:19, Name: "Int"))
+  KFunction(At: 36:1, Body: KBlock(At: 36:24, Statements: [
+    KVariable(At: 37:5, Initializer: KBinary(At: 37:29, Left: KBinary(At: 37:21, Left: KName(At: 37:19, Name: "a"), Operator: "and", Right: KInteger(At: 37:25, Value: 31)), Operator: "+", Right: KInteger(At: 37:31, Value: 4)), Name: "height")
+    KVariable(At: 38:5, Initializer: KLambda(At: 38:18, Body: [
+      KExpressionStatement(At: 38:33, Expression: KBinary(At: 38:42, Left: KBinary(At: 38:38, Left: KName(At: 38:33, Name: "line"), Operator: "%", Right: KInteger(At: 38:40, Value: 5)), Operator: "==", Right: KInteger(At: 38:45, Value: 1)))], Parameters: [
+      KParameter(At: 38:20, Name: "line", Type: KTypeRef(At: 38:26, Name: "Int"))]), Name: "bright")
+    KReturn(At: 39:5, Value: KBinary(At: 39:47, Left: KBinary(At: 39:41, Left: KCall(Arguments: [
+      KBinary(At: 39:19, Left: KInteger(At: 39:17, Value: 0), Operator: "until", Right: KName(At: 39:25, Name: "height"))
+      KName(At: 39:33, Name: "bright")], At: 39:16, Callee: KName(At: 39:12, Name: "edge")), Operator: "*", Right: KInteger(At: 39:43, Value: 100)), Operator: "+", Right: KCall(Arguments: [
+      KBinary(At: 39:65, Left: KBinary(At: 39:61, Left: KName(At: 39:54, Name: "height"), Operator: "-", Right: KInteger(At: 39:63, Value: 1)), Operator: "downTo", Right: KInteger(At: 39:72, Value: 0))
+      KName(At: 39:75, Name: "bright")], At: 39:53, Callee: KName(At: 39:49, Name: "edge"))))]), Name: "edges", Parameters: [
+    KParameter(At: 36:11, Name: "a", Type: KTypeRef(At: 36:14, Name: "Int"))], Result: KTypeRef(At: 36:20, Name: "Int"))
+  KFunction(At: 42:1, Expression: KBinary(At: 42:70, Left: KBinary(At: 42:52, Left: KBinary(At: 42:44, Left: KBinary(At: 42:31, Left: KInteger(At: 42:30, Value: 1), Operator: "..", Right: KBinary(At: 42:36, Left: KName(At: 42:34, Name: "a"), Operator: "and", Right: KInteger(At: 42:40, Value: 15))), Operator: "step", Right: KInteger(At: 42:49, Value: 4)), Operator: "==", Right: KBinary(At: 42:62, Left: KBinary(At: 42:57, Left: KInteger(At: 42:56, Value: 1), Operator: "..", Right: KInteger(At: 42:59, Value: 13)), Operator: "step", Right: KInteger(At: 42:67, Value: 4))), Operator: "||", Right: KBinary(At: 42:80, Left: KBinary(At: 42:75, Left: KName(At: 42:74, Name: "a"), Operator: "..", Right: KInteger(At: 42:77, Value: 0)), Operator: "==", Right: KBinary(At: 42:85, Left: KInteger(At: 42:84, Value: 5), Operator: "..", Right: KInteger(At: 42:87, Value: 1)))), Name: "same", Parameters: [
+    KParameter(At: 42:10, Name: "a", Type: KTypeRef(At: 42:13, Name: "Int"))], Result: KTypeRef(At: 42:19, Name: "Boolean"))
+  KFunction(At: 44:1, Expression: KMember(At: 44:40, Name: "last", Receiver: KBinary(At: 44:33, Left: KBinary(At: 44:29, Left: KInteger(At: 44:28, Value: 0), Operator: "..", Right: KInteger(At: 44:31, Value: 9)), Operator: "step", Right: KName(At: 44:38, Name: "a"))), Name: "stepOf", Parameters: [
+    KParameter(At: 44:12, Name: "a", Type: KTypeRef(At: 44:15, Name: "Int"))], Result: KTypeRef(At: 44:21, Name: "Int"))], Package: "progressions")

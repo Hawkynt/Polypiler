@@ -43,7 +43,7 @@ public sealed class IrStringTests {
   public void Type_IsAStorableReferenceToCodeUnits() {
     Assert.That((_str.ToString(), _str.IsString, _str.IsStorable, _str.IsNumeric, IrType.Array(_str).IsStorable, IrType.Array(_str).ToString()),
       Is.EqualTo(("str", true, true, false, true, "str[]")));
-    Assert.That(IrType.Array(IrType.Array(_str)).IsStorable, Is.False);
+    Assert.That(IrType.Array(IrType.Array(_str)).IsStorable, Is.True);
   }
 
   [Test]

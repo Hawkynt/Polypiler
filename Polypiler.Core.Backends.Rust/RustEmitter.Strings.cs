@@ -79,6 +79,8 @@ public static partial class RustEmitter {
       IrLocalRef reference when this.IsBorrowedString(reference) => new RsPath(this._locals[reference.Local]) { Type = IrType.String },
       IrIntrinsic { Op: IrIntrinsicOp.StrFromCodeUnit } unit => new RsReference(false, new RsArray([this.Expression(unit.Arguments[0])])) { Type = IrType.String },
       IrArrayLoad { Array: IrGlobalRef { Global: var locked } } when IsLocked(locked) => new RsReference(false, this.Operand(this.StringValue(text), 15)) { Type = IrType.String },
+      // A string bound for a second read is lent from the variable it is bound to, which the second read names again (#2549).
+      IrBind bind => new RsBlockExpression(new RsBlock([new RsExpressionStatement(this.Assignment(bind.Local, bind.Value))], this.StringArgument(new IrLocalRef(bind.Local)))) { Type = IrType.String },
       IrLocalRef or IrArrayLoad => new RsReference(false, this.StringPlace(text)) { Type = IrType.String },
       _ => new RsReference(false, this.Operand(this.StringValue(text), 15)) { Type = IrType.String }
     };
@@ -153,7 +155,7 @@ public static partial class RustEmitter {
         case IrIntrinsicOp.StrEquals:
           return this.Binary(this.StringPlace(arguments[0]), "==", this.StringPlace(arguments[1]), IrType.Bool);
         case IrIntrinsicOp.StrCompareOrdinal:
-          return this.Cast(new RsMethodCall(this.StringSlice(arguments[0]), "cmp", [this.StringSlice(arguments[1])]), IrType.I32);
+          return this.Cast(new RsCall(new RsPath("Ord::cmp"), [this.StringSlice(arguments[0]), this.StringSlice(arguments[1])]), IrType.I32);
         case IrIntrinsicOp.StrIndexOf:
           return Call("ply_index_of", this.StringArgument(arguments[0]), this.Needle(arguments[1]), arguments.Count > 2 ? this.Expression(arguments[2]) : new RsLiteral("0"));
         case IrIntrinsicOp.StrLastIndexOf:

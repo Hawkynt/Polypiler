@@ -167,6 +167,10 @@ public static partial class RustEmitter {
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
 
     var result = RustTargetPasses.Pipeline.Run(crate!, profile, passes);
+    // The shapes clippy warns about are written its way (#2897), and a binding is unread (#2880), only once the passes are
+    // done with the tree, whichever of them ran.
+    static RsFile Finished(RsFile file) => RustUnusedBindings.Run(RustLintShapes.Run(file));
+    result = result with { Tree = result.Tree with { Root = Finished(result.Tree.Root), Module = Finished(result.Tree.Module) } };
     // The modules are made after the passes, which see one module; Check refused what cannot be placed.
     var placed = Modules.Split(Lints.Allowed(result.Tree), writer!.Placement, writer.InRoot);
     return (result with { Tree = placed }, writer.Helpers);
@@ -179,12 +183,15 @@ public static partial class RustEmitter {
   /// <param name="options">The package and its tests.</param>
   /// <returns>The findings of <see cref="IrVerifier"/>, or one diagnostic per construct the profile cannot write.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, RustProfile profile, RustCapabilities? capabilities = null, RustEmitOptions? options = null) {
+    if (AlternativeSelection.Refusals(module, "Rust") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Rust").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in Rust profile '{profile.Name}' (in function {function})"))];
@@ -202,6 +209,11 @@ public static partial class RustEmitter {
     var streams = IrStreams.Of(module);
     if (streams.Count > 0)
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in Rust profile '{profile.Name}' (in {name})"))];
+
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in Rust profile '{profile.Name}' (in {name})"))];
 
     return Written(module, profile, capabilities ?? RustCapabilities.Default, options ?? RustEmitOptions.Default).Writer.Problems;
   }
@@ -293,9 +305,18 @@ public static partial class RustEmitter {
   /// <param name="implementations">Gives the libraries as one module; asked only when needed.</param>
   /// <param name="profile">The profile.</param>
   /// <param name="capabilities">The table; the default one when <see langword="null"/>.</param>
+  /// <param name="passes">Whether O0030 (<see cref="IntegralFloatNarrowing"/>) runs; it does by default.</param>
   /// <returns>The module to emit.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, RustProfile profile, RustCapabilities? capabilities = null) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, RustProfile profile, RustCapabilities? capabilities = null, TargetPassOptions? passes = null) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
+    // A loop over a local list of fields whose rows it writes, one copy of its body per field (#2891).
+    module = Polypiler.Core.Backends.Rust.Emit.FieldListLoops.Run(module);
+    // A variable given its own value, through a constant condition too, is no store (#2897).
+    module = Polypiler.Core.Backends.Rust.Emit.SelfAssignments.Run(module);
+    // O0030 before the floats are legalized: integral float arithmetic as i64 and i32.
+    module = IntegralFloatNarrowing.Run(module, IrType.I64, passes);
     var table = capabilities ?? RustCapabilities.Default;
     // An optional of an array, a string, an object or a function value is the Option the reference
     // that may be null already is (#1756); a list's stays an optional of the shared list.
@@ -303,7 +324,9 @@ public static partial class RustEmitter {
     module = IrOptionalReferences.ToNullable(IrMissingSets.ToStructs(module), held => !held.IsList);
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, table));
     LibraryRewrite helpers = (expression, calls) => expression is IrIntrinsic intrinsic && !Writes(intrinsic, profile, table) ? Library(intrinsic, calls) : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    var lowered = LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    // O0030 again over the helpers of the library the legalization adds (MaximumDouble), so a second legalization finds nothing to do.
+    return IntegralFloatNarrowing.Run(lowered, IrType.I64, passes);
   }
 
   /// <summary>The helper of the library for an intrinsic the profile does not write, or <see langword="null"/> where there is none.</summary>
@@ -435,13 +458,14 @@ public static partial class RustEmitter {
     var generalized = GeneralizedExports(module, profile.Edition);
     var root = options?.CrateRoot == true || moduleName is "lib" or "main";
     var names = module.Functions.Select(function => RustNames.Snake(function.Name, profile.Edition)).ToHashSet(StringComparer.Ordinal);
+    var kept = Writer.CaseKept([.. module.Functions.Where(function => function.IsPublic && !IrGenerics.IsInstance(function.Name))], profile.Edition);
     foreach (var function in module.Functions.Where(function => function.IsPublic)) {
       if (generalized.TryGetValue(function.Name, out var generic)) {
         exports[function.Name] = root ? generic : $"{moduleName}::{generic}";
         continue;
       }
 
-      var name = RustNames.Snake(function.Name, profile.Edition);
+      var name = kept.Contains(function.Name) ? function.Name : RustNames.Snake(function.Name, profile.Edition);
       if (!taken.Add(name))
         continue;
 

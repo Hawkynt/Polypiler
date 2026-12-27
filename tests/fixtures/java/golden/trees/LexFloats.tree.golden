@@ -1,0 +1,42 @@
+(CompilationUnit 1:1
+  (Class 1:1 "LexFloats"
+    (Modifiers 1:1)
+    (Body 1:17
+      (Field 1:19
+        (Modifiers 1:19)
+        (PrimitiveType 1:19 "double")
+        (Variable 1:26 "a"
+          (Literal 1:30 "1e308")
+        )
+        (Variable 1:37 "b"
+          (Literal 1:41 "4.9e-324")
+        )
+        (Variable 1:51 "c"
+          (Literal 1:55 ".5")
+        )
+        (Variable 1:59 "d"
+          (Literal 1:63 "1.")
+        )
+        (Variable 1:67 "e"
+          (Literal 1:71 "1d")
+        )
+        (Variable 1:75 "f"
+          (Literal 1:79 "1D")
+        )
+        (Variable 1:83 "g"
+          (Literal 1:87 "1_0.0_1e1_0")
+        )
+      )
+      (Field 1:100
+        (Modifiers 1:100)
+        (PrimitiveType 1:100 "float")
+        (Variable 1:106 "h"
+          (Literal 1:110 "3.4028235e38f")
+        )
+        (Variable 1:125 "i"
+          (Literal 1:129 "1.4e-45F")
+        )
+      )
+    )
+  )
+)

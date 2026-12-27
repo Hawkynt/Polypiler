@@ -31,7 +31,7 @@ public sealed class IrObserverTests {
     }));
   }
 
-  /// <summary>Values are integers, truth values and pointers; anything else, a trap and a missing variable are no value.</summary>
+  /// <summary>Values are integers, truth values, floating-point numbers and pointers; anything else, a trap and a missing variable are no value.</summary>
   [Test]
   public void Values_AreObservedByType() {
     var pointer = new IrLocal("p", IrType.Pointer(IrType.U32));
@@ -48,6 +48,8 @@ public sealed class IrObserverTests {
         values.Add(state.Value(new IrStrConst("s")));
         values.Add(state.Value(Op(IrBinaryOp.Divide, K(1), K(0))));
         values.Add(state.Value(R(pointer)));
+        values.Add(state.Value(new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, -0.5))));
+        values.Add(state.Value(new IrBinary(IrBinaryOp.Divide, new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, 1)), new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, 3)))));
       }
 
       return null;
@@ -55,7 +57,10 @@ public sealed class IrObserverTests {
     IrInterpreter.Call(Module(function), "f", [3u], recorder);
     var end = new Recorder(state => (state.Value(R(pointer)), state.Value(R(empty))));
     IrInterpreter.Call(Module(function), "f", [3u], end);
-    Assert.That(values, Is.EqualTo(new object?[] { new IrConst(IrType.Bool, 1), new IrConst(IrType.U32, 9), null, null, null }));
+    Assert.That(values, Is.EqualTo(new object?[] {
+      new IrConst(IrType.Bool, 1), new IrConst(IrType.U32, 9), null, null, null,
+      new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, -0.5)), new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, 1f / 3f))
+    }));
     var (moved, none) = ((object?, object?))end.Seen[2].Value!;
     Assert.That(moved, Is.TypeOf<IrObservedPointer>().And.Property("Offset").EqualTo(4).And.Property("Bytes").EqualTo(16).And.Property("IsNull").False);
     Assert.That(none, Is.TypeOf<IrObservedPointer>().And.Property("IsNull").True.And.Property("Bytes").EqualTo(0));

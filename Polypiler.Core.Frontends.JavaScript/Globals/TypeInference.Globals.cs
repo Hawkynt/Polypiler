@@ -25,6 +25,13 @@ internal sealed partial class TypeInference {
     this._binders[model] = binder;
     binder.BindInitializers(globals);
     this.Initializers = model;
+    // A variable of the module JSDoc states an integer or an array of integers of starts as that place, as a local does (#2674).
+    foreach (var global in globals.Where(global => global.Spelling is not null))
+      if (this.Stating(JsDoc.Stated(global.Spelling!, this.Named)?.Admitting()) is { } stated && (stated.AdmitsWhole || stated.Element is { AdmitsWhole: true })) {
+        global.Stated = stated;
+        global.Type = JsType.Join(global.Type, stated);
+        global.Reason = $"@type {{{global.Spelling}}}";
+      }
   }
 
   /// <summary>The classes of the file by name.</summary>

@@ -60,6 +60,7 @@ internal static class ManifestFixtures {
     Target = new("javascript", "es2022, esm", "node", "any"),
     Outputs = [],
     Api = [],
+    Functions = [],
     Intrinsics = [],
     Helpers = [],
     NativeDependencies = [],
@@ -68,6 +69,7 @@ internal static class ManifestFixtures {
     Optimization = new("default", [], []),
     Warnings = [],
     Toolchains = [],
+    Chain = [],
     Commands = new("polypiler translate a.cs --from csharp --to javascript --output .", null)
   };
 

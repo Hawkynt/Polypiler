@@ -22,7 +22,7 @@ public static partial class PerlEmitter {
         return "0";
       if (type.IsStruct) {
         var st = type.StructType!;
-        var fields = st.Fields.Select(f => $"{PerlNaming.HashKey(f.Name)} => {this.DefaultValue(f.Type)}");
+        var fields = st.Fields.Select(f => $"{this.FieldKey(f)} => {this.DefaultValue(f.Type)}");
         return "{ " + string.Join(", ", fields) + " }";
       }
       if (type.IsList)
@@ -38,14 +38,14 @@ public static partial class PerlEmitter {
     private string EmitStructNew(IrStructNew structNew) {
       var st = structNew.Type.StructType!;
       var pairs = st.Fields.Zip(structNew.Arguments, (field, arg) =>
-        $"{PerlNaming.HashKey(field.Name)} => {this.CopyIfStruct(field.Type, this.EmitExpr(arg))}");
+        $"{this.FieldKey(field)} => {this.CopyIfStruct(field.Type, this.EmitExpr(arg))}");
       return "{ " + string.Join(", ", pairs) + " }";
     }
 
     private string EmitFieldLoad(IrFieldLoad load) {
       if (load.Target.Type.IsObject)
         return this.EmitClassFieldLoad(load);
-      var key = PerlNaming.HashKey(load.Field.Name);
+      var key = this.FieldKey(load.Field);
       var target = this.EmitExpr(load.Target);
       return this.CopyIfStruct(load.Type, $"({target})->{{{key}}}");
     }
@@ -56,7 +56,7 @@ public static partial class PerlEmitter {
         return;
       }
       var pad = Indent(indent);
-      var key = PerlNaming.HashKey(store.Field.Name);
+      var key = this.FieldKey(store.Field);
       var target = this.EmitExpr(store.Target);
       var value = this.CopyIfStruct(store.Field.Type, this.EmitExpr(store.Value));
       text.Append(pad).Append('(').Append(target).Append(")->{").Append(key).Append("} = ").Append(value).Append(";\n");
@@ -77,7 +77,7 @@ public static partial class PerlEmitter {
       text.Append("sub _eq_").Append(PerlNaming.Snake(st.Name)).Append(" {\n");
       text.Append("    my ($_p, $_q) = @_;\n");
       foreach (var field in st.Fields) {
-        var k = PerlNaming.HashKey(field.Name);
+        var k = this.FieldKey(field);
         if (field.Type.IsStruct) {
           this._equatableStructs.Add(field.Type.StructType!);
           text.Append("    return 0 unless _eq_").Append(PerlNaming.Snake(field.Type.StructType!.Name))
@@ -180,16 +180,17 @@ public static partial class PerlEmitter {
       return collection.Op switch {
         IrCollectionOp.ListNew => "[]",
         IrCollectionOp.ListOf => $"[{string.Join(", ", args)}]",
-        IrCollectionOp.ListFromArray => $"[@{{{args[0]}}}]",
-        IrCollectionOp.ListCopyToArray => $"[@{{{args[0]}}}]",
-        IrCollectionOp.ListCount => $"scalar(@{{{args[0]}}})",
+        IrCollectionOp.ListFromArray => $"[@{{{Deref(args[0])}}}]",
+        IrCollectionOp.ListCopyToArray => $"[@{{{Deref(args[0])}}}]",
+        IrCollectionOp.ListCount => $"scalar(@{{{Deref(args[0])}}})",
+        IrCollectionOp.ListGet when IsPlain(args[0]) && IsPlain(args[1]) => CheckedElement(args[0], args[1], "ContractViolation"),
         IrCollectionOp.ListGet => $"do {{ my ($_l, $_i) = ({args[0]}, {args[1]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > $#$_l; $_l->[$_i] }}",
         IrCollectionOp.ListSet => $"do {{ my ($_l, $_i, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > $#$_l; $_l->[$_i] = $_v; }}",
-        IrCollectionOp.ListAdd => $"push(@{{{args[0]}}}, {args[1]})",
+        IrCollectionOp.ListAdd => $"push(@{{{Deref(args[0])}}}, {args[1]})",
         IrCollectionOp.ListInsert => $"do {{ my ($_l, $_i, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > scalar(@$_l); splice(@$_l, $_i, 0, $_v); }}",
         IrCollectionOp.ListRemoveAt => $"do {{ my ($_l, $_i) = ({args[0]}, {args[1]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > $#$_l; splice(@$_l, $_i, 1); }}",
         IrCollectionOp.ListRemoveLast => $"do {{ my $_l = {args[0]}; @$_l ? pop(@$_l) : undef }}",
-        IrCollectionOp.ListClear => $"@{{{args[0]}}} = ()",
+        IrCollectionOp.ListClear => $"@{{{Deref(args[0])}}} = ()",
         IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero => this.EmitListSearch(collection.Arguments[0].Type.Element!, args[0], args[1], returnIndex: false),
         IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict => this.EmitListSearch(collection.Arguments[0].Type.Element!, args[0], args[1], returnIndex: true),
         IrCollectionOp.MapNew => "{}",

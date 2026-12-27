@@ -11,7 +11,7 @@ using Polypiler.Tooling.Toolchains;
 namespace Polypiler.Tooling.Commands;
 
 /// <summary>
-/// <c>polypiler-tooling cipher kat (&lt;file&gt;... | --all) [--targets csharp,rust] [--require &lt;target&gt;,...] [--jobs &lt;n&gt;]
+/// <c>polypiler-tooling cipher kat (&lt;file&gt;... | --all) [--targets csharp,rust,python,perl] [--require &lt;target&gt;,...] [--jobs &lt;n&gt;]
 /// [--polypiler &lt;path&gt;] [--report &lt;file.md&gt;] [--work &lt;dir&gt;]</c> checks the translations of
 /// Cipher algorithm files on their known-answer tests (#1365): a file is named below <c>algorithms/</c>
 /// (<c>checksum/adler.js</c>). The corpus is the one <c>corpus import --fixture cipher.algorithms</c>
@@ -68,7 +68,7 @@ public sealed class CipherCommand(IProcessRunner runner, string currentDirectory
       return Usage(error, "cipher kat needs the files to check or '--all', not both");
 
     var targets = new List<KatTarget>();
-    foreach (var name in Names(options.GetValueOrDefault("--targets") ?? "csharp,rust")) {
+    foreach (var name in Names(options.GetValueOrDefault("--targets") ?? "csharp,rust,python,perl")) {
       if (!KatTarget.Known.TryGetValue(name, out var target))
         return Usage(error, $"unknown target '{name}'");
       targets.Add(target);
@@ -140,7 +140,7 @@ public sealed class CipherCommand(IProcessRunner runner, string currentDirectory
 
         Every algorithm file of `Cipher/algorithms` of `{pin.Name}` at `{pin.Commit}`, translated from
         JavaScript and checked on the known-answer tests the file itself carries (#1365). Written by
-        `{Program.Name} {Verb} kat --all --report docs/corpus/cipher.md` from the golden files of
+        `{Program.Name} {Verb} kat --all --targets {string.Join(",", targets.Select(target => target.Name))} --report docs/corpus/cipher.md` from the golden files of
         `{Goldens}`, which node records with `tooling/cipher/record-kats.mjs`.
         """;
       File.WriteAllText(report, KatReport.Markdown(rows, targets, header));

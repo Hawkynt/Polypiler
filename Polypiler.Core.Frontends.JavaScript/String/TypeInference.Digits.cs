@@ -76,12 +76,13 @@ internal sealed partial class TypeInference {
   /// <summary>
   /// Makes the Array or the list a variable holds one of the integer elements a place JSDoc states,
   /// where every whole double it holds fits them: the place it reaches is the same array, of one type.
-  /// Says whether the type of the variable changed.
+  /// A stated integer is a hint (#2450): whole doubles past its range keep the Array one of doubles, which
+  /// JavaScript stores as they are, where a contract checks them (#2514). Says whether the type of the variable changed.
   /// </summary>
   private bool Fit(FunctionModel model, Node source, JsType? place) {
     if (place is not { Kind: JsKind.Array, Element: { AdmitsWhole: true } element } || source is not Identifier name
         || model.Bindings.GetValueOrDefault(name) is not Variable { Type: { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.IsWhole: true } held } variable
-        || JsType.Join(element, held.Element!) != element)
+        || (!this.Contracts && !held.Element!.Within(element.Ir!)) || JsType.Join(element, held.Element) != element)
       return false;
 
     return this.Reach(variable, held.IsGrowable ? JsType.ListOf(element) : JsType.ArrayOf(element, true), source);

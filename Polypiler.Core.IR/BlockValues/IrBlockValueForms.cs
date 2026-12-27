@@ -14,6 +14,12 @@ public enum IrBlockValueForms {
   None = 0,
 
   /// <summary>The call of a lambda made where the block value stands, which assigns the variables of the function it captures.</summary>
-  Lambda = 1
+  Lambda = 1,
+
+  /// <summary>
+  /// A block value whose body only declares and assigns variables and evaluates expressions (<see cref="IrBlockValues.IsAssignments"/>)
+  /// as one expression where it stands: Python's tuple of assignment expressions, evaluated left to right, whose last element is the value.
+  /// </summary>
+  Assignments = 2
 
 }

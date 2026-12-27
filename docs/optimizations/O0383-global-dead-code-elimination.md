@@ -105,7 +105,7 @@ compare return values and the observable global-write trace. Trap cases compare 
 Source sizes are recorded for C#, JavaScript, Python and Rust.
 
 Converted from PB-Compiler's `GlobalDce`, its tests and
-[O0054](https://github.com/Hawkynt/PB-Compiler/blob/0d73acbea185a2597357d53f7ce9acb44758ba76/docs/optimizations/O0054-ir-global-dce.md)
-at `0d73acbea185a2597357d53f7ce9acb44758ba76` (LGPL-3.0-or-later). Joint marking extends its
+[O0054](https://github.com/Hawkynt/PB-Compiler/blob/8e2e306416a9cc53b55e049126cdb5bb4563e66e/docs/optimizations/O0054-ir-global-dce.md)
+at `8e2e306416a9cc53b55e049126cdb5bb4563e66e` (LGPL-3.0-or-later). Joint marking extends its
 function-then-global use-count sweep to release code held only by dead initializers, including cycles.
 See `Polypiler.Core.Optimize/THIRD_PARTY_NOTICES.md` and `spec/rewrites/O0383.yaml`.

@@ -114,9 +114,11 @@ public sealed class CapabilitiesCommand : ICliCommand {
   /// <summary>The text table: a header, one line per row with every column padded to its widest cell and two spaces, an empty line and the summary.</summary>
   public static string Text(IReadOnlyList<CapabilityRow> rows) {
     ArgumentNullException.ThrowIfNull(rows);
-    var cells = new List<string[]> { new[] { "FROM", "SOURCE-PROFILE", "TO", "TARGET-PROFILE", "STATE", "EVIDENCE" } };
-    cells.AddRange(rows.Select(row => new[] { row.From, row.SourceProfile, row.To, row.TargetProfile, row.State, row.Evidence ?? CapabilityQuery.None }));
-    var widths = Enumerable.Range(0, 6).Select(column => cells.Max(line => line[column].Length) + 2).ToArray();
+    var cells = new List<string[]> { new[] { "FROM", "SOURCE-PROFILE", "TO", "TARGET-PROFILE", "STATE", "RUNG", "EVIDENCE-CLASS", "EVIDENCE" } };
+    cells.AddRange(rows.Select(row => new[] {
+      row.From, row.SourceProfile, row.To, row.TargetProfile, row.State, row.FallbackRung ?? CapabilityQuery.None, row.EvidenceClass ?? CapabilityQuery.None, row.Evidence ?? CapabilityQuery.None
+    }));
+    var widths = Enumerable.Range(0, cells[0].Length).Select(column => cells.Max(line => line[column].Length) + 2).ToArray();
     var text = new StringBuilder();
     foreach (var line in cells)
       text.Append(string.Concat(line.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd()).Append('\n');
@@ -125,12 +127,13 @@ public sealed class CapabilitiesCommand : ICliCommand {
     return text.ToString();
   }
 
-  /// <summary>The JSON object: the report's commit and the rows, <c>evidence</c> <see langword="null"/> for a planned one.</summary>
+  /// <summary>The JSON object: the report's commit and the rows, <c>evidence</c>, <c>fallbackRung</c> and <c>evidenceClass</c> <see langword="null"/> where the row has none.</summary>
   public static string Json(CapabilityReport report, IReadOnlyList<CapabilityRow> rows) {
     ArgumentNullException.ThrowIfNull(report);
     ArgumentNullException.ThrowIfNull(rows);
     var pairs = new JsonArray([.. rows.Select(row => (JsonNode)new JsonObject {
-      ["from"] = row.From, ["sourceProfile"] = row.SourceProfile, ["to"] = row.To, ["targetProfile"] = row.TargetProfile, ["state"] = row.State, ["evidence"] = row.Evidence
+      ["from"] = row.From, ["sourceProfile"] = row.SourceProfile, ["to"] = row.To, ["targetProfile"] = row.TargetProfile, ["state"] = row.State,
+      ["fallbackRung"] = row.FallbackRung, ["evidenceClass"] = row.EvidenceClass, ["evidence"] = row.Evidence
     })]);
     return new JsonObject { ["reportCommit"] = report.Commit, ["pairs"] = pairs }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
   }

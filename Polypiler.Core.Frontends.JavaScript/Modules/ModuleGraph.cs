@@ -116,11 +116,21 @@ internal sealed class ModuleGraph {
     }
   }
 
+  /// <summary>Whether a file a computed specifier may name is a module the link can take: one it has, off the path that requires it, or one that parses as a module.</summary>
+  private bool IsModule(string? file, string? text, List<Module> path)
+    => file is not null && text is not null && (this._modules.TryGetValue(Key(file), out var known)
+      ? !path.Contains(known)
+      : Parse(file, text, []) is { } program && Module.Of(file, text, program) is { Problem: null });
+
   /// <summary>Loads the modules a module requires, before it, each once; a cycle and a file that is no module are refused.</summary>
   private void Load(Module module, List<Module> path) {
     foreach (var (binding, request) in module.Requests) {
       var file = Resolve(module.Path, request.Specifier);
       var text = file is null ? null : this._read(file);
+      // A file a computed specifier may name is taken where it is a module; any other is no file it names.
+      if (request.Optional && !this.IsModule(file, text, path))
+        continue;
+
       if (file is null || text is null) {
         this._diagnostics.Add(module.Refuse(request.Node, $"the required file '{request.Specifier}', which cannot be read"));
         continue;
@@ -194,6 +204,10 @@ internal sealed class ModuleGraph {
 
       return;
     }
+
+    // const M = require('…') inside a function is blanked: the file is linked under its name (#2615).
+    if (node is VariableDeclarator { Id: Identifier { Name: var declared }, Init: CallExpression { Callee: Identifier { Name: "require" }, Arguments: [StringLiteral] } } && module.Imports.ContainsKey(declared))
+      return;
 
     if (node is Identifier { Name: var used } identifier && module.Imports.TryGetValue(used, out var bound) && bound.Object != used
         && !(parent is MemberExpression { Computed: false } owner && owner.Property == identifier)
@@ -288,7 +302,8 @@ internal sealed class ModuleGraph {
   /// <summary>A required file: where the specifier stands and what it says.</summary>
   /// <param name="Node">The <c>require</c> call, or the factory parameter it is bound to.</param>
   /// <param name="Specifier">The text given to <c>require</c>.</param>
-  private sealed record Request(Node Node, string Specifier);
+  /// <param name="Optional">Whether the file is one of those a computed specifier may name, which the link takes only where it is a module (#2573).</param>
+  private sealed record Request(Node Node, string Specifier, bool Optional = false);
 
   /// <summary>One file of the graph: its shape, its body, what it requires and exports and how its text changes.</summary>
   private sealed class Module {
@@ -389,7 +404,9 @@ internal sealed class ModuleGraph {
           return module;
         }
 
-        if (Exported(wrapper.Body)) {
+        // A wrapper that exports, or that requires a file into the global object and registers what it makes (#2610).
+        var globals = wrapper.Params.OfType<Identifier>().Select(parameter => parameter.Name).ToList();
+        if (Exported(wrapper.Body) || ((FunctionBody)wrapper.Body).Body.OfType<IfStatement>().Any(probe => Probes(probe.Test) && GlobalRequires(probe, globals).Any())) {
           module.Wrapper(statements[0], wrapper);
           return module;
         }
@@ -397,7 +414,7 @@ internal sealed class ModuleGraph {
         return null;
       }
 
-      if (!program.Body.Any(statement => Requires(statement) is not null) && !Exported(program))
+      if (!program.Body.Any(statement => Requires(statement) is not null || Loads(statement) is not null) && !Exported(program))
         return null;
 
       foreach (var statement in program.Body)
@@ -419,6 +436,12 @@ internal sealed class ModuleGraph {
       if (required is null) {
         this.Problem = this.Refuse(wrapper, "a factory that its wrapper does not call with the files it requires");
       } else {
+        // A file the wrapper requires for what it does when it is loaded, require('../block/kasumi.js'), which
+        // registers what the factory looks up by name, comes before the module and binds nothing (#2380).
+        // So is one whose module the wrapper binds to a name it never gives the factory, const des = require('../block/des.js') of mdc2.js (#2446).
+        foreach (var (effect, at) in Effects(wrapper.Body, true).Select((effect, at) => (effect, at)))
+          this.Requests.Add(($"$loaded{at}", new Request(effect, Specifier(effect)!)));
+
         for (var position = 0; position < factory.Params.Count; ++position) {
           if (factory.Params[position] is not Identifier { Name: var name } bound) {
             this.Problem = this.Refuse(factory.Params[position], "a factory parameter that is no name");
@@ -436,8 +459,129 @@ internal sealed class ModuleGraph {
       this.Blank(statement.Start, body.Start + 1);
       this.Blank(body.End - 1, this.Source.Length);
       this.Blank(0, statement.Start);
+      var keptBefore = this.Kept.Count;
       foreach (var inner in body.Body)
         this.Statement(inner, true);
+
+      // A file the module requires for what it does when it is loaded from inside a function - try { require('../hash/sha1.js'); }
+      // where the algorithm it registers is not found yet - is loaded before the module as well, which registers it from the start:
+      // the call is gone, and require is the function it is wherever the module probes for it (#2409).
+      // A block only for where require is, if (typeof require !== 'undefined') { require('./x.js'); }, is blanked as a probe; what it requires is loaded all the same.
+      var probed = body.Body.OfType<IfStatement>().Where(inner => RequireProbes(inner.Test).Any());
+      var kept = this.Kept.Skip(keptBefore).ToList();
+      var literals = Literals(body).Distinct(StringComparer.Ordinal).ToList();
+      foreach (var inner in kept.Concat(probed.Where(inner => !kept.Contains(inner)))) {
+        var blanked = !kept.Contains(inner);
+        foreach (var effect in Effects(inner)) {
+          this.Requests.Add(($"$required{effect.Start}", new Request(effect, Specifier(effect)!)));
+          if (!blanked)
+            this.Blank(effect.Start, effect.End);
+        }
+
+        // const M = require('../hash/sha1.js') inside a function of the factory is that file, linked before the module as one the factory is
+        // given is, and M.X the name X has in it (#2615). A name the module declares as anything else as well is refused.
+        foreach (var (declaration, name, value, specifier) in ValueRequires(inner)) {
+          if (this.Requests.FirstOrDefault(request => request.Binding == name).Request is { } other && other.Specifier != specifier)
+            this.Problem = this.Refuse(declaration, $"'{name}', which binds two required files");
+          else if (Declares(body, name))
+            this.Problem = this.Refuse(declaration, $"'{name}', which binds a required file and is declared as another value");
+          else
+            this.Requests.Add((name, new Request(value, specifier)));
+          if (!blanked)
+            this.Blank(declaration.Start, declaration.End);
+        }
+
+        // require('../hash/' + name + '.js') and require(path) load the file the specifier names when the call runs: the link
+        // takes, before the module, every file of the module's own strings it may name - the strings themselves, and lower-case
+        // without dashes, as a name of an algorithm becomes the name of its file (#2573).
+        foreach (var computed in ComputedEffects(inner)) {
+          foreach (var specifier in Candidates(computed.Arguments[0], literals))
+            this.Requests.Add(($"$required{computed.Start}:{specifier}", new Request(computed, specifier, true)));
+          if (!blanked)
+            this.Blank(computed.Start, computed.End);
+        }
+
+        if (!blanked) {
+          foreach (var probe in RequireProbes(inner))
+            this.Replace(probe.Start, probe.End, "\"function\"");
+          // Where the module is loaded with require, module is the object of CommonJS.
+          foreach (var probe in ModuleProbes(inner))
+            this.Replace(probe.Start, probe.End, "\"object\"");
+        }
+      }
+    }
+
+    /// <summary>The declarations anywhere in a node whose every name is bound to a file, <c>const M = require('…');</c>, one per name.</summary>
+    private static IEnumerable<(VariableDeclaration Declaration, string Name, CallExpression Value, string Specifier)> ValueRequires(Node node) {
+      if (node is VariableDeclaration declaration && declaration.Declarations.All(declarator => declarator.Id is Identifier && Requires(declarator.Init) is not null)) {
+        foreach (var declarator in declaration.Declarations)
+          yield return (declaration, ((Identifier)declarator.Id).Name, (CallExpression)declarator.Init!, Requires(declarator.Init)!);
+        yield break;
+      }
+
+      foreach (var child in node.ChildNodes)
+        foreach (var found in ValueRequires(child))
+          yield return found;
+    }
+
+    /// <summary>Whether a node declares a name as anything but a required file: a variable of another value, or a parameter.</summary>
+    private static bool Declares(Node node, string name) => node switch {
+      VariableDeclarator { Id: Identifier { Name: var declared }, Init: var value } when declared == name && Requires(value) is null => true,
+      IFunction function when function.Params.Any(parameter => parameter is Identifier { Name: var declared } && declared == name) => true,
+      _ => node.ChildNodes.Any(child => Declares(child, name))
+    };
+
+    /// <summary>The calls <c>require(…);</c> of a specifier that is no string literal, standing as statements anywhere in a node.</summary>
+    private static IEnumerable<CallExpression> ComputedEffects(Node node) {
+      if (node is ExpressionStatement { Expression: CallExpression { Callee: Identifier { Name: "require" }, Arguments: [var argument] } call } && argument is not StringLiteral)
+        yield return call;
+
+      foreach (var child in node.ChildNodes)
+        foreach (var found in ComputedEffects(child))
+          yield return found;
+    }
+
+    /// <summary>The relative specifiers a computed one may be, of the strings of the module: a variable any of them that names a file, a concatenation its literal ends around any.</summary>
+    private static IEnumerable<string> Candidates(Expression argument, IReadOnlyCollection<string> literals) {
+      var parts = new List<Expression>();
+      void Flatten(Expression part) {
+        if (part is BinaryExpression { Operator: Operator.Addition } sum) {
+          Flatten(sum.Left);
+          Flatten(sum.Right);
+        } else {
+          parts.Add(part);
+        }
+      }
+
+      Flatten(argument);
+      var prefix = string.Concat(parts.TakeWhile(part => part is StringLiteral).Select(part => ((StringLiteral)part).Value));
+      var suffix = string.Concat(Enumerable.Reverse(parts).TakeWhile(part => part is StringLiteral).Reverse().Select(part => ((StringLiteral)part).Value));
+      var names = literals.SelectMany(literal => (string[])[literal, literal.ToLowerInvariant(), literal.ToLowerInvariant().Replace("-", "", StringComparison.Ordinal)]);
+      return names.Select(name => prefix + name + suffix).Where(specifier => specifier.StartsWith('.') && specifier.EndsWith(".js", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal);
+    }
+
+    /// <summary>The probes <c>typeof module</c> anywhere in a node.</summary>
+    private static IEnumerable<UnaryExpression> ModuleProbes(Node node) {
+      if (node is UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier { Name: "module" } } probe)
+        yield return probe;
+
+      foreach (var child in node.ChildNodes)
+        foreach (var found in ModuleProbes(child))
+          yield return found;
+    }
+
+    /// <summary>The string literals anywhere in a node.</summary>
+    private static IEnumerable<string> Literals(Node node)
+      => node is StringLiteral { Value: var text } ? [text] : node.ChildNodes.SelectMany(Literals);
+
+    /// <summary>The probes <c>typeof require</c> anywhere in a node.</summary>
+    private static IEnumerable<UnaryExpression> RequireProbes(Node node) {
+      if (node is UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier { Name: "require" } } probe)
+        yield return probe;
+
+      foreach (var child in node.ChildNodes)
+        foreach (var found in RequireProbes(child))
+          yield return found;
     }
 
     /// <summary>An immediately invoked wrapper: its call is blanked around its body, whose parameters are the global object.</summary>
@@ -448,6 +592,18 @@ internal sealed class ModuleGraph {
       var globals = wrapper.Params.OfType<Identifier>().Select(parameter => parameter.Name).ToList();
       foreach (var inner in body.Body)
         this.Statement(inner, false, globals);
+    }
+
+    /// <summary>
+    /// The files a probing <c>if</c> requires into a property of the global object - <c>global.X = require('…')</c>, where
+    /// <c>global</c> is a parameter of the wrapper or <c>globalThis</c>, <c>window</c>, <c>self</c> - by the name of the property.
+    /// </summary>
+    private static IEnumerable<(string Name, Expression Required, string Specifier)> GlobalRequires(IfStatement probe, IReadOnlyList<string>? globals) {
+      IEnumerable<Statement> statements = probe.Consequent is BlockStatement block ? block.Body : [probe.Consequent];
+      foreach (var inner in statements)
+        if (inner is ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Computed: false, Object: Identifier { Name: var owner }, Property: Identifier { Name: var name } }, Right: var required } }
+            && ((globals ?? []).Contains(owner) || owner is "globalThis" or "window" or "self") && Requires(required) is { } specifier)
+          yield return (name, required, specifier);
     }
 
     /// <summary>Why the file cannot be linked whatever the others are, or <see langword="null"/>.</summary>
@@ -464,7 +620,10 @@ internal sealed class ModuleGraph {
           this.Export(value);
           this.Blank(statement.Start, statement.End);
           return;
-        case IfStatement { Test: var test } when Probes(test) || IsAbsent(test, modules):
+        case IfStatement { Test: var test } probe when Probes(test) || IsAbsent(test, modules):
+          // if (!global.OpCodes && typeof require !== 'undefined') global.OpCodes = require('…'): the file is required as OpCodes (#2610).
+          foreach (var (name, required, specifier) in GlobalRequires(probe, globals))
+            this.Requests.Add((name, new Request(required, specifier)));
           foreach (var exported in Assignments(statement))
             this.Export(exported);
           this.Blank(statement.Start, statement.End);
@@ -475,9 +634,14 @@ internal sealed class ModuleGraph {
             this.Export(value);
           this.Blank(statement.Start, statement.End);
           return;
-        case VariableDeclaration declaration when declaration.Declarations.All(declarator => Requires(declarator.Init) is not null || IsTaken(declarator, modules)):
+        // A file required for what it does when it is loaded, require('./gcm.js'); at the top level, comes before the module and binds nothing (#2439).
+        case ExpressionStatement when !factory && Loads(statement) is { } loaded:
+          this.Requests.Add(($"$loaded{loaded.Start}", new Request(loaded, Specifier(loaded)!)));
+          this.Blank(statement.Start, statement.End);
+          return;
+        case VariableDeclaration declaration when declaration.Declarations.All(declarator => Requires(declarator.Init) is not null || IsTaken(declarator, modules, globals)):
           foreach (var declarator in declaration.Declarations)
-            this.Bind(declarator);
+            this.Bind(declarator, globals);
           this.Blank(statement.Start, statement.End);
           return;
       }
@@ -489,16 +653,29 @@ internal sealed class ModuleGraph {
     /// Whether a declaration only takes something of a required file: destructures it, gives it another
     /// name (<c>const C = B;</c>) or takes one export under its own name (<c>const x = B.x;</c>).
     /// </summary>
-    private static bool IsTaken(VariableDeclarator declarator, List<string> modules) => declarator switch {
+    private static bool IsTaken(VariableDeclarator declarator, List<string> modules, IReadOnlyList<string>? globals) => declarator switch {
       { Id: ObjectPattern or Identifier, Init: Identifier { Name: var bound } } => modules.Contains(bound),
+      { Id: ObjectPattern or Identifier } when FromGlobal(declarator.Init, globals) is { } required => modules.Contains(required),
       { Id: Identifier { Name: var name }, Init: MemberExpression { Computed: false, Object: Identifier { Name: var owner }, Property: Identifier { Name: var member } } } => member == name && modules.Contains(owner),
       _ => false
     };
 
     /// <summary>Binds what a declaration takes from a required file: the file itself, another name of it, or the names it destructures.</summary>
-    private void Bind(VariableDeclarator declarator) {
+    private void Bind(VariableDeclarator declarator, IReadOnlyList<string>? globals) {
       if (declarator is { Id: Identifier { Name: var alias }, Init: Identifier { Name: var bound } }) {
         this.Requests.Add((alias, this.Requests.First(request => request.Binding == bound).Request));
+        return;
+      }
+
+      // const OpCodes = global.OpCodes and const { x } = global.B are the file required into the global object (#2610).
+      if (FromGlobal(declarator.Init, globals) is { } required) {
+        if (declarator.Id is Identifier { Name: var other }) {
+          if (other != required)
+            this.Requests.Add((other, this.Requests.First(request => request.Binding == required).Request));
+        } else {
+          this.Destructure((ObjectPattern)declarator.Id, required);
+        }
+
         return;
       }
 
@@ -516,14 +693,23 @@ internal sealed class ModuleGraph {
         return;
       }
 
-      foreach (var property in ((ObjectPattern)declarator.Id).Properties) {
+      this.Destructure((ObjectPattern)declarator.Id, ((Identifier)declarator.Init!).Name);
+    }
+
+    /// <summary>Takes the names a pattern destructures of a required file.</summary>
+    private void Destructure(ObjectPattern pattern, string owner) {
+      foreach (var property in pattern.Properties) {
         // Every name a module destructures is the name it has in that module: the script has one scope.
         if (property is not Property { Computed: false, Key: Identifier { Name: var key }, Value: Identifier { Name: var local } } || key != local)
           this.Problem = this.Refuse(property, "a destructured export under another name");
         else
-          this.Taken.Add((key, ((Identifier)declarator.Init!).Name, property));
+          this.Taken.Add((key, owner, property));
       }
     }
+
+    /// <summary>The name of <c>global.X</c>, where <c>global</c> is a parameter of the wrapper, or <see langword="null"/>.</summary>
+    private static string? FromGlobal(Expression? init, IReadOnlyList<string>? globals)
+      => init is MemberExpression { Computed: false, Object: Identifier { Name: var owner }, Property: Identifier { Name: var name } } && (globals ?? []).Contains(owner) ? name : null;
 
     /// <summary>Records what a module exports: an object literal of names, or the name of one object.</summary>
     private void Export(Node? value) {
@@ -587,6 +773,21 @@ internal sealed class ModuleGraph {
     /// <summary>The specifier of a <c>require('…')</c> argument, or <see langword="null"/>.</summary>
     private static string? Specifier(Node node) => Requires(node);
 
+    /// <summary>
+    /// The calls <c>require('…');</c> that stand as statements of their own anywhere in a node, in source order; with
+    /// <paramref name="bound"/> those that initialize a declaration as well.
+    /// </summary>
+    private static IEnumerable<CallExpression> Effects(Node node, bool bound = false) {
+      if (node is ExpressionStatement { Expression: CallExpression call } && Requires(call) is not null)
+        yield return call;
+      if (bound && node is VariableDeclarator { Init: CallExpression loaded } && Requires(loaded) is not null)
+        yield return loaded;
+
+      foreach (var child in node.ChildNodes)
+        foreach (var found in Effects(child, bound))
+          yield return found;
+    }
+
     /// <summary>The calls of a named function anywhere in a node.</summary>
     private static IEnumerable<CallExpression> Calls(Node node, string name) {
       if (node is CallExpression { Callee: Identifier { Name: var callee } } call && callee == name)
@@ -596,6 +797,10 @@ internal sealed class ModuleGraph {
         foreach (var found in Calls(child, name))
           yield return found;
     }
+
+    /// <summary>The call of a statement that is only <c>require('…');</c>, or <see langword="null"/>.</summary>
+    private static CallExpression? Loads(Statement statement)
+      => statement is ExpressionStatement { Expression: CallExpression call } && Requires(call) is not null ? call : null;
 
     /// <summary>Whether a statement requires a file at the top level.</summary>
     public static string? Requires(Statement statement)

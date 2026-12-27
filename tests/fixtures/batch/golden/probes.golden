@@ -24,23 +24,10 @@ fn Run() : i32
   var i32 batchErrorLevel = 0:i32
   var i32 v0 = 0:i32
   var i32 v1 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      v0 = 2:i32
-      batchPc = 1:i32
-    case 1
-      v1 = v0
-      batchPc = 2:i32
-    case 2
-      batchErrorLevel = v1
-      batchPc = 3:i32
-    case 3
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  v0 = 2:i32
+  v1 = v0
+  batchErrorLevel = v1
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 set A=5
@@ -49,20 +36,9 @@ exit /b %A%
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
   var i32 v0 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      v0 = 5:i32
-      batchPc = 1:i32
-    case 1
-      batchErrorLevel = v0
-      batchPc = 2:i32
-    case 2
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  v0 = 5:i32
+  batchErrorLevel = v0
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 set B=0
@@ -73,23 +49,10 @@ fn Run() : i32
   var i32 batchErrorLevel = 0:i32
   var i32 v0 = 0:i32
   var i32 v1 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      v0 = 0:i32
-      batchPc = 1:i32
-    case 1
-      v1 = v0
-      batchPc = 2:i32
-    case 2
-      batchErrorLevel = v1
-      batchPc = 3:i32
-    case 3
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  v0 = 0:i32
+  v1 = v0
+  batchErrorLevel = v1
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 set /a "N=0"
@@ -99,23 +62,10 @@ exit /b %N%
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
   var i32 v0 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      v0 = 0:i32
-      batchPc = 1:i32
-    case 1
-      v0 = (v0 Add (1:i32 Multiply 2:i32))
-      batchPc = 2:i32
-    case 2
-      batchErrorLevel = v0
-      batchPc = 3:i32
-    case 3
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  v0 = 0:i32
+  v0 = (v0 Add (1:i32 Multiply 2:i32))
+  batchErrorLevel = v0
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 set A=1 & set B=2
@@ -124,22 +74,9 @@ exit /b %B%
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
   var i32 v1 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      batchPc = 1:i32
-    case 1
-      v1 = 2:i32
-      batchPc = 2:i32
-    case 2
-      batchErrorLevel = v1
-      batchPc = 3:i32
-    case 3
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  v1 = 2:i32
+  batchErrorLevel = v1
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 set A=1
@@ -150,28 +87,11 @@ fn Run() : i32
   var i32 batchErrorLevel = 0:i32
   var i32 v0 = 0:i32
   var i32 t0 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      v0 = 1:i32
-      batchPc = 1:i32
-    case 1
-      t0 = v0
-      batchPc = 2:i32
-    case 2
-      batchPc = 3:i32
-    case 3
-      v0 = t0
-      batchPc = 4:i32
-    case 4
-      batchErrorLevel = v0
-      batchPc = 5:i32
-    case 5
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  v0 = 1:i32
+  t0 = v0
+  v0 = t0
+  batchErrorLevel = v0
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 set A=5
@@ -182,25 +102,15 @@ exit /b %A%
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
   var i32 v0 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      v0 = 5:i32
-      batchPc = 1:i32
-    case 1
-      if (v0 Equal 5:i32)
-        batchPc = 2:i32
-      else
-        batchPc = 2:i32
-    case 2
-      batchErrorLevel = v0
-      batchPc = 3:i32
-    case 3
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  do
+    v0 = 5:i32
+    if (v0 Equal 5:i32)
+      break
+    else
+      break
+  while 0:bool
+  batchErrorLevel = v0
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 if 3 NEQ 4 goto :eof
@@ -208,41 +118,18 @@ exit /b 0
 @@@ outcome
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      if (3:i32 NotEqual 4:i32)
-        batchPc = 2:i32
-      else
-        batchPc = 1:i32
-    case 1
-      batchPc = 3:i32
-    case 2
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-    case 3
-      batchErrorLevel = 0:i32
-      batchPc = 4:i32
-    case 4
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  if (3:i32 NotEqual 4:i32)
+    return batchErrorLevel
+  else
+    batchErrorLevel = 0:i32
+    return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 exit /b
 @@@ outcome
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 set A=3
@@ -251,20 +138,9 @@ exit /b %A%
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
   var i32 v0 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      v0 = 3:i32
-      batchPc = 1:i32
-    case 1
-      batchErrorLevel = v0
-      batchPc = 2:i32
-    case 2
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  v0 = 3:i32
+  batchErrorLevel = v0
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 call :Sub 1 2
@@ -276,27 +152,10 @@ exit /b %X%
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
   var i32 v0 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      v0 = 1:i32
-      batchPc = 1:i32
-    case 1
-      batchErrorLevel = v0
-      batchPc = 2:i32
-    case 2
-      batchPc = 3:i32
-    case 3
-      batchPc = 4:i32
-    case 4
-      batchErrorLevel = 0:i32
-      batchPc = 5:i32
-    case 5
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  v0 = 1:i32
+  batchErrorLevel = v0
+  batchErrorLevel = 0:i32
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 set /a "total=0"
@@ -307,36 +166,16 @@ fn Run() : i32
   var i32 batchErrorLevel = 0:i32
   var i32 v0 = 0:i32
   var i32 t0 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      v0 = 0:i32
-      batchPc = 1:i32
-    case 1
-      t0 = 5:i32
-      batchPc = 2:i32
-    case 2
-      if (t0 Less 1:i32)
-        batchPc = 6:i32
-      else
-        batchPc = 3:i32
-    case 3
-      v0 = (v0 Add t0)
-      batchPc = 4:i32
-    case 4
-      t0 = (t0 Add -2:i32)
-      batchPc = 5:i32
-    case 5
-      batchPc = 2:i32
-    case 6
+  v0 = 0:i32
+  t0 = 5:i32
+  while 1:bool
+    if (t0 Less 1:i32)
       batchErrorLevel = v0
-      batchPc = 7:i32
-    case 7
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+      return batchErrorLevel
+    else
+      v0 = (v0 Add t0)
+      t0 = (t0 Add -2:i32)
+      continue
 @@@ source
 setlocal EnableExtensions EnableDelayedExpansion
 set /a "n=1"
@@ -353,43 +192,19 @@ fn Run() : i32
   var i32 v1 = 0:i32
   var i32 t0 = 0:i32
   var i32 t1 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      v0 = 1:i32
-      batchPc = 1:i32
-    case 1
-      v1 = 0:i32
-      batchPc = 2:i32
-    case 2
-      t1 = v0
-      batchPc = 3:i32
-    case 3
-      t0 = 1:i32
-      batchPc = 4:i32
-    case 4
-      v0 = (v0 Add t0)
-      batchPc = 5:i32
-    case 5
-      v1 = ((v1 Add (10:i32 Multiply v0)) Add t1)
-      batchPc = 6:i32
-    case 6
-      t0 = (t0 Add 1:i32)
-      batchPc = 7:i32
-    case 7
-      if (t0 LessOrEqual 2:i32)
-        batchPc = 4:i32
-      else
-        batchPc = 8:i32
-    case 8
+  v0 = 1:i32
+  v1 = 0:i32
+  t1 = v0
+  t0 = 1:i32
+  while 1:bool
+    v0 = (v0 Add t0)
+    v1 = ((v1 Add (10:i32 Multiply v0)) Add t1)
+    t0 = (t0 Add 1:i32)
+    if (t0 LessOrEqual 2:i32)
+      continue
+    else
       batchErrorLevel = v1
-      batchPc = 9:i32
-    case 9
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+      return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 setlocal DisableDelayedExpansion
@@ -398,24 +213,9 @@ exit /b 0
 @@@ outcome
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      batchPc = 1:i32
-    case 1
-      batchErrorLevel = 0:i32
-      batchPc = 2:i32
-    case 2
-      batchPc = 3:i32
-    case 3
-      batchErrorLevel = 0:i32
-      batchPc = 4:i32
-    case 4
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  batchErrorLevel = 0:i32
+  batchErrorLevel = 0:i32
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 set A=1
@@ -427,28 +227,14 @@ exit /b %A%
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
   var i32 v0 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      v0 = 1:i32
-      batchPc = 1:i32
-    case 1
-      v0 = (v0 Add 1:i32)
-      batchPc = 2:i32
-    case 2
-      if (v0 Less 3:i32)
-        batchPc = 1:i32
-      else
-        batchPc = 3:i32
-    case 3
+  v0 = 1:i32
+  while 1:bool
+    v0 = (v0 Add 1:i32)
+    if (v0 Less 3:i32)
+      continue
+    else
       batchErrorLevel = v0
-      batchPc = 4:i32
-    case 4
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+      return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 goto End
@@ -458,19 +244,8 @@ exit /b 0
 @@@ outcome
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      batchPc = 1:i32
-    case 1
-      batchErrorLevel = 0:i32
-      batchPc = 2:i32
-    case 2
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  batchErrorLevel = 0:i32
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions EnableDelayedExpansion
 set A=1
@@ -481,23 +256,10 @@ fn Run() : i32
   var i32 batchErrorLevel = 0:i32
   var i32 v0 = 0:i32
   var i32 v1 = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      v0 = 1:i32
-      batchPc = 1:i32
-    case 1
-      v1 = v0
-      batchPc = 2:i32
-    case 2
-      batchErrorLevel = v1
-      batchPc = 3:i32
-    case 3
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  v0 = 1:i32
+  v1 = v0
+  batchErrorLevel = v1
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 call :A
@@ -508,38 +270,11 @@ exit /b 0
 @@@ outcome
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      batchErrorLevel = 0:i32
-      batchPc = 1:i32
-    case 1
-      batchPc = 2:i32
-    case 2
-      batchPc = 3:i32
-    case 3
-      batchErrorLevel = 0:i32
-      batchPc = 4:i32
-    case 4
-      batchPc = 5:i32
-    case 5
-      batchPc = 6:i32
-    case 6
-      batchErrorLevel = 0:i32
-      batchPc = 7:i32
-    case 7
-      batchPc = 8:i32
-    case 8
-      batchPc = 9:i32
-    case 9
-      batchErrorLevel = 0:i32
-      batchPc = 10:i32
-    case 10
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  batchErrorLevel = 0:i32
+  batchErrorLevel = 0:i32
+  batchErrorLevel = 0:i32
+  batchErrorLevel = 0:i32
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 call :S
@@ -550,38 +285,11 @@ exit /b 0
 @@@ outcome
 fn Run() : i32
   var i32 batchErrorLevel = 0:i32
-  var i32 batchPc = 0:i32
-  var i32 batchResult = 0:i32
-  while (batchPc NotEqual -1:i32)
-    switch batchPc
-    case 0
-      batchPc = 1:i32
-    case 1
-      batchErrorLevel = 0:i32
-      batchPc = 2:i32
-    case 2
-      batchPc = 3:i32
-    case 3
-      batchErrorLevel = 0:i32
-      batchPc = 4:i32
-    case 4
-      batchPc = 5:i32
-    case 5
-      batchPc = 6:i32
-    case 6
-      batchPc = 7:i32
-    case 7
-      batchErrorLevel = 0:i32
-      batchPc = 8:i32
-    case 8
-      batchPc = 9:i32
-    case 9
-      batchErrorLevel = 0:i32
-      batchPc = 10:i32
-    case 10
-      batchResult = batchErrorLevel
-      batchPc = -1:i32
-  return batchResult
+  batchErrorLevel = 0:i32
+  batchErrorLevel = 0:i32
+  batchErrorLevel = 0:i32
+  batchErrorLevel = 0:i32
+  return batchErrorLevel
 @@@ source
 setlocal EnableExtensions DisableDelayedExpansion
 :dup

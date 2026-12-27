@@ -101,15 +101,6 @@ static uint64_t from_steps(const format_t *f, mpz_t steps, long q) {
 
 typedef struct { uint64_t result, lo; int kind; char frac[40]; } rounded_t;
 
-/* The bits of the value one step above steps * 2^q. */
-static uint64_t hi_of(const format_t *f, mpz_t steps, long q) {
-  mpz_t up;
-  mpz_init(up);
-  mpz_add_ui(up, steps, 1);
-  uint64_t b = from_steps(f, up, q);
-  mpz_clear(up);
-  return b;
-}
 enum { EXACT, INEXACT, NOTANUMBER };
 
 /* Rounds a value computed with 400 bits to the format, ties to even. The ternary value of the MPFR
@@ -148,11 +139,10 @@ static rounded_t round_to_side(const format_t *f, mpfr_t e, int ternary) {
   /* above > 0: the exact magnitude is above the computed one, < 0 below */
   int above = ternary == 0 ? 0 : (ternary < 0) == !negative ? 1 : -1;
   if (mpfr_zero_p(t) && above < 0) {
-    /* just below a value of the format: inexact, between the one below it and it */
-    mpz_sub_ui(steps, steps, 1);
-    lo = from_steps(f, steps, q);
-    r.result = sign | hi_of(f, steps, q);
-    r.lo = sign | lo;
+    /* just below a value of the format: inexact, between the one below it and it; below a power of
+     * two the one below lies in the lower binade, so it is taken as the predecessor of the bits */
+    r.result = sign | lo;
+    r.lo = sign | (lo - 1);
     r.kind = INEXACT;
     strcpy(r.frac, "0.99999999999999999999");
   } else if (mpfr_zero_p(t) && above > 0) {

@@ -24,7 +24,7 @@ public sealed class ArchitectureRecordsTests {
 
   private const string ProfileHeading = "Target profile is a tuple";
 
-  [TestCase("0400-recognition-and-selection.md", "recognition", 2193, "proposed")]
+  [TestCase("0400-recognition-and-selection.md", "recognition", 2193, "accepted")]
   [TestCase("0302-capability-levels.md", "legalization", 2198, "accepted")]
   public void Record_IsInItsArea_AndIndexedWithItsStatus(string file, string area, int issue, string status) {
     Assert.That(ReadLf("docs/adr/" + file), Does.Match(@"\A[^\n]*\n\nArea: " + area + "\n"));

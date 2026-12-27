@@ -25,7 +25,7 @@ public sealed class ModuleAnalysisManager {
     this._budget = budget ?? AnalysisBudget.Default;
     this._budget.Validate();
     this.Module = module;
-    this._cache = new AnalysisCache(key => key.OfModule, "module") { CheckStaleReads = AnalysisManager.CheckStaleReadsByDefault, Subject = module.Name };
+    this._cache = new AnalysisCache(key => key.Subject == typeof(IrModule), "module") { CheckStaleReads = AnalysisManager.CheckStaleReadsByDefault, Subject = module.Name };
   }
 
   /// <summary>The module as the last <see cref="Edit"/> left it.</summary>

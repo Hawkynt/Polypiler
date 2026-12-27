@@ -32,7 +32,7 @@ public sealed class AnalysisManager {
     ArgumentNullException.ThrowIfNull(function);
     this.Function = function;
     this.Scheduler = new FixedPointScheduler(budget ?? AnalysisBudget.Default);
-    this._cache = new AnalysisCache(key => !key.OfModule, "function") {
+    this._cache = new AnalysisCache(key => key.Subject == typeof(IrFunction), "function") {
       CheckStaleReads = CheckStaleReadsByDefault,
       Subject = function.Name
     };

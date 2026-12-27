@@ -1,5 +1,5 @@
 sources {
-  0: "Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76:tests/idioms/FIXBCD.BAS" sha256:3cbfc6e96157a8d450632afa44b4637c302f3ab84099beb50079025b159ef7ce dialect:"pb/3.5"
+  0: "Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e:tests/idioms/FIXBCD.BAS" sha256:3cbfc6e96157a8d450632afa44b4637c302f3ab84099beb50079025b159ef7ce dialect:"pb/3.5"
 }
 !loc(0:1:1-1:23)	DIM a AS FIX, b AS FIX
 !loc(0:2:5-2:10)	1.25@

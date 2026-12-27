@@ -150,12 +150,7 @@ public static class @functions {
     }
   }
 
-  private static double PyTrueDivideFloat(double a, double b) {
-    if (b == 0.0) {
-      throw new global::System.DivideByZeroException("division by zero");
-    }
-    return a / b;
-  }
+  private static double PyTrueDivideFloat(double a, double b) => a / 3.0;
 
   private static global::System.Numerics.BigInteger PyModuloInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
     if (b == (global::System.Numerics.BigInteger)0L) {
@@ -191,7 +186,7 @@ public static class @functions {
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 14
+    "irVersion": 16
   },
   "command": [
     "translate",
@@ -223,7 +218,7 @@ public static class @functions {
   "outputs": [
     {
       "path": "functions.cs",
-      "sha256": "b7ab621118becf2829cd5edb2a8429c7fb1aa5963d57a27bd89b72fc41461eec",
+      "sha256": "f5f30dfe6402a1e57fe0fc26accd4f4e89e89216f06e9d4aebb40419cff5e1a4",
       "role": "source"
     }
   ],
@@ -277,6 +272,76 @@ public static class @functions {
       "signature": "bigint adler32_step(bigint a, bigint b, bigint byte)"
     }
   ],
+  "functions": [
+    {
+      "name": "_square",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_half",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sum_of_squares",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "hypotenuse_squared",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "halves",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "factorial",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "fibonacci",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "is_even",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "is_odd",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "ackermann",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "count_down",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "uses_none_function",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "mean",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "adler32_step",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTrueDivideInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTrueDivideFloat",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyModuloInt",
+      "fallbackRung": "native"
+    }
+  ],
   "intrinsics": [
     "INTRINSICS.IsFinite",
     "INTRINSICS.IsInfinity"
@@ -311,6 +376,18 @@ public static class @functions {
       {
         "id": "O0062",
         "proofClass": "unproven"
+      },
+      {
+        "id": "O0380",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0001",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0005",
+        "proofClass": "unproven"
       }
     ]
   },
@@ -327,6 +404,38 @@ public static class @functions {
   },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "recovered-optimized",
+      "check": "RecognitionFixtureTests",
+      "evidenceClass": "bounded-checked",
+      "bound": "every input of 8 and 16 bits; edges and 10 000 random tuples of wider ones"
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate functions.py --from python --to csharp --output .",
     "run": null

@@ -1,0 +1,21 @@
+(CompilationUnit 1:1
+  (Class 1:1 "LexRawCharacters"
+    (Modifiers 1:1)
+    (Body 1:24
+      (Field 1:26
+        (Modifiers 1:26)
+        (ClassType 1:26 "String")
+        (Variable 1:33 "s"
+          (Literal 1:37 "\"a\tb\u0001c\"")
+        )
+      )
+      (Field 1:47
+        (Modifiers 1:47)
+        (ClassType 1:47 "String")
+        (Variable 1:54 "t"
+          (Literal 1:58 "\"\"\"\r\n    x\r\n    \"\"\"")
+        )
+      )
+    )
+  )
+)

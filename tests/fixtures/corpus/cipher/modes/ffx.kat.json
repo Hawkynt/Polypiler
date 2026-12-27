@@ -9,7 +9,7 @@
      "text": "NIST FF1 sample 1 - AES-128, radix 10, empty tweak",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3c"}}]}]},
       {"call":"setKey","args":[{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3c"}]},
       {"call":"setTweak","args":[{"t":"bytes","v":""}]},
       {"call":"setRadix","args":[{"t":"number","v":10}]}
@@ -25,7 +25,7 @@
      "text": "NIST FF1 sample 2 - AES-128, radix 10, 10-byte tweak",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3c"}}]}]},
       {"call":"setKey","args":[{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3c"}]},
       {"call":"setTweak","args":[{"t":"bytes","v":"39383736353433323130"}]},
       {"call":"setRadix","args":[{"t":"number","v":10}]}
@@ -41,7 +41,7 @@
      "text": "NIST FF1 sample 3 - AES-128, radix 36, 11-byte tweak",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3c"}}]}]},
       {"call":"setKey","args":[{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3c"}]},
       {"call":"setTweak","args":[{"t":"bytes","v":"3737373770717273373737"}]},
       {"call":"setRadix","args":[{"t":"number","v":36}]}
@@ -57,7 +57,7 @@
      "text": "NIST FF1 sample 5 - AES-192, radix 10, 10-byte tweak",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3cef4359d8d580aa4f"}}]}]},
       {"call":"setKey","args":[{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3cef4359d8d580aa4f"}]},
       {"call":"setTweak","args":[{"t":"bytes","v":"39383736353433323130"}]},
       {"call":"setRadix","args":[{"t":"number","v":10}]}
@@ -73,7 +73,7 @@
      "text": "NIST FF1 sample 9 - AES-256, radix 36, 11-byte tweak",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3cef4359d8d580aa4f7f036d6f04fc6a94"}}]}]},
       {"call":"setKey","args":[{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3cef4359d8d580aa4f7f036d6f04fc6a94"}]},
       {"call":"setTweak","args":[{"t":"bytes","v":"3737373770717273373737"}]},
       {"call":"setRadix","args":[{"t":"number","v":36}]}

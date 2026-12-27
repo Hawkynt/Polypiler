@@ -65,7 +65,7 @@
      "text": "RFC 7253 AES-128 OCB TAGLEN128, N=...01, 8-byte plaintext",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}}]}]},
       {"call":"setKey","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}]},
       {"call":"setNonce","args":[{"t":"bytes","v":"bbaa99887766554433221101"}]},
       {"call":"setAAD","args":[{"t":"bytes","v":"0001020304050607"}]},
@@ -82,7 +82,7 @@
      "text": "RFC 7253 AES-128 OCB TAGLEN128, N=...03, empty AAD",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}}]}]},
       {"call":"setKey","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}]},
       {"call":"setNonce","args":[{"t":"bytes","v":"bbaa99887766554433221103"}]},
       {"call":"setAAD","args":[{"t":"bytes","v":""}]},
@@ -99,7 +99,7 @@
      "text": "RFC 7253 AES-128 OCB TAGLEN128, N=...04, one full block",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}}]}]},
       {"call":"setKey","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}]},
       {"call":"setNonce","args":[{"t":"bytes","v":"bbaa99887766554433221104"}]},
       {"call":"setAAD","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}]},
@@ -116,7 +116,7 @@
      "text": "RFC 7253 AES-128 OCB TAGLEN128, N=...07, block plus half block",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}}]}]},
       {"call":"setKey","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}]},
       {"call":"setNonce","args":[{"t":"bytes","v":"bbaa99887766554433221107"}]},
       {"call":"setAAD","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f1011121314151617"}]},
@@ -133,7 +133,7 @@
      "text": "RFC 7253 AES-128 OCB TAGLEN128, N=...0D, 40-byte plaintext",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}}]}]},
       {"call":"setKey","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}]},
       {"call":"setNonce","args":[{"t":"bytes","v":"bbaa9988776655443322110d"}]},
       {"call":"setAAD","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627"}]},
@@ -150,7 +150,7 @@
      "text": "RFC 7253 OCB TAGLEN96 with key 0F0E...0100",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"0f0e0d0c0b0a09080706050403020100"}}]}]},
       {"call":"setKey","args":[{"t":"bytes","v":"0f0e0d0c0b0a09080706050403020100"}]},
       {"call":"setNonce","args":[{"t":"bytes","v":"bbaa9988776655443322110d"}]},
       {"call":"setAAD","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627"}]},

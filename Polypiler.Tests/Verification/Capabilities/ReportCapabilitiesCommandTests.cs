@@ -61,7 +61,7 @@ public sealed class ReportCapabilitiesCommandTests {
     Assert.That((report.StateOf("csharp", "net10", "javascript", "node-es2022"), report.Find("csharp", "net10", "javascript", "node-es2022")!.Fixtures), Is.EqualTo((GateState.Verified, 1)));
     Assert.That(report.StateOf("javascript", "node-es2022", "csharp", "net10"), Is.EqualTo(GateState.Planned));
     var markdown = this.Read(Markdown);
-    Assert.That(markdown.IndexOf("| net10 | planned | verified |", StringComparison.Ordinal), Is.GreaterThan(markdown.IndexOf("## csharp", StringComparison.Ordinal)).And.LessThan(markdown.IndexOf("## javascript", StringComparison.Ordinal)));
+    Assert.That(markdown.IndexOf("| net10 | planned | verified (native, tested) |", StringComparison.Ordinal), Is.GreaterThan(markdown.IndexOf("## csharp", StringComparison.Ordinal)).And.LessThan(markdown.IndexOf("## javascript", StringComparison.Ordinal)));
   }
 
   /// <summary>Scenario "The weakest fixture decides the pair".</summary>
@@ -80,8 +80,8 @@ public sealed class ReportCapabilitiesCommandTests {
     this._workspace.Run();
     const string field = "\n      ";
     this.Edit(Json,
-      $"\"to\": \"csharp\",{field}\"targetProfile\": \"net10\",{field}\"state\": \"planned\",{field}\"fixtures\": 0,{field}\"evidence\": null,{field}\"limitations\": []",
-      $"\"to\": \"csharp\",{field}\"targetProfile\": \"net10\",{field}\"state\": \"verified\",{field}\"fixtures\": 1,{field}\"evidence\": \"artifacts/gates/javascript--csharp--node-es2022--net10.json\",{field}\"limitations\": []");
+      $"\"to\": \"csharp\",{field}\"targetProfile\": \"net10\",{field}\"state\": \"planned\",{field}\"fixtures\": 0,{field}\"evidence\": null,{field}\"fallbackRung\": null,{field}\"evidenceClass\": null,{field}\"limitations\": []",
+      $"\"to\": \"csharp\",{field}\"targetProfile\": \"net10\",{field}\"state\": \"verified\",{field}\"fixtures\": 1,{field}\"evidence\": \"artifacts/gates/javascript--csharp--node-es2022--net10.json\",{field}\"fallbackRung\": null,{field}\"evidenceClass\": null,{field}\"limitations\": []");
     Assert.That(this.Read(Json), Does.Contain("\"from\": \"javascript\",\n      \"sourceProfile\": \"node-es2022\",\n      \"to\": \"csharp\",\n      \"targetProfile\": \"net10\",\n      \"state\": \"verified\""));
     var before = this.Read(Json);
     var (exitCode, output, error) = this._workspace.Run("--check");

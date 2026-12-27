@@ -1,0 +1,1 @@
+class LexBlockComment { /* x ** y */ int x; /** doc */ }

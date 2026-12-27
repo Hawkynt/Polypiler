@@ -9,7 +9,7 @@
      "text": "RFC 5649 6 - wrap 20 octets of key data with a 192-bit KEK",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}}]}]},
       {"call":"setKEK","args":[{"t":"bytes","v":"5840df6e29b02af1ab493b705bf16ea1ae8338f4dcc176a8"}]}
      ],
      "input": {"t":"bytes","v":"c37b7e6492584340bed12207808941155068f738"},
@@ -23,7 +23,7 @@
      "text": "RFC 5649 6 - wrap 7 octets of key data with a 192-bit KEK",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}}]}]},
       {"call":"setKEK","args":[{"t":"bytes","v":"5840df6e29b02af1ab493b705bf16ea1ae8338f4dcc176a8"}]}
      ],
      "input": {"t":"bytes","v":"466f7250617369"},

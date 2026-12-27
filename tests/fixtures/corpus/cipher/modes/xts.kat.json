@@ -9,7 +9,7 @@
      "text": "IEEE 1619 XTS-AES vector 2 (two full blocks)",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"1111111111111111111111111111111122222222222222222222222222222222"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"33333333330000000000000000000000"}]},
       {"call":"setKey","args":[{"t":"bytes","v":"1111111111111111111111111111111122222222222222222222222222222222"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"33333333330000000000000000000000"}]}
@@ -25,7 +25,7 @@
      "text": "IEEE 1619 XTS-AES vector 15 (17 bytes, ciphertext stealing)",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"9a785634120000000000000000000000"}]},
       {"call":"setKey","args":[{"t":"bytes","v":"fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"9a785634120000000000000000000000"}]}
@@ -41,7 +41,7 @@
      "text": "IEEE 1619 XTS-AES vector 16 (18 bytes, ciphertext stealing)",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"9a785634120000000000000000000000"}]},
       {"call":"setKey","args":[{"t":"bytes","v":"fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"9a785634120000000000000000000000"}]}
@@ -57,7 +57,7 @@
      "text": "IEEE 1619 XTS-AES vector 17 (19 bytes, ciphertext stealing)",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"9a785634120000000000000000000000"}]},
       {"call":"setKey","args":[{"t":"bytes","v":"fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"9a785634120000000000000000000000"}]}
@@ -73,7 +73,7 @@
      "text": "IEEE 1619 XTS-AES vector 18 (20 bytes, ciphertext stealing)",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"9a785634120000000000000000000000"}]},
       {"call":"setKey","args":[{"t":"bytes","v":"fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"9a785634120000000000000000000000"}]}

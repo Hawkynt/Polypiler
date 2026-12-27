@@ -165,6 +165,19 @@ public sealed class PythonBoundaryTests {
   [Test]
   public void Usable_OfAnEmptyName_IsEmpty() => Assert.That(PythonNaming.Usable(""), Is.Empty);
 
+  /// <summary>#2434: a leading underscore stays, but not the two of a special method; the shortest <c>__x__</c> and names just short of it.</summary>
+  [TestCase("_key", true)]
+  [TestCase("__x", true)]
+  [TestCase("____", true)]
+  [TestCase("__x__", false)]
+  [TestCase("__eq__", false)]
+  [TestCase("key", false)]
+  [TestCase("", false)]
+  public void KeepsUnderscore_ALeadingUnderscore_ButNotASpecialMethod(string name, bool keeps) => Assert.That(PythonNaming.KeepsUnderscore(name), Is.EqualTo(keeps));
+
+  [Test]
+  public void KeepsUnderscore_OfNull_Throws() => Assert.That(() => PythonNaming.KeepsUnderscore(null!), Throws.ArgumentNullException);
+
   [Test]
   public void Reader_SkipsATrailingComment_ReadsDottedImportsAndEveryEscape() {
     var module = PythonSyntaxReader.ReadModule("import os.path  # a comment\nx = \"\\'\" # another\n");

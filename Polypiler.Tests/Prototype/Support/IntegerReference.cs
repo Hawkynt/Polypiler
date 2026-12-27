@@ -172,6 +172,17 @@ internal static class IntegerReference {
         return Host(result, A()[32..]);
       case IrIntrinsicOp.JoinWords:
         return Host(result, [.. B(), .. A()]);
+      case IrIntrinsicOp.Limb or IrIntrinsicOp.WithLimb:
+        // A limb of 1 to 8 bits from a position inside the type: bits above the type read 0 and are dropped; anything else reads 0 and writes nothing.
+        var (whole, position, limbWidth) = (A(), Int(1), Int(2));
+        var inside = position >= 0 && position < width && limbWidth is >= 1 and <= 8;
+        if (op == IrIntrinsicOp.Limb)
+          return Host(result, Enumerable.Range(0, 8).Select(bit => inside && bit < limbWidth && position + bit < width && whole[position + bit]).ToArray());
+
+        var limb = BitsOf(arguments[3], 8);
+        for (var bit = 0; inside && bit < limbWidth && position + bit < width; ++bit)
+          whole[position + bit] = limb[bit];
+        return Host(type, whole);
       case IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig:
         var bytes = (byte[])arguments[0];
         var size = Bytes(result, bytes, Int(1));
@@ -213,6 +224,30 @@ internal static class IntegerReference {
         }
 
         return Host(type, shuffled);
+      case IrIntrinsicOp.Interleave or IrIntrinsicOp.PairwiseInterleave:
+        // Bit i of group j of a half goes to bit i of group 2j, of b to group 2j + 1.
+        var groupBits = op == IrIntrinsicOp.Interleave ? Int(2) : 2;
+        Require(groupBits >= 1 && groupBits <= width && width % groupBits == 0);
+        var (evenHalf, oddHalf) = (A(), B());
+        var woven = new bool[2 * width];
+        for (var at = 0; at < width; ++at) {
+          woven[2 * groupBits * (at / groupBits) + at % groupBits] = evenHalf[at];
+          woven[2 * groupBits * (at / groupBits) + groupBits + at % groupBits] = oddHalf[at];
+        }
+
+        return Host(result, woven);
+      case IrIntrinsicOp.Deinterleave or IrIntrinsicOp.PairwiseDeinterleave:
+        var pieceBits = op == IrIntrinsicOp.Deinterleave ? Int(1) : 2;
+        var halfWidth = width / 2;
+        Require(pieceBits >= 1 && pieceBits <= halfWidth && halfWidth % pieceBits == 0);
+        var interleaved = A();
+        var unwoven = new bool[width];
+        for (var at = 0; at < halfWidth; ++at) {
+          unwoven[at] = interleaved[2 * pieceBits * (at / pieceBits) + at % pieceBits];
+          unwoven[halfWidth + at] = interleaved[2 * pieceBits * (at / pieceBits) + pieceBits + at % pieceBits];
+        }
+
+        return Host(type, unwoven);
       case IrIntrinsicOp.CrcUpdate:
         return Host(type, Crc(A(), B(), Flag(2), (byte[])arguments[3], Int(4), Int(5)));
       default:

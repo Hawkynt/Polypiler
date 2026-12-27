@@ -20,7 +20,8 @@ KFile(At: 0:0, Imports: [
 @Suppress("x") fun f() { }
 @@@ outcome
 KFile(At: 0:0, Declarations: [
-  KFunction(At: 1:16, Body: KBlock(At: 1:24), Name: "f")])
+  KFunction(Annotations: [
+    "Suppress"], At: 1:16, Body: KBlock(At: 1:24), Name: "f")])
 @@@ source
 fun f() { }
 ;
@@ -77,7 +78,8 @@ fun f() = g<Int>(1)
 @@@ outcome
 KFile(At: 0:0, Declarations: [
   KFunction(At: 1:1, Expression: KCall(Arguments: [
-    KInteger(At: 1:18, Value: 1)], At: 1:17, Callee: KName(At: 1:11, Name: "g")), Name: "f")])
+    KInteger(At: 1:18, Value: 1)], At: 1:17, Callee: KName(At: 1:11, Name: "g"), TypeArguments: [
+    KTypeRef(At: 1:13, Name: "Int")]), Name: "f")])
 @@@ source
 fun f() = x as Int
 fun g() = y as? String?
@@ -140,7 +142,7 @@ fun f() = label@ { 1 }
 @@@ outcome
 KFile(At: 0:0, Declarations: [
   KFunction(At: 1:1, Expression: KLambda(At: 1:18, Body: [
-    KExpressionStatement(At: 1:20, Expression: KInteger(At: 1:20, Value: 1))]), Name: "f")])
+    KExpressionStatement(At: 1:20, Expression: KInteger(At: 1:20, Value: 1))], Label: "label"), Name: "f")])
 @@@ source
 fun f() = a.let { it }
 @@@ outcome
@@ -188,62 +190,94 @@ fun f( = 1
 @@@ source
 fun <T> f() { }
 @@@ outcome
-1:5: a generic function is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:13), Name: "f", TypeParameters: [
+    "T"])])
 @@@ source
 fun Int.double() = this
 @@@ outcome
-1:8: the extension function 'Int.double' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KName(At: 1:20, Name: "this"), Name: "double", Receiver: KTypeRef(At: 1:5, Name: "Int"))])
 @@@ source
 fun f(vararg x: Int) { }
 @@@ outcome
-1:7: a vararg parameter is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:22), Name: "f", Parameters: [
+    KParameter(At: 1:7, Name: "x", Type: KTypeRef(At: 1:17, Name: "IntArray"), Vararg: true)])])
 @@@ source
 val f: (Int) -> Int = { it }
 @@@ outcome
-1:8: a function type is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 1:1, Initializer: KLambda(At: 1:23, Body: [
+    KExpressionStatement(At: 1:25, Expression: KName(At: 1:25, Name: "it"))]), Name: "f", Type: KTypeRef(Arguments: [
+    KTypeRef(At: 1:9, Name: "Int")
+    KTypeRef(At: 1:17, Name: "Int")], At: 1:8, IsFunction: true, Name: "->"))])
 @@@ source
 fun f() { for ((a, b) in x) { } }
 @@@ outcome
-1:16: a destructuring for loop is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:9, Statements: [
+    KFor(At: 1:11, Body: KBlock(At: 1:29), Names: [
+      "a"
+      "b"], Range: KName(At: 1:26, Name: "x"), Variable: "")]), Name: "f")])
 @@@ source
 fun f() = g(x = 1)
 @@@ outcome
-1:13: the named argument 'x' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KCall(Arguments: [
+    KNamedArgument(At: 1:13, Name: "x", Value: KInteger(At: 1:17, Value: 1))], At: 1:12, Callee: KName(At: 1:11, Name: "g")), Name: "f")])
 @@@ source
 fun f() = g(*xs)
 @@@ outcome
-1:13: a spread argument is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KCall(Arguments: [
+    KSpread(At: 1:13, Value: KName(At: 1:14, Name: "xs"))], At: 1:12, Callee: KName(At: 1:11, Name: "g")), Name: "f")])
 @@@ source
 fun f() = when (val x = 1) { else -> 1 }
 @@@ outcome
-1:17: a when subject that declares a variable is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KWhen(At: 1:11, Entries: [
+    KWhenEntry(At: 1:30, Body: KExpressionStatement(At: 1:38, Expression: KInteger(At: 1:38, Value: 1)))], Subject: KWhenVariable(At: 1:17, Name: "x", Value: KInteger(At: 1:25, Value: 1))), Name: "f")])
 @@@ source
 fun f(x: Any) = when (x) { is Int -> 1 else -> 2 }
 @@@ outcome
-1:28: a type test in when is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KWhen(At: 1:17, Entries: [
+    KWhenEntry(At: 1:28, Body: KExpressionStatement(At: 1:38, Expression: KInteger(At: 1:38, Value: 1)), Conditions: [
+      KWhenIs(At: 1:28, Type: KTypeRef(At: 1:31, Name: "Int"))])
+    KWhenEntry(At: 1:40, Body: KExpressionStatement(At: 1:48, Expression: KInteger(At: 1:48, Value: 2)))], Subject: KName(At: 1:23, Name: "x")), Name: "f", Parameters: [
+    KParameter(At: 1:7, Name: "x", Type: KTypeRef(At: 1:10, Name: "Any"))])])
 @@@ source
 val x = object { }
 @@@ outcome
-1:9: 'object' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 1:1, Initializer: KObjectExpression(At: 1:9), Name: "x")])
 @@@ source
 fun f() = super.toString()
 @@@ outcome
-1:11: 'super' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KCall(At: 1:25, Callee: KMember(At: 1:16, Name: "toString", Receiver: KSuper(At: 1:11))), Name: "f")])
 @@@ source
 fun f() = try { 1 } catch (e: Exception) { 2 }
 @@@ outcome
-1:11: 'try' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KTry(At: 1:11, Body: KBlock(At: 1:15, Statements: [
+    KExpressionStatement(At: 1:17, Expression: KInteger(At: 1:17, Value: 1))]), Catches: [
+    KCatch(At: 1:21, Body: KBlock(At: 1:42, Statements: [
+      KExpressionStatement(At: 1:44, Expression: KInteger(At: 1:44, Value: 2))]), Name: "e", Type: KTypeRef(At: 1:31, Name: "Exception"))]), Name: "f")])
 @@@ source
 data class Point(val x: Int)
 @@@ outcome
 KFile(At: 0:0, Declarations: [
-  KUnsupportedDeclaration(At: 1:1, Kind: "data class", Modifiers: [
+  KClass(At: 1:1, Constructor: [
+    KClassParameter(At: 1:18, Binding: "val", Name: "x", Type: KTypeRef(At: 1:25, Name: "Int"))], Modifiers: [
     "data"], Name: "Point")])
 @@@ source
 enum class Color { RED }
 @@@ outcome
 KFile(At: 0:0, Declarations: [
-  KUnsupportedDeclaration(At: 1:1, Kind: "enum class", Modifiers: [
+  KClass(At: 1:1, Entries: [
+    KEnumEntry(At: 1:20, Name: "RED")], Modifiers: [
     "enum"], Name: "Color")])
 @@@ source
 class C {
@@ -253,9 +287,9 @@ object O
 typealias A = Int
 @@@ outcome
 KFile(At: 0:0, Declarations: [
-  KUnsupportedDeclaration(At: 1:1, Kind: "class", Name: "C")
-  KUnsupportedDeclaration(At: 3:1, Kind: "interface", Name: "I")
-  KUnsupportedDeclaration(At: 4:1, Kind: "object", Name: "O")
+  KClass(At: 1:1, Name: "C")
+  KClass(At: 3:1, IsInterface: true, Name: "I")
+  KObject(At: 4:1, Name: "O")
   KUnsupportedDeclaration(At: 5:1, Kind: "typealias", Name: "A")])
 @@@ source
 val s = "unterminated
@@ -323,4 +357,32 @@ KFile(At: 0:0, Declarations: [
 @@@ source
 fun f(x: Any) = when (x) { ! is Int -> 1 else -> 2 }
 @@@ outcome
-1:28: a type test in when is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KWhen(At: 1:17, Entries: [
+    KWhenEntry(At: 1:28, Body: KExpressionStatement(At: 1:40, Expression: KInteger(At: 1:40, Value: 1)), Conditions: [
+      KWhenIs(At: 1:28, Negated: true, Type: KTypeRef(At: 1:33, Name: "Int"))])
+    KWhenEntry(At: 1:42, Body: KExpressionStatement(At: 1:50, Expression: KInteger(At: 1:50, Value: 2)))], Subject: KName(At: 1:23, Name: "x")), Name: "f", Parameters: [
+    KParameter(At: 1:7, Name: "x", Type: KTypeRef(At: 1:10, Name: "Any"))])])
+@@@ source
+fun f() = xs.map { (a, _), i -> a + i }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KCall(At: 1:18, Callee: KMember(At: 1:13, Name: "map", Receiver: KName(At: 1:11, Name: "xs")), Trailing: KLambda(At: 1:18, Body: [
+    KDestructuring(At: 1:20, Initializer: KName(At: 1:20, Name: "#0"), Names: [
+      "a"
+      "_"])
+    KExpressionStatement(At: 1:33, Expression: KBinary(At: 1:35, Left: KName(At: 1:33, Name: "a"), Operator: "+", Right: KName(At: 1:37, Name: "i")))], Parameters: [
+    KParameter(At: 1:20, Destructured: [
+      "a"
+      "_"], Name: "#0")
+    KParameter(At: 1:28, Name: "i")])), Name: "f")])
+@@@ source
+fun f() { for ((i, x) in xs.withIndex()) g(i, x) }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:9, Statements: [
+    KFor(At: 1:11, Body: KExpressionStatement(At: 1:42, Expression: KCall(Arguments: [
+      KName(At: 1:44, Name: "i")
+      KName(At: 1:47, Name: "x")], At: 1:43, Callee: KName(At: 1:42, Name: "g"))), Names: [
+      "i"
+      "x"], Range: KCall(At: 1:38, Callee: KMember(At: 1:28, Name: "withIndex", Receiver: KName(At: 1:26, Name: "xs"))), Variable: "")]), Name: "f")])

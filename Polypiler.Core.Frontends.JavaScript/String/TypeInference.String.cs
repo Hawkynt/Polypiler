@@ -29,7 +29,7 @@ internal sealed partial class TypeInference {
         return member.Computed ? JsType.String : member.Property is Identifier { Name: "length" } ? JsType.I32 : JsType.Unknown;
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } callee }:
         var receiver = this.Of(callee.Object);
-        if (receiver is { Kind: JsKind.Array, Element.Kind: JsKind.String } && method == "join")
+        if (receiver is { Kind: JsKind.Array, Element.Kind: JsKind.String or JsKind.Number or JsKind.Boolean or JsKind.BigInt } && method == "join")
           return JsType.String;
 
         if (receiver.Kind == JsKind.String)
@@ -52,7 +52,7 @@ internal sealed partial class TypeInference {
     "includes" or "startsWith" or "endsWith" => JsType.Boolean,
     "split" => JsType.ArrayOf(JsType.String, true),
     "charAt" or "at" or "substring" or "substr" or "slice" or "concat" or "replace" or "replaceAll" or "trim" or "trimStart" or "trimEnd"
-      or "padStart" or "padEnd" or "repeat" => JsType.String,
+      or "padStart" or "padEnd" or "repeat" or "toUpperCase" or "toLowerCase" => JsType.String,
     _ => JsType.Unknown
   };
 

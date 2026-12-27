@@ -19,14 +19,25 @@ public static partial class RustEmitter {
 
     /// <summary>The type of the arbitrary-precision integer, which brings the struct and its order into the crate.</summary>
     private string BigType() {
+      this.Carry();
+      return BigIntType;
+    }
+
+    /// <summary>
+    /// Brings the struct and its order into the crate, with the helper the order calls: every path to the
+    /// type goes through here, so a crate that only converts through the type builds too (#2882).
+    /// </summary>
+    private void Carry() {
+      if (this._bigInts)
+        return;
+
       this._bigInts = true;
       this.BigHelper(BigInts.Compare);
-      return BigIntType;
     }
 
     /// <summary>A helper of the arbitrary-precision integer the crate carries, with the helpers it calls; its name.</summary>
     private string BigHelper(string name) {
-      this._bigInts = true;
+      this.Carry();
       foreach (var helper in BigInts.With(name))
         this.Spell(helper.Name, () => helper);
 
@@ -57,10 +68,16 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression BigValue(IrLocalRef reference) => new RsMethodCall(new RsPath(this._locals[reference.Local]), "clone", []) { Type = IrType.BigInt };
 
-    /// <summary>An arbitrary-precision integer where a helper borrows it: <c>&amp;x</c> of a variable, the new value of an operation borrowed for the statement.</summary>
+    /// <summary>
+    /// An arbitrary-precision integer where a helper borrows it: <c>&amp;x</c> of a variable, <c>&amp;a[i]</c> of an
+    /// element or a field in place rather than its clone, the new value of an operation borrowed for the statement.
+    /// </summary>
     private RsExpression BigOperand(IrExpr value) => value is IrLocalRef reference
       ? new RsReference(false, new RsPath(this._locals[reference.Local]) { Type = IrType.BigInt }) { Type = IrType.BigInt }
-      : new RsReference(false, this.Operand(this.Expression(value), 15)) { Type = IrType.BigInt };
+      : new RsReference(false, this.Expression(value) switch {
+        RsMethodCall { Name: "clone", Arguments: [] } held => held.Receiver,
+        var made => this.Operand(made, 15)
+      }) { Type = IrType.BigInt };
 
     /// <summary>An arbitrary-precision integer as a comparison reads it: a variable in place, anything else as its value; the order is the type's own.</summary>
     private RsExpression BigPlace(IrExpr value) => value is IrLocalRef reference

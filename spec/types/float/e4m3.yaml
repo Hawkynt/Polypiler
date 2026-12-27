@@ -1,0 +1,30 @@
+id: TYPES.e4m3
+title: OCP 8-bit floating point E4M3 (FP8, no infinity)
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-AIFLOAT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: "OCP 8-bit Floating Point Specification (OFP8) rev 1.0: 1/4/3, bias 7; S.1111.111 is NaN, there is no infinity"
+spec:
+  family: float
+  parameters: []
+  bits: 8
+  signedness: signed
+  rounding: [nearest-even, nearest-away, toward-zero, toward-positive, toward-negative]
+  nan: quiet-only
+  subnormals: true
+  layout: {sizeBytes: 1, alignment: 1, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x00", value: "0"}
+    - {bits: "0x80", value: "-0"}
+    - {bits: "0x38", value: "1"}
+    - {bits: "0xB8", value: "-1"}
+    - {bits: "0x01", value: "0.001953125"}
+    - {bits: "0x7E", value: "448"}
+    - {bits: "0xFE", value: "-448"}
+    - {bits: "0x7F", value: "NaN"}
