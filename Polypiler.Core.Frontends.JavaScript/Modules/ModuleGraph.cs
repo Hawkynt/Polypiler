@@ -205,6 +205,13 @@ internal sealed class ModuleGraph {
       return;
     }
 
+    // const { x } = B inside a function is the declaration of x in B, as at the top level (#3773).
+    if (node is VariableDeclaration { Declarations: [_, ..] } declaration && declaration.Declarations.All(declarator => Taking(module, declarator))) {
+      if (this.Destructured(module, declaration))
+        module.Blank(declaration.Start, declaration.End);
+      return;
+    }
+
     // const M = require('…') inside a function is blanked: the file is linked under its name (#2615).
     if (node is VariableDeclarator { Id: Identifier { Name: var declared }, Init: CallExpression { Callee: Identifier { Name: "require" }, Arguments: [StringLiteral] } } && module.Imports.ContainsKey(declared))
       return;
@@ -218,6 +225,67 @@ internal sealed class ModuleGraph {
 
     foreach (var child in node.ChildNodes)
       this.Rewrite(module, child, node);
+  }
+
+  /// <summary>
+  /// Whether every name a declaration inside a function destructures of required modules is an export
+  /// under its own name that the file binds nowhere else but in such a declaration, so that the name is
+  /// the export's declaration; each that is not is refused.
+  /// </summary>
+  private bool Destructured(Module module, VariableDeclaration declaration) {
+    var bindings = Bindings(module.Kept, declarator => Taking(module, declarator)).ToHashSet(StringComparer.Ordinal);
+    var taken = true;
+    foreach (var declarator in declaration.Declarations) {
+      var owner = ((Identifier)declarator.Init!).Name;
+      var required = module.Imports[owner];
+      foreach (var property in ((ObjectPattern)declarator.Id).Properties) {
+        string? problem;
+        if (property is not Property { Computed: false, Shorthand: true, Key: Identifier { Name: var name }, Value: Identifier })
+          problem = "a destructured export under another name";
+        else if (!required.Exports.TryGetValue(name, out var local))
+          problem = $"'{name}', which the module '{owner}' does not export by name";
+        else if (local != name)
+          problem = $"'{name}', which the module '{owner}' exports under another name";
+        else if (bindings.Contains(name))
+          problem = $"'{name}' destructured of the module '{owner}' in a file that binds it elsewhere as well";
+        else
+          continue;
+
+        this._diagnostics.Add(module.Refuse(property, problem));
+        taken = false;
+      }
+    }
+
+    return taken;
+  }
+
+  /// <summary>Whether a declarator destructures a required module that exports names, <c>{ x } = B</c>.</summary>
+  private static bool Taking(Module module, VariableDeclarator declarator)
+    => declarator is { Id: ObjectPattern, Init: Identifier { Name: var owner } } && module.Imports.TryGetValue(owner, out var required) && required.Object is null;
+
+  /// <summary>Every name the statements bind - declared, a function, a class, a parameter or a caught exception, in each part of a pattern - but those of the declarators left out.</summary>
+  private static IEnumerable<string> Bindings(IEnumerable<Node> nodes, Func<VariableDeclarator, bool> leftOut) {
+    static IEnumerable<string> Pattern(Node? pattern) => pattern switch {
+      Identifier { Name: var name } => [name],
+      ObjectPattern objectPattern => objectPattern.Properties.SelectMany(property => Pattern(property is Property { Value: var value } ? value : ((RestElement)property).Argument)),
+      ArrayPattern array => array.Elements.SelectMany(Pattern),
+      AssignmentPattern assignment => Pattern(assignment.Left),
+      RestElement rest => Pattern(rest.Argument),
+      _ => []
+    };
+
+    foreach (var node in nodes) {
+      IEnumerable<string> names = node switch {
+        VariableDeclarator declarator => leftOut(declarator) ? [] : Pattern(declarator.Id),
+        IFunction function => Pattern(function.Id).Concat(function.Params.SelectMany(Pattern)),
+        ClassDeclaration { Id: var id } => Pattern(id),
+        ClassExpression { Id: var id } => Pattern(id),
+        CatchClause { Param: var parameter } => Pattern(parameter),
+        _ => []
+      };
+      foreach (var name in names.Concat(Bindings(node.ChildNodes, leftOut)))
+        yield return name;
+    }
   }
 
   /// <summary>

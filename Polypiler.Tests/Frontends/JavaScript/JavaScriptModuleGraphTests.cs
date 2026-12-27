@@ -233,6 +233,50 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(refusal.Message, Does.Contain(message));
   }
 
+  private static readonly string Tables = """
+      /** @type {int32} */
+      const K = 7;
+      /** @type {int32[]} */
+      const T = [1, 2, 3];
+      /** @param {int32} a @returns {int32} */
+      function square(a) { return Math.imul(a, a); }
+      return { K, T, square, Other: K };
+    """.ReplaceLineEndings("\n");
+
+  /// <summary>
+  /// A function that destructures a required module, <c>const { x } = B;</c> as <c>compression/brotli.js</c> takes its dictionary
+  /// (#3773): each name is the declaration of the module, as at the top level. Happy path and equivalence classes: one name, several
+  /// names, two declarators, two functions taking the same name, a method, a name read several times.
+  /// </summary>
+  [TestCase("  function f() { const { K } = Lib; return K; }\n  return { f };", 7.0)]
+  [TestCase("  function f() { const { K, T } = Lib; return K + T[2]; }\n  return { f };", 10.0)]
+  [TestCase("  function f() { const { K } = Lib, { T } = Lib; return K * T[1]; }\n  return { f };", 14.0)]
+  [TestCase("  function g() { const { K } = Lib; return K; }\n  function f() { const { K, square } = Lib; return square(K) + g(); }\n  return { f };", 56.0)]
+  [TestCase("  class C { m() { const { T } = Lib; return T[0] + T[1] + T[2]; } }\n  function f() { const { K } = Lib; return new C().m() * K; }\n  return { f };", 42.0)]
+  public void ModuleAFunctionDestructures_TakesItsDeclarations(string body, double expected) {
+    var module = Imported("a.js", ("a.js", Factory("Lib", "require('./lib')", body)), ("lib.js", Factory("", "", Tables)));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Error paths: a name the module does not export, one it exports under another name, a destructuring under another name, with a
+  /// default or a rest, and a name the file binds elsewhere as well - a parameter, a local, a declaration of its top level - are
+  /// refused by name.
+  /// </summary>
+  [TestCase("  function f() { const { Z } = Lib; return Z; }\n  return { f };", "'Z', which the module 'Lib' does not export by name")]
+  [TestCase("  function f() { const { Other } = Lib; return Other; }\n  return { f };", "'Other', which the module 'Lib' exports under another name")]
+  [TestCase("  function f() { const { K: k } = Lib; return k; }\n  return { f };", "a destructured export under another name")]
+  [TestCase("  function f() { const { K = 1 } = Lib; return K; }\n  return { f };", "a destructured export under another name")]
+  [TestCase("  function f() { const { ...r } = Lib; return r; }\n  return { f };", "a destructured export under another name")]
+  [TestCase("  function f() { const { K } = Lib; return K; }\n  function g(K) { return K; }\n  return { f, g };", "'K' destructured of the module 'Lib' in a file that binds it elsewhere as well")]
+  [TestCase("  function f() { const { K } = Lib; return K; }\n  function g() { const [K] = [1]; return K; }\n  return { f, g };", "binds it elsewhere as well")]
+  [TestCase("  const K = 3;\n  function f() { const { K } = Lib; return K; }\n  return { f };", "binds it elsewhere as well")]
+  [TestCase("  function f() { try { return 0; } catch (K) { return 1; } }\n  function g() { const { K } = Lib; return K; }\n  return { f, g };", "binds it elsewhere as well")]
+  public void ModuleAFunctionDestructures_RefusesWhatIsNoDeclarationOfIt(string body, string message) {
+    var refusal = Refusal("a.js", ("a.js", Factory("Lib", "require('./lib')", body)), ("lib.js", Factory("", "", Tables)));
+    Assert.That(refusal.Message, Does.Contain(message));
+  }
+
   /// <summary>
   /// A wrapper that requires a file into the global object inside a probing <c>if</c> and registers what it makes, exporting nothing
   /// (#2610), as <c>hash/subterranean-hash.js</c> loads OpCodes: the file is linked under the name of the property, read by that name,
