@@ -40,7 +40,7 @@ public sealed class ListedCopiesEmitTests {
 
   private static string Box(string body) => Boxes.Replace("BODY", body);
 
-  [TestCase("const boxes = [this.a, this.b]; for (let n = 0; n < boxes.length; n++) { const box = boxes[n]; box[1] = k; }", TestName = "AListOfFieldArrays_WrittenThroughAVariableOfItsRow_IsRefused")]
+  [TestCase("const boxes = [this.a, this.b]; this.b = [0, 0, 0, 0]; for (let n = 0; n < boxes.length; n++) { const box = boxes[n]; box[1] = k; }", TestName = "AListOfFieldArrays_WrittenThroughAVariableOfItsRowAfterAFieldIsStored_IsRefused")]
   [TestCase("const boxes = [this.a, this.b]; boxes[k & 1][2] = 7;", TestName = "AListOfFieldArrays_WhoseRowIsWritten_IsRefused")]
   [TestCase("const boxes = [this.a, this.b]; boxes[0][3]++;", TestName = "AListOfFieldArrays_WhoseRowIsStepped_IsRefused")]
   [TestCase("const boxes = [this.a, this.b]; this.touch(boxes);", TestName = "AListOfFieldArrays_HandedToAMethodThatWritesARow_IsRefused")]
@@ -74,5 +74,54 @@ public sealed class ListedCopiesEmitTests {
     var text = Emitted(Locals.Replace("BODY", "const l = [a]; l[0][2] = k; return l[0][0];"));
     Assert.That(text, Does.Contain("vec![a]"), text);
   }
+
+  /// <summary>The round keys of <c>block/darkcrypt-dfc.js</c> (#3161): a pair of the running halves, each round's list an element of the array handed back.</summary>
+  private const string Rounds = """
+    /** @param {uint32[]} x @param {uint32[]} y @returns {uint32[]} */
+    function xor64(x, y) {
+      /** @type {uint32[]} */
+      const w = [(x[0] ^ y[0]) >>> 0, (x[1] ^ y[1]) >>> 0];
+      return w;
+    }
+    /** @param {int32} k @returns {uint32[][][]} */
+    function keysOf(k) {
+      /** @type {uint32[][][]} */
+      const keys = new Array(4);
+      /** @type {uint32[]} */
+      let left = [k, 1];
+      /** @type {uint32[]} */
+      let right = [2, k];
+      for (let r = 0; r < 4; r++) {
+        left = xor64(right, left);
+        const t = left; left = right; right = t;
+        /** @type {uint32[][]} */
+        const pair = [left, right];
+        keys[r] = pair;
+      }
+      return keys;
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) {
+      const keys = keysOf(k);
+      let s = 0;
+      for (let r = 0; r < 4; r++) { USE }
+      return s;
+    }
+    """;
+
+  private static string Round(string use) => Rounds.Replace("USE", use);
+
+  /// <summary>Every row a list of the type gives, wherever the list went, is only read: the list holds copies.</summary>
+  [Test]
+  public void AListOfVariablesGivenToAnArray_WhoseRowsOfItsTypeAreOnlyRead_HoldsCopies() {
+    var text = Emitted(Round("s = s * 7 + keys[r][0][0] + keys[r][1][1];"));
+    Assert.That(text, Does.Contain("vec![Some(left.clone()), Some(right.clone())]"), text);
+  }
+
+  [TestCase("keys[r][1][0] = 5; s = s + keys[r][0][1];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowIsWrittenElsewhere_IsRefused")]
+  [TestCase("for (const row of keys[r]) s = s + row[0];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowsAreWalked_IsRefused")]
+  [TestCase("const last = keys[r].pop(); s = s + last[0];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowIsTakenOff_IsRefused")]
+  public void AListOfVariablesGivenToAnArray_WhoseRowsMayBeWritten_IsRefused(string use)
+    => Assert.That(Problems(Round(use)), Has.Some.Contains(Refusal));
 
 }

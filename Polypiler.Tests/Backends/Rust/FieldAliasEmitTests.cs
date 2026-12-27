@@ -101,14 +101,41 @@ public sealed class FieldAliasEmitTests {
     Assert.That(read, Does.Contain("pub fn g(&self) -> i32 {\n        let s = &self.s;"));
   }
 
+  /// <summary>
+  /// A variable of a plain struct's field while the struct is passed on as a whole to a call that does not replace the
+  /// field: read as the field where each use stands, since a borrow for the variable's life would hold the struct (#2891).
+  /// </summary>
   [Test]
-  public void AliasOfAPlainStruct_WhileItsObjectIsPassedOn_IsRefused()
-    => Assert.That(Problems("public int G() { var s = this._s; s[0] = 1; return Other(this) + s[0]; } static int Other(H h) => h._k;", Single),
-      Has.Some.Contain("'a variable that names a field's array where the function touches the field otherwise while it lives'"));
+  public void AliasOfAPlainStruct_WhileItsObjectIsPassedOn_IsTheField()
+    => Assert.That(Emitted("public int G() { var s = this._s; s[0] = 1; return Other(this) + s[0]; } static int Other(H h) => h._k;", Single),
+      Does.Contain("pub fn g(&mut self) -> i32 {\n        self.s[0] = 1;\n        H::other(self).wrapping_add(self.s[0])\n    }"));
 
   [TestCase("public int G() => Give()[0]; int[] Give() { var s = this._s; return s; }", "'a variable that names a field's array given away as a whole'")]
   public void FieldTouchedWhileTheAliasLives_IsRefused(string members, string construct = "'a variable that names a field's array where the function touches the field otherwise while it lives'")
     => Assert.That(Problems(members), Has.Some.Contain(construct));
+
+  private const string Apply = " static int Apply(System.Func<int, int> f, int v) => f(v);";
+
+  /// <summary>
+  /// A call that calls a function value touches what a function value of the module may (#2897): a lambda, one a field holds,
+  /// a method group; none of them touches the field, so the alias borrows it (kdf/pbkdf1.js, whose hash calls a callback).
+  /// </summary>
+  [TestCase("public int G() { var s = this._s; s[0] = 1; return Apply(y => y + 1, 2) + s[0]; }")]
+  [TestCase("private System.Func<int, int> _f = y => y + 1; public int G() { var s = this._s; s[0] = 1; return Apply(_f, 2) + s[0]; }")]
+  [TestCase("public int G() { var s = this._s; s[0] = 1; return Apply(Twice, 2) + s[0]; } static int Twice(int y) => y * 2;")]
+  public void FunctionValueThatDoesNotTouchTheField_LeavesTheAlias(string members)
+    => Assert.That(Emitted(members + Apply), Does.Contain("let mut s = self.s.borrow_mut();"));
+
+  /// <summary>
+  /// A function value of the module that touches the field, a lambda a field holds or a method group: the variable never
+  /// holds the field's borrow across the call - it is refused, or read as the field where each use stands (#2670).
+  /// </summary>
+  [TestCase("private System.Func<int, int> _f; public void Set() { _f = y => _s[y]; } public int G() { var s = this._s; s[0] = 1; return Apply(_f, 2) + s[0]; }")]
+  [TestCase("public int G() { var s = this._s; s[0] = 1; return Apply(Peek, 2) + s[0]; } int Peek(int y) => _s[y];")]
+  public void FunctionValueThatTouchesTheField_HoldsNoBorrowAcrossTheCall(string members) {
+    var refused = Problems(members + Apply).Any(problem => problem.Contains("'a variable that names a field's array where the function touches the field otherwise while it lives'", System.StringComparison.Ordinal));
+    Assert.That(refused || !Emitted(members + Apply).Contains("let mut s = self.s.borrow_mut();", System.StringComparison.Ordinal), Is.True);
+  }
 
   /// <summary>
   /// The field touched otherwise while the alias lives, but never given another array there (#2478): the alias is the field,

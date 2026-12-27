@@ -48,7 +48,7 @@ internal sealed partial class Lowering {
           : member.Property is Identifier { Name: "length" } ? Str(IrIntrinsicOp.StrLength, IrType.I32, text) : throw this.Unsupported(member, types.Text(member));
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } callee } call:
         var receiver = types.Of(callee.Object);
-        if (receiver is { Kind: JsKind.Array, Element.Kind: JsKind.String } && method == "join")
+        if (receiver is { Kind: JsKind.Array, Element.Kind: JsKind.String or JsKind.Number or JsKind.Boolean or JsKind.BigInt } && method == "join")
           return this.Join(call, callee);
 
         if (receiver.Kind == JsKind.String)
@@ -374,6 +374,8 @@ internal sealed partial class Lowering {
       case "replace" or "replaceAll":
         Takes(2, 2);
         return this.Replace(call, text, method);
+      case "split" when arguments is [RegExpLiteral separator]:
+        return this.SplitUnits(text, separator);
       case "split":
         Takes(1, 2);
         // split takes its limit through ToUint32; one of 2^31 or more is as good as none, which -1 says.
@@ -494,13 +496,58 @@ internal sealed partial class Lowering {
     if (call.Arguments.Count > 1)
       throw this.Unsupported(call, $"join with {call.Arguments.Count} arguments");
 
+    var element = types.Of(callee.Object).Element!;
     var parts = this.Array(callee.Object);
     // A list of strings, an Array that grows by push, is joined as the array of its elements (#2413).
     if (parts.Type.Kind == IrTypeKind.List)
       parts = ListOp(IrCollectionOp.ListCopyToArray, parts.Type, parts);
 
     var separator = call.Arguments.Count == 0 ? new IrStrConst(",") : this.Text(call.Arguments[0], "the separator of join");
-    return Str(IrIntrinsicOp.StrJoin, _str, separator, parts);
+    if (element.Kind == JsKind.String && !element.IsAbsent)
+      return Str(IrIntrinsicOp.StrJoin, _str, separator, parts);
+
+    return new IrCall(this.Joiner(call, parts.Type, element), _str, [parts, separator]);
+  }
+
+  private readonly Dictionary<string, string> _joiners = [];
+
+  /// <summary>
+  /// The function of the module that joins an array of numbers, truth values or BigInts (#2804), ECMA-262 §23.1.3.18: each element
+  /// written as ToString writes it, <c>undefined</c> and <c>null</c> as the empty string, the separator between them.
+  /// </summary>
+  private string Joiner(CallExpression call, IrType array, JsType element) {
+    var key = $"{array}|{element.Describe()}|{element.Ir}";
+    if (this._joiners.TryGetValue(key, out var name))
+      return name;
+
+    // An element the IR holds without its absent values - a null an Array of numbers keeps as a number - would be written as that number.
+    if (element.IsAbsent && !array.Element!.IsOptional && !array.Element.IsNullable)
+      throw this.Unsupported(call, $"join of {element.Describe()}, of which the array holds no absent value");
+
+    name = this._joiners[key] = $"$join{this._joiners.Count}";
+    var (items, separator, text, at, held) = (new IrLocal("a", array), new IrLocal("s", _str), new IrLocal("t", _str), new IrLocal("i", IrType.I32), new IrLocal("e", array.Element!));
+    IrExpr Ref(IrLocal local) => new IrLocalRef(local);
+    IrExpr length = array.IsView ? new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [Ref(items)]) : new IrArrayLength(Ref(items));
+    IrExpr written;
+    if (element.IsAbsent) {
+      var present = new Typed(held.Type.IsOptional ? new IrUnwrap(Ref(held)) { IsTested = true } : Ref(held), element.Present);
+      written = new IrConditional(held.Type.IsOptional ? new IrIsNone(Ref(held)) : new IrIsNull(Ref(held)), new IrStrConst(""), this.Written(present, call, "an element of join"));
+    } else {
+      written = this.Written(new Typed(Read(Ref(held)), element), call, "an element of join");
+    }
+
+    this.Callbacks.Add(new IrFunction(name, false, _str, [items, separator], [text, at, held], new IrBlock([
+      new IrDeclare(text, new IrStrConst("")),
+      new IrDeclare(at, I32(0)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(at), length), new IrBlock([
+        new IrIf(new IrBinary(IrBinaryOp.Greater, Ref(at), I32(0)), new IrBlock([new IrAssign(text, Str(IrIntrinsicOp.StrConcat, _str, Ref(text), Ref(separator)))]), null),
+        new IrDeclare(held, new IrArrayLoad(Ref(items), Ref(at))),
+        new IrAssign(text, Str(IrIntrinsicOp.StrConcat, _str, Ref(text), written)),
+        new IrAssign(at, new IrBinary(IrBinaryOp.Add, Ref(at), I32(1)))
+      ])),
+      new IrReturn(Ref(text))
+    ])));
+    return name;
   }
 
   /// <summary><c>String.fromCharCode</c>: each argument through ToUint16, a spread one each of its elements (#1400), the code units joined.</summary>

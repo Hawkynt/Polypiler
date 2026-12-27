@@ -12,7 +12,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// methods and properties, <c>abstract</c>, <c>virtual</c>, <c>override</c> and <c>sealed
 /// override</c> methods, implicit and explicit implementations, <c>base.M(…)</c> and
 /// <c>base(…)</c>, and the type tests <c>is</c>, <c>is T t</c>, <c>as</c> and casts. Hiding a member
-/// of a base class, default interface methods, static abstract members, generic interfaces, overriding
+/// of a base class, default interface methods, generic interfaces, overriding
 /// a member of <c>object</c> and a virtual call on the object a constructor is making are refused.
 /// </summary>
 internal sealed partial class Lowering {
@@ -54,6 +54,8 @@ internal sealed partial class Lowering {
           var named = semantics.GetTypeInfo(listed.Type).Type as INamedTypeSymbol;
           if (named is { TypeKind: TypeKind.Interface } && this._interfaces.TryGetValue(named, out var contract))
             interfaces.Add(contract);
+          else if (IsLeftOut(named))
+            continue;
           else if (named is { TypeKind: TypeKind.Interface })
             throw new UnsupportedException(listed, named.IsGenericType ? "a generic interface" : $"the interface {named.Name}, which the file does not declare");
           else
@@ -86,6 +88,9 @@ internal sealed partial class Lowering {
     var bases = new List<IrInterfaceType>();
     foreach (var listed in type.BaseList?.Types ?? []) {
       var named = (INamedTypeSymbol)model.GetTypeInfo(listed.Type).Type!;
+      if (IsLeftOut(named))
+        continue;
+
       bases.Add(this._interfaces.TryGetValue(named, out var inherited)
         ? inherited
         : throw new UnsupportedException(listed, named.IsGenericType ? "a generic interface" : $"the interface {named.Name}, which the file does not declare"));
@@ -94,6 +99,7 @@ internal sealed partial class Lowering {
     var methods = new List<IrMethod>();
     var properties = new List<IrProperty>();
     var receiver = IrType.Object(declared);
+    var names = new MemberNames(declared.Name, model.GetDeclaredSymbol(type)!);
     var signature = (IMethodSymbol method, SyntaxNode node, string name, string function, IEnumerable<ParameterSyntax> parameters, IrMethodKind kind) => {
       var made = new IrMethod(name, function, false) { Dispatch = IrDispatch.Abstract, Kind = kind };
       methods.Add(made);
@@ -104,8 +110,8 @@ internal sealed partial class Lowering {
     };
 
     foreach (var member in type.Members) {
-      if (member.Modifiers.Any(SyntaxKind.StaticKeyword) || member.Modifiers.Any(SyntaxKind.AbstractKeyword))
-        throw new UnsupportedException(member, "a static abstract member");
+      if (RefuseStaticMember(member))
+        continue;
 
       if (member.Modifiers.Count > 0)
         throw new UnsupportedException(member, $"a {member.Modifiers[0].Text} interface member");
@@ -117,8 +123,7 @@ internal sealed partial class Lowering {
           throw new UnsupportedException(generic, "a generic method");
         case MethodDeclarationSyntax method:
           var methodSymbol = model.GetDeclaredSymbol(method)!;
-          signature(methodSymbol, method, methodSymbol.Name, $"{declared.Name}.{methodSymbol.Name}{(methods.Count(made => made.Name == methodSymbol.Name) is var count and > 0 ? count + 1 : "")}",
-            method.ParameterList.Parameters, IrMethodKind.Method);
+          signature(methodSymbol, method, methodSymbol.Name, names.Next(methodSymbol.Name), method.ParameterList.Parameters, IrMethodKind.Method);
           break;
         case PropertyDeclarationSyntax property when property.AccessorList?.Accessors.Any(accessor => accessor.Body is not null || accessor.ExpressionBody is not null) != false:
           throw new UnsupportedException(property, "a default interface method");
@@ -137,9 +142,6 @@ internal sealed partial class Lowering {
 
     declared.DefineMembers(methods, properties, bases);
   }
-
-  /// <summary>The name of a method in the IR: an explicit implementation is named as the method of the interface it implements.</summary>
-  private string MethodName(IMethodSymbol symbol) => symbol.ExplicitInterfaceImplementations is [var implemented, ..] ? implemented.Name : symbol.Name;
 
   /// <summary>
   /// A method with the dispatch its modifiers give it - abstract, virtual, an override of the method
@@ -166,15 +168,29 @@ internal sealed partial class Lowering {
     return method with { Implements = this.InterfaceMembers(symbol) };
   }
 
-  /// <summary>Refuses a member that hides a member of the same name of a base class of the file, with or without <c>new</c>.</summary>
+  /// <summary>
+  /// Refuses a member that hides a member of the same name of a base class of the file, with or without <c>new</c>, and an
+  /// explicit implementation that shares its name with another member (#3313): C# keeps <c>I.M</c> and <c>M</c> apart, but
+  /// both are <c>M</c> in the IR, where a target would call the one for the other.
+  /// </summary>
   private void NotHiding(ISymbol symbol, SyntaxNode node) {
     if (symbol.IsOverride)
       return;
 
+    var name = MemberNames.Of(symbol);
     for (var ancestor = symbol.ContainingType.BaseType; this.ClassOf(ancestor) is not null; ancestor = ancestor!.BaseType)
-      if (ancestor!.GetMembers(symbol.Name).Any(member => !member.IsImplicitlyDeclared))
+      if (ancestor!.GetMembers().Any(member => !member.IsImplicitlyDeclared && MemberNames.Of(member) == name))
         throw new UnsupportedException(node, "new member hiding");
+
+    if (MemberNames.Implemented(symbol) is not null && symbol.ContainingType.GetMembers().Any(member => !SymbolEqualityComparer.Default.Equals(member, symbol)
+        && MemberNames.Of(member) == name && !AreOverloads(member, symbol)))
+      throw new UnsupportedException(node, $"an explicit implementation beside a member of its name, {name}");
   }
+
+  /// <summary>Whether two members of one name are methods whose parameters differ, which a call tells apart.</summary>
+  private static bool AreOverloads(ISymbol first, ISymbol second)
+    => first is IMethodSymbol { Parameters: var some } && second is IMethodSymbol { Parameters: var others }
+      && !some.Select(parameter => parameter.Type).SequenceEqual(others.Select(parameter => parameter.Type), SymbolEqualityComparer.Default);
 
   /// <summary>The methods of the interfaces of the file that a method of a class implements, implicitly or explicitly.</summary>
   private List<IrMethod> InterfaceMembers(IMethodSymbol? symbol) {
@@ -205,25 +221,23 @@ internal sealed partial class Lowering {
   /// one <c>base(…)</c> names, or the base class's constructor without parameters; nothing for a
   /// class without a base class.
   /// </summary>
-  private List<IrStmt> BaseCall(INamedTypeSymbol type, ConstructorInitializerSyntax? initializer, SyntaxNode node) {
+  private List<IrStmt> BaseCall(INamedTypeSymbol type, SyntaxNode? initializer, ArgumentListSyntax? list, SyntaxNode node) {
     if (this.ClassOf(type)?.Base is null)
       return [];
 
-    IMethodSymbol target;
-    List<IrExpr> arguments = [];
-    if (initializer is not null) {
-      if (initializer.ArgumentList.Arguments.Any(argument => argument.NameColon is not null))
-        throw new UnsupportedException(initializer, "a named argument");
-
-      target = (IMethodSymbol)model.GetSymbolInfo(initializer).Symbol!;
-      arguments = [.. initializer.ArgumentList.Arguments.Select(argument => this.Value(argument.Expression))];
-    } else {
-      target = type.BaseType!.InstanceConstructors.FirstOrDefault(constructor => constructor.Parameters.IsEmpty)
+    // Without base(…) the compiler takes the one without parameters before one whose parameters all have a default.
+    var target = initializer is not null
+      ? (IMethodSymbol)model.GetSymbolInfo(initializer).Symbol!
+      : type.BaseType!.InstanceConstructors.Where(constructor => constructor.Parameters.All(parameter => parameter.IsOptional) && model.Compilation.IsSymbolAccessibleWithin(constructor, type))
+        .MinBy(constructor => constructor.Parameters.Length)
         ?? throw new UnsupportedException(node, "a constructor without base(...) in a class whose base class has no constructor without parameters");
-    }
-
-    var function = LibraryClass(target.ContainingType) is { } library ? this.LibraryConstructor(library, target, initializer ?? node).Function : this._creators[target].Function;
-    return [new IrExprStmt(new IrCall(function, IrType.Void, [new IrLocalRef(this._receiver!), .. arguments]))];
+    IReadOnlyList<ArgumentSyntax> given = list is null ? [] : list.Arguments;
+    var (creator, arguments) = LibraryClass(target.ContainingType) is { } library
+      ? this.LibraryCreation(library, target, given, initializer ?? node)
+      : this._creators.TryGetValue(target, out var made)
+        ? (made, this.ByValue(target, given, initializer ?? node))
+        : throw new UnsupportedException(node, $"deriving from {target.ContainingType.Name}, which is refused");
+    return [new IrExprStmt(new IrCall(creator.Function, IrType.Void, [new IrLocalRef(this._receiver!), .. arguments]))];
   }
 
   /// <summary>A reference as its own type, for a type test or a cast.</summary>

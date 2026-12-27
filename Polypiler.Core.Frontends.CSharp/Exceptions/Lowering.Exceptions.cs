@@ -46,7 +46,7 @@ internal sealed partial class Lowering {
         into.Add(new IrRethrow());
         return true;
       case ThrowStatementSyntax thrown:
-        into.Add(new IrThrow(this.Value(thrown.Expression)));
+        into.Add(new IrThrow(this.Thrown(thrown.Expression)));
         return true;
       case TryStatementSyntax attempt:
         into.Add(this.Try(attempt));
@@ -83,7 +83,7 @@ internal sealed partial class Lowering {
   private IrExpr? ExceptionNatural(ExpressionSyntax expression, IrType type) {
     switch (expression) {
       case ThrowExpressionSyntax thrown:
-        return new IrThrowExpression(type, this.Value(thrown.Expression));
+        return new IrThrowExpression(type, this.Thrown(thrown.Expression));
       case MemberAccessExpressionSyntax access when model.GetSymbolInfo(access).Symbol is IPropertySymbol { IsStatic: false } property && LibraryClass(property.ContainingType) is not null:
         var field = property.Name switch {
           "Message" => IrExceptionClass.Message,
@@ -104,8 +104,8 @@ internal sealed partial class Lowering {
         if (creation.Initializer is not null)
           throw new UnsupportedException(creation, "an object initializer of an exception");
 
-        var arguments = creation.ArgumentList?.Arguments.Select(argument => this.Value(argument.Expression)).ToList() ?? [];
-        return new IrNew(IrType.Object(library), this.LibraryConstructor(library, constructor, creation), arguments);
+        var (creator, arguments) = this.LibraryCreation(library, constructor, creation.ArgumentList?.Arguments ?? [], creation);
+        return new IrNew(IrType.Object(library), creator, arguments);
       default:
         return null;
     }
@@ -113,14 +113,13 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// The constructor of a library class a constructor of .NET is: none, the message, or the message
-  /// and the inner exception. The parameter name that <c>ArgumentOutOfRangeException(string)</c> takes
-  /// is no message, and is refused.
+  /// and the inner exception. One that names a parameter is <see cref="NamedParameter"/>'s.
   /// </summary>
   private IrConstructor LibraryConstructor(IrClassType library, IMethodSymbol constructor, SyntaxNode node) {
     var parameters = constructor.Parameters.Select(parameter => parameter.Type).ToList();
     var arity = parameters switch {
       [] => 0,
-      [{ SpecialType: SpecialType.System_String }] when library != IrExceptionClass.ArgumentOutOfRangeException => 1,
+      [{ SpecialType: SpecialType.System_String }] => 1,
       [{ SpecialType: SpecialType.System_String }, var inner] when LibraryClass(inner) == IrExceptionClass.Exception => 2,
       _ => -1
     };

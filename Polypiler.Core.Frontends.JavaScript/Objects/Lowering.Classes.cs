@@ -77,7 +77,7 @@ internal sealed partial class Lowering {
       case NewExpression creation when types.Names.ClassNamed(creation.Callee) is { } created:
         return types.Shapes.Classes.ExtensionsOf(creation) is { } extension
           ? this.Extended(extension)
-          : new IrNew(IrType.Object(created.Ir), created.Creator!, this.Arguments(creation, creation.Arguments, created.Initial));
+          : this.Kinded(new IrNew(IrType.Object(created.Ir), created.Creator!, this.Arguments(creation, creation.Arguments, created.Initial)), created, creation.Arguments);
       case MemberExpression { Object: ThisExpression self } when this._receiver is null:
         throw this.Unsupported(self, "this");
       case CallExpression { Callee: CallExpression called }:
@@ -95,14 +95,16 @@ internal sealed partial class Lowering {
         return new IrMethodCall(types.ModelOf(read).ReturnType, holder.Methods[read], null, []);
       case MemberExpression member when types.Of(member.Object).Class is { } owner:
         return this.Property(member, owner);
-      case CallExpression { Callee: MemberExpression callee } call when types.Names.Callee(callee) is { Class: { } owner, IsStatic: true } method:
+      case CallExpression { Callee: MemberExpression callee } call when types.Names.Callee(callee) is { Class: { } owner, IsStatic: true } named:
+        // The specialisation of the kind the call passes (#2744).
+        var method = types.Specialised(named, call);
         return new IrMethodCall(types.ModelOf(method).ReturnType, owner.Methods[method], null, this.Arguments(call, call.Arguments, method));
       case CallExpression { Callee: MemberExpression { Computed: false } callee } call when types.Of(callee.Object).Class is { } owner:
         // A field holds a function value, which the call calls; it hides a method of the same key (#1408).
         if (Binder.KeyOf(callee) is { } held && owner.Field(held) is not null)
           return this.Invocation(call);
 
-        if (Binder.KeyOf(callee) is not { } key || types.MethodOf(owner, key) is not { } invoked)
+        if (Binder.KeyOf(callee) is not { } key || types.MethodOf(owner, key, call) is not { } invoked)
           throw this.Unsupported(callee, $"the method {types.Text(callee.Property)} of {owner.Name}, which it does not have");
 
         // A method a class below declares is called of the object as one of that class (#2619).
@@ -168,7 +170,7 @@ internal sealed partial class Lowering {
 
     var target = this.Expression(extension.Source);
     IrExpr Made(ClassModel type) {
-      var made = new IrNew(IrType.Object(type.Ir), type.Creator!, this.Arguments(extension.Creation, extension.Creation.Arguments, type.Initial));
+      var made = this.Kinded(new IrNew(IrType.Object(type.Ir), type.Creator!, this.Arguments(extension.Creation, extension.Creation.Arguments, type.Initial)), type, extension.Creation.Arguments);
       return type == created ? made : new IrCast(IrType.Object(created.Ir), made);
     }
 
@@ -192,6 +194,25 @@ internal sealed partial class Lowering {
 
     return [.. arguments.Take(parameters.Count).Select((argument, index) => this.Argument(argument, parameters[index])),
       .. callee is null ? [] : this.Missing(call, types.ModelOf(callee), System.Math.Min(arguments.Count, parameters.Count))];
+  }
+
+  /// <summary>
+  /// The truth of <c>obj.method</c> of an object of a class (#2823): a method is a function, which counts as true, and a key no
+  /// class from the object's down has counts as false; an absent object throws JavaScript's TypeError, as reading any property of
+  /// it does. <see langword="null"/> where the node is no such read or only the class of the object could tell.
+  /// </summary>
+  private IrExpr? MethodTruth(Node node) {
+    if (node is not MemberExpression { Computed: false, Object: Identifier or ThisExpression } member || Binder.KeyOf(member) is not { } key
+        || types.Of(member.Object) is not { Kind: JsKind.Object, Class: { } owner } held || types.HasMethod(owner, key) is not { } has)
+      return null;
+
+    var truth = new IrConst(IrType.Bool, has ? 1 : 0);
+    if (!held.IsAbsent)
+      return truth;
+
+    var thrown = new IrNew(IrType.Object(IrExceptionClass.NullReferenceException), IrExceptionClass.Constructor(IrExceptionClass.NullReferenceException, 1),
+      [new IrStrConst($"Cannot read properties of null (reading '{key}')")]);
+    return new IrConditional(new IrIsNull(this.Expression(member.Object)), new IrThrowExpression(IrType.Bool, thrown), truth);
   }
 
   /// <summary>A property read of an object: a field, or the call of a getter.</summary>
@@ -251,6 +272,11 @@ internal sealed partial class Lowering {
       throw this.Unsupported(assignment, owner.HasInstanceMember(key) ? $"an assignment to the method or getter {key}" : "a property added outside the constructor");
 
     var target = this.Expression(member.Object);
+    // A field that carries the kind of its value is stored with the kind as well, into the same object (#2792).
+    var kinded = field?.Kind is not null && compound is null && property is null && !types.Kinds.IsGiven(assignment);
+    if (kinded)
+      target = this.Once(target, into);
+
     // A setter lowered after the function that calls it has no parameter in the IR yet: its type is the one it will have (#1377).
     var type = field?.Ir!.Type ?? (types.ModelOf(setter!).Parameters[0] is var parameter && parameter.Parameter is { } lowered ? lowered.Type : this.Storable(parameter.Entry, assignment));
     IrExpr value;
@@ -266,6 +292,9 @@ internal sealed partial class Lowering {
     into.Add(property is not null ? new IrExprStmt(this.Site(new IrMethodCall(IrType.Void, property, target, [value]) { Kind = IrMethodCallKind.Virtual }, assignment))
       : field is not null ? new IrFieldStore(target, field.Ir!, value)
       : new IrExprStmt(this.Site(new IrMethodCall(IrType.Void, ClassModel.MethodOf(setter!), target, [value]) { Kind = Dispatch(ClassModel.MethodOf(setter!)) }, assignment)));
+    if (kinded)
+      into.Add(new IrFieldStore(target, field!.Kind!, this.Kind(assignment.Right, field)));
+
     return true;
   }
 

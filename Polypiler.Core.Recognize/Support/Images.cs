@@ -76,6 +76,9 @@ internal static class Images {
   /// <summary>An operation of the IR on arguments.</summary>
   public static IrIntrinsic Call(IrIntrinsicOp op, IrType type, params IrExpr[] arguments) => new(op, type, arguments);
 
+  /// <summary>The number of elements of an array or of a view, an <c>i32</c>: the bound a rule tests a range of indices against.</summary>
+  public static IrExpr Length(IrExpr elements) => elements.Type.IsView ? Call(IrIntrinsicOp.ViewLength, IrType.I32, elements) : new IrArrayLength(elements);
+
   /// <summary>Whether an expression is a node a recognition rule replaces: an operator or a conversion, never a leaf or an intrinsic.</summary>
   public static bool IsCandidate(IrExpr expression) => expression is IrBinary or IrConvert or IrUnary && expression.Type.IsInteger;
 

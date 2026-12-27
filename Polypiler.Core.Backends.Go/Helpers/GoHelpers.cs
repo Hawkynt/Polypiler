@@ -22,7 +22,7 @@ namespace Polypiler.Core.Backends.Go;
 /// itself, for which the IR has no weaker operation to write it with. A trap is a panic with the text
 /// of the IR's trap (<c>docs/reference/exceptions.md</c>).
 /// </summary>
-internal static class GoHelpers {
+internal static partial class GoHelpers {
 
   /// <summary>The text of the panic of the overflow trap.</summary>
   public const string Overflow = "integer overflow";
@@ -30,7 +30,7 @@ internal static class GoHelpers {
   /// <summary>The folder of the repository the helpers lie in, as their origin names it.</summary>
   public const string Folder = "Polypiler.Core.Backends.Go/Helpers";
 
-  private static readonly ConcurrentDictionary<string, GoFuncDecl> _parsed = new(StringComparer.Ordinal);
+  private static readonly ConcurrentDictionary<string, IReadOnlyList<GoDecl>> _parsed = new(StringComparer.Ordinal);
 
   /// <summary>The Go name of an integer type, such as <c>int32</c>.</summary>
   public static string GoName(IrType type) => type.Kind switch {
@@ -81,20 +81,38 @@ internal static class GoHelpers {
   /// <summary>The name of the helper of the larger of two doubles below Go 1.21, a NaN where one is.</summary>
   public const string FloatMaximum = "plyMaxFloat64";
 
+  /// <summary>The name of the helper of a clamp of floating-point numbers, which keeps the sign of a zero, ignores a bound that is a NaN and traps on crossed ones.</summary>
+  public static string Clamp(IrType type) => "plyClamp" + Title(type);
+
+  /// <summary>The name of the helper of the order of two integers of 32 or 64 bits, two doubles or two truth values.</summary>
+  public static string Compare(IrType type) => "plyCompare" + (type == IrType.Bool ? "Bool" : Title(type));
+
+  /// <summary>The name of the helper of the equality of two doubles where a NaN equals a NaN.</summary>
+  public const string EqualNumbers = "plyEqualFloat64";
+
   /// <summary>The name of the helper of the sign of a floating-point number.</summary>
   public const string Sign = "plySign";
 
   /// <summary>The name of the helper of the rounding of halves towards positive infinity.</summary>
   public const string RoundHalfUp = "plyRoundHalfUp";
 
-  /// <summary>The declaration of a helper, read from its Go text once.</summary>
+  /// <summary>The declarations of a helper, read from its Go text once: one function, or a type and its methods.</summary>
   /// <param name="name">The name, as one of the methods above made it.</param>
-  /// <returns>The declaration, marked as a helper.</returns>
+  /// <returns>The declarations, marked as helpers.</returns>
   /// <exception cref="ArgumentException">No helper has the name.</exception>
-  public static GoFuncDecl Declaration(string name) => _parsed.GetOrAdd(name, key => {
-    var declaration = (GoFuncDecl)GoSyntaxReader.ReadDeclarations(Text(key)).Single();
-    return declaration with { IsHelper = true };
-  });
+  public static IReadOnlyList<GoDecl> Declarations(string name)
+    => _parsed.GetOrAdd(name, key => [.. GoSyntaxReader.ReadDeclarations(Text(key)).Select(declaration => declaration with { IsHelper = true })]);
+
+  /// <summary>The name of the helper a declaration belongs to: its own, of a method the one of its type; <see langword="null"/> for a declaration that is neither a function nor a type.</summary>
+  /// <param name="declaration">The declaration.</param>
+  /// <returns>The name.</returns>
+  public static string? Owner(GoDecl declaration) => declaration switch {
+    GoFuncDecl { Receiver.FieldType: GoStar { Operand: GoInstance { Target: GoIdent type } } } => type.Name,
+    GoFuncDecl { Receiver.FieldType: GoIdent type } => type.Name,
+    GoFuncDecl function => function.Name,
+    GoTypeDecl type => type.Name,
+    _ => null
+  };
 
   /// <summary>The Go text of a helper.</summary>
   /// <param name="name">The name.</param>
@@ -102,6 +120,9 @@ internal static class GoHelpers {
   /// <exception cref="ArgumentException">No helper has the name.</exception>
   public static string Text(string name) {
     ArgumentNullException.ThrowIfNull(name);
+    if (_text.TryGetValue(name, out var written) || _searches.TryGetValue(name, out written))
+      return written;
+
     if (name == Sign)
       return """
         func plySign(x float64) int32 {
@@ -121,6 +142,21 @@ internal static class GoHelpers {
     if (name is FloatMinimum or FloatMaximum)
       return Body(name, "a, b float64", "float64", ["if a != a {", "\treturn a", "}", "if b != b {", "\treturn b", "}", $"return math.{(name == FloatMinimum ? "Min" : "Max")}(a, b)"]);
 
+    foreach (var type in new[] { IrType.F32, IrType.F64 })
+      if (name == Clamp(type))
+        return Body(name, "x, low, high " + GoName(type), GoName(type),
+          ["if low > high {", "\tpanic(\"invalid operation\")", "}", "if x < low {", "\treturn low", "}", "if x > high {", "\treturn high", "}", "return x"]);
+
+    if (name == EqualNumbers)
+      return Body(name, "a, b float64", "bool", ["return a == b || a != a && b != b"]);
+
+    if (name == Compare(IrType.Bool))
+      return Body(name, "a, b bool", "int32", ["if a == b {", "\treturn 0", "}", "if b {", "\treturn -1", "}", "return 1"]);
+
+    // A NaN is below every number and equal to a NaN.
+    if (name == Compare(IrType.F64))
+      return Body(name, "a, b float64", "int32", ["if a < b || a != a && b == b {", "\treturn -1", "}", "if a > b || a == a && b != b {", "\treturn 1", "}", "return 0"]);
+
     if (name == RoundHalfUp)
       return """
         func plyRoundHalfUp(x float64) float64 {
@@ -134,6 +170,21 @@ internal static class GoHelpers {
         	return r
         }
         """;
+
+    if (_views.Value.TryGetValue(name, out var view))
+      return view;
+
+    if (ExceptionText(name) is { } handling)
+      return handling;
+
+    if (BigText(name) is { } big)
+      return big;
+
+    if (MapText(name) is { } map)
+      return map;
+
+    if (HostText(name) is { } host)
+      return host;
 
     foreach (var type in Integers) {
       var t = GoName(type);
@@ -155,6 +206,8 @@ internal static class GoHelpers {
 
       if (name == "plyMin" + title || name == "plyMax" + title)
         return Body(name, $"a, b {t}", t, [$"if b {(name.StartsWith("plyMin", StringComparison.Ordinal) ? "<" : ">")} a {{", "\treturn b", "}", "return a"]);
+      if (name == Compare(type))
+        return Body(name, $"a, b {t}", "int32", ["if a < b {", "\treturn -1", "}", "if a > b {", "\treturn 1", "}", "return 0"]);
       if (name == "plyFloatTo" + title + "Sat")
         return Body(name, "x float64", t, Saturated(type));
       if (name == "plyFloatTo" + title + "Checked")
@@ -171,7 +224,7 @@ internal static class GoHelpers {
   private static readonly IrType[] Integers = [IrType.I8, IrType.U8, IrType.I16, IrType.U16, IrType.I32, IrType.U32, IrType.I64, IrType.U64];
 
   private static string Body(string name, string parameters, string result, IEnumerable<string> lines)
-    => $"func {name}({parameters}) {result} {{\n" + string.Concat(lines.Select(line => "\t" + line + "\n")) + "}";
+    => $"func {name}({parameters}) {(result.Length == 0 ? "" : result + " ")}{{\n" + string.Concat(lines.Select(line => "\t" + line + "\n")) + "}";
 
   private static string Number(BigInteger value) => value.ToString(CultureInfo.InvariantCulture);
 

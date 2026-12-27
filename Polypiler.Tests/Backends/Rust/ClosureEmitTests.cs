@@ -129,6 +129,19 @@ public sealed class ClosureEmitTests {
   }
 
   [Test]
+  public void CapturedOptionalValueThatIsAssigned_SharesItsCell() {
+    var text = Methods("public static int F(int k) { int? c = null; if (k > 0) c = k; Func<int> f = () => { c = (c ?? 0) + 1; return c ?? 0; }; f(); return f() + (c ?? 0); }");
+    Assert.That(text, Does.Contain("let c = Rc::new(Cell::new(None));"), text);
+    Assert.That(text, Does.Contain("c.set("), text);
+  }
+
+  [Test]
+  public void CapturedOptionalValueDeclaredWithoutOne_StartsAtNone() {
+    var text = Methods("public static int F(int k) { int? c; if (k > 0) c = k; else c = null; Func<int> f = () => { c = (c ?? 0) + 1; return c ?? 0; }; return f() + (c ?? 0); }");
+    Assert.That(text, Does.Contain("Rc::new(Cell::new(None))"), text);
+  }
+
+  [Test]
   public void LambdaThatAssignsItsParameter_BindsItAgain() {
     var text = Methods("public static int F(int x) { Func<int, int> f = v => { v = v * 2; return v + 1; }; return f(x); }");
     Assert.That(text, Does.Contain("let mut v = v;"));

@@ -62,7 +62,9 @@ internal enum JvmOpcode : byte {
   Pop = 0x57,
   Pop2 = 0x58,
   Dup = 0x59,
+  DupX2 = 0x5B,
   Dup2 = 0x5C,
+  Dup2X2 = 0x5E,
   Iadd = 0x60,
   Ladd = 0x61,
   Fadd = 0x62,
@@ -99,6 +101,7 @@ internal enum JvmOpcode : byte {
   Lor = 0x81,
   Ixor = 0x82,
   Lxor = 0x83,
+  Iinc = 0x84,
   I2l = 0x85,
   I2f = 0x86,
   I2d = 0x87,
@@ -159,7 +162,8 @@ internal enum JvmOpcode : byte {
   Instanceof = 0xC1,
   Wide = 0xC4,
   Ifnull = 0xC6,
-  Ifnonnull = 0xC7
+  Ifnonnull = 0xC7,
+  GotoW = 0xC8
 }
 
 /// <summary>JVMS <c>newarray</c> primitive element type codes (JVMS §6.5).</summary>
@@ -179,6 +183,7 @@ internal enum JvmArrayType : byte {
 /// </summary>
 internal readonly record struct VType(byte Tag, ushort ClassIndex = 0) {
 
+  public const byte TopTag = 0;
   public const byte IntegerTag = 1;
   public const byte FloatTag = 2;
   public const byte DoubleTag = 3;
@@ -186,6 +191,9 @@ internal readonly record struct VType(byte Tag, ushort ClassIndex = 0) {
   public const byte NullTag = 5;
   public const byte UninitializedThisTag = 6;
   public const byte ObjectTag = 7;
+
+  /// <summary>A place no instruction may read: a local that is not written on every path, or half of a wide one.</summary>
+  public static VType Top => new(TopTag);
 
   public static VType Int => new(IntegerTag);
   public static VType Float => new(FloatTag);

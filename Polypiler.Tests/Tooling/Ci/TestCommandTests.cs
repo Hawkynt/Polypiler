@@ -5,7 +5,9 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Tooling;
 using Polypiler.Tooling.Commands;
+using Polypiler.Tests.Tooling.Toolchains;
 using Polypiler.Tooling.Corpus;
+using Polypiler.Tooling.Toolchains;
 
 namespace Polypiler.Tests.Tooling.Ci;
 
@@ -201,17 +203,58 @@ public sealed class TestCommandTests {
     Assert.That(result.Error, Does.StartWith("polypiler-tooling: error PLY0004: 'origin/main' cannot be read: "));
   }
 
-  /// <summary>Test design 5: without a given probe the lock of the repository is probed; a toolchain it lacks counts as missing.</summary>
-  [TestCase("audit-ok", "rust")]
-  [TestCase("audit-unknown-toolchain", "cargo")]
-  public void Probe_LockOfTheRepository_ToolchainNotPinnedHere_IsMissing(string fixture, string toolchain) {
+  /// <summary>
+  /// <c>test focus --print-filter</c> of a change to the Rust backend in a fixture, with no probe given, so that the lock of the
+  /// repository is probed by the locator <paramref name="locate"/> makes, or by this machine's where it is <see langword="null"/>.
+  /// </summary>
+  private static (int ExitCode, string Output, string Error) Probed(string fixture, Func<ToolchainLock, ToolchainLocator>? locate) {
     using var tree = new CiTree(fixture);
     tree.Write("changed.txt", "Polypiler.Core.Backends.Rust/A.cs\n");
     using var output = new StringWriter();
     using var error = new StringWriter();
-    var exitCode = TestCommand.Run(["focus", "--changed", "changed.txt", "--print-filter"], output, error, tree.Root, _git, null, (_, _) => 0);
-    Assert.That((exitCode, output.ToString().ReplaceLineEndings("\n")), Is.EqualTo((0, "(TestCategory=Layer.core)&TestCategory!=Sweep&TestCategory!=UnderLoad&TestCategory!=Layer.rust\n")));
-    Assert.That(error.ToString(), Does.Contain($"layer 'rust' skipped: toolchain '{toolchain}' not found here"));
+    var exitCode = TestCommand.Run(["focus", "--changed", "changed.txt", "--print-filter"], output, error, tree.Root, _git, null, (_, _) => 0, locate);
+    return (exitCode, output.ToString().ReplaceLineEndings("\n"), error.ToString());
+  }
+
+  /// <summary>
+  /// A locator over a PATH of one scratch folder, which holds <c>rustc</c> where <paramref name="answer"/> is given, and a runner
+  /// that answers its version command with it: what the probe finds is the test's, never the machine's (#2780).
+  /// </summary>
+  private static Func<ToolchainLock, ToolchainLocator> OnPath(ScratchFolder folder, string? answer) {
+    if (answer is not null)
+      folder.File(Path.Combine("path", "rustc"));
+
+    var environment = new Dictionary<string, string> { ["PATH"] = Path.Combine(folder.Path, "path") };
+    return toolchains => new ToolchainLocator(toolchains, new ScriptedRunner(answer ?? ""), name => environment.GetValueOrDefault(name), "linux", TimeSpan.FromSeconds(30));
+  }
+
+  private const string WithoutRust = "(TestCategory=Layer.core)&TestCategory!=Sweep&TestCategory!=UnderLoad&TestCategory!=Layer.rust\n";
+
+  /// <summary>Test design 5, error path and boundary: a rustc the PATH lacks, or one of another version than the lock pins, counts as missing and skips the layer.</summary>
+  [TestCase(null, TestName = "Probe_ToolchainNotOnThePath_IsMissing")]
+  [TestCase("rustc 1.98.0 (abcdef123 2026-05-01)", TestName = "Probe_ToolchainOfAnotherVersion_IsMissing")]
+  public void Probe_ToolchainNotPinnedHere_IsMissing(string? answer) {
+    using var folder = new ScratchFolder();
+    var (exitCode, output, error) = Probed("audit-ok", OnPath(folder, answer));
+    Assert.That((exitCode, output), Is.EqualTo((0, WithoutRust)));
+    Assert.That(error, Does.Contain("layer 'rust' skipped: toolchain 'rust' not found here"));
+  }
+
+  /// <summary>Test design 5, happy path: the rustc the lock pins, found on the PATH, keeps the layer and gives no notice.</summary>
+  [Test]
+  public void Probe_ToolchainPinnedHere_KeepsTheLayer() {
+    using var folder = new ScratchFolder();
+    var (exitCode, output, error) = Probed("audit-ok", OnPath(folder, "rustc 1.99.0 (abcdef123 2026-05-01)"));
+    Assert.That((exitCode, output), Is.EqualTo((0, "(TestCategory=Layer.core|TestCategory=Layer.rust)&TestCategory!=Sweep&TestCategory!=UnderLoad\n")));
+    Assert.That(error, Does.Not.Contain("skipped"));
+  }
+
+  /// <summary>Test design 5, equivalence class: a toolchain the lock lacks is missing on any machine, through the locator of this one.</summary>
+  [Test]
+  public void Probe_ToolchainTheLockLacks_IsMissingOnAnyMachine() {
+    var (exitCode, output, error) = Probed("audit-unknown-toolchain", null);
+    Assert.That((exitCode, output), Is.EqualTo((0, WithoutRust)));
+    Assert.That(error, Does.Contain("layer 'rust' skipped: toolchain 'cargo' not found here"));
   }
 
   [Test]

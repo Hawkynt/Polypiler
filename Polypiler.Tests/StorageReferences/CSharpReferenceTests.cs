@@ -103,7 +103,9 @@ public sealed class CSharpReferenceTests {
   /// <summary>The setter of a reference to a static field is a nested function that assigns the module's variable, so Python needs its <c>global</c>.</summary>
   [Test]
   public void Python_DeclaresTheGlobalTheSetterAssigns() {
-    var text = PythonFixtures.Translate(Module).Source!;
+    // Total reads the field too, so it stays the module's variable rather than a local of Static (O0389).
+    var text = PythonFixtures.Translate(PrototypeFixture.Wrap("private static int _total; private static void Inc(ref int x) => x++; "
+      + "public static int Static(int start) { _total = start; Inc(ref _total); return _total; } public static int Total() => _total;"), "Global.cs").Source!;
     Assert.That(text, Does.Contain("    def _lambda(value: int) -> None:\n        global _total\n        _total = value\n"));
   }
 
@@ -157,7 +159,7 @@ public sealed class CSharpReferenceTests {
   }
 
   /// <summary>Test design, error path: what the frontend still refuses, by name.</summary>
-  [TestCase("static int F(int a) { return Twice(ref a); } static int Twice(ref int x) => x++;", "a step of a parameter passed by reference whose value is used")]
+  [TestCase("static int F(int a) { return Twice(ref a); } static int Twice(ref int x) { var y = x > 0 ? x++ : 0; return y; }", "a step of a parameter passed by reference whose value is used")]
   [TestCase("static int F() { var a = new int[1]; ref int r = ref a[0]; r = 2; return a[0]; }", "a ref expression")]
   public void WhatTheFrontendRefuses_IsNamed(string methods, string message) {
     var result = Core.Frontends.CSharp.CSharpFrontend.Import("Refused.cs", PrototypeFixture.Wrap(methods));

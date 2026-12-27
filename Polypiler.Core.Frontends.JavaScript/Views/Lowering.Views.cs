@@ -175,6 +175,23 @@ internal sealed partial class Lowering {
     return new IrBlockValue(new IrBlock(into), new IrLocalRef(copy));
   }
 
+  /// <summary>A new list of the elements of an array, each converted (#2732): the elements of a list no array holds, optional numbers.</summary>
+  private IrBlockValue ListCopy(IrExpr source, IrType list, System.Func<IrExpr, IrExpr> convert) {
+    var into = new List<IrStmt>();
+    var from = this.Once(source, into);
+    var copy = new IrLocal($"$t{this._locals.Count}", list);
+    this._locals.Add(copy);
+    into.Add(new IrDeclare(copy, ListOp(IrCollectionOp.ListNew, list)));
+    var at = new IrLocal($"$t{this._locals.Count}", IrType.I32);
+    this._locals.Add(at);
+    into.Add(new IrDeclare(at, I32(0)));
+    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrArrayLength(from)), new IrBlock([
+      new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, new IrLocalRef(copy), convert(new IrArrayLoad(from, new IrLocalRef(at))))),
+      new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+    ])));
+    return new IrBlockValue(new IrBlock(into), new IrLocalRef(copy));
+  }
+
   /// <summary>
   /// <c>a.fill(v)</c> as a value, an array of the type of the place it goes to - the type the value
   /// makes it where the place has none: the array, filled whole, which a function of the module yields.
@@ -337,14 +354,26 @@ internal sealed partial class Lowering {
       new IrIntrinsic(IrIntrinsicOp.Min, type, [position, measured]));
   }
 
-  /// <summary>Whether evaluating an expression again gives the same value and has no effect: a variable, a field of one, a constant, wrapping arithmetic of them, a view of one.</summary>
+  /// <summary>
+  /// Whether evaluating an expression again gives the same value and has no effect, beyond a trap of its first evaluation: a
+  /// variable, a field of one, an element of one, a constant, wrapping arithmetic and comparisons of them, a view of one.
+  /// </summary>
   private static bool Repeatable(IrExpr expression) => expression switch {
     IrLocalRef or IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true } => true,
     // A field of an object in a variable, which nothing between the reads writes.
     IrFieldLoad { Target: IrLocalRef } => true,
+    // An element of such an array or list at such a position, which nothing between the reads stores (#2829): a read again reads the same one.
+    IrArrayLoad { Array: var array, Index: var index } => Repeatable(array) && Repeatable(index),
+    IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } element => element.Arguments.All(Repeatable),
+    // The guard of an element JavaScript reads as undefined past the end: the length or count, a comparison with it and the choice.
+    IrArrayLength { Array: var measured } => Repeatable(measured),
+    IrBinary { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual or IrBinaryOp.Less or IrBinaryOp.LessOrEqual or IrBinaryOp.Greater or IrBinaryOp.GreaterOrEqual } compared
+      => Repeatable(compared.Left) && Repeatable(compared.Right),
+    IrConditional choice => Repeatable(choice.Condition) && Repeatable(choice.WhenTrue) && Repeatable(choice.WhenFalse),
     IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary => Repeatable(binary.Left) && Repeatable(binary.Right),
     IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type.IsFloat: true } quotient => Repeatable(quotient.Left) && Repeatable(quotient.Right),
-    IrConvert { Contract: not IrConversion.Trap } conversion => Repeatable(conversion.Operand),
+    // A conversion, which may trap: it traps at the first read, before any repeat, so the order JavaScript evaluates in holds (#2829).
+    IrConvert conversion => Repeatable(conversion.Operand),
     IrIntrinsic { Op: IrIntrinsicOp.Truncate, Arguments: [var number] } => Repeatable(number),
     // Math.min and Math.max of such positions, which read nothing but them (#2687).
     IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max } bound => bound.Arguments.All(Repeatable),

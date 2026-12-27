@@ -13,7 +13,7 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// <summary>
 /// A top-level <c>var</c> or <c>let</c> made with <c>new</c> (#2506): one no function names is a local of the module's initializer,
 /// which makes the object when the module loads, as a <c>const</c> of one is - wake.js registers its algorithms this way; one a
-/// function reads is refused by name, since no initializer of a variable of the module makes objects. The expected values are node's.
+/// function reads is a variable of the module, which the module's initializer makes when it loads (#2752). The expected values are node's.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -59,14 +59,16 @@ public sealed class JavaScriptModuleObjectTests {
   public void ObjectOfTheTopLevel_IsNoGlobal()
     => Assert.That(_imported.Module!.Globals.Select(global => global.Name), Does.Contain("table").And.Not.Contains("inst").And.Not.Contains("other"));
 
-  /// <summary>Error path: an object made with new that a function reads is refused by name, not an internal error.</summary>
+  /// <summary>Equivalence class: an object made with new that a function reads is made when the module loads.</summary>
   [Test]
-  public void ObjectAFunctionReads_IsRefusedByName()
-    => Assert.That(JavaScriptFrontend.Import("m.mjs", """
+  public void ObjectAFunctionReads_IsMadeWhenTheModuleLoads() {
+    var imported = JavaScriptFrontend.Import("m.mjs", """
       class Foo { constructor() { this.name = 'foo'; } }
       var inst = new Foo();
       export function f() { return inst.name.length; }
-      """).Diagnostics.Select(diagnostic => diagnostic.Message),
-      Has.Some.Contains("an object made by new in the variable inst of the module, which a function reads"));
+      """);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, "f", [])), Is.EqualTo(3.0));
+  }
 
 }

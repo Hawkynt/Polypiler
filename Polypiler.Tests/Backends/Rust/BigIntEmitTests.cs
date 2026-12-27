@@ -137,6 +137,28 @@ public sealed class BigIntEmitTests {
     Assert.That(helpers.Select(helper => (helper.Licence, helper.Origin)).Distinct(), Is.EqualTo(new[] { ("MIT", "Hawkynt/Polypiler:Polypiler.Core.Backends.Rust/Helpers/BigInts.cs") }));
   }
 
+  /// <summary>
+  /// A crate whose only arbitrary-precision integer is the value in the middle of a conversion - a
+  /// number made a big integer and cut to 64 bits, as <c>BigInt.asUintN(64, BigInt(x))</c> - names no
+  /// variable of the type, yet carries the struct and its order, and with them the helper the order
+  /// calls (#2882).
+  /// </summary>
+  [Test]
+  public void ConversionThroughTheType_CarriesTheHelperOfItsOrder() {
+    var x = new IrLocal("x", IrType.F64);
+    var text = Emitted(Single(IrType.U64, [x], new IrConvert(IrType.U64, new IrConvert(IrType.BigInt, new IrLocalRef(x), IrConversion.Trap))));
+    Assert.That(text, Does.Contain("ply_big_low(&ply_big_of_f64(x))"));
+    Assert.That(text, Does.Contain("impl Ord for PlyBigInt {"));
+    Assert.That(text, Does.Contain("\nfn ply_big_compare("));
+  }
+
+  /// <summary>A crate that names the type and calls the helper of its order carries that helper once.</summary>
+  [Test]
+  public void TypeAndComparison_CarryTheHelperOnce() {
+    var text = Emitted(Single(IrType.Bool, [A, B], new IrBinary(IrBinaryOp.Less, new IrLocalRef(A), new IrLocalRef(B))));
+    Assert.That(text.Split("\nfn ply_big_compare(").Length - 1, Is.EqualTo(1));
+  }
+
   /// <summary>A crate without the type has neither the struct nor the notice.</summary>
   [Test]
   public void CrateWithoutTheType_HasNoneOfIt() {

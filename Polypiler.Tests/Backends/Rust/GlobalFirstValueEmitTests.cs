@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.Rust;
@@ -85,6 +86,55 @@ public sealed class GlobalFirstValueEmitTests {
       """;
     var module = JavaScriptFrontend.Import("tables.mjs", source).Module!;
     Assert.That(RustEmitter.Check(module, RustProfile.Rust2024), Has.Some.Property("Message").Contains("without a first value of a known length"));
+  }
+
+  private const string Made = """
+    /** @param {float64} x @param {float64[]} low @returns {float64} */
+    function split(x, low) { low[0] = x - Math.floor(x); return Math.floor(x); }
+    /** @returns {int16[]} */
+    function buildSquash() {
+      /** @type {int16[]} */
+      const table = new Int16Array(8);
+      for (let i = 0; i < 8; ++i) {
+        /** @type {float64[]} */
+        const low = new Float64Array(1);
+        const p = 1.0 / (1.0 + Math.exp(-(i - 4) / 2.0));
+        table[i] = split(p * 4096.0, low) + (low[0] > 0.5 ? 1 : 0);
+      }
+      return table;
+    }
+    /** @param {int16[]} squash @returns {int16[]} */
+    function buildStretch(squash) {
+      /** @type {int16[]} */
+      const table = new Int16Array(8);
+      for (let i = 0; i < 8; ++i) table[i] = squash[7 - i] + 1;
+      return table;
+    }
+    /** @type {int16[]} */
+    const SQUASH = buildSquash();
+    /** @type {int16[]} */
+    const STRETCH = buildStretch(SQUASH);
+    WRITE
+    /** @param {int32} k @returns {int32} */
+    export function run(k) { return SQUASH[k & 7] + STRETCH[(k + 1) & 7]; }
+    """;
+
+  /// <summary>
+  /// A table a function makes that the module cannot compute ahead - <c>Math.exp</c>, a helper that writes the array it is
+  /// handed - is made on first use (#2622, compression/bcm.js): the call reads and writes nothing that changes.
+  /// </summary>
+  [Test]
+  public void ATableAFunctionMakes_IsMadeOnFirstUse() {
+    var text = Emitted(Made.Replace("WRITE", ""));
+    Assert.That(text, Does.Contain("static SQUASH: LazyLock<Mutex<Vec<i16>>> = LazyLock::new(|| Mutex::new(build_squash()));"), text);
+    Assert.That(text, Does.Contain("static STRETCH: LazyLock<Mutex<Vec<i16>>>").And.Contain("build_stretch(&ply_with(&SQUASH"), text);
+  }
+
+  /// <summary>A first value made later than the source makes it differs where the call reads a table the module writes (more in <see cref="LazyTableEmitTests"/>).</summary>
+  [TestCase("/** @param {int32} k */\n    export function poke(k) { SQUASH[0] = k; }", "STRETCH", TestName = "ATableMadeFromATableTheModuleWrites_IsRefused")]
+  public void AFirstValueMadeLaterThanTheSourceMakesIt_IsRefused(string write, string global) {
+    var module = JavaScriptFrontend.Import("tables.mjs", Made.Replace("WRITE", write)).Module!;
+    Assert.That(RustCrates.Check(module).Select(problem => problem.Message), Has.Some.Contains($"without a first value of a known length' cannot be expressed in Rust profile 'rust2024' (in the global '{global}')"));
   }
 
 }

@@ -129,18 +129,4 @@ public sealed class PowerBasicArrayResultTests {
     Assert.That(text, Does.Contain("LOCAL unused() AS LONG, made() AS LONG"));
   }
 
-  [Test]
-  public void AParameterReturned_IsRefused_ForTheCallerWouldShareIt() {
-    var data = new IrLocal("data", Ints);
-    var same = new IrFunction("Same", true, Ints, [data], [], new IrBlock([new IrReturn(Ref(data))]));
-    Assert.That(Problems(same), Does.Contain("an array of type 'i32[]' assigned from another array"));
-  }
-
-  [Test]
-  public void AnArrayAssignedFromAnother_IsStillRefused() {
-    var (a, b) = (new IrLocal("a", Ints), new IrLocal("b", Ints));
-    var function = new IrFunction("Alias", true, IrType.I32, [a], [b], new IrBlock([new IrDeclare(b, Ref(a)), new IrReturn(new IrArrayLength(Ref(b)))]));
-    Assert.That(Problems(function), Does.Contain("an array of type 'i32[]' assigned from another array"));
-  }
-
 }

@@ -61,7 +61,7 @@ public sealed class KotlinNullableTests {
   [TestCase("fun f(): Int { val x = null; return 1 }", "PLY1640")]
   [TestCase("fun f(): Int = null", "PLY1640")]
   [TestCase("fun f(a: Int?, b: Long?): Boolean = (a ?: b) == null", "PLY1640")]
-  [TestCase("fun f(a: BooleanArray?): Int = 0", "PLY1620")]
+  [TestCase("fun f(a: UIntArray?): Int = 0", "PLY1620")]
   [TestCase("fun f(a: Int): Int? = a?.inc()", "PLY1601")]
   public void UseOutsideTheSubset_IsRefused(string source, string code) {
     var result = KotlinFrontend.Import("Snippet.kt", source);

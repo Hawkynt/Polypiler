@@ -145,14 +145,14 @@ public sealed class JavaScriptBlockValueTests {
     }
   }
 
-  /// <summary>Go has no form for a step that runs only sometimes: the command names the function and the target, and writes nothing; a step that runs first translates.</summary>
+  /// <summary>Batch has no form for a step that runs only sometimes: the command names the function and the target, and writes nothing; a step that runs first translates.</summary>
   [Test]
   public void TheCommand_RefusesAStepATargetHasNoFormFor_ByName() {
-    var (exitCode, _, error, work) = Translate(Source, "--to", "go");
+    var (exitCode, _, error, work) = Translate(Source, "--to", "batch");
     Directory.Delete(work, true);
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.UnsupportedConstruct));
-    Assert.That(error, Does.Contain("PLY0102: 'drain': go has no form yet"));
-    var (written, _, message, again) = Translate("export function comma(a) { let x = 0; const y = (x = a + 1, x * 3); return y + x; }\n", "--to", "go");
+    Assert.That(error, Does.Contain("PLY0102: 'drain': batch has no form yet"));
+    var (written, _, message, again) = Translate("export function comma(a) { let x = 0; const y = (x = a + 1, x * 3); return y + x; }\n", "--to", "batch");
     Directory.Delete(again, true);
     Assert.That(written, Is.EqualTo((int)ExitCode.Success), message);
   }

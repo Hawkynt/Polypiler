@@ -171,6 +171,9 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public bool IsArrayByCall { get; set; }
 
+  /// <summary>Whether the parameter is one a method only stores into fields, which takes what the calls of the file pass rather than a double.</summary>
+  public bool IsStoredByCall { get; set; }
+
   /// <summary>
   /// Whether JSDoc states a parameter as a function, <c>function(byte[]):void</c> (#1408): it takes the
   /// function values the calls of the file pass, and a function whose callers are not all known cannot
@@ -183,6 +186,24 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
 
   /// <summary>Whether the function compares the variable with <c>undefined</c>: a parameter is then one undefined may reach.</summary>
   public bool ComparedWithUndefined { get; set; }
+
+  /// <summary>
+  /// Whether the function compares the variable with <c>null</c> or <c>undefined</c> by <c>===</c>, <c>!==</c>, <c>==</c> or
+  /// <c>!=</c> (#2818): a parameter JSDoc states is then one a caller may pass either as, since a JSDoc type is a hint.
+  /// </summary>
+  public bool ComparedWithAbsent { get; set; }
+
+  /// <summary>
+  /// Whether the parameter is one JSDoc states of a function called from outside that a call of the file leaves out (#2828): the
+  /// function keeps the contract it states, and the calls that leave it out call a copy for their shape, where it is undefined.
+  /// </summary>
+  public bool IsLeftOutByFile { get; set; }
+
+  /// <summary>
+  /// Whether a call of the file leaves the parameter out (#2407), so that undefined itself reaches it: a test of it for null alone is
+  /// then no test for both absent values, as one of a parameter only null is passed for is (#2818, #2828).
+  /// </summary>
+  public bool IsLeftOut { get; set; }
 
   /// <summary>The variable in the IR, once the function is lowered.</summary>
   public IrLocal? Local { get; set; }
@@ -301,10 +322,11 @@ internal sealed record Flow(FlowKind Kind, Node Node, Variable? Target = null, C
 
 }
 
-/// <summary>A branch an <c>Array.isArray</c> of a variable guards (#2650).</summary>
+/// <summary>A branch an <c>Array.isArray</c> (#2650) or a <c>typeof</c> comparison (#2849) of a variable guards.</summary>
 /// <param name="Tested">The variable tested.</param>
-/// <param name="IsArray">Whether the branch runs where the variable is an <c>Array</c>, or where it is not.</param>
-internal sealed record KindGuard(Variable Tested, bool IsArray);
+/// <param name="Holds">Whether the branch runs where the test holds - the variable is an <c>Array</c>, or of the kind - or where it does not.</param>
+/// <param name="Typeof">The kind a <c>typeof</c> comparison names, such as <c>number</c>; <see langword="null"/> for <c>Array.isArray</c>.</param>
+internal sealed record KindGuard(Variable Tested, bool Holds, string? Typeof = null);
 
 /// <summary>A constant of the scope that encloses the functions: a number, or a table of numbers.</summary>
 /// <param name="Name">The name.</param>
@@ -336,6 +358,9 @@ internal sealed class FunctionModel(Candidate candidate) {
 
   /// <summary>How values reach the variables, the result and the parameters of called functions.</summary>
   public List<Flow> Flows { get; } = [];
+
+  /// <summary>The branch each <c>if</c> of a specialisation takes that a test of its own parameter decides (#2744): the other never runs.</summary>
+  public Dictionary<IfStatement, bool> Taken { get; } = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>The variables that stand alone as the test of an <c>if</c>, a <c>while</c>, a <c>do</c> or a <c>for</c>: only whether they are zero is read there.</summary>
   public HashSet<Identifier> Tests { get; } = [];

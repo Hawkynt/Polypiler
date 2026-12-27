@@ -20,12 +20,17 @@ internal sealed partial class KotlinLowerer {
   /// IR class with another - <c>ArrayIndexOutOfBoundsException</c>, <c>StringIndexOutOfBoundsException</c>,
   /// <c>ConcurrentModificationException</c> - has no row: its catch would catch the other's exceptions
   /// (<c>docs/architecture/KOTLIN-FRONTEND.md</c>, "Exceptions as .NET types", #2600).
+  /// An array created with a negative size traps as the IR's overflow, which the frontend raises for
+  /// nothing else, Kotlin's integers wrapping: <c>NegativeArraySizeException</c> selects the
+  /// <c>OverflowException</c>, and <c>ArithmeticException</c>, which the JVM's class is no subclass of,
+  /// leaves it alone (#2722).
   /// </summary>
   private static readonly Dictionary<string, (IrClassType[] Selects, IrClassType[] Except)> _catchable = new(StringComparer.Ordinal) {
     ["Throwable"] = ([IrExceptionClass.Exception], []),
     ["Exception"] = ([IrExceptionClass.Exception], []),
-    ["RuntimeException"] = ([IrExceptionClass.Exception], []),
-    ["ArithmeticException"] = ([IrExceptionClass.ArithmeticException], []),
+    ["RuntimeException"] = ([IrExceptionClass.Exception], [IrExceptionClass.IoError]),
+    ["ArithmeticException"] = ([IrExceptionClass.ArithmeticException], [IrExceptionClass.OverflowException]),
+    ["NegativeArraySizeException"] = ([IrExceptionClass.OverflowException], []),
     ["IllegalArgumentException"] = ([IrExceptionClass.ArgumentException, IrExceptionClass.FormatException], [IrExceptionClass.ArgumentOutOfRangeException]),
     ["NumberFormatException"] = ([IrExceptionClass.FormatException], []),
     ["IllegalStateException"] = ([IrExceptionClass.InvalidOperationException], []),
@@ -33,7 +38,18 @@ internal sealed partial class KotlinLowerer {
     ["IndexOutOfBoundsException"] = ([IrExceptionClass.IndexOutOfRangeException, IrExceptionClass.ArgumentOutOfRangeException], []),
     ["NullPointerException"] = ([IrExceptionClass.NullReferenceException], []),
     ["ClassCastException"] = ([IrExceptionClass.InvalidCastException], []),
-    ["NoSuchElementException"] = ([IrExceptionClass.KeyNotFoundException], [])
+    ["NoSuchElementException"] = ([IrExceptionClass.KeyNotFoundException], []),
+    ["IOException"] = ([IrExceptionClass.IoError], []),
+    ["FileNotFoundException"] = ([IrExceptionClass.IoError], [])
+  };
+
+  /// <summary>
+  /// The kinds of <c>IoError</c> a catch clause selects, for a class of <c>java.io</c> that is one kind of
+  /// failure (#2720): <c>FileNotFoundException</c>, which <c>FileInputStream</c> and <c>FileOutputStream</c>
+  /// throw for a missing file, a directory and a file without the permission.
+  /// </summary>
+  private static readonly Dictionary<string, IrIoErrorKind[]> _ioKinds = new(StringComparer.Ordinal) {
+    ["FileNotFoundException"] = [IrIoErrorKind.NotFound, IrIoErrorKind.IsADirectory, IrIoErrorKind.PermissionDenied]
   };
 
   /// <summary>
@@ -41,6 +57,10 @@ internal sealed partial class KotlinLowerer {
   /// the catch clauses of an <see cref="IrTry"/> tell them apart.
   /// </summary>
   private static readonly IrClassType[] _exceptionOrder = [.. IrExceptionClass.All.OrderByDescending(type => type.Lineage.Count())];
+
+  /// <summary>The exception classes of the module and of the IR's library, each after every class that derives from it (#2699).</summary>
+  private IEnumerable<IrClassType> ExceptionOrder()
+    => this._types.OfType<IrClassType>().Where(type => !type.IsLibrary && IrExceptionClass.IsException(type)).Concat(_exceptionOrder).OrderByDescending(type => type.Lineage.Count());
 
   /// <summary>
   /// <c>try</c> as a statement, or as a value where <paramref name="branch"/> assigns the last expression
@@ -55,9 +75,47 @@ internal sealed partial class KotlinLowerer {
     });
 
     var clauses = attempt.Catches.Select(this.Selection).ToList();
+    var kinds = attempt.Catches.Select(clause => this.TypeNamed(clause.Type.Name) is null ? _ioKinds.GetValueOrDefault(ExceptionName(clause.Type.Name)) : null).ToList();
     var catches = new List<IrCatch>();
-    foreach (var type in _exceptionOrder) {
+    IrCatch Handler(IrClassType type, KCatch clause, IrIoErrorKind[]? only) => this.Scoped(() => {
+      // A clause runCatching stands for names no exception.
+      // The variable has the class the clause names, as Kotlin types it, where the class caught is
+      // another the clause selects: a cast to a class of the module derived from it is then one of
+      // related classes (#2699).
+      var declared = this.CaughtType(clause);
+      var named = clause.Name.Length > 0 && declared != type;
+      var local = this.NewLocal(clause.Name.Length > 0 && !named ? clause.Name : "caught", IrType.Object(type));
+      var statements = new List<IrStmt>();
+      if (named) {
+        var variable = this.NewLocal(clause.Name, IrType.Object(declared));
+        statements.Add(new IrDeclare(variable, new IrLocalRef(local)));
+        this.Scope.Add(clause.Name, new Variable(variable, false));
+      } else if (clause.Name.Length > 0) {
+        this.Scope.Add(clause.Name, new Variable(local, false));
+      }
+
+      branch(clause.Body, statements);
+      return new IrCatch(type, local, only is null ? null : KindFilter(local, only), new IrBlock(statements));
+    });
+
+    foreach (var type in this.ExceptionOrder()) {
       var handler = clauses.FindIndex(selects => selects(type));
+      if (handler >= 0 && kinds.Any(only => only is not null) && type.DerivesFrom(IrExceptionClass.IoError)) {
+        // A clause of some kinds of IoError (#2720) and those after it that select the class, in order,
+        // up to the first that takes every kind.
+        for (var index = handler; index < clauses.Count; ++index) {
+          if (!clauses[index](type))
+            continue;
+
+          var only = kinds[index];
+          catches.Add(Handler(type, attempt.Catches[index], only));
+          if (only is null)
+            break;
+        }
+
+        continue;
+      }
+
       var inherited = type.Base is { } parent ? clauses.FindIndex(selects => selects(parent)) : -1;
       if (handler == inherited)
         continue;
@@ -68,17 +126,7 @@ internal sealed partial class KotlinLowerer {
         continue;
       }
 
-      var clause = attempt.Catches[handler];
-      catches.Add(this.Scoped(() => {
-        // A clause runCatching stands for names no exception.
-        var local = this.NewLocal(clause.Name.Length > 0 ? clause.Name : "caught", IrType.Object(type));
-        if (clause.Name.Length > 0)
-          this.Scope.Add(clause.Name, new Variable(local, false));
-
-        var statements = new List<IrStmt>();
-        branch(clause.Body, statements);
-        return new IrCatch(type, local, null, new IrBlock(statements));
-      }));
+      catches.Add(Handler(type, attempt.Catches[handler], null));
     }
 
     IrBlock? @finally = null;
@@ -92,16 +140,34 @@ internal sealed partial class KotlinLowerer {
     return new IrTry(new IrBlock(body), catches, @finally);
   }
 
+  /// <summary>
+  /// The class of the variable of a catch clause: a class of the module the clause names, the one class
+  /// of the IR's library a class of Kotlin selects, or the IR's <c>Exception</c> for one that selects
+  /// several (#2699).
+  /// </summary>
+  private IrClassType CaughtType(KCatch clause)
+    => this.TypeNamed(clause.Type.Name)?.Type is { } own ? own
+      : _catchable[ExceptionName(clause.Type.Name)].Selects is [var only] ? only : IrExceptionClass.Exception;
+
+  /// <summary>Whether the kind of a caught <c>IoError</c> is one of some kinds.</summary>
+  private static IrExpr KindFilter(IrLocal caught, IrIoErrorKind[] kinds)
+    => kinds.Select(kind => (IrExpr)new IrBinary(IrBinaryOp.Equal, new IrFieldLoad(new IrLocalRef(caught), IrExceptionClass.Kind), new IrConst(IrType.I32, (int)kind)))
+      .Aggregate((left, right) => new IrBinary(IrBinaryOp.LogicalOr, left, right));
+
   /// <summary>Which classes of the IR's library a catch clause selects.</summary>
   private Func<IrClassType, bool> Selection(KCatch clause) {
     var type = clause.Type;
     if (type.Nullable || type.Arguments.Count > 0 || type.IsFunction)
       throw Refuse(KotlinFrontend.Type, type, $"a catch of {type.Name}, which is no exception class");
 
-    if (!_catchable.TryGetValue(type.Name, out var selection))
-      throw Refuse(KotlinFrontend.Type, type, this.TypeNamed(type.Name) is not null
-        ? $"a catch of the class {type.Name} of the module: an exception class of the module is outside the imported subset"
-        : $"a catch of {type.Name}, an exception class the imported subset does not have");
+    // An exception class of the module selects itself and the classes that derive from it (#2699).
+    if (this.TypeNamed(type.Name) is { } container)
+      return container.Type is { } own && IrExceptionClass.IsException(own)
+        ? candidate => candidate.DerivesFrom(own)
+        : throw Refuse(KotlinFrontend.Type, type, $"a catch of the class {type.Name} of the module, which is no exception class");
+
+    if (!_catchable.TryGetValue(ExceptionName(type.Name), out var selection))
+      throw Refuse(KotlinFrontend.Type, type, $"a catch of {type.Name}, an exception class the imported subset does not have");
 
     return candidate => selection.Selects.Any(candidate.DerivesFrom) && !selection.Except.Any(candidate.DerivesFrom);
   }

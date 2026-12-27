@@ -62,17 +62,20 @@ Python writes `FormatVisualBasic` with `_ply_format_vb` over `float.as_integer_r
   `ToString("x<n>")`/`"X<n>"` of an integer, and `Convert.ToString(v, 2 | 8 | 10 | 16)`, are `FormatRadix`.
 - `T.Parse(s)` and `T.Parse(s, CultureInfo.InvariantCulture)` of every integer type, `float` and
   `double` are `ParseDotNet`.
+- `Convert.ToInt32(s, 2 | 8 | 16)` and its like, of every integer type of 8 to 64 bits, are a private
+  function of the module (#3173).
 
 Refused (`PLY1002`), by name: a provider other than the invariant culture, naming it; a format other
 than those (`N2`, `E3`, `G17`, `C`, custom) or one that is no constant; `NumberStyles`; `TryParse`,
-whose result is an out parameter (#216); `Convert.ToString` with another radix; an interpolation with
-an alignment.
+whose result is an out parameter (#216); `Convert.ToString` with another radix, `Convert.ToInt32(s,
+b)` with another base; an interpolation with an alignment.
 
 ## JavaScript frontend
 
 `JavaScriptNumberTextApi` is the table. A number, a `BigInt` or a truth value joined to a string by
-`+`, in a template hole, in `concat`, in `String(x)` and by `x.toString()` is `FormatEcma` or
-`FormatBoolEcma`; a proven integer keeps its integer type. `n.toString(r)` with a literal radix of a
+`+`, in a template hole, in `concat`, in `String(x)`, by `x.toString()` and as an element of `join` of an
+Array, a list or a typed array of them (#2739) is `FormatEcma` or `FormatBoolEcma`; a proven integer keeps
+its integer type. `n.toString(r)` with a literal radix of a
 proven integer or a `BigInt` is `FormatRadix` with a sign; of a number that may have a fraction it is
 the module's function `$radix`, which writes the digits V8 writes (`DoubleToRadixCString`): the fraction
 as far as the precision of the double reaches, rounded to even with its carry, the integer digits past
@@ -131,12 +134,53 @@ code it was derived from, with its licence, in its header.
 | `ParseDotNet` | helpers `$parseNet` (the grammar, digits through `Number`, a float decided by the exact digits where it falls on a midpoint), `$parseNetInt`, `$parseNet64` | same | `$parseNet64` through `BigInt` |
 | `FormatVisualBasic` | helper `$fmtVb` over the exact digits of `$exact` | same | same |
 
+## JVM backend
+
+Only the class library of Java 8 is used, the same bytecode in `jvm/8`, `jvm/17` and `jvm/21`. A helper is
+a static method of the module's class, written only where it is called. `FormatRadix` is a member of `Integer`, or of `Long` for 64 bits (#2927).
+
+| IR | JVM |
+| --- | --- |
+| `FormatEcma` of an integer | `toString`, `toUnsignedString` of `Integer` or `Long` |
+| `FormatEcma` of `f64` | helper `$formatEcma`: `Long.toString` of an integer up to 2^53, else the shortest `BigDecimal` that reads back; `Double.toString` is the shortest only from Java 19 on and writes `4.9E-324` for `5e-324` there too |
+| `FixedEcma` | helper `$fixedEcma`: `new BigDecimal(abs(x)).setScale(digits, HALF_UP).toPlainString()` behind the sign of a negative number; `$formatEcma` of NaN, an infinity and from 1e21 on (#2967) |
+| `FormatRadix`, two's complement | `toHexString`, `toOctalString`, `toBinaryString`, an `i8` or `i16` masked to its width first |
+| `FormatRadix`, sign and magnitude | `toString(x, radix)`, `toUnsignedString(x, radix)` of an unsigned type |
+| its padding, from 2 digits on | helper `$padDigits`: zeros behind the sign |
+| its upper case, above radix 10 | `toUpperCase(Locale.ROOT)`: a Turkish default locale would write `İ` for `i` |
+| `ParseIntEcma` | helper `$parseIntEcma`: `Long.parseLong` up to ten digits, `BigInteger` above in the radices 2, 4, 8, 10, 16 and 32, V8's approximation in the others |
+| `FormatDotNet` of `f64`, `f32` | `Double.toString`, `Float.toString`, which lay out large and small values as Java does, not as .NET |
+| `FormatBoolEcma`, `FormatBoolDotNet` | the two texts by a branch |
+
+Refused (`PLY3152`): `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseDotNet` and `FormatVisualBasic`.
+
+## C++ backend
+
+| IR | C++17, C++20, C++23 |
+| --- | --- |
+| `FormatEcma` of `f64`, `FormatDotNet` of `f64`, `f32` | helper `ply_format_float<T, DotNet>` (#3309): the shortest digits of `std::to_chars` in scientific notation, laid out as the language does |
+| `FormatEcma`, `FormatDotNet` of an integer | `std::to_string(x)` |
+| `FixedEcma` | helper `ply_to_fixed(x, d)` (#3283): `std::to_chars` rounds the exact value and takes the even digit in a tie; where \|x\| · 2^(d+1) leaves 1 in the division by 4 that is the smaller magnitude, and the last digit goes up |
+| `FixedDotNet` | helper `ply_fixed_net(x, d)` (#3409): `std::to_chars` in fixed notation, which rounds as .NET does and keeps the sign of -0; NaN and the infinities by name |
+| `FormatRadix` | helper `ply_to_radix<Radix, Digits, Upper>` (#3266): `std::to_chars` into a buffer on the stack, of the unsigned type of the same width for two's complement; the zeros behind the sign and the upper-case letters without a locale |
+| `ParseNumberEcma`, `ParseFloatEcma` | helpers `ply_parse_number_ecma(s)`, `ply_parse_float_ecma(s)` (#3423): the longest decimal literal of ECMA-262, its value from `std::strtod` |
+| `ParseIntEcma` | helper `ply_parse_int_ecma(s, radix)`, which also reads `0x`, `0o` and `0b` for `ParseNumberEcma` |
+| `ParseDotNet` of an integer | helper `ply_parse_net<T>(s)` (#3423): the form of the text first, then `std::from_chars`; `std::invalid_argument` and `std::overflow_error` |
+| `ParseDotNet` of `f64`, `f32` | helper `ply_parse_real_net<T>(s)` (#3423): the grammar of .NET with its group separators and names, the value from `std::strtod` or `std::strtof` |
+
+`std::strtod` gets the digits and one exponent, never a point, so that no locale changes what it reads;
+`std::from_chars` of a floating-point type is missing in libc++ before LLVM 20. A text holds a code unit
+up to U+00FF in a byte; white space beyond it is not seen as such.
+
+Refused (`PLY1452`): `FormatVisualBasic`.
+
 ## Checks
 
 - `tests/vectors/numtext/shortest.txt`: 20 000 doubles and 10 000 floats of xorshift64 from the seed
   0x2026 with what .NET 10 and node write, with the generator and the tool versions. The interpreter,
   the C# helpers and the JavaScript helpers write them all; the C# helpers also write what this
-  runtime writes for 200 000 doubles and 100 000 floats of the same generator.
+  runtime writes for 200 000 doubles and 100 000 floats of the same generator. The JVM helper writes the
+  20 000 doubles.
 - Every operation is written and run in every profile against the interpreter
   (`CSharpNumberTextEmissionTests`); the fixtures of `tests/fixtures/prototype/numtext` run in every
   profile of the other language against .NET and node (`NumberTextTests`), and the scenarios of

@@ -171,8 +171,8 @@ public static partial class CSharpEmitter {
     if (packed.Count > 0)
       return [.. packed.Select(name => InexpressibleDescriptor.At($"'packed bit field' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
-    // The streams of #378 have no target form yet (docs/reference/streams.md).
-    var streams = IrStreams.Of(module);
+    // A stream of bytes is a System.IO.Stream (#2745); one of other values or over a view has no target form yet (docs/reference/streams.md).
+    var streams = module.Functions.Where(StreamRefused).Select(function => function.Name).ToList();
     if (streams.Count > 0)
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
@@ -295,9 +295,13 @@ public static partial class CSharpEmitter {
   /// <param name="profile">The profile.</param>
   /// <param name="mode">The floating-point mode.</param>
   /// <param name="capabilities">The capability table, or <see langword="null"/> for <see cref="CSharpCapabilities.Default"/>.</param>
+  /// <param name="passes">Whether O0030 (<see cref="IntegralFloatNarrowing"/>) runs; it does by default.</param>
   /// <returns>The module to emit.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CSharpProfile profile, FloatMode mode, CSharpCapabilities? capabilities = null)
-    => LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(IrMissingSets.ToStructs(AlternativeSelection.Select(module)), IrBlockValueForms.Lambda)), implementations, Rewrite(profile, mode, capabilities ?? CSharpCapabilities.Default));
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CSharpProfile profile, FloatMode mode, CSharpCapabilities? capabilities = null, TargetPassOptions? passes = null)
+    // O0030 before the floats are legalized: integral float arithmetic as long and int; and again over the
+    // helpers of the library the legalization adds (MaximumDouble), so a second legalization finds nothing to do.
+    => IntegralFloatNarrowing.Run(LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(IrMissingSets.ToStructs(IntegralFloatNarrowing.Run(AlternativeSelection.Select(module), IrType.I64, passes)), IrBlockValueForms.Lambda)),
+      implementations, Rewrite(profile, mode, capabilities ?? CSharpCapabilities.Default)), IrType.I64, passes);
 
   /// <summary>
   /// The module with every operation the profile has only as a helper of the library replaced by the
@@ -752,7 +756,7 @@ public static partial class CSharpEmitter {
         .Concat(type.Properties.Select(property => property.Name)).Contains(this.ClassName)) ? "global::" + this._class : this._class;
       this.NestTypes();
       // The nested classes of the collections give way to every name of the module and its helpers.
-      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName],
+      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.JavaSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName],
         [.. this._taken, .. this._typeNames.Values, .. this._nestedNames.Values.Select(name => name.TrimStart('@'))]);
     }
 
@@ -920,8 +924,10 @@ public static partial class CSharpEmitter {
         return new CsField([visibility, "static", "readonly"], new CsType("string[]"), name,
           new CsArrayInitializer([.. constant.Strings.Select(text => new CsStringLiteral(text) { Type = IrType.String })]) { Tabulated = true });
 
+      // A NaN of its own bits is no constant expression of C#: a field assigned once (#2724).
       if (constant.Type.Element is not { } element)
-        return new CsField(single, new CsType(this.TypeName(constant.Type)), name, Bare(constant.Type, constant.Values[0]));
+        return new CsField(constant.Type.IsFloat && IsOwnNaN(IrOperators.Float(constant.Type, constant.Values[0])) ? [visibility, "static", "readonly"] : single,
+          new CsType(this.TypeName(constant.Type)), name, Bare(constant.Type, constant.Values[0]));
 
       var elements = constant.Values.Select(value => Bare(element, value)).ToList();
       return new CsField([visibility, "static", "readonly"], new CsType(this.TypeName(constant.Type)), name, new CsArrayInitializer(elements) { Tabulated = true });
@@ -978,6 +984,7 @@ public static partial class CSharpEmitter {
         : type.IsLazySequence ? this.SequenceTypeName(type)
         : type.IsCursor ? $"{CollectionsNamespace}IEnumerator<{this.TypeName(type.Element!)}>"
         : type.IsPointer ? this.TypeName(type.Element!) + "*"
+        : type.IsStream ? StreamType
         : type.IsAsync ? this.AsyncTypeName(type)
         : type.UnionType is { } union ? this.UnionName(union)
         : type.Element is null ? Keyword(type) : this.TypeName(type.Element) + "[]";
@@ -1336,6 +1343,14 @@ public static partial class CSharpEmitter {
 
     private static CsExpression Real(IrType type, double value) {
       var name = _types[type.Kind];
+      if (IsOwnNaN(value)) {
+        // A NaN of other bits than .NET's - Java's, whose sign is clear (#2724) - has no constant form:
+        // C# folds every NaN expression to .NET's. Its bits, widened for an f32, which narrowing keeps.
+        var bits = new CsInvocation(CSharpFragments.Expression("global::System.BitConverter.Int64BitsToDouble"),
+          [new CsIntegerLiteral(BitConverter.DoubleToInt64Bits(value), CsIntegerSuffix.L) { Type = IrType.I64 }]) { Type = IrType.F64 };
+        return type.Representation == IrType.F32 ? new CsCast(new CsType(name), bits) { Type = type } : bits with { Type = type };
+      }
+
       if (double.IsNaN(value))
         return new CsMemberAccess(new CsName(name), "NaN") { Type = type };
 
@@ -1344,6 +1359,9 @@ public static partial class CSharpEmitter {
 
       return new CsRealLiteral(value, type.Representation == IrType.F32) { Type = type };
     }
+
+    /// <summary>Whether a value is a NaN whose bits are not .NET's own <c>double.NaN</c>, which no constant of C# has.</summary>
+    private static bool IsOwnNaN(double value) => double.IsNaN(value) && BitConverter.DoubleToInt64Bits(value) != BitConverter.DoubleToInt64Bits(double.NaN);
 
     /// <summary>
     /// The expression, in a <c>checked(...)</c> where the IR traps on overflow and in an
@@ -1564,7 +1582,7 @@ public static partial class CSharpEmitter {
       if (this.Rewritten(intrinsic) is { } rewritten)
         return this.Expression(rewritten);
 
-      return this.View(intrinsic) ?? this.Call(Row(intrinsic, this._table)!, intrinsic.Arguments, EnumOperations.IsEnum(intrinsic.Op) ? this.TypeName(EnumOperations.Of(intrinsic).Type) : null);
+      return this.Stream(intrinsic) ?? this.View(intrinsic) ?? this.Call(Row(intrinsic, this._table)!, intrinsic.Arguments, EnumOperations.IsEnum(intrinsic.Op) ? this.TypeName(EnumOperations.Of(intrinsic).Type) : null);
     }
 
     /// <summary>

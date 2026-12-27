@@ -76,6 +76,28 @@ public sealed class PowerBasicFrontendTests {
     Assert.That(diagnostic.Message, Does.Contain("GONE.BI"));
   }
 
+  [TestCase("$LINK \"M.PBU\"\n")]
+  [TestCase("$LINK \"m.pbu\"\n")]
+  [TestCase("$LINK M.PBU ' the unit\n")]
+  public void Link_OfAUnit_ReadsItsSourceBesideIt(string line) {
+    const string unit = "$COMPILE UNIT\nFUNCTION Twice%(BYVAL a%)\nTwice% = a% * 2\nEND FUNCTION\nSUB Bump(x%)\nx% = x% + 1\nEND SUB\n";
+    var program = line + "DECLARE FUNCTION Twice%(BYVAL a%)\nDECLARE SUB Bump(x%)\nn% = Twice%(4)\nCALL Bump(n%)\nPRINT n%\n";
+    Assert.That(PowerBasicRun.Output("T.BAS", program, name => name.ToUpperInvariant() == "M.BAS" ? unit : null), Is.EqualTo(" 9 \n"));
+  }
+
+  [TestCase("$LINK \"GONE.PBU\"\n")]
+  [TestCase("$LINK \"ASM.OBJ\"\n")]
+  public void Link_OfAnObjectFileOrAUnitWithoutItsSource_IsRefused(string line) {
+    var diagnostic = PowerBasicRun.Refused(line, name => name == "ASM.BAS" ? "PRINT 1\n" : null).Single();
+    Assert.That((diagnostic.Code, diagnostic.Message), Is.EqualTo(("PLY1201", "PowerBASIC construct '$LINK of an object file, or of a unit whose source is not beside it' is not supported")));
+  }
+
+  [Test]
+  public void Link_OfItself_StopsAtTheDepthLimit() {
+    var diagnostics = PowerBasicRun.Refused("$LINK \"SELF.PBU\"\n", name => "$LINK \"SELF.PBU\"\n");
+    Assert.That(diagnostics.Single().Message, Does.Contain("$LINK \"SELF.PBU\" nests deeper than 16 files"));
+  }
+
   [TestCase("1 AND 3", true)]
   [TestCase("1 AND 2", false)]
   [TestCase("0 OR 4", true)]

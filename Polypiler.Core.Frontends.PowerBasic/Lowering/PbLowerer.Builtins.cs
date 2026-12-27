@@ -10,7 +10,7 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The built-in functions the frontend does not import yet: a call of one is refused by name rather than taken for an array.</summary>
   private static readonly HashSet<string> _unimportedFunctions = new(StringComparer.OrdinalIgnoreCase) {
-    "INP", "FRE",
+    "INP",
     "ERDEV", "ERDEV$", "STRPTR", "STRSEG", "CODESEG", "FILEATTR", "IOCTL$", "PEN", "PLAY", "POINT", "SCREEN",
     "STICK", "STRIG", "TAB", "SPC", "REPLACE$", "BITS%",
     "LEN.", "ATTRIB", "CURDIR$", "ROUND", "PBVSCREEN", "MKBCD$", "MKFIX$", "CVBCD", "CVFIX", "CVMS", "CVMD", "MKMS$", "MKMD$"
@@ -18,14 +18,14 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The functions of the run-time library's random numbers, clock, process and cursor.</summary>
   private static readonly HashSet<string> _runtimeFunctions = new(StringComparer.OrdinalIgnoreCase) {
-    "RND", "TIMER", "DATE$", "TIME$", "COMMAND$", "CSRLIN", "POS", "INSTAT"
+    "RND", "TIMER", "DATE$", "TIME$", "COMMAND$", "CSRLIN", "POS", "INSTAT", "FRE", "REG"
   };
 
   /// <summary>The built-in functions the frontend imports, by name and suffix.</summary>
   private static readonly HashSet<string> _builtinNames = new(StringComparer.OrdinalIgnoreCase) {
     "LEN", "ASC", "CHR$", "SPACE$", "STRING$", "REPEAT$", "LEFT$", "RIGHT$", "MID$", "INSTR", "UCASE$", "LCASE$", "LTRIM$", "RTRIM$",
     "VAL", "STR$", "HEX$", "OCT$", "BIN$", "ABS", "SGN", "INT", "FIX", "CEIL", "FRAC", "CINT", "CLNG", "CQUD", "CBYT", "CWRD", "CDWD",
-    "CSNG", "CDBL", "CEXT", "SQR", "SIN", "COS", "TAN", "ATN", "EXP", "LOG", "LBOUND", "UBOUND", "MAX", "MIN", "MAX$", "MIN$", "BIT", "SIZEOF"
+    "CSNG", "CDBL", "CEXT", "CFIX", "CBCD", "SQR", "SIN", "COS", "TAN", "ATN", "EXP", "LOG", "LBOUND", "UBOUND", "MAX", "MIN", "MAX$", "MIN$", "BIT", "SIZEOF"
   };
 
   /// <summary>The bytes a number of a type takes in memory, which <c>LEN</c> of it gives.</summary>
@@ -33,7 +33,7 @@ internal sealed partial class PbLowerer {
     PbKind.Byte => 1,
     PbKind.Integer or PbKind.Word => 2,
     PbKind.Long or PbKind.Dword or PbKind.Single => 4,
-    PbKind.Ext => 10,
+    PbKind.Ext or PbKind.Bcd => 10,
     _ => 8
   };
 
@@ -71,6 +71,8 @@ internal sealed partial class PbLowerer {
         Arity(1);
         if (this.PlaceOf(arguments[0]) is { Fields: not null } record)
           return new(Int32(Leaves(record).Sum(leaf => SizeOfStored(leaf.Type))), PbType.Long);
+        if (this.IsFix(arguments[0]))
+          return new(Int32(SizeOf(PbType.Fix)), PbType.Long);
         var measured = Argument(0);
         if (measured.Type.Kind == PbKind.Fixed)
           return new(Int32(measured.Type.Length), PbType.Long);
@@ -135,12 +137,18 @@ internal sealed partial class PbLowerer {
         return this.NumberText(Number(0));
       case "HEX$" or "OCT$" or "BIN$": {
         Arity(1, 2);
-        var value = AsInteger(Number(0));
+        // The low 32 bits of the number, and a value from -32768 to -1 at sixteen bits, as PB-Compiler's
+        // runtime renders it (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e,
+        // Runtime/Portable/PortableRuntime.Numbers.cs, Radix; LGPL-3.0-or-later): HEX$(-1&) is FFFF.
+        var low = this._scope.Temporary(IrType.I32);
+        this._pending.Add(new IrAssign(low, new IrConvert(IrType.I32, Widen(AsInteger(Number(0)), IrType.I64), IrConversion.Wrap)));
+        var word = new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.GreaterOrEqual, new IrLocalRef(low), Int32(-32768)), new IrBinary(IrBinaryOp.Less, new IrLocalRef(low), Int32(0)));
+        var value = new IrConditional(word, new IrBinary(IrBinaryOp.And, new IrLocalRef(low), Int32(0xFFFF)), new IrLocalRef(low));
         var digits = arguments.Count == 2 ? this.Index(arguments[1]) : Int32(0);
         if (digits is not IrConst constant)
           throw this.Unsupported(at, $"{full} with a number of digits that is no constant");
         var radix = full switch { "HEX$" => 16, "OCT$" => 8, _ => 2 };
-        return new(Intrinsic(IrIntrinsicOp.FormatRadix, IrType.String, value.Expr, Int32(radix), Int32(Math.Clamp(constant.Value, 0, 64)), Truth(true), Int32((int)RadixMode.TwoComplement)), PbType.String);
+        return new(Intrinsic(IrIntrinsicOp.FormatRadix, IrType.String, value, Int32(radix), Int32(Math.Clamp(constant.Value, 0, 64)), Truth(true), Int32((int)RadixMode.TwoComplement)), PbType.String);
       }
 
       case "ABS": {
@@ -215,7 +223,7 @@ internal sealed partial class PbLowerer {
         return new(new IrBinary(IrBinaryOp.Subtract, real.Expr, Intrinsic(IrIntrinsicOp.Truncate, IrType.F64, real.Expr)), real.Type);
       }
 
-      case "CINT" or "CLNG" or "CQUD" or "CBYT" or "CWRD" or "CDWD" or "CSNG" or "CDBL" or "CEXT": {
+      case "CINT" or "CLNG" or "CQUD" or "CBYT" or "CWRD" or "CDWD" or "CSNG" or "CDBL" or "CEXT" or "CFIX" or "CBCD": {
         Arity(1);
         var target = full switch {
           "CINT" => PbType.Integer,
@@ -226,9 +234,11 @@ internal sealed partial class PbLowerer {
           "CDWD" => PbType.Dword,
           "CSNG" => PbType.Single,
           "CDBL" => PbType.Double,
+          "CFIX" => PbType.Fix,
+          "CBCD" => PbType.Bcd,
           _ => PbType.Ext
         };
-        return new(this.Converted(Number(0), target, at), target);
+        return Decoded(new(this.Converted(Number(0), target, at), target), this);
       }
 
       case "SQR" or "SIN" or "COS" or "TAN" or "ATN" or "EXP" or "LOG": {
@@ -243,7 +253,9 @@ internal sealed partial class PbLowerer {
           "EXP" => IrIntrinsicOp.Exp,
           _ => IrIntrinsicOp.Log
         };
-        return new(Intrinsic(op, IrType.F64, real.Expr), real.Type);
+        // The x87's functions give an EXT whatever their argument, as PowerBASIC types them (PB-Compiler's
+        // Semantics/Intrinsics.cs, IntrinsicReturn.Ext).
+        return new(Intrinsic(op, IrType.F64, real.Expr), PbType.Ext);
       }
 
       case "LBOUND" or "UBOUND": {
@@ -286,6 +298,12 @@ internal sealed partial class PbLowerer {
 
   /// <summary><c>STR$</c>: the sign slot and the digits of an integer, the significant digits of a real.</summary>
   private PbValue NumberText(PbValue value) {
+    // A QUAD and the full value of an integer sum print through the formatter of the reals, as the x87
+    // holds them (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, docs/QUIRKS.md).
+    if (value.Type.Shown == PbKind.Single || value.Type.Kind == PbKind.Single && value.Expr.Type == IrType.F64)
+      return this.CallHelper("PlyStrWide", value);
+    if (value.Type.IsInteger && (value.Type.Kind == PbKind.Quad || value.Type.Shown is not null))
+      return this.CallHelper("PlyStrDouble", value);
     if (value.Type.IsInteger) {
       if (value.Expr is IrConst constant && value.Type.Kind != PbKind.Dword)
         return new(new IrStrConst((constant.Value < 0 ? "" : " ") + constant.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)), PbType.String);

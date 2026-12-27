@@ -42,9 +42,9 @@ internal static class JvmLibrary {
   public static LibraryRewrite IntegerRewrite()
     => (expression, calls) => expression is IrIntrinsic intrinsic && LowersInteger(intrinsic) ? IntegerLibrary.Call(intrinsic, calls) : null;
 
-  /// <summary>The legalization rewrite for ECMA-262 numeric intrinsics (<c>ToInt32</c>, <c>ToUint32</c>, <c>RoundHalfUp</c>).</summary>
+  /// <summary>The legalization rewrite for ECMA-262 numeric intrinsics (<c>RoundHalfUp</c>); <c>ToInt32</c> and <c>ToUint32</c> are a method of the module (#3147).</summary>
   public static LibraryRewrite EcmaRewrite()
-    => (expression, calls) => expression is IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 or IrIntrinsicOp.RoundHalfUp } intrinsic
+    => (expression, calls) => expression is IrIntrinsic { Op: IrIntrinsicOp.RoundHalfUp } intrinsic
       ? calls.Call(intrinsic.Op.ToString(), intrinsic.Type, intrinsic.Arguments)
       : null;
 

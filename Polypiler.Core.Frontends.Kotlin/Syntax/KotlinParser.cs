@@ -255,6 +255,36 @@ public sealed partial class KotlinParser {
     }
   }
 
+  /// <summary>
+  /// Where a function type with a receiver starts: a dotted name, its type arguments and its <c>?</c>,
+  /// then the dot and the parenthesis of the parameters, <c>Outer.Inner.(Int) -&gt; Unit</c>.
+  /// </summary>
+  private bool receiver_type_ahead() {
+    if (this.Peek().Kind != KTokenKind.Name)
+      return false;
+
+    var index = this.Mark + 1;
+    while (this.TokenAt(index).Text == "." && this.TokenAt(index + 1).Kind == KTokenKind.Name)
+      index += 2;
+
+    if (this.TokenAt(index).Text == "<")
+      for (var depth = 0; this.TokenAt(index).Kind != KTokenKind.End;) {
+        var text = this.TokenAt(index++).Text;
+        depth += text == "<" ? 1 : text == ">" ? -1 : 0;
+        if (depth == 0)
+          break;
+      }
+
+    if (this.TokenAt(index).Text == "?")
+      ++index;
+
+    return this.TokenAt(index).Text is "." or "?." && this.TokenAt(index + 1).Text == "(";
+  }
+
+  /// <summary>Where the type an extension extends goes on past a dot: the name after it is followed by another dot, type arguments or a <c>?.</c>.</summary>
+  private bool receiver_dot_ahead()
+    => this.Is(".") && this.TokenAt(this.Mark + 1).Kind == KTokenKind.Name && this.TokenAt(this.Mark + 2).Text is "." or "<" or "?." or "?";
+
   /// <summary>A parameter of a function type that carries a name, <c>index: Int</c>.</summary>
   private bool named_type_parameter() => this.Peek().Kind == KTokenKind.Name && this.TokenAt(this.Mark + 1).Text == ":";
 
@@ -292,12 +322,33 @@ public sealed partial class KotlinParser {
   private bool lambda_label_ahead()
     => this.Peek().Kind == KTokenKind.Name && this.TokenAt(this.Mark + 1).Text == "@" && this.TokenAt(this.Mark + 2).Text == "{";
 
+  /// <summary>A qualified <c>this</c>, <c>this@Outer</c>: the label right after the keyword, without a space.</summary>
+  private bool this_label_ahead()
+    => this.Peek() is { Kind: KTokenKind.Name, Text: "this" } self && this.TokenAt(this.Mark + 1) is { Text: "@" } at
+      && at.At == new KPosition(self.At.Line, self.At.Column + 4) && this.TokenAt(this.Mark + 2).Kind == KTokenKind.Name;
+
   private bool loop_label_ahead()
     => this.Peek().Kind == KTokenKind.Name && this.TokenAt(this.Mark + 1) is { Text: "@" } at && !at.NewlineBefore
       && this.TokenAt(this.Mark + 2).Text is "while" or "do" or "for";
 
+  /// <summary>
+  /// Where a <c>return</c> has a value: anything on its line but what ends the operand it may be -
+  /// <c>f(a ?: return, b)</c>, <c>if (c) return else d</c> - or the block or statement around it.
+  /// </summary>
   private bool return_has_value()
-    => !this.OnNewLine(this.Mark) && !this.Is("}") && !this.Is(";") && !this.Is(")") && this.Peek().Kind != KTokenKind.End;
+    => !this.OnNewLine(this.Mark) && !this.Is("}") && !this.Is(";") && !this.Is(")") && !this.Is(",") && !this.Is("]") && !this.Is("else") && this.Peek().Kind != KTokenKind.End;
+
+  /// <summary>Where a statement declares a class or an interface: <c>class</c>, <c>interface</c> or <c>fun interface</c> after the modifiers of one.</summary>
+  private bool local_class_ahead() {
+    var index = this.Mark;
+    while (this.TokenAt(index) is { Kind: KTokenKind.Name } modifier && _modifiers.Contains(modifier.Text) && this.TokenAt(index + 1).Kind == KTokenKind.Name)
+      ++index;
+
+    return this.TokenAt(index).Text is "class" or "interface" || this.TokenAt(index).Text == "fun" && this.TokenAt(index + 1).Text == "interface";
+  }
+
+  /// <summary>Where a <c>where</c> clause starts: the word before a constrained name and its colon, on any line.</summary>
+  private bool where_ahead() => this.Is("where") && this.TokenAt(this.Mark + 1).Kind == KTokenKind.Name && this.TokenAt(this.Mark + 2).Text == ":";
 
   /// <summary>Where a getter or setter of a property starts: <c>get</c> or <c>set</c>, after modifiers, before a parenthesis, an <c>=</c> or the end of the line.</summary>
   /// <summary>The index after the annotations that start at an index: <c>@</c>, a dotted name and its arguments on the same line.</summary>
@@ -519,6 +570,10 @@ public sealed partial class KotlinParser {
       ? throw new KotlinSyntaxException("a function with more than one vararg parameter", second.At)
       : parameters;
 
+  /// <summary>The value of a declaration of a type: a lambda where the type is a function type with a receiver, marked as one that sees it as <c>this</c>.</summary>
+  private static KExpression? Received(KTypeRef? type, KExpression? value)
+    => type is { IsFunction: true, Receiver: not null } && value is KLambda lambda ? lambda with { WithReceiver = true } : value;
+
   private static List<T> Sequence<T>(T? first, List<T> rest) => first is null ? rest : Gathered(first, rest);
 
   /// <summary>A tail of a binary level: what it does to the expression on its left.</summary>
@@ -570,7 +625,8 @@ public sealed partial class KotlinParser {
 
         literal.Clear();
         if (text[index + 1] == '{') {
-          var end = Close(text, index + 1, at);
+          // The lexer ended the literal after every template it opens, so the brace closes.
+          var end = KotlinLexer.TemplateEnd(text, index + 1);
           parts.Add(ParseExpression(text[(index + 2)..end], at));
           index = end;
         } else {
@@ -593,19 +649,6 @@ public sealed partial class KotlinParser {
       parts.Add(new KString(literal.ToString()) { At = at });
 
     return new KTemplate(parts) { At = at };
-  }
-
-  /// <summary>The index of the brace that closes the one at <paramref name="open"/>.</summary>
-  private static int Close(string text, int open, KPosition at) {
-    var depth = 0;
-    for (var index = open; index < text.Length; ++index) {
-      if (text[index] == '{')
-        ++depth;
-      else if (text[index] == '}' && --depth == 0)
-        return index;
-    }
-
-    throw new KotlinSyntaxException("an unterminated template", at);
   }
 
   // ---------------------------------------------------------------------------------------------
