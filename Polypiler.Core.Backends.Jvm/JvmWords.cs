@@ -232,9 +232,10 @@ internal static partial class JvmWords {
       while (true) {
         this._widened = false;
         this._fieldsBack.Clear();
+        this._shifts = new(module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal));
         var rebuilt = module with { Functions = [.. module.Functions.Select(this.Function)] };
         if (!this._widened)
-          return Classes.Run(rebuilt, this._fields, this._halves.Where(pair => facts.IsPairField(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value, (IEqualityComparer<IrField>)ReferenceEqualityComparer.Instance));
+          return Classes.Run(rebuilt with { Functions = [.. rebuilt.Functions, .. this._shifts.Functions] }, this._fields, this._halves.Where(pair => facts.IsPairField(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value, (IEqualityComparer<IrField>)ReferenceEqualityComparer.Instance));
       }
     }
 
@@ -437,6 +438,8 @@ internal static partial class JvmWords {
           return new IrBinary(binary.Op, this.Low(binary.Left, rest), this.Low(binary.Right, rest)) { Origins = expression.Origins };
         case IrBinary { Op: IrBinaryOp.ShiftRight } shift when this.CountOf(shift.Right) is >= 1 and var count && this.IsPairToShift(shift.Left, count):
           return this.LowOfShifted(shift, count);
+        case IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight } shift when this.IsLowByAnyCount(shift):
+          return this._shifts.Of(shift.Op, this.Low(shift.Left), this.Value(shift.Right)) with { Origins = expression.Origins };
         default:
           return new IrConvert(IrType.U64, this.Inside(expression), facts.IsWordLoad(this._name, expression) ? IrConversion.Trap : IrConversion.Wrap);
       }

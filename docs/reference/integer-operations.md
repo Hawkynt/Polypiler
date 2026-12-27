@@ -367,6 +367,11 @@ it overrides has no copy, and neither has a constructor.
   most 16 bytes is at its end then.
 - `+`, `-`, `*`, `&`, `|`, `^`, the complement, the negation and `<<` by 0 to 63 are computed modulo 2^64 where
   a mask or a conversion keeps the low bits alone. `>>`, `/`, `%` and comparisons need operands that are words.
+- The count of a shift may be any `int` ([#3882](https://github.com/Hawkynt/Polypiler/issues/3882)): in
+  `cut(s0 ^ (s0 >> BigInt(LBH)))` of `block/hpc`, where nothing bounds `LBH`, a word is shifted as a `long` for a count of
+  0 to 63, to the other side for one of -63 to -1, as BigInt does it, and is 0 for any other one. The class gets a small
+  method for that, `$shiftLeft` or `$shiftRight`. To the left that holds for the low 64 bits of any number, if the count
+  is known not to be negative.
 - `x >> k` needs the low 64 bits of `x` alone where nothing above them is wanted
   ([#3713](https://github.com/Hawkynt/Polypiler/issues/3713)): in `(x >> k) & 0xffn` for `k` up to 56, in a conversion to
   32 bits for `k` up to 32. The count must be known to stay below that, as `8 * (7 - i)` in a loop over 8 bytes does. The

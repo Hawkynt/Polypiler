@@ -482,6 +482,22 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  // The values of the scenarios are those of node.
+  [Given("^the JavaScript module of a mixer that shifts (words|numbers of 80 bits) by any count$")]
+  public void GivenAnyCount(string what) => this.Import($$"""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} v @returns {bigint} */
+    function cut(v) { let word = v; word = word & M; return word; }
+    /** @param {bigint} z @param {number} n @returns {bigint} */
+    function mix(z, n) { return cut({{(what == "words" ? "z" : "(z * 65537n)")}} >> BigInt(n)) ^ cut(z << BigInt(n + 3)); }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      let z = cut(BigInt(text));
+      for (const n of [-70, -64, -5, 0, 7, 60, 63, 64, 90]) z = cut(z * 0x9E3779B97F4A7C15n + mix(z, n) + 1n);
+      return z.toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);
@@ -558,6 +574,14 @@ public sealed class JvmBigIntWordSteps {
     Assert.That(own, Has.Some.Contains(how == "add" ? " twice(" : " mix("));
     var sums = own.Where(line => line.Contains(type.Replace('.', '/') + ".add:", StringComparison.Ordinal));
     Assert.That(sums, how == "add" ? Is.Not.Empty : Is.Empty);
+  }
+
+  [Then("^the functions of the module (shift|never shift) \"(.+)\"$")]
+  public void Shifts(string how, string type) {
+    var own = this.Own();
+    Assert.That(own, Has.Some.Contains(" mix"));
+    var shifts = own.Where(line => line.Contains(type.Replace('.', '/') + ".shift", StringComparison.Ordinal));
+    Assert.That(shifts, how == "shift" ? Is.Not.Empty : Is.Empty);
   }
 
   /// <summary>The code without the helpers of the backend.</summary>

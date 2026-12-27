@@ -274,3 +274,21 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 18446744073709551615
     Then java prints 36893488147419103230
     And the functions of the module add "java.math.BigInteger"
+
+  Scenario Outline: A word is shifted by any count in a long
+    Given the JavaScript module of a mixer that shifts words by any count
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the functions of the module never shift "java.math.BigInteger"
+
+    Examples:
+      | seed                 | word                 |
+      | 0                    | 10268754487202631058 |
+      | 1                    | 16775583471760142223 |
+      | 18446744073709551615 | 8077784527312680103  |
+
+  Scenario: A number of more bits that is shifted to the right by any count stays a BigInteger
+    Given the JavaScript module of a mixer that shifts numbers of 80 bits by any count
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 4483721241545663422
+    And the functions of the module shift "java.math.BigInteger"
