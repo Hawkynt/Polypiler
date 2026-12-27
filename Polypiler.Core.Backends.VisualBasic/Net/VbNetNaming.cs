@@ -33,8 +33,8 @@ public static class VbNetNaming {
     "WriteOnly", "Xor"
   };
 
-  /// <summary>The names that are no keywords but that a module name would shadow: the members of <c>Object</c>, and <c>System</c> and <c>Microsoft</c>, which the generated code names its types under.</summary>
-  public static IReadOnlySet<string> Shadowing { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Equals", "GetHashCode", "ToString", "System", "Microsoft" };
+  /// <summary>The names that are no keywords but that a module name would shadow: the members of <c>Object</c>, <c>System</c> and <c>Microsoft</c>, which the generated code names its types under, and what a text is written with.</summary>
+  public static IReadOnlySet<string> Shadowing { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Equals", "GetHashCode", "ToString", "System", "Microsoft", "ChrW", "vbCr", "vbCrLf", "vbLf", "vbTab" };
 
   /// <summary>The members every class has from <c>Object</c>, which a member of a class would hide.</summary>
   public static IReadOnlySet<string> ObjectMembers { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
