@@ -290,7 +290,7 @@ KFile(At: 0:0, Declarations: [
   KClass(At: 1:1, Name: "C")
   KClass(At: 3:1, IsInterface: true, Name: "I")
   KObject(At: 4:1, Name: "O")
-  KUnsupportedDeclaration(At: 5:1, Kind: "typealias", Name: "A")])
+  KTypeAlias(At: 5:1, Name: "A", Target: KTypeRef(At: 5:15, Name: "Int"))])
 @@@ source
 val s = "unterminated
 @@@ outcome
