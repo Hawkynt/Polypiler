@@ -305,7 +305,6 @@ public sealed class JavaScriptEarlyFieldTests {
   public void AMethodTheConstructorCallsThatAlwaysStores_AssignsTheField(int n, double expected)
     => Assert.That(Call("plain", n), Is.EqualTo(expected));
 
-
   [TestCase("alias", 4, double.NaN)]
   [TestCase("once", 4, 5d)]
   [TestCase("once", -4, double.NaN)]
@@ -416,5 +415,163 @@ public sealed class JavaScriptEarlyFieldTests {
   [TestCase("box", 4, 8d)]
   public void TheAccessorsGiveTheValuesNodeGives(string function, int argument, double expected)
     => Assert.That(System.Convert.ToDouble(IrInterpreter.Call(_accessors.Value, function, [(double)argument])), Is.EqualTo(expected));
+
+  /// <summary>
+  /// The ways a constructor names its object other than <c>const s = this</c>, and the values of declared fields, which run before
+  /// its first statement (#3432); then the names that hold another object, or read what is stored, which leave the field its type.
+  /// </summary>
+  private const string Names = """
+    class Assigned {
+      /** @param {int32} n */
+      constructor(n) { let s; s = this; /** @type {number} */ this.r = s.n + 1; /** @type {int32} */ this.n = n; }
+    }
+    export function ofAssigned(n) { return new Assigned(n).r; }
+    class Second {
+      /** @param {int32} n */
+      constructor(n) { const s = this, t = s; /** @type {number} */ this.r = t.n + 1; /** @type {int32} */ this.n = n; }
+    }
+    export function ofSecond(n) { return new Second(n).r; }
+    class Chosen {
+      /** @param {int32} n */
+      constructor(n) { const s = n > 0 ? this : null; /** @type {number} */ this.r = s.n + 1; /** @type {int32} */ this.n = n; }
+    }
+    export function ofChosen(n) { return new Chosen(n).r; }
+    class Later {
+      /** @param {int32} n */
+      constructor(n) { let s = null; s = this; /** @type {number} */ this.r = s.n + 1; /** @type {int32} */ this.n = n; }
+    }
+    export function ofLater(n) { return new Later(n).r; }
+    class Given {
+      /** @param {int32} n */
+      constructor(n) { const s = same(this); /** @type {number} */ this.r = s.n + 1; /** @type {int32} */ this.n = n; }
+    }
+    /** @param {Given} p @returns {Given} */ function same(p) { return p; }
+    export function ofGiven(n) { return new Given(n).r; }
+    class Element {
+      /** @param {int32} n */
+      constructor(n) { const a = [this]; const s = a[0]; /** @type {number} */ this.r = s.n + 1; /** @type {int32} */ this.n = n; }
+    }
+    export function ofElement(n) { return new Element(n).r; }
+    class Walked {
+      /** @param {int32} n */
+      constructor(n) { const a = [this]; /** @type {number} */ this.r = 0; for (const s of a) this.r = s.n + 1; /** @type {int32} */ this.n = n; }
+    }
+    export function ofWalked(n) { return new Walked(n).r; }
+    class Branch {
+      /** @param {int32} n */
+      constructor(n) { const s = this; if (n < 0) { /** @type {int32} */ this.n = n; /** @type {number} */ this.r = g(); } else this.r = g(); this.n = n; function g() { return s.n + 1; } }
+    }
+    export function ofBranch(n) { return new Branch(n).r; }
+    class Published {
+      /** @param {int32} n */
+      constructor(n) { last = this; /** @type {number} */ this.r = look(); /** @type {int32} */ this.n = n; }
+    }
+    /** @type {Published|null} */
+    let last = null;
+    function look() { return last.n + 1; }
+    export function ofPublished(n) { return new Published(n).r; }
+    class Fluent {
+      /** @returns {Fluent} */ self() { return this; }
+      /** @param {int32} n */
+      constructor(n) { const s = this.self(); /** @type {number} */ this.r = s.n + 1; /** @type {int32} */ this.n = n; }
+    }
+    export function ofFluent(n) { return new Fluent(n).r; }
+    class Function {
+      /** @param {int32} n */
+      constructor(n) { const s = this; const g = function () { return s.n + 1; }; /** @type {number} */ this.r = g(); /** @type {int32} */ this.n = n; }
+    }
+    export function ofFunction(n) { return new Function(n).r; }
+    class Hoisted {
+      /** @param {int32} n */
+      constructor(n) { const s = this; /** @type {number} */ this.r = g(); /** @type {int32} */ this.n = n; function g() { return s.n + 1; } }
+    }
+    export function ofHoisted(n) { return new Hoisted(n).r; }
+    class Through {
+      peek() { return this.n + 1; }
+      /** @param {int32} n */
+      constructor(n) { const s = this; /** @type {number} */ this.r = s.peek(); /** @type {int32} */ this.n = n; }
+    }
+    export function ofThrough(n) { return new Through(n).r; }
+    class Handed {
+      /** @param {Handed} p @param {int32} n */ init(p, n) { /** @type {number} */ this.r = p.n + 1; /** @type {int32} */ this.n = n; }
+      /** @param {int32} n */
+      constructor(n) { this.init(this, n); }
+    }
+    export function ofHanded(n) { return new Handed(n).r; }
+    class Initial {
+      r = this.n + 1;
+      /** @param {int32} n */
+      constructor(n) { /** @type {int32} */ this.n = n; }
+    }
+    export function ofInitial(n) { return new Initial(n).r; }
+    class InitialCall {
+      r = this.peek(); peek() { return this.n + 1; }
+      /** @param {int32} n */
+      constructor(n) { /** @type {int32} */ this.n = n; }
+    }
+    export function ofInitialCall(n) { return new InitialCall(n).r; }
+    class Copied {
+      /** @param {int32} n */
+      constructor(n) { const s = this; /** @type {int32} */ this.n = n; /** @type {number} */ this.r = s.n + 1; }
+    }
+    export function ofCopied(n) { return new Copied(n).r; }
+    class Settings {
+      /** @returns {Plain} */ settings() { return new Plain(3); }
+      /** @param {int32} n */
+      constructor(n) { const s = this.settings(); /** @type {int32} */ this.n = n; /** @type {number} */ this.r = s.n + 1; }
+    }
+    class Plain { /** @param {int32} n */ constructor(n) { /** @type {int32} */ this.n = n; } }
+    export function ofSettings(n) { return new Settings(n).r; }
+    class Holder {
+      /** @param {int32} n */
+      constructor(n) { const s = new Kept(this); /** @type {int32} */ this.n = n; /** @type {number} */ this.r = s.n + 1; }
+    }
+    class Kept { /** @param {Holder} p */ constructor(p) { /** @type {Holder} */ this.p = p; /** @type {int32} */ this.n = 6; } }
+    export function ofHolder(n) { return new Holder(n).r; }
+    class Read {
+      /** @param {int32} n */
+      constructor(n) { const s = this; /** @type {int32} */ this.k = 2; /** @type {number} */ this.r = s.k + 1; /** @type {int32} */ this.n = n; }
+    }
+    export function ofRead(n) { return new Read(n).r; }
+    """;
+
+  private static readonly System.Lazy<IrModule> _names = new(() => {
+    var imported = JavaScriptFrontend.Import("names.mjs", Names);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    return imported.Module!;
+  });
+
+  private static bool IsOptional(string type)
+    => _names.Value.Types.OfType<IrClassType>().Single(candidate => candidate.Name == type).Fields.Single(candidate => candidate.Name == "n").Type.IsOptional;
+
+  [TestCase("Assigned")]
+  [TestCase("Second")]
+  [TestCase("Chosen")]
+  [TestCase("Later")]
+  [TestCase("Given")]
+  [TestCase("Element")]
+  [TestCase("Walked")]
+  [TestCase("Fluent")]
+  [TestCase("Function")]
+  [TestCase("Hoisted")]
+  [TestCase("Branch")]
+  [TestCase("Published")]
+  [TestCase("Through")]
+  [TestCase("Handed")]
+  [TestCase("Initial")]
+  [TestCase("InitialCall")]
+  public void AFieldReadEarlyThroughAnyNameOfTheObject_IsUndefined(string type) {
+    Assert.That(IsOptional(type), Is.True);
+    Assert.That(IrInterpreter.Call(_names.Value, "of" + type, [4d]), Is.NaN);
+  }
+
+  [TestCase("Copied", 5d)]
+  [TestCase("Settings", 4d)]
+  [TestCase("Holder", 7d)]
+  [TestCase("Read", 3d)]
+  public void ANameThatReadsNothingEarly_LeavesTheFieldItsType(string type, double expected) {
+    Assert.That(IsOptional(type), Is.False);
+    Assert.That(IrInterpreter.Call(_names.Value, "of" + type, [4d]), Is.EqualTo(expected));
+  }
 
 }
