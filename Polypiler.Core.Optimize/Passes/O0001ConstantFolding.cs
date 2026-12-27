@@ -125,10 +125,10 @@ public sealed class O0001ConstantFolding : IIrPass {
   /// <summary>Whether a value is an integer, or an integer converted to a float: never NaN.</summary>
   private static bool NeverNan(IrExpr value) => value.Type.IsInteger || value is IrConvert { Type.IsFloat: true, Operand.Type.IsInteger: true };
 
-  /// <summary>Whether two expressions read the same variable, through the same conversions: the one value twice, without an effect.</summary>
+  /// <summary>Whether two expressions read the same variable, through the same conversions that cannot trap: the one value twice, without an effect.</summary>
   private static bool SameRead(IrExpr left, IrExpr right) => (left, right) switch {
     (IrLocalRef first, IrLocalRef second) => ReferenceEquals(first.Local, second.Local),
-    (IrConvert first, IrConvert second) => first.Type == second.Type && first.Contract == second.Contract && SameRead(first.Operand, second.Operand),
+    (IrConvert first, IrConvert second) => first.Contract != IrConversion.Trap && first.Type == second.Type && first.Contract == second.Contract && SameRead(first.Operand, second.Operand),
     _ => false
   };
 

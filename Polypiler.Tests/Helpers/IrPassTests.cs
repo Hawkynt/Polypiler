@@ -468,6 +468,8 @@ public sealed class IrPassTests {
     Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, w, new IrLocalRef(other))), Is.Null);
     Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.I32, w), new IrConvert(IrType.I32, w, IrConversion.Saturate))), Is.Null);
     Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.I32, w), new IrConvert(IrType.I32, new IrConvert(IrType.I16, w)))), Is.Null);
+    // A conversion that may trap has an effect: it stays.
+    Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.I32, w, IrConversion.Trap), new IrConvert(IrType.I32, w, IrConversion.Trap))), Is.Null);
     Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, wide64, wide64)), Is.EqualTo(new IrConst(IrType.Bool, 1)));
     Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.F32, new IrLocalRef(real)), new IrConvert(IrType.F32, new IrLocalRef(real)))), Is.Null);
     Assert.That(O0001ConstantFolding.Fold(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(real), new IrLocalRef(real))), Is.Null);

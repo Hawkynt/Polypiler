@@ -53,6 +53,7 @@ return (ushort)((value << 3) | (value >> 13));
 - `(int)(ushort)x`: the inner wrap is narrower and drops bits the outer one keeps; a saturating or
   trapping conversion in between is no wrap either.
 - `d == d` of a `double d`, or of a `float` made from one: it is false for NaN.
+- `checked((int)x) == checked((int)x)` of a `long x`: the conversion may trap.
 
 ## Switching it off
 

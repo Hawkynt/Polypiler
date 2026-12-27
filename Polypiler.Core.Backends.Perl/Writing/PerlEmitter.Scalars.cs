@@ -143,6 +143,9 @@ public static partial class PerlEmitter {
       if (this.TryEmitWrapped(binary) is { } wrapped)
         return wrapped;
 
+      if (this.IsOneIntegerTwice(binary))
+        return "1";
+
       if (TryComparisonOperator(binary.Op, out var cmp))
         return $"(({this.EmitComparison(binary, cmp)}) ? 1 : 0)";
 
@@ -175,6 +178,17 @@ public static partial class PerlEmitter {
         return BindBinary(left, right, this.EmitIntegerBinary(binary, type, "$_l", "$_r"));
       return this.EmitIntegerBinary(binary, type, left, right);
     }
+
+    /// <summary>
+    /// Whether an equality compares an integer with itself (#3526): the NaN test of a computed index, <c>(int)(t + 1) == t + 1</c>, whose
+    /// two sides are the same Perl where the range analysis leaves the wrap out. A side that may trap still runs.
+    /// </summary>
+    private bool IsOneIntegerTwice(IrBinary binary)
+      => binary.Op == IrBinaryOp.Equal && HoldsInteger(binary.Left) && HoldsInteger(binary.Right)
+        && IrPurity.IsPure(binary.Left) && IrPurity.IsPure(binary.Right) && this.EmitExpr(binary.Left) == this.EmitExpr(binary.Right);
+
+    /// <summary>Whether a value is an integer, or a double made from one: never NaN.</summary>
+    private static bool HoldsInteger(IrExpr value) => value.Type.IsInteger || value is IrConvert { Type.IsFloat: true, Operand.Type.IsInteger: true };
 
     /// <summary>
     /// Whether an expression holds an operator that <c>use integer</c> would change: one on floats or
@@ -423,8 +437,9 @@ public static partial class PerlEmitter {
       if (target == IrType.F64)
         return source.IsLong && this.FloatBound(convert) > ExactIntegers ? ToDouble(operand) : $"({operand} + 0.0)";
 
-      // A double the narrowing made of an integer is that integer (#3526): its conversion compares integers, without int(...).
-      if (source.IsFloat && convert.Operand is IrConvert { Operand: { Type.IsInteger: true } integral } && this.TryEmitIntegerConversion(convert, integral) is { } exact)
+      // A double the narrowing made of an integer is that integer (#3526): its conversion compares integers, without int(...). An f32
+      // holds only 24 bits, so it may have rounded the integer.
+      if (source == IrType.F64 && convert.Operand is IrConvert { Operand: { Type.IsInteger: true } integral } && this.TryEmitIntegerConversion(convert, integral) is { } exact)
         return exact;
 
       if (source.IsFloat) {

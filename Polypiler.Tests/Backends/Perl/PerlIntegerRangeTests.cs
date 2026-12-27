@@ -35,12 +35,21 @@ public sealed class PerlIntegerRangeTests {
       Function("clampd", IrType.I32, [a], new IrReturn(new IrConvert(IrType.I32,
         new IrConvert(IrType.F64, Bin(IrBinaryOp.Subtract, new IrConvert(IrType.I64, R(a)), C(IrType.I64, 3000000000))), IrConversion.Saturate))),
       Function("exact", IrType.I32, [w], new IrReturn(new IrConvert(IrType.I32, new IrConvert(IrType.F64, R(w)), IrConversion.Trap))),
+      Function("single", IrType.I32, [a], new IrReturn(new IrConvert(IrType.I32, new IrConvert(IrType.F32, R(a)), IrConversion.Saturate))),
       Function("third", IrType.I32, [a], new IrReturn(Bin(IrBinaryOp.Divide, R(a), I(3)))),
       Function("negate", IrType.I32, [a], new IrReturn(Bin(IrBinaryOp.Divide, R(a), I(-1)))),
       Function("twice", IrType.Bool, [i], new IrReturn(Bin(IrBinaryOp.Equal, new IrConvert(IrType.F64, R(i)), new IrConvert(IrType.F64, R(i))))),
+      Function("bounded", IrType.Bool, [i], new IrReturn(IndexTest(Bin(IrBinaryOp.And, R(i), I(1023))))),
+      Function("unbounded", IrType.Bool, [i], new IrReturn(IndexTest(R(i)))),
       Function("nan", IrType.Bool, [d], new IrReturn(Bin(IrBinaryOp.Equal, R(d), R(d)))),
       Function("at", IrType.I32, [array, i], new IrReturn(new IrArrayLoad(R(array), R(i)))),
     ]);
+  }
+
+  /// <summary>The NaN test of the index <c>t + 1</c>, computed in i64: <c>(double)(int)(t + 1) == (double)(t + 1)</c>.</summary>
+  private static IrBinary IndexTest(IrExpr t) {
+    var next = Bin(IrBinaryOp.Add, new IrConvert(IrType.I64, t), C(IrType.I64, 1));
+    return new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.F64, new IrConvert(IrType.I32, next)), new IrConvert(IrType.F64, next));
   }
 
   /// <summary>The body of one emitted sub, from its <c>sub</c> line to the next.</summary>
@@ -61,6 +70,8 @@ public sealed class PerlIntegerRangeTests {
       Assert.That(Sub(source, "low"), Does.Not.Contain("0x80000000"), "a byte is an int32");
       Assert.That(Sub(source, "signed"), Does.Contain("0x80000000"), "a uint32 is not");
       Assert.That(Sub(source, "twice"), Does.Contain("return 1;"), "an integer is never NaN");
+      Assert.That(Sub(source, "bounded"), Does.Contain("return 1;"), "a computed index that fits is itself");
+      Assert.That(Sub(source, "unbounded"), Does.Contain(" == "), "one that may wrap is compared");
       Assert.That(Sub(source, "nan"), Does.Contain("$d == $d"), "a double may be");
       Assert.That(Sub(source, "third"), Does.Not.Contain("-2147483648"), "only -1 overflows a quotient");
       Assert.That(Sub(source, "negate"), Does.Contain("-2147483648"), "-1 does");
@@ -112,12 +123,19 @@ public sealed class PerlIntegerRangeTests {
       is(Ranges::exact(-2147483648), -2147483648, 'exact min');
       dies(sub { Ranges::exact(2147483648) }, 'exact max + 1');
       dies(sub { Ranges::exact(-2147483649) }, 'exact min - 1');
+      is(Ranges::single(16777216), 16777216, 'a float holds 2^24');
+      is(Ranges::single(16777217), 16777216, 'a float rounds 2^24 + 1');
+      is(Ranges::single(-16777217), -16777216, 'a float rounds -2^24 - 1');
+      is(Ranges::single(2147483647), 2147483647, 'int32 max rounds up to 2^31 and saturates');
       is(Ranges::third(-7), -2, 'truncates toward zero');
       is(Ranges::third(2147483647), 715827882, 'third of the max');
       is(Ranges::third(-2147483648), -715827882, 'third of the min');
       dies(sub { Ranges::negate(-2147483648) }, 'min / -1 traps, as the IR says');
       is(Ranges::negate(5), -5, 'negate');
       is(Ranges::twice(7), 1, 'an integer equals itself');
+      is(Ranges::bounded(-1), 1, 'the last bounded index');
+      is(Ranges::unbounded(2147483646) ? 1 : 0, 1, 'the last index of int32');
+      is(Ranges::unbounded(2147483647) ? 1 : 0, 0, 'one more wraps');
       is(Ranges::nan(1.5), 1, 'a number equals itself');
       is(Ranges::nan(unpack('d', pack('Q', 9221120237041090560))) ? 1 : 0, 0, 'NaN does not');
       is(Ranges::at([1, 2, 3], 2), 3, 'last element');
