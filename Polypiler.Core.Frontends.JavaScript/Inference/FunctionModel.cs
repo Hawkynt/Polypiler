@@ -322,11 +322,15 @@ internal sealed record Flow(FlowKind Kind, Node Node, Variable? Target = null, C
 
 }
 
-/// <summary>A branch an <c>Array.isArray</c> (#2650) or a <c>typeof</c> comparison (#2849) of a variable guards.</summary>
+/// <summary>A branch an <c>Array.isArray</c> (#2650), a <c>typeof</c> comparison (#2849) or the truth (#2912) of a variable guards.</summary>
 /// <param name="Tested">The variable tested.</param>
 /// <param name="Holds">Whether the branch runs where the test holds - the variable is an <c>Array</c>, or of the kind - or where it does not.</param>
 /// <param name="Typeof">The kind a <c>typeof</c> comparison names, such as <c>number</c>; <see langword="null"/> for <c>Array.isArray</c>.</param>
-internal sealed record KindGuard(Variable Tested, bool Holds, string? Typeof = null);
+/// <param name="Member">The member of the variable <c>typeof</c> tests, <c>length</c> of <c>typeof x.length</c> (#2912); <see langword="null"/> for the variable itself.</param>
+/// <param name="Truth">Whether the test is the truth of the variable, <c>if (x)</c> (#2912).</param>
+/// <param name="Parts">The guards of an <c>&amp;&amp;</c> or <c>||</c> of tests (#2912): the branch runs where all of them do, or any of them; <see langword="null"/> for a single test.</param>
+/// <param name="All">Whether every one of <paramref name="Parts"/> runs the branch, or any one.</param>
+internal sealed record KindGuard(Variable Tested, bool Holds, string? Typeof = null, string? Member = null, bool Truth = false, IReadOnlyList<KindGuard>? Parts = null, bool All = false);
 
 /// <summary>A constant of the scope that encloses the functions: a number, or a table of numbers.</summary>
 /// <param name="Name">The name.</param>
