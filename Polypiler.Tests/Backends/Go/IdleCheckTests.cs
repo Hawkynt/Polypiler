@@ -36,6 +36,8 @@ public sealed class IdleCheckTests {
   [TestCase("if (r == null) return 0; return r.Skip(1);", TestName = "Go receiver: known behind a test that leaves")]
   [TestCase("if (r != null) return r.Skip(1); return 0;", TestName = "Go receiver: known inside a test")]
   [TestCase("return r != null && r.Skip(1) > 0 ? 1 : 2;", TestName = "Go receiver: known behind a test in a condition")]
+  [TestCase("if (null != r) return r.Skip(1); return 0;", TestName = "Go receiver: null on the left")]
+  [TestCase("if (r == null || n == 0) return 0; return r.Skip(1);", TestName = "Go receiver: known behind a test with another")]
   [TestCase("r = new R(); return r.Skip(1);", TestName = "Go receiver: a new object")]
   [TestCase("r.Skip(0); q = r; return q.Skip(1);", TestName = "Go receiver: a copy of a known one")]
   [TestCase("r.Skip(0); for (var i = 0; i < n; ++i) n -= r.Skip(1); return n;", TestName = "Go receiver: known in a loop that does not write it")]
@@ -49,6 +51,8 @@ public sealed class IdleCheckTests {
   [TestCase("r.Skip(0); Drop(ref r); return r.Skip(1);", TestName = "Go receiver: passed by reference")]
   [TestCase("System.Action drop = () => r = null; r.Skip(0); drop(); return r.Skip(1);", TestName = "Go receiver: captured by a closure")]
   [TestCase("r.N.Skip(0); return r.N.Skip(1);", TestName = "Go receiver: a field behind a call")]
+  [TestCase("if (r == q) return 0; return r.Skip(1);", TestName = "Go receiver: compared with another object")]
+  [TestCase("if (r == null) return r.Skip(1); return 0;", TestName = "Go receiver: inside the test for null")]
   [TestCase("if (r == null) n = 1; return r.Skip(1);", TestName = "Go receiver: behind a test that does not leave")]
   public void AReceiverThatMayBeNil_IsChecked(string body)
     => Assert.That(Of(body), Does.Match(@"plyNotNilR\([\w.]+\)\.Skip\(1\)"));
@@ -147,7 +151,7 @@ public sealed class IdleCheckTests {
   [TestCase("uint|return BinaryPrimitives.ReadUInt32BigEndian(h.Slice(i, 4));", "return plyLoadBigUint32(h, int(i))")]
   [TestCase("ushort|return BinaryPrimitives.ReadUInt16LittleEndian(h.Slice(i, 2));", "return plyLoadLittleUint16(h, int(i))")]
   [TestCase("ulong|return BinaryPrimitives.ReadUInt64BigEndian(h.Slice(i, 8));", "return plyLoadBigUint64(h, int(i))")]
-  [TestCase("uint|return BinaryPrimitives.ReadUInt32LittleEndian(h.Slice(2).Slice(3));", "plyLoadLittleUint32(plySliceFromUint8(h, 2), 3)")]
+  [TestCase("uint|return BinaryPrimitives.ReadUInt32LittleEndian(h.Slice(2).Slice(3));", "return plyLoadLittleUint32(h, 5)")]
   [TestCase("uint|return BinaryPrimitives.ReadUInt32LittleEndian(h.Slice(i, 5));", "plyLoadLittleUint32(plySliceUint8(h, int(i), 5), 0)")]
   [TestCase("uint|return BinaryPrimitives.ReadUInt32LittleEndian(h.Slice(i, 3));", "plyLoadLittleUint32(plySliceUint8(h, int(i), 3), 0)")]
   [TestCase("uint|return BinaryPrimitives.ReadUInt32LittleEndian(h.Slice(1, i));", "plyLoadLittleUint32(plySliceUint8(h, 1, int(i)), 0)")]

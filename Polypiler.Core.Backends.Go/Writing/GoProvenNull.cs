@@ -171,6 +171,13 @@ internal sealed class GoProvenNull {
         this.Know(test.Value, given);
         return (state.Copy(), given);
       }
+      // The null test of an object (#3855).
+      case IrReferenceEquals { Left: var left, Right: var right } when left is IrNull != right is IrNull && (left is IrNull ? right : left) is { Type.IsObject: true } tested: {
+        this.Expression(tested, state);
+        var given = state.Copy();
+        this.Know(tested, given);
+        return (state.Copy(), given);
+      }
       default:
         this.Expression(condition, state);
         return (state.Copy(), state.Copy());
