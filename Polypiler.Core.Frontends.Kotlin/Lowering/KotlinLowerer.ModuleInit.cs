@@ -24,7 +24,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Whether a value has to be computed by the module's initializer rather than by a static initializer of its global.</summary>
   private bool NeedsInitializer(IrExpr value)
-    => this._pending.Count > 0 || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
+    => this._pending.Count > 0 || this._initOwner is { } owner && owner.Statics.Any(member => member is KInit) || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
       || node is IrGlobalRef { Global: var global } && this._initialized.Contains(global));
 
   /// <summary>
@@ -50,10 +50,115 @@ internal sealed partial class KotlinLowerer {
       statements.Add(new IrGlobalAssign(global, value));
     }
 
-    this._initialization.AddRange(statements);
-    this._initializationLocals.AddRange(this._locals);
+    this.Initialize(statements);
     this._initialized.Add(global);
     return global;
+  }
+
+  /// <summary>Statements of an initializer: of the object whose statics are being lowered (#3879), else of the module.</summary>
+  private void Initialize(List<IrStmt> statements) {
+    if (this._initOwner is { } owner) {
+      var target = this.InitOf(owner);
+      target.Statements.AddRange(statements);
+      target.Locals.AddRange(this._locals);
+      return;
+    }
+
+    this._initialization.AddRange(statements);
+    this._initializationLocals.AddRange(this._locals);
+  }
+
+  /// <summary>
+  /// The initializer of an object, a companion's class or an object with supertypes (#3879): a static
+  /// method that runs the statements once, the first time the object is used - a read or a write of a
+  /// static, a call of a function, its instance, or for a companion an instance of its class - as Kotlin
+  /// initializes it. The flag is set before the statements, so a use while they run goes on with what
+  /// is there, as on the JVM.
+  /// </summary>
+  private sealed class ObjectInit(IrMethod method) {
+
+    public IrMethod Method { get; } = method;
+
+    public List<IrStmt> Statements { get; } = [];
+
+    public List<IrLocal> Locals { get; } = [];
+
+    /// <summary>Whether the statements have run, a static of the class; made once the statics are lowered.</summary>
+    public IrGlobal? Flag { get; set; }
+  }
+
+  /// <summary>The initializers of the objects, by their container.</summary>
+  private readonly Dictionary<Container, ObjectInit> _objectInits = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The container whose initializer the statics being lowered add their statements to; <see langword="null"/> for the module's.</summary>
+  private Container? _initOwner;
+
+  /// <summary>The names of the locals the initializer the statics are lowered into declares so far.</summary>
+  private IEnumerable<string> InitLocalNames
+    => (this._initOwner is { } owner ? this._objectInits.GetValueOrDefault(owner)?.Locals ?? [] : this._initializationLocals).Select(local => local.Name);
+
+  /// <summary>The containers whose statics are lowered.</summary>
+  private readonly HashSet<Container> _staticsLowered = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The initializer of a container, declared as a static method of its class at its first use.</summary>
+  private ObjectInit InitOf(Container container) {
+    if (this._objectInits.TryGetValue(container, out var made))
+      return made;
+
+    var method = new IrMethod("kotlin_initialize", this.TakeName($"{container.Type!.Name}.kotlin_initialize"), true);
+    container.IrMethods.Add(method);
+    return this._objectInits[container] = new ObjectInit(method);
+  }
+
+  /// <summary>
+  /// Whether a use of a container runs its initializer first: a class of the module other than the one
+  /// whose members are being lowered, with statements to run - or, before its statics are lowered, with
+  /// a property or an <c>init</c> block that may give it some.
+  /// </summary>
+  private bool NeedsInit(Container owner)
+    => owner.Type is not null && !ReferenceEquals(owner, this._file) && !ReferenceEquals(this._container, owner)
+      && (this._objectInits.TryGetValue(owner, out var init) && init.Statements.Count > 0
+        || !this._staticsLowered.Contains(owner) && owner.Statics.Any(member => member is KInit or KProperty { Receiver: null, Initializer: not null }));
+
+  /// <summary>A use of a container, after its initializer where it needs one (#3879).</summary>
+  private IrExpr Initialized(Container owner, IrExpr use)
+    => this.NeedsInit(owner) ? new IrBlockValue(new IrBlock([this.RunInit(owner)]), use) : use;
+
+  /// <summary>A store into a static of a container, after its initializer where it needs one (#3879).</summary>
+  private IrStmt Initialized(Container owner, IrStmt store)
+    => this.NeedsInit(owner) ? new IrBlock([this.RunInit(owner), store]) : store;
+
+  private IrStmt RunInit(Container owner) => new IrExprStmt(new IrMethodCall(IrType.Void, this.InitOf(owner).Method, null, []));
+
+  /// <summary>The flags of the initializers with statements, statics of their classes, made before the classes' members are defined.</summary>
+  private void SealInits() {
+    foreach (var (container, init) in this._objectInits.Where(pair => pair.Value.Statements.Count > 0)) {
+      init.Flag = new IrGlobal(this.TakeName($"{container.Type!.Name}.kotlin_initialized"), IrType.Bool, new IrConst(IrType.Bool, 0)) {
+        Mutability = IrGlobalMutability.Mutable, Visibility = IrVisibility.Private
+      };
+      this._globals.Add(init.Flag);
+      container.StaticFields.Add(init.Flag);
+    }
+  }
+
+  /// <summary>
+  /// The functions of the initializers of the objects: <c>if (flag) return; flag = true;</c> and the
+  /// statements, with a flag of the class; one without statements returns at once.
+  /// </summary>
+  private IEnumerable<IrFunction> ObjectInitializers() {
+    foreach (var init in this._objectInits.Values) {
+      if (init.Flag is not { } flag) {
+        yield return new IrFunction(init.Method.Function, true, IrType.Void, [], [], new IrBlock([new IrReturn(null)]));
+        continue;
+      }
+
+      yield return new IrFunction(init.Method.Function, true, IrType.Void, [], [.. init.Locals.Distinct()], new IrBlock([
+        new IrIf(new IrGlobalRef(flag), new IrBlock([new IrReturn(null)]), null),
+        new IrGlobalAssign(flag, new IrConst(IrType.Bool, 1)),
+        .. init.Statements,
+        new IrReturn(null)
+      ]));
+    }
   }
 
   /// <summary>The globals of the <c>const val</c>s of the objects and companions, whose value a length of an array may be computed from.</summary>
