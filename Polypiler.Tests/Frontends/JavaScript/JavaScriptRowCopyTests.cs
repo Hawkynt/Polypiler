@@ -110,4 +110,33 @@ public sealed class JavaScriptRowCopyTests {
   [TestCase("let input = [plaintext]; input = aad.slice(); input.push(plaintext); return this.sum(input);")]
   public void ARowSomebodyWrites_StaysRefused(string encrypt) => AssertRefused(Source(encrypt));
 
+  /// <summary>
+  /// Error paths: between the copy and its last use a row may be written under another name - a variable the literal that was copied
+  /// holds (node gives 567), the field the parameter came from (5497), a method that writes that field (497), a variable of a row of
+  /// the copy read after the write (50), a use in a loop whose body writes (6094), a function called later (5497) - so the copy
+  /// would hide the write.
+  /// </summary>
+  [TestCase("/** @type {uint8[]} */ const row = [1, 2]; /** @type {uint8[][]} */ const rows = [row]; /** @type {uint8[][]} */ const input = rows.slice(); input.push(plaintext); row[0] = 50; return this.sum(input);")]
+  [TestCase("const input = aad.slice(); input.push(plaintext); this.aad[0][0] = 50; return this.sum(input);")]
+  [TestCase("const input = aad.slice(); input.push(plaintext); this.aad[0][0]++; return this.sum(input);")]
+  [TestCase("const input = aad.slice(); input.push(plaintext); this.zero(this.aad[0]); return this.sum(input);")]
+  [TestCase("const input = aad.slice(); input.push(plaintext); const first = input[0]; this.aad[0][0] = 50; return first[0];")]
+  [TestCase("const input = aad.slice(); input.push(plaintext); let s = 0; for (let i = 0; i < 2; i++) { s += this.sum(input); this.aad[0][0] = 50; } return s;")]
+  [TestCase("const input = aad.slice(); input.push(plaintext); const later = () => this.sum(input); this.aad[0][0] = 50; return later();")]
+  public void ARowWrittenUnderAnotherNameWhileTheCopyIsUsed_IsRefused(string encrypt) => AssertRefused(Source(encrypt));
+
+  /// <summary>
+  /// Error paths: a method of the list that hands out its rows, or compares them by identity, tells a copy of a row from the row: a
+  /// row written through a second slice (node gives 1037: the original sees it) or through <c>at</c>, and a row looked up (0).
+  /// </summary>
+  [TestCase("const input = aad.slice(); input.push(plaintext); const again = input.slice(); again[0][0] = 99; return this.sum(aad);")]
+  [TestCase("const input = aad.slice(); input.push(plaintext); const again = aad.slice(); again[0][0] = 99; return this.sum(input);")]
+  [TestCase("const input = aad.slice(); input.push(plaintext); return input.indexOf(plaintext);")]
+  public void ACopyWhoseRowsAMethodHandsOutOrCompares_IsRefused(string encrypt) => AssertRefused(Source(encrypt));
+
+  /// <summary>Boundary: a write behind the last use of the copy is seen by no one, so the copy stands (node gives 597 and 647).</summary>
+  [TestCase("const input = aad.slice(); input.push(plaintext); const sum = this.sum(input); this.aad[0][0] = 50; return sum;", 597.0)]
+  [TestCase("const input = aad.slice(); input.push(plaintext); const sum = this.sum(input); this.aad[0][0] = 50; return sum + this.aad[0][0];", 647.0)]
+  public void ARowWrittenBehindTheLastUseOfTheCopy_IsNoWriteToIt(string encrypt, double node) => AssertRuns(Source(encrypt), node);
+
 }
