@@ -22,7 +22,7 @@ namespace Polypiler.Core.Backends.Jvm;
 /// Arrays and lists that never leave the module hold words (<see cref="JvmWordArrays"/>, #3420), and so do the internal
 /// fields of a class (<see cref="JvmWordFields"/>, #3577), also those of arrays (#3588) and those of which only the low
 /// 64 bits are read (#3611), as <c>x &gt;&gt; 56 &amp; 255</c> does (#3713). A number of which the 64 bits above are wanted too, as those of a product of two words, is two
-/// words (#3629), in an internal field as well (#3630). Other ones keep their <c>BigInteger</c>: they are part of the
+/// words (#3629), in an internal field as well (#3630), and so is one that is compared (#3866). Other ones keep their <c>BigInteger</c>: they are part of the
 /// interface of the generated classes. That what they hold is a word is proven for the code of the module; the conversion to <c>long</c> checks it, so
 /// that another number, which only a caller can have put there, is an <c>ArithmeticException</c> and no wrong result.
 /// </summary>
@@ -42,17 +42,33 @@ internal static partial class JvmWords {
       return module;
 
     var inlined = Constants.Run(module);
-    inlined = new Inliner(inlined).Run(inlined);
+    inlined = FieldConstants.Run(new Inliner(inlined).Run(inlined));
     var facts = new JvmWordFacts(inlined, budget);
     var copies = new Copies(inlined, facts);
     if (!copies.IsEmpty) {
       var copied = copies.AddTo(inlined);
-      var more = new JvmWordFacts(copied, budget);
-      if (more.Find())
-        return copies.Kept(new Rewriter(more).Run(copied));
+      if (Rebuilt(copied, budget) is { } rebuilt)
+        return copies.Kept(rebuilt);
     }
 
-    return facts.Find() ? new Rewriter(facts).Run(inlined) : module;
+    return Rebuilt(inlined, budget) ?? module;
+  }
+
+  /// <summary>The module with the words that are found in it, and with the functions that give 128 bits written where they are called; <see langword="null"/> where the budget does not suffice.</summary>
+  private static IrModule? Rebuilt(IrModule module, int budget) {
+    var facts = new JvmWordFacts(module, budget);
+    if (!facts.Find())
+      return null;
+
+    var placer = new Placer(module, facts);
+    if (!placer.IsEmpty) {
+      var placed = placer.Run(module);
+      var more = new JvmWordFacts(placed, budget);
+      if (more.Find())
+        return new Rewriter(more).Run(placed);
+    }
+
+    return new Rewriter(facts).Run(module);
   }
 
   /// <summary>A walk that rebuilds the functions of a module from the inside out.</summary>
@@ -216,9 +232,10 @@ internal static partial class JvmWords {
       while (true) {
         this._widened = false;
         this._fieldsBack.Clear();
+        this._shifts = new(module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal));
         var rebuilt = module with { Functions = [.. module.Functions.Select(this.Function)] };
         if (!this._widened)
-          return Classes.Run(rebuilt, this._fields, this._halves.Where(pair => facts.IsPairField(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value, (IEqualityComparer<IrField>)ReferenceEqualityComparer.Instance));
+          return Classes.Run(rebuilt with { Functions = [.. rebuilt.Functions, .. this._shifts.Functions] }, this._fields, this._halves.Where(pair => facts.IsPairField(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value, (IEqualityComparer<IrField>)ReferenceEqualityComparer.Instance));
       }
     }
 
@@ -232,7 +249,7 @@ internal static partial class JvmWords {
       var body = this.Block(function.Body);
       return function with {
         ReturnType = this._returnsWord ? IrType.U64 : facts.Arrays.ReturnsHeld(function.Name) ? JvmWordArrays.Narrow(function.ReturnType) : function.ReturnType,
-        Parameters = [.. function.Parameters.Select(this.Local)],
+        Parameters = [.. function.Parameters.SelectMany(parameter => this._pairs.TryGetValue(parameter, out var pair) ? new[] { pair.Low, pair.High } : [this.Local(parameter)])],
         Locals = [.. function.Locals.Where(local => !this._pairs.ContainsKey(local)).Select(this.Local), .. this._made],
         Body = body
       };
@@ -290,6 +307,7 @@ internal static partial class JvmWords {
       IrBinary { Op: IrBinaryOp.And } or IrConvert { Contract: IrConversion.Wrap, Operand.Type.Integral.IsInteger: true } or IrIntrinsic { Op: IrIntrinsicOp.SignExtend or IrIntrinsicOp.ZeroExtend } when expression.Type.Integral.IsInteger => this.Cut(expression, expression.Type.Integral.Bits),
       IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual, Left: { Type.IsBigInt: true } left, Right: var right } comparison when this.IsWord(left) && this.IsWord(right) && (this.IsComputed(left) || this.IsComputed(right))
         => comparison with { Left = this.Low(left), Right = this.Low(right) },
+      IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual, Left.Type.IsBigInt: true } comparison => this.OfPairs(comparison) ?? this.Inside(expression),
       _ => this.Inside(expression)
     };
 
@@ -317,6 +335,8 @@ internal static partial class JvmWords {
     protected override IrExpr Inside(IrExpr expression) {
       switch (expression) {
         case IrCall call:
+          if (Enumerable.Range(0, call.Arguments.Count).Any(index => facts.PairTaking(call.Function, index) is not null))
+            return this.WithPairs(call);
           return call with {
             Type = facts.ReturnsWord(call.Function) ? IrType.U64 : facts.Arrays.ReturnsHeld(call.Function) ? JvmWordArrays.Narrow(call.Type) : call.Type,
             Arguments = [.. call.Arguments.Select((argument, index) => facts.TakesWord(call.Function, index) ? this.Low(argument) : this.Value(argument))]
@@ -419,6 +439,8 @@ internal static partial class JvmWords {
           return new IrBinary(binary.Op, this.Low(binary.Left, rest), this.Low(binary.Right, rest)) { Origins = expression.Origins };
         case IrBinary { Op: IrBinaryOp.ShiftRight } shift when this.CountOf(shift.Right) is >= 1 and var count && this.IsPairToShift(shift.Left, count):
           return this.LowOfShifted(shift, count);
+        case IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight } shift when this.IsLowByAnyCount(shift):
+          return this._shifts.Of(shift.Op, this.Low(shift.Left), this.Value(shift.Right)) with { Origins = expression.Origins };
         default:
           return new IrConvert(IrType.U64, this.Inside(expression), facts.IsWordLoad(this._name, expression) ? IrConversion.Trap : IrConversion.Wrap);
       }
