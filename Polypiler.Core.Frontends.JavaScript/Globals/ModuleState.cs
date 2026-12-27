@@ -62,10 +62,21 @@ internal static partial class ModuleState {
     foreach (var global in state) {
       bool Early(string name) => deferred.ContainsKey(global) && declared.GetValueOrDefault(name, int.MaxValue) < global.Declaration.Start;
       if ((deferred.GetValueOrDefault(global) ?? global.Global!.Initializer) is { } value
-          && IrTree.Nodes(value).OfType<IrCall>().FirstOrDefault(call => !reached.GetValueOrDefault(call.Function, []).All(Early)) is { } call)
-        diagnostics.Add(lowering.Impure(global.Initializer!, call.Function));
+          && IrTree.Nodes(value).Select(Called).FirstOrDefault(called => called is { } run && !reached.GetValueOrDefault(run.Function, []).All(Early)) is { } late)
+        diagnostics.Add(lowering.Impure(global.Initializer!, late.Named));
     }
   }
+
+  /// <summary>
+  /// The function a node of an initializer runs, with the name a refusal gives it: of a call, a method call or a new object, whose
+  /// constructor the initializer runs as well (#3839); <see langword="null"/> for any other node.
+  /// </summary>
+  private static (string Function, string Named)? Called(IrExpr node) => node switch {
+    IrCall call => (call.Function, call.Function),
+    IrMethodCall call => (call.Method.Function, call.Method.Function),
+    IrNew creation => (creation.Constructor.Function, $"the constructor of {creation.Type.ClassType?.Name ?? creation.Constructor.Function}"),
+    _ => null
+  };
 
   /// <summary>
   /// The module's initializer with the assignments of the variables whose values it gives (#2641), each in front of the

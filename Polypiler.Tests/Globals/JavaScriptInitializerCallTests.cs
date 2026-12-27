@@ -3,6 +3,7 @@ using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -36,6 +37,31 @@ public sealed class JavaScriptInitializerCallTests {
     const W = 'w' + h();
     /** @param {number} i @returns {number} */
     export function f(i) { return K * 1000 + W.length * 100 + calls * 10 + i; }
+    """;
+
+  private const string Made = """
+    const T1 = [1, 2];
+    const T2 = [3, 4];
+    function For(l) { return l === 1 ? T1 : T2; }
+    class A { /** @param {int32} l */ constructor(l) { /** @type {int32[]} */ this.t = For(l); } }
+    class B extends A { /** @param {int32} l */ constructor(l) { super(l); /** @type {int32} */ this.u = l + 4; } }
+    function Make(l) { return new B(l); }
+    const X = Make(1);
+    const Y = Make(2);
+    function Sum() { return X.t[0] + Y.t[1] + Y.u; }
+    const S = Sum();
+    /** @param {number} i @returns {number} */
+    export function f(i) { return X.t[i] * 1000 + Y.t[i] * 100 + S; }
+    """;
+
+  private const string Field = """
+    const T1 = [1, 2];
+    function For() { return T1; }
+    class B { t = For(); }
+    function Make() { return new B(); }
+    const X = Make();
+    /** @param {number} i @returns {number} */
+    export function f(i) { return X.t[i]; }
     """;
 
   private static IrModule Imported(string source) {
@@ -73,6 +99,39 @@ public sealed class JavaScriptInitializerCallTests {
   public void ACallThatReadsTheVariableItself_IsRefused()
     => Assert.That(JavaScriptFrontend.Import("calls.mjs", "/** @returns {number} */\nfunction own() { return X + 1; }\nconst X = own();\nexport function f() { return X; }\n", null)
       .Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("an initializer that calls own, which reads or writes a variable of the module"));
+
+  /// <summary>
+  /// Happy path, boundaries and equivalence classes (#3839): objects made by a call whose constructor, through the one of its base
+  /// class, reads tables declared before them - as faest makes BYTE_OPS_128 with MakeByteOps - and a call that reads those objects,
+  /// declared right before it, are assigned when the module loads, in source order.
+  /// </summary>
+  [TestCase(0.0, 1311.0)]
+  [TestCase(1.0, 2411.0)]
+  public void ObjectsMadeByACallFromEarlierTables_AreAssignedWhenTheModuleLoads(double i, double node) {
+    var module = Imported(Made);
+    Assert.That(module.Functions.Single(function => function.Name == module.Initializer).Body.Statements.OfType<IrGlobalAssign>().Select(assign => assign.Global.Name),
+      Is.EqualTo(new[] { "X", "Y", "S" }));
+    Assert.That(Run(module, i), Is.EqualTo(node));
+    var script = LegalizedJavaScript.Emit(module, JavaScriptProfile.Default).Single().Content;
+    Assert.That(GeneratedJavaScript.Problems(script, JavaScriptProfile.Default), Is.Empty, script);
+  }
+
+  /// <summary>Equivalence class (#3839): the value of a field declaration, which the constructor stores, calls the function that reads the table.</summary>
+  [TestCase(0.0, 1.0)]
+  [TestCase(1.0, 2.0)]
+  public void AnObjectWhoseFieldDeclarationReadsAnEarlierTable_IsAssignedWhenTheModuleLoads(double i, double node)
+    => Assert.That(Run(Imported(Field), i), Is.EqualTo(node));
+
+  /// <summary>
+  /// Error paths (#3839): a constructor the initializer reaches - through a call or directly with new - that reads a variable declared
+  /// after it, or the variable itself, stays refused, where JavaScript throws a ReferenceError.
+  /// </summary>
+  [TestCase("function For() { return T1; }\nclass B { constructor() { /** @type {int32[]} */ this.t = For(); } }\nfunction Make() { return new B(); }\nconst X = Make();\nlet T1 = [1, 2];\nexport function f() { return X.t[1]; }\n", "Make")]
+  [TestCase("class B { constructor() { /** @type {int32} */ this.v = X === undefined ? 1 : 2; } }\nfunction Make() { return new B(); }\nconst X = Make();\nexport function f() { return X.v; }\n", "Make")]
+  [TestCase("class B { /** @param {int32} l */ constructor(l) { /** @type {int32} */ this.v = L[l]; } }\nconst X = new B(0);\nlet L = [5];\nexport function f() { return X.v; }\n", "the constructor of B")]
+  public void AConstructorThatReadsALaterVariable_IsRefused(string source, string function)
+    => Assert.That(JavaScriptFrontend.Import("calls.mjs", source, null).Diagnostics.Select(diagnostic => diagnostic.Message),
+      Has.Some.Contains($"an initializer that calls {function}, which reads or writes a variable of the module"));
 
   /// <summary>Error path: GlobalsReached refuses no module.</summary>
   [Test]
