@@ -11,9 +11,9 @@
 #               43581325761: 10.0.404 on ubuntu-26.04 and windows-2025-vs2026). The development
 #               host builds with 10.0.112; docs/adr measurements name that one.
 #   node        the node of the ubuntu-26.04 runner image 20261111.196, which runs the acceptance
-#               tests (24.22.2). The windows-2025-vs2026 image 20261103.298 carries 22.23.4 and the
-#               development host 22.23.3; until the CI layer installs node from this file, those
-#               two probe as Mismatch.
+#               tests (24.22.2). The layers of ci.yml install it from this file with setup-node on
+#               ubuntu and windows alike (`ci env`); the windows-2025-vs2026 image's own 22.23.4 and
+#               the development host's 22.23.3 probe as Mismatch.
 #   gcc, mpfr, gmp
 #               the versions tests/vectors/float/generate/versions.txt records for the reference
 #               vectors (gcc 16.2.1, MPFR 4.2.2, GMP 6.3.0). gcc is used on Linux only: the `gcc`

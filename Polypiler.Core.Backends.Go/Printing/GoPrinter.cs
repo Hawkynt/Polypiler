@@ -680,7 +680,7 @@ public static class GoPrinter {
       this.Write("}");
     }
 
-    /// <summary>An interface type: <c>interface{}</c>, or one method to a line, as gofmt writes it.</summary>
+    /// <summary>An interface type: <c>interface{}</c>, or one method or embedded interface to a line, as gofmt writes it.</summary>
     private void Interface(GoInterfaceType type) {
       if (type.Methods.Count == 0) {
         this.Write("interface{}");
@@ -693,7 +693,11 @@ public static class GoPrinter {
       foreach (var method in type.Methods) {
         this.Indentation();
         this.Write(string.Join(", ", method.Names));
-        this.Signature((GoFuncType)method.FieldType);
+        if (method.Names.Count > 0)
+          this.Signature((GoFuncType)method.FieldType);
+        else
+          this.Expression(method.FieldType);
+
         this.NewLine();
       }
 

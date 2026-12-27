@@ -82,7 +82,7 @@ public sealed class CppInPlaceTests {
   /// <summary>Test design 3: what only the lambda captures stays a variable, what a closure keeps does not.</summary>
   [Test]
   public void OnlyAVariableAClosureCaptures_IsShared() {
-    Assert.That(Source(Script(Choice)), Does.Contain(" : [&]() -> std::int32_t {\n      i = (i + 1.0);\n      return 0;\n    }()").And.Not.Contain("std::shared_ptr").And.Not.Contain("make_shared").And.Not.Contain("ply_nonnull_fn").And.Not.Contain("std::function"));
+    Assert.That(Source(Script(Choice)), Does.Contain(" : [&]() -> std::int32_t {\n      i = i + 1.0;\n      return 0;\n    }()").And.Not.Contain("std::shared_ptr").And.Not.Contain("make_shared").And.Not.Contain("ply_nonnull_fn").And.Not.Contain("std::function"));
     Assert.That(Source(Script("""
       /** @param {number} n @returns {number} */
       export function kept(n) { let x = n; const add = (/** @type {number} */ d) => { x = x + d; return x; }; const r = n + (n > 2 ? (x = 4, x) : 0); return r + add(1); }

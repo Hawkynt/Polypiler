@@ -15,9 +15,27 @@ public static partial class JvmEmitter {
       /// other condition is computed as a boolean and tested.
       /// </summary>
       private void EmitJump(IrExpr condition, bool when, JvmLabel target) {
+        if (Decided(condition) is { } known) {
+          if (known == when)
+            this.Code.EmitGoto(target);
+          return;
+        }
+
         switch (condition) {
           case IrUnary { Op: IrUnaryOp.LogicalNot } negated:
             this.EmitJump(negated.Operand, !when, target);
+            break;
+          case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } logic when Decided(logic.Right) is { } right:
+            // x && true is x; x && false is false, but x runs (#3517).
+            if (right != (logic.Op == IrBinaryOp.LogicalOr)) {
+              this.EmitJump(logic.Left, when, target);
+              break;
+            }
+
+            this.EmitExpr(logic.Left);
+            this.Code.EmitPop();
+            if (right == when)
+              this.Code.EmitGoto(target);
             break;
           case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } logic: {
             // The value of the left side that decides without the right one: false of an and, true of an or.
@@ -52,6 +70,29 @@ public static partial class JvmEmitter {
             this.EmitExpr(condition);
             this.Code.EmitBranch(when ? JvmOpcode.Ifne : JvmOpcode.Ifeq, target);
             break;
+        }
+      }
+
+      /// <summary>
+      /// The value of a condition that needs no test (#3517): a constant, and <c>!</c>, <c>&amp;&amp;</c> and <c>||</c> that a
+      /// constant decides. <see langword="null"/> where it has to be computed, and where an operand has an effect.
+      /// </summary>
+      private static bool? Decided(IrExpr condition) {
+        switch (condition) {
+          case IrConst constant:
+            return constant.Value != 0;
+          case IrUnary { Op: IrUnaryOp.LogicalNot } negated:
+            return !Decided(negated.Operand);
+          case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } logic:
+            var decides = logic.Op == IrBinaryOp.LogicalOr;
+            var left = Decided(logic.Left);
+            if (left == decides)
+              return decides;
+
+            var right = Decided(logic.Right);
+            return left is not null || (right == decides && IrPurity.IsPure(logic.Left)) ? right : null;
+          default:
+            return null;
         }
       }
 

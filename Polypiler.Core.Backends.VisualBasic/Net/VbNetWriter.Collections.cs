@@ -10,12 +10,12 @@ internal sealed partial class VbNetWriter {
   /// An operation on a list as the members of <c>List(Of T)</c> (#3220), which every framework has. The
   /// last element is taken by a helper; so is what the list's own search does not find as the IR does:
   /// a floating-point number by <c>===</c>, and a structure or a record by its fields, which
-  /// <c>ValueType.Equals</c> would compare by reflection. A map and a set are refused.
+  /// <c>ValueType.Equals</c> would compare by reflection. A map and a set are <see cref="Keyed"/>.
   /// </summary>
   private VnExpression Collection(IrCollection operation) {
     var op = operation.Op;
     if (IrCollections.Kind(op) != IrTypeKind.List)
-      return this.Inexpressible(op.ToString());
+      return this.Keyed(operation);
 
     var arguments = operation.Arguments.Select(this.Stored).ToList();
     switch (op) {
@@ -61,14 +61,14 @@ internal sealed partial class VbNetWriter {
   /// <summary>An operation as a statement: a write of an element as an assignment, a call as itself, any other value evaluated and dropped.</summary>
   private void CollectionStatement(IrCollection operation, List<VnStatement> statements) {
     var arguments = operation.Arguments;
-    if (operation.Op == IrCollectionOp.ListSet) {
-      var list = this.Place(this.Expression(arguments[0]), arguments[0].Type, statements);
-      statements.Add(new VnAssign(new VnInvoke(list, [this.Expression(arguments[1])]), "=", this.Stored(arguments[2])));
+    if (operation.Op is IrCollectionOp.ListSet or IrCollectionOp.MapPut) {
+      var collection = this.Place(this.Expression(arguments[0]), arguments[0].Type, statements);
+      statements.Add(new VnAssign(new VnInvoke(collection, [this.Expression(arguments[1])]), "=", this.Stored(arguments[2])));
       return;
     }
 
     var value = this.Collection(operation);
-    var isCall = value is VnInvoke && operation.Op != IrCollectionOp.ListGet;
+    var isCall = value is VnInvoke && operation.Op is not (IrCollectionOp.ListGet or IrCollectionOp.MapGet);
     statements.Add(new VnCallStatement(isCall ? value : new VnInvoke(this.Helper(VbNetHelpers.Discard), [value])));
   }
 
@@ -82,18 +82,7 @@ internal sealed partial class VbNetWriter {
     var list = this.Expression(loop.Collection);
     var element = loop.Element!;
     if (loop.Mode == EnumerationMode.Checked || LeavesLists(loop.Body)) {
-      var name = "";
-      var body = this.Block(inside => {
-        name = this.Declare(element);
-        if (this._captured.Contains(element) && !this.Has(VbNetCapabilities.ForEachVariable)) {
-          var item = this.Fresh("item");
-          inside.Add(new VnDim(name, this.TypeName(element.Type), new VnName(item)));
-          name = item;
-        }
-
-        this.Framed(new Frame("For", false), loop.Body, inside);
-      });
-      statements.Add(new VnForEach(name, this.TypeName(element.Type), list, body));
+      statements.Add(this.ForEach(element, list, loop.Body));
       return;
     }
 
@@ -111,6 +100,22 @@ internal sealed partial class VbNetWriter {
       inside.Add(new VnAssign(index, "+=", new VnLiteral("1")));
       this.Framed(new Frame("Do", false), loop.Body, inside);
     })));
+  }
+
+  /// <summary><c>For Each element As T In source</c>; a closure that captures the element captures a copy where the language has one variable for all passes.</summary>
+  private VnForEach ForEach(IrLocal element, VnExpression source, IrBlock loop) {
+    var name = "";
+    var body = this.Block(inside => {
+      name = this.Declare(element);
+      if (this._captured.Contains(element) && !this.Has(VbNetCapabilities.ForEachVariable)) {
+        var item = this.Fresh("item");
+        inside.Add(new VnDim(name, this.TypeName(element.Type), new VnName(item)));
+        name = item;
+      }
+
+      this.Framed(new Frame("For", false), loop, inside);
+    });
+    return new VnForEach(name, this.TypeName(element.Type), source, body);
   }
 
   /// <summary>
