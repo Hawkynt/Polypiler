@@ -30,12 +30,16 @@ public static partial class GoEmitter {
       (IrExceptionClass.InvalidCastException, [InvalidCast, "interface conversion"]),
       (IrExceptionClass.InvalidOperationException, [MissingValue]),
       (IrExceptionClass.KeyNotFoundException, ["key not found"]),
-      (IrExceptionClass.ArgumentException, ["duplicate key"]),
+      (IrExceptionClass.ArgumentException, ["duplicate key", GoHelpers.UnknownName]),
+      (IrExceptionClass.FormatException, [GoHelpers.InvalidFormat]),
       (IrExceptionClass.ArgumentOutOfRangeException, [GoHelpers.ArgumentOutOfRange])
     ];
 
     /// <summary>Whether the module asks whether an exception is of a class of the library.</summary>
     private bool _asksForClasses;
+
+    /// <summary>The texts of the traps of reading a number and an enum from a text (#3734, #3735), where the module does neither: no panic has them.</summary>
+    private readonly HashSet<string> _unraised = [GoHelpers.InvalidFormat, GoHelpers.UnknownName];
 
     /// <summary>The classes of the library the module makes objects of.</summary>
     private readonly HashSet<IrClassType> _madeErrors = new(ReferenceEqualityComparer.Instance);
@@ -68,7 +72,7 @@ public static partial class GoEmitter {
     private static IEnumerable<IrStmt> StatementsWithLambdas(IrBlock body)
       => IrTreeStatements(body).Concat(IrTree.Nodes(body).OfType<IrLambda>().SelectMany(lambda => IrTreeStatements(lambda.Body)));
 
-    /// <summary>Finds out whether the module asks for a class of the library, and which it makes objects of.</summary>
+    /// <summary>Finds out whether the module asks for a class of the library, which it makes objects of and whether it reads numbers or enums.</summary>
     private void FindLibraryClasses(IrModule module) {
       foreach (var function in module.Functions) {
         this._asksForClasses |= StatementsWithLambdas(function.Body).OfType<IrTry>().Any(attempt => attempt.Catches.Any(clause => IsAskedFor(clause.Class)));
@@ -76,6 +80,9 @@ public static partial class GoEmitter {
           this._asksForClasses |= AskedFor(node) is not null;
           if (node is IrNew created && IsError(created.Type))
             this._madeErrors.Add(created.Type.ClassType!);
+
+          if (node is IrIntrinsic { Op: IrIntrinsicOp.ParseDotNet or IrIntrinsicOp.EnumParse } parse)
+            this._unraised.Remove(parse.Op == IrIntrinsicOp.EnumParse ? GoHelpers.UnknownName : GoHelpers.InvalidFormat);
         }
       }
     }
@@ -119,7 +126,7 @@ public static partial class GoEmitter {
         .. IrExceptionClass.All.Where(known => this._madeErrors.Contains(known) && known.DerivesFrom(type)).Select(known => this.Helper(GoHelpers.ErrorType(known))),
         .. this._classes.Where(known => !known.IsAbstract && known.DerivesFrom(type)).Select(known => new GoStar(Name(this._types[known])))
       ];
-      string[] texts = [.. _trapTexts.Where(trap => trap.Class.DerivesFrom(type)).SelectMany(trap => trap.Texts), .. withIndexes ? _indexTexts : []];
+      string[] texts = [.. _trapTexts.Where(trap => trap.Class.DerivesFrom(type)).SelectMany(trap => trap.Texts).Where(text => !this._unraised.Contains(text)), .. withIndexes ? _indexTexts : []];
       var error = Name("err");
       var body = new List<GoStmt>();
       if (types.Count > 0)
@@ -205,7 +212,7 @@ public static partial class GoEmitter {
             case IrArrayLoad load:
               Index(load.Array);
               break;
-            case IrIntrinsic { Op: not (IrIntrinsicOp.StrConcat or IrIntrinsicOp.StrLength or IrIntrinsicOp.StrEquals or IrIntrinsicOp.ViewOf or IrIntrinsicOp.ViewLength) } operation:
+            case IrIntrinsic { Op: not (IrIntrinsicOp.StrConcat or IrIntrinsicOp.StrLength or IrIntrinsicOp.StrEquals or IrIntrinsicOp.ViewOf or IrIntrinsicOp.ViewLength or IrIntrinsicOp.ParseDotNet or IrIntrinsicOp.EnumParse) } operation:
               foreach (var indexed in operation.Arguments.Where(argument => argument.Type.IsArray || argument.Type.IsString || argument.Type.IsView))
                 Index(indexed);
 

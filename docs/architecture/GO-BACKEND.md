@@ -100,13 +100,21 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | string of an array of code units, its code units (#3053) | `plyTextOfUnits(a)`, `plyTextOfUnitRange(a, i, n)`; `utf16.Encode([]rune(s))` |
 | test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
+| number read by ECMA-262 (#3734) | `plyParseNumberEcma(s)` for `Number(s)`, `plyParseFloatEcma(s)`: the grammar first, then `strconv.ParseFloat` |
+| number read as .NET's `Parse` does (#3734) | `int32(plyParseInt(s, 32))`, `uint8(plyParseUint(s, 8))`, `plyParseFloat(s, 64)`; a malformed text panics with `invalid format`, an integer outside its type with `integer overflow` |
+| text of an `f64` or `f32` by .NET (#3734) | `plyFormatDotNet(x, 64)`, `plyFormatDotNet(float64(x), 32)`: the shortest digits of `strconv.FormatFloat`, with an exponent from 1E+17 (1E+09) on and below 0.0001 |
 | digits of an integer in a radix (#3073) | `strconv.FormatInt(int64(x), 16)`, of the bits or of an unsigned type `strconv.FormatUint(uint64(x), 16)`; `strings.ToUpper` around it for upper case, `plyPadZeros(…, n)` for a padding, which stands behind the sign |
+| text of an enum value (#3728) | `plyTextOfColor(c)`, made once per enum: `switch v { case 5: return "Green" … }`, behind it the digits by `strconv`; of a `[Flags]` enum the names of the bits from the largest member down, `if rest&4 != 0 { … }`; a literal of a constant |
+| member a text names (#3735) | `plyParseColor(s)`, made once per enum: a number as its underlying type reads it, else `switch strings.TrimSpace(name) { case "Green": v \|= 5 … }` over the names between commas; `plyParseColorFold(s)` ignores the case, `plyParseColorCase(s, fold)` asks; `unknown name` for any other text |
+| member, flag of an enum (#3728) | `plyIsColor(c)`: `v <= 3` for values without a gap, else a `switch`; `m&2 != 0` for a constant flag of one bit, else `m&f == f`, a computed `f` in a variable |
+| names, values of an enum (#3728) | `[]string{"Red", "Green"}`, `[]uint8{0, 5}` in .NET's order, a new slice every time |
 | fixed digits of an `f64` (#3073) | `plyFixedEcma(x, d)`, `plyFixedDotNet(x, d)`: the exact value rounded by `strconv.FormatFloat`, a tie to the larger magnitude for `toFixed` and to the even digit for .NET |
 | `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion and `math.Mod` elsewhere; `uint32(plyToInt32(x))` |
 | other integer operations | the helper of the library (`Library/GoLibrary.cs`) |
 | conditional, step as a value | statements before the use, the arms in an `if` |
 | statement inside an expression, `x && (y = f()) > 1`; a lambda without parameters called where it is made (#3044) | the statements before the use, in the branch of the `if` or at the top of the `for { … }` that evaluates it; no closure. A second variable of one name in a function gets a number. A lambda that returns before its end stays a function literal |
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
+| counter every pass has of its own, captured by a closure (#3729) | the one of the clause from Go 1.22; before, without a clause and for a counter beside the one of the clause, `i := i` at the top of the body, which nothing in the pass may write (`PLY2160`) |
 | trap, throw | a panic with the text of the trap; of an exception its message, computed where it is no constant (#2968), or the text of its class where it has none or `null` |
 | exception of the library held as a value, `try` (#3032) | an `error`; a function literal `plyTry` runs and a `defer`; [below](#exceptions) |
 | parameter passed by reference (#3186, [ADR 0013](../adr/0013-storage-references.md)) | a pointer, `pos *int32`, called with the address of the place, `&pos`, `&a[i]`, `&o.F`; read and written `*pos`, `*pos += n`, `*pos++`, the field of a struct `p.X`; passed on as itself. A value passed `in` has a variable of the call's own, `var t int32 = 5`. A string that may be `null` is a `**string`. A variable read beside a call that writes it is taken into a temporary first. A reference local is its place |
@@ -143,6 +151,8 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | interface (#3628) | `type IBlock interface { … }`, the interfaces it extends embedded, the accessors of a property `Id()` and `SetId(v)`; one without methods is `interface{}`. A value is the pointer to the object's own class, or `nil`; [below](#interfaces) |
 | call through an interface (#3628) | `b.Pack(x)`, which panics for `nil` as the IR traps; `plyNotNilIBlock(b).Pack(next())` where an argument calls something, since Go evaluates it first |
 | call through an interface of a method the class of the receiver has (#3653) | the call of that method: `r.Dispose()` |
+| method as a function value (#3714) | Go's method value, `twice(a.add, n)` for `Twice(this.Add, n)`: it holds the object the receiver was when the value was made. Of a virtual method the one that selects the body, of a static one the function. `plyNotNilAdder(a).add` where the receiver may be `nil`, since Go panics for a pointer only where the method reads the object; for a `nil` interface it panics itself |
+| async function (#3725), [every task awaited where it is made](../reference/async.md) | a function that blocks, `func Run(n int32) int32`; `await F(x)` is `f(x)`, a fault a panic. `Task.CompletedTask` is nothing, `Task.FromResult(v)` is `v`, `Task.WhenAll(F(a), G(b))` is `[]int32{f(a), g(b)}`, without goroutines: .NET runs these calls one after the other too. Where an argument may trap behind a call that may fault, the arguments stand in variables in front; one that writes more than a local there is `PLY2170` |
 | object where an interface is expected (#3628) | the object itself, `x.Object().(IBlock)` of a class others derive from; through `plyLzAsIBlock(x)` where the value may be `nil`, whose pointer in an interface would not equal `nil` |
 | type test, `as` and cast to or from an interface (#3628) | as between classes: `plyIBlockAsLz(b)`, `d, _ := o.(*Lz)` or a type switch with the classes of the module that are the target |
 | class of fields alone: a [shape](../reference/records.md) (#1588) or a class like it, without base, interface, method, property or static field, that nothing derives from (#1601) | a struct with exported fields, held through a pointer `*T`, so that two variables share one object; `new` is a struct literal, `&Size{Min: 8, Max: 32}`, where the constructor only stores constants and its parameters, each once and in their order; any other constructor has the function every other class has, `NewBox(x)` (#3590); `null` is `nil`, identity `==` |
@@ -152,7 +162,8 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 Operands are evaluated in the IR's order: Go fixes the order of calls but not of the reads of an
 element, a field or a global around them, nor of statements an operand needs, so an earlier operand
 that could see a later one's effect is taken into a temporary first; a variable that no later operand
-writes, itself or through a closure, stands where it is read. What a later operand may do comes from the
+writes, itself or through a closure, stands where it is read: `t := x + 1` in front of `pair(t, next())` where the
+closure `next` writes `x` (#3718). What a later operand may do comes from the
 effect summaries of the module (#3414): `(*s.h)[4] = add32((*s.h)[4], e)` needs no temporary, as `add32`
 writes nothing, `t + next()` does where `next` writes what `t` was read from. So does an operand that may
 panic in front of one that writes, panics or may never end, except where both can only panic for an index
@@ -200,7 +211,7 @@ UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of 
 source starts every run of a program with the same seed.
 
 Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; two methods of one hierarchy for one method of an interface, the identity of an interface and a class that does not implement it, a test or cast of an interface for an exception of the library,
-a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, closures, function values, [cursors](../reference/sequences.md#cursors), async, and `==` of a union with a struct member or an optional slice or function
+a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, [cursors](../reference/sequences.md#cursors), and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Interfaces
@@ -307,7 +318,9 @@ are the same.
 
 `GoNullness` finds which places of a module - variables, parameters, results, fields, globals - may hold
 `null` (#2965): those the module gives `null` or a value that may be, tests for `null`, or leaves unset in
-a constructor. The methods of a virtual slot share their parameters and result. An exported parameter
+a constructor. The methods of a virtual slot share their parameters and result. An array a call of a function
+value passes may reach every closure, function and method used as a value of that type, and what one of them
+gives, every such call may give (#3717). An exported parameter
 the module does not test is taken to be given a value; a caller passes an empty array as an empty slice,
 since `nil` is `null`. `GoProvenNull` walks each function once for what a test or an earlier read has
 shown: behind `x != nil &&`, in the arm of an `if`, after an `if x == nil` that leaves; until the variable, or

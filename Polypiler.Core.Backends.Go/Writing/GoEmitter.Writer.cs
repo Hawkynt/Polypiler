@@ -206,7 +206,7 @@ public static partial class GoEmitter {
 
     /// <summary>A name of the package's own for a helper the writer generates, which starts with <c>ply</c>.</summary>
     private string TakeHelper(string wanted) {
-      var name = GoNaming.Free(wanted, this._packageNames.Contains);
+      var name = GoNaming.Free(wanted, taken => this._packageNames.Contains(taken) || GoHelpers.Has(taken));
       this._packageNames.Add(name);
       return name;
     }

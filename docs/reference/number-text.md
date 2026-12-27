@@ -174,6 +174,21 @@ up to U+00FF in a byte; white space beyond it is not seen as such.
 
 Refused (`PLY1452`): `FormatVisualBasic`.
 
+## Go backend
+
+In every profile ([#2933](https://github.com/Hawkynt/Polypiler/issues/2933), [#3073](https://github.com/Hawkynt/Polypiler/issues/3073),
+[#3734](https://github.com/Hawkynt/Polypiler/issues/3734)). `strconv` computes; helpers hold the grammars and the layouts, which are not Go's:
+
+| IR | Go |
+| --- | --- |
+| `FormatEcma`, `FormatDotNet` of `f64`, `f32` | helpers `plyFormatEcma(x)`, `plyFormatDotNet(x, bits)` over `strconv.FormatFloat` |
+| `FormatEcma`, `FormatDotNet` of an integer, `FormatRadix` | `strconv.FormatInt`, `strconv.FormatUint` |
+| `FixedEcma`, `FixedDotNet` | helpers `plyFixedEcma(x, d)`, `plyFixedDotNet(x, d)` |
+| `ParseNumberEcma`, `ParseFloatEcma`, `ParseIntEcma` | helpers `plyParseNumberEcma(s)`, `plyParseFloatEcma(s)`, `plyParseIntEcma(s, radix)` |
+| `ParseDotNet` | helpers `plyParseInt(s, bits)`, `plyParseUint(s, bits)`, `plyParseFloat(s, bits)`; panics with `invalid format` and `integer overflow`, which a clause for `FormatException` or `OverflowException` catches |
+
+Refused (`PLY2151`): `FormatVisualBasic`.
+
 ## Checks
 
 - `tests/vectors/numtext/shortest.txt`: 20 000 doubles and 10 000 floats of xorshift64 from the seed

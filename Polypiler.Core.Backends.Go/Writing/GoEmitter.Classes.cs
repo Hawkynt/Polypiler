@@ -369,6 +369,7 @@ public static partial class GoEmitter {
       IrNew creation when this._makers.TryGetValue(creation.Constructor.Function, out var maker)
         => new GoCall(Name(maker), this.Operands([.. this.As(creation.Arguments, this._byName[creation.Constructor.Function], 1)])) { Type = creation.Type },
       IrMethodCall call => this.MethodCall(call),
+      IrBoundMethod bound => this.BoundMethod(bound),
       _ => this.Casts(expression)
     };
 
@@ -473,13 +474,38 @@ public static partial class GoEmitter {
           operands[1] = this.Hoist(operands[1], arguments[0].Type);
         }
 
-        if (!reads || (effects && !setter)) {
-          var type = target.Type.ClassType!;
-          operands[0] = this.ReferenceHelper("plyNotNil" + this._types[type], type, type, reference => [new GoAssign([Name("_")], "=", [new GoStar(reference)]), new GoReturn([reference])], operands[0]);
-        }
+        if (!reads || (effects && !setter))
+          operands[0] = this.NotNil(operands[0], target.Type.ClassType!);
       }
 
       return new GoCall(new GoSelector(operands[0], name), operands[1..]) { Type = call.Type };
+    }
+
+    /// <summary>A pointer to an object of a class through a function that panics where it is <c>nil</c>.</summary>
+    private GoCall NotNil(GoExpr target, IrClassType type)
+      => this.ReferenceHelper("plyNotNil" + this._types[type], type, type, reference => [new GoAssign([Name("_")], "=", [new GoStar(reference)]), new GoReturn([reference])], target);
+
+    /// <summary>
+    /// A method as a value (#3714): a static one is the function, one of an object Go's method value <c>o.m</c>, which holds
+    /// the object it was made of. Go panics for a <c>nil</c> interface where the value is made, as the IR traps, but
+    /// for a <c>nil</c> pointer only where the method reads the object: one that may be <c>nil</c> is checked first.
+    /// </summary>
+    private GoExpr BoundMethod(IrBoundMethod bound) {
+      if (bound.Receiver is not { } receiver)
+        return this.FunctionValue(bound.Method.Function);
+
+      var method = receiver.Type.ClassType?.Implementation(bound.Method) ?? bound.Method;
+      GoExpr Value(GoExpr target, string name) => this.AsFunctionValue(method.Function, new GoSelector(target, name) { Type = bound.Type });
+      if (this._contractMethods.TryGetValue(method.Function, out var shared))
+        return Value(this.Expression(receiver), shared);
+
+      if (!this._members.ContainsKey(method.Function))
+        return this.Inexpressible($"the method '{method.Name}' as a value");
+
+      var type = receiver.Type.ClassType!;
+      var body = method.IsVirtual ? this.OnlyBody(method, type) : method;
+      var target = this.Expression(receiver);
+      return Value(this.IsObject(receiver) ? target : this.NotNil(target, type), body is null ? this._dispatchers[method.Root] : this._bodies[body]);
     }
 
     /// <summary>The one method every object of a class or a class derived from it selects for a virtual method, where the class has it or inherits it; <see langword="null"/> where there are several.</summary>
