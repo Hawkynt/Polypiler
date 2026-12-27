@@ -101,8 +101,8 @@ public sealed class KotlinRegexTests {
   }
 
   // A pattern known only when the program runs, an option outside the subset; the constructs of
-  // Java's the translation leaves out or Java refuses; replacements with group references, a lambda
-  // or a variable; members outside the subset.
+  // Java's the translation leaves out or Java refuses; replacements with group references or a
+  // variable; members outside the subset. A lambda's replacement is #3761's.
   [TestCase("fun f(s: String) = Regex(s).matches(s)", "PLY1620")]
   [TestCase("fun f(s: String) = Regex(\"a\", RegexOption.MULTILINE).matches(s)", "PLY1620")]
   [TestCase("fun f(s: String) = s.toRegex().matches(s)", "PLY1620")]
@@ -143,7 +143,6 @@ public sealed class KotlinRegexTests {
   [TestCase("fun f(s: String) = s.replace(Regex(\"(a)\"), \"$1\")", "PLY1620")]
   [TestCase("fun f(s: String) = s.replace(Regex(\"a\"), \"\\\\\")", "PLY1620")]
   [TestCase("fun f(s: String, t: String) = s.replace(Regex(\"a\"), t)", "PLY1620")]
-  [TestCase("fun f(s: String) = Regex(\"a\").replace(s) { it.value }", "PLY1630")]
   [TestCase("fun f(s: String) = Regex(\"a\").find(s, 1)", "PLY1630")]
   [TestCase("fun f(s: String) = Regex(\"a\").split(s, 2)", "PLY1630")]
   [TestCase("fun f(s: String) = Regex(\"a\").pattern", "PLY1630")]

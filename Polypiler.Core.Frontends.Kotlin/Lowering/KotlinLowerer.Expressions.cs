@@ -168,7 +168,7 @@ internal sealed partial class KotlinLowerer {
       case KString text:
         return new IrStrConst(text.Value);
       case KTemplate template:
-        return template.Parts.Select(part => this.Text(this.Expression(part, null), part)).Aggregate((left, right) => Concat(left, right));
+        return this.Template(template);
       case KName name:
         return this.Name(name);
       case KCall or KMember when Caught(expression) is { } caught:

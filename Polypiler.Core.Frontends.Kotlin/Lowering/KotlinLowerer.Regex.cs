@@ -82,8 +82,11 @@ internal sealed partial class KotlinLowerer {
       _ => throw Refuse(KotlinFrontend.Memory, option, "a Regex with an option but RegexOption.IGNORE_CASE is outside the imported subset")
     };
 
+    if (this.RegexTemplateOf(pattern) is { } parts)
+      return this.NewRegexOf(parts, ignoreCase, at);
+
     if (pattern is not IrStrConst { Value: var text })
-      throw Refuse(KotlinFrontend.Memory, at, "a Regex of a pattern known only when the program runs is outside the imported subset");
+      throw Refuse(KotlinFrontend.Memory, at, "a Regex of a pattern known only when the program runs is outside the imported subset: one of constant text and Regex.escape, as a template or a val of one in the same function, is in it");
 
     KotlinRegexPattern translated;
     try {
@@ -260,6 +263,10 @@ internal sealed partial class KotlinLowerer {
         var spans = this.Once(Exec(text, this.Pattern(regex, name == "matches", call), Integer(0)), "spans");
         return Binary(IrBinaryOp.Greater, new IrArrayLength(spans), Integer(0));
       }
+      case "replace" when rest is [] && call.Trailing is { } trailing:
+        return this.ReplaceWith(regex, text, trailing, call);
+      case "replace" when rest is [KLambda lambda] && call.Trailing is null:
+        return this.ReplaceWith(regex, text, lambda, call);
       case "replace" or "replaceFirst" when rest.Count == 1 && call.Trailing is null && rest[0] is not KLambda:
         return new IrCall(this.ReplaceHelper(name == "replace"), IrType.String, [this.Pattern(regex, false, call), text, this.Replacement(rest[0], name)]);
       case "split" when plain:

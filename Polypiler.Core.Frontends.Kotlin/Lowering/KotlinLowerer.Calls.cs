@@ -114,6 +114,9 @@ internal sealed partial class KotlinLowerer {
       case KMember { Name: "toFloat" or "toDouble" } member when member.Receiver is KCall { Callee: KMember { Name: "setScale", Receiver: KCall { Callee: KName { Name: "BigDecimal" } } constructor } } scaled
         && call.Arguments.Count == 0 && call.Trailing is null && this.Scope.Find("BigDecimal") is null && this.TypeNamed("BigDecimal") is null:
         return this.ScaledDecimal(constructor, scaled, member.Name == "toFloat" ? IrType.F32 : IrType.F64);
+      case KMember { Name: "escape", Receiver: KName { Name: "Regex" } } when call is { Arguments: [not (KNamedArgument or KSpread or KLambda)], Trailing: null }
+        && this.Scope.Find("Regex") is null && this.TypeNamed("Regex") is null:
+        return this.RegexEscape(call.Arguments[0]);
       case KMember member when this.DiscoveredThrough(member, call) is { } discovered:
         return discovered;
       case KMember member when this.ResultStatic(member, call, expected) is { } made:
