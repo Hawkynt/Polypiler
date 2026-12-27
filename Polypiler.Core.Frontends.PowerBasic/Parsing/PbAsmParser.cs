@@ -67,16 +67,20 @@ internal sealed partial class PbParser {
   };
 
   /// <summary>The instructions of the machine itself: ports, the processor's state, the coprocessor's and the vector units'.</summary>
+  private static readonly HashSet<string> _machine = new(StringComparer.Ordinal) {
+    "IN", "OUT", "INSB", "INSW", "OUTSB", "OUTSW", "CLI", "STI", "HLT", "LOCK", "WAIT", "ESC", "IRET", "INTO", "LGDT", "LIDT",
+    "LMSW", "PUSHF", "POPF"
+  };
+
+  /// <summary>Whether an upper-case mnemonic is one of <see cref="_machine"/>, the coprocessor's (<c>F</c>…) or the vector units'.</summary>
   private static bool ReachesTheMachine(string mnemonic)
-    => mnemonic.ToUpperInvariant() is "IN" or "OUT" or "INSB" or "INSW" or "OUTSB" or "OUTSW" or "CLI" or "STI" or "HLT" or "LOCK" or "WAIT" or "ESC"
-      or "IRET" or "INTO" or "LGDT" or "LIDT" or "LMSW" or "PUSHF" or "POPF"
-      || mnemonic.StartsWith('F') || mnemonic.StartsWith('P') && mnemonic.Length > 4 || mnemonic.StartsWith("MOVD", StringComparison.OrdinalIgnoreCase)
-      || mnemonic.StartsWith("MOVQ", StringComparison.OrdinalIgnoreCase) || mnemonic.EndsWith("PS", StringComparison.OrdinalIgnoreCase) || mnemonic.EndsWith("PD", StringComparison.OrdinalIgnoreCase);
+    => _machine.Contains(mnemonic) || mnemonic[0] == 'F' || mnemonic[0] == 'P' && mnemonic.Length > 4
+      || mnemonic[..Math.Min(4, mnemonic.Length)] is "MOVD" or "MOVQ" || mnemonic[^Math.Min(2, mnemonic.Length)..] is "PS" or "PD";
 
   /// <summary>A line of the inline assembler as a statement.</summary>
   private static PbStatement Asm(PbToken token) {
     var at = At(token);
-    var text = WithoutAsmComment(token.Rest ?? "").Trim();
+    var text = WithoutAsmComment(token.Rest).Trim();
     if (text.Length == 0)
       return new PbAsm("NOP", [], at);
     var space = text.IndexOfAny([' ', '\t']);
@@ -107,24 +111,17 @@ internal sealed partial class PbParser {
     return new PbAsm(mnemonic, operands, at);
   }
 
-  /// <summary>The text of a line before its comment, which <c>;</c> starts outside quotes.</summary>
+  /// <summary>The text of a line before its comment, which <c>;</c> starts: no operand is quoted.</summary>
   private static string WithoutAsmComment(string text) {
-    var quoted = false;
-    for (var at = 0; at < text.Length; ++at) {
-      if (text[at] == '\'')
-        quoted = !quoted;
-      else if (text[at] == ';' && !quoted)
-        return text[..at];
-    }
-
-    return text;
+    var at = text.IndexOf(';');
+    return at < 0 ? text : text[..at];
   }
 
   private static IEnumerable<string> SplitOperands(string text)
     => text.Length == 0 ? [] : text.Split(',').Select(part => part.Trim());
 
   private static bool IsName(string text)
-    => text.Length > 0 && (char.IsAsciiLetter(text[0]) || text[0] == '_') && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '%' or '&' or '!' or '#' or '$' or '?' or '@' or '.');
+    => text.Length > 0 && (char.IsAsciiLetter(text[0]) || text[0] == '_') && text.All(c => char.IsAsciiLetterOrDigit(c) || "_%&!#$?@.".Contains(c));
 
   /// <summary>An operand of an instruction, or <see langword="null"/> for text that is none.</summary>
   private static PbAsmOperand? Operand(string text, PbAt at) {
@@ -186,7 +183,7 @@ internal sealed partial class PbParser {
       (digits, radix) = (text[2..], 8);
     } else if (text.StartsWith("&B", StringComparison.OrdinalIgnoreCase)) {
       (digits, radix) = (text[2..], 2);
-    } else if (text.Length > 1 && char.IsAsciiDigit(text[0]) && text.EndsWith('h') || text.Length > 1 && char.IsAsciiDigit(text[0]) && text.EndsWith('H')) {
+    } else if (text.Length > 1 && char.IsAsciiDigit(text[0]) && text.EndsWith("h", StringComparison.OrdinalIgnoreCase)) {
       (digits, radix) = (text[..^1], 16);
     }
 
@@ -194,13 +191,17 @@ internal sealed partial class PbParser {
       return null;
     if (radix == 10)
       return long.TryParse(digits, styles, CultureInfo.InvariantCulture, out var decimalValue) ? decimalValue : null;
-    try {
-      return Convert.ToInt64(digits, radix);
-    } catch (FormatException) {
-      return null;
-    } catch (ArgumentException) {
-      return null;
+    long result = 0;
+    foreach (var digit in digits) {
+      var value = char.IsAsciiDigit(digit) ? digit - '0' : char.IsAsciiLetter(digit) ? char.ToUpperInvariant(digit) - 'A' + 10 : radix;
+      if (value >= radix)
+        return null;
+      result = result * radix + value;
+      if (result > uint.MaxValue)
+        return null;
     }
+
+    return result;
   }
 
   /// <summary>A variable the instruction names, with its type suffix.</summary>

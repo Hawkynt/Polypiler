@@ -122,6 +122,15 @@ public sealed class PowerBasicAsmTests {
   [TestCase("!JNZ ES:x\n", "PLY1201", "JNZ ES:x")]
   [TestCase("!JNZ\n", "PLY1201", "JNZ")]
   [TestCase("DIM l AS LONG\n!MOV l, AX\n", "PLY1201", "inline assembler on a LONG variable")]
+  [TestCase("!INSB\n", "PLY1201", "'INSB'")]
+  [TestCase("!POPF\n", "PLY1201", "'POPF'")]
+  [TestCase("!MOVD AX, BX\n", "PLY1201", "'MOVD'")]
+  [TestCase("!MOVQ AX, BX\n", "PLY1201", "'MOVQ'")]
+  [TestCase("!ADDPS AX, BX\n", "PLY1201", "'ADDPS'")]
+  [TestCase("!MULPD AX, BX\n", "PLY1201", "'MULPD'")]
+  [TestCase("!J\n", "PLY1201", "the instruction J")]
+  [TestCase("!PUSHA\n", "PLY1201", "'PUSHA'")]
+  [TestCase("DIM q AS QUAD\n!MOV AX, q&&\n", "PLY1201", "inline assembler on a QUAD variable")]
   public void TheMachine_IsRefusedByName(string program, string code, string message)
     => Refused(program, code, message);
 
@@ -134,6 +143,27 @@ public sealed class PowerBasicAsmTests {
   [TestCase("!MOV AX, &HZZ\n", "is no operand")]
   [TestCase("!MOV AX, ES:\n", "is no operand")]
   [TestCase("!MOV AX, 9Gh\n", "is no operand")]
+  [TestCase("!MOV AX, AX:[BX]\n", "is no operand")]
+  [TestCase("!MOV AX, DS:5\n", "is no operand")]
+  [TestCase("!MOV AX, &H\n", "is no operand")]
+  [TestCase("!MOV AX, &H-1\n", "is no operand")]
+  [TestCase("!MOV AX, &O8\n", "is no operand")]
+  [TestCase("!MOV AX, &H123456789\n", "is no operand")]
+  [TestCase("!MOV AX, x-y\n", "is no operand")]
   public void Malformed_IsRefused(string program, string message)
     => Refused(program, "PLY1202", message);
+
+  [TestCase("DIM w AS WORD\n!MOV AX, &O17\n!MOV w, AX\nPRINT w\n", " 15")]
+  [TestCase("DIM w AS WORD\n!MOV AX, &HffFF\n!MOV w, AX\nPRINT w\n", " 65535")]
+  [TestCase("DIM w AS WORD\n!MOV AX, 1Ah ; ten and sixteen\n!MOV w, AX\nPRINT w\n", " 26")]
+  [TestCase("DIM w AS WORD\n!MOV w, 7\n!INC w\nPRINT w\n", " 8")]
+  [TestCase("DIM b AS BYTE\nb = 200\n!MOV AL, b\n!NOT AL\n!MOV b, AL\nPRINT b\n", " 55")]
+  [TestCase("DIM x AS INTEGER\nx = 9\n!MOV AX, x\n!MOV n%, AX\nPRINT n%\n", " 9")]
+  [TestCase("!MOV AX, 1\n!JMP over\n!MOV AX, 2\n!over:\n!MOV n%, AX\nPRINT n%\n", " 1")]
+  public void Operands_OfEveryForm_AreRead(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  [Test]
+  public void Memory_AtANegativeDisplacement_IsBelowTheBase()
+    => Assert.That(Run("DEF SEG = &H2000\nPOKE 8, 42\nDEF SEG\n!MOV AX, &H2000\n!MOV DS, AX\n!MOV BX, 10\n!MOV AL, BYTE PTR [BX-2]\n!MOV AH, 0\n!MOV n%, AX\nPRINT n%\n"), Is.EqualTo(" 42"));
 }
