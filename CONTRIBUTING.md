@@ -745,7 +745,7 @@ polypiler-tooling ci matrix --changed changed.txt       # the layers a list of c
 polypiler-tooling ci matrix --changed changed.txt --tier push   # the layers the push tier runs for them
 polypiler-tooling ci explain --changed changed.txt      # a Markdown table: the layers of each path in either tier
 polypiler-tooling ci env --layer core                   # <key>=<version> per toolchain, for $GITHUB_OUTPUT
-polypiler-tooling ci coverage --reports coverage --shards 4   # merge the shards' coverlet JSON reports, gate at 95 %
+polypiler-tooling ci coverage --reports coverage --shards 6   # merge the shards' coverlet JSON reports, gate at 95 %
 ```
 
 The **coverage gate** runs the unit tests under the collector as shards side by side, one job each
@@ -755,7 +755,12 @@ a new namespace lands there by itself. The job `coverage gate` merges the shards
 reports with `ci coverage` and fails below 95 % of the lines or of the branches. A line counts as
 covered when any shard ran it, and a branch when any shard took it. The job also fails when a shard
 did not succeed or did not report. To move a namespace into a shard of its own, add it to the
-shard's `namespaces` and to `SHARDED`. `CoverageShardTests` checks that the two agree.
+shard's `namespaces` and to `SHARDED`. To split a namespace that grew too long, give a nested one
+(`Backends.Cpp`) a shard and name it in `without` of the parent's shard. `CoverageShardTests` checks
+that every unit test runs in exactly one shard.
+
+`layer-core` runs the unit tests on each OS as two halves as well: `unit-backends` runs `Backends` and
+`Recognize`, `unit` every other namespace. `CoreUnitPartTests` checks that the halves cover every test.
 
 ### When the package-README check fails
 
