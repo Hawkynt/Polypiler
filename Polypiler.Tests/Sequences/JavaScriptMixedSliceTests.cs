@@ -81,4 +81,59 @@ public sealed class JavaScriptMixedSliceTests {
     Assert.That(imported.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(refusal));
   }
 
+  private static string Changing(string change, string made = "Uint8Array") => $$"""
+    class K { constructor() { this._s = null; } }
+    export function run() {
+      const k = new K(); k._s = new {{made}}([1, 2, 3]); k._s = Array.from(new {{made}}([4, 5, 6]));
+      const c = k._s.slice();
+      {{change}}
+      return c[0] + c.length * 1000;
+    }
+    """;
+
+  /// <summary>
+  /// Error paths and boundaries: a store the typed array wraps - 256 is the first, node keeps 300 as 44 - and a change of the length,
+  /// which a typed array has fixed, are refused on the copy as on the place it is a copy of, also through a copy of the copy.
+  /// </summary>
+  [TestCase("c[0] = 256;", "which would wrap it")]
+  [TestCase("c[0] = 300;", "which would wrap it")]
+  [TestCase("c[0] = -1;", "which would wrap it")]
+  [TestCase("c[0] = 1.5;", "which would wrap it")]
+  [TestCase("c[0] += 255;", "which would wrap it")]
+  [TestCase("c[0]++;", "which would wrap it")]
+  [TestCase("c.fill(300);", "which would wrap it")]
+  [TestCase("const first = (a) => { a[0] = 300; }; first(c);", "which would wrap it")]
+  [TestCase("const d = c.slice(1); d[0] = 300;", "which would wrap it")]
+  [TestCase("c.push(1);", "whose length is fixed")]
+  [TestCase("c.length = 1;", "whose length is fixed")]
+  [TestCase("c[c.length] = 1;", "whose length is fixed")]
+  public void AChangeATypedArrayMakesOtherwise_IsRefusedOfTheCopy(string change, string refusal) {
+    var imported = Import(Changing(change));
+    Assert.That(imported.Module, Is.Null);
+    Assert.That(imported.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(refusal));
+  }
+
+  /// <summary>Equivalence class: a Float32Array rounds a double, and no list keeps both, so the copy both reach is a conflict.</summary>
+  [Test]
+  public void AStoreAFloat32ArrayRounds_IsRefusedOfTheCopy() {
+    var imported = Import(Changing("c[0] = 0.1;", "Float32Array"));
+    Assert.That(imported.Module, Is.Null);
+  }
+
+  /// <summary>
+  /// Boundaries: 0 and 255 are stores both keep, into the copy and not into the place it is a copy of; a Float64Array keeps every number.
+  /// </summary>
+  [TestCase("c[0] = 0;", "Uint8Array", 3000.0)]
+  [TestCase("c[0] = 255;", "Uint8Array", 3255.0)]
+  [TestCase("c[0] = 9; c[0] = k._s[0];", "Uint8Array", 3004.0)]
+  [TestCase("c.fill(7);", "Uint8Array", 3007.0)]
+  [TestCase("c[0] = 0.1;", "Float64Array", 3000.1)]
+  public void AStoreBothKeep_IsMadeInTheCopy(string change, string made, double node) {
+    var imported = Import(Changing(change, made));
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, "run", [])), Is.EqualTo(node));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.That(Convert.ToDouble(compiled.Method("run").Invoke(null, [])), Is.EqualTo(node));
+  }
+
 }

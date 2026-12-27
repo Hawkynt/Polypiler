@@ -403,11 +403,12 @@ internal sealed record JsType {
 
   /// <summary>
   /// The Array of a fixed length of one array type of the IR that an Array and a typed array of it reach (#2344): what the place they
-  /// join to holds, and the copy <c>slice</c> makes of it, a new one of the kind it holds.
+  /// join to holds, and the copy <c>slice</c> makes of it, a new one of the kind it holds. The copy keeps what a typed array it may be
+  /// wraps, as a store into it reaches no typed array the inference could see.
   /// </summary>
-  /// <param name="element">The type of every element.</param>
+  /// <param name="copied">The type of the place copied.</param>
   /// <returns>The array type.</returns>
-  public static JsType MixedArrayOf(JsType element) => ArrayOf(element, true) with { IsMixed = true };
+  public static JsType MixedArrayOf(JsType copied) => ArrayOf(copied.Element!, true) with { IsMixed = true, Wrapped = copied.Wrapped ?? copied.Element!.Ir };
 
   /// <summary>The same array as one that changes its length.</summary>
   public JsType Grown => ListOf(this.Element!) with { MayBeNull = this.MayBeNull, MayBeUndefined = this.MayBeUndefined };
@@ -589,13 +590,19 @@ internal sealed record JsType {
           var (stated, given) = first.IsStated ? (first, second) : (second, first);
           var fits = given.IsPlain && given.Element!.IsWhole && stated.Element!.AdmitsWhole && Join(stated.Element, given.Element) == stated.Element;
           return given.Element!.Kind != JsKind.Unknown && !fits ? given
-            : (given.IsGrowable ? ListOf(stated.Element!) : ArrayOf(stated.Element!, true)) with { MayBeNull = given.MayBeNull, MayBeUndefined = given.MayBeUndefined, IsMixed = given.IsMixed };
+            : (given.IsGrowable ? ListOf(stated.Element!) : ArrayOf(stated.Element!, true)) with { MayBeNull = given.MayBeNull, MayBeUndefined = given.MayBeUndefined, IsMixed = given.IsMixed, Wrapped = given.Wrapped };
         }
 
-        if (first.IsPlain && second.IsPlain)
-          return Narrower(first.Wrapped, second.Wrapped, out var held)
-            ? (first.IsGrowable || second.IsGrowable ? ListOf(Join(first.Element!, second.Element!)) : ArrayOf(Join(first.Element!, second.Element!), true)) with { IsMixed = first.IsMixed || second.IsMixed, Wrapped = held }
-            : Conflict(first, second);
+        if (first.IsPlain && second.IsPlain) {
+          if (!Narrower(first.Wrapped, second.Wrapped, out var held))
+            return Conflict(first, second);
+
+          // A copy of a place of both (#2344) whose elements outgrow its typed array is the list an Array and a typed array of other elements are (#2688).
+          var element = Join(first.Element!, second.Element!);
+          var outgrown = held is not null && element.Ir != held;
+          return outgrown && !IsListed(held!) ? Conflict(first, second)
+            : (first.IsGrowable || second.IsGrowable || outgrown ? ListOf(element) : ArrayOf(element, true)) with { IsMixed = first.IsMixed || second.IsMixed, Wrapped = held };
+        }
 
         // A list and a typed array of numbers: the list of the elements of both (#2688).
         if (first.IsGrowable || second.IsGrowable)
@@ -700,11 +707,14 @@ internal sealed record JsType {
   /// </summary>
   private static JsType Listed(JsType first, JsType second) {
     var (plain, typed) = first.IsPlain ? (first, second) : (second, first);
-    return plain.IsPlain && typed is { IsPlain: false, IsView: false, Element.Kind: JsKind.Number, Ir.Element: { IsLong: false } wraps } && (wraps.IsInteger || wraps == IrType.F64)
+    return plain.IsPlain && typed is { IsPlain: false, IsView: false, Element.Kind: JsKind.Number, Ir.Element: { } wraps } && IsListed(wraps)
       && plain.Element!.Kind == JsKind.Number && Narrower(plain.Wrapped, wraps, out var narrower)
       ? ListOf(Join(plain.Element, typed.Element)) with { IsMixed = true, Wrapped = narrower }
       : Conflict(first, second);
   }
+
+  /// <summary>Whether a list may hold the elements of a typed array beside others (#2688): integers of up to 32 bits and doubles, not floats, which round a double.</summary>
+  private static bool IsListed(IrType wraps) => !wraps.IsLong && (wraps.IsInteger || wraps == IrType.F64);
 
   /// <summary>
   /// The narrower of the element types of the typed arrays two places may be (#2688), which holds every value the wider one holds
