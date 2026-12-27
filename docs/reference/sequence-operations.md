@@ -192,7 +192,13 @@ helper as a frozen table stays writable. Where a frozen Array may leave the file
 exports, the result of a function or a member outside code may call, a field of a class outside code
 may hold an object of: one the file exports or hands on as a value, one whose methods hand on `this`, one
 an object of which flows to the outside, and the classes those derive from), it flows into what outside code holds and from there into the parameters of
-those functions. Where none may leave, a caller from outside passes none. A
+those functions. Where none may leave, a caller from outside passes none. In the target language that
+caller only gets a frozen Array through what the module exports (#3753). So the module marks every field,
+global, constant and function result a frozen Array may leave by (`IrModule.FrozenBoundary`, the note
+`js-frozen-boundary`), and analyses once more without those routes. A write that may meet a frozen Array
+only through them is lowered as written and listed with the refusal it had before. A backend that gives
+every marked value a read-only type at the boundary (`HonoursFrozenBoundary`) makes the write; every
+other backend refuses it by name, as before. A marked place the IR cannot type refuses them all. A
 variable leaves only by an export of its own top-level declaration, or as what a script exports - a
 property of `module.exports` or `exports`, one the global object or the wrapper's root is given, the
 result of its UMD factory - and what reaches a place the file does not follow leaves with it. What a
