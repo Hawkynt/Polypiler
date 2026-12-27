@@ -180,4 +180,56 @@ public sealed class JvmWorkerTests {
     Assert.That(outputs, Is.EqualTo(Enumerable.Range(0, 8).Select(index => string.Concat(Enumerable.Repeat(index.ToString(CultureInfo.InvariantCulture), 200)))));
   }
 
+  /// <summary>Compiled classes run without a compile, with the arguments of <c>main</c> as given, none and empty ones among them (#3692).</summary>
+  [TestCase(new string[0], "0:")]
+  [TestCase(new[] { "calls.txt" }, "1:calls.txt|")]
+  [TestCase(new[] { "a b", "", "Grüße" }, "3:a b||Grüße|")]
+  public void Execute_RunsCompiledClassesWithTheirArguments(string[] arguments, string output) {
+    var (directory, javac) = this.Harness("System.out.print(args.length + \":\"); for (String a : args) System.out.print(a + \"|\");");
+    using var worker = JvmWorker.Start();
+    Assert.That(worker.Request(null, "", ["-d", directory, .. javac]), Is.EqualTo(new JvmRun(0, "", "")));
+    Assert.That(worker.Execute("Harness", directory, arguments), Is.EqualTo(new JvmRun(0, output, "")));
+    Assert.That(JvmWorker.ExecuteOn(JvmWorker.FindTool("java"), JvmWorker.DefaultOptions, "Harness", directory, arguments), Is.EqualTo(new JvmRun(0, output, "")));
+  }
+
+  /// <summary>A run without a compile finds only the classes on its class path, and one that throws is exit code 1 with the trace.</summary>
+  [Test]
+  public void Execute_FailsLikeAJavaOfItsOwn() {
+    var (directory, javac) = this.Harness("throw new IllegalStateException(\"from main\");");
+    using var worker = JvmWorker.Start();
+    worker.Request(null, "", ["-d", directory, .. javac]);
+    var thrown = worker.Execute("Harness", directory, []);
+    Assert.That((thrown.ExitCode, thrown.Output), Is.EqualTo((1, "")));
+    Assert.That(thrown.Errors, Does.StartWith("java.lang.IllegalStateException: from main"));
+    Assert.That(worker.Execute("Missing", directory, []).Errors, Does.StartWith("java.lang.ClassNotFoundException: Missing"));
+    Assert.That(worker.IsAlive, Is.True);
+  }
+
+  /// <summary>A compile has arguments: none would have <c>javac</c> print its usage, so the request is refused before it is sent.</summary>
+  [Test]
+  public void ARequestWithoutTheArgumentsOfJavac_IsRefused() {
+    using var worker = JvmWorker.Start();
+    Assert.That(() => worker.Request("Harness", ""), Throws.ArgumentException.With.Property(nameof(ArgumentException.ParamName)).EqualTo("javac"));
+    Assert.That(worker.IsAlive, Is.True);
+  }
+
+  /// <summary>
+  /// The options of the start hold for every request and keep the pools apart: a recursion that the
+  /// default stack of a thread cannot hold ends in <c>-Xss64m</c>, in a worker of its own options only.
+  /// </summary>
+  [Test]
+  public void TheOptionsOfTheStart_HoldForEveryRequest() {
+    var (directory, javac) = this.Harness("System.out.print(depth(200000));", "static int depth(int n) { return n == 0 ? 0 : 1 + depth(n - 1); }");
+    var java = JvmWorker.FindTool("java");
+    string[] large = ["-XX:-UsePerfData", "-Xss64m"];
+    var small = JvmWorker.RunOn(java, "Harness", directory, javac);
+    Assert.That(small.ExitCode, Is.EqualTo(1));
+    Assert.That(small.Errors, Does.StartWith("java.lang.StackOverflowError"));
+    Assert.That(JvmWorker.ExecuteOn(java, large, "Harness", directory, []), Is.EqualTo(new JvmRun(0, "200000", "")));
+    Assert.That(JvmWorker.ExecuteOn(java, JvmWorker.DefaultOptions, "Harness", directory, []).Errors, Does.StartWith("java.lang.StackOverflowError"));
+
+    using var worker = JvmWorker.Start(java, options: large);
+    Assert.That(worker.Execute("Harness", directory, []), Is.EqualTo(new JvmRun(0, "200000", "")));
+  }
+
 }

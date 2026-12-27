@@ -27,11 +27,16 @@ internal sealed class JvmWorkerFailure(string message) : Exception(message);
 /// the whole process.
 /// </para>
 /// <para>
-/// A request on standard input is the main class, empty to compile only, the class path, and the number
-/// and the texts of the arguments of <c>javac</c>; the answer on standard output is <see cref="Marker"/>, the exit
-/// code and both outputs. A text is its length in bytes, a big-endian <c>int</c>, and its UTF-8. A worker that
+/// A request on standard input is the main class, empty to compile only, the class path, the number and
+/// the texts of the arguments of <c>javac</c>, none to run without compiling, and the number and the texts of
+/// the arguments of <c>main</c>; the answer on standard output is <see cref="Marker"/>, the exit code and both
+/// outputs. A text is its length in bytes, a big-endian <c>int</c>, and its UTF-8. A worker that
 /// ends, answers outside of this protocol or takes longer than its limit fails the request and is stopped. It
 /// ends when its standard input does.
+/// </para>
+/// <para>
+/// The options of the JVM are those of the start, for every request: a test that needs those of a
+/// <c>java</c> of its own, a larger stack (<c>-Xss64m</c>) or the second compiler, starts its workers with them (#3692).
 /// </para>
 /// </summary>
 internal sealed class JvmWorker : IDisposable {
@@ -73,17 +78,19 @@ internal sealed class JvmWorker : IDisposable {
           String classpath = text(requests);
           String[] arguments = new String[requests.readInt()];
           for (int i = 0; i < arguments.length; i++) arguments[i] = text(requests);
+          String[] parameters = new String[requests.readInt()];
+          for (int i = 0; i < parameters.length; i++) parameters[i] = text(requests);
           ByteArrayOutputStream output = new ByteArrayOutputStream();
           ByteArrayOutputStream errors = new ByteArrayOutputStream();
           PrintStream outputText = new PrintStream(output, true, "UTF-8");
           PrintStream errorText = new PrintStream(errors, true, "UTF-8");
-          int[] exit = { javac.run(outputText, errorText, arguments) };
+          int[] exit = { arguments.length == 0 ? 0 : javac.run(outputText, errorText, arguments) };
           if (exit[0] == 0 && !type.isEmpty()) {
             System.setIn(new ByteArrayInputStream(new byte[0]));
             System.setOut(outputText);
             System.setErr(errorText);
             System.setProperty("java.class.path", classpath);
-            Thread main = new Thread(() -> exit[0] = run(type, classpath, errorText), "main");
+            Thread main = new Thread(() -> exit[0] = run(type, classpath, parameters, errorText), "main");
             main.start();
             main.join();
             System.setOut(out);
@@ -100,7 +107,7 @@ internal sealed class JvmWorker : IDisposable {
         }
       }
 
-      private static int run(String type, String classpath, PrintStream errors) {
+      private static int run(String type, String classpath, String[] parameters, PrintStream errors) {
         try {
           List<URL> urls = new ArrayList<>();
           for (String entry : classpath.split(File.pathSeparator)) urls.add(Path.of(entry).toUri().toURL());
@@ -108,7 +115,7 @@ internal sealed class JvmWorker : IDisposable {
             Thread.currentThread().setContextClassLoader(loader);
             Method main = loader.loadClass(type).getMethod("main", String[].class);
             main.setAccessible(true);
-            main.invoke(null, (Object)new String[0]);
+            main.invoke(null, (Object)parameters);
           }
           return 0;
         } catch (InvocationTargetException problem) {
@@ -140,10 +147,15 @@ internal sealed class JvmWorker : IDisposable {
   /// <summary>How long a request may take on a machine that does much else.</summary>
   private static readonly TimeSpan _limit = TimeSpan.FromMinutes(5);
 
+  /// <summary>The options of the JVM a worker is started with when the caller names none.</summary>
+  /// <remarks>No performance data in /tmp/hsperfdata_*: where that file cannot be used the JVM warns on its
+  /// standard output (#1815). No harness runs long enough to earn the second compiler.</remarks>
+  public static IReadOnlyList<string> DefaultOptions { get; } = ["-Xverify:all", "-XX:-UsePerfData", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1"];
+
   /// <summary>The folder of the compiled worker by the <c>java</c> that runs it.</summary>
   private static readonly ConcurrentDictionary<string, Lazy<string>> _classes = new(StringComparer.Ordinal);
 
-  /// <summary>The workers no test uses now, by the <c>java</c> they were started with.</summary>
+  /// <summary>The workers no test uses now, by the <c>java</c> and the options they were started with.</summary>
   private static readonly ConcurrentDictionary<string, ConcurrentStack<JvmWorker>> _idle = new(StringComparer.Ordinal);
 
   private readonly Process _process;
@@ -185,15 +197,25 @@ internal sealed class JvmWorker : IDisposable {
   /// <summary>As <see cref="Run"/>, in the JDK of a given <c>java</c>; workers of another one are never used.</summary>
   /// <param name="java">The <c>java</c> of the JDK that compiles and runs.</param>
   /// <inheritdoc cref="Request"/>
-  public static JvmRun RunOn(string java, string? mainClass, string classPath, params IReadOnlyList<string> javac) {
-    var idle = _idle.GetOrAdd(java, _ => new());
+  public static JvmRun RunOn(string java, string? mainClass, string classPath, params IReadOnlyList<string> javac)
+    => Pooled(java, DefaultOptions, worker => worker.Request(mainClass, classPath, javac));
+
+  /// <summary>Runs compiled classes in an idle worker of a <c>java</c> and options, or in a new one where every other is in use.</summary>
+  /// <param name="java">The <c>java</c> to start.</param>
+  /// <param name="options">The options of the JVM; workers started with others are never used.</param>
+  /// <inheritdoc cref="Execute(string, string, IReadOnlyList{string})"/>
+  public static JvmRun ExecuteOn(string java, IReadOnlyList<string> options, string mainClass, string classPath, IReadOnlyList<string> arguments)
+    => Pooled(java, options, worker => worker.Execute(mainClass, classPath, arguments));
+
+  private static JvmRun Pooled(string java, IReadOnlyList<string> options, Func<JvmWorker, JvmRun> request) {
+    var idle = _idle.GetOrAdd(java + "\0" + string.Join("\0", options), _ => new());
     JvmWorker? worker;
     while (idle.TryPop(out worker) && !worker.IsAlive)
       worker.Dispose();
 
-    worker ??= Start(java);
+    worker ??= Start(java, options: options);
     try {
-      var run = worker.Request(mainClass, classPath, javac);
+      var run = request(worker);
       idle.Push(worker);
       return run;
     } catch {
@@ -205,13 +227,12 @@ internal sealed class JvmWorker : IDisposable {
   /// <summary>Starts a worker of the caller's own.</summary>
   /// <param name="java">The <c>java</c> to start; that of <see cref="FindTool"/> when not given.</param>
   /// <param name="timeout">How long a request may take; five minutes when not given.</param>
+  /// <param name="options">The options of the JVM; <see cref="DefaultOptions"/> when not given.</param>
   /// <exception cref="JvmWorkerFailure">There is no such <c>java</c>, or it has no compiler.</exception>
-  public static JvmWorker Start(string? java = null, TimeSpan? timeout = null) {
+  public static JvmWorker Start(string? java = null, TimeSpan? timeout = null, IReadOnlyList<string>? options = null) {
     java ??= FindTool("java");
     var classes = _classes.GetOrAdd(java, key => new(() => Compile(key))).Value;
-    // No performance data in /tmp/hsperfdata_*: where that file cannot be used the JVM warns on its
-    // standard output (#1815). No harness runs long enough to earn the second compiler.
-    var start = new ProcessStartInfo(java, ["-Xverify:all", "-XX:-UsePerfData", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-cp", classes, "JvmWorker"]) {
+    var start = new ProcessStartInfo(java, [.. options ?? DefaultOptions, "-cp", classes, "JvmWorker"]) {
       RedirectStandardInput = true,
       RedirectStandardOutput = true,
       RedirectStandardError = true,
@@ -283,16 +304,36 @@ internal sealed class JvmWorker : IDisposable {
   /// <param name="mainClass">The class whose <c>main</c> runs, or <c>null</c> to compile only.</param>
   /// <param name="classPath">The directories and archives the run takes classes from.</param>
   /// <param name="javac">The arguments of <c>javac</c>, its own class path among them.</param>
+  /// <exception cref="ArgumentException">There are no arguments of <c>javac</c>; <see cref="Execute"/> runs without compiling.</exception>
   /// <exception cref="JvmWorkerFailure">The worker ended, answered outside of the protocol or not in time; it is stopped.</exception>
   public JvmRun Request(string? mainClass, string classPath, params IReadOnlyList<string> javac) {
+    // No arguments would have javac print its usage and fail: a compile has at least one.
+    if (javac.Count == 0)
+      throw new ArgumentException("a compile needs the arguments of javac", nameof(javac));
+
+    return this.Send(mainClass ?? "", classPath, javac, []);
+  }
+
+  /// <summary>Runs compiled classes without compiling anything.</summary>
+  /// <param name="mainClass">The class whose <c>main</c> runs.</param>
+  /// <param name="classPath">The directories and archives the run takes classes from.</param>
+  /// <param name="arguments">The arguments of <c>main</c>.</param>
+  /// <returns>The exit code, 0 where <c>main</c> returned and 1 where it threw, and both outputs.</returns>
+  /// <exception cref="JvmWorkerFailure">The worker ended, answered outside of the protocol or not in time; it is stopped.</exception>
+  public JvmRun Execute(string mainClass, string classPath, IReadOnlyList<string> arguments) => this.Send(mainClass, classPath, [], arguments);
+
+  private JvmRun Send(string mainClass, string classPath, IReadOnlyList<string> javac, IReadOnlyList<string> arguments) {
     if (!this.IsAlive)
       throw new JvmWorkerFailure("the JVM worker has stopped");
 
     using var request = new MemoryStream();
-    Write(request, mainClass ?? "");
+    Write(request, mainClass);
     Write(request, classPath);
     Write(request, javac.Count);
     foreach (var argument in javac)
+      Write(request, argument);
+    Write(request, arguments.Count);
+    foreach (var argument in arguments)
       Write(request, argument);
     try {
       this._process.StandardInput.BaseStream.Write(request.ToArray());

@@ -255,6 +255,11 @@ exit codes or the start of a jar uses `JvmTestRunner.RunJar`, which starts a `ja
 unit tests take the JDK 21 a runner image names; the scenarios of `Polypiler.Tests.Acceptance/Formats/Jvm`
 go through `JvmTools`, whose workers, for the harness and for `javap`, are of the pinned JDK on the path.
 
+The Kotlin differential tests run each batch of calls through `KotlinDriver` in workers of the pinned
+JDK started with the options a `java` of their own had, `-XX:-UsePerfData -Xss64m`, and without
+compiling: the worker loads the driver from the shared jar in a class loader of its own (#3692). A
+worker of other options is never taken for them, nor theirs for a harness.
+
 VBScript runs under `cscript.exe` on Windows and Wine's cscript elsewhere, always through
 `CScriptHost`. Wine keeps the user locale in its prefix and takes it from the process that starts it,
 so each run names its locale (en-US unless the test asks for another) and every locale has a prefix
