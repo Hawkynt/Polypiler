@@ -93,6 +93,9 @@ public static class Spans {
   // Element-wise equality of two runs of doubles of the arrays.
   public static bool Same(double[] a, double[] b) => a.AsSpan().SequenceEqual(b);
 
+  // Whether the bytes from at on begin with a run, and whether those up to there end with it.
+  public static int Ends(byte[] d, int at, byte[] run) => (d.AsSpan(at).StartsWith(run) ? 1 : 0) + (d.AsSpan(0, at).EndsWith(run) ? 2 : 0);
+
   // 67305985: the four bytes from 1 on, the lowest first.
   public static uint ReadFrom(byte[] d) => MemoryMarshal.Read<uint>(d.AsSpan(1));
 

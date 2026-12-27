@@ -10,7 +10,7 @@ using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -52,23 +52,16 @@ public sealed class JvmNumberListSteps {
 
   private IEnumerable<string> Classes => this._work!.EnumerateFiles("*.class").Select(file => file.Name).Order(StringComparer.Ordinal);
 
-  private string Succeeds(string tool, params string[] arguments) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, this._work!.FullName);
-    Assert.That(exitCode, Is.Zero, error);
-    return output.ReplaceLineEndings("\n").Trim();
-  }
-
   private string[] Called(string method, IEnumerable<string> arguments) {
     var calls = string.Concat(arguments.Select(argument => $"    try {{ System.out.println(Lists.{method}({argument})); }} catch (RuntimeException problem) {{ System.out.println(problem); }}\n"));
     File.WriteAllText(Path.Combine(this._work!.FullName, "Harness.java"), $"public class Harness {{\n  public static void main(String[] args) {{\n{calls}  }}\n}}\n");
-    this.Succeeds("javac", "-cp", ".", "Harness.java");
-    return this.Succeeds("java", "-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness").Split('\n');
+    return JvmTools.Harness(this._work!.FullName).Split('\n');
   }
 
   [Then("^no class of it calls valueOf of a box$")]
   public void NoBox() {
     Assert.That(this.Classes, Does.Contain("Lists$IntList.class").Or.Contain("Lists$DoubleList.class").Or.Contain("Lists$ByteList.class"));
-    var code = this.Succeeds("javap", ["-p", "-c", "-cp", ".", .. this.Classes]);
+    var code = JvmTools.Listing(this._work!.FullName, ["-p", "-c", .. this.Classes]);
     Assert.That(code, Does.Contain("invokevirtual").And.Not.Match(@"Method java/lang/\w+\.valueOf:"));
   }
 

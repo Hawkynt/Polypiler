@@ -429,11 +429,10 @@ internal static class Toolchain {
     foreach (var (name, value) in environment ?? new Dictionary<string, string>())
       start.Environment[name] = value;
 
-    using var process = Process.Start(start)!;
-    var error = process.StandardError.ReadToEndAsync();
-    var output = process.StandardOutput.ReadToEnd();
-    process.WaitForExit();
-    return new CommandResult(process.ExitCode, output, error.Result);
+    var process = ChildProcess.Run(start);
+    var error = process.Stderr;
+    var output = process.Stdout;
+    return new CommandResult(process.ExitCode, output, error);
   }
 
   /// <summary>A translation as the command did it: its exit code, its two streams with the paths marked, and the files it wrote, if it created the output directory.</summary>

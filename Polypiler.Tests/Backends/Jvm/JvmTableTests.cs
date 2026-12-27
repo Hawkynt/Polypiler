@@ -176,7 +176,7 @@ public sealed class JvmTableTests {
   }
 
   /// <summary>Test design 12: the JVM frontend reads the decoded tables of the class, one constant and two.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void Table_ReadByTheFrontend_HasItsElements() {
     var tables = _elements.Select((element, index) => Table($"Of{index}", element, Values(element, 40)))
       .Append(Table("Long", IrType.I32, [.. Enumerable.Range(0, 12000).Select(index => IrOperators.Wrap(IrType.I32, index * 2654435761L))])).ToArray();
@@ -210,7 +210,7 @@ public sealed class JvmTableTests {
   }
 
   /// <summary>Test design 8: the longest method the JVM takes runs, a byte more is refused by the check and by the emission.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void Method_AtTheLimitOfTheJvm_RunsAndOneByteMoreIsRefused() {
     var longest = LongFunction(65535);
     Assert.That(JvmEmitter.Check(longest), Is.Empty);

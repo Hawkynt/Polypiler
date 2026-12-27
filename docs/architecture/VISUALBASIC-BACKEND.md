@@ -133,12 +133,14 @@ chooses by language version and framework:
 | the same without a setter (`Public ReadOnly Property P As T`) | Visual Basic 14 | a private field with `Get` |
 | `BitConverter.SingleToInt32Bits`, `Int32BitsToSingle` | .NET Standard 2.1 | through `BitConverter.GetBytes` |
 | `Math.Min`, `Math.Max` ordering -0 before +0 | .NET Core 3.0 | `PlyMin`, `PlyMax` |
-| the shortest text of a `Double` (`ToString` in the invariant culture) | .NET Core 3.0 | refused, `PLY2657` |
+| the shortest text of a `Double` and its exact digits (`ToString` in the invariant culture) | .NET Core 3.0 | refused, `PLY2657` |
 | the nearest `Double` of a text of any length (`Double.Parse`, for `parseInt`) | .NET Core 3.0 | refused, `PLY2657` |
 | `Trim`, `TrimStart`, `TrimEnd` of `Char.IsWhiteSpace` | .NET Framework 4 | refused, `PLY2657` |
-| `Slice`, `CopyTo`, `ToArray` of a segment, `MemoryExtensions`, `BinaryPrimitives` (views, #3267) | .NET Standard 2.1 | `PlySlice`, `PlyView…`, `PlyLoadView`, `PlyStoreView` |
+| `Slice`, `CopyTo`, `ToArray` of a segment, `MemoryExtensions`, `BinaryPrimitives` (views, #3267; arrays, #3358) | .NET Standard 2.1 | `PlySlice`, `PlyView…`, `PlyLoadView`, `PlyStoreView`; of an array the helpers of the library |
+| `System.Numerics.BitOperations` (#3358) | .NET Core 3.0 | the helpers of the library |
+| `Byte.RotateLeft` and its kin of 8 and 16 bits (#3358) | .NET 7 | the helpers of the library |
 | `System.Numerics.BigInteger` (#3280) | .NET Framework 4 | refused, `PLY2656` |
-| a lambda of statements, `Function() … End Function`, `Sub() … End Sub` (#3293) | Visual Basic 10 | refused, `PLY2657`; a statement inside an expression `PLY0102` |
+| a lambda of statements, `Function() … End Function`, `Sub() … End Sub` (#3293) | Visual Basic 10 | refused, `PLY2657`; a statement inside a larger expression `PLY0102` |
 | the variable of a `For Each` being one per pass, for a lambda that captures it (#3293) | Visual Basic 11 | a copy in the body |
 | `Func`, `Action` of none and of two to four parameters (#3293) | .NET Framework 3.5 | refused, `PLY2656`; `Action(Of T)` every framework has |
 | `Func`, `Action` of five to sixteen parameters (#3293) | .NET Framework 4 | refused, `PLY2656` |
@@ -151,6 +153,11 @@ chooses by language version and framework:
 | wrapping `+ - *`, negation, shifts, `Divide`, `Remainder` | the operators: `\` and `Mod` throw as the IR traps; a logical shift of a signed value through its unsigned type |
 | checked `+ - *`, negation, conversion | `PlyAddChk`, `PlySubChk`, `PlyMulChk`, `PlyNegChk`, `PlyChk<T>`: the exact result in `Decimal`, an `OverflowException` outside the type |
 | floating point to integer | `PlySat<T>` (truncated, saturated, 0 for a NaN) or `PlyFix<T>` (truncated, an `OverflowException` for a NaN or outside the type) |
+| a rotation (#3358) | `System.Numerics.BitOperations.RotateLeft(x, n)`, a signed number on its bits; of 8 and 16 bits `Byte.RotateLeft(x, n)`, `Short.RotateRight(x, n)` |
+| a count of bits, `Log2`, the parity (#3358) | `System.Numerics.BitOperations.PopCount(x)` and its kin on the bits; a narrower type is counted in 32 bits: its leading zeros less the bits above it, its trailing zeros up to a bit set just above its width; the ones are the zeros of the complement |
+| a byte swap (#3358) | `System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x)` |
+| a number read from or written to a `Byte()` (#3358) | `BinaryPrimitives.ReadUInt32LittleEndian(System.MemoryExtensions.AsSpan(a, i))` and its kin, a floating-point number by its bits; a store of a value that may trap or has an effect is `PlyWriteUInt32LittleEndian(a, i, x)`, which evaluates it before the place is checked. A place outside the array throws an `ArgumentOutOfRangeException`; a module that catches, tests or casts to a class telling it from an `IndexOutOfRangeException` keeps the helpers, which throw the latter |
+| any other bit operation | the helper of the library |
 | `ToInt32`, `ToUint32` of ECMA-262 (#3249) | `PlyToInt32(x)`, `PlyToUInt32(x)`: below 2^63 in magnitude the low bits of `CLng(System.Math.Truncate(x))`, above it those of `x Mod 4294967296.0`, 0 for a NaN and the infinities |
 | the text of a number or a truth value of ECMA-262 (#3250) | an integer `x.ToString(CultureInfo.InvariantCulture)`; a `Double` `PlyFormatEcma(x)`, the framework's shortest digits laid out by `Number::toString`; `If(b, "true", "false")` |
 | the digits of an integer in a radix (#3250) | `x.ToString("x8", …)` for hexadecimal bits, `x.ToString("D5", …)` for a padded decimal number, else `PlyRadix(bits, radix, digits, upper)` or, with a minus sign, `PlyRadixSigned` |
@@ -159,6 +166,15 @@ chooses by language version and framework:
 | a conversion from or to `bigint` | `CType(x, BigInteger)`, an `OverflowException` for a NaN and an infinity; a trapping one to a fixed width `CInt(x)`; a wrapping one `CInt(CUInt(x And UInteger.MaxValue))`, without the `And` where a mask of the source bounds x already; to `Double` `PlyBigToDouble(x)`, which rounds to nearest where .NET cuts the bits it does not keep |
 | the test of a regular expression of ECMA-262 (#3270) | `Pattern1.IsMatch(s)`: each pattern with its flags is one `Private ReadOnly` field of the module, `New Regex("…", RegexOptions.CultureInvariant)`, declared before every other field; the pattern is the conversion the interpreter and the C# backend use, `$` as `\z` and every class written out |
 | a repeated code unit, a repeated string (#3271) | `New String(c, n)`; `PlyRepeat(s, n)`, one `StringBuilder.Insert(0, s, n)` into the capacity of the result, an `OverflowException` for a negative count |
+| a trim of the white space of ECMA-262 (#3315) | `s.Trim(WhiteSpace)`, `s.TrimStart(WhiteSpace)`, `s.TrimEnd(WhiteSpace)`: the 25 code units of the standard are one `Private ReadOnly` `Char()` of the module; .NET's own white space is `s.Trim()` from .NET Framework 4 on |
+| a split of ECMA-262 (#3329) | `s.Split(","c)`, `s.Split(New String() {", "}, System.StringSplitOptions.None)` at a constant separator or a code unit without a limit; else `PlySplit(s, separator, limit)`, where an empty separator gives the code units and a limit the first parts |
+| `padStart`, `padEnd` of ECMA-262 (#3329) | `s.PadLeft(n, "0"c)`, `s.PadRight(n, "0"c)` by a constant code unit, a length that is not a constant as `System.Math.Max(n, 0)`; `PlyPad(s, n, filler, atStart)` by any other filler |
+| the first occurrence replaced (#3329) | `PlyReplaceFirst(s, needle, replacement)`, one ordinal search |
+| `toFixed` of ECMA-262 (#3330) | `PlyFixed(x, n)`: `x.ToString("F2")` of the framework, whose digits are exact and which takes a tie to the even digit; a tie - `Abs(x) * 2^(n + 1)` is an odd integer - whose last digit is even has it raised by one |
+| a string of code units (#3315) | `PlyFromCodeUnits(units)`, `PlyFromCodeUnits(units, start, count)`: the units copied by `Buffer.BlockCopy` into the `Char()` the string is made of, an `IndexOutOfRangeException` for a range outside the array |
+| a text written to standard output or error (#3316) | `PlyWrite(Output, s)`, `PlyWrite(ErrorOutput, s)`: UTF-8 without a mark on every platform, as node writes it, each stream one `Private ReadOnly` field of the module; `Nothing` writes nothing |
+| secure random bytes (#3346) | `PlySecureBytes(SecureGenerator, n)`: a new `Byte()` filled by the one `RandomNumberGenerator` of the module |
+| a random number (#3316) | `PlyRandom(Generator)`: `NextDouble` of one `System.Random` of the module, one thread at a time |
 | a step or an assignment as a value, a throw as a value | `PlyStep`, `PlyStepChk`, `PlyBind`, `PlyThrow(Of T)` |
 | a test of an exception's class | `TypeOf e Is T` |
 | closed tagged union `union<…>` (#1604) | `Object` under `Option Strict On`: `IrUnionOf` is `CObj(v)`; the tag `PlyUnionTag<n>(u)`, the first member `TypeOf u Is T`, `Nothing` the member that may be `Nothing`; a tested payload `DirectCast(u, T)`, an untested one `PlyUnionAs<n>_<m>(u)`, which throws an `InvalidCastException` for another member; `=`/`<>` `PlyUnionEquals<n>` (the same member, a number by `=`, a string ordinally, an object by identity) |
@@ -166,6 +182,7 @@ chooses by language version and framework:
 | class, abstract or not (#3202) | `Class` inside the module, `MustInherit` for an abstract one, `NotInheritable` where nothing derives from it; `Inherits`, `Implements`; `Overridable`, `MustOverride`, `Overrides`, `NotOverridable Overrides` and, beside a method of a base with other parameters, `Overloads`; `Sub New` with `MyBase.New` or `Me.New` first; a base call `MyBase.M` |
 | interface, a method or property that implements one | `Interface`; `Implements I.M` at each member |
 | getter and setter | a `Property`; the setter is the method `set_P` where a property cannot hold it (it takes another type than the getter gives) |
+| an accessor that reads or sets its own property of the same object (#3314) | `DirectCast(Me, C).P`, which dispatches as `Me.P` does: of a bare `Me` the compiler warns that the property calls itself (BC42026), and the project makes a warning an error |
 | shared field | a `Shared` field of its class; a private one is `Friend` where code outside the class names it |
 | cast up or down, a cast that may fail, a test | `DirectCast(e, T)`, `TryCast(e, T)`, `TypeOf e Is T` |
 | a constructor that does not run its base's (#1388) | `MyBase.New` with the empty class `PlyUninitialized`, a constructor of the base that runs no code |
@@ -173,6 +190,8 @@ chooses by language version and framework:
 | two blocks that each declare a variable of one name (#3211) | a declaration per block; the second gets a name of its own where Visual Basic does not let one hide the other |
 | `list<T>` (#3220) | `System.Collections.Generic.List(Of T)`: `New`, `Count`, `l(i)`, `Add`, `Insert`, `RemoveAt`, `Clear`, `ToArray`; a literal is the list of an array. The last element taken is `PlyPopValue` (a `T?`) or `PlyPop` (a reference, `Nothing` for none). A search is `Contains` or `IndexOf`; one of a floating-point number by `===` `PlyIndexOfStrict`, one of a structure, or of a record by its fields, `PlyIndexOfEqual` with `PlyEquals`, where the list would use the reflection of `ValueType.Equals` |
 | a loop over a list | `For Each x As T In l`, which throws an `InvalidOperationException` after a change of the list as the IR's checked loop traps; a live loop whose body may change a list or runs other code is an index that reads `l.Count` before each pass; `Exit For`, `Continue For` |
+| `map<K, V>`, `set<T>` (#3343) | `System.Collections.Generic.Dictionary(Of K, V)`, `System.Collections.Generic.HashSet(Of T)`: `New`, `Count`, `m(k)`, `m(k) = v`, `Add`, `TryAdd` (`PlyTryAdd` below .NET Standard 2.1), `ContainsKey`, `Contains`, `Remove`, `Clear`. A key that may be absent is `PlyFindValue(Of K, V)(m, k)` (a `V?`) or `PlyFind(Of K, V)(m, k)` (a reference, `Nothing` for none) |
+| a loop over a map or a set | `For Each entry As System.Collections.Generic.KeyValuePair(Of K, V) In m` with the key and the value declared from the entry, `For Each k As K In m.Keys`, `In m.Values`, `In s`. The framework walks its slots: the order of insertion while nothing was removed, and the order of a source of .NET always |
 | an optional number, truth value or struct (#3221) | `T?`; none is `Nothing` and a value itself where the type is stated (a declaration, an assignment, an argument, a result), else `New T?()` and `New T?(v)`, as `Nothing` in `If(c, Nothing, x)` is 0; `x Is Nothing`, `x.Value`, `If(x, y)`; two fields `System.Nullable.Equals` |
 | a view and a memory of numbers (#3267) | `System.ArraySegment(Of T)`, which shares the array: Visual Basic refuses a variable of a `Span(Of T)` (BC30668) but lets one stand inside an expression. A field, a property or a variable nothing was stored into is the segment of an empty array. `ViewOf` is `New System.ArraySegment(Of T)(a)`, a part of a view `.Slice(s, n)`, the length `v.Count`, a `stackalloc` the segment of a new array |
 | an element of a view | `PlyViewGet(v, i)`, `PlyViewSet(v, i, x)`, and for a step `v.Array(PlyViewIndex(v, i))`: an `IndexOutOfRangeException` outside the view, where the segment's own indexer throws an `ArgumentOutOfRangeException` |
@@ -184,7 +203,8 @@ chooses by language version and framework:
 | a lambda | `Function(x As Integer) x + 1` where it only returns a value, else `Function(x As Integer) As Integer … End Function` or `Sub(x As Integer) … End Sub`; it shares the variables it captures with the procedure |
 | a function or a method as a value | `AddressOf F`, `AddressOf o.M`; where nothing gives a function value its type - a branch of `If`, a comparison - `New System.Func(Of Integer, Integer)(AddressOf F)`; two are compared with `=`, which compares the procedures and objects they call |
 | a call of a function value | `f(x)` of a variable, `e.Invoke(x)` of any other value; `Nothing` throws a `NullReferenceException` after the arguments |
-| a statement inside an expression | in front of the statement where it runs first; else `(Function() As T … End Function)()` where it stands, which runs only when the source evaluates it |
+| a conditional with a statement in a branch that is the whole value of a return, an assignment, a declaration or a store into a field (#3300) | `If c Then` … `Return a` … `Else` … `Return b` … `End If`, in every version, the statements of a branch in front of its own; not a declaration whose value names its variable, nor a field of a variable the function assigns |
+| any other statement inside an expression | in front of the statement where it runs first; else `(Function() As T … End Function)()` where it stands, which runs only when the source evaluates it |
 | a loop whose variable is one per pass (`let` of JavaScript) and captured | `Dim i2 As Double = i` at the start of the pass, written back in a `Finally` where the body writes it |
 | other loops, `continue` of a `for` with a step, switch, `break` | `Do … Loop`, a `GoTo` to a label before the step, `Select Case` with `Case Else` last, `Exit Do` / `Exit Select` |
 | try, catch with filter, finally, throw, rethrow | `Try`, `Catch e As T When c`, `Finally`, `Throw`, `Throw` |
@@ -201,9 +221,13 @@ A member whose name differs from another's by case alone, or is a member every o
 gets a name of its own; a module function a class member hides is called through the module
 (`M.F(x)`).
 
-Refused: maps and sets, the dynamic type, volatile views, foreign functions, structs without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
+Refused: a loop over a type of map or set in JavaScript's order where the module removes from one of that type, and
+a live loop that may change what it walks, itself or in what it calls - below .NET Standard 2.1 a checked one as well -
+(`PLY2657`, #3347); a set for .NET Framework 2.0 and a floating-point key below .NET Standard 2.1, whose hash tells the
+NaNs and the zeros apart (`PLY2656`); the dynamic type, volatile views, foreign functions, structs without fields, a union whose members an `Object` does not tell apart (two of one .NET type, or two
 that may be `Nothing`) (`PLY2656`), `=` of a union with a struct member, as in the C# backend, and
-the string operations of ECMA-262 (split, pad) (`PLY2657`).
+code points of a string and every other operation of the host: arguments, environment, files,
+clocks (`PLY2657`).
 
 ### Verification of Visual Basic .NET
 
@@ -223,7 +247,14 @@ the string operations of ECMA-262 (split, pad) (`PLY2657`).
   `VbNetBigIntTests` holds every operation on integers of any size to the interpreter at the limits of each width, the
   conversion to `Double` at its ties, and `BigInt` of a script to node's values. `VbNetFunctionTests` holds function
   values to what the C# compiler's build of the function fixtures computes, and closures of loops and statements inside
-  an expression to node's values.
+  an expression to node's values. `VbNetHostTests` holds the trims to the white space the standard lists, over every
+  code unit, strings of code units and texts in UTF-8 to those written out, and accessors that use their own property.
+  `VbNetEcmaTextTests` holds splits, paddings and replacements to the interpreter over pairs of texts, and `toFixed` to
+  its arbitrary precision at ties, beside them and at random numbers. `VbNetIntegerTests` holds byte orders, rotations and bit counts of every width to the bit-by-bit reference of the
+  integer operations, numbers in bytes to .NET's `BinaryPrimitives`, and the handler of an index outside an array to
+  the interpreter, with and without the framework's members and with integer checks on and off. `VbNetMapTests` holds maps, sets and their loops to
+  the interpreter for keys and values of every kind, and each loop the framework would walk otherwise to its refusal.
 - `VbNetOracleTests` (layer `visualbasic`): `VbNetRunner` builds the modules with a generated driver by
   `dotnet build` of the pinned SDK, offline, and runs it: the prototype fixtures in every language
-  version, the Visual Basic .NET fixtures as written and after the round trip, and the generated project.
+  version, the Visual Basic .NET fixtures as written and after the round trip, the generated project, and
+  the bytes of `console.log` and `console.error` on their streams.
