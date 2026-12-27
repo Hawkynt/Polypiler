@@ -391,6 +391,9 @@ public static partial class JavaScriptFrontend {
     inference.Sign(models);
     // The class of every typedef JSDoc names is a class of the module (#1409).
     classes = [.. classes, .. inference.Typedefs.Used];
+    // A field of Arrays and typed arrays that Array.isArray tells apart carries the kind of its value (#2792).
+    inference.Kinds.Mark(models, inference);
+    diagnostics.AddRange(inference.Kinds.Refused.Select(refused => inference.Diagnose(refused.Node, UnsupportedDescriptor, $"'{refused.What}' is not supported yet")));
     Classes.Declare(classes, inference, diagnostics);
     // A class that hides a method of its base matters where the module may hold its objects: it, or a class below it, is made or exported (#2371).
     var made = Made(program);
@@ -487,7 +490,7 @@ public static partial class JavaScriptFrontend {
       return Refused(diagnostics);
 
     // The copies are named after their types last: the checks above find their calls in the module as lowered.
-    module = Named(module, redirects.Values);
+    module = Named(module, redirects.Values.Select(copy => copy.Name));
     var caveats = new List<ImportCaveat>();
     if (lowering.AccessesElements)
       caveats.Add(_outOfRangeAccess);

@@ -191,6 +191,9 @@ public static partial class CSharpEmitter {
 
           if (type.Text is { } text)
             reached.Add(text);
+
+          if (type.Hash is { } hash)
+            reached.Add(hash);
         }
 
         var bodies = this._module.Functions.Where(function => this.Owners.GetValueOrDefault(function.Name) is { } owner && outside.Contains(owner)).ToList();
