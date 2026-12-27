@@ -72,6 +72,7 @@ internal sealed class StringNullness {
     }
 
     var groups = SlotGroups.Of(module);
+    var arrays = StringArrayUses.AllowNull(module);
     for (var changed = true; changed;) {
       changed = false;
       foreach (var function in module.Functions) {
@@ -91,7 +92,7 @@ internal sealed class StringNullness {
             case IrFieldStore { Field.Type.IsString: true } store when Nullable(store.Value):
               changed |= facts._fields.Add(store.Field);
               break;
-            case IrStore { Array.Type: { IsArray: true, Element.IsString: true } array } store when Nullable(store.Value):
+            case IrStore { Array.Type: { IsArray: true, Element.IsString: true } array } store when arrays && Nullable(store.Value):
               changed |= facts._arrays.Add(array);
               break;
           }
@@ -107,12 +108,15 @@ internal sealed class StringNullness {
               case IrFieldLoad load:
                 changed |= facts._fields.Add(load.Field);
                 break;
-              case IrArrayLoad { Array: not IrConstRef, Array.Type: { IsArray: true } array }:
+              case IrArrayLoad { Array: not IrConstRef, Array.Type: { IsArray: true } array } when arrays:
                 changed |= facts._arrays.Add(array);
                 break;
             }
 
             switch (node) {
+              case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf, Type: { IsArray: true, Element.IsString: true } } literal when arrays && literal.Arguments.Any(Nullable):
+                changed |= facts._arrays.Add(literal.Type);
+                break;
               case IrBind { Local.Type.IsString: true } bind when Nullable(bind.Value):
                 changed |= Add(bind.Local);
                 break;

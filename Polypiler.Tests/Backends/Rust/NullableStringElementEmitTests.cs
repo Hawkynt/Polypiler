@@ -112,6 +112,30 @@ public sealed class NullableStringElementEmitTests {
     Assert.That(text, Does.Contain("fn ply_non_null<T>(value: &Option<T>) -> &T {\n    value.as_ref().expect(\"NullReference\")"));
   }
 
+  private static string Function(string body) => RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("f.mjs", $$"""
+    /** @param {string[]} a @returns {int32} */
+    function count(a) { let r = 0; for (let i = 0; i < a.length; i++) r += a[i].length; return r; }
+    /** @param {int32} n @returns {int32} */
+    export function f(n) { const a = ["ab", "c"]; if (n > 2) a[1] = null; {{body}} }
+    """).Module!));
+
+  [Test]
+  public void ALiteralLentToAFunction_HoldsSome()
+    => Assert.That(Function("return count(a) + count([\"x\"]);"), Does.Contain("fn count(a: &[Option<Vec<u16>>])").And.Contain("count(&[Some(ply_utf16(\"x\"))])"));
+
+  [Test]
+  public void ALiteralWithNullNothingTests_HoldsNone()
+    => Assert.That(RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("g.mjs", """
+      /** @param {int32} n @returns {int32} */
+      export function g(n) { const a = ["ab", null]; return a[n & 1].length; }
+      """).Module!)), Does.Contain("Some(ply_utf16(\"ab\")), None"));
+
+  [TestCase("return [\"x\", \"yy\"].join(\"-\").length + (a[1] === null ? 1 : 0);", TestName = "AStringArrayJoined_KeepsEveryOneAVector")]
+  [TestCase("return \"x,yy\".split(\",\")[1].length + (a[1] === null ? 1 : 0);", TestName = "AStringArraySplit_KeepsEveryOneAVector")]
+  [TestCase("const r = [[\"x\"], [\"yy\", \"z\"]]; return r[1][n & 1].length + (a[1] === null ? 1 : 0);", TestName = "AStringArrayInAnArray_KeepsEveryOneAVector")]
+  public void AModuleWithAStringArrayThatCannotHoldOptions_KeepsThemVectors(string body)
+    => Assert.That(Function(body), Does.Not.Contain("Vec<Option<Vec<u16>>>").And.Not.Contain("[Option<Vec<u16>>]"));
+
   [Test]
   public void AModuleWithNoNullInItsStringArrays_KeepsThemVectors() {
     var text = RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("plain.mjs", PlainSource).Module!));

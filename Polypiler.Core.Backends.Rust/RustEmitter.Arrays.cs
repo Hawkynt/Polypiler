@@ -276,7 +276,7 @@ public static partial class RustEmitter {
         case IrConstRef table when this._constants.TryGetValue(table.Constant.Name, out var name):
           return new RsReference(false, new RsPath(name) { Type = array.Type }) { Type = array.Type };
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal:
-          return new RsReference(mutable, new RsArray([.. literal.Arguments.Select(argument => Suffixed(this.Expression(argument)))]) { Type = array.Type }) { Type = array.Type };
+          return new RsReference(mutable, new RsArray([.. literal.Arguments.Select(argument => this.LiteralElement(argument, literal.Type))]) { Type = array.Type }) { Type = array.Type };
         case IrNewArray { Length: IrConst } creation when creation.Type.Element!.IsNumeric || creation.Type.Element == IrType.Bool:
           // A new array of a constant length of values lent for the statement is an array of Rust, no vector (clippy's useless_vec,
           // #2549); one of elements that are not Copy, a BigInt's, is a vector, as [x; n] needs Copy.
@@ -303,7 +303,7 @@ public static partial class RustEmitter {
       IrFieldLoad { Target.Type.IsObject: true } load => this.FieldArray(load, mutable),
       IrFieldLoad { Target.Type.IsStruct: true } load => this.Place(load, mutable),
       IrConstRef table when this._constants.TryGetValue(table.Constant.Name, out var name) => new RsPath(name) { Type = array.Type },
-      IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal when !mutable => new RsArray([.. literal.Arguments.Select(argument => Suffixed(this.Expression(argument)))]) { Type = array.Type },
+      IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal when !mutable => new RsArray([.. literal.Arguments.Select(argument => this.LiteralElement(argument, literal.Type))]) { Type = array.Type },
       IrCall => this.Expression(array),
       IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ViewToArray } => this.Vector(array),
       // A listing of an enum only read is an array, not a vector (clippy's useless_vec).
@@ -487,6 +487,9 @@ public static partial class RustEmitter {
     private RsExpression ElementValue(IrExpr value, IrType? array = null) => value.Type.IsString
       ? array is not null && this._stringNulls.ElementsMayBeNull(array) ? this.NullableStringValue(value) : this.StringValue(value)
       : this.Argument(value);
+
+    /// <summary>An element of a literal lent for a statement: an <c>Option</c> of a string where the array holds such ones (#3317).</summary>
+    private RsExpression LiteralElement(IrExpr value, IrType array) => this._stringNulls.ElementsMayBeNull(array) ? this.NullableStringValue(value) : Suffixed(this.Expression(value));
 
     /// <summary>Whether two expressions are the same variable, table or constant.</summary>
     private static bool Same(IrExpr first, IrExpr second) => (first, second) switch {
