@@ -134,7 +134,7 @@ internal sealed class GoAsciiTexts {
 
   /// <summary>Whether a block never runs to its end.</summary>
   private static bool Leaves(IrBlock block) => block.Statements.LastOrDefault() switch {
-    IrReturn or IrThrow or IrRethrow or IrBreak or IrContinue => true,
+    IrReturn or IrYieldBreak or IrThrow or IrRethrow or IrBreak or IrContinue => true,
     IrBlock inner => Leaves(inner),
     IrIf { Else: { } otherwise } conditional => Leaves(conditional.Then) && Leaves(otherwise),
     _ => false

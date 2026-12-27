@@ -93,18 +93,14 @@ internal static class ArrayOwnership {
   /// <summary>
   /// Whether a function writes the elements of a writable view variable: a store, a step, a copy into it or a
   /// fill of it, through the variable or a view made of it - directly, or held by another view variable the
-  /// function writes.
+  /// function writes - or handed to a function of <paramref name="functions"/> that writes the view it takes (#2861).
   /// </summary>
   internal static bool WritesView(IrFunction function, IrLocal local, IReadOnlyDictionary<string, IrFunction>? functions = null)
-    => WritesView(function, local, new HashSet<IrLocal>(ReferenceEqualityComparer.Instance), functions);
+    => WritesView(function, local, [], functions);
 
-  /// <summary>
-  /// Whether a function writes a view variable: stores into it, steps an element, fills or copies into it, or hands it, or a
-  /// view derived from it, to a function of the module that writes the view it takes, directly or through further calls
-  /// (#2861, aead/orange.js). The variables met are told apart by identity: parameters of two functions may be equal records.
-  /// </summary>
-  private static bool WritesView(IrFunction function, IrLocal local, HashSet<IrLocal> seen, IReadOnlyDictionary<string, IrFunction>? functions) {
-    if (local.Type.Kind != IrTypeKind.Span || !seen.Add(local))
+  // A variable of one function is told from one of another by the function's name, since the two may be equal records.
+  private static bool WritesView(IrFunction function, IrLocal local, HashSet<(string, IrLocal)> seen, IReadOnlyDictionary<string, IrFunction>? functions) {
+    if (local.Type.Kind != IrTypeKind.Span || !seen.Add((function.Name, local)))
       return false;
     if (function.Locals.Any(variable => variable.Type.IsPointer) && PointerRegions.Of(function).Written.Any(region => region.Kind == RegionKind.Variable && region.Owner == local))
       return true;
@@ -117,11 +113,12 @@ internal static class ArrayOwnership {
       IrDeclare { Local: var derived, Initializer: { } view } when derived != local && Reaches(view) => WritesView(function, derived, seen, functions),
       IrAssign { Local: var derived, Value: var view } when derived != local && Reaches(view) => WritesView(function, derived, seen, functions),
       _ => false
-    } || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrIntrinsic { Op: IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy or IrIntrinsicOp.ViewFill } operation
-      && Reaches(operation.Arguments[operation.Op == IrIntrinsicOp.ViewFill ? 0 : 1])
-      || node is IrCall call && functions is not null && functions.TryGetValue(call.Function, out var callee)
-        && call.Arguments.Select((argument, index) => (argument, index)).Any(pair => pair.index < callee.Parameters.Count && Reaches(pair.argument)
-          && WritesView(callee, callee.Parameters[pair.index], seen, functions))));
+    } || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node switch {
+      IrIntrinsic { Op: IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy or IrIntrinsicOp.ViewFill } operation => Reaches(operation.Arguments[operation.Op == IrIntrinsicOp.ViewFill ? 0 : 1]),
+      IrCall call when functions is not null && functions.TryGetValue(call.Function, out var callee) => call.Arguments.Take(callee.Parameters.Count).Select((argument, index) => (argument, index))
+        .Any(handed => Reaches(handed.argument) && WritesView(callee, callee.Parameters[handed.index], seen, functions)),
+      _ => false
+    }));
   }
 
   private static readonly object _result = new();

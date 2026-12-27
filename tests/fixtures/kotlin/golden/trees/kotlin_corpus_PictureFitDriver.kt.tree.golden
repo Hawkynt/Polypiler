@@ -10,7 +10,7 @@ KFile(At: 0:0, Declarations: [
         "w"
         "h"])
       KAssignment(At: 9:9, Operator: "+=", Target: KName(At: 9:9, Name: "text"), Value: KTemplate(At: 9:17, Parts: [
-        KMember(At: 1:4, Name: "label", Receiver: KName(At: 1:1, Name: "fit"))
+        KMember(At: 9:23, Name: "label", Receiver: KName(At: 9:20, Name: "fit"))
         KString(At: 9:17, Value: "=")
         KName(At: 9:17, Name: "w")
         KString(At: 9:17, Value: ",")

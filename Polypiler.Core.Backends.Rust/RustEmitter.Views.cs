@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Backends.Rust.Syntax;
@@ -16,11 +17,18 @@ public static partial class RustEmitter {
     private string ViewType(IrType type, bool written) => $"&{(written ? "mut " : "")}[{this.ElementType(type)}]";
 
     /// <summary>Whether the function being written stores into the elements of a view variable.</summary>
-    private bool WritesView(IrLocal local)
-      => Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.WritesView(this._function, local, this._byName ??= this._module.Functions.ToDictionary(function => function.Name, System.StringComparer.Ordinal));
+    private bool WritesView(IrLocal local) {
+      // The module changes while the writer prepares it: the functions are those of the one it writes now.
+      if (!ReferenceEquals(this._functionsOf, this._module)) {
+        this._functionsOf = this._module;
+        this._functionsByName = this._module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
+      }
 
-    /// <summary>The functions of the module by name, for the views a call writes (#2861).</summary>
-    private Dictionary<string, IrFunction>? _byName;
+      return Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.WritesView(this._function, local, this._functionsByName);
+    }
+
+    private IrModule? _functionsOf;
+    private Dictionary<string, IrFunction> _functionsByName = [];
 
     /// <summary>
     /// An operation on a view: a view of an array or of another view as a slice of it, the whole one
