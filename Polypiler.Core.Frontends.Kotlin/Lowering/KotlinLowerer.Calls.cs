@@ -122,6 +122,8 @@ internal sealed partial class KotlinLowerer {
         return nio;
       case KMember member when this.JavaStatic(member, call) is { } java:
         return java;
+      case KMember { Name: "toEpochMilli" } member when this.EpochMilli(member, call) is { } millis:
+        return millis;
       case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "io" } } member when this.QualifiedJavaIo(member, call) is { } io:
         return io;
       case KMember member when this.ReceiverInvoke(member, call) is { } invoked:
