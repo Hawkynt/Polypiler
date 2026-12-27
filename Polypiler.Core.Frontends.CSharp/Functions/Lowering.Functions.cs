@@ -96,7 +96,7 @@ internal sealed partial class Lowering {
     if (this.IsOwn(method))
       return new IrFunctionRef(type, method.IsGenericMethod ? this.Instance(method, expression) : this.NameOf(method));
 
-    if (!this._methods.TryGetValue(method, out var called))
+    if (this.MethodOf(method) is not { } called)
       throw new UnsupportedException(expression, $"the method group {method.ContainingType.Name}.{method.Name}");
 
     var receiver = called.IsStatic ? null : this.Owner(expression, expression);

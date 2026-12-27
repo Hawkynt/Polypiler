@@ -7,7 +7,7 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -47,17 +47,10 @@ public sealed class JvmLongTextSteps {
 
       File.WriteAllText(Path.Combine(work, "Harness.java"),
         $"public class Harness {{ public static void main(String[] args) {{ StringBuilder text = new StringBuilder(); for (int i = 0; i < {this._count}; ++i) text.append((char)('a' + i % 26)); System.out.print(Texts.Get().length() + \" \" + Texts.Get().equals(text.toString())); }} }}\n");
-      Succeeds("javac", ["-cp", ".", "Harness.java"], work);
-      this._read = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness"], work).Trim();
+      this._read = JvmTools.Harness(work);
     } finally {
       Directory.Delete(work, true);
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output;
   }
 
   [Then("^java read the text as written$")]

@@ -10,7 +10,7 @@ using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -50,19 +50,12 @@ public sealed class JvmArgumentOutOfRangeSteps {
   [AfterScenario]
   public void Clean() => this._work?.Delete(true);
 
-  private string Succeeds(string tool, params string[] arguments) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, this._work!.FullName);
-    Assert.That(exitCode, Is.Zero, error);
-    return output.ReplaceLineEndings("\n").Trim();
-  }
-
   [Then(@"^java gives ""(.*)"" for f of (\d+) and (\d+)(?:, as (?:\.NET|Kotlin) does)?$")]
   public void Gives(string given, int first, int second) {
     var calls = string.Concat(new[] { first, second }
       .Select(argument => $"    try {{ System.out.println(Handlers.f({argument})); }} catch (RuntimeException problem) {{ System.out.println(problem.getClass().getName()); }}\n"));
     File.WriteAllText(Path.Combine(this._work!.FullName, "Harness.java"), $"public class Harness {{\n  public static void main(String[] args) {{\n{calls}  }}\n}}\n");
-    this.Succeeds("javac", "-cp", ".", "Harness.java");
-    Assert.That(this.Succeeds("java", "-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness").Split('\n'), Is.EqualTo(given.Split(' ')));
+    Assert.That(JvmTools.Harness(this._work!.FullName).Split('\n'), Is.EqualTo(given.Split(' ')));
   }
 
 }

@@ -352,7 +352,7 @@ public static partial class IrInterpreter {
         default:
           var copy = Array.CreateInstance(HostType(element), items.Count);
           for (var index = 0; index < items.Count; ++index)
-            copy.SetValue(External(copy.GetType().GetElementType()!, Copied(items[index])), index);
+            copy.SetValue(ToElement(copy.GetType().GetElementType()!, Copied(items[index])), index);
 
           return copy;
       }
