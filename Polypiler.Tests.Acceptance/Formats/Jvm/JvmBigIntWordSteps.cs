@@ -452,7 +452,7 @@ public sealed class JvmBigIntWordSteps {
     """);
 
   // The step of PCG by Melissa O'Neill (Apache-2.0), as Cipher writes it; the values of the scenarios are those of node.
-  [Given("^the JavaScript module of a generator that hands a state of 128 bits to its methods( and gives it whole)?$")]
+  [Given("^the JavaScript module of a generator that hands a state of 128 bits to its methods(| and gives it whole)$")]
   public void GivenAStateOf128BitsInCalls(string what) => this.Import($$"""
     const M = 0xFFFFFFFFFFFFFFFFn;
     const W = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
