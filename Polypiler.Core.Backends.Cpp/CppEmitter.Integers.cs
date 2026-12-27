@@ -125,7 +125,7 @@ public static partial class CppEmitter {
       var type = binary.Type.Integral;
       if (this._profile.Standard < CppStandard.Cpp20) {
         this.UseHelper(CppHelpers.ArithShiftRight);
-        return $"{CppHelpers.ArithShiftRight}<{this.CppType(type, inHeader: false)}>({this.EmitExpr(binary.Left)}, {this.EmitExpr(binary.Right)})";
+        return $"{CppHelpers.ArithShiftRight}<{this.CppType(type, inHeader: false)}>({this.EmitAlone(binary.Left)}, {this.EmitAlone(binary.Right)})";
       }
 
       var text = $"({this.EmitExpr(binary.Left)} >> {this.EmitShiftCount(binary.Right, type.Bits)})";
@@ -169,8 +169,8 @@ public static partial class CppEmitter {
       var type = value.Type.Integral;
       var (operand, isExact) = type.Bits >= 32 ? this.EmitBits(value, type.Bits)
         : !type.IsSigned && !value.Type.IsEnum && IsExact(value) ? (this.EmitExpr(value), true)
-        : ($"static_cast<{this.UnsignedCppType(type)}>({this.EmitExpr(value)})", true);
-      var call = $"{function}({operand}{count})";
+        : ($"static_cast<{this.UnsignedCppType(type)}>({this.EmitAlone(value)})", true);
+      var call = $"{function}({CppText.Alone(operand)}{count})";
       // The counts are int, the others of the type of the value.
       return intrinsic.Op is IrIntrinsicOp.PopCount or IrIntrinsicOp.LeadingZeroCount or IrIntrinsicOp.TrailingZeroCount || (isExact && !intrinsic.Type.Integral.IsSigned)
         ? call
@@ -183,22 +183,7 @@ public static partial class CppEmitter {
 
     private string EmitCast(IrType type, IrExpr value) => this.Cast(type, this.EmitExpr(value));
 
-    private string Cast(IrType type, string text) => $"static_cast<{this.CppType(type, inHeader: false)}>({Unwrapped(text)})";
-
-    /// <summary>A text without the parentheses around all of it; one with a string or a character in it is left as it is.</summary>
-    private static string Unwrapped(string text) {
-      if (text[0] != '(' || text.Contains('"') || text.Contains('\''))
-        return text;
-
-      var depth = 0;
-      for (var at = 0; at < text.Length - 1; ++at) {
-        depth += text[at] switch { '(' => 1, ')' => -1, _ => 0 };
-        if (depth == 0)
-          return text;
-      }
-
-      return text[1..^1];
-    }
+    private string Cast(IrType type, string text) => $"static_cast<{this.CppType(type, inHeader: false)}>({CppText.Alone(text)})";
 
   }
 

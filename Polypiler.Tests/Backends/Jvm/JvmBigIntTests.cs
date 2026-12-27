@@ -164,6 +164,32 @@ public sealed class JvmBigIntTests {
     Agrees(module, [("SecondTo", [BigInteger.Pow(2, 64) - 1]), ("SecondFrom", [ulong.MaxValue]), ("SecondCut", [1e30])], "jvm/21");
   }
 
+  /// <summary>A module with <c>Of(u)</c>, the number of an unsigned word, and <c>Same(u, a)</c>, whether that number equals another one.</summary>
+  private static IrModule Words() {
+    var (u, a) = (L("u", IrType.U64), L("a", IrType.BigInt));
+    return new("Words", [
+      Function("Of", IrType.BigInt, [u], new IrReturn(new IrConvert(IrType.BigInt, R(u)))),
+      Function("Same", IrType.Bool, [u, a], new IrReturn(Bin(IrBinaryOp.Equal, new IrConvert(IrType.BigInt, R(u)), R(a))))
+    ]);
+  }
+
+  /// <summary>Each bit stands in its byte, and the number is the one its digits make (#3485).</summary>
+  [TestCase("jvm/8"), TestCase("jvm/17"), TestCase("jvm/21")]
+  public void AWord_IsTheNumberOfItsBits(string profile) {
+    ulong[] words = [0, 1, long.MaxValue, 1UL << 63, (1UL << 63) + 1, ulong.MaxValue, 0x80FF00FE01FD02FC, 0x0123456789ABCDEF, .. Enumerable.Range(0, 64).Select(bit => 1UL << bit), .. Enumerable.Range(0, 63).Select(bit => 1UL << 63 | 1UL << bit)];
+    Agrees(Words(), [.. words.Select(word => ("Of", new object[] { word })), .. words.Select(word => ("Same", new object[] { word, (BigInteger)word })), ("Same", [ulong.MaxValue, BigInteger.MinusOne])], profile);
+  }
+
+  /// <summary>The conversion adds no 2^64 (#3485); a module that computes with it has it all the same.</summary>
+  [Test]
+  public void AWord_NeedsNoConstant() {
+    var beyond = new IrModule("Beyond", [Function("Beyond", IrType.BigInt, [], new IrReturn(new IrBigConst(BigInteger.One << 64)))]);
+    Assert.Multiple(() => {
+      Assert.That(Text(Words()), Does.Contain("$bigOfU64").And.Not.Contain("$big_").And.Not.Contain("18446744073709551616"));
+      Assert.That(Text(beyond), Does.Contain("$big_1").And.Contain("18446744073709551616").And.Not.Contain("$bigOfU64"));
+    });
+  }
+
   /// <summary>An element, a field with and without a constructor and a global are zero, no null, until something is stored.</summary>
   [Test]
   public void TheDefault_IsZero() {

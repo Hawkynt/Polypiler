@@ -171,8 +171,8 @@ public static partial class CSharpEmitter {
     if (packed.Count > 0)
       return [.. packed.Select(name => InexpressibleDescriptor.At($"'packed bit field' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
-    // The streams of #378 have no target form yet (docs/reference/streams.md).
-    var streams = IrStreams.Of(module);
+    // A stream of bytes is a System.IO.Stream (#2745); one of other values or over a view has no target form yet (docs/reference/streams.md).
+    var streams = module.Functions.Where(StreamRefused).Select(function => function.Name).ToList();
     if (streams.Count > 0)
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
@@ -984,6 +984,7 @@ public static partial class CSharpEmitter {
         : type.IsLazySequence ? this.SequenceTypeName(type)
         : type.IsCursor ? $"{CollectionsNamespace}IEnumerator<{this.TypeName(type.Element!)}>"
         : type.IsPointer ? this.TypeName(type.Element!) + "*"
+        : type.IsStream ? StreamType
         : type.IsAsync ? this.AsyncTypeName(type)
         : type.UnionType is { } union ? this.UnionName(union)
         : type.Element is null ? Keyword(type) : this.TypeName(type.Element) + "[]";
@@ -1581,7 +1582,7 @@ public static partial class CSharpEmitter {
       if (this.Rewritten(intrinsic) is { } rewritten)
         return this.Expression(rewritten);
 
-      return this.View(intrinsic) ?? this.Call(Row(intrinsic, this._table)!, intrinsic.Arguments, EnumOperations.IsEnum(intrinsic.Op) ? this.TypeName(EnumOperations.Of(intrinsic).Type) : null);
+      return this.Stream(intrinsic) ?? this.View(intrinsic) ?? this.Call(Row(intrinsic, this._table)!, intrinsic.Arguments, EnumOperations.IsEnum(intrinsic.Op) ? this.TypeName(EnumOperations.Of(intrinsic).Type) : null);
     }
 
     /// <summary>

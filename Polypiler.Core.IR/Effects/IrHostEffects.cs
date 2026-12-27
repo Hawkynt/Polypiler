@@ -68,6 +68,9 @@ public static class IrHostEffects {
     [IrHostOp.Rename] = _ => _filesWritten,
     // The working directory is fixed for the run, as no operation of the IR changes it.
     [IrHostOp.WorkingDirectory] = _ => _environmentRead,
+    // A file opened or created as a stream (#2745) is a new object, as one opened as a handle is.
+    [IrHostOp.StreamOpen] = _ => _filesRead with { MayTrap = true, Allocates = true },
+    [IrHostOp.StreamCreate] = _ => _filesChanged with { Allocates = true },
     // A digest (#2993) is a new object; an update and a finish read and change what it has hashed, and an update of a range outside its array traps.
     [IrHostOp.DigestNew] = _ => new() { Allocates = true },
     [IrHostOp.DigestUpdate] = _ => new() { Reads = Set(_digests), Writes = Set(_digests), MayTrap = true },

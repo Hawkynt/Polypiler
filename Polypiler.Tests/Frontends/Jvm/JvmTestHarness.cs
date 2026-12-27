@@ -1,12 +1,12 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Frontends.Jvm;
 using Polypiler.Core.IR;
@@ -15,19 +15,7 @@ namespace Polypiler.Tests.Frontends.Jvm;
 
 internal static class JvmTestHarness {
 
-  internal static string FindJdkTool(string tool) {
-    var exe = OperatingSystem.IsWindows() ? tool + ".exe" : tool;
-    foreach (var envVar in new[] { "JAVA_HOME_21_X64", "JAVA_HOME_21_ARM64", "JAVA_HOME_25_X64", "JAVA_HOME" }) {
-      var home = Environment.GetEnvironmentVariable(envVar);
-      if (string.IsNullOrWhiteSpace(home))
-        continue;
-      var candidate = Path.Combine(home, "bin", exe);
-      if (File.Exists(candidate))
-        return candidate;
-    }
-
-    return tool;
-  }
+  internal static string FindJdkTool(string tool) => JvmWorker.FindTool(tool);
 
   public static byte[] CompileClass(string className, string javaSource)
     => CompileClasses((className + ".java", javaSource)).Single(pair => pair.EntryName.EndsWith(".class", StringComparison.Ordinal)).Bytes;
@@ -44,21 +32,8 @@ internal static class JvmTestHarness {
         paths.Add(full);
       }
 
-      var psi = new ProcessStartInfo(FindJdkTool("javac")) {
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-        UseShellExecute = false
-      };
-      psi.ArgumentList.Add("-d");
-      psi.ArgumentList.Add(dir);
-      foreach (var path in paths)
-        psi.ArgumentList.Add(path);
-
-      using var proc = Process.Start(psi)!;
-      var stdout = proc.StandardOutput.ReadToEnd();
-      var stderr = proc.StandardError.ReadToEnd();
-      proc.WaitForExit();
-      Assert.That(proc.ExitCode, Is.Zero, $"javac failed:\n{stdout}\n{stderr}");
+      var compile = JvmWorker.Run(null, "", ["-d", dir, .. paths]);
+      Assert.That(compile.ExitCode, Is.Zero, $"javac failed:\n{compile.Output}\n{compile.Errors}");
 
       return Directory.EnumerateFiles(dir, "*.class", SearchOption.AllDirectories)
         .Select(file => (Path.GetRelativePath(dir, file).Replace('\\', '/'), File.ReadAllBytes(file)))

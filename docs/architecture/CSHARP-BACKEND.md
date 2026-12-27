@@ -154,7 +154,9 @@ are mapped by their type, never by their message. A read or write of a closed fi
 (#2720) is in `HostFile` too: `IsDirectory` is `Directory.Exists`, `Modified` the time of the last write
 in nanoseconds since 1970 (`NotFound` where nothing is there), `Rename` `File.Move` or `Directory.Move`
 after the checks POSIX's `rename` makes, removing a file or an empty directory it replaces, and
-`WorkingDirectory()` `Directory.GetCurrentDirectory()`.
+`WorkingDirectory()` `Directory.GetCurrentDirectory()`. `StreamOpen(path)` and `StreamCreate(path)` (#2745) open
+the same `FileStream` as `Open` for reading or writing and hand it back as a `System.IO.Stream`, the type
+of every IR byte stream ([streams](../reference/streams.md)).
 A digest (#2993) is `System.Security.Cryptography.IncrementalHash`: `HostDigestNew` is
 `IncrementalHash.CreateHash` of the `HashAlgorithmName`, `HostDigestFinish` `GetHashAndReset()`, and
 `HostDigestUpdate` the nested `HostDigest.Update`, which throws `IndexOutOfRangeException` for a range
