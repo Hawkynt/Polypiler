@@ -25,6 +25,17 @@ public sealed class CppTextTests {
   [TestCase("(a", "(a")]
   public void Alone_HasNoPairAroundAllOfIt(string text, string expected) => Assert.That(CppText.Alone(text), Is.EqualTo(expected));
 
+  [TestCase("std::vector<int>(*x)", "std::vector<int>", '(', "*x")]
+  [TestCase("std::vector<int>()", "std::vector<int>", '(', "")]
+  [TestCase("std::vector<int>{1, f({2})}", "std::vector<int>", '{', "1, f({2})")]
+  [TestCase("std::vector<char>{'}', '{'}", "std::vector<char>", '{', "'}', '{'")]
+  [TestCase("std::vector<int>{1}", "std::vector<int>", '(', null)]
+  [TestCase("std::vector<int>(a).size() + (b)", "std::vector<int>", '(', null)]
+  [TestCase("std::vector<int>", "std::vector<int>", '(', null)]
+  [TestCase("std::vector<long>(a)", "std::vector<int>", '(', null)]
+  [TestCase("P{1", "P", '{', null)]
+  public void Within_IsWhatAValueOfTheTypeIsMadeOf(string text, string type, char open, string? expected) => Assert.That(CppText.Within(text, type, open), Is.EqualTo(expected));
+
   [TestCase("(a == b)", "a == b")]
   [TestCase("(a <= b)", "a <= b")]
   [TestCase("(x = y)", "(x = y)")]
