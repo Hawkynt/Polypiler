@@ -45,8 +45,13 @@ public static class TestCommand {
   /// <param name="git">Runs git.</param>
   /// <param name="available">Whether a toolchain is usable here; <see langword="null"/> probes the lock of the repository.</param>
   /// <param name="runTests">Runs a command line in a directory and returns its exit code; <c>--run</c> calls it.</param>
+  /// <param name="locate">
+  /// Makes the locator that probes the lock where <paramref name="available"/> is <see langword="null"/>: the environment, the
+  /// processes and the platform it finds a toolchain with (#2780); <see langword="null"/> takes those of this machine.
+  /// </param>
   /// <returns>0 on success, 1 for an input that cannot be read or a failed test run, 2 for a command line that cannot be understood.</returns>
-  public static int Run(IReadOnlyList<string> args, TextWriter output, TextWriter error, string currentDirectory, GitProcess git, Func<string, bool>? available, Func<IReadOnlyList<string>, string, int> runTests) {
+  public static int Run(IReadOnlyList<string> args, TextWriter output, TextWriter error, string currentDirectory, GitProcess git, Func<string, bool>? available, Func<IReadOnlyList<string>, string, int> runTests,
+    Func<ToolchainLock, ToolchainLocator>? locate = null) {
     ArgumentNullException.ThrowIfNull(args);
     ArgumentNullException.ThrowIfNull(output);
     ArgumentNullException.ThrowIfNull(error);
@@ -90,7 +95,7 @@ public static class TestCommand {
       var changed = options.TryGetValue("--changed", out var file)
         ? ReadChanged(Path.Combine(currentDirectory, file), file)
         : Changed(git, root, options.GetValueOrDefault("--base", DefaultBase), error);
-      var result = FocusSelection.Select(root, changed, layers, layer, available ?? Probe(root));
+      var result = FocusSelection.Select(root, changed, layers, layer, available ?? Probe(root, locate ?? (toolchains => new ToolchainLocator(toolchains, new ProcessRunner()))));
       foreach (var notice in result.Notices)
         error.WriteLine($"{Program.Name}: notice: {notice}");
 
@@ -145,8 +150,8 @@ public static class TestCommand {
     return File.ReadAllLines(path);
   }
 
-  /// <summary>Whether a toolchain of the repository's lock is found here at its pinned version.</summary>
-  private static Func<string, bool> Probe(string root) {
+  /// <summary>Whether a toolchain of the repository's lock is found at its pinned version by the locator <paramref name="locate"/> makes.</summary>
+  private static Func<string, bool> Probe(string root, Func<ToolchainLock, ToolchainLocator> locate) {
     ToolchainLock toolchains;
     try {
       toolchains = ToolchainLock.Load(Path.Combine(root, ToolchainLock.RepositoryPath));
@@ -154,7 +159,7 @@ public static class TestCommand {
       throw new CiEnvironmentException(CiDiagnostics.Unreadable(ToolchainLock.RepositoryPath, exception.Diagnostics[0].Message));
     }
 
-    var locator = new ToolchainLocator(toolchains, new ProcessRunner());
+    var locator = locate(toolchains);
     return key => toolchains.TryGet(key, out _) && locator.Probe(key).Status == ToolchainStatus.Ok;
   }
 

@@ -60,7 +60,16 @@ public static class IrHostEffects {
     [IrHostOp.Size] = _ => _filesRead with { MayTrap = true },
     // A random number reads and moves the state of the source (#2574): two draws neither merge nor swap with another.
     [IrHostOp.Random] = _ => new() { Reads = Set(_random), Writes = Set(_random) },
-    [IrHostOp.SecureRandomBytes] = _ => new() { Reads = Set(_random), Writes = Set(_random) }
+    [IrHostOp.SecureRandomBytes] = _ => new() { Reads = Set(_random), Writes = Set(_random) },
+    // The status of a path (#2720): a test of a directory never traps, the time of a missing path does.
+    [IrHostOp.IsDirectory] = _ => _filesRead,
+    [IrHostOp.Modified] = _ => _filesRead with { MayTrap = true },
+    [IrHostOp.Rename] = _ => _filesWritten,
+    // The working directory is fixed for the run, as no operation of the IR changes it.
+    [IrHostOp.WorkingDirectory] = _ => _environmentRead,
+    // A file opened or created as a stream (#2745) is a new object, as one opened as a handle is.
+    [IrHostOp.StreamOpen] = _ => _filesRead with { MayTrap = true, Allocates = true },
+    [IrHostOp.StreamCreate] = _ => _filesChanged with { Allocates = true }
   };
 
   /// <summary>Whether an operation has its row.</summary>

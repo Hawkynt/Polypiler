@@ -31,6 +31,9 @@ public sealed class VisualBasicOptionalReferenceTests {
   [TestCase("array")]
   [TestCase("string")]
   [TestCase("object")]
+  [TestCase("list")]
+  [TestCase("function")]
+  [TestCase("map")]
   public void EveryKindVbNetHas_IsItsReferenceOrNothing(string kind) {
     var text = Net(OptionalReferenceModules.SomeOrNone(kind));
     Assert.That(text, Does.Contain("Is Nothing"), text);
@@ -38,15 +41,13 @@ public sealed class VisualBasicOptionalReferenceTests {
     Assert.That((method.Invoke(null, [true]), method.Invoke(null, [false])), Is.EqualTo((false, true)));
   }
 
-  /// <summary>A kind Visual Basic has no type for is refused by that type, not by its optional.</summary>
-  [TestCase("map", "map<str, i32, insertion>")]
+  /// <summary>Classic Visual Basic has no list, map and function value, which it refuses by that type, not by its optional; Visual Basic .NET has them (#3220, #3343, #3293).</summary>
   [TestCase("list", "list<i32>")]
+  [TestCase("map", "map<str, i32, insertion>")]
   [TestCase("function", "fn(i32) -> i32")]
-  public void AKindVbLacks_IsRefusedByItsType(string kind, string type) {
-    foreach (var problems in new[] { VbNetFixtures.Translate(OptionalReferenceModules.SomeOrNone(kind)).Problems, VisualBasicFixtures.Translate(OptionalReferenceModules.SomeOrNone(kind)).Problems }) {
-      Assert.That(problems, Has.Some.Contains($"'{type}'"));
-      Assert.That(problems, Has.None.Contains("'Some'").And.None.Contains("'IsNone'").And.None.Contains($"'{type}?'"));
-    }
+  public void AKindClassicVisualBasicLacks_IsRefusedByItsType(string kind, string type) {
+    var problems = VisualBasicFixtures.Translate(OptionalReferenceModules.SomeOrNone(kind)).Problems;
+    Assert.That(problems, Has.Some.Contains($"'{type}'").And.None.Contains($"'{type}?'").And.None.Contains("'Some'").And.None.Contains("'IsNone'"));
   }
 
   /// <summary>Test design 7 in Visual Basic .NET: the array made optional is the array changed afterwards.</summary>

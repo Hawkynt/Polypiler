@@ -172,6 +172,57 @@ public sealed class ElementAliasEmitTests {
   public void ARowOfAListGivenToAFunctionThatMayWriteIt_IsRefused(string deep)
     => Assert.That(Problems(Reader.Replace("DEEP", deep, System.StringComparison.Ordinal)), Is.Not.Empty);
 
+  /// <summary>
+  /// A row of a field's list named while a method that only reads rows of the list is called (#2563, stream/tsc-4.js): each use
+  /// reads the row from the list again, so the method sees what the variable names; a method that may change the list or a row is refused.
+  /// </summary>
+  private const string Clocked = """
+    class L {
+      constructor() { /** @type {uint8[][]} */ this.regs = [new Uint8Array([1, 0, 1, 1]), new Uint8Array([0, 1, 1, 0])]; }
+      /** @param {number} k @returns {number} */
+      feedback(k) { FEEDBACK }
+      /** @param {number} k @returns {number} */
+      clock(k) {
+        const reg = this.regs[k];
+        const fb = this.feedback(k);
+        const out = reg[3];
+        for (let i = 3; i > 0; i--) reg[i] = reg[i - 1];
+        reg[0] = fb;
+        return out;
+      }
+    }
+    /** @param {number} n @returns {number} */
+    export function f(n) { const l = new L(); let s = 0; for (let i = 0; i < n; ++i) s = s * 2 + l.clock(i & 1); return s; }
+    """;
+
+  [TestCase("const reg = this.regs[k]; return reg[3] ^ reg[2];", TestName = "ARowOfAFieldsListNamedWhileAMethodReadsARowThroughAVariable_IsWrittenInPlace")]
+  [TestCase("return this.regs[k][3] ^ this.regs[k].length;", TestName = "ARowOfAFieldsListNamedWhileAMethodReadsARow_IsWrittenInPlace")]
+  [TestCase("return this.helper(k);", TestName = "ARowOfAFieldsListNamedWhileAMethodCallsAReader_IsWrittenInPlace")]
+  public void ARowOfAFieldsListNamedWhileAMethodReadsRows_IsWrittenInPlace(string feedback) {
+    var source = Clocked.ReplaceLineEndings("\n").Replace("FEEDBACK", feedback, System.StringComparison.Ordinal)
+      .Replace("  /** @param {number} k @returns {number} */\n  feedback(k)", "  /** @param {number} k @returns {number} */\n  helper(k) { return this.regs[k][0]; }\n  /** @param {number} k @returns {number} */\n  feedback(k)", System.StringComparison.Ordinal);
+    var text = Emitted(source);
+    Assert.That(text, Does.Not.Contain("let reg"), "the row is read from the list where it is used");
+    Assert.That(text, Does.Contain("self.regs.borrow()"));
+  }
+
+  [TestCase("this.regs[k][0] = 1; return 0;", TestName = "ARowOfAFieldsListNamedWhileAMethodWritesARow_IsRefused")]
+  [TestCase("this.regs[k][0]++; return 0;", TestName = "ARowOfAFieldsListNamedWhileAMethodStepsARow_IsRefused")]
+  [TestCase("this.regs = []; return 0;", TestName = "ARowOfAFieldsListNamedWhileAMethodReplacesTheList_IsRefused")]
+  [TestCase("const reg = this.regs[k]; reg[1] = 0; return 0;", TestName = "ARowOfAFieldsListNamedWhileAMethodWritesARowThroughAVariable_IsRefused")]
+  public void ARowOfAFieldsListNamedWhileAMethodMayChangeIt_IsRefused(string feedback)
+    => Assert.That(Problems(Clocked.Replace("FEEDBACK", feedback, System.StringComparison.Ordinal)), Is.Not.Empty);
+
+  /// <summary>A method that names a row or the list otherwise than to read an element or count it is no reader: the row is not read from the list again where it is used.</summary>
+  [TestCase("let reg = this.regs[k]; reg = this.regs[0]; return reg[0];", TestName = "ARowOfAFieldsListNamedWhileAMethodGivesItsRowVariableAnother_IsNotReadAgain")]
+  [TestCase("const g = () => this.regs[k][0]; return g();", TestName = "ARowOfAFieldsListNamedWhileAMethodMakesAClosure_IsNotReadAgain")]
+  [TestCase("const all = this.regs; return all.length;", TestName = "ARowOfAFieldsListNamedWhileAMethodNamesTheWholeList_IsNotReadAgain")]
+  [TestCase("const reg = this.regs[k]; const other = reg; return other[0];", TestName = "ARowOfAFieldsListNamedWhileAMethodHandsTheRowOn_IsNotReadAgain")]
+  public void ARowOfAFieldsListNamedWhileAMethodNamesItOtherwise_IsNotReadAgain(string feedback) {
+    var source = Clocked.Replace("FEEDBACK", feedback, System.StringComparison.Ordinal);
+    Assert.That(Problems(source).Length > 0 || Emitted(source).Contains("let reg", System.StringComparison.Ordinal), Is.True);
+  }
+
   /// <summary>Two rows of a list swapped through a variable: the list is written while the variable lives, so it holds a copy of the row (#2563).</summary>
   private const string Swap = """
     /** @param {number} n @returns {number} */

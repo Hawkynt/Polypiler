@@ -90,6 +90,14 @@ public sealed class JavaScriptArrayGrowthTests {
     => Assert.That(_imported.Module!.Functions.Single(candidate => candidate.Name == function).ReturnType.IsArray, Is.True);
 
   /// <summary>
+  /// Error path: a write past the length and one more of an Array new Array(n) makes, which leaves a hole in JavaScript, still traps:
+  /// the holes of new Array(n) read as zeros, and only an Array made empty or of its elements grows with holes (#2732).
+  /// </summary>
+  [Test]
+  public void WriteLeavingAHoleInANewArray_Traps()
+    => Assert.That(() => IrInterpreter.Call(_imported.Module!, "atLength", [3.0]), Throws.InstanceOf<IrTrapException>());
+
+  /// <summary>
   /// Equivalence classes of arrays of arrays: an Array that grows makes the literal it is listed in, the list it is pushed into
   /// and the arrays listed beside it lists, and a parameter both a list and a typed array reach, which the function only reads, a list.
   /// </summary>
@@ -106,7 +114,8 @@ public sealed class JavaScriptArrayGrowthTests {
 
   /// <summary>
   /// Error path: a parameter both a list and a typed array the caller keeps reach is refused where the function writes an element of
-  /// it, hands it on or calls a method of it - the copy would hide the write from the caller, which reads the typed array after.
+  /// it, hands it on to one that writes it or calls a method of it - the copy would hide the write from the caller, which reads the
+  /// typed array after.
   /// </summary>
   [TestCase("lengths[0] = 0; return lengths.length;")]
   [TestCase("lengths[0]++; return 0;")]
@@ -131,9 +140,11 @@ public sealed class JavaScriptArrayGrowthTests {
 
   /// <summary>
   /// Equivalence classes of reads: an element, the length, and the name as a key or a property of something else, or
-  /// as a variable of a nested function that declares its own, are reads only.
+  /// as a variable of a nested function that declares its own, are reads only, and so is a hand-over to a function that only
+  /// reads it (#2756).
   /// </summary>
   [TestCase("return lengths[0] + lengths.length;")]
+  [TestCase("return reader(lengths);")]
   [TestCase("const o = { lengths: 2 }; return o.lengths + lengths[1];")]
   [TestCase("const f = () => { const lengths = [1]; lengths[0] = 2; return lengths[0]; }; return f() + lengths[0];")]
   public void ListAndTypedArrayIntoAParameterOnlyRead_AreAList(string body)
@@ -145,7 +156,9 @@ public sealed class JavaScriptArrayGrowthTests {
       : "export function run(n) { return used(grown(n)) + used(new Int32Array(2)); }";
     var source = $$"""
       /** @param {int32[]} values */
-      function other(values) { return values.length; }
+      function other(values) { values[0] = 9; return values.length; }
+      /** @param {int32[]} values */
+      function reader(values) { return values[0] + values.length; }
       /** @param {int32[]} lengths */
       function used(lengths) { {{body}} }
       function grown(n) { const a = new Array(2); a[n] = 1; return a; }
@@ -154,10 +167,5 @@ public sealed class JavaScriptArrayGrowthTests {
     var imported = JavaScriptFrontend.Import("copied.mjs", source);
     return [.. imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message)];
   }
-
-  /// <summary>Error path: a write past the length and one more, which leaves a hole in JavaScript, still traps.</summary>
-  [Test]
-  public void WriteLeavingAHole_Traps()
-    => Assert.That(() => IrInterpreter.Call(_imported.Module!, "atLength", [3.0]), Throws.InstanceOf<IrTrapException>());
 
 }

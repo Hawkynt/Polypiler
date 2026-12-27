@@ -40,6 +40,9 @@ internal sealed partial class PbLowerer {
     public List<IrStmt> Prologue { get; } = [];
 
     private readonly List<IrLocal> _locals = [];
+
+    /// <summary>The locals of the scope made so far: its variables and temporaries.</summary>
+    public IReadOnlyList<IrLocal> Locals => this._locals;
     private readonly HashSet<string> _names = new(StringComparer.OrdinalIgnoreCase);
     private int _temporaries;
 
@@ -208,7 +211,7 @@ internal sealed partial class PbLowerer {
 
       var element = variable.Type.Stored;
       // an array laid over memory with DIM AT, or one of the main program an element of which the program takes the address of
-      if (dim.Segment is not null || this.IsMain && owner._addressedArrays.Contains(source.Name) && element.IsNumeric && element.Kind != PbKind.Ext) {
+      if (dim.Segment is not null || this.IsMain && owner._addressedArrays.Contains(source.Name) && element.IsNumeric && element.Kind is not (PbKind.Ext or PbKind.Bcd)) {
         this.Arrays[key] = this.LaidOverMemory(source, element, this.IsMain && owner._globalKeys.Contains("()" + key), dim.Segment is null);
         if (source.Type is not null)
           this.DeclaredArrays[source.Name] = key;
@@ -219,7 +222,7 @@ internal sealed partial class PbLowerer {
         .Where(other => string.Equals(other.Name, source.Name, StringComparison.OrdinalIgnoreCase)).Max(other => other.Bounds.Count), 1);
       // a STATIC array of a procedure and a shared one of the main program live in globals, a dynamic one with globals of its bounds
       var global = dim.Kind == PbDeclareKind.Static && !this.IsMain || this.IsMain && owner._globalKeys.Contains("()" + key);
-      var dynamic = dim.Kind == PbDeclareKind.ReDim || source.Bounds.Count == 0
+      var dynamic = dim.Kind == PbDeclareKind.ReDim || dim.Virtual || source.Bounds.Count == 0
         || Walk(body).OfType<PbDim>().Any(other => other.Kind == PbDeclareKind.ReDim && other.Variables.Any(redim => string.Equals(redim.Name, source.Name, StringComparison.OrdinalIgnoreCase)))
         || source.Bounds.Any(bound => !IsConstant(bound.Upper) || bound.Lower is { } lower && !IsConstant(lower))
         || owner.PassesToResizer(body, source.Name)
@@ -234,7 +237,7 @@ internal sealed partial class PbLowerer {
         array = this.NewArray(name, element, rank, [.. variables.Select(pair => ((IrExpr)pair.Item1.Load(), (IrExpr)pair.Item2.Load()))], variables, global, 0, held: global);
       } else {
         var bounds = source.Bounds.Select(bound => (
-          (IrExpr)Int32(bound.Lower is { } lower ? owner.ConstantInteger(lower, source.At) : owner._optionBase),
+          (IrExpr)Int32(bound.Lower is { } lower ? owner.ConstantInteger(lower, source.At) : owner.BaseOf(dim)),
           (IrExpr)Int32(owner.ConstantInteger(bound.Upper, source.At)))).ToList();
         var length = bounds.Aggregate(1L, (product, bound) => product * Math.Max(((IrConst)bound.Item2).Value - ((IrConst)bound.Item1).Value + 1, 0));
         if (length > int.MaxValue)
@@ -243,13 +246,15 @@ internal sealed partial class PbLowerer {
       }
 
       this.Arrays[key] = array;
+      if (dim.Virtual)
+        owner._virtualArrays.Add(array);
       if (source.Type is not null)
         this.DeclaredArrays[source.Name] = key;
     }
 
     /// <summary>An array laid over memory with <c>DIM ... AT</c>: variables of its bounds and of its segment, which the <c>DIM</c> sets; globals for a shared one.</summary>
     private PbArray LaidOverMemory(Parsing.PbVariable source, PbType element, bool global, bool allocated) {
-      if (!element.IsNumeric || element.Kind == PbKind.Ext)
+      if (!element.IsNumeric || element.Kind is PbKind.Ext or PbKind.Bcd)
         throw owner.Unsupported(source.At, $"an array of {element} laid over memory with DIM AT");
       if (source.Bounds.Count == 0)
         throw owner.Unresolved(source.At, $"DIM AT lays the array '{source.Name}' over memory without its bounds");

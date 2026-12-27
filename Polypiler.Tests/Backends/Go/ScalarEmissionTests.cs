@@ -62,6 +62,25 @@ public sealed class ScalarEmissionTests {
     Assert.That(Body(IrType.U32, [_ua], Bin(IrBinaryOp.Divide, R(_ua), C(IrType.U32, 0))), Does.Contain("return plyDivUint32(a, 0)"));
   }
 
+  /// <summary>A constant of the module is a divisor as its number is (#3539), one of 0 or -1 included.</summary>
+  [Test]
+  public void DivisionByAConstantOfTheModule_IsGosOwn() {
+    string Of(IrType type, IrLocal left, long value, IrType? of = null) {
+      var constant = new IrModuleConst("words", of ?? type, [value]);
+      IrExpr divisor = new IrConstRef(constant);
+      return Emit(Returning(type, [left], Bin(IrBinaryOp.Remainder, R(left), of is null ? divisor : new IrConvert(type, divisor))) with { Constants = [constant] });
+    }
+
+    Assert.Multiple(() => {
+      Assert.That(Of(IrType.I32, _a, 4), Does.Contain("return a % words"));
+      Assert.That(Of(IrType.I64, _la, 4, IrType.I32), Does.Contain("return a % 4"), "widened");
+      Assert.That(Of(IrType.I32, _a, 4, IrType.U32), Does.Contain("plyRemInt32("), "may change its sign");
+      Assert.That(Of(IrType.I32, _a, 0), Does.Contain("return plyRemInt32(a, words)"));
+      Assert.That(Of(IrType.I32, _a, -1), Does.Contain("return plyRemInt32(a, words)"));
+      Assert.That(Of(IrType.U32, _ua, 0), Does.Contain("return plyRemUint32(a, words)"), "Go refuses to divide by a constant 0");
+    });
+  }
+
   [TestCase(IrBinaryOp.AddChecked, "plyAddCheckedInt32")]
   [TestCase(IrBinaryOp.SubtractChecked, "plySubCheckedInt32")]
   [TestCase(IrBinaryOp.MultiplyChecked, "plyMulCheckedInt32")]
@@ -257,12 +276,10 @@ public sealed class ScalarEmissionTests {
 
   [Test]
   public void TypesAndOperationsWithoutAGoForm_AreRefused() {
-    var big = L("a", IrType.BigInt);
-    Assert.That(Problems(Returning(IrType.BigInt, [big], R(big))), Has.Some.Contains("PLY2150"));
-    Assert.That(Problems(Returning(IrType.I32, [_a], new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [new IrStrConst("x")]))), Has.Some.Contains("PLY2151"));
-    var other = L("b", IrType.BigInt);
-    Assert.That(Problems(Returning(IrType.Bool, [big, other], Bin(IrBinaryOp.Less, R(big), R(other)))), Has.Some.Contains("PLY2151"));
-    Assert.That(() => GoEmitter.Emit(Returning(IrType.BigInt, [big], R(big))), Throws.ArgumentException.With.Message.Contains("PLY2150").Or.Message.Contains("no Go representation"));
+    var variant = L("a", IrType.Variant);
+    Assert.That(Problems(Returning(IrType.Variant, [variant], R(variant))), Has.Some.Contains("PLY2150"));
+    Assert.That(Problems(Returning(IrType.String, [_a], new IrIntrinsic(IrIntrinsicOp.FormatVisualBasic, IrType.String, [F64(1.5), I(46)]))), Has.Some.Contains("PLY2151"));
+    Assert.That(() => GoEmitter.Emit(Returning(IrType.Variant, [variant], R(variant))), Throws.ArgumentException.With.Message.Contains("PLY2150").Or.Message.Contains("no Go representation"));
   }
 
   [Test]
@@ -280,6 +297,22 @@ public sealed class ScalarEmissionTests {
     var sine = Legalized(Returning(IrType.F64, [_da], new IrIntrinsic(IrIntrinsicOp.Sin, IrType.F64, [R(_da)])));
     Assert.That(sine.Select(file => file.Path), Does.Contain(GoEmitter.RuntimeFile));
     Assert.That(sine.Single(file => file.Path == GoEmitter.RuntimeFile).Helpers, Is.Not.Empty);
+  }
+
+  [Test]
+  public void NarrowedComputation_WritesItsOperandsOnce() {
+    var (bytes, flag) = (L("a", IrType.Array(IrType.U8)), L("c", IrType.Bool));
+    IrExpr Wide(IrExpr value) => new IrConvert(IrType.I32, value);
+    var value = Bin(IrBinaryOp.Xor, Wide(new IrArrayLoad(R(bytes), I(0))), Wide(new IrConditional(R(flag), new IrArrayLoad(R(bytes), I(1)), C(IrType.U8, 0))));
+    var body = Body(IrType.U8, [bytes, flag], new IrConvert(IrType.U8, value));
+    Assert.That(body.Split("a[0]").Length - 1, Is.EqualTo(1), "a value computed twice leaves a variable nothing reads, which Go refuses");
+    Assert.That(body, Does.Contain("return a[0] ^ t"));
+  }
+
+  [Test]
+  public void IdentityOfAnArrayAndNull_IsTheTestForNil() {
+    var left = L("a", IrType.Array(IrType.I32));
+    Assert.That(Body(IrType.Bool, [left], new IrReferenceEquals(R(left), new IrNull(left.Type))), Does.Contain("return a == nil"));
   }
 
 }

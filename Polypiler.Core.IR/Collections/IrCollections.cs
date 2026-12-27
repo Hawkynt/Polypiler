@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Polypiler.Core.IR;
 
@@ -17,7 +18,23 @@ public enum MapOrder {
   /// forgets the freed ones, so the next key takes the first slot again. Adding 1, 2, 3, removing 1
   /// and 3 and adding 4, 5, 6 enumerates 5, 2, 4, 6.
   /// </summary>
-  SlotReuse
+  SlotReuse,
+
+  /// <summary>
+  /// The order of the JVM's <c>java.util.HashMap</c> and <c>HashSet</c> (#2777): the buckets of a table
+  /// of a power of two in order, each in the order its keys were inserted. A key lands in the bucket of
+  /// the low bits of its Java hash spread as <c>h ^ (h &gt;&gt;&gt; 16)</c> - <c>String.hashCode</c>,
+  /// an integer of 32 bits or fewer itself, a long its halves exclusive-or'ed, <c>true</c> 1231 and
+  /// <c>false</c> 1237; no other key type has this order. The table is allocated at the first insertion,
+  /// of the initial capacity the construction gives (its operand, rounded up to a power of two; 16 is
+  /// <c>new HashMap()</c>), and doubles when an insertion makes the count exceed three quarters of it,
+  /// or when a bucket of eight keys takes a ninth while the table has fewer than 64 buckets; a removal
+  /// and a clear keep its size. A ninth key in one bucket of 64 or more buckets, which the JVM keeps in
+  /// a tree of another order, traps with <see cref="IrTrap.UnsupportedOperation"/>; a negative initial
+  /// capacity with <see cref="IrTrap.ArgumentOutOfRange"/>. A checked loop notices an insertion of a
+  /// new key, a removal of a present one and a clear.
+  /// </summary>
+  JavaHash
 
 }
 
@@ -189,10 +206,40 @@ public static class IrCollections {
 
     return type.Kind switch {
       IrTypeKind.List => Holds(type.Element!) || type.Element!.IsOptional && type.Element.Underlying!.IsNumeric,
-      IrTypeKind.Map => Keys(type.Key!) && Holds(type.Element!),
-      _ => Keys(type.Element!)
+      IrTypeKind.Map => Keys(type.Key!) && Holds(type.Element!) && (type.Order != MapOrder.JavaHash || HasJavaHash(type.Key!)),
+      _ => Keys(type.Element!) && (type.Order != MapOrder.JavaHash || HasJavaHash(type.Element!))
     };
   }
+
+  /// <summary>Whether a type is a map or a set in the JVM's order, or holds one: an element, a value or a key of one, an optional one.</summary>
+  /// <param name="type">The type.</param>
+  /// <returns><see langword="true"/> where <see cref="MapOrder.JavaHash"/> is part of the type.</returns>
+  public static bool IsJavaHashed(IrType type) => type.IsCollection && type.Order == MapOrder.JavaHash
+    || (type.Element is { } element && IsJavaHashed(element)) || (type.Key is { } key && IsJavaHashed(key)) || (type.Underlying is { } underlying && IsJavaHashed(underlying))
+    || (type.Signature is { } signature && signature.Parameters.Append(signature.Result).Any(IsJavaHashed));
+
+  /// <summary>
+  /// The functions, classes and globals of a module that use a map or a set in the JVM's order
+  /// (<see cref="MapOrder.JavaHash"/>, #2777), which every backend but C# refuses: a parameter, a local,
+  /// the result or a node of a function, a field of a class, a global of such a type.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <returns>Their names, empty when the module has none.</returns>
+  public static IReadOnlyList<string> JavaHashed(IrModule module) {
+    System.ArgumentNullException.ThrowIfNull(module);
+    return [
+      .. module.Functions.Where(function => function.Parameters.Concat(function.Locals).Select(local => local.Type).Append(function.ReturnType).Any(IsJavaHashed)
+        || IrTree.Nodes(function.Body).Any(node => IsJavaHashed(node.Type))).Select(function => function.Name),
+      .. module.Types.OfType<IrClassType>().Where(type => type.Fields.Any(field => IsJavaHashed(field.Type))).Select(type => type.Name),
+      .. module.Globals.Where(global => IsJavaHashed(global.Type)).Select(global => global.Name)
+    ];
+  }
+
+  /// <summary>Whether a key type has the Java hash <see cref="MapOrder.JavaHash"/> orders by: a string, a truth value, a signed integer; no enum, which the JVM hashes by identity.</summary>
+  /// <param name="key">The key type.</param>
+  /// <returns><see langword="true"/> for the key types of the order.</returns>
+  public static bool HasJavaHash(IrType key) => key.IsString || !key.IsEnum && (key.Representation == IrType.Bool
+    || key.Representation is { Kind: IrTypeKind.I8 or IrTypeKind.I16 or IrTypeKind.I32 or IrTypeKind.I64 });
 
   /// <summary>
   /// The type of a value that may be absent, as <see cref="IrCollectionOp.ListRemoveLast"/> and
@@ -227,6 +274,8 @@ public static class IrCollections {
     var element = collection.Element!;
     var key = collection.Key ?? element;
     return op switch {
+      // A map or a set of the JVM's order is made with its initial capacity (#2777).
+      IrCollectionOp.MapNew or IrCollectionOp.SetNew when collection.Order == MapOrder.JavaHash => ([IrType.I32], collection),
       IrCollectionOp.ListNew or IrCollectionOp.MapNew or IrCollectionOp.SetNew => ([], collection),
       // ListOf takes any number of elements, which the verifier counts.
       IrCollectionOp.ListOf => ([], collection),

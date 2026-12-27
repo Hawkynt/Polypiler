@@ -110,7 +110,7 @@ public sealed class KotlinLambdasTests {
   [TestCase("fun f(): Int { val g: (Int) -> Int = { it }; return g(x = 1) }", "PLY1630")]
   [TestCase("fun f(): Int { val g: (() -> Int)? = null; return g() }", "PLY1630")]
   [TestCase("fun f(g: (Unit) -> Int): Int = 1", "PLY1640")]
-  [TestCase("fun f(g: Int.() -> Int): Int = 1", "PLY1600")]
+  [TestCase("fun f(g: suspend Int.() -> Int): Int = 1", "PLY1600")]
   [TestCase("fun f(): Int { val g: (Int) -> Int = { }; return 1 }", "PLY1630")]
   [TestCase("fun f(): Int { val g: (Int) -> Int = { if (it > 0) 1 else return@g 2 }; return 1 }", "PLY1630")]
   [TestCase("fun f(): Int { val g: (Int) -> Int = g@{ if (it > 0) 1 else return@g 2 }; return g(1) }", "")]

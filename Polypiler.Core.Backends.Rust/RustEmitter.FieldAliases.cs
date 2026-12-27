@@ -35,32 +35,50 @@ public static partial class RustEmitter {
     private bool IsFieldAlias(IrLocal local) => this._arrayFacts.FieldAliases.ContainsKey(local);
 
     /// <summary>
+    /// What a call of a function value may run, as a function of its own in <see cref="FieldsTouched"/>: the body of every
+    /// lambda of the module and every function or method of it made a value - a function value is one of those (#2897).
+    /// </summary>
+    private const string Invoked = "\0invoked";
+
+    /// <summary>
     /// The fields a function touches, a fixed point over the calls of the module: a call that selects
-    /// its method by its object touches what its methods do, one of a function value may touch any.
+    /// its method by its object touches what its methods do, one of a function value what any function
+    /// value of the module may (<see cref="Invoked"/>).
     /// </summary>
     private HashSet<IrField>? FieldsTouched(string function) {
       if (this._fieldsTouched is null) {
-        var touched = this._module.Functions.ToDictionary(candidate => candidate.Name, candidate => (HashSet<IrField>?)[.. Direct(candidate)], StringComparer.Ordinal);
+        var lambdas = this._module.Functions.SelectMany(candidate => IrTree.Nodes(candidate.Body)).OfType<IrLambda>().ToList();
+        var bodies = this._module.Functions.Select(candidate => (candidate.Name, Nodes: IrTree.Nodes(candidate.Body).ToList(), Body: candidate.Body))
+          .Append((Name: Invoked, Nodes: [.. lambdas.SelectMany(lambda => IrTree.Nodes(lambda.Body))], Body: new IrBlock([.. lambdas.Select(lambda => (IrStmt)lambda.Body)])))
+          .ToList();
+        var touched = bodies.ToDictionary(body => body.Name, body => (HashSet<IrField>?)[.. Direct(body.Nodes, body.Body)], StringComparer.Ordinal);
         // A call that selects its method by its object reaches what any method of its slot does (#2549); one of a slot
         // no class of the module fills may reach anything.
-        foreach (var candidate in this._module.Functions.Where(candidate => IrTree.Nodes(candidate.Body).Any(node => node is IrInvoke
-            || node is IrMethodCall method && !Implementations(method, this._classes).Any(touched.ContainsKey))))
-          touched[candidate.Name] = null;
+        foreach (var body in bodies.Where(body => body.Nodes.Any(node => node is IrMethodCall method && !Implementations(method, this._classes).Any(touched.ContainsKey))))
+          touched[body.Name] = null;
 
+        // The functions made values, which a call of a function value may run.
+        var valued = bodies.SelectMany(body => body.Nodes).SelectMany(node => node switch {
+          IrFunctionRef reference => [reference.Function],
+          IrBoundMethod { Kind: IrMethodCallKind.Direct } bound => [bound.Method.Function],
+          IrBoundMethod bound => this._classes.SelectMany(type => type.Methods).Where(method => ReferenceEquals(method.Root, bound.Method.Root)).Select(method => method.Function),
+          _ => Enumerable.Empty<string>()
+        }).ToList();
         for (var changed = true; changed;) {
           changed = false;
-          foreach (var candidate in this._module.Functions) {
-            if (touched[candidate.Name] is not { } own)
+          foreach (var body in bodies) {
+            if (touched[body.Name] is not { } own)
               continue;
 
-            var callees = IrTree.Nodes(candidate.Body).SelectMany(node => node switch {
+            var callees = body.Nodes.SelectMany(node => node switch {
               IrCall call => [call.Function],
               IrMethodCall method => Implementations(method, this._classes),
+              IrInvoke => [Invoked],
               _ => Enumerable.Empty<string>()
-            }).Where(touched.ContainsKey);
+            }).Concat(body.Name == Invoked ? valued : []).Where(touched.ContainsKey);
             foreach (var name in callees) {
               if (touched[name] is not { } callee) {
-                touched[candidate.Name] = null;
+                touched[body.Name] = null;
                 changed = true;
                 break;
               }
@@ -77,9 +95,9 @@ public static partial class RustEmitter {
 
       return this._fieldsTouched.GetValueOrDefault(function, []);
 
-      static IEnumerable<IrField> Direct(IrFunction function)
-        => IrTree.Nodes(function.Body).OfType<IrFieldLoad>().Select(load => load.Field)
-          .Concat(ArrayOwnership.Statements(function.Body).OfType<IrFieldStore>().Select(store => store.Field));
+      static IEnumerable<IrField> Direct(IEnumerable<IrExpr> nodes, IrBlock body)
+        => nodes.OfType<IrFieldLoad>().Select(load => load.Field)
+          .Concat(ArrayOwnership.Statements(body).OfType<IrFieldStore>().Select(store => store.Field));
     }
 
     /// <summary>
@@ -117,7 +135,11 @@ public static partial class RustEmitter {
           && !IrTree.Nodes(block).All(node => node is not IrLocalRef reference || reference.Local != owner || IsFieldTarget(block, node));
         if (following is null || assigned || load.Target is not IrLocalRef)
           this.Refuse("a variable that names a field's array where the function touches the field otherwise while it lives");
-        else if (touches && this.TakesField(alias, load, following))
+        else if (touches && this.TakesField(function, alias, load, following))
+          this._takenAliases.Add(alias);
+        // A variable handed back as a whole would part from its field by a copy; one whose object nobody else can reach takes it (#2563).
+        else if (!touches && load.Target is IrLocalRef { Local: var maker } && Returned(function.Body, alias) && (!this.IsNullableArray(alias) || this.IsOptionGuard(alias))
+            && this.Confined(function, maker) && !this.TouchesField(new IrBlock(following), load.Field, maker))
           this._takenAliases.Add(alias);
         else if (touches && !direct && last.statement is not null && !this.TouchesField(new IrBlock(lived), load.Field))
           this.DropAfter(last.statement, alias);
@@ -134,10 +156,12 @@ public static partial class RustEmitter {
       // A call that selects its method by its object touches what any method of its slot may (#2549).
       bool Reaches(string function) => this.FieldsTouched(function) is not { } fields || fields.Contains(field);
       // A call of a closure a variable holds touches what the closure's body does; so does one of a closure made where it is
-      // called, the form of a statement inside an expression, data[offset++] (#2563).
+      // called, the form of a statement inside an expression, data[offset++] (#2563); one of any other function value what
+      // a function value of the module may (#2897).
       return IrTree.Nodes(block).Any(node => node is IrFieldLoad other && other.Field == field && Same(other.Target)
           || node is IrInvoke invoke && (invoke.Callee is IrLambda made ? this.TouchesField(made.Body, field, owner)
-            : invoke.Callee is not IrLocalRef { Local: var held } || !this._heldLambdas.TryGetValue(held, out var lambda) || this.TouchesField(lambda.Body, field, owner))
+            : invoke.Callee is IrLocalRef { Local: var held } && this._heldLambdas.TryGetValue(held, out var lambda) ? this.TouchesField(lambda.Body, field, owner)
+            : Reaches(Invoked))
           || node is IrMethodCall method && Given(method) && Implementations(method, this._classes).Any(Reaches)
           || node is IrCall call && Given(call) && Reaches(call.Function))
         || ArrayOwnership.Statements(block).Any(statement => statement is IrFieldStore store && store.Field == field && Same(store.Target));
@@ -155,18 +179,95 @@ public static partial class RustEmitter {
     /// object another array, and nothing before it touches the field - the field's old array is then the variable's
     /// alone, as .NET has it once the field holds the new one. One that may be null takes the field's <c>Option</c>.
     /// </summary>
-    private bool TakesField(IrLocal alias, IrFieldLoad load, IReadOnlyList<IrStmt> following) {
+    private bool TakesField(IrFunction function, IrLocal alias, IrFieldLoad load, IReadOnlyList<IrStmt> following) {
       if (load.Target is not IrLocalRef { Local: var owner } || this.IsNullableArray(alias) && !this.IsOptionGuard(alias))
         return false;
 
       var store = following.ToList().FindIndex(statement => statement is IrFieldStore { Target: IrLocalRef target } stored && ReferenceEquals(target.Local, owner) && stored.Field == load.Field);
+      // An object the function makes and keeps to itself, whose field nothing touches once the variable has it: nobody can
+      // see the field again, so the variable may take its array (#2563, ecc/parvaresh-vardy-code.js).
       if (store < 0)
-        return false;
+        return this.Confined(function, owner) && !this.TouchesField(new IrBlock(following), load.Field, owner);
 
       var before = new List<IrStmt>(following.Take(store)) { new IrExprStmt(((IrFieldStore)following[store]).Value) };
       return !this.TouchesField(new IrBlock(before), load.Field)
         && !ArrayOwnership.Statements(new IrBlock(before)).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, owner));
     }
+
+    /// <summary>
+    /// Whether a variable holds an object its function makes and that no other code can reach once the function returns: declared
+    /// once with a new object and never assigned, named only to read or store its fields and to be given to functions of the module - its
+    /// constructor and the methods called directly among them, which are such functions once objects are lowered - that do the same with it (#2563).
+    /// </summary>
+    private bool Confined(IrFunction function, IrLocal owner) {
+      var statements = ArrayOwnership.Statements(function.Body).ToList();
+      var declares = statements.OfType<IrDeclare>().Where(declare => ReferenceEquals(declare.Local, owner)).ToList();
+      if (declares is not [{ Initializer: { } made }] || !this.Made(made)
+          || statements.Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, owner)))
+        return false;
+
+      return this.KeepsTo(function.Body, expression => expression is IrLocalRef { Local: var named } && ReferenceEquals(named, owner), []);
+    }
+
+    /// <summary>
+    /// Whether an expression makes a new object no other code holds: a new object of a class of the module whose constructor keeps it
+    /// to itself, or a call of the maker of such objects, which declares one, keeps it to itself and hands it back (#2563).
+    /// </summary>
+    private bool Made(IrExpr value) {
+      if (value is IrNew creation)
+        return creation.Type.ClassType is { IsLibrary: false } && this.KeptBy(creation.Constructor.Function, 0, []);
+      if (value is not IrCall call || this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is not { } maker)
+        return false;
+
+      if (maker.Body.Statements is not [IrDeclare { Local: var made, Initializer: { } initializer }, .., IrReturn { Value: IrLocalRef { Local: var returned } } giveBack]
+          || !ReferenceEquals(made, returned) || !this.Made(initializer)
+          || ArrayOwnership.Statements(maker.Body).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, made)))
+        return false;
+
+      var rest = new IrBlock([.. maker.Body.Statements.Skip(1).SkipLast(1)]);
+      return ArrayOwnership.Statements(maker.Body).Count(statement => statement is IrReturn) == 1
+        && this.KeepsTo(rest, expression => expression is IrLocalRef { Local: var named } && ReferenceEquals(named, made), []);
+    }
+
+    /// <summary>Whether a parameter of a function of the module is used only as <see cref="KeepsTo"/> allows: the object stays where it was.</summary>
+    private bool KeptBy(string name, int index, HashSet<(string, int)> visiting) {
+      if (!visiting.Add((name, index)))
+        return true;
+
+      var callee = this._module.Functions.FirstOrDefault(function => function.Name == name);
+      if (callee is null || index >= callee.Parameters.Count)
+        return false;
+
+      var parameter = callee.Parameters[index];
+      return !ArrayOwnership.Statements(callee.Body).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, parameter))
+        && this.KeepsTo(callee.Body, expression => expression is IrLocalRef { Local: var named } && ReferenceEquals(named, parameter), visiting);
+    }
+
+    /// <summary>Whether a body names an object only as the target of a field read or store, or as an argument a callee keeps to itself; no closure is made there.</summary>
+    private bool KeepsTo(IrBlock body, Func<IrExpr, bool> names, HashSet<(string, int)> visiting) {
+      var nodes = IrTree.Nodes(body).ToList();
+      if (nodes.Any(node => node is IrLambda))
+        return false;
+
+      bool Kept(IrExpr parent, IrExpr operand) => parent switch {
+        IrFieldLoad load => ReferenceEquals(load.Target, operand),
+        IrCall call => Position(call.Arguments, operand) is >= 0 and var at && this.KeptBy(call.Function, at, visiting),
+        _ => false
+      };
+      return nodes.All(parent => IrTree.Operands(parent).All(operand => !names(operand) || Kept(parent, operand)))
+        && ArrayOwnership.Statements(body).All(statement => IrTree.Expressions(statement).All(root => !names(root) || statement is IrFieldStore store && ReferenceEquals(store.Target, root)));
+
+      static int Position(IReadOnlyList<IrExpr> arguments, IrExpr argument) {
+        for (var at = 0; at < arguments.Count; ++at)
+          if (ReferenceEquals(arguments[at], argument))
+            return at;
+        return -1;
+      }
+    }
+
+    /// <summary>Whether a block hands a variable back as a whole, <c>return best;</c>.</summary>
+    private static bool Returned(IrBlock body, IrLocal local)
+      => ArrayOwnership.Statements(body).Any(statement => statement is IrReturn { Value: IrLocalRef { Local: var returned } } && ReferenceEquals(returned, local));
 
     /// <summary>Whether a node is the object or struct of a field read or written in a block, not a value of its own.</summary>
     private static bool IsFieldTarget(IrBlock block, IrExpr node)

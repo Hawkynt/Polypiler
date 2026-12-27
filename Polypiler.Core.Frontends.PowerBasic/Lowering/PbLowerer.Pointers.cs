@@ -53,7 +53,7 @@ internal sealed partial class PbLowerer {
 
   /// <summary>Whether a value of a type can lie in memory: a number other than <c>EXT</c>, a string of a size of its own, or a record of them.</summary>
   private static bool LiesInMemory(PbType type)
-    => type.Record is { } record ? record.Ordered.All(field => LiesInMemory(field.Type)) : type.IsSized || type.IsNumeric && type.Kind != PbKind.Ext;
+    => type.Record is { } record ? record.Ordered.All(field => LiesInMemory(field.Type)) : type.IsSized || type.IsNumeric && type.Kind is not (PbKind.Ext or PbKind.Bcd);
 
   /// <summary>A variable of the main program whose address the program takes, in a segment of its own; <see langword="null"/> for any other.</summary>
   private PbSlot? AddressedVariable(string name, PbType type, PbAt at) {

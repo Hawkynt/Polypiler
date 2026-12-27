@@ -188,6 +188,22 @@ public sealed class IrBlockValueTests {
     Lowered(Module([u], new IrAssign(Y, new IrConditional(R(Flag), new IrBlockValue(body, R(u)), I(4)))), 503, 504);
   }
 
+  /// <summary>The variable a loop over a collection binds in the body goes into the lambda with the body, as a declared one does (#2924).</summary>
+  [Test]
+  public void TheVariableOfALoopOfTheBody_IsTheLambdas() {
+    var (u, list, element) = (new IrLocal("u", IrType.I32), new IrLocal("l", IrType.List(IrType.I32)), new IrLocal("e", IrType.I32));
+    IrStmt Added(int value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [R(list), I(value)]));
+    var body = new IrBlock([
+      new IrDeclare(u, I(0)),
+      new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, list.Type, [])),
+      Added(2),
+      Added(3),
+      new IrForEachCollection(R(list), EnumerationMode.Checked, element, null, new IrBlock([new IrAssign(u, Add(R(u), R(element)))]))
+    ]);
+    var lowered = Lowered(Module([u, list, element], new IrAssign(Y, new IrConditional(R(Flag), new IrBlockValue(body, R(u)), I(4)))), 505, 504);
+    Assert.That(lowered.Functions[0].Locals, Has.No.Member(element));
+  }
+
   [Test]
   public void AModuleWithoutBlockValues_IsReturnedAsItIs() {
     var module = Module([], new IrAssign(Y, I(1)));
@@ -385,16 +401,11 @@ public sealed class IrBlockValueTests {
     Assert.That(Polypiler.Core.Recognize.IrShape.IsSideEffectFree(new IrBinary(IrBinaryOp.Add, I(1), PostIncrement())), Is.False);
   }
 
-  /// <summary>The rules leave a function with a block value as it is; the passes after legalization a module that still holds one, which is refused.</summary>
+  /// <summary>The passes after legalization leave a module that still holds a block value, which is refused, as it is; the rules look into one (#2019).</summary>
   [Test]
-  public void TheOptimizer_LeavesAFunctionWithABlockValue_AsItIs() {
+  public void ThePassesAfterLegalization_LeaveAModuleWithABlockValue_AsItIs() {
     var condition = new IrBinary(IrBinaryOp.LogicalAnd, R(Flag), new IrBinary(IrBinaryOp.Greater, PostIncrement(), I(2)));
     var module = Module([T], new IrAssign(Y, Add(I(2), I(3))), new IrIf(condition, new IrBlock([new IrAssign(Y, I(1))]), null));
-    var other = new IrFunction("G", true, IrType.I32, [], [], new IrBlock([new IrReturn(Add(I(2), I(3)))]));
-    module = module with { Functions = [.. module.Functions, other] };
-    var optimized = Optimizer.Run(module, new OptimizerOptions());
-    Assert.That(F(optimized.Module), Is.SameAs(F(module)));
-    Assert.That(optimized.Applications.Select(application => application.Function), Has.No.Member("F"));
     var passed = IrPassPipeline.Default.Run(module, new OptimizerOptions());
     Assert.That((passed.Module, passed.Applications.Count), Is.EqualTo((module, 0)));
   }

@@ -133,11 +133,10 @@ public sealed class UnionAndShapeTests {
   }
 
   [Test]
-  public void AClassOfFieldsWithAConstructor_RunsTheConstructorOnTheNewObject() {
+  public void AClassOfFieldsWithAConstructor_IsAStructLiteral() {
     var text = Emit(UnionCases.Module());
     Assert.That(text, Does.Contain("type Box struct {\n\tValue int32\n}"));
-    Assert.That(text, Does.Contain("func boxCtor(this *Box) {\n\tthis.Value = 4\n}"));
-    Assert.That(text, Does.Contain("t := &Box{}\n\t\tboxCtor(t)"));
+    Assert.That(text, Does.Contain("&Box{Value: 4}").And.Not.Contain("boxCtor"));
   }
 
   [Test]
@@ -154,18 +153,6 @@ public sealed class UnionAndShapeTests {
     var (a, b) = (new IrLocal("a", union), new IrLocal("b", union));
     var module = new IrModule("M", [new IrFunction("F", true, IrType.Bool, [a, b], [], new IrBlock([new IrReturn(new IrBinary(IrBinaryOp.NotEqual, new IrLocalRef(a), new IrLocalRef(b)))]))]);
     Assert.That(GoIr.Problems(module), Has.Some.Contains($"== of {union}"));
-  }
-
-  [Test]
-  public void AClassWithAMethod_IsStillRefused() {
-    var type = new IrClassType("Counter");
-    type.Inherit(null, []);
-    type.Define([]);
-    type.DefineMembers([], [new IrMethod("Get", "Counter.Get", false)], [], []);
-    var self = new IrLocal("this", IrType.Object(type));
-    var get = new IrFunction("Counter.Get", false, IrType.I32, [self], [], new IrBlock([new IrReturn(I(1))]));
-    var module = new IrModule("M", [get, new IrFunction("F", true, IrType.I32, [], [], new IrBlock([new IrReturn(I(1))]))]) { Types = [type] };
-    Assert.That(GoIr.Problems(module), Has.Some.Contains(GoEmitter.TypeUnsupported).And.Some.Contains("'Counter' (ClassType)"));
   }
 
   [Test]

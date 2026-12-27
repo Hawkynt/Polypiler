@@ -581,6 +581,9 @@ public sealed class CSharpCapabilities {
     // The lazy sequences of #1327.
     .. CSharpSequenceRows.All,
 
+    // The streams of bytes of #378 and #2745.
+    .. CSharpStreamRows.All,
+
     // The async functions of #1330.
     .. CSharpAsyncRows.All,
 

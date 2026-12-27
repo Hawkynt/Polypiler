@@ -79,6 +79,12 @@ internal sealed partial class KotlinLowerer {
       }
 
       var nullable = Nullable(value.Type, receiver);
+      if (Terminates(needed)) {
+        // A body that ends in a jump, x?.let { return it }: the value is none wherever it goes on (#2698).
+        this._pending.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(bind)), new IrBlock(needed), null));
+        return new IrNone(nullable);
+      }
+
       var result = this.NewLocal("safe", nullable);
       this._pending.Add(new IrDeclare(result, new IrNone(nullable)));
       this._pending.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(bind)), new IrBlock([.. needed, new IrAssign(result, AsNullable(value, nullable))]), null));
@@ -122,6 +128,13 @@ internal sealed partial class KotlinLowerer {
     var fallback = binary.Right is KThrowExpression raise
       ? new IrThrowExpression(underlying, this.Expression(raise.Value, null))
       : this.Expression(binary.Right, expected is { IsOptional: true } ? expected : underlying);
+    // Objects of two classes: the nearest supertype both have (#2921), Movie? ?: Show? an Item?.
+    if (fallback is not IrThrowExpression && this.SharedSupertype(left.Type, fallback.Type) is { Underlying: { } common } shared && common != underlying) {
+      left = this.Coerce(left, shared, binary.Left);
+      underlying = common;
+      fallback = this.Coerce(fallback, fallback.Type.IsOptional ? shared : common, binary.Right);
+    }
+
     if (fallback.Type.IsOptional && fallback.Type != left.Type)
       throw Refuse(KotlinFrontend.Type, binary, $"the elvis operator of a {left.Type} and a {fallback.Type}, whose common type the imported subset does not have");
 

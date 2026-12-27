@@ -1,0 +1,20 @@
+# The corpus of the tests of the C# corpus harness (#2886): one file, Mini.cs, as if imported at a pin.
+schema: 1
+repositories:
+  - name: mini/csharp
+    url: https://example.invalid/mini.git
+    commit: 0123456789abcdef0123456789abcdef01234567
+    licence: LGPL-3.0-or-later
+    licenceFiles: [LICENSE]
+fixtures:
+  - id: mini.csharp
+    repository: mini/csharp
+    path: src/Mini.cs
+    export: Mixer
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: embedded, source: 'the sum of 1, 2 and 3' }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: []

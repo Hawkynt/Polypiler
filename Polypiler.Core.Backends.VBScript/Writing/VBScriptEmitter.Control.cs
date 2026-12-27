@@ -170,7 +170,7 @@ public static partial class VBScriptEmitter {
 
     private void EmitStore(IrStore store, StringBuilder text, int indent) {
       var pad = Indent(indent);
-      store = store with { Array = this.StoredInto(store.Array, text, indent) };
+      store = this.Ordered(store with { Array = this.StoredInto(store.Array, text, indent) }, text, indent);
       var idx = this.EmitExpr(store.Index, text, indent);
       var val = this.CopyIfStruct(store.Value.Type, this.EmitExpr(store.Value, text, indent), text, indent);
 
@@ -246,7 +246,7 @@ public static partial class VBScriptEmitter {
     private void EmitFieldStore(IrFieldStore store, StringBuilder text, int indent) {
       var pad = Indent(indent);
       this.RefuseArrayCopy(store, store.Value, $"the field {store.Field.Name}", store.Field);
-      var target = this.EmitPlace(store.Target, text, indent);
+      var target = this.EmitPlace(this.OrderedPlace(store.Target, store.Value, text, indent), text, indent);
       if (this.IsShared(store.Field)) {
         text.Append(SetHolder(target + "." + this.FieldName(store.Target.Type, store.Field), this.EmitHolder(store.Value, text, indent), pad));
         return;
@@ -258,6 +258,7 @@ public static partial class VBScriptEmitter {
 
     private void EmitExprStatement(IrExpr expr, StringBuilder text, int indent) {
       var pad = Indent(indent);
+      expr = this.Ordered(expr, text, indent);
       if (expr is IrCall call) {
         if (IrExceptionClass.All.SelectMany(c => c.Constructors).Any(c => c.Function == call.Function)) {
           var self = this.EmitExpr(call.Arguments[0], text, indent);

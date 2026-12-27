@@ -39,6 +39,9 @@ public sealed record KTypeRef(string Name, IReadOnlyList<KTypeRef> Arguments, bo
   /// </summary>
   public bool IsFunction { get; init; }
 
+  /// <summary>The receiver of a function type with one, <c>R.(A) -&gt; T</c>; <see langword="null"/> for any other type.</summary>
+  public KTypeRef? Receiver { get; init; }
+
 }
 
 #region Expressions
@@ -200,6 +203,9 @@ public sealed record KLambda(IReadOnlyList<KParameter> Parameters, IReadOnlyList
   /// <summary>The label written before the lambda, <c>label@{ … }</c>; <see langword="null"/> where none is.</summary>
   public string? Label { get; init; }
 
+  /// <summary>Whether it stands where a function type with a receiver is declared or taken, <c>val u: R.() -&gt; Unit = { … }</c>, which makes the receiver its <c>this</c>.</summary>
+  public bool WithReceiver { get; init; }
+
 }
 
 /// <summary><c>*array</c>, an argument spread into a <c>vararg</c> parameter.</summary>
@@ -228,7 +234,12 @@ public abstract record KStatement : KNode;
 public sealed record KBlock(IReadOnlyList<KStatement> Statements) : KStatement;
 
 /// <summary><c>val name: T = value</c> or <c>var …</c>.</summary>
-public sealed record KVariable(bool Mutable, string Name, KTypeRef? Type, KExpression? Initializer) : KStatement;
+public sealed record KVariable(bool Mutable, string Name, KTypeRef? Type, KExpression? Initializer) : KStatement {
+
+  /// <summary>The expression after <c>by</c> of a local delegated property, <c>val x by lazy { … }</c>; <see langword="null"/> for any other variable.</summary>
+  public KExpression? Delegate { get; init; }
+
+}
 
 /// <summary>A destructuring declaration, <c>val (a, b) = value</c>: each name the value's <c>componentN()</c>, <c>_</c> none.</summary>
 /// <param name="Mutable">Whether the variables are <c>var</c>.</param>
@@ -275,6 +286,10 @@ public sealed record KReturn(KExpression? Value) : KStatement {
 
 /// <summary>A local function.</summary>
 public sealed record KLocalFunction(KFunction Function) : KStatement;
+
+/// <summary>A class or an interface declared in a body, <c>data class P(val x: Int)</c>.</summary>
+/// <param name="Class">The declaration.</param>
+public sealed record KLocalClass(KClass Class) : KStatement;
 
 #endregion
 

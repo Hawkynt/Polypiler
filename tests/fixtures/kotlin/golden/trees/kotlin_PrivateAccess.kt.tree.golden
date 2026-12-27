@@ -1,0 +1,76 @@
+KFile(At: 0:0, Declarations: [
+  KObject(At: 7:1, Members: [
+    KFunction(At: 8:5, Expression: KBinary(At: 8:57, Left: KBinary(At: 8:52, Left: KBinary(At: 8:48, Left: KName(At: 8:46, Name: "a"), Operator: "+", Right: KName(At: 8:50, Name: "b")), Operator: "+", Right: KInteger(At: 8:54, Value: 1)), Operator: "shr", Right: KInteger(At: 8:61, Value: 1)), Modifiers: [
+      "private"], Name: "pavg", Parameters: [
+      KParameter(At: 8:22, Name: "a", Type: KTypeRef(At: 8:25, Name: "Int"))
+      KParameter(At: 8:30, Name: "b", Type: KTypeRef(At: 8:33, Name: "Int"))], Result: KTypeRef(At: 8:39, Name: "Int"))
+    KFunction(At: 10:5, Body: KBlock(At: 10:29, Statements: [
+      KLocalFunction(At: 11:9, Function: KFunction(At: 11:9, Expression: KBinary(At: 11:52, Left: KCall(Arguments: [
+        KName(At: 11:46, Name: "x")
+        KName(At: 11:49, Name: "y")], At: 11:45, Callee: KName(At: 11:41, Name: "pavg")), Operator: "+", Right: KCall(Arguments: [
+        KName(At: 11:59, Name: "y")
+        KBinary(At: 11:64, Left: KName(At: 11:62, Name: "x"), Operator: "+", Right: KInteger(At: 11:66, Value: 1))], At: 11:58, Callee: KName(At: 11:54, Name: "pavg"))), Name: "pair", Parameters: [
+        KParameter(At: 11:18, Name: "x", Type: KTypeRef(At: 11:21, Name: "Int"))
+        KParameter(At: 11:26, Name: "y", Type: KTypeRef(At: 11:29, Name: "Int"))], Result: KTypeRef(At: 11:35, Name: "Int")))
+      KReturn(At: 12:9, Value: KBinary(At: 12:31, Left: KCall(Arguments: [
+        KName(At: 12:21, Name: "n")
+        KBinary(At: 12:26, Left: KName(At: 12:24, Name: "n"), Operator: "*", Right: KInteger(At: 12:28, Value: 3))], At: 12:20, Callee: KName(At: 12:16, Name: "pair")), Operator: "-", Right: KCall(Arguments: [
+        KBinary(At: 12:40, Left: KName(At: 12:38, Name: "n"), Operator: "-", Right: KInteger(At: 12:42, Value: 1))
+        KInteger(At: 12:45, Value: 2)], At: 12:37, Callee: KName(At: 12:33, Name: "pair"))))]), Name: "smooth", Parameters: [
+      KParameter(At: 10:16, Name: "n", Type: KTypeRef(At: 10:19, Name: "Int"))], Result: KTypeRef(At: 10:25, Name: "Int"))
+    KClass(At: 15:5, Constructor: [
+      KClassParameter(At: 15:21, Binding: "val", Modifiers: [
+        "private"], Name: "bias", Type: KTypeRef(At: 15:39, Name: "Int"))], Members: [
+      KFunction(At: 16:9, Expression: KBinary(At: 16:70, Left: KCall(Arguments: [
+        KName(At: 16:61, Name: "a")
+        KName(At: 16:64, Name: "b")
+        KName(At: 16:67, Name: "c")], At: 16:60, Callee: KName(At: 16:53, Name: "midPred")), Operator: "+", Right: KName(At: 16:72, Name: "bias")), Name: "estimate", Parameters: [
+        KParameter(At: 16:22, Name: "a", Type: KTypeRef(At: 16:25, Name: "Int"))
+        KParameter(At: 16:30, Name: "b", Type: KTypeRef(At: 16:33, Name: "Int"))
+        KParameter(At: 16:38, Name: "c", Type: KTypeRef(At: 16:41, Name: "Int"))], Result: KTypeRef(At: 16:47, Name: "Int"))], Name: "Estimator")
+    KFunction(At: 19:5, Expression: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 19:68, Name: "a")
+        KName(At: 19:71, Name: "b")], At: 19:67, Callee: KName(At: 19:62, Name: "minOf"))
+      KCall(Arguments: [
+        KCall(Arguments: [
+          KName(At: 19:87, Name: "a")
+          KName(At: 19:90, Name: "b")], At: 19:86, Callee: KName(At: 19:81, Name: "maxOf"))
+        KName(At: 19:94, Name: "c")], At: 19:80, Callee: KName(At: 19:75, Name: "minOf"))], At: 19:61, Callee: KName(At: 19:56, Name: "maxOf")), Modifiers: [
+      "private"], Name: "midPred", Parameters: [
+      KParameter(At: 19:25, Name: "a", Type: KTypeRef(At: 19:28, Name: "Int"))
+      KParameter(At: 19:33, Name: "b", Type: KTypeRef(At: 19:36, Name: "Int"))
+      KParameter(At: 19:41, Name: "c", Type: KTypeRef(At: 19:44, Name: "Int"))], Result: KTypeRef(At: 19:50, Name: "Int"))], Name: "Filters")
+  KClass(At: 22:1, Constructor: [
+    KClassParameter(At: 22:14, Binding: "val", Modifiers: [
+      "private"], Name: "start", Type: KTypeRef(At: 22:33, Name: "Int"))], Members: [
+    KProperty(At: 23:5, Initializer: KInteger(At: 23:26, Value: 0), Modifiers: [
+      "private"], Mutable: true, Name: "served")
+    KFunction(At: 25:5, Expression: KBinary(At: 25:37, Left: KName(At: 25:31, Name: "start"), Operator: "+", Right: KBinary(At: 25:46, Left: KName(At: 25:39, Name: "served"), Operator: "*", Right: KInteger(At: 25:48, Value: 2))), Modifiers: [
+      "private"], Name: "step", Result: KTypeRef(At: 25:25, Name: "Int"))
+    KFunction(At: 27:5, Body: KBlock(At: 27:21, Statements: [
+      KLocalFunction(At: 28:9, Function: KFunction(At: 28:9, Body: KBlock(At: 28:25, Statements: [
+        KVariable(At: 29:13, Initializer: KCall(At: 29:25, Callee: KName(At: 29:21, Name: "step")), Name: "v")
+        KExpressionStatement(At: 30:13, Expression: KPostfix(At: 30:19, Operand: KName(At: 30:13, Name: "served"), Operator: "++"))
+        KReturn(At: 31:13, Value: KName(At: 31:20, Name: "v"))]), Name: "take", Result: KTypeRef(At: 28:21, Name: "Int")))
+      KReturn(At: 33:9, Value: KCall(At: 33:20, Callee: KName(At: 33:16, Name: "take")))]), Name: "next", Result: KTypeRef(At: 27:17, Name: "Int"))
+    KClass(At: 36:5, Members: [
+      KFunction(At: 37:9, Expression: KBinary(At: 37:50, Left: KBinary(At: 37:45, Left: KMember(At: 37:37, Name: "served", Receiver: KName(At: 37:36, Name: "s")), Operator: "*", Right: KInteger(At: 37:47, Value: 10)), Operator: "+", Right: KMember(At: 37:53, Name: "start", Receiver: KName(At: 37:52, Name: "s"))), Name: "peek", Parameters: [
+        KParameter(At: 37:18, Name: "s", Type: KTypeRef(At: 37:21, Name: "Source"))], Result: KTypeRef(At: 37:30, Name: "Int"))], Name: "Probe")], Name: "Source")
+  KFunction(At: 41:1, Body: KBlock(At: 41:29, Statements: [
+    KVariable(At: 42:5, Initializer: KCall(Arguments: [
+      KBinary(At: 42:33, Left: KName(At: 42:31, Name: "n"), Operator: "and", Right: KInteger(At: 42:37, Value: 7))], At: 42:30, Callee: KMember(At: 42:20, Name: "Estimator", Receiver: KName(At: 42:13, Name: "Filters"))), Name: "e")
+    KReturn(At: 43:5, Value: KBinary(At: 43:80, Left: KBinary(At: 43:51, Left: KBinary(At: 43:45, Left: KBinary(At: 43:16, Left: KString(At: 43:12, Value: "<"), Operator: "+", Right: KCall(Arguments: [
+      KBinary(At: 43:35, Left: KName(At: 43:33, Name: "n"), Operator: "and", Right: KInteger(At: 43:39, Value: 1023))], At: 43:32, Callee: KMember(At: 43:25, Name: "smooth", Receiver: KName(At: 43:18, Name: "Filters")))), Operator: "+", Right: KString(At: 43:47, Value: " ")), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 43:64, Name: "n")
+      KBinary(At: 43:69, Left: KName(At: 43:67, Name: "n"), Operator: "shr", Right: KInteger(At: 43:73, Value: 2))
+      KPrefix(At: 43:76, Operand: KName(At: 43:77, Name: "n"), Operator: "-")], At: 43:63, Callee: KMember(At: 43:54, Name: "estimate", Receiver: KName(At: 43:53, Name: "e")))), Operator: "+", Right: KString(At: 43:82, Value: ">")))]), Name: "filters", Parameters: [
+    KParameter(At: 41:13, Name: "n", Type: KTypeRef(At: 41:16, Name: "Int"))], Result: KTypeRef(At: 41:22, Name: "String"))
+  KFunction(At: 46:1, Body: KBlock(At: 46:29, Statements: [
+    KVariable(At: 47:5, Initializer: KCall(Arguments: [
+      KBinary(At: 47:22, Left: KName(At: 47:20, Name: "n"), Operator: "and", Right: KInteger(At: 47:26, Value: 255))], At: 47:19, Callee: KName(At: 47:13, Name: "Source")), Name: "s")
+    KVariable(At: 48:5, Initializer: KCall(At: 48:23, Callee: KMember(At: 48:18, Name: "next", Receiver: KName(At: 48:17, Name: "s"))), Name: "first")
+    KVariable(At: 49:5, Initializer: KCall(At: 49:24, Callee: KMember(At: 49:19, Name: "next", Receiver: KName(At: 49:18, Name: "s"))), Name: "second")
+    KReturn(At: 50:5, Value: KBinary(At: 50:70, Left: KBinary(At: 50:45, Left: KBinary(At: 50:39, Left: KBinary(At: 50:30, Left: KBinary(At: 50:24, Left: KBinary(At: 50:16, Left: KString(At: 50:12, Value: "<"), Operator: "+", Right: KName(At: 50:18, Name: "first")), Operator: "+", Right: KString(At: 50:26, Value: " ")), Operator: "+", Right: KName(At: 50:32, Name: "second")), Operator: "+", Right: KString(At: 50:41, Value: " ")), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 50:67, Name: "s")], At: 50:66, Callee: KMember(At: 50:61, Name: "peek", Receiver: KCall(At: 50:59, Callee: KMember(At: 50:53, Name: "Probe", Receiver: KName(At: 50:47, Name: "Source")))))), Operator: "+", Right: KString(At: 50:72, Value: ">")))]), Name: "sources", Parameters: [
+    KParameter(At: 46:13, Name: "n", Type: KTypeRef(At: 46:16, Name: "Int"))], Result: KTypeRef(At: 46:22, Name: "String"))], Package: "privateaccess")

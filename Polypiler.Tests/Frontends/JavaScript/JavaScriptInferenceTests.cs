@@ -375,7 +375,7 @@ public sealed class JavaScriptInferenceTests {
 
   /// <summary>What is no number and no table of numbers is no constant: its name is unknown to the functions; an operation is a computed variable of the module (#1410).</summary>
   [TestCase("const C = null;")]
-  [TestCase("const C = new Map([1]);")]
+  [TestCase("const C = new WeakMap();")]
   [TestCase("const { C } = { C: 1 };")]
   [TestCase("{ const C = 2; }")]
   [TestCase("(function () { const C = 1; if (true) { } })(); const C = 2;")]

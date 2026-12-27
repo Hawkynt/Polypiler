@@ -11,6 +11,7 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Go.Printing;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.Go;
 
@@ -29,6 +30,9 @@ internal static class GoDriver {
     func show(v any) string {
     	if v == nil {
     		return "void"
+    	}
+    	if big, ok := v.(*big.Int); ok {
+    		return big.String()
     	}
     	value := reflect.ValueOf(v)
     	switch value.Kind() {
@@ -74,7 +78,7 @@ internal static class GoDriver {
     		text = strings.TrimPrefix(err.Error(), "runtime error: ")
     	}
     	switch {
-    	case text == "integer divide by zero":
+    	case text == "integer divide by zero", text == "division by zero":
     		return "trap: divide by zero"
     	case strings.HasPrefix(text, "index out of range"), strings.HasPrefix(text, "slice bounds out of range"):
     		return "trap: index out of range"
@@ -82,7 +86,7 @@ internal static class GoDriver {
     		return "trap: integer overflow"
     	case strings.HasPrefix(text, "invalid memory address"):
     		return "trap: null reference"
-    	case text == "integer overflow", text == "divide by zero", text == "invalid operation", text == "index out of range", text == "argument out of range", text == "missing value":
+    	case text == "integer overflow", text == "divide by zero", text == "invalid operation", text == "index out of range", text == "argument out of range", text == "missing value", text == "invalid cast", text == "null reference", text == "key not found", text == "duplicate key":
     		return "trap: " + text
     	}
     	return "exception: " + text
@@ -134,14 +138,49 @@ internal static class GoDriver {
     }
   }
 
+  /// <summary>
+  /// Vets a generated module, builds a program of the test's own on it and runs the program once for each
+  /// list of arguments; its streams, its exit status and its environment are the test's.
+  /// </summary>
+  /// <param name="files">The files of the generated module.</param>
+  /// <param name="main">The Go text of the program, which imports the package as <c>polytest/gen</c>.</param>
+  /// <param name="environment">The variables of the environment the program is given besides those of the test.</param>
+  /// <param name="runs">The arguments of each run.</param>
+  /// <returns>The exit status and both streams of each run.</returns>
+  public static IReadOnlyList<(int ExitCode, string Output, string Errors)> Programs(IReadOnlyList<GeneratedFile> files, string main, IReadOnlyDictionary<string, string> environment, params string[][] runs) {
+    var directory = Directory.CreateTempSubdirectory("polypiler-go-program-").FullName;
+    try {
+      var package = Directory.CreateDirectory(Path.Combine(directory, "gen")).FullName;
+      foreach (var file in files.Where(file => file.Path.EndsWith(".go", StringComparison.Ordinal)))
+        File.WriteAllText(Path.Combine(package, file.Path), file.Content);
+
+      var version = files.Single(file => file.Path == "go.mod").Content.Split('\n').Single(line => line.StartsWith("go ", StringComparison.Ordinal));
+      File.WriteAllText(Path.Combine(directory, "go.mod"), $"module polytest\n\n{version}\n");
+      File.WriteAllText(Path.Combine(directory, "main.go"), main);
+      Assert.That(Run(package, "vet", "."), Is.EqualTo((0, "")), "go vet");
+      Assert.That(Execute("gofmt", directory, "-l", package).Output.Trim(), Is.Empty, "gofmt -l lists the generated files");
+      var program = Path.Combine(directory, OperatingSystem.IsWindows() ? "program.exe" : "program");
+      Assert.That(Run(directory, "build", "-o", program, "."), Is.EqualTo((0, "")), "go build");
+      return [.. runs.Select(arguments => Execute(program, directory, environment, arguments))];
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
   /// <summary>Runs a <c>go</c> command in a folder and returns its exit code and output, both streams.</summary>
   public static (int ExitCode, string Output) Run(string directory, params string[] arguments) {
     var result = Execute("go", directory, arguments);
     return (result.ExitCode, result.Output + result.Errors);
   }
 
-  private static (int ExitCode, string Output, string Errors) Execute(string program, string directory, params string[] arguments) {
-    var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = directory };
+  private static (int ExitCode, string Output, string Errors) Execute(string program, string directory, params string[] arguments)
+    => Execute(program, directory, new Dictionary<string, string>(), arguments);
+
+  private static (int ExitCode, string Output, string Errors) Execute(string program, string directory, IReadOnlyDictionary<string, string> environment, string[] arguments) {
+    var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, UseShellExecute = false, WorkingDirectory = directory };
+    foreach (var (name, value) in environment)
+      start.Environment[name] = value;
+
     foreach (var argument in arguments)
       start.ArgumentList.Add(argument);
 
@@ -149,11 +188,10 @@ internal static class GoDriver {
     start.Environment["GOPROXY"] = "off";
     start.Environment["GOFLAGS"] = "-mod=mod";
     start.Environment["CGO_ENABLED"] = "0";
-    using var process = Process.Start(start)!;
-    var output = process.StandardOutput.ReadToEndAsync();
-    var errors = process.StandardError.ReadToEndAsync();
-    process.WaitForExit();
-    return (process.ExitCode, output.Result, errors.Result);
+    var process = ChildProcess.Run(start);
+    var output = process.Stdout;
+    var errors = process.Stderr;
+    return (process.ExitCode, output, errors);
   }
 
   /// <summary>
@@ -163,7 +201,7 @@ internal static class GoDriver {
   /// reflection gives it, and calls it.
   /// </summary>
   private static string Driver(IReadOnlyDictionary<string, string> names, IReadOnlyList<PrototypeCall> calls) {
-    var text = new StringBuilder("package main\n\nimport (\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"math\"\n\t\"os\"\n\t\"reflect\"\n\t\"strconv\"\n\t\"strings\"\n\n\tgen \"polytest/gen\"\n)\n\n");
+    var text = new StringBuilder("package main\n\nimport (\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"math\"\n\t\"math/big\"\n\t\"os\"\n\t\"reflect\"\n\t\"strconv\"\n\t\"strings\"\n\n\tgen \"polytest/gen\"\n)\n\n");
     text.Append("func call(name string, args []json.RawMessage) string {\n\tswitch name {\n");
     foreach (var method in calls.Select(call => call.Method).Distinct(StringComparer.Ordinal))
       text.Append($"\tcase {GoPrinter.Quote(method)}:\n\t\treturn invoke(reflect.ValueOf(gen.{names[method]}), args)\n");
@@ -211,6 +249,9 @@ internal static class GoDriver {
       		var text string
       		json.Unmarshal(raw, &text)
       		switch target.Kind() {
+      		case reflect.Pointer:
+      			n, _ := new(big.Int).SetString(text, 10)
+      			target.Set(reflect.ValueOf(n))
       		case reflect.Float32, reflect.Float64:
       			bits, _ := strconv.ParseUint(text, 16, 64)
       			target.SetFloat(math.Float64frombits(bits))
@@ -258,7 +299,7 @@ internal static class GoDriver {
     _ => Convert.ToString(argument, CultureInfo.InvariantCulture)!
   };
 
-  /// <summary>Whether a call can cross the boundary of the driver: every argument a number, truth value, string or array of them.</summary>
+  /// <summary>Whether a call can cross the boundary of the driver: every argument a number, an integer of any size, truth value, string or array of them.</summary>
   public static bool Crosses(IrModule module, PrototypeCall call, IReadOnlyDictionary<string, string> names) {
     var function = module.Functions.FirstOrDefault(candidate => candidate.Name == call.Method);
     return function is { IsPublic: true } && names.ContainsKey(call.Method) && char.IsUpper(names[call.Method][0])
@@ -266,6 +307,6 @@ internal static class GoDriver {
       && call.Arguments.All(argument => argument is not string text || !text.Any(char.IsSurrogate));
   }
 
-  private static bool Simple(IrType type) => type.IsNumeric || type == IrType.Bool || type.IsString || (type.IsArray && Simple(type.Element!));
+  private static bool Simple(IrType type) => type.IsNumeric || type.IsBigInt || type == IrType.Bool || type.IsString || (type.IsArray && Simple(type.Element!));
 
 }

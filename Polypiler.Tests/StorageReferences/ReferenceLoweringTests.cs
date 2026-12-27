@@ -47,7 +47,7 @@ public sealed class ReferenceLoweringTests {
 
   private static IrExpr NewPoint(long value) => new IrStructNew(Point, [I32(value)]);
 
-  private static IEnumerable<TestCaseData> Modules() {
+  internal static IEnumerable<TestCaseData> Modules() {
     TestCaseData Case(string name, IrModule module) => new TestCaseData(module).SetName(name);
 
     yield return Case("ALocal", Module(Entry("F", [_a], new IrDeclare(_a, I32(1)), Call("Inc", Ref(_a)), Call("Twice", Ref(_a)), new IrReturn(new IrLocalRef(_a)))));
@@ -141,6 +141,13 @@ public sealed class ReferenceLoweringTests {
     var lambda = new IrLambda(IrType.Function(IrType.I32), [], [], [cell, inner], new IrBlock([
       new IrDeclare(cell, I32(3)), new IrDeclare(inner, Ref(cell)), Call("Inc", Forward(inner)), new IrReturn(new IrRefLoad(inner))]));
     yield return Case("AReferenceLocalInALambda", Module(Entry("F", [], new IrReturn(new IrInvoke(IrType.I32, lambda, [])))));
+
+    // In a block of its own, as the C# frontend makes one of every for (#3108), and in a block inside an expression.
+    yield return Case("ACallInANestedBlock", Module(Entry("F", [_a, _i, r], new IrDeclare(_a, I32(1)), new IrBlock([new IrDeclare(_i, I32(0)),
+      new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(_i), I32(3)), new IrBlock([new IrBlock([new IrDeclare(r, Ref(_a)), new IrRefStore(r, Add(new IrRefLoad(r), I32(10))), Call("Twice", Ref(_a))])]),
+        new IrBlock([new IrAssign(_i, Add(new IrLocalRef(_i), I32(1)))]))]), new IrReturn(new IrLocalRef(_a)))));
+    yield return Case("ACallInABlockValue", Module(Entry("F", [_a, _b], new IrDeclare(_a, I32(1)),
+      new IrDeclare(_b, Add(new IrLocalRef(_a), new IrBlockValue(new IrBlock([Call("Inc", Ref(_a))]), new IrLocalRef(_a)))), new IrReturn(Add(new IrLocalRef(_b), new IrLocalRef(_a))))));
 
     // Traps: where the reference is bound, and at an access of a list element that is gone.
     yield return Case("AMissingElementTraps", Module(Entry("F", [_array], NewArray(3), Call("Ignore", Ref(Element(3))), new IrReturn(I32(0)))));

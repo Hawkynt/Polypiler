@@ -93,7 +93,8 @@ public static partial class RustEmitter {
         var methods = type.Methods.Concat(type.Properties.SelectMany(property => new[] { property.Getter, property.Setter }).OfType<IrMethod>())
           .DistinctBy(method => method.Function).ToList();
         var taken = new HashSet<string>(members.Select(member => member.Name), StringComparer.Ordinal);
-        var names = RustNames.Unique([.. methods.Select(method => method.Name)], name => RustNames.Snake(name, this.Edition), taken);
+        // A specialisation of one method of the source is named after its alternative, feed_str beside feed (#2744).
+        var names = RustNames.Unique([.. methods.Select(this.Specialised)], name => RustNames.Snake(name, this.Edition), taken);
         foreach (var (method, name) in methods.Zip(names))
           members.Add((method.Function, name, method.IsStatic ? MemberKind.Static : MemberKind.Instance, null));
 
@@ -474,6 +475,7 @@ public static partial class RustEmitter {
         return;
       }
 
+      this.RefuseDivergingKeptArray(store);
       var value = store.Field.Type.IsObject ? this.ObjectValue(store.Value, true, store.Field.Type)
         : store.Field.Type.IsArray && this._arrayNulls.MayBeNull(store.Field) ? this.NullableArray(store.Value, false)
         : store.Field.Type.IsArray ? this.Vector(store.Value, false)
@@ -512,8 +514,36 @@ public static partial class RustEmitter {
       if (member.Kind != MemberKind.Instance)
         return this.RowSettledCall(call, settled => new RsCall(new RsPath($"{this.ClassPath(member.Class)}::{member.Name}"), settled) { Type = call.Type });
 
+      // A method named as one every Rc has, o.clone(), would find Rc's first: called by its path, Shake256::clone(&o) (#3223).
+      if (RustNames.RcMethods.Contains(member.Name) && !this._ownership.Single.Contains(member.Class)) {
+        var target = this.PathReceiver(call);
+        return this.RowSettledCall(call, arguments => new RsCall(new RsPath($"{this.ClassPath(member.Class)}::{member.Name}"), [target, .. arguments.Skip(1)]) { Type = call.Type });
+      }
+
       var receiver = this._sharedSelf.Contains(call.Function) ? this.Receiver(SelfBorrowed(this.ObjectBorrow(call.Arguments[0]))) : this.ObjectReceiver(call.Arguments[0]);
       return this.RowSettledCall(call, arguments => new RsMethodCall(receiver, member.Name, [.. arguments.Skip(1)]) { Type = call.Type });
+    }
+
+    /// <summary>
+    /// The object of a method called by its path, <c>Shake256::clone(&amp;*base)</c>: the <c>&amp;Rc</c> for a method that takes
+    /// <c>self: &amp;Rc&lt;Self&gt;</c>, the object itself for one that takes <c>&amp;self</c> - a generic helper of the
+    /// receiver, <c>ply_non_null(&amp;base)</c>, takes its type from the parameter, so no coercion looks through the <c>Rc</c>.
+    /// </summary>
+    private RsExpression PathReceiver(IrCall call) {
+      var (self, held) = this.Object(call.Arguments[0]);
+      if (held is Held.Self or Held.Borrowed)
+        return self;
+
+      var shared = this.ObjectBorrow(call.Arguments[0]);
+      if (this._sharedSelf.Contains(call.Function))
+        return shared;
+
+      // A borrow of an Rc coerces to the class's reference. One a generic helper gives, ply_non_null(&base), would take its type
+      // from the parameter instead, Option<Shake256> for &Shake256, and goes through Rc::as_ref, where &** would be clippy's
+      // explicit_auto_deref.
+      return shared is RsReference { Mutable: false }
+        ? shared
+        : new RsCall(new RsPath("Rc::as_ref"), [shared]) { Type = call.Arguments[0].Type };
     }
 
     /// <summary>The receiver of a method that takes <c>self: &amp;Rc&lt;Self&gt;</c>, which the call borrows itself: <c>counter.f()</c> for <c>(&amp;counter).f()</c> (clippy's <c>needless_borrow</c>).</summary>
@@ -567,10 +597,16 @@ public static partial class RustEmitter {
       // An array the constructor takes as one that may be null, which the maker's callers never give null: Some of it.
       var constructor = this._module.Functions.First(function => function.Name == member.Constructor!.Function);
       var maker = this._module.Functions.First(function => function.Name == ObjectLowering.NewPrefix + constructor.Name);
+      // An object the same way (block/baseking.js, whose framework constructor takes an algorithm another maker may give null, #2867).
       for (var index = 0; index < arguments.Count; ++index)
         if (maker.Parameters[index].Type.IsArray && !this._arrayNulls.MayBeNull(maker.Name, maker.Parameters[index])
             && this._arrayNulls.MayBeNull(constructor.Name, constructor.Parameters[index + 1]))
           arguments[index] = new RsCall(new RsPath("Some"), [arguments[index]]);
+        else if (maker.Parameters[index].Type.IsObject && !this.IsPlain(maker.Parameters[index].Type)
+            && !this._nullness.MayBeNull(maker.Name, maker.Parameters[index]) && this._nullness.MayBeNull(constructor.Name, constructor.Parameters[index + 1]))
+          // The constructor keeps its own reference: a borrowed one is cloned into the Some.
+          arguments[index] = new RsCall(new RsPath("Some"), [written.Parameters[index].TypeName.StartsWith('&')
+            ? new RsMethodCall(arguments[index], "clone", []) { Type = maker.Parameters[index].Type } : arguments[index]]);
       RsStatement run;
       if (this._free.TryGetValue(member.Constructor!.Function, out var owner)) {
         // The constructor of a hierarchy is a function of the module, generic over the class's trait where it has one.

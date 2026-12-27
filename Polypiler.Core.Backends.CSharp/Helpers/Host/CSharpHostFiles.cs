@@ -586,6 +586,8 @@ public static class CSharpHostFiles {
   /// read. A read or write of a closed file throws <c>InvalidOperationException</c>, one the mode does
   /// not allow <c>NotSupportedException</c>; every failure of the host is an <c>IoError</c>.
   /// <c>Input</c> is standard input, read as UTF-8 with its line ends untranslated (#1844).
+  /// <c>StreamOpen</c> and <c>StreamCreate</c> open a file to read and create one to write as the
+  /// <c>FileStream</c> itself (#2745), checked and failing as <c>Open</c> does.
   /// </summary>
   public static readonly string HostFile = $$"""
     public sealed class HostFile {
@@ -617,14 +619,26 @@ public static class CSharpHostFiles {
       }
 
       public static HostFile Open(string path, int mode, int encoding, int newline) {
+        global::System.IO.FileStream stream = Opened(path, mode);
+        return new HostFile(stream, mode == 0, encoding, newline, mode != 2 || stream.Length == 0);
+      }
+
+      public static global::System.IO.Stream StreamOpen(string path) {
+        return Opened(path, 0);
+      }
+
+      public static global::System.IO.Stream StreamCreate(string path) {
+        return Opened(path, 1);
+      }
+
+      private static global::System.IO.FileStream Opened(string path, int mode) {
         Check(path);
         if (mode == 3 && Exists(path))
           throw new IoError({{(int)IrIoErrorKind.AlreadyExists}}, path, "File exists");
 
         global::System.IO.FileMode opening = mode == 0 ? global::System.IO.FileMode.Open : mode == 1 ? global::System.IO.FileMode.Create : mode == 2 ? global::System.IO.FileMode.Append : global::System.IO.FileMode.CreateNew;
-        global::System.IO.FileStream stream;
         try {
-          stream = new global::System.IO.FileStream(path, opening, mode == 0 ? global::System.IO.FileAccess.Read : global::System.IO.FileAccess.Write, global::System.IO.FileShare.ReadWrite);
+          return new global::System.IO.FileStream(path, opening, mode == 0 ? global::System.IO.FileAccess.Read : global::System.IO.FileAccess.Write, global::System.IO.FileShare.ReadWrite);
         } catch (global::System.IO.FileNotFoundException exception) {
           throw new IoError({{(int)IrIoErrorKind.NotFound}}, path, exception.Message);
         } catch (global::System.IO.DirectoryNotFoundException exception) {
@@ -634,8 +648,6 @@ public static class CSharpHostFiles {
         } catch (global::System.IO.IOException exception) {
           throw new IoError(mode == 3 && Exists(path) ? 3 : 0, path, exception.Message);
         }
-
-        return new HostFile(stream, mode == 0, encoding, newline, mode != 2 || stream.Length == 0);
       }
 
       public static HostFile Input() {
@@ -713,6 +725,66 @@ public static class CSharpHostFiles {
           throw new IoError({{(int)IrIoErrorKind.NotFound}}, path, "No such file or directory");
 
         return new global::System.IO.FileInfo(path).Length;
+      }
+
+      public static bool IsDirectory(string path) {
+        return global::System.IO.Directory.Exists(path);
+      }
+
+      public static long Modified(string path) {
+        global::System.DateTime changed;
+        if (global::System.IO.File.Exists(path))
+          changed = global::System.IO.File.GetLastWriteTimeUtc(path);
+        else if (global::System.IO.Directory.Exists(path))
+          changed = global::System.IO.Directory.GetLastWriteTimeUtc(path);
+        else
+          throw new IoError({{(int)IrIoErrorKind.NotFound}}, path, "No such file or directory");
+
+        return (changed.Ticks - 621355968000000000L) * 100L;
+      }
+
+      public static void Rename(string from, string to) {
+        Parents(from);
+        Parents(to);
+        if (!Exists(from))
+          throw new IoError({{(int)IrIoErrorKind.NotFound}}, from, "No such file or directory");
+
+        try {
+          if (global::System.IO.Directory.Exists(from)) {
+            if (global::System.IO.File.Exists(to))
+              throw new IoError({{(int)IrIoErrorKind.NotADirectory}}, to, "Not a directory");
+
+            if (global::System.IO.Directory.Exists(to)) {
+              if (global::System.IO.Directory.GetFileSystemEntries(to).Length > 0)
+                throw new IoError({{(int)IrIoErrorKind.DirectoryNotEmpty}}, to, "Directory not empty");
+
+              global::System.IO.Directory.Delete(to);
+            }
+
+            global::System.IO.Directory.Move(from, to);
+            return;
+          }
+
+          if (global::System.IO.Directory.Exists(to))
+            throw new IoError({{(int)IrIoErrorKind.IsADirectory}}, to, "Is a directory");
+
+          if (global::System.IO.File.Exists(to))
+            global::System.IO.File.Delete(to);
+
+          global::System.IO.File.Move(from, to);
+        } catch (global::System.IO.DirectoryNotFoundException exception) {
+          throw new IoError({{(int)IrIoErrorKind.NotFound}}, to, exception.Message);
+        } catch (global::System.UnauthorizedAccessException exception) {
+          throw new IoError({{(int)IrIoErrorKind.PermissionDenied}}, from, exception.Message);
+        } catch (IoError) {
+          throw;
+        } catch (global::System.IO.IOException exception) {
+          throw new IoError({{(int)IrIoErrorKind.Other}}, from, exception.Message);
+        }
+      }
+
+      public static string WorkingDirectory() {
+        return global::System.IO.Directory.GetCurrentDirectory();
       }
 
       private static void Directory(string path) {
