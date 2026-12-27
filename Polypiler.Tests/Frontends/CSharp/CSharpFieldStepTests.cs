@@ -105,7 +105,7 @@ public sealed class CSharpFieldStepTests {
   public void Step_OfAComputedProperty_IsRefused()
     => Assert.That(CSharpFrontend.Import("Snippet.cs", Source("private int Twice { get => this._p * 2; set => this._p = value / 2; } public int G() => this.Twice++;")).Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { CSharpFrontend.Unsupported }));
 
-  /// <summary>Test design 6: a struct has no methods in the subset, so a step in one is refused with its method.</summary>
+  /// <summary>Test design 6: a step of a field in a method of a struct writes the struct, so the method is refused.</summary>
   [Test]
   public void Step_InAMethodOfAStruct_IsRefused()
     => Assert.That(CSharpFrontend.Import("Snippet.cs", "public struct Seed { public int State; public int Next() { return this.State++; } } public static class Snippet { public static int F(int n) { var a = new Seed(); a.State = n; return a.Next(); } }").Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("the method Next of a struct"));

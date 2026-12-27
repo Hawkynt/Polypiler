@@ -23,3 +23,15 @@ Feature: cipher kat checks translations to C++
     And a line of the translation that names the undeclared "missing"
     When cipher kat checks it against the vectors of "goldens"
     Then the build failed with "'missing' was not declared in this scope"
+
+  Scenario: A class named as a member does not hide the member
+    Given the stand-in C++ translation of "checksum/xorsum.js"
+    And a class "SetKey" in the translation
+    When cipher kat checks it against the vectors of "goldens"
+    Then 3 vectors pass and none fails
+
+  Scenario: A class is no property of the instance
+    Given the stand-in C++ translation of "checksum/xorsum.js"
+    And a class "Rounds" in the translation
+    When cipher kat checks it against the vectors of "altered"
+    Then the vector "XorSum-0 #3" fails with "the translation of XorSumInstance has no property 'rounds' to set"

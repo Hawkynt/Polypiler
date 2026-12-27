@@ -280,6 +280,11 @@ public static partial class VisualBasicEmitter {
     if (streams.Count > 0)
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
     if (profile.IsNet) {
       var net = new VbNetWriter(profile, VbNetCapabilities.Standard, FloatMode.Accurate);
       net.Module(module);
@@ -319,10 +324,24 @@ public static partial class VisualBasicEmitter {
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = IrMissingSets.ToVariants(module, profile.IsNet ? null : type => type.Missing == IrMissing.Null && type.Underlying!.IsNullable);
+    // A conditional that is the whole value of its statement is an If (#3300); Visual Basic .NET writes any
+    // other statement inside an expression as the call of a lambda of statements (#3293).
+    var forms = profile.IsNet && VbNetCapabilities.Standard.Has(VbNetCapabilities.StatementLambda, profile) ? IrBlockValueForms.Lambda : IrBlockValueForms.None;
     var floats = FloatLegalization.Rewrite(Writes);
-    LibraryRewrite integers = (expression, calls) => expression is IrIntrinsic intrinsic && intrinsic.Arguments.Count > 0 && IntegerLibrary.Operand(intrinsic).IsInteger
-      ? IntegerLibrary.Call(intrinsic, calls) : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    var tellsBoundsApart = new Lazy<bool>(() => VbNetWriter.TellsBoundsApart(module));
+    bool Has(string capability) => VbNetCapabilities.Standard.Has(capability, profile);
+    IrExpr? Integers(IrExpr expression, LibraryCalls calls) {
+      if (expression is not IrIntrinsic { Arguments.Count: > 0 } intrinsic || (profile.IsNet && VbNetWriter.WritesInteger(intrinsic, Has)
+        && !(VbNetWriter.IsByteAccess(intrinsic.Op) && intrinsic.Arguments[0].Type.IsArray && tellsBoundsApart.Value)))
+        return null;
+      if (IntegerLibrary.Operand(intrinsic).IsInteger)
+        return IntegerLibrary.Call(intrinsic, calls);
+
+      // A floating-point number in the bytes of an array goes by its bits (#3358); one of a view is the writer's.
+      return profile.IsNet && VbNetWriter.IsByteAccess(intrinsic.Op) && intrinsic.Arguments[0].Type.IsArray ? calls.Legalize(VbNetWriter.OfBits(intrinsic)) : null;
+    }
+
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(VisualBasicSplitConditionals.Run(module), forms)), implementations, (expression, calls) => floats(expression, calls) ?? Integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>The Visual Basic name of every function of a module, by its name in the IR.</summary>

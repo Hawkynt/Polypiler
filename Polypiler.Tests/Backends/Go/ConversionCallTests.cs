@@ -53,16 +53,21 @@ public sealed class ConversionCallTests {
     return $"{ran.Outcome} {ran.Value} {ran.Trap}";
   }
 
-  /// <summary>Whether the call is still there after the legalization, the module well typed and its results those of before.</summary>
+  /// <summary>
+  /// Whether the call is still there after the legalization, the module well typed and its results those of before, with
+  /// O0006 and without: O0006 writes a function that is one operator as that operator (#3282), so only without it is a call this pass left seen.
+  /// </summary>
   private static bool Stays(IrModule module) {
-    var legal = Legal(module);
-    Assert.That(IrVerifier.Verify(legal), Is.Empty);
-    foreach (var a in _edges)
-      foreach (var b in _edges)
-        foreach (var i in new[] { int.MinValue, -1, 0, 7, int.MaxValue })
-          Assert.That(Ran(legal, a, b, i), Is.EqualTo(Ran(module, a, b, i)), $"f({a}, {b}, {i})");
+    var (all, alone) = (Legal(module), Legal(module, new TargetPassOptions { Disabled = new HashSet<string> { "O0006" } }));
+    foreach (var legal in new[] { all, alone }) {
+      Assert.That(IrVerifier.Verify(legal), Is.Empty);
+      foreach (var a in _edges)
+        foreach (var b in _edges)
+          foreach (var i in new[] { int.MinValue, -1, 0, 7, int.MaxValue })
+            Assert.That(Ran(legal, a, b, i), Is.EqualTo(Ran(module, a, b, i)), $"f({a}, {b}, {i})");
+    }
 
-    return Calls(legal);
+    return Calls(alone);
   }
 
   private static string Text(IrModule module) => string.Join("\n", Legalized(module).Where(file => file.Path == "m.go").Select(file => file.Content));
@@ -136,8 +141,8 @@ public sealed class ConversionCallTests {
     Assert.That(Stays(Module(Converting(IrType.I32, ToInt32(Bin(IrBinaryOp.Divide, R(_v), F64(3)))), sum)), Is.True, "divides first");
     Assert.That(Stays(Module(Converting(IrType.F64, new IrIntrinsic(IrIntrinsicOp.Floor, IrType.F64, [R(_v)])), sum)), Is.True, "gives a float");
     Assert.That(Stays(Module(Converting(IrType.I32, Bin(IrBinaryOp.Add, ToInt32(R(_v)), I(1))), sum)), Is.True, "adds");
-    Assert.That(Stays(Module(Function("conv", IrType.U32, [_v], new IrAssign(_v, F64(1)), new IrReturn(Unsigned(ToInt32(R(_v))))), sum)), Is.True, "writes it");
-    Assert.That(Stays(Module(Function("conv", IrType.I32, [_v, _w], new IrReturn(ToInt32(R(_v)))), sum, sum)), Is.True, "takes two");
+    Assert.That(Stays(Module(Function("conv", IrType.U32, [_v], new IrAssign(_v, F64(1)), new IrReturn(Unsigned(ToInt32(R(_v))))) with { IsPublic = false }, sum)), Is.True, "writes it");
+    Assert.That(Stays(Module(Function("conv", IrType.I32, [_v, _w], new IrReturn(ToInt32(R(_v)))) with { IsPublic = false }, sum, sum)), Is.True, "takes two");
     Assert.That(Stays(Module(Function("conv", IrType.I32, [_i], new IrReturn(R(_i))), R(_i))), Is.True, "takes an integer");
   });
 

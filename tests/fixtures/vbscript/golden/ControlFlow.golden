@@ -2295,7 +2295,7 @@ def _ply_var_rank(t: int) -> int:
 
 
 _gg_acc: tuple = (0,)
-#### vbscript ControlFlow.vbs 32564
+#### vbscript ControlFlow.vbs 32510
 Option Explicit
 
 Dim gg_acc
@@ -2591,7 +2591,7 @@ Function ForFloatStep()
 End Function
 
 Function ForEachSum()
-  Dim ForEachSum_2, arr, x, total, plyEach63_3, plyIn63_3, ply1, ply2, ply3, ply4
+  Dim ForEachSum_2, arr, x, total, plyEach63_3, plyIn63_3, ply1, ply2, ply3, ply4, ply_e1
   ForEachSum_2 = Empty
   arr = ply_new_arr(0, Empty)
   x = Empty
@@ -2606,8 +2606,9 @@ Function ForEachSum()
   ply3 = CInt(1)
   plyEach63_3 = ply1
   Do While PlyVarForTest(plyEach63_3, ply2, ply3)
-    Call ply_chk_idx(plyIn63_3, ply_i32(ply_f2i(Round(CDbl(PlyVarDbl(plyEach63_3))), -2147483648.0, 2147483647.0, True)))
-    x = plyIn63_3(ply_i32(ply_f2i(Round(CDbl(PlyVarDbl(plyEach63_3))), -2147483648.0, 2147483647.0, True)))
+    ply_e1 = ply_i32(ply_f2i(Round(CDbl(PlyVarDbl(plyEach63_3))), -2147483648.0, 2147483647.0, True))
+    Call ply_chk_idx(plyIn63_3, ply_e1)
+    x = plyIn63_3(ply_e1)
     ply4 = x
     If ((VarType(ply4)) = (257)) Then
       Call ply_throw(ply_make_err("InvalidCastException", "Specified cast is not valid.", Nothing))

@@ -28,9 +28,12 @@ public static partial class JavaScriptFrontend {
     foreach (var model in models.Where(model => model.Candidate is { Class: null, IsNested: false } && !initialized.Contains(model.Candidate)
         // A parameter JSDoc states keeps one type: calls that pass an Array and a typed array to its T[] are refused, not copied (#1374);
         // a view and an array of its own of the stated elements, both typed arrays to JavaScript, are copied (#2839).
-        && (!model.IsPublic && model.Parameters.Exists(parameter => (Undecided(parameter) && Split(parameter.Entry)) || inference.IsCopiedPerArray(model, parameter)
-            || StatedArray(parameter) && parameter.Entry.Kind == JsKind.Conflict && PassesView(inference, models, model, parameter))
-          || model.IsPublic && model.Parameters.Exists(StatedArray)))) {
+        // A function a caller outside the file may call keeps its signature, and only its calls in the file take copies: per shape (#2849),
+        // or for the views they pass (#2839).
+        && model.Parameters.Exists(parameter => (!model.IsPublic && ((Undecided(parameter) && Split(parameter.Entry)) || inference.IsCopiedPerArray(model, parameter)
+              || StatedArray(parameter) && parameter.Entry.Kind == JsKind.Conflict && PassesView(inference, models, model, parameter)))
+          || model.IsPublic && StatedArray(parameter)
+          || Shaped(inference, models, model, parameter)))) {
       // An array the function writes an element of is the caller's: a list of bytes and one of words are two copies, not one of words (#2611).
       var fine = !model.Parameters.Exists(parameter => Undecided(parameter) && Split(parameter.Entry));
       var calls = models
@@ -44,13 +47,22 @@ public static partial class JavaScriptFrontend {
             ? inference.Of(argument).Present.Kind.ToString() : Kind(inference.Of(argument), fine))), Views: Views(inference, model, entry.Call));
         })
         .ToList();
-      // A function called from outside keeps the arrays it states: the calls that pass a view to one call a copy for the views they
-      // pass, the others the function (#2839).
       if (model.IsPublic) {
+        // The calls that pass a view to an array the function states call a copy for the views they pass (#2839).
         var viewed = calls.Where(call => call.Views.Contains('v')).ToList();
+        // The others of the signature the function has call the function; those of another shape take copies, and none is made when no
+        // call keeps the function (#2849).
+        var others = calls.Except(viewed).ToList();
+        var reshaped = model.Parameters.Exists(parameter => Shaped(inference, models, model, parameter))
+          ? others.Where(call => call.Kinds != Signature(model, call.Call.Arguments.Count, fine)).ToList() : [];
+        var signatures = reshaped.Count < others.Count ? reshaped.Select(call => call.Kinds).Distinct().ToList() : [];
+        if (signatures.Count > 0)
+          foreach (var (_, call, kind, _) in reshaped)
+            wanted[new(call.Callee)] = (model.Candidate.Function, signatures.IndexOf(kind) + 1);
+
         var shapes = viewed.Select(call => call.Views).Distinct().ToList();
         foreach (var (caller, call, _, views) in viewed)
-          wanted[new(call.Callee, caller.Candidate.Name)] = (model.Candidate.Function, shapes.IndexOf(views) + 1);
+          wanted[new(call.Callee, caller.Candidate.Name)] = (model.Candidate.Function, signatures.Count + shapes.IndexOf(views) + 1);
 
         continue;
       }
@@ -65,6 +77,34 @@ public static partial class JavaScriptFrontend {
 
     return wanted;
   }
+
+  /// <summary>
+  /// Whether the calls pass a parameter nothing states arrays of two element types of the IR, one of them a typed array or an array
+  /// JSDoc states, which the function only reads (#2849): ed25519.js hashes its stated <c>uint8[]</c> key and the Arrays <c>concat</c>
+  /// makes with one <c>sha512Hash(data)</c>. The parameter is not widened to the Array of doubles a typed array cannot enter; each shape
+  /// gets a copy of its own, named after it as an instantiation is.
+  /// </summary>
+  private static bool Shaped(TypeInference inference, List<FunctionModel> models, FunctionModel model, Variable parameter) {
+    if (parameter is not { Declared: null or { Kind: JsKind.Array }, Entry: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } })
+      return false;
+
+    var index = model.Parameters.IndexOf(parameter);
+    // An Array literal takes the elements JSDoc states of the parameter, the typed array's IR type: a copy of its own would be the
+    // typed array's signature twice, which a target that overloads by types cannot tell apart, and the literal asks for none.
+    var passed = models.SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate && flow.Index == index && !flow.Missing
+        && (parameter.Declared?.Element?.Ir is null || flow.Node is not ArrayExpression))
+      .Select(flow => {
+        inference.Enter(caller);
+        return inference.Of(flow.Node).Present;
+      })).ToList();
+    return passed.Count > 0 && passed.TrueForAll(type => type is { Kind: JsKind.Array, IsView: false, IsGrowable: false, Element.Ir: not null })
+      && passed.Exists(type => !type.IsPlain || type.IsStated)
+      && passed.Select(type => type.Element!.Ir).Distinct().Count() > 1;
+  }
+
+  /// <summary>The kinds of the first <paramref name="count"/> parameters of a function as its calls are grouped, which a call that keeps the function passes.</summary>
+  private static string Signature(FunctionModel model, int count, bool fine)
+    => string.Join(",", model.Parameters.Take(count).Select(parameter => IsStatedBigInt(parameter) ? parameter.Entry.Present.Kind.ToString() : Kind(parameter.Entry, fine)));
 
   /// <summary>
   /// Whether the calls pass a parameter values of two kinds: a conflict, or a list and a typed array, which a copy each keeps as they are
@@ -158,10 +198,12 @@ public static partial class JavaScriptFrontend {
         .Where(entry => entry.Views.Contains('v'))
         .ToList();
       var shapes = viewed.Select(entry => entry.Views).Distinct().ToList();
-      foreach (var site in cascaded.Keys.Where(site => cascaded[site].Function == function).ToList())
+      foreach (var site in cascaded.Keys.Where(site => site.Caller is not null && cascaded[site].Function == function).ToList())
         cascaded.Remove(site);
+      // The copies per shape, which every caller calls, keep their numbers; those for views follow them (#2849).
+      var numbered = cascaded.Values.Where(entry => entry.Function == function).Select(entry => entry.Copy).DefaultIfEmpty().Max();
       foreach (var (caller, call, views) in viewed)
-        cascaded[new(call.Callee, caller.Candidate.Name)] = (function, shapes.IndexOf(views) + 1);
+        cascaded[new(call.Callee, caller.Candidate.Name)] = (function, numbered + shapes.IndexOf(views) + 1);
     }
 
     return cascaded.Count == copies.Count && cascaded.All(entry => copies.TryGetValue(entry.Key, out var copy) && copy == entry.Value) ? [] : cascaded;
@@ -188,8 +230,8 @@ public static partial class JavaScriptFrontend {
         // A function of an object of functions stays one: its calls name it through the object (#1411).
         Documentation = original.Documentation, Problem = original.Problem, IsProperty = original.IsProperty, Owner = original.Owner
       });
-      // A function called from outside stays as it is beside its copies, for the calls that pass what it states (#2839).
-      candidates.InsertRange(candidates.IndexOf(original) + (kept(original) ? 1 : 0), made.Values);
+      candidates.InsertRange(candidates.IndexOf(original), made.Values);
+      // A function a caller outside the file may call stays as it is beside the copies of its calls in the file (#2839, #2849).
       if (!kept(original))
         candidates.Remove(original);
       foreach (var (callee, (_, copy)) in group)
@@ -199,18 +241,47 @@ public static partial class JavaScriptFrontend {
     return redirects;
   }
 
+  /// <summary>
+  /// A function as the IR writes it in its module, with the module's types and constants, under one name and one visibility
+  /// whatever its own: two copies of one signature whose bodies differ - an Array's <c>Array.isArray</c> and a typed array's - are
+  /// two functions, two whose bodies agree are one.
+  /// </summary>
+  internal static byte[] Lowered(IrModule module, IrFunction function)
+    => IrModuleFormat.Write(IrGenerics.Rename(module with { Functions = [function with { IsPublic = false }] }, new Dictionary<string, string> { [function.Name] = "twin" }));
+
   /// <summary>The module with each copy named as an instantiation, after the types of its parameters: <c>middle&lt;i32[]&gt;</c>.</summary>
-  private static IrModule Named(IrModule module, IEnumerable<Candidate> copies) {
+  internal static IrModule Named(IrModule module, IEnumerable<string> copies) {
     var names = new Dictionary<string, string>();
+    var copied = copies.Distinct().ToList();
+    // A copy that came out as the function it copies, or as another copy, of one signature and one body, is that function: its
+    // calls call the other and it goes (#2849). The function a caller outside the file calls stays.
+    var twins = new HashSet<string>();
+    foreach (var copy in copied) {
+      var function = module.Functions.First(candidate => candidate.Name == copy);
+      if (module.Functions.Where(other => other != function && !twins.Contains(other.Name) && IrGenerics.SourceName(other.Name) == IrGenerics.SourceName(copy))
+          .OrderBy(other => copied.Contains(other.Name)).FirstOrDefault(other => other.ReturnType == function.ReturnType
+            && other.Parameters.Select(parameter => parameter.Type).SequenceEqual(function.Parameters.Select(parameter => parameter.Type)) && Lowered(module, other).SequenceEqual(Lowered(module, function))) is { } twin) {
+        twins.Add(copy);
+        names[copy] = twin.Name;
+      }
+    }
+
+    foreach (var twin in twins)
+      while (twins.Contains(names[twin]))
+        names[twin] = names[names[twin]];
+
+    if (twins.Count > 0)
+      module = IrGenerics.Rename(module with { Functions = [.. module.Functions.Where(function => !twins.Contains(function.Name))] }, names);
+
     var taken = module.Functions.Select(function => function.Name).ToHashSet();
-    foreach (var copy in copies.Select(candidate => candidate.Name).Distinct()) {
+    foreach (var copy in copied.Where(copy => !twins.Contains(copy))) {
       var function = module.Functions.First(candidate => candidate.Name == copy);
       var name = IrGenerics.Mangle(IrGenerics.SourceName(copy), function.Parameters.Select(parameter => parameter.Type));
       if (taken.Add(name))
         names[copy] = name;
     }
 
-    return names.Count == 0 ? module : IrGenerics.Rename(module, names);
+    return names.Count == twins.Count ? module : IrGenerics.Rename(module, names.Where(entry => !twins.Contains(entry.Key)).ToDictionary());
   }
 
 }

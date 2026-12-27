@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <concepts>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -367,6 +368,26 @@ std::shared_ptr<T> instance(const Value& value) {
   return result;
 }
 
+/// Whether a type is the integer of any size a translation brings along for the bigint of JavaScript.
+template <class T>
+concept BigInt = std::is_class_v<T> && std::constructible_from<T, int> && requires(const T& number) {
+  { number * number + number } -> std::same_as<T>;
+  { -number } -> std::same_as<T>;
+};
+
+/// The integer a decimal text writes, of any length.
+template <BigInt T>
+T big(std::string_view digits) {
+  const bool negative = digits.starts_with('-');
+  if (negative)
+    digits.remove_prefix(1);
+  const T ten(10);
+  T number(0);
+  for (const char digit : digits)
+    number = number * ten + T(digit - '0');
+  return negative ? -number : number;
+}
+
 /// A recorded value as the type a field or a parameter of the translation has.
 template <class T>
 T given(const Value& value) {
@@ -381,6 +402,9 @@ T given(const Value& value) {
   } else if constexpr (std::is_same_v<T, std::string>) {
     if (value.kind == "string")
       return value.text;
+  } else if constexpr (BigInt<T>) {
+    if (value.kind == "bigint")
+      return big<T>(value.text);
   } else if constexpr (is<T, std::optional>) {
     if (nothing)
       return std::nullopt;
@@ -438,13 +462,14 @@ struct NoMember {
   static constexpr auto of() { return nullptr; }
 };
 
-/// What a name of the recording may be in the translation.
-template <class Method, class Setter, class Getter, class Field>
+/// What a name of the recording may be in the translation; second is the method where the setter of a property has its name.
+template <class Method, class Setter, class Getter, class Field, class Second>
 struct Named {
   using method = Method;
   using setter = Setter;
   using getter = Getter;
   using field = Field;
+  using second = Second;
 };
 
 /// Calls the function with the members the name has, or with none.
@@ -488,7 +513,10 @@ void call(const Object& object, std::string_view name, const std::vector<Value>&
   visit(object, [&]<class C>(const std::shared_ptr<C>& target) {
     with_members(name, [&]<class Members>(Members) {
       constexpr auto method = Members::method::template of<C>();
-      if constexpr (std::is_member_function_pointer_v<decltype(method)>)
+      constexpr auto second = Members::second::template of<C>();
+      if constexpr (std::is_member_function_pointer_v<decltype(second)>)
+        call(*target, second, name, arguments, function);
+      else if constexpr (std::is_member_function_pointer_v<decltype(method)>)
         call(*target, method, name, arguments, function);
       else
         no_method(class_name(typeid(C)), name, arguments.size());

@@ -8,7 +8,7 @@ namespace Polypiler.Core.Backends.Go;
 
 public static partial class GoEmitter {
 
-  // Type tests and casts to a derived class (#2914). A pointer to an embedded struct does not say of
+  // Type tests and casts to a derived class (#2914) or to and from an interface (#3628). A pointer to an embedded struct does not say of
   // which object it is a part; the root of the hierarchy gives that object (DynamicObject), and a type
   // switch on it names its class.
   private sealed partial class Writer {
@@ -16,7 +16,7 @@ public static partial class GoEmitter {
     /// <summary>The text of the panic of the IR's <c>InvalidCast</c> trap.</summary>
     private const string InvalidCast = "invalid cast";
 
-    /// <summary>Type tests and casts between two classes the package has; <see langword="null"/> for any other expression.</summary>
+    /// <summary>Type tests and casts between two classes or interfaces the package has; <see langword="null"/> for any other expression.</summary>
     private GoExpr? Casts(IrExpr expression) {
       var (value, type) = expression switch {
         IrTypeTest test => (test.Value, test.Target),
@@ -24,13 +24,17 @@ public static partial class GoEmitter {
         IrCast cast => (cast.Value, cast.Type),
         _ => default
       };
-      if (value?.Type.ClassType is not { } from || type?.ClassType is not { } to || !(this.IsWritten(from) || IsLibraryException(from)) || !(this.IsWritten(to) || (IsLibraryException(to) && from.DerivesFrom(to))))
+      if (value?.Type is not { IsObject: true, Declaration: { } from } source || type?.Declaration is not { } to)
         return null;
 
-      if (from.DerivesFrom(to))
-        return expression is IrTypeTest ? IsSome(this.Expression(value)) : IsLibraryException(to) ? this.AsError(value) with { Type = expression.Type } : this.Upcast(value, to);
+      var isAny = source.IsAssignableTo(type);
+      if (!(this.IsWritten(from) || IsError(source)) || !(this.IsWritten(to) || (IsError(type) && isAny)))
+        return null;
 
-      if (IsLibraryException(from))
+      if (isAny)
+        return expression is IrTypeTest ? IsSome(this.Expression(value)) : IsError(type) ? this.AsError(value) with { Type = expression.Type } : this.Upcast(value, to);
+
+      if (IsError(source))
         from = IrExceptionClass.Exception;
 
       var written = this.Expression(value);
@@ -41,38 +45,43 @@ public static partial class GoEmitter {
       };
     }
 
-    private bool IsWritten(IrClassType type) => IsClass(type) && this._types.ContainsKey(type);
+    private bool IsWritten(IrTypeDeclaration type) => (type is IrInterfaceType || IsClass(type)) && this._types.ContainsKey(type);
 
-    /// <summary>What a class is called in the name of a helper: every exception of the library is an error.</summary>
-    private string CastName(IrClassType type) => IsLibraryException(type) ? "Error" : this._types[type];
+    /// <summary>What a type is called in the name of a helper: every exception of the library is an error.</summary>
+    private string CastName(IrTypeDeclaration type) => IsError(ReferenceTo(type)) ? "Error" : this._types[type];
 
     private static GoBinary IsSome(GoExpr reference) => new(reference, "!=", Name("nil")) { Type = IrType.Bool };
 
     /// <summary>
-    /// A reference as one to a derived class, <c>nil</c> where it names no object of it: a function that
-    /// switches on the class of the object, with a case for every class with objects that is the target
-    /// or derives from it, whose embedded struct is the target.
+    /// A reference as one to a derived class or to an interface, <c>nil</c> where it names no object of it: a
+    /// function that switches on the class of the object, with a case for every class with objects that is the
+    /// target, derives from it or implements it. The result is the embedded struct of a target that is a base
+    /// class, the object itself otherwise. Go's own assertion to an interface would ask for the methods alone.
     /// </summary>
-    private GoCall Downcast(IrClassType from, IrClassType to, GoExpr reference) => this.ReferenceHelper($"ply{this.CastName(from)}As{this._types[to]}", from, to, o => {
-      var cases = this._classes.Where(type => !type.IsAbstract && type.DerivesFrom(to) && type.DerivesFrom(from)).ToList();
+    private GoCall Downcast(IrTypeDeclaration from, IrTypeDeclaration to, GoExpr reference) => this.ReferenceHelper($"ply{this.CastName(from)}As{this._types[to]}", from, to, o => {
+      var cases = this._classes.Where(type => !type.IsAbstract && IrType.Object(type).IsAssignableTo(ReferenceTo(to)) && IrType.Object(type).IsAssignableTo(ReferenceTo(from))).ToList();
       if (cases.Count == 0)
         return [new GoReturn([Name("nil")])];
 
-      // An error is an interface, which knows the class of its object and has a case for nil in no list.
+      // An error and an interface know the class of their object and have a case for nil in no list.
       var found = Name("d");
-      var isError = IsLibraryException(from);
+      var knows = from is IrInterfaceType || IsError(ReferenceTo(from));
+      if (from is IrInterfaceType && cases is [var only] && ReferenceEquals(only, to))
+        return [new GoAssign([found, Name("_")], ":=", [new GoTypeAssert(o, new GoStar(Name(this._types[to])))]), new GoReturn([found])];
+
+      GoStar Pointer(IrClassType type) => new(Name(this._types[type]));
+      IEnumerable<GoCaseClause> clauses = to is IrInterfaceType
+        ? [new GoCaseClause([.. cases.Select(Pointer)], [new GoReturn([cases.Count == 1 ? found : new GoTypeAssert(found, Name(this._types[to]))])])]
+        : cases.Select(type => new GoCaseClause([Pointer(type)], [new GoReturn([ReferenceEquals(type, to) ? found : new GoUnary("&", new GoSelector(found, this._types[to]))])]));
       return [
-        .. isError ? Array.Empty<GoStmt>() : [new GoIf(null, new GoBinary(o, "==", Name("nil")), new GoBlock([new GoReturn([Name("nil")])]), null)],
-        new GoSwitch(null, new GoTypeAssert(isError ? o : Call(new GoSelector(o, this._dynamicObjects[RootOf(from)])), Name("type")), [
-          .. cases.Select(type => new GoCaseClause([new GoStar(Name(this._types[type]))],
-            [new GoReturn([ReferenceEquals(type, to) ? found : new GoUnary("&", new GoSelector(found, this._types[to]))])]))
-        ]) { Bound = found.Name },
+        .. knows ? Array.Empty<GoStmt>() : [new GoIf(null, new GoBinary(o, "==", Name("nil")), new GoBlock([new GoReturn([Name("nil")])]), null)],
+        new GoSwitch(null, new GoTypeAssert(knows ? o : Call(new GoSelector(o, this._dynamicObjects[RootOf((IrClassType)from)])), Name("type")), [.. clauses]) { Bound = found.Name },
         new GoReturn([Name("nil")])
       ];
     }, reference);
 
-    /// <summary>A reference as one to a derived class, by a function that panics where it names an object of no such class.</summary>
-    private GoCall CheckedDowncast(IrClassType from, IrClassType to, GoExpr reference) => this.ReferenceHelper($"ply{this.CastName(from)}To{this._types[to]}", from, to, o => {
+    /// <summary>A reference as one to a derived class or to an interface, by a function that panics where it names another object.</summary>
+    private GoCall CheckedDowncast(IrTypeDeclaration from, IrTypeDeclaration to, GoExpr reference) => this.ReferenceHelper($"ply{this.CastName(from)}To{this._types[to]}", from, to, o => {
       var cast = Name("d");
       return [
         new GoAssign([cast], ":=", [this.Downcast(from, to, o)]),

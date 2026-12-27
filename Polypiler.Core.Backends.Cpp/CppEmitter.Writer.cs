@@ -35,9 +35,23 @@ public static partial class CppEmitter {
     private string? _seqVecName;
     private int _tempCounter;
 
+    /// <summary>How deep the block being written is indented, for the lambdas called in place in it.</summary>
+    private int _depth;
+
+    /// <summary>What keeps the operands of the module in the order of the IR.</summary>
+    private CppOperandOrder _order = null!;
+
+    /// <summary>The arrays that are constants of the C++ program.</summary>
+    private CppTables _tables = null!;
+
+    /// <summary>The constructors of the classes made in two steps.</summary>
+    private IReadOnlySet<string> _steps = null!;
+
     public List<Diagnostic> Problems { get; } = [];
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
+      this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
+      module = CppOperandOrder.Keep(module, this._steps, out this._order);
       this._module = module;
       this._functionMap.Clear();
       foreach (var fn in module.Functions)
@@ -47,9 +61,10 @@ public static partial class CppEmitter {
         this._foreignMap[foreign.Name] = foreign;
 
       var stem = CppNaming.FileStem(module.Name);
-      var ns = CppNaming.Namespace(module.Name, this._options.Namespace);
+      var ns = this._namespace = CppNaming.Namespace(module.Name, this._options.Namespace);
 
       this._forms = CppForms.Of(module);
+      this._tables = new(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
       this.AssignConstantsAndGlobals(module);
@@ -351,6 +366,11 @@ public static partial class CppEmitter {
     private void EmitModuleConstants(IrModule module, StringBuilder text) {
       foreach (var constant in module.Constants) {
         var name = this._constNames[constant];
+        if (this._tables.Holds(constant)) {
+          text.Append(this.EmitTable(name, constant.Type.Element!, constant.Values));
+          continue;
+        }
+
         var form = this._forms.Of(constant);
         var type = this.CppType(constant.Type, inHeader: false, form);
         if (constant.Type.IsArray) {
@@ -374,11 +394,23 @@ public static partial class CppEmitter {
         if (this._staticClassGlobals.Contains(global))
           continue;
         var name = this._globalNames[global];
+        if (this._tables.Holds(global)) {
+          text.Append(this.EmitTable(name, global.Type.Element!, CppTables.Elements(global.Initializer)!));
+          continue;
+        }
+
         var form = this._forms.Of(global);
         var type = this.CppType(global.Type, inHeader: false, form);
-        var init = global.Initializer is { } expr ? this.EmitExpr(expr) : this.DefaultValue(global.Type, form);
+        var init = global.Initializer is { } expr ? this.EmitAlone(expr) : this.DefaultValue(global.Type, form);
         text.Append(type).Append(' ').Append(name).Append(" = ").Append(init).Append(";\n");
       }
+    }
+
+    /// <summary>The declaration of a table that is only read (#3351).</summary>
+    private string EmitTable(string name, IrType element, IReadOnlyList<long> values) {
+      this._sourceIncludes.Add("<array>");
+      var elements = string.Join(", ", values.Select(value => this.FormatScalarConstant(element, value)));
+      return $"constexpr std::array<{this.CppType(element, inHeader: false)}, {values.Count}> {name} = {{{elements}}};\n";
     }
 
     private string FormatFunctionSignature(IrFunction fn, string cppName, bool inHeader, bool withParamNames, int skipParams = 0) {
@@ -403,7 +435,7 @@ public static partial class CppEmitter {
     private string EmitFunctionDefinition(IrFunction fn, string cppName) {
       this._currentFunction = fn;
       this._locals.Clear();
-      this._capturedLocals = [.. IrClosures.Captured(fn.Body)];
+      this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -420,6 +452,7 @@ public static partial class CppEmitter {
         this._locals[local] = name;
       }
 
+      this._variableNames = taken;
       var modes = this._forms.Modes(fn);
       var ret = this.CppType(fn.ReturnType, inHeader: false, this._forms.ResultOf(fn));
       var usedLocals = CollectReferencedLocals(fn.Body);
@@ -438,6 +471,7 @@ public static partial class CppEmitter {
       this.EmitFunctionBodyWithSemantics(fn, fn.Parameters, usedLocals, taken, text, 1);
       text.Append("}\n");
 
+      this._variableNames = [];
       this._currentFunction = null;
       this._capturedLocals = [];
       this._asyncElementType = null;
@@ -697,6 +731,14 @@ public static partial class CppEmitter {
         return;
       foreach (var header in CppHelpers.Get(name).Headers)
         this._sourceIncludes.Add(header);
+    }
+
+    /// <summary>Uses the last of the helpers, with the ones it calls in front of it.</summary>
+    private string Helper(params ReadOnlySpan<string> names) {
+      foreach (var name in names)
+        this.UseHelper(name);
+
+      return names[^1];
     }
 
     private string Temp(string prefix = "ply_t")

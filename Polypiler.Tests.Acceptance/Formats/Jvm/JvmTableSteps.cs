@@ -7,7 +7,7 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -72,9 +72,9 @@ public sealed class JvmTableSteps {
 
   [Given(@"^a module with a function of (\d+) bytes of code$")]
   public void LongFunction(int bytes) {
-    // x = x + 1 is four bytes: iload_0, iconst_1, iadd, istore_0.
+    // x = x * 3 is four bytes: iload_0, iconst_3, imul, istore_0.
     var x = new IrLocal("x", IrType.I32);
-    IrStmt step = new IrAssign(x, new IrBinary(IrBinaryOp.Add, new IrLocalRef(x), new IrConst(IrType.I32, 1)));
+    IrStmt step = new IrAssign(x, new IrBinary(IrBinaryOp.Multiply, new IrLocalRef(x), new IrConst(IrType.I32, 3)));
     this._module = new("Tables", [new IrFunction("Long", true, IrType.I32, [x], [], new IrBlock([.. Enumerable.Repeat(step, bytes / 4), new IrReturn(new IrLocalRef(x))]))]);
   }
 
@@ -91,17 +91,10 @@ public sealed class JvmTableSteps {
 
       File.WriteAllText(Path.Combine(work, "Harness.java"),
         $"public class Harness {{ public static void main(String[] args) {{ StringBuilder text = new StringBuilder(); for (int at = 0; at < {this._count}; ++at) text.append(Tables.Element(at)).append('\\n'); System.out.print(text); }} }}\n");
-      Succeeds("javac", ["-cp", ".", "Harness.java"], work);
-      this._read = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", ".", "Harness"], work).Replace("\r\n", "\n").Trim();
+      this._read = JvmTools.Harness(work);
     } finally {
       Directory.Delete(work, true);
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output;
   }
 
   [Then("^java read every element as written$")]

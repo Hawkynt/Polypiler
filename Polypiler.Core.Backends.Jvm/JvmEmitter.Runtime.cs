@@ -18,7 +18,7 @@ public static partial class JvmEmitter {
       if (this._extraClasses.ContainsKey(internalName + ".class"))
         return internalName;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
         ClassFileWriter.AccPublic | ClassFileWriter.AccInterface | ClassFileWriter.AccAbstract);
       var desc = this._names.MethodDescriptor(signature.Parameters, signature.Result);
@@ -32,7 +32,7 @@ public static partial class JvmEmitter {
       if (this._extraClasses.ContainsKey(internalName + ".class"))
         return internalName;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
       var fdesc = this._names.Descriptor(valueType);
@@ -62,7 +62,7 @@ public static partial class JvmEmitter {
     private string EmitLambdaClass(IrLambda lambda) {
       var ifaceName = this.EnsureFunctionInterface(lambda.Type.Signature!);
       var className = this.NextSyntheticName("Lam");
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
         "java/lang/Object", [ifaceName]);
@@ -109,7 +109,7 @@ public static partial class JvmEmitter {
       var sig = funcRef.Type.Signature!;
       var ifaceName = this.EnsureFunctionInterface(sig);
       var className = this.NextSyntheticName("Ref");
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
         "java/lang/Object", [ifaceName]);
@@ -150,7 +150,7 @@ public static partial class JvmEmitter {
       var className = this.NextSyntheticName("Bound");
       var ownerDecl = this._methodOwners[bound.Method];
       var ownerInternal = this._names.DeclarationInternalName(ownerDecl);
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
         "java/lang/Object", [ifaceName]);
@@ -220,7 +220,7 @@ public static partial class JvmEmitter {
       if (this._extraClasses.ContainsKey(internalName + ".class"))
         return internalName;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
         ClassFileWriter.AccPublic | ClassFileWriter.AccInterface | ClassFileWriter.AccAbstract);
       writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic | ClassFileWriter.AccAbstract, "enumerate", "()Ljava/util/ArrayList;", null));
@@ -231,7 +231,7 @@ public static partial class JvmEmitter {
     private string EmitIteratorClass(IrFunction function) {
       var seqIface = this.EnsureSequenceInterface();
       var className = this.NextSyntheticName("Iter_" + JvmTypeMapper.SanitizeIdentifier(function.Name) + "_");
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
         "java/lang/Object", [seqIface]);
@@ -326,7 +326,7 @@ public static partial class JvmEmitter {
       if (this._extraClasses.ContainsKey(className + ".class"))
         return className;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
         "java/lang/Object", [seqIface]);
@@ -399,49 +399,14 @@ public static partial class JvmEmitter {
       return className;
     }
 
-    // --------------------------------------------------------- Spans & Pointers helper classes
-
-    private string EnsureSpanClass(IrType elemType) {
-      var className = this._names.SpanClassName(elemType);
-      if (this._extraClasses.ContainsKey(className + ".class"))
-        return className;
-
-      var pool = new ConstantPool();
-      var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
-        ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
-
-      var arrDesc = this._names.Descriptor(IrType.Array(elemType));
-      var arrVType = this._names.VerificationType(IrType.Array(elemType), pool);
-      writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic | ClassFileWriter.AccFinal, "array", arrDesc));
-      writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic | ClassFileWriter.AccFinal, "offset", "I"));
-      writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic | ClassFileWriter.AccFinal, "length", "I"));
-
-      var thisType = VType.Object(pool.AddClass(className));
-      var ctor = new JvmCodeBuilder(pool, [thisType, arrVType, VType.Int, VType.Int], isConstructor: true);
-      ctor.EmitLoad(0, thisType);
-      ctor.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/Object", "<init>", "()V", 0);
-      ctor.EmitLoad(0, thisType);
-      ctor.EmitLoad(1, arrVType);
-      ctor.EmitField(JvmOpcode.Putfield, className, "array", arrDesc, arrVType);
-      ctor.EmitLoad(0, thisType);
-      ctor.EmitLoad(2, VType.Int);
-      ctor.EmitField(JvmOpcode.Putfield, className, "offset", "I", VType.Int);
-      ctor.EmitLoad(0, thisType);
-      ctor.EmitLoad(3, VType.Int);
-      ctor.EmitField(JvmOpcode.Putfield, className, "length", "I", VType.Int);
-      ctor.EmitReturn(JvmOpcode.Return);
-      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic, "<init>", $"({arrDesc}II)V", ctor.Build()));
-
-      this.RegisterExtraClass(className, writer.ToBytes());
-      return className;
-    }
+    // --------------------------------------------------------- Pointers
 
     private string EnsurePointerClass(IrType elemType) {
       var className = this._names.PointerClassName(elemType);
       if (elemType.Representation == IrType.Void || this._extraClasses.ContainsKey(className + ".class"))
         return className;
 
-      var pool = new ConstantPool();
+      var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
         ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper);
 
@@ -557,19 +522,29 @@ public static partial class JvmEmitter {
       private void EmitCollection(IrCollection col) {
         var args = col.Arguments;
         var colType = IrCollections.Constructs(col.Op) ? col.Type : args[0].Type;
+        if (this.Names.NumberListName(colType) is { } numberList) {
+          this.EmitNumberList(col, colType, numberList);
+          return;
+        }
+
+        if (this.Names.LinkedTableName(colType) is { } table) {
+          this.EmitLinkedTable(col, colType, table);
+          return;
+        }
+
         var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
         switch (col.Op) {
           case IrCollectionOp.ListNew:
-            this.Code.EmitNew("java/util/ArrayList");
+            this.Code.EmitNew(this.Names.ReferenceInternalName(colType));
             this.Code.EmitDup();
-            this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/util/ArrayList", "<init>", "()V", 0);
+            this.Code.EmitInvoke(JvmOpcode.Invokespecial, this.Names.ReferenceInternalName(colType), "<init>", "()V", 0);
             break;
           case IrCollectionOp.ListOf: {
-            var listType = VType.Object(this.Pool.AddClass("java/util/ArrayList"));
+            var listType = this.VTypeOf(colType);
             var listSlot = this.Code.AllocateLocal(listType);
-            this.Code.EmitNew("java/util/ArrayList");
+            this.Code.EmitNew(this.Names.ReferenceInternalName(colType));
             this.Code.EmitDup();
-            this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/util/ArrayList", "<init>", "()V", 0);
+            this.Code.EmitInvoke(JvmOpcode.Invokespecial, this.Names.ReferenceInternalName(colType), "<init>", "()V", 0);
             this.Code.EmitStore(listSlot, listType);
             foreach (var arg in args) {
               this.Code.EmitLoad(listSlot, listType);
@@ -586,15 +561,15 @@ public static partial class JvmEmitter {
             var elem = colType.Element!;
             var arrVType = this.VTypeOf(args[0].Type);
             var arrSlot = this.Code.AllocateLocal(arrVType);
-            var listType = VType.Object(this.Pool.AddClass("java/util/ArrayList"));
+            var listType = this.VTypeOf(colType);
             var listSlot = this.Code.AllocateLocal(listType);
             var iSlot = this.Code.AllocateLocal(VType.Int);
             var lenSlot = this.Code.AllocateLocal(VType.Int);
             this.EmitExpr(args[0]);
             this.Code.EmitStore(arrSlot, arrVType);
-            this.Code.EmitNew("java/util/ArrayList");
+            this.Code.EmitNew(this.Names.ReferenceInternalName(colType));
             this.Code.EmitDup();
-            this.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/util/ArrayList", "<init>", "()V", 0);
+            this.Code.EmitInvoke(JvmOpcode.Invokespecial, this.Names.ReferenceInternalName(colType), "<init>", "()V", 0);
             this.Code.EmitStore(listSlot, listType);
             this.Code.EmitLoad(arrSlot, arrVType);
             this.Code.EmitOp(JvmOpcode.Arraylength, 1, VType.Int);
@@ -637,7 +612,7 @@ public static partial class JvmEmitter {
           case IrCollectionOp.ListGet:
             this.EmitExpr(args[0]);
             this.EmitExpr(args[1]);
-            this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "get", "(I)Ljava/lang/Object;", 1, objType);
+            this.EmitListAccess("get", "(I)Ljava/lang/Object;");
             this.EmitUnboxFromObject(colType.Element!);
             if (colType.Element!.IsStruct)
               this._owner.EmitStructCopyCall(this.Code, colType.Element!.StructType!);
@@ -647,7 +622,7 @@ public static partial class JvmEmitter {
             this.EmitExpr(args[1]);
             this.EmitExpr(args[2]);
             this.EmitBox(colType.Element!, normalizeNegativeZero: true);
-            this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "set", "(ILjava/lang/Object;)Ljava/lang/Object;", 2, objType);
+            this.EmitListAccess("set", "(ILjava/lang/Object;)Ljava/lang/Object;");
             this.Code.EmitPop();
             break;
           case IrCollectionOp.ListAdd:
@@ -662,12 +637,12 @@ public static partial class JvmEmitter {
             this.EmitExpr(args[1]);
             this.EmitExpr(args[2]);
             this.EmitBox(colType.Element!, normalizeNegativeZero: true);
-            this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "add", "(ILjava/lang/Object;)V", 2);
+            this.EmitListAccess("add", "(ILjava/lang/Object;)V");
             break;
           case IrCollectionOp.ListRemoveAt:
             this.EmitExpr(args[0]);
             this.EmitExpr(args[1]);
-            this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "remove", "(I)Ljava/lang/Object;", 1, objType);
+            this.EmitListAccess("remove", "(I)Ljava/lang/Object;");
             this.Code.EmitPop();
             break;
           case IrCollectionOp.ListRemoveLast: {
@@ -831,7 +806,7 @@ public static partial class JvmEmitter {
             this.Code.EmitLoad(keySlot, objType);
             this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/LinkedHashMap", "containsKey", "(Ljava/lang/Object;)Z", 1, VType.Int);
             this.Code.EmitBranch(JvmOpcode.Ifeq, okLabel);
-            this.EmitThrowIllegalArgument("An item with the same key has already been added.");
+            this.EmitThrowDuplicateKey();
             this.Code.MarkLabel(okLabel);
             this.Code.EmitLoad(mapSlot, mapType);
             this.Code.EmitLoad(keySlot, objType);
@@ -937,6 +912,22 @@ public static partial class JvmEmitter {
 
       private void EmitForEachCollection(IrForEachCollection loop) {
         var colType = loop.Collection.Type;
+        if (this.Names.NumberListName(colType) is { } numberList) {
+          this.EmitForEachNumber(loop, numberList);
+          return;
+        }
+
+        if (this.Names.LinkedTableName(colType) is not null) {
+          this.EmitForEachLinked(loop);
+          return;
+        }
+
+        // A checked loop that cannot change its list needs no count: the iterator finds nothing to notice.
+        if (colType.IsList && (loop.Mode == EnumerationMode.Live || this.Names.ReferenceInternalName(colType) == this.Names.CountedList)) {
+          this.EmitForEachIndexed(loop);
+          return;
+        }
+
         var iterType = VType.Object(this.Pool.AddClass("java/util/Iterator"));
         var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
         var iterSlot = this.Code.AllocateLocal(iterType);

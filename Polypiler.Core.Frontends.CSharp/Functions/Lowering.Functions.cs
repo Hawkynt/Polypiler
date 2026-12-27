@@ -96,7 +96,7 @@ internal sealed partial class Lowering {
     if (this.IsOwn(method))
       return new IrFunctionRef(type, method.IsGenericMethod ? this.Instance(method, expression) : this.NameOf(method));
 
-    if (!this._methods.TryGetValue(method, out var called))
+    if (this.MethodOf(method) is not { } called)
       throw new UnsupportedException(expression, $"the method group {method.ContainingType.Name}.{method.Name}");
 
     var receiver = called.IsStatic ? null : this.Owner(expression, expression);
@@ -196,8 +196,12 @@ internal sealed partial class Lowering {
     }
 
     var start = statements.Count;
-    foreach (var statement in block.Statements.Where(statement => statement is not LocalFunctionStatementSyntax))
-      this.Statement(statement, statements);
+    // A closure stands behind the variables it captures, which a jump over their declarations would take apart.
+    if (held.Count > 0 && block.Statements.FirstOrDefault(statement => statement is LabeledStatementSyntax) is { } labelled)
+      throw new UnsupportedException(labelled, "a label in a block with a local function that is a closure");
+
+    var own = block.Statements.Where(statement => statement is not LocalFunctionStatementSyntax).ToList();
+    this.Listed(own, own.Count, statements, null);
 
     foreach (var (syntax, symbol, variable) in held) {
       var lambda = this.Nested(syntax, symbol, syntax.Body, syntax.ExpressionBody?.Expression);

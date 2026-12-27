@@ -171,8 +171,8 @@ public static partial class CSharpEmitter {
     if (packed.Count > 0)
       return [.. packed.Select(name => InexpressibleDescriptor.At($"'packed bit field' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
-    // The streams of #378 have no target form yet (docs/reference/streams.md).
-    var streams = IrStreams.Of(module);
+    // A stream of bytes is a System.IO.Stream (#2745); one of other values or over a view has no target form yet (docs/reference/streams.md).
+    var streams = module.Functions.Where(StreamRefused).Select(function => function.Name).ToList();
     if (streams.Count > 0)
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
@@ -756,7 +756,7 @@ public static partial class CSharpEmitter {
         .Concat(type.Properties.Select(property => property.Name)).Contains(this.ClassName)) ? "global::" + this._class : this._class;
       this.NestTypes();
       // The nested classes of the collections give way to every name of the module and its helpers.
-      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName],
+      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.JavaSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName],
         [.. this._taken, .. this._typeNames.Values, .. this._nestedNames.Values.Select(name => name.TrimStart('@'))]);
     }
 
@@ -984,6 +984,7 @@ public static partial class CSharpEmitter {
         : type.IsLazySequence ? this.SequenceTypeName(type)
         : type.IsCursor ? $"{CollectionsNamespace}IEnumerator<{this.TypeName(type.Element!)}>"
         : type.IsPointer ? this.TypeName(type.Element!) + "*"
+        : type.IsStream ? StreamType
         : type.IsAsync ? this.AsyncTypeName(type)
         : type.UnionType is { } union ? this.UnionName(union)
         : type.Element is null ? Keyword(type) : this.TypeName(type.Element) + "[]";
@@ -1581,7 +1582,7 @@ public static partial class CSharpEmitter {
       if (this.Rewritten(intrinsic) is { } rewritten)
         return this.Expression(rewritten);
 
-      return this.View(intrinsic) ?? this.Call(Row(intrinsic, this._table)!, intrinsic.Arguments, EnumOperations.IsEnum(intrinsic.Op) ? this.TypeName(EnumOperations.Of(intrinsic).Type) : null);
+      return this.Stream(intrinsic) ?? this.View(intrinsic) ?? this.Call(Row(intrinsic, this._table)!, intrinsic.Arguments, EnumOperations.IsEnum(intrinsic.Op) ? this.TypeName(EnumOperations.Of(intrinsic).Type) : null);
     }
 
     /// <summary>

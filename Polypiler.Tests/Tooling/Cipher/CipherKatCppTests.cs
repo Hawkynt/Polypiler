@@ -106,10 +106,27 @@ public sealed class CipherKatCppTests {
     var text = Driver("rounds", "key", "key", "setKey", "default", "a\"b\\c");
     Assert.That(text, Does.Contain("KAT_MEMBER(Member0, create_instance)\nKAT_MEMBER(Member1, feed)\nKAT_MEMBER(Member2, rounds_)\n"));
     Assert.That(text, Does.Contain(", set_key)\n").And.Contain(", get_key)\n").And.Not.Contain("set__key"));
-    Assert.That(text, Does.Contain("  if (name == \"Result\")\n    return function(Named<NoMember, NoMember, NoMember, NoMember>{});\n"));
-    Assert.That(text, Does.Contain("  if (name == \"default\")\n    return function(Named<NoMember, NoMember, NoMember, NoMember>{});\n"));
+    Assert.That(text, Does.Contain("  if (name == \"Result\")\n    return function(Named<NoMember, NoMember, NoMember, NoMember, NoMember>{});\n"));
+    Assert.That(text, Does.Contain("  if (name == \"default\")\n    return function(Named<NoMember, NoMember, NoMember, NoMember, NoMember>{});\n"));
     Assert.That(text, Does.Contain("  if (name == \"a\\\"b\\\\c\")\n"));
     Assert.That(text.Split("if (name == \"key\")"), Has.Length.EqualTo(2));
+  }
+
+  /// <summary>The setter of a property has the name first: a method of that name has a second one (#3385).</summary>
+  [TestCase("setKey", "void set_key(int value);\n  int get_key();\n  void set_key_2(int key);", "set_key_2")]
+  [TestCase("setKey", "void set_key(int value);\n  int get_key();\n  void set_key2(int key);", null)]
+  [TestCase("setKey", "void set_key(int value);\n  int get_key();", null)]
+  [TestCase("setKey", "int get_key();\n  void set_key_2(int key);", null)]
+  [TestCase("setMode", "void set_mode(int mode);\n  void set_mode_2(double mode);", null)]
+  [TestCase("settle", "void settle();\n  int gettle();\n  void settle_2();", null)]
+  [TestCase("set", "void set();\n  int get();\n  void set_2();", null)]
+  public void Driver_NamesTheSecondMemberOfASetter(string name, string members, string? second) {
+    var text = KatCpp.DriverSource(new Dictionary<string, string> { ["a.hpp"] = $"class A {{\npublic:\n  {members}\n}};\n" }, [name]);
+    var last = text.Split($"if (name == \"{name}\")")[1].Split(">{}")[0].Split(", ")[^1];
+    if (second is null)
+      Assert.That(last, Is.EqualTo("NoMember"));
+    else
+      Assert.That(text, Does.Contain($"KAT_MEMBER({last}, {second})\n"));
   }
 
   /// <summary>The members of a translation are in lower case: a type parameter of a helper is no member of its classes.</summary>
@@ -117,6 +134,13 @@ public sealed class CipherKatCppTests {
   public void Driver_PrefersTheMemberInLowerCase_ToATypeParameter() {
     var text = KatCpp.DriverSource(new Dictionary<string, string> { ["a.hpp"] = "template <typename K, typename V>\nstruct PlyMap {\n  K key{};\n  void clear() { this->key = K{}; }\n};\n\nclass A {\npublic:\n  std::int32_t k{};\n};\n" }, ["k"]);
     Assert.That(text, Does.Contain(", k)\n").And.Not.Contain(", K)\n"));
+  }
+
+  /// <summary>A constructor has the name of its class, which may be shorter than the member it hides.</summary>
+  [Test]
+  public void Driver_PrefersTheMemberInLowerCase_ToAClassOfThatName() {
+    var text = KatCpp.DriverSource(new Dictionary<string, string> { ["a.hpp"] = "class KeySize {\npublic:\n  KeySize(std::int32_t least);\n};\n\nclass A {\npublic:\n  std::int32_t key_size{};\n};\n" }, ["KeySize"]);
+    Assert.That(text, Does.Contain(", key_size)\n").And.Not.Contain(", KeySize)\n"));
   }
 
   [Test]

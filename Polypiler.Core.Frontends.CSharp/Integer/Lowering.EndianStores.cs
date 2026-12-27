@@ -8,7 +8,7 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
-/// The stores of <c>BinaryPrimitives</c>. In <c>Write…(array.AsSpan(start, size), value)</c> .NET checks
+/// The stores of <c>BinaryPrimitives</c>, and <c>BitConverter.TryWriteBytes</c> where it always writes. In <c>Write…(array.AsSpan(start, size), value)</c> .NET checks
 /// the span, evaluates the value and checks the size then; the store of the IR evaluates the value first
 /// and checks once. Where the value can trap or has an effect, which tells the two apart, the check of
 /// the span stands in front of the store (#3075), left out where the array is known to be long enough.
@@ -17,9 +17,16 @@ internal sealed partial class Lowering {
 
   /// <summary>Lowers an endian store, which is always a statement; <see langword="false"/> for any other call.</summary>
   private bool EndianStore(InvocationExpressionSyntax invocation, List<IrStmt> into) {
-    if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method
-        || CSharpIntegerApi.Find(method.ContainingType.ToDisplayString(), method.Name) is not { Ir: "StoreLittle" or "StoreBig" } member)
+    if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method)
       return false;
+
+    var operation = CSharpIntegerApi.Find(method.ContainingType.ToDisplayString(), method.Name)?.Ir;
+    if (operation is not ("StoreLittle" or "StoreBig")) {
+      if (!this.AlwaysWrites(invocation, method))
+        return false;
+
+      operation = "StoreLittle";
+    }
 
     var (bytes, stored) = (invocation.ArgumentList.Arguments[0].Expression, invocation.ArgumentList.Arguments[1].Expression);
     var value = this.Value(stored);
@@ -42,7 +49,7 @@ internal sealed partial class Lowering {
       }
     }
 
-    into.Add(new IrExprStmt(new IrIntrinsic(Enum.Parse<IrIntrinsicOp>(member.Ir), IrType.Void, [target, at, value])));
+    into.Add(new IrExprStmt(new IrIntrinsic(Enum.Parse<IrIntrinsicOp>(operation), IrType.Void, [target, at, value])));
     return true;
   }
 
@@ -56,12 +63,19 @@ internal sealed partial class Lowering {
     return this.IsNeverNegative(from) ? isBehind : new(IrBinaryOp.LogicalOr, new IrBinary(IrBinaryOp.Less, start, new IrConst(IrType.I32, 0)), isBehind);
   }
 
-  /// <summary>Whether a part at a constant start lies in an array of a constant length that a local variable holds for good.</summary>
-  private bool IsWithin(ExpressionSyntax whole, ExpressionSyntax from, int size)
-    => model.GetConstantValue(from) is { HasValue: true, Value: int and >= 0 and var start }
+  /// <summary>Whether a part at a constant start, or at none, lies in an array of a constant length that a local variable holds for good.</summary>
+  private bool IsWithin(ExpressionSyntax whole, ExpressionSyntax? from, int size)
+    => (from is null ? 0 : model.GetConstantValue(from).Value) is int and >= 0 and var start
       && model.GetSymbolInfo(whole).Symbol is ILocalSymbol { DeclaringSyntaxReferences: [var reference] } local
-      && reference.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: ArrayCreationExpressionSyntax { Type.RankSpecifiers: [{ Sizes: [var length] }, ..] }, Parent.Parent: LocalDeclarationStatementSyntax { Parent: BlockSyntax block } declaration }
-      && model.GetConstantValue(length) is { HasValue: true, Value: int made } && start <= made - size
+      && reference.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: var made, Parent.Parent: LocalDeclarationStatementSyntax { Parent: BlockSyntax block } declaration }
+      && SizeOf(made) is { } length && model.GetConstantValue(length) is { HasValue: true, Value: int count } && start <= count - size
       && !model.Inner.AnalyzeDataFlow(block.Statements[block.Statements.IndexOf(declaration) + 1], block.Statements[^1])!.WrittenInside.Contains(local, SymbolEqualityComparer.Default);
+
+  /// <summary>The size a new array or a <c>stackalloc</c> is written with.</summary>
+  private static ExpressionSyntax? SizeOf(ExpressionSyntax made) => (made switch {
+    ArrayCreationExpressionSyntax array => array.Type,
+    StackAllocArrayCreationExpressionSyntax stack => stack.Type as ArrayTypeSyntax,
+    _ => null
+  })?.RankSpecifiers[0].Sizes[0];
 
 }

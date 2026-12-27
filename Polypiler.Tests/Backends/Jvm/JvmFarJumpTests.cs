@@ -286,7 +286,8 @@ public sealed class JvmFarJumpTests {
 
   private static readonly IrLocal _x = L("x", IrType.I32);
 
-  private static IEnumerable<IrStmt> Steps(int count) => Enumerable.Repeat<IrStmt>(new IrAssign(_x, Bin(IrBinaryOp.Add, R(_x), I(1))), count);
+  /// <summary>Assignments of four bytes each: iload_0, iconst_3, imul, istore_0. A sum would be an <c>iinc</c> of three.</summary>
+  private static IEnumerable<IrStmt> Steps(int count) => Enumerable.Repeat<IrStmt>(new IrAssign(_x, Bin(IrBinaryOp.Multiply, R(_x), I(3))), count);
 
   /// <summary>
   /// Rounds over 40,000 bytes of code: a <c>try</c> whose handler is far from its start, a <c>switch</c> behind the
@@ -353,7 +354,7 @@ public sealed class JvmFarJumpTests {
   private static IrModule LongCondition(int bytes) {
     var flag = L("flag", IrType.Bool);
     var (steps, longer) = ((bytes - 6) / 4, (bytes - 6) % 4);
-    var wider = Enumerable.Repeat<IrStmt>(new IrAssign(_x, Bin(IrBinaryOp.Add, R(_x), I(6))), longer);
+    var wider = Enumerable.Repeat<IrStmt>(new IrAssign(_x, Bin(IrBinaryOp.Multiply, R(_x), I(6))), longer);
     return new("Far", [Function("Long", IrType.I32, [_x, flag], new IrIf(R(flag), Block([.. wider, .. Steps(steps - longer)]), null), new IrReturn(R(_x)))]);
   }
 

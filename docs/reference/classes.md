@@ -43,8 +43,9 @@ Related: [repository README](../../README.md) · [value records](records.md) ·
 - **Value.** `DefineValue` gives a class the value its source language has (#2599): `Equality`, a
   function `(T, T) → bool` of the module that says whether two objects are equal, with the
   `EqualityFields` of which two equal objects hold the same number (the same bits, or two NaNs),
-  characters, reference or equal objects, and `Text`, a function `T → str` that writes an object as
-  the source does. It changes no node: the module's own comparisons and texts call the functions, and
+  characters, reference or equal objects, `Text`, a function `T → str` that writes an object as
+  the source does, and `Hash`, a function `T → i32` that gives its hash code where the source computes
+  one itself, as a Kotlin class's own `hashCode` (#2834). It changes no node: the module's own comparisons and texts call the functions, and
   `IrReferenceEquals` stays identity. A target may make them the class's own equality, hash code and
   text for its callers; a record compares its fields and has no equality of its own.
 - **Identity.** An object is never copied: an assignment, an argument, a result and a field copy
@@ -74,7 +75,7 @@ Related: [repository README](../../README.md) · [value records](records.md) ·
 | `IrReferenceEquals(Left, Right)` | identity | two references of one class |
 | `IrFieldLoad` / `IrFieldStore` on an object | a field of the object | the field is one of the class's own; a read-only field is written only by a constructor of its class through the receiver |
 | `IrStructEquals` on a record class | null-safe value equality | the class is a record |
-| `IrClassType.Equality`, `EqualityFields`, `Text` | the value of the class in its source language | a function of the module and no member, `(T, T) → bool`, of no record; fields of the class's own, none without an equality; a function of the module and no member, `T → str` |
+| `IrClassType.Equality`, `EqualityFields`, `Text`, `Hash` | the value of the class in its source language | a function of the module and no member, `(T, T) → bool`, of no record; fields of the class's own, none without an equality; a function of the module and no member, `T → str`; one, `T → i32` |
 | `IrClassType.Instance` | the one object of the class | a global of the module of the class's type without an initializer; a class that is not abstract, with a constructor that takes nothing; made by one of the statements the initializer begins with, each of which makes an instance; no other `IrNew` of the class and no other write of the global |
 | `IrMethodCall` with `Kind` `Virtual`, `Interface`, `Base` | the nearest override of the receiver's class; the implementation of an interface method; the method named, on `this` | see [dispatch](#inheritance-interfaces-and-dispatch) |
 | `IrTypeTest(Value, Target)` | whether the reference names an object of the class or interface; false for `null` | a reference; a class or interface of the module |
@@ -93,8 +94,13 @@ holds an object.
 | Construct | IR | Status |
 | --- | --- | --- |
 | `sealed class`, a class nothing in the file derives from, `record` / `record class` | `IrClassType` (sealed) | supported |
+| files of such types without a static class | a module named after the first public type, `Rc4Module` ([rules](../architecture/CSHARP-FRONTEND.md#parsing-binding-and-the-import-boundary)) | supported |
 | instance, static and `readonly` fields, field initializers; `const` | fields, owned globals; a constant is folded into every use | supported |
 | constructors, overloads, `this(…)` | `IrConstructor`s; the chained call first | supported |
+| `record R { … }` and `record R;` without a parameter list, a copy constructor `R(R other)` (#3608) | the `IrConstructor` without parameters, which stays beside a copy constructor; the copy constructor runs its body and no initializers, as in C# | supported |
+| `record R(int A, int B = 3)` (#3608) | the constant at every `new` that leaves the argument out | supported |
+| `record R(int A) { public int A { get; init; } = A & 7; }`, a member written out in place of a positional parameter (#3608) | a member like any other, whose initializer reads the parameter | supported |
+| `required` properties and fields (#3608) | members as without it: the C# compiler has checked every `new`, and the C# that is written does not repeat the modifier | supported |
 | instance and static methods, overloads | `IrMethod`s (overloads share the name); the function of each further one is `Class.Get2`, with the first number that names no other member of the class (#3070) | supported |
 | auto-properties (`get`/`set`/`init`, initializers), computed properties (blocks, `=>`) | `IrProperty` with a backing field, or accessor methods | supported |
 | `this`, `null`, `==`/`!=`/`is null`/`is not null`/`ReferenceEquals` on references | `IrLocalRef` of the receiver, `IrNull`, `IrReferenceEquals` | supported |
@@ -102,10 +108,16 @@ holds an object.
 | `new C(…) { P = v }` in a declaration, an assignment or a `return` | `IrNew`, then the stores into the object | supported |
 | `class B : A`, `abstract class`, `abstract`/`virtual`/`override`/`sealed override` methods | `Base`, `IrMethod.Dispatch` | supported |
 | `interface I { … }` with methods and properties, `class C : A, I`, implicit and explicit implementation, interface inheritance | `IrInterfaceType`, `Interface` calls | supported |
+| `T I.M() …`, `T I.P => …`, `T I.P { get … set … }`: explicit implementations | a public method or property with the name of the member of the interface (#3313) | supported |
+| an explicit implementation beside a member of its name (for two methods: of the same parameter types), or over or under one in a base class | - | `PLY1002`: "an explicit implementation beside a member of its name, P", "new member hiding" |
 | `base.M(…)`, `: base(…)`, `protected`, `private protected` and `protected internal` (as protected) | `Base` calls, the base constructor first | supported |
+| static abstract methods and properties of an interface | nothing of the module; a [strategy](generics.md#strategies) calls those of its type argument | supported |
 | `x is T`, `x is not T`, `if (x is T t)` with `t` used in the branch, `x as T`, `(T)x`, upcasts | `IrTypeTest`, `IrAsCast`, `IrCast`; an upcast is the value | supported |
+| `string P => …`, `string P { get; }` of an interface, `static string S = "…"`, `string F = "…"`, `string P { get; set; } = ""`, a `string` parameter of a primary constructor (#3616) | a property, a global or a field of the type `str`; in a record only what is no field | supported |
+| `string F;`, `string P { get; }` that every constructor without `this(…)` assigns, itself or in a tuple, in a statement of its body; in front of it the constructor reads no such field, calls no method and no computed property of the object, hands `this` on nowhere and neither returns nor jumps (#3616) | a field of the type `str` | supported |
+| any other `string F;` or `string P { get; set; }`, which is `null` until it is assigned; a string field or automatic property of a record, which compares it. These are the string fields the last row names | - | `PLY1002`: "a string field that may be null, F"; "a field of the type str" |
 | a virtual or interface call on `this` reachable from a constructor | - | `PLY1002`: "a virtual call on 'this' during construction" |
-| `new` or silent member hiding, a default interface method, a static abstract member, a generic interface, overriding a member of `object`, a virtual or abstract property, a record in a hierarchy, a base class or interface the file does not declare, a field initializer of a derived class that is not a constant, a conditional of objects of two classes | - | `PLY1002` naming it |
+| `new` or silent member hiding, a default interface method, a static interface member with a body, a generic interface, overriding a member of `object`, a virtual or abstract property, a record in a hierarchy, a base class or interface the file does not declare, a field initializer of a derived class that is not a constant, a conditional of objects of two classes | - | `PLY1002` naming it |
 | a generic method of a class, a generic class in a hierarchy ([generics](generics.md)), an event, an indexer, an operator, a finalizer, a static constructor, a static property, an accessor with its own accessibility, `with`, a string field, an object initializer inside an expression | - | `PLY1002` naming it |
 
 ## JavaScript frontend
@@ -172,7 +184,7 @@ outside and is a double unless JSDoc states otherwise.
 | get-only auto-property | a property over a `readonly` field | `{ get; private set; }` | `{ get; }` | same | same |
 | computed property | accessor blocks | same | a getter alone as `=> …` | same | same |
 | constructor | constructor; `: this(…)` for a chained one | same | same | same | same |
-| class with a value | `sealed class C : IEquatable<C>` with `Equals(C)` (no `null`, then the equality), `Equals(object)` and `GetHashCode()` of the `EqualityFields`; `ToString()` the text; no operators, so `==` stays identity | same | same | same | same |
+| class with a value | `sealed class C : IEquatable<C>` with `Equals(C)` (no `null`, then the equality), `Equals(object)` and `GetHashCode()` of the `EqualityFields`, or the `Hash` where there is one; `ToString()` the text; no operators, so `==` stays identity | same | same | same | same |
 | class with one instance | `public sealed class C` with a `private` constructor and `public static readonly C Instance = new C();`, as visible as the class; the module's initializer no longer makes it, and is left out where that was all it did | same | same | same | same |
 | record class | `sealed class C : IEquatable<C>` with `Equals(C)`, `Equals(object)`, `GetHashCode()` and null-safe `==`/`!=` | same | same | same | `public sealed record C(…)` where one constructor gives every init-only field its parameter |
 | `IrNull`, `IrReferenceEquals` | `null`; `x == null` for a class without operators, `Object.ReferenceEquals` otherwise | same | same | same | same |
@@ -294,9 +306,17 @@ class, is the `bool` the base states rather than a double no call decides (#2757
 
 **Go.** A class is a struct held through a pointer that embeds the struct of its base class, a method some
 class overrides is reached through an interface the object holds of itself, and `New…` makes an object
-(#2898). A type test and a cast to a derived class are a type switch on the object (#2914). Interfaces are
-refused still. See
+(#2898). A type test and a cast to a derived class are a type switch on the object (#2914). An
+interface is one of Go, whose value is the object itself or `nil` (#3628). See
 [Go backend](../architecture/GO-BACKEND.md#lowering).
+
+**C++.** A constructor of the source is a C++ constructor, and `new Tree(…)` is `std::make_shared<Tree>(…)`.
+A C++ constructor runs before a `std::shared_ptr` owns the object and before the object is one of its
+derived class. Where a constructor hands its object on, itself or through a method it calls, or calls a
+method a derived class overrides, every class of its hierarchy is made in two steps (#3281):
+`Tree::make(…)` makes the object and then calls `construct(…)`, which holds the statements of the source;
+a derived class begins with `this->Tree::construct(…)`. The C++ constructor takes a `ply_unmade`, which
+only the hierarchy can name. Where the source has members called `make` or `construct`, the two get a suffix.
 
 ## Known differences
 

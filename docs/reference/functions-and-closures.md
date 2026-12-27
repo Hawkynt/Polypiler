@@ -22,6 +22,19 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
 - **Calls.** `IrInvoke(Callee, Arguments)` evaluates the callee, then the arguments left to right,
   then checks the callee: a `null` function value traps with `IrTrap.NullReference` after the
   arguments, as C# (`Invoke` throws) and JavaScript (`TypeError` "f is not a function") both do.
+- **Order in C++.** C++ leaves the order of the arguments of a call and of the operands of an operator open,
+  and evaluates the value of an assignment before its place. The C++ backend evaluates an operand that does
+  not commute with a later one into a variable of its own (#3262): in front of the statement
+  (`std::int32_t held_1 = next(); return weigh(held_1, next());`), or in a lambda called in place where the
+  operand is evaluated conditionally or again. An array or a collection is not copied for it, only the index
+  and the object it is read by are held; one whose variable a later operand gives another array is held itself. Two operands that both may trap and have no effect stay as they are,
+  so which of the two traps is raised is up to the compiler.
+  The receiver of a method call is tested for `null` before its arguments run, so where one of them is held,
+  the receiver is held in front of it, tested.
+  Where a view of a new array is held, the array is held in front of it, as a `std::span` does not keep it.
+- **Called in place.** A statement inside an expression that does not run first in its statement, and a function
+  expression without parameters called where it is made, are `[&]() -> T { … }()` in C++ (#3241). What only such
+  a lambda names stays a plain variable, without a cell.
 - **Captures.** A closure captures variables, never values: a captured local is one storage location
   that the function declaring it and every closure capturing it share. A write after the closure was
   made is seen by it (`Late(2)` is 10), a write by it is seen by everybody (`Counter()` is 123,
@@ -189,6 +202,13 @@ return x * x; }` or `delegate { … }`, is the lambda it spells to every pass.
 
 The rows are capability rows: `=>` (2015, replacement `function`), `let per-iteration binding`
 (2015, replacement `environment object`); `PLY1152` is unreachable for every construct of this page.
+
+## Visual Basic .NET backend
+
+`Function` and `Sub` lambdas, `AddressOf`, `System.Func` and `System.Action` (#3293): the rows of the
+[lowering table](../architecture/VISUALBASIC-BACKEND.md#visual-basic-net). A signature the framework has
+no delegate type for is refused by name (`PLY2656`), as is a lambda of statements below Visual Basic 10
+(`PLY2657`). Classic Visual Basic and VBScript have no function values.
 
 ## Known differences
 

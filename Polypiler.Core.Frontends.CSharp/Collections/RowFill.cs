@@ -82,7 +82,7 @@ internal sealed class RowFill(SemanticModel model, ISymbol rows, ExpressionSynta
           && this.IndexOf(target) is { } at && Constant(model, at) == this._given && this.ReadsGiven(store.Right)) {
         if (++this._given == this._count)
           return index;
-      } else if (!this.ReadsGiven(statement))
+      } else if (!this.ReadsGiven(statement) || statement.DescendantNodesAndSelf().Any(node => node is GotoStatementSyntax))
         return -1;
     }
 
@@ -207,7 +207,7 @@ internal sealed class RowFill(SemanticModel model, ISymbol rows, ExpressionSynta
 
   /// <summary>Whether a statement of a constructor keeps the object to itself and runs to its end: it uses <c>this</c> only for its fields.</summary>
   private bool IsKept(StatementSyntax statement) => !statement.DescendantNodesAndSelf().Any(node => node switch {
-    ReturnStatementSyntax or AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or BaseExpressionSyntax => true,
+    ReturnStatementSyntax or GotoStatementSyntax or AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or BaseExpressionSyntax => true,
     ThisExpressionSyntax => node.Parent is not MemberAccessExpressionSyntax member || model.GetSymbolInfo(member).Symbol is not IFieldSymbol,
     SimpleNameSyntax => (node.Parent as MemberAccessExpressionSyntax)?.Name != node && model.GetSymbolInfo(node).Symbol is { IsStatic: false } and (IPropertySymbol or IEventSymbol or IMethodSymbol),
     _ => false

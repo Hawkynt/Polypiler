@@ -107,6 +107,9 @@ internal sealed class CppForm {
   /// <summary>Whether a string is held by a <c>std::optional</c>.</summary>
   public bool IsOptionalText => this.Root._isString && this.MayBeNull;
 
+  /// <summary>Whether a container is written in place, or a view of its storage is taken.</summary>
+  public bool IsWritten => this.Has(CppUse.Written);
+
   private bool Has(CppUse use) => (this.Root._uses & use) != 0;
 
   /// <summary>Records what is done with the value.</summary>

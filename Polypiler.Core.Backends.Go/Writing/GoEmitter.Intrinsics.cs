@@ -102,9 +102,16 @@ public static partial class GoEmitter {
             : this.CallHelper(GoHelpers.Bound(minimum, type), result, a, b);
           return Bound(true, Bound(false, operands[0], operands[1]), operands[2]);
         }
+        case IrIntrinsicOp.Clamp when type.IsFloat: {
+          var operands = this.Operands(intrinsic.Arguments);
+          return this.Has(GoCapabilities.MinMax) && intrinsic.Arguments is [_, IrConst low, IrConst high] && AreBounds(low, high)
+            ? new GoCall(Name("min"), [new GoCall(Name("max"), [this.Typed(operands[0], type), operands[1]]) { Type = result }, operands[2]]) { Type = result }
+            : this.CallHelper(GoHelpers.Clamp(type), result, operands);
+        }
         case IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight when type.IsInteger: {
           var operands = this.Operands(intrinsic.Arguments);
-          GoExpr count = new GoCall(Name("int"), [operands[1]]);
+          // A constant is an int as it stands.
+          var count = operands[1] is GoInt { Value.Sign: > 0 } ? operands[1] : new GoCall(Name("int"), [operands[1]]);
           if (intrinsic.Op == IrIntrinsicOp.RotateRight)
             count = new GoUnary("-", count);
 
@@ -151,7 +158,8 @@ public static partial class GoEmitter {
         }
         case IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma when type.IsInteger && intrinsic.Arguments.Count == 1: {
           var value = this.Expression(intrinsic.Arguments[0]);
-          return type.IsSigned
+          return Length(value) is var length && length != value ? Call(Member("strconv", "Itoa"), length) with { Type = IrType.String }
+            : type.IsSigned
             ? Call(Member("strconv", "FormatInt"), this.Conversion(IrType.I64, value), new GoInt(10)) with { Type = IrType.String }
             : Call(Member("strconv", "FormatUint"), this.Conversion(IrType.U64, value), new GoInt(10)) with { Type = IrType.String };
         }
@@ -166,6 +174,15 @@ public static partial class GoEmitter {
         default:
           return this.TextOperation(intrinsic) ?? this.SearchOperation(intrinsic) ?? this.ViewOperation(intrinsic) ?? this.ArrayOperation(intrinsic) ?? this.Inexpressible(intrinsic.Op.ToString() + (intrinsic.Arguments.Count > 0 ? " of " + type : ""));
       }
+    }
+
+    /// <summary>
+    /// Whether Go's <c>min</c> and <c>max</c> clamp between two constants as .NET does. They give a NaN where a
+    /// bound is one, which .NET ignores, and of the two zeros the smaller or larger, where .NET keeps the value.
+    /// </summary>
+    private static bool AreBounds(IrConst low, IrConst high) {
+      var (least, most) = (IrOperators.Float(low.Type, low.Value), IrOperators.Float(high.Type, high.Value));
+      return least <= most && least != 0 && most != 0;
     }
 
     private static string Width(IrType type) => type.Bits.ToString(CultureInfo.InvariantCulture);

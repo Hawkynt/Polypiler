@@ -25,6 +25,24 @@ Feature: C++ backend: integers of any size
     Then "Divide" of 1 and 0 throws "divide by zero"
     And "Remainder" of 1 and 0 throws "divide by zero"
 
+  Scenario: The lengths at which a value stops holding its digits itself make no difference
+    Given the module of every operation on integers of any size
+    When it is translated to C++ for "cpp/cpp20"
+    Then the operations on values of 64, 256 and 288 bits are those of the interpreter
+
+  Scenario Outline: Only a result with room for more than 288 bits allocates
+    Given the module of every operation on integers of any size
+    When it is translated to C++ for "<profile>"
+    Then the power 162 of three and the operations on 128 bits allocate nothing
+    And the power 163 of three allocates
+    And a value whose digits were moved away is zero or a copy
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
   Scenario: What nothing was stored into is zero
     Given the module of the places of integers of any size
     When it is translated to C++ for "cpp/cpp17"

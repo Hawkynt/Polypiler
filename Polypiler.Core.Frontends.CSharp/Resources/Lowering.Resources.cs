@@ -55,18 +55,20 @@ internal sealed partial class Lowering {
 
   /// <summary>The statements of a block; a using declaration among them holds the statements after it.</summary>
   private void Statements(IReadOnlyList<StatementSyntax> statements, List<IrStmt> into) {
-    for (var index = 0; index < statements.Count; ++index) {
-      if (statements[index] is LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 } declaration && !this.DeclaresBuffers(declaration.Declaration)) {
-        var resources = new List<IrStmt>();
-        var scopes = this.Resources(declaration.Declaration, resources);
-        var rest = new List<IrStmt>();
-        this.Statements([.. statements.Skip(index + 1)], rest);
-        into.AddRange(Nested(resources, scopes, new IrBlock(rest), true));
-        return;
-      }
+    // No goto crosses a using declaration, so the labels in front of one belong to the jumps in front of it.
+    var end = 0;
+    while (end < statements.Count && !(statements[end] is LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 } held && !this.DeclaresBuffers(held.Declaration)))
+      ++end;
 
-      this.Statement(statements[index], into);
-    }
+    this.Listed(statements, end, into, null);
+    if (end == statements.Count)
+      return;
+
+    var resources = new List<IrStmt>();
+    var scopes = this.Resources(((LocalDeclarationStatementSyntax)statements[end]).Declaration, resources);
+    var rest = new List<IrStmt>();
+    this.Statements([.. statements.Skip(end + 1)], rest);
+    into.AddRange(Nested(resources, scopes, new IrBlock(rest), true));
   }
 
   /// <summary>A using statement; <see langword="false"/> for any other statement.</summary>

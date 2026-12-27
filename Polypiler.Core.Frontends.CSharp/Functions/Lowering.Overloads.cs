@@ -28,7 +28,7 @@ internal sealed partial class Lowering {
   /// Names the methods that share a name, before anything that calls one is lowered. The first public
   /// one keeps the name, or the first where none is public.
   /// </summary>
-  private void DeclareOverloads(IEnumerable<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> classes) {
+  private void DeclareOverloads(IEnumerable<(string Path, BoundModel Model, TypeDeclarationSyntax Type)> classes) {
     var methods = classes.SelectMany(part => part.Type.Members.OfType<MethodDeclarationSyntax>()
       .Select(method => (part.Path, part.Model, Syntax: method, Symbol: (IMethodSymbol)part.Model.GetDeclaredSymbol(method)!)));
     foreach (var group in methods.GroupBy(method => this.BaseName(method.Symbol)).Where(group => group.Skip(1).Any())) {
@@ -41,7 +41,8 @@ internal sealed partial class Lowering {
             throw new UnsupportedException(method.Syntax, $"overloading of the generic, native or intrinsic method {method.Symbol.Name}");
 
           var types = method.Symbol.Parameters.Select(parameter => this.Map(parameter.Type, method.Syntax)).ToList();
-          var alike = this.IsPublic(method.Symbol) && spelled.All(other => ToldApart(method.Symbol, types, other.Symbol, other.Types));
+          // A method of a struct takes the struct first, which the parameters compared here leave out.
+          var alike = this._staticClasses.Contains(method.Symbol.ContainingType) && this.IsPublic(method.Symbol) && spelled.All(other => ToldApart(method.Symbol, types, other.Symbol, other.Types));
           if (alike)
             spelled.Add((method.Symbol, types));
 

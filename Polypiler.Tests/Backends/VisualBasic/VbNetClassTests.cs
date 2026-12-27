@@ -324,13 +324,13 @@ public sealed class VbNetClassTests {
     Assert.That(VbNetFixtures.Procedure(VbNetFixtures.Load(translation.Source!), function).Invoke(null, [argument]), Is.EqualTo(expected), translation.Source);
   }
 
-  /// <summary>A number made a big integer, which the profile lacks, is refused by name instead of asking for a helper of no type.</summary>
+  /// <summary>A number made a big integer, which .NET Framework 3.5 lacks, is refused by name instead of asking for a helper of no type.</summary>
   [TestCase(IrConversion.Trap)]
   [TestCase(IrConversion.Saturate)]
   public void AConversionToATypeWithoutAForm_IsRefused(IrConversion contract) {
     var x = new IrLocal("x", IrType.F64);
     var function = new IrFunction("F", true, IrType.BigInt, [x], [], new IrBlock([new IrReturn(new IrConvert(IrType.BigInt, new IrLocalRef(x)) { Contract = contract })]));
-    Assert.That(VisualBasicEmitter.Check(new IrModule("M", [function]), VisualBasicProfile.VbNetLatest).Select(problem => problem.Code), Is.Not.Empty.And.All.StartsWith("PLY"));
+    Assert.That(VisualBasicEmitter.Check(new IrModule("M", [function]), VisualBasicProfile.Parse("vbnet/vb16.9/net3.5")).Select(problem => problem.Code), Is.Not.Empty.And.All.StartsWith("PLY"));
   }
 
 }

@@ -112,7 +112,7 @@ public sealed class CSharpLiftedFunctionTests {
   [TestCase("sealed class Box { int V() => 1; public int Get(int n) { G(ref n); return n; void G(ref int x) => x = V(); } } public static int F(int n) => new Box().Get(n);", "a local function with a span or a ref parameter that uses 'this' of the function around it")]
   [TestCase("static T G<T>(T v) { var n = 0; H(ref n); return v; static void H(ref int x) => ++x; } public static int F(int n) => G(n);", "a local function with a span or a ref parameter in something generic")]
   [TestCase("public static int F(int n) { G(1, 2); return n; static void G(params ReadOnlySpan<int> x) { } }", "params")]
-  [TestCase("public static int F(int n) { G(ref n); return n; static void G(ref int x) { goto end; end: x = 1; } }", "GotoStatement")]
+  [TestCase("public static int F(int n) { G(ref n); return n; static void G(ref int x) { again: x = 1; goto again; } }", "a goto backwards or into another section")]
   [TestCase("public static int F(int n) { Reader f = x => x.Length; return f(new int[n]); }", "a delegate that takes or returns a span")]
   [TestCase("public static int F(int n) { Cutter f = x => new int[x]; return f(n).Length; }", "a delegate that takes or returns a span")]
   public void Refused_IsNamed(string members, string named) {

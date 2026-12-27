@@ -75,6 +75,52 @@ final class Span_B {
   }
 }
 
+/** Lists of numbers as the JVM backend writes them (#3054): the factory keeps the array, toArray gives a copy. */
+final class IntList {
+  private final int[] items;
+
+  private IntList(int[] items) {
+    this.items = items;
+  }
+
+  /** No factory: it gives no list. */
+  public static int of(int first, int second) {
+    return first ^ second;
+  }
+
+  public static IntList of(int... items) {
+    return new IntList(items);
+  }
+
+  public int get(int index) {
+    return this.items[index];
+  }
+
+  public int[] toArray() {
+    return this.items.clone();
+  }
+}
+
+final class ByteList {
+  private final byte[] items;
+
+  private ByteList(byte[] items) {
+    this.items = items;
+  }
+
+  public static ByteList of(byte... items) {
+    return new ByteList(items);
+  }
+
+  public byte get(int index) {
+    return this.items[index];
+  }
+
+  public byte[] toArray() {
+    return this.items.clone();
+  }
+}
+
 class InstanceBase {
   public ArrayList<Byte> inputBuffer = new ArrayList<>();
 
@@ -156,6 +202,14 @@ class XorSumInstance extends InstanceBase {
     this.key ^= rows.get(1).get(0);
   }
 
+  public void takeNumberLists(ByteList bytes, IntList words) {
+    this.key ^= bytes.get(0) ^ words.get(1);
+  }
+
+  public void takeNestedNumberLists(ArrayList<IntList> rows, ArrayList<ByteList> bytes) {
+    this.key ^= rows.get(1).get(0) ^ bytes.get(0).get(0);
+  }
+
   public void takeMixed(ArrayList<Object> items) {
     this.key ^= (Integer)items.get(0) ^ ((String)items.get(1)).length();
   }
@@ -223,6 +277,8 @@ class XorSumInstance extends InstanceBase {
       case "chars": return new char[] {(char)sum};
       case "list": return new ArrayList<>(Arrays.asList((double)sum));
       case "byte list": return new ArrayList<>(Arrays.asList((byte)sum));
+      case "number list": return IntList.of(new int[] {sum});
+      case "number byte list": return ByteList.of((byte)sum);
       case "view": return new Span_B(new byte[] {9, (byte)sum, 9}, 1, 1);
       case "number": return sum;
       case "hole": return new ArrayList<>(Arrays.asList((Object)null));

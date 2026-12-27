@@ -76,10 +76,6 @@ public static partial class GoEmitter {
       _ => 0
     });
 
-    /// <summary>The length of a slice without its conversion to <c>int32</c>, where another to an integer no wider follows.</summary>
-    private static GoExpr Length(GoExpr value)
-      => value is GoCall { Callee: GoIdent { Name: "int32" }, Arguments: [GoCall { Callee: GoIdent { Name: "len" } } length] } ? length : value;
-
   }
 
 }

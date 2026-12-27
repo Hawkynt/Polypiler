@@ -426,8 +426,8 @@ public sealed class CppSharedAndNullTests {
     CompileAndRunAllStandards(module, "#include \"m.hpp\"\nint main() { return m::f().await() == 27 ? 0 : 1; }\n");
   }
 
-  /// <summary>Test design 5: an array is shared from the write on that a second name could see.</summary>
-  [TestCase(false, false, "std::vector<std::int32_t> a = ")]
+  /// <summary>Test design 5: an array is shared from the write on that a second name could see; one only read is a constant (#3351).</summary>
+  [TestCase(false, false, "static constexpr std::array<std::int32_t, 1> a = ")]
   [TestCase(true, false, "std::vector<std::int32_t> b = a;")]
   [TestCase(false, true, "std::vector<std::int32_t> a = ")]
   [TestCase(true, true, "std::shared_ptr<std::vector<std::int32_t>> b = a;")]
