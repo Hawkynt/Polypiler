@@ -445,12 +445,6 @@ internal static class PowerBasicHelpers {
     END FUNCTION
     """;
 
-  /// <summary>
-  /// The floating-point helpers. A NaN, an infinity and a sign are read from the bytes <c>MKD$</c> gives,
-  /// since PowerBASIC compares a NaN as a number. A rounding and a remainder
-  /// compute in an <c>EXT</c>, which holds every <c>DOUBLE</c> exactly: the remainder subtracts the
-  /// divisor scaled by powers of two from the largest down, each difference exact, as <c>fmod</c> does.
-  /// </summary>
   // The host operations of Math.random, performance.now and Date.now (#2587), with what DOS has: RND,
   // seeded once from TIMER; TIMER, the seconds since midnight in steps of the timer tick (about 55 ms);
   // DATE$, mm-dd-yyyy. DOS keeps local time and knows no zone, so the wall clock is the local time
@@ -499,6 +493,12 @@ internal static class PowerBasicHelpers {
     END FUNCTION
     """;
 
+  /// <summary>
+  /// The floating-point helpers. A NaN, an infinity and a sign are read from the bytes <c>MKD$</c> gives,
+  /// since PowerBASIC compares a NaN as a number. A rounding and a remainder
+  /// compute in an <c>EXT</c>, which holds every <c>DOUBLE</c> exactly: the remainder subtracts the
+  /// divisor scaled by powers of two from the largest down, each difference exact, as <c>fmod</c> does.
+  /// </summary>
   private const string FloatSource = """
     FUNCTION PlyIsNaN%(BYVAL d AS DOUBLE)
       LOCAL s AS STRING, h AS DWORD, r AS INTEGER
