@@ -18,3 +18,14 @@ Feature: PowerBASIC inline assembler lifted to the IR
     Given the program tests/fixtures/powerbasic/lowlevel/ASMOPS.BAS
     When it is translated with --from powerbasic --to csharp and the C# program runs
     Then its standard output equals ASMOPS.expected after removing trailing blanks
+
+  @EndToEnd
+  Scenario: The string manager's GetStrLoc answers a string's characters and length
+    Given the program tests/fixtures/powerbasic/lowlevel/STRLOC.BAS
+    When it is translated with --from powerbasic --to csharp and the C# program runs
+    Then its standard output equals STRLOC.expected after removing trailing blanks
+
+  Scenario: A string the string manager hands out is refused by name
+    Given the PowerBASIC line "! call GetStrAlloc"
+    When it is imported
+    Then the import fails with PLY1201 naming "GETSTRALLOC"

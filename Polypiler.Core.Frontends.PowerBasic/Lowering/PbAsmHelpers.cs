@@ -46,8 +46,13 @@ internal static class PbAsmHelpers {
 
     ' A byte or a word of memory at a segment and an offset; segment -1 is the stack's
     FUNCTION PlyAsmPeek&(BYVAL s AS LONG, BYVAL o AS LONG, BYVAL bits AS LONG)
+      DIM h AS LONG
       IF s < 0 THEN s = &H9000
-      IF bits = 8 THEN
+      h = PlyAsmString&(s, o, bits)
+      IF h > 0 THEN
+        PlyAsmPeek& = ASC(MID$(PLYTHSTR$(h), o + 1, 1))
+        IF bits = 16 THEN PlyAsmPeek& = PlyAsmPeek& + ASC(MID$(PLYTHSTR$(h), o + 2, 1)) * 256
+      ELSEIF bits = 8 THEN
         PlyAsmPeek& = PLYMEM?(PlyMemAt&(s, o))
       ELSE
         PlyAsmPeek& = PLYMEM?(PlyMemAt&(s, o)) + PLYMEM?(PlyMemAt&(s, o + 1)) * 256
@@ -55,9 +60,84 @@ internal static class PbAsmHelpers {
     END FUNCTION
 
     SUB PlyAsmPoke(BYVAL s AS LONG, BYVAL o AS LONG, BYVAL v AS LONG, BYVAL bits AS LONG)
+      DIM h AS LONG, t AS STRING
       IF s < 0 THEN s = &H9000
+      h = PlyAsmString&(s, o, bits)
+      IF h > 0 THEN
+        t = CHR$(v AND 255)
+        IF bits = 16 THEN t = t + CHR$((v \ 256) AND 255)
+        PLYTHSTR$(h) = LEFT$(PLYTHSTR$(h), o) + t + MID$(PLYTHSTR$(h), o + 1 + LEN(t))
+        EXIT SUB
+      END IF
       PLYMEM?(PlyMemAt&(s, o)) = v AND 255
       IF bits = 16 THEN PLYMEM?(PlyMemAt&(s, o + 1)) = (v \ 256) AND 255
+    END SUB
+
+    ' The string manager's word handles, as PB-Compiler's portable run time models them (docs/BACKENDS.md,
+    ' PortableRuntime.AsmHandles.cs, pin 8e2e3064): a handle is a slot 1 to 255 of PLYTHSTR$, bound in
+    ' PLYTHOWN& to the variable the lowering numbers k, and 0 is the empty string. Its characters lie in
+    ' segment &HF000 plus the handle, at offsets that index the string.
+    FUNCTION PlyAsmHandle&(BYVAL k AS LONG, BYVAL v AS STRING)
+      DIM i AS LONG, free AS LONG
+      IF LEN(v) = 0 THEN EXIT FUNCTION
+      FOR i = 1 TO 255
+        IF PLYTHOWN&(i) = k THEN
+          PLYTHSTR$(i) = v
+          PlyAsmHandle& = i
+          EXIT FUNCTION
+        END IF
+        IF PLYTHOWN&(i) = 0 AND free = 0 THEN free = i
+      NEXT
+      IF free = 0 THEN PlyError 14
+      PLYTHOWN&(free) = k
+      PLYTHSTR$(free) = v
+      PlyAsmHandle& = free
+    END FUNCTION
+
+    ' The copy of variable k, refreshed from its value
+    SUB PlyAsmSync(BYVAL k AS LONG, BYVAL v AS STRING)
+      DIM i AS LONG
+      FOR i = 1 TO 255
+        IF PLYTHOWN&(i) = k THEN PLYTHSTR$(i) = v
+      NEXT
+    END SUB
+
+    ' The value of variable k after a write through its handle: its copy, or v for a variable with none
+    FUNCTION PlyAsmBack$(BYVAL k AS LONG, BYVAL v AS STRING)
+      DIM i AS LONG
+      PlyAsmBack$ = v
+      FOR i = 1 TO 255
+        IF PLYTHOWN&(i) = k THEN PlyAsmBack$ = PLYTHSTR$(i)
+      NEXT
+    END FUNCTION
+
+    ' The handle whose characters a place in memory is, 0 for conventional memory; error 5 for a handle
+    ' bound to no string, or a place past its end
+    FUNCTION PlyAsmString&(BYVAL s AS LONG, BYVAL o AS LONG, BYVAL bits AS LONG)
+      DIM h AS LONG
+      h = s - &HF000&
+      IF h < 1 OR h > 255 THEN EXIT FUNCTION
+      IF PLYTHOWN&(h) = 0 OR o + bits \ 8 > LEN(PLYTHSTR$(h)) THEN PlyError 5
+      PlyAsmString& = h
+    END FUNCTION
+
+    ' CALL GetStrLoc (loc <> 0) or GetStrLen: the handle popped, CX the length, and DX:AX the far
+    ' pointer at the characters or AX the length
+    SUB PlyAsmStrings(BYVAL loc AS LONG)
+      DIM h AS LONG, n AS LONG
+      h = PlyAsmPop&
+      IF h > 255 THEN PlyError 5
+      IF h > 0 THEN
+        IF PLYTHOWN&(h) = 0 THEN PlyError 5
+        n = LEN(PLYTHSTR$(h))
+      END IF
+      PLYTREG&(3) = n
+      IF loc THEN
+        PLYTREG&(1) = 0
+        IF h > 0 THEN PLYTREG&(4) = &HF000& + h ELSE PLYTREG&(4) = 0
+      ELSE
+        PLYTREG&(1) = n
+      END IF
     END SUB
 
     SUB PlyAsmPush(BYVAL v AS LONG)

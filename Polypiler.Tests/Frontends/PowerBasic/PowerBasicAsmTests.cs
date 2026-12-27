@@ -206,4 +206,71 @@ public sealed class PowerBasicAsmTests {
   [Test]
   public void Memory_AtANegativeDisplacement_IsBelowTheBase()
     => Assert.That(Run("DEF SEG = &H2000\nPOKE 8, 42\nDEF SEG\n!MOV AX, &H2000\n!MOV DS, AX\n!MOV BX, 10\n!MOV AL, BYTE PTR [BX-2]\n!MOV AH, 0\n!MOV n%, AX\nPRINT n%\n"), Is.EqualTo(" 42"));
+
+  private const string GetStrLoc = "a$ = \"XYZZY\"\n! push word ptr a$\n! call GetStrLoc\n! mov ES, DX\n! mov BX, AX\n";
+
+  [TestCase("GetStrLoc")]
+  [TestCase("GET$LOC")]
+  public void GetStrLoc_AnswersTheCharactersAndTheLength(string export)
+    => Assert.That(Run(GetStrLoc.Replace("GetStrLoc", export) + "! mov AL, ES:[BX]\n! xor AH, AH\n! mov r%, AX\n! mov c%, CX\nPRINT r%; c%\n"), Is.EqualTo(" 88  5"));
+
+  [Test]
+  public void GetStrLoc_IsAFarPointerInTheHandlesSegment()
+    => Assert.That(Run("DIM d AS WORD\n" + GetStrLoc + "! mov d, DX\n! mov o%, AX\nPRINT HEX$(d); o%\n"), Is.EqualTo("F001 0"));
+
+  [Test]
+  public void AWriteThroughThePointer_ChangesTheBasicString()
+    => Assert.That(Run(GetStrLoc + "! mov byte ptr ES:[BX], 65\n! mov word ptr ES:[BX+3], &H2122\nPRINT a$\n"), Is.EqualTo("AYZ\"!"));
+
+  [TestCase("GetStrLen")]
+  [TestCase("GET$LEN")]
+  public void GetStrLen_AnswersTheLengthInAxAndCx(string export)
+    => Assert.That(Run($"a$ = \"XYZZY\"\n! mov AX, a$\n! push AX\n! call {export}\n! mov n%, AX\n! mov c%, CX\nPRINT n%; c%\n"), Is.EqualTo(" 5  5"));
+
+  [Test]
+  public void TheEmptyString_IsHandleZero()
+    => Assert.That(Run("a$ = \"\"\n! mov AX, a$\n! mov h%, AX\n! push AX\n! call GetStrLoc\n! mov d%, DX\n! mov c%, CX\nPRINT h%; d%; c%\n"), Is.EqualTo(" 0  0  0"));
+
+  [TestCase("4", " 89")]
+  [TestCase("5", " 5")]
+  public void TheLastByte_IsInsideAndTheNextIsError5(string offset, string expected)
+    => Assert.That(Run($"ON ERROR GOTO T\n{GetStrLoc}! mov AL, ES:[BX+{offset}]\n! xor AH, AH\n! mov r%, AX\nPRINT r%\nEND\nT:\nPRINT ERR\nEND\n"), Is.EqualTo(expected));
+
+  [Test]
+  public void AWordPastTheEnd_IsError5()
+    => Assert.That(Run($"ON ERROR GOTO T\n{GetStrLoc}! mov AX, ES:[BX+4]\nEND\nT:\nPRINT ERR\nEND\n"), Is.EqualTo(" 5"));
+
+  [Test]
+  public void TwoStrings_HaveTwoHandles()
+    => Assert.That(Run("a$ = \"AB\"\nb$ = \"CD\"\n! mov AX, a$\n! mov BX, b$\n! push BX\n! call GetStrLoc\n! mov ES, DX\n! mov SI, AX\n! mov AL, ES:[SI+1]\n! mov AH, 0\n! mov r%, AX\n! mov AX, a$\n! mov h%, AX\n! mov AX, b$\n! mov k%, AX\nPRINT h%; k%; r%\n"), Is.EqualTo(" 1  2  68"));
+
+  [Test]
+  public void ABasicAssignmentAfterThePush_IsWhatTheStringManagerSees()
+    => Assert.That(Run("a$ = \"XYZZY\"\n! push word ptr a$\na$ = \"Q\"\n! call GetStrLoc\n! mov ES, DX\n! mov BX, AX\n! mov AL, ES:[BX]\n! mov AH, 0\n! mov r%, AX\n! mov c%, CX\nPRINT r%; c%\n"), Is.EqualTo(" 81  1"));
+
+  [Test]
+  public void AHandleOfAProcedure_IsItsOwnString()
+    => Assert.That(Run("DECLARE SUB S(x$)\nS \"hi\"\nSUB S(x$)\n! push word ptr x$\n! call GetStrLen\n! mov n%, AX\nPRINT n%\nEND SUB\n"), Is.EqualTo(" 2"));
+
+  [TestCase("! push 300\n! call GetStrLoc\n")]
+  [TestCase("! push 7\n! call GetStrLoc\n")]
+  [TestCase("! mov AX, &HF007\n! mov ES, AX\n! mov AL, ES:[0]\n")]
+  public void AHandleThatIsNoString_IsError5(string program)
+    => Assert.That(Run($"ON ERROR GOTO T\n{program}END\nT:\nPRINT ERR\nEND\n"), Is.EqualTo(" 5"));
+
+  [TestCase("! push 5\n! call GetStrAlloc\n", "CALL GETSTRALLOC")]
+  [TestCase("! push 1\n! call RLS$ALLOC\n", "RLS$ALLOC")]
+  [TestCase("! call Foo\n", "CALL FOO")]
+  [TestCase("! call GET$ALLOC\n", "CALL GET$ALLOC")]
+  [TestCase("! call RlsStrAlloc\n", "CALL RLSSTRALLOC")]
+  [TestCase("! call [BX]\n", "CALL of a place")]
+  [TestCase("a$ = \"x\"\n! mov a$, AX\n", "a handle written to a STRING variable")]
+  [TestCase("DIM f AS STRING * 4\n! mov AX, f\n", "inline assembler on a STRING * 4 variable")]
+  public void TheStringManagerBeyondItsHandles_IsRefusedByName(string program, string message)
+    => Refused(program, "PLY1201", message);
+
+  [Test]
+  public void Call_WithoutItsTarget_IsMalformed()
+    => Refused("! call\n", "PLY1202", "CALL takes 1 operand(s), not 0");
 }
+

@@ -405,6 +405,16 @@ PowerBASIC 3.5's run time does with it, error 11 or DOS's "Divide overflow" abor
 vector and any other instruction are refused with PLY1201 naming the instruction. A malformed line, or
 one whose width is unknown or whose operands are of two widths, is PLY1202.
 
+A `STRING` variable read as a word is its handle in the string manager (#3878), as PB-Compiler's portable
+run time models the DOS one (docs/BACKENDS.md, Runtime/Portable/PortableRuntime.AsmHandles.cs): a slot 1 to
+255 bound to the variable, 0 for the empty string, error 14 when none is free. `CALL GetStrLoc` (or
+`GET$LOC`) pops a handle and answers CX = its length and DX:AX = F000h plus the handle : 0, a place whose
+offsets index the string's characters; `CALL GetStrLen` (or `GET$LEN`) answers the length in AX and CX. An
+instruction that reaches memory or the string manager first copies the strings with a handle into their
+slots, and one that reaches memory copies them back, so a write through the pointer changes the BASIC
+string. A handle bound to no string, or a place past its end, is error 5. `GetStrAlloc`, `RlsStrAlloc`, a
+handle written to a `STRING` variable and a `CALL` of anything else are refused with PLY1201.
+
 ## Not imported yet
 
 Devices, event traps, the graphics screen (`SCREEN`), `CHAIN` to another program or in a procedure, the instructions of the machine in inline assembler, `CALL ABSOLUTE`, a

@@ -18,7 +18,13 @@ the version, characters out, keys of `INTRPTS.IN`, the cursor, the date, the tim
 service neither has and the end. `ASMOPS` runs inline assembler on the registers and on `WORD`, `INTEGER`
 and `BYTE` variables: moves, sums and differences with their carry, a loop on `JNZ`, `MUL`, `DIV` and
 `IDIV` after `CWD`, the shifts, `PUSH` and `POP`, signed and unsigned jumps, `ADC`, `XCHG`, `NEG`, `NOT`,
-`INC` and `INT 21h`. Each `.expected` is
+`INC` and `INT 21h`. `STRLOC` pushes a string's handle and calls the string manager's `GetStrLoc`, as
+PB-Compiler's `DIFF20` does, reads the first character and the length, writes a character through the
+pointer and asks `GetStrLen`. Each `.expected` but `STRLOC.expected` is
 what the program prints when it is built by the pinned PB-Compiler
 (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for Linux with `pbc --platform x64` and
 run in an empty directory.
+`pbc --platform x64` cannot build `STRLOC`, since `GetStrLoc` is not a symbol of that target: its first line
+is what PB-Compiler's `BackendInlineAsmTests.InlineAsm_GivenTheStringManagerAbiCalledByName_ThenTheHandleResolvesToItsCharacters`
+asserts for the same block, and the others follow its docs/BACKENDS.md: a write through the pointer
+changes the string, and `GetStrLen` answers the length.
