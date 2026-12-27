@@ -36,6 +36,12 @@ public static partial class GoEmitter {
     /// <summary>Whether a call that makes a word of consecutive bytes is written as the load of the word (<see cref="GoWordCalls"/>).</summary>
     public bool ReadsWords { get; init; }
 
+    /// <summary>Whether a division the ranges show not to overflow is Go's own (#3856).</summary>
+    public bool KnowsDivisions { get; init; }
+
+    /// <summary>The divisions of signed integers that never overflow, with whether the divisor is never 0 either.</summary>
+    private Dictionary<IrBinary, bool> _divisions = [];
+
     /// <summary>The helpers and library functions the package carries, their texts still empty; none before <see cref="Module"/> ran.</summary>
     public IReadOnlyList<HelperText> HelperTexts { get; private set; } = [];
 
@@ -88,6 +94,9 @@ public static partial class GoEmitter {
       this._module = module;
       this.Reserve();
       this._nulls = GoNullness.Of(module);
+      if (this.KnowsDivisions)
+        this._divisions = GoKnownBounds.Divisions(module, this._nulls);
+
       this.FindComparedArrays(module);
       this.FindMaps(module);
       this.FindLibraryClasses(module);

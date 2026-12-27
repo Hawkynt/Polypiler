@@ -30,6 +30,9 @@ public sealed class GoKnownBounds {
   /// <summary>What holds in front of a statement; <see langword="null"/> in a function whose variables change where no assignment stands.</summary>
   private (RangeAnalysis Ranges, RelationalAnalysis Relations)? _facts;
 
+  /// <summary>What is told every division and where it stands; <see langword="null"/> where the pass asks for bounds alone.</summary>
+  private Action<IrBinary, ProgramPoint?>? _divided;
+
   private GoKnownBounds(IrFunction function, Lazy<GoNullness> nulls) {
     this._mayBeNull = local => nulls.Value.MayBeNull(function.Name, local);
     var nodes = IrTree.Nodes(function.Body).ToList();
@@ -58,6 +61,34 @@ public sealed class GoKnownBounds {
     }).ToList();
     return Same(functions, module.Functions) ? module : module with { Functions = functions };
   }
+
+  /// <summary>The divisions of signed integers that never overflow (#3856), each with whether its divisor is never 0 either.</summary>
+  /// <param name="module">The module as it is written.</param>
+  /// <param name="nulls">Which strings of it may be <c>null</c>.</param>
+  /// <returns>The divisions by their nodes; one that stands in several places is there where it holds in all of them.</returns>
+  internal static Dictionary<IrBinary, bool> Divisions(IrModule module, GoNullness nulls) {
+    var found = new Dictionary<IrBinary, bool>(ReferenceEqualityComparer.Instance);
+    var open = new HashSet<IrBinary>(ReferenceEqualityComparer.Instance);
+    foreach (var function in module.Functions.Where(function => IrTree.Nodes(function.Body).Any(IsDivision))) {
+      var bounds = new GoKnownBounds(function, new(() => nulls));
+      bounds._divided = (division, point) => {
+        var (dividend, divisor) = (bounds.Range(division.Left, point), bounds.Range(division.Right, point));
+        if (dividend.Min > ValueRange.Of(division.Type).Min || divisor.Min > -1 || divisor.Max < -1)
+          found[division] = (divisor.Min > 0 || divisor.Max < 0) && found.GetValueOrDefault(division, true);
+        else
+          open.Add(division);
+      };
+      bounds.Block(function.Body, true);
+    }
+
+    foreach (var division in open)
+      found.Remove(division);
+
+    return found;
+  }
+
+  private static bool IsDivision(IrExpr expression)
+    => expression is IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type: { IsInteger: true, IsSigned: true } };
 
   private static bool Same<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : class
     => left.Zip(right).All(pair => ReferenceEquals(pair.First, pair.Second));
@@ -92,6 +123,9 @@ public sealed class GoKnownBounds {
   private IrExpr Expression(IrExpr expression, ProgramPoint? point) {
     if (expression is IrLambda lambda)
       return this.Block(lambda.Body, false) is var body && ReferenceEquals(body, lambda.Body) ? lambda : lambda with { Body = body };
+
+    if (this._divided is { } divided && IsDivision(expression))
+      divided((IrBinary)expression, point);
 
     var operands = IrTree.Operands(expression);
     var written = operands.Select(operand => this.Expression(operand, point)).ToList();

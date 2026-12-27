@@ -125,6 +125,9 @@ internal sealed partial class GoNullness {
     _ => this.IsNullable(function, value) && !this._proven.Contains(value)
   };
 
+  /// <summary>Whether a reference to an object is known not to be <c>null</c> where it is read (#3855).</summary>
+  public bool IsProven(IrExpr value) => this._proven.Contains(value);
+
   private Fact? PlaceOf(string function, IrExpr value) => value switch {
     IrLocalRef reference => this.Of(function, reference.Local),
     IrBind bind => this.Of(function, bind.Local),

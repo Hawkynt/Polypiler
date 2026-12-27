@@ -472,7 +472,7 @@ public static partial class GoEmitter {
     }
 
     /// <summary>The operator of an assignment <c>x op= y</c> for a binary node, where Go's operator is the IR's.</summary>
-    private static string? Compound(IrBinary binary) {
+    private string? Compound(IrBinary binary) {
       var type = binary.Type;
       if (!type.IsArithmetic)
         return null;
@@ -486,6 +486,7 @@ public static partial class GoEmitter {
         IrBinaryOp.ShiftRight when type.IsInteger => ">>",
         IrBinaryOp.Divide or IrBinaryOp.Remainder when !type.IsSigned && type.IsInteger && binary.Right is not IrConst { Value: 0 } => OperatorOf(binary.Op),
         IrBinaryOp.Divide or IrBinaryOp.Remainder when type.IsSigned && binary.Right is IrConst { Value: not 0 and not -1 } => OperatorOf(binary.Op),
+        IrBinaryOp.Divide or IrBinaryOp.Remainder when type.IsInteger && this.NeverOverflows(binary) => OperatorOf(binary.Op),
         IrBinaryOp.ShiftRightLogical when type.IsInteger && !type.IsSigned => ">>",
         IrBinaryOp.Divide when type.IsFloat => "/",
         _ => null

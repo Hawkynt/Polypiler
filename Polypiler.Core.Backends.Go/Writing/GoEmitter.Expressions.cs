@@ -275,7 +275,9 @@ public static partial class GoEmitter {
     });
 
     /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list, a view, what a reference names, a byte of a string.</summary>
-    private bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => this.IsOfBytes(node) || node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection or IrRefLoad || (node is IrIntrinsic operation && ReadsElements(operation)));
+    private bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => this.IsOfBytes(node) || node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection or IrRefLoad || (node is IrIntrinsic operation && ReadsElements(operation))
+        // The order of a panic of an operator and a call is open in Go (#3856).
+        || (node is IrBinary division && this._divisions.TryGetValue(division, out var isNeverZero) && !isNeverZero && this.NeverOverflows(division)));
 
     private GoExpr Unary(IrUnary unary) {
       if (unary.Type.IsBigInt)
@@ -420,19 +422,22 @@ public static partial class GoEmitter {
 
     /// <summary>
     /// The integer division and remainder: Go's own where it does what the IR does - an unsigned one,
-    /// or a signed one by a constant that is neither 0 nor -1 - and otherwise the helper, which traps on
+    /// a signed one by a constant that is neither 0 nor -1, or one the ranges show not to overflow (#3856) - and otherwise the helper, which traps on
     /// the quotient of the smallest value by -1 that Go wraps, and whose divisor is no constant, which
     /// Go would refuse to divide by when it is 0.
     /// </summary>
     private GoExpr Division(IrBinary binary) {
       var type = binary.Left.Type;
       var operands = this.Operands(binary.Left, binary.Right);
-      var native = Constant(binary.Right) is { } divisor ? divisor != 0 && (!type.IsSigned || divisor != -1) : !type.IsSigned;
+      var native = Constant(binary.Right) is { } divisor ? divisor != 0 && (!type.IsSigned || divisor != -1) : !type.IsSigned || this.NeverOverflows(binary);
       if (native)
         return new GoBinary(operands[0], binary.Op == IrBinaryOp.Divide ? "/" : "%", operands[1]) { Type = type };
 
       return this.CallHelper(GoHelpers.Divided(binary.Op, type), type, operands);
     }
+
+    /// <summary>Whether a signed division never overflows. One by constants alone stays with the helper: Go refuses to compile it where they are 0.</summary>
+    private bool NeverOverflows(IrBinary binary) => this._divisions.ContainsKey(binary) && IrTree.Nodes(binary.Right).Any(node => node is not (IrConst or IrConstRef or IrConvert or IrUnary or IrBinary));
 
     /// <summary>The value of a constant or of one of the module, widened or not; <see langword="null"/> for any other expression.</summary>
     private static long? Constant(IrExpr expression) => expression switch {

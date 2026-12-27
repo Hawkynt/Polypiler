@@ -12,7 +12,8 @@ public static partial class GoEmitter {
     /// <param name="IsOneTrap">Whether all it panics for is an index outside an array: of two such operands no program can tell which one did.</param>
     private readonly record struct Doing(IrEffects Effects, bool IsOneTrap) {
 
-      private bool Ends => this.Effects.MayTrap || this.Effects.MayNotTerminate;
+      /// <summary>Whether it may panic or never end.</summary>
+      public bool Ends => this.Effects.MayTrap || this.Effects.MayNotTerminate;
 
       /// <summary>Whether it can be told whether another operand ran in front of this one where this one ends the evaluation.</summary>
       public bool Hides(Doing other) => this.Ends && (other.Effects.WritesAnything || other.Effects.MayNotTerminate || this.Effects.MayNotTerminate && other.Ends
@@ -66,6 +67,7 @@ public static partial class GoEmitter {
       IrLambda or IrThrowExpression => table.Expression(node),
       IrFieldLoad load when load.Target.Type.IsObject && this.IsObject(load.Target) => table.Node(node) with { MayTrap = false },
       IrArrayLength length when !this.MayBeNull(length.Array) => IrEffects.None,
+      IrBinary division when this._divisions.TryGetValue(division, out var isNeverZero) && isNeverZero => IrEffects.None,
       IrNew created when this._literals.ContainsKey(created.Constructor.Function) => IrEffects.None with { Allocates = true },
       IrConvert when this._exact.ContainsKey(node) || this._indexes.Contains(node) => IrEffects.None,
       IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } => IrEffects.None with { ReadsEverything = true, MayTrap = true },
