@@ -166,13 +166,13 @@ public sealed class CppLoopTests {
     Assert.That(Step(Bin(IrBinaryOp.NotEqual, R(_i), R(_n)), step), Is.EqualTo("i = ply_checked_add<std::int32_t>(i, 1)"));
     Assert.That(Step(word, Bin(IrBinaryOp.LessOrEqual, R(word), U(uint.MaxValue)), new IrAssign(word, Bin(IrBinaryOp.AddChecked, R(word), U(1)))), Is.EqualTo("x = ply_checked_add<std::uint32_t>(x, 1u)"));
     Assert.That(Step(word, Bin(IrBinaryOp.Greater, R(word), U(0)), new IrAssign(word, Bin(IrBinaryOp.SubtractChecked, R(word), U(1)))), Is.EqualTo("--x"));
-    Assert.That(Step(Bin(IrBinaryOp.NotEqual, R(_i), R(_n)), new IrExprStmt(new IrStep(R(_i), true, false, true))), Is.EqualTo("(i = ply_checked_add<std::int32_t>(i, 1))"));
+    Assert.That(Step(Bin(IrBinaryOp.NotEqual, R(_i), R(_n)), new IrExprStmt(new IrStep(R(_i), true, false, true))), Is.EqualTo("i = ply_checked_add<std::int32_t>(i, 1)"));
   }
 
   [Test]
   public void AStepByAShiftOrAProduct_IsWrittenAsBefore() {
     var shift = new IrAssign(_i, Bin(IrBinaryOp.ShiftRight, R(_i), I(1)));
-    Assert.That(Loop(new IrDeclare(_i, I(256)), new IrWhile(Bin(IrBinaryOp.Greater, R(_i), I(0)), Block(Count(), shift))), Is.EqualTo("for (std::int32_t i = 256; i > 0; i = (i >> 1)) {"));
+    Assert.That(Loop(new IrDeclare(_i, I(256)), new IrWhile(Bin(IrBinaryOp.Greater, R(_i), I(0)), Block(Count(), shift))), Is.EqualTo("for (std::int32_t i = 256; i > 0; i = i >> 1) {"));
     var product = new IrAssign(_i, Bin(IrBinaryOp.Multiply, R(_i), I(3)));
     Assert.That(Loop(new IrDeclare(_i, I(1)), new IrWhile(Below(R(_n)), Block(Count(), product))), Does.StartWith("for (std::int32_t i = 1; i < n; i = "));
     // The amount of the smallest number has no number of its type.
@@ -183,7 +183,7 @@ public sealed class CppLoopTests {
   public void AStepByAnotherOperation_IsNoCounter() {
     var masked = new IrAssign(_i, Bin(IrBinaryOp.And, R(_i), I(3)));
     Assert.That(Emitted(Declared(_i), new IrWhile(Below(R(_n)), Block(Count(), masked))), Does.Contain("while ("));
-    Assert.That(Emitted(Declared(_i), For(Below(R(_n)), masked, Count())), Does.Contain("  for (; i < n; i = (i & 3)) {"));
+    Assert.That(Emitted(Declared(_i), For(Below(R(_n)), masked, Count())), Does.Contain("  for (; i < n; i = i & 3) {"));
     Assert.That(Emitted(Declared(_i), For(Below(R(_n)), new IrAssign(_i, I(9)), Count())), Does.Contain("  for (; i < n; i = 9) {"));
     var flag = L("flag", IrType.Bool);
     Assert.That(Emitted(new IrDeclare(flag, B(true)), For(R(flag), new IrAssign(flag, B(false)), Count())), Does.Contain("  for (; flag; flag = false) {"));
@@ -201,7 +201,7 @@ public sealed class CppLoopTests {
     Assert.That(Step(x, Bin(IrBinaryOp.LessOrEqual, R(x), U64(ulong.MaxValue - 1)), step), Is.EqualTo("++x"));
     Assert.That(Step(x, Bin(IrBinaryOp.LessOrEqual, R(x), U64(ulong.MaxValue)), step), Is.EqualTo("x = ply_checked_add<std::uint64_t>(x, 1ULL)"));
     var narrow = L("x", IrType.I16);
-    Assert.That(Step(narrow, Bin(IrBinaryOp.Less, new IrConvert(IrType.I32, R(narrow)), I(9)), new IrExprStmt(new IrStep(R(narrow), true, false, true))), Is.EqualTo("(x = ply_checked_add<std::int16_t>(x, 1))"));
+    Assert.That(Step(narrow, Bin(IrBinaryOp.Less, new IrConvert(IrType.I32, R(narrow)), I(9)), new IrExprStmt(new IrStep(R(narrow), true, false, true))), Is.EqualTo("x = ply_checked_add<std::int16_t>(x, 1)"));
   }
 
   /// <summary>A <c>continue</c> of the loop would run the step of a <c>for</c>.</summary>
@@ -236,7 +236,7 @@ public sealed class CppLoopTests {
     Assert.That(Emitted(Declared(_i), new IrWhile(Bin(IrBinaryOp.Less, R(_s), R(_n)), Block(Count(), Up(_i)))), Does.Contain("while ("), "the condition does not name it");
     Assert.That(Emitted(Declared(_i), Count(), new IrWhile(Below(R(_n)), Block(Count(), Up(_i)))), Does.Contain("while ("), "a statement between the two");
     Assert.That(Emitted(Declared(_i), new IrFor(Below(R(_n)), Block(Count()), Block())), Does.Contain("while ("), "no step");
-    Assert.That(Emitted(Declared(_i), new IrFor(Below(R(_n)), Block(Count()), Block(Up(_i), Down(_n)))), Does.Contain("for (; (i < n); [&]() {"), "two steps");
+    Assert.That(Emitted(Declared(_i), new IrFor(Below(R(_n)), Block(Count()), Block(Up(_i), Down(_n)))), Does.Contain("for (; i < n; [&]() {"), "two steps");
   }
 
   [Test]

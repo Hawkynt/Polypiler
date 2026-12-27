@@ -50,6 +50,7 @@ is -1: neither `===` alone nor `indexOf`/`includes` is ever written for it.
 | generic static method of the static class, closed by inference or explicit arguments | one `IrFunction` per instantiation the module reaches, `IndexOf<f64>` | supported |
 | generic class beside the static class (no base class or interface), its fields, constructors, methods and properties | one `IrClassType` per instantiation, `Ring<i64>`, each with the template of the class (`IrGenericClassTemplate`: `Ring<T>` lowered with its parameters, one template per member function) where every member can be stated with the parameters | supported |
 | constraints `struct`, `class`, `unmanaged`, `notnull`, `new()`, `IEquatable<T>`, `IComparable<T>`, an interface of the file | checked by the compiler, kept in the origin | supported |
+| [strategies](#strategies): `T.M(…)` and `T.P`, static abstract members of an interface of the file; a member of a value of `T` whose argument is a struct | a direct call of the member of the type argument; the definition has no template | supported |
 | `default(T)`, `default` of a type parameter | the default of the argument: zero, `false`, the default struct, `null` | supported |
 | a parameter of a function type (`Func<T, bool>`, `Action<T>`) | the function type of the instantiation ([functions and closures](functions-and-closures.md)) | supported |
 | `new T()` under `new()` | `IrNew` of a class by its constructor without parameters, the default of a value type | supported |
@@ -58,16 +59,35 @@ is -1: neither `===` alone nor `indexOf`/`includes` is ever written for it.
 | [generic math](#generic-math) of the eight integer types: a constraint of `System.Numerics` such as `IBinaryInteger<T>` | the operations of the type argument; the definition has no template | supported |
 | generic math on another type (`double`, `char`) | - | `PLY1002`: "generic math on double" |
 | a public generic method that nothing in the module instantiates | - | `PLY1002`: "'IndexOf' has no instantiation; name one with --instantiate" |
-| polymorphic recursion (`Depth<T>` calls `Depth<T[]>`), instantiations that do not end | - | `PLY1002`: "the instantiations of 'Depth<T>' do not end" |
+| polymorphic recursion (`Depth<T>` calls `Depth<T[]>`, or a class `Depth<T>` names `Depth<T[]>`), instantiations that do not end: more than 64 of one definition, or a type argument of a class of more than 64 names | - | `PLY1002`: "the instantiations of 'Depth<T>' do not end" |
 | `typeof(T)`, `is T`, `as T`, variance, another constraint, a generic method of a class, a static field of a generic class, a generic class in a hierarchy | - | `PLY1002` naming it |
 
 Instantiations are collected from the module's own code: from every method that is not generic, from
-the bodies of the instantiations, and from `--instantiate`. A private generic method nothing calls is
-dropped. `--instantiate "<Method>[<type>,…]"` (repeatable, or several separated by commas) names an
+the bodies of the instantiations, and from `--instantiate`. A private generic method nothing calls
+is dropped. An instantiation of a class is declared at its first use, which may be any member: a
+call on a new object or on the class itself, a method group, a property, a field.
+`--instantiate "<Method>[<type>,…]"` (repeatable, or several separated by commas) names an
 instantiation of a public generic method the class itself does not use; the types are C# types - a
 keyword, a type of the file, an array of either. A malformed instantiation, a method that is no
 generic method of the class, a type that is none and another number of type arguments are mistakes
 of the command line: `PLY0003`, exit code 2.
+
+### Strategies
+
+`BitReader<MsbOrder>` gives a definition its behaviour as a type argument (#3479): `where TOrder : struct,
+IOrder`, and `TOrder.Peek(…)` in the body. An instantiation calls the member of its argument directly, so the
+target pays neither a dispatch nor an object for it:
+
+- `T.M(…)` and `T.P` are the static members of the argument, a struct or a class, own or inherited.
+- `x.M(…)` and `x.P` of a value of `T` are those of the struct where the argument is one; of a class they stay
+  calls of the interface.
+- An interface with static abstract members alone is not in the module, which has no use for it. One with
+  instance members too is there with those.
+- A definition with such a constraint, or instantiated with a struct for a parameter that an interface of the
+  file constrains, has no template and is written once per type argument.
+
+Refused by name: a struct converted to the interface, which boxes it, a `static virtual` member or another
+static one with a body, a generic static abstract method, and an interface that is generic or not of the file.
 
 ### Generic math
 

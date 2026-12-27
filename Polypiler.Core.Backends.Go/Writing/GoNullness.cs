@@ -10,7 +10,7 @@ namespace Polypiler.Core.Backends.Go;
 /// a place of one that may be is a <c>*string</c>; a slice has, but its length is 0 then, where the IR
 /// traps. A place may hold <c>null</c> where it is given <c>null</c> or a value that may be, where the module
 /// tests it, or where a constructor leaves the field of an object unset; the facts are the smallest set
-/// closed under what the module gives where. The methods of a virtual slot share their parameters and their result.
+/// closed under what the module gives where. The methods of a slot (<see cref="GoSlots"/>) share their parameters and their result.
 /// Like the Rust backend's analysis, an exported parameter nothing tests is taken to be given a value.
 /// </summary>
 internal sealed partial class GoNullness {
@@ -153,8 +153,8 @@ internal sealed partial class GoNullness {
         this._parameters.TryAdd((function.Name, function.Parameters[index]), index);
     }
 
-    foreach (var method in module.Types.OfType<IrClassType>().SelectMany(type => type.Methods))
-      this._slots[method.Function] = method.Root.Function;
+    foreach (var (function, slot) in GoSlots.Of(module))
+      this._slots[function] = slot;
 
     this.JoinArrays(module);
 
