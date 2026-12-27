@@ -5,7 +5,7 @@
 `Polypiler.Core.Backends.Go` writes one Go module per IR module: `go.mod`, the package file and
 `polyrt.go` with the helpers the package calls. As every backend it builds a syntax tree
 (`Syntax/GoSyntax.cs`, shaped after `go/ast`), runs its target passes (`Passes/GoWordAppends.cs`:
-O0141, appended words; `Passes/GoTargetPasses.cs`: O0501, unused helper removal) and prints the tree (`Printing/GoPrinter.cs`). `GoSyntaxReader` reads
+O0141, appended words; `Passes/GoUpdates.cs`, `Passes/GoListCapacities.cs`; `Passes/GoTargetPasses.cs`: O0501, unused helper removal) and prints the tree (`Printing/GoPrinter.cs`). `GoSyntaxReader` reads
 the printed subset back for the parse-back sweep and reads the Go text of the helpers into the tree.
 
 ```mermaid
@@ -168,7 +168,9 @@ effect summaries of the module (#3414): `(*s.h)[4] = add32((*s.h)[4], e)` needs 
 writes nothing, `t + next()` does where `next` writes what `t` was read from. So does an operand that may
 panic in front of one that writes, panics or may never end, except where both can only panic for an index
 outside an array, which is one trap: `t[2] = xor32(t[2], add32(t[1], t[0]))`. `x op= y` is written where `y` does not
-write `x`, `a[i] op= y` where `y` writes nothing (#3044). A constant, `nil` among them, waits in no
+write `x`, `a[i] op= y` where `y` writes nothing (#3044); what is narrowed or joined on the way, `state[0] ^= 80` and
+`x ^= a ^ b`, is made a step in the finished tree (#3901, `Passes/GoUpdates.cs`), while `x + a + b` stays, since floats
+are not associative. A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
@@ -550,6 +552,15 @@ other list; one that is assigned again, bound in an expression, passed by refere
 function works on stays a pointer. The array of such a list that is returned, `return l`, is the slice itself where
 operations alone ever named the list, no closure captures it, the function has no `try` whose handler could read it
 behind the `return`, and no module compares the identity of such arrays; anywhere else it is a copy.
+
+Such a slice made empty has room for what is appended to it, `result := make([]uint8, 0, 16)` or
+`l := make([]int32, 0, 2+2*len(a))`, where every append is counted (#3900, `Passes/GoListCapacities.cs`, over the finished
+tree): appends of elements and of words in the block of the declaration, and in loops there that a constant or a length
+bounds and nothing leaves early. The declaration then stands in front of the first statement that names the slice, behind
+the length it asks for. An end the program is only given does not count - all of the memory is asked for at once, and the
+loop may panic long before that end - nor does a constant above 65536 elements. A slice with one more append under a
+condition, or whose address a function or a variable is given, is made without a capacity, and so is one with a single
+append, which allocates once by itself.
 
 ## Indexes
 

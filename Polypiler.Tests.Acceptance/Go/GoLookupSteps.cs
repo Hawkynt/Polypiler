@@ -13,11 +13,13 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>be-go-slice-lists.feature</c> (#3853) and <c>be-go-lookups.feature</c> (#3854) in
-/// <c>tests/features/lang/go</c>: C# with lists and dictionaries, vetted, built and run by the pinned go, and
+/// The steps of <c>be-go-slice-lists.feature</c> (#3853), <c>be-go-lookups.feature</c> (#3854),
+/// <c>be-go-capacities.feature</c> (#3900) and <c>be-go-updates.feature</c> (#3901) in <c>tests/features/lang/go</c>: C# with
+/// lists, dictionaries and steps of values, vetted, built and run by the pinned go, and
 /// compared with the C# compiler's build of the same source.
 /// </summary>
-[Binding, Scope(Feature = "Go backend: lists that are slice variables"), Scope(Feature = "Go backend: one lookup for a test and a read")]
+[Binding, Scope(Feature = "Go backend: lists that are slice variables"), Scope(Feature = "Go backend: one lookup for a test and a read"),
+  Scope(Feature = "Go backend: slices made with their capacity"), Scope(Feature = "Go backend: steps of a value")]
 public sealed class GoLookupSteps {
 
   private string _source = "";
@@ -32,6 +34,12 @@ public sealed class GoLookupSteps {
 
   [Given("^the C# methods of the lookups$")]
   public void TheLookups() => this.Take(GoLookupCases.Source, GoLookupCases.Calls);
+
+  [Given("^the C# methods that build lists of known lengths$")]
+  public void TheCapacities() => this.Take(GoCapacityCases.Source, GoCapacityCases.Calls);
+
+  [Given("^the C# methods that step values$")]
+  public void TheSteps() => this.Take(GoUpdateCases.Source, GoUpdateCases.Calls);
 
   [Given("^the C# source \"(.*)\"$")]
   public void TheSource(string source) => this.Take(source, []);
