@@ -159,6 +159,20 @@ public sealed class XmlRuntimeTests {
   public void AKnownDifferenceFromTheJdk_FailsTheParse(string text)
     => Assert.That(Dump(text), Is.EqualTo("failed"));
 
+  /// <summary>
+  /// Entities that expand into one another end in a failed parse, never in memory without end: up to
+  /// 10,000,000 characters are read, where the JDK counts expansions (64,000 on JDK 21, 2,500 on JDK 27).
+  /// </summary>
+  [TestCase(5, "text 100000")]
+  [TestCase(8, "failed")]
+  [TestCase(10, "failed")]
+  public void EntitiesThatMultiply_AreBounded(int levels, string expected) {
+    var entities = string.Concat(Enumerable.Range(0, levels).Select(level
+      => $"<!ENTITY e{level} \"{string.Concat(Enumerable.Repeat(level == 0 ? "x" : $"&e{level - 1};", 10))}\">"));
+    var document = XmlRuntime.Parse($"<!DOCTYPE m [{entities}]><m>&e{levels - 1};</m>", Lenient);
+    Assert.That(document.Failed ? "failed" : "text " + document.Root.Children[^1].Children.Single().Value.Length, Is.EqualTo(expected));
+  }
+
   [Test]
   public void ANode_KnowsItsParentAndItsDocument() {
     var document = XmlRuntime.Parse("<m><t/></m>", Lenient);

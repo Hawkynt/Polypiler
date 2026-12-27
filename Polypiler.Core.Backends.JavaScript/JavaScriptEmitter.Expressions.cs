@@ -148,6 +148,14 @@ public static partial class JavaScriptEmitter {
       if (this.View(intrinsic) is { } view)
         return view;
 
+      // ECMAScript has no parser of XML (#2746): no operation on it may reach the forms of numbers below.
+      if (IrXml.IsXml(intrinsic.Op)) {
+        if (this._refused.Add(intrinsic.Op.ToString()))
+          this._problems.Add(InexpressibleDescriptor.At($"'{intrinsic.Op}' cannot be expressed in JavaScript profile '{this._profile.LevelName}'"));
+
+        return (new JsNumber(double.NaN), true);
+      }
+
       var arguments = intrinsic.Arguments;
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayOf when intrinsic.Type.Element!.IsStruct || intrinsic.Type.Element.IsString || intrinsic.Type.Element.IsFunction || intrinsic.Type.Element.IsVariant || Referenced(intrinsic.Type.Element):

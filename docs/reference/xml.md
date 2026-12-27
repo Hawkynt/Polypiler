@@ -97,6 +97,7 @@ and with `Namespaces` an unbound prefix.
 | XML 1.1 (`<?xml version="1.1"?>`) | parsed | the parse fails |
 | an undeclared entity in a document with an external DTD read as empty | dropped | the parse fails |
 | an external DTD or entity without the resolver that reads it as empty | fetched; the exception of the fetch where that fails | never fetched: the parse fails |
+| entities that expand into a great deal | the parse fails past 64,000 expansions (JDK 21) or 2,500 (JDK 27), a limit its properties move | the parse fails past `System.Xml`'s 10,000,000 characters read from entities |
 | the position of an error | `lineNumber`, `columnNumber` | not kept; the Kotlin frontend refuses both by name |
 | the text of an error | the parser's message, in the JVM's locale | a fixed message; the Kotlin frontend refuses `message` by name |
 | a malformed text without an error handler (`setErrorHandler(null)` included) | a line `[Fatal Error] :line:column: message` on standard error before the exception | the exception alone |
@@ -150,3 +151,8 @@ validating, loaded into an `XmlDocument` that preserves whitespace and copied in
 charsets (65001, 1200, 1201, 28591, 20127) with the rules of [Bytes](#bytes). `DtdProcessing` came with .NET
 Framework 4.0, so the first profile with the operations is .NET Framework 4.6; the older profiles
 refuse them.
+
+## Other backends
+
+No other backend has a form of XML yet; each refuses a module that uses it by name (JavaScript every
+operation with `PLY1152`, "'XmlParse' cannot be expressed").
